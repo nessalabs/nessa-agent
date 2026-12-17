@@ -388,7 +388,8 @@ async fn an_unreachable_authority_keeps_the_held_view_until_it_ages() {
 
 #[tokio::test]
 async fn the_in_process_authority_serves_the_enterprise_of_one() {
-    let authority = Arc::new(MemoryAuthority::new(MAX_AGE_MS));
+    let clock = Arc::new(ManualClock(AtomicU64::new(5_000)));
+    let authority = Arc::new(MemoryAuthority::new(MAX_AGE_MS, clock.clone()));
     let organization = org("solo");
     let founded = authority
         .found(
@@ -402,11 +403,9 @@ async fn the_in_process_authority_serves_the_enterprise_of_one() {
                 origin: None,
             }),
             &Actor::Authority,
-            0,
         )
         .await;
     assert!(matches!(founded, StoreAnswer::Committed(_)));
-    let clock = Arc::new(ManualClock(AtomicU64::new(5_000)));
     let feed = Arc::new(InProcessFeed::new(
         authority,
         Arc::new(self::authority().clone()),

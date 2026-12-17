@@ -9,11 +9,14 @@
 \* replica that reads the row while Joined stamps the view from its clock
 \* before the read; the view stays pending until that replica signs it,
 \* leading or deposed, at any later time. H treats a view as fresh while its
-\* clock is no later than the stamp plus the view's own maximum age. The
-\* leader commits the leave, and the record keeps the due time, from the
-\* leader's clock and maximum age. Every running replica holds a wake for the
-\* Leaving row: the committer from its commit, any other from the start of
-\* its term. A wake is only a hint and can come at any time, so the finish
+\* clock is no later than the stamp plus the view's own maximum age. A leave
+\* is asked at one time and committed later: the asking replica holds the
+\* request across reads and retries, then takes the store's write row, reads
+\* its clock and commits. The record keeps the due time from that reading and
+\* the leader's maximum age. A view read takes the same write row, so no
+\* Joined read lands between the reading and the commit. Every running
+\* replica holds a wake for the Leaving row: the committer from its commit,
+\* any other from the start of its term. A wake is only a hint and can come at any time, so the finish
 \* decides from its own clock against the stored due time, and commits under
 \* the epoch it holds against the store's fence; a lost answer makes it send
 \* the same commit again. A crash loses a replica's wake, pending read,
@@ -33,6 +36,8 @@ RepeatUnchanged == TRUE   \* FALSE: a repeat leave stamps the due time again and
 CheckLeaving == TRUE      \* FALSE: a resent finish commits without checking the row is still Leaving
 LargestAgeCommits == TRUE \* FALSE: the smaller maximum age commits while the larger serves
 StrictlyPast == TRUE      \* FALSE: a finish commits at the due time itself
+StampInWrite == TRUE      \* FALSE: the due time is stamped from the clock the leave was asked at
+ViewsTakeRow == TRUE      \* FALSE: a view reads Joined between the stamp and the commit
 
 Replicas == {"R1", "R2"}
 S == 1
@@ -152,14 +157,27 @@ HolderAccepts ==
   /\ UNCHANGED <<finishes, finisher, freshAtFinish, deposedFinished>>
   /\ repeatMoved' = FALSE
 
-\* The leader commits the leave: the record keeps the due time, from the
-\* leader's clock and the maximum age it runs with. The fleet runs no larger
-\* maximum age than the one the leave commits under.
+\* The leader is asked to leave; it holds the request across its reads and
+\* retries before it takes the write row. Under the row it reads its clock,
+\* and the commit writes Leaving with the due time from that reading and the
+\* maximum age it runs with. Every step a rule here reads (a view read,
+\* another leave, a finish) waits for the same row, so the reading is taken
+\* after every Joined read and the commit is one step. Either control lets
+\* Joined views be read after the reading the due time counts from, while
+\* time passes: counted from the time the leave was asked, the wait for the
+\* row is that gap; with views that do not wait for the row, the time from
+\* the reading to the commit is. A read in the leave's tick followed by a
+\* commit whose reading is older is that run, so a control commits with a
+\* reading up to one tick older than any clock reads now: a gap of one tick
+\* already breaks the margin. The fleet runs no larger maximum age than the
+\* one the leave commits under.
+Stamps == IF StampInWrite /\ ViewsTakeRow THEN Clock ELSE (-S - 1)..S
+
 CommitLeave(r) ==
   /\ st = "Joined"
   /\ Leader(r)
   /\ LargestAgeCommits => Largest(r)
-  /\ \E c \in Clock : at' = c
+  /\ \E c \in Stamps : at' = c
   /\ age' = MaxAge[r]
   /\ st' = "Leaving"
   /\ UNCHANGED <<fence, epoch, up, pend, retry, out>>

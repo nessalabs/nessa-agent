@@ -66,9 +66,9 @@ nessa-agent#1884.
   Required scenarios: rule-set-by-admin, rule-reaches-the-enterprise-by-publication
 - **ENTORG-019**: `enterprise.leave`, by an organization admin, records in the registry who asked (and, once answered, what came of it; a leave whose outcome could not be recorded is answered `enterprise_unavailable`, not `leaving`), publishes first and records the leave, answering `leaving`; asking again, also after a restart, answers the state the enterprise record shows and changes nothing, because the link keeps no lifecycle state of its own; a publication that did not commit sends no leave; an enterprise of one cannot be left.
   Required scenarios: leave-publishes-first, binds-while-leaving, leave-again-unchanged, leave-again-after-restart, no-leave-without-publication, of-one-cannot-leave, leave-timeout-reads-the-state, leave-committed-then-timed-out-answers-leaving, leave-records-who-asked, leave-unsettled-is-not-reported-done
-- **ENTORG-020** [model]: The authority finishes an organization's leave once, and only when no view that shows the organization Joined can still be fresh: only strictly after the due time stamped at the Leave or RemoveOrg commit (that commit's time, plus the maximum age then in force, plus twice the clock skew). A replica that lost the lease finishes nothing, and the due time survives a restart, a change of leader and a change of the maximum age because the record holds it. A second Leave or RemoveOrg while Leaving answers `Unchanged` and writes nothing.
+- **ENTORG-020** [model]: The authority finishes an organization's leave once, and only when no view that shows the organization Joined can still be fresh: only strictly after the due time stamped at the Leave or RemoveOrg commit (that commit's time read by the store under its write row, which every view read also takes, plus the maximum age then in force, plus twice the clock skew). A replica that lost the lease finishes nothing, and the due time survives a restart, a change of leader and a change of the maximum age because the record holds it. A second Leave or RemoveOrg while Leaving answers `Unchanged` and writes nothing.
   Model rules: enterprise-authority-leave-finish#NoFreshJoinedAtFinish, enterprise-authority-leave-finish#FinishedOnce, enterprise-authority-leave-finish#DeposedNeverFinishes, enterprise-authority-leave-finish#RepeatLeaveChangesNothing
-  Required scenarios: repeat-leave-unchanged-memory, repeat-leave-unchanged-sqlite, repeat-leave-unchanged-postgres, remove-while-leaving-unchanged-memory, remove-while-leaving-unchanged-sqlite, remove-while-leaving-unchanged-postgres, finish-before-due-refused-memory, finish-before-due-refused-sqlite, finish-before-due-refused-postgres, finish-past-due-commits-memory, finish-past-due-commits-sqlite, finish-past-due-commits-postgres, due-kept-when-max-age-changes-sqlite, due-kept-when-max-age-changes-postgres
+  Required scenarios: repeat-leave-unchanged-memory, repeat-leave-unchanged-sqlite, repeat-leave-unchanged-postgres, remove-while-leaving-unchanged-memory, remove-while-leaving-unchanged-sqlite, remove-while-leaving-unchanged-postgres, finish-before-due-refused-memory, finish-before-due-refused-sqlite, finish-before-due-refused-postgres, finish-past-due-commits-memory, finish-past-due-commits-sqlite, finish-past-due-commits-postgres, due-kept-when-max-age-changes-sqlite, due-kept-when-max-age-changes-postgres, due-counts-from-the-commit-memory, due-counts-from-the-commit-sqlite, due-counts-from-the-commit-postgres, view-waits-for-the-write-row-sqlite, view-waits-for-the-write-row-postgres
 
 ## Plan
 
@@ -188,7 +188,9 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
 - ENTORG-020: model `AuthorityLeaveFinish` (probe
   `scripts/state-docs/probes/authority-leave-finish.mjs`: every control breaks
   its rule); `spec_entorg_020_*_{memory,sqlite,postgres}` in
-  `crates/nessa-enterprise/tests/authority.rs`; `prop_entorg_003` checks the
+  `crates/nessa-enterprise/tests/authority.rs` (a store that commits later
+  than the leave was asked still stamps from the commit; a view read waits
+  while a write holds the write row); `prop_entorg_003` checks the
   repeat-leave `Unchanged`, the `leave_not_due` step and that only the leave
   stamps the due time, at instants either side of it and under two maximum
   ages.

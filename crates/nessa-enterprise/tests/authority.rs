@@ -1,7 +1,7 @@
 mod common;
 
 use common::*;
-use nessa_auth::domain::OrganizationId;
+use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_enterprise::application::{
     Authority, BindAnswer, EnterpriseFeed, EnterpriseIdSource, EnterpriseStore, StoreAnswer,
     StoreFacts, StoreRead, ViewAnswer,
@@ -96,12 +96,14 @@ impl Place {
         }
     }
 
-    fn open(&self) -> Arc<dyn Stores> {
+    fn open(&self, clock: &Arc<TestClock>) -> Arc<dyn Stores> {
         match self {
-            Self::Memory => Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS)),
-            Self::Sqlite(_) | Self::Postgres(_) => {
-                Arc::new(SqlEnterpriseStore::new(self.sql(1), DEFAULT_MAX_AGE_MS))
-            }
+            Self::Memory => Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS, clock.clone())),
+            Self::Sqlite(_) | Self::Postgres(_) => Arc::new(SqlEnterpriseStore::new(
+                self.sql(1),
+                DEFAULT_MAX_AGE_MS,
+                clock.clone(),
+            )),
         }
     }
 }
@@ -142,7 +144,7 @@ impl Probe {
     async fn create(&self, record: EnterpriseRecord) {
         let revision = record.revision();
         assert_eq!(
-            self.0.found(record, &Actor::Authority, 0).await,
+            self.0.found(record, &Actor::Authority).await,
             StoreAnswer::Committed(revision)
         );
     }
@@ -152,32 +154,91 @@ struct World {
     place: Place,
     raw: Arc<dyn Stores>,
     store: Probe,
-    authority: Authority,
+    authority: Timed,
+    clock: Arc<TestClock>,
     e: EnterpriseId,
+}
+
+struct Timed {
+    authority: Authority,
+    clock: Arc<TestClock>,
+}
+
+impl Timed {
+    fn ids(&self) -> &dyn EnterpriseIdSource {
+        self.authority.ids()
+    }
+
+    async fn apply(
+        &self,
+        enterprise: &EnterpriseId,
+        expected: Revision,
+        actor: &Actor,
+        change: &Change,
+        now_ms: u64,
+    ) -> StoreAnswer {
+        self.clock.set(now_ms);
+        self.authority
+            .apply(enterprise, expected, actor, change)
+            .await
+    }
+
+    async fn apply_current(
+        &self,
+        enterprise: &EnterpriseId,
+        actor: &Actor,
+        change: &Change,
+        now_ms: u64,
+    ) -> StoreAnswer {
+        self.clock.set(now_ms);
+        self.authority
+            .apply_current(enterprise, actor, change)
+            .await
+    }
+
+    async fn bind(
+        &self,
+        enterprise: &EnterpriseId,
+        actor: &Actor,
+        binding: nessa_enterprise::domain::Binding,
+        email: Option<nessa_enterprise::domain::VerifiedEmail>,
+        display_name: PersonName,
+        now_ms: u64,
+    ) -> Result<PersonId, BindAnswer> {
+        self.clock.set(now_ms);
+        self.authority
+            .bind(enterprise, actor, binding, email, display_name)
+            .await
+    }
 }
 
 fn admin() -> Actor {
     Actor::Person(person(1))
 }
 
-fn authority_over(store: Arc<dyn Stores>, first: u8) -> Authority {
-    Authority::new(
-        store,
-        Arc::new(CedarEnterprisePolicy::new().unwrap()),
-        Arc::new(Counter(AtomicU8::new(first))),
-    )
+fn authority_over(store: Arc<dyn Stores>, clock: &Arc<TestClock>, first: u8) -> Timed {
+    Timed {
+        authority: Authority::new(
+            store,
+            Arc::new(CedarEnterprisePolicy::new().unwrap()),
+            Arc::new(Counter(AtomicU8::new(first))),
+        ),
+        clock: clock.clone(),
+    }
 }
 
 async fn world_on(kind: Kind) -> Option<World> {
     let place = Place::new(kind)?;
-    let raw = place.open();
+    let clock = Arc::new(TestClock::default());
+    let raw = place.open(&clock);
     let store = Probe(raw.clone());
     store.create(served("ent-e", person(1), "sub-1")).await;
     store.create(of_one("solo-o1", &org("o1"), 11)).await;
     store.create(of_one("solo-o2", &org("o2"), 12)).await;
     Some(World {
         place,
-        authority: authority_over(raw.clone(), 0),
+        authority: authority_over(raw.clone(), &clock, 0),
+        clock,
         raw,
         store,
         e: enterprise("ent-e"),
@@ -363,7 +424,7 @@ async fn a_join_is_refused_while_another_enterprise_holds_the_org(world: World) 
         world.join(&org("o1"), "solo-o1").await,
         StoreAnswer::Committed(_)
     ));
-    let other = authority_over(world.raw.clone(), 50);
+    let other = authority_over(world.raw.clone(), &world.clock, 50);
     let f = enterprise("ent-f");
     let id = invite("f-invite");
     let change = Change::Invite {
@@ -794,7 +855,7 @@ struct WithoutAudit(Arc<dyn Stores>);
 
 #[async_trait::async_trait]
 impl EnterpriseStore for WithoutAudit {
-    async fn found(&self, _record: EnterpriseRecord, _actor: &Actor, _now_ms: u64) -> StoreAnswer {
+    async fn found(&self, _record: EnterpriseRecord, _actor: &Actor) -> StoreAnswer {
         StoreAnswer::Unavailable
     }
 
@@ -844,12 +905,12 @@ async fn a_store_that_cannot_write_its_audit_reports_unavailable_and_nothing_com
         },
     };
     assert_eq!(
-        authority.apply_current(&w.e, &admin(), &change, 5).await,
+        authority.apply_current(&w.e, &admin(), &change).await,
         StoreAnswer::Unavailable
     );
     assert_eq!(
         authority
-            .bind(&w.e, &admin(), binding("sub-9"), None, named("P"), 5)
+            .bind(&w.e, &admin(), binding("sub-9"), None, named("P"))
             .await,
         Err(BindAnswer::Unavailable)
     );
@@ -1041,7 +1102,12 @@ async fn due_kept_when_max_age_changes(world: World) {
     joined_then_leaving(&world, &leave, 10).await;
     let due = leave_due(&world).await;
     let shorter = authority_over(
-        Arc::new(SqlEnterpriseStore::new(world.place.sql(1), 1_000)),
+        Arc::new(SqlEnterpriseStore::new(
+            world.place.sql(1),
+            1_000,
+            world.clock.clone(),
+        )),
+        &world.clock,
         60,
     );
     assert_eq!(
@@ -1062,6 +1128,111 @@ async fn due_kept_when_max_age_changes(world: World) {
             .await,
         StoreAnswer::Committed(_)
     ));
+}
+
+struct Delayed {
+    inner: Arc<dyn Stores>,
+    clock: Arc<TestClock>,
+    committed_at: u64,
+}
+
+#[async_trait::async_trait]
+impl EnterpriseStore for Delayed {
+    async fn found(&self, record: EnterpriseRecord, actor: &Actor) -> StoreAnswer {
+        self.inner.found(record, actor).await
+    }
+
+    async fn read(&self, enterprise: &EnterpriseId) -> StoreRead<Option<EnterpriseRecord>> {
+        self.inner.read(enterprise).await
+    }
+
+    async fn holder_of(&self, organization: &OrganizationId) -> StoreRead<Option<EnterpriseId>> {
+        self.inner.holder_of(organization).await
+    }
+
+    async fn apply(
+        &self,
+        enterprise: &EnterpriseId,
+        expected: Revision,
+        change: &Change,
+        facts: StoreFacts<'_>,
+    ) -> StoreAnswer {
+        self.clock.set(self.committed_at);
+        self.inner.apply(enterprise, expected, change, facts).await
+    }
+
+    async fn audit(&self, enterprise: &EnterpriseId) -> StoreRead<Vec<AuditEntry>> {
+        self.inner.audit(enterprise).await
+    }
+
+    async fn record_at(
+        &self,
+        enterprise: &EnterpriseId,
+        revision: Revision,
+    ) -> StoreRead<Option<EnterpriseRecord>> {
+        self.inner.record_at(enterprise, revision).await
+    }
+}
+
+async fn due_counts_from_the_commit(world: World) {
+    assert!(matches!(
+        world.join(&org("o1"), "solo-o1").await,
+        StoreAnswer::Committed(_)
+    ));
+    let committed_at = 120_000;
+    let delayed = Authority::new(
+        Arc::new(Delayed {
+            inner: world.raw.clone(),
+            clock: world.clock.clone(),
+            committed_at,
+        }),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(Counter(AtomicU8::new(40))),
+    );
+    world.clock.set(10);
+    let leave = Change::Leave {
+        organization: org("o1"),
+    };
+    assert!(matches!(
+        delayed
+            .apply_current(&world.e, &Actor::Organization(org("o1")), &leave)
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    assert_eq!(
+        leave_due(&world).await,
+        committed_at + DEFAULT_MAX_AGE_MS + LEAVE_MARGIN_MS,
+        "a leave asked at 10 and committed at {committed_at} counts from the commit"
+    );
+}
+
+async fn view_waits_for_the_write_row(world: World) {
+    let (held, hold) = std::sync::mpsc::channel::<()>();
+    let (taken, take) = std::sync::mpsc::channel::<()>();
+    let sql = world.place.sql(1);
+    let writer = std::thread::spawn(move || {
+        sql.write(|tx| {
+            tx.execute(
+                "UPDATE enterprise_writes SET writes = writes + 1 WHERE singleton = 1",
+                nessa_sql::params![],
+            )?;
+            taken.send(()).unwrap();
+            hold.recv().unwrap();
+            Ok::<_, nessa_sql::SqlError>(())
+        })
+        .unwrap();
+    });
+    take.recv().unwrap();
+    let store = world.store.clone();
+    let view = tokio::spawn(async move { store.view(&org("o1"), None, 9).await });
+    tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+    assert!(
+        !view.is_finished(),
+        "a view read waits while a write holds the write row"
+    );
+    held.send(()).unwrap();
+    writer.join().unwrap();
+    assert!(matches!(view.await.unwrap(), ViewAnswer::View(_)));
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1176,6 +1347,46 @@ async fn spec_entorg_020_due_kept_when_max_age_changes_postgres() {
     .await;
 }
 
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_due_counts_from_the_commit_memory() {
+    on(Kind::Memory, |world| {
+        Box::pin(due_counts_from_the_commit(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_due_counts_from_the_commit_sqlite() {
+    on(Kind::Sqlite, |world| {
+        Box::pin(due_counts_from_the_commit(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_due_counts_from_the_commit_postgres() {
+    on(Kind::Postgres, |world| {
+        Box::pin(due_counts_from_the_commit(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_view_waits_for_the_write_row_sqlite() {
+    on(Kind::Sqlite, |world| {
+        Box::pin(view_waits_for_the_write_row(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_view_waits_for_the_write_row_postgres() {
+    on(Kind::Postgres, |world| {
+        Box::pin(view_waits_for_the_write_row(world))
+    })
+    .await;
+}
+
 async fn on(
     kind: Kind,
     case: fn(World) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>,
@@ -1252,7 +1463,8 @@ fn hide() -> Change {
 async fn a_deposed_replica_commits_nothing_and_answers_unavailable(world: World) {
     let before = world.store.read(&world.e).await.unwrap();
     let logged = world.store.audit(&world.e).await.len();
-    let newer = SqlEnterpriseStore::new(world.place.sql(2), DEFAULT_MAX_AGE_MS);
+    let newer =
+        SqlEnterpriseStore::new(world.place.sql(2), DEFAULT_MAX_AGE_MS, world.clock.clone());
     assert_eq!(
         world
             .authority
@@ -1263,13 +1475,13 @@ async fn a_deposed_replica_commits_nothing_and_answers_unavailable(world: World)
     assert_eq!(
         world
             .raw
-            .found(served("ent-late", person(7), "sub-7"), &Actor::Authority, 5)
+            .found(served("ent-late", person(7), "sub-7"), &Actor::Authority)
             .await,
         StoreAnswer::Unavailable
     );
     assert_eq!(world.store.read(&world.e).await.unwrap(), before);
     assert_eq!(world.store.audit(&world.e).await.len(), logged);
-    let leader = authority_over(Arc::new(newer), 60);
+    let leader = authority_over(Arc::new(newer), &world.clock, 60);
     assert!(matches!(
         leader.apply_current(&world.e, &admin(), &hide(), 6).await,
         StoreAnswer::Committed(_)
@@ -1306,7 +1518,7 @@ async fn a_failed_audit_write_rolls_the_whole_change_back(world: World) {
     assert_eq!(
         world
             .raw
-            .found(served("ent-g", person(8), "sub-8"), &Actor::Authority, 5)
+            .found(served("ent-g", person(8), "sub-8"), &Actor::Authority)
             .await,
         StoreAnswer::Unavailable
     );
@@ -1319,10 +1531,11 @@ async fn a_failed_audit_write_rolls_the_whole_change_back(world: World) {
         None
     );
     assert_eq!(world.store.read(&enterprise("ent-g")).await, None);
-    let retry = SqlEnterpriseStore::new(world.place.sql(1), DEFAULT_MAX_AGE_MS);
+    let retry =
+        SqlEnterpriseStore::new(world.place.sql(1), DEFAULT_MAX_AGE_MS, world.clock.clone());
     assert_eq!(
         retry
-            .found(served("ent-g", person(8), "sub-8"), &Actor::Authority, 6)
+            .found(served("ent-g", person(8), "sub-8"), &Actor::Authority)
             .await,
         StoreAnswer::Unavailable
     );
@@ -1360,7 +1573,7 @@ async fn records_versions_and_audit_survive_a_restart(world: World) {
         world.join(&org("o1"), "solo-o1").await,
         StoreAnswer::Committed(_)
     ));
-    let reopened = Probe(world.place.open());
+    let reopened = Probe(world.place.open(&world.clock));
     for id in [&world.e, &enterprise("solo-o1"), &enterprise("solo-o2")] {
         assert_eq!(reopened.read(id).await, world.store.read(id).await);
         assert_eq!(reopened.audit(id).await, world.store.audit(id).await);

@@ -203,7 +203,12 @@ while Leaving answers the same.
 **Leave due time (ENT-1c, ENTORG-020).** The commit that starts a leave
 (`Leave` or `RemoveOrg` on a Joined organization) stamps
 `OrgRow.leave_due_at_ms` = that commit's time + the store's maximum age then
-in force + `LEAVE_MARGIN_MS` (`2 * CLOCK_SKEW_MS`). The record is the one
+in force + `LEAVE_MARGIN_MS` (`2 * CLOCK_SKEW_MS`). The commit's time is a
+reading of the store's clock taken inside the write transaction, once the
+write row is held; no caller passes a time to `EnterpriseStore::apply` or
+`found`, so a request that waits across reads, retries and the queue for the
+row cannot stamp an earlier time. A view read takes the same row (shared on
+Postgres), so every Joined view was read before that reading. The record is the one
 owner of the due time: it is kept exactly while the organization is Leaving,
 survives restarts and leader changes, and nothing else derives it. A second
 `Leave` or `RemoveOrg` while Leaving answers `Unchanged`, writes nothing and

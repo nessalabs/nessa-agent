@@ -6,8 +6,10 @@ use crate::domain::{
     Actor, AuditEntry, Change, EnterpriseId, EnterpriseRecord, HeldMark, Revision,
 };
 use async_trait::async_trait;
+use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::OrganizationId;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use tokio::sync::Mutex;
 
 #[derive(Default)]
@@ -100,21 +102,24 @@ fn settled<T>(answer: Result<T, Broken>, failed: T) -> T {
 pub struct MemoryAuthority {
     state: Mutex<State>,
     max_age_ms: u64,
+    clock: Arc<dyn Clock>,
 }
 
 impl MemoryAuthority {
-    pub fn new(max_age_ms: u64) -> Self {
+    pub fn new(max_age_ms: u64, clock: Arc<dyn Clock>) -> Self {
         Self {
             state: Mutex::new(State::default()),
             max_age_ms,
+            clock,
         }
     }
 }
 
 #[async_trait]
 impl EnterpriseStore for MemoryAuthority {
-    async fn found(&self, record: EnterpriseRecord, actor: &Actor, now_ms: u64) -> StoreAnswer {
+    async fn found(&self, record: EnterpriseRecord, actor: &Actor) -> StoreAnswer {
         let mut state = self.state.lock().await;
+        let now_ms = self.clock.unix_milliseconds();
         settled(
             found_in(&mut *state, &record, actor, now_ms),
             StoreAnswer::Unavailable,
@@ -138,6 +143,7 @@ impl EnterpriseStore for MemoryAuthority {
         facts: StoreFacts<'_>,
     ) -> StoreAnswer {
         let mut state = self.state.lock().await;
+        let now_ms = self.clock.unix_milliseconds();
         settled(
             apply_in(
                 &mut *state,
@@ -145,6 +151,7 @@ impl EnterpriseStore for MemoryAuthority {
                 expected,
                 change,
                 &facts,
+                now_ms,
                 self.max_age_ms,
             ),
             StoreAnswer::Unavailable,

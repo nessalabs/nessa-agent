@@ -1,5 +1,6 @@
 #![allow(dead_code)]
 
+use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, GroupName, OrganizationId, PersonName};
 use nessa_enterprise::domain::{
@@ -9,6 +10,22 @@ use nessa_enterprise::domain::{
 };
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+#[derive(Default)]
+pub struct TestClock(AtomicU64);
+
+impl TestClock {
+    pub fn set(&self, now_ms: u64) {
+        self.0.store(now_ms, Ordering::SeqCst);
+    }
+}
+
+impl Clock for TestClock {
+    fn unix_milliseconds(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
 
 pub const ISSUER: &str = "https://sign-in.example";
 pub const CLIENT: &str = "nessa";

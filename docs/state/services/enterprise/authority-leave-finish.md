@@ -4,18 +4,21 @@ title: "Finish an organization's leave once no view still says it is joined"
 kind: statechart
 status: proposed
 parent: enterprise
-summary: "The Leave or RemoveOrg commit stores the due time in the record: that
-  commit's clock reading, plus the maximum age the committing replica runs with,
-  plus a margin of four single-clock errors (2 × CLOCK_SKEW_MS). A finish decides from its own clock against
-  that stored time, refuses until its clock is past it, and commits under the
-  lease's fence while the row is still Leaving. A view is stamped before its
-  read, so a view signed late by a deposed replica still expires in time. A
-  second Leave answers Unchanged."
+summary: "The Leave or RemoveOrg commit stores the due time in the record: a
+  clock reading taken under the store's write row, plus the maximum age the
+  committing replica runs with, plus a margin of four single-clock errors (2 ×
+  CLOCK_SKEW_MS). A finish decides from its own clock against that stored time,
+  refuses until its clock is past it, and commits under the lease's fence while
+  the row is still Leaving. A view is stamped before its read and reads under
+  the same write row, so no view signed late or read during the commit outlives
+  the due time. A second Leave answers Unchanged."
 sources:
   - docs/state/tla/services/enterprise/AuthorityLeaveFinish.tla
   - docs/design/enterprise-layer/contracts.md
   - crates/nessa-enterprise/src/domain/change.rs
   - crates/nessa-enterprise/src/domain/record.rs
+  - crates/nessa-enterprise/src/infrastructure/sql/mod.rs
+  - crates/nessa-enterprise/src/infrastructure/memory.rs
 diagramLinks: {}
 model:
   spec: tla/services/enterprise/AuthorityLeaveFinish.tla
@@ -28,8 +31,8 @@ model:
     SignView: "The replica that read the view signs it, leading or not, at any later
       time."
     HolderAccepts: "The holder takes the late-signed view while its clock finds it fresh."
-    CommitLeave: "The leader commits the leave and the record keeps the due time
-      from its clock and maximum age."
+    CommitLeave: "The leader takes the write row, reads its clock and commits
+      Leaving with the due time from that reading and its maximum age."
     RepeatLeave: "A second leave while Leaving writes the due time again."
     Lead: "A replica takes the lease and the fence rises to its epoch."
     Crash: "The leader crashes and loses its wake, its pending read, a resend and
@@ -40,9 +43,9 @@ model:
     Retry: "The replica lost the finish's answer and sends the same commit again."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-17T22:04:37.225Z
+  date: 2026-12-17T23:32:44.050Z
   config: tla/services/enterprise/AuthorityLeaveFinish.cfg
-  modelDigest: fd12ca12acc623b4b14f7cd42594fb89890e9c6e200e8d2deb328c25f24cd548
+  modelDigest: 099818454e3dd851d115c1d1a20e856f5af7eed6f933f45ed276b595fde96f0e
   states: 1175
   held:
     - TypeOK
@@ -94,8 +97,13 @@ stateDiagram-v2
 
 ### The due time
 
-The commit stores the due time as its own clock reading, plus the maximum age
-the committing replica runs with, plus a margin. A finish reads it from the
+The commit stores the due time as a clock reading, plus the maximum age the
+committing replica runs with, plus a margin. The reading is taken inside the
+commit's transaction, after the store's write row is held, never when the
+leave was asked: a request can wait across reads, retries and the queue for
+the write row while other replicas still read and sign Joined views. A view
+read takes the same write row, so a view either read before the reading was
+taken or sees Leaving. A finish reads it from the
 record and compares it with the finishing replica's clock. It never works the
 time out again from its own maximum age, so a restart or a new leader with a
 different setting cannot move it.
@@ -160,6 +168,11 @@ progress property. The finite run does not check it: time is bounded there.
   time.** With 2S, a fast reader, a slow committer and a fast finisher meet a
   view still fresh. With 4S and a finish allowed at the due time itself, the
   same clocks meet a view in its last fresh moment.
+- **The due time counts from a reading under the write row.** Counted from
+  the time the leave was asked, a request that waits before it commits gives
+  a due time that a view read in that wait outlives. Counted from a reading
+  under the write row while views do not take that row, a view read between
+  the reading and the commit outlives it the same way.
 - **The stamp is taken before the read.** Stamped at signing, a view a
   replica read before the leave and signs after it is fresh long after the
   due time.
@@ -178,7 +191,13 @@ progress property. The finite run does not check it: time is bounded there.
 ## Bounded rule model
 
 Two replicas, one holder, one organization. Clock readings are within one
-tick (S) of true time and free inside that band. R1 runs with a maximum age
+tick (S) of true time and free inside that band. Under the write row the
+leave's clock reading and its commit are one step: every step a rule reads (a
+view read, another leave, a finish) waits for that row. The two controls let
+Joined views be read after the reading the due time counts from; the model
+runs that as a commit whose reading is up to one tick older than any clock
+reads now, after a read in the leave's tick, and one tick is already enough to
+break the margin. R1 runs with a maximum age
 of two ticks, R2 with one, so two settings are in force at once; R1 starts
 with the lease. The fence can rise once.
 Only the leader's crash is a step. The model follows one Joined view, read
@@ -201,6 +220,8 @@ a time.
 | Finish on the wake without checking the due time | `NoFreshJoinedAtFinish` |
 | Use a margin of 2S, one pairwise skew | `NoFreshJoinedAtFinish` |
 | Finish at the due time itself instead of strictly after it | `NoFreshJoinedAtFinish` |
+| Count the due time from the clock the leave was asked at, not one read under the write row | `NoFreshJoinedAtFinish` |
+| Let a view read Joined between the due-time stamp and the commit | `NoFreshJoinedAtFinish` |
 | Stamp a view when it is signed instead of before its read | `NoFreshJoinedAtFinish` |
 | Derive the due time from the finishing replica's maximum age | `NoFreshJoinedAtFinish` |
 | Let a replica without the lease finish | `DeposedNeverFinishes` |
