@@ -12,7 +12,7 @@ import {
   TableRow,
 } from "@nessa-ui/react/table"
 import type { Block, StatItem } from "../../../model/dashboard/dashboard"
-import { headlineOf, type Evaluation, type Part } from "../../../model/dashboard/evaluate"
+import { formatValue, headlineOf, type Evaluation, type Part } from "../../../model/dashboard/evaluate"
 import { resultOf } from "../../../model/dashboard/trace"
 import { Traced, useTraceReach } from "./traced"
 import { rowLine } from "./row-line"
@@ -227,8 +227,8 @@ function Bars({ metric }: { metric: string }) {
             className="dashboard-bar"
           >
             <span className="dashboard-bar-label">{part.key}</span>
-            <Meter value={part.value / most} label={part.key} valueText={`${part.value}`} />
-            <span className="dashboard-bar-value">{part.value}</span>
+            <Meter value={part.value / most} label={part.key} valueText={formatValue(part.value, "number")} />
+            <span className="dashboard-bar-value">{formatValue(part.value, "number")}</span>
           </Traced>
         ))}
       </div>

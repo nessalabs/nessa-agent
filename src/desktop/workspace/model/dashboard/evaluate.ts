@@ -42,26 +42,32 @@ export interface Evaluation {
 
 export type Evaluations = ReadonlyMap<string, Evaluation>
 
-function sameScalar(cell: Cell | undefined, wanted: string | number | boolean | null): boolean {
+export function is(cell: Cell | undefined, wanted: string | number | boolean | null): boolean {
   if (Array.isArray(cell)) return cell.some((item) => item === wanted)
   return (cell ?? null) === wanted
+}
+
+export function matchesPattern(cell: Cell | undefined, pattern: RegExp): boolean {
+  return Array.isArray(cell)
+    ? cell.some((item) => pattern.test(item))
+    : pattern.test(cell === null || cell === undefined ? "" : String(cell))
+}
+
+export function patternOf(source: string): RegExp {
+  return new RegExp(source, "i")
 }
 
 function matches(cell: Cell | undefined, match: Match): boolean {
   const rule = ruleOf(match)
   switch (rule.kind) {
     case "is":
-      return sameScalar(cell, rule.value)
+      return is(cell, rule.value)
     case "any":
-      return rule.values.some((wanted) => sameScalar(cell, wanted))
+      return rule.values.some((wanted) => is(cell, wanted))
     case "not":
-      return !sameScalar(cell, rule.value)
-    case "matches": {
-      const pattern = new RegExp(rule.pattern, "i")
-      return Array.isArray(cell)
-        ? cell.some((item) => pattern.test(item))
-        : pattern.test(cell === null || cell === undefined ? "" : String(cell))
-    }
+      return !is(cell, rule.value)
+    case "matches":
+      return matchesPattern(cell, patternOf(rule.pattern))
   }
 }
 
@@ -89,7 +95,17 @@ export function weekOf(cell: Cell | undefined): string | undefined {
   return new Date(at - weekday * day).toISOString().slice(0, 10)
 }
 
-function median(values: readonly number[]): number | undefined {
+export function daysBetween(from: Cell | undefined, until: Cell | undefined): number | undefined {
+  const start = dateOf(from)
+  const end = dateOf(until)
+  return start === undefined || end === undefined ? undefined : Math.round((end - start) / day)
+}
+
+export function divide(top: number | undefined, bottom: number | undefined): number | undefined {
+  return top === undefined || bottom === undefined || bottom === 0 ? undefined : top / bottom
+}
+
+export function median(values: readonly number[]): number | undefined {
   if (values.length === 0) return undefined
   const sorted = [...values].sort((a, b) => a - b)
   const middle = Math.floor(sorted.length / 2)
@@ -141,7 +157,29 @@ export function headlineOf(value: Value): number | undefined {
   }
 }
 
-function keysOfCell(cell: Cell | undefined): readonly string[] {
+function byCount(a: Part, b: Part): number {
+  return b.value - a.value || a.key.localeCompare(b.key)
+}
+
+function counted(keys: readonly string[]): Part[] {
+  return partsBy(
+    keys.map((key) => ({ key })),
+    keys.map((_, index) => index),
+    (row) => [String(row.key)],
+  )
+}
+
+export function countBy(keys: readonly string[]): [string, number][] {
+  return counted(keys)
+    .sort(byCount)
+    .map((part) => [part.key, part.value])
+}
+
+export function countByWeek(weeks: readonly (string | undefined)[]): [string, number][] {
+  return everyWeek(counted(weeks.filter((week) => week !== undefined))).map((part) => [part.key, part.value])
+}
+
+export function keysOf(cell: Cell | undefined): readonly string[] {
   if (Array.isArray(cell)) return cell
   if (cell === null || cell === undefined) return []
   return [String(cell)]
@@ -167,31 +205,24 @@ function evaluateOne(
     if (bottom.kind === "problem") return bottom
     if (top.kind !== "number" || bottom.kind !== "number")
       return { kind: "problem", problem: `${metric.id} divides metrics that are not numbers` }
-    const value =
-      top.value === undefined || bottom.value === undefined || bottom.value === 0
-        ? undefined
-        : top.value / bottom.value
-    return { kind: "number", value, rows: top.rows, inputs: [of, to] }
+    return { kind: "number", value: divide(top.value, bottom.value), rows: top.rows, inputs: [of, to] }
   }
   if ("median" in formula) {
     const [from, until] = formula.median.daysBetween
     const kept: number[] = []
     const days: number[] = []
     for (const index of rowsWhere(rows, formula.median.where)) {
-      const start = dateOf(rows[index]?.[from])
-      const end = dateOf(rows[index]?.[until])
-      if (start === undefined || end === undefined) continue
+      const between = daysBetween(rows[index]?.[from], rows[index]?.[until])
+      if (between === undefined) continue
       kept.push(index)
-      days.push(Math.round((end - start) / day))
+      days.push(between)
     }
     return { kind: "number", value: median(days), rows: kept, inputs: [] }
   }
   if ("countBy" in formula) {
     const { field, where, top } = formula.countBy
     const kept = rowsWhere(rows, where)
-    const parts = partsBy(rows, kept, (row) => keysOfCell(row[field])).sort(
-      (a, b) => b.value - a.value || a.key.localeCompare(b.key),
-    )
+    const parts = partsBy(rows, kept, (row) => keysOf(row[field])).sort(byCount)
     return { kind: "groups", parts: top === undefined ? parts : parts.slice(0, top), rows: kept }
   }
   if ("perWeek" in formula) {
@@ -216,6 +247,18 @@ function evaluateOne(
   }
   return { kind: "rows", rows: rowsWhere(rows, formula.rows.where) }
 }
+
+export const formulaHelpers = {
+  is,
+  matches: matchesPattern,
+  keysOf,
+  weekOf,
+  daysBetween,
+  median,
+  countBy,
+  countByWeek,
+  divide,
+} as const
 
 export function evaluate(dashboard: Dashboard): Evaluations {
   const metrics = new Map(dashboard.metrics.map((metric) => [metric.id, metric]))

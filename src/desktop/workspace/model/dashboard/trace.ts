@@ -7,7 +7,7 @@ import {
   type Scalar,
   type Where,
 } from "./dashboard"
-import { formatValue, headlineOf, type Evaluations, type Part, type Value } from "./evaluate"
+import { formatValue, headlineOf, patternOf, type Evaluations, type Part, type Value } from "./evaluate"
 
 export interface TraceTarget {
   readonly metric: string
@@ -37,16 +37,6 @@ export interface Trace {
   readonly problem?: string
 }
 
-type FieldShape = "list" | "number" | "scalar" | "mixed"
-
-function shapeOf(source: DashboardSource, field: string): FieldShape {
-  const cells = source.rows.map((row) => row[field]).filter((cell) => cell !== undefined && cell !== null)
-  if (cells.length > 0 && cells.every(Array.isArray)) return "list"
-  if (cells.some(Array.isArray)) return "mixed"
-  if (cells.length > 0 && cells.every((cell) => typeof cell === "number")) return "number"
-  return "scalar"
-}
-
 function sourceName(source: DashboardSource): string {
   return source.id.replace(/[^A-Za-z0-9_]/g, "_")
 }
@@ -60,34 +50,23 @@ function literal(value: Scalar): string {
   return JSON.stringify(value)
 }
 
-function isTest(read: string, shape: FieldShape, value: Scalar): string {
-  if (shape === "list") return `${read}.includes(${literal(value)})`
-  if (shape === "mixed") return `has(${read}, ${literal(value)})`
-  return value === null ? `${read} == null` : `${read} === ${literal(value)}`
+function isTest(read: string, value: Scalar): string {
+  return `is(${read}, ${literal(value)})`
 }
 
-function test(source: DashboardSource, item: string, field: string, match: Match): string {
+function test(item: string, field: string, match: Match): string {
   const read = `${item}.${field}`
-  const shape = shapeOf(source, field)
   const rule = ruleOf(match)
   switch (rule.kind) {
     case "is":
-      return isTest(read, shape, rule.value)
+      return isTest(read, rule.value)
     case "any":
-      return `(${rule.values.map((value) => isTest(read, shape, value)).join(" || ")})`
+      return `(${rule.values.map((value) => isTest(read, value)).join(" || ")})`
     case "not":
-      return `!(${isTest(read, shape, rule.value)})`
-    case "matches": {
-      const pattern = new RegExp(rule.pattern, "i").toString()
-      return shape === "list"
-        ? `${read}.some((value) => ${pattern}.test(value))`
-        : `${pattern}.test(${read} ?? "")`
-    }
+      return `!${isTest(read, rule.value)}`
+    case "matches":
+      return `matches(${read}, ${patternOf(rule.pattern).toString()})`
   }
-}
-
-function partValue(source: DashboardSource, field: string, key: string): Scalar {
-  return shapeOf(source, field) === "number" ? Number(key) : key
 }
 
 function filtered(source: DashboardSource, tests: readonly string[]): string {
@@ -99,7 +78,7 @@ function filtered(source: DashboardSource, tests: readonly string[]): string {
 
 function testsOf(source: DashboardSource, where: Where | undefined): string[] {
   const item = rowName(source)
-  return Object.entries(where ?? {}).map(([field, match]) => test(source, item, field, match))
+  return Object.entries(where ?? {}).map(([field, match]) => test(item, field, match))
 }
 
 function indented(code: string, by: string): string {
@@ -110,22 +89,15 @@ export function formulaCode(metric: Metric, source: DashboardSource, part?: stri
   const formula: Formula = metric.formula
   const item = rowName(source)
   if ("count" in formula) return `${filtered(source, testsOf(source, formula.count.where))}\n  .length`
-  if ("ratio" in formula) {
-    const { of, to } = formula.ratio
-    return metric.format === "percent" ? `Math.round((${of} / ${to}) * 100)` : `${of} / ${to}`
-  }
+  if ("ratio" in formula) return `divide(${formula.ratio.of}, ${formula.ratio.to})`
   if ("median" in formula) {
     const [from, until] = formula.median.daysBetween
-    const tests = [
-      ...testsOf(source, formula.median.where),
-      `${item}.${from} != null`,
-      `${item}.${until} != null`,
-    ]
     return [
       "median(",
-      `  ${indented(filtered(source, tests), "  ")}`,
+      `  ${indented(filtered(source, testsOf(source, formula.median.where)), "  ")}`,
       `    .map((${item}) =>`,
-      `      daysBetween(${item}.${from}, ${item}.${until})),`,
+      `      daysBetween(${item}.${from}, ${item}.${until}))`,
+      `    .filter((days) => days !== undefined),`,
       ")",
     ].join("\n")
   }
@@ -133,15 +105,11 @@ export function formulaCode(metric: Metric, source: DashboardSource, part?: stri
     const { field, where, top } = formula.countBy
     const tests = testsOf(source, where)
     if (part !== undefined)
-      return `${filtered(source, [
-        ...tests,
-        isTest(`${item}.${field}`, shapeOf(source, field), partValue(source, field, part)),
-      ])}\n  .length`
-    const spread = shapeOf(source, field) === "scalar" || shapeOf(source, field) === "number" ? "map" : "flatMap"
+      return `${filtered(source, [...tests, `keysOf(${item}.${field}).includes(${literal(part)})`])}\n  .length`
     return [
       "countBy(",
       `  ${indented(filtered(source, tests), "  ")}`,
-      `    .${spread}((${item}) => ${item}.${field}),`,
+      `    .flatMap((${item}) => keysOf(${item}.${field})),`,
       `)${top === undefined ? "" : `\n  .slice(0, ${top})`}`,
     ].join("\n")
   }

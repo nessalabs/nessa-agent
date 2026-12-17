@@ -65,12 +65,12 @@ describe("a dashboard's numbers", () => {
     const metric = (id: string) => dashboard.metrics.find((item) => item.id === id)
     if (!source) throw new Error("no source")
     expect(formulaCode(metric("closed")!, source)).toBe(
-      'issues\n  .filter((issue) =>\n    issue.state === "closed")\n  .length',
+      'issues\n  .filter((issue) =>\n    is(issue.state, "closed"))\n  .length',
     )
     expect(formulaCode(metric("labels")!, source, "bug")).toBe(
-      'issues\n  .filter((issue) =>\n    issue.labels.includes("bug"))\n  .length',
+      'issues\n  .filter((issue) =>\n    keysOf(issue.labels).includes("bug"))\n  .length',
     )
-    expect(formulaCode(metric("share")!, source)).toBe("Math.round((closed / total) * 100)")
+    expect(formulaCode(metric("share")!, source)).toBe("divide(closed, total)")
   })
 
   it("keep only the top groups a countBy asks for, largest first", () => {

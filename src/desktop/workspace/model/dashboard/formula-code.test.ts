@@ -1,34 +1,10 @@
 import { describe, expect, it } from "vitest"
 import sample from "../../adapters/in-memory/sample-issues.dashboard.json?raw"
-import { readDashboard, type Cell, type Dashboard } from "./dashboard"
-import { evaluate, weekOf, type Evaluations } from "./evaluate"
+import { readDashboard, type Dashboard } from "./dashboard"
+import { evaluate, formulaHelpers, type Evaluations } from "./evaluate"
 import { formulaCode, type TraceTarget } from "./trace"
 
-const day = 86_400_000
-
-const helpers = {
-  countBy: (values: readonly unknown[]) => {
-    const counts = new Map<string, number>()
-    for (const value of values) if (value != null) counts.set(String(value), (counts.get(String(value)) ?? 0) + 1)
-    return [...counts].sort((a, b) => b[1] - a[1] || a[0].localeCompare(b[0]))
-  },
-  countByWeek: (weeks: readonly (string | undefined)[]) => {
-    const counts = new Map<string, number>()
-    for (const week of weeks) if (week !== undefined) counts.set(week, (counts.get(week) ?? 0) + 1)
-    return counts
-  },
-  median: (values: readonly number[]) => {
-    const sorted = [...values].sort((a, b) => a - b)
-    const middle = Math.floor(sorted.length / 2)
-    return sorted.length % 2 === 1
-      ? sorted[middle]
-      : ((sorted[middle - 1] ?? 0) + (sorted[middle] ?? 0)) / 2
-  },
-  daysBetween: (from: string, until: string) =>
-    Math.round((Date.parse(`${until.slice(0, 10)}T00:00:00Z`) - Date.parse(`${from.slice(0, 10)}T00:00:00Z`)) / day),
-  weekOf: (cell: Cell) => weekOf(cell),
-  has: (cell: Cell, value: unknown) => (Array.isArray(cell) ? cell.includes(value as string) : cell === value),
-}
+const helpers = formulaHelpers
 
 function run(dashboard: Dashboard, target: TraceTarget, seen = new Set<string>()): unknown {
   const metric = dashboard.metrics.find((each) => each.id === target.metric)
@@ -37,7 +13,7 @@ function run(dashboard: Dashboard, target: TraceTarget, seen = new Set<string>()
   const code = formulaCode(metric, source, target.part)
   const inputs = "ratio" in metric.formula ? [metric.formula.ratio.of, metric.formula.ratio.to] : []
   const bound = Object.fromEntries(
-    inputs.map((id) => [id, seen.has(id) ? Number.NaN : run(dashboard, { metric: id }, new Set([...seen, id]))]),
+    inputs.map((id) => [id, seen.has(id) ? undefined : run(dashboard, { metric: id }, new Set([...seen, id]))]),
   )
   const names = [source.id, ...Object.keys(helpers), ...inputs]
   const values = [source.rows, ...Object.values(helpers), ...inputs.map((id) => bound[id])]
@@ -47,7 +23,7 @@ function run(dashboard: Dashboard, target: TraceTarget, seen = new Set<string>()
 function expectSame(dashboard: Dashboard, evaluations: Evaluations, target: TraceTarget): void {
   const evaluation = evaluations.get(target.metric)
   if (!evaluation) throw new Error(`no ${target.metric}`)
-  const { value, metric } = evaluation
+  const { value } = evaluation
   const got = run(dashboard, target)
   const where = JSON.stringify(target)
   if (target.part !== undefined) {
@@ -57,9 +33,7 @@ function expectSame(dashboard: Dashboard, evaluations: Evaluations, target: Trac
   }
   switch (value.kind) {
     case "number":
-      expect(got, where).toBe(
-        metric.format === "percent" && value.value !== undefined ? Math.round(value.value * 100) : value.value,
-      )
+      expect(got, where).toBe(value.value)
       return
     case "rows":
       expect(got, where).toBe(value.rows.length)
@@ -68,9 +42,7 @@ function expectSame(dashboard: Dashboard, evaluations: Evaluations, target: Trac
       expect(got, where).toEqual(value.parts.map((part) => [part.key, part.value]))
       return
     case "series":
-      expect(got, where).toEqual(
-        new Map(value.parts.filter((part) => part.value > 0).map((part) => [part.key, part.value])),
-      )
+      expect(got, where).toEqual(value.parts.map((part) => [part.key, part.value]))
       return
     case "problem":
       return
@@ -95,10 +67,11 @@ const edge = JSON.stringify({
       name: "Items",
       file: "items.json",
       rows: [
-        { size: 3, labels: ["bug", "ui"], note: "Flaky / CI", team: null },
-        { size: 3, labels: ["bug"], note: null, team: "core" },
-        { size: 5, labels: ["ui"], note: "ok", team: "core" },
-        { size: 8, labels: [], team: "web" },
+        { size: 3, labels: ["bug", "ui"], note: "Flaky / CI", team: null, flag: true, mixed: ["a", "b"], opened: "2026-01-05", shut: "2026-01-09" },
+        { size: 3, labels: ["bug"], note: null, team: "core", flag: false, mixed: "b", opened: "2026-01-06", shut: "soon" },
+        { size: 5, labels: ["ui"], note: "ok", team: "core", flag: true, mixed: 7, opened: "2026-01-20" },
+        { size: 8, labels: [], team: "web", mixed: null, opened: "not a date", shut: "2026-02-01" },
+        { size: "8", team: "web", flag: true, opened: "2026-02-02", shut: "2026-02-03" },
       ],
     },
   ],
@@ -108,6 +81,14 @@ const edge = JSON.stringify({
     { id: "slash", label: "Slash", description: "d", source: "items", formula: { count: { where: { note: { matches: "y /" } } } } },
     { id: "noTeam", label: "No team", description: "d", source: "items", formula: { count: { where: { team: null } } } },
     { id: "notCore", label: "Not core", description: "d", source: "items", formula: { count: { where: { team: { not: "core" } } } } },
+    { id: "byFlag", label: "By flag", description: "d", source: "items", formula: { countBy: { field: "flag" } } },
+    { id: "byMixed", label: "By mixed", description: "d", source: "items", formula: { countBy: { field: "mixed" } } },
+    { id: "exactB", label: "Exactly b", description: "d", source: "items", formula: { count: { where: { mixed: { matches: "^b$" } } } } },
+    { id: "bugs", label: "Bugs", description: "d", source: "items", formula: { count: { where: { labels: "bug" } } } },
+    { id: "none", label: "None", description: "d", source: "items", formula: { count: { where: { team: "nobody" } } } },
+    { id: "bugsOfNone", label: "Bugs of none", description: "d", source: "items", format: "percent", formula: { ratio: { of: "bugs", to: "none" } } },
+    { id: "daysOpen", label: "Days open", description: "d", source: "items", format: "days", formula: { median: { daysBetween: ["opened", "shut"] } } },
+    { id: "weekly", label: "Weekly", description: "d", source: "items", formula: { perWeek: { field: "opened" } } },
     { id: "someTeams", label: "Some", description: "d", source: "items", formula: { count: { where: { team: ["web", "core"] } } } },
   ],
   blocks: [],

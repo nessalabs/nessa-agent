@@ -183,6 +183,20 @@
    }
   },
   {
+   "id": "bugsOpen",
+   "label": "Open bugs",
+   "description": "Open issues with the bug label.",
+   "source": "issues",
+   "formula": {
+    "count": {
+     "where": {
+      "labels": "bug",
+      "state": "open"
+     }
+    }
+   }
+  },
+  {
    "id": "byLabel",
    "label": "Issues by label",
    "description": "How many issues carry each label. An issue with two labels counts once under each.",
@@ -208,7 +222,7 @@
   {
    "id": "openList",
    "label": "Open issues",
-   "description": "Every open issue, newest first.",
+   "description": "Every open issue, in the order the file lists them.",
    "source": "issues",
    "formula": {
     "rows": {
@@ -252,6 +266,9 @@
     },
     {
      "metric": "highOpen"
+    },
+    {
+     "metric": "bugsOpen"
     }
    ]
   },
