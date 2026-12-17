@@ -4,8 +4,8 @@
 
 use super::store::{begin, commit_in, failed, insert_issue, read_id, unreadable, LocalIssueStore};
 use crate::application::{
-    IssueFuture, MirrorBinding, MirrorCard, MirrorLinkRow, MirrorPage, MirrorRefusal, MirrorStore, MirrorWrite,
-    PageEffect, ScopeRow, Shared, StoreError,
+    IssueFuture, MirrorBinding, MirrorCard, MirrorLinkRow, MirrorPage, MirrorRefusal, MirrorStore,
+    MirrorWrite, PageEffect, ScopeRow, Shared, StoreError,
 };
 use crate::domain::{Actor, Entry, EntryId, EntryKind, ExternalSource, IssueId, PersonMove};
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, Transaction};

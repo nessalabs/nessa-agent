@@ -1267,7 +1267,10 @@ fn issue_provider(
 ) -> Option<Probe> {
     let program = std::path::PathBuf::from(std::env::var_os("NESSA_ISSUE_PROVIDER_PROGRAM")?);
     let scope = std::env::var("NESSA_ISSUE_PROVIDER_SCOPE").ok()?;
-    let mcp = match std::env::var("NESSA_ISSUE_PROVIDER_PROTOCOL").ok().as_deref() {
+    let mcp = match std::env::var("NESSA_ISSUE_PROVIDER_PROTOCOL")
+        .ok()
+        .as_deref()
+    {
         None => false,
         Some("mcp") => true,
         Some(_) => return None,

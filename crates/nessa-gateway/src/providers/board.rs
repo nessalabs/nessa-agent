@@ -36,6 +36,9 @@ pub(crate) enum Job {
 pub(crate) struct MirrorJob {
     pub binding: nessa_issues::application::MirrorBinding,
     pub at: i64,
+    /// Only the scope check a board list makes: open every scope, read no
+    /// page.
+    pub check_only: bool,
     pub audit: Option<super::mcp::MirrorAudit>,
 }
 

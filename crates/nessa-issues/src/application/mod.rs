@@ -15,8 +15,8 @@ pub use linked_work::{
     RATE_LIMIT_PAUSE_MS, REFRESH_FLOOR_MS,
 };
 pub use mirrors::{
-    new_mirror, MirrorBinding, MirrorCard, MirrorExtras, MirrorLinkRow, MirrorPage, MirrorRefusal, MirrorStore,
-    MirrorWrite, PageEffect, ScopeRow, Shared,
+    new_mirror, MirrorBinding, MirrorCard, MirrorExtras, MirrorLinkRow, MirrorPage, MirrorRefusal,
+    MirrorStore, MirrorWrite, PageEffect, ScopeRow, Shared,
 };
 pub use outbox::{NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed};
 pub use ports::{

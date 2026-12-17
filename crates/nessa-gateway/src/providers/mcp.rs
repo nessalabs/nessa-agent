@@ -67,10 +67,9 @@ impl Failure {
 fn validator(name: &str) -> Option<&'static Validator> {
     static VALIDATORS: std::sync::LazyLock<Option<Vec<(String, Validator)>>> =
         std::sync::LazyLock::new(|| {
-            let schema: Value = serde_json::from_str(include_str!(
-                "../../../../protocol/providers/mcp/v1.json"
-            ))
-            .ok()?;
+            let schema: Value =
+                serde_json::from_str(include_str!("../../../../protocol/providers/mcp/v1.json"))
+                    .ok()?;
             let product: Value =
                 serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).ok()?;
             let id = product["$id"].as_str()?.to_owned();
@@ -83,7 +82,8 @@ fn validator(name: &str) -> Option<&'static Validator> {
             defs.keys()
                 .filter(|name| name.ends_with(".output") || *name == "failure")
                 .map(|name| {
-                    let selected = json!({"$defs": schema["$defs"], "$ref": format!("#/$defs/{name}")});
+                    let selected =
+                        json!({"$defs": schema["$defs"], "$ref": format!("#/$defs/{name}")});
                     let built = jsonschema::options()
                         .offline()
                         .with_registry(&registry)
@@ -163,13 +163,20 @@ impl Client {
 
     /// `provider_open` for `scope`: the capabilities it grants.
     pub(crate) async fn open_scope(&self, scope: &str) -> Result<Vec<String>, Failure> {
-        let opened = self.call("provider_open", json!({ "scope": scope })).await?;
+        let opened = self
+            .call("provider_open", json!({ "scope": scope }))
+            .await?;
         if opened["classification"] != "shareable" {
             return Err(Failure::Unavailable);
         }
         Ok(opened["capabilities"]
             .as_array()
-            .map(|caps| caps.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .map(|caps| {
+                caps.iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
             .unwrap_or_default())
     }
 }
@@ -235,6 +242,7 @@ pub(super) async fn exchange(
                 scopes: &source.scopes,
                 at: mirror.at,
                 admitted: scope.map(|scope| scope.admitted),
+                check_only: mirror.check_only,
             }
             .run(&client)
             .await;
@@ -255,6 +263,8 @@ pub(crate) struct MirrorRun<'a, 'b> {
     pub at: i64,
     /// Asked before each page commits: the caller may still sync.
     pub admitted: Option<&'b (dyn Fn() -> futures_util::future::BoxFuture<'b, bool> + Sync)>,
+    /// Open every scope and stop: the scope check of a board list.
+    pub check_only: bool,
 }
 
 enum PageEnd {
@@ -284,6 +294,9 @@ impl MirrorRun<'_, '_> {
                     return audit;
                 }
             }
+        }
+        if self.check_only {
+            return audit;
         }
         let Some(mut rows) = self.rows(&mut audit).await else {
             return audit;
@@ -379,11 +392,7 @@ impl MirrorRun<'_, '_> {
                 .iter()
                 .filter_map(|change| change["handle"].as_str().map(str::to_owned))
                 .collect();
-            let Ok(links) = self
-                .store
-                .mirror_links(self.binding.clone(), handles)
-                .await
-            else {
+            let Ok(links) = self.store.mirror_links(self.binding.clone(), handles).await else {
                 return PageEnd::Stop("store");
             };
             let mut skipped = 0;
@@ -421,7 +430,9 @@ impl MirrorRun<'_, '_> {
                     audit.pages += 1;
                     audit.skipped += skipped;
                     count(audit, &effect);
-                    return if more { PageEnd::More } else if row.scanning {
+                    return if more {
+                        PageEnd::More
+                    } else if row.scanning {
                         // The finished scan's cursor now feeds changes.
                         PageEnd::More
                     } else {
@@ -464,7 +475,10 @@ impl MirrorRun<'_, '_> {
         if change["classification"] != "shareable" {
             return withdraw();
         }
-        let item = change["address"]["item"].as_str().ok_or("malformed")?.to_owned();
+        let item = change["address"]["item"]
+            .as_str()
+            .ok_or("malformed")?
+            .to_owned();
         let version = change["version"].as_str().ok_or("malformed")?.to_owned();
         let key = json!({ "scope": scope, "handle": handle, "version": version });
         let place = || {
@@ -500,7 +514,13 @@ impl MirrorRun<'_, '_> {
         let url = content["url"].as_str().map(str::to_owned);
         let labels: Vec<String> = content["workflow"]["labels"]
             .as_array()
-            .map(|labels| labels.iter().filter_map(Value::as_str).map(str::to_owned).collect())
+            .map(|labels| {
+                labels
+                    .iter()
+                    .filter_map(Value::as_str)
+                    .map(str::to_owned)
+                    .collect()
+            })
             .unwrap_or_default();
         let fields = ProviderFields::from_item(
             content["title"].as_str().unwrap_or_default(),

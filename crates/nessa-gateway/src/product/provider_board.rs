@@ -288,7 +288,16 @@ impl McpRun<'_> {
             .as_ref()
             .and_then(|s| s.sources())
             .ok_or(UNAVAILABLE)?;
-        if method == product_method::ISSUE_LIST && !opened {
+        let listing = method == product_method::ISSUE_LIST && !opened;
+        if !listing && method != product_method::ISSUE_SYNC {
+            return Err(UNAVAILABLE);
+        }
+        let audit = self.run(listing, operation).await?;
+        if listing {
+            let revoked = audit.outcome == MirrorOutcome::Revoked;
+            if !revoked && audit.outcome != MirrorOutcome::Complete {
+                return Err(UNAVAILABLE);
+            }
             let (access, steady) = guarded(
                 self.state,
                 self.session,
@@ -301,12 +310,15 @@ impl McpRun<'_> {
             let turn = sources
                 .making(self.binding.owner.clone(), self.binding.project.clone())
                 .await;
-            let (cards, more) = self
-                .source
-                .mirrors
-                .mirror_cards(self.mirror_binding(), MIRROR_CARDS)
-                .await
-                .map_err(|_| UNAVAILABLE)?;
+            let (cards, more) = if revoked {
+                (Vec::new(), false)
+            } else {
+                self.source
+                    .mirrors
+                    .mirror_cards(self.mirror_binding(), MIRROR_CARDS)
+                    .await
+                    .map_err(|_| UNAVAILABLE)?
+            };
             let issues = cards
                 .into_iter()
                 .map(|card| ProviderBoardCard {
@@ -337,12 +349,29 @@ impl McpRun<'_> {
                 Box::new((access, steady, turn, None)),
             ));
         }
-        if method != product_method::ISSUE_SYNC {
-            return Err(UNAVAILABLE);
+        match audit.outcome {
+            MirrorOutcome::Complete | MirrorOutcome::Paging => {}
+            MirrorOutcome::Revoked => return Err("forbidden"),
+            MirrorOutcome::SourceMoved => return Err("issue_source_stale"),
+            MirrorOutcome::Unavailable => return Err(UNAVAILABLE),
         }
+        let view = sources
+            .view(self.binding.owner.clone(), self.binding.project.clone())
+            .await
+            .map_err(|_| UNAVAILABLE)?;
+        Ok(ResultView::Synced(super::issue_source::sync_status(&view)))
+    }
+
+    /// One probe run of a mirror job, its audit recorded.
+    async fn run(
+        &self,
+        check_only: bool,
+        operation: Uuid,
+    ) -> Result<crate::providers::mcp::MirrorAudit, &'static str> {
         let mut job = Job::Mirror(Box::new(MirrorJob {
             binding: self.mirror_binding(),
             at: i64::try_from(self.state.clock.unix_seconds()).map_err(|_| UNAVAILABLE)?,
+            check_only,
             audit: None,
         }));
         let authorize = || async {
@@ -392,17 +421,7 @@ impl McpRun<'_> {
                 .map_err(|_| UNAVAILABLE)?;
         }
         ran.map_err(|_| UNAVAILABLE)?.ok_or(UNAVAILABLE)?;
-        match audit.map(|audit| audit.outcome) {
-            Some(MirrorOutcome::Complete | MirrorOutcome::Paging) => {}
-            Some(MirrorOutcome::Revoked) => return Err("forbidden"),
-            Some(MirrorOutcome::SourceMoved) => return Err("issue_source_stale"),
-            Some(MirrorOutcome::Unavailable) | None => return Err(UNAVAILABLE),
-        }
-        let view = sources
-            .view(self.binding.owner.clone(), self.binding.project.clone())
-            .await
-            .map_err(|_| UNAVAILABLE)?;
-        Ok(ResultView::Synced(super::issue_source::sync_status(&view)))
+        audit.ok_or(UNAVAILABLE)
     }
 }
 

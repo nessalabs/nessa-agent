@@ -44,7 +44,13 @@ async fn world(items: Value, scopes: &[&str]) -> World {
     let project = ProjectId::new("ch_a").unwrap();
     let registration = uuid::Uuid::from_u128(9);
     let row = store
-        .put_source(owner(), project.clone(), SourceKind::Provider(registration), Some(0), 1)
+        .put_source(
+            owner(),
+            project.clone(),
+            SourceKind::Provider(registration),
+            Some(0),
+            1,
+        )
         .await
         .unwrap()
         .unwrap();
@@ -112,6 +118,7 @@ impl World {
             scopes: &self.scopes,
             at: 50,
             admitted: None,
+            check_only: false,
         }
         .run(&client)
         .await;
@@ -141,7 +148,7 @@ fn item(scope: &str, item: &str, version: &str, title: &str) -> Value {
 }
 
 #[tokio::test]
-async fn spec_provider_024_mirrors_follow_moves_reuse_removal_and_an_expired_cursor() {
+async fn spec_provider_024_moved_and_reused() {
     let Some(node) = node() else {
         eprintln!("node is not installed; the scripted provider cannot run");
         return;
@@ -157,7 +164,11 @@ async fn spec_provider_024_mirrors_follow_moves_reuse_removal_and_an_expired_cur
 
     // A first sync scans both scopes, a page of one at a time.
     let audit = world.sync(&node).await;
-    assert_eq!((audit.opened, audit.outcome), (2, MirrorOutcome::Complete), "{audit:?}");
+    assert_eq!(
+        (audit.opened, audit.outcome),
+        (2, MirrorOutcome::Complete),
+        "{audit:?}"
+    );
     let first = world.link("h1").await.unwrap().issue.unwrap();
     assert_eq!(world.issue(&first).await.title.as_str(), "First");
 
@@ -166,10 +177,16 @@ async fn spec_provider_024_mirrors_follow_moves_reuse_removal_and_an_expired_cur
     let audit = world.sync(&node).await;
     assert_eq!(audit.rescans, 1, "{audit:?}");
     let link = world.link("h1").await.unwrap();
-    assert_eq!((link.scope.as_str(), link.issue.as_ref()), ("s2", Some(&first)));
+    assert_eq!(
+        (link.scope.as_str(), link.issue.as_ref()),
+        ("s2", Some(&first))
+    );
     assert!(link.shared);
     assert_eq!(world.issue(&first).await.title.as_str(), "First, moved");
-    assert!(world.link("h2").await.unwrap().shared, "the rescan keeps what s1 still lists");
+    assert!(
+        world.link("h2").await.unwrap().shared,
+        "the rescan keeps what s1 still lists"
+    );
 
     // h2 is removed and a new handle takes its address: a new issue.
     world.remove("h2");
@@ -180,7 +197,10 @@ async fn spec_provider_024_mirrors_follow_moves_reuse_removal_and_an_expired_cur
     let third = world.link("h3").await.unwrap();
     assert!(!second.shared && third.shared);
     assert_ne!(second.issue, third.issue);
-    assert_eq!(world.issue(second.issue.as_ref().unwrap()).await.status, Status::Canceled);
+    assert_eq!(
+        world.issue(second.issue.as_ref().unwrap()).await.status,
+        Status::Canceled
+    );
 
     // h1 turns local-only: withdrawn, keeping its id.
     world.put(
@@ -205,7 +225,7 @@ async fn spec_provider_024_mirrors_follow_moves_reuse_removal_and_an_expired_cur
 }
 
 #[tokio::test]
-async fn a_revoked_scope_open_fences_the_whole_sync() {
+async fn spec_provider_024_revoked_list() {
     let Some(node) = node() else {
         return;
     };
@@ -215,4 +235,52 @@ async fn a_revoked_scope_open_fences_the_whole_sync() {
     world.write(state);
     let audit = world.sync(&node).await;
     assert_eq!((audit.outcome, audit.opened), (MirrorOutcome::Revoked, 0));
+}
+
+#[tokio::test]
+async fn spec_provider_024_local_only_skipped() {
+    let Some(node) = node() else {
+        return;
+    };
+    let world = world(
+        json!({
+            "h1": item("s1", "a#1", "v1", "Shared"),
+            "h2": { "scope": "s1", "item": "a#2", "version": "v1", "title": "Private",
+                    "state": "todo", "classification": "localOnly" },
+        }),
+        &["s1"],
+    )
+    .await;
+    let audit = world.sync(&node).await;
+    assert_eq!((audit.opened, audit.skipped), (1, 1), "{audit:?}");
+    assert!(
+        world.link("h2").await.is_none(),
+        "nothing is kept of a local-only item"
+    );
+    assert_eq!(audit.outcome, MirrorOutcome::Complete);
+}
+
+#[tokio::test]
+async fn spec_provider_024_restart_resume() {
+    let Some(node) = node() else {
+        return;
+    };
+    let items: serde_json::Map<String, Value> = (0..25)
+        .map(|n| {
+            (
+                format!("h{n:02}"),
+                item("s1", &format!("a#{n}"), "v1", &format!("Issue {n}")),
+            )
+        })
+        .collect();
+    let world = world(Value::Object(items), &["s1"]).await;
+    // A page of one at a time: the first sync stops at its page budget.
+    let first = world.sync(&node).await;
+    assert_eq!(first.outcome, MirrorOutcome::Paging, "{first:?}");
+    assert!(first.opened < 25);
+    let kept = world.link("h00").await.unwrap().issue;
+    let second = world.sync(&node).await;
+    assert_eq!(second.outcome, MirrorOutcome::Complete, "{second:?}");
+    assert_eq!(first.opened + second.opened, 25);
+    assert_eq!(world.link("h00").await.unwrap().issue, kept);
 }

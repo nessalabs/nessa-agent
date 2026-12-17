@@ -171,7 +171,7 @@ impl World {
 }
 
 #[tokio::test]
-async fn a_new_scope_scans_first_then_follows_its_cursor() {
+async fn spec_provider_024_saved_page() {
     let world = world().await;
     let rows = world.scopes(&["s1"]).await;
     assert!(rows[0].scanning && rows[0].epoch == 1 && rows[0].next_from().is_none());
@@ -192,7 +192,7 @@ async fn a_new_scope_scans_first_then_follows_its_cursor() {
 }
 
 #[tokio::test]
-async fn a_page_asked_under_another_cursor_or_epoch_is_dropped() {
+async fn spec_provider_024_stale_page() {
     let world = world().await;
     world.scopes(&["s1"]).await;
     world.page("s1", "c1", false, Vec::new()).await.unwrap();
@@ -235,7 +235,7 @@ async fn a_page_asked_under_another_cursor_or_epoch_is_dropped() {
 }
 
 #[tokio::test]
-async fn a_handle_keeps_its_issue_id_through_withdraw_and_return() {
+async fn spec_provider_024_reclassified_withdrawn() {
     let world = world().await;
     world.scopes(&["s1"]).await;
     let write = world.share("h1", "i1", "First").await;
@@ -275,7 +275,11 @@ async fn a_put_at_an_address_another_mirror_holds_withdraws_that_mirror() {
     assert_eq!(effect.withdrawn.len(), 1);
     assert!(!world.link("h1").await.unwrap().shared);
     assert!(world.link("h2").await.unwrap().shared);
-    let (cards, more) = world.store.mirror_cards(world.binding.clone(), 5).await.unwrap();
+    let (cards, more) = world
+        .store
+        .mirror_cards(world.binding.clone(), 5)
+        .await
+        .unwrap();
     assert!(!more);
     assert_eq!(cards.len(), 1);
     assert_eq!(cards[0].state.as_deref(), Some("open"));
@@ -283,7 +287,7 @@ async fn a_put_at_an_address_another_mirror_holds_withdraws_that_mirror() {
 }
 
 #[tokio::test]
-async fn a_put_from_another_scope_moves_the_link_and_rescans_the_scope_it_left() {
+async fn spec_provider_024_removal_evidence() {
     let world = world().await;
     world.scopes(&["s1", "s2"]).await;
     let first = world.share("h1", "i1", "First").await;
@@ -315,7 +319,7 @@ async fn a_put_from_another_scope_moves_the_link_and_rescans_the_scope_it_left()
 }
 
 #[tokio::test]
-async fn a_finished_scan_withdraws_only_its_scopes_unlisted_mirrors() {
+async fn spec_provider_024_cursor_expired_scan() {
     let world = world().await;
     world.scopes(&["s1", "s2"]).await;
     let a = world.share("h1", "i1", "A").await;
@@ -350,7 +354,7 @@ async fn a_finished_scan_withdraws_only_its_scopes_unlisted_mirrors() {
 }
 
 #[tokio::test]
-async fn a_superseded_read_places_a_new_handle_without_showing_it() {
+async fn spec_provider_024_superseded_read() {
     let world = world().await;
     world.scopes(&["s1"]).await;
     world
@@ -427,6 +431,69 @@ async fn a_changed_source_fences_every_mirror_write() {
             .await
             .unwrap(),
         Err(MirrorRefusal::Fenced)
+    );
+}
+
+#[tokio::test]
+async fn spec_provider_024_reselect_full_scan() {
+    let world = world().await;
+    world.scopes(&["s1"]).await;
+    let a = world.share("h1", "i1", "A").await;
+    let b = world.share("h2", "i2", "B").await;
+    world.page("s1", "c1", false, vec![a, b]).await.unwrap();
+    let id = world.link("h1").await.unwrap().issue;
+    // Release, then select the same registration again: a new source version.
+    let nessa = world
+        .store
+        .put_source(
+            owner(),
+            project(),
+            SourceKind::Nessa,
+            Some(world.binding.version),
+            2,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let registration = uuid::Uuid::parse_str(&world.binding.registration).unwrap();
+    let again = world
+        .store
+        .put_source(
+            owner(),
+            project(),
+            SourceKind::Provider(registration),
+            Some(nessa.version),
+            3,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let world = World {
+        binding: MirrorBinding {
+            version: again.version,
+            ..world.binding.clone()
+        },
+        ..world
+    };
+    let rows = world.scopes(&["s1"]).await;
+    assert!(
+        rows[0].scanning && rows[0].next_from().is_none(),
+        "the new selection scans"
+    );
+    assert!(
+        world.link("h2").await.unwrap().shared,
+        "saved mirrors serve while it scans"
+    );
+    let a = world.share("h1", "i1", "A").await;
+    world.page("s1", "c9", false, vec![a]).await.unwrap();
+    assert_eq!(
+        world.link("h1").await.unwrap().issue,
+        id,
+        "same id after the swap"
+    );
+    assert!(
+        !world.link("h2").await.unwrap().shared,
+        "what the scan did not put closes"
     );
 }
 
