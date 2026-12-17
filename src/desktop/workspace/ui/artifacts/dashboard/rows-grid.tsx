@@ -4,19 +4,21 @@ import { textOf } from "./row-line"
 
 const rowHeight = 36
 
-const wide = new Set(["title", "name", "summary", "description"])
+const sampled = 200
 
 function columnsOf(source: DashboardSource): readonly VirtualTableColumn[] {
-  const names: string[] = []
-  for (const row of source.rows)
-    for (const name of Object.keys(row)) if (!names.includes(name)) names.push(name)
-  return names.map((name, index) =>
-    wide.has(name)
-      ? { key: name, header: name, minWidth: "12rem", grow: 3 }
-      : index === 0
-        ? { key: name, header: name, minWidth: "4rem", grow: 0.5 }
-        : { key: name, header: name, minWidth: "6rem" },
-  )
+  const longest = new Map<string, number>()
+  for (const row of source.rows.slice(0, sampled))
+    for (const name of Object.keys(row)) {
+      const length = (textOf(row[name]) ?? "").length
+      longest.set(name, Math.max(longest.get(name) ?? name.length, length))
+    }
+  return [...longest].map(([name, length]) => ({
+    key: name,
+    header: name,
+    minWidth: `calc(${length > 16 ? 6 : Math.min(length, 10)}ch + 1.5rem)`,
+    grow: Math.min(length, 40),
+  }))
 }
 
 export function RowsGrid({

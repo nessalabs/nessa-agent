@@ -548,21 +548,6 @@
   font-size: var(--desktop-text-body);
 }
 
-.dashboard-grid [data-slot="virtual-table-head"] {
-  color: var(--desktop-muted);
-  font-weight: 400;
-}
-
-.dashboard-grid
-  :is([data-slot="virtual-table-head"], [data-slot="virtual-table-cell"]):first-child {
-  padding-inline-start: 0;
-}
-
-.dashboard-grid
-  :is([data-slot="virtual-table-head"], [data-slot="virtual-table-cell"]):last-child {
-  padding-inline-end: 0;
-}
-
 .dashboard-trend-axis {
   display: flex;
   justify-content: space-between;
@@ -665,16 +650,21 @@
   font-size: var(--desktop-text-body);
 }
 
-.dashboard-table th {
+.dashboard-table th,
+.dashboard-grid [data-slot="virtual-table-head"] {
   color: var(--desktop-muted);
   font-weight: 400;
 }
 
-.dashboard-table :is(th, td):first-child {
+.dashboard-table :is(th, td):first-child,
+.dashboard-grid
+  :is([data-slot="virtual-table-head"], [data-slot="virtual-table-cell"]):first-child {
   padding-inline-start: 0;
 }
 
-.dashboard-table :is(th, td):last-child {
+.dashboard-table :is(th, td):last-child,
+.dashboard-grid
+  :is([data-slot="virtual-table-head"], [data-slot="virtual-table-cell"]):last-child {
   padding-inline-end: 0;
 }
 

@@ -252,6 +252,7 @@ function TrendChart({
               {hovered === place.index ? (
                 <ChartTooltip
                   anchor={{ x: place.x, y: place.y }}
+                  boundary={box}
                   className="dashboard-tip"
                 >
                   <span className="dashboard-tip-label">
