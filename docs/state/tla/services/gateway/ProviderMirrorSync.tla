@@ -1,148 +1,237 @@
 ---- MODULE ProviderMirrorSync ----
 EXTENDS Naturals, Sequences, FiniteSets, TLC
 
-CONSTANTS Handles, Addresses, MaxLog, MaxVersion
+\* One registration with several scopes (GitHub: one per repository). Each
+\* scope has its own change log, cursor, full scan and epoch. An item's
+\* address is modelled by its scope alone: a scope holds at most one item at
+\* a time, which is enough for moves, reuse and removal.
+\*
+\* A provider may never log a removal (GitHub gives no deletion evidence):
+\* then it owes the scope a cursor expiry, and the full scan that follows
+\* finds the deletion. A full scan lists every item in the scope, each with
+\* its own classification.
+\*
+\* The store keeps one link per handle it minted a Nessa issue for
+\* (`known`): the scope it was last put in (`at`) and whether its mirror is
+\* open (`shared`). A local-only put of a known handle withdraws its mirror
+\* and records where it is; a local-only put of any other handle is skipped.
+CONSTANTS Handles, Scopes, MaxLog, MaxBumps, LoggedRemovals
 
 None == "none"
 
-VARIABLES upstream, log, version, cursor, mirrors, mints, inflight, following, scanning
-vars == <<upstream, log, version, cursor, mirrors, mints, inflight, following, scanning>>
+VARIABLES upstream, local, logs, cursor, epoch, links, mints, inflight,
+          following, scanning, owed, gone, bumps
+vars == <<upstream, local, logs, cursor, epoch, links, mints, inflight,
+          following, scanning, owed, gone, bumps>>
 
-Empty == [h \in Handles |-> [known |-> FALSE, address |-> None]]
+LogLength == LET Sum[S \in SUBSET Scopes] ==
+                   IF S = {} THEN 0
+                   ELSE LET s == CHOOSE x \in S: TRUE IN Len(logs[s]) + Sum[S \ {s}]
+             IN Sum[Scopes]
 
-Nowhere == [h \in Handles |-> None]
-
-Occupied(a) == \E h \in Handles: upstream[h] = a
+Occupied(s) == \E h \in Handles: upstream[h] = s
 
 Init ==
   /\ upstream = [h \in Handles |-> None]
-  /\ log = <<>>
-  /\ version = 1
-  /\ cursor = 0
-  /\ mirrors = Empty
+  /\ local = [h \in Handles |-> FALSE]
+  /\ logs = [s \in Scopes |-> <<>>]
+  /\ cursor = [s \in Scopes |-> 0]
+  /\ epoch = [s \in Scopes |-> 0]
+  /\ links = [h \in Handles |-> [known |-> FALSE, at |-> None, shared |-> FALSE]]
   /\ mints = [h \in Handles |-> 0]
   /\ inflight = {}
   /\ following = TRUE
-  /\ scanning = FALSE
+  /\ scanning = [s \in Scopes |-> FALSE]
+  /\ owed = [s \in Scopes |-> FALSE]
+  /\ gone = [h \in Handles |-> FALSE]
+  /\ bumps = 0
 
-Record(h, a) ==
-  /\ Len(log) < MaxLog
-  /\ upstream' = [upstream EXCEPT ![h] = a]
-  /\ log' = Append(log, [handle |-> h, address |-> a])
-  /\ UNCHANGED <<version, cursor, mirrors, mints, inflight, following, scanning>>
+Sync == <<cursor, epoch, links, mints, inflight, following, scanning, bumps>>
 
+\* Upstream puts handle h in scope s, shareable or local-only, and logs the
+\* put there. A scope h leaves logs nothing, so the provider owes it a full
+\* scan, as it does after a deletion it has no evidence of.
 Put ==
-  \E h \in Handles, a \in Addresses:
-    /\ upstream[h] # a
-    /\ ~Occupied(a)
-    /\ Record(h, a)
+  \E h \in Handles, s \in Scopes, l \in BOOLEAN:
+    /\ LogLength < MaxLog
+    /\ <<upstream[h], local[h]>> # <<s, l>>
+    /\ upstream[h] = s \/ ~Occupied(s)
+    /\ upstream' = [upstream EXCEPT ![h] = s]
+    /\ local' = [local EXCEPT ![h] = l]
+    /\ gone' = IF l THEN [gone EXCEPT ![h] = TRUE] ELSE gone
+    /\ logs' = [logs EXCEPT ![s] = Append(@, [handle |-> h, at |-> s, local |-> l])]
+    /\ owed' = IF upstream[h] \notin {None, s} THEN [owed EXCEPT ![upstream[h]] = TRUE] ELSE owed
+    /\ UNCHANGED Sync
 
+\* Upstream deletes h. With evidence it logs a removal in h's scope;
+\* without, the provider owes that scope a cursor expiry.
 Remove ==
-  \E h \in Handles:
+  \E h \in Handles, logged \in LoggedRemovals:
     /\ upstream[h] # None
-    /\ Record(h, None)
+    /\ LET s == upstream[h] IN
+       /\ upstream' = [upstream EXCEPT ![h] = None]
+       /\ gone' = [gone EXCEPT ![h] = TRUE]
+       /\ IF logged
+            THEN /\ LogLength < MaxLog
+                 /\ logs' = [logs EXCEPT ![s] = Append(@, [handle |-> h, at |-> None, local |-> FALSE])]
+                 /\ UNCHANGED owed
+            ELSE /\ owed' = [owed EXCEPT ![s] = TRUE]
+                 /\ UNCHANGED logs
+       /\ UNCHANGED local
+       /\ UNCHANGED Sync
+
+InFlight(s) == \E q \in inflight: q.scope = s
 
 FetchChange ==
-  /\ following /\ ~scanning /\ inflight = {}
-  /\ cursor < Len(log)
-  /\ inflight' = {[kind |-> "change", version |-> version, base |-> cursor, snap |-> Nowhere]}
-  /\ UNCHANGED <<upstream, log, version, cursor, mirrors, mints, following, scanning>>
+  \E s \in Scopes:
+    /\ following /\ ~scanning[s] /\ ~InFlight(s)
+    /\ cursor[s] < Len(logs[s])
+    /\ inflight' = inflight \cup
+         {[scope |-> s, kind |-> "change", epoch |-> epoch[s], base |-> cursor[s], snap |-> {}]}
+    /\ UNCHANGED <<upstream, local, logs, cursor, epoch, links, mints, following, scanning,
+                   owed, gone, bumps>>
 
+\* A full scan returns every item in the scope as it is now. A change page
+\* from before the scan may still be in flight: a restart lost it here, and
+\* its late answer can still arrive.
 FetchScan ==
-  /\ following /\ scanning /\ \A q \in inflight: q.kind = "change"
-  /\ inflight' = inflight \cup {[kind |-> "scan", version |-> version, base |-> Len(log), snap |-> upstream]}
-  /\ UNCHANGED <<upstream, log, version, cursor, mirrors, mints, following, scanning>>
+  \E s \in Scopes:
+    /\ following /\ scanning[s] /\ ~\E q \in inflight: q.scope = s /\ q.kind = "scan"
+    /\ inflight' = inflight \cup
+         {[scope |-> s, kind |-> "scan", epoch |-> epoch[s], base |-> Len(logs[s]),
+           snap |-> {<<h, local[h]>> : h \in {x \in Handles: upstream[x] = s}}]}
+    /\ owed' = [owed EXCEPT ![s] = FALSE]
+    /\ UNCHANGED <<upstream, local, logs, cursor, epoch, links, mints, following, scanning,
+                   gone, bumps>>
 
-Apply(m, c) ==
-  IF c.address = None
-    THEN [m EXCEPT ![c.handle].address = None]
-    ELSE [m EXCEPT ![c.handle] = [known |-> TRUE, address |-> c.address]]
-
-Swap(m, snap) ==
+\* puts: handle -> local flag of the puts a commit in scope s applies.
+\* clears: handles whose link sits in s and that the commit says are gone.
+\* A put of a handle last seen in another scope moves its link there and
+\* sends the scope it left into a full scan (rule 1); a removal only clears
+\* a link that sits in the committing scope (rule 2). A put at an address
+\* another handle's open link holds says that handle left it: its mirror
+\* closes, keeping its issue and where it was last shown.
+Settle(puts, clears, s) ==
   [h \in Handles |->
-     IF snap[h] # None THEN [known |-> TRUE, address |-> snap[h]]
-     ELSE IF m[h].known THEN [m[h] EXCEPT !.address = None]
-     ELSE m[h]]
+     IF h \in DOMAIN puts /\ (~puts[h] \/ links[h].known)
+       THEN [known |-> links[h].known \/ ~puts[h], at |-> s, shared |-> ~puts[h]]
+     ELSE IF h \in clears THEN [links[h] EXCEPT !.at = None, !.shared = FALSE]
+     ELSE IF DOMAIN puts # {} /\ links[h].at = s THEN [links[h] EXCEPT !.shared = FALSE]
+     ELSE links[h]]
+
+Left(puts, s) ==
+  {links[h].at : h \in {x \in DOMAIN puts: links[x].at # None /\ links[x].at # s}}
+
+Apply(p, puts, clears, base) ==
+  LET s == p.scope
+      left == Left(puts, s)
+  IN /\ links' = Settle(puts, clears, s)
+     /\ mints' = [h \in Handles |->
+                    IF h \in DOMAIN puts /\ ~puts[h] /\ ~links[h].known
+                      THEN mints[h] + 1 ELSE mints[h]]
+     /\ cursor' = [cursor EXCEPT ![s] = base]
+     /\ epoch' = [x \in Scopes |-> IF x \in left THEN epoch[x] + 1 ELSE epoch[x]]
+     /\ scanning' = [x \in Scopes |-> IF x \in left THEN TRUE
+                                      ELSE IF x = s THEN FALSE ELSE scanning[x]]
 
 Current(p) ==
-  /\ p.version = version
-  /\ IF p.kind = "change" THEN ~scanning /\ p.base = cursor ELSE scanning
+  /\ following
+  /\ p.epoch = epoch[p.scope]
+  /\ IF p.kind = "change" THEN ~scanning[p.scope] /\ p.base = cursor[p.scope]
+     ELSE scanning[p.scope]
+
+CommitChange(p) ==
+  LET c == logs[p.scope][p.base + 1]
+  IN IF c.at # None
+       THEN Apply(p, c.handle :> c.local, {}, p.base + 1)
+       ELSE Apply(p, <<>>, IF links[c.handle].at = p.scope THEN {c.handle} ELSE {}, p.base + 1)
+
+CommitScan(p) ==
+  LET listed == {x[1] : x \in p.snap}
+      puts == [h \in listed |-> CHOOSE l \in BOOLEAN: <<h, l>> \in p.snap]
+  IN Apply(p, puts, {h \in Handles: h \notin listed /\ links[h].at = p.scope}, p.base)
 
 Commit ==
   \E p \in inflight:
     /\ inflight' = inflight \ {p}
     /\ IF Current(p)
-         THEN IF p.kind = "change"
-                THEN LET c == log[p.base + 1] IN
-                     /\ mirrors' = Apply(mirrors, c)
-                     /\ mints' = IF c.address # None /\ ~mirrors[c.handle].known
-                                   THEN [mints EXCEPT ![c.handle] = @ + 1]
-                                   ELSE mints
-                     /\ cursor' = p.base + 1
-                     /\ UNCHANGED scanning
-                ELSE /\ mirrors' = Swap(mirrors, p.snap)
-                     /\ mints' = [h \in Handles |->
-                                   IF p.snap[h] # None /\ ~mirrors[h].known
-                                     THEN mints[h] + 1 ELSE mints[h]]
-                     /\ cursor' = p.base
-                     /\ scanning' = FALSE
-         ELSE UNCHANGED <<cursor, mirrors, mints, scanning>>
-    /\ UNCHANGED <<upstream, log, version, following>>
+         THEN IF p.kind = "change" THEN CommitChange(p) ELSE CommitScan(p)
+         ELSE UNCHANGED <<cursor, epoch, links, mints, scanning>>
+    /\ UNCHANGED <<upstream, local, logs, following, owed, gone, bumps>>
 
 CursorExpired ==
-  /\ following /\ ~scanning /\ version < MaxVersion
-  /\ version' = version + 1
-  /\ scanning' = TRUE
-  /\ UNCHANGED <<upstream, log, cursor, mirrors, mints, inflight, following>>
+  \E s \in Scopes:
+    /\ following /\ ~scanning[s] /\ bumps < MaxBumps
+    /\ epoch' = [epoch EXCEPT ![s] = @ + 1]
+    /\ scanning' = [scanning EXCEPT ![s] = TRUE]
+    /\ bumps' = bumps + 1
+    /\ UNCHANGED <<upstream, local, logs, cursor, links, mints, inflight, following, owed, gone>>
+
+\* The provider answers cursorExpired on its own when it owes a scan.
+Owed ==
+  \E s \in Scopes:
+    /\ following /\ owed[s] /\ ~scanning[s]
+    /\ epoch' = [epoch EXCEPT ![s] = @ + 1]
+    /\ scanning' = [scanning EXCEPT ![s] = TRUE]
+    /\ UNCHANGED <<upstream, local, logs, cursor, links, mints, inflight, following, owed, gone,
+                   bumps>>
 
 Release ==
-  /\ following /\ version < MaxVersion
+  /\ following /\ bumps < MaxBumps
   /\ following' = FALSE
-  /\ scanning' = FALSE
-  /\ version' = version + 1
-  /\ UNCHANGED <<upstream, log, cursor, mirrors, mints, inflight>>
+  /\ epoch' = [s \in Scopes |-> epoch[s] + 1]
+  /\ scanning' = [s \in Scopes |-> FALSE]
+  /\ bumps' = bumps + 1
+  /\ UNCHANGED <<upstream, local, logs, cursor, links, mints, inflight, owed, gone>>
 
 Select ==
-  /\ ~following /\ version < MaxVersion
+  /\ ~following
   /\ following' = TRUE
-  /\ scanning' = TRUE
-  /\ version' = version + 1
-  /\ UNCHANGED <<upstream, log, cursor, mirrors, mints, inflight>>
+  /\ epoch' = [s \in Scopes |-> epoch[s] + 1]
+  /\ scanning' = [s \in Scopes |-> TRUE]
+  /\ UNCHANGED <<upstream, local, logs, cursor, links, mints, inflight, owed, gone, bumps>>
 
-Restart ==
-  /\ inflight # {}
-  /\ inflight' = {}
-  /\ UNCHANGED <<upstream, log, version, cursor, mirrors, mints, following, scanning>>
+\* A restart loses the pages in flight and keeps every saved cursor. A lost
+\* page is a page that never commits, which the model already allows: a
+\* page may stay in flight while anything else happens, and commits only
+\* if it is still current.
 
-Next == Put \/ Remove \/ FetchChange \/ FetchScan \/ Commit \/ CursorExpired
-        \/ Release \/ Select \/ Restart
+Next == Put \/ Remove \/ FetchChange \/ FetchScan \/ Commit \/ CursorExpired \/ Owed
+        \/ Release \/ Select
 
 Spec == Init /\ [][Next]_vars
 
-Symmetric == Permutations(Handles) \cup Permutations(Addresses)
+Symmetric == Permutations(Handles) \cup Permutations(Scopes)
 
-Active(m) == {h \in Handles: m[h].address # None}
+Open == {h \in Handles: links[h].shared}
+
+Shared(h) == IF upstream[h] # None /\ ~local[h] THEN upstream[h] ELSE None
 
 TypeOK ==
-  /\ cursor \in 0..MaxLog
-  /\ version \in 1..MaxVersion
+  /\ bumps \in 0..MaxBumps
+  /\ \A s \in Scopes: cursor[s] \in 0..MaxLog
+  /\ \A h \in Handles: links[h].shared => links[h].known /\ links[h].at # None
+
+CaughtUp ==
+  /\ following /\ inflight = {}
+  /\ \A s \in Scopes: ~scanning[s] /\ ~owed[s] /\ cursor[s] = Len(logs[s])
 
 CaughtUpMatchesUpstream ==
-  (following /\ ~scanning /\ cursor = Len(log)) =>
-    \A h \in Handles: mirrors[h].address = upstream[h]
+  CaughtUp => \A h \in Handles: (IF links[h].shared THEN links[h].at ELSE None) = Shared(h)
 
-CursorNeverAhead == cursor <= Len(log)
+CursorNeverAhead == \A s \in Scopes: cursor[s] <= Len(logs[s])
 
 IdsAreStable == \A h \in Handles: mints[h] <= 1
 
-KnownKeepsItsId == \A h \in Handles: mirrors[h].known => mints[h] = 1
+KnownKeepsItsId == \A h \in Handles: links[h].known => mints[h] = 1
 
 ActiveAddressesUnique ==
-  \A h1, h2 \in Active(mirrors): mirrors[h1].address = mirrors[h2].address => h1 = h2
+  \A h1, h2 \in Open: links[h1].at = links[h2].at => h1 = h2
 
+\* A mirror closes only on evidence: the item was deleted or turned
+\* local-only, or it is no longer where its mirror last showed it.
 RemovalOnlyFromEvidence ==
   \A h \in Handles:
-    (mirrors[h].known /\ mirrors[h].address = None) =>
-      \E n \in 1..Len(log): log[n].handle = h /\ log[n].address = None
+    (links[h].known /\ ~links[h].shared) => gone[h] \/ upstream[h] # links[h].at
 
 ====

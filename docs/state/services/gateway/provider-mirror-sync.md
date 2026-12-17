@@ -5,9 +5,9 @@ kind: statechart
 status: proposed
 parent: gateway
 summary: Each committed provider page writes its issues into the issue store as
-  mirrors, one per provider handle, together with the cursor and under the
-  source version fence. The board lists the saved mirrors after one scope check,
-  so a list costs one provider call instead of two per card.
+  mirrors, one per provider handle, together with that scope's cursor and under
+  its epoch fence. The board lists the saved mirrors after one scope check, so a
+  list costs one provider call instead of two per card.
 sources:
   - docs/state/tla/services/gateway/ProviderMirrorSync.tla
   - crates/nessa-issues/src/application/provider.rs
@@ -20,10 +20,10 @@ model:
   config: tla/services/gateway/ProviderMirrorSync.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-17T06:29:14.396Z
+  date: 2026-12-17T08:57:54.746Z
   config: tla/services/gateway/ProviderMirrorSync.cfg
-  modelDigest: 6ed5e2d325b8427a9426e0ba1ea01a84cb871ccec1e7b30cbe5eb5c9ca721a97
-  states: 1744
+  modelDigest: d511430603a636cd847616a1a66a0ff82be276b05e0a67f420b2826c74f1a9ef
+  states: 1352
   held:
     - TypeOK
     - CaughtUpMatchesUpstream
@@ -47,67 +47,82 @@ mirror does. Issue #2283 tracks the cutover this enables.
 
 | Fact | Owner | Everyone else |
 | --- | --- | --- |
-| Which Nessa issue stands for a provider handle | issue store (`provider_links`, unique per project, registration and handle) | never mint from an earlier read |
-| The cursor, and every mirror write of the page that moved it | issue store, in one transaction under the source version | carry the version and cursor they read |
+| Which Nessa issue stands for a provider handle, and where the item was last put | issue store (`provider_links`, unique per project, registration and handle) | never mint from an earlier read |
+| A scope's cursor, scan and epoch, and every mirror write of the page that moved them | issue store (`provider_scopes`), in one transaction under the source version and the scope's epoch | carry the epoch and cursor they read |
 | The issue's shared fields (title, body, state, labels) | the provider, copied at commit | read the saved copy |
-| Provider-specific extras (`native`) | the provider, saved as sent | the desktop renders them by provider kind |
-| Whether the scope is readable now | the provider, asked once per list and per sync | show the outcome |
+| Provider-specific extras (`native`) | the provider, saved as sent | only the provider's slot page reads them |
+| Whether a scope is readable now | the provider, asked once per list and per sync | show the outcome |
 
-## A page
+## A scope
+
+A registration has one or more scopes (GitHub: one per repository). Each
+scope follows its own cursor, scans on its own and has its own epoch; the
+[scopes page](provider-scopes.md) checks what happens when an item moves
+between them.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Following
-    Following --> Scanning: cursor expired, or the registration selected again
-    Scanning --> Following: final scan page committed (swap, retire, cursor = scan's)
+    [*] --> Scanning: registration selected
+    Following --> Scanning: cursorExpired, or a commit took a mirror out of this scope
+    Scanning --> Following: final scan page committed (swap, close, cursor = scan's)
     Following --> Following: change page committed at the saved cursor
     Following --> Released: registration released
     Scanning --> Released: registration released
     Released --> Scanning: selected again
 ```
 
-A page names the source version and the cursor it was read from. The store
-applies a change page only while both are still current and no full scan is
-running, so a page is applied once, in order, and never after a source change.
-A restart loses pages in flight and keeps the cursor, so the next sync reads
-them again.
+Every move into Scanning and every release raises the scope's epoch. A page
+names the source version, the scope's epoch and the cursor it was read from.
+The store applies a change page only while all three are still current and
+the scope is not scanning, so a page is applied once, in order, and never
+after a source change or a rescan. A restart loses pages in flight and keeps
+the cursor, so the next sync reads them again.
 
-- **Put** of a known handle updates that mirror, whatever its address. A
-  moved issue keeps its Nessa issue.
-- **Put** of a new handle mints one Nessa issue. A handle at a reused address
-  is a new issue.
-- **Put** that is local-only is skipped and counted in the sync's audit
-  record. The cursor still advances. If the item already has a mirror, the
-  mirror is withdrawn in the same commit, as a removal is; it keeps its id.
-  The model's removal stands for both.
-- **Removal** on an explicit removal change, or at the end of a full scan.
+## A change page
+
+- **Put** of a known handle updates its link and mirror, wherever the link
+  was. A moved issue keeps its Nessa issue.
+- **Put** of a new shareable handle mints one Nessa issue.
+- **Put** at an address another handle's open mirror holds closes that
+  mirror, keeping its issue: the address is the new handle's now, so the old
+  item left it. A handle at a reused address is a new issue.
+- **Put** that is local-only records where the item is and shows nothing. It
+  is counted in the sync's audit record and the cursor still advances. If the
+  item already has a mirror, the mirror is withdrawn in the same commit; it
+  keeps its id.
+- **Removal** closes a mirror only if its link sits in this scope.
 
 ## A full scan
 
-Selecting a registration again, or `cursorExpired`, starts a full scan from a
-null cursor. The provider returns the scope as it is now, not its history,
-and a cursor to resume from. The scan's pages go to staging; existing mirrors
-keep serving unchanged. The final page's commit swaps staging in at once: each
-scanned handle updates or mints its mirror, each saved mirror the scan did not
-put is closed, and the saved cursor becomes the scan's. Because the swap is one
-transaction, two mirrors never hold one address, and a mirror deleted while
-the registration was released is closed rather than left behind.
+Selecting a registration again, `cursorExpired`, or a commit that took a
+mirror out of the scope starts a full scan from a null cursor. The provider
+returns every item in the scope as it is now, each with its own
+classification, and a cursor to resume from. The scan's pages go to staging;
+existing mirrors keep serving unchanged. The final page's commit swaps
+staging in at once: each scanned handle is applied as a put, each link that
+sits in this scope and the scan did not list is closed, and the saved cursor
+becomes the scan's. Because the swap is one transaction, two mirrors never
+hold one address, and a mirror deleted while the registration was released
+is closed rather than left behind.
 
 ## A list
 
 The board asks the provider once whether the scope is still readable, then
 serves the saved mirrors. A revoked answer serves nothing and records the
 outcome, which also stops the next sync until access returns. Withdrawal of
-a single item arrives as its removal on the next page. This list rule is
-checked by the [issue source sync](issue-source-sync.md) model, not here.
+a single item arrives as its removal or local-only put on the next page. This
+list rule is checked by the [issue source sync](issue-source-sync.md) model,
+not here.
 
 ## Model coverage
 
 The [model](../../tla/services/gateway/ProviderMirrorSync.tla) logs every
-upstream put and removal, lets a change page and a full scan be in flight at
-once, and lets the cursor expire or the registration be released and selected
-again at any point. It checks that once caught up the saved mirrors equal
-upstream (`CaughtUpMatchesUpstream`), that a handle keeps one id
-(`IdsAreStable`), that active addresses are unique, and that a closed mirror
-has a logged removal behind it (`RemovalOnlyFromEvidence`). Each scan is one
-staged swap, which is what the store does with its pages.
+upstream put and removal per scope, keeps a page in flight while anything
+else happens, and lets a scope's cursor expire or the registration be
+released and selected again at any point. This page checks it with one scope,
+three log entries and one expiry or release; the [scopes page](provider-scopes.md)
+checks the same model with two scopes. It checks that once caught up the open
+mirrors equal upstream's shareable items (`CaughtUpMatchesUpstream`), that a
+handle keeps one id (`IdsAreStable`), that open addresses are unique, and
+that a mirror closes only on evidence (`RemovalOnlyFromEvidence`). A restart
+is a page that never commits, which the model already allows.
