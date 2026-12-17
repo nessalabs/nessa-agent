@@ -108,19 +108,11 @@ export function retryCaption(
   }
 }
 
-/** The turns that answer one input, and whether they have all ended. */
 export interface AnsweringTurns {
   readonly executions: readonly string[]
   readonly ended: boolean
 }
 
-/**
- * Which turns answer the input that started `chain`. An input the gateway
- * steered into a running turn (`injected`, naming it in `steeringTarget`) is
- * answered by that turn's chain, so both chains' executions count and the
- * answer ends when the receiving chain ends. Nothing when the receiving turn
- * is not listed: the view cannot say whether it ended.
- */
 export function answeringTurns<
   T extends RetryAttempt & { readonly steeringTarget?: string },
 >(chains: readonly (readonly T[])[], chain: readonly T[]): AnsweringTurns | undefined {

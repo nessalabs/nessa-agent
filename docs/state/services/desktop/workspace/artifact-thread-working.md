@@ -14,7 +14,7 @@ sources:
   - src/desktop/workspace/model/transcript.ts
   - src/desktop/workspace/model/artifact-thread-asks.ts
   - src/desktop/workspace/adapters/gateway/gateway-views.ts
-sourceRevision: "99b17d3764bbdfda4753ce4e3553c28a8bd570e6"
+sourceRevision: "118cea94cf89f6049d304e03c8d78020468b50ff"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ArtifactThreadWorking.tla
@@ -64,8 +64,13 @@ stateDiagram-v2
 
 Status: implemented. `model/artifact-thread-asks.ts` works it out from the
 chat as read: each of the person's messages that names a thread carries its
-turn's attempts and whether the turn still runs (`threadAsk`, set from the
-same turn status as the reply's `working`). Working shows while any ask
+answering turns and whether they ended (`threadAsk`). One function owns
+that mapping, `answeringTurns` in `model/retry.ts`, from the gateway's own
+facts: a resent turn's attempts count (`resumedFrom`), a failed turn with a
+retry owed has not ended (`retryOwed`), and an ask steered into a running
+turn is answered by that turn's chain (`injected`, `steeringTarget`). When
+the receiving turn is not listed it says nothing, so the thread shows
+neither state rather than a false one. Working shows while any ask
 naming the thread runs. "No reply" shows for the newest ended ask with no
 agent reply carrying one of its attempts' executions, and only once the
 comments read after the latest change answered, so a reply still being read
