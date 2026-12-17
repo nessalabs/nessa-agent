@@ -110,11 +110,11 @@ fn spec_agent_001_registries_match_descriptors_negative_control() {
 
 #[test]
 fn spec_agent_001_registries_match_descriptors_profile_agents() {
-    let asking = agents_where(|agent| agent.asks_before_every_tool);
+    let running = agents_where(|agent| agent.runs_team_profiles());
     for definition_name in ["AgentProfile", "ProfileSaveParams"] {
         assert_eq!(
             strings(&definition(definition_name)["properties"]["agent"]["enum"]),
-            asking,
+            running,
             "{definition_name}.agent"
         );
     }
