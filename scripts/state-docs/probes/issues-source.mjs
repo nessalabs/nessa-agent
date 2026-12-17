@@ -154,4 +154,34 @@ export const probes = [
     expectedRules: ["RemovalOnlyFromEvidence"],
     mutate: (spec) => spec.replace("IF @ = None THEN None ELSE Replay", "None"),
   },
+  {
+    document: "gateway-provider-writes",
+    name: "Retry a comment after its reply was lost",
+    expectedRules: ["CommentPostedAtMostOnce"],
+    mutate: (spec) =>
+      spec.replace(
+        `receipt' = [receipt EXCEPT ![o] = IF Kinds[o] = "reaction" THEN "intended" ELSE "unknown"]`,
+        `receipt' = [receipt EXCEPT ![o] = "intended"]`,
+      ),
+  },
+  {
+    document: "gateway-provider-writes",
+    name: "Resend a dispatched comment after a restart",
+    expectedRules: ["CommentPostedAtMostOnce"],
+    mutate: (spec) =>
+      spec.replace(
+        `THEN IF Kinds[o] = "reaction" THEN "intended" ELSE "unknown"`,
+        `THEN "intended"`,
+      ),
+  },
+  {
+    document: "gateway-provider-writes",
+    name: "Say applied before the provider answered",
+    expectedRules: ["AppliedIsTrue"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ o \\in reply\n  /\\ receipt[o] = "dispatched"',
+        '  /\\ receipt[o] = "dispatched"',
+      ),
+  },
 ]
