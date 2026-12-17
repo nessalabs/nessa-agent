@@ -275,6 +275,8 @@ const JOINED_PEOPLE: readonly Person[] = [
   },
 ]
 
+const JOINED_ADMINS: readonly string[] = ["pe-amara"]
+
 function apply(state: EnterpriseMock, change: EnterpriseChange): EnterpriseMock {
   const id = (prefix: string) => `${prefix}-${state.nextId}`
   const next = { ...state, revision: state.revision + 1, nextId: state.nextId + 1 }
@@ -306,6 +308,7 @@ function apply(state: EnterpriseMock, change: EnterpriseChange): EnterpriseMock 
         name: "Acme Group",
         orgs: [...state.orgs, ...JOINED_ORGS],
         people: [...state.people, ...JOINED_PEOPLE],
+        admins: JOINED_ADMINS,
       }
     case "renameEnterprise":
       return state.kind === "alone"

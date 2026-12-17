@@ -39,7 +39,8 @@ const accessLabels: Readonly<Record<Access, string>> = {
   use: "Can use",
 }
 
-const blocks: Readonly<Record<ShareBlock, string>> = {
+const blocks: Readonly<Record<ShareBlock | "none", string | undefined>> = {
+  none: undefined,
   sharing_out_off: "Sharing off",
   sharing_in_off: "Not accepting shares",
   view_too_old: "Paused",
@@ -80,10 +81,12 @@ function offersOf(state: EnterpriseMock): readonly Offer[] {
 export function ShareAcrossDialog({
   state,
   workName,
+  shared,
   onShare,
   onCancel,
 }: {
   state: EnterpriseMock
+  shared: readonly Offer[]
   workName: string
   onShare: (offers: readonly Offer[]) => void
   onCancel: () => void
@@ -120,9 +123,12 @@ export function ShareAcrossDialog({
   }
   const needle = text.trim().toLocaleLowerCase()
   const outward = outwardBlock(state)
+  const hasAccess = (offer: Offer) => shared.some((each) => each.key === offer.key)
+  const blockOf = (offer: Offer) =>
+    hasAccess(offer) ? "Has access" : blocks[shareBlock(state, offer.org) ?? "none"]
   const shown = offersOf(state)
     .filter((offer) => !picked.some((each) => each.key === offer.key))
-    .filter((offer) => needle !== "" || shareBlock(state, offer.org) === undefined)
+    .filter((offer) => needle !== "" || blockOf(offer) === undefined)
     .filter((offer) => needle === "" || offer.name.toLocaleLowerCase().includes(needle))
     .slice(0, 8)
   const ownName = orgOf(state, state.yourOrg)?.name ?? ""
@@ -210,7 +216,7 @@ export function ShareAcrossDialog({
           >
             {shown.length === 0 ? <p className="teams-empty">No one found</p> : null}
             {shown.map((offer) => {
-              const block = shareBlock(state, offer.org)
+              const block = blockOf(offer)
               const org = orgOf(state, offer.org)?.name ?? ""
               return (
                 <button
@@ -232,14 +238,13 @@ export function ShareAcrossDialog({
                     <span className="teams-row-name">{offer.name}</span>
                   </span>
                   <span className="teams-row-side">
-                    {block
-                      ? blocks[block]
-                      : [
-                          offer.people === undefined ? null : peopleCount(offer.people),
-                          offer.org === state.yourOrg ? null : `In ${org}`,
-                        ]
-                          .filter(Boolean)
-                          .join(" · ")}
+                    {block ??
+                      [
+                        offer.people === undefined ? null : peopleCount(offer.people),
+                        offer.org === state.yourOrg ? null : `In ${org}`,
+                      ]
+                        .filter(Boolean)
+                        .join(" · ")}
                   </span>
                 </button>
               )
@@ -339,6 +344,7 @@ export function SharedWork({
         <ShareAcrossDialog
           state={state}
           workName={workName}
+          shared={shared}
           onCancel={() => setOpen(false)}
           onShare={(offers) => {
             setShared((was) => [

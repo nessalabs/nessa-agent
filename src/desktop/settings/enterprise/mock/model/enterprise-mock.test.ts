@@ -93,6 +93,14 @@ function invariants(before: EnterpriseMock, after: EnterpriseMock) {
         .join()
   )
     fail("an organization on its own is run by someone other than its admins")
+  if (
+    before.kind === "alone" &&
+    after.kind === "enterprise" &&
+    after.name !== before.name &&
+    after.admins.includes(after.you) &&
+    !before.admins.includes(after.you)
+  )
+    fail("joining made you an enterprise admin")
   if (after.kind === "enterprise" && after.admins.length === 0)
     fail("no enterprise admin")
   if (!after.admins.every((id) => after.people.some((person) => person.id === id)))
@@ -216,6 +224,17 @@ describe("enterprise mock state machine", () => {
     const all = findPeople(removed.state, "", 100)
     expect(all.rows.some((person) => person.org === "org-orbit")).toBe(false)
     expect(all.rows.some((person) => person.org === removed.state.yourOrg)).toBe(true)
+  })
+
+  it("keeps the joined enterprise's admins and only your organization's role", () => {
+    const joined = decide(fixture("alone"), { kind: "joinEnterprise", code: "match" })
+    if (joined.kind !== "committed") throw new Error("not joined")
+    expect(isAdmin(joined.state)).toBe(false)
+    expect(joined.state.orgRole).toBe("admin")
+    expect(decide(joined.state, { kind: "renameEnterprise", name: "Mine" })).toEqual({
+      kind: "refused",
+      refusal: "forbidden",
+    })
   })
 
   it("finds someone from a hidden organization who runs a new one", () => {
