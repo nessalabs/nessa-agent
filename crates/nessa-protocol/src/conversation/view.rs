@@ -1808,6 +1808,10 @@ pub struct ConversationArtifact {
     pub mime_type: String,
     /// Its length in bytes.
     pub size: u64,
+    /// The comment thread the agent made this version for, when it named
+    /// one.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub comment_id: Option<String>,
 }
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

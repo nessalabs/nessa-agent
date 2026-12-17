@@ -955,6 +955,214 @@ async fn an_agent_lists_comments_and_replies_as_the_agent_for_the_person() {
     );
 }
 
+fn bind_comments(fixture: &Published) -> tempfile::TempDir {
+    let comments = tempfile::tempdir().unwrap();
+    nessa_local_storage::create_directory(&comments.path().join("private")).unwrap();
+    fixture.service.bind_artifact_comments(Arc::new(
+        crate::infrastructure::artifact_comments::SqlArtifactComments::new(
+            nessa_sql::SqlStore::sqlite(
+                &comments.path().join("private/comments.sqlite3"),
+                crate::infrastructure::artifact_comments::SCHEMA,
+                nessa_sql::Epoch::new(1).unwrap(),
+            )
+            .unwrap(),
+        ),
+    ));
+    comments
+}
+
+/// ARTIFACT-018: an edit made for a comment thread names it, is recorded
+/// with it as the version's cause, and is refused once the store no longer
+/// holds the thread; a resolved thread still takes it.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_it() {
+    use crate::application::CommentAsk;
+    use crate::domain::CommentText;
+    use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+    let fixture = published().await;
+    let _comments = bind_comments(&fixture);
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    fs::write(fixture.folder.path().join("plan.md"), b"# Plan\n\nOne.\n").unwrap();
+    let first = tools.call("publish_file", json!({"path": "plan.md"})).await;
+    let id = structured(&first)["artifactId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let artifact = ArtifactId::parse(&id).unwrap();
+    let hold = |bytes: &[u8]| {
+        fixture
+            .attachments
+            .held
+            .hold("org", &fixture.source.to_string(), bytes, "text/markdown")
+    };
+    hold(b"# Plan\n\nOne.\n");
+    let thread = fixture
+        .service
+        .write_artifact_comment(
+            fixture.source.clone(),
+            caller("comment"),
+            caller("comment"),
+            artifact,
+            CommentAsk::Thread {
+                version: 1,
+                anchor: None,
+                text: CommentText::new("Say more about One.").unwrap(),
+            },
+        )
+        .await
+        .unwrap()
+        .thread
+        .thread
+        .id;
+
+    let edited = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": id, "commentId": thread.to_string(), "edits": [{"old": "One.", "new": "One, and more."}]}),
+        )
+        .await;
+    assert_eq!(structured(&edited)["version"], 2);
+    let newest = || async {
+        let live = fixture
+            .service
+            .resolve(&fixture.source, &caller("read"))
+            .await
+            .unwrap();
+        let snapshot = live.agent.session_manager().snapshot().await.unwrap();
+        snapshot.artifacts.last().unwrap().clone()
+    };
+    assert_eq!(newest().await.version, 2);
+    assert_eq!(newest().await.comment, Some(thread.as_artifact_id()));
+    hold(b"# Plan\n\nOne, and more.\n");
+
+    let unknown = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": id, "commentId": "0".repeat(32), "edits": [{"old": "more", "new": "less"}]}),
+        )
+        .await;
+    assert_eq!(refused(&unknown), "comment_target_gone");
+    assert_eq!(newest().await.version, 2, "a refused edit records nothing");
+
+    fixture
+        .service
+        .write_artifact_comment(
+            fixture.source.clone(),
+            caller("resolve"),
+            caller("resolve"),
+            artifact,
+            CommentAsk::Resolve {
+                thread,
+                resolved: true,
+            },
+        )
+        .await
+        .unwrap();
+    let after_resolve = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": id, "commentId": thread.to_string(), "edits": [{"old": "more", "new": "most"}]}),
+        )
+        .await;
+    assert_eq!(structured(&after_resolve)["version"], 3);
+    hold(b"# Plan\n\nOne, and most.\n");
+    let plain = tools
+        .call(
+            "edit_artifact",
+            json!({"artifactId": id, "edits": [{"old": "most", "new": "all"}]}),
+        )
+        .await;
+    assert_eq!(structured(&plain)["version"], 4);
+    assert_eq!(
+        newest().await.comment,
+        None,
+        "an edit naming no thread has no cause"
+    );
+    let _ = release.send(());
+}
+
+/// ARTIFACT-017: the agent finds the chat's artifacts in any turn, the most
+/// recently versioned first, each with its open threads.
+#[cfg(unix)]
+#[tokio::test]
+async fn an_agent_lists_the_chats_artifacts_newest_first_with_their_open_threads() {
+    use crate::application::{ArtifactsPage, CommentAsk};
+    use crate::domain::CommentText;
+    use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+    let fixture = published().await;
+    let _comments = bind_comments(&fixture);
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    let empty = tools.call("list_artifacts", json!({})).await;
+    assert_eq!(structured(&empty)["artifacts"], json!([]));
+    fs::write(fixture.folder.path().join("plan.md"), b"# Plan\n").unwrap();
+    let plan = tools.call("publish_file", json!({"path": "plan.md"})).await;
+    let plan = structured(&plan)["artifactId"].as_str().unwrap().to_owned();
+    tokio::time::sleep(std::time::Duration::from_millis(5)).await;
+    fs::write(fixture.folder.path().join("notes.md"), b"# Notes\n").unwrap();
+    let notes = tools
+        .call("publish_file", json!({"path": "notes.md"}))
+        .await;
+    let notes = structured(&notes)["artifactId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    for text in ["First?", "Second?"] {
+        fixture
+            .service
+            .write_artifact_comment(
+                fixture.source.clone(),
+                caller(text),
+                caller(text),
+                ArtifactId::parse(&plan).unwrap(),
+                CommentAsk::Thread {
+                    version: 1,
+                    anchor: None,
+                    text: CommentText::new(text).unwrap(),
+                },
+            )
+            .await
+            .unwrap();
+    }
+
+    let listed = tools.call("list_artifacts", json!({})).await;
+    let listed = structured(&listed);
+    let rows = listed["artifacts"].as_array().unwrap();
+    assert_eq!(rows.len(), 2);
+    assert_eq!(rows[0]["artifactId"], notes.as_str());
+    assert_eq!(rows[0]["name"], "notes.md");
+    assert_eq!(rows[0]["mediaType"], "text/markdown");
+    assert_eq!(rows[0]["newestVersion"], 1);
+    assert_eq!(rows[0]["openThreads"], 0);
+    assert_eq!(rows[1]["artifactId"], plan.as_str());
+    assert_eq!(rows[1]["openThreads"], 2);
+    assert!(listed.get("next").is_none());
+
+    let cursor = format!("{}.{}", rows[0]["recordedAt"], notes);
+    let rest = tools
+        .call("list_artifacts", json!({"cursor": cursor}))
+        .await;
+    let rest = structured(&rest)["artifacts"].as_array().unwrap().clone();
+    assert_eq!(rest.len(), 1);
+    assert_eq!(rest[0]["artifactId"], plan.as_str());
+    assert_eq!(
+        refused(
+            &tools
+                .call("list_artifacts", json!({"cursor": "later"}))
+                .await
+        ),
+        "invalid_request"
+    );
+    assert_eq!(ArtifactsPage::read_cursor("12.x"), None);
+    assert_eq!(
+        ArtifactsPage::read_cursor(&format!("12.{plan}")),
+        Some((12, ArtifactId::parse(&plan).unwrap()))
+    );
+    let _ = release.send(());
+}
+
 #[cfg(unix)]
 #[tokio::test]
 async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts() {
@@ -1078,6 +1286,100 @@ async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts()
     assert_eq!(saved.request.user_message.artifact(), asked.artifact());
     assert_eq!(saved.request.user_message.artifact_shown(), None);
     assert_eq!(saved.request.user_message.text_str(), "make it clearer");
+}
+
+/// ARTIFACT-012: a send naming a comment thread is refused unless the
+/// comment store holds that thread on that artifact; a retry of a send
+/// already admitted is answered as it was.
+#[cfg(unix)]
+#[tokio::test]
+async fn a_send_from_a_comment_thread_is_refused_unless_the_store_holds_it() {
+    use crate::application::{CommentAsk, ConversationError, SubmittedArtifact};
+    use crate::domain::CommentText;
+    use nessa_sdk::application::agent_execution::sessions::ArtifactId;
+    let fixture = published().await;
+    let _comments = bind_comments(&fixture);
+    let release = hold_turn(&fixture.service, &fixture.provider, &fixture.source, "turn").await;
+    let mut tools = client(&fixture).await;
+    fs::write(fixture.folder.path().join("plan.md"), b"# Plan\n").unwrap();
+    let first = tools.call("publish_file", json!({"path": "plan.md"})).await;
+    let id = structured(&first)["artifactId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    fs::write(fixture.folder.path().join("other.md"), b"# Other\n").unwrap();
+    let other = tools
+        .call("publish_file", json!({"path": "other.md"}))
+        .await;
+    let other = structured(&other)["artifactId"]
+        .as_str()
+        .unwrap()
+        .to_owned();
+    let _ = release.send(());
+    let thread = fixture
+        .service
+        .write_artifact_comment(
+            fixture.source.clone(),
+            caller("comment"),
+            caller("comment"),
+            ArtifactId::parse(&id).unwrap(),
+            CommentAsk::Thread {
+                version: 1,
+                anchor: None,
+                text: CommentText::new("Shorter?").unwrap(),
+            },
+        )
+        .await
+        .unwrap()
+        .thread
+        .thread
+        .id
+        .to_string();
+    let ask = |artifact: &str, comment: &str| SubmittedMessage {
+        text: "Shorter?".into(),
+        artifact: Some(SubmittedArtifact {
+            artifact: artifact.to_owned(),
+            version: 1,
+            quote: None,
+            comment: Some(comment.to_owned()),
+        }),
+        ..SubmittedMessage::default()
+    };
+    let send = |execution: &'static str, message: SubmittedMessage| {
+        fixture.service.submit(
+            fixture.source.clone(),
+            caller(execution),
+            execution.into(),
+            message,
+            SubmissionMode::Queue,
+        )
+    };
+    assert!(matches!(
+        send("unknown", ask(&id, &"0".repeat(32))).await,
+        Err(ConversationError::CommentTargetGone)
+    ));
+    assert!(
+        matches!(
+            send("elsewhere", ask(&other, &thread)).await,
+            Err(ConversationError::CommentTargetGone)
+        ),
+        "a thread of another artifact is not this one's"
+    );
+    let admitted = send("asked", ask(&id, &thread)).await.unwrap();
+    fixture
+        .service
+        .unpublish(
+            fixture.source.clone(),
+            caller("delete"),
+            ArtifactId::parse(&id).unwrap(),
+        )
+        .await
+        .unwrap();
+    let retried = send("asked", ask(&id, &thread)).await.unwrap();
+    assert_eq!(
+        retried.execution_id, admitted.execution_id,
+        "a retry is answered as it was"
+    );
 }
 
 fn listed(path: &std::path::Path, conversation: &ConversationId) -> Vec<(String, i64, i64)> {

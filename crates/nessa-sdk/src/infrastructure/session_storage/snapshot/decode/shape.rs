@@ -229,6 +229,7 @@ impl Shape {
             (Receipt, "id") => Text(ArtifactId::TEXT_BYTES),
             (Receipt, "version") => Number,
             (Artifact, "replaced") => Replaced,
+            (Artifact, "comment") => Text(ArtifactId::TEXT_BYTES),
             (Artifact, "request") => Text(
                 crate::application::agent_execution::permissions::ActionContext::MAX_IDENTITY_BYTES,
             ),
@@ -467,6 +468,7 @@ impl Shape {
                     | "recorded_at_ms"
                     | "replaced"
                     | "request"
+                    | "comment"
             ),
             Receipt => matches!(key, "principal" | "request" | "id" | "version"),
             ArtifactRemoval => matches!(key, "artifact" | "actor"),

@@ -3,6 +3,7 @@ use crate::application::{
     media_type_for, AgentToolSource, FileChunks, FolderFileRefusal, FolderFiles, HeldRange,
     PublishAsk, PublishFuture, PublishKept, PublishRecorded, PublishRefusal,
 };
+use crate::domain::CommentId;
 use nessa_sdk::application::agent_execution::{
     permissions::ActionContext,
     sessions::{
@@ -12,6 +13,7 @@ use nessa_sdk::application::agent_execution::{
     },
 };
 use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
+use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -50,6 +52,7 @@ pub enum PublishFileError {
     Quota,
     NotSaved,
     Unavailable,
+    CommentTargetGone,
 }
 
 impl PublishFileError {
@@ -75,6 +78,7 @@ impl PublishFileError {
             Self::NotADocument => "not_a_document",
             Self::Quota => "quota",
             Self::NotSaved => "not_saved",
+            Self::CommentTargetGone => "comment_target_gone",
         }
     }
 
@@ -141,7 +145,21 @@ impl ConversationService {
         live: Arc<LiveConversation>,
         chunks: Box<dyn FileChunks>,
         record: NewArtifact,
+        thread: Option<CommentId>,
     ) -> Result<VersionKept, PublishFileError> {
+        let threads = match thread {
+            Some(_) => Some(
+                self.comment_store()
+                    .map_err(|_| PublishFileError::CommentTargetGone)?,
+            ),
+            None => None,
+        };
+        let gone = Arc::new(AtomicBool::new(false));
+        let thread_gone = gone.clone();
+        let asked = match &record.write {
+            ArtifactWrite::Patch { id, .. } => Some(*id),
+            _ => None,
+        };
         let attachments = self
             .inner
             .attachments
@@ -160,6 +178,21 @@ impl ConversationService {
         let recorded: PublishRecorded = Box::new(move || {
             Box::pin(async move {
                 let held = async {
+                    // The thread an edit is for must still be there when the
+                    // version is recorded: this runs under the session lock,
+                    // the lock every comment write is made under too.
+                    if let (Some(store), Some(thread), Some(artifact)) =
+                        (threads.as_ref(), thread, asked.as_ref())
+                    {
+                        if !store
+                            .holds_thread(&conversation, artifact, thread)
+                            .await
+                            .unwrap_or(false)
+                        {
+                            thread_gone.store(true, Ordering::SeqCst);
+                            return false;
+                        }
+                    }
                     holder
                         .publish_holds(&organization, &conversation, &held_file)
                         .await
@@ -205,6 +238,9 @@ impl ConversationService {
                 recorded,
             })
             .await;
+        if gone.load(Ordering::SeqCst) {
+            return Err(PublishFileError::CommentTargetGone);
+        }
         let record_refusal = refused.lock().ok().and_then(|mut slot| slot.take());
         let recorded = identity.lock().ok().and_then(|mut slot| slot.take());
         match (kept, record_refusal) {
@@ -355,7 +391,9 @@ impl ConversationService {
             write,
             request: Some(source.caller.action_id.clone().into()),
         };
-        let kept = self.keep_version(&source, live, chunks, record).await?;
+        let kept = self
+            .keep_version(&source, live, chunks, record, None)
+            .await?;
         Ok(PublishedFileAnswer {
             artifact: kept.recorded,
             name: name.as_str().to_owned(),

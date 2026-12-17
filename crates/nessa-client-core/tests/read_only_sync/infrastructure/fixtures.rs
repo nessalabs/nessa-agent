@@ -190,6 +190,7 @@ pub(super) async fn source_records_with_artifact(root: &Path) -> (Scope, Vec<Rec
         recorded_at_ms: 0,
         replaced: None,
         request: None,
+        comment: None,
     };
     let changes = vec![
         SessionChange::Opened {

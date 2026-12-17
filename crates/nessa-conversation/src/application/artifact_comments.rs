@@ -69,6 +69,21 @@ pub trait ArtifactCommentStore: Send + Sync {
         conversation: &ConversationId,
     ) -> Result<HashMap<ArtifactId, u64>, CommentStoreError>;
 
+    /// How many threads each artifact of `conversation` holds that are not
+    /// resolved; an artifact with none is left out.
+    async fn open_threads(
+        &self,
+        conversation: &ConversationId,
+    ) -> Result<HashMap<ArtifactId, u32>, CommentStoreError>;
+
+    /// Whether the store holds `thread` on `artifact`, resolved or not.
+    async fn holds_thread(
+        &self,
+        conversation: &ConversationId,
+        artifact: &ArtifactId,
+        thread: CommentId,
+    ) -> Result<bool, CommentStoreError>;
+
     async fn write(&self, write: CommentWrite) -> Result<CommentWritten, CommentStoreError>;
 
     async fn remove_artifact(

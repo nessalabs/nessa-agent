@@ -1,7 +1,7 @@
 use crate::application::{
-    AgentToolRequest, AgentToolSource, CommentReader, ConversationService, ShownThread,
-    EDIT_ARTIFACT_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, READ_ARTIFACT_TOOL,
-    REPLY_TO_ARTIFACT_COMMENT_TOOL,
+    AgentToolRequest, AgentToolSource, ArtifactsPage, CommentReader, ConversationService,
+    ShownThread, EDIT_ARTIFACT_TOOL, LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL,
+    READ_ARTIFACT_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL,
 };
 use crate::domain::{
     ArtifactCommentLimits, ArtifactEdit, ArtifactEdits, CommentAuthorKind, CommentId, CommentReply,
@@ -19,7 +19,8 @@ const ARTIFACT_ID: &str = "^[0-9a-f]{32}$";
 pub(super) fn is_artifact_tool(tool: &str) -> bool {
     matches!(
         tool,
-        READ_ARTIFACT_TOOL
+        LIST_ARTIFACTS_TOOL
+            | READ_ARTIFACT_TOOL
             | EDIT_ARTIFACT_TOOL
             | LIST_ARTIFACT_COMMENTS_TOOL
             | REPLY_TO_ARTIFACT_COMMENT_TOOL
@@ -32,6 +33,18 @@ fn identity(description: &str) -> Value {
 
 pub(super) fn definitions() -> Vec<Value> {
     vec![
+        json!({
+            "name": LIST_ARTIFACTS_TOOL,
+            "description": "List the artifacts this chat shows: each one's artifactId, name, media type, newest version, when that version was made (recordedAt, milliseconds since the Unix epoch) and how many of its comment threads are open, the most recently changed first. Use it to find a document you or the person published in an earlier turn, then read it with read_artifact or change it with edit_artifact. When next is present, call again with cursor next for older ones.",
+            "inputSchema": {
+                "type": "object",
+                "properties": {
+                    "cursor": {"type": "string", "minLength": 1, "maxLength": ArtifactsPage::MAX_CURSOR_BYTES, "description": "The next of the previous answer."},
+                },
+                "additionalProperties": false,
+            },
+            "annotations": {"readOnlyHint": true, "destructiveHint": false, "openWorldHint": false},
+        }),
         json!({
             "name": READ_ARTIFACT_TOOL,
             "description": "Read a markdown or HTML document published in this chat, by its artifactId: the newest version, or the version you name. Answers its name, media type, the version read, the newest version, and as much of its text from offset as one answer holds; when next is present, call again with the same version and offset next for the rest. Refused: artifact_not_found (no such artifact or version in this chat), not_a_document, not_text (not UTF-8), too_large (over 8 MiB), bad_offset, lease_ended (your turn ended), publish_unavailable (try again).",
@@ -49,7 +62,7 @@ pub(super) fn definitions() -> Vec<Value> {
         }),
         json!({
             "name": EDIT_ARTIFACT_TOOL,
-            "description": "Change a markdown or HTML document you or the person published in this chat, by its artifactId. This is how you change a document: never publish a whole new file over one. Each edit replaces old with new; old must occur exactly once in the document as it stands after the edits before it (edit_not_found, edit_ambiguous), matched byte for byte. Edits apply to the newest version, so the person's changes stay; read the document again after a refusal. Answers artifactId and the new version. A document whose newest version is not markdown or HTML is refused not_a_document.",
+            "description": "Change a markdown or HTML document you or the person published in this chat, by its artifactId. This is how you change a document: never publish a whole new file over one. Each edit replaces old with new; old must occur exactly once in the document as it stands after the edits before it (edit_not_found, edit_ambiguous), matched byte for byte. Edits apply to the newest version, so the person's changes stay; read the document again after a refusal. When you make the change for a comment thread you were asked from, pass its commentId: the new version is shown in that thread as made for it. Answers artifactId and the new version. Refused: not_a_document (its newest version is not markdown or HTML), comment_target_gone (the thread named was removed), lease_ended (your turn ended).",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -68,6 +81,7 @@ pub(super) fn definitions() -> Vec<Value> {
                             "additionalProperties": false,
                         },
                     },
+                    "commentId": identity("The comment thread this change is for, as the person's message or list_artifact_comments named it."),
                 },
                 "required": ["artifactId", "edits"],
                 "additionalProperties": false,
@@ -123,6 +137,15 @@ pub(super) struct ReadArtifact {
 pub(super) struct EditArtifact {
     artifact_id: String,
     edits: Vec<EditPair>,
+    #[serde(default, deserialize_with = "supplied")]
+    comment_id: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub(super) struct ListArtifacts {
+    #[serde(default, deserialize_with = "supplied")]
+    cursor: Option<String>,
 }
 
 #[derive(Deserialize)]
@@ -153,9 +176,10 @@ pub(super) struct ReplyToComment {
 }
 
 enum Request {
+    List(ListArtifacts),
     Read(ReadArtifact),
     Edit(EditArtifact),
-    List(ListComments),
+    Comments(ListComments),
     Reply(ReplyToComment),
 }
 
@@ -176,9 +200,10 @@ pub(super) async fn run(
     stop: watch::Receiver<bool>,
 ) -> Result<Value, String> {
     let request = match tool.as_str() {
+        LIST_ARTIFACTS_TOOL => Request::List(parse(arguments)?),
         READ_ARTIFACT_TOOL => Request::Read(parse(arguments)?),
         EDIT_ARTIFACT_TOOL => Request::Edit(parse(arguments)?),
-        LIST_ARTIFACT_COMMENTS_TOOL => Request::List(parse(arguments)?),
+        LIST_ARTIFACT_COMMENTS_TOOL => Request::Comments(parse(arguments)?),
         _ => Request::Reply(parse(arguments)?),
     };
     let command = super::conversation_tools::identity(&source, &call, &tool);
@@ -197,9 +222,11 @@ pub(super) async fn run(
         .await
         .map_err(super::conversation_tools::code)?;
     match request {
+        Request::List(list) => list_artifacts(&service, &admitted, list).await,
         Request::Read(read) => read_artifact(&service, &admitted, read).await,
         Request::Edit(edit) => {
             let artifact = artifact(&edit.artifact_id)?;
+            let thread = edit.comment_id.as_deref().map(comment).transpose()?;
             let edits = edit
                 .edits
                 .into_iter()
@@ -209,7 +236,7 @@ pub(super) async fn run(
                 })
                 .collect();
             let recorded = service
-                .edit_artifact(admitted, artifact, edits)
+                .edit_artifact(admitted, artifact, edits, thread)
                 .await
                 .map_err(|error| error.code().to_owned())?;
             Ok(json!({
@@ -217,7 +244,7 @@ pub(super) async fn run(
                 "version": recorded.version,
             }))
         }
-        Request::List(list) => list_comments(&service, &admitted, list).await,
+        Request::Comments(list) => list_comments(&service, &admitted, list).await,
         Request::Reply(reply) => {
             let artifact = artifact(&reply.artifact_id)?;
             let thread = comment(&reply.comment_id)?;
@@ -241,6 +268,55 @@ pub(super) async fn run(
             }))
         }
     }
+}
+
+async fn list_artifacts(
+    service: &ConversationService,
+    admitted: &AgentToolSource,
+    list: ListArtifacts,
+) -> Result<Value, String> {
+    let after = list
+        .cursor
+        .as_deref()
+        .map(|cursor| {
+            ArtifactsPage::read_cursor(cursor).ok_or_else(|| "invalid_request".to_owned())
+        })
+        .transpose()?;
+    let page = service
+        .agent_list_artifacts(admitted, after)
+        .await
+        .map_err(|error| error.code().to_owned())?;
+    let rows: Vec<Value> = page
+        .rows
+        .iter()
+        .map(|row| {
+            json!({
+                "artifactId": row.artifact.to_string(),
+                "name": row.name,
+                "mediaType": row.media_type,
+                "newestVersion": row.newest,
+                "recordedAt": row.recorded_at_ms,
+                "openThreads": row.open_threads,
+            })
+        })
+        .collect();
+    let answer = |count: usize| {
+        let mut value = json!({"artifacts": rows[..count]});
+        let next = if count < rows.len() {
+            count.checked_sub(1).map(|last| page.rows[last].cursor())
+        } else {
+            page.next.clone()
+        };
+        if let Some(next) = next {
+            value["next"] = json!(next);
+        }
+        value
+    };
+    let mut count = rows.len();
+    while count > 1 && !fits_answer(&answer(count)) {
+        count -= 1;
+    }
+    Ok(answer(count))
 }
 
 async fn read_artifact(

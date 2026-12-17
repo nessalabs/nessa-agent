@@ -279,7 +279,7 @@ const ARTIFACT_SHOWN_BYTES: u64 = (json_string_bytes(ARTIFACT_SHOWN_SYNTAX) - 2)
     + 7 * (crate::application::agent_execution::sessions::ArtifactName::MAX_BYTES
         + crate::domain::common::value_objects::MediaType::MAX_BYTES) as u64;
 
-const ARTIFACT_PREAMBLE: &str = "The person asks about this artifact of the conversation, as the conversation lists it now. Read it with read_artifact, see its comments with list_artifact_comments, and change a markdown or HTML document with edit_artifact, never by publishing a whole new file over it. commentId means the person asked from that comment thread: when you are done, reply in the thread with reply_to_artifact_comment, saying in a line or two what you changed or answering the question. removed means it was deleted and can no longer be read:\n";
+const ARTIFACT_PREAMBLE: &str = "The person asks about this artifact of the conversation, as the conversation lists it now. Read it with read_artifact, see its comments with list_artifact_comments, and change a markdown or HTML document with edit_artifact, never by publishing a whole new file over it. commentId means the person asked from that comment thread: pass it to edit_artifact for a change you make for it, and when you are done, reply in the thread with reply_to_artifact_comment, saying in a line or two what you changed or answering the question. removed means it was deleted and can no longer be read:\n";
 
 fn artifact_text(message: &UserMessage) -> Option<String> {
     let ask = message.artifact()?;

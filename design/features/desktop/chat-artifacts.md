@@ -72,12 +72,16 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: artifact-reads-follow-read, artifact-comments-follow-comment, artifact-writes-stay-with-owner
 - **ARTIFACT-011**: Deleting a chat removes its artifact comments, and no comment is written for it afterwards.
   Required scenarios: chat-delete-removes-comments
-- **ARTIFACT-012**: Ask agent sends a turn naming the artifact, its version and optionally a quote or comment; the agent reads it and its edit shows as a new version.
+- **ARTIFACT-012**: Ask agent sends a turn naming the artifact, its version and optionally a quote or comment; a send that names a thread the comment store does not hold on that artifact is refused (`comment_target_gone`), and a retry of a send already admitted is answered as it was. The agent reads it and its edit shows as a new version.
   Required scenarios: ask-agent-with-quote
 - **ARTIFACT-013**: An HTML page renders sandboxed: no network, no app IPC, links only through the host opener, view-only, never its source.
   Required scenarios: html-page-sandboxed
 - **ARTIFACT-015**: The agent reads a document or page in pages of one version, lists its comment threads in pages that fit one answer, and replies to a thread as the agent for the person who started its turn, in owner and report-started turns alike; an asked artifact reaches the agent as the chat lists it when each turn starts, or as removed. An ask from a comment thread tells the agent to reply in that thread with what it changed or its answer.
   Required scenarios: agent-reads-and-replies
+- **ARTIFACT-017**: The agent lists the chat's artifacts with `list_artifacts`: each artifact's id, name, media type, newest version, when that version was recorded and how many of its comment threads are open, the most recently versioned first, in pages that fit one answer, in owner and report-started turns alike. A page's cursor names a place in that order, so artifacts versioned or removed in between are neither skipped nor repeated, except the one that moved.
+  Required scenarios: agent-finds-artifact-in-later-turn
+- **ARTIFACT-018**: When an ask names a comment thread, the agent's reply and any `edit_artifact` naming the thread (`commentId`) are written only while the turn's lease is live (`lease_ended`) and the comment store holds the thread on that artifact (`comment_target_gone`; a resolved thread takes them, as for people), both checked under the session lock that comment writes take. The edit's version records the thread as its cause (`commentId` on the version), and nothing else does. The agent has no tool to resolve a thread.
+  Required scenarios: edit-for-thread-records-cause
 - **ARTIFACT-016**: A document's tables fill its page at any page width: choosing Wide widens them, choosing Standard narrows them again, and a resized column keeps its share of the table rather than its pixels.
   Required scenarios: tables-fill-the-page-width
 - **ARTIFACT-021**: The comments rail closes before the artifact does: Esc, or a click outside the rail, closes only the rail, in the artifact view and in Outputs. A click that belongs to commenting (a comment highlight, selected text, the Comment or Ask agent buttons, the rail's edge, a menu or tooltip) leaves it open, and so does any click or Esc while the person has an unsent comment typed.
@@ -129,9 +133,12 @@ Sources, each quoted where a rule below rests on it:
   claude.ai/artifact/T8vB9rVHbVH1xTJTmayvpS, decisions by Saurav 2026-12-13):
   `model` ArtifactAsk extended with the lease and thread (ARTIFACT-018) and ArtifactThreadWorking
   (ARTIFACT-020) with controls; then PR 1 agent side (ARTIFACT-017, -018,
-  ARTIFACT-012's send check) and PR 2 desktop (ARTIFACT-012's Ask paths,
-  -019, -020); stress steps `artifactCommentAsk`, `artifactAskOnReply`,
-  `artifactListLookup`. ARTIFACT-004 stays as it is: merging an edited
+  ARTIFACT-012's send check, now in Requirements) and PR 2 desktop (ARTIFACT-012's Ask paths,
+  -019, -020). The stress steps the plan named are eval stories now
+  (stress steps moved into `verification/eval/`): PR 1 adds
+  `chat-artifacts-list-lookup.ts` (ARTIFACT-017) and
+  `chat-artifacts-thread-edit.ts` (ARTIFACT-018); PR 2 adds the comment ask
+  and ask-on-reply stories in the window. ARTIFACT-004 stays as it is: merging an edited
   folder copy on publish was modelled and dropped, because the folder copy
   is a second copy of the document that the gateway cannot see, and three
   review rounds kept finding lost or silently dropped changes from it. The
@@ -139,11 +146,9 @@ Sources, each quoted where a rule below rests on it:
   match the newest version.
   Proposed rule text, moved into Requirements by the PR that builds each:
 
-  - `ARTIFACT-012` (proposed): Ask agent sends a turn naming the artifact, its version and optionally a quote or comment thread; Ask works from a new comment, from a reply, and from the thread's "Ask agent to edit" box, and typing the agent's name in a comment turns Ask on. A send that names a thread the comment store does not hold on that artifact is refused. The agent reads it and its edit shows as a new version.
+  - `ARTIFACT-012` (proposed addition): Ask works from a new comment, from a reply, and from the thread's "Ask agent to edit" box, and typing the agent's name in a comment turns Ask on.
 
-  - `ARTIFACT-017` (proposed): The agent lists the chat's artifacts with `list_artifacts`: each artifact's id, name, media type, newest version and open comment threads, newest change first, in pages that fit one answer, in owner and report-started turns alike.
-
-  - `ARTIFACT-018` (proposed): When an ask names a comment thread, the agent's reply and any `edit_artifact` naming the thread (`commentId`) carry the lease of the delivery that made them and are written only while that lease is live (`lease_ended`) and the comment store holds the thread (`comment_target_gone`; a resolved thread takes replies, as for people); one turn answers one ask, in the chat's turn order. The edit's version records the thread as its cause, and the thread shows "Edited" for each such version, read from the versions. The agent has no tool to resolve a thread.
+  - `ARTIFACT-018` (proposed addition): the thread shows "Edited" for each version whose `commentId` names it, read from the versions.
 
   - `ARTIFACT-019` (proposed): The chat draws an ask that names a thread, with the agent's turn for it, as one folded row that opens the artifact at that thread, with the agent's closing line under it; opening the row shows the ask and the steps.
 
@@ -182,3 +187,14 @@ Sources, each quoted where a rule below rests on it:
   turns the owner did not start (`agent_tools_relay_create_send_replay_and_refuse_a_foreign_target`),
   and the frame figure (`largest_message_syntax_is_what_the_frame_figure_adds_to_its_content`,
   `an_ask_measured_before_it_is_resolved_is_measured_at_its_largest_resolution`).
+- ARTIFACT-012's send check beyond its story: an unknown thread, a thread of
+  another artifact, and a retry after the thread went
+  (`a_send_from_a_comment_thread_is_refused_unless_the_store_holds_it`).
+- ARTIFACT-017 beyond its story: order, open thread counts, the cursor and a
+  bad cursor (`an_agent_lists_the_chats_artifacts_newest_first_with_their_open_threads`).
+- ARTIFACT-018 beyond its story: the cause on the saved version, an unknown
+  thread refused with nothing recorded, a resolved thread still taking an
+  edit, and an edit naming no thread having no cause
+  (`an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_it`);
+  the cause round-trips through the stored records
+  (`a_replacement_its_request_and_its_comment_round_trip_through_the_semantic_stream`).

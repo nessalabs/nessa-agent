@@ -1,3 +1,4 @@
+use nessa_sdk::domain::agent_execution::prompts::ArtifactId;
 use std::fmt;
 
 pub struct ArtifactCommentLimits;
@@ -54,6 +55,11 @@ impl CommentId {
                 .map_err(|_| CommentValueError::Id)?;
         }
         Ok(Self(bytes))
+    }
+
+    /// The same 128 bits in the form an artifact version names its cause in.
+    pub fn as_artifact_id(self) -> ArtifactId {
+        ArtifactId::from_bytes(self.0)
     }
 }
 
