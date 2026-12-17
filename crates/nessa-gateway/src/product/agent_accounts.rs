@@ -15,7 +15,6 @@ use crate::agents::application::{
     AccountCaller, AccountCommandError, AccountView, AddAccount, SetKey,
 };
 use crate::agents::domain::accounts::{AccountState, AgentAccount};
-use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::MembershipRole;
 use nessa_protocol::product::generated::{
@@ -99,7 +98,7 @@ pub(super) async fn dispatch(
     .await
     {
         Ok(snapshot) => snapshot,
-        Err(AccessError::Unavailable | AccessError::Unsupported) => {
+        Err(error) if error.is_momentary() => {
             return failure(&id, "temporarily_unavailable");
         }
         Err(_) => return failure(&id, "forbidden"),

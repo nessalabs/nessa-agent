@@ -148,6 +148,7 @@ fn problem(error: LocalProductError) -> CliError {
         LocalProductError::Protocol => CliError::Protocol,
         LocalProductError::Correlation => CliError::Correlation,
         LocalProductError::Unauthorized => CliError::Unauthorized,
+        LocalProductError::Unavailable => CliError::Unavailable,
         LocalProductError::Denied => CliError::Denied,
         LocalProductError::Capacity => CliError::Capacity,
         LocalProductError::Vault(VaultErrorCode::VaultChangeNotConfirmed) => {

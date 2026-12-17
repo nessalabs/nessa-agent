@@ -337,7 +337,6 @@ async fn passive_admission_preserves_unverifiable_authority_failures() {
         (AccessError::Denied, ReadRefusal::Forbidden),
         (AccessError::StaleRevision, ReadRefusal::Unverifiable),
         (AccessError::Unavailable, ReadRefusal::Unverifiable),
-        (AccessError::Unsupported, ReadRefusal::Unverifiable),
         (AccessError::InvalidCredential, ReadRefusal::Unauthorized),
         (AccessError::CredentialRevoked, ReadRefusal::Unauthorized),
         (AccessError::CredentialExpired, ReadRefusal::Unauthorized),

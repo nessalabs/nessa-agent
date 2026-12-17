@@ -914,9 +914,9 @@ pub(super) async fn product_state(
                 authority.clone()
                     as Arc<dyn crate::conversation::application::OwnerPhoneReceiverAuthority>
             }),
-            access: store,
+            access: Arc::new(AdmissionAccess(store)),
             clock: Arc::new(SystemClock),
-            policy,
+            policy: Arc::new(AdmissionPolicy(policy)),
             uptime_clock: uptime,
             agent_probe: agent_probe.0,
         },
@@ -3162,5 +3162,50 @@ fn bind_restored_catalogue_owner(
         Err(error) => Err(RunError::Authentication(format!(
             "the local owner could not be read: {error}"
         ))),
+    }
+}
+
+/// The access registry as product admission reads it. An eval world's
+/// `access-unavailable` flag makes it answer that it cannot answer now, as a
+/// session store outage would; outside an eval build it is the registry.
+struct AdmissionAccess<A: ?Sized>(Arc<A>);
+impl<A: nessa_auth::application::ports::AccessReader + ?Sized>
+    nessa_auth::application::ports::AccessReader for AdmissionAccess<A>
+{
+    fn read<'a>(
+        &'a self,
+        credential: &'a nessa_auth::domain::CredentialId,
+    ) -> nessa_auth::application::ports::PortFuture<
+        'a,
+        nessa_auth::application::ports::AccessSnapshot,
+    > {
+        if nessa_eval_control::flag(nessa_eval_control::Flag::AccessUnavailable) {
+            return Box::pin(async {
+                Err(nessa_auth::application::ports::AccessError::Unavailable)
+            });
+        }
+        self.0.read(credential)
+    }
+}
+
+/// Cedar as product admission asks it. An eval world's `policy-unavailable`
+/// flag makes it answer that it cannot evaluate now, as a policy store outage
+/// would; outside an eval build it is Cedar.
+struct AdmissionPolicy<P: ?Sized>(Arc<P>);
+impl<P: nessa_auth::application::ports::PolicyEvaluator + ?Sized>
+    nessa_auth::application::ports::PolicyEvaluator for AdmissionPolicy<P>
+{
+    fn evaluate(
+        &self,
+        context: &nessa_auth::domain::AuthContext,
+        action: &nessa_auth::domain::Action,
+        resource: &nessa_auth::domain::Resource,
+        snapshot: &nessa_auth::application::ports::AccessSnapshot,
+    ) -> Result<nessa_auth::application::ports::Decision, nessa_auth::application::ports::AccessError>
+    {
+        if nessa_eval_control::flag(nessa_eval_control::Flag::PolicyUnavailable) {
+            return Err(nessa_auth::application::ports::AccessError::Unavailable);
+        }
+        self.0.evaluate(context, action, resource, snapshot)
     }
 }

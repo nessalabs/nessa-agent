@@ -64,7 +64,7 @@ pub(super) async fn project_admission(
 ) -> Result<(AuthenticatedSession, Option<Box<AccessSnapshot>>), &'static str> {
     let (current, Standing::Registry(before)) = current_identity(state, session)
         .await
-        .map_err(|_| "unauthorized")?
+        .map_err(super::socket::admission_code)?
     else {
         return Err("forbidden");
     };
@@ -153,7 +153,7 @@ pub(super) async fn project_admission(
     }
     let (latest, Standing::Registry(after)) = current_identity(state, &current)
         .await
-        .map_err(|_| "unauthorized")?
+        .map_err(super::socket::admission_code)?
     else {
         return Err("forbidden");
     };

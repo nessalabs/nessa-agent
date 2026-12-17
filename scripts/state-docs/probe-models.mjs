@@ -113,6 +113,7 @@ import { probes as modelChangeSettle } from "./probes/model-change-settle.mjs"
 import { probes as agentAccountSignIn } from "./probes/agent-account-sign-in.mjs"
 import { probes as agentAccountKeys } from "./probes/agent-account-keys.mjs"
 import { probes as accountIntroducedPhone } from "./probes/account-introduced-phone.mjs"
+import { probes as admissionAnswers } from "./probes/admission-answers.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
 import { probes as githubAppRegistration } from "./probes/github-app-registration.mjs"
 import { probes as deploymentSecrets } from "./probes/deployment-secrets.mjs"
@@ -265,6 +266,7 @@ const probes = [
   ...agentAccountSignIn,
   ...agentAccountKeys,
   ...accountIntroducedPhone,
+  ...admissionAnswers,
   ...githubInstallationTokens,
   ...githubAppRegistration,
   ...deploymentSecrets,

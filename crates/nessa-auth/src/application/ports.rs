@@ -74,8 +74,32 @@ pub enum AccessError {
     StaleRevision,
     /// A required verifier, store, or policy authority is unavailable.
     Unavailable,
-    /// The selected adapter cannot perform this operation.
-    Unsupported,
+}
+impl AccessError {
+    /// The one classifier of access failures: `None` when the authority could
+    /// not answer now ([`Self::Unavailable`], [`Self::StaleRevision`]), so
+    /// asking again later can pass; otherwise the refusal, which stands until
+    /// something about the caller changes. Every admission, read and close
+    /// that splits passing failures from standing ones asks this.
+    #[must_use]
+    pub const fn refusal(self) -> Option<AccessRefusal> {
+        match self {
+            Self::Unavailable | Self::StaleRevision => None,
+            Self::InvalidCredential => Some(AccessRefusal::InvalidCredential),
+            Self::Denied => Some(AccessRefusal::Denied),
+            Self::CredentialRevoked => Some(AccessRefusal::CredentialRevoked),
+            Self::CredentialExpired => Some(AccessRefusal::CredentialExpired),
+            Self::InactiveMembership => Some(AccessRefusal::InactiveMembership),
+            Self::IdentityMismatch => Some(AccessRefusal::IdentityMismatch),
+        }
+    }
+
+    /// Whether the failure is about this moment, not about the caller:
+    /// [`Self::refusal`] has none.
+    #[must_use]
+    pub const fn is_momentary(self) -> bool {
+        self.refusal().is_none()
+    }
 }
 impl fmt::Display for AccessError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
@@ -83,6 +107,25 @@ impl fmt::Display for AccessError {
     }
 }
 impl std::error::Error for AccessError {}
+
+/// An [`AccessError`] that stands: the caller was refused, not left waiting.
+/// Only [`AccessError::refusal`] makes one, so a reader that maps refusals to
+/// finer answers matches this, and cannot classify a passing failure itself.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum AccessRefusal {
+    /// [`AccessError::InvalidCredential`].
+    InvalidCredential,
+    /// [`AccessError::Denied`].
+    Denied,
+    /// [`AccessError::CredentialRevoked`].
+    CredentialRevoked,
+    /// [`AccessError::CredentialExpired`].
+    CredentialExpired,
+    /// [`AccessError::InactiveMembership`].
+    InactiveMembership,
+    /// [`AccessError::IdentityMismatch`].
+    IdentityMismatch,
+}
 
 /// A trusted adapter verifies the secret/issuer/audience and resolves its binding.
 /// It cannot turn an arbitrary input DTO into a trusted application context.
@@ -300,6 +343,37 @@ pub trait GrantPolicyEvaluator: Send + Sync {
 #[cfg(test)]
 mod tests {
     use super::*;
+    #[test]
+    fn spec_ndev_063_the_classifier_splits_every_access_error() {
+        for (error, refusal) in [
+            (AccessError::Unavailable, None),
+            (AccessError::StaleRevision, None),
+            (
+                AccessError::InvalidCredential,
+                Some(AccessRefusal::InvalidCredential),
+            ),
+            (AccessError::Denied, Some(AccessRefusal::Denied)),
+            (
+                AccessError::CredentialRevoked,
+                Some(AccessRefusal::CredentialRevoked),
+            ),
+            (
+                AccessError::CredentialExpired,
+                Some(AccessRefusal::CredentialExpired),
+            ),
+            (
+                AccessError::InactiveMembership,
+                Some(AccessRefusal::InactiveMembership),
+            ),
+            (
+                AccessError::IdentityMismatch,
+                Some(AccessRefusal::IdentityMismatch),
+            ),
+        ] {
+            assert_eq!(error.refusal(), refusal, "{error:?}");
+            assert_eq!(error.is_momentary(), refusal.is_none(), "{error:?}");
+        }
+    }
     #[test]
     fn evidence_is_bounded_and_redacted() {
         assert!(CredentialEvidence::new(vec![]).is_err());

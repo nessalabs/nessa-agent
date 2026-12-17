@@ -1,0 +1,121 @@
+---
+id: gateway-admission-answers
+title: Answer a store outage as a wait, not a sign-out
+kind: statechart
+status: implemented
+parent: gateway
+summary: When the session store or Cedar cannot answer now, every admission
+  answers temporarily_unavailable, which windows and subscriptions wait out;
+  only a standing refusal answers unauthorized. One classifier,
+  AccessError::refusal, decides which is which.
+sourceRevision: "3e18ec5ea123710c2f305cfd9cc49494688b6c20"
+sources:
+  - crates/nessa-auth/src/application/ports.rs
+  - crates/nessa-gateway/src/product/socket.rs
+  - crates/nessa-gateway/src/product/pairing.rs
+  - crates/nessa-gateway/src/product/session_refresh.rs
+  - docs/state/tla/services/gateway/AdmissionAnswers.tla
+model:
+  spec: tla/services/gateway/AdmissionAnswers.tla
+  config: tla/services/gateway/AdmissionAnswers.cfg
+  steps:
+    StoreFails: The session store or Cedar stops answering, or holds an older
+      revision than the session was checked at.
+    StoreRecovers: The store answers again.
+    Revoke: The credential is revoked.
+    Ask: A window's request or a subscription is admitted, and does what its answer
+      code says.
+diagramLinks: {}
+modelCheck:
+  sourceRevision: "3e18ec5ea123710c2f305cfd9cc49494688b6c20"
+  checker: tlc-1.7.4
+  date: 2026-12-17T20:01:47.458Z
+  config: tla/services/gateway/AdmissionAnswers.cfg
+  modelDigest: ac1bb856367a1b28c4d0e545e9122230df78dbcbc0d159a01be3f5161e607c28
+  states: 75
+  held:
+    - TypeOK
+    - NoFalseSignOut
+    - SurfacesAgree
+    - WaitsOnlyForTheStore
+  broke: []
+  unchecked: []
+---
+# Answer a store outage as a wait, not a sign-out
+
+Every request and every subscription read is admitted against the session as
+it stands now (`current_identity`) and then against Cedar (`admit_grant`).
+Either can fail in two different ways:
+
+- the authority could not answer now: the store is down or timed out
+  (`AccessError::Unavailable`), or it holds an older revision than the
+  session was already checked at (`StaleRevision`);
+- the caller was refused: an invalid, revoked, expired or mismatched
+  credential, an inactive membership, or a policy denial.
+
+The first passes when asked again; the second stands until something about
+the caller changes. `AccessError::refusal` is the one place that says which:
+it answers `None` for the first and an `AccessRefusal` for the second. Every
+reader that splits them (admission, the close reason of a live connection,
+passive reads, browser-session removal, the session journal, the pairing
+refusal table, phone recurrence, webhook admission and registration, Nessa
+Cloud webhook turns and external events) asks it. A reader that needs finer
+answers matches on `AccessRefusal`, so it cannot put a passing failure on the
+refused side by itself.
+
+`admission_code` turns that into the wire: `temporarily_unavailable` for a
+passing failure and `unauthorized` for a refusal. `forbidden` is a policy
+decision that refused the action, not an error.
+
+```mermaid
+stateDiagram-v2
+    [*] --> Live
+    Live --> Waiting: admission answered temporarily_unavailable (store or Cedar could not answer now)
+    Waiting --> Live: asked again and admitted
+    Waiting --> Waiting: asked again, store still down
+    Live --> SignedOut: admission answered unauthorized (credential refused)
+    Waiting --> SignedOut: asked again, store back, credential refused
+    SignedOut --> [*]
+```
+
+## What each surface does with the answer
+
+The desktop treats `unauthorized` as an authentication failure and signs the
+window out. Subscriptions (`subscription::target`, `subscription::events`) and
+the owner's `pairing.waiting` forwarder retry only `temporarily_unavailable`,
+with a growing wait ([pairing waiting](pairing-waiting.md)). Before #2295 a
+store that could not answer was answered `unauthorized` at request time, so a
+store hiccup looked like a sign-out and a phone's pairing stream ended. The
+handshake, `session.refresh` and the passive read path already answered a wait;
+they now ask the same classifier.
+
+A store that is down hides whether the credential is still good, so admission
+asks the store first and answers a wait; a revoked credential is answered
+`unauthorized` on the first ask after the store is back.
+
+`AccessError::Unsupported` ("this adapter cannot do this") is gone: no adapter
+made it, and the readers disagreed about it, some waiting forever and some
+signing out.
+
+## Model
+
+`AdmissionAnswers.tla` has two surfaces, a request and a subscription, that
+read the same session while the store fails, recovers and the credential may
+be revoked. It checks that a surface signs out only for a credential that
+really was refused (`NoFalseSignOut`), that two surfaces that met the same
+error did the same thing (`SurfacesAgree`), and that a surface waits only
+after an authority that could not answer (`WaitsOnlyForTheStore`). Two
+negative controls break them: answering a store outage `unauthorized`, as
+before #2295, and a second classifier that counts only `Unavailable` as
+passing, as the webhook turn admitter and external events did.
+
+The model does not carry request versions: admission is answered on the
+request it admits, so no answer can arrive for an older ask.
+
+## Evidence
+
+`access_error_refusal_is_the_one_classifier` (nessa-auth),
+`request_admission_answers_store_outages_as_a_wait` and
+`request_admission_answers_refusals_unauthorized` (gateway socket), in
+[the feature file](../../../../design/features/gateway/nessa-cloud-devices.md)
+as NDEV-062.

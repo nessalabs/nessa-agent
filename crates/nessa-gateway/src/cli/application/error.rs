@@ -14,6 +14,8 @@ pub enum CliError {
     Protocol,
     Correlation,
     Unauthorized,
+    /// The gateway could not check access now; the command did not run.
+    Unavailable,
     Denied,
     Capacity,
     Rejected,
@@ -38,6 +40,7 @@ impl fmt::Display for CliError {
             Self::Protocol => "invalid or incompatible gateway protocol",
             Self::Correlation => "uncorrelated gateway response",
             Self::Unauthorized => "CLI credential was rejected",
+            Self::Unavailable => "gateway could not check access right now; try again",
             Self::Denied => "CLI credential is not authorized for this command",
             Self::Capacity => "gateway credential capacity reached",
             Self::Rejected => "gateway rejected the command",

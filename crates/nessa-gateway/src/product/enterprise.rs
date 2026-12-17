@@ -1,7 +1,6 @@
 use super::socket::{failure, success};
 use super::state::ProductRouteState;
 use crate::enterprise::application::{status_of, EnterpriseStatus, MAX_STATUS_ORGANIZATIONS};
-use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::MembershipRole;
 use nessa_enterprise::domain::OrgState;
@@ -30,7 +29,7 @@ pub(super) async fn status(
     .await
     {
         Ok(snapshot) => snapshot,
-        Err(AccessError::Unavailable | AccessError::Unsupported) => {
+        Err(error) if error.is_momentary() => {
             return failure(&frame.id, "temporarily_unavailable");
         }
         Err(_) => return failure(&frame.id, "forbidden"),

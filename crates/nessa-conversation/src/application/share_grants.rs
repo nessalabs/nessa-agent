@@ -56,7 +56,7 @@ use crate::application::ReceiverAuthority;
 use crate::domain::{
     Capabilities, Capability, Conversation, ReceiverBinding, ShareAccess, ToolPolicy,
 };
-use nessa_auth::application::ports::{AccessError, AccessHold, AccessReader};
+use nessa_auth::application::ports::{AccessHold, AccessReader};
 use nessa_auth::domain::{AuthContext, CredentialId, PrincipalId, Resource};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::fence_capture::FenceCapture;
@@ -736,9 +736,7 @@ impl ShareConversation<'_> {
             .ok_or(ConversationError::ShareTargetNotPaired)?;
         let target = match self.access.read(&credential).await {
             Ok(snapshot) => snapshot,
-            Err(AccessError::Unavailable | AccessError::StaleRevision) => {
-                return Err(ConversationError::Metadata)
-            }
+            Err(error) if error.is_momentary() => return Err(ConversationError::Metadata),
             Err(_) => return Err(ConversationError::ShareTargetNotPaired),
         };
         // The answer must be about the credential asked for, in the

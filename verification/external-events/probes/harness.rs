@@ -8,6 +8,11 @@ pub mod application {
             Unavailable,
             Denied,
         }
+        impl AccessError {
+            pub const fn is_momentary(&self) -> bool {
+                matches!(self, Self::Unavailable)
+            }
+        }
         pub trait Clock: Send + Sync {
             fn unix_seconds(&self) -> u64;
         }

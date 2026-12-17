@@ -5,7 +5,7 @@ use crate::{
     core::served_origin::ServedOrigin,
 };
 use nessa_auth::application::ports::{
-    AccessError, CredentialEvidence, PortFuture, SessionEvidence, SessionVerifier,
+    AccessError, AccessRefusal, CredentialEvidence, PortFuture, SessionEvidence, SessionVerifier,
     VerifiedSessionCredential,
 };
 use nessa_auth::domain::CredentialId;
@@ -48,16 +48,13 @@ pub trait SessionStore: Send + Sync {
 }
 
 pub fn invalidation_reason(error: AccessError) -> Option<RemovalReason> {
-    match error {
-        AccessError::CredentialRevoked => Some(RemovalReason::CredentialRevoked),
-        AccessError::CredentialExpired => Some(RemovalReason::CredentialExpired),
-        AccessError::InactiveMembership => Some(RemovalReason::InactiveMembership),
-        AccessError::IdentityMismatch => Some(RemovalReason::IdentityMismatch),
-        AccessError::InvalidCredential => Some(RemovalReason::InvalidCredential),
-        AccessError::Denied
-        | AccessError::StaleRevision
-        | AccessError::Unavailable
-        | AccessError::Unsupported => None,
+    match error.refusal()? {
+        AccessRefusal::CredentialRevoked => Some(RemovalReason::CredentialRevoked),
+        AccessRefusal::CredentialExpired => Some(RemovalReason::CredentialExpired),
+        AccessRefusal::InactiveMembership => Some(RemovalReason::InactiveMembership),
+        AccessRefusal::IdentityMismatch => Some(RemovalReason::IdentityMismatch),
+        AccessRefusal::InvalidCredential => Some(RemovalReason::InvalidCredential),
+        AccessRefusal::Denied => None,
     }
 }
 

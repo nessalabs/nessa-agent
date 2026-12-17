@@ -1028,7 +1028,6 @@ async fn every_automatic_invalidation_retains_its_typed_cause_without_an_initiat
         assert!(record.changes[0].after.is_none());
     }
     assert!(invalidation_reason(AccessError::Unavailable).is_none());
-    assert!(invalidation_reason(AccessError::Unsupported).is_none());
     // This is the public invalidation mapping, not an enrollment HTTP pipeline.
     assert!(invalidation_reason(AccessError::Denied).is_none());
     let path = dir.path().join("policy-denial.jsonl");

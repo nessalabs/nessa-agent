@@ -279,11 +279,7 @@ impl AccessAdmission for ChangedMembership<'_> {
 
 #[tokio::test]
 async fn unavailable_or_substituted_current_authority_cannot_install_or_erase_intent() {
-    for error in [
-        AccessError::Unavailable,
-        AccessError::StaleRevision,
-        AccessError::Unsupported,
-    ] {
+    for error in [AccessError::Unavailable, AccessError::StaleRevision] {
         let f = Registered::new();
         let failed = FailedHold(error);
         let mut command = f.command(&f.store);

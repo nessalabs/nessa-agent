@@ -109,7 +109,7 @@ async fn run(
         .credentials()
         .hold(session.context().credential_id())
         .await
-        .map_err(|_| "unauthorized")?;
+        .map_err(super::socket::admission_code)?;
     let session = admit_now(state, session, &frame.method).await?;
     if canonical {
         admit_grant(state, &session, "conversation.read").await?;
@@ -132,7 +132,7 @@ async fn run(
             &state.gateway,
         )
         .await
-        .map_err(|_| "unauthorized")?;
+        .map_err(super::socket::admission_code)?;
         if decision != nessa_auth::application::ports::Decision::Allow {
             return Err("forbidden");
         }
