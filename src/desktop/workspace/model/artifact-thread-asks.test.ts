@@ -97,7 +97,12 @@ describe("what a comment thread shows of its asks", () => {
   it("holds back no reply until the comments read after the latest change answered", () => {
     const shown = shownWhen([ask("m1", "c1", ["e1"], false)], "a1", [thread("c1")], false)
     expect(shown.has("c1")).toBe(false)
-    const working = shownWhen([ask("m1", "c1", ["e1"], true)], "a1", [thread("c1")], false)
+    const working = shownWhen(
+      [ask("m1", "c1", ["e1"], true)],
+      "a1",
+      [thread("c1")],
+      false,
+    )
     expect(working.get("c1")).toBe("working")
   })
 })
