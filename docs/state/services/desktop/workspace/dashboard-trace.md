@@ -8,7 +8,7 @@ summary: A dashboard's trace panel shows where one number comes from (its
   formula, source and rows), steps into the numbers that formula used and back,
   can fill the dashboard, and keeps only traces that still exist when the file
   is replaced.
-sourceRevision: "11517707cf8b9225695cecb9cef7990e7cb153c6"
+sourceRevision: "0b60d9145b3507e58fdca48376feffc2c882f573"
 sources:
   - design/features/desktop/traceable-dashboards.md
   - docs/state/tla/services/desktop/workspace/DashboardTrace.tla
