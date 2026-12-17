@@ -103,8 +103,11 @@ can be added or dropped in that time, so the leave commits with every member
 either published or bound, and the store carries them all.
 
 If no answer comes in time, the pass lets the registry go. The leave may still
-land later. The next pass learns it from a refused publication (`not joined`),
-and from then on the link only binds: while Leaving, the store still takes a
+land later. The next pass learns it from a refused publication (`not joined`)
+or from its refreshed view, whichever comes first: the link keeps no state of
+its own for this, it reads the organization's state from the held view after
+every write, so a restarted link knows it too. From then on the link only
+binds: while Leaving, the store still takes a
 bind and carries the person, and a Leaving organization cannot publish.
 
 The authority finishes a leave no sooner than the view's maximum age after it
