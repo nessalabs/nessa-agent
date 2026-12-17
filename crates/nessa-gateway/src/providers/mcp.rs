@@ -216,6 +216,19 @@ pub(crate) enum MirrorOutcome {
     Unavailable,
 }
 
+impl MirrorOutcome {
+    pub(crate) fn recorded(self) -> Option<nessa_issues::application::SyncOutcome> {
+        use nessa_issues::application::SyncOutcome;
+        match self {
+            Self::Complete => Some(SyncOutcome::Complete),
+            Self::Paging => Some(SyncOutcome::Paging),
+            Self::Revoked => Some(SyncOutcome::Unauthorized),
+            Self::Unavailable => Some(SyncOutcome::Unreachable),
+            Self::SourceMoved => None,
+        }
+    }
+}
+
 pub(super) async fn exchange(
     input: impl AsyncWrite + Unpin + Send + 'static,
     output: impl AsyncRead + Unpin + Send + 'static,

@@ -10,6 +10,16 @@ pub enum SourceKind {
     Provider(uuid::Uuid),
 }
 
+impl SourceKind {
+    pub fn mirrored_by(&self) -> Option<String> {
+        match self {
+            Self::Nessa => None,
+            Self::Github(_) => Some(super::GITHUB_REGISTRATION.to_owned()),
+            Self::Provider(registration) => Some(registration.to_string()),
+        }
+    }
+}
+
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct GithubSource {
     pub repo_id: u64,

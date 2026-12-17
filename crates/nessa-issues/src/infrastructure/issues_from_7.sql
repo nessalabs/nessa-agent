@@ -28,7 +28,7 @@ CREATE TABLE provider_adoptions (
     closed_at INTEGER,
     PRIMARY KEY (organization_id, owner_kind, owner_id, project, registration, scope, number)
 ) STRICT;
-INSERT INTO provider_adoptions (organization_id, owner_kind, owner_id, project, registration,
+INSERT OR IGNORE INTO provider_adoptions (organization_id, owner_kind, owner_id, project, registration,
     scope, number, issue, item, seen)
     SELECT organization_id, owner_kind, owner_id, project, '00000000-0000-4000-8000-676974687562',
         'repository-' || repo_id, number, issue, reference,

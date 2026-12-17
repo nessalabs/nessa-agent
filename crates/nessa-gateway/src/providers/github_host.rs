@@ -2,7 +2,7 @@ use super::board::Scope;
 use super::mcp::{Client, MirrorAudit, MirrorOutcome, MirrorRun};
 use super::slot_reads::{self, SlotJob};
 use super::writes::{self, ProviderWrite, WriteDecision, WriteJob, WriteOutcome, WriteRefusal};
-use super::McpSource;
+use super::{McpSource, CLEANUP_GRACE, CLEANUP_KILL, EXCHANGE_TIMEOUT, MCP_EXCHANGE_TIMEOUT};
 use futures_util::future::BoxFuture;
 use nessa_auth::domain::Owner;
 use nessa_issues::application::{
@@ -16,21 +16,24 @@ use std::collections::HashMap;
 use std::ffi::OsString;
 use std::path::{Path, PathBuf};
 use std::sync::{Arc, Mutex, PoisonError};
-use std::time::Duration;
 
 pub const PROVIDER_DATA: &str = "NESSA_PROVIDER_DATA";
 pub const HANDED_TOKEN: &str = "NESSA_PROVIDER_GITHUB_TOKEN";
 pub const HANDED_ACCOUNT: &str = "NESSA_PROVIDER_GITHUB_ACCOUNT";
 pub const HANDED_LOGIN: &str = "NESSA_PROVIDER_GITHUB_LOGIN";
 const HANDED: [&str; 4] = [PROVIDER_DATA, HANDED_TOKEN, HANDED_ACCOUNT, HANDED_LOGIN];
-const RUN_TIMEOUT: Duration = Duration::from_secs(120);
-const CLEANUP_GRACE: Duration = Duration::from_millis(250);
-const CLEANUP_KILL: Duration = Duration::from_secs(1);
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum NotStarted {
     SignedOut,
+    Busy,
     Failed,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Wait {
+    Person,
+    Sync,
 }
 
 pub trait ProviderProcesses: Send + Sync {
@@ -142,10 +145,16 @@ impl BuiltInGithub {
             .clone()
     }
 
-    pub(crate) async fn open(&self, owner: &Owner) -> Result<Opened, NotStarted> {
+    pub(crate) async fn open(&self, owner: &Owner, wait: Wait) -> Result<Opened, NotStarted> {
         let directory = self.directory(owner);
         nessa_local_storage::create_directory(&directory).map_err(|_| NotStarted::Failed)?;
-        let held = self.turn(&directory).lock_owned().await;
+        let bound = match wait {
+            Wait::Person => EXCHANGE_TIMEOUT,
+            Wait::Sync => MCP_EXCHANGE_TIMEOUT,
+        };
+        let held = timeout(bound, self.turn(&directory).lock_owned())
+            .await
+            .map_err(|_| NotStarted::Busy)?;
         let HarnessProcess {
             input,
             output,
@@ -168,10 +177,19 @@ impl BuiltInGithub {
         self.journal.clone()
     }
 
-    pub(crate) async fn slot_read(&self, owner: &Owner, mut job: SlotJob) -> SlotJob {
-        let ran = match self.open(owner).await {
+    pub(crate) async fn slot_read(
+        &self,
+        owner: &Owner,
+        admitted: impl std::future::Future<Output = bool> + Send,
+        mut job: SlotJob,
+    ) -> SlotJob {
+        let ran = match self.open(owner, Wait::Person).await {
             Ok(opened) => {
-                let ran = timeout(RUN_TIMEOUT, slot_reads::exchange(&opened.client, &mut job))
+                let ran = admitted.await
+                    && timeout(
+                        MCP_EXCHANGE_TIMEOUT,
+                        slot_reads::exchange(&opened.client, &mut job),
+                    )
                     .await
                     .is_ok();
                 opened.finish().await && ran
@@ -207,7 +225,7 @@ impl BuiltInGithub {
             })
         };
         let fence = |_: bool| -> BoxFuture<'_, Option<_>> { Box::pin(async { None }) };
-        let stopped = match self.open(&owner).await {
+        let stopped = match self.open(&owner, Wait::Person).await {
             Ok(opened) => {
                 let scope = Scope {
                     operation: uuid::Uuid::new_v4(),
@@ -215,7 +233,7 @@ impl BuiltInGithub {
                     admitted: &admitted,
                 };
                 let _ = timeout(
-                    RUN_TIMEOUT,
+                    MCP_EXCHANGE_TIMEOUT,
                     writes::exchange(&opened.client, &mut job, &source, Some(scope)),
                 )
                 .await;
@@ -241,9 +259,9 @@ impl BuiltInGithub {
             ..MirrorAudit::default()
         };
         let mut signed_out = false;
-        match self.open(&binding.owner).await {
+        match self.open(&binding.owner, Wait::Sync).await {
             Err(NotStarted::SignedOut) => signed_out = true,
-            Err(NotStarted::Failed) => {}
+            Err(NotStarted::Busy | NotStarted::Failed) => {}
             Ok(opened) => {
                 let run = MirrorRun {
                     store: self.mirrors.as_ref(),
@@ -254,24 +272,27 @@ impl BuiltInGithub {
                     check_only: false,
                 };
                 let mut ran = MirrorAudit::default();
-                if timeout(RUN_TIMEOUT, run.run_into(&opened.client, &mut ran))
-                    .await
-                    .is_ok()
-                {
-                    audit = ran;
+                let finished =
+                    timeout(MCP_EXCHANGE_TIMEOUT, run.run_into(&opened.client, &mut ran))
+                        .await
+                        .is_ok();
+                if !finished {
+                    ran.outcome = MirrorOutcome::Unavailable;
                 }
+                audit = ran;
                 opened.finish().await;
             }
         }
-        let (outcome, ended) = match audit.outcome {
-            _ if signed_out => (Some(SyncOutcome::NotConnected), Some(RunEnd::SignedOut)),
-            MirrorOutcome::Complete => (Some(SyncOutcome::Complete), None),
-            MirrorOutcome::Paging => (Some(SyncOutcome::Paging), None),
-            MirrorOutcome::Revoked => (Some(SyncOutcome::Unauthorized), Some(RunEnd::Revoked)),
-            MirrorOutcome::Unavailable => {
-                (Some(SyncOutcome::Unreachable), Some(RunEnd::Unavailable))
-            }
-            MirrorOutcome::SourceMoved => (None, Some(RunEnd::SourceMoved)),
+        let (outcome, ended) = if signed_out {
+            (Some(SyncOutcome::NotConnected), Some(RunEnd::SignedOut))
+        } else {
+            let ended = match audit.outcome {
+                MirrorOutcome::Complete | MirrorOutcome::Paging => None,
+                MirrorOutcome::Revoked => Some(RunEnd::Revoked),
+                MirrorOutcome::Unavailable => Some(RunEnd::Unavailable),
+                MirrorOutcome::SourceMoved => Some(RunEnd::SourceMoved),
+            };
+            (audit.outcome.recorded(), ended)
         };
         let ended = match outcome {
             Some(outcome) => match self.mirrors.mirror_synced(binding, outcome, at).await {

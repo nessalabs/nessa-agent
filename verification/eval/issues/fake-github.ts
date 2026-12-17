@@ -29,6 +29,7 @@ export type FakeGithub = {
   readonly base: string
   readonly repository: typeof FAKE_REPO
   approve(): void
+  commented(number: number): readonly string[]
   appFile(path: string): string
   close(): Promise<void>
 }
@@ -424,6 +425,9 @@ export async function startFakeGithub(): Promise<FakeGithub> {
   return {
     base,
     repository: FAKE_REPO,
+    commented(number: number) {
+      return (comments.get(number) ?? []).map((each) => each.body)
+    },
     approve() {
       if (latestCode === null) throw new Error("no device code has been issued")
       const entry = codes.get(latestCode)

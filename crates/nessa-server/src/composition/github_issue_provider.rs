@@ -20,7 +20,7 @@ use tokio::io::{AsyncWriteExt, BufReader};
 
 use crate::core::RunError;
 
-const DATA: &str = "NESSA_PROVIDER_DATA";
+use nessa_gateway::providers::github_host::PROVIDER_DATA as DATA;
 
 fn failed(what: &str) -> RunError {
     RunError::Agent(format!("nessa issue-provider github: {what}"))
@@ -47,6 +47,7 @@ fn github() -> Result<Arc<dyn GithubApi>, RunError> {
 pub(super) async fn execute(command: IssueProviderCommand) -> Result<(), RunError> {
     let data = data_directory()?;
     if let (IssueProviderCommand::Serve, Some(handed)) = (&command, handed()) {
+        let handed = handed.ok_or_else(|| failed("the handed GitHub sign-in is unusable"))?;
         return serve(data, github()?, Arc::new(handed)).await;
     }
     let sign_ins: Arc<dyn SignInStore> = Arc::new(
@@ -80,11 +81,16 @@ pub(super) async fn execute(command: IssueProviderCommand) -> Result<(), RunErro
     }
 }
 
-fn handed() -> Option<HandedSignIn> {
-    HandedSignIn::new(
-        std::env::var(HANDED_TOKEN).ok()?,
-        &std::env::var(HANDED_ACCOUNT).ok()?,
-        std::env::var(HANDED_LOGIN).ok()?,
+fn handed() -> Option<Option<HandedSignIn>> {
+    let token = std::env::var_os(HANDED_TOKEN)?;
+    let read = |name: &str| std::env::var(name).ok();
+    Some(
+        token
+            .into_string()
+            .ok()
+            .zip(read(HANDED_ACCOUNT))
+            .zip(read(HANDED_LOGIN))
+            .and_then(|((token, account), login)| HandedSignIn::new(token, &account, login)),
     )
 }
 

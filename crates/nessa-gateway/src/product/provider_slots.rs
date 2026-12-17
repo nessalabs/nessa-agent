@@ -13,7 +13,7 @@ use crate::providers::Probe;
 use futures_util::future::BoxFuture;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::Owner;
-use nessa_issues::application::{MirrorBinding, WriteAct, GITHUB_REGISTRATION};
+use nessa_issues::application::{MirrorBinding, SourceKind, SourceState, WriteAct};
 use nessa_issues::domain::{IssueId, ProjectId};
 use nessa_protocol::product::generated::product_method;
 use std::sync::{Mutex, PoisonError};
@@ -123,7 +123,12 @@ impl<'c> McpSlots<'c> {
                 self.admission(binding, product_method::ISSUE_SLOT)
                     .await
                     .map_err(refusal)?;
-                Ok(github.slot_read(&binding.owner, job).await)
+                let again = async {
+                    self.admission(binding, product_method::ISSUE_SLOT)
+                        .await
+                        .is_ok()
+                };
+                Ok(github.slot_read(&binding.owner, again, job).await)
             }
         }
     }
@@ -138,34 +143,34 @@ impl<'c> McpSlots<'c> {
         if &own != owner {
             return None;
         }
-        if let Some((probe, registration)) = self.probe {
-            if probe
-                .binding
-                .as_ref()
-                .is_some_and(|bound| &bound.project == project)
-            {
-                let binding = MirrorBinding {
-                    owner: own,
-                    project: project.clone(),
-                    registration: registration.to_string(),
-                    version,
-                };
-                return Some((binding, Runner::Probe(probe)));
-            }
-        }
-        let github = self.github?;
         let sources = self.state.issues.as_ref()?.sources()?;
         let view = sources.view(own.clone(), project.clone()).await.ok()?;
-        let row = view.row.filter(|row| row.version == version)?;
-        row.syncing()?;
+        view.row.as_ref().filter(|row| row.version == version)?;
+        if view.state != SourceState::Armed {
+            return None;
+        }
+        let registration = view.kind.mirrored_by()?;
+        let runner = match (&view.kind, self.probe, self.github) {
+            (SourceKind::Github(_), _, Some(github)) => Runner::Github(github),
+            (SourceKind::Provider(bound), Some((probe, configured)), _)
+                if *bound == configured
+                    && probe
+                        .binding
+                        .as_ref()
+                        .is_some_and(|binding| &binding.project == project) =>
+            {
+                Runner::Probe(probe)
+            }
+            _ => return None,
+        };
         Some((
             MirrorBinding {
                 owner: own,
                 project: project.clone(),
-                registration: GITHUB_REGISTRATION.to_owned(),
+                registration,
                 version,
             },
-            Runner::Github(github),
+            runner,
         ))
     }
 

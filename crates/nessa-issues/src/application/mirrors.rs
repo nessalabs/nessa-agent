@@ -92,10 +92,7 @@ fn github_native(registration: &str, native: Option<&str>) -> Option<serde_json:
 
 impl NewIssue {
     pub fn mirroring(mut self, reference: crate::domain::GithubIssueRef) -> Self {
-        use crate::domain::{EntryKind, ExternalIssue, IssueEvent};
-        self.issue.external = vec![ExternalIssue::Github(reference.clone())];
-        self.issue.mirror_of = Some(ExternalIssue::Github(reference));
-        self.opened.kind = EntryKind::Event(IssueEvent::Opened(Box::new(self.issue.opened())));
+        self.issue.mirror_of = Some(crate::domain::ExternalIssue::Github(reference));
         self
     }
 }

@@ -24,6 +24,8 @@ use uuid::Uuid;
 
 const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(3);
 const MCP_EXCHANGE_TIMEOUT: Duration = Duration::from_secs(60);
+const CLEANUP_GRACE: Duration = Duration::from_millis(250);
+const CLEANUP_KILL: Duration = Duration::from_secs(1);
 pub const FRAME_LIMIT: u64 = 1 << 20;
 
 pub(crate) struct Binding {
@@ -147,10 +149,7 @@ impl Slot {
         let Self::Running(_, control) = self else {
             return Cleanup::Uncertain;
         };
-        match control
-            .cleanup(Duration::from_millis(250), Duration::from_secs(1))
-            .await
-        {
+        match control.cleanup(CLEANUP_GRACE, CLEANUP_KILL).await {
             Ok(outcome) => {
                 *self = Self::Idle;
                 Cleanup::Confirmed {

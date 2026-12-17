@@ -120,6 +120,18 @@ impl World {
     }
 
     async fn put(&self, handle: &str, number: u64, title: &str, status: Status) -> MirrorWrite {
+        self.put_in("nessalabs/alpha", handle, number, title, status)
+            .await
+    }
+
+    async fn put_in(
+        &self,
+        repository: &str,
+        handle: &str,
+        number: u64,
+        title: &str,
+        status: Status,
+    ) -> MirrorWrite {
         let item = format!("nessalabs/alpha#{number}");
         let link = self
             .store
@@ -133,7 +145,7 @@ impl World {
             version: format!("v-{title}"),
             extras: MirrorExtras {
                 native: Some(format!(
-                    "{{\"number\":{number},\"repository\":\"nessalabs/alpha\"}}"
+                    "{{\"number\":{number},\"repository\":\"{repository}\"}}"
                 )),
                 url: None,
                 state: Some("open".to_owned()),
@@ -264,6 +276,23 @@ async fn a_github_mirror_names_its_github_issue_for_linked_work() {
     let effect = world.page(false, vec![put]).await;
     let issue = world.issue(&effect.opened[0]).await;
     let github = ExternalIssue::Github(GithubIssueRef::parse("nessalabs/alpha#4").unwrap());
+    assert_eq!(issue.mirror_of, Some(github.clone()));
+    assert_eq!(issue.external, vec![github]);
+}
+
+#[tokio::test]
+async fn a_renamed_repository_moves_the_mirror_reference_and_keeps_one_link() {
+    let world = world().await;
+    world.scope_row().await;
+    let put = world.put("node-4", 4, "New on GitHub", Status::Todo).await;
+    let effect = world.page(false, vec![put]).await;
+    let id = effect.opened[0].clone();
+    let renamed = world
+        .put_in("nessalabs/beta", "node-4", 4, "New on GitHub", Status::Todo)
+        .await;
+    world.page(false, vec![renamed]).await;
+    let issue = world.issue(&id).await;
+    let github = ExternalIssue::Github(GithubIssueRef::parse("nessalabs/beta#4").unwrap());
     assert_eq!(issue.mirror_of, Some(github.clone()));
     assert_eq!(issue.external, vec![github]);
 }

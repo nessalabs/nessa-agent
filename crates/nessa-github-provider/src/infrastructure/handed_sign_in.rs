@@ -1,9 +1,7 @@
 use crate::application::sign_in::{Generation, SignInState, SignInStore, StoreFailed};
 use nessa_gateway::github::domain::{AccessToken, GithubAccount, GithubSignIn};
 
-pub const HANDED_TOKEN: &str = "NESSA_PROVIDER_GITHUB_TOKEN";
-pub const HANDED_ACCOUNT: &str = "NESSA_PROVIDER_GITHUB_ACCOUNT";
-pub const HANDED_LOGIN: &str = "NESSA_PROVIDER_GITHUB_LOGIN";
+pub use nessa_gateway::providers::github_host::{HANDED_ACCOUNT, HANDED_LOGIN, HANDED_TOKEN};
 
 pub struct HandedSignIn(GithubSignIn);
 

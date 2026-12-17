@@ -516,7 +516,7 @@ a slot page, shows what the provider says on its next read.
 ## Provider pages on an issue
 
 - **PROVIDER-027**: An issue whose provider offers an `issue.details` page shows it after the description, in the window's MCP Apps sandbox with no network whatever the page declares, as a page instance on the person's connection. The page may only comment or react on its own issue, as the person; the gateway names the target. Another source version, lost board access, a revoked or different grant, or the provider no longer listing the slot ends the instance, and leaving the issue closes it. With no page offered, the plain issue shows.
-  Required scenarios: slot-page-sandboxed-and-closed, slot-page-sandboxed-and-closed-webkit, provider-page-writes-once
+  Required scenarios: slot-page-sandboxed-and-closed, slot-page-sandboxed-and-closed-webkit, provider-page-writes-once, github-issue-page-comments-once
 
 The [window model](../../../docs/state/services/desktop/workspace/provider-slot-view.md)
 checks that only the latest told page paints and every unpainted instance is
