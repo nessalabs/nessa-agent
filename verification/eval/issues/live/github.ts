@@ -452,10 +452,12 @@ async function main() {
       })
 
       const sidebarId = ids[sidebar.nodeId]!
+      let nodeKept = false
       await step("an issue moved to the other repository is listed once", async () => {
         const before = sidebar.nodeId
         const moved = track(sidebar, await hub.transfer(sidebar, b))
         sidebar = moved
+        nodeKept = before === moved.nodeId
         const cards = await synced(
           client,
           "moved issue seen in its new repository",
@@ -482,7 +484,12 @@ async function main() {
           const expired = calls().filter((call) => call.expired).length
           if (expired === 0)
             throw new Error("no provider_changed call carried the expired cursor")
-          return `${cards.length} cards, expired cursors sent ${expired}`
+          const survivor = one(cards, sidebar.title)
+          if (nodeKept && survivor.issueId !== sidebarId)
+            throw new Error(
+              "GitHub kept the moved issue's node id but its mirror got a new issue id",
+            )
+          return `${cards.length} cards, expired cursors sent ${expired}, moved issue id ${survivor.issueId === sidebarId ? "kept" : "new"}`
         },
       )
     })
