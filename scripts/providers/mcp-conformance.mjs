@@ -62,6 +62,7 @@ function connect(command, args, timeoutMs, problems) {
     }
     waiting.clear()
   }
+  child.stderr.resume()
   child.on("error", (error) => abandon(`provider did not start: ${error.code}`))
   child.on("exit", () => abandon("provider exited"))
   child.stdin.on("error", () => abandon("provider closed its input"))
@@ -126,10 +127,19 @@ async function listTools(session) {
   return tools
 }
 
-async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
+async function checkProvider({
+  command,
+  args = [],
+  scope,
+  timeoutMs = 5000,
+  maxScanPages = MAX_PAGES,
+}) {
   const problems = []
+  let inconclusive = null
   const session = connect(command, args, timeoutMs, problems)
   async function call(name, input) {
+    if (!schemaFor(`${name}.input`)(input))
+      throw new Error(`kit defect: ${name} input is outside the contract`)
     const answer = await session.request("tools/call", { name, arguments: input })
     if (answer.error) return { failure: { code: "unavailable" } }
     const value = answer.result?.structuredContent
@@ -142,6 +152,15 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
       problems.push(`${name}: output does not match its schema`)
     return { value }
   }
+  async function owe(name, input) {
+    const answer = await call(name, input)
+    if (!answer?.value)
+      problems.push(
+        `${name}: a required check could not run (${answer?.failure?.code ?? "no answer"})`,
+      )
+    return answer
+  }
+
   try {
     const started = await session.request("initialize", {
       protocolVersion: "2025-11-25",
@@ -163,8 +182,8 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
     }
     if (problems.length) return { ok: false, problems }
 
-    await call("provider_describe", {})
-    const opened = await call("provider_open", { scope })
+    await owe("provider_describe", {})
+    const opened = await owe("provider_open", { scope })
     if (!opened?.value)
       return { ok: false, problems: [...problems, "provider_open: scope not opened"] }
     const capabilities = new Set(opened.value.capabilities)
@@ -199,8 +218,15 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
     const pages = []
     const latest = new Map()
     let cursor = null
-    for (let count = 0; count < MAX_PAGES; count++) {
+    const scans = capabilities.has("read")
+    if (!scans) {
       const answer = await call("provider_changed", { scope, cursor })
+      if (answer.failure?.code !== "unsupported")
+        problems.push("provider_changed: answered without the read capability")
+    }
+    let finished = !scans
+    for (let count = 0; scans && count < maxScanPages; count++) {
+      const answer = await owe("provider_changed", { scope, cursor })
       if (!answer?.value) break
       const { page } = answer.value
       pages.push({ cursor, answer: answer.value })
@@ -208,19 +234,24 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
         if (change.kind === "put") latest.set(change.handle, change)
         else latest.delete(change.handle)
       }
-      if (!page.more) break
+      if (!page.more) {
+        finished = true
+        break
+      }
       if (page.cursor === cursor) {
         problems.push("provider_changed: more=true without advancing the cursor")
         break
       }
       cursor = page.cursor
-      if (count === MAX_PAGES - 1) problems.push("provider_changed: scan did not finish")
     }
 
+    if (!finished && !problems.some((problem) => problem.startsWith("provider_changed")))
+      inconclusive = `the scan needs more than ${maxScanPages} pages (raise --max-scan-pages)`
     for (const { cursor: from, answer } of pages) {
       if (from === null) continue
-      const replay = await call("provider_changed", { scope, cursor: from })
-      if (replay?.value && !isDeepStrictEqual(replay.value, answer)) {
+      const replay = await owe("provider_changed", { scope, cursor: from })
+      if (!replay?.value) break
+      if (!isDeepStrictEqual(replay.value, answer)) {
         problems.push("provider_changed: replaying a cursor gave a different page")
         break
       }
@@ -228,11 +259,11 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
 
     for (const change of latest.values()) {
       const target = { scope, handle: change.handle, version: change.version }
-      const visible = await call("provider_visible", target)
+      const visible = await owe("provider_visible", target)
       if (!visible?.value) continue
       if (STRICTNESS[visible.value.classification] < STRICTNESS[change.classification])
         problems.push(`provider_visible: ${change.handle} loosened its classification`)
-      const read = await call("provider_read", target)
+      const read = await owe("provider_read", target)
       if (!read?.value) continue
       if (read.value.content.kind !== change.contentKind)
         problems.push(`provider_read: ${change.handle} is not the kind its change named`)
@@ -244,9 +275,9 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
         problems.push(`provider_read: ${change.handle} native is over 64 KiB`)
       const stale = await call("provider_read", {
         ...target,
-        version: `${change.version}-unknown`,
+        version: change.version === "unknown" ? "unknown-2" : "unknown",
       })
-      if (stale && !["conflict", "revoked"].includes(stale.failure?.code))
+      if (stale && !["conflict", "gone"].includes(stale.failure?.code))
         problems.push(`provider_read: ${change.handle} answered an unknown version`)
     }
   } catch (error) {
@@ -254,6 +285,7 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
   } finally {
     session.close()
   }
+  if (inconclusive) return { ok: false, problems, inconclusive }
   return { ok: problems.length === 0, problems }
 }
 
@@ -265,11 +297,13 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   const scope = options[options.indexOf("--scope") + 1]
   if (!command || !options.includes("--scope") || !scope) {
     process.stderr.write(
-      "usage: mcp-conformance.mjs --scope <scope> -- <command> [args…]\n",
+      "usage: mcp-conformance.mjs --scope <scope> [--max-scan-pages <n>] -- <command> [args…]\n",
     )
     process.exit(2)
   }
-  const result = await checkProvider({ command, args, scope })
+  const pagesAt = options.indexOf("--max-scan-pages")
+  const maxScanPages = pagesAt < 0 ? MAX_PAGES : Number(options[pagesAt + 1])
+  const result = await checkProvider({ command, args, scope, maxScanPages })
   process.stdout.write(JSON.stringify(result) + "\n")
   process.exit(result.ok ? 0 : 1)
 }

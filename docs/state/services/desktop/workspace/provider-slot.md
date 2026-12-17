@@ -7,9 +7,9 @@ parent: desktop-workspace
 summary: An opened provider issue shows the provider's ui:// page for the
   issue.details slot in the sandboxed MCP Apps host. A new issue version
   refreshes the page; a source switch or lost access closes it. The page can
-  only comment or react, and the gateway aims every call at the page's own issue
-  and admits it only while the page is shown for the current source and access
-  holds.
+  only comment or react. Each opened page is a new instance; the gateway tags
+  every call with the instance that asked, aims it at that instance's issue,
+  and admits it only while that same instance is still shown.
 sources:
   - docs/state/tla/services/desktop/workspace/ProviderSlot.tla
   - src/desktop/widgets/app/ui/app-view.tsx
@@ -19,15 +19,16 @@ model:
   config: tla/services/desktop/workspace/ProviderSlot.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-17T06:36:10.867Z
+  date: 2026-12-17T08:39:08.399Z
   config: tla/services/desktop/workspace/ProviderSlot.cfg
-  modelDigest: b6c20c32edb7160959d11dcb5553df4becc6aaf7091e5647fee6c31f2c6fa370
-  states: 261
+  modelDigest: 0f8467dcbbabb6fd4f3c0489e4e00fbf6c6081a61bcd91ce604d3ffa2d619b2d
+  states: 900
   held:
     - ShownIsCurrent
     - ShownOnlyWithAccess
     - SentOnlyWrites
     - SentToItsOwnIssue
+    - SentFromLivePage
     - SentWithinGrant
   broke: []
   unchecked: []
@@ -54,17 +55,22 @@ stateDiagram-v2
 | The issue's shared fields and `native` | saved mirror (PROVIDER-024) | gets a copy of the current version |
 | Which tools a page may call | the contract: `provider_comment` and `provider_react` only | asks |
 | Which issue a call is for, and its intent | the gateway, from the slot's current input | never names one |
-| Whether a call may run | the gateway at admission: shown, current source, Cedar | never decides |
+| Whether a call may run | the gateway at admission: the asking page instance is the one shown, Cedar | never decides |
 | Network access | none, whatever CSP the provider declares | runs offline |
 
-A call admitted while access held can still reach the provider after access
-ends, because a sent request cannot be recalled; Cedar decides at admission.
+A call still waiting when its page closes is never admitted, even if a page
+opens again for the same issue: closing, a source switch and lost access each
+end the instance, and a reopened page is a new one. A call admitted while access
+held can still reach the provider after access ends, because a sent request
+cannot be recalled; Cedar decides at admission.
 
 ## Model coverage
 
 The [model](../../../tla/services/desktop/workspace/ProviderSlot.tla) lets the
 page ask for any tool on any issue, admits and applies calls in separate
-steps, and lets the issue change, the source switch or access end between
-them. It checks that a shown page is for the current version and source and
-only while access holds, and that every call sent was a write, aimed at the
-page's own issue, admitted for the current source while access held.
+steps, and lets the issue change, the page close and reopen on either issue,
+the source switch, or access end and come back between them. It checks that a
+shown page is for the current version and source and only while access holds,
+and that every call sent was a write, came from the page instance shown at
+admission, was aimed at that page's issue, and was admitted for the current
+source while access held.

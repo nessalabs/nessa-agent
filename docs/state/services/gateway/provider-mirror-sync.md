@@ -90,6 +90,13 @@ the cursor, so the next sync reads them again.
   is counted in the sync's audit record and the cursor still advances. If the
   item already has a mirror, the mirror is withdrawn in the same commit; it
   keeps its id.
+- **Put** whose content read answers `conflict` (the item changed since the
+  page) still applies its identity and address and advances the cursor; the
+  mirror keeps its last saved content, and a new item stays out of lists,
+  until the later put the provider owes for the newer version. A read that
+  answers `gone` (deleted or no longer readable) withdraws the mirror as a
+  local-only put does. Neither holds the cursor, so one changing or vanishing
+  item never stalls a scope.
 - **Removal** closes a mirror only if its link sits in this scope.
 
 ## A full scan
@@ -126,3 +133,6 @@ mirrors equal upstream's shareable items (`CaughtUpMatchesUpstream`), that a
 handle keeps one id (`IdsAreStable`), that open addresses are unique, and
 that a mirror closes only on evidence (`RemovalOnlyFromEvidence`). A restart
 is a page that never commits, which the model already allows.
+Content is outside the model: a page's identity, address and classification
+are what it applies, and a content read that fails as superseded or
+gone is an applied put or a withdrawal.

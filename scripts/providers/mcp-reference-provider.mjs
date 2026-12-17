@@ -1,7 +1,9 @@
+import { writeSync } from "node:fs"
 import { createInterface } from "node:readline"
 import { REQUIRED_TOOLS, bundled } from "./mcp-conformance.mjs"
 
 const mode = process.argv[2] ?? "conforming"
+if (mode === "noisy") writeSync(2, "diagnostic\n".repeat(400_000))
 const issue = (title, handle) => ({
   kind: "issue",
   title,
@@ -13,10 +15,11 @@ const issue = (title, handle) => ({
   reactions: [],
   url: `https://example.invalid/${handle}`,
 })
+const longest = "v".repeat(2048)
 const items = [
   {
     handle: "I_1",
-    version: "v1",
+    version: mode === "longest-version" ? longest : "v1",
     address: { scope: "fixture", item: "demo#1" },
     title: "First",
   },
@@ -57,6 +60,7 @@ const tools = {
   provider_open: () =>
     result({ classification: "shareable", capabilities: ["read", "poll"] }),
   provider_changed: ({ cursor }) => {
+    if (mode === "scan-unsupported") return failure("unsupported")
     if (mode === "stuck")
       return result({ page: { cursor: "stuck", more: true, changes: [] } })
     const page = pages[cursor ?? "start"]
@@ -68,13 +72,14 @@ const tools = {
   },
   provider_visible: ({ handle, version }) => {
     const item = items.find((entry) => entry.handle === handle)
-    if (!item) return failure("revoked")
+    if (!item) return failure("gone")
     if (item.version !== version) return failure("conflict")
     return result({ classification: "shareable" })
   },
   provider_read: ({ handle, version }) => {
+    if (mode === "read-unsupported") return failure("unsupported")
     const item = items.find((entry) => entry.handle === handle)
-    if (!item) return failure("revoked")
+    if (!item) return failure("gone")
     if (item.version !== version && mode !== "answers-stale") return failure("conflict")
     return result({
       classification: "shareable",
@@ -121,6 +126,17 @@ const lines = createInterface({ input: process.stdin })
 lines.on("line", (line) => {
   const message = JSON.parse(line)
   if (message.id === undefined) return
+  const version = message.params?.arguments?.version
+  if (typeof version === "string" && version.length > 2048) {
+    process.stdout.write(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: message.id,
+        error: { code: -32602, message: "invalid params" },
+      }) + "\n",
+    )
+    return
+  }
   if (mode === "garbage" && message.method === "tools/list")
     process.stdout.write("not json\n")
   process.stdout.write(

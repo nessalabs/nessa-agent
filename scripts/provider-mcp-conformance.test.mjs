@@ -7,16 +7,32 @@ const provider = fileURLToPath(
   new URL("./providers/mcp-reference-provider.mjs", import.meta.url),
 )
 
-function check(mode) {
+function check(mode, options = {}) {
   return checkProvider({
     command: process.execPath,
     args: [provider, mode],
     scope: "fixture",
+    ...options,
   })
 }
 
 test("a conforming provider passes", async () => {
   assert.deepEqual(await check("conforming"), { ok: true, problems: [] })
+})
+
+test("a scan larger than the page budget is inconclusive, not a contract failure", async () => {
+  const result = await check("conforming", { maxScanPages: 1 })
+  assert.equal(result.ok, false)
+  assert.deepEqual(result.problems, [])
+  assert.match(result.inconclusive, /more than 1 pages/)
+})
+
+test("a provider whose versions are at the schema's maximum length passes", async () => {
+  assert.deepEqual(await check("longest-version"), { ok: true, problems: [] })
+})
+
+test("a provider that logs heavily to stderr still passes", async () => {
+  assert.deepEqual(await check("noisy"), { ok: true, problems: [] })
 })
 
 for (const [mode, problem] of [
@@ -25,7 +41,9 @@ for (const [mode, problem] of [
   ["garbage", "provider wrote a line that is not JSON"],
   ["ignores-capabilities", "provider_comment: answered without the comment capability"],
   ["stuck", "provider_changed: more=true without advancing the cursor"],
+  ["scan-unsupported", "provider_changed: a required check could not run (unsupported)"],
   ["replay-differs", "provider_changed: replaying a cursor gave a different page"],
+  ["read-unsupported", "provider_read: a required check could not run (unsupported)"],
   ["loosens", "provider_visible: I_1 loosened its classification"],
   ["answers-stale", "provider_read: I_1 answered an unknown version"],
 ]) {

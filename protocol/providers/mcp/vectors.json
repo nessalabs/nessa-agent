@@ -999,6 +999,14 @@
       }
     },
     {
+      "name": "failure-item-gone",
+      "def": "failure",
+      "valid": true,
+      "value": {
+        "code": "gone"
+      }
+    },
+    {
       "name": "failure-unknown-code",
       "def": "failure",
       "valid": false,
