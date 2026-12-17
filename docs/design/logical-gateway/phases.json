@@ -524,7 +524,7 @@
         "crates/nessa-server/src/composition/enterprise_command.rs"
       ],
       "stubs": [],
-      "consumes": ["ENT-0", "P2-3", "P3-1"],
+      "consumes": ["ENT-0", "ENT-2", "ENT-8", "P2-3", "P3-1"],
       "provides": ["EnterpriseSigner"],
       "stress": ["enterprise-join"],
       "done": false
