@@ -10563,9 +10563,9 @@
           "x-utf8MaxBytes": 64,
           "description": "The name people know the maker of its models by, which a model picker groups its models under."
         },
-        "asksBeforeEveryTool": {
+        "runsTeamProfiles": {
           "type": "boolean",
-          "description": "Whether it asks before every tool call it makes, so a tool policy can judge each one: only such an agent runs team profiles and terminal programs."
+          "description": "Whether team profiles may run it: a compiled agent that reaches its provider through sandbox egress, the same rule profile.save refuses by. A standard-acp agent never does."
         },
         "mark": {
           "type": "string",
@@ -10660,7 +10660,7 @@
         "offeredAtSetup",
         "catalogProvider",
         "modelMaker",
-        "asksBeforeEveryTool",
+        "runsTeamProfiles",
         "mark",
         "signInArt",
         "terminalApps"

@@ -285,7 +285,10 @@
   contain: layout;
 }
 
-.project-page .project-chat .workspace-pane-header {
+.project-page
+  .project-chat
+  :is(.workspace-session-pane, .workspace-widget-window)
+  .workspace-pane-header {
   position: absolute;
   top: 0;
   right: 0;
@@ -304,6 +307,10 @@
 .project-page .project-chat .workspace-pane-name,
 .project-page .project-chat .workspace-pane-actions [aria-label^="Close Pane"] {
   display: none;
+}
+
+.project-page .project-chat .workspace-terminal-pane .workspace-pane-header {
+  margin-bottom: var(--desktop-gutter);
 }
 
 .project-tab-sound {

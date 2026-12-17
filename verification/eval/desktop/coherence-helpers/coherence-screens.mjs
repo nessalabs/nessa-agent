@@ -142,7 +142,62 @@ const sketchPicture = (page) =>
     .locator('[data-published-file="unlock-sketch.svg"]')
     .getByRole("button", { name: "Open unlock-sketch.svg" })
 
+const terminalSources = [
+  "src/desktop/workspace/ui/panes/terminal-pane.",
+  "src/desktop/workspace/adapters/in-memory/in-memory-terminals.ts",
+  "src/desktop/workspace/ui/terminals/terminal-rows.tsx",
+  "src/desktop/workspace/ui/terminals/terminal-source.tsx",
+]
+
+async function openTerminal(page, within) {
+  await page.evaluate(() => document.activeElement?.blur())
+  await page.keyboard.press("ControlOrMeta+j")
+  await page
+    .locator(`${within} .workspace-terminal-pane [data-slot="terminal-row"]`)
+    .first()
+    .waitFor()
+  await page.locator(`${within} .workspace-terminal-pane`).hover()
+  await page.waitForTimeout(400)
+}
+
+async function issuesLayout(page) {
+  const dark = await page.evaluate(() =>
+    document.documentElement.classList.contains("dark"),
+  )
+  await page.evaluate(() =>
+    localStorage.setItem("nessa.desktop.workspace-layout", "issues"),
+  )
+  await page.reload({ waitUntil: "domcontentloaded" })
+  await page.locator(".issues-side").waitFor()
+  await page.evaluate((on) => document.documentElement.classList.toggle("dark", on), dark)
+}
+
 export const screens = [
+  {
+    name: "terminal-pane",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: (page) => openTerminal(page, ".workspace-chat"),
+    sources: terminalSources,
+  },
+  {
+    name: "project-terminal-tab",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await issuesLayout(page)
+      await page
+        .locator(".issues-side")
+        .getByText("desktop-app", { exact: true })
+        .first()
+        .click()
+      await page.locator(".project-page").waitFor()
+      await openTerminal(page, ".project-page")
+    },
+    sources: [...terminalSources, "src/desktop/issues/ui/project-page.css"],
+  },
   {
     name: "chat-image-tile",
     page: "/desktop.html",

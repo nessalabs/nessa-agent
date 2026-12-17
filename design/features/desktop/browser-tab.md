@@ -23,6 +23,8 @@ Sources, each quoted where a rule below rests on it:
 
 - **BROWTAB-001**: Opening a Browser tab from Pane Actions shows it in the right panel and reports `desktop-browser` as front via `read_window`, toggling the panel hides and restores the exact same tab, and pressing Delete on the focused tab closes it and removes it from the panel snapshot.
   Required scenarios: browser-tab-open-hide-restore-and-close
+- **BROWTAB-002**: The browser view loads with the first browser tab, not with the window: while its code loads, the front browser tab shows an empty busy panel and a background browser tab shows nothing; a failed load shows the window's failure card on the front tab only, and each other browser tab shows its own card when brought to front, in Chromium and WebKit. As built, Try again after a failed browser view load does not recover in Chromium: the browser view chunk is fetched twice (a module preload and the import), and once both fail a later import of the same address never settles (#2300).
+  Required scenarios: browser-tab-cold-load, browser-tab-cold-load-webkit
 
 ## Plan
 
@@ -33,3 +35,4 @@ Sources, each quoted where a rule below rests on it:
 ## Verification
 
 - `verification/eval/desktop/stories/browser-tab.ts`
+- BROWTAB-002: `verification/eval/desktop/stories/browser-tab-cold-load.ts` (Chromium) and `browser-tab-cold-load-webkit.ts` (WebKit, full tier), flow in `verification/eval/desktop/cold-load.ts`: the browser view's chunk is held, then refused, then let through.

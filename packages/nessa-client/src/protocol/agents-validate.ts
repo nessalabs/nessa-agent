@@ -224,7 +224,7 @@ export function agentsDescribe(value: unknown): AgentsDescribeResult {
         "ownSignIn",
         "usageLimits",
         "offeredAtSetup",
-        "asksBeforeEveryTool",
+        "runsTeamProfiles",
         "enabled",
       ].some((fact) => typeof agent[fact] !== "boolean")
     )

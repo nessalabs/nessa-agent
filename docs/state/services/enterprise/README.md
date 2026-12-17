@@ -18,6 +18,7 @@ diagramLinks:
   OrgSet: "enterprise-org-set"
   View: "enterprise-view"
   Publication: "enterprise-org-publication"
+  Offers: "enterprise-offer-delivery"
   People: "enterprise-person-lifecycle"
   Visitor: "enterprise-visitor-session"
   Connection: "enterprise-visitor-connection"
@@ -47,12 +48,14 @@ flowchart TB
     OrgSet["Say which organizations an enterprise holds"]
     View["Keep an organization's copy of enterprise facts current"]
     Publication["Publish an organization's people and rule to the enterprise"]
+    Offers["Carry an organization's offers to the enterprise in any order"]
     People["Own who a person is across the enterprise"]
     Visitor["Admit a sibling organization's person as a visitor"]
     Connection["Connect a visitor's window to a sibling organization"]
     Shares["Share work with a sibling organization's people and teams"]
     OrgSet --> View
     Publication --> View
+    Offers --> Publication
     People --> View
     View --> Visitor
     Connection --> Visitor
@@ -64,6 +67,7 @@ flowchart TB
 - [Say which organizations an enterprise holds](org-set.md) (proposed)
 - [Keep an organization's copy of enterprise facts current](view.md) (proposed)
 - [Publish an organization's people and rule to the enterprise](org-publication.md) (proposed)
+- [Carry an organization's offers to the enterprise in any order](offer-delivery.md) (proposed)
 - [Own who a person is across the enterprise](person-lifecycle.md) (proposed)
 - [Admit a sibling organization's person as a visitor](visitor-session.md) (proposed)
 - [Connect a visitor's window to a sibling organization](visitor-connection.md) (proposed)

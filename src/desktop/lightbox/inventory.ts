@@ -167,7 +167,12 @@ export const inventory: Inventory = {
     "Grants in Settings",
   ],
   "Devices/Pairing": ["Pairing modal", "Invitation", "Paired", "Pairing refused"],
-  "Terminal/Panes": ["Terminal pane", "Terminal overview", "Resumed program"],
+  "Terminal/Panes": [
+    "Terminal pane",
+    "Terminal tab",
+    "Terminal overview",
+    "Resumed program",
+  ],
   "Composer/States": [
     "Empty",
     "Typing",

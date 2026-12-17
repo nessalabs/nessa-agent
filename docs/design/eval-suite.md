@@ -128,6 +128,7 @@ every listed crate and path to the tree.
 {
   "area": "turns",
   "budgetMinutes": { "pr": 8, "merge": 15, "full": 40, "chaos": 60, "nightly": 60, "perf": 20 },
+  "checkMinutes": { "pr": 2, "merge": 5, "full": 5, "chaos": 20, "nightly": 20, "perf": 5 },
   "tiers": {
     "pr": { "profile": "quiet", "only": ["stories"], "requires": ["world.local", "records.read"] },
     "merge": { "profile": "default" },
@@ -180,7 +181,11 @@ the sum of the areas' `pr` budgets plus `EVAL_HEADROOM_MINUTES`, held by
 fail as over budget, and a check still running when the area's budget runs out
 is stopped and fails as over budget: its `CheckContext.abort` signal fires, a
 model run takes no further step, a story passes the signal to what it waits on,
-and its world is torn down. `junit.xml` and
+and its world is torn down. A check also stops at its own limit,
+`checkMinutes` for the tier (required for each tier, no longer than the
+budget), and fails as over its time. So one check that waits forever fails
+alone, and the area's next check still runs, instead of spending the whole
+budget and leaving every check after it over budget. `junit.xml` and
 `results.json` are rewritten after every check, so a step stopped by its
 timeout keeps the receipts of what finished. `eval.yml` passes each leg's `--engine` and `--profile`,
 and bounds the step at the budget plus the same headroom.
@@ -538,6 +543,7 @@ alone leaves them absent.
 | `artifact.agent` | artifacts-C | Ask agent on send and steer, and the agent's artifact tools |
 | `artifact.window` | artifacts-D | the desktop artifact view, drafts, merge and comments |
 | `artifact.library` | library-3a | the Library listing of every chat's artifacts, `artifact.library` and `artifact.opened` |
+| `enterprise.link` | enterprise-E2 | an organization gateway linked to an enterprise authority: join, leave, its held view and `enterprise.status` |
 | `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the bridge to old runners |
 | `legacy.junit` | S1 | rule tags on stress results |
 

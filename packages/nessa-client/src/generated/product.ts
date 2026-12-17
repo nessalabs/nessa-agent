@@ -4083,8 +4083,8 @@ export interface AgentDescription {
   catalogProvider: string
   /** The name people know the maker of its models by, which a model picker groups its models under. */
   modelMaker: string
-  /** Whether it asks before every tool call it makes, so a tool policy can judge each one: only such an agent runs team profiles and terminal programs. */
-  asksBeforeEveryTool: boolean
+  /** Whether team profiles may run it: a compiled agent that reaches its provider through sandbox egress, the same rule profile.save refuses by. A standard-acp agent never does. */
+  runsTeamProfiles: boolean
   /** The id of the logo a client draws for it, a key of the client's own table of published marks. */
   mark: string
   /** The 3D figure first-run setup stands it on. Absent when it has none. */

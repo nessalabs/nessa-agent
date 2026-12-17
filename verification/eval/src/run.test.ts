@@ -386,9 +386,10 @@ describe("runner", () => {
       const budgetMinutes = Object.fromEntries(
         Object.keys(tiers).map((tier) => [tier, 8]),
       )
+      const checkMinutes = Object.fromEntries(Object.keys(tiers).map((tier) => [tier, 2]))
       writeFileSync(
         join(root, area, "ci.json"),
-        JSON.stringify({ area, budgetMinutes, tiers }),
+        JSON.stringify({ area, budgetMinutes, checkMinutes, tiers }),
       )
     }
     const base = parseRunArgs(["--seed", "1"])
@@ -766,6 +767,60 @@ describe("a check that runs past its area's budget, and the receipts", () => {
     )
   })
 
+  test("a check that hangs fails at its own limit, and the area's next check still runs", async () => {
+    const waits: number[] = []
+    let reach = () => {}
+    const deadlineSleep = (ms: number, abort?: AbortSignal) => {
+      waits.push(ms)
+      return new Promise<void>((resolve) => {
+        if (waits.length === 1) reach = resolve
+        abort?.addEventListener("abort", () => resolve(), { once: true })
+      })
+    }
+    const hangs = story({ rule: "EVAL-007", scenario: "hangs", needs: [] }, async () => {
+      reach()
+      await new Promise(() => {})
+    })
+    const after = story(
+      { rule: "EVAL-008", scenario: "after", needs: [] },
+      async () => {},
+    )
+    const clock = [0, 0, 2 * 60, 2 * 60, 2 * 60]
+    const cases = await runChecks(
+      [
+        { area: "issues", path: join(root, "h.ts"), check: hangs },
+        { area: "issues", path: join(root, "a.ts"), check: after },
+      ].map((entry) => ({
+        ...entry,
+        profile: "quiet" as const,
+        budgetMinutes: 8,
+        checkMinutes: 2,
+      })),
+      parseRunArgs(["--seed", "1"]),
+      {
+        late: lateStops(),
+        absence: absentFrom([]),
+        start: fakeStart,
+        seconds: () => clock.shift() ?? 2 * 60,
+        sleep: deadlineSleep,
+      },
+    )
+    assert.deepEqual(waits, [2 * 60 * 1000, 2 * 60 * 1000])
+    assert.deepEqual(
+      cases.map((each) => [
+        each.result.status,
+        each.result.status === "failed" ? each.result.message : "",
+      ]),
+      [
+        [
+          "failed",
+          "over its time: this check ran past the 2 minutes one issues check may take",
+        ],
+        ["passed", ""],
+      ],
+    )
+  })
+
   test("a check stopped at its budget keeps what its own wait said", async () => {
     let reach = () => {}
     const deadlineSleep = (_ms: number, abort?: AbortSignal) =>
@@ -868,6 +923,7 @@ describe("what a tier requires, what an area replaced, and worlds that started l
     "ci.json": {
       area: "turns",
       budgetMinutes: { pr: 8 },
+      checkMinutes: { pr: 2 },
       tiers: { pr: { profile: "quiet", requires: ["world.local", "records.read"] } },
     },
   })
@@ -875,6 +931,7 @@ describe("what a tier requires, what an area replaced, and worlds that started l
     "ci.json": {
       area: "issues",
       budgetMinutes: { pr: 8, full: 8 },
+      checkMinutes: { pr: 2, full: 2 },
       tiers: { pr: { profile: "quiet" }, full: { profile: "default" } },
     },
   })

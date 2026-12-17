@@ -72,6 +72,24 @@ impl StatementBody {
     }
 }
 
+pub fn statement_current(
+    issued_at_ms: u64,
+    until_ms: u64,
+    now_ms: u64,
+) -> Result<(), StatementRefusal> {
+    if now_ms.saturating_add(CLOCK_SKEW_MS) < issued_at_ms {
+        return Err(StatementRefusal::NotYetValid);
+    }
+    if now_ms >= until_ms {
+        return Err(StatementRefusal::Expired);
+    }
+    Ok(())
+}
+
+pub fn statement_newer(next: (u64, u64), held: (u64, u64)) -> bool {
+    next > held
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct OrgStatement {
     organization: OrganizationId,
@@ -203,13 +221,7 @@ impl OrgStatement {
     }
 
     fn current(&self, now_ms: u64) -> Result<(), StatementRefusal> {
-        if now_ms.saturating_add(CLOCK_SKEW_MS) < self.issued_at_ms {
-            return Err(StatementRefusal::NotYetValid);
-        }
-        if now_ms >= self.until_ms {
-            return Err(StatementRefusal::Expired);
-        }
-        Ok(())
+        statement_current(self.issued_at_ms, self.until_ms, now_ms)
     }
 
     pub fn signed_for(&self, link: &OrgTrust<'_>) -> bool {
@@ -296,7 +308,10 @@ impl GuestSessionFacts {
     }
 
     pub fn newer_than(&self, held: &Self) -> bool {
-        (self.registry_revision, self.issued_at_ms) > (held.registry_revision, held.issued_at_ms)
+        statement_newer(
+            (self.registry_revision, self.issued_at_ms),
+            (held.registry_revision, held.issued_at_ms),
+        )
     }
 
     pub fn principal(&self) -> Option<String> {

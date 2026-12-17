@@ -97,7 +97,7 @@ impl ProfileRefusal {
 /// egress.
 pub fn team_agent(agent: AgentId) -> bool {
     nessa_types::agents::vendors::compiled(agent)
-        .is_some_and(|descriptor| descriptor.launch.sandbox_egress.is_some())
+        .is_some_and(|descriptor| descriptor.runs_team_profiles())
 }
 
 pub struct ProfileFacts<'a> {
