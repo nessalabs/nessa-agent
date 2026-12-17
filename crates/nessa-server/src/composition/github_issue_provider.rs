@@ -42,14 +42,14 @@ fn github() -> Result<Arc<dyn GithubApi>, RunError> {
 
 pub(super) async fn execute(command: IssueProviderCommand) -> Result<(), RunError> {
     let data = data_directory()?;
-    let api = github()?;
     let sign_ins: Arc<dyn SignInStore> = Arc::new(
         KeychainSignIns::new(&data)
             .map_err(|_| failed("the OS credential store is unavailable"))?,
     );
     match command {
-        IssueProviderCommand::Serve => serve(data, api, sign_ins).await,
+        IssueProviderCommand::Serve => serve(data, github()?, sign_ins).await,
         IssueProviderCommand::SignIn => {
+            let api = github()?;
             let mut show =
                 |authorization: &nessa_gateway::github::application::DeviceAuthorization| {
                     line(&json!({
