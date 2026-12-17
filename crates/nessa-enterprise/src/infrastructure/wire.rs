@@ -906,9 +906,17 @@ pub fn decode_request(text: &str) -> Result<Request, WireError> {
         }
         "enterprise.leave" => {
             let params: LeaveParams = value(params)?;
+            let leaving = organization(params.organization)?;
+            let handed = params.publication.map(publication).transpose()?;
+            if handed
+                .as_ref()
+                .is_some_and(|handed| *handed.organization() != leaving)
+            {
+                return Err(malformed("publication"));
+            }
             Call::Leave {
-                organization: organization(params.organization)?,
-                publication: params.publication.map(publication).transpose()?,
+                organization: leaving,
+                publication: handed,
             }
         }
         "enterprise.person.bind" => {

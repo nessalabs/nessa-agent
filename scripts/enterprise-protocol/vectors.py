@@ -53,6 +53,7 @@ def build(codes):
      A("admin invites an organization whose name holds a line separator",{"kind":"invite","organizationName":"A\u2028B","expiresAtMs":5000}),
      R("leave","enterprise.leave",{"organization":"o1"}),
      R("leave carrying the organization's membership","enterprise.leave",{"organization":"o1","publication":pub}),
+     R("leave carrying another organization's publication (the schema cannot say)","enterprise.leave",{"organization":"o2","publication":pub},True,False),
      R("leave with a null publication is refused","enterprise.leave",{"organization":"o1","publication":None},False,False),
      R("leave carrying a publication with a member twice is refused","enterprise.leave",{"organization":"o1","publication":{**pub,"members":[pa,pa,pb]}},False,False),
      R("bind","enterprise.person.bind",{"binding":binding,"email":"Ada@Example.com","displayName":"Ada"}),

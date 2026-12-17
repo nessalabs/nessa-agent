@@ -45,7 +45,7 @@ nessa-agent#1884.
   Required scenarios: authority-down, authority-back
 - **ENTORG-011** [model]: A finished leave never leaves behind a person the organization knew. The enterprise of one it makes holds every person that organization bound in the enterprise (a first sign-in there, while Joined or Leaving), every person its join listed, every member its own leave or a publication while Leaving handed over (a later publication adds, never takes back), and every member of its last publication, each with the same person id and record. The organization's own leave carries its membership as of that moment in the same commit; a removed organization can still publish while Leaving.
   Model rules: enterprise-leave-carry#KeepsEveryoneBound, enterprise-leave-carry#OwnLeaveKeepsMembers, enterprise-leave-carry#HandedOverKept
-  Required scenarios: bound-while-leaving, leave-hands-over, removed-org-hands-over, later-publication-adds
+  Required scenarios: bound-while-leaving, leave-hands-over, removed-org-hands-over, later-publication-adds, last-publication-kept
 - **ENTORG-012** [model]: A join never undoes a standing decision. The store reads who holds the organization inside the join, with each person's standing in the enterprise of one, and refuses the join with `standing_relaxed` while any listed person is less restricted in the destination (Active, then Suspended, then Removed).
   Model rules: enterprise-join-standing#JoinKeepsStanding
   Required scenarios: suspended-after-acceptance, removed-after-acceptance, stricter-destination-joins

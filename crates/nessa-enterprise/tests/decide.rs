@@ -653,12 +653,6 @@ fn oracle(
                 (record.is_of_one(), Refusal::EnterpriseOfOne),
                 (!record.is_joined(organization), Refusal::NotJoined),
                 (
-                    publication
-                        .as_ref()
-                        .is_some_and(|handed| handed.organization() != organization),
-                    Refusal::NotPermitted,
-                ),
-                (
                     publication.as_ref().is_some_and(|handed| {
                         record
                             .org(organization)
@@ -971,7 +965,8 @@ fn holds_after_commit(
                 before.org(organization).unwrap().name().as_str()
             );
             assert_eq!(alone.offers().count(), 0);
-            let carried = before.carried_by(organization);
+            let mut carried = before.carry_of(organization);
+            carried.extend(before.members_of(organization));
             for member in &carried {
                 assert_eq!(
                     alone.person(member),
@@ -1022,13 +1017,23 @@ fn holds_its_own_effect(before: &EnterpriseRecord, after: &EnterpriseRecord, cha
         } => {
             assert_eq!(after.org_state(organization), Some(OrgState::Leaving));
             if let Some(handed) = publication {
-                assert!(
-                    handed
-                        .members()
-                        .iter()
-                        .all(|member| after.carry_of(organization).contains(member)),
-                    "the leave's own membership is carried"
-                );
+                let newer = before
+                    .publication(organization)
+                    .is_none_or(|kept| kept.revision() < handed.revision());
+                if newer {
+                    assert!(
+                        handed
+                            .members()
+                            .iter()
+                            .all(|member| after.carry_of(organization).contains(member)),
+                        "the leave's own membership is carried"
+                    );
+                    assert_eq!(
+                        after.publication(organization).map(|kept| kept.revision()),
+                        Some(handed.revision()),
+                        "the leave's publication is kept for the leaving organization"
+                    );
+                }
             }
         }
         Change::RemoveOrg { organization } => {
@@ -1194,6 +1199,22 @@ fn holds_for_the_binder(
     );
 }
 
+fn holds_carry_growing(before: &EnterpriseRecord, after: &EnterpriseRecord, change: &Change) {
+    for row in before.orgs() {
+        let organization = row.organization();
+        let ends = matches!(change, Change::FinishLeave { organization: left, .. } if left == organization);
+        if !before.holds(organization) || ends {
+            continue;
+        }
+        assert!(
+            before
+                .carry_of(organization)
+                .is_subset(&after.carry_of(organization)),
+            "what an organization carries shrank after {change:?}"
+        );
+    }
+}
+
 fn before_admins(record: &EnterpriseRecord) -> Admins {
     if record.is_of_one() {
         Admins::OfOrganization(org("unused"))
@@ -1286,6 +1307,7 @@ fn check_all(records: &[EnterpriseRecord], person_rule: bool) -> usize {
                             (Expect::Commit, Decision::Committed(after)) => {
                                 holds_after_commit(record, after, &change, &holder);
                                 holds_for_the_binder(record, &after.record, &actor, &change);
+                                holds_carry_growing(record, &after.record, &change);
                             }
                             (Expect::Unchanged, Decision::Unchanged) => {}
                             (Expect::Refused(want), Decision::Refused(got)) => assert_eq!(want, *got, "{change:?} on {record:?}"),

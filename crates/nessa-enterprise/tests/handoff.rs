@@ -298,19 +298,71 @@ async fn spec_entorg_011_later_publication_adds() {
 }
 
 #[tokio::test]
-async fn a_leave_carrying_another_organizations_publication_is_refused() {
+async fn spec_entorg_011_last_publication_kept() {
     let world = two_joined().await;
-    let answer = world
-        .apply(
-            &world.e,
-            &by(&org("o1")),
-            Change::Leave {
-                organization: org("o1"),
-                publication: Some(publication(&org("o2"), 1, &[])),
-            },
-        )
-        .await;
-    assert_eq!(answer, StoreAnswer::Refused(Refusal::NotPermitted));
+    committed(world.bind_as(&world.e.clone(), &org("o2"), 6).await);
+    committed(
+        world
+            .apply(
+                &world.e,
+                &by(&org("o1")),
+                Change::Publish {
+                    publication: publication(&org("o1"), 1, &[6]),
+                },
+            )
+            .await,
+    );
+    committed(
+        world
+            .apply(
+                &world.e,
+                &admin(),
+                Change::RemoveOrg {
+                    organization: org("o1"),
+                },
+            )
+            .await,
+    );
+    let next = world.finish(&org("o1")).await;
+    assert!(
+        world.holds(&next, 6).await,
+        "a member of the last publication made while Joined is carried"
+    );
+}
+
+#[tokio::test]
+async fn a_stale_publication_with_the_leave_is_not_kept() {
+    let world = two_joined().await;
+    committed(world.bind_as(&world.e.clone(), &org("o2"), 6).await);
+    committed(
+        world
+            .apply(
+                &world.e,
+                &by(&org("o1")),
+                Change::Publish {
+                    publication: publication(&org("o1"), 3, &[]),
+                },
+            )
+            .await,
+    );
+    committed(
+        world
+            .apply(
+                &world.e,
+                &by(&org("o1")),
+                Change::Leave {
+                    organization: org("o1"),
+                    publication: Some(publication(&org("o1"), 2, &[6])),
+                },
+            )
+            .await,
+    );
+    let record = world.store.read(&world.e).await.unwrap();
+    assert!(!record.carry_of(&org("o1")).contains(&person(6)));
+    assert_eq!(
+        record.publication(&org("o1")).map(|kept| kept.revision()),
+        Some(3)
+    );
 }
 
 async fn standing_world() -> World {

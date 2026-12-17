@@ -160,6 +160,13 @@ impl OrgPublication {
         self.origin.as_ref()
     }
 
+    pub(crate) fn for_organization(&self, organization: &OrganizationId) -> Self {
+        Self {
+            organization: organization.clone(),
+            ..self.clone()
+        }
+    }
+
     pub(crate) fn with_needs(&self, needs: BTreeSet<ShareSubject>) -> Self {
         Self {
             needs,

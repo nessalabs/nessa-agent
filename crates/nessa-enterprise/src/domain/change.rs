@@ -606,10 +606,7 @@ fn leave(
     }
     joined_row(&mut draft, organization)?;
     if let Some(publication) = publication {
-        if publication.organization != *organization {
-            return Err(Refusal::NotPermitted);
-        }
-        hand_over(&mut draft, publication)?;
+        hand_over(&mut draft, &publication.for_organization(organization))?;
     }
     joined_row(&mut draft, organization)?.state = OrgState::Leaving;
     write(draft)
@@ -623,16 +620,16 @@ fn hand_over(draft: &mut EnterpriseRecord, publication: &OrgPublication) -> Resu
     {
         return Err(Refusal::OrgKeysNotRotated);
     }
-    draft
-        .carry
-        .entry(organization.clone())
-        .or_default()
-        .extend(publication.members.iter().cloned());
     let newer = draft
         .publications
         .get(organization)
         .is_none_or(|kept| kept.revision < publication.revision);
     if newer {
+        draft
+            .carry
+            .entry(organization.clone())
+            .or_default()
+            .extend(publication.members.iter().cloned());
         keep_publication(draft, publication);
     }
     Ok(())
