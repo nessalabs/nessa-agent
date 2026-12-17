@@ -544,6 +544,8 @@ alone leaves them absent.
 | `artifact.window` | artifacts-D | the desktop artifact view, drafts, merge and comments |
 | `artifact.library` | library-3a | the Library listing of every chat's artifacts, `artifact.library` and `artifact.opened` |
 | `enterprise.link` | enterprise-E2 | an organization gateway linked to an enterprise authority: join, leave, its held view and `enterprise.status` |
+| `enterprise.authority` | enterprise-E8 | an enterprise authority the world serves over the enterprise wire, with two organizations joined and its fault hooks (the in-memory stand-in until E1's `nessa enterprise serve`) |
+| `enterprise.signer` | enterprise-E1 | views signed by the authority's key, and a rotation of that key mid-run |
 | `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the bridge to old runners |
 | `legacy.junit` | S1 | rule tags on stress results |
 

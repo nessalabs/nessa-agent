@@ -6,7 +6,9 @@ An enterprise gateway stays consistent under fault injection (leader restarts,
 crashed sandbox runners, concurrent turns), handles concurrent client sockets
 and conversations cleanly at scale, delivers live replies across multiple
 viewer windows and reconnects without losing turns, and logs ordered wake and
-sleep cost measures for sandbox generations.
+sleep cost measures for sandbox generations. The enterprise authority above
+organizations answers every organization call honestly while it is paused,
+its store refuses writes, its clock moves and writers race.
 
 Sources:
 
@@ -17,6 +19,8 @@ Sources:
 
 - **ENTCHAOS-001**: Under randomized enterprise conversation turns interleaved with gateway restart faults, settling leaves no conversation with active work, every turn settled in a terminal state with no duplicate execution IDs, and complete transcripts.
   Required scenarios: enterprise-chaos-under-faults
+- **ENTCHAOS-002**: An enterprise authority under organization calls interleaved with an authority pause, an unavailable store, a clock that holds views past their maximum age, an authority restart and several writers racing one revision answers honestly: every commit and refusal it answered is in its audit log, the log holds no commit or refusal beyond those plus the answers no writer saw, at most one writer commits each revision, and each enterprise's revision is one more than the commits in its log.
+  Required scenarios: enterprise-chaos-under-faults, authority-fault-hooks
 - **ENTSCALE-001**: Multiple concurrent owner sockets creating conversations, running multi-round turns, and listing conversations complete with zero failed operations and consistent conversation counts across sockets.
   Required scenarios: gateway-concurrent-sockets-and-conversations
 - **ENTLOAD-001**: Multiple concurrent Chromium viewer windows subscribed to the same conversation render every turn's reply without page errors or console errors.
@@ -29,6 +33,8 @@ Sources:
 ## Verification
 
 - `verification/eval/enterprise/stories/enterprise-chaos-under-faults.ts`
+- `verification/eval/enterprise/stories/authority-fault-hooks.ts`
+- Model: `docs/state/services/enterprise/authority-under-faults.md` (what the harness may conclude from answers it did and did not see)
 - `verification/eval/enterprise/stories/enterprise-gateway-scale.ts`
 - `verification/eval/enterprise/stories/enterprise-viewer-load.ts`
 - `verification/eval/enterprise/stories/enterprise-two-window-chat.ts`

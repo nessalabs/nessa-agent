@@ -8,6 +8,17 @@ export {
   type CellGatewayOptions,
   type CellTenancyRow,
 } from "./cells.ts"
+export {
+  ANSWER_RECORDS,
+  AUTHORITY_RECORDS,
+  authorityActions,
+  authorityInvariants,
+  enterprise,
+  enterpriseOf,
+  settleAuthority,
+  type Answer as AuthorityAnswer,
+  type EnterpriseHarness,
+} from "./enterprise.ts"
 export { gateway } from "./gateway.ts"
 export {
   HOSTED_DIRECTORY_RECORD,

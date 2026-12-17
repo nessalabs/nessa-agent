@@ -277,6 +277,19 @@ and `ENT-n:` titles, stress placeholders; done). The phase table
 | E6b Desktop build | the mocked screens | E6a approved |
 | E7 Deploy | AWS: authority and shared user pool on the first stack; hosted composition | E1, E3 |
 
+**Eval stand-in until E1.** E8 serves the in-memory authority over the
+section 6 wire on loopback for the eval suite: binary `nessa-enterprise-eval`
+(`crates/nessa-enterprise/src/bin/eval_authority.rs`, feature `eval`),
+started by the `enterprise` fixture in `verification/eval/src/enterprise.ts`.
+It stands in only for what E1 owns: the calling organization comes from the
+`x-nessa-eval-actor` header instead of mutual TLS, an admin's `session` is read
+as their person id and acts on the one served enterprise, join proofs are not
+checked, and views carry an all-zero signature. Its eval-only control port
+pauses nothing itself (the world pauses the process), makes the store answer
+`unavailable`, skews the authority's clock and lists each enterprise's
+revision and audit outcomes. E1's pull request that adds `nessa enterprise
+serve` points the fixture at it and deletes the stand-in.
+
 Two handoff rules E0b's rules do not yet hold, both owned by E2 with a model
 before code (found in the E0b review):
 
