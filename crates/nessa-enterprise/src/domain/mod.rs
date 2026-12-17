@@ -1,18 +1,3 @@
-//! The enterprise's facts and the pure rules every authority store and every
-//! organization runs over them. Nothing here reads a clock, a store or the
-//! network: callers pass the time, the Cedar answer and where an organization
-//! is held, and get back a decision or a set of facts.
-//!
-//! ```text
-//!   change ──▶ decide(record) ──▶ record'            (authority, one write rule)
-//!   decision ──▶ AuditedRequest ──▶ audit entries     (authority, kept with the write)
-//!   record ──▶ view_for(org)  ──▶ view               (authority, what org sees)
-//!   view   ──▶ apply_view     ──▶ held view          (organization, newest only)
-//!   view   ──▶ visitor_facts / vouch_facts / share_path ──▶ facts for Cedar
-//! ```
-//!
-//! The arrows are data flow. Contracts: `docs/design/enterprise-layer/contracts.md`.
-
 mod audit;
 mod change;
 mod publication;

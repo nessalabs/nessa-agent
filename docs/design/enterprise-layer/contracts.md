@@ -294,6 +294,24 @@ before code (found in the E0b review):
   refuse while any listed person is less restricted in the destination than in
   the enterprise of one.
 
+### Crate layout
+
+`crates/nessa-enterprise` has three layers:
+
+- **`domain`** holds the facts and the pure rules. Nothing there reads a clock, a store or the network: callers pass the time, the Cedar answer and where an organization is held, and get back a decision or a set of facts.
+- **`application`** holds the ports and the `Authority`. The authority asks the policy about a change at the revision it read, then hands the change and that answer to the store, which refuses an answer given at any other revision.
+- **`infrastructure`** holds the in-memory authority (store and feed under one lock, for tests and the embedded enterprise of one until E1), the Cedar policy for who may make each change, and the wire codec.
+
+```text
+caller ──▶ Authority ──▶ EnterprisePolicyEvaluator (Cedar, at revision r)
+               └──────▶ EnterpriseStore.apply(r, change, answer) ──▶ decide
+change   ──▶ decide(record)  ──▶ record'          (authority, one write rule)
+decision ──▶ AuditedRequest  ──▶ audit entries    (authority, kept with the write)
+record   ──▶ view_for(org)   ──▶ view             (authority, what org sees)
+view     ──▶ apply_view      ──▶ held view        (organization, newest only)
+view     ──▶ visitor_facts / vouch_facts / share_path ──▶ facts for Cedar
+```
+
 ## 11. Review
 
 **Plan review (2026-12-06).** An independent adversarial review found five
