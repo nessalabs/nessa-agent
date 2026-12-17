@@ -1,8 +1,7 @@
 import { useState } from "react"
 import { ArrowLeft, X } from "lucide-react"
 import { CodeBlock } from "@nessa-ui/react/code-block"
-import type { Trace } from "../../../model/dashboard/trace"
-import type { TraceTarget } from "../../../model/dashboard/trace"
+import { inputName, type Trace, type TraceTarget } from "../../../model/dashboard/trace"
 import { rowLine } from "./row-line"
 
 const firstRows = 8
@@ -89,7 +88,7 @@ export function TracePanel({
                     className="dashboard-trace-row"
                     onClick={() => onFollow(input.target)}
                   >
-                    <code className="dashboard-trace-name">{input.target.metric}</code>
+                    <code className="dashboard-trace-name">{inputName(input.target.metric)}</code>
                     <span className="dashboard-trace-row-text">{input.label}</span>
                     <span className="dashboard-trace-row-value">{input.result}</span>
                   </button>

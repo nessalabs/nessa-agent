@@ -155,7 +155,7 @@ function sourceOf(value: Json, where: string): DashboardSource {
 
 function matchOf(value: Json, where: string): Match {
   if (isScalar(value)) return value
-  if (Array.isArray(value) && value.every(isScalar)) return value
+  if (Array.isArray(value) && value.length > 0 && value.every(isScalar)) return value
   const fields = record(value, where)
   if (Object.hasOwn(fields, "not") && isScalar(fields.not)) return { not: fields.not }
   if (Object.hasOwn(fields, "matches")) {

@@ -62,7 +62,7 @@ export function listName(source: DashboardSource): string {
 function rowName(source: DashboardSource): string {
   const id = listName(source)
   const single = id.endsWith("s") && id.length > 1 ? id.slice(0, -1) : "row"
-  return nameable(single) && single !== id ? single : "row"
+  return [single, "row", "item"].find((name) => nameable(name) && name !== id) ?? "each"
 }
 
 export function inputName(id: string): string {

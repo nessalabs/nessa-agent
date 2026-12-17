@@ -502,7 +502,20 @@
   font-variant-numeric: tabular-nums;
 }
 
-.dashboard-trace-inputs,
+.dashboard-trace-inputs {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr) auto;
+  margin: 8px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.dashboard-trace-inputs > li {
+  display: grid;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
+}
+
 .dashboard-trace-rows {
   display: flex;
   flex-direction: column;
@@ -522,7 +535,8 @@
 }
 
 .dashboard-trace-row {
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-column: 1 / -1;
+  grid-template-columns: subgrid;
   margin-inline: -6px;
   width: calc(100% + 12px);
   padding: 0 6px;

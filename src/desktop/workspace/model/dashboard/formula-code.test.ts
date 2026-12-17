@@ -105,6 +105,7 @@ describe("the code the panel shows", () => {
   for (const [name, text] of [
     ["the sample", sample],
     ["edge cases", edge],
+    ["a source named like its rows", edge.replace('"id":"items"', '"id":"row"').replaceAll('"source":"items"', '"source":"row"')],
     ["names that are not plain code", edge.replace('"id":"items"', '"id":"cases"').replaceAll('"source":"items"', '"source":"cases"')],
   ] as const)
     it(`works out the very number the dashboard shows, for every metric and part of ${name}`, () => {
@@ -126,5 +127,14 @@ describe("a field named like an object's built-ins", () => {
     expect(groups?.kind === "groups" ? groups.parts.map((part) => part.key) : []).toEqual(["x"])
     const kept = evaluations.get("byToString")?.value
     expect(kept?.kind === "number" ? kept.value : undefined).toBe(6)
+  })
+})
+
+describe("a filter list", () => {
+  it("must name at least one value", () => {
+    const text = edge.replace('{"team":["web","core"]}', '{"team":[]}')
+    expect(text).not.toBe(edge)
+    const read = readDashboard(text)
+    expect(read.kind).toBe("unreadable")
   })
 })
