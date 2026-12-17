@@ -26,6 +26,7 @@ export type TierPlan = {
 export type AreaPlan = {
   readonly area: Area
   readonly budgetMinutes: Readonly<Partial<Record<Tier, number>>>
+  readonly checkMinutes: Readonly<Partial<Record<Tier, number>>>
   readonly tiers: Readonly<Partial<Record<Tier, TierPlan>>>
 }
 
@@ -73,6 +74,7 @@ export function parseAreaPlan(text: string, source: string): AreaPlan {
     throw new Error(`${source}: "tiers" must be an object naming each tier the area runs`)
   const tiers = value.tiers
   const budgets = isObject(value.budgetMinutes) ? value.budgetMinutes : {}
+  const checks = isObject(value.checkMinutes) ? value.checkMinutes : {}
   const parsed: Partial<Record<Tier, TierPlan>> = {}
   for (const [name, plan] of Object.entries(tiers)) {
     if (!isTier(name)) throw new Error(`${source}: unknown tier ${name}`)
@@ -110,9 +112,21 @@ export function parseAreaPlan(text: string, source: string): AreaPlan {
   for (const name of Object.keys(parsed))
     if (!Object.hasOwn(budgets, name))
       throw new Error(`${source}: tier ${name} needs budgetMinutes.${name}`)
+  for (const [name, minutes] of Object.entries(checks))
+    if (!isTier(name) || typeof minutes !== "number" || !(minutes > 0))
+      throw new Error(`${source}: checkMinutes.${name} must be a tier and a number`)
+  for (const name of Object.keys(parsed)) {
+    if (!Object.hasOwn(checks, name))
+      throw new Error(`${source}: tier ${name} needs checkMinutes.${name}`)
+    if ((checks[name] as number) > (budgets[name] as number))
+      throw new Error(
+        `${source}: checkMinutes.${name} is longer than budgetMinutes.${name}`,
+      )
+  }
   return {
     area: value.area,
     budgetMinutes: budgets as AreaPlan["budgetMinutes"],
+    checkMinutes: checks as AreaPlan["checkMinutes"],
     tiers: parsed,
   }
 }
