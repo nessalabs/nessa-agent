@@ -141,6 +141,7 @@ import { probes as enterpriseOrgSet } from "./probes/org-set.mjs"
 import { probes as enterpriseView } from "./probes/view.mjs"
 import { probes as enterpriseOrgPublication } from "./probes/org-publication.mjs"
 import { probes as enterpriseOfferDelivery } from "./probes/offer-delivery.mjs"
+import { probes as enterpriseAuthorityUnderFaults } from "./probes/authority-under-faults.mjs"
 import { probes as enterprisePersonLifecycle } from "./probes/person-lifecycle.mjs"
 import { probes as enterpriseVisitorSession } from "./probes/visitor-session.mjs"
 import { probes as enterpriseVisitorConnection } from "./probes/visitor-connection.mjs"
@@ -288,6 +289,7 @@ const probes = [
   ...enterpriseView,
   ...enterpriseOrgPublication,
   ...enterpriseOfferDelivery,
+  ...enterpriseAuthorityUnderFaults,
   ...enterprisePersonLifecycle,
   ...enterpriseVisitorSession,
   ...enterpriseVisitorConnection,
