@@ -153,8 +153,6 @@ impl ConversationService {
             ),
             None => None,
         };
-        // What the thread check found, when it refused the record: the
-        // store answered that it holds no such thread, or did not answer.
         let thread_refusal: Arc<Mutex<Option<PublishFileError>>> = Arc::default();
         let thread_refused = thread_refusal.clone();
         let asked = match &record.write {
@@ -179,9 +177,6 @@ impl ConversationService {
         let recorded: PublishRecorded = Box::new(move || {
             Box::pin(async move {
                 let held = async {
-                    // The thread an edit is for must still be there when the
-                    // version is recorded: this runs under the session lock,
-                    // the lock every comment write is made under too.
                     if let (Some(store), Some(thread), Some(artifact)) =
                         (threads.as_ref(), thread, asked.as_ref())
                     {

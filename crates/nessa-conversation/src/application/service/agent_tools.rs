@@ -68,8 +68,6 @@ pub const READ_ARTIFACT_TOOL: &str = "read_artifact";
 
 pub const LIST_ARTIFACT_COMMENTS_TOOL: &str = "list_artifact_comments";
 
-/// The agent tool that lists the chat's artifacts, admitted under
-/// [`AccessAction::ReadTurns`] as the other artifact reads are.
 pub const LIST_ARTIFACTS_TOOL: &str = "list_artifacts";
 
 pub const REPLY_TO_ARTIFACT_COMMENT_TOOL: &str = "reply_to_artifact_comment";

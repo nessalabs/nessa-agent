@@ -4977,11 +4977,6 @@ impl ConversationService {
             // opens an agent. A missing source refuses the send, and does not
             // start a fresh session over the history that was not fetched.
             service.prepare_restored_history(&id).await?;
-            // An ask from a comment thread names a thread the comment store
-            // holds on that artifact now (ARTIFACT-012). It holds only for
-            // this moment: every write the turn makes for the thread checks
-            // again under the session lock. A retry of a message already
-            // admitted is answered as it was, whatever became of the thread.
             if let Some(ask) = message.artifact() {
                 if let Some(thread) = ask.comment() {
                     if !service.thread_held(&id, &ask.artifact(), &thread).await?

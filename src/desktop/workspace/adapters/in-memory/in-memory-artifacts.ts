@@ -29,7 +29,6 @@ export interface SeededListing {
   readonly chatTitle?: string
 }
 
-/** The execution the sample agent's comments carry, so a sample ask can name it. */
 export const sampleAgentExecution = "sample-agent"
 
 export interface SeededArtifact {
@@ -43,7 +42,6 @@ export interface SeededArtifact {
     readonly by: "person" | "agent"
     readonly replies: readonly string[]
   }[]
-  /** Later versions the agent made, each for the comment at `forComment`. */
   readonly edits?: readonly { readonly text: string; readonly forComment: number }[]
 }
 

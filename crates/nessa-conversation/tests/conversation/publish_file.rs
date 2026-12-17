@@ -971,9 +971,6 @@ fn bind_comments(fixture: &Published) -> tempfile::TempDir {
     comments
 }
 
-/// ARTIFACT-018: an edit made for a comment thread names it, is recorded
-/// with it as the version's cause, and is refused once the store no longer
-/// holds the thread; a resolved thread still takes it.
 #[cfg(unix)]
 #[tokio::test]
 async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_it() {
@@ -1083,8 +1080,6 @@ async fn an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_i
     let _ = release.send(());
 }
 
-/// ARTIFACT-017: the agent finds the chat's artifacts in any turn, the most
-/// recently versioned first, each with its open threads.
 #[cfg(unix)]
 #[tokio::test]
 async fn an_agent_lists_the_chats_artifacts_newest_first_with_their_open_threads() {
@@ -1288,9 +1283,6 @@ async fn an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts()
     assert_eq!(saved.request.user_message.text_str(), "make it clearer");
 }
 
-/// ARTIFACT-012: a send naming a comment thread is refused unless the
-/// comment store holds that thread on that artifact; a retry of a send
-/// already admitted is answered as it was.
 #[cfg(unix)]
 #[tokio::test]
 async fn a_send_from_a_comment_thread_is_refused_unless_the_store_holds_it() {

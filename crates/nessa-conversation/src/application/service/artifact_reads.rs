@@ -31,7 +31,6 @@ impl ReadArtifactError {
     }
 }
 
-/// One artifact the chat shows, as `list_artifacts` gives it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtifactRow {
     pub artifact: ArtifactId,
@@ -47,17 +46,11 @@ impl ArtifactRow {
         (Reverse(self.recorded_at_ms), self.artifact.to_string())
     }
 
-    /// The cursor that lists the rows after this one.
     pub fn cursor(&self) -> String {
         format!("{}.{}", self.recorded_at_ms, self.artifact)
     }
 }
 
-/// Rows of `list_artifacts`, the most recently versioned first (ties by
-/// artifactId), and the cursor of the rest when more remain. The order is
-/// a fact of each row, so a cursor names a place in it that versions made
-/// or removed in between neither skip nor repeat, except the artifact that
-/// moved.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct ArtifactsPage {
     pub rows: Vec<ArtifactRow>,
@@ -65,12 +58,9 @@ pub struct ArtifactsPage {
 }
 
 impl ArtifactsPage {
-    /// Most rows one page holds before it is fitted to one answer.
     pub const MAX_ROWS: usize = 256;
-    /// Most bytes of a cursor: a 20-digit time, a dot and an artifactId.
     pub const MAX_CURSOR_BYTES: usize = 21 + ArtifactId::TEXT_BYTES;
 
-    /// Read a cursor [`ArtifactRow::cursor`] wrote.
     pub fn read_cursor(cursor: &str) -> Option<(u64, ArtifactId)> {
         let (at, artifact) = cursor.split_once('.')?;
         if at.is_empty() || !at.bytes().all(|byte| byte.is_ascii_digit()) {
@@ -81,9 +71,6 @@ impl ArtifactsPage {
 }
 
 impl ConversationService {
-    /// The artifacts the agent's chat shows now, after `after` in the order
-    /// [`ArtifactsPage`] keeps, each with how many of its comment threads
-    /// are open.
     pub async fn agent_list_artifacts(
         &self,
         source: &AgentToolSource,

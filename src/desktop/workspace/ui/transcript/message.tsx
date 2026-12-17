@@ -227,8 +227,6 @@ export const Message = memo(function Message({
           ) : null}
         </div>
       )
-    // An ask from a comment thread is one folded row; its words live in the
-    // thread, and the row opens the artifact there.
     const threadAsk = message.artifact?.commentId
       ? { ...message.artifact, commentId: message.artifact.commentId }
       : undefined

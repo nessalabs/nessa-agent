@@ -387,10 +387,6 @@ export function refusalWords(refusal: ArtifactRefusal): string {
   }
 }
 
-/**
- * Whether the text mentions the agent: `@` and its name, or `@agent`. Typing
- * one turns Ask on (the person's choice, 2026-12-13); it never turns it off.
- */
 export function namesAgent(text: string, agent: string): boolean {
   const plain = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")
   const names = new Set(["agent", plain(agent)])

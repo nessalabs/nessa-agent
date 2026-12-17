@@ -837,7 +837,6 @@ export type WorkspaceHeldFiles = (
 ) => Promise<Blob>
 
 export interface ArtifactSource {
-  /** The newest version, and every version an agent made for a comment thread. */
   newest(key: ArtifactKey): Promise<{
     readonly version: ArtifactVersion
     readonly edits: readonly ArtifactThreadEdit[]

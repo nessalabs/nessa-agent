@@ -3771,7 +3771,6 @@ mod artifacts {
         );
         // No turn was running: the field is left out, not null.
         assert!(wire["artifacts"][1].get("executionId").is_none());
-        // A version made for a comment thread names it; no other does.
         assert!(wire["artifacts"][0].get("commentId").is_none());
         let mut caused = artifact(2, None);
         caused.comment = Some(

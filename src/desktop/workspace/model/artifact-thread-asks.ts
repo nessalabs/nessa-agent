@@ -1,15 +1,6 @@
 import type { ArtifactComment } from "./artifacts"
 import type { Message } from "./transcript"
 
-/**
- * What a comment thread shows of the asks sent from it: the agent working
- * while any ask naming the thread has not ended, otherwise "no-reply" when
- * the newest ask ended without a reply the agent wrote for it, judged only
- * once the comments read after the latest change answered (`commentsSettled`),
- * so a reply still being read never shows as none. Worked out from
- * the chat as read, never stored (docs/state/services/desktop/workspace/
- * artifact-thread-working.md).
- */
 export type ThreadAskShown = "working" | "no-reply"
 
 export function threadAsksShown(

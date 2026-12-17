@@ -54,12 +54,6 @@ export function applyArtifactNews(
   }
 }
 
-/**
- * Which reads an announced change calls for. One change number counts every
- * version and comment change of an artifact, and the gateway names a change
- * that carried both a new version and comments as a version; so a version
- * announcement past the comments shown asks for the comments too.
- */
 export function artifactReadsWanted(
   shown: ArtifactShown,
   announced: { readonly kind: "version" | "comments"; readonly change: number },

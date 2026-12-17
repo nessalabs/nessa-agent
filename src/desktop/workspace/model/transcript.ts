@@ -27,11 +27,6 @@ import type {
   UsageLimitNotice,
 } from "../../../conversation"
 
-/**
- * An ask's turn as the source read it, for the comment thread it came from.
- * `working` is the same turn status as the reply's `working`, from the same
- * read; it has no other source.
- */
 export interface ThreadAskTurn {
   readonly executions: readonly string[]
   readonly working: boolean
@@ -255,11 +250,6 @@ export interface TurnMessage {
    */
   readonly spoken?: true
   readonly artifact?: ArtifactAsk
-  /**
-   * On the person's message sent from a comment thread, as the source read
-   * its turn: every attempt's execution (a reply the agent wrote for the ask
-   * carries one of them) and whether the turn still runs or waits to.
-   */
   readonly threadAsk?: ThreadAskTurn
   /**
    * Set on the agent's reply while its turn still runs or waits to, as the

@@ -112,8 +112,6 @@ impl ConversationService {
             .ok_or(ConversationError::MethodUnavailable)
     }
 
-    /// Whether the comment store holds `thread` on `artifact` of `id` now,
-    /// resolved or not.
     pub(super) async fn thread_held(
         &self,
         id: &ConversationId,

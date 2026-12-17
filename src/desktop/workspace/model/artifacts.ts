@@ -21,11 +21,9 @@ export interface ArtifactVersion {
   readonly size: number
   readonly author: ArtifactAuthor
   readonly recordedAt: number
-  /** The comment thread the agent made this version for, when it named one. */
   readonly commentId?: string
 }
 
-/** A version an agent made for a comment thread, read from the versions. */
 export interface ArtifactThreadEdit {
   readonly commentId: string
   readonly version: number

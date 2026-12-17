@@ -6,11 +6,6 @@ import { selectTranscript } from "../../adapters/store/selectors"
 import { artifactTitleOf, type ArtifactAsk } from "../../model/artifacts"
 import "./thread-ask-row.css"
 
-/**
- * The person's ask from a comment thread, folded to one row; unfolded, it
- * shows the ask's words and opens the artifact at the thread. The agent's
- * one-line reply follows as usual, its steps folded.
- */
 export function ThreadAskRow({
   sessionId,
   ask,
