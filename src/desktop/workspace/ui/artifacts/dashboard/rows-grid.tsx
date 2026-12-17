@@ -4,19 +4,19 @@ import { textOf } from "./row-line"
 
 const rowHeight = 36
 
+const wide = new Set(["title", "name", "summary", "description"])
+
 function columnsOf(source: DashboardSource): readonly VirtualTableColumn[] {
   const names: string[] = []
   for (const row of source.rows)
     for (const name of Object.keys(row)) if (!names.includes(name)) names.push(name)
-  return names.map((name) => ({ key: name, header: headerOf(name) }))
-}
-
-function headerOf(name: string): string {
-  const words = name
-    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
-    .replace(/[_-]+/g, " ")
-    .toLowerCase()
-  return words.charAt(0).toUpperCase() + words.slice(1)
+  return names.map((name, index) =>
+    wide.has(name)
+      ? { key: name, header: name, minWidth: "12rem", grow: 3 }
+      : index === 0
+        ? { key: name, header: name, minWidth: "4rem", grow: 0.5 }
+        : { key: name, header: name, minWidth: "6rem" },
+  )
 }
 
 export function RowsGrid({

@@ -89,9 +89,11 @@ export function DashboardView({
       exists: (target) => traceOf(evaluations, target) !== undefined,
     })
   }, [version, evaluations])
-  useEffect(() => {
+  const [railWas, setRailWas] = useState(railOpen)
+  if (railWas !== railOpen) {
+    setRailWas(railOpen)
     if (railOpen) dispatch({ kind: "close" })
-  }, [railOpen])
+  }
   const shown = shownTarget(selection)
   const full = selection.full
   const trace = shown ? traceOf(evaluations, shown) : undefined

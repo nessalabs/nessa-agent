@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { ChevronRight } from "lucide-react"
 import { ChartTooltip } from "@nessa-ui/react/chart-tooltip"
 import { Meter } from "@nessa-ui/react/meter"
@@ -220,8 +220,13 @@ function TrendChart({
 }) {
   const { open } = useTraceReach()
   const [hovered, setHovered] = useState<number | undefined>(undefined)
+  const box = useRef<HTMLDivElement>(null)
   return (
-    <div className="dashboard-trend" onPointerLeave={() => setHovered(undefined)}>
+    <div
+      className="dashboard-trend"
+      ref={box}
+      onPointerLeave={() => setHovered(undefined)}
+    >
       <Sparkline
         className="dashboard-trend-line"
         points={parts.map((part, index) => ({ x: index, y: part.value }))}

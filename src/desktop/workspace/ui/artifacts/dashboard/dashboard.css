@@ -1,5 +1,6 @@
 .dashboard {
   --dashboard-id-width: 48px;
+  --dashboard-trace-column: 760px;
   position: relative;
   display: flex;
   min-width: 0;
@@ -42,11 +43,15 @@
 
 .dashboard[data-dashboard-theme="blue"] {
   --dashboard-series-1: var(--nessa-chart-series-1-strong);
-  --dashboard-series-2: var(--nessa-chart-series-1);
+  --dashboard-series-2: color-mix(
+    in oklab,
+    var(--nessa-chart-series-1-strong) 30%,
+    transparent
+  );
   --dashboard-series-3: color-mix(
     in oklab,
-    var(--nessa-chart-series-1-strong) 55%,
-    var(--nessa-chart-series-1)
+    var(--nessa-chart-series-1-strong) 60%,
+    transparent
   );
 }
 
@@ -60,8 +65,8 @@
   color: var(--dashboard-series-1);
 }
 
-.dashboard [data-slot="meter-fill"] {
-  background-color: var(--dashboard-series-1);
+.dashboard {
+  --nessa-meter-color: var(--dashboard-series-1);
 }
 
 .dashboard-head {
@@ -85,16 +90,18 @@
   background: color-mix(in oklab, var(--foreground) 2.5%, transparent);
 }
 
-.dashboard[data-trace-full] .dashboard-trace-body > *,
-.dashboard[data-trace-full] .dashboard-trace-header {
+.dashboard[data-trace-full] .dashboard-trace-body > * {
   width: 100%;
-  max-width: 760px;
+  max-width: var(--dashboard-trace-column);
   margin-inline: auto;
 }
 
 .dashboard[data-trace-full] .dashboard-trace-header {
-  box-sizing: border-box;
-  max-width: calc(760px + 32px);
+  box-sizing: content-box;
+  width: calc(100% - 32px);
+  max-width: var(--dashboard-trace-column);
+  margin-inline: auto;
+  padding-inline: 0;
 }
 
 .dashboard-title {
@@ -425,6 +432,10 @@
   margin-top: 4px;
 }
 
+.dashboard-head [data-dashboard-theme-choice] {
+  margin-inline-end: -12px;
+}
+
 .dashboard-foot-toggle {
   display: inline-flex;
   align-items: center;
@@ -480,6 +491,7 @@
   display: grid;
   min-width: 0;
   gap: 2px;
+  line-height: 1.45;
   margin: 0;
   color: var(--desktop-ink-2);
   overflow-wrap: anywhere;
@@ -533,7 +545,22 @@
 }
 
 .dashboard-grid {
-  font-size: var(--desktop-text-footnote);
+  font-size: var(--desktop-text-body);
+}
+
+.dashboard-grid [data-slot="virtual-table-head"] {
+  color: var(--desktop-muted);
+  font-weight: 400;
+}
+
+.dashboard-grid
+  :is([data-slot="virtual-table-head"], [data-slot="virtual-table-cell"]):first-child {
+  padding-inline-start: 0;
+}
+
+.dashboard-grid
+  :is([data-slot="virtual-table-head"], [data-slot="virtual-table-cell"]):last-child {
+  padding-inline-end: 0;
 }
 
 .dashboard-trend-axis {

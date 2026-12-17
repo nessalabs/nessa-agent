@@ -234,21 +234,17 @@ export const ColorTheme = view(
   },
 )
 
-export const SwitchedTheme = view(
-  sampleDashboard(),
-  [],
-  async ({ canvas, check }) => {
-    const root = await shown(canvas, "[data-dashboard]")
-    const trigger = await shown(canvas, "[data-dashboard-theme-choice]")
-    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
-    const menu = await shown(document.body, `[id="${await controlled(trigger)}"]`)
-    const color = await shown(menu, "[data-value='color']")
-    color.click()
-    for (let tries = 0; tries < 50 && root.dataset.dashboardTheme !== "color"; tries++)
-      await new Promise((resolve) => setTimeout(resolve, 20))
-    check("The theme menu repaints the charts", root.dataset.dashboardTheme === "color")
-  },
-)
+export const SwitchedTheme = view(sampleDashboard(), [], async ({ canvas, check }) => {
+  const root = await shown(canvas, "[data-dashboard]")
+  const trigger = await shown(canvas, "[data-dashboard-theme-choice]")
+  trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
+  const menu = await shown(document.body, `[id="${await controlled(trigger)}"]`)
+  const color = await shown(menu, "[data-value='color']")
+  color.click()
+  for (let tries = 0; tries < 50 && root.dataset.dashboardTheme !== "color"; tries++)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  check("The theme menu repaints the charts", root.dataset.dashboardTheme === "color")
+})
 
 export const FullSizeTrace = view(
   variations,
