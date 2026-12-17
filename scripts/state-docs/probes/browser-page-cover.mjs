@@ -55,4 +55,24 @@ export const probes = [
         `  \\/ x.k \\in {"painting"}\n`,
       ),
   },
+  {
+    document,
+    name: "Take the picture away when showing the page again is refused",
+    expectedRules: ["NeverBlank"],
+    mutate: (spec) =>
+      spec.replace(
+        `THEN /\\ places' = Append(Tail(places), p)\n            /\\ c' = c \\* refused: the state waits`,
+        `THEN /\\ places' = Tail(places)\n            /\\ c' = IF c.k = "revealing" THEN Live(c.ask, 0, 0) ELSE c`,
+      ),
+  },
+  {
+    document,
+    name: "Let the overlay show when hiding the page is refused",
+    expectedRules: ["OverlaySeenOverHiddenPage"],
+    mutate: (spec) =>
+      spec.replace(
+        `/\\ c' = c \\* refused: the state waits`,
+        `/\\ c' = IF c.k = "hiding" THEN With("covered", c) ELSE c`,
+      ),
+  },
 ]

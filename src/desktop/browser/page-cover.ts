@@ -14,12 +14,23 @@ export type PageCover =
       readonly ahead: boolean
     }
   | { readonly kind: "painting"; readonly ask: number; readonly picture: CoverPicture }
-  | { readonly kind: "hiding"; readonly ask: number; readonly picture: CoverPicture }
+  | {
+      readonly kind: "hiding"
+      readonly ask: number
+      readonly tries: number
+      readonly picture: CoverPicture
+    }
   | { readonly kind: "covered"; readonly ask: number; readonly picture: CoverPicture }
-  | { readonly kind: "bare"; readonly ask: number; readonly hidden: boolean }
+  | {
+      readonly kind: "bare"
+      readonly ask: number
+      readonly tries: number
+      readonly hidden: boolean
+    }
   | {
       readonly kind: "revealing"
       readonly ask: number
+      readonly tries: number
       readonly picture: CoverPicture | null
       readonly again: boolean
     }
@@ -42,6 +53,12 @@ export type PageCoverEvent =
   | { readonly kind: "failed"; readonly ask: number }
   | { readonly kind: "painted"; readonly ask: number }
   | { readonly kind: "hidden"; readonly ask: number }
+  | {
+      readonly kind: "refused"
+      readonly work: "hide" | "show"
+      readonly ask: number
+      readonly tries: number
+    }
   | { readonly kind: "shown"; readonly ask: number; readonly generation: number }
   | { readonly kind: "moved"; readonly generation: number }
   | { readonly kind: "reset" }
@@ -49,14 +66,15 @@ export type PageCoverEvent =
 export const pageCover = {
   readyMs: 1_500,
   askMs: 1_500,
+  retryMs: 500,
 } as const
 
 export const liveCover: PageCover = { kind: "live", ask: 0, ready: null }
 
 export type CoverWork =
   | { readonly kind: "snapshot"; readonly ask: number }
-  | { readonly kind: "hide"; readonly ask: number }
-  | { readonly kind: "show"; readonly ask: number }
+  | { readonly kind: "hide"; readonly ask: number; readonly tries: number }
+  | { readonly kind: "show"; readonly ask: number; readonly tries: number }
   | { readonly kind: "none" }
 
 export function stepCover(cover: PageCover, event: PageCoverEvent): PageCover {
@@ -102,15 +120,27 @@ export function stepCover(cover: PageCover, event: PageCoverEvent): PageCover {
     }
     case "failed":
       if (cover.kind === "painting" && event.ask === cover.ask)
-        return { kind: "bare", ask: cover.ask, hidden: false }
+        return { kind: "bare", ask: cover.ask, tries: 0, hidden: false }
       if (cover.kind !== "asking" || event.ask !== cover.ask) return cover
       return cover.ahead
         ? { kind: "live", ask: cover.ask, ready: null }
-        : { kind: "bare", ask: cover.ask, hidden: false }
+        : { kind: "bare", ask: cover.ask, tries: 0, hidden: false }
     case "painted":
       return cover.kind === "painting" && event.ask === cover.ask
-        ? { kind: "hiding", ask: cover.ask, picture: cover.picture }
+        ? { kind: "hiding", ask: cover.ask, tries: 0, picture: cover.picture }
         : cover
+    case "refused": {
+      const work = coverWork(cover)
+      if (
+        work.kind !== event.work ||
+        work.ask !== event.ask ||
+        work.tries !== event.tries
+      )
+        return cover
+      if (cover.kind !== "hiding" && cover.kind !== "bare" && cover.kind !== "revealing")
+        return cover
+      return { ...cover, tries: cover.tries + 1 }
+    }
     case "hidden":
       if (event.ask !== cover.ask) return cover
       if (cover.kind === "hiding")
@@ -166,9 +196,15 @@ function overlayWent(cover: PageCover): PageCover {
       return { kind: "live", ask: cover.ask, ready: cover.picture }
     case "hiding":
     case "covered":
-      return { kind: "revealing", ask: cover.ask, picture: cover.picture, again: false }
+      return {
+        kind: "revealing",
+        ask: cover.ask,
+        tries: 0,
+        picture: cover.picture,
+        again: false,
+      }
     case "bare":
-      return { kind: "revealing", ask: cover.ask, picture: null, again: false }
+      return { kind: "revealing", ask: cover.ask, tries: 0, picture: null, again: false }
     case "revealing":
       return cover.again ? { ...cover, again: false } : cover
     default:
@@ -181,11 +217,13 @@ export function coverWork(cover: PageCover): CoverWork {
     case "asking":
       return { kind: "snapshot", ask: cover.ask }
     case "hiding":
-      return { kind: "hide", ask: cover.ask }
+      return { kind: "hide", ask: cover.ask, tries: cover.tries }
     case "bare":
-      return cover.hidden ? { kind: "none" } : { kind: "hide", ask: cover.ask }
+      return cover.hidden
+        ? { kind: "none" }
+        : { kind: "hide", ask: cover.ask, tries: cover.tries }
     case "revealing":
-      return { kind: "show", ask: cover.ask }
+      return { kind: "show", ask: cover.ask, tries: cover.tries }
     default:
       return { kind: "none" }
   }

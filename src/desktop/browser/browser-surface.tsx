@@ -288,7 +288,10 @@ export function BrowserSurface({
       }
       const work = coverWork(next)
       if (!key || work.kind === "none") return
-      const issued = `${work.kind}:${work.ask}`
+      const issued =
+        work.kind === "snapshot"
+          ? `${work.kind}:${work.ask}`
+          : `${work.kind}:${work.ask}:${work.tries}`
       if (coverIssued.current.has(issued)) return
       coverIssued.current.add(issued)
       if (work.kind === "snapshot") {
@@ -317,24 +320,32 @@ export function BrowserSurface({
           })
         return
       }
+      const refused = () => {
+        placed.current = ""
+        setTimeout(() => {
+          if (owner.current === key)
+            coverStep({
+              kind: "refused",
+              work: work.kind,
+              ask: work.ask,
+              tries: work.tries,
+            })
+        }, pageCover.retryMs)
+      }
       if (work.kind === "hide") {
         placed.current = JSON.stringify(null)
-        void previewPane(key, { kind: "place", bounds: null })
-          .catch(() => undefined)
-          .then(() => {
-            if (owner.current === key) coverStep({ kind: "hidden", ask: work.ask })
-          })
+        void previewPane(key, { kind: "place", bounds: null }).then(() => {
+          if (owner.current === key) coverStep({ kind: "hidden", ask: work.ask })
+        }, refused)
         return
       }
       const bounds =
         visible.current && slot.current ? browserViewport(slot.current) : null
       placed.current = JSON.stringify(bounds)
-      void previewPane(key, { kind: "place", bounds })
-        .catch(() => undefined)
-        .then(() => {
-          if (owner.current === key)
-            coverStep({ kind: "shown", ask: work.ask, generation: navigation.current })
-        })
+      void previewPane(key, { kind: "place", bounds }).then(() => {
+        if (owner.current === key)
+          coverStep({ kind: "shown", ask: work.ask, generation: navigation.current })
+      }, refused)
     },
     [now],
   )

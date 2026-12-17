@@ -218,6 +218,21 @@ Place ==
                 ELSE UNCHANGED <<issued, snaps>>
   /\ UNCHANGED <<gen, over, mount, decodes>>
 
+\* The native side refuses a place request (set_bounds or set_visible
+\* fails): the view stays as it was. The window keeps its state, and asks
+\* again after a short wait if the request is still the one its state
+\* needs (in the code, under a new try number).
+Refused ==
+  /\ places # <<>>
+  /\ LET p == Head(places) IN
+     LET w == Work(c) IN
+     IF p.ask = c.ask /\ w[1] = (IF p.to = "hidden" THEN "hide" ELSE "show")
+       THEN /\ places' = Append(Tail(places), p)
+            /\ c' = c \* refused: the state waits
+       ELSE /\ places' = Tail(places)
+            /\ c' = c
+  /\ UNCHANGED <<gen, over, native, snaps, painted, issued, mount, decodes>>
+
 Next ==
   \/ \E fresh \in BOOLEAN : OverlayCame(fresh)
   \/ OverlayWent
@@ -228,6 +243,7 @@ Next ==
   \/ DrawFailed
   \/ \E d \in decodes : Decoded(d)
   \/ Place /\ Len(places) <= MaxPlaces
+  \/ Refused
 
 Spec == Init /\ [][Next]_vars
 

@@ -28,7 +28,7 @@ type World = {
   now: number
   native: "shown" | "hidden"
   snapshots: { ask: number; generation: number }[]
-  places: { ask: number; to: "shown" | "hidden" }[]
+  places: { ask: number; tries: number; to: "shown" | "hidden" }[]
   painted: string | null
   pictures: Map<string, number>
 }
@@ -54,14 +54,19 @@ function step(world: World, event: PageCoverEvent): void {
     world.snapshots.push({ ask: work.ask, generation: world.generation })
   if (
     work.kind === "hide" &&
-    !world.places.some((each) => each.ask === work.ask && each.to === "hidden")
+    !world.places.some(
+      (each) =>
+        each.ask === work.ask && each.tries === work.tries && each.to === "hidden",
+    )
   )
-    world.places.push({ ask: work.ask, to: "hidden" })
+    world.places.push({ ask: work.ask, tries: work.tries, to: "hidden" })
   if (
     work.kind === "show" &&
-    !world.places.some((each) => each.ask === work.ask && each.to === "shown")
+    !world.places.some(
+      (each) => each.ask === work.ask && each.tries === work.tries && each.to === "shown",
+    )
   )
-    world.places.push({ ask: work.ask, to: "shown" })
+    world.places.push({ ask: work.ask, tries: work.tries, to: "shown" })
   const image = coverImage(world.cover)
   if (image !== world.painted) world.painted = null
 }
@@ -118,6 +123,15 @@ function act(world: World, random: () => number): void {
     case 5: {
       const place = world.places.shift()
       if (!place) return
+      if (random() < 0.2) {
+        step(world, {
+          kind: "refused",
+          work: place.to === "hidden" ? "hide" : "show",
+          ask: place.ask,
+          tries: place.tries,
+        })
+        return
+      }
       world.native = place.to
       step(
         world,
@@ -206,12 +220,12 @@ describe("the page under an overlay", () => {
     expect(coverImage(cover)).toBe("a")
     expect(coverWork(cover)).toEqual({ kind: "none" })
     cover = stepCover(cover, { kind: "painted", ask: 1 })
-    expect(coverWork(cover)).toEqual({ kind: "hide", ask: 1 })
+    expect(coverWork(cover)).toEqual({ kind: "hide", ask: 1, tries: 0 })
     cover = stepCover(cover, { kind: "hidden", ask: 1 })
     expect(cover.kind).toBe("covered")
     expect(holdsOverlay(cover)).toBe(false)
     cover = stepCover(cover, { kind: "over", over: false, generation: 0, now: 20 })
-    expect(coverWork(cover)).toEqual({ kind: "show", ask: 1 })
+    expect(coverWork(cover)).toEqual({ kind: "show", ask: 1, tries: 0 })
     expect(coverImage(cover)).toBe("a")
     cover = stepCover(cover, { kind: "shown", ask: 1, generation: 0 })
     expect(cover).toEqual({ kind: "live", ask: 1, ready: null })
@@ -257,7 +271,7 @@ describe("the page under an overlay", () => {
   it("hides the page bare when no picture can be taken, and lets the overlay through only then", () => {
     let cover = stepCover(liveCover, { kind: "over", over: true, generation: 0, now: 0 })
     cover = stepCover(cover, { kind: "failed", ask: 1 })
-    expect(coverWork(cover)).toEqual({ kind: "hide", ask: 1 })
+    expect(coverWork(cover)).toEqual({ kind: "hide", ask: 1, tries: 0 })
     expect(holdsOverlay(cover)).toBe(true)
     cover = stepCover(cover, { kind: "hidden", ask: 1 })
     expect(holdsOverlay(cover)).toBe(false)
@@ -296,9 +310,43 @@ describe("stepCover, late and failed paints", () => {
       now: 10,
     })
     cover = stepCover(cover, { kind: "failed", ask: 1 })
-    expect(cover).toEqual({ kind: "bare", ask: 1, hidden: false })
-    expect(coverWork(cover)).toEqual({ kind: "hide", ask: 1 })
+    expect(cover).toEqual({ kind: "bare", ask: 1, tries: 0, hidden: false })
+    expect(coverWork(cover)).toEqual({ kind: "hide", ask: 1, tries: 0 })
     cover = stepCover(cover, { kind: "hidden", ask: 1 })
     expect(holdsOverlay(cover)).toBe(false)
+  })
+
+  it("a refused place keeps the picture and the held overlay, and asks again", () => {
+    let cover: PageCover = liveCover
+    cover = stepCover(cover, { kind: "over", over: true, generation: 0, now: 0 })
+    cover = stepCover(cover, {
+      kind: "pictured",
+      ask: 1,
+      generation: 0,
+      image: "a",
+      now: 10,
+    })
+    cover = stepCover(cover, { kind: "painted", ask: 1 })
+    expect(coverWork(cover)).toEqual({ kind: "hide", ask: 1, tries: 0 })
+    cover = stepCover(cover, { kind: "refused", work: "hide", ask: 1, tries: 0 })
+    expect(cover.kind).toBe("hiding")
+    expect(holdsOverlay(cover)).toBe(true)
+    expect(coverWork(cover)).toEqual({ kind: "hide", ask: 1, tries: 1 })
+    expect(stepCover(cover, { kind: "refused", work: "hide", ask: 1, tries: 0 })).toBe(
+      cover,
+    )
+    cover = stepCover(cover, { kind: "hidden", ask: 1 })
+    cover = stepCover(cover, { kind: "over", over: false, generation: 0, now: 20 })
+    expect(coverWork(cover)).toEqual({ kind: "show", ask: 1, tries: 0 })
+    expect(stepCover(cover, { kind: "refused", work: "hide", ask: 1, tries: 0 })).toBe(
+      cover,
+    )
+    cover = stepCover(cover, { kind: "refused", work: "show", ask: 1, tries: 0 })
+    expect(cover.kind).toBe("revealing")
+    expect(coverImage(cover)).toBe("a")
+    expect(pageHidden(cover)).toBe(false)
+    expect(coverWork(cover)).toEqual({ kind: "show", ask: 1, tries: 1 })
+    cover = stepCover(cover, { kind: "shown", ask: 1, generation: 0 })
+    expect(cover.kind).toBe("live")
   })
 })
