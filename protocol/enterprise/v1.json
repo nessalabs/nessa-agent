@@ -1,0 +1,1425 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "nessa:enterprise/v1",
+  "title": "Enterprise above organizations: what an organization gateway and a served enterprise authority send each other",
+  "$comment": "File protocol/enterprise/v1.json, owned by E0 (docs/design/enterprise-layer/contracts.md section 6), written with protocol/enterprise/vectors.json by scripts/enterprise-protocol/generate.py; edit the generator, never this file. Every bound here is checked against the Rust constant that owns it in crates/nessa-enterprise/tests/wire.rs. Rust authority: crate nessa-enterprise, module infrastructure::wire (serde, deny_unknown_fields); crates/nessa-enterprise/tests/wire.rs runs protocol/enterprise/vectors.json through that decoder and this schema, and scripts/enterprise-vectors.test.mjs checks the vectors against this schema. The caller is an organization gateway over mutual TLS with its workload identity; calls that act for the organization carry an organization statement, so offer and publish name no caller.",
+  "$defs": {
+    "EnterpriseId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_.:-]+$",
+      "description": "Opaque, minted with the enterprise (nessa_enterprise::domain::EnterpriseId)."
+    },
+    "InviteId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 128,
+      "pattern": "^[A-Za-z0-9_.:-]+$",
+      "description": "Opaque, minted with the invite."
+    },
+    "PersonId": {
+      "type": "string",
+      "pattern": "^pe_[a-z2-7]{26}$",
+      "description": "Minted by the enterprise: pe_ and 26 lowercase base32 characters."
+    },
+    "OrganizationId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^\\S([\\s\\S]*\\S)?$",
+      "description": "nessa_auth::domain::OrganizationId: no surrounding whitespace, at most 256 bytes; the decoder also refuses control characters."
+    },
+    "GroupId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 256,
+      "pattern": "^\\S([\\s\\S]*\\S)?$"
+    },
+    "PersonName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^\\S([\\s\\S]*\\S)?$",
+      "description": "nessa_auth::domain::PersonName: 1 to 64 characters with no surrounding whitespace or control characters."
+    },
+    "OrgName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^\\S([\\s\\S]*\\S)?$",
+      "description": "nessa_enterprise::domain::OrgName: 1 to 64 characters with no surrounding whitespace or control characters."
+    },
+    "TeamName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 80,
+      "pattern": "^\\S([\\s\\S]*\\S)?$",
+      "description": "nessa_auth::domain::GroupName: 1 to 80 characters with no surrounding whitespace or control characters."
+    },
+    "Revision": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991,
+      "description": "One sequence per enterprise; every commit takes the next."
+    },
+    "Counter": {
+      "type": "integer",
+      "minimum": 1,
+      "maximum": 9007199254740991
+    },
+    "Milliseconds": {
+      "type": "integer",
+      "minimum": 0,
+      "maximum": 9007199254740991
+    },
+    "Email": {
+      "type": "string",
+      "minLength": 3,
+      "maxLength": 254,
+      "pattern": "^[^@\\s]+@[^@\\s]+$",
+      "description": "An address the provider marked verified; the decoder lower-cases it."
+    },
+    "DeviceKey": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "description": "A 32-byte Ed25519 public key, base64url without padding."
+    },
+    "Signature": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{86}$",
+      "description": "A 64-byte Ed25519 signature, base64url without padding."
+    },
+    "Origin": {
+      "type": "string",
+      "minLength": 8,
+      "maxLength": 2048,
+      "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://",
+      "description": "An http or https origin with no path, as nessa_types::http_origin::HttpOrigin parses it."
+    },
+    "Keys": {
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/DeviceKey"
+      },
+      "maxItems": 4,
+      "minItems": 1,
+      "uniqueItems": true
+    },
+    "Binding": {
+      "type": "object",
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^\\S([\\s\\S]*\\S)?$"
+        },
+        "client": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^\\S([\\s\\S]*\\S)?$"
+        },
+        "subject": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^\\S([\\s\\S]*\\S)?$"
+        }
+      },
+      "required": [
+        "client",
+        "issuer",
+        "subject"
+      ],
+      "additionalProperties": false
+    },
+    "Directory": {
+      "enum": [
+        "listed",
+        "hidden"
+      ]
+    },
+    "Sharing": {
+      "enum": [
+        "on",
+        "off"
+      ]
+    },
+    "OrgPolicy": {
+      "type": "object",
+      "properties": {
+        "directory": {
+          "$ref": "#/$defs/Directory"
+        },
+        "sharingOut": {
+          "$ref": "#/$defs/Sharing"
+        },
+        "sharingIn": {
+          "$ref": "#/$defs/Sharing"
+        }
+      },
+      "required": [
+        "directory",
+        "sharingIn",
+        "sharingOut"
+      ],
+      "additionalProperties": false
+    },
+    "MembershipSource": {
+      "enum": [
+        "tokenClaim",
+        "roster",
+        "feed",
+        "listing"
+      ]
+    },
+    "IdentitySource": {
+      "type": "object",
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^\\S([\\s\\S]*\\S)?$"
+        },
+        "client": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "pattern": "^\\S([\\s\\S]*\\S)?$"
+        },
+        "membership": {
+          "$ref": "#/$defs/MembershipSource"
+        }
+      },
+      "required": [
+        "client",
+        "issuer",
+        "membership"
+      ],
+      "additionalProperties": false
+    },
+    "Standing": {
+      "enum": [
+        "active",
+        "suspended",
+        "removed"
+      ]
+    },
+    "OrgState": {
+      "enum": [
+        "joined",
+        "leaving",
+        "left"
+      ]
+    },
+    "ShareSubject": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "person"
+            },
+            "person": {
+              "$ref": "#/$defs/PersonId"
+            }
+          },
+          "required": [
+            "kind",
+            "person"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "team"
+            },
+            "organization": {
+              "$ref": "#/$defs/OrganizationId"
+            },
+            "group": {
+              "$ref": "#/$defs/GroupId"
+            }
+          },
+          "required": [
+            "group",
+            "kind",
+            "organization"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Team": {
+      "type": "object",
+      "properties": {
+        "group": {
+          "$ref": "#/$defs/GroupId"
+        },
+        "name": {
+          "$ref": "#/$defs/TeamName"
+        }
+      },
+      "required": [
+        "group",
+        "name"
+      ],
+      "additionalProperties": false
+    },
+    "TeamMembers": {
+      "type": "object",
+      "properties": {
+        "group": {
+          "$ref": "#/$defs/GroupId"
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PersonId"
+          },
+          "maxItems": 10000,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "group",
+        "members"
+      ],
+      "additionalProperties": false
+    },
+    "OrgPublication": {
+      "type": "object",
+      "properties": {
+        "organization": {
+          "$ref": "#/$defs/OrganizationId"
+        },
+        "revision": {
+          "$ref": "#/$defs/Counter"
+        },
+        "policy": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/OrgPolicy"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PersonId"
+          },
+          "maxItems": 10000,
+          "uniqueItems": true
+        },
+        "admins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PersonId"
+          },
+          "maxItems": 10000,
+          "uniqueItems": true
+        },
+        "teams": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Team"
+          },
+          "maxItems": 1000,
+          "uniqueItems": true
+        },
+        "teamMembers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/TeamMembers"
+          },
+          "maxItems": 1000,
+          "uniqueItems": true
+        },
+        "needs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ShareSubject"
+          },
+          "maxItems": 10000,
+          "uniqueItems": true
+        },
+        "keys": {
+          "$ref": "#/$defs/Keys"
+        },
+        "origin": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "admins",
+        "keys",
+        "members",
+        "needs",
+        "organization",
+        "origin",
+        "policy",
+        "revision",
+        "teamMembers",
+        "teams"
+      ],
+      "additionalProperties": false
+    },
+    "JoiningPerson": {
+      "type": "object",
+      "properties": {
+        "person": {
+          "$ref": "#/$defs/PersonId"
+        },
+        "binding": {
+          "$ref": "#/$defs/Binding"
+        }
+      },
+      "required": [
+        "binding",
+        "person"
+      ],
+      "additionalProperties": false
+    },
+    "Acceptance": {
+      "type": "object",
+      "properties": {
+        "invite": {
+          "$ref": "#/$defs/InviteId"
+        },
+        "enterprise": {
+          "$ref": "#/$defs/EnterpriseId"
+        },
+        "organization": {
+          "$ref": "#/$defs/OrganizationId"
+        },
+        "currentEnterprise": {
+          "$ref": "#/$defs/EnterpriseId"
+        },
+        "keys": {
+          "$ref": "#/$defs/Keys"
+        },
+        "origin": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/JoiningPerson"
+          },
+          "maxItems": 10000,
+          "uniqueItems": true
+        },
+        "proof": {
+          "$ref": "#/$defs/Signature"
+        }
+      },
+      "required": [
+        "currentEnterprise",
+        "enterprise",
+        "invite",
+        "keys",
+        "organization",
+        "origin",
+        "people",
+        "proof"
+      ],
+      "additionalProperties": false
+    },
+    "AdminChange": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "invite"
+            },
+            "organizationName": {
+              "$ref": "#/$defs/OrgName"
+            },
+            "expiresAtMs": {
+              "$ref": "#/$defs/Milliseconds"
+            }
+          },
+          "required": [
+            "expiresAtMs",
+            "kind",
+            "organizationName"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "withdrawInvite"
+            },
+            "invite": {
+              "$ref": "#/$defs/InviteId"
+            }
+          },
+          "required": [
+            "invite",
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "removeOrg"
+            },
+            "organization": {
+              "$ref": "#/$defs/OrganizationId"
+            }
+          },
+          "required": [
+            "kind",
+            "organization"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "setPolicy"
+            },
+            "policy": {
+              "$ref": "#/$defs/OrgPolicy"
+            }
+          },
+          "required": [
+            "kind",
+            "policy"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "setIdentity"
+            },
+            "identity": {
+              "$ref": "#/$defs/IdentitySource"
+            }
+          },
+          "required": [
+            "identity",
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "setAdmins"
+            },
+            "admins": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/PersonId"
+              },
+              "maxItems": 64,
+              "uniqueItems": true
+            }
+          },
+          "required": [
+            "admins",
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "rename"
+            },
+            "person": {
+              "$ref": "#/$defs/PersonId"
+            },
+            "displayName": {
+              "$ref": "#/$defs/PersonName"
+            }
+          },
+          "required": [
+            "displayName",
+            "kind",
+            "person"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "suspend"
+            },
+            "person": {
+              "$ref": "#/$defs/PersonId"
+            }
+          },
+          "required": [
+            "kind",
+            "person"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "restore"
+            },
+            "person": {
+              "$ref": "#/$defs/PersonId"
+            }
+          },
+          "required": [
+            "kind",
+            "person"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "remove"
+            },
+            "person": {
+              "$ref": "#/$defs/PersonId"
+            }
+          },
+          "required": [
+            "kind",
+            "person"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "recoverAdmin"
+            },
+            "organization": {
+              "$ref": "#/$defs/OrganizationId"
+            },
+            "person": {
+              "$ref": "#/$defs/PersonId"
+            }
+          },
+          "required": [
+            "kind",
+            "organization",
+            "person"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "RequestId": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64
+    },
+    "Request": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RequestId"
+            },
+            "method": {
+              "const": "enterprise.view"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "organization": {
+                  "$ref": "#/$defs/OrganizationId"
+                },
+                "after": {
+                  "type": "object",
+                  "properties": {
+                    "enterprise": {
+                      "$ref": "#/$defs/EnterpriseId"
+                    },
+                    "revision": {
+                      "$ref": "#/$defs/Revision"
+                    },
+                    "issuedAtMs": {
+                      "$ref": "#/$defs/Milliseconds"
+                    }
+                  },
+                  "required": [
+                    "enterprise",
+                    "issuedAtMs",
+                    "revision"
+                  ],
+                  "additionalProperties": false
+                }
+              },
+              "required": [
+                "organization"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RequestId"
+            },
+            "method": {
+              "const": "enterprise.publish"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "publication": {
+                  "$ref": "#/$defs/OrgPublication"
+                }
+              },
+              "required": [
+                "publication"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RequestId"
+            },
+            "method": {
+              "const": "enterprise.join"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "acceptance": {
+                  "$ref": "#/$defs/Acceptance"
+                }
+              },
+              "required": [
+                "acceptance"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RequestId"
+            },
+            "method": {
+              "const": "enterprise.leave"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "organization": {
+                  "$ref": "#/$defs/OrganizationId"
+                }
+              },
+              "required": [
+                "organization"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RequestId"
+            },
+            "method": {
+              "const": "enterprise.person.bind"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "binding": {
+                  "$ref": "#/$defs/Binding"
+                },
+                "email": {
+                  "$ref": "#/$defs/Email"
+                },
+                "displayName": {
+                  "$ref": "#/$defs/PersonName"
+                }
+              },
+              "required": [
+                "binding",
+                "displayName"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RequestId"
+            },
+            "method": {
+              "const": "enterprise.offer"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "$ref": "#/$defs/ShareSubject"
+                },
+                "offerRevision": {
+                  "$ref": "#/$defs/Counter"
+                }
+              },
+              "required": [
+                "offerRevision",
+                "subject"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RequestId"
+            },
+            "method": {
+              "const": "enterprise.withdrawOffer"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "subject": {
+                  "$ref": "#/$defs/ShareSubject"
+                },
+                "offerRevision": {
+                  "$ref": "#/$defs/Counter"
+                }
+              },
+              "required": [
+                "offerRevision",
+                "subject"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RequestId"
+            },
+            "method": {
+              "const": "enterprise.admin"
+            },
+            "params": {
+              "type": "object",
+              "properties": {
+                "session": {
+                  "type": "string",
+                  "minLength": 1,
+                  "maxLength": 4096
+                },
+                "expectedRevision": {
+                  "$ref": "#/$defs/Revision"
+                },
+                "change": {
+                  "$ref": "#/$defs/AdminChange"
+                }
+              },
+              "required": [
+                "change",
+                "expectedRevision",
+                "session"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "id",
+            "method",
+            "params"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Person": {
+      "type": "object",
+      "properties": {
+        "id": {
+          "$ref": "#/$defs/PersonId"
+        },
+        "bindings": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Binding"
+          },
+          "maxItems": 16,
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "email": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Email"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "displayName": {
+          "$ref": "#/$defs/PersonName"
+        },
+        "standing": {
+          "$ref": "#/$defs/Standing"
+        },
+        "changedAt": {
+          "$ref": "#/$defs/Revision"
+        }
+      },
+      "required": [
+        "bindings",
+        "changedAt",
+        "displayName",
+        "email",
+        "id",
+        "standing"
+      ],
+      "additionalProperties": false
+    },
+    "OrgEntry": {
+      "type": "object",
+      "properties": {
+        "organization": {
+          "$ref": "#/$defs/OrganizationId"
+        },
+        "name": {
+          "$ref": "#/$defs/OrgName"
+        },
+        "keys": {
+          "$ref": "#/$defs/Keys"
+        },
+        "origin": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Origin"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
+        "state": {
+          "$ref": "#/$defs/OrgState"
+        },
+        "effectivePolicy": {
+          "$ref": "#/$defs/OrgPolicy"
+        }
+      },
+      "required": [
+        "effectivePolicy",
+        "keys",
+        "name",
+        "organization",
+        "origin",
+        "state"
+      ],
+      "additionalProperties": false
+    },
+    "Membership": {
+      "type": "object",
+      "properties": {
+        "person": {
+          "$ref": "#/$defs/PersonId"
+        },
+        "organization": {
+          "$ref": "#/$defs/OrganizationId"
+        }
+      },
+      "required": [
+        "organization",
+        "person"
+      ],
+      "additionalProperties": false
+    },
+    "ViewTeam": {
+      "type": "object",
+      "properties": {
+        "organization": {
+          "$ref": "#/$defs/OrganizationId"
+        },
+        "group": {
+          "$ref": "#/$defs/GroupId"
+        },
+        "name": {
+          "$ref": "#/$defs/TeamName"
+        }
+      },
+      "required": [
+        "group",
+        "name",
+        "organization"
+      ],
+      "additionalProperties": false
+    },
+    "ViewTeamMembers": {
+      "type": "object",
+      "properties": {
+        "organization": {
+          "$ref": "#/$defs/OrganizationId"
+        },
+        "group": {
+          "$ref": "#/$defs/GroupId"
+        },
+        "members": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PersonId"
+          },
+          "maxItems": 10000,
+          "uniqueItems": true
+        }
+      },
+      "required": [
+        "group",
+        "members",
+        "organization"
+      ],
+      "additionalProperties": false
+    },
+    "ViewOffer": {
+      "type": "object",
+      "properties": {
+        "resourceOrg": {
+          "$ref": "#/$defs/OrganizationId"
+        },
+        "subject": {
+          "$ref": "#/$defs/ShareSubject"
+        },
+        "offerRevision": {
+          "$ref": "#/$defs/Counter"
+        }
+      },
+      "required": [
+        "offerRevision",
+        "resourceOrg",
+        "subject"
+      ],
+      "additionalProperties": false
+    },
+    "Recovery": {
+      "type": "object",
+      "properties": {
+        "organization": {
+          "$ref": "#/$defs/OrganizationId"
+        },
+        "person": {
+          "$ref": "#/$defs/PersonId"
+        },
+        "atRevision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "requestedBy": {
+          "$ref": "#/$defs/PersonId"
+        }
+      },
+      "required": [
+        "atRevision",
+        "organization",
+        "person",
+        "requestedBy"
+      ],
+      "additionalProperties": false
+    },
+    "EnterpriseView": {
+      "type": "object",
+      "properties": {
+        "enterprise": {
+          "$ref": "#/$defs/EnterpriseId"
+        },
+        "organization": {
+          "$ref": "#/$defs/OrganizationId"
+        },
+        "revision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "issuedAtMs": {
+          "$ref": "#/$defs/Milliseconds"
+        },
+        "maxAgeMs": {
+          "$ref": "#/$defs/Milliseconds"
+        },
+        "identity": {
+          "$ref": "#/$defs/IdentitySource"
+        },
+        "policy": {
+          "$ref": "#/$defs/OrgPolicy"
+        },
+        "orgs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/OrgEntry"
+          },
+          "uniqueItems": true
+        },
+        "people": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Person"
+          },
+          "uniqueItems": true
+        },
+        "memberships": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Membership"
+          },
+          "uniqueItems": true
+        },
+        "teams": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ViewTeam"
+          },
+          "uniqueItems": true
+        },
+        "teamMembers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ViewTeamMembers"
+          },
+          "uniqueItems": true
+        },
+        "offers": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ViewOffer"
+          },
+          "uniqueItems": true
+        },
+        "recovery": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Recovery"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "enterprise",
+        "identity",
+        "issuedAtMs",
+        "maxAgeMs",
+        "memberships",
+        "offers",
+        "organization",
+        "orgs",
+        "people",
+        "policy",
+        "recovery",
+        "revision",
+        "teamMembers",
+        "teams"
+      ],
+      "additionalProperties": false
+    },
+    "ErrorCode": {
+      "enum": [
+        "forbidden",
+        "enterprise_of_one",
+        "org_already_in_enterprise",
+        "invite_unknown",
+        "invite_spent",
+        "invite_expired",
+        "acceptance_stale",
+        "identity_source_mismatch",
+        "enterprise_not_joined",
+        "org_not_leaving",
+        "person_unknown",
+        "person_removed",
+        "person_id_taken",
+        "person_not_member",
+        "enterprise_last_admin",
+        "enterprise_id_taken",
+        "org_keys_not_rotated",
+        "revision_exhausted",
+        "conflict",
+        "unknown_enterprise",
+        "busy",
+        "unavailable",
+        "malformed"
+      ],
+      "description": "A refusal of nessa_enterprise::domain::Refusal by its code, or conflict (the expected revision is not the stored one: read again), unknown_enterprise, busy (still conflicting after the authority's own retries), unavailable (the store could not write the change and its audit together, so nothing was committed), malformed."
+    },
+    "Result": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "view"
+            },
+            "view": {
+              "$ref": "#/$defs/EnterpriseView"
+            },
+            "signature": {
+              "$ref": "#/$defs/Signature"
+            }
+          },
+          "required": [
+            "kind",
+            "signature",
+            "view"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "notModified"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "committed"
+            },
+            "revision": {
+              "$ref": "#/$defs/Revision"
+            }
+          },
+          "required": [
+            "kind",
+            "revision"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "unchanged"
+            }
+          },
+          "required": [
+            "kind"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "bound"
+            },
+            "person": {
+              "$ref": "#/$defs/PersonId"
+            }
+          },
+          "required": [
+            "kind",
+            "person"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "Response": {
+      "oneOf": [
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RequestId"
+            },
+            "result": {
+              "$ref": "#/$defs/Result"
+            }
+          },
+          "required": [
+            "id",
+            "result"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "id": {
+              "$ref": "#/$defs/RequestId"
+            },
+            "error": {
+              "type": "object",
+              "properties": {
+                "code": {
+                  "$ref": "#/$defs/ErrorCode"
+                },
+                "message": {
+                  "type": "string",
+                  "maxLength": 1024
+                }
+              },
+              "required": [
+                "code",
+                "message"
+              ],
+              "additionalProperties": false
+            }
+          },
+          "required": [
+            "error",
+            "id"
+          ],
+          "additionalProperties": false
+        }
+      ]
+    },
+    "WireCase": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "def": {
+          "enum": [
+            "Request",
+            "Response"
+          ]
+        },
+        "value": {},
+        "schema": {
+          "type": "boolean"
+        },
+        "decoder": {
+          "type": "boolean"
+        }
+      },
+      "required": [
+        "decoder",
+        "def",
+        "name",
+        "schema",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Vectors": {
+      "type": "object",
+      "properties": {
+        "version": {
+          "const": 1
+        },
+        "wire": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/WireCase"
+          }
+        }
+      },
+      "required": [
+        "version",
+        "wire"
+      ],
+      "additionalProperties": false
+    }
+  }
+}

@@ -1,0 +1,61 @@
+@id("enterprise.manage")
+permit (
+    principal is NessaEnterprise::Person,
+    action in [
+        NessaEnterprise::Action::"invite",
+        NessaEnterprise::Action::"withdrawInvite",
+        NessaEnterprise::Action::"removeOrg",
+        NessaEnterprise::Action::"setPolicy",
+        NessaEnterprise::Action::"setIdentity",
+        NessaEnterprise::Action::"setAdmins",
+        NessaEnterprise::Action::"rename",
+        NessaEnterprise::Action::"suspend",
+        NessaEnterprise::Action::"restore",
+        NessaEnterprise::Action::"remove"
+    ],
+    resource is NessaEnterprise::Enterprise
+)
+when {
+    resource.admins.contains(principal) &&
+    principal.standing == "active"
+};
+
+@id("enterprise.recover_admin")
+permit (
+    principal is NessaEnterprise::Person,
+    action == NessaEnterprise::Action::"recoverAdmin",
+    resource is NessaEnterprise::Enterprise
+)
+when {
+    resource.admins.contains(principal) &&
+    principal.standing == "active"
+};
+
+@id("org.own_link")
+permit (
+    principal is NessaEnterprise::Organization,
+    action in [
+        NessaEnterprise::Action::"join",
+        NessaEnterprise::Action::"leave",
+        NessaEnterprise::Action::"offer",
+        NessaEnterprise::Action::"withdrawOffer",
+        NessaEnterprise::Action::"publish"
+    ],
+    resource is NessaEnterprise::Organization
+)
+when { principal == resource };
+
+@id("org.bind")
+permit (
+    principal is NessaEnterprise::Organization,
+    action == NessaEnterprise::Action::"bind",
+    resource is NessaEnterprise::Enterprise
+)
+when { principal.state == "joined" };
+
+@id("authority.finish_leave")
+permit (
+    principal is NessaEnterprise::Authority,
+    action == NessaEnterprise::Action::"finishLeave",
+    resource is NessaEnterprise::Organization
+);

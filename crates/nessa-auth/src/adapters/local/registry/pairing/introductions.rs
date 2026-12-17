@@ -197,7 +197,10 @@ impl IntroductionStore for LocalCredentialStore {
                 clock.unix_milliseconds(),
             )? {
                 Prepared::New { record, next } if record.id() == audited.id() => (record, *next),
-                _ => return Err(IntroductionFailure::Store(PairingStoreError::StaleRevision)),
+                Prepared::Existing(existing) => return Ok(Introduced::Existing(existing)),
+                Prepared::New { .. } => {
+                    return Err(IntroductionFailure::Store(PairingStoreError::StaleRevision))
+                }
             };
             self.persist(&next).map_err(|_| failed)?;
             let revision = next.revision;

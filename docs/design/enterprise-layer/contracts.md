@@ -19,7 +19,7 @@ decides anything.
 | Fact | Authority | Today |
 |---|---|---|
 | Enterprise id, name, enterprise admins, default rule | Enterprise authority | does not exist |
-| Member organizations and their state (Invited, Joined, Leaving, Left) | Enterprise authority | one org link per gateway, `org_links` slot 1 |
+| Member organizations and their state (Joined, Leaving, Left; an invited organization is an open `Invite`, not a row) | Enterprise authority | one org link per gateway, `org_links` slot 1 |
 | An organization's statement keys and address | The organization. It proves its keys at join and publishes later keys (a rotation signed by its old key, as Track G `KeyRotation`) and its `ServedOrigin` in its publication | `org_statement.rs` `KeyRotation`; `ServedOrigin` |
 | Sign-in source (issuer, client, membership source, directory sync cursor) | Enterprise authority. In an enterprise of one, the embedded authority takes it from the deployment's `NESSA_IDENTITY_*` settings, as today. A gateway of a served enterprise takes it only from its view and refuses `NESSA_IDENTITY_*` settings at start | per deployment, `nessa-gateway/src/env/hosted_identity.rs` |
 | Person id, bindings (issuer, client, subject), verified email, display name, standing (Active, Suspended, Removed) | Enterprise authority. It mints the id. A feed or listing sync writes only these, never a role | per org registry, `nessa-auth` `registry/external.rs`, `people.rs` |
@@ -58,26 +58,38 @@ VerifiedEmail       an email the provider marked verified, lower-cased
 Standing            Active | Suspended | Removed
 PersonRecord        { id: PersonId, bindings: [Binding], email: Option<VerifiedEmail>,
                       display_name: PersonName, standing: Standing, changed_at: Revision }
-OrgState            Invited | Joined | Leaving | Left
+OrgState            Joined | Leaving | Left   (an invite is not a state: it names no organization until accepted)
 OrgPolicy           { directory: Listed | Hidden, sharing_out: On | Off, sharing_in: On | Off }
 OrgEntry            { organization: OrganizationId, name, statement_keys: [DeviceKey] (1..=4),
-                      origin: Option<ServedOrigin>, state: OrgState, effective_policy: OrgPolicy }
+                      origin: Option<HttpOrigin>, state: OrgState, effective_policy: OrgPolicy }
 Invite              { id: InviteId, enterprise, organization_name, issued_by: PersonId,
                       expires_at_ms, state: Open | Used | Withdrawn | Expired }
-Acceptance          { invite: InviteId, organization, current_enterprise: EnterpriseId,
-                      keys, origin, proof }
+Acceptance          { invite: InviteId, enterprise: EnterpriseId, organization,
+                      current_enterprise: EnterpriseId, keys, origin,
+                      people: [{ person: PersonId, binding: Binding }] }
+                    (the proof, a signature by one of `keys`, travels beside it on the wire)
 ShareSubject        Person(PersonId) | Team { organization: OrganizationId, group: GroupId }
 OrgPublication      { organization, revision: u64, policy: Option<OrgPolicy>,
                       members: [PersonId], admins: [PersonId], teams: [{ group: GroupId, name }],
                       team_members: [{ group: GroupId, members: [PersonId] }],
-                      needs: [ShareSubject], keys: [DeviceKey], origin: Option<ServedOrigin> }
+                      needs: [ShareSubject], keys: [DeviceKey], origin: Option<HttpOrigin> }
+                    bounds: 10000 members, 1000 teams, 10000 needs; admins and team members
+                    are members; a team member's team is a published team
 Membership          { person: PersonId, organization: OrganizationId }
-EnterpriseView      { enterprise, revision, issued_at_ms, max_age_ms,
+EnterpriseView      { enterprise, organization, revision, issued_at_ms, max_age_ms,
                       identity: IdentitySource, policy: OrgPolicy (default),
                       orgs: [OrgEntry], people: [PersonRecord], memberships: [Membership],
                       teams: [{ organization, group, name }],
                       team_members: [{ organization, group, members: [PersonId] }],
-                      offers: [{ resource_org, subject: ShareSubject, offer_revision }], signature }
+                      offers: [{ resource_org, subject: ShareSubject, offer_revision }],
+                      recovery: Option<{ person, at_revision }> }
+                    (the signature travels beside the view on the wire; a held view is read
+                    only: it is built from `ViewParts` and changed only by building another)
+AuditEntry          { enterprise, actor, at_ms, cause: Founding | Request { enterprise,
+                      before: Revision, change, permission }, outcome: Founded { revision } |
+                      Committed { revision, retired, created } | SplitFrom { enterprise, revision }
+                      | RetiredInto { enterprise, revision } | Refused(reason) }
+                    (the domain's `AuditedRequest` builds every entry; a store only appends them)
 VisitorStatement    a new `StatementKind::VisitorSession` of the Track G `OrgStatement`
                     (the `GuestSession` body is unchanged):
                     { person: PersonId, window_key: DeviceKey, toward: OrganizationId,
@@ -100,7 +112,8 @@ needs, and the membership rows of those members for the team's organization,
 whether that organization is Listed or Hidden. A team need for a team whose
 organization publishes no `team_members` entry grants nothing. `view_revision` in a statement is for the journal only;
 no admission check reads it. B keeps the newest statement it accepted per
-(signer, person), by `registry_revision`, and drops an older one, so a
+(signer, person), by (`registry_revision`, `issued_at`) as Track G orders
+statements (`org_statement::statement_newer`), and drops an older one, so a
 replayed statement cannot bring back a team the home organization removed.
 
 A visitor's principal is `org:<home>/<person-id>`, qualified by the signer, as
@@ -113,10 +126,12 @@ Active member of the signer. A share to a person matches on that attribute.
 Each is one pure function in `nessa-enterprise::domain`, called by every
 adapter inside its transaction.
 
-- `decide(record, expected_revision, change) -> Committed(record') | Conflict | Refused(reason)`. Order: conflict, not an admin, organization not free, invite spent or expired, acceptance stale, last enterprise admin, committed. An acceptance is void once its invite is used, withdrawn or expired, or once it no longer names the organization's current enterprise. An organization that leaves or is removed goes through Leaving, and becomes an enterprise of one in the commit that finishes the leave.
-- `view_for(record, org) -> EnterpriseView`. Sends a person record to X if the person is a member of X, or of a Joined Listed organization, or is in X's accepted needs as a person or as a member of a needed team. Sends a membership row for X, for Listed organizations, and for Hidden organizations only for those needed people. Never sends a Hidden organization's team names to another organization. A Hidden organization's own entry (name, keys, state) is always sent.
+- `decide(record, expected_revision, change, facts) -> Committed { record', retire, create } | Unchanged | Conflict | Refused(reason)`. `facts` carries the actor, the Cedar answer with the revision it was checked at, the time, and who holds an organization now (the store answers that: alone in its enterprise of one, with the ids of the people that enterprise holds; held by a served enterprise; or unknown). Order: conflict (expected is not the record's revision, or the Cedar answer was checked at another revision), forbidden (Cedar said no), then per change: enterprise of one (invite, withdraw invite, leave, remove organization, set the default rule, set the sign-in source, set admins and recover an admin have no meaning there; renaming, suspending, restoring and removing a person do), organization not free, invite unknown, spent or expired, acceptance stale, identity source mismatch, not joined or not leaving, person unknown or removed, enterprise id taken, last enterprise admin, `Unchanged` when the change would write nothing (a publication no newer than the kept one included), organization keys not rotated (a publication whose keys differ from the organization's row: keys change only through a signed rotation, E2), and only then `revision_exhausted` past 2^53-1, else committed with the next revision. The commit holds every write, so a store only persists it: `retire` is the enterprise of one a joining organization leaves; `create` is the enterprise of one a finished leave makes. That new enterprise of one has the organization's name, the old enterprise's sign-in source, the organization's last publication (with no needs) and the unchanged records of every member it published, so person ids are never remapped (from that commit on, each enterprise is the one writer of its own copy of those records: the copies are deliberate, and a later rejoin needs them to resolve to the same person again); the leaving organization's publication, recovery, its offers and offers to its teams leave the old record in the same commit, and the other organizations' needs are trimmed to the offers left. A join is an identity source mismatch unless every person the acceptance lists resolves, through a binding the enterprise's current sign-in source holds, to the same person id, and the acceptance lists every person the retiring enterprise of one holds. An acceptance is void once its invite is used, withdrawn or expired, or once it no longer names the organization's current enterprise. An organization that leaves or is removed goes through Leaving, and becomes an enterprise of one in the commit that finishes the leave.
+- `view_for(record, org) -> EnterpriseView`. Sends a person record to X if the person is a member of X, or of a Joined Listed organization, or is in X's accepted needs (as a person, or as a member of a needed team of a Joined organization) and a member of a Joined organization. Sends a membership row for X, for Joined Listed organizations, and for Joined Hidden organizations only for those needed people. Sends `team_members` only for X's accepted team needs on Joined organizations. Never sends a Hidden organization's team names to another organization. Every Joined or Leaving organization's own entry (name, keys, state, rule) is sent, Listed or Hidden. Offers to X are person offers to X's members and team offers to X's teams; `recovery` is X's own.
 - `accept_needs(record, org, needs)` keeps a need only while the record holds a live offer from that organization to that person or team.
-- `apply_view(held, incoming, pinned_keys, now) -> Applied | Dropped(reason)`. Applies only a view signed by a pinned key, or a key rotated in by a statement the pinned key signed, with a higher revision, or the same revision and a later `issued_at`.
+- Offers keep a withdrawal mark per (resource organization, subject): a withdrawal at offer revision r ends any live offer at or below r and records r. With no live offer it records r only while the resource organization is held (Joined or Leaving) and the subject could be offered (otherwise `Unchanged`), so an organization cannot grow the record with made-up subjects; that still covers a withdrawal that arrives before its offer. An offer is `Unchanged` unless its revision is above both the live offer and the mark, and a mark never goes down. A finished leave turns the offers it ends into marks, so a replayed old offer never brings back a need. The marks live in one enterprise record: they are not copied into the enterprise of one a leave makes, so after an organization joins again it re-sends each share it still holds with a new share revision.
+- The last-admin rule (§8 rule 7) holds in an enterprise of one too: a suspension or removal that would leave no active admin among the organization's published admins is refused when one was active before. Only the organization's own publication can change who its admins are.
+- `apply_view(held, incoming, signed_by, pinned) -> Applied | Dropped(reason)`. `pinned` holds the enterprise and organization the view must name and the authority keys the organization pinned when it joined. Applies only a view signed by a pinned key, naming that enterprise and that organization (a first view too), with a higher revision than the held one, or the same revision and a later `issued_at`. Rotating the authority's key arrives with `EnterpriseSigner` (E1) and reuses the Track G `KeyRotation` rule (`org_statement::accept_rotation`); E0b has no rotation.
 - `fresh(held, now) = now - held.issued_at <= held.max_age`.
 - `visitor_facts(view, held_statements, statement, now) -> VisitorFacts` computes, and decides nothing: signer Joined, person an Active member of the signer, statement toward this organization, statement current, statement newest for (signer, person), view fresh, signer's sharing in. Cedar decides from them (section 4).
 - `vouch_facts(view, person, toward, now)`: target Joined, person an Active member here, view fresh. Cedar decides from them with the organization's own rule.
@@ -132,7 +147,7 @@ Cedar"). The pure functions above only compute facts, passed as context:
 | Admit a visitor | `nessa-auth` guest admission (`adapters/cedar/guest_call`) | `visitor.admit` | `context.visitor` = the `VisitorFacts`; `context.ownPolicy` |
 | Vouch for a member toward a sibling | organization policies | `visitor.vouch` | `context.vouch` = the vouch facts; `context.ownPolicy` |
 | Grant, read, comment, use through a cross-organization share | `nessa-conversation` `shares.cedar`, `nessa-issues` policies | `share.cross_org_grant`, `share.cross_org_read`, `share.cross_org_comment`, `share.cross_org_drive` | `context.crossOrg` = { subjectOrg, bothJoined, ownSharingOut, subjectSharingIn, viewFresh, path } |
-| Enterprise admin changes | enterprise authority policies (new, `nessa-enterprise/src/adapters/cedar/`) | `enterprise.manage`, `enterprise.recover_admin` | the enterprise record's admins and revision |
+| Enterprise admin changes, joining, leaving, publishing, offers | enterprise authority policies (`nessa-enterprise/src/infrastructure/cedar/`) | `enterprise.manage`, `enterprise.recover_admin`, `org.own_link`, `org.bind`, `authority.finish_leave` | the enterprise record's admins, the actor's standing, the target organization's state; checked at the record's revision |
 | Organization rule | organization policies | `org.policy.set` | membership role |
 
 Today about 70 permits require `principal.organization ==
@@ -146,9 +161,10 @@ Track G does today, and the new cross-organization permits add the
 
 | Port | Side | Calls | Answers |
 |---|---|---|---|
-| `EnterpriseStore` | authority | `read()`, `apply(expected_revision, change)` | `Committed(revision)`, `Conflict`, `Refused(reason)` |
-| `EnterpriseFeed` | authority | `view(org, after)`, `watch(org)` | `View`, `NotModified` |
-| `OrgPublisher` | authority | `publish(OrgPublication)` | `Accepted`, `Stale`, `Refused(NotJoined)` |
+| `EnterpriseStore` | authority | `read(enterprise)`, `holder_of(org)`, `apply(enterprise, expected_revision, change, facts)`; a publication is the change `Publish`. It persists the commit `decide` returns (record, retired and created enterprise of one) in one transaction, and refuses a created id that is taken (`enterprise_id_taken`); creating an enterprise uses the domain's `found` check. Every founding, commit and refusal appends its `AuditEntry` values in the same transaction, so no change is reported without its evidence and a failed audit write fails the commit (`Unchanged` and `Conflict` write nothing): a join also appends `RetiredInto` to the retired enterprise of one, and a finished leave appends `SplitFrom` to the enterprise of one it makes, both naming the same request. `audit(enterprise)` reads them back, and `record_at(enterprise, revision)` returns the record as it stood at any revision an entry names, so each entry's `before` and resulting revisions show what changed. A store that cannot write a change together with its entries answers `Unavailable` and commits nothing; the authority reports it (`unavailable` on the wire) and never reports success. The in-memory store writes both under one lock and cannot fail that way, and it keeps nothing past the process: durability is E1's SQL stores, which write the record, its versions and the entries in one transaction. An enterprise id is never used twice: an id that ever held a record or an entry is taken (`enterprise_id_taken`), so a retired enterprise keeps its log alone | `Committed(revision)`, `Unchanged`, `Conflict`, `Refused(reason)`, `UnknownEnterprise`, `Unavailable` |
+| `EnterpriseFeed` | authority | `view(org, after: { enterprise, revision, issued_at_ms }?, now)`; `watch(org)` in E1 | `View`, `NotModified` (only when `after` names the organization's current enterprise and its current revision, and was issued less than half the maximum age ago, so a quiet enterprise re-signs before a view ages out: `not_modified` in `view.rs`), `NotHeld` |
+| `EnterprisePolicyEvaluator` | authority | `evaluate(actor, change, record)` | allow or refuse, from Cedar |
+| `EnterpriseIdSource` | authority | `person_id()`, `enterprise_id()`, `invite_id()` | a fresh id |
 | `EnterpriseSigner` | authority | `sign(view)`; new `SigningDomain` `nessa-enterprise-view/v1` | signature |
 | `ViewCache` | organization | `held()`, `offer(view)` | `Applied`, `Dropped(reason)` |
 | `PersonDirectory` | organization | `resolve(binding)`, `person(id)`, `search(query, after)`, `teams(org)` | reads the held view only |
@@ -163,12 +179,19 @@ New schema `protocol/enterprise/v1.json`, with vectors. The caller is an
 organization gateway over mutual TLS with its workload identity, plus an
 organization statement for calls that act for the organization.
 
-- `enterprise.view { organization, after }`
+As built in E0b (`nessa-enterprise::infrastructure::wire`, schema and vectors
+agree with the Rust decoder; a case the schema cannot express is named so in
+the vectors):
+
+- `enterprise.view { organization, after?: { enterprise, revision, issuedAtMs } }` answers `{ kind: view, view, signature }` or `{ kind: notModified }`
 - `enterprise.publish { publication }`
-- `enterprise.join { acceptance }`, `enterprise.leave { organization }`
-- `enterprise.person.bind { binding, email? }` (first sign-in)
+- `enterprise.join { acceptance }` (the acceptance carries its `proof`), `enterprise.leave { organization }`
+- `enterprise.person.bind { binding, email?, displayName }` (first sign-in) answers `{ kind: bound, person }`
 - `enterprise.offer { subject, offerRevision }`, `enterprise.withdrawOffer { subject, offerRevision }`, where `subject` is a `ShareSubject`
-- `enterprise.admin { session, change }`: an enterprise admin's change, relayed by their own organization gateway with their session. There is no separate admin sign-in.
+- `enterprise.admin { session, expectedRevision, change }`: an enterprise admin's change, relayed by their own organization gateway with their session. There is no separate admin sign-in.
+- Writes answer `{ kind: committed, revision }` or `{ kind: unchanged }`. Errors carry one code: a refusal below, `conflict`, `unknown_enterprise`, `busy` (retries ran out under contention), `unavailable` (the store could not write the change with its audit, so nothing was committed) or `malformed`.
+- The decoder parses strictly, then checks every frame against this schema before it decodes, so a shape the schema refuses (a list where an object belongs, a bound passed) is `malformed` in Rust too. It alone also refuses an object that names a key twice, at any depth (JSON Schema cannot say this). The encoder checks each response it builds by decoding it back, so the authority never sends a frame its reader would refuse.
+- Shape rules both readers hold: an optional request field is left out, never null; an optional field of a record (origin, policy, email, recovery) is always present and null when absent; no list holds the same item twice, and the decoder alone also refuses two items with one key (a team or organization twice, a person under two standings or listed twice in a join); every millisecond and counter is at most 2^53-1; bounds (keys 4, admins 64, bindings 16, members and needs 10000, teams 1000, names 64 characters, team names 80, origin 2048 bytes, error message 1024 characters) are owned by Rust constants: `scripts/enterprise-protocol/generate.py` writes the schema and vectors (a scripts test fails when the committed files differ from its output), and a Rust test lists each schema bound beside the constant that owns it and fails on any bound without an owner or with another value, and the vectors test one past each.
 
 ## 7. Product methods
 
@@ -182,7 +205,7 @@ organization statement for calls that act for the organization.
 | `visitor.statement { toward, windowKey }` | any member | new |
 | `person.rename`, `person.remove`, `person.restore` | enterprise admin | moved up; same shapes |
 | `person.suspend` | enterprise admin | new |
-| `person.recoverAdmin { organization, person, atRevision }` | enterprise admin | new; a signed request the organization applies if it has no active admin at `atRevision`; audited by both |
+| `person.recoverAdmin { organization, person, atRevision }` | enterprise admin | new; a signed request the organization applies if no admin in its own registry now is Active in a view at or after `atRevision` (an enterprise revision: roles are the organization's, standing is the enterprise's, so no registry revision is carried; `PersonLifecycle` `RecoverOnNamedRev`); audited by both |
 | `person.invite`, `person.invites`, `person.withdrawInvite`, `person.setRole`, `person.membership` | organization admin | stay |
 | `share.candidates` | as today | answers across the enterprise, each row tagged with its organization |
 | `share.grant` | as today | subject: a person (`PersonId`) or a team (`organizationId` + group) |
@@ -190,7 +213,12 @@ organization statement for calls that act for the organization.
 New refusals: `enterprise_not_joined`, `enterprise_view_too_old`,
 `sibling_sharing_off`, `identity_source_mismatch`, `org_already_in_enterprise`,
 `invite_spent`, `acceptance_stale`, `enterprise_last_admin`,
-`org_has_admin` (for `person.recoverAdmin`).
+`org_has_admin` (for `person.recoverAdmin`). The authority's own refusals, as
+built in E0b: `forbidden`, `enterprise_of_one`, `invite_unknown`,
+`invite_expired`, `org_not_leaving`, `person_unknown`, `person_removed`,
+`person_id_taken`, `person_not_member` (recovery names someone who is not an
+active member of that organization), `enterprise_id_taken`,
+`org_keys_not_rotated`, `revision_exhausted`.
 
 ## 8. Rules
 
@@ -229,15 +257,18 @@ key (rotation races are not modelled).
 
 ## 10. Work streams
 
-E0 is split in two pull requests: E0a (this one: decision record, these
-contracts, feature files, models) and E0b (domain types, pure rules with their
+E0 is split in two pull requests: E0a (decision record, these contracts,
+feature files, models; merged) and E0b (domain types, pure rules with their
 property tests, wire schema and vectors, in-memory authority, phase-table rows
-and `E-n:` titles, stress placeholders). After E0b:
+and `ENT-n:` titles, stress placeholders; done). The phase table
+(`docs/design/logical-gateway/phases.json`) holds rows `ENT-0` to `ENT-8` (not
+`E-n`, which the eval suite's engine phases already use); a pull request titled
+`ENT-2:` (or `ENT-6a:`) is checked against its stream's lane. After E0b:
 
 | Stream | Builds | After |
 |---|---|---|
 | E1 Authority | stores (memory, SQLite, Postgres), signer and rotation, person store, offers, `nessa enterprise serve`, embedded composition | E0b |
-| E2 Organization link | join and leave, view cache, publication, organization rule, `SiblingTrust`, `enterprise.status`, `org.policy.*` | E0b |
+| E2 Organization link | join and leave, view cache, publication, organization rule, `SiblingTrust`, `enterprise.status`, `org.policy.*`; the two handoff rules below | E0b |
 | E8 Stress harness | fixtures `enterprise`, `secondOrg`, chaos hooks | E0b |
 | E6a Desktop mock | Settings › Enterprise, organization rule, people search, share dialog across organizations | E0b |
 | E3 Identity lift | person facts out of the organization registry, standing split from role, `person.*` re-homed | E1, E2 |
@@ -245,6 +276,41 @@ and `E-n:` titles, stress placeholders). After E0b:
 | E5 Directory | `directory.*` | E2 |
 | E6b Desktop build | the mocked screens | E6a approved |
 | E7 Deploy | AWS: authority and shared user pool on the first stack; hosted composition | E1, E3 |
+
+Two handoff rules E0b's rules do not yet hold, both owned by E2 with a model
+before code (found in the E0b review):
+
+- **A finished leave keeps everyone the organization bound.** The enterprise
+  of one is built from the last publication, and a Leaving organization cannot
+  publish, so a person bound and added after the last publication would be
+  left behind. E2 makes the leave carry a final snapshot: the organization's
+  membership as of its last bind, sent and acknowledged before the authority
+  finishes the leave, and for a removal the organization cannot answer, every
+  person the organization bound in this enterprise.
+- **A join never undoes a standing decision.** The holder answer carries only
+  person ids, so a person the enterprise of one suspended or removed after the
+  acceptance was prepared would join as Active if the destination holds them
+  Active. E2 makes the holder answer carry each person's standing and the join
+  refuse while any listed person is less restricted in the destination than in
+  the enterprise of one.
+
+### Crate layout
+
+`crates/nessa-enterprise` has three layers:
+
+- **`domain`** holds the facts and the pure rules. Nothing there reads a clock, a store or the network: callers pass the time, the Cedar answer and where an organization is held, and get back a decision or a set of facts.
+- **`application`** holds the ports and the `Authority`. The authority asks the policy about a change at the revision it read, then hands the change and that answer to the store, which refuses an answer given at any other revision.
+- **`infrastructure`** holds the in-memory authority (store and feed under one lock, for tests and the embedded enterprise of one until E1), the Cedar policy for who may make each change, and the wire codec.
+
+```text
+caller ──▶ Authority ──▶ EnterprisePolicyEvaluator (Cedar, at revision r)
+               └──────▶ EnterpriseStore.apply(r, change, answer) ──▶ decide
+change   ──▶ decide(record)  ──▶ record'          (authority, one write rule)
+decision ──▶ AuditedRequest  ──▶ audit entries    (authority, kept with the write)
+record   ──▶ view_for(org)   ──▶ view             (authority, what org sees)
+view     ──▶ apply_view      ──▶ held view        (organization, newest only)
+view     ──▶ visitor_facts / vouch_facts / share_path ──▶ facts for Cedar
+```
 
 ## 11. Review
 

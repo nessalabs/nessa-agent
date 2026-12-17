@@ -1,5 +1,6 @@
 import {
   memo,
+  Suspense,
   useEffect,
   useCallback,
   useRef,
@@ -11,7 +12,8 @@ import { browserFavicons } from "../../../browser/favicon-cache"
 import { Globe } from "lucide-react"
 import { hasNativeHost } from "../../../../host"
 import { useCloudBrowserSource } from "./cloud-browser-source"
-import { BrowserView, type BrowserLocation } from "../../../browser/browser-view"
+import type { BrowserLocation, BrowserProps } from "../../../browser/browser-view"
+import { lazySurface, SurfaceBoundary } from "../../../lazy/lazy-surface"
 import { ChatTabs, type ChatTabItem } from "@nessa-ui/react/chat-tabs"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import {
@@ -192,16 +194,37 @@ function BrowserTab({
   const source = useCloudBrowserSource(sessionId)
   useEffect(() => () => rename(id, null), [id, rename])
   return (
-    <BrowserView
-      forwardSource={source}
-      active={active}
-      role="tabpanel"
-      id={`chat-tab-panel-${id}`}
-      aria-labelledby={`chat-tab-${id}`}
-      onLocationChange={(location) => rename(id, location)}
-    />
+    <div className="browser-tab-slot" hidden={!active}>
+      <SurfaceBoundary place="inline">
+        <Suspense
+          fallback={
+            <div
+              role="tabpanel"
+              id={`chat-tab-panel-${id}`}
+              aria-labelledby={`chat-tab-${id}`}
+              aria-busy="true"
+            />
+          }
+        >
+          <browserView.Surface
+            forwardSource={source}
+            active={active}
+            role="tabpanel"
+            id={`chat-tab-panel-${id}`}
+            aria-labelledby={`chat-tab-${id}`}
+            onLocationChange={(location) => rename(id, location)}
+          />
+        </Suspense>
+      </SurfaceBoundary>
+    </div>
   )
 }
+
+export const browserView = lazySurface<BrowserProps>("Browser", () =>
+  import("../../../browser/browser-view").then((module) => ({
+    default: module.BrowserView,
+  })),
+)
 
 /**
  * Each widget's title as its plugin names it (`widgetTitle`), one answer at a

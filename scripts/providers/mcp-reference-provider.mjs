@@ -1,7 +1,9 @@
+import { writeSync } from "node:fs"
 import { createInterface } from "node:readline"
 import { REQUIRED_TOOLS, bundled } from "./mcp-conformance.mjs"
 
 const mode = process.argv[2] ?? "conforming"
+if (mode === "noisy") writeSync(2, "diagnostic\n".repeat(400_000))
 const issue = (title, handle) => ({
   kind: "issue",
   title,
@@ -13,10 +15,11 @@ const issue = (title, handle) => ({
   reactions: [],
   url: `https://example.invalid/${handle}`,
 })
+const longest = "v".repeat(2048)
 const items = [
   {
     handle: "I_1",
-    version: "v1",
+    version: mode === "longest-version" ? longest : "v1",
     address: { scope: "fixture", item: "demo#1" },
     title: "First",
   },
@@ -55,8 +58,17 @@ const tools = {
   provider_describe: () =>
     result({ protocol: "nessa.provider/1", classification: "shareable", slots: [] }),
   provider_open: () =>
-    result({ classification: "shareable", capabilities: ["read", "poll"] }),
+    mode === "throttles-open"
+      ? failure("rateLimited")
+      : result({
+          classification: "shareable",
+          capabilities:
+            mode === "push-paged" ? ["read", "poll", "push"] : ["read", "poll"],
+        }),
   provider_changed: ({ cursor }) => {
+    if (mode === "scan-unsupported") return failure("unsupported")
+    if (mode === "expires" && cursor === "page-1" && replays++ > 0)
+      return failure("cursorExpired")
     if (mode === "stuck")
       return result({ page: { cursor: "stuck", more: true, changes: [] } })
     const page = pages[cursor ?? "start"]
@@ -68,13 +80,16 @@ const tools = {
   },
   provider_visible: ({ handle, version }) => {
     const item = items.find((entry) => entry.handle === handle)
-    if (!item) return failure("revoked")
+    if (!item) return failure("gone")
     if (item.version !== version) return failure("conflict")
     return result({ classification: "shareable" })
   },
   provider_read: ({ handle, version }) => {
+    if (mode === "read-unsupported") return failure("unsupported")
+    if (mode === "races" && handle === "I_1") return failure("conflict")
+    if (mode === "throttles-stale" && version !== "v1") return failure("rateLimited")
     const item = items.find((entry) => entry.handle === handle)
-    if (!item) return failure("revoked")
+    if (!item) return failure("gone")
     if (item.version !== version && mode !== "answers-stale") return failure("conflict")
     return result({
       classification: "shareable",
@@ -105,13 +120,17 @@ function answer(message) {
     case "initialize":
       return {
         protocolVersion: "2025-11-25",
-        capabilities: { tools: {} },
+        capabilities: { tools: {}, resources: { subscribe: true } },
         serverInfo: { name: "reference-provider", version: "1" },
       }
     case "tools/list":
       return { tools: REQUIRED_TOOLS.map(listed) }
     case "tools/call":
       return tools[message.params.name](message.params.arguments ?? {})
+    case "resources/list":
+      return message.params?.cursor
+        ? { resources: [{ uri: "nessa://provider/changes", name: "changes" }] }
+        : { resources: [], nextCursor: "resources-2" }
     default:
       return null
   }
@@ -121,6 +140,17 @@ const lines = createInterface({ input: process.stdin })
 lines.on("line", (line) => {
   const message = JSON.parse(line)
   if (message.id === undefined) return
+  const version = message.params?.arguments?.version
+  if (typeof version === "string" && version.length > 2048) {
+    process.stdout.write(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: message.id,
+        error: { code: -32602, message: "invalid params" },
+      }) + "\n",
+    )
+    return
+  }
   if (mode === "garbage" && message.method === "tools/list")
     process.stdout.write("not json\n")
   process.stdout.write(

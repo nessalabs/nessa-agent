@@ -19,11 +19,8 @@ import type {
   RecheckAnswer,
 } from "../adapters/agent-runtimes-gateway"
 import { AgentRuntimesProvider } from "./agent-runtimes-provider"
-import {
-  AgentRuntimesContext,
-  AgentRuntimesTab,
-  type AgentRuntimesSource,
-} from "./agent-runtimes-tab"
+import { AgentRuntimesContext, type AgentRuntimesSource } from "./agent-runtimes-context"
+import { AgentRuntimesTab } from "./agent-runtimes-tab"
 
 let root: Root
 let host: HTMLDivElement

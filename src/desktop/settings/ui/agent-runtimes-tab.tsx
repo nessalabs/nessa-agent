@@ -1,11 +1,4 @@
-import {
-  createContext,
-  useContext,
-  useEffect,
-  useRef,
-  useState,
-  type ReactNode,
-} from "react"
+import { useContext, useEffect, useRef, useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog, DialogClose } from "@nessa-ui/react/dialog"
 import { StatusLabel, type StatusLabelTone } from "@nessa-ui/react/status-label"
@@ -17,42 +10,17 @@ import type {
 } from "@nessa/client"
 import type { RuntimeCommandProblem } from "../adapters/agent-runtimes-gateway"
 import type { CatalogLaunch } from "../model/catalog-enable"
+import {
+  AgentRuntimesContext,
+  type AgentRuntimesHost,
+  type AgentRuntimesSource,
+} from "./agent-runtimes-context"
 import { MARKS } from "../../../agents/vendors/marks"
 import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons"
 import { SkeletonBar } from "../../ui/skeleton"
 import "./agent-runtimes.css"
 import { MarkTile } from "../../ui/mark-tile"
-
-export interface AgentRuntimesHost {
-  readonly kind: "local" | "remote"
-  readonly name: string
-}
-
-export interface AgentRuntimesSource {
-  readonly host: AgentRuntimesHost
-  readonly names: Readonly<Record<string, string>>
-  readonly listed: boolean
-  readonly agents: readonly AgentRuntimeStatus[]
-  isChecking(agent: string): boolean
-  recheck(agent?: string): Promise<RuntimeCommandProblem | undefined>
-  choosePath(
-    agent: string,
-    path: string | null,
-  ): Promise<RuntimeCommandProblem | undefined>
-  readonly pickFile?: () => Promise<string | null>
-  readonly catalog?: readonly CatalogLaunch[]
-  isEnabling?(agent: string): boolean
-  setEnabled?(
-    agent: string,
-    enabled: boolean,
-    launchDigest: string,
-  ): Promise<RuntimeCommandProblem | undefined>
-}
-
-export const AgentRuntimesContext = createContext<AgentRuntimesSource | undefined>(
-  undefined,
-)
 
 const home = /^\/(?:Users|home)\/[^/]+/
 

@@ -542,7 +542,7 @@ export const probes = [
     expectedRules: ["SentToItsOwnIssue"],
     mutate: (spec) =>
       spec.replace(
-        'target |-> "own", src |-> a.src',
+        "target |-> a.issue, src |-> a.src",
         "target |-> a.target, src |-> a.src",
       ),
   },
@@ -554,10 +554,10 @@ export const probes = [
   },
   {
     document: "desktop-provider-slot",
-    name: "Admit a call from a page of the previous source or a closed page",
-    expectedRules: ["SentWithinGrant"],
+    name: "Admit a call from a page that was closed, replaced, or opened under an ended source or grant",
+    expectedRules: ["SentFromLivePage", "SentToItsOwnIssue", "SentWithinGrant"],
     mutate: (spec) =>
-      spec.replace("/\\ a.src = source /\\ access", "/\\ TRUE"),
+      spec.replace('/\\ slot.state = "Shown" /\\ a.page = slot.page', "/\\ TRUE"),
   },
   {
     document: "desktop-provider-slot",
@@ -565,8 +565,8 @@ export const probes = [
     expectedRules: ["ShownIsCurrent"],
     mutate: (spec) =>
       spec.replace(
-        '  /\\ slot\' = IF slot.state = "Shown" THEN [slot EXCEPT !.ver = version + 1] ELSE slot\n  /\\ UNCHANGED <<source, access, asks, sent>>',
-        "  /\\ UNCHANGED <<slot, source, access, asks, sent>>",
+        '  /\\ slot\' = IF slot.state = "Shown" THEN [slot EXCEPT !.ver = version + 1] ELSE slot\n  /\\ UNCHANGED <<source, access, pages, asks, sent>>',
+        "  /\\ UNCHANGED <<slot, source, access, pages, asks, sent>>",
       ),
   },
   {
@@ -575,8 +575,8 @@ export const probes = [
     expectedRules: ["ShownOnlyWithAccess"],
     mutate: (spec) =>
       spec.replace(
-        "  /\\ access /\\ access' = FALSE\n  /\\ slot' = Closed\n  /\\ UNCHANGED <<version, source, asks, sent>>",
-        "  /\\ access /\\ access' = FALSE\n  /\\ UNCHANGED <<version, source, slot, asks, sent>>",
+        "  /\\ access /\\ access' = FALSE\n  /\\ slot' = Closed\n  /\\ UNCHANGED <<version, source, pages, asks, sent>>",
+        "  /\\ access /\\ access' = FALSE\n  /\\ UNCHANGED <<version, source, pages, slot, asks, sent>>",
       ),
   },
   {

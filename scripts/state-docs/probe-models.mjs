@@ -110,6 +110,7 @@ import { probes as conversationAccount } from "./probes/conversation-account.mjs
 import { probes as modelChangeSettle } from "./probes/model-change-settle.mjs"
 import { probes as agentAccountSignIn } from "./probes/agent-account-sign-in.mjs"
 import { probes as agentAccountKeys } from "./probes/agent-account-keys.mjs"
+import { probes as accountIntroducedPhone } from "./probes/account-introduced-phone.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
 import { probes as githubAppRegistration } from "./probes/github-app-registration.mjs"
 import { probes as deploymentSecrets } from "./probes/deployment-secrets.mjs"
@@ -139,6 +140,7 @@ import { probes as saveTakeover } from "./probes/save-takeover.mjs"
 import { probes as enterpriseOrgSet } from "./probes/org-set.mjs"
 import { probes as enterpriseView } from "./probes/view.mjs"
 import { probes as enterpriseOrgPublication } from "./probes/org-publication.mjs"
+import { probes as enterpriseOfferDelivery } from "./probes/offer-delivery.mjs"
 import { probes as enterprisePersonLifecycle } from "./probes/person-lifecycle.mjs"
 import { probes as enterpriseVisitorSession } from "./probes/visitor-session.mjs"
 import { probes as enterpriseVisitorConnection } from "./probes/visitor-connection.mjs"
@@ -253,6 +255,7 @@ const probes = [
   ...modelChangeSettle,
   ...agentAccountSignIn,
   ...agentAccountKeys,
+  ...accountIntroducedPhone,
   ...githubInstallationTokens,
   ...githubAppRegistration,
   ...deploymentSecrets,
@@ -284,6 +287,7 @@ const probes = [
   ...enterpriseOrgSet,
   ...enterpriseView,
   ...enterpriseOrgPublication,
+  ...enterpriseOfferDelivery,
   ...enterprisePersonLifecycle,
   ...enterpriseVisitorSession,
   ...enterpriseVisitorConnection,

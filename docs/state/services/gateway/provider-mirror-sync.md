@@ -80,6 +80,13 @@ them again.
   record. The cursor still advances. If the item already has a mirror, the
   mirror is withdrawn in the same commit, as a removal is; it keeps its id.
   The model's removal stands for both.
+- **Put** whose content read answers `conflict` (the item changed since the
+  page) still applies its identity and address from the page and advances the
+  cursor; the mirror keeps its last saved content, and a new item stays out of
+  lists, until the later put the provider owes for the newer version. A read
+  that answers `gone` (deleted or no longer readable) withdraws the mirror
+  as a local-only put does. Neither outcome holds the cursor, so one changing
+  or vanishing item never stalls a scope.
 - **Removal** on an explicit removal change, or at the end of a full scan.
 
 ## A full scan
@@ -110,4 +117,8 @@ again at any point. It checks that once caught up the saved mirrors equal
 upstream (`CaughtUpMatchesUpstream`), that a handle keeps one id
 (`IdsAreStable`), that active addresses are unique, and that a closed mirror
 has a logged removal behind it (`RemovalOnlyFromEvidence`). Each scan is one
-staged swap, which is what the store does with its pages.
+staged swap, which is what the store does with its pages. Content and
+classification are outside the model: a page's identity and address are what
+it applies, and a content read that fails as superseded or gone changes
+neither, so the model covers those outcomes as ordinary applied puts or
+removals.

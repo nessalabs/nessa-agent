@@ -28,6 +28,7 @@ export const FEATURE_PHASES = [
   "artifacts-C",
   "artifacts-D",
   "library-3a",
+  "enterprise-E2",
 ] as const
 
 export type Phase = (typeof ENGINE_PHASES)[number] | (typeof FEATURE_PHASES)[number]
