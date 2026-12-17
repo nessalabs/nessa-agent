@@ -13,7 +13,6 @@ use nessa_sdk::application::agent_execution::{
     },
 };
 use nessa_sdk::domain::common::value_objects::{MediaType, Sha256Digest};
-use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::{Arc, Mutex};
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -150,12 +149,14 @@ impl ConversationService {
         let threads = match thread {
             Some(_) => Some(
                 self.comment_store()
-                    .map_err(|_| PublishFileError::CommentTargetGone)?,
+                    .map_err(|_| PublishFileError::Unavailable)?,
             ),
             None => None,
         };
-        let gone = Arc::new(AtomicBool::new(false));
-        let thread_gone = gone.clone();
+        // What the thread check found, when it refused the record: the
+        // store answered that it holds no such thread, or did not answer.
+        let thread_refusal: Arc<Mutex<Option<PublishFileError>>> = Arc::default();
+        let thread_refused = thread_refusal.clone();
         let asked = match &record.write {
             ArtifactWrite::Patch { id, .. } => Some(*id),
             _ => None,
@@ -184,12 +185,16 @@ impl ConversationService {
                     if let (Some(store), Some(thread), Some(artifact)) =
                         (threads.as_ref(), thread, asked.as_ref())
                     {
-                        if !store
-                            .holds_thread(&conversation, artifact, thread)
-                            .await
-                            .unwrap_or(false)
+                        let refusal = match store.holds_thread(&conversation, artifact, thread).await
                         {
-                            thread_gone.store(true, Ordering::SeqCst);
+                            Ok(true) => None,
+                            Ok(false) => Some(PublishFileError::CommentTargetGone),
+                            Err(_) => Some(PublishFileError::Unavailable),
+                        };
+                        if let Some(refusal) = refusal {
+                            if let Ok(mut slot) = thread_refused.lock() {
+                                *slot = Some(refusal);
+                            }
                             return false;
                         }
                     }
@@ -238,8 +243,8 @@ impl ConversationService {
                 recorded,
             })
             .await;
-        if gone.load(Ordering::SeqCst) {
-            return Err(PublishFileError::CommentTargetGone);
+        if let Some(refusal) = thread_refusal.lock().ok().and_then(|mut slot| slot.take()) {
+            return Err(refusal);
         }
         let record_refusal = refused.lock().ok().and_then(|mut slot| slot.take());
         let recorded = identity.lock().ok().and_then(|mut slot| slot.take());

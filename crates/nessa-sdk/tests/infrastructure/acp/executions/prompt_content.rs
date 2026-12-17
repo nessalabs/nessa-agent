@@ -999,8 +999,9 @@ fn an_ask_from_a_comment_thread_tells_the_agent_to_reply_there() {
     let blocks = content_blocks(&asked, ImageBlocks::none()).unwrap();
     let text = blocks[0]["text"].as_str().unwrap();
     assert!(text.contains(
-        "commentId means the person asked from that comment thread: when you are done, \
-         reply in the thread with reply_to_artifact_comment"
+        "commentId means the person asked from that comment thread: pass it to \
+         edit_artifact for a change you make for it, and when you are done, reply in \
+         the thread with reply_to_artifact_comment"
     ));
     assert_eq!(
         artifact_in(&blocks[0])["commentId"],

@@ -120,9 +120,7 @@ impl ConversationService {
         artifact: &ArtifactId,
         thread: &str,
     ) -> Result<bool, ConversationError> {
-        let Ok(thread) = CommentId::parse(thread) else {
-            return Ok(false);
-        };
+        let thread = CommentId::parse(thread).map_err(|_| ConversationError::InvalidInput)?;
         self.comment_store()?
             .holds_thread(id, artifact, thread)
             .await
