@@ -1,6 +1,5 @@
 import { useRef, useState } from "react"
 import { Minus, Plus } from "lucide-react"
-import { DesktopIcon } from "../ui/icons"
 import { IconButton } from "../ui/icon-button"
 import {
   DropdownMenu,
@@ -105,10 +104,7 @@ export function BrowserMenu(actions: BrowserMenuActions) {
         <MenuItem disabled={!ready} onSelect={actions.onOpenInBrowser}>
           Open in default browser
         </MenuItem>
-        <MenuItem onSelect={choose(actions.onSettings)}>
-          Browser settings
-          <DesktopIcon name="chevronRight" className="workspace-browser-menu-go" />
-        </MenuItem>
+        <MenuItem onSelect={choose(actions.onSettings)}>Browser settings…</MenuItem>
       </DropdownMenuContent>
     </DropdownMenu>
   )

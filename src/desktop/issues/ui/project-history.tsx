@@ -101,7 +101,9 @@ export function ProjectHistory({ onOpen }: { onOpen: (url: string) => void }) {
             variant="tinted"
             size="30"
             className="project-history-clear"
-            disabled={unavailable}
+            disabled={
+              unavailable || (rows !== null && rows.length === 0 && !query.trim())
+            }
             onClick={() => setClearing(true)}
           >
             Clear browsing data…

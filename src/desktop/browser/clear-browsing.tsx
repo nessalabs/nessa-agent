@@ -43,17 +43,17 @@ export function ClearBrowsingDialog({ onClose }: { onClose: () => void }) {
       size="md"
       title="Clear browsing data"
       className="workspace-browser-clear"
+      showCloseButton={false}
       onOpenChange={(open) => {
         if (!open && !busy) onClose()
       }}
       footer={
         <>
-          <Button variant="plain" size="30" disabled={busy} onClick={onClose}>
+          <Button variant="outline" disabled={busy} onClick={onClose}>
             Cancel
           </Button>
           <Button
-            variant="danger"
-            size="30"
+            variant="destructive"
             disabled={busy || parts.length === 0}
             onClick={() => void clear()}
           >

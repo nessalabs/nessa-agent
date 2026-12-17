@@ -167,7 +167,7 @@ export default story(
         "History",
         "Clear browsing data…",
         "Open in default browser",
-        "Browser settings",
+        "Browser settings…",
       ],
     )
     await page.getByRole("button", { name: "Zoom in" }).click()

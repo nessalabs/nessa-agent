@@ -6,6 +6,12 @@
   position: relative;
 }
 
+.project-history-row .desktop-list-row-leading {
+  display: inline-flex;
+  justify-content: center;
+  width: 20px;
+}
+
 .project-history-row .desktop-list-row-leading img,
 .project-history-row .desktop-list-row-leading svg {
   width: 16px;
@@ -15,7 +21,7 @@
 .project-history-forget {
   position: absolute;
   top: 50%;
-  right: 8px;
+  right: 10px;
   translate: 0 -50%;
   opacity: 0;
   transition: opacity var(--desktop-fast) ease;
