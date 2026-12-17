@@ -249,6 +249,12 @@ async function main() {
   const mark = (text: string) => `[live ${run}] ${text}`
   const steps: Step[] = []
   const created: Issue[] = []
+  const ids: Record<string, string> = {}
+  const track = (before: Issue, after: Issue) => {
+    created[created.indexOf(before)] = after
+    if (Object.hasOwn(ids, before.nodeId)) ids[after.nodeId] = ids[before.nodeId]!
+    return after
+  }
 
   const world = await startWorld(
     {
@@ -325,7 +331,6 @@ async function main() {
     })
 
     await asOwner(people, async (client) => {
-      const ids: Record<string, string> = {}
       await step("mirrors issues from two repositories", async () => {
         const cards = await synced(
           client,
@@ -337,7 +342,10 @@ async function main() {
       })
 
       await step("a retitle on GitHub keeps the issue id", async () => {
-        exportIssue = await hub.retitle(exportIssue, mark("Export fails on Safari 18"))
+        exportIssue = track(
+          exportIssue,
+          await hub.retitle(exportIssue, mark("Export fails on Safari 18")),
+        )
         const cards = await synced(client, "retitle seen", (cards) =>
           cards.some((card) => card.title === exportIssue.title),
         )
@@ -403,15 +411,18 @@ async function main() {
     })
 
     await asOwner(people, async (client) => {
-      const ids: Record<string, string> = {}
       await step("after the restart the same issues and ids are listed", async () => {
         const cards = await synced(
           client,
           "board after restart",
           (cards) => cards.length >= 4,
         )
-        for (const issue of created) ids[issue.nodeId] = one(cards, issue.title).issueId
-        return `${cards.length} cards`
+        const changed = created.filter(
+          (issue) => one(cards, issue.title).issueId !== ids[issue.nodeId],
+        )
+        if (changed.length > 0)
+          throw new Error(`new ids for ${changed.map((issue) => issue.title).join(", ")}`)
+        return `${cards.length} cards, ${created.length} ids kept`
       })
 
       await step("after the restart a reaction is taken back", async () => {
@@ -435,9 +446,8 @@ async function main() {
 
       const sidebarId = ids[sidebar.nodeId]!
       await step("an issue moved to the other repository is listed once", async () => {
-        const moved = await hub.transfer(sidebar, b)
-        created.push(moved)
         const before = sidebar.nodeId
+        const moved = track(sidebar, await hub.transfer(sidebar, b))
         sidebar = moved
         const cards = await synced(
           client,
@@ -477,11 +487,12 @@ async function main() {
         process.stdout.write(`cleanup: ${issue.title}: ${String(error)}\n`)
       }
     }
+    const seen = calls()
     const report = await world.stop()
     const out = join(repoRoot, "target/eval")
     mkdirSync(out, { recursive: true })
     const tools: Record<string, number> = {}
-    for (const call of calls()) tools[call.tool] = (tools[call.tool] ?? 0) + 1
+    for (const call of seen) tools[call.tool] = (tools[call.tool] ?? 0) + 1
     writeFileSync(
       join(out, "github-live.json"),
       JSON.stringify({ run, steps, tools, problems: report.problems }, null, 2),
