@@ -1,11 +1,11 @@
 import { flow, type Feature, type PlayContext, type State } from "@nessalabs/lightbox"
 import type { ReactNode } from "react"
 import { CodeBlockProvider } from "@nessa-ui/react/code-block"
-import sample from "../../../adapters/in-memory/sample-issues.dashboard.json?raw"
 import { readDashboard, type Dashboard } from "../../../model/dashboard/dashboard"
 import type { TraceTarget } from "../../../model/dashboard/trace"
 import { DashboardArtifact, DashboardView } from "./dashboard-artifact"
 import { desktop, openChat } from "../../../../lightbox/window"
+import { sampleIssuesDashboard } from "../../../testing"
 import "../artifacts.css"
 
 export default {
@@ -16,7 +16,7 @@ export default {
 } satisfies Feature
 
 function sampleDashboard(): Dashboard {
-  const read = readDashboard(sample)
+  const read = readDashboard(sampleIssuesDashboard)
   if (read.kind !== "read") throw new Error(read.problem)
   return read.dashboard
 }
