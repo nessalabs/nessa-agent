@@ -297,8 +297,8 @@ section, but not your view of how it looks.
    --shots <dir>` shoots every screen the branch changes, in dark and light,
    with a row hovered, and measures their rows. Each finding it prints is a
    blocker: near-miss edges (text or icons of rows in one column that start
-   1-6 px apart), an icon off the first line of a two-line row (a tile that
-   frames every line is held to the middle of the text block instead), and a row
+   1-6 px apart), an icon off the first line of a two-line row or card (a tile
+   that frames every line is held to the middle of the text block instead), and a row
    showing more than one action (a single item's dialog may show up to two
    icon tools on a row, such as copy and change for a path). A screen owns only the files whose view it
    actually opens (its `open` step clicks through to a sheet or dialog), never
