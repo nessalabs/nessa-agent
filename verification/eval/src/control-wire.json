@@ -6,7 +6,12 @@
   "faults": {
     "jitter": { "seed": 7, "maxMs": 40 },
     "slowStore": { "seed": 7, "maxMs": 40 },
-    "flags": ["store-fence-off", "artifact-drain-held", "access-unavailable", "policy-unavailable"],
+    "flags": [
+      "store-fence-off",
+      "artifact-drain-held",
+      "access-unavailable",
+      "policy-unavailable"
+    ],
     "frames": { "delayMs": [0, 40] },
     "seq": 1
   },
