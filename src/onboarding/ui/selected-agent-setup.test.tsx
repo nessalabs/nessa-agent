@@ -90,7 +90,7 @@ it("[AGENTMISS-001|test|no-swap] draws no card before the first answer, then the
   expect(container.querySelector(".agent-mark-card h3")?.textContent).toBe(
     "Claude isn’t signed in",
   )
-  expect(button("Sign in to Claude")).toBeDefined()
+  expect(button("Sign in")).toBeDefined()
 })
 
 it("[AGENTMISS-001|test|retry-keeps-frame] keeps the card's words while Retry reads again, with Retry held", async () => {
@@ -129,7 +129,7 @@ it("[AGENTMISS-002|test|sign-in-button] makes Sign in the one strong action on t
   expect(card?.querySelector("h3")?.textContent).toBe("Claude isn’t signed in")
   const actions = [...(card?.querySelectorAll(".agent-mark-card-actions button") ?? [])]
   expect(actions.map((each) => each.textContent)).toEqual([
-    "Sign in to Claude",
+    "Sign in",
     "Retry",
     "Close",
   ])
@@ -165,7 +165,7 @@ it("reads readiness again on retry once the agent is installed", async () => {
     agents: { claude: "needs-authentication" },
   })
   await React.act(async () => button("Retry").click())
-  expect(button("Sign in to Claude")).toBeDefined()
+  expect(button("Sign in")).toBeDefined()
   expect(value.signIn).not.toHaveBeenCalled()
 })
 
@@ -181,7 +181,7 @@ it("does not infer a missing runtime when readiness is ready or not configured",
 it("keeps authentication separate from login launch acknowledgement", async () => {
   const value = source("needs-authentication")
   await render(value)
-  await React.act(async () => button("Sign in to Claude").click())
+  await React.act(async () => button("Sign in").click())
   expect(value.signIn).toHaveBeenCalledExactlyOnceWith("claude")
   expect(container.textContent).toContain("Claude isn’t signed in")
 })
@@ -309,7 +309,7 @@ it("offers Claude key entry where this host cannot open Claude's sign-in", async
   const save = vi.fn(async () => ({ status: "saved" as const }))
   await render({ ...value, apiKeys: { save } })
   expect(container.querySelector("input")?.type).toBe("password")
-  expect(container.textContent).not.toContain("Sign in to Claude")
+  expect(container.textContent).not.toContain("Sign in")
   await saveKey("fixture-private-key")
   expect(save).toHaveBeenCalledExactlyOnceWith("claude", "fixture-private-key")
 })
@@ -317,7 +317,7 @@ it("offers Claude key entry where this host cannot open Claude's sign-in", async
 it("offers Claude sign-in, not key entry, where the host can open it", async () => {
   const value = source("needs-authentication")
   await render({ ...value, apiKeys: { save: vi.fn() } })
-  expect(container.textContent).toContain("Sign in to Claude")
+  expect(container.textContent).toContain("Sign in")
   expect(container.querySelector("input")).toBeNull()
 })
 
@@ -329,7 +329,7 @@ it("[KIROSI-004|test|own-login] offers Kiro's own sign-in first and its key form
   })
   const save = vi.fn(async () => ({ status: "saved" as const }))
   await render({ ...value, apiKeys: { save } }, "kiro", false)
-  const signIn = button("Sign in to Kiro")
+  const signIn = button("Sign in")
   expect(container.querySelector("input")).toBeNull()
   await React.act(async () => button("Use an API key instead").click())
   expect(container.querySelector("input")?.type).toBe("password")
@@ -365,7 +365,7 @@ it("[KIROSI-004|test|key-only] keeps an agent that signs in only with a key on t
   })
   await render({ ...value, apiKeys: { save: vi.fn() } }, "opencode", false)
   expect(container.querySelector("input")?.type).toBe("password")
-  expect(container.textContent).not.toContain("Sign in to OpenCode")
+  expect(container.textContent).not.toContain("Sign in")
 })
 
 it("[KIROSI-006|test|close] closes the card from the Close button to the right of Retry", async () => {

@@ -31,12 +31,18 @@ void main(){
  * WebGL is missing.
  */
 export function SignInLight({ tint, tint2 }: { tint: Rgb; tint2: Rgb }) {
-  const ref = useRef<HTMLCanvasElement>(null)
+  const ref = useRef<HTMLSpanElement>(null)
   useEffect(() => {
-    const canvas = ref.current
-    if (!canvas || typeof WebGLRenderingContext === "undefined") return
+    const host = ref.current
+    if (!host || typeof WebGLRenderingContext === "undefined") return
+    const canvas = host.ownerDocument.createElement("canvas")
     const gl = canvas.getContext("webgl", { antialias: false, premultipliedAlpha: true })
     if (!gl) return
+    host.append(canvas)
+    const discard = () => {
+      gl.getExtension("WEBGL_lose_context")?.loseContext()
+      canvas.remove()
+    }
     const shader = (type: number, source: string) => {
       const made = gl.createShader(type)
       if (!made) return null
@@ -47,11 +53,11 @@ export function SignInLight({ tint, tint2 }: { tint: Rgb; tint2: Rgb }) {
     const vertex = shader(gl.VERTEX_SHADER, VERTEX)
     const fragment = shader(gl.FRAGMENT_SHADER, FRAGMENT)
     const program = gl.createProgram()
-    if (!vertex || !fragment || !program) return
+    if (!vertex || !fragment || !program) return discard
     gl.attachShader(program, vertex)
     gl.attachShader(program, fragment)
     gl.linkProgram(program)
-    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return
+    if (!gl.getProgramParameter(program, gl.LINK_STATUS)) return discard
     gl.useProgram(program)
     const buffer = gl.createBuffer()
     gl.bindBuffer(gl.ARRAY_BUFFER, buffer)
@@ -112,8 +118,8 @@ export function SignInLight({ tint, tint2 }: { tint: Rgb; tint2: Rgb }) {
       observer.disconnect()
       motion.disconnect()
       system.removeEventListener("change", wake)
-      gl.getExtension("WEBGL_lose_context")?.loseContext()
+      discard()
     }
   }, [tint, tint2])
-  return <canvas ref={ref} aria-hidden="true" className="agent-mark-card-light" />
+  return <span ref={ref} aria-hidden="true" className="agent-mark-card-light" />
 }

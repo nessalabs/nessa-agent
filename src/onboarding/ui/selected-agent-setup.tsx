@@ -205,7 +205,7 @@ function SelectedSetup({
           void check()
         }}
       >
-        {signingIn ? "Opening sign-in…" : `Sign in to ${name}`}
+        {signingIn ? "Opening sign-in…" : "Sign in"}
       </AgentActionButton>
     ) : null
   const steps = [

@@ -45,7 +45,7 @@ person can close it
 - Only a local launch is handed the login. A Kiro placed on another host (a
   sandbox or a team environment) gets the key Nessa keeps, or no sign-in; it
   is not handed the person's login folder.
-- **Sign in to Kiro** opens the descriptor's `kiro-cli login` in Terminal, as
+- **Sign in** on the Kiro card opens the descriptor's `kiro-cli login` in Terminal, as
   every agent's terminal sign-in does, so it runs the `kiro-cli` on the
   person's shell path. Running the copy Nessa manages instead is shared work
   for every agent (nessa-agent#2053).

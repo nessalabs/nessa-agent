@@ -40,11 +40,13 @@ export function AgentMarkCard({
       >
         <AgentMark id={agent} name={name} />
       </span>
-      <div className="agent-mark-card-text">
-        <h3 id={titleId}>{title}</h3>
-        {line}
+      <div className="agent-mark-card-body">
+        <div className="agent-mark-card-text">
+          <h3 id={titleId}>{title}</h3>
+          {line}
+        </div>
+        <div className="agent-mark-card-actions">{actions}</div>
       </div>
-      <div className="agent-mark-card-actions">{actions}</div>
       {children ? <div className="agent-mark-card-steps">{children}</div> : null}
     </div>
   )

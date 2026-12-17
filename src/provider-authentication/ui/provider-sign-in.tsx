@@ -116,7 +116,7 @@ export function ProviderSignInCard({
             title={!available ? "Sign-in is unavailable on this host" : undefined}
             onClick={() => void signIn()}
           >
-            {`Sign in to ${name}`}
+            Sign in
           </AgentActionButton>
         </>
       }
