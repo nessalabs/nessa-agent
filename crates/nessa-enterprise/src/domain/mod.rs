@@ -9,7 +9,7 @@ mod visitor;
 pub use audit::{AuditCause, AuditEntry, AuditOutcome, AuditedRequest, ImpossibleAudit};
 pub use change::{
     decide, found, holder_among, Acceptance, Action, Actor, Change, ChangeFacts, Commit, Decision,
-    JoiningPerson, OrgHolder, Permission, Refusal,
+    JoiningPeople, JoiningPerson, OrgHolder, Permission, Refusal,
 };
 pub use publication::{
     accept_needs, OrgKeys, OrgPublication, PublicationParts, ShareSubject, MAX_NEEDS,
@@ -21,9 +21,9 @@ pub use record::{
 };
 pub use values::{
     AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseName, IdentitySource, InviteId,
-    Issuer, MembershipSource, OrgName, OrgPolicy, OrgState, PersonId, Revision, Sharing, Standing,
-    Subject, VerifiedEmail, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES, MAX_NAME_CHARS, MAX_REVISION,
-    MAX_SUBJECT_BYTES,
+    Issuer, MembershipSource, Milliseconds, OrgName, OrgPolicy, OrgState, PersonId, Revision,
+    Sharing, Standing, Subject, VerifiedEmail, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES, MAX_NAME_CHARS,
+    MAX_REVISION, MAX_SUBJECT_BYTES,
 };
 pub use view::{
     apply_view, fresh, not_modified, view_for, Dropped, EnterpriseView, HeldMark, Membership,

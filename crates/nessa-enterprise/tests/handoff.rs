@@ -4,8 +4,8 @@ use common::*;
 use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::application::{Authority, EnterpriseIdSource, EnterpriseStore, StoreAnswer};
 use nessa_enterprise::domain::{
-    Acceptance, Actor, Change, EnterpriseId, InviteId, JoiningPerson, OrgName, OrgPublication,
-    PersonId, Refusal, Standing, DEFAULT_MAX_AGE_MS,
+    Acceptance, Actor, Change, EnterpriseId, InviteId, JoiningPeople, JoiningPerson, Milliseconds,
+    OrgName, OrgPublication, PersonId, Refusal, Standing, DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -130,7 +130,7 @@ impl World {
                 Change::Invite {
                     invite: invite.clone(),
                     organization_name: OrgName::new("Org").unwrap(),
-                    expires_at_ms: 1_000,
+                    expires_at_ms: Milliseconds::new(1_000).unwrap(),
                 },
             )
             .await,
@@ -142,13 +142,16 @@ impl World {
             current_enterprise: enterprise(current),
             keys: keys(seed),
             origin: None,
-            people: people
-                .iter()
-                .map(|seed| JoiningPerson {
-                    person: person(*seed),
-                    binding: binding(&subject_of(*seed)),
-                })
-                .collect(),
+            people: JoiningPeople::new(
+                people
+                    .iter()
+                    .map(|seed| JoiningPerson {
+                        person: person(*seed),
+                        binding: binding(&subject_of(*seed)),
+                    })
+                    .collect(),
+            )
+            .unwrap(),
         };
         self.apply(&self.e, &by(organization), Change::Join { acceptance })
             .await

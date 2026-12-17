@@ -5,11 +5,11 @@ use crate::domain::{
     Standing, VerifiedEmail, MAX_ENTERPRISE_ADMINS,
 };
 use crate::infrastructure::wire::{
-    acceptance_of, binding, counter, domain, identity, milliseconds, org_keys, organization,
-    origin, parse_enum, people, person_id, policy, publication, revision, subject, wire_binding,
-    wire_identity, wire_joining, wire_keys, wire_policy, wire_publication, wire_subject,
-    AcceptanceParts, WireBinding, WireError, WireIdentity, WireJoiningPerson, WirePolicy,
-    WirePublication, WireSubject,
+    acceptance_of, binding, counter, domain, identity, instant, milliseconds, org_keys,
+    organization, origin, parse_enum, people, person_id, policy, publication, revision, subject,
+    wire_binding, wire_identity, wire_joining, wire_keys, wire_policy, wire_publication,
+    wire_subject, AcceptanceParts, WireBinding, WireError, WireIdentity, WireJoiningPerson,
+    WirePolicy, WirePublication, WireSubject,
 };
 use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_types::http_origin::HttpOrigin;
@@ -600,7 +600,7 @@ fn stored_change(change: &Change) -> StoredChange {
         } => StoredChange::Invite {
             invite: text(invite),
             organization_name: text(organization_name),
-            expires_at_ms: *expires_at_ms,
+            expires_at_ms: expires_at_ms.get(),
         },
         Change::WithdrawInvite { invite } => StoredChange::WithdrawInvite {
             invite: text(invite),
@@ -671,7 +671,7 @@ fn stored_change(change: &Change) -> StoredChange {
         } => StoredChange::Offer {
             resource_org: text(resource_org),
             subject: wire_subject(subject),
-            offer_revision: *offer_revision,
+            offer_revision: offer_revision.get(),
         },
         Change::WithdrawOffer {
             resource_org,
@@ -680,7 +680,7 @@ fn stored_change(change: &Change) -> StoredChange {
         } => StoredChange::WithdrawOffer {
             resource_org: text(resource_org),
             subject: wire_subject(subject),
-            offer_revision: *offer_revision,
+            offer_revision: offer_revision.get(),
         },
         Change::Publish { publication } => StoredChange::Publish {
             publication: wire_publication(publication),
@@ -697,7 +697,7 @@ fn change(stored: StoredChange) -> Decoded<Change> {
         } => Change::Invite {
             invite: invite_id(invite)?,
             organization_name: domain(OrgName::new(organization_name))?,
-            expires_at_ms: milliseconds(expires_at_ms)?,
+            expires_at_ms: instant(expires_at_ms)?,
         },
         StoredChange::WithdrawInvite { invite } => Change::WithdrawInvite {
             invite: invite_id(invite)?,
@@ -768,7 +768,7 @@ fn change(stored: StoredChange) -> Decoded<Change> {
         } => Change::Offer {
             resource_org: organization(resource_org)?,
             subject: subject(wire)?,
-            offer_revision: counter(offer_revision)?,
+            offer_revision: revision(offer_revision)?,
         },
         StoredChange::WithdrawOffer {
             resource_org,
@@ -777,7 +777,7 @@ fn change(stored: StoredChange) -> Decoded<Change> {
         } => Change::WithdrawOffer {
             resource_org: organization(resource_org)?,
             subject: subject(wire)?,
-            offer_revision: counter(offer_revision)?,
+            offer_revision: revision(offer_revision)?,
         },
         StoredChange::Publish { publication: wire } => Change::Publish {
             publication: publication(wire)?,
@@ -938,7 +938,9 @@ mod tests {
         Subject,
     };
     use crate::domain::{Directory, IdentitySource, Sharing};
-    use crate::domain::{JoiningPerson, Revision};
+    use crate::domain::{
+        JoiningPeople, JoiningPerson, Milliseconds, Revision, MAX_PUBLISHED_PEOPLE, MAX_REVISION,
+    };
     use nessa_auth::domain::pairing::DeviceKey;
     use nessa_auth::domain::{GroupId, GroupName};
 
@@ -970,9 +972,13 @@ mod tests {
     }
 
     fn published() -> OrgPublication {
+        published_at(3).unwrap()
+    }
+
+    fn published_at(revision: u64) -> Result<OrgPublication, nessa_auth::domain::DomainError> {
         OrgPublication::new(PublicationParts {
             organization: org("o1"),
-            revision: 3,
+            revision,
             policy: Some(OrgPolicy {
                 directory: Directory::Hidden,
                 sharing_out: Sharing::Off,
@@ -986,7 +992,6 @@ mod tests {
             keys: keys(4),
             origin: HttpOrigin::parse("https://o1.example"),
         })
-        .unwrap()
     }
 
     fn full() -> EnterpriseRecord {
@@ -1073,7 +1078,7 @@ mod tests {
             Change::Invite {
                 invite: InviteId::new("inv-2").unwrap(),
                 organization_name: OrgName::new("Org").unwrap(),
-                expires_at_ms: 7,
+                expires_at_ms: Milliseconds::new(7).unwrap(),
             },
             Change::WithdrawInvite {
                 invite: InviteId::new("inv-2").unwrap(),
@@ -1086,10 +1091,11 @@ mod tests {
                     current_enterprise: EnterpriseId::new("solo-o3").unwrap(),
                     keys: keys(6),
                     origin: HttpOrigin::parse("https://o3.example"),
-                    people: vec![JoiningPerson {
+                    people: JoiningPeople::new(vec![JoiningPerson {
                         person: pid(3),
                         binding: bound("sub-3"),
-                    }],
+                    }])
+                    .unwrap(),
                 },
             },
             Change::Leave {
@@ -1135,17 +1141,56 @@ mod tests {
             Change::Offer {
                 resource_org: org("o1"),
                 subject: team(),
-                offer_revision: 3,
+                offer_revision: Revision::new(3).unwrap(),
             },
             Change::WithdrawOffer {
                 resource_org: org("o1"),
                 subject: ShareSubject::Person(pid(2)),
-                offer_revision: 4,
+                offer_revision: Revision::new(4).unwrap(),
             },
             Change::Publish {
                 publication: published(),
             },
+            Change::Invite {
+                invite: InviteId::new("inv-3").unwrap(),
+                organization_name: OrgName::new("Org").unwrap(),
+                expires_at_ms: Milliseconds::new(0).unwrap(),
+            },
+            Change::Invite {
+                invite: InviteId::new("inv-4").unwrap(),
+                organization_name: OrgName::new("Org").unwrap(),
+                expires_at_ms: Milliseconds::new(MAX_REVISION).unwrap(),
+            },
+            Change::Offer {
+                resource_org: org("o1"),
+                subject: team(),
+                offer_revision: Revision::FIRST,
+            },
+            Change::WithdrawOffer {
+                resource_org: org("o1"),
+                subject: team(),
+                offer_revision: Revision::new(MAX_REVISION).unwrap(),
+            },
+            Change::Publish {
+                publication: published_at(MAX_REVISION).unwrap(),
+            },
         ]
+    }
+
+    #[test]
+    fn a_request_value_the_audit_could_not_read_back_cannot_be_built() {
+        assert!(Revision::new(0).is_err());
+        assert!(Revision::new(MAX_REVISION + 1).is_err());
+        assert!(Milliseconds::new(MAX_REVISION + 1).is_err());
+        assert!(published_at(0).is_err());
+        assert!(published_at(MAX_REVISION + 1).is_err());
+        let joining = |seed: u8| JoiningPerson {
+            person: pid(seed),
+            binding: bound(&format!("sub-{seed}")),
+        };
+        assert!(JoiningPeople::new(vec![joining(1), joining(1)]).is_err());
+        assert!(JoiningPeople::new(vec![joining(1); MAX_PUBLISHED_PEOPLE + 1]).is_err());
+        assert!(JoiningPeople::new(vec![joining(1), joining(2)]).is_ok());
     }
 
     fn every_value() -> EnterpriseRecord {

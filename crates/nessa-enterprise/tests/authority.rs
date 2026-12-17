@@ -8,8 +8,8 @@ use nessa_enterprise::application::{
 };
 use nessa_enterprise::domain::{
     Acceptance, Action, Actor, AdminSet, AuditCause, AuditEntry, AuditOutcome, Change, Directory,
-    EnterpriseId, EnterpriseRecord, HeldMark, InviteId, OrgName, OrgPolicy, OrgState, PersonId,
-    Refusal, Revision, DEFAULT_MAX_AGE_MS,
+    EnterpriseId, EnterpriseRecord, HeldMark, InviteId, JoiningPeople, Milliseconds, OrgName,
+    OrgPolicy, OrgState, PersonId, Refusal, Revision, DEFAULT_MAX_AGE_MS, MAX_REVISION,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -224,7 +224,7 @@ fn acceptance(invite: InviteId, organization: &OrganizationId, current: &str) ->
         current_enterprise: enterprise(current),
         keys: keys(20),
         origin: None,
-        people: vec![],
+        people: JoiningPeople::default(),
     }
 }
 
@@ -234,7 +234,7 @@ impl World {
         let change = Change::Invite {
             invite: id.clone(),
             organization_name: OrgName::new("Org").unwrap(),
-            expires_at_ms: 1_000,
+            expires_at_ms: Milliseconds::new(1_000).unwrap(),
         };
         assert!(matches!(
             self.authority
@@ -366,7 +366,7 @@ async fn a_join_is_refused_while_another_enterprise_holds_the_org(world: World) 
     let change = Change::Invite {
         invite: id.clone(),
         organization_name: OrgName::new("Org").unwrap(),
-        expires_at_ms: 1_000,
+        expires_at_ms: Milliseconds::new(1_000).unwrap(),
     };
     assert!(matches!(
         other
@@ -406,7 +406,7 @@ async fn contract(world: World) {
     let change = Change::Invite {
         invite: invite("x"),
         organization_name: OrgName::new("Org").unwrap(),
-        expires_at_ms: 1_000,
+        expires_at_ms: Milliseconds::new(1_000).unwrap(),
     };
     let stale = Revision::new(7).unwrap();
     assert_eq!(
@@ -456,7 +456,7 @@ async fn racing_changes(world: World) {
     let change = |index: usize| Change::Invite {
         invite: invite(&format!("race-{index}")),
         organization_name: OrgName::new("Org").unwrap(),
-        expires_at_ms: 1_000,
+        expires_at_ms: Milliseconds::new(1_000).unwrap(),
     };
     let (one, two, three, four) = (change(0), change(1), change(2), change(3));
     let race = |change| {
@@ -1058,6 +1058,33 @@ async fn a_failed_audit_write_rolls_the_whole_change_back(world: World) {
     );
 }
 
+async fn an_audit_entry_that_would_not_read_back_is_never_written(world: World) {
+    let before = world.store.read(&world.e).await.unwrap();
+    let logged = world.store.audit(&world.e).await;
+    assert_eq!(
+        world
+            .authority
+            .apply_current(
+                &world.e,
+                &Actor::Person(person(9)),
+                &hide(),
+                MAX_REVISION + 1
+            )
+            .await,
+        StoreAnswer::Unavailable
+    );
+    assert_eq!(world.store.read(&world.e).await.unwrap(), before);
+    assert_eq!(world.store.audit(&world.e).await, logged);
+    assert!(matches!(
+        world
+            .authority
+            .apply_current(&world.e, &Actor::Person(person(9)), &hide(), 7)
+            .await,
+        StoreAnswer::Refused(Refusal::NotPermitted)
+    ));
+    assert_eq!(world.store.audit(&world.e).await.len(), logged.len() + 1);
+}
+
 async fn records_versions_and_audit_survive_a_restart(world: World) {
     assert!(matches!(
         world.join(&org("o1"), "solo-o1").await,
@@ -1113,6 +1140,7 @@ async fn racing_join_and_bind_lose_nobody(world: World) -> bool {
 on_sql_stores!(
     a_deposed_replica_commits_nothing_and_answers_unavailable,
     a_failed_audit_write_rolls_the_whole_change_back,
+    an_audit_entry_that_would_not_read_back_is_never_written,
     records_versions_and_audit_survive_a_restart,
 );
 
@@ -1196,7 +1224,7 @@ fn step(
             let change = Change::Invite {
                 invite: id,
                 organization_name: OrgName::new("Org").unwrap(),
-                expires_at_ms: 40 + random.pick(100) as u64,
+                expires_at_ms: Milliseconds::new(40 + random.pick(100) as u64).unwrap(),
             };
             (target, if wild { actor } else { admin() }, change)
         }
@@ -1253,12 +1281,12 @@ fn step(
         9 => at_home(Change::Offer {
             resource_org: organization.clone(),
             subject: nessa_enterprise::domain::ShareSubject::Person(someone),
-            offer_revision: 1 + random.pick(3) as u64,
+            offer_revision: Revision::new(1 + random.pick(3) as u64).unwrap(),
         }),
         10 => at_home(Change::WithdrawOffer {
             resource_org: organization.clone(),
             subject: nessa_enterprise::domain::ShareSubject::Person(someone),
-            offer_revision: 1 + random.pick(3) as u64,
+            offer_revision: Revision::new(1 + random.pick(3) as u64).unwrap(),
         }),
         _ => at_home(Change::Publish {
             publication: Published {

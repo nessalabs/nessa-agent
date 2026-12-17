@@ -244,6 +244,12 @@ impl StoreTransaction for Writer<'_> {
     fn append(&mut self, entries: &[AuditEntry]) -> Result<(), SqlError> {
         for entry in entries {
             let body = encode_audit(entry).map_err(corrupt)?;
+            if decode_audit(&body).map_err(corrupt)? != *entry {
+                return Err(SqlError::Invalid(format!(
+                    "an audit entry on {} does not read back as written",
+                    entry.enterprise().as_str()
+                )));
+            }
             self.0.execute(
                 "UPDATE enterprise_writes SET entries = entries + 1 WHERE singleton = 1",
                 params![],

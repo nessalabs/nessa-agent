@@ -1,10 +1,10 @@
 use crate::domain::{
     Acceptance, AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseView, HeldMark,
-    IdentitySource, InviteId, Issuer, JoiningPerson, Membership, MembershipSource, OrgEntry,
-    OrgKeys, OrgName, OrgPolicy, OrgPublication, OrgState, PersonId, PersonRecord,
-    PublicationParts, Recovery, Refusal, Revision, ShareSubject, Sharing, Standing, Subject,
-    TeamEntry, TeamMembers, VerifiedEmail, ViewOffer, ViewParts, MAX_ENTERPRISE_ADMINS, MAX_NEEDS,
-    MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_REVISION,
+    IdentitySource, InviteId, Issuer, JoiningPeople, JoiningPerson, Membership, MembershipSource,
+    Milliseconds, OrgEntry, OrgKeys, OrgName, OrgPolicy, OrgPublication, OrgState, PersonId,
+    PersonRecord, PublicationParts, Recovery, Refusal, Revision, ShareSubject, Sharing, Standing,
+    Subject, TeamEntry, TeamMembers, VerifiedEmail, ViewOffer, ViewParts, MAX_ENTERPRISE_ADMINS,
+    MAX_NEEDS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS,
 };
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -114,7 +114,7 @@ impl ErrorCode {
 pub enum AdminChange {
     Invite {
         organization_name: OrgName,
-        expires_at_ms: u64,
+        expires_at_ms: Milliseconds,
     },
     WithdrawInvite {
         invite: InviteId,
@@ -173,11 +173,11 @@ pub enum Call {
     },
     Offer {
         subject: ShareSubject,
-        offer_revision: u64,
+        offer_revision: Revision,
     },
     WithdrawOffer {
         subject: ShareSubject,
-        offer_revision: u64,
+        offer_revision: Revision,
     },
     Admin {
         session: String,
@@ -683,11 +683,12 @@ pub(crate) fn origin(text: Option<String>) -> Result<Option<HttpOrigin>, WireErr
     .transpose()
 }
 
+pub(crate) fn instant(value: u64) -> Result<Milliseconds, WireError> {
+    Milliseconds::new(value).map_err(|_| malformed("milliseconds"))
+}
+
 pub(crate) fn milliseconds(value: u64) -> Result<u64, WireError> {
-    if value > MAX_REVISION {
-        return Err(malformed("milliseconds"));
-    }
-    Ok(value)
+    instant(value).map(Milliseconds::get)
 }
 
 fn unique<T: Ord>(
@@ -823,20 +824,18 @@ pub(crate) struct AcceptanceParts {
 }
 
 pub(crate) fn acceptance_of(parts: AcceptanceParts) -> Result<Acceptance, WireError> {
-    if parts.people.len() > MAX_PUBLISHED_PEOPLE {
-        return Err(malformed("people: too many"));
-    }
-    distinct(&parts.people, |joining| joining.person.clone(), "people")?;
-    let people = parts
-        .people
-        .into_iter()
-        .map(|joining| {
-            Ok(JoiningPerson {
-                person: person_id(joining.person)?,
-                binding: binding(joining.binding)?,
+    let people = domain(JoiningPeople::new(
+        parts
+            .people
+            .into_iter()
+            .map(|joining| {
+                Ok(JoiningPerson {
+                    person: person_id(joining.person)?,
+                    binding: binding(joining.binding)?,
+                })
             })
-        })
-        .collect::<Result<_, WireError>>()?;
+            .collect::<Result<_, WireError>>()?,
+    ))?;
     Ok(Acceptance {
         invite: domain(InviteId::new(parts.invite))?,
         enterprise: domain(EnterpriseId::new(parts.enterprise))?,
@@ -880,7 +879,7 @@ fn admin_change(wire: WireAdminChange) -> Result<AdminChange, WireError> {
             expires_at_ms,
         } => AdminChange::Invite {
             organization_name: domain(OrgName::new(organization_name))?,
-            expires_at_ms: milliseconds(expires_at_ms)?,
+            expires_at_ms: instant(expires_at_ms)?,
         },
         WireAdminChange::WithdrawInvite { invite } => AdminChange::WithdrawInvite {
             invite: domain(InviteId::new(invite))?,
@@ -989,7 +988,7 @@ pub fn decode_request(text: &str) -> Result<Request, WireError> {
         "enterprise.offer" | "enterprise.withdrawOffer" => {
             let params: OfferParams = value(params)?;
             let subject = subject(params.subject)?;
-            let offer_revision = counter(params.offer_revision)?;
+            let offer_revision = revision(params.offer_revision)?;
             if method == "enterprise.offer" {
                 Call::Offer {
                     subject,
