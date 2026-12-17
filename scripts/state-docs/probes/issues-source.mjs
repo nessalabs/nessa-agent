@@ -118,7 +118,8 @@ export const probes = [
     document: "gateway-provider-mirror-sync",
     name: "Commit a provider page without the version and cursor fence",
     expectedRules: ["SavedIsLogPrefix"],
-    mutate: (spec) => spec.replace("IF p.version = version /\\ p.base = cursor", "IF TRUE"),
+    mutate: (spec) =>
+      spec.replace("IF p.version = version /\\ p.base = cursor", "IF TRUE"),
   },
   {
     document: "gateway-provider-mirror-sync",
