@@ -25,19 +25,10 @@ export function createEnterpriseApi(port: RpcRequester): EnterpriseApi {
         {},
       )) as EnterpriseStatusResult,
     leave: async () =>
-      (await session.request(
-        ProductMethod.EnterpriseLeave,
-        {},
-      )) as EnterpriseLeaveResult,
+      (await session.request(ProductMethod.EnterpriseLeave, {})) as EnterpriseLeaveResult,
     policy: async () =>
-      (await session.request(
-        ProductMethod.OrgPolicyGet,
-        {},
-      )) as OrgPolicyGetResult,
+      (await session.request(ProductMethod.OrgPolicyGet, {})) as OrgPolicyGetResult,
     setPolicy: async (params) =>
-      (await session.request(
-        ProductMethod.OrgPolicySet,
-        params,
-      )) as OrgPolicySetResult,
+      (await session.request(ProductMethod.OrgPolicySet, params)) as OrgPolicySetResult,
   }
 }
