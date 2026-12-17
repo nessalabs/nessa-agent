@@ -15,15 +15,20 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 nessa-timer = { path = "../nessa-timer", optional = true }
 base64 = "0.22"
 nessa-auth = { path = "../nessa-auth" }
+nessa-sql = { path = "../nessa-sql" }
 nessa-types = { path = "../nessa-types" }
 cedar-policy = { version = "=4.12.0", default-features = false }
 jsonschema = { version = "0.60.2", default-features = false }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
-tokio = { version = "1", features = ["sync"] }
+tokio = { version = "1", features = ["rt", "sync"] }
 tracing = "0.1"
 
 [dev-dependencies]
+nessa-deployment = { path = "../nessa-deployment" }
+nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
+nessa-postgres = { path = "../nessa-postgres" }
+tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync"] }
 
 [[bin]]

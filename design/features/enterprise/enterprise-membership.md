@@ -54,7 +54,9 @@ nessa-agent#1884.
 
 - [x] `model` EnterpriseOrgSet and EnterpriseView with negative controls (E0a).
 - [x] `contracts` domain types, `decide`, `view_for`, `apply_view`, wire schema and vectors, in-memory authority with Cedar (E0b).
-- [ ] `authority` stores, signer and key rotation, `nessa enterprise serve`, embedded composition (E1).
+- [x] `model` AuthorityStoreWrite with negative controls: one write row, fence and audit inside the transaction, retired ids kept (E1a).
+- [x] `authority` SQL stores on SQLite and Postgres with the shared store suite (E1a).
+- [ ] `authority` signer and key rotation, `nessa enterprise serve`, embedded composition (E1b, E1c).
 - [x] `model` OrgLeaveCarry and JoinStanding with negative controls (E2, the two handoff rules).
 - [x] `handoff` a finished leave carries exactly the carried set; a join keeps standings (E2, PR ENT-2a).
 - [ ] `handoff-link` the organization's link publishes before it asks to leave (model rule enterprise-leave-carry#OwnLeaveKeepsMembers, E2, PR ENT-2b).
@@ -83,11 +85,21 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   checks every field of `view_for` (people, rows, teams, team members, offers,
   entries, recovery) against the filter written from section 3, over every
   combination of the small domain.
-- ENTORG-007: `spec_entorg_007_contract_memory` (the memory store answers as
-  `decide`) and `spec_entorg_007_racing_changes_memory` (four changes on one
-  revision from four threads: one commits, the rest conflict) in
-  `crates/nessa-enterprise/tests/authority.rs`. SQLite and Postgres come with
-  E1.
+- ENTORG-007: `spec_entorg_007_contract_{memory,sqlite,postgres}` (each store
+  answers as `decide`) and `spec_entorg_007_racing_changes_{memory,sqlite,postgres}`
+  (four changes on one revision from four threads: one commits, the rest
+  conflict) in `crates/nessa-enterprise/tests/authority.rs`, where every other
+  authority test also runs on all three stores (`memory::`, `sqlite::`,
+  `postgres::`). `prop_entorg_007_sql_answers_as_memory_{sqlite,postgres}`
+  runs 24 seeded programs of 60 changes each against the memory store and a
+  SQL store and requires the same answers, records, versions, audit logs,
+  holders and views, and that the programs commit joins, leaves, finished
+  leaves, binds, publications and offers. SQL only: a deposed replica commits
+  nothing, a failed audit insert rolls the whole change back, everything
+  survives a restart, and a bind racing a join loses nobody. A stored audit body that no transition makes (a founding that commits, a denied request that changes something, a commit that is not the next revision of the enterprise asked, a retirement or split naming another source) is refused on read by `AuditEntry::restored`, the one constructor the codec uses (`a_stored_audit_entry_that_no_transition_makes_is_refused`). A request can hold only values the audit reads back: revisions, times, a publication's revision and the people joining are domain types with the codec's ranges (`a_request_value_the_audit_could_not_read_back_cannot_be_built`), and the store writes no audit entry that does not read back as written, answering unavailable instead (`an_audit_entry_that_would_not_read_back_is_never_written`). Model:
+  `docs/state/services/enterprise/authority-store-write.md`, controls in
+  `scripts/state-docs/probes/authority-store-write.mjs`. The whole crate runs in
+  the `conversation-checks` job of `local-auth.yml`, against its Postgres service.
 - ENTORG-011: `spec_entorg_011_*` in `crates/nessa-enterprise/tests/handoff.rs`
   run each scenario through the in-memory authority; `prop_entorg_003` also
   computes each change's carried set on its own (a bind adds the binder's
