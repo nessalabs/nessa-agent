@@ -1,7 +1,3 @@
-//! The store side of provider mirrors (application/mirrors.rs): scope rows,
-//! links, scan staging and the one-transaction page commit that the model
-//! ProviderMirrorSync.tla checks.
-
 use super::store::{begin, commit_in, failed, insert_issue, read_id, unreadable, LocalIssueStore};
 use crate::application::{
     IssueFuture, MirrorBinding, MirrorCard, MirrorLinkRow, MirrorPage, MirrorRefusal, MirrorStore,
@@ -10,8 +6,6 @@ use crate::application::{
 use crate::domain::{Actor, Entry, EntryId, EntryKind, ExternalSource, IssueId, PersonMove};
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, Transaction};
 
-/// The largest `native` a link keeps, in bytes (the provider contract's
-/// limit; the gateway refuses a bigger one before it gets here).
 pub const NATIVE_MAX_BYTES: usize = 64 * 1024;
 
 fn int(value: u64) -> Result<i64, StoreError> {
@@ -22,7 +16,6 @@ fn count(value: i64) -> Result<u64, StoreError> {
     u64::try_from(value).map_err(|_| unreadable("count"))
 }
 
-/// The owner, project and registration every row of a binding is keyed by.
 fn key(binding: &MirrorBinding) -> [String; 5] {
     [
         binding.owner.organization().as_str().to_owned(),
@@ -33,8 +26,6 @@ fn key(binding: &MirrorBinding) -> [String; 5] {
     ]
 }
 
-/// The project still takes its issues from this registration at this
-/// source version.
 fn current(connection: &Connection, binding: &MirrorBinding) -> Result<bool, StoreError> {
     let [org, kind, id, project, registration] = key(binding);
     connection
@@ -140,7 +131,6 @@ fn link(
     .transpose()
 }
 
-/// Handles whose mirror is shared at this address now, other than `handle`.
 fn holders(
     transaction: &Transaction<'_>,
     binding: &MirrorBinding,
@@ -167,8 +157,6 @@ fn holders(
     handles
 }
 
-/// Bumps the scope's epoch and starts a scan from the start; the staging of
-/// any scan it was running goes.
 fn rescan(
     transaction: &Transaction<'_>,
     binding: &MirrorBinding,
@@ -202,8 +190,6 @@ fn rescan(
     Ok(changed == 1)
 }
 
-/// Withdraws a shared mirror, keeping its id: the link stops being shared
-/// and the issue is canceled, as a GitHub mirror gone from GitHub is.
 fn withdraw(
     transaction: &Transaction<'_>,
     binding: &MirrorBinding,
@@ -261,8 +247,6 @@ fn tracker_entries(issue: &IssueId, change: &crate::domain::Change) -> Vec<Entry
         .collect()
 }
 
-/// Withdraws every other shared mirror at this address: the put that takes
-/// it is the newer evidence (ActiveAddressesUnique).
 fn displace(
     transaction: &Transaction<'_>,
     binding: &MirrorBinding,
@@ -280,9 +264,6 @@ fn displace(
     Ok(Ok(()))
 }
 
-/// Puts the handle's link at this address. A link that sat in another scope
-/// moves (same issue id) and that scope owes a scan, since nothing there
-/// says the item left it.
 #[allow(clippy::too_many_arguments)]
 fn place(
     transaction: &Transaction<'_>,
@@ -376,8 +357,6 @@ fn stage(
     Ok(())
 }
 
-/// The final scan page: every mirror shared in the scope that the scan did
-/// not list is withdrawn, then the staging goes.
 fn swap_scan(
     transaction: &Transaction<'_>,
     binding: &MirrorBinding,
@@ -627,7 +606,6 @@ fn set_scopes(
         return Ok(Err(MirrorRefusal::Fenced));
     }
     let [org, kind, id, project, registration] = key(binding);
-    // Rows of an earlier source version are another sync's: they go.
     transaction
         .execute(
             "DELETE FROM provider_scopes \

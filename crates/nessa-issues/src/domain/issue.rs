@@ -187,8 +187,6 @@ pub struct Change {
 }
 
 impl Change {
-    /// This change followed by `second`, made from this one's issue: one
-    /// version step, both changes' events and ended assignments.
     pub fn then(self, mut second: Change) -> Change {
         second.issue.version = self.issue.version;
         let mut events = self.events;

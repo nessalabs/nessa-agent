@@ -1,7 +1,3 @@
-//! A sync against the scripted MCP provider (scripts/providers/
-//! mcp-scripted-provider.mjs): list, move between scopes, address reuse,
-//! removal, a local-only turn and an expired cursor (PROVIDER-024).
-
 use super::*;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_issues::application::{IssueStore, SourceKind, SourceStore};
@@ -79,7 +75,6 @@ impl World {
         std::fs::write(self.directory.path().join("world.json"), world.to_string()).unwrap();
     }
 
-    /// Changes one item and logs a put of it, as a provider's feed would.
     fn put(&self, handle: &str, item: Value) {
         let mut world = self.read();
         world["items"][handle] = item.clone();
@@ -162,7 +157,6 @@ async fn spec_provider_024_moved_and_reused() {
     )
     .await;
 
-    // A first sync scans both scopes, a page of one at a time.
     let audit = world.sync(&node).await;
     assert_eq!(
         (audit.opened, audit.outcome),
@@ -172,7 +166,6 @@ async fn spec_provider_024_moved_and_reused() {
     let first = world.link("h1").await.unwrap().issue.unwrap();
     assert_eq!(world.issue(&first).await.title.as_str(), "First");
 
-    // h1 moves to s2 under a new address: same issue, and s1 is scanned again.
     world.put("h1", item("s2", "b#1", "v2", "First, moved"));
     let audit = world.sync(&node).await;
     assert_eq!(audit.rescans, 1, "{audit:?}");
@@ -188,7 +181,6 @@ async fn spec_provider_024_moved_and_reused() {
         "the rescan keeps what s1 still lists"
     );
 
-    // h2 is removed and a new handle takes its address: a new issue.
     world.remove("h2");
     world.put("h3", item("s1", "a#2", "v1", "Third"));
     let audit = world.sync(&node).await;
@@ -202,7 +194,6 @@ async fn spec_provider_024_moved_and_reused() {
         Status::Canceled
     );
 
-    // h1 turns local-only: withdrawn, keeping its id.
     world.put(
         "h1",
         json!({ "scope": "s2", "item": "b#1", "version": "v3", "title": "Secret",
@@ -213,8 +204,6 @@ async fn spec_provider_024_moved_and_reused() {
     assert!(!link.shared);
     assert_eq!(world.issue(&first).await.title.as_str(), "First, moved");
 
-    // h3 is deleted with no removal in the feed, and the provider expires
-    // every cursor: the scan that follows closes it.
     let mut state = world.read();
     state["items"]["h3"]["gone"] = json!(true);
     state["floor"] = json!(state["log"].as_array().unwrap().len() + 1);
@@ -274,7 +263,6 @@ async fn spec_provider_024_restart_resume() {
         })
         .collect();
     let world = world(Value::Object(items), &["s1"]).await;
-    // A page of one at a time: the first sync stops at its page budget.
     let first = world.sync(&node).await;
     assert_eq!(first.outcome, MirrorOutcome::Paging, "{first:?}");
     assert!(first.opened < 25);

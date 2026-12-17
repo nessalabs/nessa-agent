@@ -1,21 +1,3 @@
-// A scripted MCP issue provider for tests and evals (contract in
-// protocol/providers/mcp/README.md). It keeps no state of its own: every call
-// reads `world.json` from its working directory, so a test changes the world
-// between syncs by rewriting that file.
-//
-// world.json:
-//   items:   { [handle]: { scope, item, version, title, body, state, labels,
-//              classification, gone } }
-//   log:     [ { kind: "put" | "remove", handle, scope, item, version,
-//              classification } ]   (appended as the world changes)
-//   floor:   cursors below this answer cursorExpired
-//   page:    changes per page (default 100)
-//   revoked: scopes whose provider_open answers revoked
-//   comments: { [intent]: comment id } kept by provider_comment
-//
-// A null cursor is a full scan of the scope as it is now, paged by `page`;
-// cursor "scan:<offset>:<log length>" resumes it. A number cursor is a
-// position in `log`.
 import { readFileSync, writeFileSync } from "node:fs"
 import { createInterface } from "node:readline"
 
@@ -23,7 +5,10 @@ const world = () => JSON.parse(readFileSync("world.json", "utf8"))
 const save = (state) => writeFileSync("world.json", JSON.stringify(state, null, 2))
 
 function result(value) {
-  return { structuredContent: value, content: [{ type: "text", text: JSON.stringify(value) }] }
+  return {
+    structuredContent: value,
+    content: [{ type: "text", text: JSON.stringify(value) }],
+  }
 }
 function failure(code) {
   return { ...result({ code }), isError: true }
@@ -43,7 +28,8 @@ function changed({ scope, cursor }) {
   const size = state.page ?? 100
   const head = Math.max(state.log.length, state.floor ?? 0)
   if (cursor === null || cursor.startsWith("scan:")) {
-    const [, offset, end] = cursor === null ? [null, "0", String(head)] : cursor.split(":")
+    const [, offset, end] =
+      cursor === null ? [null, "0", String(head)] : cursor.split(":")
     const current = Object.entries(state.items)
       .filter(([, entry]) => entry.scope === scope && !entry.gone)
       .sort(([a], [b]) => a.localeCompare(b))
@@ -70,7 +56,9 @@ function changed({ scope, cursor }) {
       changes: slice
         .filter((entry) => entry.scope === scope)
         .map((entry) =>
-          entry.kind === "remove" ? { kind: "remove", handle: entry.handle } : put(entry.handle, entry),
+          entry.kind === "remove"
+            ? { kind: "remove", handle: entry.handle }
+            : put(entry.handle, entry),
         ),
     },
   })
@@ -89,7 +77,10 @@ const tools = {
   provider_open: ({ scope }) =>
     (world().revoked ?? []).includes(scope)
       ? failure("revoked")
-      : result({ classification: "shareable", capabilities: ["read", "poll", "comment"] }),
+      : result({
+          classification: "shareable",
+          capabilities: ["read", "poll", "comment"],
+        }),
   provider_changed: changed,
   provider_visible: (input) => {
     const [entry, refused] = current(input)
@@ -104,7 +95,11 @@ const tools = {
         kind: "issue",
         title: entry.title,
         body: entry.body ?? "",
-        workflow: { state: entry.state ?? "todo", native: entry.state ?? "todo", labels: entry.labels ?? [] },
+        workflow: {
+          state: entry.state ?? "todo",
+          native: entry.state ?? "todo",
+          labels: entry.labels ?? [],
+        },
         assignees: [],
         comments: [],
         reviewHandles: [],
@@ -152,5 +147,7 @@ function answer(message) {
 createInterface({ input: process.stdin }).on("line", (line) => {
   const message = JSON.parse(line)
   if (message.id === undefined) return
-  process.stdout.write(JSON.stringify({ jsonrpc: "2.0", id: message.id, result: answer(message) }) + "\n")
+  process.stdout.write(
+    JSON.stringify({ jsonrpc: "2.0", id: message.id, result: answer(message) }) + "\n",
+  )
 })

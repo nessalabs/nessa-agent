@@ -18,8 +18,6 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(3);
-/// How long one MCP exchange may take: the handshake, every scope's open
-/// and, for a sync, its pages.
 const MCP_EXCHANGE_TIMEOUT: Duration = Duration::from_secs(60);
 pub const FRAME_LIMIT: u64 = 1 << 20;
 
@@ -41,8 +39,6 @@ pub struct Probe {
     pub(crate) mcp: Option<McpSource>,
 }
 
-/// A provider that speaks MCP: the scopes it is asked about, and the store
-/// its mirrors are kept in.
 pub(crate) struct McpSource {
     pub(crate) scopes: Vec<String>,
     pub(crate) mirrors: Arc<dyn nessa_issues::application::MirrorStore>,
@@ -198,9 +194,6 @@ impl Probe {
         })
     }
 
-    /// Speak MCP to the provider (protocol/providers/mcp) about `scopes`,
-    /// keeping its mirrors in `mirrors`. The v1 scope stays the first one,
-    /// for the registration's identity.
     pub fn over_mcp(
         mut self,
         scopes: Vec<String>,

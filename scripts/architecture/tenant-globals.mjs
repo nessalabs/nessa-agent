@@ -144,6 +144,12 @@ export const TENANT_GLOBALS = {
   "crates/nessa-gateway/src/env/stage_port.rs": {
     PORTS: fixed("LazyLock<GatewayPorts>", "the stage port table, compiled in"),
   },
+  "crates/nessa-gateway/src/providers/mcp.rs": {
+    VALIDATORS: fixed(
+      "std::sync::LazyLock<Option<Vec<(String, Validator)>>>",
+      "the MCP provider contract's result schemas, compiled once from the protocol files built into the binary",
+    ),
+  },
   "crates/nessa-gateway/src/providers/mod.rs": {
     VALIDATORS: fixed(
       "std::sync::LazyLock<Option<Vec<(&str, Validator)>>>",

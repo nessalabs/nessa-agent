@@ -73,8 +73,6 @@ impl super::Issue {
     }
 }
 
-/// What a provider's item says of the fields a mirror shares with every
-/// issue. The provider owns them; nobody edits them here.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderFields {
     pub title: Title,
@@ -84,10 +82,6 @@ pub struct ProviderFields {
 }
 
 impl ProviderFields {
-    /// What a provider's issue content says, as the shared fields hold it:
-    /// the title on one line, the body cut to a description, the workflow
-    /// state as a status, and the first labels a label can hold. `None` for
-    /// a state no status names.
     pub fn from_item(
         title: &str,
         body: &str,
@@ -110,8 +104,6 @@ impl ProviderFields {
 }
 
 impl super::Issue {
-    /// The change that makes this mirror say what the provider says, in one
-    /// version step. Unchanged when it already does.
     pub fn take_from_provider(
         &self,
         base: u64,
@@ -187,8 +179,6 @@ pub fn tracker_text(raw: &str, whole_at: &str) -> TrackerText {
     cut_text(raw, &format!("on GitHub: {whole_at}"))
 }
 
-/// A provider item's body as a description; a cut one says where the whole
-/// text is when the provider gave a link.
 pub fn provider_text(raw: &str, whole_at: Option<&str>) -> TrackerText {
     cut_text(
         raw,

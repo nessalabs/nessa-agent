@@ -125,7 +125,6 @@ export const probes = [
       ),
   },
 
-
   {
     document: "gateway-provider-mirror-sync",
     name: "Mint a new issue for every shareable put of a handle",

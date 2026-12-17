@@ -1,6 +1,3 @@
-//! The page commit against the rules ProviderMirrorSync.tla and
-//! ProviderMirrorScopes.tla check (PROVIDER-024).
-
 use super::*;
 use crate::application::{new_mirror, IssueStore, MirrorExtras, SourceKind, SourceStore};
 use crate::domain::{provider_text, tracker_title, Labels, ProjectId, ProviderFields, Status};
@@ -132,7 +129,6 @@ impl World {
         }
     }
 
-    /// Commits a page at where the scope stands now.
     async fn page(
         &self,
         scope: &str,
@@ -301,7 +297,6 @@ async fn spec_provider_024_removal_evidence() {
     assert_eq!((link.scope.as_str(), link.issue), ("s2", id));
     let left = world.scope("s1").await;
     assert!(left.scanning && left.epoch == 2);
-    // A removal in the scope the link left closes nothing.
     world.page("s1", "c2", true, Vec::new()).await.unwrap();
     let effect = world
         .page(
@@ -442,7 +437,6 @@ async fn spec_provider_024_reselect_full_scan() {
     let b = world.share("h2", "i2", "B").await;
     world.page("s1", "c1", false, vec![a, b]).await.unwrap();
     let id = world.link("h1").await.unwrap().issue;
-    // Release, then select the same registration again: a new source version.
     let nessa = world
         .store
         .put_source(

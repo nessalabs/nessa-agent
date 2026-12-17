@@ -4,8 +4,6 @@ use std::fmt;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ExternalSource {
     Github,
-    /// An MCP issue provider. Only its sync makes these: a person cannot
-    /// link an issue to one.
     Provider,
 }
 
@@ -122,8 +120,6 @@ impl fmt::Display for GithubIssueRef {
     }
 }
 
-/// How a provider mirror names its item: the item's address, cut to the
-/// 256 bytes an issue reference holds.
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub struct ProviderItemRef(String);
 
@@ -154,7 +150,6 @@ pub enum ExternalIssue {
 }
 
 impl ExternalIssue {
-    /// A reference a person gave: only a tracker a person may link to.
     pub fn parse(source: &str, reference: &str) -> Result<Self, ValueError> {
         match ExternalSource::parse(source).ok_or(ValueError::Malformed)? {
             ExternalSource::Github => GithubIssueRef::parse(reference).map(Self::Github),
@@ -162,7 +157,6 @@ impl ExternalIssue {
         }
     }
 
-    /// A reference as the store keeps it, a provider mirror's too.
     pub fn stored(source: &str, reference: &str) -> Result<Self, ValueError> {
         match ExternalSource::parse(source).ok_or(ValueError::Malformed)? {
             ExternalSource::Provider => ProviderItemRef::new(reference).map(Self::Provider),

@@ -1257,10 +1257,6 @@ pub(super) async fn product_state(
     })
 }
 
-/// The issue provider this gateway runs, from its environment.
-/// `NESSA_ISSUE_PROVIDER_PROTOCOL=mcp` makes it an MCP provider
-/// (protocol/providers/mcp) whose `NESSA_ISSUE_PROVIDER_SCOPE` names its
-/// scopes, whitespace-separated, and whose mirrors are kept in `mirrors`.
 fn issue_provider(
     namespace: &Path,
     mirrors: Option<Arc<dyn nessa_issues::application::MirrorStore>>,

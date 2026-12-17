@@ -1,11 +1,3 @@
-//! Issue providers that are MCP servers (protocol/providers/mcp/README.md).
-//!
-//! The probe starts the provider process as it starts a v1 one; this module
-//! speaks MCP over its pipes, checks every result against the gateway's own
-//! copy of the contract, and keeps the project's mirrors in step with what
-//! the provider's change feeds say (docs/state/services/gateway/
-//! provider-mirror-sync.md and provider-scopes.md).
-
 use super::Unavailable;
 use jsonschema::{Registry, Resource, Validator};
 use nessa_issues::application::{
@@ -20,16 +12,11 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use tokio::io::{AsyncRead, AsyncWrite};
 
-/// The largest message either side sends, in bytes.
 pub const MESSAGE_LIMIT: usize = 1 << 20;
-/// The largest `native` a provider's item carries, serialized, in bytes.
 pub const NATIVE_LIMIT: usize = 64 * 1024;
-/// How long one tool call may take.
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
-/// Pages one sync reads of each scope before it lets the next sync go on.
 const PAGES_PER_SCOPE: usize = 20;
 
-/// What the provider answered instead of a result.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub(crate) enum Failure {
     Revoked,
@@ -39,11 +26,7 @@ pub(crate) enum Failure {
     Conflict,
     Unsupported,
     Uncertain,
-    /// Machine-local: no answer, a JSON-RPC error, a tool error without a
-    /// failure value, or the provider's `unavailable`.
     Unavailable,
-    /// The provider broke the contract (a result its schema refuses, a
-    /// `native` past its limit): the session is closed.
     Broken,
 }
 
@@ -62,8 +45,6 @@ impl Failure {
     }
 }
 
-/// The contract's tool results and failure, compiled once from the
-/// gateway's own copy of the schema.
 fn validator(name: &str) -> Option<&'static Validator> {
     static VALIDATORS: std::sync::LazyLock<Option<Vec<(String, Validator)>>> =
         std::sync::LazyLock::new(|| {
@@ -99,14 +80,12 @@ fn validator(name: &str) -> Option<&'static Validator> {
         .find_map(|(key, built)| (key == name).then_some(built))
 }
 
-/// One MCP session with a provider.
 pub(crate) struct Client {
     session: McpSession,
     _servers: McpServers,
 }
 
 impl Client {
-    /// The MCP handshake over a started provider's pipes.
     pub(crate) async fn open(
         input: impl AsyncWrite + Unpin + Send + 'static,
         output: impl AsyncRead + Unpin + Send + 'static,
@@ -127,7 +106,6 @@ impl Client {
         self.session.close().await;
     }
 
-    /// Calls `tool` and answers its result once the contract accepts it.
     pub(crate) async fn call(&self, tool: &str, arguments: Value) -> Result<Value, Failure> {
         if serde_json::to_vec(&arguments).map_or(true, |bytes| bytes.len() > MESSAGE_LIMIT - 1024) {
             return Err(Failure::Unavailable);
@@ -161,7 +139,6 @@ impl Client {
         Ok(content.clone())
     }
 
-    /// `provider_open` for `scope`: the capabilities it grants.
     pub(crate) async fn open_scope(&self, scope: &str) -> Result<Vec<String>, Failure> {
         let opened = self
             .call("provider_open", json!({ "scope": scope }))
@@ -181,18 +158,15 @@ impl Client {
     }
 }
 
-/// What one sync did, for the probe's audit record.
 #[derive(Serialize, Clone, Debug, Default, PartialEq)]
 pub(crate) struct MirrorAudit {
     pub opened: usize,
     pub followed: usize,
     pub withdrawn: usize,
-    /// Local-only puts and review puts: skipped, the cursor still advances.
     pub skipped: usize,
     pub pages: usize,
     pub rescans: usize,
     pub expired: usize,
-    /// Scopes whose sync stopped early, and why.
     pub stopped: BTreeMap<String, String>,
     pub outcome: MirrorOutcome,
 }
@@ -201,16 +175,12 @@ pub(crate) struct MirrorAudit {
 pub(crate) enum MirrorOutcome {
     #[default]
     Complete,
-    /// Some scope has more to read: the next sync goes on from its cursor.
     Paging,
-    /// The project no longer takes its issues from this registration.
     SourceMoved,
-    /// `provider_open` answered `revoked`: the session is fenced.
     Revoked,
     Unavailable,
 }
 
-/// One MCP exchange for the probe: the handshake, then `job`.
 pub(super) async fn exchange(
     input: impl AsyncWrite + Unpin + Send + 'static,
     output: impl AsyncRead + Unpin + Send + 'static,
@@ -255,15 +225,12 @@ pub(super) async fn exchange(
     done
 }
 
-/// A sync of every scope the registration names.
 pub(crate) struct MirrorRun<'a, 'b> {
     pub store: &'a dyn MirrorStore,
     pub binding: MirrorBinding,
     pub scopes: &'a [String],
     pub at: i64,
-    /// Asked before each page commits: the caller may still sync.
     pub admitted: Option<&'b (dyn Fn() -> futures_util::future::BoxFuture<'b, bool> + Sync)>,
-    /// Open every scope and stop: the scope check of a board list.
     pub check_only: bool,
 }
 
@@ -304,10 +271,7 @@ impl MirrorRun<'_, '_> {
         let mut paging = false;
         for scope in self.scopes {
             let mut pages = 0;
-            loop {
-                let Some(row) = rows.iter().find(|row| &row.scope == scope).cloned() else {
-                    break;
-                };
+            while let Some(row) = rows.iter().find(|row| &row.scope == scope).cloned() {
                 if pages == PAGES_PER_SCOPE {
                     paging = true;
                     break;
@@ -385,8 +349,6 @@ impl MirrorRun<'_, '_> {
             return PageEnd::Stop("cursorDidNotMove");
         }
         let changes = page["changes"].as_array().cloned().unwrap_or_default();
-        // Two retries: a write that took a handle's issue first is read
-        // again and the page planned again.
         for _ in 0..3 {
             let handles: Vec<String> = changes
                 .iter()
@@ -430,10 +392,7 @@ impl MirrorRun<'_, '_> {
                     audit.pages += 1;
                     audit.skipped += skipped;
                     count(audit, &effect);
-                    return if more {
-                        PageEnd::More
-                    } else if row.scanning {
-                        // The finished scan's cursor now feeds changes.
+                    return if more || row.scanning {
                         PageEnd::More
                     } else {
                         PageEnd::Done
@@ -447,9 +406,6 @@ impl MirrorRun<'_, '_> {
         PageEnd::Stop("stale")
     }
 
-    /// The write one change makes, after reading its item; `None` for a
-    /// change the board skips (a local-only put of an unknown handle, a
-    /// review put).
     async fn write(
         &self,
         client: &Client,

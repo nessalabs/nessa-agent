@@ -249,9 +249,6 @@ async fn execute(
     }
 }
 
-/// The board methods for a provider that speaks MCP: a sync reads its
-/// change feeds into saved mirrors; the board lists the saved mirrors
-/// without asking the provider (provider-mirror-sync.md).
 struct McpRun<'a> {
     state: &'a ProductRouteState,
     session: &'a AuthenticatedSession,
@@ -263,7 +260,6 @@ struct McpRun<'a> {
     initial: &'a nessa_auth::application::ports::AccessSnapshot,
 }
 
-/// Saved mirrors one board answer lists.
 const MIRROR_CARDS: usize = 100;
 
 impl McpRun<'_> {
@@ -362,7 +358,6 @@ impl McpRun<'_> {
         Ok(ResultView::Synced(super::issue_source::sync_status(&view)))
     }
 
-    /// One probe run of a mirror job, its audit recorded.
     async fn run(
         &self,
         check_only: bool,

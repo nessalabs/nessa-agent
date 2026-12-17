@@ -4,12 +4,10 @@ import { join } from "node:path"
 import type { Person, PersonClient, World } from "../src/api.ts"
 import { asOwner } from "./client.ts"
 
-// The scripted MCP issue provider (scripts/providers/mcp-scripted-provider.mjs)
-// as the gateway's configured provider for the owner's default project. It
-// reads its world from world.json in its own directory on every call, so a
-// story changes the provider's issues by rewriting that file between syncs.
-
-const SCRIPT = new URL("../../../scripts/providers/mcp-scripted-provider.mjs", import.meta.url)
+const SCRIPT = new URL(
+  "../../../scripts/providers/mcp-scripted-provider.mjs",
+  import.meta.url,
+)
 
 export const PROVIDER_ID = "scripted"
 
@@ -31,16 +29,13 @@ type WorldFile = {
 }
 
 export type ScriptedProvider = {
-  /** Changes one item and logs a put of it, as the provider's feed would. */
   put(handle: string, item: ProviderItem): void
-  /** Deletes one item and logs its removal. */
   remove(handle: string): void
-  /** Deletes one item with nothing in the feed, and expires every cursor. */
   vanishAndExpire(handle: string): void
-  /** issue.sync at the project's current provider source version. */
   sync(client: PersonClient): Promise<void>
-  /** The saved mirrors the provider board lists, by title. */
-  board(client: PersonClient): Promise<readonly { title: string; status: string; issueId: string }[]>
+  board(
+    client: PersonClient,
+  ): Promise<readonly { title: string; status: string; issueId: string }[]>
 }
 
 export async function withScriptedProvider<T>(
@@ -54,7 +49,10 @@ export async function withScriptedProvider<T>(
   mkdirSync(directory, { recursive: true })
   copyFileSync(SCRIPT, join(directory, "provider.mjs"))
   const program = join(directory, "provider")
-  writeFileSync(program, `#!/bin/sh\nexec "${process.execPath}" "${join(directory, "provider.mjs")}"\n`)
+  writeFileSync(
+    program,
+    `#!/bin/sh\nexec "${process.execPath}" "${join(directory, "provider.mjs")}"\n`,
+  )
   chmodSync(program, 0o755)
   const file = join(directory, "world.json")
   const read = (): WorldFile => JSON.parse(readFileSync(file, "utf8")) as WorldFile
