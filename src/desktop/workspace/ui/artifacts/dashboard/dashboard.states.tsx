@@ -456,7 +456,20 @@ export const ManyFields = view(
     const cut = await shown(canvas, "[data-rows-grid-cut]")
     check(
       "The grid names the fields it leaves out",
-      cut.textContent === "Showing the first 1,000 of 1,001 fields",
+      cut.textContent === "Showing the first 50 of 1,001 fields",
+    )
+    const grid = await shown(canvas, "[data-rows-grid]")
+    grid.scrollLeft = grid.scrollWidth
+    const header = await shown(
+      canvas,
+      "[data-rows-grid] [data-slot='virtual-table-header']",
+    )
+    const last = [...header.children].at(-1)
+    check(
+      "The last field it shows can be scrolled to",
+      grid.scrollLeft > 0 &&
+        last?.textContent === "field49" &&
+        last.getBoundingClientRect().right <= grid.getBoundingClientRect().right + 1,
     )
   },
   { initialFull: true },

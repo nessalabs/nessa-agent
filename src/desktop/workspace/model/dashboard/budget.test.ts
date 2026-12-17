@@ -225,6 +225,23 @@ describe("a metric worked out through others", () => {
     expect(readDashboard(groups(nested(100_000))).kind).toBe("unreadable")
   })
 
+  it("[DASHBOARD-007|test|depth-budget] refuses a meter, a format or a donut that does not fit its metric", () => {
+    const groups = { ...count("labels"), formula: { countBy: { field: "size" } } }
+    expect(readDashboard(file({ metrics: [{ ...groups, format: "percent" }] }))).toEqual({
+      kind: "unreadable",
+      problem: "labels is shown as percent, but it gives groups, not a number",
+    })
+    const share = { ...count("share"), format: "percent", formula: { rows: {} } }
+    expect(readDashboard(file({ metrics: [share] })).kind).toBe("unreadable")
+    expect(
+      readDashboard(
+        file({
+          blocks: [{ kind: "donut", title: "Twice", metrics: ["total", "total"] }],
+        }),
+      ),
+    ).toEqual({ kind: "unreadable", problem: "blocks[0].metrics names a metric twice" })
+  })
+
   it("[DASHBOARD-007|test|depth-budget] refuses a chart block over a metric it cannot draw", () => {
     expect(readDashboard(file({ blocks: [{ kind: "table", metric: "total" }] }))).toEqual(
       {
@@ -303,7 +320,7 @@ function expected(graph: readonly Shape[]): ("problem" | number)[] {
   const height = (index: number, path: readonly number[]): number | "problem" => {
     if (path.includes(index)) return "problem"
     const shape = graph[index]
-    if (shape === undefined) return "problem"
+    if (shape === undefined) throw new Error(`no shape at ${index}`)
     if (shape === "count" || shape === "rows") return 0
     if (shape === "deep") return deepAt + 1
     const below = shape.map((input) => height(input, [...path, index]))

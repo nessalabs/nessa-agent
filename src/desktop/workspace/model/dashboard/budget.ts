@@ -3,6 +3,7 @@ export interface EvaluationBudget {
   readonly depth: number
   readonly nesting: number
   readonly largest: number
+  readonly columns: number
 }
 
 export const evaluationBudget: EvaluationBudget = {
@@ -10,4 +11,5 @@ export const evaluationBudget: EvaluationBudget = {
   depth: 32,
   nesting: 32,
   largest: 1e13,
+  columns: 50,
 }

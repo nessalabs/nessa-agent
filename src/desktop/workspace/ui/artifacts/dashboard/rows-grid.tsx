@@ -18,12 +18,14 @@ function columnsOf(source: DashboardSource): {
       longest.set(name, Math.max(longest.get(name) ?? name.length, length))
     }
   })
-  const columns = [...longest].slice(0, evaluationBudget.parts).map(([name, length]) => ({
-    key: name,
-    header: name,
-    minWidth: `calc(${length > 16 ? 6 : Math.min(length, 10)}ch + 1.5rem)`,
-    grow: Math.min(length, 40),
-  }))
+  const columns = [...longest]
+    .slice(0, evaluationBudget.columns)
+    .map(([name, length]) => ({
+      key: name,
+      header: name,
+      minWidth: `calc(${length > 16 ? 6 : Math.min(length, 10)}ch + 1.5rem)`,
+      grow: Math.min(length, 40),
+    }))
   return { columns, fields: longest.size }
 }
 

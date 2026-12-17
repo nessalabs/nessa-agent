@@ -315,6 +315,11 @@ function blockOf(value: Json, where: string, depth = 0): Block {
       `${where} nests more than ${evaluationBudget.nesting} splits deep`,
     )
   const fields = record(value, where)
+  if (fields.kind === "donut") {
+    const named = list(fields.metrics, `${where}.metrics`)
+    if (new Set(named).size !== named.length)
+      throw new Unreadable(`${where}.metrics names a metric twice`)
+  }
   switch (fields.kind) {
     case "stats":
       return {
@@ -389,6 +394,9 @@ function blockUses(blocks: readonly Block[]): readonly Use[] {
       case "stats":
         return block.items.flatMap((item) => [
           { by: "A stat", metric: item.metric, takes: anything },
+          ...(item.meter
+            ? [{ by: "A meter", metric: item.metric, takes: ["number"] as const }]
+            : []),
           ...(item.of === undefined
             ? []
             : [{ by: "A stat's whole", metric: item.of, takes: countable }]),
@@ -448,6 +456,11 @@ function checkReferences(dashboard: Dashboard): void {
         `${metric.id} reads a source that is not here, ${metric.source}`,
       )
   }
+  for (const metric of dashboard.metrics)
+    if (metric.format !== "number" && givesOf(metric.formula) !== "number")
+      throw new Unreadable(
+        `${metric.id} is shown as ${metric.format}, but it gives ${givesSaid[givesOf(metric.formula)]}, not a number`,
+      )
   for (const metric of dashboard.metrics)
     for (const input of inputsOf(metric)) {
       const read = metrics.get(input)
