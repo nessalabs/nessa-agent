@@ -13,6 +13,7 @@ pub struct OpenedPage {
     pub slot: SlotName,
     pub source_version: u64,
     pub grant: String,
+    pub version: String,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -21,11 +22,12 @@ pub struct PagesFull;
 #[derive(Debug, Default)]
 pub struct SlotPages {
     open: VecDeque<(String, OpenedPage)>,
+    ended: bool,
 }
 
 impl SlotPages {
     pub fn open(&mut self, id: String, page: OpenedPage) -> Result<(), PagesFull> {
-        if self.open.len() >= MAX_CONNECTION_PAGES {
+        if self.ended || self.open.len() >= MAX_CONNECTION_PAGES {
             return Err(PagesFull);
         }
         self.open.push_back((id, page));
@@ -40,6 +42,11 @@ impl SlotPages {
 
     pub fn close(&mut self, id: &str) {
         self.open.retain(|(open, _)| open != id);
+    }
+
+    pub fn end(&mut self) {
+        self.ended = true;
+        self.open.clear();
     }
 
     pub fn len(&self) -> usize {

@@ -42,3 +42,33 @@ fn a_link_the_contract_does_not_allow_makes_no_input() {
     bad.content = json!({"kind": "issue"});
     assert_eq!(slot_input(SlotName::IssueDetails, &bad), None);
 }
+
+#[test]
+fn the_page_bound_is_the_published_one() {
+    let product: Value =
+        serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+    let html = &product["$defs"]["IssueSlotPage"]["properties"]["html"];
+    assert_eq!(html["x-utf8MaxBytes"].as_u64(), Some(MAX_PAGE_BYTES as u64));
+}
+
+#[test]
+fn an_ended_connection_opens_and_holds_no_page() {
+    use crate::providers::slot_pages::{OpenedPage, SlotPages};
+    let page = OpenedPage {
+        owner: Owner::person(
+            nessa_auth::domain::OrganizationId::new("acme").unwrap(),
+            PrincipalId::new("p").unwrap(),
+        ),
+        project: ProjectId::new("project").unwrap(),
+        issue: IssueId::new("issue").unwrap(),
+        slot: SlotName::IssueDetails,
+        source_version: 1,
+        grant: "github:1".to_owned(),
+        version: "v1".to_owned(),
+    };
+    let mut pages = SlotPages::default();
+    assert!(pages.open("a".to_owned(), page.clone()).is_ok());
+    pages.end();
+    assert!(pages.get("a").is_none());
+    assert!(pages.open("b".to_owned(), page).is_err());
+}

@@ -10364,7 +10364,7 @@ export const productMethodGrants = {
   "apps.stop": "credential.manage",
   "apps.transferBegin": "credential.manage",
   "apps.transferWrite": "credential.manage",
-  "apps.transferRead": "credential.manage",
+  "apps.transferRead": "conversation.read",
   "phone.endpoint": "server.read",
   "phone.authorize": "credential.manage",
   "phone.status": "credential.manage",

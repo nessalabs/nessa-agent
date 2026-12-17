@@ -745,7 +745,7 @@
     },
     "apps.transferRead": {
       "params": "AppsTransferReadParams",
-      "grant": "credential.manage",
+      "grant": "conversation.read",
       "lane": "requests",
       "result": "AppsTransferReadResult"
     },

@@ -242,7 +242,10 @@ createRoot(document.getElementById("root") as HTMLElement).render(
         ) : (
           <DecisionsProvider source={undefined}>
             <DecisionAnswersProvider>
-              <div data-surface={view === "slot" ? "window" : undefined}>
+              <div
+                data-surface={view === "slot" ? "window" : undefined}
+                style={{ height: "100%" }}
+              >
                 <PreviewIssues />
               </div>
             </DecisionAnswersProvider>

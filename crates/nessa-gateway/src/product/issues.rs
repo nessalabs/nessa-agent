@@ -25,7 +25,7 @@ use serde::de::DeserializeOwned;
 
 #[path = "issue_slots.rs"]
 mod slots;
-pub(super) use slots::attach_slot_pages;
+pub(super) use slots::{attach_slot_pages, end_slot_pages};
 
 pub const BUDGET: usize = wire::MAX_PAYLOAD_BYTES as usize - 2048;
 pub const PREVIEW_BYTES: usize = 512;

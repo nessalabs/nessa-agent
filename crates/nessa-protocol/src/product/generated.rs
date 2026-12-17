@@ -12858,7 +12858,7 @@ impl ProductMethod {
             ProductMethod::AppsStop => Some("credential.manage"),
             ProductMethod::AppsTransferBegin => Some("credential.manage"),
             ProductMethod::AppsTransferWrite => Some("credential.manage"),
-            ProductMethod::AppsTransferRead => Some("credential.manage"),
+            ProductMethod::AppsTransferRead => Some("conversation.read"),
             ProductMethod::PhoneEndpoint => Some("server.read"),
             ProductMethod::PhoneAuthorize => Some("credential.manage"),
             ProductMethod::PhoneStatus => Some("credential.manage"),

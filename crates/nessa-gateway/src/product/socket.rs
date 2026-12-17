@@ -1850,6 +1850,7 @@ async fn serve_authenticated<S>(
     if let Some(owner) = vault_session.as_mut() {
         owner.close();
     }
+    super::issues::end_slot_pages(&state);
     // Dropping the slot unsent lets the writer finish once the lanes drain.
     match close {
         Some(reason) => {

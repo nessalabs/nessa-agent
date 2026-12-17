@@ -86,11 +86,11 @@ onto it so:
 
 | Model step | Where |
 | --- | --- |
-| Open | `issue.slot` mints a fresh `pageId` with the issue, its source version and the provider grant it was read under; a connection already holding `issue_slots.connection_pages` open is refused `issue_slot_capacity`, so no shown page is ever pushed out |
-| Close | `issue.slotClose` (asked of no policy: it only releases this connection's own state), or the connection ending |
+| Open | `issue.slot` mints a fresh `pageId` with the issue, its source version, the provider grant and the item version it was read under, only for a page that matches the product's `IssueSlotPage` shape (byte bounds included); a connection already holding `issue_slots.connection_pages` open is refused `issue_slot_capacity`, so no shown page is ever pushed out |
+| Close | `issue.slotClose` (asked of no policy: it only releases this connection's own state), or the connection ending, which ends every instance it holds and opens no more, so a call still waiting on the provider is refused at the last check |
 | Ask | the page's `tools/call`, which the window sends as `issue.slotCall` naming only its `pageId` (`src/desktop/issues/adapters/app/slot-app.ts`) |
-| Admission | `issue.slotCall`: the instance is open here for this owner, the issue policy admits the owner now, the source version and the grant are the ones it opened under, and the provider still lists the slot |
-| SwitchSource, Revoke | a call that finds another source version, a revoked link, another grant, a slot the provider no longer lists, or a board the owner policy refuses ends the instance before it refuses, so access that comes back revives nothing; the instance is checked once more right before the write goes to the provider |
+| Admission | `issue.slotCall`: params match the product's `IssueSlotCallParams` shape, the instance is open here for this owner, the issue policy admits the owner now, the source version, grant and item version are the ones it opened under, and the provider still lists the slot |
+| SwitchSource, Revoke | a call that finds another source version, a revoked link (from any provider step), another grant, a moved item, a slot the provider no longer lists, or a board the owner policy refuses ends the instance before it refuses, so access that comes back revives nothing; after the last provider read the source version and the open instance are checked once more, then the write goes to the provider |
 
 Behind `ProviderSlots` (`crates/nessa-gateway/src/providers/slots.rs`) the
 saved mirrors and the provider MCP client own every provider fact: which issue

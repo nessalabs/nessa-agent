@@ -42,36 +42,8 @@ export function slotInput(page: IssueSlotPage): JsonObject | undefined {
   }
 }
 
-export function slotCallOf(tool: string, args: JsonObject): IssueSlotCall | undefined {
-  const keys = Object.keys(args).sort().join(",")
-  if (tool === "provider_comment") {
-    const body = args["body"]
-    return keys === "body" && typeof body === "string" ? { tool, body } : undefined
-  }
-  if (tool === "provider_react") {
-    if (keys !== "on,reaction,target") return undefined
-    const { on, reaction, target } = args
-    if (typeof on !== "boolean" || typeof reaction !== "string") return undefined
-    if (target === null || typeof target !== "object" || Array.isArray(target))
-      return undefined
-    const shape = target as Record<string, unknown>
-    const targetKeys = Object.keys(shape).sort().join(",")
-    if (shape["kind"] === "issue" && targetKeys === "kind")
-      return { tool, target: { kind: "issue" }, reaction, on }
-    if (
-      shape["kind"] === "comment" &&
-      targetKeys === "comment,kind" &&
-      typeof shape["comment"] === "string"
-    )
-      return {
-        tool,
-        target: { kind: "comment", comment: shape["comment"] },
-        reaction,
-        on,
-      }
-    return undefined
-  }
-  return undefined
+function slotCallOf(tool: string, args: JsonObject): IssueSlotCall {
+  return { ...args, tool } as unknown as IssueSlotCall
 }
 
 function answerOf(error: unknown): ServerAnswer {
@@ -115,11 +87,11 @@ export function slotAppServer(read: SlotPageRead, deps: SlotAppDeps): McpAppServ
       }
     },
     async callTool(_address, tool, args) {
-      const call = slotCallOf(tool, args)
-      if (!call)
-        return { kind: "refused", reason: "Only a comment or a reaction on this issue." }
       try {
-        const done = await deps.slotCall({ page: read.pageId, call })
+        const done = await deps.slotCall({
+          page: read.pageId,
+          call: slotCallOf(tool, args),
+        })
         const structured: JsonObject = {
           outcome: done.outcome,
           ...(done.comment === undefined ? {} : { comment: done.comment }),

@@ -3,8 +3,8 @@ use super::{json, Answer, Call, Refused};
 use crate::installed_apps::transfer::{TransferError, Transfers};
 use crate::providers::slot_pages::{OpenedPage, SlotPages};
 use crate::providers::slots::{
-    slot_input, CommentOutcome, ProviderSlots, ReactOutcome, ReactionTarget, SlotError, SlotName,
-    SlotWriter, MAX_PAGE_BYTES,
+    fits_call, fits_page, slot_input, CommentOutcome, ProviderSlots, ReactOutcome, ReactionTarget,
+    SlotError, SlotName, SlotWriter,
 };
 use nessa_issues::domain::ProjectId;
 use nessa_protocol::product::generated as wire;
@@ -46,6 +46,14 @@ fn close(state: &super::ProductRouteState, page: &str) {
     }
 }
 
+pub(crate) fn end_slot_pages(state: &super::ProductRouteState) {
+    if let Some(pages) = state.slot_pages.as_ref() {
+        if let Ok(mut pages) = pages.lock() {
+            pages.end();
+        }
+    }
+}
+
 pub(crate) fn attach_slot_pages(state: &mut super::ProductRouteState) {
     state.slot_pages = state
         .provider_slots
@@ -83,18 +91,16 @@ impl Call<'_> {
         let Some(input) = slot_input(slot, &link) else {
             return json(&none);
         };
-        if page.html.is_empty()
-            || page.html.len() > MAX_PAGE_BYTES
-            || !page.uri.starts_with("ui://")
-        {
-            return json(&none);
-        }
         let page = wire::IssueSlotPage {
             uri: page.uri,
             html: page.html,
             input_json: input.to_string(),
             prefers_border: page.prefers_border,
         };
+        let shaped = serde_json::to_value(&page).map_err(|_| Refused::Unavailable)?;
+        if !fits_page(&shaped) {
+            return json(&none);
+        }
         let page_id = Uuid::new_v4().to_string();
         let opened = OpenedPage {
             owner: self.owner.clone(),
@@ -103,6 +109,7 @@ impl Call<'_> {
             slot,
             source_version,
             grant: link.grant.clone(),
+            version: link.version.clone(),
         };
         let inline = wire::IssueSlotResult {
             page_id: Some(page_id.clone()),
@@ -132,6 +139,9 @@ impl Call<'_> {
     }
 
     pub(super) async fn slot_call(&self) -> Answer {
+        if !fits_call(&self.frame.params) {
+            return Err(Refused::Invalid);
+        }
         let params: wire::IssueSlotCallParams = self.params()?;
         let call = Asked::from_wire(params.call)?;
         let opened = self
@@ -147,7 +157,7 @@ impl Call<'_> {
         }
         let slots = self.slots().ok_or(Refused::Code(Code::IssueSlotClosed))?;
         let link = match slots.link(&self.owner, &issue.project, &issue.id).await {
-            Ok(Some(link)) if link.grant == opened.grant => link,
+            Ok(Some(link)) if link.grant == opened.grant && link.version == opened.version => link,
             Ok(_) => return Err(self.end_page(&params.page, Refused::Code(Code::IssueSlotClosed))),
             Err(error) => return Err(self.end_page_on(&params.page, error)),
         };
@@ -156,6 +166,9 @@ impl Call<'_> {
             .await
             .map_err(|error| self.end_page_on(&params.page, error))?;
         if !offered {
+            return Err(self.end_page(&params.page, Refused::Code(Code::IssueSlotClosed)));
+        }
+        if self.source_version(&issue.project).await? != opened.source_version {
             return Err(self.end_page(&params.page, Refused::Code(Code::IssueSlotClosed)));
         }
         let still_open = self.pages(|pages| pages.get(&params.page) == Some(&opened))?;

@@ -16,6 +16,7 @@ struct FakeSlots {
     link: Mutex<Result<Option<SlotLink>, SlotError>>,
     offers: Mutex<bool>,
     html: Mutex<String>,
+    uri: Mutex<String>,
     written: Mutex<Vec<Written>>,
     revoked_at: Mutex<Option<&'static str>>,
 }
@@ -26,6 +27,7 @@ impl FakeSlots {
             link: Mutex::new(Ok(Some(link()))),
             offers: Mutex::new(true),
             html: Mutex::new("<p>extras</p>".to_owned()),
+            uri: Mutex::new("ui://github/issue-details".to_owned()),
             written: Mutex::default(),
             revoked_at: Mutex::default(),
         })
@@ -72,9 +74,10 @@ impl ProviderSlots for FakeSlots {
     }
     fn page<'a>(&'a self, _link: &'a SlotLink, _slot: SlotName) -> SlotFuture<'a, Result<Option<SlotPage>, SlotError>> {
         let html = self.html.lock().unwrap().clone();
+        let uri = self.uri.lock().unwrap().clone();
         Box::pin(async move {
             Ok(Some(SlotPage {
-                uri: "ui://github/issue-details".to_owned(),
+                uri,
                 html,
                 prefers_border: Some(false),
             }))
@@ -123,11 +126,8 @@ async fn window_fixture() -> IssueFixture {
     nessa_local_storage::create_directory(&private).unwrap();
     let path = private.join("issues.sqlite3");
     let service = issues_at(&path);
-    let (state, authority) = fixture(MembershipRole::Admin);
-    grants(
-        &authority,
-        &["conversation.read", "conversation.write", "credential.manage"],
-    );
+    let (state, authority) = fixture(MembershipRole::Member);
+    grants(&authority, &["conversation.read", "conversation.write"]);
     let state = state.with_issues(service.clone());
     let session = authenticate(&state).await;
     IssueFixture {
@@ -218,6 +218,16 @@ async fn a_page_the_provider_does_not_list_or_cannot_make_shows_the_plain_issue(
     *slots.link.lock().unwrap() = Ok(None);
     let reply = ask(&mut client, "issue.slot", json!({"issue": issue.id.as_str(), "slot": "issue.details"})).await;
     assert!(reply["payload"].get("page").is_none(), "{reply}");
+    *slots.link.lock().unwrap() = Ok(Some(link()));
+    for uri in ["ui://", "https://example.com/page"] {
+        *slots.uri.lock().unwrap() = uri.to_owned();
+        let reply = ask(&mut client, "issue.slot", json!({"issue": issue.id.as_str(), "slot": "issue.details"})).await;
+        assert!(reply["payload"].get("pageId").is_none(), "{uri}: {reply}");
+    }
+    *slots.uri.lock().unwrap() = "ui://github/issue-details".to_owned();
+    for _ in 0..16 {
+        open_page(&mut client, issue.id.as_str()).await;
+    }
     client.close().await;
 }
 
@@ -464,6 +474,30 @@ async fn a_revocation_seen_at_any_provider_step_ends_the_page_for_good() {
         let reply = ask(&mut client, "issue.slotCall", json!({"page": page, "call": call})).await;
         assert_eq!(reply["error"]["code"], "issue_slot_closed", "{stage}: {reply}");
     }
+    assert!(slots.written.lock().unwrap().is_empty());
+    client.close().await;
+}
+
+#[tokio::test]
+async fn a_call_outside_the_published_bounds_or_on_a_moved_item_writes_nothing() {
+    let (fixture, slots) = with_slots().await;
+    let issue = fixture.open("mirrored").await;
+    let id = issue.id.as_str();
+    let mut client = fixture.connect();
+    let page = open_page(&mut client, id).await;
+    for call in [
+        json!({"tool": "provider_comment", "body": ""}),
+        json!({"tool": "provider_comment", "body": "é".repeat(8193)}),
+        json!({"tool": "provider_react", "target": {"kind": "comment", "comment": ""}, "reaction": "+1", "on": true}),
+    ] {
+        let reply = ask(&mut client, "issue.slotCall", json!({"page": page, "call": call})).await;
+        assert_eq!(reply["error"]["code"], "invalid_request", "{call}: {reply}");
+    }
+    let mut moved = link();
+    moved.version = "v8".to_owned();
+    *slots.link.lock().unwrap() = Ok(Some(moved));
+    let reply = comment(&mut client, &page).await;
+    assert_eq!(reply["error"]["code"], "issue_slot_closed", "{reply}");
     assert!(slots.written.lock().unwrap().is_empty());
     client.close().await;
 }

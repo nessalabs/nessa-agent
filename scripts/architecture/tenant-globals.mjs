@@ -155,6 +155,14 @@ export const TENANT_GLOBALS = {
       "std::sync::LazyLock<Option<Validator>>",
       "the provider contract's slotInput schema, compiled once from the protocol files built into the binary",
     ),
+    PAGE: fixed(
+      "std::sync::LazyLock<Option<Validator>>",
+      "the product IssueSlotPage schema, compiled once from the protocol file built into the binary",
+    ),
+    CALL: fixed(
+      "std::sync::LazyLock<Option<Validator>>",
+      "the product IssueSlotCallParams schema, compiled once from the protocol file built into the binary",
+    ),
   },
   "crates/nessa-gateway/src/product/passive_read/grants.rs": {
     PUBLISHED_PASSIVE_READ_GRANTS: fixed(
