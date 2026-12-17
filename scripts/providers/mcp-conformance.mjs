@@ -199,9 +199,20 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
     const pages = []
     const latest = new Map()
     let cursor = null
-    for (let count = 0; count < MAX_PAGES; count++) {
+    const scans = capabilities.has("read")
+    if (!scans) {
       const answer = await call("provider_changed", { scope, cursor })
-      if (!answer?.value) break
+      if (answer.failure?.code !== "unsupported")
+        problems.push("provider_changed: answered without the read capability")
+    }
+    for (let count = 0; scans && count < MAX_PAGES; count++) {
+      const answer = await call("provider_changed", { scope, cursor })
+      if (!answer?.value) {
+        problems.push(
+          `provider_changed: the scan could not finish (${answer?.failure?.code ?? "no answer"})`,
+        )
+        break
+      }
       const { page } = answer.value
       pages.push({ cursor, answer: answer.value })
       for (const change of page.changes) {
@@ -220,7 +231,13 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
     for (const { cursor: from, answer } of pages) {
       if (from === null) continue
       const replay = await call("provider_changed", { scope, cursor: from })
-      if (replay?.value && !isDeepStrictEqual(replay.value, answer)) {
+      if (!replay?.value) {
+        problems.push(
+          `provider_changed: replaying a cursor failed (${replay?.failure?.code ?? "no answer"})`,
+        )
+        break
+      }
+      if (!isDeepStrictEqual(replay.value, answer)) {
         problems.push("provider_changed: replaying a cursor gave a different page")
         break
       }

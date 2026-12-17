@@ -25,6 +25,7 @@ for (const [mode, problem] of [
   ["garbage", "provider wrote a line that is not JSON"],
   ["ignores-capabilities", "provider_comment: answered without the comment capability"],
   ["stuck", "provider_changed: more=true without advancing the cursor"],
+  ["scan-unsupported", "provider_changed: the scan could not finish (unsupported)"],
   ["replay-differs", "provider_changed: replaying a cursor gave a different page"],
   ["loosens", "provider_visible: I_1 loosened its classification"],
   ["answers-stale", "provider_read: I_1 answered an unknown version"],

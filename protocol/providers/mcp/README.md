@@ -146,7 +146,9 @@ closes the page.
 A page can call only `provider_comment` and `provider_react`, through the
 app-call path under Cedar. The gateway sets the scope, handle and version
 from the slot's current input and mints the intent; the page supplies only
-the body, or the target, reaction and on or off. The page runs with no network
+the body, or the target, reaction and on or off. A call is admitted only while
+the page instance that asked is still shown, so a call left waiting by a closed
+page never runs, even after the page reopens. The page runs with no network
 access, whatever CSP the provider declares. With no slot page, the issue shows
 the plain card. These rules are modelled in
 [provider-slot](../../../docs/state/services/desktop/workspace/provider-slot.md).
@@ -156,4 +158,6 @@ the plain card. These rules are modelled in
 [vectors.json](vectors.json) holds valid and invalid values for each
 definition. `scripts/providers/mcp-conformance.mjs --scope <scope> --
 <command> [args…]` starts a stdio provider and checks it against this
-contract.
+contract. A provider passes only when every check it owes actually ran: with
+the `read` capability, a scan that cannot finish, or a cursor replay that
+fails, is a failed check, not a skipped one.

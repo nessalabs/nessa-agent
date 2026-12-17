@@ -57,6 +57,7 @@ const tools = {
   provider_open: () =>
     result({ classification: "shareable", capabilities: ["read", "poll"] }),
   provider_changed: ({ cursor }) => {
+    if (mode === "scan-unsupported") return failure("unsupported")
     if (mode === "stuck")
       return result({ page: { cursor: "stuck", more: true, changes: [] } })
     const page = pages[cursor ?? "start"]
