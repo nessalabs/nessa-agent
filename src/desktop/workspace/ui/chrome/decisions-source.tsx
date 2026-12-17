@@ -14,27 +14,29 @@ import {
 } from "react"
 import type { DecisionSource } from "../../application/ports"
 import type { Decision } from "../../model/decisions"
+import {
+  readAnswered,
+  readAsked,
+  readFailed,
+  type HeldDecisions,
+} from "../../model/decision-reads"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession } from "../../adapters/store/selectors"
-
-type Held = {
-  readonly state: "reading" | "read" | "failed"
-  readonly decisions?: readonly Decision[]
-}
 
 /**
  * One read of a chat's decisions shared by everything that shows them
  * (Chat context, the dialog, the transcript card's auto-pick line), so a
  * chat is asked once per change, not once per place it is drawn. A chat is
  * read when the first of them appears, when its ask changes, on retry, and
- * all at once when the person's decision settings change;
- * only the newest read for a chat may show what it got.
+ * all at once when the person's decision settings change. The list shown is
+ * the answer of the newest read that succeeded, and the state says how the
+ * newest read asked stands, so a read that fails never hides what an
+ * earlier read found.
  */
 class DecisionReads {
-  private readonly held = new Map<string, Held>()
+  private readonly held = new Map<string, HeldDecisions>()
   private readonly asked = new Map<string, string | undefined>()
   private readonly watching = new Map<string, number>()
-  private readonly latest = new Map<string, number>()
   private readonly listeners = new Set<() => void>()
   private reads = 0
   private changes = 0
@@ -55,7 +57,7 @@ class DecisionReads {
     }
   }
 
-  get(sessionId: string): Held | undefined {
+  get(sessionId: string): HeldDecisions | undefined {
     return this.held.get(sessionId)
   }
 
@@ -108,31 +110,29 @@ class DecisionReads {
 
   private read(sessionId: string, askId: string | undefined) {
     const current = ++this.reads
-    this.latest.set(sessionId, current)
     this.asked.set(sessionId, askId)
-    const last = this.held.get(sessionId)
-    this.set(sessionId, {
-      state: "reading",
-      ...(last?.decisions ? { decisions: last.decisions } : {}),
-    })
+    this.set(sessionId, readAsked(this.held.get(sessionId), current))
     return this.source.decisions(sessionId).then(
       (decisions) => {
-        if (this.latest.get(sessionId) === current)
-          this.set(sessionId, { state: "read", decisions })
+        this.settle(sessionId, (held) => readAnswered(held, current, decisions))
         return decisions
       },
       (error: unknown) => {
         console.error("Reading a chat's decisions failed", error)
-        if (this.latest.get(sessionId) === current) {
-          const kept = this.held.get(sessionId)?.decisions
-          this.set(sessionId, { state: "failed", ...(kept ? { decisions: kept } : {}) })
-        }
+        this.settle(sessionId, (held) => readFailed(held, current))
         return undefined
       },
     )
   }
 
-  private set(sessionId: string, held: Held) {
+  private settle(sessionId: string, next: (held: HeldDecisions) => HeldDecisions) {
+    const held = this.held.get(sessionId)
+    if (!held) return
+    const after = next(held)
+    if (after !== held) this.set(sessionId, after)
+  }
+
+  private set(sessionId: string, held: HeldDecisions) {
     this.held.set(sessionId, held)
     this.changes += 1
     this.listeners.forEach((listener) => listener())
@@ -176,8 +176,8 @@ export function useDecisionSource(): DecisionSource | null {
 }
 
 /**
- * Where a chat's decisions stand. `decisions` is the last list read for
- * this chat, kept while the next read is on its way and after one fails, so
+ * Where a chat's decisions stand. `decisions` is the list from the
+ * newest-asked read of this chat that succeeded, kept while the next read is on its way and after one fails, so
  * the rows and an open dialog stay put; `retry` asks again.
  */
 export type DecisionsRead =
