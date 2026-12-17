@@ -8,6 +8,7 @@ import { repoRoot } from "../src/capabilities.ts"
 import { systemProcesses } from "../src/process.ts"
 import {
   collectRows,
+  collectTiles,
   screenFindings,
   screensFor,
   type CoherenceScreen,
@@ -154,8 +155,10 @@ async function measureRows(
 ): Promise<{
   readonly rest: readonly MeasuredRow[]
   readonly hovered: readonly MeasuredRow[]
+  readonly tiles: readonly MeasuredRow[]
 }> {
   const rest = await page.evaluate(collectRows, { scope: scope ?? null })
+  const tiles = await page.evaluate(collectTiles, { scope: scope ?? null })
   const hovered: MeasuredRow[] = []
   for (const row of rest.slice(0, HOVERED)) {
     await page
@@ -167,7 +170,7 @@ async function measureRows(
     const same = now.find((each) => each.key === row.key)
     if (same) hovered.push(same)
   }
-  return { rest, hovered }
+  return { rest, hovered, tiles }
 }
 
 async function launchBrowser(engine: string, channel?: string): Promise<Browser> {

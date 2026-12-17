@@ -1895,6 +1895,28 @@ export const screens = [
     ],
   },
   {
+    name: "agent-card-login-expired",
+    page: "/__lightbox/?state=agents-setup-and-recovery-cards--login-expired",
+    ready: ".agent-mark-card-mark",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/provider-authentication/ui/agent-mark-card.tsx",
+      "src/provider-authentication/ui/agent-mark-card.css",
+      "src/provider-authentication/ui/agent-mark-card.states.tsx",
+    ],
+  },
+  {
+    name: "agent-card-opening-refused",
+    page: "/__lightbox/?state=agents-setup-and-recovery-cards--opening-refused",
+    ready: ".agent-mark-card-mark",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/provider-authentication/ui/agent-mark-card.tsx",
+      "src/provider-authentication/ui/agent-mark-card.css",
+      "src/provider-authentication/ui/agent-mark-card.states.tsx",
+    ],
+  },
+  {
     name: "setup-agent-picker",
     page: "/setup-preview.html",
     ready: ".nessa-setup-window",
