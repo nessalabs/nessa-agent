@@ -10,10 +10,14 @@ summary: Each committed provider page writes its issues into the issue store as
   list costs one provider call instead of two per card.
 sources:
   - docs/state/tla/services/gateway/ProviderMirrorSync.tla
-  - crates/nessa-issues/src/application/provider.rs
-  - crates/nessa-issues/src/infrastructure/sources.rs
+  - crates/nessa-issues/src/application/mirrors.rs
+  - crates/nessa-issues/src/infrastructure/mirrors.rs
+  - crates/nessa-issues/src/infrastructure/issues_from_6.sql
+  - crates/nessa-issues/src/domain/mirror.rs
+  - crates/nessa-gateway/src/providers/mcp.rs
   - crates/nessa-gateway/src/product/provider_board.rs
   - crates/nessa-gateway/src/providers/board.rs
+  - scripts/providers/mcp-scripted-provider.mjs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ProviderMirrorSync.tla
@@ -104,18 +108,49 @@ the cursor, so the next sync reads them again.
 Selecting a registration again, `cursorExpired`, or a commit that took a
 mirror out of the scope starts a full scan from a null cursor. The provider
 returns every item in the scope as it is now, each with its own
-classification, and a cursor to resume from. The scan's pages go to staging;
-existing mirrors keep serving unchanged. The final page's commit swaps
-staging in at once: each scanned handle is applied as a put, each link that
-sits in this scope and the scan did not list is closed, and the saved cursor
-becomes the scan's. Because the swap is one transaction, two mirrors never
-hold one address, and a mirror deleted while the registration was released
-is closed rather than left behind.
+classification, and a cursor to resume from. Each scan page commits its puts
+as a change page would, under the scan's epoch, and records every handle it
+listed in staging (`provider_scan_items`). Nothing closes until the final
+page: its commit closes each link that sits in this scope and the scan did
+not list, saves the scan's cursor as the scope's and empties staging, in one
+transaction. A mirror deleted while the registration was released is closed
+rather than left behind. Applying a scan page's puts early is what a change
+page carrying the same puts would do; the model applies the whole scan at
+the final commit, and the store tests check the early puts
+(`spec_provider_024_cursor_expired_scan`, `spec_provider_024_reselect_full_scan`).
+
+## As built
+
+- A mirror is an ordinary issue row; `provider_links` ties it to its
+  registration and handle and keeps its address, version, `native` (at most
+  64 KiB, as sent), web link and the provider's own workflow state name.
+- A withdrawn or closed mirror keeps its id, its link stops being shared and
+  its issue is canceled, as a GitHub mirror gone from GitHub is. A later
+  shareable put shares it again and takes the provider's status.
+- A local-only put of a handle the store does not know is skipped and counted;
+  nothing is kept of it.
+- The gateway speaks MCP over the provider process the probe starts
+  (`NESSA_ISSUE_PROVIDER_PROTOCOL=mcp`, scopes whitespace-separated in
+  `NESSA_ISSUE_PROVIDER_SCOPE`). It validates every result against its own
+  copy of `protocol/providers/mcp/v1.json`; a result the schema refuses, a
+  frame over 1 MiB or a `native` over 64 KiB closes the session. A sync reads
+  at most 20 pages per scope and asks admission before each commit; the next
+  `issue.sync` goes on from the saved cursor. Each sync's counts (opened,
+  followed, withdrawn, skipped, pages, rescans, expired cursors, stopped
+  scopes) go to the probe's audit record.
+- The issue backup copies the whole issue database, so links, `native` and
+  scope cursors are in it.
+- `scripts/providers/mcp-scripted-provider.mjs` is the provider the gateway
+  tests and the eval story run. It keeps no state: every call reads
+  `world.json` in its working directory (`items` by handle, an append-only
+  `log` of puts and removals that number cursors index, a `floor` below which
+  cursors expire, a `page` size, `revoked` scopes), so a check changes the
+  provider's world between syncs by rewriting that file.
 
 ## A list
 
-The board asks the provider once whether the scope is still readable, then
-serves the saved mirrors. A revoked answer serves nothing and records the
+The board asks the provider once whether its scopes are still readable
+(`provider_open` for each), then serves the saved mirrors. A revoked answer serves nothing and records the
 outcome, which also stops the next sync until access returns. Withdrawal of
 a single item arrives as its removal or local-only put on the next page. This
 list rule is checked by the [issue source sync](issue-source-sync.md) model,
