@@ -1,5 +1,6 @@
 import type { RpcRequester } from "../application/session-port.js"
 import {
+  EnterpriseErrorCode,
   ProductMethod,
   type EnterpriseLeaveResult,
   type EnterpriseStatusResult,
@@ -7,6 +8,7 @@ import {
   type OrgPolicySetParams,
   type OrgPolicySetResult,
 } from "../generated/product.js"
+import { NessaRpcError } from "../application/rpc-error.js"
 import { checkedRequests } from "./checked-requests.js"
 
 export type EnterpriseApi = {
@@ -31,4 +33,12 @@ export function createEnterpriseApi(port: RpcRequester): EnterpriseApi {
     setPolicy: async (params) =>
       (await session.request(ProductMethod.OrgPolicySet, params)) as OrgPolicySetResult,
   }
+}
+
+const refusals = new Set<string>(Object.values(EnterpriseErrorCode))
+
+export function enterpriseRefusal(error: unknown): EnterpriseErrorCode | undefined {
+  return error instanceof NessaRpcError && refusals.has(error.code)
+    ? (error.code as EnterpriseErrorCode)
+    : undefined
 }

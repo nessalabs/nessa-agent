@@ -1,6 +1,6 @@
 import { resolve } from "node:path"
 import type { Page } from "playwright"
-import { build, type Plugin, type Rollup } from "vite"
+import type { Plugin, Rollup } from "vite"
 import { repoRoot } from "../../src/capabilities.ts"
 
 export const SOURCE_MODULES_PATH = "/__eval-source-modules.js"
@@ -25,6 +25,7 @@ function entryPlugin(sources: readonly string[]): Plugin {
 }
 
 async function bundle(sources: readonly string[]): Promise<string> {
+  const { build } = await import("vite")
   const result = await build({
     configFile: false,
     root: repoRoot,

@@ -5,7 +5,7 @@ import { createChatInWindow } from "../pages/workspace.ts"
 
 const TRANSCRIPT = ".workspace-transcript"
 const WORK_TOGGLE = '[data-slot="tool-trace-line"]'
-const STEP_ROW = '[data-slot="tool-trace-step"]'
+const LAST_STEP_ROW = 'div:last-child > [data-slot="tool-trace-step"]'
 const EARLIER_ROW = '[data-slot="tool-trace-earlier"]'
 const TOLERANCE = 1
 
@@ -49,7 +49,9 @@ function pressAndSample(page: Page, selector: string): Promise<PressSample> {
           const moving = Array.from(
             scroller.querySelectorAll('[data-slot="tool-trace"]'),
           ).some((trace) =>
-            trace.getAnimations().some((animation) => animation.playState === "running"),
+            trace
+              .getAnimations({ subtree: true })
+              .some((animation) => animation.playState === "running"),
           )
           if ((tops.length < 2 || held || moving) && now - start < 1000) {
             requestAnimationFrame(step)
@@ -83,7 +85,9 @@ async function waitDisclosureSettled(page: Page, abort: AbortSignal): Promise<vo
         const moving = Array.from(
           scroller.querySelectorAll('[data-slot="tool-trace"]'),
         ).some((trace) =>
-          trace.getAnimations().some((animation) => animation.playState === "running"),
+          trace
+            .getAnimations({ subtree: true })
+            .some((animation) => animation.playState === "running"),
         )
         return !scroller.hasAttribute("data-disclosure-hold") && !moving
       }, TRANSCRIPT),
@@ -189,11 +193,29 @@ export default story(
       "folded tool trace line to appear",
     )
 
+    await waitFor(
+      () => page.locator('[data-slot="tool-trace"]').first().getAttribute("data-status"),
+      (status) => status === "complete",
+      abort,
+      "the window to show the tool run settled",
+    )
     await pinTranscript(page, true)
     if ((await line.getAttribute("aria-expanded")) === "true") {
       await line.evaluate((element) => (element as HTMLElement).click())
-      await waitDisclosureSettled(page, abort)
     }
+    await waitDisclosureSettled(page, abort)
+    await waitFor(
+      () =>
+        page.evaluate(
+          () =>
+            document
+              .querySelector('.workspace-transcript [data-slot="tool-trace-body"]')
+              ?.getBoundingClientRect().height ?? -1,
+        ),
+      (height) => height === 0,
+      abort,
+      "tool run to finish closing",
+    )
     await pinTranscript(page, true)
     const openedEnd = await pressAndSample(page, WORK_TOGGLE)
     assert.equal(openedEnd.visible, true, "group-end header is visible")
@@ -223,18 +245,18 @@ export default story(
     assertHeaderStable(openedTop, "opening the run away from end")
 
     await pinTranscript(page, true)
-    const stepSample = await pressAndSample(page, STEP_ROW)
+    const stepSample = await pressAndSample(page, LAST_STEP_ROW)
     assert.equal(stepSample.visible, true, "step-end row is visible")
     assertHeaderStable(stepSample, "opening a tool call row")
-    const cardState = await page.evaluate(() => {
-      const row = document.querySelector('[data-slot="tool-trace-step"]')
+    const cardState = await page.evaluate((selector) => {
+      const row = document.querySelector(`.workspace-transcript ${selector}`)
       const detailsId = row?.getAttribute("aria-controls")
       const details = detailsId ? document.getElementById(detailsId) : null
       return {
         expanded: row?.getAttribute("aria-expanded") === "true",
         hasDetails: details !== null && details.getBoundingClientRect().height > 20,
       }
-    })
+    }, LAST_STEP_ROW)
     assert.equal(cardState.expanded, true, "tool call row marks aria-expanded=true")
     assert.equal(cardState.hasDetails, true, "tool call details opened under row")
 
@@ -268,17 +290,23 @@ export default story(
           node.dataset.followProbe = ""
           node.style.height = "120px"
           inner.append(node)
-          requestAnimationFrame(() =>
-            requestAnimationFrame(() => {
-              resolve({
-                grew: node.getBoundingClientRect().height,
-                distance:
-                  scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight,
-                held: scroller.hasAttribute("data-disclosure-hold"),
-              })
-              node.remove()
-            }),
-          )
+          let frames = 0
+          const sample = () => {
+            frames += 1
+            const distance =
+              scroller.scrollHeight - scroller.scrollTop - scroller.clientHeight
+            if (distance >= 24 && frames < 30) {
+              requestAnimationFrame(sample)
+              return
+            }
+            resolve({
+              grew: node.getBoundingClientRect().height,
+              distance,
+              held: scroller.hasAttribute("data-disclosure-hold"),
+            })
+            node.remove()
+          }
+          requestAnimationFrame(sample)
         }),
       TRANSCRIPT,
     )

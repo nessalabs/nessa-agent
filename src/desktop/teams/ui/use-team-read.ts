@@ -1,9 +1,14 @@
 import { useCallback, useEffect, useReducer, useRef } from "react"
 import { noRead, shownRead, teamReadReducer, type Shown } from "../model/team-reads"
 
+export interface TeamReadStart {
+  readonly onMount: boolean
+}
+
 export function useAnsweredTeamRead<T>(
   load: (() => Promise<T>) | undefined,
   key: string,
+  start: TeamReadStart = { onMount: true },
 ): readonly [Shown<T>, () => void, () => Promise<void>] {
   const [state, dispatch] = useReducer(teamReadReducer<T>, undefined, () => noRead<T>())
   const asked = useRef(0)
@@ -23,9 +28,10 @@ export function useAnsweredTeamRead<T>(
   const reread = useCallback(() => {
     void answered()
   }, [answered])
+  const onMount = start.onMount
   useEffect(() => {
-    reread()
-  }, [reread, key])
+    if (onMount) reread()
+  }, [reread, key, onMount])
   return [
     shownRead(state.key === key ? state : noRead<T>(), reread),
     reread,

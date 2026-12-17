@@ -59,6 +59,7 @@ const categoryIcons: Record<SettingsCategoryId, DesktopIconRole> = {
   webhooks: "share",
   people: "teams",
   teams: "teams",
+  enterprise: "teams",
   usage: "timer",
 }
 

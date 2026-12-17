@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { advancedMode, gateway, mock, story, waitFor } from "../../src/index.ts"
+import { closeSettings } from "../../src/window-settings.ts"
 import { sendAndExpectReply } from "../pages/workspace.ts"
 
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
@@ -31,6 +32,8 @@ export default story(
     assert.ok(codexEntry !== undefined, "paired catalogue must include codex")
     assert.ok(codexEntry.models.length >= 1, "codex catalogue entry must list models")
 
+    await advancedMode(page, abort)
+    await closeSettings(page, abort)
     await page.keyboard.press("ControlOrMeta+n")
     const chip = page.locator(`${FOCUSED_PANE} ${MODEL_CHIP}`).first()
     await waitFor(

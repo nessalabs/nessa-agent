@@ -3,7 +3,7 @@ import { gateway, person, story } from "../../src/index.ts"
 
 export default story(
   {
-    rule: "ENTORG-018",
+    rule: "ENTORG-019",
     scenario: "of-one-cannot-leave",
     needs: ["world.local", "enterprise.status"],
     world: {

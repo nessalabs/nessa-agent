@@ -467,7 +467,7 @@ impl World {
 }
 
 #[tokio::test]
-async fn spec_entorg_016_publish_at_start() {
+async fn spec_entorg_017_publish_at_start() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
     assert_eq!(world.publish().await, Passed::Published);
     assert_eq!(
@@ -481,7 +481,7 @@ async fn spec_entorg_016_publish_at_start() {
 }
 
 #[tokio::test]
-async fn spec_entorg_016_listed_not_rebound() {
+async fn spec_entorg_017_listed_not_rebound() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
     assert_eq!(world.publish().await, Passed::Published);
     let first = world.person_of(&world.held(), "sub-5");
@@ -499,7 +499,7 @@ async fn spec_entorg_016_listed_not_rebound() {
 }
 
 #[tokio::test]
-async fn spec_entorg_016_unchanged_not_republished() {
+async fn spec_entorg_017_unchanged_not_republished() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
     assert_eq!(world.publish().await, Passed::Published);
     world.apply.forget();
@@ -514,7 +514,7 @@ async fn spec_entorg_016_unchanged_not_republished() {
 }
 
 #[tokio::test]
-async fn spec_entorg_016_dropped_member_leaves_the_publication() {
+async fn spec_entorg_017_dropped_member_leaves_the_publication() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
     assert_eq!(world.publish().await, Passed::Published);
     world.registry.set(snapshot(3, &[5]));
@@ -525,7 +525,7 @@ async fn spec_entorg_016_dropped_member_leaves_the_publication() {
 }
 
 #[tokio::test]
-async fn spec_entorg_017_rule_reaches_the_enterprise_by_publication() {
+async fn spec_entorg_018_rule_reaches_the_enterprise_by_publication() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
     assert_eq!(world.publish().await, Passed::Published);
     let mut hidden = snapshot(2, &[5]);
@@ -548,7 +548,7 @@ async fn spec_entorg_017_rule_reaches_the_enterprise_by_publication() {
 }
 
 #[tokio::test]
-async fn spec_entorg_018_leave_publishes_first() {
+async fn spec_entorg_019_leave_publishes_first() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
     assert_eq!(world.leave().await, Left::Leaving);
     assert_eq!(
@@ -567,7 +567,7 @@ async fn spec_entorg_018_leave_publishes_first() {
 }
 
 #[tokio::test]
-async fn spec_entorg_018_binds_while_leaving() {
+async fn spec_entorg_019_binds_while_leaving() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
     assert_eq!(world.leave().await, Left::Leaving);
     world.apply.forget();
@@ -587,7 +587,7 @@ async fn spec_entorg_018_binds_while_leaving() {
 }
 
 #[tokio::test]
-async fn spec_entorg_018_leave_again_unchanged() {
+async fn spec_entorg_019_leave_again_unchanged() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
     assert_eq!(world.leave().await, Left::Leaving);
     world.apply.forget();
@@ -596,7 +596,7 @@ async fn spec_entorg_018_leave_again_unchanged() {
 }
 
 #[tokio::test]
-async fn spec_entorg_018_no_leave_without_publication() {
+async fn spec_entorg_019_no_leave_without_publication() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
     world.apply.busy_publish.store(true, Ordering::SeqCst);
     assert_eq!(world.leave().await, Left::Busy);
@@ -609,7 +609,7 @@ async fn spec_entorg_018_no_leave_without_publication() {
 }
 
 #[tokio::test]
-async fn spec_entorg_018_of_one_cannot_leave() {
+async fn spec_entorg_019_of_one_cannot_leave() {
     let world = world(of_one_world(&org("o1")).await, "solo-o1", &[5]).await;
     assert_eq!(world.leave().await, Left::Refused(Refusal::EnterpriseOfOne));
     assert_eq!(world.link.state(), Some(OrgState::Joined));
@@ -617,7 +617,7 @@ async fn spec_entorg_018_of_one_cannot_leave() {
 }
 
 #[tokio::test]
-async fn spec_entorg_018_leave_again_after_restart() {
+async fn spec_entorg_019_leave_again_after_restart() {
     let store = served_world(&org("o1")).await;
     let first = world(store.clone(), "ent-e", &[5]).await;
     assert_eq!(first.leave().await, Left::Leaving);
@@ -631,7 +631,7 @@ async fn spec_entorg_018_leave_again_after_restart() {
 }
 
 #[tokio::test]
-async fn spec_entorg_016_member_of_another_issuer_not_bound() {
+async fn spec_entorg_017_member_of_another_issuer_not_bound() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
     let mut other = snapshot(1, &[5, 6]);
     other.people[1].sign_in = Some(ExternalSignIn {
@@ -656,7 +656,7 @@ impl RegistryFence for Stuck {
 }
 
 #[tokio::test]
-async fn spec_entorg_016_registry_down_publishes_nothing() {
+async fn spec_entorg_017_registry_down_publishes_nothing() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
     world.registry.down.store(true, Ordering::SeqCst);
     assert_eq!(world.publish().await, Passed::RegistryUnavailable);
@@ -665,7 +665,7 @@ async fn spec_entorg_016_registry_down_publishes_nothing() {
 }
 
 #[tokio::test]
-async fn spec_entorg_016_too_large_binds_nobody() {
+async fn spec_entorg_017_too_large_binds_nobody() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
     let mut large = snapshot(2, &[5]);
     large.people = (0..=MAX_PUBLISHED_PEOPLE)
@@ -689,7 +689,7 @@ async fn spec_entorg_016_too_large_binds_nobody() {
 }
 
 #[tokio::test]
-async fn spec_entorg_016_member_without_sign_in_bound_only_under_the_local_issuer() {
+async fn spec_entorg_017_member_without_sign_in_bound_only_under_the_local_issuer() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
     let mut local = snapshot(1, &[5, 6]);
     local.people[1].sign_in = None;
@@ -703,7 +703,7 @@ async fn spec_entorg_016_member_without_sign_in_bound_only_under_the_local_issue
 }
 
 #[tokio::test]
-async fn spec_entorg_016_removed_person_left_out() {
+async fn spec_entorg_017_removed_person_left_out() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
     assert_eq!(world.publish().await, Passed::Published);
     let removed = world.person_of(&world.held(), "sub-6").unwrap();
@@ -734,14 +734,14 @@ async fn spec_entorg_016_removed_person_left_out() {
 }
 
 #[tokio::test]
-async fn spec_entorg_016_no_view_publishes_nothing() {
+async fn spec_entorg_017_no_view_publishes_nothing() {
     let world = world(of_one_world(&org("o1")).await, "ent-e", &[5]).await;
     assert_eq!(world.publish().await, Passed::NoView);
     assert!(world.apply.calls().is_empty());
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_entorg_018_leave_timeout_reads_the_state() {
+async fn spec_entorg_019_leave_timeout_reads_the_state() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
     assert_eq!(
         world.link.leave(&world.registry, &Stuck).await,
@@ -752,7 +752,7 @@ async fn spec_entorg_018_leave_timeout_reads_the_state() {
 }
 
 #[tokio::test]
-async fn spec_entorg_018_leave_records_who_asked() {
+async fn spec_entorg_019_leave_records_who_asked() {
     let store = served_world(&org("o1")).await;
     let world = world(store, "ent-e", &[5]).await;
     let registry = Arc::new(Registry::new(snapshot(1, &[5])));
@@ -780,7 +780,7 @@ async fn spec_entorg_018_leave_records_who_asked() {
 }
 
 #[tokio::test(start_paused = true)]
-async fn spec_entorg_018_leave_committed_then_timed_out_answers_leaving() {
+async fn spec_entorg_019_leave_committed_then_timed_out_answers_leaving() {
     let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
     world.apply.hang_after_leave.store(true, Ordering::SeqCst);
     assert_eq!(
