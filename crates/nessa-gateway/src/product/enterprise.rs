@@ -9,7 +9,7 @@ use nessa_protocol::product::generated::{
     EnterpriseErrorCode, EnterpriseOrganization, EnterpriseRole, EnterpriseStatusResult,
     EnterpriseViewAge,
 };
-use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 
 pub(super) async fn status(
     state: &ProductRouteState,
@@ -37,7 +37,7 @@ pub(super) async fn status(
     };
     let organization_admin = snapshot.membership.role() == MembershipRole::Admin;
     match status_of(&link, organization_admin, state.clock.unix_milliseconds()) {
-        Some(status) => success(&frame.id, &result(status)),
+        Some(status) => success(&frame.id, &result(&frame.id, status)),
         None => failure(
             &frame.id,
             EnterpriseErrorCode::EnterpriseUnavailable.as_str(),
@@ -45,9 +45,25 @@ pub(super) async fn status(
     }
 }
 
-fn result(status: EnterpriseStatus) -> EnterpriseStatusResult {
-    let complete = status.organizations.len() <= MAX_STATUS_ORGANIZATIONS;
-    EnterpriseStatusResult {
+fn result(request_id: &str, status: EnterpriseStatus) -> EnterpriseStatusResult {
+    let offered = status.organizations.len();
+    let rows: Vec<EnterpriseOrganization> = status
+        .organizations
+        .into_iter()
+        .take(MAX_STATUS_ORGANIZATIONS)
+        .map(|row| EnterpriseOrganization {
+            organization_id: row.organization.as_str().to_owned(),
+            name: row.name,
+            state: match row.state {
+                OrgState::Joined => "joined",
+                OrgState::Leaving => "leaving",
+                OrgState::Left => "left",
+            }
+            .to_owned(),
+            yours: row.yours,
+        })
+        .collect();
+    let mut answer = EnterpriseStatusResult {
         enterprise_id: status.enterprise.as_str().to_owned(),
         name: status.name,
         of_one: status.of_one,
@@ -58,23 +74,8 @@ fn result(status: EnterpriseStatus) -> EnterpriseStatusResult {
                 EnterpriseRole::Member
             }
         }),
-        organizations: status
-            .organizations
-            .into_iter()
-            .take(MAX_STATUS_ORGANIZATIONS)
-            .map(|row| EnterpriseOrganization {
-                organization_id: row.organization.as_str().to_owned(),
-                name: row.name,
-                state: match row.state {
-                    OrgState::Joined => "joined",
-                    OrgState::Leaving => "leaving",
-                    OrgState::Left => "left",
-                }
-                .to_owned(),
-                yours: row.yours,
-            })
-            .collect(),
-        complete,
+        organizations: Vec::new(),
+        complete: false,
         view: EnterpriseViewAge {
             revision: status.revision,
             issued_at_ms: status.issued_at_ms,
@@ -82,7 +83,23 @@ fn result(status: EnterpriseStatus) -> EnterpriseStatusResult {
             max_age_ms: status.max_age_ms,
             fresh: status.fresh,
         },
+    };
+    let limit = MAX_PAYLOAD_BYTES as usize;
+    let mut size = success(request_id, &answer)
+        .to_wire_text()
+        .map_or(usize::MAX, |wire| wire.len());
+    for row in rows {
+        let row_len = serde_json::to_string(&row).map_or(usize::MAX, |text| {
+            text.len() + usize::from(!answer.organizations.is_empty())
+        });
+        if size.saturating_add(row_len) > limit {
+            break;
+        }
+        size = size.saturating_add(row_len);
+        answer.organizations.push(row);
     }
+    answer.complete = answer.organizations.len() == offered;
+    answer
 }
 
 #[cfg(test)]
