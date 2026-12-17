@@ -603,11 +603,9 @@ fn oracle(
                     .any(|joining| joining.person == *person)
             });
             let mismatch = !acceptance.people.iter().all(resolves_here) || !everyone_listed;
-            let relaxed = held_people.iter().any(|(person, held)| {
-                record
-                    .standing(person)
-                    .is_some_and(|here| here.restriction() < held.restriction())
-            });
+            let relaxed = held_people
+                .iter()
+                .any(|(person, held)| record.standing(person).is_some_and(|here| here < *held));
             refused(
                 first(&[
                     (
@@ -697,10 +695,10 @@ fn oracle(
                 Expect::Refused(Refusal::IdentitySourceMismatch)
             } else if let Some(found) = record.resolve(binding) {
                 let newly_carried = match actor {
-                    Actor::Organization(organization) => {
+                    Actor::Organization(organization) if !record.is_of_one() => {
                         !record.carry_of(organization).contains(found.id())
                     }
-                    Actor::Person(_) | Actor::Authority => false,
+                    Actor::Organization(_) | Actor::Person(_) | Actor::Authority => false,
                 };
                 if found.standing() == Standing::Removed {
                     Expect::Refused(Refusal::PersonRemoved)
@@ -1135,29 +1133,63 @@ fn holds_what_a_record_may_keep(record: &EnterpriseRecord, change: &Change) {
     }
 }
 
-fn holds_for_the_binder(after: &EnterpriseRecord, actor: &Actor, change: &Change) {
-    let (Change::Bind { binding, .. }, Actor::Organization(organization)) = (change, actor) else {
-        return;
-    };
-    let id = after.resolve(binding).map(|found| found.id().clone());
-    assert!(
-        id.is_some_and(|id| after.carry_of(organization).contains(&id)),
-        "a person an organization bound is carried by it"
-    );
+fn expected_carry(
+    before: &EnterpriseRecord,
+    after: &EnterpriseRecord,
+    actor: &Actor,
+    change: &Change,
+    organization: &OrganizationId,
+) -> BTreeSet<PersonId> {
+    let mut carried = before.carry_of(organization);
+    match (change, actor) {
+        (Change::Join { acceptance }, _) if acceptance.organization == *organization => acceptance
+            .people
+            .iter()
+            .map(|joining| joining.person.clone())
+            .collect(),
+        (Change::Leave { organization: left } | Change::RemoveOrg { organization: left }, _)
+            if left == organization =>
+        {
+            carried.extend(before.members_of(organization));
+            carried
+        }
+        (
+            Change::FinishLeave {
+                organization: left, ..
+            },
+            _,
+        ) if left == organization => BTreeSet::new(),
+        (Change::Bind { binding, .. }, Actor::Organization(binder))
+            if binder == organization && !before.is_of_one() =>
+        {
+            carried.extend(after.resolve(binding).map(|found| found.id().clone()));
+            carried
+        }
+        _ => carried,
+    }
 }
 
-fn holds_carry_growing(before: &EnterpriseRecord, after: &EnterpriseRecord, change: &Change) {
-    for row in before.orgs() {
-        let organization = row.organization();
-        let ends = matches!(change, Change::FinishLeave { organization: left, .. } if left == organization);
-        if !before.holds(organization) || ends {
-            continue;
-        }
-        assert!(
-            before
-                .carry_of(organization)
-                .is_subset(&after.carry_of(organization)),
-            "what an organization carries shrank after {change:?}"
+fn holds_carry_exactly(
+    before: &EnterpriseRecord,
+    after: &EnterpriseRecord,
+    actor: &Actor,
+    change: &Change,
+) {
+    let organizations: BTreeSet<OrganizationId> = before
+        .orgs()
+        .chain(after.orgs())
+        .map(|row| row.organization().clone())
+        .chain(change.target_org().cloned())
+        .chain(match actor {
+            Actor::Organization(binder) => Some(binder.clone()),
+            Actor::Person(_) | Actor::Authority => None,
+        })
+        .collect();
+    for organization in &organizations {
+        assert_eq!(
+            after.carry_of(organization),
+            expected_carry(before, after, actor, change, organization),
+            "what {organization:?} carries after {change:?} by {actor:?}"
         );
     }
 }
@@ -1253,8 +1285,7 @@ fn check_all(records: &[EnterpriseRecord], person_rule: bool) -> usize {
                         match (oracle(record, &actor, &change, &holder, now_ms), &decision) {
                             (Expect::Commit, Decision::Committed(after)) => {
                                 holds_after_commit(record, after, &change, &holder);
-                                holds_for_the_binder(&after.record, &actor, &change);
-                                holds_carry_growing(record, &after.record, &change);
+                                holds_carry_exactly(record, &after.record, &actor, &change);
                             }
                             (Expect::Unchanged, Decision::Unchanged) => {}
                             (Expect::Refused(want), Decision::Refused(got)) => assert_eq!(want, *got, "{change:?} on {record:?}"),

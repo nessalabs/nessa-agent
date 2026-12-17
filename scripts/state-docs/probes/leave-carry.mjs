@@ -28,6 +28,12 @@ export const probes = [
   },
   {
     document,
+    name: "Every publication adds its members to what is carried",
+    expectedRules: ["KeepsNobodyElse"],
+    mutate: off("CarryOnlyAtLeave"),
+  },
+  {
+    document,
     name: "Witness: a leave finishes",
     expectedRules: ["Witness"],
     mutate: witness("NoFinish"),

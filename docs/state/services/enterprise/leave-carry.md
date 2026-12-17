@@ -6,8 +6,9 @@ status: proposed
 parent: enterprise
 summary: "A finished leave makes the organization an enterprise of one that
   holds every person the organization bound in the enterprise and every member
-  of the publication it had when it started leaving. The organization's link
-  publishes before it asks to leave, so its own leave keeps all its members."
+  of the publication it had when it started leaving, and nobody else. The
+  organization's link publishes before it asks to leave, so its own leave keeps
+  all its members."
 sources:
   - docs/state/tla/services/enterprise/OrgLeaveCarry.tla
   - docs/design/enterprise-layer/contracts.md
@@ -24,24 +25,25 @@ model:
       picked from the directory, with no bind."
     Drop: "An organization admin ends a membership."
     Publish: "The organization publishes its membership while Joined."
-    Leave: "The organization's admin leaves once its link has published its
-      current membership; the store folds that publication into what the
-      organization carries."
+    Leave: "The organization's admin leaves once its link has published its current
+      membership; the store folds that publication into what the organization
+      carries."
     Remove: "An enterprise admin removes the organization; the store folds the kept
       publication into what it carries."
     Finish: "The authority finishes the leave and makes the enterprise of one from
       exactly what the organization carries."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-17T09:56:20.995Z
+  date: 2026-12-17T10:15:25.956Z
   config: tla/services/enterprise/OrgLeaveCarry.cfg
-  modelDigest: 565201377f40e7527e515f8ea6ff554c19b54c8296a0a3e6df5226f6defa152d
+  modelDigest: 16f5a39a3976d3b29829c30bcba3a911e9eb47ca29a7ff2c205230bf91826ed1
   states: 120
   held:
     - TypeOK
     - KeepsEveryoneBound
     - OwnLeaveKeepsMembers
     - KeepsLastPublication
+    - KeepsNobodyElse
     - Witness
   broke: []
   unchecked: []
@@ -92,9 +94,14 @@ publication takes.
   enterprise is held by its new enterprise of one.
 - `KeepsLastPublication`: from the moment it starts leaving, every member of
   the organization's kept publication is carried.
+- `KeepsNobodyElse`: the new enterprise of one holds nobody else: only
+  people the organization bound and members of the publication it had when
+  it started leaving. A member dropped before that publication, or a person
+  another organization bound, stays behind.
 - `OwnLeaveKeepsMembers`: the organization's own leave carries everyone who
   was its member when it asked to leave, because its link published them
-  first and the leave folded that publication in.
+  first and the leave folded that publication in. The authority cannot check
+  this; the organization's link (ENT-2b) holds it, and the model assumes it.
 
 ## Who owns what
 
@@ -115,12 +122,18 @@ publication takes.
   organization's link holds it.
 - **The leave must fold the publication in.** The finished leave reads only
   the carried set, so without the fold the published members are lost.
+- **Only the leave folds a publication in.** If every publication added its
+  members, a member dropped before the last publication would still be
+  carried.
 - **How it got here.** A first model let a publication after the leave
   replace the leave's membership. A second design carried a publication in
   the leave request, which let one request name two organizations. A third
-  let a Leaving organization publish, which let a removed organization pull
-  any person's record into its view and its enterprise of one. Now the leave
+  let a Leaving organization publish, so a removed organization could still
+  widen what it receives after the enterprise admin removed it. Now the leave
   folds the kept publication in, and a Leaving organization cannot publish.
+  A publication made while Joined can still list any person the enterprise
+  holds, and that person is carried: checking publication members against
+  the organization's binds is outside this model and this change.
 
 ## Bounded rule model
 
@@ -145,6 +158,7 @@ outside verification.
 | The authority forgets which organization bound a person | `KeepsEveryoneBound` |
 | The organization asks to leave with members it never published | `OwnLeaveKeepsMembers` |
 | A leave does not fold the kept publication into what is carried | `KeepsLastPublication` |
+| Every publication adds its members to what is carried | `KeepsNobodyElse` |
 | Witness: a leave finishes | `Witness` |
 | Witness: a bind is in flight while Leaving | `Witness` |
 | Witness: a person added from the directory is carried | `Witness` |

@@ -248,6 +248,45 @@ async fn spec_entorg_011_leave_hands_over() {
 }
 
 #[tokio::test]
+async fn spec_entorg_011_dropped_member_left_behind() {
+    let world = two_joined().await;
+    committed(world.bind_as(&world.e.clone(), &org("o2"), 6).await);
+    committed(
+        world
+            .apply(
+                &world.e,
+                &by(&org("o1")),
+                Change::Publish {
+                    publication: publication(&org("o1"), 1, &[6]),
+                },
+            )
+            .await,
+    );
+    committed(world.leave_after_publishing(&org("o1"), 2, &[]).await);
+    let next = world.finish(&org("o1")).await;
+    let alone = world.store.read(&next).await.unwrap();
+    assert!(
+        alone.person(&person(6)).is_none(),
+        "a member dropped before the last publication is not carried"
+    );
+}
+
+#[tokio::test]
+async fn spec_entorg_011_other_binds_left_behind() {
+    let world = two_joined().await;
+    committed(world.bind_as(&world.e.clone(), &org("o2"), 7).await);
+    committed(world.bind_as(&world.e.clone(), &org("o1"), 8).await);
+    committed(world.leave_after_publishing(&org("o1"), 1, &[8]).await);
+    let next = world.finish(&org("o1")).await;
+    let alone = world.store.read(&next).await.unwrap();
+    assert!(
+        alone.person(&person(7)).is_none(),
+        "a person another organization bound is not carried"
+    );
+    assert!(world.holds(&next, 8).await);
+}
+
+#[tokio::test]
 async fn a_leaving_organization_cannot_publish() {
     let world = two_joined().await;
     committed(world.leave_after_publishing(&org("o1"), 1, &[]).await);

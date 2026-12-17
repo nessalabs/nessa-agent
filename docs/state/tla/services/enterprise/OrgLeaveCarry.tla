@@ -18,6 +18,7 @@ CONSTANTS People, Known, None
 TrackBinds == TRUE              \* FALSE: the authority forgets which organization bound a person
 PublishBeforeLeave == TRUE      \* FALSE: the organization asks to leave with members it never published
 FoldOnLeave == TRUE             \* FALSE: a leave does not fold the kept publication into what is carried
+CarryOnlyAtLeave == TRUE        \* FALSE: every publication adds its members to what is carried
 
 VARIABLES
   st,         \* "Joined", "Leaving" or "Left"         owner: the enterprise's store
@@ -80,7 +81,8 @@ Publish ==
   /\ st = "Joined"
   /\ published # members
   /\ published' = members
-  /\ UNCHANGED <<st, bound, kept, inflight, members, carried, own, atLeave>>
+  /\ kept' = IF CarryOnlyAtLeave THEN kept ELSE kept \cup members
+  /\ UNCHANGED <<st, bound, inflight, members, carried, own, atLeave>>
 
 \* The organization's own admin leaves once its link has published its
 \* current membership.
@@ -117,6 +119,10 @@ KeepsEveryoneBound == st = "Left" => bound \subseteq carried
 \* leaving is carried.
 KeepsLastPublication == st # "Joined" => published \subseteq kept
 
+\* The enterprise of one holds nobody else: only people the organization
+\* bound and members of the publication it had when it started leaving.
+KeepsNobodyElse == st = "Left" => carried \subseteq bound \cup published
+
 \* An organization's own leave carries everyone who was its member when it
 \* asked to leave.
 OwnLeaveKeepsMembers == st = "Left" /\ own => atLeave \subseteq carried
@@ -128,7 +134,7 @@ TypeOK ==
   /\ carried = None \/ carried \subseteq Ids
   /\ own \in BOOLEAN /\ atLeave \subseteq Ids
 
-Healthy == KeepsEveryoneBound /\ KeepsLastPublication /\ OwnLeaveKeepsMembers
+Healthy == KeepsEveryoneBound /\ KeepsLastPublication /\ KeepsNobodyElse /\ OwnLeaveKeepsMembers
 
 Next ==
   /\ Healthy

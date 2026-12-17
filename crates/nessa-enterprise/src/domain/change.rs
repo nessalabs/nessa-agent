@@ -542,11 +542,9 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
     if held_people.keys().any(|person| !listed.contains(person)) {
         return Err(Refusal::IdentitySourceMismatch);
     }
-    let relaxed = held_people.iter().any(|(person, held)| {
-        draft
-            .standing(person)
-            .is_some_and(|here| here.restriction() < held.restriction())
-    });
+    let relaxed = held_people
+        .iter()
+        .any(|(person, held)| draft.standing(person).is_some_and(|here| here < *held));
     if relaxed {
         return Err(Refusal::StandingRelaxed);
     }
@@ -698,8 +696,8 @@ fn bind(
         return Err(Refusal::IdentitySourceMismatch);
     }
     let binder = match actor {
-        Actor::Organization(organization) => Some(organization.clone()),
-        Actor::Person(_) | Actor::Authority => None,
+        Actor::Organization(organization) if !draft.is_of_one() => Some(organization.clone()),
+        Actor::Organization(_) | Actor::Person(_) | Actor::Authority => None,
     };
     if let Some(found) = draft.resolve(binding) {
         if found.standing == Standing::Removed {

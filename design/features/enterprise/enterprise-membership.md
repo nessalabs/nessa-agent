@@ -43,9 +43,9 @@ nessa-agent#1884.
   Required scenarios: fresh-local-gateway, fresh-hosted-gateway, status-of-one
 - **ENTORG-010**: With the authority unreachable past the view's maximum age, an organization keeps serving its own members, refuses cross-organization work with `enterprise_view_too_old`, and recovers on the next signed view.
   Required scenarios: authority-down, authority-back
-- **ENTORG-011** [model]: A finished leave keeps every person the organization bound, with the same id and record. The store keeps one carried set per organization: a bind by the organization adds the person (while Joined or Leaving), a join sets it to the people the join listed, and a leave or removal adds every member of the kept publication in the same commit. The enterprise of one a finished leave makes holds exactly that set. A Leaving organization cannot publish. A person added from the directory is kept only if a publication listed them before the leave started; the organization's link publishes before it asks to leave (held by ENT-2b), so its own leave keeps all its members.
-  Model rules: enterprise-leave-carry#KeepsEveryoneBound, enterprise-leave-carry#KeepsLastPublication, enterprise-leave-carry#OwnLeaveKeepsMembers
-  Required scenarios: bound-while-leaving, leave-hands-over, last-publication-kept, join-listed-kept
+- **ENTORG-011** [model]: A finished leave keeps every person the organization bound, with the same id and record. The store keeps one carried set per organization: a bind by the organization adds the person (while Joined or Leaving), a join sets it to the people the join listed, and a leave or removal adds every member of the kept publication in the same commit. The enterprise of one a finished leave makes holds exactly that set. A Leaving organization cannot publish. A person added from the directory is kept only if a publication listed them before the leave started; the organization's link publishes before it asks to leave (held by ENT-2b), so its own leave keeps all its members. Nobody else is carried: not a member dropped before the last publication, not a person another organization bound.
+  Model rules: enterprise-leave-carry#KeepsEveryoneBound, enterprise-leave-carry#KeepsLastPublication, enterprise-leave-carry#KeepsNobodyElse
+  Required scenarios: bound-while-leaving, leave-hands-over, last-publication-kept, join-listed-kept, dropped-member-left-behind, other-binds-left-behind
 - **ENTORG-012** [model]: A join never undoes a standing decision. The store reads who holds the organization inside the join, with each person's standing in the enterprise of one, and refuses the join with `standing_relaxed` while any listed person is less restricted in the destination (Active, then Suspended, then Removed).
   Model rules: enterprise-join-standing#JoinKeepsStanding
   Required scenarios: suspended-after-acceptance, removed-after-acceptance, stricter-destination-joins
@@ -56,7 +56,8 @@ nessa-agent#1884.
 - [x] `contracts` domain types, `decide`, `view_for`, `apply_view`, wire schema and vectors, in-memory authority with Cedar (E0b).
 - [ ] `authority` stores, signer and key rotation, `nessa enterprise serve`, embedded composition (E1).
 - [x] `model` OrgLeaveCarry and JoinStanding with negative controls (E2, the two handoff rules).
-- [x] `handoff` a finished leave carries everyone bound or handed over; a join keeps standings (E2, PR ENT-2a).
+- [x] `handoff` a finished leave carries exactly the carried set; a join keeps standings (E2, PR ENT-2a).
+- [ ] `handoff-link` the organization's link publishes before it asks to leave (model rule enterprise-leave-carry#OwnLeaveKeepsMembers, E2, PR ENT-2b).
 - [ ] `org-link` join and leave, the view cache with its maximum age, `enterprise.status` (E2).
 - [ ] `stress` eval stories `enterprise-of-one`, `enterprise-join`, `authority-down` in `verification/eval/enterprise/stories/` (placeholders from E0b; filled by E1 and E2).
 
@@ -89,9 +90,11 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   E1.
 - ENTORG-011: `spec_entorg_011_*` in `crates/nessa-enterprise/tests/handoff.rs`
   run each scenario through the in-memory authority; `prop_entorg_003` also
-  checks every finished leave carries exactly the organization's carried set,
-  a carried set never shrinks before the leave finishes, and every bind by an
-  organization is carried by it. Model: `leave-carry.md`, controls in
+  computes each change's carried set on its own (a bind adds the binder's
+  person outside an enterprise of one, a join sets the listed people, a
+  leave or removal adds the kept publication's members, a finished leave
+  clears it, nothing else changes it) and checks every finished leave holds
+  exactly that set. Model: `leave-carry.md`, controls in
   `scripts/state-docs/probes/leave-carry.mjs`.
 - ENTORG-012: `spec_entorg_012_*` in `crates/nessa-enterprise/tests/handoff.rs`;
   `prop_entorg_003` compares each join with holders whose standings are Active,
