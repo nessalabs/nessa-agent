@@ -212,6 +212,10 @@ pub enum ArtifactWrite {
         id: ArtifactId,
         /// The version the edits were applied to.
         from: u32,
+        /// The comment thread the agent made the edit for, recorded as the
+        /// version's cause. Whether the thread is still there is the comment
+        /// store's to say, checked by the caller under the session lock.
+        comment: Option<ArtifactId>,
     },
 }
 
@@ -412,6 +416,10 @@ pub struct ArtifactRecord {
     pub replaced: Option<ArtifactReplacement>,
     /// The request its actor asked with, when its write keeps a receipt.
     pub request: Option<Box<str>>,
+    /// The comment thread an agent's edit was made for, in the same 128-bit
+    /// text form as an artifact's identity: the cause the thread's "Edited"
+    /// rows are read from.
+    pub comment: Option<ArtifactId>,
 }
 impl ArtifactRecord {
     /// The turn its source names, for a file published under a lease while
@@ -601,7 +609,7 @@ impl NewArtifact {
         }
         let artifacts = &snapshot.artifacts;
         let listed = |id: &ArtifactId| artifacts.iter().rev().find(|record| &record.id == id);
-        let (newest, replaced, already) = match &self.write {
+        let (newest, replaced, already, comment) = match &self.write {
             ArtifactWrite::Publish => {
                 let newest = newest_of(artifacts, &self.name);
                 let already = self.recorded_in(artifacts);
@@ -610,7 +618,7 @@ impl NewArtifact {
                 {
                     return Decision::Refused(WriteRefusal::ReplaceRequired);
                 }
-                (newest, None, already)
+                (newest, None, already, None)
             }
             ArtifactWrite::Whole {
                 id,
@@ -635,9 +643,9 @@ impl NewArtifact {
                     return Decision::Answered(newest.recorded());
                 }
                 let replaced = if document { replace.clone() } else { None };
-                (Some(newest), replaced, None)
+                (Some(newest), replaced, None, None)
             }
-            ArtifactWrite::Patch { id, from } => {
+            ArtifactWrite::Patch { id, from, comment } => {
                 let Some(newest) = listed(id) else {
                     return Decision::Refused(WriteRefusal::NotFound);
                 };
@@ -650,7 +658,7 @@ impl NewArtifact {
                 if newest.file == self.file {
                     return Decision::Answered(newest.recorded());
                 }
-                (Some(newest), None, None)
+                (Some(newest), None, None, *comment)
             }
         };
         if newest.is_some_and(|newest| newest.version >= ArtifactRecord::MAX_VERSIONS)
@@ -681,6 +689,7 @@ impl NewArtifact {
                 recorded_at_ms: self.recorded_at_ms,
                 replaced,
                 request: self.request,
+                comment,
             }),
             already,
         }

@@ -58,6 +58,7 @@ fn artifact(lease: &str, turn: Option<&str>) -> ArtifactRecord {
         recorded_at_ms: 1_700_000_000_000,
         replaced: None,
         request: None,
+        comment: None,
     }
 }
 fn new_artifact(name: &str, byte: u8, fresh: u8) -> NewArtifact {
@@ -845,14 +846,46 @@ fn a_whole_write_over_a_document_needs_the_newest_base_and_replace_from_the_agen
 #[test]
 fn a_patch_and_a_revise_need_a_document_and_a_patch_its_own_newest() {
     let (mut held, id) = with_plan();
-    let moved = written(2, ArtifactWrite::Patch { id, from: 0 }, "a");
+    let moved = written(
+        2,
+        ArtifactWrite::Patch {
+            id,
+            from: 0,
+            comment: None,
+        },
+        "a",
+    );
     assert_eq!(refused(moved.decide(&held)), Some(WriteRefusal::Moved));
-    let patch = written(2, ArtifactWrite::Patch { id, from: 1 }, "b");
+    let patch = written(
+        2,
+        ArtifactWrite::Patch {
+            id,
+            from: 1,
+            comment: None,
+        },
+        "b",
+    );
     assert_eq!(version_of(patch.decide(&held)), Some(2));
-    let same = written(1, ArtifactWrite::Patch { id, from: 1 }, "c");
+    let same = written(
+        1,
+        ArtifactWrite::Patch {
+            id,
+            from: 1,
+            comment: None,
+        },
+        "c",
+    );
     assert!(matches!(same.decide(&held), Decision::Answered(recorded) if recorded.version == 1));
     held.artifacts[0].file = document(1, "text/plain");
-    let plain = written(2, ArtifactWrite::Patch { id, from: 1 }, "d");
+    let plain = written(
+        2,
+        ArtifactWrite::Patch {
+            id,
+            from: 1,
+            comment: None,
+        },
+        "d",
+    );
     assert_eq!(
         refused(plain.decide(&held)),
         Some(WriteRefusal::NotADocument)
@@ -876,7 +909,15 @@ fn a_patch_and_a_revise_need_a_document_and_a_patch_its_own_newest() {
 #[test]
 fn a_receipt_answers_its_request_first_and_outlives_the_artifact() {
     let (mut held, id) = with_plan();
-    let patch = written(2, ArtifactWrite::Patch { id, from: 1 }, "call-1");
+    let patch = written(
+        2,
+        ArtifactWrite::Patch {
+            id,
+            from: 1,
+            comment: None,
+        },
+        "call-1",
+    );
     let Decision::Record { record, .. } = patch.clone().decide(&held) else {
         panic!("the patch is recorded");
     };
@@ -887,7 +928,15 @@ fn a_receipt_answers_its_request_first_and_outlives_the_artifact() {
         patch.decide(&held),
         Decision::Answered(recorded) if recorded == ArtifactRecorded { id, version: 2 }
     ));
-    let other = written(2, ArtifactWrite::Patch { id, from: 1 }, "call-2");
+    let other = written(
+        2,
+        ArtifactWrite::Patch {
+            id,
+            from: 1,
+            comment: None,
+        },
+        "call-2",
+    );
     assert_eq!(refused(other.decide(&held)), Some(WriteRefusal::NotFound));
 }
 

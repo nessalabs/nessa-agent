@@ -121,3 +121,46 @@ describe("library through the gateway adapter", () => {
     expect(asked).toEqual([{ conversationId: "c1", artifactId: "a1" }])
   })
 })
+
+describe("an artifact's newest version through the gateway adapter", () => {
+  const record = (version: number, commentId?: string) => ({
+    artifactId: "a1",
+    version,
+    name: "plan.md",
+    digest: `d${version}`,
+    mimeType: "text/markdown",
+    size: 10,
+    actor: { kind: "agent", person: "p", executionId: "e1" },
+    recordedAt: version,
+    ...(commentId ? { commentId } : {}),
+  })
+  const reading = (versions: unknown[]) =>
+    artifactsGateway(
+      () =>
+        Promise.resolve({
+          artifacts: {
+            versions: () => Promise.resolve({ artifactId: "a1", versions, change: 7 }),
+          },
+          attachments: {},
+        } as unknown as ArtifactsClient),
+      () => Promise.resolve(),
+    )
+  const key = { sessionId: "local:c1", artifactId: "a1" }
+
+  it("[ARTIFACT-018] reads the newest version and every version made for a thread", async () => {
+    const answer = await reading([
+      record(1),
+      record(2, "c".repeat(32)),
+      record(3),
+    ]).newest(key)
+    expect(answer.version.version).toBe(3)
+    expect(answer.version.commentId).toBeUndefined()
+    expect(answer.edits).toEqual([{ commentId: "c".repeat(32), version: 2 }])
+    expect(answer.change).toBe(7)
+  })
+
+  it("[ARTIFACT-018] keeps the thread on the newest version when it was made for one", async () => {
+    const answer = await reading([record(1, "c".repeat(32))]).newest(key)
+    expect(answer.version.commentId).toBe("c".repeat(32))
+  })
+})

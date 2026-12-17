@@ -33,26 +33,38 @@ sequenceDiagram
 `lazy-surface.tsx` is its only caller; nothing else asks the bundler for a
 surface's chunk.
 
-| State     | request                       | resolved(n)                  | rejected(n)                  |
-| --------- | ----------------------------- | ---------------------------- | ---------------------------- |
-| idle      | loading(1), start load 1      | stays                        | stays                        |
-| loading(n)| stays (the load in flight)    | ready(n) when n is current   | failed(n) when n is current  |
-| ready(n)  | stays                         | stays                        | stays                        |
-| failed(n) | loading(n+1), start load n+1  | stays                        | stays                        |
+| State   | request                    | resolved | rejected |
+| ------- | -------------------------- | -------- | -------- |
+| idle    | loading, start the load    | stays    | stays    |
+| loading | stays (the load in flight) | ready    | failed   |
+| ready   | stays                      | stays    | stays    |
+| failed  | stays                      | stays    | stays    |
 
-- At most one load is in flight, and only the newest attempt's answer moves
-  the state; any other answer is stale and dropped.
-- Ready is final: a surface's code is fetched once per window.
-- Drawing a surface asks for its code only from idle. A failed surface is
-  asked again only by the person (Try again) or by a preload, never by a
-  re-render, so a broken connection does not turn into a request loop.
+- A surface's code is asked for at most once per window, by the first draw or
+  the first preload, whichever comes first.
+- Ready and failed are final for the window. A failed surface is not asked
+  for again in the same window: in Chromium a failed chunk can stay poisoned
+  for the document, so a second import of the same address waits forever
+  without a request (#2300), and a chunk that imports it statically is
+  poisoned with it. Try again on a load failure reloads the
+  window (`reloadWindow` in `src/host/window.ts`), which starts a fresh module
+  cache; Try again on a surface that crashed while drawing draws it again in
+  place.
+- A reload is a new page to the host: what the window holds only in memory
+  (open panel tabs, a voice call, the host's browser views) ends with it,
+  and the window comes back on its saved workspace. A load failure means the
+  window's own gateway stopped serving its code, so the window is already
+  unusable for that surface; a fresh page is the only way back.
 
 The table is checked exhaustively: `surface-load.test.ts` walks every
-sequence of six events over three attempts and asserts each rule above.
+sequence of eight events and asserts each rule above.
 `lazy-surface.test.tsx` covers the React side: a preloaded surface draws in
 the same commit with no fallback, a failure is said in the surface's own
-place (`SurfaceBoundary`) with Try again, and a re-render after a failure
-fetches nothing.
+place (`SurfaceBoundary`), a re-render or preload after a failure fetches
+nothing, Try again on a load failure reloads the window, and Try again on a
+crash draws again without a reload. The eval stories BROWTAB-002 and
+MCPHOST-002 refuse a real chunk in Chromium and WebKit and check that Try
+again's fresh window loads it.
 
 ## No flash, no shift
 
