@@ -1554,12 +1554,6 @@
       "lane": "requests",
       "result": "IssueSlotCallResult"
     },
-    "issue.slotRead": {
-      "params": "IssueSlotReadParams",
-      "grant": "conversation.write",
-      "lane": "requests",
-      "result": "AppsTransferReadResult"
-    },
     "issue.slotClose": {
       "params": "IssueSlotCloseParams",
       "grant": "conversation.write",

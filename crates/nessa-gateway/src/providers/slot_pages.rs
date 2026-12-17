@@ -15,17 +15,21 @@ pub struct OpenedPage {
     pub grant: String,
 }
 
+#[derive(Debug, PartialEq, Eq)]
+pub struct PagesFull;
+
 #[derive(Debug, Default)]
 pub struct SlotPages {
     open: VecDeque<(String, OpenedPage)>,
 }
 
 impl SlotPages {
-    pub fn open(&mut self, id: String, page: OpenedPage) {
-        self.open.push_back((id, page));
-        while self.open.len() > MAX_CONNECTION_PAGES {
-            self.open.pop_front();
+    pub fn open(&mut self, id: String, page: OpenedPage) -> Result<(), PagesFull> {
+        if self.open.len() >= MAX_CONNECTION_PAGES {
+            return Err(PagesFull);
         }
+        self.open.push_back((id, page));
+        Ok(())
     }
 
     pub fn get(&self, id: &str) -> Option<&OpenedPage> {

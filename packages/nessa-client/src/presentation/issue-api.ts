@@ -158,24 +158,34 @@ export function createIssueApi(port: RpcRequester): IssueApi {
       if (!pageId) return { issueVersion, sourceVersion }
       if (page) return { issueVersion, sourceVersion, opened: { pageId, page } }
       if (!transfer) throw new Error("Invalid issue slot response")
-      const bytes = await readTransfer(session, transfer, ProductMethod.IssueSlotRead)
-      let parsed: unknown
       try {
-        parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
-      } catch {
-        throw new Error("Invalid issue slot response")
-      }
-      return {
-        issueVersion,
-        sourceVersion,
-        opened: {
-          pageId,
-          page: checkedShape(
-            ProductMethod.IssueSlotRead,
-            parsed,
-            "IssueSlotPage",
-          ) as IssueSlotPage,
-        },
+        const bytes = await readTransfer(
+          session,
+          transfer,
+          ProductMethod.AppsTransferRead,
+        )
+        const parsed: unknown = JSON.parse(
+          new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+        )
+        return {
+          issueVersion,
+          sourceVersion,
+          opened: {
+            pageId,
+            page: checkedShape(
+              ProductMethod.IssueSlot,
+              parsed,
+              "IssueSlotPage",
+            ) as IssueSlotPage,
+          },
+        }
+      } catch (error) {
+        await session
+          .request(ProductMethod.IssueSlotClose, { page: pageId })
+          .catch(() => undefined)
+        throw error instanceof SyntaxError || error instanceof TypeError
+          ? new Error("Invalid issue slot response")
+          : error
       }
     },
     slotCall: async (params) =>

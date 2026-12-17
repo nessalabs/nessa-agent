@@ -17,7 +17,11 @@ const read: SlotPageRead = {
 const address = {
   sessionId: "issue-slot:issue-1",
   server: "issue-slot:issue-1",
-  app: { executionId: "v4", toolId: "issue.details", instanceId: "i" },
+  app: {
+    executionId: "6f1c2a7e-0000-4000-8000-000000000001:v4",
+    toolId: "issue.details",
+    instanceId: "i",
+  },
 }
 
 function recording(answer: () => Promise<{ outcome: string; comment?: string }>) {
@@ -157,7 +161,6 @@ describe("the page's server", () => {
   it("tells the page the gateway's refusals, and fails what it cannot place", async () => {
     for (const code of [
       "issue_slot_closed",
-      "issue_source_stale",
       "issue_not_found",
       "issue_not_permitted",
       "invalid_request",
@@ -184,7 +187,7 @@ describe("the page's call", () => {
       kind: "known",
       call: {
         sessionId: "issue-slot:issue-1",
-        executionId: "v4",
+        executionId: "6f1c2a7e-0000-4000-8000-000000000001:v4",
         toolId: "issue.details",
         tool: "issue.details",
         resourceUri: read.page.uri,

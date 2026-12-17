@@ -1,3 +1,4 @@
+use super::super::socket::{failure, success};
 use super::{json, Answer, Call, Refused};
 use crate::installed_apps::transfer::{TransferError, Transfers};
 use crate::providers::slot_pages::{OpenedPage, SlotPages};
@@ -5,9 +6,9 @@ use crate::providers::slots::{
     slot_input, CommentOutcome, ProviderSlots, ReactOutcome, ReactionTarget, SlotError, SlotName,
     SlotWriter, MAX_PAGE_BYTES,
 };
-use base64::Engine as _;
 use nessa_issues::domain::ProjectId;
 use nessa_protocol::product::generated as wire;
+use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock;
 use std::sync::{Arc, Mutex};
 use uuid::Uuid;
@@ -15,6 +16,35 @@ use uuid::Uuid;
 use wire::IssueErrorCode as Code;
 
 const INLINE_BYTES: usize = super::BUDGET;
+
+pub(super) fn close_page(
+    state: &super::ProductRouteState,
+    frame: &RequestFrame,
+) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<wire::IssueSlotCloseParams>(frame.params.clone())
+    else {
+        return failure(&frame.id, Code::InvalidRequest.as_str());
+    };
+    close(state, &params.page);
+    success(&frame.id, &wire::EmptyResult {})
+}
+
+pub(super) fn end_named_page(state: &super::ProductRouteState, frame: &RequestFrame) {
+    if frame.method != "issue.slotCall" {
+        return;
+    }
+    if let Some(page) = frame.params.get("page").and_then(serde_json::Value::as_str) {
+        close(state, page);
+    }
+}
+
+fn close(state: &super::ProductRouteState, page: &str) {
+    if let Some(pages) = state.slot_pages.as_ref() {
+        if let Ok(mut pages) = pages.lock() {
+            pages.close(page);
+        }
+    }
+}
 
 pub(crate) fn attach_slot_pages(state: &mut super::ProductRouteState) {
     state.slot_pages = state
@@ -39,12 +69,10 @@ impl Call<'_> {
         let Some(slots) = self.slots() else {
             return json(&none);
         };
-        let Some(link) = slots
-            .link(&self.owner, &issue.project, &issue.id)
-            .await
-            .map_err(refused)?
-        else {
-            return json(&none);
+        let link = match slots.link(&self.owner, &issue.project, &issue.id).await {
+            Ok(Some(link)) => link,
+            Ok(None) | Err(SlotError::Revoked) => return json(&none),
+            Err(error) => return Err(refused(error)),
         };
         if !slots.offers(&link, slot).await.map_err(refused)? {
             return json(&none);
@@ -82,13 +110,18 @@ impl Call<'_> {
             ..none
         };
         let encoded = serde_json::to_vec(&inline).map_err(|_| Refused::Unavailable)?;
+        self.pages(|pages| pages.open(page_id.clone(), opened))?
+            .map_err(|_| Refused::Code(Code::IssueSlotCapacity))?;
         if encoded.len() <= INLINE_BYTES {
-            self.pages(|pages| pages.open(page_id, opened))?;
             return json(&inline);
         }
-        let page = serde_json::to_vec(&inline.page).map_err(|_| Refused::Unavailable)?;
-        let held = self.hold(page)?;
-        self.pages(|pages| pages.open(page_id, opened))?;
+        let held = serde_json::to_vec(&inline.page)
+            .map_err(|_| Refused::Unavailable)
+            .and_then(|page| self.hold(page));
+        let held = match held {
+            Ok(held) => held,
+            Err(refusal) => return Err(self.end_page(&page_id, refusal)),
+        };
         json(&wire::IssueSlotResult {
             issue_version: inline.issue_version,
             source_version: inline.source_version,
@@ -119,6 +152,10 @@ impl Call<'_> {
             Err(error) => return Err(self.end_page_on(&params.page, error)),
         };
         if !slots.offers(&link, opened.slot).await.map_err(refused)? {
+            return Err(self.end_page(&params.page, Refused::Code(Code::IssueSlotClosed)));
+        }
+        let still_open = self.pages(|pages| pages.get(&params.page) == Some(&opened))?;
+        if !still_open {
             return Err(Refused::Code(Code::IssueSlotClosed));
         }
         let slot = opened.slot;
@@ -155,24 +192,6 @@ impl Call<'_> {
             },
         };
         json(&answer)
-    }
-
-    pub(super) fn slot_read(&self) -> Answer {
-        let params: wire::IssueSlotReadParams = self.params()?;
-        let max = usize::try_from(params.max_bytes).map_err(|_| Refused::Invalid)?;
-        let bytes = self.transfers(|transfers| {
-            transfers.read(&params.transfer_id, params.offset, max, clock::now())
-        })?;
-        json(&wire::AppsTransferReadResult {
-            offset: params.offset,
-            data: base64::engine::general_purpose::STANDARD.encode(bytes),
-        })
-    }
-
-    pub(super) fn slot_close(&self) -> Answer {
-        let params: wire::IssueSlotCloseParams = self.params()?;
-        self.pages(|pages| pages.close(&params.page))?;
-        json(&wire::EmptyResult {})
     }
 
     fn end_page(&self, page: &str, refusal: Refused) -> Refused {
@@ -232,12 +251,13 @@ impl Call<'_> {
             .accounts
             .app_transfers
             .as_ref()
-            .ok_or(Refused::Unavailable)?;
+            .ok_or(Refused::Code(Code::IssueSlotCapacity))?;
         let mut transfers = transfers.lock().map_err(|_| Refused::Unavailable)?;
         step(&mut transfers).map_err(|error| match error {
-            TransferError::NotFound => Refused::Code(Code::IssueSlotClosed),
-            TransferError::Invalid => Refused::Invalid,
-            TransferError::Capacity | TransferError::Mismatch | TransferError::TooLarge => {
+            TransferError::Capacity | TransferError::TooLarge => {
+                Refused::Code(Code::IssueSlotCapacity)
+            }
+            TransferError::NotFound | TransferError::Invalid | TransferError::Mismatch => {
                 Refused::Unavailable
             }
         })

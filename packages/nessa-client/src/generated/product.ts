@@ -7268,7 +7268,7 @@ export interface IssueEntry {
   /** For an event: what changed. */
   event?: IssueEvent
 }
-/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the slot page instance named is not open on this connection (ended, its source moved, its grant ended), or the issue has no page in that slot now; read the slot again. */
+/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the slot page instance named is not open on this connection (ended, its source moved, its grant ended), or the issue has no page in that slot now; read the slot again. issue_slot_capacity: this connection already holds 16 open slot pages; end one with issue.slotClose. */
 export const IssueErrorCode = {
   InvalidRequest: "invalid_request",
   IssueNotFound: "issue_not_found",
@@ -7302,6 +7302,7 @@ export const IssueErrorCode = {
   IssueSourceRateLimited: "issue_source_rate_limited",
   IssueThreadNotStarted: "issue_thread_not_started",
   IssueSlotClosed: "issue_slot_closed",
+  IssueSlotCapacity: "issue_slot_capacity",
 } as const
 export type IssueErrorCode = (typeof IssueErrorCode)[keyof typeof IssueErrorCode]
 /** Open an issue (issue.create). */
@@ -7559,11 +7560,11 @@ export interface IssueSlotResult {
   issueVersion: number
   /** The project's source version this answer was read under. A window that was told of another drops the answer. */
   sourceVersion: number
-  /** This page's instance, opened on this connection by this read, with the page or its transfer: name it in issue.slotCall, and end it with issue.slotClose once the page is no longer shown. It also ends with the connection, when the project's source moves, when the provider's grant ends, and when the connection opens more than 16. */
+  /** This page's instance, opened on this connection by this read, with the page or its transfer: name it in issue.slotCall, and end it with issue.slotClose once the page is no longer shown. It also ends with the connection, and when a call finds the project's source moved, the provider's grant ended or the board out of reach. A connection holds at most 16 open; issue.slot past them is refused issue_slot_capacity. */
   pageId?: string
   /** The page, when it fits one frame. */
   page?: IssueSlotPage
-  /** The page's JSON (an IssueSlotPage), held for this connection when it is too large for one frame: read it with issue.slotRead. */
+  /** The page's JSON (an IssueSlotPage), held for this connection when it is too large for one frame: read it with apps.transferRead. */
   transfer?: AppTransfer
 }
 /** A provider's slot page and its input. */
@@ -7619,15 +7620,6 @@ export interface IssueSlotCallResult {
   outcome: "applied" | "pending" | "unknown"
   /** For an applied comment: the provider's key for it. */
   comment?: string
-}
-/** Read one range of a slot page held as a transfer (issue.slotRead), as an issue.slot answer names it: the same held bytes apps.transferRead reads, for the connection that asked. Read the whole range by range and check its size and digest. The range that reaches its end ends the transfer. */
-export interface IssueSlotReadParams {
-  /** The transfer an issue.slot answer named. */
-  transferId: string
-  /** First byte to read. */
-  offset: number
-  /** The most bytes to answer. */
-  maxBytes: number
 }
 /** Comment on an issue as its owner (issue.comment). A comment does not move the version. */
 export interface IssueCommentParams {
@@ -9335,7 +9327,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 324,
+  maxReadyMethods: 323,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -9829,7 +9821,6 @@ export const ProductMethod = {
   IssueRead: "issue.read",
   IssueSlot: "issue.slot",
   IssueSlotCall: "issue.slotCall",
-  IssueSlotRead: "issue.slotRead",
   IssueSlotClose: "issue.slotClose",
   IssueReadText: "issue.readText",
   IssueUpdate: "issue.update",
@@ -10178,7 +10169,6 @@ export const productReadyMethods = [
   "issue.read",
   "issue.slot",
   "issue.slotCall",
-  "issue.slotRead",
   "issue.slotClose",
   "issue.readText",
   "issue.update",
@@ -10506,7 +10496,6 @@ export const productMethodGrants = {
   "issue.read": "conversation.write",
   "issue.slot": "conversation.write",
   "issue.slotCall": "conversation.write",
-  "issue.slotRead": "conversation.write",
   "issue.slotClose": "conversation.write",
   "issue.readText": "conversation.write",
   "issue.update": "conversation.write",

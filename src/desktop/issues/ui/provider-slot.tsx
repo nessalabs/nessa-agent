@@ -55,7 +55,15 @@ export function ProviderSlotHere({
     [version, fence],
   )
   if (!told || !gateway?.slot || !pages?.sandbox) return null
-  return <ProviderSlot issueId={issueId} told={told} gateway={gateway} ports={pages} />
+  return (
+    <ProviderSlot
+      key={issueId}
+      issueId={issueId}
+      told={told}
+      gateway={gateway}
+      ports={pages}
+    />
+  )
 }
 
 function shownPage(view: SlotView<SlotPageRead>): string | undefined {

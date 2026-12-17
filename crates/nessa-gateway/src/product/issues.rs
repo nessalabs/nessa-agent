@@ -72,7 +72,6 @@ pub(super) async fn dispatch(
             | "issue.readText"
             | "issue.readGithub"
             | "issue.slot"
-            | "issue.slotRead"
             | "issue.slotClose"
     );
     use nessa_auth::application::ports::AccessError;
@@ -96,9 +95,13 @@ pub(super) async fn dispatch(
         Ok(held) => held,
         Err(code) => return failure(&frame.id, code.as_str()),
     };
+    if frame.method == "issue.slotClose" {
+        return slots::close_page(state, &frame);
+    }
     let access = match board_access(&service, session, &owner, frame.method.as_str()) {
         Ok(Some(access)) => access,
         Ok(None) => {
+            slots::end_named_page(state, &frame);
             return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str());
         }
         Err(_) => return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str()),
@@ -133,8 +136,6 @@ pub(super) async fn dispatch(
         "issue.linkExternal" => call.link_external().await,
         "issue.slot" => call.slot().await,
         "issue.slotCall" => call.slot_call().await,
-        "issue.slotRead" => call.slot_read(),
-        "issue.slotClose" => call.slot_close(),
         "issue.readGithub" => {
             return match call.read_github().await {
                 Ok(value) => success(&frame.id, &value),

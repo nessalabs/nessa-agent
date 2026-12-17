@@ -79,12 +79,7 @@ function answerOf(error: unknown): ServerAnswer {
     case "issue_slot_closed":
       return {
         kind: "refused",
-        reason: "This page is closed: the issue's source changed.",
-      }
-    case "issue_source_stale":
-      return {
-        kind: "refused",
-        reason: "The issue's source changed since this page opened.",
+        reason: "This page has closed. Open the issue again to use it.",
       }
     case "issue_not_found":
       return { kind: "refused", reason: "The issue is gone." }
@@ -151,7 +146,7 @@ export function slotAppCalls(read: SlotPageRead): McpAppCalls {
         kind: "known",
         call: {
           sessionId: slotServer(read.issueId),
-          executionId: `v${read.issueVersion}`,
+          executionId: `${read.pageId}:v${read.issueVersion}`,
           toolId: slotTool,
           tool: slotTool,
           resourceUri: read.page.uri,

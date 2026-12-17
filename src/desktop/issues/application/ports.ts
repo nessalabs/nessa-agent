@@ -124,7 +124,10 @@ export interface IssuesSource {
   readonly pages?: SlotPagePorts
 }
 
-export type SlotPagePorts = Omit<McpAppPorts, "server" | "calls" | "conversation">
+export type SlotPagePorts = Pick<
+  McpAppPorts,
+  "timers" | "newId" | "sandbox" | "hostInfo" | "page"
+>
 
 export interface IssuesTimers {
   after(ms: number, run: () => void): () => void

@@ -557,7 +557,6 @@ export type ProductShapeName =
   | "IssueSlotPage"
   | "IssueSlotParams"
   | "IssueSlotReactionTarget"
-  | "IssueSlotReadParams"
   | "IssueSlotResult"
   | "IssueSource"
   | "IssueSourceChanged"
@@ -1204,7 +1203,6 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "issue.read": ["IssueReadResult"],
   "issue.slot": ["IssueSlotResult"],
   "issue.slotCall": ["IssueSlotCallResult"],
-  "issue.slotRead": ["AppsTransferReadResult"],
   "issue.slotClose": ["EmptyResult"],
   "issue.readText": ["IssueReadTextResult"],
   "issue.update": ["IssueUpdateResult"],
@@ -2296,7 +2294,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   IssueEntryAck:
     '{"type":["object"],"additionalProperties":false,"required":["entryId","issueId","at"],"properties":{"entryId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^ent_[0-9a-f]{32}$"},"issueId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^iss_[0-9a-f]{32}$"},"at":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
   IssueErrorCode:
-    '{"type":["string"],"enum":["invalid_request","issue_not_found","issue_stale","issue_closed","issue_status_move","issue_already_there","issue_not_there","issue_unchanged","issue_own_parent","issue_too_many_links","issue_thread_not_found","issue_project_external","issue_project_not_external","issue_source_not_connected","issue_source_not_found","issue_source_unauthorized","issue_source_unreachable","issue_not_permitted","issues_unavailable","issue_parent_cycle","issue_parent_too_deep","issue_parent_other_project","issue_too_many_helpers","issue_mirror_field","issue_source_stale","issue_source_changed","issue_link_taken","issue_link_from_source","issue_source_pending","issue_source_rate_limited","issue_thread_not_started","issue_slot_closed"]}',
+    '{"type":["string"],"enum":["invalid_request","issue_not_found","issue_stale","issue_closed","issue_status_move","issue_already_there","issue_not_there","issue_unchanged","issue_own_parent","issue_too_many_links","issue_thread_not_found","issue_project_external","issue_project_not_external","issue_source_not_connected","issue_source_not_found","issue_source_unauthorized","issue_source_unreachable","issue_not_permitted","issues_unavailable","issue_parent_cycle","issue_parent_too_deep","issue_parent_other_project","issue_too_many_helpers","issue_mirror_field","issue_source_stale","issue_source_changed","issue_link_taken","issue_link_from_source","issue_source_pending","issue_source_rate_limited","issue_thread_not_started","issue_slot_closed","issue_slot_capacity"]}',
   IssueEvent:
     '{"type":["object"],"additionalProperties":false,"required":["change"],"properties":{"change":{"type":["string"],"enum":["opened","statusChanged","priorityChanged","titleChanged","descriptionChanged","labelsChanged","parentChanged","handedTo","leadRemoved","helperAdded","helperRemoved","linked","unlinked","subIssueOpened"]},"from":{"type":["string"],"minLength":0,"maxLength":16384,"x-utf8MaxBytes":16384},"to":{"type":["string"],"minLength":0,"maxLength":16384,"x-utf8MaxBytes":16384},"fromBytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"toBytes":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"fromCut":{"type":["boolean"],"enum":[true]},"toCut":{"type":["boolean"],"enum":[true]},"fromLabels":{"type":["array"],"maxItems":16,"items":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64}},"toLabels":{"type":["array"],"maxItems":16,"items":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64}},"threadId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"source":{"type":["string"],"enum":["github"]},"reference":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"childId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^iss_[0-9a-f]{32}$"},"childNumber":{"type":["integer"],"minimum":1,"maximum":4294967295},"opened":{"$ref":"IssueOpenedValues"}}}',
   IssueExternal:
@@ -2374,8 +2372,6 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"required":["issue","slot"],"properties":{"owner":{"$ref":"WorkOwner"},"issue":{"type":["string"],"minLength":1,"maxLength":36,"pattern":"^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$"},"slot":{"$ref":"IssueSlotName"}}}',
   IssueSlotReactionTarget:
     '{"type":["object"],"additionalProperties":false,"required":["kind"],"properties":{"kind":{"type":["string"],"enum":["issue","comment"]},"comment":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512}}}',
-  IssueSlotReadParams:
-    '{"type":["object"],"additionalProperties":false,"required":["transferId","offset","maxBytes"],"properties":{"transferId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"offset":{"type":["integer"],"minimum":0,"maximum":3145728},"maxBytes":{"type":["integer"],"minimum":1,"maximum":32768}}}',
   IssueSlotResult:
     '{"type":["object"],"additionalProperties":false,"required":["issueVersion","sourceVersion"],"properties":{"issueVersion":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"sourceVersion":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"pageId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"page":{"$ref":"IssueSlotPage"},"transfer":{"$ref":"AppTransfer"}}}',
   IssueSource:
@@ -2764,7 +2760,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ProductResource:
     '{"type":["object"],"additionalProperties":false,"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"id":{"type":["string"],"minLength":1,"maxLength":256}},"required":["organizationId","id"]}',
   ProductSessionReady:
-    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"complete":{"type":["boolean"],"const":true},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":65536},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":324}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","complete","grants","methods"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"complete":{"type":["boolean"],"const":true},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":65536},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":323}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","complete","grants","methods"]}',
   ProductSurface:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ProductSurfaceKind"},"instance":{"type":["string"],"minLength":1,"maxLength":256}},"required":["kind","instance"]}',
   ProductSurfaceKind: '{"type":["string"],"enum":["panel","web","desktop","cli"]}',

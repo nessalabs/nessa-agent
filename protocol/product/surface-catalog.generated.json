@@ -1,10 +1,6 @@
 {
   "excluded": [
     {
-      "method": "issue.slotRead",
-      "reason": "Reads back a slot page too large for one frame, for the window that asked issue.slot on the same connection."
-    },
-    {
       "method": "issue.slot",
       "reason": "A provider slot page and its input are for the window's sandboxed MCP Apps host, which renders the page; a person or an agent reads the issue with issue.read."
     },

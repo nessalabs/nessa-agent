@@ -102,8 +102,30 @@ impl ProviderSlots for FakeSlots {
     }
 }
 
+async fn window_fixture() -> IssueFixture {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("issues.sqlite3");
+    let service = issues_at(&path);
+    let (state, authority) = fixture(MembershipRole::Admin);
+    grants(
+        &authority,
+        &["conversation.read", "conversation.write", "credential.manage"],
+    );
+    let state = state.with_issues(service.clone());
+    let session = authenticate(&state).await;
+    IssueFixture {
+        state,
+        session,
+        service,
+        path,
+        _directory: directory,
+    }
+}
+
 async fn with_slots() -> (IssueFixture, Arc<FakeSlots>) {
-    let mut fixture = IssueFixture::new().await;
+    let mut fixture = window_fixture().await;
     let slots = FakeSlots::new();
     let folder = fixture._directory.path().join("private");
     let apps = crate::installed_apps::application::InstalledApps::new(
@@ -200,7 +222,7 @@ async fn a_page_past_one_frame_comes_back_as_a_transfer() {
     while (bytes.len() as u64) < size {
         let read = ask(
             &mut client,
-            "issue.slotRead",
+            "apps.transferRead",
             json!({"transferId": transfer["transferId"], "offset": bytes.len(), "maxBytes": 32768}),
         )
         .await;
@@ -212,11 +234,11 @@ async fn a_page_past_one_frame_comes_back_as_a_transfer() {
     assert_eq!(page["uri"], "ui://github/issue-details");
     let again = ask(
         &mut client,
-        "issue.slotRead",
+        "apps.transferRead",
         json!({"transferId": transfer["transferId"], "offset": 0, "maxBytes": 1}),
     )
     .await;
-    assert_eq!(again["error"]["code"], "issue_slot_closed", "{again}");
+    assert_eq!(again["error"]["code"], "app_transfer_not_found", "{again}");
     client.close().await;
 }
 
@@ -313,11 +335,58 @@ async fn only_a_page_instance_still_open_on_this_connection_is_admitted() {
     assert_eq!(reply["error"]["code"], "issue_slot_closed", "{reply}");
     other.close().await;
 
-    let oldest = open_page(&mut client, id).await;
-    for _ in 0..crate::providers::slot_pages::MAX_CONNECTION_PAGES {
+    assert!(slots.written.lock().unwrap().is_empty());
+    client.close().await;
+}
+
+#[tokio::test]
+async fn a_connection_full_of_pages_refuses_another_and_keeps_the_ones_it_holds() {
+    let (fixture, slots) = with_slots().await;
+    let issue = fixture.open("mirrored").await;
+    let id = issue.id.as_str();
+    let mut client = fixture.connect();
+    let first = open_page(&mut client, id).await;
+    for _ in 1..crate::providers::slot_pages::MAX_CONNECTION_PAGES {
         open_page(&mut client, id).await;
     }
-    let reply = comment(&mut client, &oldest).await;
+    let full = ask(&mut client, "issue.slot", json!({"issue": id, "slot": "issue.details"})).await;
+    assert_eq!(full["error"]["code"], "issue_slot_capacity", "{full}");
+    let reply = comment(&mut client, &first).await;
+    assert_eq!(reply["payload"]["outcome"], "applied", "{reply}");
+    ask(&mut client, "issue.slotClose", json!({"page": first})).await;
+    let room = open_page(&mut client, id).await;
+    assert_eq!(room.len(), 36);
+    assert_eq!(slots.written.lock().unwrap().len(), 1);
+    client.close().await;
+}
+
+#[tokio::test]
+async fn a_call_the_board_refuses_ends_its_page_and_a_close_needs_no_board() {
+    let (fixture, slots) = with_slots().await;
+    let issue = fixture.open("mirrored").await;
+    let id = issue.id.as_str();
+    let mut client = fixture.connect();
+    let page = open_page(&mut client, id).await;
+    let refused = ask(
+        &mut client,
+        "issue.slotCall",
+        json!({"owner": {"kind": "person", "id": "someone-else"}, "page": page,
+               "call": {"tool": "provider_comment", "body": "hi"}}),
+    )
+    .await;
+    assert_eq!(refused["error"]["code"], "issue_not_permitted", "{refused}");
+    let reply = comment(&mut client, &page).await;
+    assert_eq!(reply["error"]["code"], "issue_slot_closed", "{reply}");
+
+    let page = open_page(&mut client, id).await;
+    let closed = ask(
+        &mut client,
+        "issue.slotClose",
+        json!({"owner": {"kind": "person", "id": "someone-else"}, "page": page}),
+    )
+    .await;
+    assert_eq!(closed["payload"], json!({}), "{closed}");
+    let reply = comment(&mut client, &page).await;
     assert_eq!(reply["error"]["code"], "issue_slot_closed", "{reply}");
     assert!(slots.written.lock().unwrap().is_empty());
     client.close().await;
@@ -335,6 +404,15 @@ async fn an_ended_grant_ends_the_page_for_good_and_an_unlisted_page_takes_no_cal
     let reply = comment(&mut client, &page).await;
     assert_eq!(reply["error"]["code"], "issue_slot_closed", "{reply}");
     *slots.offers.lock().unwrap() = true;
+    let reply = comment(&mut client, &page).await;
+    assert_eq!(reply["error"]["code"], "issue_slot_closed", "{reply}");
+
+    *slots.link.lock().unwrap() = Err(SlotError::Revoked);
+    let plain = ask(&mut client, "issue.slot", json!({"issue": id, "slot": "issue.details"})).await;
+    assert!(plain["payload"].get("pageId").is_none(), "{plain}");
+    *slots.link.lock().unwrap() = Ok(Some(link()));
+
+    let page = open_page(&mut client, id).await;
 
     *slots.link.lock().unwrap() = Err(SlotError::Revoked);
     let reply = comment(&mut client, &page).await;
