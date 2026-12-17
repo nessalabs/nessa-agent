@@ -36,8 +36,7 @@ RepeatUnchanged == TRUE   \* FALSE: a repeat leave stamps the due time again and
 CheckLeaving == TRUE      \* FALSE: a resent finish commits without checking the row is still Leaving
 LargestAgeCommits == TRUE \* FALSE: the smaller maximum age commits while the larger serves
 StrictlyPast == TRUE      \* FALSE: a finish commits at the due time itself
-StampInWrite == TRUE      \* FALSE: the due time is stamped from the clock the leave was asked at
-ViewsTakeRow == TRUE      \* FALSE: a view reads Joined between the stamp and the commit
+StampAfterReads == TRUE   \* FALSE: a Joined view can be read after the due-time reading
 
 Replicas == {"R1", "R2"}
 S == 1
@@ -162,16 +161,16 @@ HolderAccepts ==
 \* and the commit writes Leaving with the due time from that reading and the
 \* maximum age it runs with. Every step a rule here reads (a view read,
 \* another leave, a finish) waits for the same row, so the reading is taken
-\* after every Joined read and the commit is one step. Either control lets
+\* after every Joined read and the commit is one step. The control lets
 \* Joined views be read after the reading the due time counts from, while
-\* time passes: counted from the time the leave was asked, the wait for the
-\* row is that gap; with views that do not wait for the row, the time from
-\* the reading to the commit is. A read in the leave's tick followed by a
-\* commit whose reading is older is that run, so a control commits with a
+\* time passes; a due time counted from the time the leave was asked, and
+\* views that do not wait for the row, both give that run. A read in the
+\* leave's tick followed by a commit whose reading is older is that run, so
+\* the control commits with a
 \* reading up to one tick older than any clock reads now: a gap of one tick
 \* already breaks the margin. The fleet runs no larger maximum age than the
 \* one the leave commits under.
-Stamps == IF StampInWrite /\ ViewsTakeRow THEN Clock ELSE (-S - 1)..S
+Stamps == IF StampAfterReads THEN Clock ELSE (-S - 1)..S
 
 CommitLeave(r) ==
   /\ st = "Joined"

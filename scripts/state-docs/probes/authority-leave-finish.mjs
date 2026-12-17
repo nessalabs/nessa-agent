@@ -28,15 +28,9 @@ export const probes = [
   },
   {
     document,
-    name: "Count the due time from the clock the leave was asked at, not one read under the write row",
+    name: "Let a Joined view be read after the due-time reading (counted from the asked time, or views that skip the write row)",
     expectedRules: ["NoFreshJoinedAtFinish"],
-    mutate: off("StampInWrite"),
-  },
-  {
-    document,
-    name: "Let a view read Joined between the due-time stamp and the commit",
-    expectedRules: ["NoFreshJoinedAtFinish"],
-    mutate: off("ViewsTakeRow"),
+    mutate: off("StampAfterReads"),
   },
   {
     document,

@@ -43,9 +43,9 @@ model:
     Retry: "The replica lost the finish's answer and sends the same commit again."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-17T23:32:44.050Z
+  date: 2026-12-17T23:48:45.231Z
   config: tla/services/enterprise/AuthorityLeaveFinish.cfg
-  modelDigest: 099818454e3dd851d115c1d1a20e856f5af7eed6f933f45ed276b595fde96f0e
+  modelDigest: c62610c3e7520b97038bb8574752c91383323511e554c36fd5f77ee589f5e501
   states: 1175
   held:
     - TypeOK
@@ -193,8 +193,9 @@ progress property. The finite run does not check it: time is bounded there.
 Two replicas, one holder, one organization. Clock readings are within one
 tick (S) of true time and free inside that band. Under the write row the
 leave's clock reading and its commit are one step: every step a rule reads (a
-view read, another leave, a finish) waits for that row. The two controls let
-Joined views be read after the reading the due time counts from; the model
+view read, another leave, a finish) waits for that row. The control lets
+Joined views be read after the reading the due time counts from (a due time
+counted from the asked time, or views that skip the row, both do that); the model
 runs that as a commit whose reading is up to one tick older than any clock
 reads now, after a read in the leave's tick, and one tick is already enough to
 break the margin. R1 runs with a maximum age
@@ -220,8 +221,7 @@ a time.
 | Finish on the wake without checking the due time | `NoFreshJoinedAtFinish` |
 | Use a margin of 2S, one pairwise skew | `NoFreshJoinedAtFinish` |
 | Finish at the due time itself instead of strictly after it | `NoFreshJoinedAtFinish` |
-| Count the due time from the clock the leave was asked at, not one read under the write row | `NoFreshJoinedAtFinish` |
-| Let a view read Joined between the due-time stamp and the commit | `NoFreshJoinedAtFinish` |
+| Let a Joined view be read after the due-time reading (counted from the asked time, or views that skip the write row) | `NoFreshJoinedAtFinish` |
 | Stamp a view when it is signed instead of before its read | `NoFreshJoinedAtFinish` |
 | Derive the due time from the finishing replica's maximum age | `NoFreshJoinedAtFinish` |
 | Let a replica without the lease finish | `DeposedNeverFinishes` |

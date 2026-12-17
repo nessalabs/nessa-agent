@@ -1206,23 +1206,43 @@ async fn due_counts_from_the_commit(world: World) {
     );
 }
 
+struct HeldRow {
+    release: std::sync::mpsc::Sender<()>,
+    holder: std::thread::JoinHandle<()>,
+}
+
+impl HeldRow {
+    fn take(world: &World, shared: bool) -> Self {
+        let statement = match (shared, &world.place) {
+            (true, Place::Postgres(_)) => {
+                "SELECT writes FROM enterprise_writes WHERE singleton = 1 FOR SHARE"
+            }
+            _ => "UPDATE enterprise_writes SET writes = writes + 1 WHERE singleton = 1",
+        };
+        let (release, hold) = std::sync::mpsc::channel::<()>();
+        let (taken, take) = std::sync::mpsc::channel::<()>();
+        let sql = world.place.sql(1);
+        let holder = std::thread::spawn(move || {
+            sql.read(|tx| {
+                tx.query(statement, nessa_sql::params![]).map(|_| ())?;
+                taken.send(()).unwrap();
+                hold.recv().unwrap();
+                Ok::<_, nessa_sql::SqlError>(())
+            })
+            .unwrap();
+        });
+        take.recv().unwrap();
+        Self { release, holder }
+    }
+
+    fn release(self) {
+        self.release.send(()).unwrap();
+        self.holder.join().unwrap();
+    }
+}
+
 async fn view_waits_for_the_write_row(world: World) {
-    let (held, hold) = std::sync::mpsc::channel::<()>();
-    let (taken, take) = std::sync::mpsc::channel::<()>();
-    let sql = world.place.sql(1);
-    let writer = std::thread::spawn(move || {
-        sql.write(|tx| {
-            tx.execute(
-                "UPDATE enterprise_writes SET writes = writes + 1 WHERE singleton = 1",
-                nessa_sql::params![],
-            )?;
-            taken.send(()).unwrap();
-            hold.recv().unwrap();
-            Ok::<_, nessa_sql::SqlError>(())
-        })
-        .unwrap();
-    });
-    take.recv().unwrap();
+    let held = HeldRow::take(&world, false);
     let store = world.store.clone();
     let view = tokio::spawn(async move { store.view(&org("o1"), None, 9).await });
     tokio::time::sleep(std::time::Duration::from_millis(300)).await;
@@ -1230,9 +1250,42 @@ async fn view_waits_for_the_write_row(world: World) {
         !view.is_finished(),
         "a view read waits while a write holds the write row"
     );
-    held.send(()).unwrap();
-    writer.join().unwrap();
+    held.release();
     assert!(matches!(view.await.unwrap(), ViewAnswer::View(_)));
+}
+
+async fn a_leave_queued_behind(world: World, shared: bool) {
+    assert!(matches!(
+        world.join(&org("o1"), "solo-o1").await,
+        StoreAnswer::Committed(_)
+    ));
+    let leave = Change::Leave {
+        organization: org("o1"),
+    };
+    let held = HeldRow::take(&world, shared);
+    let released_at = 120_000;
+    let leaver = Actor::Organization(org("o1"));
+    let asked = world.authority.apply_current(&world.e, &leaver, &leave, 10);
+    let release = async {
+        tokio::time::sleep(std::time::Duration::from_millis(300)).await;
+        world.clock.set(released_at);
+        tokio::task::block_in_place(|| held.release());
+    };
+    let (answer, ()) = tokio::join!(asked, release);
+    assert!(matches!(answer, StoreAnswer::Committed(_)));
+    assert_eq!(
+        leave_due(&world).await,
+        released_at + DEFAULT_MAX_AGE_MS + LEAVE_MARGIN_MS,
+        "the due time counts from a reading taken once the row is free"
+    );
+}
+
+async fn due_read_once_the_row_is_held(world: World) {
+    a_leave_queued_behind(world, false).await;
+}
+
+async fn leave_waits_for_a_view_holding_the_row(world: World) {
+    a_leave_queued_behind(world, true).await;
 }
 
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
@@ -1383,6 +1436,38 @@ async fn spec_entorg_020_view_waits_for_the_write_row_sqlite() {
 async fn spec_entorg_020_view_waits_for_the_write_row_postgres() {
     on(Kind::Postgres, |world| {
         Box::pin(view_waits_for_the_write_row(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_due_read_once_the_row_is_held_sqlite() {
+    on(Kind::Sqlite, |world| {
+        Box::pin(due_read_once_the_row_is_held(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_due_read_once_the_row_is_held_postgres() {
+    on(Kind::Postgres, |world| {
+        Box::pin(due_read_once_the_row_is_held(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_leave_waits_for_a_view_holding_the_row_sqlite() {
+    on(Kind::Sqlite, |world| {
+        Box::pin(leave_waits_for_a_view_holding_the_row(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_leave_waits_for_a_view_holding_the_row_postgres() {
+    on(Kind::Postgres, |world| {
+        Box::pin(leave_waits_for_a_view_holding_the_row(world))
     })
     .await;
 }
