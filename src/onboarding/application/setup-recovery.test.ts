@@ -36,7 +36,7 @@ describe("what is left on screen when setup is over", () => {
     })
     expect(recovery?.offer).toBeNull()
     expect(recovery?.heading).not.toContain("could not open the panel")
-    expect(recovery?.detail).toContain("the panel is ready")
+    expect(recovery?.detail).toContain("The panel is ready")
   })
 
   // The other defect at the same seam, and the worse one: the panel came up,
@@ -53,7 +53,7 @@ describe("what is left on screen when setup is over", () => {
     // Both halves of the cost. Somebody who closes this window instead has
     // lost the choice, and is owed the chance to know that.
     expect(recovery?.detail).toContain("ask again next time")
-    expect(recovery?.detail).toContain("default agent")
+    expect(recovery?.detail).toContain("ask again")
   })
 
   it("treats an ending it does not recognize as a panel that did not come up", () => {

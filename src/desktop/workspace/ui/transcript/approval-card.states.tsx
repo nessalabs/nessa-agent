@@ -251,7 +251,7 @@ export const Answering = state(asked(), {
 })
 
 export const AnswerRefused = state(asked(), {
-  answering: { kind: "refused", reason: "not-waiting" },
+  answering: { kind: "refused", reason: "unavailable" },
   tags: ["answer"],
   play: async ({ canvas, check }) => {
     const failure = await shown(canvas, ".workspace-approval-failure")

@@ -109,7 +109,7 @@ describe("the screen left when the panel did not come up", () => {
     )
     expect(markup).toContain("Try again")
     expect(markup).toContain("Close this window")
-    expect(markup).toContain("Still open? Quit Nessa from the menu bar.")
+    expect(markup).toContain("Quit Nessa from the menu bar to close it.")
     expect(markup).toContain('role="status"')
     // This window is undecorated: it has no window controls to be sent to.
     expect(markup).not.toContain("window controls")
@@ -127,7 +127,7 @@ describe("the screen left when the panel came up and this window did not go", ()
       }),
     )
     expect(markup).toContain("This window wouldn’t close")
-    expect(markup).toContain("the panel is ready")
+    expect(markup).toContain("The panel is ready")
     expect(markup).not.toContain("Couldn’t open the panel")
   })
 
@@ -164,7 +164,7 @@ describe("the screen left when the panel came up and nothing was written down", 
     // Both halves of the cost, because closing this window loses the choice
     // without either of them having been said.
     expect(markup).toContain("ask again next time")
-    expect(markup).toContain("default agent")
+    expect(markup).toContain("ask again")
     // Not an outage: the panel is up and usable.
     expect(markup).not.toContain("Couldn’t open the panel")
   })

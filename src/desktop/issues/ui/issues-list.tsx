@@ -8,7 +8,7 @@ import { groupLabels, type ListRow } from "../model/issue-list"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { selectGateway } from "../../workspace/adapters/store/selectors"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
-import { LeadName, useAge, useLead } from "./issue-card"
+import { LeadName, useAge } from "./issue-card"
 import { NeedsYouMark, StatusRing } from "./issue-glyphs"
 import { computersOf } from "../model/computers"
 import { computerIcon } from "./computers"
@@ -174,7 +174,6 @@ function ListRowView({
   computer: string | undefined
   card: IssueCard
 }) {
-  const lead = useLead(project, card)
   const age = useAge(card.updatedAt)
   return (
     <>
@@ -191,7 +190,6 @@ function ListRowView({
           </span>
         ) : null}
       </span>
-      <span className="issue-decide">{lead.state === "waiting" ? "Decide" : ""}</span>
       <LeadName project={project} card={card} />
       {card.lead ? <RunsOn project={project} /> : <span className="issues-list-place" />}
       <span className="issue-age">{age}</span>

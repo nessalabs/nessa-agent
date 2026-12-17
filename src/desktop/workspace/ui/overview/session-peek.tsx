@@ -19,7 +19,7 @@ import {
 } from "../../adapters/store/selectors"
 import { isMac } from "../../../adapters/platform"
 import { matchesChord } from "../../../model/keyboard"
-import { answering } from "../../application/workspace-state"
+import { answeredElsewhere, answering } from "../../application/workspace-state"
 import { peekOf } from "../../model/overview/peek"
 import { shownWhole } from "../../model/transcript"
 import { sessionTime } from "../../model/time-labels"
@@ -106,8 +106,12 @@ export const SessionPeek = memo(function SessionPeek({
     approval !== null &&
     shownWhole(approval) &&
     !settling &&
-    !answering(answer, approval.id)
-  const refused = settling ? undefined : answer?.failure
+    !answering(answer, approval.id) &&
+    !answeredElsewhere(answer, approval.id)
+  const refused =
+    settling || (approval && answeredElsewhere(answer, approval.id))
+      ? undefined
+      : answer?.failure
   const agent = agentName(agentOf(summary.model))
   const reply = (
     <ReplyPill

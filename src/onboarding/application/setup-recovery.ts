@@ -70,7 +70,7 @@ export function setupRecovery(handoff: SetupHandoff | undefined): SetupRecovery 
     case "setup-close-failed":
       return {
         heading: "This window wouldn’t close",
-        detail: "Setup is done and the panel is ready.",
+        detail: "The panel is ready.",
         offer: null,
       }
     // The panel is up and usable, so this is not an outage — but nothing was
@@ -80,14 +80,14 @@ export function setupRecovery(handoff: SetupHandoff | undefined): SetupRecovery 
     case "setup-not-recorded":
       return {
         heading: "Setup wasn’t saved",
-        detail: "Nessa will ask again next time, with its default agent.",
+        detail: "Nessa will ask again next time.",
         offer: "save-again",
       }
     case "panel-unavailable":
     default:
       return {
         heading: "Couldn’t open the panel",
-        detail: "Try again, or open Nessa from the menu bar.",
+        detail: "Or open Nessa from the menu bar.",
         offer: "hand-over-again",
       }
   }

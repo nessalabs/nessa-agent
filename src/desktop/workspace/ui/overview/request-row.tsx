@@ -14,7 +14,7 @@ import {
   selectTranscript,
   selectTranscriptFailure,
 } from "../../adapters/store/selectors"
-import { answering } from "../../application/workspace-state"
+import { answeredElsewhere, answering } from "../../application/workspace-state"
 import { requestOf, type Request } from "../../model/overview/request"
 import { sessionTime } from "../../model/time-labels"
 import { agentName, agentOf } from "../../model/workspace-index"
@@ -97,8 +97,12 @@ export const RequestRow = memo(function RequestRow({
     approval !== null &&
     shownWhole(approval) &&
     !settling &&
-    !answering(answer, approval.id)
-  const refused = settling ? undefined : answer?.failure
+    !answering(answer, approval.id) &&
+    !answeredElsewhere(answer, approval.id)
+  const refused =
+    settling || (approval && answeredElsewhere(answer, approval.id))
+      ? undefined
+      : answer?.failure
   const unreadable = request.kind === "unreadable" ? request.reason : null
   const denies = approval?.options.filter((option) => option.choice === "deny") ?? []
   const onceOptions = approval?.options.filter((option) => option.choice === "once") ?? []

@@ -1228,6 +1228,18 @@ export function answerOf(
   )
 }
 
+/**
+ * Whether the source refused this answer because it no longer waits on the
+ * approval: it was answered elsewhere, so nothing is left to show or answer
+ * until the conversation drops it.
+ */
+export function answeredElsewhere(
+  answer: Answer | undefined,
+  approvalId: string,
+): boolean {
+  return answer?.approvalId === approvalId && answer.failure === "not-waiting"
+}
+
 /** Whether an answer to this approval is on its way: given, and not refused. */
 export function answering(answer: Answer | undefined, approvalId: string): boolean {
   return answer?.approvalId === approvalId && answer.failure === undefined

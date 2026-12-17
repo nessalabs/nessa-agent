@@ -235,7 +235,7 @@ describe("the screen a failed handoff leaves", () => {
     expect(host.closeSetupWindow).toHaveBeenCalledTimes(1)
     expect(container.querySelector('[role="alertdialog"]')).not.toBeNull()
     expect(container.querySelector('[role="status"]')?.textContent).toContain(
-      "Still open?",
+      "Quit Nessa from the menu bar",
     )
     expect(document.activeElement).toBe(button("Close this window"))
     // A failed close is not a reason to hand over again.

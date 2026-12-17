@@ -1456,16 +1456,27 @@ describe("a transcript", () => {
 
   it("asks again, saying why, when an answer does not reach the agent", async () => {
     const source = fakeSource()
-    source.refuse("deny", "not-waiting")
+    source.refuse("deny", "unavailable")
     await shown(source)
     await act(async () => {
       host.querySelector<HTMLButtonElement>(".workspace-approval-actions button")?.click()
     })
     await act(async () => settle())
     expect(host.querySelector(".workspace-approval-failure")?.textContent).toBe(
-      "This was already answered.",
+      "Nessa couldn’t confirm this just now.",
     )
     expect(buttons().every(([, disabled]) => !disabled)).toBe(true)
+  })
+
+  it("drops the card when the agent no longer waits on it", async () => {
+    const source = fakeSource()
+    source.refuse("deny", "not-waiting")
+    await shown(source)
+    await act(async () => {
+      host.querySelector<HTMLButtonElement>(".workspace-approval-actions button")?.click()
+    })
+    await act(async () => settle())
+    expect(host.querySelector(".workspace-approval")).toBeNull()
   })
 
   it("shows what the agent is doing, and nothing once its reply streams", async () => {
