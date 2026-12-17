@@ -71,14 +71,14 @@ const tools = {
   },
   provider_visible: ({ handle, version }) => {
     const item = items.find((entry) => entry.handle === handle)
-    if (!item) return failure("revoked")
+    if (!item) return failure("gone")
     if (item.version !== version) return failure("conflict")
     return result({ classification: "shareable" })
   },
   provider_read: ({ handle, version }) => {
     if (mode === "read-unsupported") return failure("unsupported")
     const item = items.find((entry) => entry.handle === handle)
-    if (!item) return failure("revoked")
+    if (!item) return failure("gone")
     if (item.version !== version && mode !== "answers-stale") return failure("conflict")
     return result({
       classification: "shareable",

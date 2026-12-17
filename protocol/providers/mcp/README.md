@@ -54,8 +54,10 @@ one, or a JSON-RPC error, is a machine-local `unavailable` for that call.
 One MCP session belongs to one gateway principal, one registration and one
 authority epoch. Every item tool names its scope, and a scope is used only
 after `provider_open` for it succeeded in this session. The gateway opens a
-scope again before each sync. `revoked` from an item tool fences that scope;
-from `provider_open` or `provider_describe` it fences the session. A fenced
+scope again before each sync. `revoked` means the caller lost access to the
+whole scope: from an item tool it fences that scope; from `provider_open` or
+`provider_describe` it fences the session. `gone` is about one item only (it
+was deleted or is no longer readable) and fences nothing. A fenced
 scope's outstanding results are dropped when they arrive, by epoch, so a late
 answer cannot show what access no longer allows.
 
@@ -92,7 +94,7 @@ mirror keeps its id in case the item becomes shareable again.
 **A superseded put does not stall the scope.** If a put's content read
 answers `conflict`, the gateway still applies the put's identity and address
 and advances the cursor, keeping the mirror's last saved content until the
-later put for the newer version. If it answers `revoked`, the mirror is
+later put for the newer version. If it answers `gone`, the mirror is
 withdrawn as for a local-only put. A cursor never waits on one item.
 
 **Removal needs evidence.** A mirror closes only on an explicit `remove`, or
@@ -113,8 +115,9 @@ These rules are modelled in
 
 The gateway calls `provider_visible` before each read and each write.
 `visible` and `read` can make an item's classification stricter than its put
-said, never looser. A superseded version answers `conflict`; a missing or
-inaccessible item answers `revoked`. Every failure is machine-local unless it
+said, never looser. A superseded version answers `conflict`; an item that was
+deleted or is no longer readable answers `gone`; `revoked` is kept for losing
+the whole scope. Every failure is machine-local unless it
 says `shareable`.
 
 An issue carries its title, body, workflow, assignees, comments, linked
@@ -130,7 +133,7 @@ checking access to both ends.
 
 The gateway mints one `intent` per person's action and the provider treats a
 repeated intent as the same action. `version` on a write is the version the
-person acted on: the provider answers `revoked` if the item is gone, and does
+person acted on: the provider answers `gone` if the item is gone, and does
 not answer `conflict` only because the item changed since. A comment is sent
 once: a lost reply leaves it unknown and the gateway never sends it again. A
 reaction is sent once per toggle, one write at a time per issue or comment.
@@ -167,4 +170,6 @@ definition. `scripts/providers/mcp-conformance.mjs --scope <scope> --
 <command> [args…]` starts a stdio provider and checks it against this
 contract. A provider passes only when every check it owes actually ran: with
 the `read` capability, a scan that cannot finish, or a cursor replay that
-fails, is a failed check, not a skipped one.
+fails, is a failed check, not a skipped one. The kit reads at most 64 scan
+pages by default (`--max-scan-pages` raises it); a scope larger than that is
+reported as inconclusive, not as a contract failure.

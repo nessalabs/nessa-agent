@@ -7,16 +7,24 @@ const provider = fileURLToPath(
   new URL("./providers/mcp-reference-provider.mjs", import.meta.url),
 )
 
-function check(mode) {
+function check(mode, options = {}) {
   return checkProvider({
     command: process.execPath,
     args: [provider, mode],
     scope: "fixture",
+    ...options,
   })
 }
 
 test("a conforming provider passes", async () => {
   assert.deepEqual(await check("conforming"), { ok: true, problems: [] })
+})
+
+test("a scan larger than the page budget is inconclusive, not a contract failure", async () => {
+  const result = await check("conforming", { maxScanPages: 1 })
+  assert.equal(result.ok, false)
+  assert.deepEqual(result.problems, [])
+  assert.match(result.inconclusive, /more than 1 pages/)
 })
 
 test("a provider that logs heavily to stderr still passes", async () => {

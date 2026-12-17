@@ -429,7 +429,7 @@ Run it with `pnpm eval:coherence --screens issue-provider-structured --engine ch
 | --- | --- |
 | Open a task whose provider issue has comments | Description, then comments oldest first, rendered as inert Markdown |
 | Issue with no comments | The description and a "Comments 0" heading with nothing under it, as on the issue page |
-| Provider answers revoked for that issue, or Cedar refuses | "This discussion is no longer available to you." with nothing else |
+| Provider answers gone or revoked for that issue, or Cedar refuses | "This discussion is no longer available to you." with nothing else |
 | Provider unavailable, rate limited, oversized or malformed | "Discussion unavailable." with Try again. Never a partial list |
 | An earlier read answers after a newer one started | Dropped |
 | Comment added upstream while open | The recheck sees a changed snapshot, clears the list, syncs the checkpoint and reads again. Try again also syncs first |
@@ -460,7 +460,7 @@ budget, so the board saves what the GitHub mirror saves. Saurav chose this on
 | Local-only put | Skipped and counted in the audit record, the cursor advances |
 | Local-only put of an item that has a mirror | The mirror is withdrawn in the same commit, keeping its id |
 | Put whose content read answers `conflict` (changed since the page) | Identity and address applied, cursor advances, last saved content kept (a new item stays out of lists) until the later put for the newer version |
-| Put whose content read answers `revoked` (deleted or no longer readable) | The mirror is withdrawn as for a local-only put, the cursor advances |
+| Put whose content read answers `gone` (deleted or no longer readable) | The mirror is withdrawn as for a local-only put, the cursor advances |
 | Missing row, partial page, failed read (`unavailable`, `rateLimited`) | No removal, no cursor move |
 | Page read under an older source version or cursor | Dropped |
 | Restart with a page in flight | Cursor unchanged, the page is read again |
