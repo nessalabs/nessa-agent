@@ -51,8 +51,8 @@ is not announced on the signal, so the forwarder wakes for it itself.
 stateDiagram-v2
     [*] --> Reading
     Reading --> Waiting: snapshot sent
-    Reading --> Retrying: busy registry, stale revision, or a policy or session store that could not answer
-    Reading --> Stopped: session refused or revoked, or the gateway is shutting down
+    Reading --> Retrying: busy registry, stale revision, owner authorization not evaluated, or admission temporarily_unavailable
+    Reading --> Stopped: session refused or revoked, admission unauthorized or forbidden, or the gateway is shutting down
     Waiting --> Reading: introductions changed or the earliest expiry passed
     Retrying --> Reading: retry wait passed or introductions changed
     Waiting --> Stopped: connection closed
