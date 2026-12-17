@@ -191,7 +191,9 @@ org also holds, and p3 is never sent to o1, so o1 can never offer to p3.
 At most two publications per org (one for o3). Team names are modelled by
 their owning org.
 
-The model does not cover the sharing policy fields, roles, the view's
+Offers here take effect at once; how they arrive late, out of order or
+again is [offer delivery](offer-delivery.md). The model does not cover the
+sharing policy fields, roles, the view's
 signature, revision and maximum age ([the view](view.md)), or how a
 receiving org applies its view.
 

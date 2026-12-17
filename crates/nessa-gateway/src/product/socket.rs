@@ -2018,12 +2018,6 @@ async fn forward_pairing_waiting(
     state: ProductRouteState,
     session: AuthenticatedSession,
 ) {
-    if !matches!(
-        super::owner_phone::current(&state, &session).await,
-        Ok(None)
-    ) {
-        return;
-    }
     let clock = Arc::clone(&state.clock);
     super::pairing_waiting::forward_snapshots(
         changes,

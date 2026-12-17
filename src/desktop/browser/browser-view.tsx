@@ -25,7 +25,7 @@ export type BrowserLocation = {
 }
 export type { BrowserControls, BrowserPicture }
 
-type BrowserProps = HTMLAttributes<HTMLElement> & {
+export type BrowserProps = HTMLAttributes<HTMLElement> & {
   active?: boolean
   forwardSource?: BrowserForwardSource
   initialUrl?: string

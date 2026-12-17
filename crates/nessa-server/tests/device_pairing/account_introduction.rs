@@ -345,3 +345,45 @@ async fn spec_ndev_054_another_account_is_refused_and_only_an_owner_hears_of_wai
     assert_eq!(waiting["items"].as_array().unwrap().len(), 1);
     fixture.gateway.shutdown().await;
 }
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_ndev_059_two_identical_asks_at_once_share_one_record() {
+    let fixture = Fixture::phone_owner().await;
+    sign_in(&fixture);
+    let address = serve(&fixture, true).await;
+    let token = fixture.owner_token.clone();
+    let mut owner = blocking(|| ProductClient::connect(address, &token));
+    assert_eq!(
+        blocking(|| owner.event("pairing.waiting")),
+        json!({"items": []})
+    );
+    let (first, second) = tokio::join!(
+        introduce(&fixture, 0x51, introduction(&fixture, 0x51, USER)),
+        introduce(&fixture, 0x51, introduction(&fixture, 0x51, USER)),
+    );
+    let claimed = |reply: NativePairingReply| match reply {
+        NativePairingReply::Status(NativePairingStatus::Claimed(consent)) => {
+            consent.public().invitation()
+        }
+        other => panic!("both asks are answered with the one Claimed record, got {other:?}"),
+    };
+    let invitation = claimed(first);
+    assert_eq!(claimed(second), invitation);
+    let pending = fixture.registry.pending_pairings().unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].id(), invitation);
+    let waiting = blocking(|| owner.event("pairing.waiting"));
+    assert_eq!(waiting["items"].as_array().unwrap().len(), 1, "{waiting}");
+    assert_eq!(
+        waiting["items"][0]["invitationId"],
+        json!(invitation.bytes())
+    );
+    let audit = audited(&fixture);
+    assert!(
+        audit
+            .iter()
+            .all(|record| record["event"] == "phone-introduced"),
+        "neither ask is refused: {audit:?}"
+    );
+    fixture.gateway.shutdown().await;
+}

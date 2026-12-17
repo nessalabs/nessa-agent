@@ -118,7 +118,7 @@ export {
   type NativeHooksGateway,
 } from "./adapters/native-hooks-gateway"
 export { AgentRuntimesProvider } from "./ui/agent-runtimes-provider"
-export type { AgentRuntimesHost } from "./ui/agent-runtimes-tab"
+export type { AgentRuntimesHost } from "./ui/agent-runtimes-context"
 export {
   agentRuntimesGateway,
   type AgentRuntimesClient,

@@ -160,6 +160,13 @@ test("a phase is named only at the start of a title", () => {
   assert.equal(titlePhase("P3-7: no such phase"), null)
   assert.equal(titlePhase("P3.1: dotted id"), null)
   assert.equal(titlePhase("P2-5a: build thread"), null)
+  assert.equal(titlePhase("ENT-0b: enterprise domain"), "ENT-0")
+  assert.equal(titlePhase("ENT-6a: enterprise desktop mock"), "ENT-6")
+  assert.equal(titlePhase("ENT-2: organization link"), "ENT-2")
+  assert.equal(titlePhase("ENT-9: no such stream"), null)
+  assert.equal(titlePhase("ENT-0c: no such split"), null)
+  assert.equal(titlePhase("E2a: an eval engine phase, not an enterprise stream"), null)
+  assert.equal(titlePhase("Enterprise ENT-0b: not a phase title"), null)
 })
 
 test("an untitled pull request may not touch what only a phase creates", () => {
