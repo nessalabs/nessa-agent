@@ -16,7 +16,6 @@ import {
   type AppsTrustedResult,
   type AppsUninstallResult,
   type AppsUntrustResult,
-  type AppTransfer,
   type InstalledApp,
 } from "../generated/product.js"
 import { checkedShape } from "../protocol/product-shape.js"

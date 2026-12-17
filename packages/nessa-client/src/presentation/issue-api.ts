@@ -44,7 +44,6 @@ import { checkedShape } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
 import { readTransfer } from "./transfers.js"
 
-/** An `issue.slot` answer with its page in hand, wherever it came. */
 export interface IssueSlotRead {
   readonly issueVersion: number
   readonly sourceVersion: number
@@ -78,13 +77,7 @@ export interface IssueApi {
   setSource(params: IssueSetSourceParams): Promise<IssueSourceResult>
   sync(projectId: string, providerSourceVersion?: number): Promise<IssueSyncResult>
   readGithub(issue: string, refresh: IssueGithubRefresh): Promise<IssueReadGithubResult>
-  /**
-   * A provider issue's slot page (`issue.slot`), read back from its transfer
-   * (`issue.slotRead`) when it came as one; no page when the provider offers
-   * none.
-   */
   slot(params: IssueSlotParams): Promise<IssueSlotRead>
-  /** A slot page's comment or reaction on its own issue (`issue.slotCall`). */
   slotCall(params: IssueSlotCallParams): Promise<IssueSlotCallResult>
 }
 
@@ -147,7 +140,6 @@ export function createIssueApi(port: RpcRequester): IssueApi {
       issueReadGithub(
         await session.request(ProductMethod.IssueReadGithub, { issue, refresh }),
       ),
-    // Each answer's keys are checked against its schema by `checkedRequests`.
     slot: async (params) => {
       const answer = (await session.request(ProductMethod.IssueSlot, params)) as IssueSlotResult
       const { issueVersion, sourceVersion, page, transfer } = answer

@@ -794,6 +794,7 @@ export function createDesktopDependencies(
                     owner,
                   )
                 : undefined,
+            ...(apps ? { pages: appPorts(apps, after) } : {}),
           }
         : samples?.issues),
     decisions: source

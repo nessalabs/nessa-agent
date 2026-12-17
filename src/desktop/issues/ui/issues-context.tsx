@@ -19,6 +19,7 @@ import type {
   IssuesTimers,
   LeadPick,
   ProviderOpen,
+  SlotPagePorts,
 } from "../application/ports"
 import {
   followProject,
@@ -37,6 +38,7 @@ type IssuesStore = {
 
 export interface IssuesController {
   readonly available: boolean
+  readonly pages: SlotPagePorts | undefined
   watchReview(
     project: string,
     board: ProviderBoard,
@@ -66,6 +68,7 @@ const noSheet: GithubSheetReader = {
 const unavailable: IssuesController = {
   github: noSheet,
   available: false,
+  pages: undefined,
   watchReview: (_project, _board, _issue, withdraw) => {
     withdraw()
     return () => undefined
@@ -108,6 +111,7 @@ export function createIssuesController(
   }
   return {
     available: true,
+    pages: source.pages,
     watchReview: (project, board, open, withdraw) =>
       watchProviderReview(timers, () => gateway(project), project, board, open, withdraw),
     github,

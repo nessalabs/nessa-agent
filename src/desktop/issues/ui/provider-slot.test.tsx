@@ -1,0 +1,147 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, describe, expect, it } from "vitest"
+import type { IssueSlotRead } from "@nessa/client"
+import type { IssuesGateway, SlotPagePorts } from "../application/ports"
+import { ProviderSlot } from "./provider-slot"
+
+const sandbox = { url: "http://127.0.0.1:9999/proxy.html", origin: "http://127.0.0.1:9999" }
+const ports: SlotPagePorts = {
+  sandbox,
+  timers: { after: () => () => {} },
+  newId: () => crypto.randomUUID(),
+  hostInfo: { name: "Nessa", version: "test" },
+  page: () => ({ styles: {}, timeZone: "UTC", platform: "web" }),
+}
+
+let root: Root
+let container: HTMLDivElement
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  container = document.createElement("div")
+  document.body.append(container)
+  root = createRoot(container)
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  container.remove()
+})
+
+function waitingGateway() {
+  const reads: { resolve: (answer: IssueSlotRead) => void; reject: (e: Error) => void }[] = []
+  const gateway = {
+    slot: () =>
+      new Promise<IssueSlotRead>((resolve, reject) => void reads.push({ resolve, reject })),
+    slotCall: async () => ({ outcome: "applied" as const }),
+  } as unknown as IssuesGateway
+  return { gateway, reads }
+}
+
+function page(version: number, fence: number, html = `<p>v${version}</p>`): IssueSlotRead {
+  return {
+    issueVersion: version,
+    sourceVersion: fence,
+    page: {
+      uri: "ui://provider/issue-details",
+      html,
+      inputJson: JSON.stringify({ version: `v${version}` }),
+    },
+  }
+}
+
+const frame = () => container.querySelector<HTMLIFrameElement>("iframe[data-app-frame]")
+
+async function draw(gateway: IssuesGateway, told: { version: number; fence: number }) {
+  await act(async () =>
+    root.render(<ProviderSlot issueId="issue-1" told={told} gateway={gateway} ports={ports} />),
+  )
+}
+
+async function answer(
+  reads: ReturnType<typeof waitingGateway>["reads"],
+  at: number,
+  value: IssueSlotRead,
+) {
+  await act(async () => reads[at]?.resolve(value))
+}
+
+describe("a provider issue's slot", () => {
+  it("draws nothing while it reads, and nothing when the provider offers no page", async () => {
+    const { gateway, reads } = waitingGateway()
+    await draw(gateway, { version: 1, fence: 1 })
+    expect(reads).toHaveLength(1)
+    expect(container.innerHTML).toBe("")
+    await answer(reads, 0, { issueVersion: 1, sourceVersion: 1 })
+    expect(container.innerHTML).toBe("")
+  })
+
+  it("draws nothing when the read fails", async () => {
+    const { gateway, reads } = waitingGateway()
+    await draw(gateway, { version: 1, fence: 1 })
+    await act(async () => reads[0]?.reject(new Error("down")))
+    expect(container.innerHTML).toBe("")
+  })
+
+  it("draws the page in the app host, whose document is let reach no network", async () => {
+    const { gateway, reads } = waitingGateway()
+    await draw(gateway, { version: 1, fence: 1 })
+    await answer(reads, 0, page(1, 1))
+    const shown = frame()
+    expect(shown?.getAttribute("src")).toBe(sandbox.url)
+    const posted: unknown[] = []
+    const target = shown?.contentWindow
+    if (!target) throw new Error("no frame")
+    target.postMessage = ((message: unknown) => void posted.push(message)) as typeof target.postMessage
+    await act(async () =>
+      window.dispatchEvent(
+        new MessageEvent("message", {
+          data: { jsonrpc: "2.0", method: "ui/notifications/sandbox-proxy-ready", params: {} },
+          source: target,
+          origin: sandbox.origin,
+        }),
+      ),
+    )
+    await act(async () => await new Promise((done) => setTimeout(done, 0)))
+    const ready = posted.find(
+      (message) =>
+        (message as { method?: string }).method === "ui/notifications/sandbox-resource-ready",
+    ) as { params: { html: string; policy: string } } | undefined
+    expect(ready?.params.html).toContain("<p>v1</p>")
+    expect(ready?.params.policy).toContain("connect-src 'none'")
+  })
+
+  it("paints only the newest read, keeping the old page while a newer version reads", async () => {
+    const { gateway, reads } = waitingGateway()
+    await draw(gateway, { version: 1, fence: 1 })
+    await answer(reads, 0, page(1, 1))
+    const first = frame()
+    await draw(gateway, { version: 2, fence: 1 })
+    expect(reads).toHaveLength(2)
+    expect(frame()).toBe(first)
+    await answer(reads, 1, page(2, 1))
+    expect(frame()).not.toBeNull()
+    expect(frame()).not.toBe(first)
+  })
+
+  it("drops a read answered from past a fence it was not told of", async () => {
+    const { gateway, reads } = waitingGateway()
+    await draw(gateway, { version: 1, fence: 1 })
+    await answer(reads, 0, page(1, 2))
+    expect(frame()).toBeNull()
+  })
+
+  it("closes the page on a new fence and reads again behind it", async () => {
+    const { gateway, reads } = waitingGateway()
+    await draw(gateway, { version: 1, fence: 1 })
+    await answer(reads, 0, page(1, 1))
+    expect(frame()).not.toBeNull()
+    await draw(gateway, { version: 1, fence: 2 })
+    expect(frame()).toBeNull()
+    expect(reads).toHaveLength(2)
+    await answer(reads, 1, page(1, 2))
+    expect(frame()).not.toBeNull()
+  })
+})

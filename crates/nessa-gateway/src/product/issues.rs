@@ -31,7 +31,6 @@ pub const PREVIEW_BYTES: usize = 512;
 
 enum Refused {
     Invalid,
-    /// A refusal the slot methods name themselves.
     Code(wire::IssueErrorCode),
     ThreadNotFound,
     ThreadNotStarted,

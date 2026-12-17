@@ -1,9 +1,3 @@
-/**
- * ProviderSlotView.tla's steps, in random order, against `stepSlot`: the
- * gateway answers each read at any later step with what is true then, answers
- * arrive in any order, and the version and the fence move between every
- * step. After each step the model's rules must hold of what is painted.
- */
 import { describe, expect, it } from "vitest"
 import {
   closedSlot,
@@ -25,7 +19,6 @@ function mulberry32(seed: number) {
   }
 }
 
-/** The provider offers no page at this version, as the model's NoPageAt. */
 const noPageAt = (version: number) => version % 3 === 2
 
 interface World {
@@ -42,15 +35,11 @@ function check(world: World, trace: readonly string[]) {
   if (!painted) return
   const why = trace.join(" ")
   const fence = world.slot.view.state === "closed" ? 0 : world.slot.view.fence
-  // PaintedIsTold, of a settled slot; one asking again keeps the older paint
-  // it had, behind the same fence.
   if (world.slot.view.state !== "loading")
     expect(painted.version, why).toBeGreaterThanOrEqual(world.told.version)
   expect(fence, why).toBe(world.told.fence)
-  // PaintedMatchesOffer
   expect(painted.state === "plain", why).toBe(noPageAt(painted.version))
   if (painted.state === "shown") expect(painted.page, why).toBe(`page@${painted.version}`)
-  // PaintedWasReal
   expect(painted.version, why).toBeLessThanOrEqual(world.version)
   expect(fence, why).toBeLessThanOrEqual(world.fence)
 }

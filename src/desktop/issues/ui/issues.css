@@ -935,6 +935,18 @@
   gap: 4px;
 }
 
+.issue-provider-slot {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.issue-provider-slot[data-prefers-border] {
+  border: 1px solid var(--issues-line);
+  border-radius: var(--desktop-radius-sm);
+  overflow: hidden;
+}
+
 .issue-detail-description {
   color: var(--desktop-ink-2);
   font-size: 14px;

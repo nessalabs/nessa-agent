@@ -17,8 +17,12 @@ import type {
   IssueSourceResult,
   ProviderBoard,
   GithubRepositoriesResult,
+  IssueSlotCall,
+  IssueSlotCallResult,
+  IssueSlotRead,
   SubscriptionEnd,
 } from "@nessa/client"
+import type { McpAppPorts } from "../../widgets"
 
 export interface StartLead {
   readonly agent?: string
@@ -108,13 +112,22 @@ export interface IssuesGateway {
   ): Promise<ProviderBoard | undefined>
   repositories(): Promise<GithubRepositoriesResult>
   readGithub(issueId: string, refresh: IssueGithubRefresh): Promise<IssueReadGithubResult>
+  slot?(issueId: string): Promise<IssueSlotRead>
+  slotCall?(params: {
+    issue: string
+    sourceVersion: number
+    call: IssueSlotCall
+  }): Promise<IssueSlotCallResult>
 }
 
 export type ProviderOpen = { reviews: string } | { discussion: string }
 
 export interface IssuesSource {
   gateway(gatewayId: string, owner?: BoardOwner): IssuesGateway | undefined
+  readonly pages?: SlotPagePorts
 }
+
+export type SlotPagePorts = Omit<McpAppPorts, "server" | "calls" | "conversation">
 
 export interface IssuesTimers {
   after(ms: number, run: () => void): () => void
