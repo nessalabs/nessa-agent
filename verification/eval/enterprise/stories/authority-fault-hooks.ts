@@ -26,7 +26,9 @@ export default story(
     try {
       const [a, b] = harness.orgs
       assert.ok(a !== undefined && b !== undefined, "the fixture joins two organizations")
-      const served = (await harness.rows()).find((row) => row.enterprise === harness.enterprise)
+      const served = (await harness.rows()).find(
+        (row) => row.enterprise === harness.enterprise,
+      )
       assert.deepEqual(
         served?.orgs.map((org) => [org.organization, org.state]),
         [
@@ -40,7 +42,10 @@ export default story(
       assert.ok(retired.every((row) => row.revision === null))
 
       const second = await harness.secondOrg?.owner()
-      assert.ok(second !== undefined, "the second organization's gateway answers its owner")
+      assert.ok(
+        second !== undefined,
+        "the second organization's gateway answers its owner",
+      )
       second.close()
 
       const before = await harness.revision()
@@ -51,9 +56,9 @@ export default story(
       }))
       assert.equal(race.filter((answer) => answer.kind === "committed").length, 1)
       assert.deepEqual(
-        race.filter((answer) => answer.kind !== "committed").map((answer) =>
-          answer.kind === "error" ? answer.code : answer.kind,
-        ),
+        race
+          .filter((answer) => answer.kind !== "committed")
+          .map((answer) => (answer.kind === "error" ? answer.code : answer.kind)),
         ["conflict", "conflict"],
       )
       assert.equal(await harness.revision(), before + 1)

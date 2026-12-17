@@ -190,7 +190,9 @@ export function systemCapabilityEnv(): CapabilityEnv {
         const path = authorityExecutable(process.env, repoRoot)
         return existsSync(path)
           ? { found: path }
-          : { error: `no enterprise authority at ${path} (${AUTHORITY_BUILD}, or set NESSA_ENTERPRISE_EVAL)` }
+          : {
+              error: `no enterprise authority at ${path} (${AUTHORITY_BUILD}, or set NESSA_ENTERPRISE_EVAL)`,
+            }
       }
       if (name === "sandbox-runner") {
         const path = sandboxRunnerExecutable(undefined, process.env, repoRoot)

@@ -136,7 +136,8 @@ function field(value: unknown, name: string): unknown {
 
 function text(value: unknown, name: string): string {
   const found = field(value, name)
-  if (typeof found !== "string") throw new MalformedAnswer(`the authority sent no string ${name}`)
+  if (typeof found !== "string")
+    throw new MalformedAnswer(`the authority sent no string ${name}`)
   return found
 }
 
@@ -151,7 +152,8 @@ export function readAnswer(frame: unknown): Answer {
   switch (kind) {
     case "committed": {
       const revision = field(result, "revision")
-      if (typeof revision !== "number") throw new MalformedAnswer("a commit without a revision")
+      if (typeof revision !== "number")
+        throw new MalformedAnswer("a commit without a revision")
       return { kind, revision }
     }
     case "unchanged":
@@ -161,7 +163,8 @@ export function readAnswer(frame: unknown): Answer {
       return { kind, person: text(result, "person") }
     case "view": {
       const view = field(result, "view")
-      if (typeof view !== "object" || view === null) throw new MalformedAnswer("a view answer without a view")
+      if (typeof view !== "object" || view === null)
+        throw new MalformedAnswer("a view answer without a view")
       return { kind, view: view as Record<string, unknown> }
     }
     default:
@@ -195,7 +198,9 @@ async function control(
     signal: AbortSignal.timeout(CALL_TIMEOUT_MS),
   })
   if (!response.ok)
-    throw new Error(`the authority's ${path} answered ${response.status}: ${await response.text()}`)
+    throw new Error(
+      `the authority's ${path} answered ${response.status}: ${await response.text()}`,
+    )
   return response.json()
 }
 
@@ -220,18 +225,25 @@ async function send(
   try {
     const response = await fetch(`${authority.callUrl}/call`, {
       method: "POST",
-      headers: { "content-type": "application/json", [ACTOR_HEADER]: `organization:${organization}` },
+      headers: {
+        "content-type": "application/json",
+        [ACTOR_HEADER]: `organization:${organization}`,
+      },
       body: JSON.stringify({ id: String(seq), method, params }),
       signal: AbortSignal.timeout(timeout),
     })
     const body = await response.text()
     if (!response.ok)
-      throw new FrameRefused(`the authority refused the frame (${response.status}): ${body}`)
+      throw new FrameRefused(
+        `the authority refused the frame (${response.status}): ${body}`,
+      )
     let frame: unknown
     try {
       frame = JSON.parse(body)
     } catch (error) {
-      throw new MalformedAnswer(`the authority sent a frame that is not JSON: ${String(error)}`)
+      throw new MalformedAnswer(
+        `the authority sent a frame that is not JSON: ${String(error)}`,
+      )
     }
     answer = readAnswer(frame)
     boot = response.headers.get(BOOT_HEADER)
@@ -456,14 +468,23 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
           paused: false,
         }
         const args = [
-          "--call-port", String(callPort),
-          "--control-port", String(controlPort),
-          "--seed", String(seedOf(context.worldId)),
-          "--enterprise", SERVED_ENTERPRISE,
-          "--founder-subject", "founder",
-          "--issuer", EVAL_ISSUER,
-          "--client", EVAL_CLIENT,
-          ...(options.maxAgeMs === undefined ? [] : ["--max-age-ms", String(options.maxAgeMs)]),
+          "--call-port",
+          String(callPort),
+          "--control-port",
+          String(controlPort),
+          "--seed",
+          String(seedOf(context.worldId)),
+          "--enterprise",
+          SERVED_ENTERPRISE,
+          "--founder-subject",
+          "founder",
+          "--issuer",
+          EVAL_ISSUER,
+          "--client",
+          EVAL_CLIENT,
+          ...(options.maxAgeMs === undefined
+            ? []
+            : ["--max-age-ms", String(options.maxAgeMs)]),
           ...orgs.flatMap((org) => ["--org", `${org.organization}=${org.key}`]),
         ]
         authorities.set(context.controlDir, authority)
@@ -515,7 +536,9 @@ export type EnterpriseHarness = {
 export function enterpriseOf(world: World): EnterpriseHarness {
   const authority = authorities.get(world.controlDir)
   if (authority === undefined || authority.health === undefined)
-    throw new Error("the world has no enterprise authority (use enterprise() as its gateway)")
+    throw new Error(
+      "the world has no enterprise authority (use enterprise() as its gateway)",
+    )
   const current = () => {
     if (authority.health === undefined) throw new Error("the authority has not started")
     return authority.health
@@ -525,7 +548,10 @@ export function enterpriseOf(world: World): EnterpriseHarness {
     enterprise: health.enterprise,
     founder: health.founder,
     maxAgeMs: health.maxAgeMs,
-    orgs: health.orgs.map((org) => ({ ...org, key: authority.keys.get(org.organization) ?? "" })),
+    orgs: health.orgs.map((org) => ({
+      ...org,
+      key: authority.keys.get(org.organization) ?? "",
+    })),
     secondOrg: authority.secondOrg,
     call: (organization, method, params) => send(authority, organization, method, params),
     admin: (via, expectedRevision, change) =>
@@ -534,7 +560,8 @@ export function enterpriseOf(world: World): EnterpriseHarness {
         expectedRevision,
         change,
       }),
-    view: (organization) => send(authority, organization, "enterprise.view", { organization }),
+    view: (organization) =>
+      send(authority, organization, "enterprise.view", { organization }),
     publish: (organization, revision) =>
       send(authority, organization, "enterprise.publish", {
         publication: {
@@ -698,12 +725,18 @@ export const answersMatchAudit: Invariant = {
         holds: false,
         why: `the audit holds ${seen.committedAudit} commits, more than the ${seen.committedSeen} answered plus ${seen.unknown} unanswered`,
       }
-    if (seen.refusedAudit < seen.refusedSeen || seen.refusedAudit > seen.refusedSeen + seen.unknown)
+    if (
+      seen.refusedAudit < seen.refusedSeen ||
+      seen.refusedAudit > seen.refusedSeen + seen.unknown
+    )
       return {
         holds: false,
         why: `${seen.refusedSeen} refusals were answered (${seen.unknown} unanswered) but the audit holds ${seen.refusedAudit}`,
       }
-    if (seen.committedAudit + seen.refusedAudit > seen.committedSeen + seen.refusedSeen + seen.unknown)
+    if (
+      seen.committedAudit + seen.refusedAudit >
+      seen.committedSeen + seen.refusedSeen + seen.unknown
+    )
       return {
         holds: false,
         why: `the audit holds ${seen.committedAudit + seen.refusedAudit} outcomes, more than the ${seen.committedSeen + seen.refusedSeen} answered plus ${seen.unknown} unanswered`,
@@ -720,10 +753,14 @@ export const oneWinnerPerRevision: Invariant = {
   control: {
     name: "two writers racing one revision both committed",
     plant: (snapshot) =>
-      withRows(snapshot, ANSWER_RECORDS, [
-        { ...plantedAnswer(1, { kind: "committed", revision: 2 }) },
-        { ...plantedAnswer(2, { kind: "committed", revision: 2 }) },
-      ].map((row) => ({ ...row, value: { ...(row.value as AnswerRow), race: 1 } }))),
+      withRows(
+        snapshot,
+        ANSWER_RECORDS,
+        [
+          { ...plantedAnswer(1, { kind: "committed", revision: 2 }) },
+          { ...plantedAnswer(2, { kind: "committed", revision: 2 }) },
+        ].map((row) => ({ ...row, value: { ...(row.value as AnswerRow), race: 1 } })),
+      ),
   },
   check(snapshot) {
     const winners = new Map<string, number>()
@@ -732,7 +769,10 @@ export const oneWinnerPerRevision: Invariant = {
       const key = `${row.boot ?? "unanswered"}/${row.race}`
       const count = (winners.get(key) ?? 0) + 1
       if (count > 1)
-        return { holds: false, why: `race ${row.race} had ${count} writers commit one revision` }
+        return {
+          holds: false,
+          why: `race ${row.race} had ${count} writers commit one revision`,
+        }
       winners.set(key, count)
     }
     return { holds: true }
@@ -747,7 +787,9 @@ export const revisionIsCommitCount: Invariant = {
   control: {
     name: "an enterprise's revision moved without an audit entry",
     plant: (snapshot) =>
-      withRows(snapshot, AUTHORITY_RECORDS, [plantedEnterprise({ ...EMPTY_PLANT, revision: 3 })]),
+      withRows(snapshot, AUTHORITY_RECORDS, [
+        plantedEnterprise({ ...EMPTY_PLANT, revision: 3 }),
+      ]),
   },
   check(snapshot) {
     for (const row of rowsOf<AuthorityRow>(snapshot, AUTHORITY_RECORDS)) {
@@ -783,7 +825,11 @@ function nextPublication(world: World, organization: string): number {
   return next
 }
 
-type AuthorityFault = (harness: EnterpriseHarness, world: World, random: Random) => Promise<void>
+type AuthorityFault = (
+  harness: EnterpriseHarness,
+  world: World,
+  random: Random,
+) => Promise<void>
 
 async function publishNext(harness: EnterpriseHarness, world: World, random: Random) {
   const organization = random.pick(harness.orgs).organization
@@ -822,7 +868,9 @@ const AUTHORITY_FAULTS: readonly AuthorityFault[] = [
       const answer = await harness.view(random.pick(harness.orgs).organization)
       const issued = answer.kind === "view" ? answer.view.issuedAtMs : undefined
       if (typeof issued !== "number")
-        throw new Error(`a stale view was asked for but the authority answered ${JSON.stringify(answer)}`)
+        throw new Error(
+          `a stale view was asked for but the authority answered ${JSON.stringify(answer)}`,
+        )
       if (wallMs() - issued <= harness.maxAgeMs)
         throw new Error(`a stale view was issued only ${wallMs() - issued} ms ago`)
     } finally {
@@ -849,7 +897,11 @@ export const authorityActions: readonly Action[] = [
   {
     name: "enterprise-authority-fault",
     async run(context, random) {
-      await random.pick(AUTHORITY_FAULTS)(enterpriseOf(context.world), context.world, random)
+      await random.pick(AUTHORITY_FAULTS)(
+        enterpriseOf(context.world),
+        context.world,
+        random,
+      )
     },
   },
 ]

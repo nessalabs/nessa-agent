@@ -17,7 +17,10 @@ import {
 
 const BOOT = "boot-a"
 
-function served(audit: AuthorityRow["audit"], overrides: Partial<AuthorityRow> = {}): RecordRow {
+function served(
+  audit: AuthorityRow["audit"],
+  overrides: Partial<AuthorityRow> = {},
+): RecordRow {
   const commits = audit.filter((entry) => entry.outcome === "committed").length
   const value: AuthorityRow = {
     enterprise: "ent-eval",
@@ -36,11 +39,20 @@ function answered(
   answer: Answer,
   extra: Partial<Omit<AnswerRow, "seq" | "answer">> = {},
 ): RecordRow {
-  const value: AnswerRow = { seq, boot: BOOT, method: "enterprise.publish", answer, ...extra }
+  const value: AnswerRow = {
+    seq,
+    boot: BOOT,
+    method: "enterprise.publish",
+    answer,
+    ...extra,
+  }
   return { record: ANSWER_RECORDS, key: [seq], value }
 }
 
-function snapshot(authority: readonly RecordRow[], answers: readonly RecordRow[]): RecordSnapshot {
+function snapshot(
+  authority: readonly RecordRow[],
+  answers: readonly RecordRow[],
+): RecordSnapshot {
   return { [AUTHORITY_RECORDS]: authority, [ANSWER_RECORDS]: answers }
 }
 
@@ -76,9 +88,19 @@ describe("enterprise authority records", () => {
   test("a call lost in an earlier boot or a lost view excuses nothing", () => {
     const audit = [{ outcome: "committed" as const, revision: 2 }]
     const earlier = answered(1, lost, { boot: null, lostIn: "boot-old" })
-    assert.equal(answersMatchAudit.check(snapshot([served(audit)], [earlier]), []).holds, false)
-    const view = answered(1, lost, { boot: null, lostIn: BOOT, method: "enterprise.view" })
-    assert.equal(answersMatchAudit.check(snapshot([served(audit)], [view]), []).holds, false)
+    assert.equal(
+      answersMatchAudit.check(snapshot([served(audit)], [earlier]), []).holds,
+      false,
+    )
+    const view = answered(1, lost, {
+      boot: null,
+      lostIn: BOOT,
+      method: "enterprise.view",
+    })
+    assert.equal(
+      answersMatchAudit.check(snapshot([served(audit)], [view]), []).holds,
+      false,
+    )
   })
 
   test("one lost call excuses one extra outcome, not a commit and a refusal", () => {
@@ -87,7 +109,10 @@ describe("enterprise authority records", () => {
       { outcome: "refused" as const, refusal: "forbidden" },
     ]
     const unanswered = answered(1, lost, { boot: null, lostIn: BOOT })
-    assert.equal(answersMatchAudit.check(snapshot([served(audit)], [unanswered]), []).holds, false)
+    assert.equal(
+      answersMatchAudit.check(snapshot([served(audit)], [unanswered]), []).holds,
+      false,
+    )
   })
 
   test("refusals count only for codes the authority names, never for views", () => {
@@ -122,20 +147,24 @@ describe("enterprise authority records", () => {
   })
 
   test("two writers of one race committing fails, one winner holds", () => {
-    const one = snapshot([], [
-      answered(1, commit(2), { race: 1 }),
-      answered(2, refuse("conflict"), { race: 1 }),
-    ])
+    const one = snapshot(
+      [],
+      [answered(1, commit(2), { race: 1 }), answered(2, refuse("conflict"), { race: 1 })],
+    )
     assert.deepEqual(oneWinnerPerRevision.check(one, []), { holds: true })
-    const two = snapshot([], [
-      answered(1, commit(2), { race: 1 }),
-      answered(2, commit(2), { race: 1 }),
-    ])
+    const two = snapshot(
+      [],
+      [answered(1, commit(2), { race: 1 }), answered(2, commit(2), { race: 1 })],
+    )
     assert.equal(oneWinnerPerRevision.check(two, []).holds, false)
   })
 
   test("every planted control is caught", () => {
-    for (const invariant of [answersMatchAudit, oneWinnerPerRevision, revisionIsCommitCount]) {
+    for (const invariant of [
+      answersMatchAudit,
+      oneWinnerPerRevision,
+      revisionIsCommitCount,
+    ]) {
       const control = invariant.control
       assert.ok(control, invariant.name)
       assert.equal(invariant.check(control.plant({}), []).holds, false, invariant.name)
@@ -143,7 +172,10 @@ describe("enterprise authority records", () => {
   })
 
   test("readAnswer reads each answer kind and refuses unknown ones", () => {
-    assert.deepEqual(readAnswer({ result: { kind: "committed", revision: 4 } }), commit(4))
+    assert.deepEqual(
+      readAnswer({ result: { kind: "committed", revision: 4 } }),
+      commit(4),
+    )
     assert.deepEqual(readAnswer({ result: { kind: "unchanged" } }), { kind: "unchanged" })
     assert.deepEqual(readAnswer({ result: { kind: "bound", person: "p1" } }), {
       kind: "bound",
