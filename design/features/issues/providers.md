@@ -464,7 +464,7 @@ budget, so the board saves what the GitHub mirror saves. Saurav chose this on
 | Missing row, partial page, failed read (`unavailable`, `rateLimited`) | No removal, no cursor move |
 | Page read under an older source version or cursor | Dropped |
 | Restart with a page in flight | Cursor unchanged, the page is read again |
-| Release, then select the same registration again, or `cursorExpired` | Full scan into staging while saved mirrors keep serving. The final commit swaps it in: same ids, the scan's addresses, mirrors the scan did not put closed, the scan's cursor saved |
+| Release, then select the same registration again, or `cursorExpired` | Full scan while saved mirrors keep serving. Each scan page saves its puts and stages their handles; the final page closes the scope's mirrors the scan did not put and saves the scan's cursor: same ids, the scan's addresses |
 | List | One scope check, then saved mirrors. Revoked serves none and records the outcome |
 | Provider-specific fields | Saved as the provider sent them in `native` and rendered by provider kind. Never interpreted by the gateway |
 | Nessa closes or reopens a mirror | Stands until the provider's item version changes, as for GitHub mirrors |

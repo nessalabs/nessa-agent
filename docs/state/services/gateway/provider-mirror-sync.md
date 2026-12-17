@@ -18,6 +18,7 @@ sources:
   - crates/nessa-gateway/src/product/provider_board.rs
   - crates/nessa-gateway/src/providers/board.rs
   - scripts/providers/mcp-scripted-provider.mjs
+sourceRevision: "4d0f5920e88645e224e4e8cc0caa2d6cb8307c2a"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ProviderMirrorSync.tla
