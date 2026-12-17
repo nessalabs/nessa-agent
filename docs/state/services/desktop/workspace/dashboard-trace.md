@@ -8,7 +8,7 @@ summary: A dashboard's trace panel shows where one number comes from (its
   formula, source and rows), steps into the numbers that formula used and back,
   can fill the dashboard, and keeps only traces that still exist when the file
   is replaced.
-sourceRevision: "127dfbc4b2e38b237bb5c738f8334a72849e062d"
+sourceRevision: "11517707cf8b9225695cecb9cef7990e7cb153c6"
 sources:
   - design/features/desktop/traceable-dashboards.md
   - docs/state/tla/services/desktop/workspace/DashboardTrace.tla
@@ -47,7 +47,7 @@ inputs are numbers too; clicking one steps into its trace, and Back steps out.
 The panel can fill the dashboard so a long formula or a large row list reads
 whole, and a card's title drills straight into its rows at full size.
 
-A number that cannot be worked out (a loop, a missing input, or a file past
+A number that cannot be worked out (a loop, an input with no value, or a file past
 the evaluation budget of
 [DASHBOARD-007](../../../../../design/features/desktop/traceable-dashboards.md))
 is a dash, and the dash is a button too: its trace names why. Its trace lists
