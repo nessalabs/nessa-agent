@@ -536,4 +536,47 @@ export const probes = [
         "  /\\ UNCHANGED <<seq, view>>\n",
       ),
   },
+  {
+    document: "desktop-provider-slot",
+    name: "Send a slot page's write to the issue the page names",
+    expectedRules: ["SentToItsOwnIssue"],
+    mutate: (spec) =>
+      spec.replace(
+        "target |-> a.issue, src |-> a.src",
+        "target |-> a.target, src |-> a.src",
+      ),
+  },
+  {
+    document: "desktop-provider-slot",
+    name: "Let a slot page call any provider tool",
+    expectedRules: ["SentOnlyWrites"],
+    mutate: (spec) => spec.replace("Admit(a) == a.tool \\in Writes /\\ ", "Admit(a) == "),
+  },
+  {
+    document: "desktop-provider-slot",
+    name: "Admit a call from a page that was closed, replaced, or opened under an ended source or grant",
+    expectedRules: ["SentFromLivePage", "SentToItsOwnIssue", "SentWithinGrant"],
+    mutate: (spec) =>
+      spec.replace('/\\ slot.state = "Shown" /\\ a.page = slot.page', "/\\ TRUE"),
+  },
+  {
+    document: "desktop-provider-slot",
+    name: "Keep showing the version the page opened with after the issue changed",
+    expectedRules: ["ShownIsCurrent"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ slot\' = IF slot.state = "Shown" THEN [slot EXCEPT !.ver = version + 1] ELSE slot\n  /\\ UNCHANGED <<source, access, pages, asks, sent>>',
+        "  /\\ UNCHANGED <<slot, source, access, pages, asks, sent>>",
+      ),
+  },
+  {
+    document: "desktop-provider-slot",
+    name: "Keep a slot page open after access ended",
+    expectedRules: ["ShownOnlyWithAccess"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ access /\\ access' = FALSE\n  /\\ slot' = Closed\n  /\\ UNCHANGED <<version, source, pages, asks, sent>>",
+        "  /\\ access /\\ access' = FALSE\n  /\\ UNCHANGED <<version, source, pages, slot, asks, sent>>",
+      ),
+  },
 ]
