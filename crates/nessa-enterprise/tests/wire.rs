@@ -94,6 +94,40 @@ fn the_wire_names_every_refusal_the_rule_has() {
         .all(|refusal| codes.contains(&refusal.as_str().to_owned())));
 }
 
+fn person_number(index: usize) -> String {
+    let letters: String = (0..26)
+        .rev()
+        .map(|place| {
+            char::from(
+                b"abcdefghijklmnopqrstuvwxyz234567"[index.checked_shr(5 * place).unwrap_or(0) & 31],
+            )
+        })
+        .collect();
+    format!("pe_{letters}")
+}
+
+#[test]
+fn the_decoder_and_the_schema_refuse_a_join_listing_one_past_the_people_bound() {
+    let vectors: Vectors = serde_json::from_str(VECTORS).unwrap();
+    let mut request = vectors
+        .wire
+        .into_iter()
+        .find(|case| case.name == "join")
+        .unwrap()
+        .value;
+    let joining = request["params"]["acceptance"]["people"][0].clone();
+    let people: Vec<Value> = (0..10_001)
+        .map(|index| {
+            let mut person = joining.clone();
+            person["person"] = Value::String(person_number(index));
+            person
+        })
+        .collect();
+    request["params"]["acceptance"]["people"] = Value::Array(people);
+    assert!(!validator(&schema(), "Request").is_valid(&request));
+    assert!(decode_request(&request.to_string()).is_err());
+}
+
 fn oversized_publication(field: &str, count: usize) -> Value {
     let vectors: Vectors = serde_json::from_str(VECTORS).unwrap();
     let mut request = vectors

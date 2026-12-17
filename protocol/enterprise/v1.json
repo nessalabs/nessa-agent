@@ -414,7 +414,8 @@
           "items": {
             "$ref": "#/$defs/JoiningPerson"
           },
-          "maxItems": 10000
+          "maxItems": 10000,
+          "uniqueItems": true
         },
         "proof": {
           "$ref": "#/$defs/Signature"
@@ -1128,37 +1129,43 @@
           "type": "array",
           "items": {
             "$ref": "#/$defs/OrgEntry"
-          }
+          },
+          "uniqueItems": true
         },
         "people": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/Person"
-          }
+          },
+          "uniqueItems": true
         },
         "memberships": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/Membership"
-          }
+          },
+          "uniqueItems": true
         },
         "teams": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/ViewTeam"
-          }
+          },
+          "uniqueItems": true
         },
         "teamMembers": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/ViewTeamMembers"
-          }
+          },
+          "uniqueItems": true
         },
         "offers": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/ViewOffer"
-          }
+          },
+          "uniqueItems": true
         },
         "recovery": {
           "oneOf": [

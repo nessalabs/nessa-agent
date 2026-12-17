@@ -29,8 +29,13 @@ pub struct Acceptance {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum OrgHolder {
-    Alone { of_one: EnterpriseId },
-    Held { by: EnterpriseId },
+    Alone {
+        of_one: EnterpriseId,
+        people: BTreeSet<PersonId>,
+    },
+    Held {
+        by: EnterpriseId,
+    },
     Unknown,
 }
 
@@ -503,10 +508,10 @@ fn withdraw_invite(mut draft: EnterpriseRecord, invite: &InviteId, now_ms: u64) 
 fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFacts<'_>) -> Step {
     let organization = &acceptance.organization;
     let holder = (facts.holder)(organization);
-    let of_one = match holder {
+    let (of_one, held_people) = match holder {
         OrgHolder::Held { .. } => return Err(Refusal::OrganizationNotFree),
-        OrgHolder::Alone { of_one } => Some(of_one),
-        OrgHolder::Unknown => None,
+        OrgHolder::Alone { of_one, people } => (Some(of_one), people),
+        OrgHolder::Unknown => (None, BTreeSet::new()),
     };
     if draft.holds(organization) {
         return Err(Refusal::OrganizationNotFree);
@@ -518,10 +523,20 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
         return Err(Refusal::AcceptanceStale);
     }
     for joining in &acceptance.people {
-        match draft.resolve(&joining.binding) {
-            Some(found) if found.id == joining.person => {}
-            _ => return Err(Refusal::IdentitySourceMismatch),
+        let same_person = draft
+            .resolve(&joining.binding)
+            .is_some_and(|found| found.id == joining.person);
+        if !same_person || !draft.identity.holds(&joining.binding) {
+            return Err(Refusal::IdentitySourceMismatch);
         }
+    }
+    let listed: BTreeSet<&PersonId> = acceptance
+        .people
+        .iter()
+        .map(|joining| &joining.person)
+        .collect();
+    if held_people.iter().any(|person| !listed.contains(person)) {
+        return Err(Refusal::IdentitySourceMismatch);
     }
     if let Some(found) = draft.invites.get_mut(&acceptance.invite) {
         found.state = InviteState::Used;
@@ -694,11 +709,11 @@ fn set_standing(mut draft: EnterpriseRecord, person: &PersonId, standing: Standi
         None => return Err(Refusal::UnknownPerson),
         Some(found) => found.standing,
     };
-    if current == standing {
-        return Ok(None);
-    }
     if current == Standing::Removed {
         return Err(Refusal::PersonRemoved);
+    }
+    if current == standing {
+        return Ok(None);
     }
     if let Some(found) = draft.people.get_mut(person) {
         found.standing = standing;

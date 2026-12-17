@@ -60,6 +60,13 @@ pub fn identity() -> IdentitySource {
     }
 }
 
+pub fn foreign_identity() -> IdentitySource {
+    IdentitySource {
+        issuer: Issuer::new("https://other.example").unwrap(),
+        ..identity()
+    }
+}
+
 pub fn key(seed: u8) -> DeviceKey {
     DeviceKey::new([seed; DeviceKey::LENGTH])
 }

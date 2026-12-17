@@ -105,6 +105,7 @@ fn needed_people(record: &EnterpriseRecord, organization: &OrganizationId) -> BT
             } => {
                 if let Some(members) = record
                     .publication(team_org)
+                    .filter(|_| record.is_joined(team_org))
                     .and_then(|team_publication| team_publication.team_members.get(group))
                 {
                     people.extend(members.iter().cloned());

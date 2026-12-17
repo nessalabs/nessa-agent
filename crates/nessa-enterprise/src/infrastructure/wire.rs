@@ -231,7 +231,7 @@ struct WireIdentity {
     membership: WireMembershipSource,
 }
 
-#[derive(Deserialize, Serialize)]
+#[derive(Clone, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum WireSubject {
     Person { person: String },
@@ -676,6 +676,15 @@ fn unique<T: Ord>(
     Ok(seen)
 }
 
+fn distinct<T, K: Ord>(items: &[T], key: impl Fn(&T) -> K, field: &str) -> Result<(), WireError> {
+    let mut seen = BTreeSet::new();
+    if items.iter().all(|item| seen.insert(key(item))) {
+        Ok(())
+    } else {
+        Err(malformed(format!("{field}: duplicate")))
+    }
+}
+
 fn held_mark(wire: WireHeldMark) -> Result<HeldMark, WireError> {
     Ok(HeldMark {
         revision: revision(wire.revision)?,
@@ -733,6 +742,10 @@ fn publication(wire: WirePublication) -> Result<OrgPublication, WireError> {
 
 fn acceptance(wire: WireAcceptance) -> Result<(Acceptance, [u8; SIGNATURE_BYTES]), WireError> {
     let proof = decode_bytes::<SIGNATURE_BYTES>(&wire.proof, "proof")?;
+    if wire.people.len() > MAX_PUBLISHED_PEOPLE {
+        return Err(malformed("people: too many"));
+    }
+    distinct(&wire.people, |joining| joining.person.clone(), "people")?;
     let people = wire
         .people
         .into_iter()
@@ -986,6 +999,28 @@ fn parse_enum<T: Copy>(all: &[T], text: &str, name: fn(T) -> &'static str) -> Re
 }
 
 fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
+    distinct(&wire.orgs, |entry| entry.organization.clone(), "orgs")?;
+    distinct(&wire.people, |person| person.id.clone(), "people")?;
+    distinct(
+        &wire.memberships,
+        |row| (row.person.clone(), row.organization.clone()),
+        "memberships",
+    )?;
+    distinct(
+        &wire.teams,
+        |team| (team.organization.clone(), team.group.clone()),
+        "teams",
+    )?;
+    distinct(
+        &wire.team_members,
+        |team| (team.organization.clone(), team.group.clone()),
+        "teamMembers",
+    )?;
+    distinct(
+        &wire.offers,
+        |offer| (offer.resource_org.clone(), offer.subject.clone()),
+        "offers",
+    )?;
     let orgs = wire
         .orgs
         .into_iter()

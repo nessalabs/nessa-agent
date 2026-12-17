@@ -21,7 +21,10 @@ impl State {
                 continue;
             }
             if record.is_of_one() {
-                alone = Some(record.id().clone());
+                alone = Some((
+                    record.id().clone(),
+                    record.people().map(|person| person.id().clone()).collect(),
+                ));
             } else {
                 return OrgHolder::Held {
                     by: record.id().clone(),
@@ -29,7 +32,7 @@ impl State {
             }
         }
         match alone {
-            Some(of_one) => OrgHolder::Alone { of_one },
+            Some((of_one, people)) => OrgHolder::Alone { of_one, people },
             None => OrgHolder::Unknown,
         }
     }
@@ -37,7 +40,7 @@ impl State {
     fn holder_of(&self, organization: &OrganizationId) -> Option<EnterpriseId> {
         match self.holder(organization) {
             OrgHolder::Held { by } => Some(by),
-            OrgHolder::Alone { of_one } => Some(of_one),
+            OrgHolder::Alone { of_one, .. } => Some(of_one),
             OrgHolder::Unknown => None,
         }
     }

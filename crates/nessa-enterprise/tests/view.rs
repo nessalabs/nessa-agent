@@ -23,6 +23,7 @@ fn commit(record: EnterpriseRecord, actor: Actor, change: Change) -> EnterpriseR
     };
     let solo = |organization: &OrganizationId| OrgHolder::Alone {
         of_one: enterprise(&format!("solo-{}", organization.as_str())),
+        people: std::collections::BTreeSet::new(),
     };
     let facts = ChangeFacts {
         actor: &actor,
@@ -150,8 +151,8 @@ fn build(case: &Case) -> EnterpriseRecord {
         "o3",
         Published {
             policy: policy(case.o3),
-            members: vec![p(1), p(3)],
-            teams: vec![(group("t3"), vec![p(3)])],
+            members: vec![p(1), p(3), p(4)],
+            teams: vec![(group("t3"), vec![p(3), p(4)])],
             ..Published::new(1)
         },
     );
