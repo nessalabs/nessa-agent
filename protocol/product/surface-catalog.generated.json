@@ -1894,6 +1894,27 @@
       "destructive": false
     },
     {
+      "name": "enterprise.leave",
+      "params": null,
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "org.policy.get",
+      "params": null,
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "org.policy.set",
+      "params": "OrgPolicySetParams",
+      "grant": "org.policy.set",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "org.linkStatus",
       "params": null,
       "grant": "conversation.write",

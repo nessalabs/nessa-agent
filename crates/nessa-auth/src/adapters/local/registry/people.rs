@@ -35,7 +35,7 @@ pub(super) fn name_of(registry: &Registry, principal: &str) -> Option<PersonName
         .and_then(|name| PersonName::new(name).ok())
 }
 
-fn in_organization(registry: &Registry, organization: &str, principal: &str) -> bool {
+pub(super) fn in_organization(registry: &Registry, organization: &str, principal: &str) -> bool {
     registry.memberships.iter().any(|membership| {
         membership.organization_id == organization
             && membership.principal_id == principal

@@ -1,12 +1,20 @@
 /* eslint-disable */
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
-/** Why the gateway refused an enterprise method; nothing changed. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment). enterprise_unavailable: the organization link could not be read. */
+/** Why the gateway refused an enterprise method. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment); nothing changed. enterprise_unavailable: the organization link, its authority or the registry could not be reached in time, the authority was busy, or the leave's outcome could not be recorded; members may have been bound or published, and a leave may still land, so read enterprise.status or ask again. */
 export const EnterpriseErrorCode = {
   EnterpriseNotConfigured: "enterprise_not_configured",
   EnterpriseUnavailable: "enterprise_unavailable",
 } as const
 export type EnterpriseErrorCode =
   (typeof EnterpriseErrorCode)[keyof typeof EnterpriseErrorCode]
+/** Why enterprise.leave was refused, beside the EnterpriseErrorCode codes. enterprise_of_one: an enterprise of one cannot be left; its members were published and the request was recorded with this answer. enterprise_refused: the enterprise authority refused the change; details.refusal names why. enterprise_publication_too_large: the organization has more people or teams than one publication holds, so nothing was published and no leave was asked. */
+export const EnterpriseLeaveErrorCode = {
+  EnterpriseOfOne: "enterprise_of_one",
+  EnterpriseRefused: "enterprise_refused",
+  EnterprisePublicationTooLarge: "enterprise_publication_too_large",
+} as const
+export type EnterpriseLeaveErrorCode =
+  (typeof EnterpriseLeaveErrorCode)[keyof typeof EnterpriseLeaveErrorCode]
 /** A person's role in an enterprise. */
 export const EnterpriseRole = { Admin: "admin", Member: "member" } as const
 export type EnterpriseRole = (typeof EnterpriseRole)[keyof typeof EnterpriseRole]
@@ -49,6 +57,52 @@ export interface EnterpriseStatusResult {
   /** False when the view lists more organizations than organizations holds. */
   complete: boolean
   view: EnterpriseViewAge
+}
+/** Whether the organization's people show in the enterprise directory. Hidden stops discovery only: people already working together keep working. */
+export const OrgDirectoryListing = { Listed: "listed", Hidden: "hidden" } as const
+export type OrgDirectoryListing =
+  (typeof OrgDirectoryListing)[keyof typeof OrgDirectoryListing]
+/** The organization's own rule for its place in the enterprise. The registry keeps it; the enterprise sees it only in the organization's next publication. */
+export interface OrgRule {
+  directory: OrgDirectoryListing
+  /** Whether people here may share work with other organizations of the enterprise. */
+  sharingOut: boolean
+  /** Whether people of other organizations may share work with people here. */
+  sharingIn: boolean
+}
+/** Result of org.policy.get: the organization's rule as its registry holds it. */
+export interface OrgPolicyGetResult {
+  /** The registry revision read. org.policy.set takes it back as its base. */
+  revision: number
+  rule: OrgRule
+  /** False while no admin has set a rule: rule is then the enterprise's own policy as the held view shows it (listed, sharing both ways without a view), which applies while the organization publishes none. */
+  chosen: boolean
+}
+/** An organization admin sets the organization's rule, or clears it back to the default. */
+export interface OrgPolicySetParams {
+  /** The registry revision the change was made from, as org.policy.get read it. Any other revision is refused revision_conflict and nothing changes. */
+  revision: number
+  /** The new rule; null clears it back to the default. */
+  rule: OrgRule | null
+}
+/** A saved rule, recorded with who set it. The enterprise sees it once the organization publishes, within seconds. */
+export interface OrgPolicySetResult {
+  /** The registry revision holding the rule. Setting the rule it already has writes nothing and answers the current revision. */
+  revision: number
+}
+/** Why the gateway refused an organization rule method; nothing changed. invalid_request: the parameters are not a rule and a revision. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). org_policy_unavailable: the registry could not be read or written. org_policy_capacity: the registry is full. */
+export const OrgPolicyErrorCode = {
+  InvalidRequest: "invalid_request",
+  RevisionConflict: "revision_conflict",
+  OrgPolicyUnavailable: "org_policy_unavailable",
+  OrgPolicyCapacity: "org_policy_capacity",
+} as const
+export type OrgPolicyErrorCode =
+  (typeof OrgPolicyErrorCode)[keyof typeof OrgPolicyErrorCode]
+/** Result of enterprise.leave: the organization published who its members are and the enterprise recorded the leave. The authority finishes it, making the organization an enterprise of one with every member it published or bound, no sooner than the view's maximum age later. Asking again answers the state the held view shows. */
+export interface EnterpriseLeaveResult {
+  /** The organization's state in the enterprise: leaving until the authority finishes the leave. */
+  state: "leaving"
 }
 /** Something a share is on: a channel (a project, with its lead, every chat in it and its issues), one conversation or one issue. */
 export interface SharedResourceRef {
@@ -9380,7 +9434,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 324,
+  maxReadyMethods: 327,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -9909,6 +9963,9 @@ export const ProductMethod = {
   OrgGatewayProof: "org.gatewayProof",
   OrgUnlink: "org.unlink",
   EnterpriseStatus: "enterprise.status",
+  EnterpriseLeave: "enterprise.leave",
+  OrgPolicyGet: "org.policy.get",
+  OrgPolicySet: "org.policy.set",
   OrgLinkStatus: "org.linkStatus",
   GuestRefresh: "guest.refresh",
   GuestKey: "guest.key",
@@ -10258,6 +10315,9 @@ export const productReadyMethods = [
   "org.gatewayProof",
   "org.unlink",
   "enterprise.status",
+  "enterprise.leave",
+  "org.policy.get",
+  "org.policy.set",
   "org.linkStatus",
   "guest.refresh",
   "guest.key",
@@ -10586,6 +10646,9 @@ export const productMethodGrants = {
   "org.gatewayProof": "credential.manage",
   "org.unlink": "credential.manage",
   "enterprise.status": "conversation.write",
+  "enterprise.leave": "credential.manage",
+  "org.policy.get": "conversation.write",
+  "org.policy.set": "org.policy.set",
   "org.linkStatus": "conversation.write",
   "guest.refresh": "conversation.write",
   "guest.key": "credential.manage",

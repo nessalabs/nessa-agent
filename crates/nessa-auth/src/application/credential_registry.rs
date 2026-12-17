@@ -132,6 +132,7 @@ pub enum RegistryInvariant {
     TransitionHistory,
     /// An organization's groups break a group rule.
     Groups,
+    OrganizationRules,
 }
 
 impl RegistryInvariant {
@@ -150,6 +151,7 @@ impl RegistryInvariant {
             Self::CommandReceipt => "command_receipt",
             Self::TransitionHistory => "transition_history",
             Self::Groups => "groups",
+            Self::OrganizationRules => "organization_rules",
         }
     }
 }

@@ -302,17 +302,17 @@ fn owner_reach(
 
 /// An organization's person: their own membership, who they are, and every
 /// group any of their memberships reaches (the root always among them).
-struct OrganizationPerson {
-    membership: MembershipId,
-    principal: PrincipalId,
-    reached: Vec<GroupId>,
+pub(super) struct OrganizationPerson {
+    pub(super) membership: MembershipId,
+    pub(super) principal: PrincipalId,
+    pub(super) reached: Vec<GroupId>,
 }
 
 /// The organization's active people, one per person: a surface folds into
 /// the person it stands for, and only humans are people. The one reading of
 /// who is in an organization, for who reaches an owner and for who the
 /// root team holds.
-fn people_of(
+pub(super) fn people_of(
     registry: &Registry,
     organization: &OrganizationId,
     tree: &GroupTree,

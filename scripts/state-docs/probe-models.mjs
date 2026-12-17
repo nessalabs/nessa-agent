@@ -150,6 +150,7 @@ import { probes as enterpriseVisitorConnection } from "./probes/visitor-connecti
 import { probes as enterpriseCrossOrgShare } from "./probes/cross-org-share.mjs"
 import { probes as enterpriseAuthorityStoreWrite } from "./probes/authority-store-write.mjs"
 import { probes as enterpriseLeaveCarry } from "./probes/leave-carry.mjs"
+import { probes as enterpriseOrgLinkLeave } from "./probes/org-link-leave.mjs"
 import { probes as enterpriseJoinStanding } from "./probes/join-standing.mjs"
 import { probes as enterpriseAuthorityKeyRotation } from "./probes/authority-key-rotation.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
@@ -304,6 +305,7 @@ const probes = [
   ...enterpriseCrossOrgShare,
   ...enterpriseAuthorityStoreWrite,
   ...enterpriseLeaveCarry,
+  ...enterpriseOrgLinkLeave,
   ...enterpriseJoinStanding,
   ...enterpriseAuthorityKeyRotation,
   ...agentRuntimes,
