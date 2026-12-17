@@ -51,12 +51,21 @@ const variations: Dashboard = (() => {
       },
       {
         kind: "stats",
-        items: [{ metric: "daysToClose" }, { metric: "bugsClosed", of: "bugs" }, { metric: "loop" }],
+        items: [
+          { metric: "daysToClose" },
+          { metric: "bugsClosed", of: "bugs" },
+          { metric: "loop" },
+        ],
       },
       {
         kind: "split",
         items: [
-          { kind: "donut", title: "Closed and open", metrics: ["closed", "open"], center: "closedShare" },
+          {
+            kind: "donut",
+            title: "Closed and open",
+            metrics: ["closed", "open"],
+            center: "closedShare",
+          },
           { kind: "trend", metric: "perWeek" },
         ],
       },
@@ -101,10 +110,12 @@ function view(
   }
 }
 
-const resultIs = (expected: string) => async ({ canvas, check }: PlayContext) => {
-  const result = await shown(canvas, "[data-trace-result]")
-  check(`The panel shows ${expected}`, result.textContent === expected)
-}
+const resultIs =
+  (expected: string) =>
+  async ({ canvas, check }: PlayContext) => {
+    const result = await shown(canvas, "[data-trace-result]")
+    check(`The panel shows ${expected}`, result.textContent === expected)
+  }
 
 export const EveryVariation = view(variations, [], async ({ canvas, check }) => {
   await shown(canvas, "[data-dashboard]")
@@ -115,7 +126,11 @@ export const EveryVariation = view(variations, [], async ({ canvas, check }) => 
   )
 })
 
-export const TracingACount = view(sampleDashboard(), [{ metric: "closed" }], resultIs("47"))
+export const TracingACount = view(
+  sampleDashboard(),
+  [{ metric: "closed" }],
+  resultIs("47"),
+)
 
 export const TracingARatio = view(
   sampleDashboard(),
@@ -134,7 +149,10 @@ export const FollowedAnInput = view(
   [{ metric: "closedShare" }, { metric: "total" }],
   async (context) => {
     await resultIs("60")(context)
-    context.check("Offers a way back", context.canvas.querySelector("[aria-label='Back']") !== null)
+    context.check(
+      "Offers a way back",
+      context.canvas.querySelector("[aria-label='Back']") !== null,
+    )
   },
 )
 
@@ -155,19 +173,29 @@ export const NoValue = view(variations, [{ metric: "loop" }], async (context) =>
   context.check("Says why", /worked out from itself/.test(problem.textContent ?? ""))
 })
 
-export const OpenedByClick = view(sampleDashboard(), [], async ({ canvas, press, check }) => {
-  await shown(canvas, "[data-traced='open']")
-  await press(/^Open, 13/)
-  const result = await shown(canvas, "[data-trace-result]")
-  check("Clicking a number opens its trace", result.textContent === "13")
-  await press(/^Close$/)
-  check("Close hides the panel", canvas.querySelector("[data-dashboard-trace]") === null)
-})
+export const OpenedByClick = view(
+  sampleDashboard(),
+  [],
+  async ({ canvas, press, check }) => {
+    await shown(canvas, "[data-traced='open']")
+    await press(/^Open, 13/)
+    const result = await shown(canvas, "[data-trace-result]")
+    check("Clicking a number opens its trace", result.textContent === "13")
+    await press(/^Close$/)
+    check(
+      "Close hides the panel",
+      canvas.querySelector("[data-dashboard-trace]") === null,
+    )
+  },
+)
 
 export const Unreadable: State = {
   render: () => (
     <Frame>
-      <DashboardArtifact text={'{"format":"nessa.dashboard/1","title":"Broken"}'} version="v1" />
+      <DashboardArtifact
+        text={'{"format":"nessa.dashboard/1","title":"Broken"}'}
+        version="v1"
+      />
     </Frame>
   ),
   play: async ({ canvas, check }) => {
@@ -177,7 +205,8 @@ export const Unreadable: State = {
 }
 
 export const InTheWindow = flow(desktop(), {
-  "Opened the chat": (context) => openChat(context, /Dashboard of open and closed issues/),
+  "Opened the chat": (context) =>
+    openChat(context, /Dashboard of open and closed issues/),
   "Opened the dashboard": async ({ press, find }) => {
     await press(/Nessa agent issues/)
     await find("[data-dashboard]")

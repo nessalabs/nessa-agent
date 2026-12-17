@@ -353,7 +353,8 @@
 .dashboard-bar-value {
   font-variant-numeric: tabular-nums;
   text-align: end;
-  text-decoration: underline dotted color-mix(in oklab, var(--foreground) 32%, transparent);
+  text-decoration: underline dotted
+    color-mix(in oklab, var(--foreground) 32%, transparent);
   text-underline-offset: 0.22em;
 }
 

@@ -37,7 +37,9 @@ export function Traced({
     <button
       type="button"
       className={className ?? "dashboard-number"}
-      data-traced={target.part === undefined ? target.metric : `${target.metric}:${target.part}`}
+      data-traced={
+        target.part === undefined ? target.metric : `${target.metric}:${target.part}`
+      }
       aria-pressed={pressed}
       aria-label={`${label}, ${result}. Show where it comes from`}
       onClick={() => open(target)}

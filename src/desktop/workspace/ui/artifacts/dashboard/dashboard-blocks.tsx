@@ -12,7 +12,12 @@ import {
   TableRow,
 } from "@nessa-ui/react/table"
 import type { Block, StatItem } from "../../../model/dashboard/dashboard"
-import { formatValue, headlineOf, type Evaluation, type Part } from "../../../model/dashboard/evaluate"
+import {
+  formatValue,
+  headlineOf,
+  type Evaluation,
+  type Part,
+} from "../../../model/dashboard/evaluate"
 import { resultOf } from "../../../model/dashboard/trace"
 import { Traced, useTraceReach } from "./traced"
 import { rowLine } from "./row-line"
@@ -36,7 +41,8 @@ function StatTile({ item }: { item: StatItem }) {
   const trend = useEvaluation(item.trend ?? "")
   if (!evaluation) return null
   const label = evaluation.metric.label
-  const fraction = evaluation.metric.format === "percent" ? numberOf(evaluation) : undefined
+  const fraction =
+    evaluation.metric.format === "percent" ? numberOf(evaluation) : undefined
   const points = partsOf(trend).map((part, index) => ({ x: index, y: part.value }))
   return (
     <div className="dashboard-tile" data-dashboard-tile={item.metric}>
@@ -104,11 +110,19 @@ function Donut({
     const evaluation = evaluations.get(id)
     const value = numberOf(evaluation)
     return evaluation && value !== undefined
-      ? [{ id, label: evaluation.metric.label, value, color: donutInks[index % donutInks.length] }]
+      ? [
+          {
+            id,
+            label: evaluation.metric.label,
+            value,
+            color: donutInks[index % donutInks.length],
+          },
+        ]
       : []
   })
   const middle = center === undefined ? undefined : evaluations.get(center)
-  const middleResult = center === undefined ? undefined : resultOf(evaluations, { metric: center })
+  const middleResult =
+    center === undefined ? undefined : resultOf(evaluations, { metric: center })
   return (
     <Card title={title}>
       <div className="dashboard-donut">
@@ -154,7 +168,11 @@ const donutInks = [
   "color-mix(in oklab, var(--foreground) 50%, transparent)",
 ]
 
-const shortDate = new Intl.DateTimeFormat("en", { day: "numeric", month: "short", timeZone: "UTC" })
+const shortDate = new Intl.DateTimeFormat("en", {
+  day: "numeric",
+  month: "short",
+  timeZone: "UTC",
+})
 
 function weekLabel(key: string): string {
   return shortDate.format(new Date(`${key}T00:00:00Z`))
@@ -165,7 +183,11 @@ function Trend({ metric }: { metric: string }) {
   const parts = partsOf(evaluation)
   if (!evaluation || parts.length === 0) return null
   const value = evaluation.value
-  if (value.kind !== "series" || value.busiest === undefined || value.latest === undefined)
+  if (
+    value.kind !== "series" ||
+    value.busiest === undefined ||
+    value.latest === undefined
+  )
     return null
   const label = evaluation.metric.label
   const busiest = value.busiest
@@ -215,7 +237,11 @@ function Bars({ metric }: { metric: string }) {
       title={label}
       wide
       count={
-        <Traced target={{ metric }} label={label} className="dashboard-number dashboard-card-count" />
+        <Traced
+          target={{ metric }}
+          label={label}
+          className="dashboard-number dashboard-card-count"
+        />
       }
     >
       <div className="dashboard-bars">
@@ -227,8 +253,14 @@ function Bars({ metric }: { metric: string }) {
             className="dashboard-bar"
           >
             <span className="dashboard-bar-label">{part.key}</span>
-            <Meter value={part.value / most} label={part.key} valueText={formatValue(part.value, "number")} />
-            <span className="dashboard-bar-value">{formatValue(part.value, "number")}</span>
+            <Meter
+              value={part.value / most}
+              label={part.key}
+              valueText={formatValue(part.value, "number")}
+            />
+            <span className="dashboard-bar-value">
+              {formatValue(part.value, "number")}
+            </span>
           </Traced>
         ))}
       </div>
@@ -250,7 +282,13 @@ function RowsTable({ metric }: { metric: string }) {
     <Card
       title={label}
       wide
-      count={<Traced target={{ metric }} label={label} className="dashboard-number dashboard-card-count" />}
+      count={
+        <Traced
+          target={{ metric }}
+          label={label}
+          className="dashboard-number dashboard-card-count"
+        />
+      }
     >
       <Table className="dashboard-table">
         <TableHeader>
@@ -267,14 +305,20 @@ function RowsTable({ metric }: { metric: string }) {
               <TableRow key={index}>
                 <TableCell className="dashboard-table-id">{line.id}</TableCell>
                 <TableCell className="dashboard-table-title">{line.text}</TableCell>
-                <TableCell className="dashboard-table-meta">{line.tags.join(", ") || "–"}</TableCell>
+                <TableCell className="dashboard-table-meta">
+                  {line.tags.join(", ") || "–"}
+                </TableCell>
               </TableRow>
             )
           })}
         </TableBody>
       </Table>
       {rows.length > firstRows ? (
-        <button type="button" className="artifact-text-button dashboard-more" onClick={() => setAll(!all)}>
+        <button
+          type="button"
+          className="artifact-text-button dashboard-more"
+          onClick={() => setAll(!all)}
+        >
           {all ? "Show fewer" : `Show all ${rows.length}`}
         </button>
       ) : null}

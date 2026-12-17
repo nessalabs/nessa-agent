@@ -5,9 +5,27 @@ import { evaluate, formatValue, weekOf } from "./evaluate"
 import { formulaCode, resultOf, traceOf } from "./trace"
 
 const rows = [
-  { number: 1, state: "closed", labels: ["bug"], created: "2026-12-01", closed: "2026-12-03" },
-  { number: 2, state: "closed", labels: ["bug", "ci"], created: "2026-12-02", closed: "2026-12-02" },
-  { number: 3, state: "open", labels: ["enhancement"], created: "2026-12-08", closed: null },
+  {
+    number: 1,
+    state: "closed",
+    labels: ["bug"],
+    created: "2026-12-01",
+    closed: "2026-12-03",
+  },
+  {
+    number: 2,
+    state: "closed",
+    labels: ["bug", "ci"],
+    created: "2026-12-02",
+    closed: "2026-12-02",
+  },
+  {
+    number: 3,
+    state: "open",
+    labels: ["enhancement"],
+    created: "2026-12-08",
+    closed: null,
+  },
   { number: 4, state: "closed", labels: [], created: "2026-12-09", closed: "2026-12-15" },
 ]
 
@@ -17,13 +35,59 @@ function small(extra: Record<string, unknown> = {}): string {
     title: "Small",
     sources: [{ id: "issues", name: "Issues", file: "issues.json", rows }],
     metrics: [
-      { id: "total", label: "Issues", description: "All", source: "issues", formula: { count: {} } },
-      { id: "closed", label: "Closed", description: "Closed", source: "issues", formula: { count: { where: { state: "closed" } } } },
-      { id: "share", label: "Share", description: "Share", source: "issues", format: "percent", formula: { ratio: { of: "closed", to: "total" } } },
-      { id: "days", label: "Days", description: "Days", source: "issues", format: "days", formula: { median: { daysBetween: ["created", "closed"], where: { state: "closed" } } } },
-      { id: "labels", label: "Labels", description: "Labels", source: "issues", formula: { countBy: { field: "labels", top: 2 } } },
-      { id: "weeks", label: "Weeks", description: "Weeks", source: "issues", formula: { perWeek: { field: "created" } } },
-      { id: "open", label: "Open", description: "Open", source: "issues", formula: { rows: { where: { state: { not: "closed" } } } } },
+      {
+        id: "total",
+        label: "Issues",
+        description: "All",
+        source: "issues",
+        formula: { count: {} },
+      },
+      {
+        id: "closed",
+        label: "Closed",
+        description: "Closed",
+        source: "issues",
+        formula: { count: { where: { state: "closed" } } },
+      },
+      {
+        id: "share",
+        label: "Share",
+        description: "Share",
+        source: "issues",
+        format: "percent",
+        formula: { ratio: { of: "closed", to: "total" } },
+      },
+      {
+        id: "days",
+        label: "Days",
+        description: "Days",
+        source: "issues",
+        format: "days",
+        formula: {
+          median: { daysBetween: ["created", "closed"], where: { state: "closed" } },
+        },
+      },
+      {
+        id: "labels",
+        label: "Labels",
+        description: "Labels",
+        source: "issues",
+        formula: { countBy: { field: "labels", top: 2 } },
+      },
+      {
+        id: "weeks",
+        label: "Weeks",
+        description: "Weeks",
+        source: "issues",
+        formula: { perWeek: { field: "created" } },
+      },
+      {
+        id: "open",
+        label: "Open",
+        description: "Open",
+        source: "issues",
+        formula: { rows: { where: { state: { not: "closed" } } } },
+      },
     ],
     blocks: [{ kind: "stats", items: [{ metric: "total" }] }],
     ...extra,
@@ -75,10 +139,9 @@ describe("a dashboard's numbers", () => {
 
   it("keep only the top groups a countBy asks for, largest first", () => {
     const labels = evaluations.get("labels")?.value
-    expect(labels?.kind === "groups" ? labels.parts.map((part) => part.key) : []).toEqual([
-      "bug",
-      "ci",
-    ])
+    expect(labels?.kind === "groups" ? labels.parts.map((part) => part.key) : []).toEqual(
+      ["bug", "ci"],
+    )
   })
 
   it("start a week on Monday", () => {
@@ -92,8 +155,20 @@ describe("a dashboard's numbers", () => {
       read(
         small({
           metrics: [
-            { id: "a", label: "A", description: "A", source: "issues", formula: { ratio: { of: "b", to: "b" } } },
-            { id: "b", label: "B", description: "B", source: "issues", formula: { ratio: { of: "a", to: "a" } } },
+            {
+              id: "a",
+              label: "A",
+              description: "A",
+              source: "issues",
+              formula: { ratio: { of: "b", to: "b" } },
+            },
+            {
+              id: "b",
+              label: "B",
+              description: "B",
+              source: "issues",
+              formula: { ratio: { of: "a", to: "a" } },
+            },
           ],
           blocks: [],
         }),
@@ -105,8 +180,13 @@ describe("a dashboard's numbers", () => {
 
 describe("reading a dashboard file", () => {
   it("names what is wrong with a file it cannot read", () => {
-    expect(readDashboard("nope")).toEqual({ kind: "unreadable", problem: "The file is not JSON" })
-    expect(readDashboard(small({ blocks: [{ kind: "bars", metric: "missing" }] }))).toEqual({
+    expect(readDashboard("nope")).toEqual({
+      kind: "unreadable",
+      problem: "The file is not JSON",
+    })
+    expect(
+      readDashboard(small({ blocks: [{ kind: "bars", metric: "missing" }] })),
+    ).toEqual({
       kind: "unreadable",
       problem: "A block shows a metric that is not here, missing",
     })

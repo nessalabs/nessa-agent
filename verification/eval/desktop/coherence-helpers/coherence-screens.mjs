@@ -246,7 +246,11 @@ export const screens = [
       await openDashboardChat(page)
       await page.waitForTimeout(600)
     },
-    sources: [`${ARTIFACTS}dashboard/`, `${ARTIFACTS}artifact-chip.tsx`, `${ARTIFACTS}artifact-glyph.tsx`],
+    sources: [
+      `${ARTIFACTS}dashboard/`,
+      `${ARTIFACTS}artifact-chip.tsx`,
+      `${ARTIFACTS}artifact-glyph.tsx`,
+    ],
   },
   {
     name: "artifact-dashboard-trace",

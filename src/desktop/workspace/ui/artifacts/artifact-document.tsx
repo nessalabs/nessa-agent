@@ -365,10 +365,7 @@ export function ArtifactDocument({
       )}
     </span>
   ) : (
-    <ArtifactGlyph
-      kind={kind}
-      className="artifact-toolbar-icon"
-    />
+    <ArtifactGlyph kind={kind} className="artifact-toolbar-icon" />
   )
 
   const visibleComments = comments ?? []

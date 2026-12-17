@@ -131,7 +131,8 @@ function cell(value: Json, where: string): Cell {
 function rowOf(value: Json, where: string): Row {
   const fields = record(value, where)
   const row: Record<string, Cell> = Object.create(null)
-  for (const [name, field] of Object.entries(fields)) row[name] = cell(field, `${where}.${name}`)
+  for (const [name, field] of Object.entries(fields))
+    row[name] = cell(field, `${where}.${name}`)
   return row
 }
 
@@ -181,7 +182,10 @@ function whereOf(value: Json, where: string): Where | undefined {
   )
 }
 
-function withWhere<T extends object>(body: T, where: Where | undefined): T & { where?: Where } {
+function withWhere<T extends object>(
+  body: T,
+  where: Where | undefined,
+): T & { where?: Where } {
   return where === undefined ? body : { ...body, where }
 }
 
@@ -200,7 +204,8 @@ function formulaOf(value: Json, where: string): Formula {
       return { ratio: { of: text(body.of, `${at}.of`), to: text(body.to, `${at}.to`) } }
     case "median": {
       const pair = list(body.daysBetween, `${at}.daysBetween`)
-      if (pair.length !== 2) throw new Unreadable(`${at}.daysBetween must name two fields`)
+      if (pair.length !== 2)
+        throw new Unreadable(`${at}.daysBetween must name two fields`)
       return {
         median: withWhere(
           {
@@ -215,11 +220,17 @@ function formulaOf(value: Json, where: string): Formula {
     }
     case "countBy": {
       const top = body.top
-      if (top !== undefined && (typeof top !== "number" || !Number.isInteger(top) || top < 1))
+      if (
+        top !== undefined &&
+        (typeof top !== "number" || !Number.isInteger(top) || top < 1)
+      )
         throw new Unreadable(`${at}.top is not a whole number above 0`)
       return {
         countBy: withWhere(
-          { field: text(body.field, `${at}.field`), ...(top === undefined ? {} : { top }) },
+          {
+            field: text(body.field, `${at}.field`),
+            ...(top === undefined ? {} : { top }),
+          },
           filter,
         ),
       }
@@ -295,7 +306,9 @@ function blockOf(value: Json, where: string): Block {
     case "table":
       return { kind: fields.kind, metric: text(fields.metric, `${where}.metric`) }
     default:
-      throw new Unreadable(`${where}.kind is not stats, split, donut, trend, bars or table`)
+      throw new Unreadable(
+        `${where}.kind is not stats, split, donut, trend, bars or table`,
+      )
   }
 }
 
@@ -334,10 +347,13 @@ function checkReferences(dashboard: Dashboard): void {
   const sources = new Set(dashboard.sources.map((source) => source.id))
   const metrics = new Map<string, Metric>()
   for (const metric of dashboard.metrics) {
-    if (metrics.has(metric.id)) throw new Unreadable(`Two metrics are called ${metric.id}`)
+    if (metrics.has(metric.id))
+      throw new Unreadable(`Two metrics are called ${metric.id}`)
     metrics.set(metric.id, metric)
     if (!sources.has(metric.source))
-      throw new Unreadable(`${metric.id} reads a source that is not here, ${metric.source}`)
+      throw new Unreadable(
+        `${metric.id} reads a source that is not here, ${metric.source}`,
+      )
   }
   for (const metric of dashboard.metrics) {
     if (!("ratio" in metric.formula)) continue
@@ -348,7 +364,8 @@ function checkReferences(dashboard: Dashboard): void {
     }
   }
   for (const id of named(dashboard.blocks))
-    if (!metrics.has(id)) throw new Unreadable(`A block shows a metric that is not here, ${id}`)
+    if (!metrics.has(id))
+      throw new Unreadable(`A block shows a metric that is not here, ${id}`)
   for (const id of meters(dashboard.blocks))
     if (metrics.get(id)?.format !== "percent")
       throw new Unreadable(`A meter shows ${id}, which is not a percent`)

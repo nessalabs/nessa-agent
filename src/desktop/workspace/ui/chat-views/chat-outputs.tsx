@@ -202,12 +202,7 @@ function OutputsList({
                 aria-current={active === key || undefined}
                 selected={active === key}
                 onClick={() => onOpen(key)}
-                leading={
-                  <ArtifactGlyph
-                    kind={kind}
-                    className="chat-outputs-row-icon"
-                  />
-                }
+                leading={<ArtifactGlyph kind={kind} className="chat-outputs-row-icon" />}
                 title={kind === "file" ? file.name : artifactTitleOf(file.name)}
                 description={kindLabel(file)}
               />

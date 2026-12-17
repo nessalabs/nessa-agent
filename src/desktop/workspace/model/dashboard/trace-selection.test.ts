@@ -31,20 +31,32 @@ function* runs(length: number): Generator<readonly TraceEvent[]> {
 }
 
 const same = (x: readonly TraceTarget[], y: readonly TraceTarget[]) =>
-  x.length === y.length && x.every((target, index) => sameTarget(target, y[index] ?? { metric: "" }))
+  x.length === y.length &&
+  x.every((target, index) => sameTarget(target, y[index] ?? { metric: "" }))
 
-function broken(before: TraceSelection, event: TraceEvent, after: TraceSelection): string | undefined {
-  if (after.shown.some((target, index) => index > 0 && sameTarget(after.shown[index - 1]!, target)))
+function broken(
+  before: TraceSelection,
+  event: TraceEvent,
+  after: TraceSelection,
+): string | undefined {
+  if (
+    after.shown.some(
+      (target, index) => index > 0 && sameTarget(after.shown[index - 1]!, target),
+    )
+  )
     return "the same target twice in a row"
   if (event.kind === "replaced") {
     if (after.version !== event.version) return "kept an old version"
-    if (after.shown.some((target) => !event.exists(target))) return "kept a target that is gone"
-    if (!same(nextSelection(after, event).shown, after.shown)) return "replacing twice changed it"
+    if (after.shown.some((target) => !event.exists(target)))
+      return "kept a target that is gone"
+    if (!same(nextSelection(after, event).shown, after.shown))
+      return "replacing twice changed it"
     return undefined
   }
   if (after.version !== before.version) return "changed version without a replace"
   if (event.kind === "close" && after.shown.length > 0) return "close left a target"
-  if (event.kind === "back" && !same(after.shown, before.shown.slice(0, -1))) return "back did not pop"
+  if (event.kind === "back" && !same(after.shown, before.shown.slice(0, -1)))
+    return "back did not pop"
   if (event.kind === "follow") {
     const top = shownTarget(after)
     if (!top || !sameTarget(top, event.target)) return "follow did not show its target"
@@ -52,8 +64,10 @@ function broken(before: TraceSelection, event: TraceEvent, after: TraceSelection
   }
   if (event.kind === "open") {
     const first = before.shown[0]
-    const toggled = before.shown.length === 1 && first !== undefined && sameTarget(first, event.target)
-    if (!same(after.shown, toggled ? [] : [event.target])) return "open did not show only its target"
+    const toggled =
+      before.shown.length === 1 && first !== undefined && sameTarget(first, event.target)
+    if (!same(after.shown, toggled ? [] : [event.target]))
+      return "open did not show only its target"
   }
   return undefined
 }
@@ -66,7 +80,8 @@ it("keeps every trace-panel invariant over every run of five events", () => {
     for (const [index, event] of run.entries()) {
       const after = nextSelection(selection, event)
       const problem = broken(selection, event, after)
-      if (problem) failures.push(`${problem} after ${JSON.stringify(run.slice(0, index + 1))}`)
+      if (problem)
+        failures.push(`${problem} after ${JSON.stringify(run.slice(0, index + 1))}`)
       selection = after
       checked += 1
     }

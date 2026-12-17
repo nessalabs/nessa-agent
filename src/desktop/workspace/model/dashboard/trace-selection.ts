@@ -24,7 +24,10 @@ export function shownTarget(selection: TraceSelection): TraceTarget | undefined 
   return selection.shown.at(-1)
 }
 
-export function nextSelection(selection: TraceSelection, event: TraceEvent): TraceSelection {
+export function nextSelection(
+  selection: TraceSelection,
+  event: TraceEvent,
+): TraceSelection {
   const top = shownTarget(selection)
   switch (event.kind) {
     case "open":

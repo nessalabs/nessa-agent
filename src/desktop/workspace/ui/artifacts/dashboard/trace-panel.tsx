@@ -40,10 +40,18 @@ export function TracePanel({
   const when = pulledOn(source.pulledAt)
   return (
     <aside
-      className="artifact-rail dashboard-trace" aria-label={`Where ${trace.label} comes from`} data-dashboard-trace="">
+      className="artifact-rail dashboard-trace"
+      aria-label={`Where ${trace.label} comes from`}
+      data-dashboard-trace=""
+    >
       <header className="artifact-rail-header dashboard-trace-header">
         {canGoBack ? (
-          <button type="button" className="artifact-icon-button" aria-label="Back" onClick={onBack}>
+          <button
+            type="button"
+            className="artifact-icon-button"
+            aria-label="Back"
+            onClick={onBack}
+          >
             <ArrowLeft />
           </button>
         ) : null}
@@ -64,7 +72,9 @@ export function TracePanel({
           <p className="dashboard-trace-result" data-trace-result="">
             {trace.result}
           </p>
-          {trace.problem ? <p className="dashboard-trace-problem">{trace.problem}</p> : null}
+          {trace.problem ? (
+            <p className="dashboard-trace-problem">{trace.problem}</p>
+          ) : null}
           {trace.parts ? (
             <ul className="dashboard-trace-parts" aria-label="Result">
               {trace.parts.map((part) => (
@@ -78,7 +88,12 @@ export function TracePanel({
         </section>
         <section className="dashboard-trace-section">
           <h4>Formula</h4>
-          <CodeBlock className="dashboard-trace-code" language="ts" code={trace.code} wrap />
+          <CodeBlock
+            className="dashboard-trace-code"
+            language="ts"
+            code={trace.code}
+            wrap
+          />
           {trace.inputs.length > 0 ? (
             <ul className="dashboard-trace-inputs">
               {trace.inputs.map((input) => (
@@ -88,7 +103,9 @@ export function TracePanel({
                     className="dashboard-trace-row"
                     onClick={() => onFollow(input.target)}
                   >
-                    <code className="dashboard-trace-name">{inputName(input.target.metric)}</code>
+                    <code className="dashboard-trace-name">
+                      {inputName(input.target.metric)}
+                    </code>
                     <span className="dashboard-trace-row-text">{input.label}</span>
                     <span className="dashboard-trace-row-value">{input.result}</span>
                   </button>

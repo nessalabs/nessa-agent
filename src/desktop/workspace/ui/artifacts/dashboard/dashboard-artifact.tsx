@@ -1,4 +1,11 @@
-import { Fragment, useEffect, useMemo, useReducer, type MutableRefObject, type ReactNode } from "react"
+import {
+  Fragment,
+  useEffect,
+  useMemo,
+  useReducer,
+  type MutableRefObject,
+  type ReactNode,
+} from "react"
 import { readDashboard, type Dashboard } from "../../../model/dashboard/dashboard"
 import { evaluate, type Evaluations } from "../../../model/dashboard/evaluate"
 import { traceOf, type TraceTarget } from "../../../model/dashboard/trace"
@@ -20,7 +27,11 @@ function Summary({ text, evaluations }: { text: string; evaluations: Evaluations
         const id = /^\{([A-Za-z0-9_-]+)\}$/.exec(piece)?.[1]
         const evaluation = id === undefined ? undefined : evaluations.get(id)
         return evaluation ? (
-          <Traced key={index} target={{ metric: evaluation.metric.id }} label={evaluation.metric.label} />
+          <Traced
+            key={index}
+            target={{ metric: evaluation.metric.id }}
+            label={evaluation.metric.label}
+          />
         ) : (
           <Fragment key={index}>{piece}</Fragment>
         )
@@ -80,7 +91,11 @@ export function DashboardView({
   )
   return (
     <TraceProvider value={reach}>
-      <div className="dashboard" data-dashboard="" data-trace-open={trace ? "" : undefined}>
+      <div
+        className="dashboard"
+        data-dashboard=""
+        data-trace-open={trace ? "" : undefined}
+      >
         <div className="dashboard-scroll">
           <div className="dashboard-page">
             <h2 className="dashboard-title">{dashboard.title}</h2>

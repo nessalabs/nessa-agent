@@ -7,7 +7,15 @@ import {
   type Scalar,
   type Where,
 } from "./dashboard"
-import { formatValue, formulaHelpers, headlineOf, patternOf, type Evaluations, type Part, type Value } from "./evaluate"
+import {
+  formatValue,
+  formulaHelpers,
+  headlineOf,
+  patternOf,
+  type Evaluations,
+  type Part,
+  type Value,
+} from "./evaluate"
 
 export interface TraceTarget {
   readonly metric: string
@@ -41,12 +49,59 @@ const reserved = new Set([
   ...Object.keys(formulaHelpers),
   "metric",
   "Math",
-  "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do",
-  "else", "enum", "export", "extends", "false", "finally", "for", "function", "if", "import", "in",
-  "instanceof", "new", "null", "return", "super", "switch", "this", "throw", "true", "try",
-  "typeof", "var", "void", "while", "with", "yield", "let", "static", "implements", "interface",
-  "package", "private", "protected", "public", "await", "async", "of", "undefined", "NaN",
-  "Infinity", "arguments", "eval",
+  "break",
+  "case",
+  "catch",
+  "class",
+  "const",
+  "continue",
+  "debugger",
+  "default",
+  "delete",
+  "do",
+  "else",
+  "enum",
+  "export",
+  "extends",
+  "false",
+  "finally",
+  "for",
+  "function",
+  "if",
+  "import",
+  "in",
+  "instanceof",
+  "new",
+  "null",
+  "return",
+  "super",
+  "switch",
+  "this",
+  "throw",
+  "true",
+  "try",
+  "typeof",
+  "var",
+  "void",
+  "while",
+  "with",
+  "yield",
+  "let",
+  "static",
+  "implements",
+  "interface",
+  "package",
+  "private",
+  "protected",
+  "public",
+  "await",
+  "async",
+  "of",
+  "undefined",
+  "NaN",
+  "Infinity",
+  "arguments",
+  "eval",
 ])
 
 const identifier = /^[A-Za-z_$][A-Za-z0-9_$]*$/
@@ -100,7 +155,9 @@ function filtered(source: DashboardSource, tests: readonly string[]): string {
   const item = rowName(source)
   const list = listName(source)
   if (tests.length === 0) return list
-  return [`${list}`, `  .filter((${item}) =>`, `    ${tests.join(" &&\n    ")})`].join("\n")
+  return [`${list}`, `  .filter((${item}) =>`, `    ${tests.join(" &&\n    ")})`].join(
+    "\n",
+  )
 }
 
 function testsOf(source: DashboardSource, where: Where | undefined): string[] {
@@ -112,11 +169,17 @@ function indented(code: string, by: string): string {
   return code.split("\n").join(`\n${by}`)
 }
 
-export function formulaCode(metric: Metric, source: DashboardSource, part?: string): string {
+export function formulaCode(
+  metric: Metric,
+  source: DashboardSource,
+  part?: string,
+): string {
   const formula: Formula = metric.formula
   const item = rowName(source)
-  if ("count" in formula) return `${filtered(source, testsOf(source, formula.count.where))}\n  .length`
-  if ("ratio" in formula) return `divide(${inputName(formula.ratio.of)}, ${inputName(formula.ratio.to)})`
+  if ("count" in formula)
+    return `${filtered(source, testsOf(source, formula.count.where))}\n  .length`
+  if ("ratio" in formula)
+    return `divide(${inputName(formula.ratio.of)}, ${inputName(formula.ratio.to)})`
   if ("median" in formula) {
     const [from, until] = formula.median.daysBetween
     return [
@@ -160,13 +223,18 @@ function partsOf(value: Value): readonly Part[] {
 }
 
 function wholeResult(value: Value, metric: Metric): string | undefined {
-  if (value.kind === "groups") return `${value.parts.length} ${value.parts.length === 1 ? "group" : "groups"}`
-  if (value.kind === "series") return `${value.parts.length} ${value.parts.length === 1 ? "week" : "weeks"}`
+  if (value.kind === "groups")
+    return `${value.parts.length} ${value.parts.length === 1 ? "group" : "groups"}`
+  if (value.kind === "series")
+    return `${value.parts.length} ${value.parts.length === 1 ? "week" : "weeks"}`
   if (value.kind === "problem") return undefined
   return formatValue(headlineOf(value), metric.format)
 }
 
-export function resultOf(evaluations: Evaluations, target: TraceTarget): string | undefined {
+export function resultOf(
+  evaluations: Evaluations,
+  target: TraceTarget,
+): string | undefined {
   const evaluation = evaluations.get(target.metric)
   if (!evaluation) return undefined
   const { value, metric } = evaluation
@@ -175,7 +243,10 @@ export function resultOf(evaluations: Evaluations, target: TraceTarget): string 
   return part ? formatValue(part.value, "number") : undefined
 }
 
-export function traceOf(evaluations: Evaluations, target: TraceTarget): Trace | undefined {
+export function traceOf(
+  evaluations: Evaluations,
+  target: TraceTarget,
+): Trace | undefined {
   const evaluation = evaluations.get(target.metric)
   if (!evaluation) return undefined
   const { metric, source, value } = evaluation
@@ -204,7 +275,10 @@ export function traceOf(evaluations: Evaluations, target: TraceTarget): Trace | 
   if (part)
     return {
       ...base,
-      label: "perWeek" in metric.formula ? `${metric.label}, week of ${part.key}` : `${metric.label}: ${part.key}`,
+      label:
+        "perWeek" in metric.formula
+          ? `${metric.label}, week of ${part.key}`
+          : `${metric.label}: ${part.key}`,
       result,
       rows: part.rows,
       inputs: [input(metric.id)],
@@ -212,9 +286,11 @@ export function traceOf(evaluations: Evaluations, target: TraceTarget): Trace | 
   return {
     ...base,
     result,
-    parts: value.parts.map((each) => ({ key: each.key, result: formatValue(each.value, "number") })),
+    parts: value.parts.map((each) => ({
+      key: each.key,
+      result: formatValue(each.value, "number"),
+    })),
     rows: value.rows,
     inputs: [],
   }
 }
-

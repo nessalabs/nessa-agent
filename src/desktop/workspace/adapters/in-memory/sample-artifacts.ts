@@ -282,7 +282,12 @@ export const sampleArtifactSeeds: readonly SeededArtifact[] = [
     sessionId: "issues-dashboard",
     file: issuesDashboard,
     text: issuesDashboardJson,
-    listed: own("dashboard", "desktop-app", "Dashboard of open and closed issues", 9 * 60_000),
+    listed: own(
+      "dashboard",
+      "desktop-app",
+      "Dashboard of open and closed issues",
+      9 * 60_000,
+    ),
     comments: [],
   },
   {

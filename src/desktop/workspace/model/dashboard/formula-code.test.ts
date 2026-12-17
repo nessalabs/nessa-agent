@@ -6,22 +6,39 @@ import { formulaCode, inputName, listName, type TraceTarget } from "./trace"
 
 const helpers = formulaHelpers
 
-function run(dashboard: Dashboard, target: TraceTarget, seen = new Set<string>()): unknown {
+function run(
+  dashboard: Dashboard,
+  target: TraceTarget,
+  seen = new Set<string>(),
+): unknown {
   const metric = dashboard.metrics.find((each) => each.id === target.metric)
   const source = dashboard.sources.find((each) => each.id === metric?.source)
   if (!metric || !source) throw new Error(`no ${target.metric}`)
   const code = formulaCode(metric, source, target.part)
-  const inputs = "ratio" in metric.formula ? [metric.formula.ratio.of, metric.formula.ratio.to] : []
+  const inputs =
+    "ratio" in metric.formula ? [metric.formula.ratio.of, metric.formula.ratio.to] : []
   const bound = new Map(
-    inputs.map((id) => [id, seen.has(id) ? undefined : run(dashboard, { metric: id }, new Set([...seen, id]))]),
+    inputs.map((id) => [
+      id,
+      seen.has(id) ? undefined : run(dashboard, { metric: id }, new Set([...seen, id])),
+    ]),
   )
   const named = inputs.filter((id) => inputName(id) === id)
   const names = [listName(source), ...Object.keys(helpers), "metric", ...named]
-  const values = [source.rows, ...Object.values(helpers), (id: string) => bound.get(id), ...named.map((id) => bound.get(id))]
+  const values = [
+    source.rows,
+    ...Object.values(helpers),
+    (id: string) => bound.get(id),
+    ...named.map((id) => bound.get(id)),
+  ]
   return new Function(...names, `return (${code})`)(...values)
 }
 
-function expectSame(dashboard: Dashboard, evaluations: Evaluations, target: TraceTarget): void {
+function expectSame(
+  dashboard: Dashboard,
+  evaluations: Evaluations,
+  target: TraceTarget,
+): void {
   const evaluation = evaluations.get(target.metric)
   if (!evaluation) throw new Error(`no ${target.metric}`)
   const { value } = evaluation
@@ -68,35 +85,185 @@ const edge = JSON.stringify({
       name: "Items",
       file: "items.json",
       rows: [
-        { size: 3, labels: ["bug", "ui"], note: "Flaky / CI", team: null, flag: true, mixed: ["a", "b"], opened: "2026-01-05", shut: "2026-01-09" },
-        { size: 3, labels: ["bug"], note: null, team: "core", flag: false, mixed: "b", opened: "2026-01-06", shut: "soon" },
-        { size: 5, labels: ["ui"], note: "ok", team: "core", flag: true, mixed: 7, opened: "2026-01-20" },
-        { size: 8, labels: [], team: "web", mixed: null, opened: "not a date", shut: "2026-02-01" },
+        {
+          size: 3,
+          labels: ["bug", "ui"],
+          note: "Flaky / CI",
+          team: null,
+          flag: true,
+          mixed: ["a", "b"],
+          opened: "2026-01-05",
+          shut: "2026-01-09",
+        },
+        {
+          size: 3,
+          labels: ["bug"],
+          note: null,
+          team: "core",
+          flag: false,
+          mixed: "b",
+          opened: "2026-01-06",
+          shut: "soon",
+        },
+        {
+          size: 5,
+          labels: ["ui"],
+          note: "ok",
+          team: "core",
+          flag: true,
+          mixed: 7,
+          opened: "2026-01-20",
+        },
+        {
+          size: 8,
+          labels: [],
+          team: "web",
+          mixed: null,
+          opened: "not a date",
+          shut: "2026-02-01",
+        },
         { size: "8", team: "web", flag: true, opened: "2026-02-02", shut: "2026-02-03" },
         { size: 2, labels: ["bug", "bug"], "closed at": "2026-02-04", constructor: "x" },
       ],
     },
   ],
   metrics: [
-    { id: "bySize", label: "By size", description: "d", source: "items", formula: { countBy: { field: "size" } } },
-    { id: "uiOfBugs", label: "UI of bugs", description: "d", source: "items", formula: { countBy: { field: "labels", where: { labels: "bug" } } } },
-    { id: "slash", label: "Slash", description: "d", source: "items", formula: { count: { where: { note: { matches: "y /" } } } } },
-    { id: "noTeam", label: "No team", description: "d", source: "items", formula: { count: { where: { team: null } } } },
-    { id: "notCore", label: "Not core", description: "d", source: "items", formula: { count: { where: { team: { not: "core" } } } } },
-    { id: "byFlag", label: "By flag", description: "d", source: "items", formula: { countBy: { field: "flag" } } },
-    { id: "byMixed", label: "By mixed", description: "d", source: "items", formula: { countBy: { field: "mixed" } } },
-    { id: "exactB", label: "Exactly b", description: "d", source: "items", formula: { count: { where: { mixed: { matches: "^b$" } } } } },
-    { id: "bugs", label: "Bugs", description: "d", source: "items", formula: { count: { where: { labels: "bug" } } } },
-    { id: "none", label: "None", description: "d", source: "items", formula: { count: { where: { team: "nobody" } } } },
-    { id: "bugsOfNone", label: "Bugs of none", description: "d", source: "items", format: "percent", formula: { ratio: { of: "bugs", to: "none" } } },
-    { id: "daysOpen", label: "Days open", description: "d", source: "items", format: "days", formula: { median: { daysBetween: ["opened", "shut"] } } },
-    { id: "weekly", label: "Weekly", description: "d", source: "items", formula: { perWeek: { field: "opened" } } },
-    { id: "open-bugs", label: "Open bugs", description: "d", source: "items", formula: { count: { where: { labels: "bug", "closed at": null } } } },
-    { id: "median", label: "Median clash", description: "d", source: "items", formula: { count: { where: { "closed at": { not: null } } } } },
-    { id: "share", label: "Share", description: "d", source: "items", format: "percent", formula: { ratio: { of: "open-bugs", to: "median" } } },
-    { id: "byConstructor", label: "By constructor", description: "d", source: "items", formula: { countBy: { field: "constructor" } } },
-    { id: "byToString", label: "By toString", description: "d", source: "items", formula: { count: { where: { toString: { not: "x" } } } } },
-    { id: "someTeams", label: "Some", description: "d", source: "items", formula: { count: { where: { team: ["web", "core"] } } } },
+    {
+      id: "bySize",
+      label: "By size",
+      description: "d",
+      source: "items",
+      formula: { countBy: { field: "size" } },
+    },
+    {
+      id: "uiOfBugs",
+      label: "UI of bugs",
+      description: "d",
+      source: "items",
+      formula: { countBy: { field: "labels", where: { labels: "bug" } } },
+    },
+    {
+      id: "slash",
+      label: "Slash",
+      description: "d",
+      source: "items",
+      formula: { count: { where: { note: { matches: "y /" } } } },
+    },
+    {
+      id: "noTeam",
+      label: "No team",
+      description: "d",
+      source: "items",
+      formula: { count: { where: { team: null } } },
+    },
+    {
+      id: "notCore",
+      label: "Not core",
+      description: "d",
+      source: "items",
+      formula: { count: { where: { team: { not: "core" } } } },
+    },
+    {
+      id: "byFlag",
+      label: "By flag",
+      description: "d",
+      source: "items",
+      formula: { countBy: { field: "flag" } },
+    },
+    {
+      id: "byMixed",
+      label: "By mixed",
+      description: "d",
+      source: "items",
+      formula: { countBy: { field: "mixed" } },
+    },
+    {
+      id: "exactB",
+      label: "Exactly b",
+      description: "d",
+      source: "items",
+      formula: { count: { where: { mixed: { matches: "^b$" } } } },
+    },
+    {
+      id: "bugs",
+      label: "Bugs",
+      description: "d",
+      source: "items",
+      formula: { count: { where: { labels: "bug" } } },
+    },
+    {
+      id: "none",
+      label: "None",
+      description: "d",
+      source: "items",
+      formula: { count: { where: { team: "nobody" } } },
+    },
+    {
+      id: "bugsOfNone",
+      label: "Bugs of none",
+      description: "d",
+      source: "items",
+      format: "percent",
+      formula: { ratio: { of: "bugs", to: "none" } },
+    },
+    {
+      id: "daysOpen",
+      label: "Days open",
+      description: "d",
+      source: "items",
+      format: "days",
+      formula: { median: { daysBetween: ["opened", "shut"] } },
+    },
+    {
+      id: "weekly",
+      label: "Weekly",
+      description: "d",
+      source: "items",
+      formula: { perWeek: { field: "opened" } },
+    },
+    {
+      id: "open-bugs",
+      label: "Open bugs",
+      description: "d",
+      source: "items",
+      formula: { count: { where: { labels: "bug", "closed at": null } } },
+    },
+    {
+      id: "median",
+      label: "Median clash",
+      description: "d",
+      source: "items",
+      formula: { count: { where: { "closed at": { not: null } } } },
+    },
+    {
+      id: "share",
+      label: "Share",
+      description: "d",
+      source: "items",
+      format: "percent",
+      formula: { ratio: { of: "open-bugs", to: "median" } },
+    },
+    {
+      id: "byConstructor",
+      label: "By constructor",
+      description: "d",
+      source: "items",
+      formula: { countBy: { field: "constructor" } },
+    },
+    {
+      id: "byToString",
+      label: "By toString",
+      description: "d",
+      source: "items",
+      formula: { count: { where: { toString: { not: "x" } } } },
+    },
+    {
+      id: "someTeams",
+      label: "Some",
+      description: "d",
+      source: "items",
+      formula: { count: { where: { team: ["web", "core"] } } },
+    },
   ],
   blocks: [],
 })
@@ -105,8 +272,18 @@ describe("the code the panel shows", () => {
   for (const [name, text] of [
     ["the sample", sample],
     ["edge cases", edge],
-    ["a source named like its rows", edge.replace('"id":"items"', '"id":"row"').replaceAll('"source":"items"', '"source":"row"')],
-    ["names that are not plain code", edge.replace('"id":"items"', '"id":"cases"').replaceAll('"source":"items"', '"source":"cases"')],
+    [
+      "a source named like its rows",
+      edge
+        .replace('"id":"items"', '"id":"row"')
+        .replaceAll('"source":"items"', '"source":"row"'),
+    ],
+    [
+      "names that are not plain code",
+      edge
+        .replace('"id":"items"', '"id":"cases"')
+        .replaceAll('"source":"items"', '"source":"cases"'),
+    ],
   ] as const)
     it(`works out the very number the dashboard shows, for every metric and part of ${name}`, () => {
       const read = readDashboard(text)
@@ -124,7 +301,9 @@ describe("a field named like an object's built-ins", () => {
     if (read.kind !== "read") throw new Error(read.problem)
     const evaluations = evaluate(read.dashboard)
     const groups = evaluations.get("byConstructor")?.value
-    expect(groups?.kind === "groups" ? groups.parts.map((part) => part.key) : []).toEqual(["x"])
+    expect(groups?.kind === "groups" ? groups.parts.map((part) => part.key) : []).toEqual(
+      ["x"],
+    )
     const kept = evaluations.get("byToString")?.value
     expect(kept?.kind === "number" ? kept.value : undefined).toBe(6)
   })
