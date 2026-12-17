@@ -290,7 +290,8 @@ export const TenThousandRows = view(
     const grid = await shown(canvas, "[data-rows-grid]")
     check(
       "Only the rows in view are drawn",
-      grid.querySelectorAll("[role='row']").length < 60,
+      grid.querySelectorAll("[role='rowgroup'] [role='row']").length > 0 &&
+        grid.querySelectorAll("[role='rowgroup'] [role='row']").length < 60,
     )
   },
   { initialFull: true },

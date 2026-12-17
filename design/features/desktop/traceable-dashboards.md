@@ -53,7 +53,7 @@ Sources:
 
 - [x] `kind` LIBRARY-004 names the dashboard kind; the chat shows it as an artifact chip.
 - [x] `model` `model/dashboard/`: reader, evaluator, shown code built from the evaluator's helpers, the trace panel reducer with its exhaustive test; `DashboardTrace.tla` with four controls.
-- [x] `view` Dashboard page from nessa_ui parts (stat tiles, meters, sparkline, pie, chart tooltip, virtual list), trace rail sharing the comments rail's chrome, full-size trace, drill-down, hover details, Source toggle.
+- [x] `view` Dashboard page from nessa_ui parts (stat tiles, meters, sparkline, pie, chart tooltip, virtual table), trace rail sharing the comments rail's chrome, full-size trace, drill-down, hover details, Source toggle.
 - [x] `gallery` Lightbox feature "Artifacts/Dashboard": every variation, themes, drill, hover, 10,000 rows, every source state.
 - [x] `eval` Story `dashboard-trace-published.ts`.
 - [ ] `runner` Scripts that run on their schedule, owned by the dashboard, with a state model and stale results dropped by version. Not in this change.
@@ -73,5 +73,4 @@ code; one naming owner in `trace.ts` decides every name.
 - `src/desktop/workspace/model/dashboard/formula-code.test.ts` (DASHBOARD-002, DASHBOARD-006).
 - `docs/state/tla/services/desktop/workspace/DashboardTrace.tla`, `scripts/state-docs/probes/dashboard-trace.mjs`, `src/desktop/workspace/model/dashboard/trace-selection.test.ts` (DASHBOARD-003).
 - `verification/eval/desktop/stories/dashboard-trace-published.ts` (DASHBOARD-004).
-- Lightbox `Artifacts/Dashboard` flow "In the window", step "Kept an unsent comment": clicking a number while a comment is unsent leaves the comment and opens no trace.
 - Lightbox `Artifacts/Dashboard` states SourceScript, SourceRefreshing, SourceFailed, StaticSource, BlueTheme, ColorTheme, SwitchedTheme (DASHBOARD-005, DASHBOARD-006).
