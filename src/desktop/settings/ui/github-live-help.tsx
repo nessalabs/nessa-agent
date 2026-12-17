@@ -89,23 +89,13 @@ export function GithubLiveHelp({
       >
         <strong>How live events work</strong>
         <ul>
+          <li>Uses your Nessa GitHub sign-in and the repos you pick on GitHub.</li>
+          <li>Gets issue, PR and CI updates. They don’t start agents yet.</li>
           <li>
-            Uses your existing Nessa GitHub sign-in and the repositories you select on
-            GitHub.
+            Updates pass through Nessa’s relay and are kept up to seven days for catch-up.
           </li>
-          <li>
-            Receives issue, pull request and CI updates. Events do not start agent actions
-            yet.
-          </li>
-          <li>
-            Payloads pass through Nessa’s Cloudflare relay, with temporary storage for
-            offline catch-up and a seven-day retention target, within capacity.
-          </li>
-          <li>
-            Disabling or disconnecting clears this gateway’s local event inbox. Cloud
-            retention is shared with your other devices.
-          </li>
-          <li>To revoke GitHub access, use GitHub Settings → Applications.</li>
+          <li>Turning it off clears this gateway’s inbox.</li>
+          <li>Revoke access in GitHub Settings → Applications.</li>
         </ul>
         {refresh && (
           <RowAction disabled={disabled} onClick={refresh}>

@@ -18,7 +18,7 @@ export function AllClear() {
           Nothing needs you
         </>
       }
-      description="When an agent asks to run something, or has a question, it waits here."
+      description="Agents’ questions and requests wait here."
     />
   )
 }

@@ -594,7 +594,7 @@ export function WebhooksTab() {
               onKeyDown={keepEscape}
               data-webhooks="revoke-dialog"
               title={`Revoke ${confirmRevoke.label}?`}
-              description="External deliveries to this webhook URL will immediately stop and return 404 Not Found."
+              description="Deliveries to this URL stop right away."
               onOpenChange={(nextOpen) => {
                 if (!nextOpen && !busy) setConfirmRevoke(undefined)
               }}

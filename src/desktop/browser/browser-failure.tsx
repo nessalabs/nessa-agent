@@ -1,4 +1,7 @@
 import { Component, type HTMLAttributes, type ReactNode } from "react"
+import { Button } from "@nessa-ui/react/button"
+import { FailureState } from "@nessa-ui/react/failure-art"
+import { CopyErrorDetails } from "../ui/copy-error-details"
 
 export function browserFailureMessage(cause: unknown): string {
   if (typeof cause === "string" && cause) return cause
@@ -10,6 +13,12 @@ export function browserFailureMessage(cause: unknown): string {
   } catch {
     return fallback
   }
+}
+
+export function browserFailureHint(message: string): string {
+  return /^net::ERR_/.test(message)
+    ? "Check the address or your connection."
+    : "Something went wrong in the browser."
 }
 
 function BrowserFailure({
@@ -30,12 +39,21 @@ function BrowserFailure({
       aria-label={label}
       aria-labelledby={labelledBy}
     >
-      <div className="workspace-browser-failure" role="alert">
-        <h3>Browser failed</h3>
-        <p>{message}</p>
-        <button type="button" onClick={retry}>
-          Try again
-        </button>
+      <div
+        className="workspace-browser-failure"
+        role="alert"
+        data-failure-details={message}
+      >
+        <FailureState
+          title="This page didn’t load"
+          description={browserFailureHint(message)}
+          copy={<CopyErrorDetails details={message} />}
+          action={
+            <Button variant="outline" size="sm" onClick={retry}>
+              Try again
+            </Button>
+          }
+        />
       </div>
     </section>
   )

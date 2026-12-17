@@ -296,7 +296,7 @@ function StyleWriter({
         data-reply-style-text={role}
         rows={10}
         value={text}
-        placeholder="For example: Answer in one short paragraph. Use plain words."
+        placeholder="For example: Keep it short."
         readOnly={saving}
         onChange={(event) => setText(event.target.value)}
         onKeyDown={(event) => {

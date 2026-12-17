@@ -104,11 +104,6 @@ export function ProviderSignInCard({
       }
       actions={
         <>
-          {onRetry ? (
-            <AgentActionButton quiet disabled={retryPending} onClick={() => void retry()}>
-              Try again
-            </AgentActionButton>
-          ) : null}
           <AgentActionButton
             data-action="sign-in"
             className="is-primary"
@@ -116,8 +111,13 @@ export function ProviderSignInCard({
             title={!available ? "Sign-in is unavailable on this host" : undefined}
             onClick={() => void signIn()}
           >
-            {`Sign in to ${name}`}
+            Sign in
           </AgentActionButton>
+          {onRetry ? (
+            <AgentActionButton quiet disabled={retryPending} onClick={() => void retry()}>
+              Try again
+            </AgentActionButton>
+          ) : null}
         </>
       }
     />

@@ -472,7 +472,7 @@ export function IssuesView({
         {noLocalCards && unavailable ? (
           <EmptyState
             title="Tasks are unavailable"
-            description="This gateway could not open its task store. Nessa keeps trying."
+            description="Couldn’t open this gateway’s tasks. Retrying."
           />
         ) : noLocalCards && copy.phase !== "live" ? null : partial &&
           (empty || noRows) ? (

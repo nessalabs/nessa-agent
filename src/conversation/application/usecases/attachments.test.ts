@@ -1094,7 +1094,7 @@ describe("an older refused message goes back to the draft that owns its files", 
       declineReason(conv as Conversation, { content: conv?.draft ?? [] }, true),
     ).not.toMatchObject({ kind: "unknown-attachment" })
   })
-  it("holds Send Again until the restored image has uploaded again", () => {
+  it("holds Send again until the restored image has uploaded again", () => {
     // Row 12: the button is live only when pressing it sends the message.
     let tabs: ReturnType<typeof emptyLocalTabs> = olderRefusal([])
     expect(canSendAgain(tabs.conversations[0] as Conversation, "older")).toBe(true)
@@ -1119,7 +1119,7 @@ describe("an older refused message goes back to the draft that owns its files", 
       true,
     )
   })
-  it("holds Send Again while a restored image's upload has failed", () => {
+  it("holds Send again while a restored image's upload has failed", () => {
     // Row 14: pressing it could only be turned away.
     let tabs: ReturnType<typeof emptyLocalTabs> = restoreFailedTurn(
       olderRefusal([]),
@@ -1142,7 +1142,7 @@ describe("an older refused message goes back to the draft that owns its files", 
     })
     expect(canSendAgain(tabs.conversations[0] as Conversation, "older")).toBe(false)
   })
-  it("holds Send Again on its own draft when a send would turn the draft away", () => {
+  it("holds Send again on its own draft when a send would turn the draft away", () => {
     // Row 15: the same rule a send asks, so a draft emptied to spaces holds.
     const owned = (draft: Conversation["draft"]) => {
       const conv = olderRefusal(draft).conversations[0]

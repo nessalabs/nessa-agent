@@ -118,9 +118,9 @@ async function renderNotice(store: Store, tab: () => Conversation) {
     ),
   )
   const sendAgain = [...host.querySelectorAll("button")].find(
-    (element) => element.textContent === "Send Again",
+    (element) => element.textContent === "Send again",
   )
-  if (!sendAgain) throw new Error("missing Send Again")
+  if (!sendAgain) throw new Error("missing Send again")
   return sendAgain
 }
 

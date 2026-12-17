@@ -64,7 +64,7 @@ export default story(
       assert.equal(await tryAgain.textContent(), "Try again")
       const signInButton = window.page.locator(".provider-sign-in [data-action=sign-in]")
       assert.equal(await signInButton.count(), 1)
-      assert.equal(await signInButton.textContent(), "Sign in to Codex")
+      assert.equal(await signInButton.textContent(), "Sign in")
 
       await codex.queueTurn({ steps: [{ do: "auth-required" }] })
       await tryAgain.click({ timeout: STEP_MS })

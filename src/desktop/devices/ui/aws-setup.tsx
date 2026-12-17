@@ -302,8 +302,7 @@ export function AwsSetup({
     body = (
       <>
         <Heading title="Set up Nessa on AWS">
-          Pick the AWS profile to set it up with. Nessa uses it only to create or update
-          the stack. The gateway then runs under its own role.
+          Pick the AWS profile to set it up with. It’s only used to create the stack.
         </Heading>
         {profiles.state === "unread" ? (
           <LoadingText className="aws-loading">Reading your AWS profiles</LoadingText>
@@ -315,8 +314,7 @@ export function AwsSetup({
           </p>
         ) : profiles.value.profiles.length === 0 && profiles.value.whole ? (
           <p className="devices-muted" data-aws-empty>
-            No AWS profiles are on this computer yet. Add one with the AWS command line
-            tool (aws configure sso), then come back.
+            No AWS profiles yet. Run aws configure sso, then come back.
           </p>
         ) : (
           <>
@@ -332,7 +330,7 @@ export function AwsSetup({
             {!profiles.value.whole && (
               <Field
                 label="Another profile"
-                note="This computer has more profiles than fit in this list. Type the name of one that is not shown."
+                note="More profiles than fit here. Type the name of one."
               >
                 <Input
                   value={typed}
@@ -426,9 +424,8 @@ export function AwsSetup({
     body = (
       <>
         <Heading title="Another stack is named Nessa here">
-          {where(view)}. A stack named Nessa is in this account, and Nessa did not make
-          it, so Nessa leaves it alone. Rename or remove that stack, or use another
-          account.
+          {where(view)}. It has a stack named Nessa that Nessa didn’t make. Rename or
+          remove it, or use another account.
         </Heading>
         <div className="devices-actions">
           <AnotherProfile disabled={busy} onPress={() => leave(view)} />
@@ -441,8 +438,7 @@ export function AwsSetup({
     body = (
       <>
         <Heading title="Nessa isn’t in this account yet">
-          {where(view)}. Nessa will create one stack named Nessa that holds everything
-          below.
+          {where(view)}. Nessa creates one stack named Nessa for all of this.
         </Heading>
         <form
           className="aws-form"
@@ -453,7 +449,7 @@ export function AwsSetup({
         >
           <Field
             label="Gateway address"
-            note="The name people reach the gateway at. It must be a name you own."
+            note="The address people reach the gateway at. You must own it."
           >
             <Input
               value={fields.gatewayAddress}
@@ -484,12 +480,12 @@ export function AwsSetup({
             />
           </Field>
           <p className="devices-muted aws-note" data-aws-dns-note>
-            If Route 53 in this account holds the name, Nessa adds its record. If not,
-            Nessa tells you where to point it.
+            Nessa adds the record if Route 53 holds the name, or tells you where to point
+            it.
           </p>
           <p className="devices-muted aws-note">
-            About $85 a month for 10 people. Database, files and keys are kept if the
-            stack is ever deleted.
+            About $85 a month for 10 people. Data and keys are kept if the stack is
+            deleted.
           </p>
           <div className="devices-actions">
             {stopped ? (
@@ -710,7 +706,7 @@ export function AwsSetup({
           />
           <SettingsRow
             label="People"
-            detail="You are the first admin: AWS emailed you a one-time password. Connect and sign in with it, then invite the others from the Team page."
+            detail="You’re the first admin. Sign in with the one-time password AWS emailed you, then invite others from Team."
           />
         </SettingsGroup>
         <div className="devices-actions">
@@ -732,7 +728,7 @@ export function AwsSetup({
     body = (
       <>
         <Heading title="AWS undid the change">
-          The change did not finish, and AWS put the account back as it was.
+          The change didn’t finish. AWS rolled the account back.
         </Heading>
         <div className="devices-actions">
           <Button
@@ -753,8 +749,7 @@ export function AwsSetup({
     body = (
       <>
         <Heading title="The first setup did not finish">
-          AWS kept an empty stack named Nessa. Remove it to start again. The database,
-          files and keys AWS keeps on purpose stay in the account.
+          AWS kept an empty Nessa stack. Remove it to start again; your data stays.
         </Heading>
         <div className="devices-actions">
           {stopped ? (
@@ -934,8 +929,7 @@ function ProfileList({
         }))}
       />
       <p className="devices-muted aws-note">
-        Profiles on this computer, read from your AWS config files. Nessa never stores AWS
-        keys.
+        Read from your AWS config. Nessa never stores AWS keys.
       </p>
     </div>
   )

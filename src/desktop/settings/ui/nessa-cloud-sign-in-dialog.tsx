@@ -110,8 +110,7 @@ export function NessaCloudSignInDialog({
                 : "Finish signing in in your browser"}
             </p>
             <p className="nessa-cloud-waiting-copy">
-              Complete sign-in in your browser tab. Nessa connects automatically as soon
-              as your browser returns.
+              Finish signing in in your browser. Nessa connects when you’re done.
             </p>
             <div className="nessa-cloud-waiting-actions">
               <Button
@@ -164,7 +163,7 @@ export function NessaCloudSignInDialog({
         )}
 
         <p className="nessa-cloud-note">
-          Encrypted webhooks and device relay stay sealed to your Mac&apos;s keys.
+          Webhooks and relay stay sealed to this Mac&apos;s keys.
         </p>
       </div>
     </Dialog>

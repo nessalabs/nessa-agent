@@ -144,7 +144,7 @@ export function useOutputsMenu({
         }}
         size="sm"
         title={`Delete ${asked.file.name}?`}
-        description="It leaves this chat’s Outputs, with its earlier versions. It can’t be brought back."
+        description="It’s removed from Outputs with its versions, for good."
         showCloseButton={false}
         data-delete-output=""
         footer={

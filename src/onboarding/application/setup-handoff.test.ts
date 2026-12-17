@@ -125,7 +125,7 @@ describe("closing the window instead", () => {
     )
     // The note under the buttons changed; the screen and its ways out did not.
     expect(refused.closeFailed).toBe(true)
-    expect(setupRecovery(refused.outcome)?.heading).toBe("Nessa could not open the panel")
+    expect(setupRecovery(refused.outcome)?.heading).toBe("Couldn’t open the panel")
   })
 
   it("stops saying the close failed once the handoff is asked for again", () => {

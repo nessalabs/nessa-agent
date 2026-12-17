@@ -1,4 +1,6 @@
 import { useId, type CSSProperties, type ReactNode } from "react"
+import { X } from "lucide-react"
+import { Button } from "@nessa-ui/react/button"
 import { AgentMark } from "../../onboarding/ui/agent-mark"
 import { SIGN_IN_LIGHT, PLAIN_LIGHT, type Light } from "../../agents/vendors/sign-in-art"
 import { signInArt } from "../model/recovery"
@@ -14,6 +16,7 @@ export function AgentMarkCard({
   actions,
   children,
   className,
+  onClose,
 }: {
   agent: string
   name: string
@@ -23,6 +26,7 @@ export function AgentMarkCard({
   actions: ReactNode
   children?: ReactNode
   className?: string
+  onClose?: () => void
 }) {
   const light = agentLight(agent)
   const titleId = useId()
@@ -40,11 +44,27 @@ export function AgentMarkCard({
       >
         <AgentMark id={agent} name={name} />
       </span>
-      <div className="agent-mark-card-text">
-        <h3 id={titleId}>{title}</h3>
-        {line}
+      <div className="agent-mark-card-body">
+        <div className="agent-mark-card-text">
+          <h3 id={titleId}>{title}</h3>
+          {line}
+        </div>
+        <div className="agent-mark-card-actions">
+          {actions}
+          {onClose ? (
+            <Button
+              variant="plain"
+              size="icon-sm"
+              className="agent-mark-card-close"
+              aria-label="Close"
+              title="Close"
+              onClick={onClose}
+            >
+              <X aria-hidden />
+            </Button>
+          ) : null}
+        </div>
       </div>
-      <div className="agent-mark-card-actions">{actions}</div>
       {children ? <div className="agent-mark-card-steps">{children}</div> : null}
     </div>
   )

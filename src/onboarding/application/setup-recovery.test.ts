@@ -22,7 +22,7 @@ describe("what is left on screen when setup is over", () => {
       cause: new Error("there is no panel to summon"),
     })
     expect(recovery?.offer).toBe("hand-over-again")
-    expect(recovery?.heading).toBe("Nessa could not open the panel")
+    expect(recovery?.heading).toBe("Couldn’t open the panel")
   })
 
   // The defect: a close that failed after a summon that worked was reported as

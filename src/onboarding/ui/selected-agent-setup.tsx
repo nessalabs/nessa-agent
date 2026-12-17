@@ -205,20 +205,10 @@ function SelectedSetup({
           void check()
         }}
       >
-        {signingIn ? "Opening sign-in…" : `Sign in to ${name}`}
+        {signingIn ? "Opening sign-in…" : "Sign in"}
       </AgentActionButton>
     ) : null
   const steps = [
-    readiness === "needs-authentication" &&
-    source.apiKeys &&
-    keyBesideSignIn &&
-    !keyAsked ? (
-      <p key="disclosure" className="agent-action-card-disclosure">
-        <AgentActionButton quiet onClick={() => setKeyAsked(true)}>
-          Use an API key instead
-        </AgentActionButton>
-      </p>
-    ) : null,
     readiness === "needs-authentication" && source.apiKeys && keyAgent ? (
       <AgentApiKeyForm
         key="key"
@@ -234,6 +224,17 @@ function SelectedSetup({
     ) : null,
     loginFailed ? <p key="login">Sign-in could not be opened. Try again.</p> : null,
   ].filter((step) => step !== null)
+  const keyLink =
+    readiness === "needs-authentication" &&
+    source.apiKeys &&
+    keyBesideSignIn &&
+    !keyAsked ? (
+      <p className="agent-action-card-disclosure">
+        <button type="button" onClick={() => setKeyAsked(true)}>
+          Use an API key instead
+        </button>
+      </p>
+    ) : undefined
   return (
     <>
       {spoken}
@@ -242,6 +243,8 @@ function SelectedSetup({
           agent={agent}
           name={name}
           title={title}
+          line={keyLink}
+          onClose={() => setClosed(true)}
           actions={
             <>
               {primary}
@@ -252,9 +255,6 @@ function SelectedSetup({
                 onClick={() => void check()}
               >
                 Retry
-              </AgentActionButton>
-              <AgentActionButton quiet onClick={() => setClosed(true)}>
-                Close
               </AgentActionButton>
             </>
           }

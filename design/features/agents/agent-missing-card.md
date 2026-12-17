@@ -39,18 +39,25 @@ reinstalls what they already have. That case gets its own few words.
 - Every setup step draws `AgentMarkCard`. The long frame is the same card
   with its steps (the "Use an API key instead" link, the key form, the audit
   warning, a failed sign-in) underneath the title row. Its title is
-  "{name} isn’t signed in"; **Sign in to {name}** is the strong action and
-  Retry and Close are always quiet on the long frame, also when there is no
-  Sign in button (the key form's own Save is then the action). Sign in comes
-  first and Close last, so the order is Sign in, Retry, Close: KIROSI-004
-  puts the sign-in first and KIROSI-006 puts Close to the right of Retry. The
-  expired sign-in card keeps its quiet-then-strong order, because there the
-  quiet action is a second way forward (Try again), not Retry and Close. The old plain `AgentActionCard` is gone;
+  "{name} isn’t signed in"; **Sign in** is the strong action (the title already names the agent) and
+  Retry is quiet on the long frame, also when there is no Sign in button (the
+  key form's own Save is then the action). Sign in comes first, then Retry
+  (KIROSI-004); Close is an icon-only ✕ after them (KIROSI-006, Saurav
+  2026-12-17: too many buttons), which keeps its size when the buttons wrap. "Use an API key instead"
+  is a quiet link right under the title, not a row of its own. The
+  expired sign-in card uses the same strong-then-quiet order, Sign in then Try
+  again, so every card in the family reads alike. The old plain `AgentActionCard` is gone;
   `AgentActionButton` stays as the cards' button.
-- The card lays out with wrapping instead of fixed breakpoints: the actions
-  sit beside the title while they fit and move under it, at the trailing
-  edge, when they do not, whatever the number of actions; the actions themselves wrap, trailing-aligned,
-  when even one row of them is wider than the card.
+- The card lays out with wrapping instead of fixed breakpoints: the mark sits
+  beside a body of title and actions. The actions sit on the title's row,
+  at the trailing edge, while the title's own width and theirs fit; when they
+  do not, they move under the title and span its full width in equal-ish
+  buttons, the way the send failure card's Send again does (Saurav
+  2026-12-17: a short row of buttons on the right under a title looks
+  broken). The title never wraps early to make room. The mark lines up with the title's first
+  line, and the actions themselves wrap only when even one row of them is
+  wider than the card. Lightbox draws every card at 320, 480 and 720 px in
+  `src/provider-authentication/ui/agent-mark-card.states.tsx`.
 - The mark already names the agent, so the title is the few words alone:
   "Claude isn’t installed", "Claude can’t run here", "Couldn’t verify Claude",
   "Couldn’t check Claude". There is no second line.
@@ -80,11 +87,11 @@ reinstalls what they already have. That case gets its own few words.
   Required scenarios: short-card, any-agent, no-swap, retry-keeps-frame, spoken, frame-table, short-card-in-chat
 - **AGENTMISS-002**: When a described agent needs signing in, its setup card
   is the same frame: the agent's mark and "{name} isn’t signed in", then
-  **Sign in to {name}** as the one strong action when the host can open the
+  **Sign in** as the one strong action when the host can open the
   sign-in, and quiet **Retry** and **Close**. The key form, when offered,
   sits inside the card under the title row, and every action stays inside
   the card.
-  Required scenarios: no-swap, sign-in-button, sign-in-card-in-chat
+  Required scenarios: no-swap, sign-in-button, sign-in-card-in-chat, card-actions-wrap-full-width
 
 - **AGENTMISS-003**: When the host found an agent's program but refused it
   for any reason other than still looking, missing or unresolved, setup
@@ -107,8 +114,11 @@ reinstalls what they already have. That case gets its own few words.
 - AGENTMISS-002: `[AGENTMISS-001|test|no-swap]` also checks the sign-in title
   on the frame; the stories `verification/eval/desktop/stories/agent-sign-in-card.ts`
   (`sign-in-card-in-chat`: the host cannot open the sign-in, so the key form
-  shows inside the card); `[AGENTMISS-002|test|sign-in-button]` in
-  `src/onboarding/ui/selected-agent-setup.test.tsx` (Sign in to Claude is the
+  shows inside the card) and `verification/eval/desktop/stories/agent-card-wrap.ts`
+  (`card-actions-wrap-full-width`: in Chromium and WebKit the actions share the
+  title's row in a wide pane, and at 260 px they move under it and span its
+  width, inside the card); `[AGENTMISS-002|test|sign-in-button]` in
+  `src/onboarding/ui/selected-agent-setup.test.tsx` (Sign in is the
   one strong action; the test gateway offers no sign-in account, so the window
   story cannot reach the button).
 - AGENTMISS-003: `spec_agentmiss_003_a_found_program_that_could_not_be_verified_is_not_called_missing`

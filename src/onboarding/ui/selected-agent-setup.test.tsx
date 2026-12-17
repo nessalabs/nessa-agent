@@ -55,8 +55,9 @@ async function render(
   )
 }
 function button(text: string) {
-  const found = [...container.querySelectorAll("button")].find((item) =>
-    item.textContent?.includes(text),
+  const found = [...container.querySelectorAll("button")].find(
+    (item) =>
+      item.textContent?.includes(text) || item.getAttribute("aria-label") === text,
   )
   if (!found) throw new Error(`Missing ${text}`)
   return found
@@ -70,7 +71,9 @@ it("[AGENTMISS-001|test|short-card] says a missing agent is not installed in a f
   expect(card?.querySelector(".agent-mark-card-mark svg")).not.toBeNull()
   expect(card?.querySelector(".agent-mark-card-text p")).toBeNull()
   expect(
-    [...container.querySelectorAll("button")].map((each) => each.textContent),
+    [...container.querySelectorAll("button")].map(
+      (each) => each.textContent || each.getAttribute("aria-label"),
+    ),
   ).toEqual(["Retry", "Close"])
   expect(container.textContent).not.toContain("Download")
   expect(container.textContent).not.toContain("Codex")
@@ -90,7 +93,7 @@ it("[AGENTMISS-001|test|no-swap] draws no card before the first answer, then the
   expect(container.querySelector(".agent-mark-card h3")?.textContent).toBe(
     "Claude isn’t signed in",
   )
-  expect(button("Sign in to Claude")).toBeDefined()
+  expect(button("Sign in")).toBeDefined()
 })
 
 it("[AGENTMISS-001|test|retry-keeps-frame] keeps the card's words while Retry reads again, with Retry held", async () => {
@@ -128,15 +131,18 @@ it("[AGENTMISS-002|test|sign-in-button] makes Sign in the one strong action on t
   const card = container.querySelector(".agent-mark-card")
   expect(card?.querySelector("h3")?.textContent).toBe("Claude isn’t signed in")
   const actions = [...(card?.querySelectorAll(".agent-mark-card-actions button") ?? [])]
-  expect(actions.map((each) => each.textContent)).toEqual([
-    "Sign in to Claude",
-    "Retry",
+  expect(
+    actions.map((each) => each.textContent || each.getAttribute("aria-label")),
+  ).toEqual(["Sign in", "Retry", "Close"])
+  expect(card?.querySelector(".agent-mark-card-close")?.getAttribute("aria-label")).toBe(
     "Close",
-  ])
+  )
   expect(actions.filter((each) => each.classList.contains("is-primary"))).toEqual([
     actions[0],
   ])
-  expect(actions.slice(1).every((each) => each.classList.contains("is-quiet"))).toBe(true)
+  expect(actions.slice(1, -1).every((each) => each.classList.contains("is-quiet"))).toBe(
+    true,
+  )
 })
 
 it("[AGENTMISS-001|test|any-agent] gives any described agent the same short card, in its own mark", async () => {
@@ -165,7 +171,7 @@ it("reads readiness again on retry once the agent is installed", async () => {
     agents: { claude: "needs-authentication" },
   })
   await React.act(async () => button("Retry").click())
-  expect(button("Sign in to Claude")).toBeDefined()
+  expect(button("Sign in")).toBeDefined()
   expect(value.signIn).not.toHaveBeenCalled()
 })
 
@@ -181,7 +187,7 @@ it("does not infer a missing runtime when readiness is ready or not configured",
 it("keeps authentication separate from login launch acknowledgement", async () => {
   const value = source("needs-authentication")
   await render(value)
-  await React.act(async () => button("Sign in to Claude").click())
+  await React.act(async () => button("Sign in").click())
   expect(value.signIn).toHaveBeenCalledExactlyOnceWith("claude")
   expect(container.textContent).toContain("Claude isn’t signed in")
 })
@@ -309,7 +315,7 @@ it("offers Claude key entry where this host cannot open Claude's sign-in", async
   const save = vi.fn(async () => ({ status: "saved" as const }))
   await render({ ...value, apiKeys: { save } })
   expect(container.querySelector("input")?.type).toBe("password")
-  expect(container.textContent).not.toContain("Sign in to Claude")
+  expect(container.textContent).not.toContain("Sign in")
   await saveKey("fixture-private-key")
   expect(save).toHaveBeenCalledExactlyOnceWith("claude", "fixture-private-key")
 })
@@ -317,7 +323,7 @@ it("offers Claude key entry where this host cannot open Claude's sign-in", async
 it("offers Claude sign-in, not key entry, where the host can open it", async () => {
   const value = source("needs-authentication")
   await render({ ...value, apiKeys: { save: vi.fn() } })
-  expect(container.textContent).toContain("Sign in to Claude")
+  expect(container.textContent).toContain("Sign in")
   expect(container.querySelector("input")).toBeNull()
 })
 
@@ -329,7 +335,7 @@ it("[KIROSI-004|test|own-login] offers Kiro's own sign-in first and its key form
   })
   const save = vi.fn(async () => ({ status: "saved" as const }))
   await render({ ...value, apiKeys: { save } }, "kiro", false)
-  const signIn = button("Sign in to Kiro")
+  const signIn = button("Sign in")
   expect(container.querySelector("input")).toBeNull()
   await React.act(async () => button("Use an API key instead").click())
   expect(container.querySelector("input")?.type).toBe("password")
@@ -365,14 +371,14 @@ it("[KIROSI-004|test|key-only] keeps an agent that signs in only with a key on t
   })
   await render({ ...value, apiKeys: { save: vi.fn() } }, "opencode", false)
   expect(container.querySelector("input")?.type).toBe("password")
-  expect(container.textContent).not.toContain("Sign in to OpenCode")
+  expect(container.textContent).not.toContain("Sign in")
 })
 
-it("[KIROSI-006|test|close] closes the card from the Close button to the right of Retry", async () => {
+it("[KIROSI-006|test|close] closes the card from the Close icon button to the right of Retry", async () => {
   const value = source("needs-authentication")
   await render(value)
   const actions = [...container.querySelectorAll(".agent-mark-card-actions button")].map(
-    (item) => item.textContent,
+    (item) => item.textContent || item.getAttribute("aria-label"),
   )
   expect(actions.slice(-2)).toEqual(["Retry", "Close"])
   await React.act(async () => button("Close").click())

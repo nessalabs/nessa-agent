@@ -131,7 +131,7 @@ it("keeps the ten live views when the host rejects creating the eleventh", async
   await render(10, false)
   invoke.mockClear()
   await render(11, false)
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+  expect(host.querySelector('[role="alert"]')?.getAttribute("data-failure-details")).toBe(
     "Native view unavailable",
   )
   const failedKey = invoke.mock.calls.find(([, a]) => a.kind === "show")?.[0]
@@ -244,7 +244,9 @@ it("releases the failed view, keeps its sibling usable, and retries the same add
   await render(true)
   const first = invoke.mock.calls.find(([, a]) => a.kind === "show")?.[0]
   expect(invoke).toHaveBeenCalledWith(first, { kind: "close" })
-  expect(host.querySelector('[role="alert"] h3')?.textContent).toBe("Browser failed")
+  expect(host.querySelector('[role="alert"]')?.textContent).toContain(
+    "This page didn’t load",
+  )
   host.querySelector("button")?.click()
   expect(sibling).toHaveBeenCalledOnce()
   await render(false)
@@ -276,9 +278,9 @@ it("contains browser component exceptions and can remount the tab", async () => 
       ),
     )
     expect(host.querySelector("span")?.textContent).toBe("Chat")
-    expect(host.querySelector('[role="alert"]')?.textContent).toContain(
-      "Tab setup failed",
-    )
+    expect(
+      host.querySelector('[role="alert"]')?.getAttribute("data-failure-details"),
+    ).toBe("Tab setup failed")
     await act(async () =>
       host.querySelector<HTMLButtonElement>("section button")?.click(),
     )
@@ -361,7 +363,9 @@ it("keeps a forward live across a React failure and restores the last observed U
   await render(false)
   expect(host.querySelector("input")?.value).toBe(current)
   await render(true)
-  expect(host.querySelector('[role="alert"]')?.textContent).toContain("Tab render failed")
+  expect(host.querySelector('[role="alert"]')?.getAttribute("data-failure-details")).toBe(
+    "Tab render failed",
+  )
   expect(release).not.toHaveBeenCalled()
   await render(false)
   await act(async () => host.querySelector<HTMLButtonElement>("section button")?.click())
@@ -446,7 +450,7 @@ it("shows a safe fallback even when the rejected error cannot be inspected", asy
     return null
   })
   await act(async () => show(<BrowserView initialUrl="https://gii/" />))
-  expect(host.querySelector('[role="alert"] p')?.textContent).toBe(
+  expect(host.querySelector('[role="alert"]')?.getAttribute("data-failure-details")).toBe(
     "The browser could not complete this action.",
   )
 })

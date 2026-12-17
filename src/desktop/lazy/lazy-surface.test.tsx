@@ -104,7 +104,7 @@ it("says a failed load in its place, never loads it again in this window, and Tr
   drawWithReload()
   await act(async () => first.reject(new TypeError("Failed to fetch")))
   const failure = await settled('[data-surface-load="failed"]')
-  expect(failure?.textContent).toContain("didn't load")
+  expect(failure?.textContent).toContain("Couldn’t load")
   expect(surface.load()).toEqual({ kind: "failed" })
   drawWithReload("fresh")
   expect(host.querySelector('[data-surface-load="failed"]')).not.toBeNull()
