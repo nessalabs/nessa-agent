@@ -397,8 +397,6 @@ fn spec_ndev_056_an_introduction_whose_evidence_fails_commits_nothing() {
     );
 }
 
-/// Evidence whose first write lets the same phone and key introduce itself
-/// under another invitation, as a second ask racing this one would.
 struct RacingEvidence<'a> {
     f: &'a Introductions,
     raced: AtomicBool,

@@ -26,7 +26,9 @@ diagramLinks: {}
 ---
 # Tell the owner which phones are waiting
 
-Every product socket admitted to `pairing.pending` runs one forwarder. It reads
+Every product socket starts one forwarder, and every read is admitted to
+`pairing.pending` as a request is; an owner-phone session is refused there by
+the default Cedar deny, so its forwarder stops before it sends anything. It reads
 the Claimed introductions ([account-introduced phones](account-introduced-phone.md)),
 sends them as a `pairing.waiting` snapshot, and sleeps until the
 introductions-changed signal moves or the earliest open record expires. Expiry
@@ -47,16 +49,22 @@ stateDiagram-v2
 
 ## Which failures pass
 
-`waiting_refusal` is the one classifier for a failed read, and the admission
-check (`admit_action_refusal`) keeps the same distinction: an access error of
-`Unavailable` or `StaleRevision` (Cedar, the session store or the browser
-session store could not answer now), an owner-phone check that could not be
-verified, a busy registry and a store's stale revision are retried. A policy
-decision that refuses the session, a revoked, expired or mismatched credential,
-an inactive membership and a gateway that is shutting down stop the stream.
-Before #2159 a policy or session store that could not answer stopped the stream
-as if the owner had lost access, and the window heard nothing more until it
-connected again.
+A failed read can pass or it stops the stream, and each half has one owner.
+The read's admission answers a code: `admission_code` answers
+`temporarily_unavailable` for an access error of `Unavailable` or
+`StaleRevision` (Cedar, the session store or the browser session store could
+not answer now), the owner-phone check answers it when it could not verify
+the phone, and the forwarder retries exactly that code, as every subscription
+does (`subscription::target`, `subscription::events`). The read itself is
+classified by `waiting_refusal`: a busy registry, a store's stale revision and
+an owner authorization that could not be evaluated are retried; a policy
+decision that refuses the session, a revoked, expired, mismatched or
+unsupported credential, an inactive membership and a gateway that is shutting
+down stop the stream. Before #2159 an admission or authorization that could
+not be evaluated stopped the stream as if the owner had lost access, and the
+window heard nothing more until it connected again; the same admission now
+answers ordinary requests `temporarily_unavailable` instead of
+`unauthorized`.
 
 ## The retry wait
 
@@ -78,6 +86,6 @@ of four units and bounds a run at four reads.
 ## Evidence
 
 `spec_ndev_057` (retries go on, a refusal stops, a closed connection stops),
-`spec_ndev_060` (which failures pass) and `spec_ndev_061` (the wait grows,
+`spec_ndev_060` (which read and admission failures pass) and `spec_ndev_061` (the wait grows,
 caps and resets), in
 [the feature file](../../../../design/features/gateway/nessa-cloud-devices.md).

@@ -9,13 +9,9 @@ pub(super) enum WaitingRefusal {
     Retry,
 }
 
-/// The first retry after a passing failure waits this long; each failure in a
-/// row doubles the wait, up to [`PAIRING_WAITING_RETRY_CAP`]. A good read
-/// starts again from here.
 pub(super) const PAIRING_WAITING_RETRY: Duration = Duration::from_secs(1);
 pub(super) const PAIRING_WAITING_RETRY_CAP: Duration = Duration::from_secs(30);
 
-/// How long to wait after `failures` (at least one) passing failures in a row.
 pub(super) fn retry_wait(failures: u32) -> Duration {
     let doublings = failures.saturating_sub(1).min(16);
     PAIRING_WAITING_RETRY
@@ -137,9 +133,6 @@ mod tests {
         let started = tokio::time::Instant::now();
         let sent = run(script, changes).await;
         assert_eq!(sent, vec![("recovered", 0), ("again", 0)]);
-        // 1 + 2 + 4 seconds of retries, the 60 s expiry wake, then 1 s again
-        // (the failure after the good read waits a second, not eight), and the
-        // last expiry wake before the script runs out and stops the stream.
         assert_eq!(
             started.elapsed(),
             Duration::from_secs(1 + 2 + 4 + 60 + 1 + 60)

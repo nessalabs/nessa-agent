@@ -75,11 +75,12 @@ between is answered as if the ask had come a moment later:
 | Nothing in the way | Claimed, the record is committed | none |
 | The same phone and key committed meanwhile (two identical asks at once) | Claimed, the record the other ask committed | none |
 | The phone became busy, was declined, or the open cap was reached | that refusal (`busy`, `recentlyDeclined`) | `phone-introduction-refused` |
-| The gateway now serves more than one person | `unavailable` | `phone-introduction-refused` |
+| The gateway now serves more than one person, or the invitation expired while it was audited | `unavailable` | `phone-introduction-refused` |
 
-If the `phone-introduced` audit itself cannot be written, nothing is committed
-and the phone is answered `unavailable`. A refusal whose own audit cannot be
-written is answered `unavailable` too.
+If the `phone-introduced` audit itself cannot be written, or the registry
+cannot be written after the second decision, nothing is committed and the
+phone is answered `unavailable`. A refusal whose own audit cannot be written
+is answered `unavailable` too.
 
 A `phone-introduced` entry is the promise to try, not the commit: the record
 with its invitation id is the commit. Readers pair audits with records by that
@@ -139,8 +140,10 @@ audit file that goes away and comes back. It checks that the phone never has
 two open records (`OneOpenPerPhone`), that every record was audited before it
 was committed (`CommitAudited`), that an ask is answered with an existing
 record only when that record is for its own key (`ExistingMatches`), that,
-with the one person the model holds, `unavailable` means an audit could not be
-written (`UnavailableOnlyWhenUnaudited`),
+within what the model holds, `unavailable` means an audit could not be
+written (`UnavailableOnlyWhenUnaudited`; the model leaves out a second person,
+an invitation expiring during the audit and a failed registry write, which
+are answered `unavailable` too),
 and that every finished `phone-introduced` pairs with a record, a refusal or an
 existing record (`IntroducedAccounted`). Its negative controls commit without
 the second decision (breaks `OneOpenPerPhone`) and answer a racing identical
@@ -154,5 +157,8 @@ tested there. The exact-key approval stays `DevicePairing.tla`'s.
 The `spec_ndev_015` to `spec_ndev_059` tests listed in
 [the feature file](../../../../design/features/gateway/nessa-cloud-devices.md)
 enforce each transition above, including the real native TLS end-to-end tests
-`spec_ndev_053`, `spec_ndev_054` and `spec_ndev_059` (two identical asks at
-once), and the registry test that makes the race happen on purpose.
+`spec_ndev_053` and `spec_ndev_054`. For two identical asks at once the
+registry test `spec_ndev_059` makes the race happen on purpose; the end-to-end
+`spec_ndev_059` sends both asks at once over native TLS and checks the end
+state (one record, both answered with it, no refusal) whether or not the two
+happened to interleave.

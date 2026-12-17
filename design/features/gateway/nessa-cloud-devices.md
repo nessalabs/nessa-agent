@@ -140,8 +140,8 @@ owns the chart. The desktop approval is
   Required scenarios: introductions-are-audited-with-the-device-as-initiator
 - **NDEV-059**: Two identical asks from the same phone and key at once are both answered with the one record that commits; neither is answered `unavailable` or audited as refused.
   Required scenarios: two-identical-asks-at-once-share-one-record
-- **NDEV-060**: A failed `pairing.waiting` read is retried when it can pass (a busy or stale registry, or a policy or session store that could not answer) and stops the stream on a standing refusal (a refused, revoked, expired or mismatched session, or a gateway shutting down).
-  Required scenarios: a-passing-store-or-policy-failure-is-retried, a-standing-refusal-stops
+- **NDEV-060**: A failed `pairing.waiting` read is retried when it can pass (a busy or stale registry, or a policy or session store that could not answer, which admission answers `temporarily_unavailable`) and stops the stream on a standing refusal (a refused, revoked, expired, mismatched or unsupported session, or a gateway shutting down).
+  Required scenarios: a-passing-store-or-policy-failure-is-retried, a-standing-refusal-stops, an-admission-that-could-not-be-verified-is-retried, a-refused-admission-stops
 - **NDEV-061**: Failed `pairing.waiting` reads in a row wait 1, 2, 4, 8 and 16 seconds, then 30 seconds each; a good read starts again from one second.
   Required scenarios: failures-in-a-row-wait-longer-up-to-the-cap, a-good-read-starts-the-wait-again-from-one-second
 
