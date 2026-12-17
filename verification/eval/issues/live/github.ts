@@ -13,7 +13,8 @@ import type { Person, PersonClient } from "../../src/api.ts"
 import { gateway, person } from "../../src/index.ts"
 import { gatewayExecutable } from "../../src/gateway-env.ts"
 import { systemProcesses } from "../../src/process.ts"
-import { realTimer } from "../../src/time.ts"
+import { realTimer, type Timer } from "../../src/time.ts"
+import { waitFor } from "../../src/wait.ts"
 import { startWorld, systemWorldDependencies } from "../../src/world.ts"
 import { asOwner } from "../client.ts"
 import {
@@ -29,6 +30,7 @@ const TAP = join(repoRoot, "scripts/providers/mcp-tap.mjs")
 const API = "https://api.github.com"
 const PROVIDER_ID = "github"
 const PATIENCE_MS = 120_000
+const POLL_MS = 3_000
 
 type Repo = { owner: string; name: string; id: number; nodeId: string }
 type Issue = { repo: Repo; number: number; nodeId: string; title: string }
@@ -217,24 +219,23 @@ function providerProgram(directory: string): string {
   return program
 }
 
-async function waitFor<T>(
-  label: string,
-  attempt: () => Promise<T | undefined>,
+const patient: Timer = {
+  now: () => timer.now(),
+  sleep: (_ms, abort) => timer.sleep(POLL_MS, abort),
+}
+
+async function eventually<T>(
+  what: string,
+  read: () => Promise<T | undefined>,
 ): Promise<T> {
-  const until = timer.now() + PATIENCE_MS
-  let last: unknown
-  while (timer.now() < until) {
-    try {
-      const value = await attempt()
-      if (value !== undefined) return value
-    } catch (error) {
-      last = error
-    }
-    await timer.sleep(3_000)
-  }
-  throw new Error(
-    `timed out: ${label}${last === undefined ? "" : ` (last error: ${String(last)})`}`,
+  const value = await waitFor(
+    read,
+    (value) => value !== undefined,
+    AbortSignal.timeout(PATIENCE_MS),
+    what,
+    patient,
   )
+  return value as T
 }
 
 async function main() {
@@ -297,7 +298,7 @@ async function main() {
     label: string,
     holds: (cards: readonly ProviderCard[]) => boolean,
   ) =>
-    waitFor(label, async () => {
+    eventually(label, async () => {
       await source.sync(client)
       const cards = ours(await source.board(client))
       return holds(cards) ? cards : undefined
@@ -365,7 +366,7 @@ async function main() {
       await step("a GitHub comment shows in the discussion", async () => {
         const body = mark("comment written on GitHub")
         await hub.comment(exportIssue, body)
-        const discussion = await waitFor("comment in discussion", async () => {
+        const discussion = await eventually("comment in discussion", async () => {
           await source.sync(client)
           const read = await source.discussion(client, ids[exportIssue.nodeId]!)
           return read.comments.some((each) => each.body === body) ? read : undefined
@@ -389,7 +390,7 @@ async function main() {
 
       await step("a reaction from the slot page reaches GitHub", async () => {
         const issueId = ids[exportIssue.nodeId]!
-        const page = await waitFor("fresh page after the comment", async () => {
+        const page = await eventually("fresh page after the comment", async () => {
           await source.sync(client)
           return openPage(client, issueId)
         })
