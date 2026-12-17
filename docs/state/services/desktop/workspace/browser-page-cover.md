@@ -3,7 +3,7 @@ id: desktop-workspace-browser-page-cover
 title: Keep the page still under a card or menu
 kind: statechart
 status: implemented
-sourceRevision: "876fa6ab4f7606539193681bed0b3ba4634575cd"
+sourceRevision: "706dabe10318444bb78d035d18fcd5e87e2ac40c"
 parent: desktop-workspace
 summary: The native page is drawn above the window, so anything shown over it is
   hidden underneath. Before a tab card or the browser's More menu shows, the
@@ -26,11 +26,12 @@ model:
   spec: tla/services/desktop/workspace/BrowserPageCover.tla
   config: tla/services/desktop/workspace/BrowserPageCover.cfg
 modelCheck:
+  sourceRevision: "706dabe10318444bb78d035d18fcd5e87e2ac40c"
   checker: tlc-1.7.4
-  date: 2026-12-17T11:03:24.681Z
+  date: 2026-12-17T14:26:02.873Z
   config: tla/services/desktop/workspace/BrowserPageCover.cfg
-  modelDigest: 8aebcd25f17050ac979ae32500d32e4c6b8f5c516d3f35c538e18d3c4f4babf1
-  states: 974
+  modelDigest: a192c601d4d4f4b6f20dc4ab42f3c1c443afb5517d7458570f3b4bfb9a4f27d3
+  states: 1121
   held:
     - TypeOK
     - NeverBlank
@@ -62,8 +63,8 @@ native page is shown first and the picture removed after.
 
 | Fact | Owner | How it changes |
 | --- | --- | --- |
-| Where the cover is in the swap | `stepCover` in `page-cover.ts`, one per browser surface | `over`, `prepare`, `pictured`, `failed`, `painted`, `hidden`, `shown`, `moved`, `reset` |
-| The native request each state needs | the browser surface (`coverStep`), once per request number | `snapshot {full: true}`, `place null`, `place bounds` |
+| Where the cover is in the swap | `stepCover` in `page-cover.ts`, one per browser surface | `over`, `prepare`, `pictured`, `failed`, `painted`, `hidden`, `refused`, `shown`, `moved`, `reset` |
+| The native request each state needs | the browser surface (`coverStep`), once per request number and try | `snapshot {full: true}`, `place null`, `place bounds` |
 | Which overlays are over the page | `browserPlace` in `browser-viewport.ts`, the one judge | every dialog, menu, list box and `[data-browser-card]` that intersects the slot, answered as the list of those elements |
 | Whether those overlays may be seen yet | `holdOverlays` (`overlay-hold.ts`) | a surface names the overlays `browserPlace` found while its cover holds; each carries `data-browser-held` (opacity 0) until no surface names it |
 | The page's picture | the native page | a full-size `snapshot`: PNG on Linux, JPEG on macOS and Windows |
@@ -106,6 +107,13 @@ stateDiagram-v2
   the next overlay for 1.5s if the page has not moved. It is painted under a
   new request number, so a paint report still coming from an earlier image of
   the same picture is dropped.
+- A place request the native side refuses (`set_bounds` or `set_visible`
+  fails) is never taken as done. The state stays where it is, keeping its
+  picture and holding its overlays, and after 500ms (`retryMs`) the same
+  request is sent again under the next try number, if the state still needs
+  it. A refused show therefore keeps the picture on screen until the page is
+  really back, and a refused hide keeps the overlay held while the page may
+  still be on top of it.
 
 `page-cover.test.ts` runs 600 seeded random worlds of 120 steps each, with
 answers arriving late and in order, the page moving and overlays coming and
@@ -116,9 +124,10 @@ going at any time, and checks the same rules as the model.
 `BrowserPageCover.tla` models one surface, two request numbers, two
 documents (one move), two images put in the slot, the native view, and the
 snapshot replies, place replies and decode reports in flight, each arriving
-late. A decode report makes the page painted only if it is from the image in
+late. A place request can be refused, and is then asked again if the state
+still needs it. A decode report makes the page painted only if it is from the image in
 the slot; the window acts on it when it names the request being painted.
-974 distinct states. Its invariants:
+1,121 distinct states. Its invariants:
 
 - **NeverBlank**: once the page is hidden, outside the no-picture fallback,
   its picture has painted.
@@ -128,7 +137,7 @@ the slot; the window acts on it when it names the request being painted.
   document.
 - **LatestPicture**: the picture drawn answers the latest request.
 
-Six negative controls (`scripts/state-docs/probes/browser-page-cover.mjs`)
+Eight negative controls (`scripts/state-docs/probes/browser-page-cover.mjs`)
 each remove one guard, and each breaks the invariant it protects. Not
 modeled: `reset`, which happens when the tab leaves the front, where the page
 is hidden for that reason; it moves the request number on, so every late
