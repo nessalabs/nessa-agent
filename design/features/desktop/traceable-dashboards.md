@@ -37,7 +37,7 @@ Sources:
 
 - **DASHBOARD-001**: Every number a dashboard shows is worked out by the one evaluator from its source's rows; a number that cannot be worked out shows a dash that opens its trace and names why, never a guess. Filters compare plain values or plain text only, so working out a number takes time in proportion to the rows and cannot stall the window.
   Required scenarios: numbers-from-rows, no-guessing, bounded-filters
-- **DASHBOARD-002**: The formula a trace shows is code that, run over the same rows with the evaluator's own helpers, gives the very number shown.
+- **DASHBOARD-002**: The formula a trace shows is code that, run over the same rows with the evaluator's own helpers, gives the very number shown. A metric refused before its formula runs (it is in a loop, or past the depth budget) shows no code, only its reason and its inputs.
   Required scenarios: shown-code-gives-shown-number
 - **DASHBOARD-003** [model]: In every run of five panel events (open, follow, drill, back, close, maximize, restore, file replaced), the same trace never sits twice in a row, the panel is never full size with nothing in it, drill fills it with only its target, and a replaced file keeps only traces that still exist.
   Model rules: desktop-workspace-dashboard-trace#NoRepeat, desktop-workspace-dashboard-trace#NeverFullEmpty, desktop-workspace-dashboard-trace#ShownExist, desktop-workspace-dashboard-trace#DrillFills
@@ -93,6 +93,14 @@ what each operation gives (a number, groups, weeks or rows) and what each
 use takes (ratio inputs, every block, a stat's whole and trend), and the
 evaluator refuses only through the helpers the shown code calls, so the
 parity test now also checks that a refused formula's code gives nothing.
+
+Codex round 1 found the same cause twice more. A loop's reason was built
+once per member, so a large loop took quadratic work; it is now built once
+for the group. And the depth refusal happens outside the formula, so a deep
+ratio showed `divide(...)` code that gives a number beside a dash. Each
+problem now says whether the formula gave it or the metric graph refused
+it before the formula ran. A graph refusal shows no code, and the parity
+test checks every problem by that stage, with no ratio skipped.
 
 ## Verification
 

@@ -1,8 +1,9 @@
 import { describe, expect, it } from "vitest"
 import sample from "../../adapters/in-memory/sample-issues.dashboard.json?raw"
 import { inputsOf, readDashboard, type Dashboard } from "./dashboard"
+import { evaluationBudget } from "./budget"
 import { evaluate, formulaHelpers, type Evaluations } from "./evaluate"
-import { formulaCode, inputName, listName, type TraceTarget } from "./trace"
+import { formulaCode, inputName, listName, traceOf, type TraceTarget } from "./trace"
 
 const helpers = formulaHelpers
 
@@ -62,7 +63,9 @@ function expectSame(
       expect(got, where).toEqual(value.parts.map((part) => [part.key, part.value]))
       return
     case "problem":
-      if (!("ratio" in evaluation.metric.formula)) expect(got, where).toBeUndefined()
+      if (value.stage === "graph")
+        expect(traceOf(evaluations, target)?.code, where).toBeUndefined()
+      else expect(got, where).toBeUndefined()
       return
   }
 }
@@ -291,6 +294,7 @@ describe("the code the panel shows", () => {
         .replace('"id":"items"', '"id":"cases"')
         .replaceAll('"source":"items"', '"source":"cases"'),
     ],
+    ["a chain past the depth budget, and a loop", chained],
   ] as const)
     it(`[DASHBOARD-002|test|shown-code-gives-shown-number] works out the very number the dashboard shows, for every metric and part of ${name}`, () => {
       const read = readDashboard(text)
@@ -300,6 +304,30 @@ describe("the code the panel shows", () => {
       expect(all.length).toBeGreaterThan(5)
       for (const target of all) expectSame(read.dashboard, evaluations, target)
     })
+})
+
+const ratioOf = (id: string, of: string, to: string) => ({
+  id,
+  label: id,
+  description: id,
+  source: "items",
+  formula: { ratio: { of, to } },
+})
+
+const chained = JSON.stringify({
+  format: "nessa.dashboard/1",
+  title: "Chain",
+  sources: [{ id: "items", name: "Items", file: "items.json", rows: [{ size: 1 }] }],
+  metrics: [
+    { id: "m0", label: "m0", description: "m0", source: "items", formula: { count: {} } },
+    ...Array.from({ length: evaluationBudget.depth + 2 }, (_, at) =>
+      ratioOf(`m${at + 1}`, `m${at}`, "m0"),
+    ),
+    ratioOf("a", "b", "m0"),
+    ratioOf("b", "a", "m0"),
+    ratioOf("c", "a", "m0"),
+  ],
+  blocks: [],
 })
 
 describe("a field named like an object's built-ins", () => {

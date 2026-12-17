@@ -39,7 +39,7 @@ export interface Trace {
   readonly description: string
   readonly result: string
   readonly parts?: readonly { readonly key: string; readonly result: string }[]
-  readonly code: string
+  readonly code?: string
   readonly source: DashboardSource
   readonly rows: readonly number[]
   readonly inputs: readonly TraceInput[]
@@ -257,7 +257,9 @@ export function traceOf(
     source,
     label: metric.label,
     description: metric.description,
-    code: formulaCode(metric, source, target.part),
+    ...(value.kind === "problem" && value.stage === "graph"
+      ? {}
+      : { code: formulaCode(metric, source, target.part) }),
   }
   const input = (id: string): TraceInput => ({
     target: { metric: id },

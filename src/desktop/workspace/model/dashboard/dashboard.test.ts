@@ -256,7 +256,7 @@ describe("reading a dashboard file", () => {
     for (const metric of dashboard.metrics) {
       const trace = traceOf(evaluations, { metric: metric.id })
       expect(trace?.problem, metric.id).toBeUndefined()
-      expect(trace?.code.length, metric.id).toBeGreaterThan(0)
+      expect(trace?.code?.length, metric.id).toBeGreaterThan(0)
     }
   })
 })

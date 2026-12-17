@@ -96,12 +96,16 @@ export function TracePanel({
         </section>
         <section className="dashboard-trace-section">
           <h4>Formula</h4>
-          <CodeBlock
-            className="dashboard-trace-code"
-            language="ts"
-            code={trace.code}
-            wrap
-          />
+          {trace.code === undefined ? (
+            <p className="dashboard-trace-muted">Not worked out, so no formula ran.</p>
+          ) : (
+            <CodeBlock
+              className="dashboard-trace-code"
+              language="ts"
+              code={trace.code}
+              wrap
+            />
+          )}
           {trace.inputs.length > 0 ? (
             <ul className="dashboard-trace-inputs">
               {trace.inputs.map((input) => (

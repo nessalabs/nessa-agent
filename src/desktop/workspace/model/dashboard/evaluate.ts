@@ -39,7 +39,11 @@ export type Value =
       readonly latest: string | undefined
     }
   | { readonly kind: "rows"; readonly rows: readonly number[] }
-  | { readonly kind: "problem"; readonly problem: string }
+  | {
+      readonly kind: "problem"
+      readonly problem: string
+      readonly stage: "formula" | "graph"
+    }
 
 export interface Evaluation {
   readonly metric: Metric
@@ -249,6 +253,7 @@ function evaluateOne(
     const unworked = (id: string): Value => ({
       kind: "problem",
       problem: `${id} cannot be worked out, so neither can this`,
+      stage: "formula",
     })
     if (top.kind === "problem") return unworked(of)
     if (bottom.kind === "problem") return unworked(to)
@@ -301,6 +306,7 @@ function evaluateOne(
       return {
         kind: "problem",
         problem: `Has ${whole.format(all.length)} groups, more than the ${whole.format(budget.parts)} a chart can show; name a top`,
+        stage: "formula",
       }
     return { kind: "groups", parts, rows: kept }
   }
@@ -316,9 +322,10 @@ function evaluateOne(
       return {
         kind: "problem",
         problem: `Spans ${whole.format(parts.weeks)} weeks, more than the ${whole.format(budget.parts)} a chart can show`,
+        stage: "formula",
       }
     if (parts.length === 0)
-      return { kind: "problem", problem: `No row has a ${field} date` }
+      return { kind: "problem", problem: `No row has a ${field} date`, stage: "formula" }
     const busiest = parts.reduce<Part | undefined>(
       (best, part) => (best === undefined || part.value > best.value ? part : best),
       undefined,
@@ -412,13 +419,17 @@ export function evaluate(dashboard: Dashboard): Evaluations {
   const metrics = new Map(dashboard.metrics.map((metric) => [metric.id, metric]))
   const sources = new Map(dashboard.sources.map((source) => [source.id, source]))
   const done = new Map<string, Worked>()
-  const problem = (text: string): Value => ({ kind: "problem", problem: text })
+  const refused = (text: string): Value => ({
+    kind: "problem",
+    problem: text,
+    stage: "graph",
+  })
   for (const group of loopsOf(metrics)) {
     const [only] = group
     const looped =
       group.length > 1 ||
       (only !== undefined && inputsOf(metrics.get(only)).includes(only))
-    const loop = looped ? problem(loopProblem(group)) : undefined
+    const loop = looped ? refused(loopProblem(group)) : undefined
     for (const id of group) {
       const metric = metrics.get(id)
       const source = metric ? sources.get(metric.source) : undefined
@@ -434,7 +445,7 @@ export function evaluate(dashboard: Dashboard): Evaluations {
           : 1 + Math.max(...inputs.map((input) => input?.height ?? 0))
       const value =
         height > budget.depth
-          ? problem(`Worked out through more than ${budget.depth} other metrics`)
+          ? refused(`Worked out through more than ${budget.depth} other metrics`)
           : evaluateOne(metric, source, (input) => {
               const worked = done.get(input)
               if (!worked) throw new Error(`${input} was not read by readDashboard`)
