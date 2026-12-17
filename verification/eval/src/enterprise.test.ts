@@ -149,6 +149,15 @@ describe("enterprise authority records", () => {
     const wrong = snapshot([served(audit)], [answered(1, commit(999))])
     assert.equal(committedRevisionsInAudit.check(wrong, []).holds, false)
     assert.deepEqual(answersMatchAudit.check(wrong, []), { holds: true })
+    const twice = snapshot(
+      [served(audit)],
+      [
+        answered(1, commit(2)),
+        answered(2, commit(2)),
+        answered(3, lost, { boot: null, lostIn: BOOT }),
+      ],
+    )
+    assert.equal(committedRevisionsInAudit.check(twice, []).holds, false)
   })
 
   test("audit commits out of revision order fail", () => {

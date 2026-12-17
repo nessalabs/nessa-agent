@@ -834,21 +834,23 @@ export const committedRevisionsInAudit: Invariant = {
   check(snapshot) {
     const enterprises = rowsOf<AuthorityRow>(snapshot, AUTHORITY_RECORDS)
     const boot = enterprises[0]?.boot
-    const audited = new Set(
-      enterprises
-        .filter((row) => row.boot === boot)
-        .flatMap((row) => row.audit)
-        .filter((entry) => entry.outcome === "committed")
-        .map((entry) => entry.revision),
-    )
+    const audited = new Map<number, number>()
+    for (const entry of enterprises
+      .filter((row) => row.boot === boot)
+      .flatMap((row) => row.audit)) {
+      if (entry.outcome !== "committed" || entry.revision === undefined) continue
+      audited.set(entry.revision, (audited.get(entry.revision) ?? 0) + 1)
+    }
     for (const row of rowsOf<AnswerRow>(snapshot, ANSWER_RECORDS)) {
       if (row.boot === null || row.boot !== boot || row.answer.kind !== "committed")
         continue
-      if (!audited.has(row.answer.revision))
+      const left = audited.get(row.answer.revision) ?? 0
+      if (left === 0)
         return {
           holds: false,
-          why: `call ${row.seq} was answered committed at revision ${row.answer.revision}, which no audit commit holds`,
+          why: `call ${row.seq} was answered committed at revision ${row.answer.revision}, and no audit commit at that revision is left to match it`,
         }
+      audited.set(row.answer.revision, left - 1)
     }
     return { holds: true }
   },
