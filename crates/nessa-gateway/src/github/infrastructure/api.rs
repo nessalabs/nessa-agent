@@ -40,6 +40,9 @@ const MAX_LOGIN_BYTES: usize = 256;
 /// Never shown; bounded so the poll's form stays small.
 const MAX_DEVICE_CODE_BYTES: usize = 1024;
 const MAX_ETAG_BYTES: usize = 256;
+/// A GraphQL answer holds one page of issues with their comments, so it can
+/// be as large as a page of the REST issue listing.
+const GRAPHQL_ANSWER_LIMIT: usize = 4 * 1024 * 1024;
 const DEVICE_GRANT: &str = "urn:ietf:params:oauth:grant-type:device_code";
 
 pub struct GithubHttps {
@@ -303,6 +306,25 @@ impl GithubApi for GithubHttps {
             .header("X-GitHub-Api-Version", "2022-11-28")
             .bearer_auth(token.expose());
         write_response(self.send_within(request, 256 * 1024).await)
+    }
+
+    async fn graphql(
+        &self,
+        token: &AccessToken,
+        document: &'static str,
+        variables: Value,
+    ) -> GithubResponse {
+        let url = self.app.at(&self.app.api_url, "graphql");
+        let request = self
+            .client
+            .post(url)
+            .header(reqwest::header::ACCEPT, "application/json")
+            .bearer_auth(token.expose())
+            .json(&serde_json::json!({ "query": document, "variables": variables }));
+        read_response(
+            self.send_within(request, GRAPHQL_ANSWER_LIMIT).await,
+            ReadMode::Standard,
+        )
     }
 }
 

@@ -1,0 +1,191 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>GitHub details</title>
+<style>
+  :root { color-scheme: light dark; }
+  body {
+    margin: 0;
+    padding: 8px 0;
+    font: 13px/1.45 var(--font-sans, system-ui, sans-serif);
+    color: var(--color-text-primary, CanvasText);
+    background: transparent;
+  }
+  .row { display: flex; flex-wrap: wrap; gap: 6px; align-items: center; margin: 0 0 8px; }
+  .meta { color: var(--color-text-secondary, GrayText); }
+  .label {
+    display: inline-flex; align-items: center; gap: 6px;
+    padding: 1px 8px; border-radius: var(--border-radius-full, 999px);
+    border: 1px solid var(--color-border-primary, color-mix(in srgb, CanvasText 18%, transparent));
+  }
+  .swatch { width: 8px; height: 8px; border-radius: 50%; }
+  button.reaction {
+    font: inherit; display: inline-flex; gap: 4px; align-items: center;
+    padding: 1px 8px; border-radius: var(--border-radius-full, 999px); cursor: pointer;
+    color: inherit; background: transparent;
+    border: 1px solid var(--color-border-primary, color-mix(in srgb, CanvasText 18%, transparent));
+  }
+  button.reaction[aria-pressed="true"] {
+    background: var(--color-background-secondary, color-mix(in srgb, CanvasText 8%, transparent));
+    border-color: var(--color-border-secondary, color-mix(in srgb, CanvasText 35%, transparent));
+  }
+  button.reaction:disabled { cursor: default; opacity: 0.6; }
+  .comment { margin: 0 0 6px; }
+  .comment .who { font-weight: 600; margin-right: 6px; }
+  [hidden] { display: none; }
+</style>
+</head>
+<body>
+<div class="row meta" id="meta"></div>
+<div class="row" id="labels"></div>
+<div class="row" id="reactions" role="group" aria-label="Reactions"></div>
+<div id="comments"></div>
+<script>
+(function () {
+  "use strict";
+  var EMOJI = { "+1": "\u{1F44D}", "-1": "\u{1F44E}", laugh: "\u{1F604}", hooray: "\u{1F389}",
+    confused: "\u{1F615}", heart: "\u2764\uFE0F", rocket: "\u{1F680}", eyes: "\u{1F440}" };
+  var NAMES = ["+1", "-1", "laugh", "hooray", "confused", "heart", "rocket", "eyes"];
+  var parentWindow = window.parent;
+  var next = 1;
+  var waiting = {};
+  var input = null;
+  var busy = false;
+
+  function post(message) { parentWindow.postMessage(message, "*"); }
+  function ask(method, params) {
+    var id = next++;
+    post({ jsonrpc: "2.0", id: id, method: method, params: params });
+    return new Promise(function (resolve) { waiting[id] = resolve; });
+  }
+  function tell(method, params) { post({ jsonrpc: "2.0", method: method, params: params }); }
+  function el(tag, cls, text) {
+    var node = document.createElement(tag);
+    if (cls) node.className = cls;
+    if (text !== undefined) node.textContent = text;
+    return node;
+  }
+  function applyStyles(context) {
+    var variables = context && context.styles && context.styles.variables;
+    if (!variables) return;
+    for (var name in variables) {
+      if (name.indexOf("--") === 0) document.documentElement.style.setProperty(name, variables[name]);
+    }
+  }
+  function reportSize() {
+    tell("ui/notifications/size-changed", {
+      width: document.documentElement.scrollWidth,
+      height: document.documentElement.scrollHeight
+    });
+  }
+
+  function reactionBar(counts, target) {
+    var bar = el("div", "row");
+    bar.setAttribute("role", "group");
+    var byName = {};
+    (counts || []).forEach(function (c) { byName[c.reaction] = c; });
+    NAMES.forEach(function (name) {
+      var count = byName[name] || { reaction: name, count: 0, mine: false };
+      if (count.count === 0 && target.kind === "comment") return;
+      var button = el("button", "reaction");
+      button.type = "button";
+      button.setAttribute("aria-pressed", count.mine ? "true" : "false");
+      button.setAttribute("aria-label", name + (count.count ? ", " + count.count : ""));
+      button.append(el("span", "", EMOJI[name]));
+      if (count.count) button.append(el("span", "", String(count.count)));
+      button.disabled = busy;
+      button.addEventListener("click", function () { react(target, name, !count.mine); });
+      bar.append(button);
+    });
+    return bar;
+  }
+
+  function react(target, reaction, on) {
+    if (busy) return;
+    busy = true;
+    render();
+    ask("tools/call", { name: "provider_react", arguments: { target: target, reaction: reaction, on: on } })
+      .then(function () { busy = false; render(); });
+  }
+
+  function render() {
+    if (!input) return;
+    var native = input.native || {};
+    var content = input.content || {};
+    var meta = document.getElementById("meta");
+    meta.replaceChildren();
+    var bits = [];
+    if (native.repository && native.number) bits.push(native.repository + "#" + native.number);
+    if (native.author) bits.push("opened by " + native.author);
+    if (native.milestone) bits.push("milestone " + native.milestone);
+    if (native.locked) bits.push("locked");
+    meta.textContent = bits.join(" \u00B7 ");
+
+    var labels = document.getElementById("labels");
+    labels.replaceChildren();
+    (native.labels || []).forEach(function (label) {
+      var chip = el("span", "label");
+      var swatch = el("span", "swatch");
+      if (/^[0-9a-fA-F]{6}$/.test(label.color || "")) swatch.style.background = "#" + label.color;
+      chip.append(swatch, el("span", "", label.name));
+      labels.append(chip);
+    });
+    labels.hidden = labels.childElementCount === 0;
+
+    var reactions = document.getElementById("reactions");
+    reactions.replaceChildren(reactionBar(content.reactions, { kind: "issue" }));
+
+    var comments = document.getElementById("comments");
+    comments.replaceChildren();
+    (content.comments || []).forEach(function (comment) {
+      if (!comment.reactions || comment.reactions.length === 0) return;
+      var row = el("div", "comment");
+      row.append(el("span", "who meta", comment.author));
+      row.append(reactionBar(comment.reactions, { kind: "comment", comment: comment.comment }));
+      comments.append(row);
+    });
+    reportSize();
+  }
+
+  window.addEventListener("message", function (event) {
+    if (event.source !== parentWindow) return;
+    var message = event.data;
+    if (!message || message.jsonrpc !== "2.0") return;
+    if (message.id !== undefined && !message.method) {
+      var resolve = waiting[message.id];
+      delete waiting[message.id];
+      if (resolve) resolve(message);
+      return;
+    }
+    switch (message.method) {
+      case "ui/notifications/tool-input":
+        input = message.params.arguments;
+        render();
+        return;
+      case "ui/notifications/tool-result":
+        if (message.params.structuredContent) { input = message.params.structuredContent; render(); }
+        return;
+      case "ui/notifications/host-context-changed":
+        applyStyles(message.params);
+        return;
+      case "ui/resource-teardown":
+        post({ jsonrpc: "2.0", id: message.id, result: {} });
+        return;
+    }
+  });
+
+  ask("ui/initialize", {
+    appInfo: { name: "GitHub details", version: "1.0.0" },
+    appCapabilities: { availableDisplayModes: ["inline"] },
+    protocolVersion: "2026-01-26"
+  }).then(function (answer) {
+    if (answer.error) return;
+    applyStyles(answer.result.hostContext);
+    tell("ui/notifications/initialized", {});
+    new ResizeObserver(reportSize).observe(document.body);
+  });
+})();
+</script>
+</body>
+</html>

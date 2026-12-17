@@ -127,6 +127,7 @@ impl CompositionRoot {
             Command::Mcp { credential_file } => super::cli::mcp(credential_file),
             Command::WebLink { credential_file } => super::cli::print_web_link(credential_file),
             Command::Limits => print_limits(),
+            Command::IssueProvider(command) => super::github_issue_provider::execute(command).await,
             Command::GithubConnect {
                 repository,
                 accept_gap,

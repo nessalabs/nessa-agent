@@ -163,6 +163,21 @@ pub trait GithubApi: Send + Sync {
             body: Err(GithubReadFailure::InvalidAnswer),
         }
     }
+    /// One bounded GraphQL request: a query or mutation the caller owns as a
+    /// constant, with its variables. A `200` answer is `Fresh` with GitHub's
+    /// whole envelope (`data` and `errors`), which the caller reads. An
+    /// adapter that cannot make it answers `InvalidAnswer`.
+    async fn graphql(
+        &self,
+        _token: &AccessToken,
+        _document: &'static str,
+        _variables: Value,
+    ) -> GithubResponse {
+        GithubResponse {
+            meta: GithubAnswerMeta::default(),
+            body: Err(GithubReadFailure::InvalidAnswer),
+        }
+    }
 }
 
 /// The store could not be read or written.

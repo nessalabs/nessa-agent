@@ -4364,6 +4364,26 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-github-provider"
+version = "0.1.0"
+dependencies = [
+ "async-trait",
+ "axum",
+ "base64 0.22.1",
+ "httpdate",
+ "jsonschema",
+ "nessa-gateway",
+ "nessa-local-storage",
+ "nessa-timer",
+ "serde",
+ "serde_json",
+ "sha2 0.10.9",
+ "tempfile",
+ "tokio",
+ "zeroize",
+]
+
+[[package]]
 name = "nessa-host-core"
 version = "0.1.0"
 
@@ -4786,6 +4806,7 @@ dependencies = [
  "nessa-eval-control",
  "nessa-gateway",
  "nessa-gateway-endpoint",
+ "nessa-github-provider",
  "nessa-host-core",
  "nessa-https-archives",
  "nessa-images",
