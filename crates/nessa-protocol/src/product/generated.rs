@@ -2063,6 +2063,8 @@ pub struct ConversationArtifact {
     pub digest: String,
     pub mime_type: String,
     pub size: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment_id: Option<ArtifactCommentId>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

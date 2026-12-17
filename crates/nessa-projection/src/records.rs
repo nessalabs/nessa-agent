@@ -230,6 +230,7 @@ impl ViewOf<&ArtifactRecord> for ConversationArtifact {
             digest: record.file.digest().to_string(),
             mime_type: record.file.media_type().as_str().into(),
             size: record.file.size(),
+            comment_id: record.comment.map(|comment| comment.to_string()),
         }
     }
 }

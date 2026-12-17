@@ -5,20 +5,26 @@
   "tiers": {
     "pr": {
       "profile": "quiet",
-      "requires": ["world.local", "records.read"],
+      "requires": ["world.local", "records.read", "enterprise.authority"],
       "only": ["stories"]
     },
     "merge": {
       "profile": "default",
-      "requires": ["world.local", "records.read"],
+      "requires": ["world.local", "records.read", "enterprise.authority"],
       "shards": 2
     },
-    "full": { "profile": "default", "requires": ["world.local", "records.read"] },
+    "full": {
+      "profile": "default",
+      "requires": ["world.local", "records.read", "enterprise.authority"]
+    },
     "chaos": {
       "profile": "brutal",
-      "requires": ["world.local", "records.read"],
+      "requires": ["world.local", "records.read", "enterprise.authority"],
       "only": ["modelRuns"]
     },
-    "nightly": { "profile": "brutal", "requires": ["world.local", "records.read"] }
+    "nightly": {
+      "profile": "brutal",
+      "requires": ["world.local", "records.read", "enterprise.authority"]
+    }
   }
 }

@@ -452,6 +452,13 @@
   line-height: 1.5;
 }
 
+.artifact-thread-note {
+  margin: 0;
+  padding-inline-start: 28px;
+  color: var(--muted-foreground);
+  font-size: var(--desktop-text-footnote);
+}
+
 .artifact-thread-reply {
   align-self: flex-start;
   margin-inline-start: 28px;

@@ -68,6 +68,8 @@ pub const READ_ARTIFACT_TOOL: &str = "read_artifact";
 
 pub const LIST_ARTIFACT_COMMENTS_TOOL: &str = "list_artifact_comments";
 
+pub const LIST_ARTIFACTS_TOOL: &str = "list_artifacts";
+
 pub const REPLY_TO_ARTIFACT_COMMENT_TOOL: &str = "reply_to_artifact_comment";
 
 /// The agent tool that records the agent's plan, admitted under
@@ -557,6 +559,7 @@ impl ConversationService {
             subject,
             action: match tool.as_str() {
                 READ_TURN_TOOL
+                | LIST_ARTIFACTS_TOOL
                 | READ_ARTIFACT_TOOL
                 | LIST_ARTIFACT_COMMENTS_TOOL
                 | super::transcript::WHOAMI

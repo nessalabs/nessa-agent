@@ -24,6 +24,7 @@ diagramLinks:
   Connection: "enterprise-visitor-connection"
   Shares: "enterprise-cross-org-share"
   StoreWrite: "enterprise-authority-store-write"
+  Faults: "enterprise-authority-under-faults"
 ---
 
 # Enterprises above organizations
@@ -57,6 +58,7 @@ flowchart TB
     StoreWrite["Write an enterprise change to the authority's SQL store"]
     StoreWrite --> OrgSet
     StoreWrite --> People
+    Faults["Judge an authority's answers while it is paused, refusing writes or raced"]
     OrgSet --> View
     Publication --> View
     Offers --> Publication
@@ -64,6 +66,7 @@ flowchart TB
     View --> Visitor
     Connection --> Visitor
     Visitor --> Shares
+    Faults --> OrgSet
 ```
 
 ## Browse this area
@@ -77,6 +80,7 @@ flowchart TB
 - [Connect a visitor's window to a sibling organization](visitor-connection.md) (proposed)
 - [Share work with a sibling organization's people and teams](cross-org-share.md) (proposed)
 - [Write an enterprise change to the authority's SQL store](authority-store-write.md) (proposed)
+- [Judge an authority's answers while it is paused, refusing writes or raced](authority-under-faults.md) (proposed)
 
 ## Model coverage
 

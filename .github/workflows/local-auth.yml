@@ -206,6 +206,7 @@ jobs:
       - run: cargo test -p nessa-agent-credentials
       - run: cargo clippy --locked -p nessa-app-package --all-features --all-targets -- -D warnings
       - run: cargo test --locked -p nessa-app-package --all-features
+      - run: cargo clippy --locked -p nessa-enterprise --features eval --bins -- -D warnings
       # The sim clock, the control folder reader and the slow store only build
       # with their eval features, which no workspace run turns on. These three
       # crates are small, so their eval tests run here on every PR.

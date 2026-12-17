@@ -43,6 +43,8 @@ pub(super) struct WireArtifact {
     replaced: Option<Vec<u32>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     request: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    comment: Option<String>,
 }
 #[derive(Clone, Copy, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -77,6 +79,7 @@ impl From<&ArtifactRecord> for WireArtifact {
                 .as_ref()
                 .map(|replaced| replaced.overridden().to_vec()),
             request: value.request.as_deref().map(Into::into),
+            comment: value.comment.map(|comment| comment.to_string()),
         }
     }
 }
@@ -125,6 +128,12 @@ impl WireArtifact {
                 }
                 request => request.map(Into::into),
             },
+            comment: self
+                .comment
+                .as_deref()
+                .map(ArtifactId::parse)
+                .transpose()
+                .map_err(corrupt)?,
         })
     }
 }
@@ -289,6 +298,7 @@ mod tests {
             actor: actor(),
             replaced: None,
             request: None,
+            comment: None,
         }
     }
     fn with_artifacts(artifacts: Vec<ArtifactRecord>) -> SessionSnapshot {
@@ -507,17 +517,19 @@ mod tests {
     }
 
     #[test]
-    fn a_replacement_and_its_request_round_trip_through_the_semantic_stream() {
+    fn a_replacement_its_request_and_its_comment_round_trip_through_the_semantic_stream() {
         let mut record = artifact("plan.md", None);
         record.version = 3;
         record.replaced = Some(ArtifactReplacement::from_overridden(vec![0, 2]).unwrap());
         record.request = Some("call-1".into());
+        record.comment = Some(numbered(7));
         let encoded = encode_batch(&[SessionChange::Artifact(record.clone())]).unwrap();
         let decoded = decode_batch(&encoded, &ProviderContext::Absent).unwrap();
         assert_eq!(decoded, vec![SessionChange::Artifact(record.clone())]);
         for (key, value) in [
             ("replaced", serde_json::json!([2, 1])),
             ("request", serde_json::json!("")),
+            ("comment", serde_json::json!("not-a-thread")),
         ] {
             let batch = field(&record, key, value);
             assert!(

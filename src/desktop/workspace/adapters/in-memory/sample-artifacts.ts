@@ -1,6 +1,10 @@
 import type { FilePart } from "../../model/transcript"
 import { models, read, text, type SampleSession } from "./sample-content"
-import type { SeededArtifact, SeededListing } from "./in-memory-artifacts"
+import {
+  sampleAgentExecution,
+  type SeededArtifact,
+  type SeededListing,
+} from "./in-memory-artifacts"
 
 const planMarkdown = `# Nessa secrets without a passphrase
 
@@ -34,6 +38,11 @@ The vault key is derived from the passphrase, so the passphrase is the only thin
 - [x] Keep Touch ID as the gate for opening the keychain item
 - [ ] How long does the broker keep a used secret warm?
 `
+
+const planEdited = planMarkdown.replace(
+  "On those machines the passphrase protects nothing that file permissions don't.",
+  "On those machines the passphrase protects nothing that file permissions don't; where the host has a TPM, the broker reads a TPM-sealed key instead.",
+)
 
 const prototypeHtml = `<!doctype html>
 <html lang="en">
@@ -289,7 +298,14 @@ export const sampleArtifactSeeds: readonly SeededArtifact[] = [
           "Yes, where the host has a TPM. Without one it stays a file key, and the plan says so under Open questions.",
         ],
       },
+      {
+        quote: "How long does the broker keep a used secret warm?",
+        text: "Pick a number here so phase 2 can start.",
+        by: "person",
+        replies: [],
+      },
     ],
+    edits: [{ text: planEdited, forComment: 0 }],
   },
   {
     sessionId: "vault-passphrase",
@@ -354,6 +370,24 @@ export const artifactsSample: SampleSession = {
         sketch,
       ],
     ],
+    [
+      "user",
+      20,
+      [text("Could the broker read a TPM-sealed key here instead of the file?")],
+      {
+        artifact: {
+          artifactId: plan.artifactId,
+          version: 1,
+          commentId: `${plan.artifactId}-c0`,
+        },
+        threadAsk: { executions: [sampleAgentExecution], working: false },
+      },
+    ],
+    [
+      "agent",
+      18,
+      [text("Added the TPM-sealed key to Headless hosts and answered in the thread.")],
+    ],
     ["user", 6, [text("Sounds good, let's plan the sandbox in too.")]],
     [
       "agent",
@@ -364,6 +398,19 @@ export const artifactsSample: SampleSession = {
         ),
         plan,
       ],
+    ],
+    [
+      "user",
+      1,
+      [text("Pick a number here so phase 2 can start.")],
+      {
+        artifact: {
+          artifactId: plan.artifactId,
+          version: 2,
+          commentId: `${plan.artifactId}-c1`,
+        },
+        threadAsk: { executions: ["sample-agent-working"], working: true },
+      },
     ],
   ],
 }

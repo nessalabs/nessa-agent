@@ -277,6 +277,37 @@ and `ENT-n:` titles, stress placeholders; done). The phase table
 | E6b Desktop build | the mocked screens | E6a approved |
 | E7 Deploy | AWS: authority and shared user pool on the first stack; hosted composition | E1, E3 |
 
+**Eval stand-in until E1.** E8 serves the in-memory authority over the
+section 6 wire on loopback for the eval suite: binary `nessa-enterprise-eval`
+(`crates/nessa-enterprise/src/bin/eval_authority.rs`, feature `eval`),
+started by the `enterprise` fixture in `verification/eval/src/enterprise.ts`.
+It stands in only for what E1 owns: the calling organization comes from the
+`x-nessa-eval-actor` header instead of mutual TLS, and a view of another
+organization fails that caller binding with HTTP 403, outside the wire's
+refusal codes and the audit log, as a missing header fails with 401; an
+admin's `session` is read as their person id and acts on the one served
+enterprise; join proofs are not checked; views carry an all-zero signature; a
+frame that does not decode answers HTTP 400. The step from a wire call to an
+authority call (which enterprise holds the caller, `busy` after retries,
+`conflict` for an admin's stale revision) follows sections 4 and 6 and lives
+in the stand-in until E1's `serve` owns it. The organizations it founds
+(`org-a`, `org-b`, ...), their acceptance keys and their publication counters
+are the stand-in's and the fixture's, not the world's gateways; E2 replaces
+them with the gateways' ids, keys and publications. Every answer carries an
+`x-nessa-eval-boot` header naming the process run, so a restarted authority's
+empty audit is never compared with answers from the run before.
+
+Its eval-only control port pauses nothing itself (the world pauses the
+process), makes the store answer `unavailable`, issues views dated older than
+max age (it hands the feed an earlier time, so the not-modified choice uses
+that time too; the holder's freshness check stays E2's), and lists each
+enterprise's revision and audit outcomes with the refusal codes it knows,
+read in whole passes until two passes agree on every revision. E1's pull
+request that adds `nessa enterprise serve` points the fixture at it, deletes
+the stand-in and keeps the hooks the stories use: the store fault becomes a
+`faults.json` key read through `nessa-eval-control`, stale views follow the
+world's clock, and the records come from an eval records surface of `serve`.
+
 Two handoff rules E0b's rules do not yet hold, both owned by E2 with a model
 before code (found in the E0b review):
 
