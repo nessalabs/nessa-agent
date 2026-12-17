@@ -29,8 +29,8 @@ mod group;
 mod identifiers;
 mod models;
 mod namespace;
-pub mod org_statement;
 mod org_rule;
+pub mod org_statement;
 mod owner;
 /// One-use native device enrollment rules and replayed causal evidence.
 pub mod pairing;

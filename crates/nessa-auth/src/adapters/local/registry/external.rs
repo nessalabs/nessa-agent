@@ -345,14 +345,17 @@ pub(super) enum ExternalProof {
 
 /// Deterministic Nessa ids for one (issuer, subject): the same person always
 /// gets the same principal, membership and credential back.
-pub(super) fn external_subjects(
-    registry: &Registry,
-) -> std::collections::BTreeMap<String, String> {
+pub(super) fn external_subjects(registry: &Registry) -> std::collections::BTreeMap<String, String> {
     registry
         .external
         .people
         .iter()
-        .map(|person| (ids(&person.issuer, &person.subject).0, person.subject.clone()))
+        .map(|person| {
+            (
+                ids(&person.issuer, &person.subject).0,
+                person.subject.clone(),
+            )
+        })
         .collect()
 }
 

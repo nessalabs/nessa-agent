@@ -1,9 +1,11 @@
 /* eslint-disable */
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
-/** Why the gateway refused an enterprise method; nothing changed. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment). enterprise_unavailable: the organization link could not be read. */
+/** Why the gateway refused an enterprise method; nothing changed. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment). enterprise_unavailable: the organization link, its authority or the registry could not be reached, or the authority was busy; try again. enterprise_of_one: an enterprise of one cannot be left. enterprise_refused: the enterprise authority refused the change; details.refusal names why. */
 export const EnterpriseErrorCode = {
   EnterpriseNotConfigured: "enterprise_not_configured",
   EnterpriseUnavailable: "enterprise_unavailable",
+  EnterpriseOfOne: "enterprise_of_one",
+  EnterpriseRefused: "enterprise_refused",
 } as const
 export type EnterpriseErrorCode =
   (typeof EnterpriseErrorCode)[keyof typeof EnterpriseErrorCode]
@@ -49,6 +51,50 @@ export interface EnterpriseStatusResult {
   /** False when the view lists more organizations than organizations holds. */
   complete: boolean
   view: EnterpriseViewAge
+}
+/** Whether the organization's people show in the enterprise directory. Hidden stops discovery only: people already working together keep working. */
+export const OrgDirectoryListing = { Listed: "listed", Hidden: "hidden" } as const
+export type OrgDirectoryListing =
+  (typeof OrgDirectoryListing)[keyof typeof OrgDirectoryListing]
+/** The organization's own rule for its place in the enterprise. The registry keeps it; the enterprise sees it only in the organization's next publication. */
+export interface OrgRule {
+  directory: OrgDirectoryListing
+  /** Whether people here may share work with other organizations of the enterprise. */
+  sharingOut: boolean
+  /** Whether people of other organizations may share work with people here. */
+  sharingIn: boolean
+}
+/** Result of org.policy.get: the organization's rule as its registry holds it. */
+export interface OrgPolicyGetResult {
+  /** The registry revision read. org.policy.set takes it back as its base. */
+  revision: number
+  rule: OrgRule
+  /** False while no admin has set a rule and the default (listed, sharing both ways) applies. */
+  chosen: boolean
+}
+/** An organization admin sets the organization's rule, or clears it back to the default. */
+export interface OrgPolicySetParams {
+  /** The registry revision the change was made from, as org.policy.get read it. Any other revision is refused revision_conflict and nothing changes. */
+  revision: number
+  /** The new rule; null clears it back to the default. */
+  rule: OrgRule | null
+}
+/** A saved rule, recorded with who set it. The enterprise sees it once the organization publishes, within seconds. */
+export interface OrgPolicySetResult {
+  /** The registry revision holding the rule. Setting the rule it already has writes nothing and answers the current revision. */
+  revision: number
+}
+/** Why the gateway refused an organization rule method; nothing changed. org_policy_unavailable: the registry could not be read or written. org_policy_capacity: the registry is full. */
+export const OrgPolicyErrorCode = {
+  OrgPolicyUnavailable: "org_policy_unavailable",
+  OrgPolicyCapacity: "org_policy_capacity",
+} as const
+export type OrgPolicyErrorCode =
+  (typeof OrgPolicyErrorCode)[keyof typeof OrgPolicyErrorCode]
+/** Result of enterprise.leave: the organization published who its members are and the enterprise recorded the leave. The authority finishes it, making the organization an enterprise of one with exactly those members, no sooner than the view's maximum age later. Leaving again answers the same. */
+export interface EnterpriseLeaveResult {
+  /** The organization's state in the enterprise. */
+  state: "leaving"
 }
 /** Something a share is on: a channel (a project, with its lead, every chat in it and its issues), one conversation or one issue. */
 export interface SharedResourceRef {
@@ -9380,7 +9426,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 324,
+  maxReadyMethods: 327,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -9909,6 +9955,9 @@ export const ProductMethod = {
   OrgGatewayProof: "org.gatewayProof",
   OrgUnlink: "org.unlink",
   EnterpriseStatus: "enterprise.status",
+  EnterpriseLeave: "enterprise.leave",
+  OrgPolicyGet: "org.policy.get",
+  OrgPolicySet: "org.policy.set",
   OrgLinkStatus: "org.linkStatus",
   GuestRefresh: "guest.refresh",
   GuestKey: "guest.key",
@@ -10258,6 +10307,9 @@ export const productReadyMethods = [
   "org.gatewayProof",
   "org.unlink",
   "enterprise.status",
+  "enterprise.leave",
+  "org.policy.get",
+  "org.policy.set",
   "org.linkStatus",
   "guest.refresh",
   "guest.key",
@@ -10586,6 +10638,9 @@ export const productMethodGrants = {
   "org.gatewayProof": "credential.manage",
   "org.unlink": "credential.manage",
   "enterprise.status": "conversation.write",
+  "enterprise.leave": "org.policy.set",
+  "org.policy.get": "conversation.write",
+  "org.policy.set": "org.policy.set",
   "org.linkStatus": "conversation.write",
   "guest.refresh": "conversation.write",
   "guest.key": "credential.manage",

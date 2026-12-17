@@ -133,7 +133,10 @@ fn the_snapshot_lists_each_person_once_with_role_name_and_teams() {
         .unwrap();
     assert!(owner.admin);
     assert!(!reader.admin);
-    assert_eq!(reader.name.as_ref().map(|name| name.as_str()), Some("Grace"));
+    assert_eq!(
+        reader.name.as_ref().map(|name| name.as_str()),
+        Some("Grace")
+    );
     assert_eq!(reader.external_subject, None);
     assert_eq!(read.people.len(), 2);
     assert_eq!(read.teams.len(), 1);

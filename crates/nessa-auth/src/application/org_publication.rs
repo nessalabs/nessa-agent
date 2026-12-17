@@ -1,5 +1,7 @@
 use super::ports::PortFuture;
-use crate::domain::{GroupId, GroupName, OrganizationId, OrganizationRule, PersonName, PrincipalId};
+use crate::domain::{
+    GroupId, GroupName, OrganizationId, OrganizationRule, PersonName, PrincipalId,
+};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct RegistryPerson {

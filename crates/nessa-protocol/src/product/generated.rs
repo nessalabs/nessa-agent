@@ -15,12 +15,18 @@ pub enum EnterpriseErrorCode {
     EnterpriseNotConfigured,
     #[serde(rename = "enterprise_unavailable")]
     EnterpriseUnavailable,
+    #[serde(rename = "enterprise_of_one")]
+    EnterpriseOfOne,
+    #[serde(rename = "enterprise_refused")]
+    EnterpriseRefused,
 }
 impl EnterpriseErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::EnterpriseNotConfigured => "enterprise_not_configured",
             Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::EnterpriseOfOne => "enterprise_of_one",
+            Self::EnterpriseRefused => "enterprise_refused",
         }
     }
 }
@@ -67,6 +73,67 @@ pub struct EnterpriseStatusResult {
     pub organizations: Vec<EnterpriseOrganization>,
     pub complete: bool,
     pub view: EnterpriseViewAge,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum OrgDirectoryListing {
+    #[serde(rename = "listed")]
+    Listed,
+    #[serde(rename = "hidden")]
+    Hidden,
+}
+impl OrgDirectoryListing {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Listed => "listed",
+            Self::Hidden => "hidden",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgRule {
+    pub directory: OrgDirectoryListing,
+    pub sharing_out: bool,
+    pub sharing_in: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgPolicyGetResult {
+    pub revision: u64,
+    pub rule: OrgRule,
+    pub chosen: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgPolicySetParams {
+    pub revision: u64,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub rule: Option<OrgRule>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct OrgPolicySetResult {
+    pub revision: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum OrgPolicyErrorCode {
+    #[serde(rename = "org_policy_unavailable")]
+    OrgPolicyUnavailable,
+    #[serde(rename = "org_policy_capacity")]
+    OrgPolicyCapacity,
+}
+impl OrgPolicyErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::OrgPolicyUnavailable => "org_policy_unavailable",
+            Self::OrgPolicyCapacity => "org_policy_capacity",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseLeaveResult {
+    pub state: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -10807,6 +10874,9 @@ pub mod product_method {
     pub const ORG_GATEWAY_PROOF: &str = "org.gatewayProof";
     pub const ORG_UNLINK: &str = "org.unlink";
     pub const ENTERPRISE_STATUS: &str = "enterprise.status";
+    pub const ENTERPRISE_LEAVE: &str = "enterprise.leave";
+    pub const ORG_POLICY_GET: &str = "org.policy.get";
+    pub const ORG_POLICY_SET: &str = "org.policy.set";
     pub const ORG_LINK_STATUS: &str = "org.linkStatus";
     pub const GUEST_REFRESH: &str = "guest.refresh";
     pub const GUEST_KEY: &str = "guest.key";
@@ -11053,7 +11123,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 324
+                items.len() <= 327
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -11368,6 +11438,9 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "org.gatewayProof",
     "org.unlink",
     "enterprise.status",
+    "enterprise.leave",
+    "org.policy.get",
+    "org.policy.set",
     "org.linkStatus",
     "guest.refresh",
     "guest.key",
@@ -11760,6 +11833,9 @@ pub enum ProductMethod {
     OrgGatewayProof,
     OrgUnlink,
     EnterpriseStatus,
+    EnterpriseLeave,
+    OrgPolicyGet,
+    OrgPolicySet,
     OrgLinkStatus,
     GuestRefresh,
     GuestKey,
@@ -12090,6 +12166,9 @@ impl ProductMethod {
         ProductMethod::OrgGatewayProof,
         ProductMethod::OrgUnlink,
         ProductMethod::EnterpriseStatus,
+        ProductMethod::EnterpriseLeave,
+        ProductMethod::OrgPolicyGet,
+        ProductMethod::OrgPolicySet,
         ProductMethod::OrgLinkStatus,
         ProductMethod::GuestRefresh,
         ProductMethod::GuestKey,
@@ -12427,6 +12506,9 @@ impl ProductMethod {
             "org.gatewayProof" => Some(ProductMethod::OrgGatewayProof),
             "org.unlink" => Some(ProductMethod::OrgUnlink),
             "enterprise.status" => Some(ProductMethod::EnterpriseStatus),
+            "enterprise.leave" => Some(ProductMethod::EnterpriseLeave),
+            "org.policy.get" => Some(ProductMethod::OrgPolicyGet),
+            "org.policy.set" => Some(ProductMethod::OrgPolicySet),
             "org.linkStatus" => Some(ProductMethod::OrgLinkStatus),
             "guest.refresh" => Some(ProductMethod::GuestRefresh),
             "guest.key" => Some(ProductMethod::GuestKey),
@@ -12763,6 +12845,9 @@ impl ProductMethod {
             ProductMethod::OrgGatewayProof => "org.gatewayProof",
             ProductMethod::OrgUnlink => "org.unlink",
             ProductMethod::EnterpriseStatus => "enterprise.status",
+            ProductMethod::EnterpriseLeave => "enterprise.leave",
+            ProductMethod::OrgPolicyGet => "org.policy.get",
+            ProductMethod::OrgPolicySet => "org.policy.set",
             ProductMethod::OrgLinkStatus => "org.linkStatus",
             ProductMethod::GuestRefresh => "guest.refresh",
             ProductMethod::GuestKey => "guest.key",
@@ -13095,6 +13180,9 @@ impl ProductMethod {
             ProductMethod::OrgGatewayProof => Some("credential.manage"),
             ProductMethod::OrgUnlink => Some("credential.manage"),
             ProductMethod::EnterpriseStatus => Some("conversation.write"),
+            ProductMethod::EnterpriseLeave => Some("org.policy.set"),
+            ProductMethod::OrgPolicyGet => Some("conversation.write"),
+            ProductMethod::OrgPolicySet => Some("org.policy.set"),
             ProductMethod::OrgLinkStatus => Some("conversation.write"),
             ProductMethod::GuestRefresh => Some("conversation.write"),
             ProductMethod::GuestKey => Some("credential.manage"),
@@ -13428,6 +13516,9 @@ impl ProductMethod {
             ProductMethod::OrgGatewayProof => false,
             ProductMethod::OrgUnlink => false,
             ProductMethod::EnterpriseStatus => false,
+            ProductMethod::EnterpriseLeave => false,
+            ProductMethod::OrgPolicyGet => false,
+            ProductMethod::OrgPolicySet => false,
             ProductMethod::OrgLinkStatus => false,
             ProductMethod::GuestRefresh => true,
             ProductMethod::GuestKey => false,
@@ -13759,6 +13850,9 @@ impl ProductMethod {
             ProductMethod::OrgGatewayProof => ProductLane::Requests,
             ProductMethod::OrgUnlink => ProductLane::Requests,
             ProductMethod::EnterpriseStatus => ProductLane::Requests,
+            ProductMethod::EnterpriseLeave => ProductLane::Requests,
+            ProductMethod::OrgPolicyGet => ProductLane::Requests,
+            ProductMethod::OrgPolicySet => ProductLane::Requests,
             ProductMethod::OrgLinkStatus => ProductLane::Requests,
             ProductMethod::GuestRefresh => ProductLane::Requests,
             ProductMethod::GuestKey => ProductLane::Requests,
@@ -14109,6 +14203,9 @@ impl ProductMethod {
             ProductMethod::OrgGatewayProof => Some(&["OrgGatewayProofResult"]),
             ProductMethod::OrgUnlink => Some(&["OrgUnlinkResult"]),
             ProductMethod::EnterpriseStatus => Some(&["EnterpriseStatusResult"]),
+            ProductMethod::EnterpriseLeave => Some(&["EnterpriseLeaveResult"]),
+            ProductMethod::OrgPolicyGet => Some(&["OrgPolicyGetResult"]),
+            ProductMethod::OrgPolicySet => Some(&["OrgPolicySetResult"]),
             ProductMethod::OrgLinkStatus => Some(&["OrgLinkStatusResult"]),
             ProductMethod::GuestRefresh => Some(&["GuestRefreshResult"]),
             ProductMethod::GuestKey => Some(&["GuestKeyResult"]),
@@ -15090,6 +15187,17 @@ impl ProductMethod {
                 Value::Object(fields) if fields.is_empty() => ProductParams::EnterpriseStatus,
                 _ => return Err(ParamsRefused),
             },
+            ProductMethod::EnterpriseLeave => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::EnterpriseLeave,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::OrgPolicyGet => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::OrgPolicyGet,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::OrgPolicySet => ProductParams::OrgPolicySet(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::OrgLinkStatus => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::OrgLinkStatus,
                 _ => return Err(ParamsRefused),
@@ -15510,6 +15618,9 @@ pub enum ProductParams {
     OrgGatewayProof(OrgGatewayProofParams),
     OrgUnlink,
     EnterpriseStatus,
+    EnterpriseLeave,
+    OrgPolicyGet,
+    OrgPolicySet(OrgPolicySetParams),
     OrgLinkStatus,
     GuestRefresh(GuestRefreshParams),
     GuestKey,
@@ -15871,6 +15982,9 @@ impl ProductParams {
             ProductParams::OrgGatewayProof(_) => ProductMethod::OrgGatewayProof,
             ProductParams::OrgUnlink => ProductMethod::OrgUnlink,
             ProductParams::EnterpriseStatus => ProductMethod::EnterpriseStatus,
+            ProductParams::EnterpriseLeave => ProductMethod::EnterpriseLeave,
+            ProductParams::OrgPolicyGet => ProductMethod::OrgPolicyGet,
+            ProductParams::OrgPolicySet(_) => ProductMethod::OrgPolicySet,
             ProductParams::OrgLinkStatus => ProductMethod::OrgLinkStatus,
             ProductParams::GuestRefresh(_) => ProductMethod::GuestRefresh,
             ProductParams::GuestKey => ProductMethod::GuestKey,

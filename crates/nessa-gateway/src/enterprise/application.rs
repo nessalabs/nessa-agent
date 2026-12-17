@@ -5,7 +5,9 @@ use async_trait::async_trait;
 use nessa_auth::application::credential_admin::AuthRevisionSource;
 use nessa_auth::application::org_publication::OrganizationRegistry;
 use nessa_auth::application::ports::RegistryFence;
-use nessa_auth::domain::{pairing::DeviceKey, DomainError, OrganizationId, PersonName, PrincipalId};
+use nessa_auth::domain::{
+    pairing::DeviceKey, DomainError, OrganizationId, PersonName, PrincipalId,
+};
 use nessa_enterprise::application::{SignedView, SignedViewCheck};
 use nessa_enterprise::domain::{
     fresh, sibling_facts, Binding, Change, ClientId, Dropped, EnterpriseId, EnterpriseName,
@@ -482,6 +484,20 @@ pub fn status_of(
     })
 }
 
+pub struct LinkedOrganization {
+    pub link: Arc<EnterpriseLink>,
+    pub registry: Arc<dyn OrganizationRegistry>,
+    pub fence: Arc<dyn RegistryFence>,
+}
+
+impl LinkedOrganization {
+    pub async fn leave(&self) -> Left {
+        self.link
+            .leave(self.registry.as_ref(), self.fence.as_ref())
+            .await
+    }
+}
+
 pub const REGISTRY_POLL: Duration = Duration::from_secs(2);
 
 pub struct LinkRegistry {
@@ -500,7 +516,11 @@ fn noted(refreshed: Refreshed) {
     }
 }
 
-pub async fn keep_fresh(link: Arc<EnterpriseLink>, registry: LinkRegistry, fallback_max_age_ms: u64) {
+pub async fn keep_fresh(
+    link: Arc<EnterpriseLink>,
+    registry: LinkRegistry,
+    fallback_max_age_ms: u64,
+) {
     let mut refreshed_at = None;
     let mut passed_at = None;
     loop {
@@ -518,7 +538,9 @@ pub async fn keep_fresh(link: Arc<EnterpriseLink>, registry: LinkRegistry, fallb
         if revision.is_none() || revision != passed_at {
             match link.publish(registry.registry.as_ref()).await {
                 Passed::Published | Passed::Unchanged | Passed::Bound => passed_at = revision,
-                other => tracing::warn!(outcome = ?other, "the organization's publication did not land"),
+                other => {
+                    tracing::warn!(outcome = ?other, "the organization's publication did not land")
+                }
             }
         }
         nessa_timer::clock::sleep(REGISTRY_POLL.min(every)).await;

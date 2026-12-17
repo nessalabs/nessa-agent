@@ -54,7 +54,11 @@ pub struct InProcessApply {
 }
 
 impl InProcessApply {
-    pub fn new(authority: Authority, store: Arc<dyn EnterpriseStore>, clock: Arc<dyn Clock>) -> Self {
+    pub fn new(
+        authority: Authority,
+        store: Arc<dyn EnterpriseStore>,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
         Self {
             authority,
             store,
@@ -65,7 +69,9 @@ impl InProcessApply {
     async fn holder(&self, organization: &OrganizationId) -> Result<EnterpriseId, ApplyAnswer> {
         match self.store.holder_of(organization).await {
             Ok(Some(enterprise)) => Ok(enterprise),
-            Ok(None) => Err(ApplyAnswer::Refused(nessa_enterprise::domain::Refusal::NotJoined)),
+            Ok(None) => Err(ApplyAnswer::Refused(
+                nessa_enterprise::domain::Refusal::NotJoined,
+            )),
             Err(_) => Err(ApplyAnswer::Unreachable),
         }
     }

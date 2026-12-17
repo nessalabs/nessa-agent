@@ -52,8 +52,13 @@
   "$defs": {
     "EnterpriseErrorCode": {
       "type": "string",
-      "enum": ["enterprise_not_configured", "enterprise_unavailable"],
-      "description": "Why the gateway refused an enterprise method; nothing changed. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment). enterprise_unavailable: the organization link could not be read."
+      "enum": [
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "enterprise_of_one",
+        "enterprise_refused"
+      ],
+      "description": "Why the gateway refused an enterprise method; nothing changed. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment). enterprise_unavailable: the organization link, its authority or the registry could not be reached, or the authority was busy; try again. enterprise_of_one: an enterprise of one cannot be left. enterprise_refused: the enterprise authority refused the change; details.refusal names why."
     },
     "EnterpriseRole": {
       "type": "string",
@@ -176,8 +181,97 @@
           "type": "boolean",
           "description": "False when the view lists more organizations than organizations holds."
         },
-        "view": {
-          "$ref": "#/$defs/EnterpriseViewAge"
+        "view": { "$ref": "#/$defs/EnterpriseViewAge" }
+      }
+    },
+    "OrgDirectoryListing": {
+      "type": "string",
+      "enum": ["listed", "hidden"],
+      "description": "Whether the organization's people show in the enterprise directory. Hidden stops discovery only: people already working together keep working."
+    },
+    "OrgRule": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["directory", "sharingOut", "sharingIn"],
+      "description": "The organization's own rule for its place in the enterprise. The registry keeps it; the enterprise sees it only in the organization's next publication.",
+      "properties": {
+        "directory": { "$ref": "#/$defs/OrgDirectoryListing" },
+        "sharingOut": {
+          "type": "boolean",
+          "description": "Whether people here may share work with other organizations of the enterprise."
+        },
+        "sharingIn": {
+          "type": "boolean",
+          "description": "Whether people of other organizations may share work with people here."
+        }
+      }
+    },
+    "OrgPolicyGetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "rule", "chosen"],
+      "description": "Result of org.policy.get: the organization's rule as its registry holds it.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision read. org.policy.set takes it back as its base."
+        },
+        "rule": { "$ref": "#/$defs/OrgRule" },
+        "chosen": {
+          "type": "boolean",
+          "description": "False while no admin has set a rule and the default (listed, sharing both ways) applies."
+        }
+      }
+    },
+    "OrgPolicySetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "rule"],
+      "description": "An organization admin sets the organization's rule, or clears it back to the default.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision the change was made from, as org.policy.get read it. Any other revision is refused revision_conflict and nothing changes."
+        },
+        "rule": {
+          "anyOf": [{ "$ref": "#/$defs/OrgRule" }, { "type": "null" }],
+          "description": "The new rule; null clears it back to the default."
+        }
+      }
+    },
+    "OrgPolicySetResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision"],
+      "description": "A saved rule, recorded with who set it. The enterprise sees it once the organization publishes, within seconds.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The registry revision holding the rule. Setting the rule it already has writes nothing and answers the current revision."
+        }
+      }
+    },
+    "OrgPolicyErrorCode": {
+      "type": "string",
+      "enum": ["org_policy_unavailable", "org_policy_capacity"],
+      "description": "Why the gateway refused an organization rule method; nothing changed. org_policy_unavailable: the registry could not be read or written. org_policy_capacity: the registry is full."
+    },
+    "EnterpriseLeaveResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state"],
+      "description": "Result of enterprise.leave: the organization published who its members are and the enterprise recorded the leave. The authority finishes it, making the organization an enterprise of one with exactly those members, no sooner than the view's maximum age later. Leaving again answers the same.",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["leaving"],
+          "description": "The organization's state in the enterprise."
         }
       }
     },
@@ -746,7 +840,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 324,
+          "maxItems": 327,
           "description": "Registered product methods; permission is checked for every command."
         }
       },

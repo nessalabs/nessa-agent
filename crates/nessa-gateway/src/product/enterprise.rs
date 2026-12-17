@@ -1,27 +1,32 @@
-use super::socket::{failure, success};
+use super::socket::{failure, failure_with_details, success};
 use super::state::ProductRouteState;
-use crate::enterprise::application::{status_of, EnterpriseStatus, MAX_STATUS_ORGANIZATIONS};
+use crate::enterprise::application::{status_of, EnterpriseStatus, Left, MAX_STATUS_ORGANIZATIONS};
+use crate::enterprise::publication::rule_of;
+use nessa_auth::application::org_publication::{RuleChangeError, RuleChangeRequest};
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
-use nessa_auth::domain::MembershipRole;
-use nessa_enterprise::domain::OrgState;
+use nessa_auth::domain::{DirectoryListing, MembershipRole, OrganizationRule};
+use nessa_enterprise::domain::{OrgPolicy, OrgState, Refusal};
 use nessa_protocol::product::generated::{
-    EnterpriseErrorCode, EnterpriseOrganization, EnterpriseRole, EnterpriseStatusResult,
-    EnterpriseViewAge,
+    EnterpriseErrorCode, EnterpriseLeaveResult, EnterpriseOrganization, EnterpriseRole,
+    EnterpriseStatusResult, EnterpriseViewAge, OrgDirectoryListing, OrgPolicyErrorCode,
+    OrgPolicyGetResult, OrgPolicySetParams, OrgPolicySetResult, OrgRule,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
+use serde_json::json;
 
 pub(super) async fn status(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
-    let Some(link) = state.accounts.enterprise.clone() else {
+    let Some(linked) = state.accounts.enterprise.clone() else {
         return failure(
             &frame.id,
             EnterpriseErrorCode::EnterpriseNotConfigured.as_str(),
         );
     };
+    let link = &linked.link;
     let snapshot = match (ReadCurrentSession {
         access: state.access.as_ref(),
         clock: state.clock.as_ref(),
@@ -36,7 +41,7 @@ pub(super) async fn status(
         Err(_) => return failure(&frame.id, "forbidden"),
     };
     let organization_admin = snapshot.membership.role() == MembershipRole::Admin;
-    match status_of(&link, organization_admin, state.clock.unix_milliseconds()) {
+    match status_of(link, organization_admin, state.clock.unix_milliseconds()) {
         Some(status) => success(&frame.id, &result(&frame.id, status)),
         None => failure(
             &frame.id,
@@ -100,6 +105,119 @@ fn result(request_id: &str, status: EnterpriseStatus) -> EnterpriseStatusResult 
     }
     answer.complete = answer.organizations.len() == offered;
     answer
+}
+
+pub(super) async fn leave(state: &ProductRouteState, frame: RequestFrame) -> OutgoingMessage {
+    let Some(linked) = state.accounts.enterprise.clone() else {
+        return failure(
+            &frame.id,
+            EnterpriseErrorCode::EnterpriseNotConfigured.as_str(),
+        );
+    };
+    left(&frame.id, linked.leave().await)
+}
+
+fn left(request_id: &str, outcome: Left) -> OutgoingMessage {
+    match outcome {
+        Left::Leaving => success(
+            request_id,
+            &EnterpriseLeaveResult {
+                state: "leaving".to_owned(),
+            },
+        ),
+        Left::Refused(Refusal::EnterpriseOfOne) => {
+            failure(request_id, EnterpriseErrorCode::EnterpriseOfOne.as_str())
+        }
+        Left::Refused(refusal) => failure_with_details(
+            request_id,
+            EnterpriseErrorCode::EnterpriseRefused.as_str(),
+            json!({ "refusal": refusal.as_str() }),
+        ),
+        Left::NotPublished(_) | Left::Busy | Left::Unreachable | Left::RegistryUnavailable => {
+            failure(
+                request_id,
+                EnterpriseErrorCode::EnterpriseUnavailable.as_str(),
+            )
+        }
+    }
+}
+
+fn wire_rule(rule: OrganizationRule) -> OrgRule {
+    OrgRule {
+        directory: match rule.directory {
+            DirectoryListing::Listed => OrgDirectoryListing::Listed,
+            DirectoryListing::Hidden => OrgDirectoryListing::Hidden,
+        },
+        sharing_out: rule.sharing_out,
+        sharing_in: rule.sharing_in,
+    }
+}
+
+fn stored_rule(rule: &OrgRule) -> OrganizationRule {
+    OrganizationRule {
+        directory: match rule.directory {
+            OrgDirectoryListing::Listed => DirectoryListing::Listed,
+            OrgDirectoryListing::Hidden => DirectoryListing::Hidden,
+        },
+        sharing_out: rule.sharing_out,
+        sharing_in: rule.sharing_in,
+    }
+}
+
+pub(super) async fn rule(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Some(rules) = state.accounts.org_rules.clone() else {
+        return failure(&frame.id, OrgPolicyErrorCode::OrgPolicyUnavailable.as_str());
+    };
+    match rules.snapshot(session.context().organization_id()).await {
+        Ok(snapshot) => success(
+            &frame.id,
+            &OrgPolicyGetResult {
+                revision: snapshot.revision,
+                rule: wire_rule(snapshot.rule.unwrap_or_else(|| rule_of(OrgPolicy::OPEN))),
+                chosen: snapshot.rule.is_some(),
+            },
+        ),
+        Err(_) => failure(&frame.id, OrgPolicyErrorCode::OrgPolicyUnavailable.as_str()),
+    }
+}
+
+pub(super) async fn set_rule(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Some(rules) = state.accounts.org_rules.clone() else {
+        return failure(&frame.id, OrgPolicyErrorCode::OrgPolicyUnavailable.as_str());
+    };
+    let Ok(params) = serde_json::from_value::<OrgPolicySetParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let request = RuleChangeRequest {
+        organization: session.context().organization_id().clone(),
+        initiator: session.context().principal_id().clone(),
+        base_revision: params.revision,
+        rule: params.rule.as_ref().map(stored_rule),
+        at: state.clock.unix_seconds(),
+    };
+    match rules.set_rule(request).await {
+        Ok(revision) => success(&frame.id, &OrgPolicySetResult { revision }),
+        Err(RuleChangeError::RevisionConflict { revision }) => failure_with_details(
+            &frame.id,
+            "revision_conflict",
+            json!({ "revision": revision }),
+        ),
+        Err(RuleChangeError::NotMember) => failure(&frame.id, "forbidden"),
+        Err(RuleChangeError::Capacity) => {
+            failure(&frame.id, OrgPolicyErrorCode::OrgPolicyCapacity.as_str())
+        }
+        Err(RuleChangeError::Unavailable) => {
+            failure(&frame.id, OrgPolicyErrorCode::OrgPolicyUnavailable.as_str())
+        }
+    }
 }
 
 #[cfg(test)]

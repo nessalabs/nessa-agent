@@ -5,7 +5,7 @@ use nessa_auth::domain::{
 };
 use nessa_enterprise::domain::{
     Binding, Directory, EnterpriseView, IdentitySource, OrgKeys, OrgPolicy, OrgPublication,
-    PersonId, PublicationParts, Sharing, ShareSubject, Subject,
+    PersonId, PublicationParts, ShareSubject, Sharing, Subject,
 };
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};

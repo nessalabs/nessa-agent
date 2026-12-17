@@ -9,9 +9,7 @@ use crate::{
         },
         ports::{AccessError, PortFuture},
     },
-    domain::{
-        DirectoryListing, GroupStatus, OrganizationId, OrganizationRule,
-    },
+    domain::{DirectoryListing, GroupStatus, OrganizationId, OrganizationRule},
 };
 use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
@@ -97,8 +95,8 @@ pub(super) fn snapshot_of(
     organization: &OrganizationId,
 ) -> Result<OrganizationSnapshot, AccessError> {
     let tree = groups::tree(registry, organization).map_err(|_| AccessError::Unavailable)?;
-    let people = groups::people_of(registry, organization, &tree)
-        .map_err(|_| AccessError::Unavailable)?;
+    let people =
+        groups::people_of(registry, organization, &tree).map_err(|_| AccessError::Unavailable)?;
     let subjects = external::external_subjects(registry);
     let admin = |membership: &str| {
         registry.memberships.iter().any(|each| {

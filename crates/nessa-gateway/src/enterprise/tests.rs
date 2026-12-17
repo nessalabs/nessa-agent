@@ -3,8 +3,8 @@ use super::application::{
     EnterpriseLink, FeedAnswer, Freshness, LinkPorts, OfOneSettings, Offered, Refreshed,
     SiblingTrust, SignInSource, ViewCache, Vouch,
 };
-use super::publication::OwnFacts;
 use super::infrastructure::InProcessFeed;
+use super::publication::OwnFacts;
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PersonName};

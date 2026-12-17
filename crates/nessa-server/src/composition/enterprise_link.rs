@@ -1,15 +1,17 @@
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{pairing::DeviceKey, OrganizationId};
-use nessa_enterprise::application::{EnterpriseStore, StoreAnswer};
+use nessa_enterprise::application::{Authority, EnterpriseStore, StoreAnswer};
 use nessa_enterprise::domain::{
-    Actor, EnterpriseRecord, MembershipSource, PinnedKeys, DEFAULT_MAX_AGE_MS,
+    Actor, EnterpriseRecord, MembershipSource, OrgKeys, PinnedKeys, DEFAULT_MAX_AGE_MS,
 };
+use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
 use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
 use nessa_gateway::enterprise::application::{
-    of_one_start, EnterpriseLink, OfOneSettings, SignInSource, ViewCache,
+    of_one_start, EnterpriseLink, LinkPorts, OfOneSettings, SignInSource, ViewCache,
 };
-use nessa_gateway::enterprise::infrastructure::InProcessFeed;
+use nessa_gateway::enterprise::infrastructure::{InProcessApply, InProcessFeed, RandomIds};
+use nessa_gateway::enterprise::publication::OwnFacts;
 use nessa_gateway::env::{HostedIdentity, HostedMembership};
 use std::sync::Arc;
 
@@ -83,6 +85,25 @@ pub(super) async fn of_one(start: OfOne<'_>) -> Option<Arc<EnterpriseLink>> {
             return None;
         }
     };
+    let policy = match CedarEnterprisePolicy::new() {
+        Ok(policy) => policy,
+        Err(error) => {
+            tracing::warn!(%error, "no enterprise of one: its policy did not load");
+            return None;
+        }
+    };
+    let keys = match OrgKeys::new(vec![start.key]) {
+        Ok(keys) => keys,
+        Err(error) => {
+            tracing::warn!(%error, "no enterprise of one: the organization key is not usable");
+            return None;
+        }
+    };
+    let apply = Arc::new(InProcessApply::new(
+        Authority::new(authority.clone(), Arc::new(policy), Arc::new(RandomIds)),
+        authority.clone(),
+        start.clock.clone(),
+    ));
     let feed = Arc::new(InProcessFeed::new(
         authority,
         Arc::new(Arc::new(signer)),
@@ -92,7 +113,12 @@ pub(super) async fn of_one(start: OfOne<'_>) -> Option<Arc<EnterpriseLink>> {
         PinnedKeys::new(enterprise, start.organization.clone(), [authority_key]),
         Arc::new(Ed25519ViewCheck),
     ));
-    let link = Arc::new(EnterpriseLink::new(start.organization.clone(), feed, cache));
+    let link = Arc::new(EnterpriseLink::new(
+        start.organization.clone(),
+        LinkPorts { feed, apply },
+        cache,
+        OwnFacts { keys, origin: None },
+    ));
     link.refresh().await;
     Some(link)
 }
