@@ -788,7 +788,7 @@ export function transcriptFrom(
         ? {
             threadAsk: {
               executions: chain.map((attempt) => attempt.executionId),
-              working,
+              working: working || !showsTerminal(chain),
             },
           }
         : {}),

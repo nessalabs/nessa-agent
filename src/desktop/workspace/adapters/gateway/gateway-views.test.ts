@@ -505,6 +505,35 @@ describe("a conversation view as a transcript", () => {
     ).toBe(false)
   })
 
+  it("[ARTIFACT-020] keeps a thread ask working while the gateway owes a retry", () => {
+    const ask = (status: "failed", retryOwed: boolean) =>
+      (
+        transcriptFrom(
+          view("c", {
+            messages: [
+              turn({
+                executionId: "e1",
+                userText: "Shorten this",
+                status,
+                error: "Provider overloaded (529).",
+                retryOwed,
+                artifact: {
+                  artifactId: "a".repeat(32),
+                  version: 1,
+                  commentId: "c".repeat(32),
+                },
+              }),
+            ],
+          }),
+          1,
+          at,
+          7_000,
+        ).messages as TurnMessage[]
+      )[0]?.threadAsk
+    expect(ask("failed", true)).toEqual({ executions: ["e1"], working: true })
+    expect(ask("failed", false)).toEqual({ executions: ["e1"], working: false })
+  })
+
   it("draws a retry waiting in the queue as the same message, not a second input", () => {
     // The gateway keeps a queued retry in its queue, so a reorder names it too.
     const transcript = transcriptFrom(
