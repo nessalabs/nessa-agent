@@ -6,6 +6,7 @@ import { closeSettings } from "../../src/window-settings.ts"
 import { chatRow } from "../pages/rows.ts"
 import {
   LIGHTS_END,
+  MAC_USER_AGENT,
   assertSidebarOnTheRow,
   createChatInWindow,
   sendAndExpectReply,
@@ -67,7 +68,10 @@ export default story(
   async ({ world, people, abort }) => {
     const client = await people.owner.app()
     const agent = world.agent("codex")
-    const window = await people.owner.window("chromium", { host: "desktop" })
+    const window = await people.owner.window("chromium", {
+      host: "desktop",
+      userAgent: MAC_USER_AGENT,
+    })
     const host = window.host
     assert.ok(host, "the window opened with its desktop host")
     const page = window.page
@@ -88,7 +92,7 @@ export default story(
         (document.querySelector("[data-workspace]") as HTMLElement | null)?.dataset
           .sidebar !== "open",
     )
-    if (folded) await page.keyboard.press("ControlOrMeta+KeyB")
+    if (folded) await page.keyboard.press("Meta+KeyB")
     await assertSidebarOnTheRow(page, "at 100%")
 
     const zooms = async () => (await host.asked()).zooms
@@ -117,8 +121,8 @@ export default story(
     }
 
     const [, up, upAgain] = windowZoom.steps.filter((each) => each >= windowZoom.default)
-    await stepZoom("ControlOrMeta+Equal", up, [...start.asked, up])
-    await stepZoom("ControlOrMeta+Equal", upAgain, [...start.asked, up, upAgain])
+    await stepZoom("Meta+Equal", up, [...start.asked, up])
+    await stepZoom("Meta+Equal", upAgain, [...start.asked, up, upAgain])
     await assertZoomedWindowHolds(page, upAgain, abort)
     await assertSidebarOnTheRow(page, `at ${upAgain * 100}%`)
     await sendAndExpectReply(page, agent, "reply while zoomed", "answered zoomed", abort)
@@ -143,27 +147,19 @@ export default story(
     )
     await assertZoomedWindowHolds(page, upAgain, abort)
 
-    await stepZoom("ControlOrMeta+Minus", up, [upAgain, up])
-    await stepZoom("ControlOrMeta+Digit0", windowZoom.default, [
-      upAgain,
-      up,
-      windowZoom.default,
-    ])
+    await stepZoom("Meta+Minus", up, [upAgain, up])
+    await stepZoom("Meta+Digit0", windowZoom.default, [upAgain, up, windowZoom.default])
     await assertSidebarOnTheRow(page, "back at 100%")
     const back = await titlebarStart(page)
     assert.ok(Math.abs(back.control - rest.control) <= 0.5)
 
     const asked = [upAgain, up, windowZoom.default]
     await openSettings(page, abort, "Appearance")
-    await stepZoom("ControlOrMeta+Equal", up, [...asked, up])
-    await stepZoom("ControlOrMeta+Digit0", windowZoom.default, [
-      ...asked,
-      up,
-      windowZoom.default,
-    ])
+    await stepZoom("Meta+Equal", up, [...asked, up])
+    await stepZoom("Meta+Digit0", windowZoom.default, [...asked, up, windowZoom.default])
     await closeSettings(page, abort)
 
-    await page.keyboard.press("ControlOrMeta+Shift+KeyA")
+    await page.keyboard.press("Meta+Shift+KeyA")
     const content = () =>
       page.evaluate(
         () =>
