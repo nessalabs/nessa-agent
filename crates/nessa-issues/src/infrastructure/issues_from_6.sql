@@ -67,4 +67,39 @@ CREATE TABLE provider_scan_items (
     handle TEXT NOT NULL,
     PRIMARY KEY (organization_id, owner_kind, owner_id, project, registration, scope, epoch, handle)
 ) STRICT;
+-- One receipt per comment or reaction sent to a provider, written before the
+-- request leaves (docs/state/services/gateway/provider-writes.md and
+-- provider-reactions.md). `run` names the gateway process that sent it: a
+-- receipt still `sent` under another run lost its reply to a restart and is
+-- unknown, never resent. At most one reaction per target is in flight.
+CREATE TABLE provider_writes (
+    organization_id TEXT NOT NULL,
+    owner_kind TEXT NOT NULL CHECK (owner_kind IN ('person', 'group')),
+    owner_id TEXT NOT NULL,
+    project TEXT NOT NULL,
+    registration TEXT NOT NULL CHECK (length(registration) BETWEEN 1 AND 256),
+    intent TEXT NOT NULL CHECK (length(intent) BETWEEN 1 AND 256),
+    run TEXT NOT NULL CHECK (length(run) BETWEEN 1 AND 256),
+    handle TEXT NOT NULL CHECK (length(handle) BETWEEN 1 AND 2048),
+    scope TEXT NOT NULL CHECK (length(scope) BETWEEN 1 AND 2048),
+    version TEXT NOT NULL CHECK (length(version) BETWEEN 1 AND 2048),
+    writer TEXT NOT NULL CHECK (length(writer) BETWEEN 1 AND 256),
+    kind TEXT NOT NULL CHECK (kind IN ('comment', 'react')),
+    -- For a reaction: '' is the issue itself, otherwise the comment's key.
+    target TEXT CHECK (length(target) <= 2048),
+    reaction TEXT CHECK (length(reaction) BETWEEN 1 AND 32),
+    wanted INTEGER CHECK (wanted IN (0, 1)),
+    state TEXT NOT NULL CHECK (state IN ('sent', 'applied', 'denied', 'failed', 'unknown')),
+    -- The comment's key once applied, or the provider's failure code.
+    outcome TEXT CHECK (length(outcome) <= 2048),
+    at INTEGER NOT NULL,
+    settled_at INTEGER,
+    CHECK ((kind = 'comment') = (target IS NULL AND reaction IS NULL AND wanted IS NULL)),
+    CHECK (kind = 'comment' OR (target IS NOT NULL AND reaction IS NOT NULL AND wanted IS NOT NULL)),
+    CHECK ((state = 'sent') = (settled_at IS NULL)),
+    PRIMARY KEY (organization_id, owner_kind, owner_id, project, registration, intent)
+) STRICT;
+CREATE UNIQUE INDEX one_reaction_in_flight ON provider_writes
+    (organization_id, owner_kind, owner_id, project, registration, handle, target)
+    WHERE kind = 'react' AND state = 'sent';
 PRAGMA user_version = 7;

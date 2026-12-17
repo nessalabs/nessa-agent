@@ -16,7 +16,7 @@ fn count(value: i64) -> Result<u64, StoreError> {
     u64::try_from(value).map_err(|_| unreadable("count"))
 }
 
-fn key(binding: &MirrorBinding) -> [String; 5] {
+pub(super) fn key(binding: &MirrorBinding) -> [String; 5] {
     [
         binding.owner.organization().as_str().to_owned(),
         binding.owner.subject().kind().to_owned(),
@@ -26,7 +26,10 @@ fn key(binding: &MirrorBinding) -> [String; 5] {
     ]
 }
 
-fn current(connection: &Connection, binding: &MirrorBinding) -> Result<bool, StoreError> {
+pub(super) fn current(
+    connection: &Connection,
+    binding: &MirrorBinding,
+) -> Result<bool, StoreError> {
     let [org, kind, id, project, registration] = key(binding);
     connection
         .query_row(
@@ -91,7 +94,7 @@ fn scope_row(
         .find(|row| row.scope == scope))
 }
 
-fn link(
+pub(super) fn link(
     connection: &Connection,
     binding: &MirrorBinding,
     handle: &str,

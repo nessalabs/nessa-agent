@@ -3,6 +3,7 @@ pub mod cedar;
 mod clock;
 mod mirrors;
 mod outbox;
+mod provider_writes;
 mod sources;
 mod store;
 

@@ -4,6 +4,7 @@ mod mirrors;
 mod outbox;
 mod ports;
 pub mod provider;
+mod provider_writes;
 mod service;
 mod source_ports;
 mod sync;
@@ -24,6 +25,9 @@ pub use ports::{
     IssueActivity, IssueCursor, IssueFilter, IssueFuture, IssuePage, IssuePolicyEvaluator,
     IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer, PolicyUnavailable, ProjectCount,
     SharedAction, SharedFacts, StoreError, ThreadAction, ThreadFacts, WallClock,
+};
+pub use provider_writes::{
+    Journaled, ProviderWriteJournal, WriteAct, WriteReceipt, WriteRow, WriteSettled,
 };
 pub use service::{
     CommentFrom, CreateIssue, GithubReadRefused, IssueError, IssueRead, IssueRef, IssuesService,

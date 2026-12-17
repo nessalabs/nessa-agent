@@ -246,7 +246,7 @@ async fn spec_provider_005_github_migration_restart() {
         .unwrap();
     assert_eq!(link.issue, issue.id);
     db.execute_batch(
-        "DROP TABLE provider_scan_items; DROP TABLE provider_links; DROP TABLE provider_scopes; DROP TABLE provider_receipts; ALTER TABLE project_sources DROP COLUMN provider_checkpoint; ALTER TABLE project_sources DROP COLUMN provider_registration; PRAGMA user_version = 4;",
+        "DROP TABLE provider_writes; DROP TABLE provider_scan_items; DROP TABLE provider_links; DROP TABLE provider_scopes; DROP TABLE provider_receipts; ALTER TABLE project_sources DROP COLUMN provider_checkpoint; ALTER TABLE project_sources DROP COLUMN provider_registration; PRAGMA user_version = 4;",
     )
     .unwrap();
     drop(db);
@@ -341,7 +341,7 @@ fn a_failed_provider_upgrade_preserves_the_existing_file() {
             .unwrap(),
         4
     );
-    db.execute_batch("DROP TABLE provider_scan_items; DROP TABLE provider_links; DROP TABLE provider_scopes; DROP TABLE provider_receipts; ALTER TABLE project_sources DROP COLUMN provider_checkpoint; ALTER TABLE project_sources DROP COLUMN provider_registration;")
+    db.execute_batch("DROP TABLE provider_writes; DROP TABLE provider_scan_items; DROP TABLE provider_links; DROP TABLE provider_scopes; DROP TABLE provider_receipts; ALTER TABLE project_sources DROP COLUMN provider_checkpoint; ALTER TABLE project_sources DROP COLUMN provider_registration;")
         .unwrap();
     assert!(!LocalIssueStore::open_or_reset(&path).unwrap().1);
     assert_eq!(incarnation(), before);
