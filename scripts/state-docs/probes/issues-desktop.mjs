@@ -536,4 +536,34 @@ export const probes = [
         "  /\\ UNCHANGED <<seq, view>>\n",
       ),
   },
+  {
+    document: "desktop-provider-slot",
+    name: "Keep the slot page open after the provider changed the issue",
+    expectedRules: ["ShownIsCurrent"],
+    mutate: (spec) =>
+      spec.replace(
+        `slot' = IF slot.state = "Shown" THEN Closed ELSE slot\n  /\\ UNCHANGED <<source, access, calls, landed>>`,
+        `UNCHANGED <<slot, source, access, calls, landed>>`,
+      ),
+  },
+  {
+    document: "desktop-provider-slot",
+    name: "Admit a slot action without comparing its version and source",
+    expectedRules: ["LandedWasCurrent"],
+    mutate: (spec) =>
+      spec.replace(
+        "Admit(c) == c.ver = version /\\ c.src = source /\\ access",
+        "Admit(c) == access",
+      ),
+  },
+  {
+    document: "desktop-provider-slot",
+    name: "Admit a slot action without the access check",
+    expectedRules: ["LandedWasPermitted"],
+    mutate: (spec) =>
+      spec.replace(
+        "Admit(c) == c.ver = version /\\ c.src = source /\\ access",
+        "Admit(c) == c.ver = version /\\ c.src = source",
+      ),
+  },
 ]
