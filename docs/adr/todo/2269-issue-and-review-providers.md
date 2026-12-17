@@ -172,6 +172,14 @@ metadata. Exercise backup and restore separately. The existing
 does not exercise a native item read. Until this evidence exists, all
 platforms stay closed.
 
+### Saved provider mirrors
+
+A shareable provider issue is saved as a Nessa mirror, like a GitHub mirror,
+so a board lists from the issue store after one scope check instead of
+reading every card from the provider. Content classified local-only is never
+saved. This replaces the first board's descriptor list and its rule that no
+issue text is cached; see PROVIDER-024.
+
 ### Rollout
 
 Keep existing host issue IDs, project links, pending-source fences, assignments

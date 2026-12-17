@@ -114,4 +114,43 @@ export const probes = [
     mutate: (spec) =>
       spec.replace("    /\\ cursor' = snapVer\n", "    /\\ cursor' = ghVer\n"),
   },
+  {
+    document: "gateway-provider-mirror-sync",
+    name: "Commit a provider page without the version and cursor fence",
+    expectedRules: ["SavedIsLogPrefix"],
+    mutate: (spec) => spec.replace("IF p.version = version /\\ p.base = cursor", "IF TRUE"),
+  },
+  {
+    document: "gateway-provider-mirror-sync",
+    name: "Fence a provider page on the cursor only",
+    expectedRules: ["SavedIsLogPrefix"],
+    mutate: (spec) =>
+      spec.replace("IF p.version = version /\\ p.base = cursor", "IF p.base = cursor"),
+  },
+  {
+    document: "gateway-provider-mirror-sync",
+    name: "Mint a new issue for every put of a handle",
+    expectedRules: ["IdsAreStable"],
+    mutate: (spec) =>
+      spec.replace(
+        "IF p.change.address # None /\\ ~mirrors[p.change.handle].known",
+        "IF p.change.address # None",
+      ),
+  },
+  {
+    document: "gateway-provider-mirror-sync",
+    name: "Replay a reselected provider onto mirrors that keep their addresses",
+    expectedRules: ["ActiveAddressesUnique"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ base' = Unaddressed(mirrors)\n  /\\ mirrors' = Unaddressed(mirrors)\n  /\\ UNCHANGED <<upstream, log, mints, inflight>>",
+        "  /\\ base' = mirrors\n  /\\ UNCHANGED <<upstream, log, mirrors, mints, inflight>>",
+      ),
+  },
+  {
+    document: "gateway-provider-mirror-sync",
+    name: "Mark replayed mirrors removed instead of waiting for the replay",
+    expectedRules: ["RemovalOnlyFromEvidence"],
+    mutate: (spec) => spec.replace("IF @ = None THEN None ELSE Replay", "None"),
+  },
 ]

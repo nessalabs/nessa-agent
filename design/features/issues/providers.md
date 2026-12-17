@@ -177,7 +177,8 @@ Version 6 stores the shareable cursor, descriptors, host IDs and revision
 together. The issue backup includes those fields and operation receipts.
 The host journal records sync intent and committed or unconfirmed outcome
 under the same operation as the child phases. Only a receipt
-for the matching operation proves commit. No issue text is cached.
+for the matching operation proves commit. [PROVIDER-024](#save-provider-issues-as-mirrors)
+replaces the descriptor list and the per-card reads below with saved mirrors.
 The first implementation handles one scope, at most 32 distinct handles
 including tombstones, a 1 MiB checkpoint and single-chunk issues and reviews up to
 1 MiB combined decoded content. Every active issue must pass visibility
@@ -439,6 +440,40 @@ Run it with `pnpm eval:coherence --screens issue-provider-structured --engine ch
 Board admission is the grant for the discussion: the description and comments are part of the issue the board already shows. Linked reviews keep their own Cedar action.
 
 The [discussion model](../../../docs/state/services/desktop/workspace/provider-discussion.md) checks these transitions.
+
+## Save provider issues as mirrors
+
+- **PROVIDER-024**: A committed provider page saves each shareable issue as a Nessa mirror, one per registration and handle, in the same transaction as the cursor and under the source version. The board lists saved mirrors after one scope check. A moved issue keeps its mirror, a reused address gets a new one, and only an explicit removal closes one.
+  Required scenarios: saved-page, moved-and-reused, reselect-replay, removal-evidence, stale-page, restart-resume, revoked-list
+
+The small board read every card from the provider twice per list and capped a
+board at 32 handles. A real tracker has hundreds of issues under a request
+budget, so the board saves what the GitHub mirror saves. Saurav chose this on
+2026-12-17 to let GitHub move onto the provider path (#2283).
+
+| Input | Expected |
+| --- | --- |
+| Page with puts at the current version and cursor | Read each put's content once, then save mirrors, links and cursor together |
+| Put of a known handle at a new address | Same mirror, new address |
+| Put of a new handle at an address another handle left | New mirror |
+| Removal change | Close the mirror and mark its link gone |
+| Missing row, partial page, failed read | No removal, no cursor move |
+| Page read under an older source version or cursor | Dropped |
+| Restart with a page in flight | Cursor unchanged, the page is read again |
+| Release, then select the same registration again | Keep each mirror and its id, hold its address as replaying until the replay passes it, so two mirrors never share an address |
+| List | One scope check, then saved mirrors. Revoked serves none and records the outcome |
+| Provider-specific fields | Saved as the provider sent them in `native` and rendered by provider kind. Never interpreted by the gateway |
+| Nessa closes or reopens a mirror | Stands until the provider's item version changes, as for GitHub mirrors |
+
+Shared fields (title, body, normalized status, labels) land in the mirror's
+issue row. Comments stay a live read of the opened issue (PROVIDER-023), so a
+list never reads a discussion. Local-only content is never saved: a restricted
+page is refused before the transaction, as today.
+
+The [mirror sync model](../../../docs/state/services/gateway/provider-mirror-sync.md)
+checks that the saved mirrors always equal the provider's change log up to the
+saved cursor, that a handle keeps one id, that active addresses stay unique
+through a reselect replay, and that removal needs evidence.
 
 ## Shared Product conformance
 
