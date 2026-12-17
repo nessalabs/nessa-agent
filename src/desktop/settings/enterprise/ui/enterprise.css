@@ -1,0 +1,22 @@
+.enterprise-head {
+  align-items: flex-start;
+}
+
+.enterprise-title {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+  gap: 2px;
+  min-width: 0;
+  font-size: var(--desktop-text-title);
+}
+
+.enterprise-title > .teams-title {
+  flex: none;
+}
+
+.enterprise-meta {
+  margin: 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}

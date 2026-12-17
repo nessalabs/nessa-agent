@@ -4,8 +4,8 @@ use nessa_deployment::Epoch;
 use nessa_secrets::{
     application::{
         contract_tests::{
-            key_wrap_contract, secret_store_contract, signer_race_contract, writer_race_contract,
-            StoreHarness,
+            key_wrap_contract, rotating_signer_contract, secret_store_contract,
+            signer_race_contract, writer_race_contract, StoreHarness,
         },
         DataKey, DeploymentSigner, KeyWrap, KeyWraps, SealedReads, SealedRows, SecretError,
         SecretReader, SecretStore, SignerError, WrapContext, WrapError,
@@ -241,6 +241,16 @@ fn spec_dsec_003_racing_signers_memory() {
 }
 
 #[test]
+fn spec_dsec_008_rotating_signer_memory() {
+    rotating_signer_contract(&memory());
+}
+
+#[test]
+fn spec_dsec_008_rotating_signer_sqlite() {
+    rotating_signer_contract(&sqlite(&tempfile::tempdir().unwrap()));
+}
+
+#[test]
 fn spec_dsec_001_store_sqlite() {
     secret_store_contract(&sqlite(&tempfile::tempdir().unwrap()));
 }
@@ -317,7 +327,7 @@ fn spec_dsec_001_store_postgres() {
         return;
     };
     let database = BlockingDatabase::open(&url, PoolOptions::default()).unwrap();
-    for case in ["store", "signers", "writers"] {
+    for case in ["store", "signers", "writers", "rotating"] {
         let harness = Postgres {
             target: PostgresTarget {
                 database: database.clone(),
@@ -328,6 +338,7 @@ fn spec_dsec_001_store_postgres() {
         match case {
             "store" => secret_store_contract(&harness),
             "signers" => signer_race_contract(&harness),
+            "rotating" => rotating_signer_contract(&harness),
             _ => writer_race_contract(&harness),
         }
         let refused: Result<u64, nessa_sql::SqlError> =
@@ -335,5 +346,28 @@ fn spec_dsec_001_store_postgres() {
                 .unwrap()
                 .read(|tx| tx.execute("DELETE FROM secrets", nessa_sql::params![]));
         assert!(refused.is_err(), "a reader's transaction cannot write");
+    }
+}
+
+#[test]
+fn a_secret_that_does_not_open_is_a_damaged_key_and_an_outage_is_not() {
+    for damaged in [
+        SecretError::Corrupt("row".into()),
+        SecretError::Wrap(WrapError::Damaged("blob".into())),
+    ] {
+        assert!(matches!(
+            SignerError::from(damaged),
+            SignerError::Damaged(_)
+        ));
+    }
+    for outage in [
+        SecretError::Unavailable("down".into()),
+        SecretError::Wrap(WrapError::Unavailable("down".into())),
+        SecretError::Wrap(WrapError::Refused("policy".into())),
+    ] {
+        assert_eq!(
+            SignerError::from(outage.clone()),
+            SignerError::Store(outage)
+        );
     }
 }

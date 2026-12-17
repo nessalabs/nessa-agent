@@ -1,8 +1,16 @@
 import "./teams.css"
 
-export function ReadFailure({ text, retry }: { text: string; retry: () => void }) {
+export function ReadFailure({
+  text,
+  retry,
+  flush,
+}: {
+  text: string
+  retry: () => void
+  flush?: boolean
+}) {
   return (
-    <p className="teams-empty" role="status">
+    <p className="teams-empty" role="status" data-flush={flush ? "" : undefined}>
       {text}{" "}
       <button type="button" className="teams-text-button" onClick={retry}>
         Try again

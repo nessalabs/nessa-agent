@@ -1,24 +1,66 @@
 use super::application::{
-    of_one_start, status_of, AuthorityFeed, Delivered, EnterpriseLink, FeedAnswer, Freshness,
-    OfOneSettings, Offered, Refreshed, SiblingTrust, SignInSource, ViewCache, Vouch,
+    of_one_start, status_of, ApplyAnswer, AuthorityApply, AuthorityFeed, BindAnswer,
+    EnterpriseLink, FeedAnswer, Freshness, LinkPorts, OfOneSettings, Offered, Refreshed,
+    SiblingTrust, SignInSource, ViewCache, Vouch,
 };
 use super::infrastructure::InProcessFeed;
+use super::publication::OwnFacts;
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PersonName};
-use nessa_enterprise::application::{EnterpriseStore, StoreAnswer};
+use nessa_enterprise::application::{EnterpriseStore, SignedView, StoreAnswer};
 use nessa_enterprise::domain::{
-    Actor, Binding, ClientId, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne,
+    Actor, Binding, Change, ClientId, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne,
     EnterpriseRecord, EnterpriseView, HeldMark, IdentitySource, Issuer, Membership,
     MembershipSource, OrgEntry, OrgKeys, OrgName, OrgPolicy, OrgState, PersonId, PersonRecord,
-    PinnedKeys, Revision, Standing, Subject, ViewParts,
+    PinnedKeys, Revision, Standing, Subject, VerifiedEmail, ViewParts,
 };
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
+use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
-use std::sync::{Arc, Mutex};
+use std::sync::{Arc, Mutex, OnceLock};
 
 const MAX_AGE_MS: u64 = 600_000;
+
+struct Unreachable;
+
+#[async_trait]
+impl AuthorityApply for Unreachable {
+    async fn apply(&self, _: &OrganizationId, _: Change) -> ApplyAnswer {
+        ApplyAnswer::Unreachable
+    }
+
+    async fn bind(
+        &self,
+        _: &OrganizationId,
+        _: Binding,
+        _: Option<VerifiedEmail>,
+        _: PersonName,
+    ) -> BindAnswer {
+        BindAnswer::Unreachable
+    }
+}
+
+fn read_only(
+    organization: OrganizationId,
+    feed: Arc<dyn AuthorityFeed>,
+    cache: Arc<ViewCache>,
+) -> EnterpriseLink {
+    EnterpriseLink::new(
+        organization,
+        LinkPorts {
+            feed,
+            apply: Arc::new(Unreachable),
+        },
+        cache,
+        OwnFacts {
+            keys: OrgKeys::new(vec![key(1)]).unwrap(),
+            origin: None,
+            local_issuer: None,
+        },
+    )
+}
 
 fn org(name: &str) -> OrganizationId {
     OrganizationId::new(name).unwrap()
@@ -111,28 +153,60 @@ fn view(revision: u64, issued_at_ms: u64) -> EnterpriseView {
     })
 }
 
-fn signed(view: EnterpriseView, signer: u8) -> Delivered {
-    Delivered {
-        view,
-        signed_by: key(signer),
-    }
+fn authority() -> &'static Arc<AuthoritySigner> {
+    static SIGNER: OnceLock<Arc<AuthoritySigner>> = OnceLock::new();
+    SIGNER.get_or_init(|| Arc::new(AuthoritySigner::ephemeral("o1").unwrap()))
 }
 
-const AUTHORITY_KEY: u8 = 90;
+fn stranger() -> &'static Arc<AuthoritySigner> {
+    static SIGNER: OnceLock<Arc<AuthoritySigner>> = OnceLock::new();
+    SIGNER.get_or_init(|| Arc::new(AuthoritySigner::ephemeral("o1").unwrap()))
+}
+
+fn signed(view: EnterpriseView, by: &AuthoritySigner) -> SignedView {
+    by.sign_view(view).unwrap()
+}
 
 fn cache() -> Arc<ViewCache> {
-    Arc::new(ViewCache::new(PinnedKeys::new(
-        enterprise("ent-e"),
-        org("o1"),
-        [key(AUTHORITY_KEY)],
-    )))
+    Arc::new(ViewCache::new(
+        PinnedKeys::new(enterprise("ent-e"), org("o1"), [authority().key().unwrap()]),
+        Arc::new(Ed25519ViewCheck),
+    ))
+}
+
+#[test]
+fn the_cache_follows_a_rotation_even_from_a_view_it_drops() {
+    let signer = AuthoritySigner::ephemeral("o1").unwrap();
+    let first = signer.key().unwrap();
+    let cache = Arc::new(ViewCache::new(
+        PinnedKeys::new(enterprise("ent-e"), org("o1"), [first]),
+        Arc::new(Ed25519ViewCheck),
+    ));
+    assert_eq!(cache.offer(&signed(view(2, 20), &signer)), Offered::Applied);
+    let old_key_view = signed(view(3, 30), &signer);
+    let rotated = signer
+        .rotate(nessa_deployment::Epoch::FIRST, &first)
+        .unwrap()
+        .unwrap();
+    assert_eq!(rotated.rotation.from, first);
+    assert_eq!(
+        cache.offer(&signed(view(1, 10), &signer)),
+        Offered::Dropped(Dropped::Older),
+        "an older view is dropped, but the rotation it carries is followed"
+    );
+    assert_eq!(
+        cache.offer(&old_key_view),
+        Offered::Dropped(Dropped::UnknownKey),
+        "the replaced key is no longer pinned"
+    );
+    assert_eq!(cache.offer(&signed(view(4, 40), &signer)), Offered::Applied);
 }
 
 #[test]
 fn a_view_signed_by_another_key_is_dropped() {
     let cache = cache();
     assert_eq!(
-        cache.offer(&signed(view(1, 10), 91)),
+        cache.offer(&signed(view(1, 10), stranger())),
         Offered::Dropped(Dropped::UnknownKey)
     );
     assert!(cache.held().is_none());
@@ -142,19 +216,19 @@ fn a_view_signed_by_another_key_is_dropped() {
 fn only_a_newer_view_replaces_the_held_one() {
     let cache = cache();
     assert_eq!(
-        cache.offer(&signed(view(2, 20), AUTHORITY_KEY)),
+        cache.offer(&signed(view(2, 20), authority())),
         Offered::Applied
     );
     assert_eq!(
-        cache.offer(&signed(view(1, 30), AUTHORITY_KEY)),
+        cache.offer(&signed(view(1, 30), authority())),
         Offered::Dropped(Dropped::Older)
     );
     assert_eq!(
-        cache.offer(&signed(view(2, 20), AUTHORITY_KEY)),
+        cache.offer(&signed(view(2, 20), authority())),
         Offered::Dropped(Dropped::NotNewer)
     );
     assert_eq!(
-        cache.offer(&signed(view(2, 40), AUTHORITY_KEY)),
+        cache.offer(&signed(view(2, 40), authority())),
         Offered::Applied
     );
     assert_eq!(
@@ -167,7 +241,7 @@ fn only_a_newer_view_replaces_the_held_one() {
     );
 }
 
-fn orders(items: &[Delivered]) -> Vec<Vec<Delivered>> {
+fn orders(items: &[SignedView]) -> Vec<Vec<SignedView>> {
     if items.is_empty() {
         return vec![Vec::new()];
     }
@@ -186,11 +260,11 @@ fn orders(items: &[Delivered]) -> Vec<Vec<Delivered>> {
 #[test]
 fn every_delivery_order_ends_on_the_newest_view_and_never_goes_back() {
     let deliveries = [
-        signed(view(1, 10), AUTHORITY_KEY),
-        signed(view(2, 20), AUTHORITY_KEY),
-        signed(view(2, 30), AUTHORITY_KEY),
-        signed(view(9, 99), 91),
-        signed(view(1, 10), AUTHORITY_KEY),
+        signed(view(1, 10), authority()),
+        signed(view(2, 20), authority()),
+        signed(view(2, 30), authority()),
+        signed(view(9, 99), stranger()),
+        signed(view(1, 10), authority()),
     ];
     for order in orders(&deliveries) {
         let cache = cache();
@@ -214,7 +288,7 @@ fn past_the_maximum_age_cross_organization_work_closes() {
     let cache = cache();
     assert_eq!(cache.freshness(0), Freshness::NoView);
     assert!(!cache.cross_org_open(0));
-    cache.offer(&signed(view(1, 1_000), AUTHORITY_KEY));
+    cache.offer(&signed(view(1, 1_000), authority()));
     assert_eq!(cache.freshness(1_000 + MAX_AGE_MS), Freshness::Fresh);
     assert!(cache.cross_org_open(1_000 + MAX_AGE_MS));
     assert_eq!(cache.freshness(1_001 + MAX_AGE_MS), Freshness::TooOld);
@@ -230,7 +304,7 @@ fn sibling_trust_answers_in_order() {
     let cache = cache();
     let trust = SiblingTrust::new(cache.clone());
     assert_eq!(trust.vouches(&org("o2"), &person(5), 0), Vouch::ViewTooOld);
-    cache.offer(&signed(view(1, 1_000), AUTHORITY_KEY));
+    cache.offer(&signed(view(1, 1_000), authority()));
     let now = 2_000;
     assert_eq!(
         trust.vouches(&org("o2"), &person(5), now),
@@ -290,13 +364,13 @@ impl AuthorityFeed for Scripted {
 async fn an_unreachable_authority_keeps_the_held_view_until_it_ages() {
     let feed = Arc::new(Scripted {
         answers: Mutex::new(VecDeque::from([
-            FeedAnswer::View(Box::new(signed(view(1, 1_000), AUTHORITY_KEY))),
+            FeedAnswer::View(Box::new(signed(view(1, 1_000), authority()))),
             FeedAnswer::NotModified,
             FeedAnswer::Unreachable,
         ])),
         asked: Mutex::new(Vec::new()),
     });
-    let link = EnterpriseLink::new(org("o1"), feed.clone(), cache());
+    let link = read_only(org("o1"), feed.clone(), cache());
     assert_eq!(link.refresh().await, Refreshed::Applied);
     assert_eq!(link.refresh().await, Refreshed::Kept);
     assert_eq!(link.refresh().await, Refreshed::Unreachable);
@@ -335,15 +409,18 @@ async fn the_in_process_authority_serves_the_enterprise_of_one() {
     let clock = Arc::new(ManualClock(AtomicU64::new(5_000)));
     let feed = Arc::new(InProcessFeed::new(
         authority,
-        key(AUTHORITY_KEY),
+        Arc::new(self::authority().clone()),
         clock.clone(),
     ));
-    let cache = Arc::new(ViewCache::new(PinnedKeys::new(
-        enterprise("solo-e"),
-        organization.clone(),
-        [key(AUTHORITY_KEY)],
-    )));
-    let link = EnterpriseLink::new(organization, feed, cache);
+    let cache = Arc::new(ViewCache::new(
+        PinnedKeys::new(
+            enterprise("solo-e"),
+            organization.clone(),
+            [self::authority().key().unwrap()],
+        ),
+        Arc::new(Ed25519ViewCheck),
+    ));
+    let link = read_only(organization, feed, cache);
     assert_eq!(link.refresh().await, Refreshed::Applied);
     let status = status_of(&link, true, 5_000).unwrap();
     assert_eq!(
@@ -367,11 +444,11 @@ async fn status_lists_this_organization_first_and_reports_the_view_age() {
     let feed = Arc::new(Scripted {
         answers: Mutex::new(VecDeque::from([FeedAnswer::View(Box::new(signed(
             view(3, 1_000),
-            AUTHORITY_KEY,
+            authority(),
         )))])),
         asked: Mutex::new(Vec::new()),
     });
-    let link = EnterpriseLink::new(org("o1"), feed, cache());
+    let link = read_only(org("o1"), feed, cache());
     assert_eq!(status_of(&link, true, 1_000), None);
     link.refresh().await;
     let status = status_of(&link, true, 4_000).unwrap();

@@ -15,6 +15,8 @@ axum = { version = "0.8", default-features = false, features = ["http1", "tokio"
 nessa-timer = { path = "../nessa-timer", optional = true }
 base64 = "0.22"
 nessa-auth = { path = "../nessa-auth" }
+nessa-deployment = { path = "../nessa-deployment" }
+nessa-secrets = { path = "../nessa-secrets" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-types = { path = "../nessa-types" }
 cedar-policy = { version = "=4.12.0", default-features = false }
@@ -25,7 +27,6 @@ tokio = { version = "1", features = ["rt", "sync"] }
 tracing = "0.1"
 
 [dev-dependencies]
-nessa-deployment = { path = "../nessa-deployment" }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-postgres = { path = "../nessa-postgres" }
 tempfile = "3"

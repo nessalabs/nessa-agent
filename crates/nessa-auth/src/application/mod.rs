@@ -53,6 +53,7 @@ pub mod managed_people;
 mod mapping;
 pub mod org_link;
 pub mod org_offers;
+pub mod org_publication;
 pub mod org_relay;
 pub mod origin;
 pub mod owner_moves;

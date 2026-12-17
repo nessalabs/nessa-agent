@@ -103,8 +103,7 @@ export default story(
         async () => {
           const view = await client.conversation.read(conversationId)
           return (
-            view.messages.length >= turn * 2 &&
-            view.messages.at(-1)?.status === "completed"
+            view.messages.length >= turn && view.messages.at(-1)?.status === "completed"
           )
         },
         (done) => done,

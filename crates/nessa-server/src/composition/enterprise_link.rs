@@ -1,14 +1,17 @@
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{pairing::DeviceKey, OrganizationId};
-use nessa_enterprise::application::{EnterpriseStore, StoreAnswer};
+use nessa_enterprise::application::{Authority, EnterpriseStore, StoreAnswer};
 use nessa_enterprise::domain::{
     Actor, EnterpriseRecord, MembershipSource, PinnedKeys, DEFAULT_MAX_AGE_MS,
 };
+use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
+use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
 use nessa_gateway::enterprise::application::{
-    of_one_start, EnterpriseLink, OfOneSettings, SignInSource, ViewCache,
+    of_one_start, EnterpriseLink, LinkPorts, OfOneSettings, SignInSource, ViewCache,
 };
-use nessa_gateway::enterprise::infrastructure::InProcessFeed;
+use nessa_gateway::enterprise::infrastructure::{InProcessApply, InProcessFeed, RandomIds};
+use nessa_gateway::enterprise::publication::OwnFacts;
 use nessa_gateway::env::{HostedIdentity, HostedMembership};
 use std::sync::Arc;
 
@@ -42,8 +45,18 @@ pub(super) async fn of_one(start: OfOne<'_>) -> Option<Arc<EnterpriseLink>> {
         sign_in: start.hosted.map(sign_in),
         gateway: start.gateway,
     };
-    let record = match of_one_start(&settings) {
-        Ok(record) => EnterpriseRecord::of_one(record),
+    let (record, own) = match of_one_start(&settings) {
+        Ok(start) => {
+            let own = OwnFacts {
+                keys: start.keys.clone(),
+                origin: start.origin.clone(),
+                local_issuer: settings
+                    .sign_in
+                    .is_none()
+                    .then(|| start.identity.issuer.clone()),
+            };
+            (EnterpriseRecord::of_one(start), own)
+        }
         Err(error) => {
             tracing::warn!(%error, "no enterprise of one: its settings do not make one");
             return None;
@@ -68,17 +81,47 @@ pub(super) async fn of_one(start: OfOne<'_>) -> Option<Arc<EnterpriseLink>> {
             return None;
         }
     }
-    let feed = Arc::new(InProcessFeed::new(
-        authority,
-        start.key,
+    let signer = match AuthoritySigner::ephemeral(start.organization.as_str()) {
+        Ok(signer) => signer,
+        Err(error) => {
+            tracing::warn!(%error, "no enterprise of one: its view signer did not start");
+            return None;
+        }
+    };
+    let authority_key = match signer.key() {
+        Ok(key) => key,
+        Err(error) => {
+            tracing::warn!(%error, "no enterprise of one: its view signer has no key");
+            return None;
+        }
+    };
+    let policy = match CedarEnterprisePolicy::new() {
+        Ok(policy) => policy,
+        Err(error) => {
+            tracing::warn!(%error, "no enterprise of one: its policy did not load");
+            return None;
+        }
+    };
+    let apply = Arc::new(InProcessApply::new(
+        Authority::new(authority.clone(), Arc::new(policy), Arc::new(RandomIds)),
+        authority.clone(),
         start.clock.clone(),
     ));
-    let cache = Arc::new(ViewCache::new(PinnedKeys::new(
-        enterprise,
+    let feed = Arc::new(InProcessFeed::new(
+        authority,
+        Arc::new(Arc::new(signer)),
+        start.clock.clone(),
+    ));
+    let cache = Arc::new(ViewCache::new(
+        PinnedKeys::new(enterprise, start.organization.clone(), [authority_key]),
+        Arc::new(Ed25519ViewCheck),
+    ));
+    let link = Arc::new(EnterpriseLink::new(
         start.organization.clone(),
-        [start.key],
-    )));
-    let link = Arc::new(EnterpriseLink::new(start.organization.clone(), feed, cache));
+        LinkPorts { feed, apply },
+        cache,
+        own,
+    ));
     link.refresh().await;
     Some(link)
 }

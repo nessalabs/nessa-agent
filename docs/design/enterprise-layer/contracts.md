@@ -26,7 +26,7 @@ decides anything.
 | Membership of a person in an organization, and role (admin, member) | Organization registry, the only writer. The enterprise never writes a role: `person.recoverAdmin` is a signed request the organization applies itself | `Registry.memberships` (stays) |
 | Teams and team closure | Organization registry | `registry/groups.rs` (stays) |
 | Content, shares, credentials, keys, budgets, ledger, audit | Organization | unchanged |
-| Organization rule: directory Listed or Hidden, sharing out On or Off, sharing in On or Off | Organization admin, in the organization's registry | does not exist |
+| Organization rule: directory Listed or Hidden, sharing out On or Off, sharing in On or Off | Organization admin, in the organization's registry | `Registry.org_rules` and its transitions (ENT-2c) |
 | What an organization publishes: members, admins, team names, members of teams it is asked for, rule, needs, keys, address | Organization, by its publication revision | does not exist |
 | Publication kept per organization | Enterprise authority keeps the newest | does not exist |
 | An organization's view (signed copy of enterprise facts for that organization) | Enterprise authority signs it; the organization's view cache holds it and decides from it | does not exist |
@@ -133,7 +133,7 @@ adapter inside its transaction.
 - `accept_needs(record, org, needs)` keeps a need only while the record holds a live offer from that organization to that person or team.
 - Offers keep a withdrawal mark per (resource organization, subject): a withdrawal at offer revision r ends any live offer at or below r and records r. With no live offer it records r only while the resource organization is held (Joined or Leaving) and the subject could be offered (otherwise `Unchanged`), so an organization cannot grow the record with made-up subjects; that still covers a withdrawal that arrives before its offer. An offer is `Unchanged` unless its revision is above both the live offer and the mark, and a mark never goes down. A finished leave turns the offers it ends into marks, so a replayed old offer never brings back a need. The marks live in one enterprise record: they are not copied into the enterprise of one a leave makes, so after an organization joins again it re-sends each share it still holds with a new share revision.
 - The last-admin rule (§8 rule 7) holds in an enterprise of one too: a suspension or removal that would leave no active admin among the organization's published admins is refused when one was active before. Only the organization's own publication can change who its admins are.
-- `apply_view(held, incoming, signed_by, pinned) -> Applied | Dropped(reason)`. `pinned` holds the enterprise and organization the view must name and the authority keys the organization pinned when it joined. Applies only a view signed by a pinned key, naming that enterprise and that organization (a first view too), with a higher revision than the held one, or the same revision and a later `issued_at`. Rotating the authority's key arrives with `EnterpriseSigner` (E1) and reuses the Track G `KeyRotation` rule (`org_statement::accept_rotation`); E0b has no rotation.
+- `apply_view(held, incoming, signed_by, pinned) -> Applied | Dropped(reason)`. `pinned` holds the enterprise and organization the view must name and the authority keys the organization pinned when it joined. Applies only a view signed by a pinned key, naming that enterprise and that organization (a first view too), with a higher revision than the held one, or the same revision and a later `issued_at`. The authority's key rotates by a rotation `{ from, to }`: one new key, signed by the key it replaces. `PinnedKeys::rotated(rotation)` replaces the pinned keys with `to` only when `from` is pinned and `to` is not a key it already knows, and remembers the keys it left as dropped (`PinnedKeys::restored(enterprise, organization, keys, dropped)` and `dropped()`; whoever stores the pinned keys keeps both lists), so a key a rotation replaced is never pinned again. Every new key is made fresh, so a replayed rotation starts at a key the organization no longer pins, and no issued-at order or expiry is needed (unlike Track G's `KeyRotation`; a stolen current key is outside the threat model either way). `signer::receive(held, signed, pinned)` (infrastructure; it checks the Ed25519 signatures) applies each kept rotation whose signature checks under its `from`, in order, then finds which pinned key signed the view and calls `apply_view`. When none did it answers `Dropped::BehindRotations` (`view_behind_rotations`) or `UnknownKey`; which, and why `BehindRotations` is never a reason to pin a key, is ENTORG-013 and the [key rotation model](../../state/services/enterprise/authority-key-rotation.md). `PinnedKeys::behind` (domain) holds the whole rule; `receive` only checks the signatures it is given. It answers the new pinned keys, the rotations it applied (for the organization's journal) and the view's outcome. `apply_view` and `rotated` are crate-private: `receive` is the only way an organization applies a view. Model: `AuthorityKeyRotation` owns which key the organization pins (`PinnedOnlyHonest`, `OldViewNeverBehind`, `GapOnlyPastTheChain`); `EnterpriseView` keeps one key and owns revision order and age.
 - `fresh(held, now) = now - held.issued_at <= held.max_age`.
 - `visitor_facts(view, held_statements, statement, now) -> VisitorFacts` computes, and decides nothing: signer Joined, person an Active member of the signer, statement toward this organization, statement current, statement newest for (signer, person), view fresh, signer's sharing in. Cedar decides from them (section 4).
 - `vouch_facts(view, person, toward, now)`: target Joined, person an Active member here, view fresh. Cedar decides from them with the organization's own rule.
@@ -167,13 +167,38 @@ Track G does today, and the new cross-organization permits add the
 | `EnterpriseFeed` | authority | `view(org, after: { enterprise, revision, issued_at_ms }?, now)`; `watch(org)` in E1 | `View`, `NotModified` (only when `after` names the organization's current enterprise and its current revision, and was issued less than half the maximum age ago, so a quiet enterprise re-signs before a view ages out: `not_modified` in `view.rs`), `NotHeld`, `Unavailable` (the store could not be read) |
 | `EnterprisePolicyEvaluator` | authority | `evaluate(actor, change, record)` | allow or refuse, from Cedar |
 | `EnterpriseIdSource` | authority | `person_id()`, `enterprise_id()`, `invite_id()` | a fresh id |
-| `EnterpriseSigner` | authority | `sign(view)`; new `SigningDomain` `nessa-enterprise-view/v1` | signature |
-| `ViewCache` | organization | `held()`, `offer(view)` | `Applied`, `Dropped(reason)` |
+| `EnterpriseSigner` | authority | `sign(view)`, `current_key()`; signs the canonical bytes of the view (schema `Signing`, checked against the known Ed25519 answer in the vectors; a signed view is sent exactly as its canonical bytes, every list in the order the encoder writes it, and `decode_response` refuses a view that would decode to other bytes than were sent) under `SigningDomain` `nessa-enterprise-view/v1`, rotations over the canonical bytes of `{ from, to }` under `nessa-enterprise-rotation/v1`. `AuthoritySigner` sits on `nessa_secrets::RotatingSigner`, made with a fixed `RotationPolicy` (that domain, that body, `MAX_KEPT_ROTATIONS` kept): the private key and the kept rotations in one reserved deployment secret (`rotating-signer`, which no caller of the secret store can read, write or remove and a verify-only KMS grant cannot decrypt), written by compare-and-set under the deployment fence and opened again only when its revision moves. Rotation is not on the port: `AuthoritySigner::rotate(epoch, from)` answers no rotation when the keyring no longer holds `from` or moved before the write, and otherwise `KeyRotated { epoch, rotation, before, after }` (the keyring revisions), which `nessa enterprise rotate-key` (E1c) records with its initiator in the authority's audit | `SignedView { view, signature, rotations }`; `SignerFault::Unavailable` (the store or key service did not answer, or the leader was deposed) or `SignerFault::Damaged` (the keyring is missing or does not open) |
+| `ViewCache` | organization | `held()`, `offer(signed view)` (through the `SignedViewCheck` port, whose `Ed25519ViewCheck` adapter is `signer::receive`, keeping the pinned keys it answers) | `Applied`, `Dropped(reason)` |
 | `PersonDirectory` | organization | `resolve(binding)`, `person(id)`, `search(query, after)`, `teams(org)` | reads the held view only |
 | `SiblingTrust` | organization | `vouches(signer, person, now)` | `Keys(..)`, `NotSibling`, `NotMember`, `ViewTooOld` |
+| `AuthorityFeed` | organization | `view(org, after?)`: the gateway's side of `EnterpriseFeed`, signed | `View(signed)`, `NotModified`, `NotHeld`, `Unreachable` |
+| `AuthorityApply` | organization | `apply(org, change)` with the organization as actor (`Publish`, `Leave`, later `Join`), `bind(org, binding, email?, displayName)` | `Committed`, `Unchanged`, `Refused(reason)`, `Busy` (contention outlasted the retries), `Unreachable` (store or transport down); `bind` answers `Bound(person)` in place of `Committed`/`Unchanged` |
+| `OrganizationRegistry` | organization (`nessa-auth`) | `snapshot(org)`: registry revision, active people (admin or not, external subject, name), active teams with their closure members, rule; `set_rule(org, initiator, base revision, rule?)`, `note_leave(org, initiator, at)` and `settle_leave(org, noted revision, outcome)` (who asked to leave and what came of it: leaving, refused with its code, or unanswered) | a snapshot, or the new revision; `NotMember`, `RevisionConflict { revision }`, `Capacity`, `Unavailable` |
 
 The embedded authority (enterprise of one) implements the authority ports in
 the gateway process and has no wire.
+
+The organization's link (`nessa-gateway` `enterprise::application::EnterpriseLink`,
+as built in ENT-2c) reaches its authority only through `AuthorityFeed` and
+`AuthorityApply`. Over the embedded enterprise of one these are
+`InProcessFeed` and `InProcessApply`; a served authority's one client
+adapter implements both (ENT-1c), and the composition root picks which. One
+pass of the link: read the registry snapshot, take each member's binding
+(issuer and client from the view's identity source, subject the external
+sign-in subject or else the principal id), look it up among the people the
+held view lists as this organization's members, bind each member it does not
+find, then publish at the snapshot's registry revision (a member signed in under another issuer than the enterprise's identity source is skipped, never bound, and so is a member with no sign-in unless the enterprise's issuer is this gateway's own local issuer; an organization past the publication bounds publishes nothing and binds nobody), so the publication
+revision is the registry revision and an older one is answered `Unchanged`.
+The enterprise record is the only map from a member to a person; the gateway
+keeps none. A pass whose content equals the last committed one sends nothing.
+The link keeps no lifecycle state: whether it is Joined, Leaving or Left is the held view's `OrgEntry.state`, refreshed after every write. While Leaving a pass only binds (a Leaving organization cannot publish, and a
+bind adds the person to its carried set). Before anything else `enterprise.leave` records in the registry who asked and when (`Registry.enterprise_leave_requests`, newest 512 kept), since the enterprise's own audit names only the organization, and once answered records the outcome on that same request; when that record fails (including when 512 newer requests trimmed the request away first, which `settle_leave` answers `Capacity`) the call answers `enterprise_unavailable` even if the leave committed (the view still says Leaving), and asking again records a new request with its outcome. It then holds the
+registry fence from the snapshot through the publication's commit until the
+leave is answered (at most 4 s, waiting for a pass already running included, under the registry's 5 s write wait so a waiting registry write still lands; then the link reads its state again and answers `leaving` or `enterprise_unavailable`), and sends
+`Leave` only after the publication committed. The authority finishes a leave
+no sooner than the view's maximum age after the `Leave` (or `RemoveOrg`)
+commit, which the model `OrgLinkLeave` assumes; a second `enterprise.leave`
+while Leaving answers the same.
 
 ## 6. Wire between an organization gateway and a served authority
 
@@ -185,7 +210,7 @@ As built in E0b (`nessa-enterprise::infrastructure::wire`, schema and vectors
 agree with the Rust decoder; a case the schema cannot express is named so in
 the vectors):
 
-- `enterprise.view { organization, after?: { enterprise, revision, issuedAtMs } }` answers `{ kind: view, view, signature }` or `{ kind: notModified }`
+- `enterprise.view { organization, after?: { enterprise, revision, issuedAtMs } }` answers `{ kind: view, view, signature, rotations: [{ from, to, signature }] }` (at most `MAX_KEPT_ROTATIONS` rotations, oldest first, one unbroken chain to the signing key) or `{ kind: notModified }`
 - `enterprise.publish { publication }`
 - `enterprise.join { acceptance }` (the acceptance carries its `proof`), `enterprise.leave { organization }`
 - `enterprise.person.bind { binding, email?, displayName }` (first sign-in) answers `{ kind: bound, person }`
@@ -201,7 +226,10 @@ the vectors):
 |---|---|---|
 | `enterprise.status` | any member | new: id, name, your role, organizations you can see, view revision and age |
 | `enterprise.orgs`, `enterprise.invite`, `enterprise.withdrawInvite`, `enterprise.removeOrg`, `enterprise.setPolicy`, `enterprise.setIdentity`, `enterprise.admins.set` | enterprise admin | new |
-| `enterprise.join`, `enterprise.leave`, `org.policy.get`, `org.policy.set` | organization admin | new |
+| `enterprise.leave` | organization admin (grant `credential.manage`, as `org.unlink`) | new (ENT-2c): records who asked, publishes, then records the leave; answers `{ state: leaving }`, or `enterprise_of_one`, `enterprise_refused { refusal }`, `enterprise_publication_too_large`, `enterprise_unavailable` |
+| `org.policy.get` | any member | new (ENT-2c): `{ revision, rule, chosen }`; while none is chosen, `rule` is the enterprise's own policy from the held view (`EnterpriseRecord::policy_of` applies it to an organization that publishes none) |
+| `org.policy.set { revision, rule? }` | organization admin (Cedar `org.policy.set`) | new (ENT-2c): the registry keeps the rule and who set it; `revision_conflict`, `org_policy_capacity`, `org_policy_unavailable`; the enterprise sees it at the next publication |
+| `enterprise.join` | organization admin | new (ENT-2d) |
 | `directory.search { query, after }` | any member | new; pages of 32 |
 | `directory.teams { organization }` | any member | new |
 | `visitor.statement { toward, windowKey }` | any member | new |
@@ -290,8 +318,9 @@ It stands in only for what E1 owns: the calling organization comes from the
 organization fails that caller binding with HTTP 403, outside the wire's
 refusal codes and the audit log, as a missing header fails with 401; an
 admin's `session` is read as their person id and acts on the one served
-enterprise; join proofs are not checked; views carry an all-zero signature; a
-frame that does not decode answers HTTP 400. The step from a wire call to an
+enterprise; join proofs are not checked; views carry an all-zero signature and no
+rotations, so `receive` drops them as `UnknownKey` and no real gateway is
+pointed at the stand-in; a frame that does not decode answers HTTP 400. The step from a wire call to an
 authority call (which enterprise holds the caller, `busy` after retries,
 `conflict` for an admin's stale revision) follows sections 4 and 6 and lives
 in the stand-in until E1's `serve` owns it. The organizations it founds
@@ -324,7 +353,7 @@ ENTORG-012). Section 3 states both.
 
 - **`domain`** holds the facts and the pure rules. Nothing there reads a clock, a store or the network: callers pass the time, the Cedar answer and where an organization is held, and get back a decision or a set of facts.
 - **`application`** holds the ports and the `Authority`. The authority asks the policy about a change at the revision it read, then hands the change and that answer to the store, which refuses an answer given at any other revision.
-- **`infrastructure`** holds the in-memory authority (store and feed under one lock, for tests and the embedded enterprise of one until E1's composition), the SQL store (`sql`, SQLite and Postgres, with its storage codec), the Cedar policy for who may make each change, and the wire codec.
+- **`infrastructure`** holds the in-memory authority (store and feed under one lock, for tests and the embedded enterprise of one until E1's composition), the SQL store (`sql`, SQLite and Postgres, with its storage codec), the view signer on `nessa-secrets`' rotating signer (`AuthoritySigner::ephemeral` keeps its keyring in memory, for the embedded enterprise of one whose authority is in memory too: both start again with the gateway, so its view cache pins the fresh key) and the organization side check of signed views (`signer::receive`), the Cedar policy for who may make each change, and the wire codec.
 
 ```text
 caller ──▶ Authority ──▶ EnterprisePolicyEvaluator (Cedar, at revision r)

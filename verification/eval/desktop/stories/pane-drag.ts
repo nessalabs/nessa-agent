@@ -58,14 +58,28 @@ async function dragResidueCount(page: Page): Promise<number> {
 }
 
 async function liftPane(page: Page, index: number, abort: AbortSignal): Promise<void> {
+  await waitFor(
+    () => page.locator("[data-split-flying]").count(),
+    (count) => count === 0,
+    abort,
+    "panes to finish moving before a lift",
+  )
   const handle = page.locator(PANE).nth(index).locator(PANE_DRAG_HANDLE).first()
-  const box = await handle.boundingBox()
-  assert.ok(box !== null, `pane ${index} drag handle must have a bounding box`)
-  const startX = box.x + Math.min(48, box.width / 2)
-  const startY = box.y + box.height / 2
-  await page.mouse.move(startX, startY)
+  const start = await handle.evaluate((header) => {
+    const box = header.getBoundingClientRect()
+    const y = box.top + box.height / 2
+    for (let x = box.left + 24; x < box.right - 8; x += 8) {
+      const hit = document.elementFromPoint(x, y)
+      if (!hit || !header.contains(hit)) continue
+      const control = hit.closest("button, input, textarea, a, [role='menuitem']")
+      if (!control || !header.contains(control)) return { x, y }
+    }
+    return null
+  })
+  assert.ok(start !== null, `pane ${index} drag handle must have a spot free of controls`)
+  await page.mouse.move(start.x, start.y)
   await page.mouse.down()
-  await page.mouse.move(startX + 18, startY + 12, { steps: 6 })
+  await page.mouse.move(start.x + 18, start.y + 12, { steps: 6 })
   await waitFor(
     () => page.locator(DRAGGING).count(),
     (count) => count > 0,
@@ -108,9 +122,30 @@ export default story(
       )
     }
 
+    if ((await page.locator(WORKSPACE).getAttribute("data-list")) === "open") {
+      await page.keyboard.press("ControlOrMeta+Alt+KeyS")
+      await waitFor(
+        () => page.locator(WORKSPACE).getAttribute("data-list"),
+        (val) => val !== "open",
+        abort,
+        "session list to close before drag checks",
+      )
+    }
+
     while ((await page.locator(PANE).count()) < 4) {
       const next = (await page.locator(PANE).count()) + 1
-      await page.keyboard.press("ControlOrMeta+Shift+n")
+      await waitFor(
+        () => page.locator("[data-split-flying]").count(),
+        (count) => count === 0,
+        abort,
+        "panes to finish moving before the next split",
+      )
+      const widths = (await paneBoxes(page)).map((box) => box.w)
+      const widest = widths.indexOf(Math.max(...widths))
+      await page.keyboard.press(`ControlOrMeta+${widest + 1}`)
+      await page.keyboard.press(
+        next <= 3 ? "ControlOrMeta+Shift+n" : "ControlOrMeta+Shift+Backslash",
+      )
       await waitFor(
         () => page.locator(PANE).count(),
         (count) => count === next,

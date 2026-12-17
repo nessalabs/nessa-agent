@@ -20,8 +20,25 @@ export default story(
 
     const chatA = randomUUID()
     const chatB = randomUUID()
-    await client.conversation.create({ conversationId: chatA, agent: "codex" })
-    await client.conversation.create({ conversationId: chatB, agent: "codex" })
+    for (const [chat, opening] of [
+      [chatA, "open chat A"],
+      [chatB, "open chat B"],
+    ] as const) {
+      await client.conversation.create({ conversationId: chat, agent: "codex" })
+      await agents.codex.queueTurn({
+        steps: [{ do: "text", chunks: [`${opening} ready`] }, { do: "end" }],
+      })
+      await client.conversation.submit(client.conversation.prepare(chat, opening))
+      await waitFor(
+        async () =>
+          (await client.conversation.read(chat)).messages.some(
+            (msg) => msg.userText === opening && msg.status === "completed",
+          ),
+        (done) => done,
+        abort,
+        `${opening} turn to complete`,
+      )
+    }
 
     await waitFor(
       () => page.locator("[data-workspace]").count(),

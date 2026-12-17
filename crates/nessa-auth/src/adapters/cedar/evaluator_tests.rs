@@ -577,6 +577,11 @@ fn only_an_active_admin_who_manages_credentials_names_people() {
 }
 
 #[test]
+fn only_an_active_admin_who_manages_credentials_sets_the_organization_rule() {
+    only_an_active_credential_admin("org.policy.set");
+}
+
+#[test]
 fn only_an_active_admin_who_manages_credentials_reads_usage_and_sets_limits() {
     for action in ["usage.read", "budget.manage"] {
         only_an_active_credential_admin(action);

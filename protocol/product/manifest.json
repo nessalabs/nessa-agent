@@ -1771,6 +1771,24 @@
       "lane": "requests",
       "result": "EnterpriseStatusResult"
     },
+    "enterprise.leave": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "EnterpriseLeaveResult"
+    },
+    "org.policy.get": {
+      "params": null,
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "OrgPolicyGetResult"
+    },
+    "org.policy.set": {
+      "params": "OrgPolicySetParams",
+      "grant": "org.policy.set",
+      "lane": "requests",
+      "result": "OrgPolicySetResult"
+    },
     "org.linkStatus": {
       "params": null,
       "grant": "conversation.write",

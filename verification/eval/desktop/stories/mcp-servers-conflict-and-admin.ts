@@ -28,23 +28,19 @@ export default story(
     const configPath = join(served.namespace, "config.json")
     const duplicateName = "eval-dup-mcp"
 
-    await world.server.restart({
-      whileStopped: () => {
-        const config = JSON.parse(readFileSync(configPath, "utf8")) as ConfigFile
-        config.agents = config.agents ?? {}
-        config.agents.mcpServers = [
-          { name: duplicateName, command: process.execPath, args: ["-v"], enabled: true },
-          {
-            name: duplicateName,
-            command: process.execPath,
-            args: ["--version"],
-            enabled: true,
-          },
-        ]
-        writeFileSync(configPath, JSON.stringify(config))
-        chmodSync(configPath, 0o600)
+    const config = JSON.parse(readFileSync(configPath, "utf8")) as ConfigFile
+    config.agents = config.agents ?? {}
+    config.agents.mcpServers = [
+      { name: duplicateName, command: process.execPath, args: ["-v"], enabled: true },
+      {
+        name: duplicateName,
+        command: process.execPath,
+        args: ["--version"],
+        enabled: true,
       },
-    })
+    ]
+    writeFileSync(configPath, JSON.stringify(config))
+    chmodSync(configPath, 0o600)
 
     const opened = await people.owner.window("chromium", { host: "desktop" })
     const { page } = opened
@@ -141,8 +137,8 @@ export default story(
       )
       await openSettings(nonAdmin.page, abort, "MCP servers")
       await waitFor(
-        () => nonAdmin.page.locator("[data-mcp-notice], [data-mcp-unreachable]").count(),
-        (count) => count > 0,
+        () => nonAdmin.page.locator('[data-mcp-servers="not-admin"]').count(),
+        (count) => count === 1,
         abort,
         "non-admin notice to render",
       )
