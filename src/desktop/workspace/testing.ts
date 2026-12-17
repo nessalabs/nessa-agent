@@ -29,6 +29,7 @@ import { panesOf, type Pane, type PaneLayout } from "../split-panes/model/pane-l
 import { paneItemOf } from "./model/pane-item"
 import { loadWorkspace } from "./adapters/store/commands"
 import { fixtureCatalog } from "./adapters/in-memory/fixture-catalog"
+import sampleIssuesDashboard from "./adapters/in-memory/sample-issues.dashboard.json?raw"
 import { workspaceActions } from "./adapters/store/slice"
 import { initialWorkspace, type WorkspaceState } from "./application/workspace-state"
 import { LOCAL_GATEWAY_ID } from "./model/gateway-id"
@@ -37,6 +38,8 @@ import { LOCAL_GATEWAY_ID } from "./model/gateway-id"
  * What a pane shows, as a test reads it: a session's id, or a widget as
  * `widget <plugin>/<id>` — read through the one codec, as every reader is.
  */
+export { sampleIssuesDashboard }
+
 export function shownBy(pane: Pane): string {
   const item = paneItemOf(pane.item)
   if (!item) throw new Error(`a pane holds a key the codec did not write: ${pane.item}`)

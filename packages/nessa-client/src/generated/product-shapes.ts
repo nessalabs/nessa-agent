@@ -1497,7 +1497,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ArtifactId:
     '{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"}',
   ArtifactKind:
-    '{"type":["string"],"enum":["document","page","text","word","spreadsheet","slides","pdf","image","video","audio","code","data","archive","other"]}',
+    '{"type":["string"],"enum":["document","page","dashboard","text","word","spreadsheet","slides","pdf","image","video","audio","code","data","archive","other"]}',
   ArtifactLibraryCursor:
     '{"type":["object"],"additionalProperties":false,"properties":{"incarnation":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"},"seq":{"type":["integer"],"minimum":1},"at":{"type":["integer"],"minimum":0}},"required":["incarnation","seq"]}',
   ArtifactLibraryParams:

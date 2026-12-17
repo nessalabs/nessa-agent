@@ -1,0 +1,719 @@
+{
+  "format": "nessa.dashboard/1",
+  "title": "Nessa agent issues",
+  "summary": "{total} issues in the sample: {closed} closed ({closedShare}), {open} still open, and {bugs} carry the bug label.",
+  "sources": [
+    {
+      "id": "issues",
+      "name": "nessa-agent GitHub issues",
+      "file": "issues.json",
+      "script": {
+        "command": "gh api repos/nessalabs/nessa-agent/issues --paginate -f state=all > issues.json",
+        "every": "day"
+      },
+      "pulledAt": "2026-12-17T06:30:00Z",
+      "note": "Sample data for the mock, not real issues.",
+      "rows": [
+        {
+          "number": 2300,
+          "title": "Composer loses the draft after a gateway restart",
+          "state": "open",
+          "labels": ["bug", "priority-high"],
+          "created": "2026-11-15",
+          "closed": null
+        },
+        {
+          "number": 2297,
+          "title": "Agents overview preview jumps on resize",
+          "state": "closed",
+          "labels": ["bug", "frontend"],
+          "created": "2026-12-06",
+          "closed": "2026-12-14"
+        },
+        {
+          "number": 2294,
+          "title": "Library shows a blank thumbnail for CSV files",
+          "state": "closed",
+          "labels": ["bug", "reliability"],
+          "created": "2026-11-18",
+          "closed": "2026-11-26"
+        },
+        {
+          "number": 2291,
+          "title": "Sign-in card repeats after Claude login expires",
+          "state": "closed",
+          "labels": ["bug", "frontend"],
+          "created": "2026-10-28",
+          "closed": "2026-10-31"
+        },
+        {
+          "number": 2288,
+          "title": "Terminal tab keeps the old size after a split",
+          "state": "closed",
+          "labels": ["bug"],
+          "created": "2026-11-10",
+          "closed": "2026-11-13"
+        },
+        {
+          "number": 2285,
+          "title": "Codex turn hangs when the MCP server is slow",
+          "state": "closed",
+          "labels": ["bug"],
+          "created": "2026-12-01",
+          "closed": "2026-12-02"
+        },
+        {
+          "number": 2282,
+          "title": "Decisions view misses a reply sent from the phone",
+          "state": "closed",
+          "labels": ["bug", "reliability"],
+          "created": "2026-12-01",
+          "closed": "2026-12-01"
+        },
+        {
+          "number": 2279,
+          "title": "Add a Recents tab to the Library",
+          "state": "closed",
+          "labels": ["enhancement", "frontend"],
+          "created": "2026-10-28",
+          "closed": "2026-10-29"
+        },
+        {
+          "number": 2276,
+          "title": "Show the model name on hover in the composer",
+          "state": "closed",
+          "labels": ["enhancement", "frontend"],
+          "created": "2026-11-21",
+          "closed": "2026-11-21"
+        },
+        {
+          "number": 2273,
+          "title": "Retry row folds two failures into one",
+          "state": "open",
+          "labels": ["enhancement"],
+          "created": "2026-11-30",
+          "closed": null
+        },
+        {
+          "number": 2270,
+          "title": "Project tabs flicker when switching gateways",
+          "state": "closed",
+          "labels": ["ci"],
+          "created": "2026-11-01",
+          "closed": "2026-11-02"
+        },
+        {
+          "number": 2267,
+          "title": "Kiro login link opens twice",
+          "state": "closed",
+          "labels": ["bug"],
+          "created": "2026-11-01",
+          "closed": "2026-11-01"
+        },
+        {
+          "number": 2264,
+          "title": "Search ignores archived chats",
+          "state": "closed",
+          "labels": ["bug", "priority-high"],
+          "created": "2026-12-04",
+          "closed": "2026-12-12"
+        },
+        {
+          "number": 2261,
+          "title": "Add keyboard shortcut for the quick switcher",
+          "state": "open",
+          "labels": ["ci"],
+          "created": "2026-12-14",
+          "closed": null
+        },
+        {
+          "number": 2258,
+          "title": "Dark mode code block loses its border",
+          "state": "closed",
+          "labels": ["bug", "reliability"],
+          "created": "2026-11-14",
+          "closed": "2026-11-15"
+        },
+        {
+          "number": 2255,
+          "title": "Gateway pairing fails after sleep",
+          "state": "closed",
+          "labels": ["reliability"],
+          "created": "2026-10-31",
+          "closed": "2026-11-08"
+        },
+        {
+          "number": 2252,
+          "title": "Voice call drops when the window loses focus",
+          "state": "closed",
+          "labels": ["bug", "frontend"],
+          "created": "2026-11-16",
+          "closed": "2026-11-17"
+        },
+        {
+          "number": 2249,
+          "title": "Artifacts chip shows the wrong kind for SVG",
+          "state": "closed",
+          "labels": ["ci"],
+          "created": "2026-11-02",
+          "closed": "2026-11-03"
+        },
+        {
+          "number": 2246,
+          "title": "Stress run times out on the nightly seed",
+          "state": "open",
+          "labels": ["bug", "priority-high"],
+          "created": "2026-11-04",
+          "closed": null
+        },
+        {
+          "number": 2243,
+          "title": "Release build signing fails on CI",
+          "state": "open",
+          "labels": ["bug", "frontend"],
+          "created": "2026-10-28",
+          "closed": null
+        },
+        {
+          "number": 2240,
+          "title": "Settings sheet scrolls under the titlebar",
+          "state": "closed",
+          "labels": ["ci"],
+          "created": "2026-12-13",
+          "closed": "2026-12-15"
+        },
+        {
+          "number": 2237,
+          "title": "OpenCode asks twice before an MCP read",
+          "state": "closed",
+          "labels": ["reliability"],
+          "created": "2026-12-09",
+          "closed": "2026-12-14"
+        },
+        {
+          "number": 2234,
+          "title": "Pinned outputs lose their order after restart",
+          "state": "open",
+          "labels": ["enhancement", "frontend"],
+          "created": "2026-10-30",
+          "closed": null
+        },
+        {
+          "number": 2231,
+          "title": "Chat details card cuts off long titles",
+          "state": "closed",
+          "labels": ["bug"],
+          "created": "2026-11-25",
+          "closed": "2026-11-25"
+        },
+        {
+          "number": 2228,
+          "title": "Add CSV export to the Issues view",
+          "state": "closed",
+          "labels": ["enhancement", "frontend"],
+          "created": "2026-12-11",
+          "closed": "2026-12-16"
+        },
+        {
+          "number": 2225,
+          "title": "Flaky test in the chat list feed",
+          "state": "closed",
+          "labels": ["bug"],
+          "created": "2026-12-10",
+          "closed": "2026-12-12"
+        },
+        {
+          "number": 2222,
+          "title": "Cloud box resume shows a stale status",
+          "state": "closed",
+          "labels": ["reliability"],
+          "created": "2026-11-24",
+          "closed": "2026-11-24"
+        },
+        {
+          "number": 2219,
+          "title": "Model picker star cannot be undone",
+          "state": "closed",
+          "labels": ["enhancement"],
+          "created": "2026-10-29",
+          "closed": "2026-10-30"
+        },
+        {
+          "number": 2216,
+          "title": "Thread pill shows a raw id",
+          "state": "closed",
+          "labels": ["reliability"],
+          "created": "2026-12-12",
+          "closed": "2026-12-15"
+        },
+        {
+          "number": 2213,
+          "title": "Plan steps spinner keeps running after done",
+          "state": "closed",
+          "labels": [],
+          "created": "2026-10-31",
+          "closed": "2026-11-03"
+        },
+        {
+          "number": 2210,
+          "title": "Composer loses the draft after a gateway restart",
+          "state": "open",
+          "labels": ["bug", "priority-high"],
+          "created": "2026-11-12",
+          "closed": null
+        },
+        {
+          "number": 2207,
+          "title": "Agents overview preview jumps on resize",
+          "state": "closed",
+          "labels": ["ci"],
+          "created": "2026-11-30",
+          "closed": "2026-12-03"
+        },
+        {
+          "number": 2204,
+          "title": "Library shows a blank thumbnail for CSV files",
+          "state": "open",
+          "labels": ["bug", "reliability"],
+          "created": "2026-12-08",
+          "closed": null
+        },
+        {
+          "number": 2201,
+          "title": "Sign-in card repeats after Claude login expires",
+          "state": "closed",
+          "labels": ["bug", "reliability"],
+          "created": "2026-11-04",
+          "closed": "2026-11-05"
+        },
+        {
+          "number": 2198,
+          "title": "Terminal tab keeps the old size after a split",
+          "state": "closed",
+          "labels": ["enhancement"],
+          "created": "2026-12-07",
+          "closed": "2026-12-12"
+        },
+        {
+          "number": 2195,
+          "title": "Codex turn hangs when the MCP server is slow",
+          "state": "closed",
+          "labels": ["bug", "priority-high"],
+          "created": "2026-11-11",
+          "closed": "2026-11-12"
+        },
+        {
+          "number": 2192,
+          "title": "Decisions view misses a reply sent from the phone",
+          "state": "closed",
+          "labels": ["enhancement"],
+          "created": "2026-11-29",
+          "closed": "2026-12-01"
+        },
+        {
+          "number": 2189,
+          "title": "Add a Recents tab to the Library",
+          "state": "open",
+          "labels": ["bug"],
+          "created": "2026-12-09",
+          "closed": null
+        },
+        {
+          "number": 2186,
+          "title": "Show the model name on hover in the composer",
+          "state": "open",
+          "labels": [],
+          "created": "2026-11-24",
+          "closed": null
+        },
+        {
+          "number": 2183,
+          "title": "Retry row folds two failures into one",
+          "state": "closed",
+          "labels": ["bug", "frontend"],
+          "created": "2026-11-20",
+          "closed": "2026-11-23"
+        },
+        {
+          "number": 2180,
+          "title": "Project tabs flicker when switching gateways",
+          "state": "closed",
+          "labels": ["bug", "reliability"],
+          "created": "2026-11-25",
+          "closed": "2026-11-25"
+        },
+        {
+          "number": 2177,
+          "title": "Kiro login link opens twice",
+          "state": "open",
+          "labels": ["reliability"],
+          "created": "2026-10-30",
+          "closed": null
+        },
+        {
+          "number": 2174,
+          "title": "Search ignores archived chats",
+          "state": "closed",
+          "labels": ["bug", "frontend"],
+          "created": "2026-11-05",
+          "closed": "2026-11-05"
+        },
+        {
+          "number": 2171,
+          "title": "Add keyboard shortcut for the quick switcher",
+          "state": "closed",
+          "labels": ["bug", "frontend"],
+          "created": "2026-10-26",
+          "closed": "2026-11-03"
+        },
+        {
+          "number": 2168,
+          "title": "Dark mode code block loses its border",
+          "state": "closed",
+          "labels": ["bug", "reliability"],
+          "created": "2026-11-18",
+          "closed": "2026-11-18"
+        },
+        {
+          "number": 2165,
+          "title": "Gateway pairing fails after sleep",
+          "state": "closed",
+          "labels": ["ci"],
+          "created": "2026-12-04",
+          "closed": "2026-12-05"
+        },
+        {
+          "number": 2162,
+          "title": "Voice call drops when the window loses focus",
+          "state": "closed",
+          "labels": ["bug", "frontend"],
+          "created": "2026-12-03",
+          "closed": "2026-12-03"
+        },
+        {
+          "number": 2159,
+          "title": "Artifacts chip shows the wrong kind for SVG",
+          "state": "open",
+          "labels": ["reliability"],
+          "created": "2026-11-26",
+          "closed": null
+        },
+        {
+          "number": 2156,
+          "title": "Stress run times out on the nightly seed",
+          "state": "closed",
+          "labels": ["enhancement"],
+          "created": "2026-11-25",
+          "closed": "2026-11-25"
+        },
+        {
+          "number": 2153,
+          "title": "Release build signing fails on CI",
+          "state": "closed",
+          "labels": ["reliability"],
+          "created": "2026-11-01",
+          "closed": "2026-11-02"
+        },
+        {
+          "number": 2150,
+          "title": "Settings sheet scrolls under the titlebar",
+          "state": "closed",
+          "labels": ["bug", "reliability"],
+          "created": "2026-12-09",
+          "closed": "2026-12-09"
+        },
+        {
+          "number": 2147,
+          "title": "OpenCode asks twice before an MCP read",
+          "state": "closed",
+          "labels": ["bug"],
+          "created": "2026-11-28",
+          "closed": "2026-12-06"
+        },
+        {
+          "number": 2144,
+          "title": "Pinned outputs lose their order after restart",
+          "state": "closed",
+          "labels": ["enhancement", "frontend"],
+          "created": "2026-12-13",
+          "closed": "2026-12-13"
+        },
+        {
+          "number": 2141,
+          "title": "Chat details card cuts off long titles",
+          "state": "closed",
+          "labels": ["ci"],
+          "created": "2026-11-28",
+          "closed": "2026-11-29"
+        },
+        {
+          "number": 2138,
+          "title": "Add CSV export to the Issues view",
+          "state": "open",
+          "labels": [],
+          "created": "2026-12-14",
+          "closed": null
+        },
+        {
+          "number": 2135,
+          "title": "Flaky test in the chat list feed",
+          "state": "closed",
+          "labels": ["bug", "reliability"],
+          "created": "2026-11-16",
+          "closed": "2026-11-17"
+        },
+        {
+          "number": 2132,
+          "title": "Cloud box resume shows a stale status",
+          "state": "closed",
+          "labels": ["bug", "reliability"],
+          "created": "2026-11-20",
+          "closed": "2026-11-21"
+        },
+        {
+          "number": 2129,
+          "title": "Model picker star cannot be undone",
+          "state": "closed",
+          "labels": ["bug"],
+          "created": "2026-11-28",
+          "closed": "2026-11-28"
+        },
+        {
+          "number": 2126,
+          "title": "Thread pill shows a raw id",
+          "state": "closed",
+          "labels": ["bug", "reliability"],
+          "created": "2026-12-15",
+          "closed": "2026-12-16"
+        },
+        {
+          "number": 2123,
+          "title": "Plan steps spinner keeps running after done",
+          "state": "closed",
+          "labels": ["reliability"],
+          "created": "2026-12-09",
+          "closed": "2026-12-11"
+        }
+      ]
+    }
+  ],
+  "metrics": [
+    {
+      "id": "total",
+      "label": "Issues",
+      "description": "Every issue in the source.",
+      "source": "issues",
+      "formula": {
+        "count": {}
+      }
+    },
+    {
+      "id": "closed",
+      "label": "Closed",
+      "description": "Issues whose state is closed.",
+      "source": "issues",
+      "formula": {
+        "count": {
+          "where": {
+            "state": "closed"
+          }
+        }
+      }
+    },
+    {
+      "id": "open",
+      "label": "Open",
+      "description": "Issues whose state is open.",
+      "source": "issues",
+      "formula": {
+        "count": {
+          "where": {
+            "state": "open"
+          }
+        }
+      }
+    },
+    {
+      "id": "closedShare",
+      "label": "Closed share",
+      "description": "Closed issues as a share of all issues, rounded to the nearest percent.",
+      "source": "issues",
+      "formula": {
+        "ratio": {
+          "of": "closed",
+          "to": "total"
+        }
+      },
+      "format": "percent"
+    },
+    {
+      "id": "bugs",
+      "label": "Bugs",
+      "description": "Issues with the bug label.",
+      "source": "issues",
+      "formula": {
+        "count": {
+          "where": {
+            "labels": "bug"
+          }
+        }
+      }
+    },
+    {
+      "id": "bugsClosed",
+      "label": "Bugs closed",
+      "description": "Closed issues with the bug label.",
+      "source": "issues",
+      "formula": {
+        "count": {
+          "where": {
+            "labels": "bug",
+            "state": "closed"
+          }
+        }
+      }
+    },
+    {
+      "id": "daysToClose",
+      "label": "Median days to close",
+      "description": "Half of the closed issues closed within this many days of being opened.",
+      "source": "issues",
+      "formula": {
+        "median": {
+          "daysBetween": ["created", "closed"],
+          "where": {
+            "state": "closed"
+          }
+        }
+      },
+      "format": "days"
+    },
+    {
+      "id": "highOpen",
+      "label": "High priority open",
+      "description": "Open issues labelled priority-high.",
+      "source": "issues",
+      "formula": {
+        "count": {
+          "where": {
+            "labels": "priority-high",
+            "state": "open"
+          }
+        }
+      }
+    },
+    {
+      "id": "bugsOpen",
+      "label": "Open bugs",
+      "description": "Open issues with the bug label.",
+      "source": "issues",
+      "formula": {
+        "count": {
+          "where": {
+            "labels": "bug",
+            "state": "open"
+          }
+        }
+      }
+    },
+    {
+      "id": "byLabel",
+      "label": "Issues by label",
+      "description": "How many issues carry each label. An issue with two labels counts once under each.",
+      "source": "issues",
+      "formula": {
+        "countBy": {
+          "field": "labels",
+          "top": 6
+        }
+      }
+    },
+    {
+      "id": "perWeek",
+      "label": "Opened per week",
+      "description": "Issues opened in each week, Monday to Sunday.",
+      "source": "issues",
+      "formula": {
+        "perWeek": {
+          "field": "created"
+        }
+      }
+    },
+    {
+      "id": "openList",
+      "label": "Open issues",
+      "description": "Every open issue, in the order the file lists them.",
+      "source": "issues",
+      "formula": {
+        "rows": {
+          "where": {
+            "state": "open"
+          }
+        }
+      }
+    }
+  ],
+  "blocks": [
+    {
+      "kind": "stats",
+      "items": [
+        {
+          "metric": "total",
+          "trend": "perWeek"
+        },
+        {
+          "metric": "closed",
+          "of": "total"
+        },
+        {
+          "metric": "open"
+        },
+        {
+          "metric": "daysToClose"
+        }
+      ]
+    },
+    {
+      "kind": "stats",
+      "items": [
+        {
+          "metric": "bugsClosed",
+          "of": "bugs"
+        },
+        {
+          "metric": "closedShare",
+          "meter": true
+        },
+        {
+          "metric": "highOpen"
+        },
+        {
+          "metric": "bugsOpen"
+        }
+      ]
+    },
+    {
+      "kind": "split",
+      "items": [
+        {
+          "kind": "donut",
+          "title": "Closed and open",
+          "center": "closedShare",
+          "metrics": ["closed", "open"]
+        },
+        {
+          "kind": "trend",
+          "metric": "perWeek"
+        }
+      ]
+    },
+    {
+      "kind": "bars",
+      "metric": "byLabel"
+    },
+    {
+      "kind": "table",
+      "metric": "openList"
+    }
+  ]
+}

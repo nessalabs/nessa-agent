@@ -44,6 +44,7 @@ import {
   type ArtifactComment,
   type ArtifactKey,
   type ArtifactRefusal,
+  type ArtifactKind,
 } from "../../model/artifacts"
 import type { ArtifactChoices } from "../../model/chat-details"
 import type { FilePart, Message } from "../../model/transcript"
@@ -67,6 +68,7 @@ import {
 import { ArtifactGlyph } from "./artifact-glyph"
 import { ArtifactMerge } from "./artifact-merge-view"
 import { HtmlPage } from "./html-page"
+import { DashboardArtifact } from "./dashboard/dashboard-artifact"
 import {
   useArtifact,
   useArtifactDraft,
@@ -77,7 +79,7 @@ import "./artifacts.css"
 
 export interface ArtifactParts {
   readonly title: string
-  readonly kind: "document" | "page" | "file"
+  readonly kind: ArtifactKind
   readonly version: number | undefined
   readonly actions: ReactNode
   readonly body: ReactNode
@@ -166,6 +168,9 @@ export function ArtifactDocument({
       : "document"
   const title = artifactTitleOf(version?.name ?? file?.name ?? "")
   const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
+  const chatTitle = useWorkspaceSelector(
+    (state) => selectSession(state, sessionId)?.title,
+  )
   const agent = spokenAgent(model)
   const messages = useWorkspaceSelector(
     (state) => selectTranscript(state, sessionId)?.messages,
@@ -389,10 +394,7 @@ export function ArtifactDocument({
       )}
     </span>
   ) : (
-    <ArtifactGlyph
-      kind={kind === "page" ? "html" : kind === "document" ? "markdown" : "file"}
-      className="artifact-toolbar-icon"
-    />
+    <ArtifactGlyph kind={kind} className="artifact-toolbar-icon" />
   )
 
   const visibleComments = comments ?? []
@@ -455,13 +457,23 @@ export function ArtifactDocument({
     unsent.current = now
   }, [])
   const closeRail = useCallback(() => onChoices({ comments: false }), [onChoices])
+  const releaseRail = useCallback(() => {
+    if (unsent.current) return false
+    closeRail()
+    return true
+  }, [closeRail])
+  const dashboardEscape = useRef<() => boolean>(undefined)
   const onEscape = useCallback(
     (event: KeyboardEvent) => {
+      if (dashboardEscape.current?.()) {
+        event.preventDefault()
+        return
+      }
       if (!railShown) return
       event.preventDefault()
-      if (!unsent.current) closeRail()
+      releaseRail()
     },
-    [railShown, closeRail],
+    [railShown, releaseRail],
   )
   const pane = useRef<HTMLDivElement>(null)
   const threadHit = useRef<(x: number, y: number) => boolean>(undefined)
@@ -471,17 +483,17 @@ export function ArtifactDocument({
     const view = pane.current?.closest("[role='dialog']")
     const outside = (event: MouseEvent) => {
       const target = event.target
-      if (unsent.current || !(target instanceof Element)) return
+      if (!(target instanceof Element)) return
       if (target === own.documentElement || target.closest(RAIL_KEEPS)) return
       const dialog = target.closest("[role='dialog'], [role='alertdialog']")
       if (dialog && dialog !== view) return
       if (own.getSelection()?.isCollapsed === false) return
       if (threadHit.current?.(event.clientX, event.clientY)) return
-      closeRail()
+      releaseRail()
     }
     own.addEventListener("click", outside, true)
     return () => own.removeEventListener("click", outside, true)
-  }, [railShown, closeRail])
+  }, [railShown, releaseRail])
   const body = (
     <div
       ref={pane}
@@ -524,6 +536,15 @@ export function ArtifactDocument({
           onCurrent={setCurrent}
           goTo={goTo}
           threadHit={threadHit}
+        />
+      ) : kind === "dashboard" ? (
+        <DashboardArtifact
+          text={shownText}
+          version={heldVersion?.digest ?? ""}
+          escapeFirst={dashboardEscape}
+          railOpen={railShown}
+          mayOpenTrace={railShown ? releaseRail : undefined}
+          editedBy={chatTitle}
         />
       ) : kind === "page" ? (
         <HtmlPage
@@ -570,6 +591,13 @@ export function ArtifactDocument({
       })}
     </>
   )
+}
+
+const copyLabels: Readonly<Record<ArtifactKind, string>> = {
+  document: "Copy as Markdown",
+  page: "Copy HTML",
+  dashboard: "Copy JSON",
+  file: "Copy text",
 }
 
 export function IconAction({
@@ -799,7 +827,7 @@ function ShareMenu({
 }: {
   sessionId: string
   file: FilePart
-  kind: "document" | "page" | "file"
+  kind: ArtifactKind
   text: string
 }) {
   const { save } = useSaveHeldFile(sessionId, file, file.name)
@@ -821,7 +849,7 @@ function ShareMenu({
       <DropdownMenuContent align="end" sideOffset={6} className="artifact-menu">
         <DropdownMenuItem onSelect={() => void writeClipboardText(text)}>
           <Copy />
-          {kind === "page" ? "Copy HTML" : "Copy as Markdown"}
+          {copyLabels[kind]}
         </DropdownMenuItem>
         {save ? (
           <DropdownMenuItem onSelect={save}>
