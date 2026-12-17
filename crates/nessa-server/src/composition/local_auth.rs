@@ -271,6 +271,7 @@ pub(super) async fn product_state(
         &leader.registry_source(),
     )?);
     let org_offers: Arc<dyn nessa_auth::application::org_offers::OrgOffers> = store.clone();
+    let org_registry = store.clone();
     let identity = match store.identity() {
         Ok(identity) => identity,
         Err(LocalStoreError::NotInitialized) if config.hosted_identity().is_some() => {
@@ -930,6 +931,7 @@ pub(super) async fn product_state(
     .with_admin(admin)
     .with_groups(groups, group_resources, group_admission)
     .with_people(people)
+    .with_org_rules(org_registry.clone())
     .with_fence_capture(inventory)
     .with_settings(settings.session()?)
     .with_limits(limits)
@@ -1141,10 +1143,20 @@ pub(super) async fn product_state(
                     "enterprise_view",
                     Box::pin(nessa_gateway::enterprise::application::keep_fresh(
                         enterprise.clone(),
+                        nessa_gateway::enterprise::application::LinkRegistry {
+                            registry: org_registry.clone(),
+                            revisions: org_registry.clone(),
+                        },
                         nessa_enterprise::domain::DEFAULT_MAX_AGE_MS,
                     )),
                 );
-                product = product.with_enterprise(enterprise);
+                product = product.with_enterprise(Arc::new(
+                    nessa_gateway::enterprise::application::LinkedOrganization {
+                        link: enterprise,
+                        registry: org_registry.clone(),
+                        fence: org_registry.clone(),
+                    },
+                ));
             }
             product = product
                 .with_pairing(Arc::new(commands))
@@ -1308,7 +1320,12 @@ fn issue_provider(
     )?;
     let probe = if mcp {
         let (mirrors, journal) = mirrors?;
-        probe.over_mcp(scopes, mirrors, journal, Arc::new(RuntimeClock::new()))?
+        probe.over_mcp(
+            scopes,
+            mirrors,
+            journal,
+            Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        )?
     } else {
         probe
     };

@@ -3220,6 +3220,9 @@ async fn dispatch_authorized(
             super::guest_dial::dispatch(state, session, method, frame).await
         }
         ProductMethod::EnterpriseStatus => super::enterprise::status(state, session, frame).await,
+        ProductMethod::EnterpriseLeave => super::enterprise::leave(state, session, frame).await,
+        ProductMethod::OrgPolicyGet => super::enterprise::rule(state, session, frame).await,
+        ProductMethod::OrgPolicySet => super::enterprise::set_rule(state, session, frame).await,
         ProductMethod::OrgLink
         | ProductMethod::OrgUnlink
         | ProductMethod::OrgLinkStatus

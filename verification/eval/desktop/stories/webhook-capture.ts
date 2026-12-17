@@ -1,121 +1,85 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
-import { chatRow } from "../pages/rows.ts"
-import { sendAndExpectReply } from "../pages/workspace.ts"
+
+function refusedWith(code: string): (error: unknown) => boolean {
+  return (error) =>
+    typeof error === "object" &&
+    error !== null &&
+    "code" in error &&
+    (error as { code?: unknown }).code === code
+}
 
 export default story(
   {
     rule: "WEBHOOK-001",
-    scenario: "webhook-synthetic-credential-withholds-secret-and-shares-conversation",
-    needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
+    scenario: "webhook-credential-secret-once-and-unpaired-share-refused",
+    needs: ["world.local", "agent.mock"],
     world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ people, agents, abort }) => {
-    const window = await people.owner.window("chromium", { host: "desktop" })
     const owner = await people.owner.client()
     const client = await people.owner.app()
     const chatId = randomUUID()
-    let credentialId: string | null = null
-    let shared = false
 
-    try {
-      const { organizationId, gatewayId } = await owner.auth.session()
-      const principalId = `eval-webhook-${randomUUID().slice(0, 8)}`
-      const issued = await owner.credentials.issue({
-        principal: { id: principalId, kind: "integration" },
-        membership: {
-          id: `${principalId}-membership`,
-          principalId,
-          organizationId,
-          role: "member",
-          state: "active",
-        },
-        expiresAt: null,
-        grants: [
-          { action: "conversation.read", resource: { organizationId, id: gatewayId } },
-        ],
-      })
-      assert.equal(
-        "secretUnavailable" in issued && issued.secretUnavailable === true,
-        true,
-        "synthetic webhook credential must withhold its secret",
-      )
-      credentialId = issued.credential.id
-
-      await client.conversation.create({ conversationId: chatId, agent: "codex" })
-      await agents.codex.queueTurn({
-        steps: [{ do: "text", chunks: ["webhook setup reply"] }, { do: "end" }],
-      })
-      await client.conversation.submit(
-        client.conversation.prepare(chatId, "webhook setup turn"),
-      )
-      await waitFor(
-        async () => {
-          const view = await client.conversation.read(chatId)
-          return view.messages.some(
-            (msg) => msg.userText === "webhook setup turn" && msg.status === "completed",
-          )
-        },
-        (done) => done,
-        abort,
-        "webhook setup turn to complete",
-      )
-
-      await client.conversation.share(chatId, credentialId, ["read"])
-      shared = true
-
-      await waitFor(
-        () => window.page.locator("[data-workspace]").count(),
-        (count) => count > 0,
-        abort,
-        "workspace to mount before opening shared webhook conversation",
-      )
-      const row = chatRow(window.page, chatId).first()
-      await waitFor(
-        () => row.count(),
-        (count) => count === 1,
-        abort,
-        "shared webhook conversation to appear in sidebar",
-      )
-      await row.click()
-
-      await sendAndExpectReply(
-        window.page,
-        agents.codex,
-        "webhook witness turn",
-        "webhook witness reply",
-        abort,
-      )
-
-      await waitFor(
-        async () => {
-          const view = await client.conversation.read(chatId)
-          return view.messages.some(
-            (msg) =>
-              msg.userText === "webhook witness turn" && msg.status === "completed",
-          )
-        },
-        (done) => done,
-        abort,
-        "webhook witness turn to commit on gateway",
-      )
-
-      await assert.rejects(
-        () => client.conversation.webhookCursor(chatId, credentialId!),
-        (error: unknown) =>
-          typeof error === "object" &&
-          error !== null &&
-          "code" in error &&
-          (error as { code?: unknown }).code === "invalid_request",
-        "unconfigured webhook receiver must refuse webhookCursor with invalid_request",
-      )
-    } finally {
-      if (shared && credentialId) {
-        await client.conversation.unshare(chatId, credentialId).catch(() => {})
-      }
+    const { organizationId, gatewayId } = await owner.auth.session()
+    const principalId = `eval-webhook-${randomUUID().slice(0, 8)}`
+    const request = {
+      principal: { id: principalId, kind: "integration" as const },
+      membership: {
+        id: `${principalId}-membership`,
+        principalId,
+        organizationId,
+        role: "member" as const,
+        state: "active" as const,
+      },
+      expiresAt: null,
+      grants: [
+        { action: "conversation.read", resource: { organizationId, id: gatewayId } },
+      ],
     }
+    const issued = await owner.credentials.issue(request)
+    assert.ok(
+      "secret" in issued && typeof issued.secret === "string" && issued.secret.length > 0,
+      "a new integration credential answers its secret once",
+    )
+    const credentialId = issued.credential.id
+    const again = await owner.credentials.issue({ ...request, requestId: issued.requestId })
+    assert.equal(
+      "secretUnavailable" in again && again.secretUnavailable === true,
+      true,
+      "a retried issue withholds the secret it already answered",
+    )
+    assert.equal(again.credential.id, credentialId)
 
-    assert.deepEqual(window.errors(), [])
+    await client.conversation.create({ conversationId: chatId, agent: "codex" })
+    await agents.codex.queueTurn({
+      steps: [{ do: "text", chunks: ["webhook setup reply"] }, { do: "end" }],
+    })
+    await client.conversation.submit(
+      client.conversation.prepare(chatId, "webhook setup turn"),
+    )
+    await waitFor(
+      async () => {
+        const view = await client.conversation.read(chatId)
+        return view.messages.some(
+          (msg) => msg.userText === "webhook setup turn" && msg.status === "completed",
+        )
+      },
+      (done) => done,
+      abort,
+      "webhook setup turn to complete",
+    )
+
+    await assert.rejects(
+      () => client.conversation.share(chatId, credentialId, ["read"]),
+      refusedWith("share_target_not_paired"),
+      "a credential with no webhook receiver is not a share target",
+    )
+    await assert.rejects(
+      () => client.conversation.webhookCursor(chatId, credentialId),
+      refusedWith("conversations_not_configured"),
+      "a gateway with no webhook receiver refuses webhookCursor",
+    )
   },
 )

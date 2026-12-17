@@ -575,6 +575,29 @@ it would after any other change.
 | Scope revoked, item gone or now local-only | Call refused and the page instance ended |
 | Reaction reply lost | `unknown`, nothing resent |
 
+## Live check against GitHub
+
+The mirrors (PROVIDER-024), writes (PROVIDER-026) and slot pages
+(PROVIDER-027) are checked against synthetic providers in CI. Before the
+switch, `verification/eval/issues/live/github.ts` runs the real
+`nessa issue-provider github` under a real gateway against two throwaway
+private repositories: issues from both, a retitle, a comment written on
+GitHub, a comment and a reaction sent from the slot page and read back on
+GitHub, a gateway restart, an issue moved between the repositories, a deleted
+issue, and a forced cursor expiry. `scripts/providers/mcp-tap.mjs` sits
+between the gateway and the provider: it records each tool call and turns the
+next `provider_changed` cursor into an unknown one, so the provider answers
+`cursorExpired` and the gateway rescans.
+
+It needs GitHub's GraphQL API and a token, so it runs in GitHub Actions in the
+first test repository from `verification/eval/issues/live/github-live-check.yml`,
+with the token as the `LIVE_CHECK_TOKEN` secret (Issues and Administration
+read and write on both repositories). The token is written to the provider's
+own keychain entry, so the provider reads it as it reads a device-flow
+sign-in. Every issue the run made is deleted at the end, and the run's steps
+go to `target/eval/github-live.json`. It is evidence for the rules above, not
+a CI check.
+
 ## Shared Product conformance
 
 These supplemental checks exercise PROVIDER-013, PROVIDER-018, PROVIDER-019

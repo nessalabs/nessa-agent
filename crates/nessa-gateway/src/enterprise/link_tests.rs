@@ -1,0 +1,831 @@
+use super::application::{
+    ApplyAnswer, AuthorityApply, BindAnswer, EnterpriseLink, Left, LinkPorts, Passed, ViewCache,
+};
+use super::infrastructure::{InProcessApply, InProcessFeed, RandomIds};
+use super::publication::OwnFacts;
+use async_trait::async_trait;
+use nessa_auth::application::org_publication::{
+    ExternalSignIn, LeaveOutcome, LeaveRequest, OrganizationRegistry, OrganizationSnapshot,
+    RegistryPerson, RegistryTeam, RuleChangeError, RuleChangeRequest,
+};
+use nessa_auth::application::ports::{AccessError, Clock, PortFuture, RegistryFence};
+use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth::domain::{
+    DirectoryListing, GroupId, GroupName, OrganizationId, OrganizationRule, PersonName, PrincipalId,
+};
+use nessa_enterprise::application::{
+    Authority, EnterpriseFeed, EnterpriseStore, StoreAnswer, ViewAnswer,
+};
+use nessa_enterprise::domain::{
+    Acceptance, Actor, Binding, Change, ClientId, Directory, EnterpriseId, EnterpriseName,
+    EnterpriseOfOne, EnterpriseRecord, EnterpriseView, Founder, IdentitySource, InviteId, Issuer,
+    JoiningPeople, MembershipSource, Milliseconds, OrgKeys, OrgName, OrgState, PersonId,
+    PinnedKeys, Refusal, ServedEnterprise, Subject, VerifiedEmail, DEFAULT_MAX_AGE_MS,
+    MAX_PUBLISHED_PEOPLE,
+};
+use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
+use nessa_enterprise::infrastructure::memory::MemoryAuthority;
+use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+const ISSUER: &str = "https://sign-in.example";
+const OWN_SEED: u8 = 11;
+
+fn org(name: &str) -> OrganizationId {
+    OrganizationId::new(name).unwrap()
+}
+
+fn enterprise(name: &str) -> EnterpriseId {
+    EnterpriseId::new(name).unwrap()
+}
+
+fn identity() -> IdentitySource {
+    IdentitySource {
+        issuer: Issuer::new(ISSUER).unwrap(),
+        client: ClientId::new("nessa").unwrap(),
+        membership: MembershipSource::TokenClaim,
+    }
+}
+
+fn binding(subject: &str) -> Binding {
+    Binding {
+        issuer: Issuer::new(ISSUER).unwrap(),
+        client: ClientId::new("nessa").unwrap(),
+        subject: Subject::new(subject).unwrap(),
+    }
+}
+
+fn keys(seed: u8) -> OrgKeys {
+    OrgKeys::new(vec![DeviceKey::new([seed; DeviceKey::LENGTH])]).unwrap()
+}
+
+fn principal(seed: u8) -> PrincipalId {
+    PrincipalId::new(format!("p{seed}")).unwrap()
+}
+
+fn registry_person(seed: u8, admin: bool) -> RegistryPerson {
+    RegistryPerson {
+        principal: principal(seed),
+        admin,
+        sign_in: Some(ExternalSignIn {
+            issuer: ISSUER.to_owned(),
+            subject: format!("sub-{seed}"),
+        }),
+        name: Some(PersonName::new(format!("Person {seed}")).unwrap()),
+    }
+}
+
+fn snapshot(revision: u64, people: &[u8]) -> OrganizationSnapshot {
+    OrganizationSnapshot {
+        revision,
+        people: people
+            .iter()
+            .map(|seed| registry_person(*seed, *seed == people[0]))
+            .collect(),
+        teams: vec![RegistryTeam {
+            group: GroupId::new("g1").unwrap(),
+            name: GroupName::new("Design").unwrap(),
+            members: people.iter().take(1).map(|seed| principal(*seed)).collect(),
+        }],
+        rule: None,
+    }
+}
+
+struct Registry {
+    snapshot: Mutex<OrganizationSnapshot>,
+    down: AtomicBool,
+    settle_down: AtomicBool,
+    leaves: Mutex<Vec<LeaveRequest>>,
+    outcomes: Mutex<Vec<LeaveOutcome>>,
+}
+
+impl Registry {
+    fn new(snapshot: OrganizationSnapshot) -> Self {
+        Self {
+            snapshot: Mutex::new(snapshot),
+            down: AtomicBool::new(false),
+            settle_down: AtomicBool::new(false),
+            leaves: Mutex::new(Vec::new()),
+            outcomes: Mutex::new(Vec::new()),
+        }
+    }
+}
+
+impl Registry {
+    fn set(&self, snapshot: OrganizationSnapshot) {
+        *self.snapshot.lock().unwrap() = snapshot;
+    }
+}
+
+impl OrganizationRegistry for Registry {
+    fn snapshot<'a>(&'a self, _: &'a OrganizationId) -> PortFuture<'a, OrganizationSnapshot> {
+        let snapshot = self.snapshot.lock().unwrap().clone();
+        let down = self.down.load(Ordering::SeqCst);
+        Box::pin(async move {
+            if down {
+                Err(AccessError::Unavailable)
+            } else {
+                Ok(snapshot)
+            }
+        })
+    }
+
+    fn set_rule<'a>(&'a self, _: RuleChangeRequest) -> PortFuture<'a, u64, RuleChangeError> {
+        Box::pin(async { Err(RuleChangeError::Unavailable) })
+    }
+
+    fn note_leave<'a>(&'a self, request: LeaveRequest) -> PortFuture<'a, u64, RuleChangeError> {
+        self.leaves.lock().unwrap().push(request);
+        Box::pin(async { Ok(1) })
+    }
+
+    fn settle_leave<'a>(
+        &'a self,
+        _: &'a OrganizationId,
+        _: u64,
+        outcome: LeaveOutcome,
+    ) -> PortFuture<'a, u64, RuleChangeError> {
+        if self.settle_down.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(RuleChangeError::Unavailable) });
+        }
+        self.outcomes.lock().unwrap().push(outcome);
+        Box::pin(async { Ok(2) })
+    }
+}
+
+struct Fence(Arc<AtomicBool>);
+
+struct Held(Arc<AtomicBool>);
+
+impl Drop for Held {
+    fn drop(&mut self) {
+        self.0.store(false, Ordering::SeqCst);
+    }
+}
+
+impl RegistryFence for Fence {
+    fn steady(&self) -> PortFuture<'_, Box<dyn Send>> {
+        let held = self.0.clone();
+        Box::pin(async move {
+            held.store(true, Ordering::SeqCst);
+            Ok::<Box<dyn Send>, AccessError>(Box::new(Held(held)))
+        })
+    }
+}
+
+struct Recorded {
+    inner: InProcessApply,
+    calls: Mutex<Vec<(String, bool)>>,
+    fenced: Arc<AtomicBool>,
+    busy_publish: AtomicBool,
+    hang_after_leave: AtomicBool,
+}
+
+impl Recorded {
+    fn calls(&self) -> Vec<String> {
+        self.calls
+            .lock()
+            .unwrap()
+            .iter()
+            .map(|(call, _)| call.clone())
+            .collect()
+    }
+
+    fn all_fenced(&self) -> bool {
+        self.calls.lock().unwrap().iter().all(|(_, held)| *held)
+    }
+
+    fn forget(&self) {
+        self.calls.lock().unwrap().clear();
+    }
+
+    fn note(&self, call: String) {
+        let held = self.fenced.load(Ordering::SeqCst);
+        self.calls.lock().unwrap().push((call, held));
+    }
+}
+
+#[async_trait]
+impl AuthorityApply for Recorded {
+    async fn apply(&self, organization: &OrganizationId, change: Change) -> ApplyAnswer {
+        let call = match &change {
+            Change::Publish { publication } => format!("publish {}", publication.revision()),
+            Change::Leave { .. } => "leave".to_owned(),
+            other => format!("{other:?}"),
+        };
+        self.note(call);
+        if matches!(change, Change::Publish { .. }) && self.busy_publish.load(Ordering::SeqCst) {
+            return ApplyAnswer::Busy;
+        }
+        let leave = matches!(change, Change::Leave { .. });
+        let answer = self.inner.apply(organization, change).await;
+        if leave && self.hang_after_leave.load(Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+        }
+        answer
+    }
+
+    async fn bind(
+        &self,
+        organization: &OrganizationId,
+        binding: Binding,
+        email: Option<VerifiedEmail>,
+        display_name: PersonName,
+    ) -> BindAnswer {
+        self.note(format!("bind {}", binding.subject.as_str()));
+        self.inner
+            .bind(organization, binding, email, display_name)
+            .await
+    }
+}
+
+struct Clocked(AtomicU64);
+
+impl Clock for Clocked {
+    fn unix_milliseconds(&self) -> u64 {
+        self.0.load(Ordering::SeqCst)
+    }
+}
+
+struct World {
+    store: Arc<MemoryAuthority>,
+    authority: Authority,
+    registry: Registry,
+    fence: Fence,
+    apply: Arc<Recorded>,
+    link: EnterpriseLink,
+    clock: Arc<Clocked>,
+}
+
+fn committed(answer: StoreAnswer) {
+    assert!(
+        matches!(answer, StoreAnswer::Committed(_)),
+        "expected a commit, got {answer:?}"
+    );
+}
+
+fn authority_over(store: &Arc<MemoryAuthority>) -> Authority {
+    Authority::new(
+        store.clone(),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(RandomIds),
+    )
+}
+
+fn founder() -> Actor {
+    Actor::Person(PersonId::from_random([1; 17]))
+}
+
+async fn of_one_world(organization: &OrganizationId) -> Arc<MemoryAuthority> {
+    let store = Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS));
+    committed(
+        store
+            .found(
+                EnterpriseRecord::of_one(EnterpriseOfOne {
+                    id: enterprise("solo-o1"),
+                    name: EnterpriseName::new("Solo").unwrap(),
+                    identity: identity(),
+                    organization: organization.clone(),
+                    organization_name: OrgName::new("Solo").unwrap(),
+                    keys: keys(OWN_SEED),
+                    origin: None,
+                }),
+                &Actor::Authority,
+                0,
+            )
+            .await,
+    );
+    store
+}
+
+async fn served_world(organization: &OrganizationId) -> Arc<MemoryAuthority> {
+    let store = of_one_world(organization).await;
+    committed(
+        store
+            .found(
+                EnterpriseRecord::served(ServedEnterprise {
+                    id: enterprise("ent-e"),
+                    name: EnterpriseName::new("Acme").unwrap(),
+                    identity: identity(),
+                    founder: Founder {
+                        person: PersonId::from_random([1; 17]),
+                        binding: binding("sub-1"),
+                        email: None,
+                        display_name: PersonName::new("Founder").unwrap(),
+                    },
+                }),
+                &Actor::Authority,
+                0,
+            )
+            .await,
+    );
+    let authority = authority_over(&store);
+    let invite = InviteId::new("invite-1").unwrap();
+    committed(
+        authority
+            .apply_current(
+                &enterprise("ent-e"),
+                &founder(),
+                &Change::Invite {
+                    invite: invite.clone(),
+                    organization_name: OrgName::new("Org").unwrap(),
+                    expires_at_ms: Milliseconds::new(1_000).unwrap(),
+                },
+                0,
+            )
+            .await,
+    );
+    committed(
+        authority
+            .apply_current(
+                &enterprise("ent-e"),
+                &Actor::Organization(organization.clone()),
+                &Change::Join {
+                    acceptance: Acceptance {
+                        invite,
+                        enterprise: enterprise("ent-e"),
+                        organization: organization.clone(),
+                        current_enterprise: enterprise("solo-o1"),
+                        keys: keys(OWN_SEED),
+                        origin: None,
+                        people: JoiningPeople::new(Vec::new()).unwrap(),
+                    },
+                },
+                0,
+            )
+            .await,
+    );
+    store
+}
+
+async fn world(store: Arc<MemoryAuthority>, held: &str, people: &[u8]) -> World {
+    let mut world = linked(store, held).await;
+    world.registry = Registry::new(snapshot(1, people));
+    world
+}
+
+async fn linked(store: Arc<MemoryAuthority>, held: &str) -> World {
+    let organization = org("o1");
+    let clock = Arc::new(Clocked(AtomicU64::new(10)));
+    let signer = Arc::new(AuthoritySigner::ephemeral("o1").unwrap());
+    let fenced = Arc::new(AtomicBool::new(false));
+    let apply = Arc::new(Recorded {
+        inner: InProcessApply::new(authority_over(&store), store.clone(), clock.clone()),
+        calls: Mutex::new(Vec::new()),
+        fenced: fenced.clone(),
+        busy_publish: AtomicBool::new(false),
+        hang_after_leave: AtomicBool::new(false),
+    });
+    let cache = Arc::new(ViewCache::new(
+        PinnedKeys::new(
+            enterprise(held),
+            organization.clone(),
+            [signer.key().unwrap()],
+        ),
+        Arc::new(Ed25519ViewCheck),
+    ));
+    let link = EnterpriseLink::new(
+        organization,
+        LinkPorts {
+            feed: Arc::new(InProcessFeed::new(
+                store.clone(),
+                Arc::new(signer),
+                clock.clone(),
+            )),
+            apply: apply.clone(),
+        },
+        cache,
+        OwnFacts {
+            keys: keys(OWN_SEED),
+            origin: None,
+            local_issuer: None,
+        },
+    );
+    World {
+        authority: authority_over(&store),
+        store,
+        registry: Registry::new(snapshot(1, &[5])),
+        fence: Fence(fenced),
+        apply,
+        link,
+        clock,
+    }
+}
+
+impl World {
+    async fn publish(&self) -> Passed {
+        self.link.publish(&self.registry).await
+    }
+
+    async fn leave(&self) -> Left {
+        self.link.leave(&self.registry, &self.fence).await
+    }
+
+    fn held(&self) -> EnterpriseView {
+        self.link.cache().held().unwrap()
+    }
+
+    fn person_of(&self, view: &EnterpriseView, subject: &str) -> Option<PersonId> {
+        let wanted = binding(subject);
+        view.people()
+            .iter()
+            .find(|person| person.bindings().any(|bound| *bound == wanted))
+            .map(|person| person.id().clone())
+    }
+
+    fn member(&self, view: &EnterpriseView, subject: &str) -> bool {
+        self.person_of(view, subject)
+            .is_some_and(|person| view.is_member(&person, &org("o1")))
+    }
+
+    async fn carried(&self, subject: &str) -> bool {
+        let wanted = binding(subject);
+        let Ok(Some(record)) = self.store.read(&enterprise("next-o1")).await else {
+            return false;
+        };
+        let carried = record
+            .people()
+            .any(|person| person.bindings().any(|bound| *bound == wanted));
+        carried
+    }
+
+    async fn finish(&self) -> EnterpriseView {
+        committed(
+            self.authority
+                .apply_current(
+                    &enterprise("ent-e"),
+                    &Actor::Authority,
+                    &Change::FinishLeave {
+                        organization: org("o1"),
+                        next_of_one: enterprise("next-o1"),
+                    },
+                    self.clock.unix_milliseconds(),
+                )
+                .await,
+        );
+        match self.store.view(&org("o1"), None, 20).await {
+            ViewAnswer::View(view) => *view,
+            other => panic!("the new enterprise of one serves no view: {other:?}"),
+        }
+    }
+}
+
+#[tokio::test]
+async fn spec_entorg_017_publish_at_start() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
+    assert_eq!(world.publish().await, Passed::Published);
+    assert_eq!(
+        world.apply.calls(),
+        ["bind sub-5", "bind sub-6", "publish 1"],
+        "members the view does not list as ours are bound, then the whole membership is published"
+    );
+    let view = world.held();
+    assert!(world.member(&view, "sub-5") && world.member(&view, "sub-6"));
+    assert_eq!(view.org(&org("o1")).unwrap().state, OrgState::Joined);
+}
+
+#[tokio::test]
+async fn spec_entorg_017_listed_not_rebound() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
+    assert_eq!(world.publish().await, Passed::Published);
+    let first = world.person_of(&world.held(), "sub-5");
+    world.apply.forget();
+    world.registry.set(snapshot(2, &[5, 6, 7]));
+    assert_eq!(world.publish().await, Passed::Published);
+    assert_eq!(
+        world.apply.calls(),
+        ["bind sub-7", "publish 2"],
+        "a member the view already lists as ours keeps the person id the enterprise gave them"
+    );
+    let view = world.held();
+    assert_eq!(world.person_of(&view, "sub-5"), first);
+    assert!(world.member(&view, "sub-7"));
+}
+
+#[tokio::test]
+async fn spec_entorg_017_unchanged_not_republished() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
+    assert_eq!(world.publish().await, Passed::Published);
+    world.apply.forget();
+    assert_eq!(world.publish().await, Passed::Unchanged);
+    world.registry.set(snapshot(9, &[5, 6]));
+    assert_eq!(
+        world.publish().await,
+        Passed::Unchanged,
+        "a registry write that changes nothing the enterprise sees publishes nothing"
+    );
+    assert!(world.apply.calls().is_empty());
+}
+
+#[tokio::test]
+async fn spec_entorg_017_dropped_member_leaves_the_publication() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
+    assert_eq!(world.publish().await, Passed::Published);
+    world.registry.set(snapshot(3, &[5]));
+    assert_eq!(world.publish().await, Passed::Published);
+    let view = world.held();
+    assert!(world.member(&view, "sub-5"));
+    assert!(!world.member(&view, "sub-6"));
+}
+
+#[tokio::test]
+async fn spec_entorg_018_rule_reaches_the_enterprise_by_publication() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    assert_eq!(world.publish().await, Passed::Published);
+    let mut hidden = snapshot(2, &[5]);
+    hidden.rule = Some(OrganizationRule {
+        directory: DirectoryListing::Hidden,
+        sharing_out: true,
+        sharing_in: true,
+    });
+    world.registry.set(hidden);
+    assert_eq!(world.publish().await, Passed::Published);
+    assert_eq!(
+        world
+            .held()
+            .org(&org("o1"))
+            .unwrap()
+            .effective_policy
+            .directory,
+        Directory::Hidden
+    );
+}
+
+#[tokio::test]
+async fn spec_entorg_019_leave_publishes_first() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
+    assert_eq!(world.leave().await, Left::Leaving);
+    assert_eq!(
+        world.apply.calls(),
+        ["bind sub-5", "bind sub-6", "publish 1", "leave"]
+    );
+    assert!(
+        world.apply.all_fenced(),
+        "the registry is held still from the snapshot until the leave is answered"
+    );
+    assert!(!world.fence.0.load(Ordering::SeqCst));
+    assert_eq!(world.link.state(), Some(OrgState::Leaving));
+    let next = world.finish().await;
+    assert!(world.member(&next, "sub-5") && world.member(&next, "sub-6"));
+    assert!(world.carried("sub-5").await && world.carried("sub-6").await);
+}
+
+#[tokio::test]
+async fn spec_entorg_019_binds_while_leaving() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    assert_eq!(world.leave().await, Left::Leaving);
+    world.apply.forget();
+    world.registry.set(snapshot(2, &[5, 7]));
+    assert_eq!(world.publish().await, Passed::Bound);
+    assert_eq!(
+        world.apply.calls(),
+        ["bind sub-7"],
+        "a Leaving organization binds its new members and publishes nothing"
+    );
+    let next = world.finish().await;
+    assert!(world.member(&next, "sub-5"));
+    assert!(
+        world.carried("sub-7").await,
+        "the enterprise of one keeps the person bound while leaving, for the next publication to list"
+    );
+}
+
+#[tokio::test]
+async fn spec_entorg_019_leave_again_unchanged() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    assert_eq!(world.leave().await, Left::Leaving);
+    world.apply.forget();
+    assert_eq!(world.leave().await, Left::Leaving);
+    assert!(world.apply.calls().is_empty());
+}
+
+#[tokio::test]
+async fn spec_entorg_019_no_leave_without_publication() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    world.apply.busy_publish.store(true, Ordering::SeqCst);
+    assert_eq!(world.leave().await, Left::Busy);
+    assert!(!world.apply.calls().contains(&"leave".to_owned()));
+    assert_eq!(world.link.state(), Some(OrgState::Joined));
+    assert_eq!(
+        world.held().org(&org("o1")).unwrap().state,
+        OrgState::Joined
+    );
+}
+
+#[tokio::test]
+async fn spec_entorg_019_of_one_cannot_leave() {
+    let world = world(of_one_world(&org("o1")).await, "solo-o1", &[5]).await;
+    assert_eq!(world.leave().await, Left::Refused(Refusal::EnterpriseOfOne));
+    assert_eq!(world.link.state(), Some(OrgState::Joined));
+    assert!(world.member(&world.held(), "sub-5"));
+}
+
+#[tokio::test]
+async fn spec_entorg_019_leave_again_after_restart() {
+    let store = served_world(&org("o1")).await;
+    let first = world(store.clone(), "ent-e", &[5]).await;
+    assert_eq!(first.leave().await, Left::Leaving);
+    let restarted = world(store, "ent-e", &[5]).await;
+    assert_eq!(
+        restarted.leave().await,
+        Left::Leaving,
+        "a restarted link reads the leave from the enterprise record, not from memory"
+    );
+    assert!(restarted.apply.calls().is_empty());
+}
+
+#[tokio::test]
+async fn spec_entorg_017_member_of_another_issuer_not_bound() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
+    let mut other = snapshot(1, &[5, 6]);
+    other.people[1].sign_in = Some(ExternalSignIn {
+        issuer: "https://other.example".to_owned(),
+        subject: "sub-6".to_owned(),
+    });
+    world.registry.set(other);
+    assert_eq!(world.publish().await, Passed::Published);
+    assert_eq!(
+        world.apply.calls(),
+        ["bind sub-5", "publish 1"],
+        "a member who signed in under another issuer is never bound under the enterprise's"
+    );
+}
+
+struct Stuck;
+
+impl RegistryFence for Stuck {
+    fn steady(&self) -> PortFuture<'_, Box<dyn Send>> {
+        Box::pin(std::future::pending())
+    }
+}
+
+#[tokio::test]
+async fn spec_entorg_017_registry_down_publishes_nothing() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    world.registry.down.store(true, Ordering::SeqCst);
+    assert_eq!(world.publish().await, Passed::RegistryUnavailable);
+    assert_eq!(world.leave().await, Left::RegistryUnavailable);
+    assert!(world.apply.calls().is_empty());
+}
+
+#[tokio::test]
+async fn spec_entorg_017_too_large_binds_nobody() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    let mut large = snapshot(2, &[5]);
+    large.people = (0..=MAX_PUBLISHED_PEOPLE)
+        .map(|index| RegistryPerson {
+            principal: PrincipalId::new(format!("q{index}")).unwrap(),
+            admin: false,
+            sign_in: Some(ExternalSignIn {
+                issuer: ISSUER.to_owned(),
+                subject: format!("q-{index}"),
+            }),
+            name: None,
+        })
+        .collect();
+    world.registry.set(large);
+    assert_eq!(world.publish().await, Passed::TooLarge);
+    assert_eq!(world.leave().await, Left::NotPublished(Passed::TooLarge));
+    assert!(
+        world.apply.calls().is_empty(),
+        "the bounds are checked before any bind"
+    );
+}
+
+#[tokio::test]
+async fn spec_entorg_017_member_without_sign_in_bound_only_under_the_local_issuer() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
+    let mut local = snapshot(1, &[5, 6]);
+    local.people[1].sign_in = None;
+    world.registry.set(local);
+    assert_eq!(world.publish().await, Passed::Published);
+    assert_eq!(
+        world.apply.calls(),
+        ["bind sub-5", "publish 1"],
+        "a member the enterprise's issuer never signed in is not given a made-up binding"
+    );
+}
+
+#[tokio::test]
+async fn spec_entorg_017_removed_person_left_out() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
+    assert_eq!(world.publish().await, Passed::Published);
+    let removed = world.person_of(&world.held(), "sub-6").unwrap();
+    world.registry.set(snapshot(2, &[5]));
+    assert_eq!(world.publish().await, Passed::Published);
+    committed(
+        world
+            .authority
+            .apply_current(
+                &enterprise("ent-e"),
+                &founder(),
+                &Change::Remove { person: removed },
+                0,
+            )
+            .await,
+    );
+    world.link.refresh().await;
+    world.registry.set(snapshot(3, &[5, 6]));
+    world.apply.forget();
+    assert_eq!(
+        world.publish().await,
+        Passed::Unchanged,
+        "a member the enterprise removed is left out and the rest is as published"
+    );
+    assert_eq!(world.apply.calls(), ["bind sub-6"]);
+    assert!(world.member(&world.held(), "sub-5"));
+    assert!(!world.member(&world.held(), "sub-6"));
+}
+
+#[tokio::test]
+async fn spec_entorg_017_no_view_publishes_nothing() {
+    let world = world(of_one_world(&org("o1")).await, "ent-e", &[5]).await;
+    assert_eq!(world.publish().await, Passed::NoView);
+    assert!(world.apply.calls().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_entorg_019_leave_timeout_reads_the_state() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    assert_eq!(
+        world.link.leave(&world.registry, &Stuck).await,
+        Left::Unreachable
+    );
+    assert_eq!(world.link.state(), Some(OrgState::Joined));
+    assert!(world.apply.calls().is_empty());
+}
+
+#[tokio::test]
+async fn spec_entorg_019_leave_records_who_asked() {
+    let store = served_world(&org("o1")).await;
+    let world = world(store, "ent-e", &[5]).await;
+    let registry = Arc::new(Registry::new(snapshot(1, &[5])));
+    let linked = super::application::LinkedOrganization {
+        link: Arc::new(world.link),
+        registry: registry.clone(),
+        fence: Arc::new(Fence(Arc::new(AtomicBool::new(false)))),
+    };
+    let asked = linked
+        .leave(LeaveRequest {
+            organization: org("o1"),
+            initiator: principal(5),
+            at: 7,
+        })
+        .await;
+    assert_eq!(asked, super::application::Asked::Left(Left::Leaving));
+    let leaves = registry.leaves.lock().unwrap().clone();
+    assert_eq!(leaves.len(), 1);
+    assert_eq!(leaves[0].initiator, principal(5));
+    assert_eq!(
+        registry.outcomes.lock().unwrap().clone(),
+        [LeaveOutcome::Leaving],
+        "the request is settled with what came of it"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_entorg_019_leave_committed_then_timed_out_answers_leaving() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    world.apply.hang_after_leave.store(true, Ordering::SeqCst);
+    assert_eq!(
+        world.leave().await,
+        Left::Leaving,
+        "a leave that committed before the hold ran out is read back from the view"
+    );
+    assert_eq!(world.link.state(), Some(OrgState::Leaving));
+}
+
+#[tokio::test]
+async fn spec_entorg_019_leave_unsettled_is_not_reported_done() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    let registry = Arc::new(Registry::new(snapshot(1, &[5])));
+    registry.settle_down.store(true, Ordering::SeqCst);
+    let linked = super::application::LinkedOrganization {
+        link: Arc::new(world.link),
+        registry: registry.clone(),
+        fence: Arc::new(Fence(Arc::new(AtomicBool::new(false)))),
+    };
+    let request = || LeaveRequest {
+        organization: org("o1"),
+        initiator: principal(5),
+        at: 7,
+    };
+    assert_eq!(
+        linked.leave(request()).await,
+        super::application::Asked::NotRecorded,
+        "a leave whose outcome was not recorded is not answered as done"
+    );
+    assert_eq!(linked.link.state(), Some(OrgState::Leaving));
+    registry.settle_down.store(false, Ordering::SeqCst);
+    assert_eq!(
+        linked.leave(request()).await,
+        super::application::Asked::Left(Left::Leaving),
+        "asking again records the outcome"
+    );
+    assert_eq!(registry.leaves.lock().unwrap().len(), 2);
+    assert_eq!(
+        registry.outcomes.lock().unwrap().clone(),
+        [LeaveOutcome::Leaving]
+    );
+}

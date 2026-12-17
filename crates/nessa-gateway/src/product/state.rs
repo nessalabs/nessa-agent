@@ -349,7 +349,8 @@ pub struct AccountRoutes {
     pub vault: Option<Arc<super::VaultRoutes>>,
     pub vault_lease: Option<nessa_vault::application::Lease>,
     pub org: Option<Arc<crate::org_attest::application::OrgAttest>>,
-    pub enterprise: Option<Arc<crate::enterprise::application::EnterpriseLink>>,
+    pub enterprise: Option<Arc<crate::enterprise::application::LinkedOrganization>>,
+    pub org_rules: Option<Arc<dyn nessa_auth::application::org_publication::OrganizationRegistry>>,
     pub guests: Option<Arc<GuestRoutes>>,
     pub bridges: Option<Arc<crate::guest_bridge::application::GuestBridges>>,
 }
@@ -824,9 +825,17 @@ impl ProductRouteState {
 
     pub fn with_enterprise(
         mut self,
-        link: Arc<crate::enterprise::application::EnterpriseLink>,
+        linked: Arc<crate::enterprise::application::LinkedOrganization>,
     ) -> Self {
-        self.accounts.enterprise = Some(link);
+        self.accounts.enterprise = Some(linked);
+        self
+    }
+
+    pub fn with_org_rules(
+        mut self,
+        rules: Arc<dyn nessa_auth::application::org_publication::OrganizationRegistry>,
+    ) -> Self {
+        self.accounts.org_rules = Some(rules);
         self
     }
 

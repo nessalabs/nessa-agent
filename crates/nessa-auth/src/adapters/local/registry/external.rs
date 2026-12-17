@@ -343,6 +343,25 @@ pub(super) enum ExternalProof {
     IdentityToken { issuer: String, subject: String },
 }
 
+pub(super) fn external_sign_ins(
+    registry: &Registry,
+) -> std::collections::BTreeMap<String, crate::application::org_publication::ExternalSignIn> {
+    registry
+        .external
+        .people
+        .iter()
+        .map(|person| {
+            (
+                ids(&person.issuer, &person.subject).0,
+                crate::application::org_publication::ExternalSignIn {
+                    issuer: person.issuer.clone(),
+                    subject: person.subject.clone(),
+                },
+            )
+        })
+        .collect()
+}
+
 /// Deterministic Nessa ids for one (issuer, subject): the same person always
 /// gets the same principal, membership and credential back.
 fn ids(issuer: &str, subject: &str) -> (String, String, String) {

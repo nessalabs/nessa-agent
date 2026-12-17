@@ -446,8 +446,12 @@ export function systemProcesses(): ProcessPort {
           cwd: request.cwd,
           env: { ...request.env, [WORLD_TAG]: request.tag },
           detached: true,
-          stdio: ["ignore", "pipe", "pipe"],
+          stdio: [request.stdin === undefined ? "ignore" : "pipe", "pipe", "pipe"],
         })
+        if (request.stdin !== undefined) {
+          child.stdin?.on("error", () => {})
+          child.stdin?.end(request.stdin)
+        }
         const untrack = track(child, request)
         child.once("exit", untrack)
         let stdout = ""
