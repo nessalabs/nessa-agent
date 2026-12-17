@@ -366,7 +366,7 @@ export const DashOpensItsTrace = view(variations, [], async ({ canvas, check }) 
 export const OpenedFromTheKeyboard = view(
   sampleDashboard(),
   [],
-  async ({ canvas, key, click, check }) => {
+  async ({ canvas, key, check }) => {
     const open = await shown(canvas, "[data-traced='closedShare']")
     open.focus()
     await key("Enter", open)
@@ -376,12 +376,25 @@ export const OpenedFromTheKeyboard = view(
       "The trace appears without a fade",
       getComputedStyle(panel).animationName === "none",
     )
-    await click("[data-dashboard-trace] .dashboard-trace-row")
-    const followed = await shown(canvas, "[data-dashboard-trace] > *")
+    panel.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
     check(
-      "A pointer press brings the fade back",
+      "A pointer press inside the open trace does not fade it in again",
+      getComputedStyle(panel).animationName === "none",
+    )
+  },
+)
+
+export const OpenedByPointer = view(
+  sampleDashboard(),
+  [],
+  async ({ canvas, click, check }) => {
+    await shown(canvas, "[data-traced='closedShare']")
+    await click("[data-traced='closedShare']")
+    const panel = await shown(canvas, "[data-dashboard-trace] > *")
+    check(
+      "A trace opened by a pointer fades in",
       matchMedia("(prefers-reduced-motion: reduce)").matches ||
-        getComputedStyle(followed).animationName !== "none",
+        getComputedStyle(panel).animationName !== "none",
     )
   },
 )
@@ -420,12 +433,14 @@ export const PastTheBudget = view(overBudget, [], async ({ canvas, check }) => {
   const card = await shown(canvas, ".dashboard-card-problem")
   check(
     "The trend says why it has no line",
-    /more than the 1,000 a trend/.test(card.textContent ?? ""),
+    /^Spans [\d,]+ weeks, more than the 1,000 a chart can show$/.test(
+      card.textContent ?? "",
+    ),
   )
   const dash = await shown(canvas, ".dashboard-summary [data-traced='allTime']")
   dash.click()
   const problem = await shown(canvas, ".dashboard-trace-problem")
-  check("Its trace says why", /spans [\d,]+ weeks/.test(problem.textContent ?? ""))
+  check("Its trace says why", /^Spans [\d,]+ weeks/.test(problem.textContent ?? ""))
 })
 
 export const Unreadable: State = {

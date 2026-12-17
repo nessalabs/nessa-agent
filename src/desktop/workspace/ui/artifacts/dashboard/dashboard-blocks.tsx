@@ -20,7 +20,7 @@ import {
   type Evaluation,
   type Part,
 } from "../../../model/dashboard/evaluate"
-import { resultOf, type TraceTarget } from "../../../model/dashboard/trace"
+import type { TraceTarget } from "../../../model/dashboard/trace"
 import { Traced, useTraceReach } from "./traced"
 import { rowLine } from "./row-line"
 
@@ -144,8 +144,18 @@ function Donut({
       : []
   })
   const middle = center === undefined ? undefined : evaluations.get(center)
-  const middleResult =
-    center === undefined ? undefined : resultOf(evaluations, { metric: center })
+  const legend = metrics.flatMap((id, index) => {
+    const evaluation = evaluations.get(id)
+    return evaluation
+      ? [
+          {
+            id,
+            label: evaluation.metric.label,
+            color: donutInks[index % donutInks.length],
+          },
+        ]
+      : []
+  })
   return (
     <Card title={title} drill={center === undefined ? undefined : { metric: center }}>
       <div className="dashboard-donut">
@@ -171,16 +181,20 @@ function Donut({
             if (id) open({ metric: id })
           }}
           renderCenter={() =>
-            middle && middleResult !== undefined ? (
+            middle ? (
               <span className="dashboard-donut-center">
-                <span className="dashboard-donut-figure">{middleResult}</span>
+                <Traced
+                  target={{ metric: middle.metric.id }}
+                  label={middle.metric.label}
+                  className="dashboard-number dashboard-donut-figure"
+                />
                 <span className="dashboard-donut-caption">{middle.metric.label}</span>
               </span>
             ) : null
           }
         />
         <ul className="dashboard-legend">
-          {shares.map((share) => (
+          {legend.map((share) => (
             <li key={share.id}>
               <span className="dashboard-swatch" style={{ background: share.color }} />
               <span className="dashboard-legend-label">{share.label}</span>
@@ -274,22 +288,6 @@ function TrendChart({
 function Trend({ metric }: { metric: string }) {
   const evaluation = useEvaluation(metric)
   const parts = partsOf(evaluation)
-  if (evaluation?.value.kind === "problem")
-    return (
-      <Card
-        title={evaluation.metric.label}
-        drill={{ metric }}
-        count={
-          <Traced
-            target={{ metric }}
-            label={evaluation.metric.label}
-            className="dashboard-number dashboard-card-count"
-          />
-        }
-      >
-        <p className="dashboard-card-problem">{evaluation.value.problem}</p>
-      </Card>
-    )
   if (!evaluation || parts.length === 0) return null
   const value = evaluation.value
   if (
@@ -431,6 +429,32 @@ function RowsTable({ metric }: { metric: string }) {
   )
 }
 
+function ProblemCard({ metric }: { metric: string }) {
+  const evaluation = useEvaluation(metric)
+  if (evaluation?.value.kind !== "problem") return null
+  const label = evaluation.metric.label
+  return (
+    <Card
+      title={label}
+      drill={{ metric }}
+      count={
+        <Traced
+          target={{ metric }}
+          label={label}
+          className="dashboard-number dashboard-card-count"
+        />
+      }
+    >
+      <p className="dashboard-card-problem">{evaluation.value.problem}</p>
+    </Card>
+  )
+}
+
+function OneMetric({ metric, children }: { metric: string; children: React.ReactNode }) {
+  const evaluation = useEvaluation(metric)
+  return evaluation?.value.kind === "problem" ? <ProblemCard metric={metric} /> : children
+}
+
 export function DashboardBlock({ block }: { block: Block }) {
   switch (block.kind) {
     case "stats":
@@ -452,10 +476,22 @@ export function DashboardBlock({ block }: { block: Block }) {
     case "donut":
       return <Donut title={block.title} metrics={block.metrics} center={block.center} />
     case "trend":
-      return <Trend metric={block.metric} />
+      return (
+        <OneMetric metric={block.metric}>
+          <Trend metric={block.metric} />
+        </OneMetric>
+      )
     case "bars":
-      return <Bars metric={block.metric} />
+      return (
+        <OneMetric metric={block.metric}>
+          <Bars metric={block.metric} />
+        </OneMetric>
+      )
     case "table":
-      return <RowsTable metric={block.metric} />
+      return (
+        <OneMetric metric={block.metric}>
+          <RowsTable metric={block.metric} />
+        </OneMetric>
+      )
   }
 }

@@ -11,6 +11,8 @@ import {
   formatValue,
   formulaHelpers,
   headlineOf,
+  inputsOf,
+  noValue,
   type Evaluations,
   type Part,
   type Value,
@@ -256,17 +258,25 @@ export function traceOf(
     description: metric.description,
     code: formulaCode(metric, source, target.part),
   }
-  if (value.kind === "problem")
-    return target.part === undefined
-      ? { ...base, result: "–", rows: [], inputs: [], problem: value.problem }
-      : undefined
-  const result = resultOf(evaluations, target)
-  if (result === undefined) return undefined
   const input = (id: string): TraceInput => ({
     target: { metric: id },
     label: evaluations.get(id)?.metric.label ?? id,
-    result: resultOf(evaluations, { metric: id }) ?? "–",
+    result: resultOf(evaluations, { metric: id }) ?? noValue,
   })
+  if (value.kind === "problem")
+    return target.part === undefined
+      ? {
+          ...base,
+          result: noValue,
+          rows: [],
+          inputs: inputsOf(metric)
+            .filter((id) => evaluations.has(id))
+            .map(input),
+          problem: value.problem,
+        }
+      : undefined
+  const result = resultOf(evaluations, target)
+  if (result === undefined) return undefined
   if (value.kind === "number")
     return {
       ...base,

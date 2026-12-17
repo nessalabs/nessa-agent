@@ -132,13 +132,17 @@ function isScalar(value: Json): value is string | number | boolean | null {
   return (
     value === null ||
     typeof value === "string" ||
-    (typeof value === "number" && Number.isFinite(value)) ||
+    typeof value === "number" ||
     typeof value === "boolean"
   )
 }
 
+function finite(value: Json): boolean {
+  return typeof value !== "number" || Number.isFinite(value)
+}
+
 function cell(value: Json, where: string): Cell {
-  if (isScalar(value)) return value
+  if (isScalar(value) && finite(value)) return value
   if (Array.isArray(value) && value.every((item) => typeof item === "string"))
     return value as readonly string[]
   throw new Unreadable(`${where} is not a text, finite number, flag or list of text`)
@@ -172,10 +176,16 @@ function sourceOf(value: Json, where: string): DashboardSource {
 }
 
 function matchOf(value: Json, where: string): Match {
-  if (isScalar(value)) return value
-  if (Array.isArray(value) && value.length > 0 && value.every(isScalar)) return value
+  if (isScalar(value) && finite(value)) return value
+  if (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((item) => isScalar(item) && finite(item))
+  )
+    return value
   const fields = record(value, where)
-  if (Object.hasOwn(fields, "not") && isScalar(fields.not)) return { not: fields.not }
+  if (Object.hasOwn(fields, "not") && isScalar(fields.not) && finite(fields.not))
+    return { not: fields.not }
   if (Object.hasOwn(fields, "contains")) {
     const wanted = text(fields.contains, `${where}.contains`)
     if (wanted === "") throw new Unreadable(`${where}.contains is empty`)
@@ -237,9 +247,14 @@ function formulaOf(value: Json, where: string): Formula {
       const top = body.top
       if (
         top !== undefined &&
-        (typeof top !== "number" || !Number.isInteger(top) || top < 1)
+        (typeof top !== "number" ||
+          !Number.isInteger(top) ||
+          top < 1 ||
+          top > evaluationBudget.parts)
       )
-        throw new Unreadable(`${at}.top is not a whole number above 0`)
+        throw new Unreadable(
+          `${at}.top is not a whole number from 1 to ${evaluationBudget.parts}`,
+        )
       return {
         countBy: withWhere(
           {
@@ -289,8 +304,10 @@ function statOf(value: Json, where: string): StatItem {
 }
 
 function blockOf(value: Json, where: string, depth = 0): Block {
-  if (depth > evaluationBudget.depth)
-    throw new Unreadable(`${where} nests more than ${evaluationBudget.depth} splits deep`)
+  if (depth > evaluationBudget.nesting)
+    throw new Unreadable(
+      `${where} nests more than ${evaluationBudget.nesting} splits deep`,
+    )
   const fields = record(value, where)
   switch (fields.kind) {
     case "stats":

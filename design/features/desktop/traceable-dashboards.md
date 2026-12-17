@@ -46,7 +46,7 @@ Sources:
   Required scenarios: published-dashboard-traces-a-number
 - **DASHBOARD-005**: Each source names the one script that pulls it, how often the file says it runs and when it last pulled; a run state (running, or failed with the error) shows only when the one that runs the script gives it, and the page never works out a next run on its own. A source with no script says it does not refresh. The Source toggle, at the end of the page, lists every source and the chat that edits the dashboard.
   Required scenarios: source-script, source-running, source-failed, source-static
-- **DASHBOARD-007**: A published dashboard is untrusted input, so reading it and working it out keep to one budget (`model/dashboard/budget.ts`): a trend spans at most 1,000 weeks, a metric is worked out through at most 32 others, blocks nest at most 32 splits deep, and every number is finite. Past the budget the number shows a dash that opens a trace naming why (or the file is refused with the reason); the window never stalls, overflows the stack or shows ∞, NaN or a number the trace prints differently. Whether a metric is past the budget depends only on its own inputs, never on the order of the file.
+- **DASHBOARD-007**: A published dashboard is untrusted input, so reading it and working it out keep to one budget (`model/dashboard/budget.ts`): a chart has at most 1,000 parts (weeks of a trend, or groups unless it names a top of at most 1,000), a metric is worked out through at most 32 others, blocks nest at most 32 splits deep, and every number, read or shown, is finite. Past the budget the number shows a dash that opens a trace naming why (or the file is refused with the reason); the window never stalls, overflows the stack or shows ∞, NaN or a number the trace prints differently. Whether a metric has a value, and the reason when it has none, depend only on its own inputs, never on the order of the file: metrics that loop are named together, as one loop.
   Required scenarios: week-budget, depth-budget, finite-only, every-metric-graph, dashboard-past-the-budget-explains-its-dash
 - **DASHBOARD-006**: A dashboard shows in one of three built-in themes (Ink, Blue, Color), starting from the file's own and switched from its header; a theme the file names that is not built in is refused.
   Required scenarios: theme-from-file, theme-switched, unknown-theme-refused
@@ -77,7 +77,13 @@ pushed past what a synchronous render can take. One budget now bounds all of
 them. Its first draft cut chains by the depth of the path that reached a
 metric, which made the answer depend on the file's order; the depth is now
 each metric's own height, and the exhaustive test runs every graph of three
-metrics in every order.
+metrics in every order. Review round 1 of that change found two more
+structural causes. Each block drew a missing value its own way, so one
+change to the dash missed the donut; now a dash is always the traced button
+and every one-metric block with a problem is the same problem card. And a
+loop was named after whichever member the walk met first; metrics are now
+grouped into loops (strongly connected parts) before anything is worked
+out, and a loop is named by all its members.
 
 ## Verification
 
@@ -85,5 +91,5 @@ metrics in every order.
 - `src/desktop/workspace/model/dashboard/formula-code.test.ts` (DASHBOARD-002, DASHBOARD-006).
 - `docs/state/tla/services/desktop/workspace/DashboardTrace.tla`, `scripts/state-docs/probes/dashboard-trace.mjs`, `src/desktop/workspace/model/dashboard/trace-selection.test.ts` (DASHBOARD-003).
 - `verification/eval/desktop/stories/dashboard-trace-published.ts` (DASHBOARD-004).
-- `src/desktop/workspace/model/dashboard/budget.test.ts` (DASHBOARD-007: every graph of three metrics, each shape a count or a ratio of any two metrics or a missing one, under depth budgets 0 to 2, in all six file orders, against a reference definition; six planted mutants caught), `verification/eval/desktop/stories/dashboard-past-the-budget.ts` (DASHBOARD-007), Lightbox states DashOpensItsTrace, PastTheBudget, OpenedFromTheKeyboard.
+- `src/desktop/workspace/model/dashboard/budget.test.ts` (DASHBOARD-007: every graph of three metrics (values and reasons compared), each shape a count or a ratio of any two metrics or a missing one, under depth budgets 0 to 2, in all six file orders, against a reference definition; six planted mutants caught), `verification/eval/desktop/stories/dashboard-past-the-budget.ts` (DASHBOARD-007), Lightbox states DashOpensItsTrace, PastTheBudget, OpenedFromTheKeyboard.
 - Lightbox `Artifacts/Dashboard` states SourceScript, SourceRefreshing, SourceFailed, StaticSource, BlueTheme, ColorTheme, SwitchedTheme (DASHBOARD-005, DASHBOARD-006).

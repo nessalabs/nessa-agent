@@ -262,7 +262,7 @@
 
 .dashboard-card-problem {
   margin: 0;
-  color: var(--desktop-faint);
+  color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
 }
 
@@ -920,6 +920,16 @@
   margin: 0 0 4px;
 }
 
-.dashboard[data-input="keys"] .artifact-rail > * {
+.artifact-rail[data-instant] > * {
   animation: none;
+}
+
+.dashboard-number[data-empty] {
+  display: inline-block;
+  min-inline-size: 1.5em;
+  text-align: center;
+}
+
+.dashboard-donut-center .dashboard-number {
+  pointer-events: auto;
 }

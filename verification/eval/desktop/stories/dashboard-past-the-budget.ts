@@ -114,9 +114,8 @@ export default story(
     await waitFor(
       () => trace.textContent().catch(() => ""),
       (text) =>
-        /allTime spans [\d,]+ weeks, more than the 1,000 a trend can show/.test(
-          text ?? "",
-        ) && (text ?? "").includes("spread.json"),
+        /Spans [\d,]+ weeks, more than the 1,000 a chart can show/.test(text ?? "") &&
+        (text ?? "").includes("spread.json"),
       abort,
       "the dash to open a trace that says the trend spans too many weeks",
     )

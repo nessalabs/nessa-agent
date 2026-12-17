@@ -1,3 +1,4 @@
+import { useLayoutEffect, useRef } from "react"
 import { ArrowLeft, Maximize2, Minimize2, X } from "lucide-react"
 import { CodeBlock } from "@nessa-ui/react/code-block"
 import { inputName, type Trace, type TraceTarget } from "../../../model/dashboard/trace"
@@ -29,8 +30,15 @@ export function TracePanel({
 }) {
   const { source } = trace
   const rows = trace.rows.slice(0, firstRows)
+  const rail = useRef<HTMLElement>(null)
+  useLayoutEffect(() => {
+    const element = rail.current
+    if (element?.closest<HTMLElement>("[data-dashboard]")?.dataset.input === "keys")
+      element.dataset.instant = ""
+  }, [])
   return (
     <aside
+      ref={rail}
       className="artifact-rail dashboard-trace"
       data-cover="artifact-rail"
       aria-label={`Where ${trace.label} comes from`}

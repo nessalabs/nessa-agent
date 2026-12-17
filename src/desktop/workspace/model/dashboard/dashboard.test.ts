@@ -174,7 +174,7 @@ describe("a dashboard's numbers", () => {
         }),
       ),
     )
-    expect(traceOf(loop, { metric: "a" })?.problem).toMatch(/worked out from itself/)
+    expect(traceOf(loop, { metric: "a" })?.problem).toMatch(/worked out from each other/)
   })
 
   it("[DASHBOARD-001|test|no-guessing] names why a ratio or a median has no value", () => {

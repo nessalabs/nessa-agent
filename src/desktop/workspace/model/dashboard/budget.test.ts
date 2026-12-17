@@ -6,7 +6,7 @@ import {
   type DashboardSource,
   type Metric,
 } from "./dashboard"
-import { countByWeek, evaluate, type Value } from "./evaluate"
+import { countByWeek, evaluate, formatValue, weekOf, type Value } from "./evaluate"
 import { resultOf, traceOf } from "./trace"
 
 const source: DashboardSource = {
@@ -80,16 +80,18 @@ describe("a trend's weeks", () => {
     const evaluations = evaluate({ ...wide, sources: [{ ...source, rows }] })
     expect(performance.now() - started).toBeLessThan(250)
     const trace = traceOf(evaluations, { metric: "weeks" })
-    expect(trace?.problem).toMatch(new RegExp(`spans [\\d,]+ weeks, more than the 1,000`))
+    expect(trace?.problem).toMatch(
+      /^Spans [\d,]+ weeks, more than the 1,000 a chart can show$/,
+    )
     expect(resultOf(evaluations, { metric: "weeks" })).toBe("–")
     expect(countByWeek(["0001-01-01", "9999-12-27"])).toBeUndefined()
   })
 
   it("[DASHBOARD-007|test|week-budget] keeps a trend exactly at the budget", () => {
     const start = Date.parse("2000-01-03T00:00:00Z")
-    const last = new Date(start + (evaluationBudget.weeks - 1) * 7 * 86_400_000)
+    const last = new Date(start + (evaluationBudget.parts - 1) * 7 * 86_400_000)
     const weeks = ["2000-01-03", last.toISOString().slice(0, 10)]
-    expect(countByWeek(weeks)?.length).toBe(evaluationBudget.weeks)
+    expect(countByWeek(weeks)?.length).toBe(evaluationBudget.parts)
   })
 })
 
@@ -101,10 +103,34 @@ describe("a metric worked out through others", () => {
     )
     expect(
       traceOf(evaluations, { metric: `m${evaluationBudget.depth + 1}` })?.problem,
-    ).toBe(
-      `m${evaluationBudget.depth + 1} is worked out through more than ${evaluationBudget.depth} other metrics`,
-    )
+    ).toBe(`Worked out through more than ${evaluationBudget.depth} other metrics`)
+    expect(
+      traceOf(evaluations, { metric: `m${evaluationBudget.depth + 2}` })?.problem,
+    ).toBe(`Worked out through more than ${evaluationBudget.depth} other metrics`)
+    expect(
+      traceOf(evaluations, { metric: `m${evaluationBudget.depth + 2}` })?.inputs.map(
+        (input) => input.target.metric,
+      ),
+    ).toEqual([`m${evaluationBudget.depth + 1}`, "m0"])
     expect(evaluations.get("m50000")?.value.kind).toBe("problem")
+  })
+
+  it("[DASHBOARD-007|test|depth-budget] names a whole loop the same way in every file order", () => {
+    const loop = [ratio("c", "a", "a"), ratio("a", "b", "b"), ratio("b", "c", "c")]
+    const after = ratio("d", "b", "b")
+    for (const metrics of [
+      [...loop, after],
+      [after, ...[...loop].reverse()],
+    ]) {
+      const evaluations = evaluate(dashboardOf(metrics))
+      for (const id of ["a", "b", "c"])
+        expect(traceOf(evaluations, { metric: id })?.problem).toBe(
+          "a, b, and c are worked out from each other",
+        )
+      expect(traceOf(evaluations, { metric: "d" })?.problem).toBe(
+        "b cannot be worked out, so neither can this",
+      )
+    }
   })
 
   it("[DASHBOARD-007|test|depth-budget] refuses blocks nested past the depth budget", () => {
@@ -119,6 +145,39 @@ describe("a metric worked out through others", () => {
       problem: expect.stringMatching(/nests more than 32 splits deep/),
     })
     expect(readDashboard(nested(100_000)).kind).toBe("unreadable")
+  })
+})
+
+describe("a chart's groups", () => {
+  it("[DASHBOARD-007|test|week-budget] refuses more groups than the budget unless the chart names a top", () => {
+    const rows = Array.from({ length: evaluationBudget.parts + 1 }, (_, index) => ({
+      key: `k${index}`,
+    }))
+    const groups = (top?: number): Metric => ({
+      id: "groups",
+      label: "Groups",
+      description: "Groups",
+      source: "items",
+      format: "number",
+      formula: { countBy: { field: "key", ...(top === undefined ? {} : { top }) } },
+    })
+    const many = { ...source, rows }
+    const all = evaluate({ ...dashboardOf([groups()]), sources: [many] })
+    expect(traceOf(all, { metric: "groups" })?.problem).toBe(
+      "Has 1,001 groups, more than the 1,000 a chart can show; name a top",
+    )
+    const top = evaluate({ ...dashboardOf([groups(5)]), sources: [many] })
+    expect(traceOf(top, { metric: "groups" })?.parts?.length).toBe(5)
+    const tooMany = file({
+      metrics: [{ ...groups(evaluationBudget.parts + 1), source: "items" }],
+    })
+    expect(readDashboard(tooMany).kind).toBe("unreadable")
+  })
+
+  it("[DASHBOARD-007|test|week-budget] gives no week that is not a plain four-digit date", () => {
+    expect(weekOf("0000-01-01")).toBeUndefined()
+    expect(weekOf("0000-01-03")).toBe("0000-01-03")
+    expect(weekOf("0001-01-03")).toBe("0001-01-01")
   })
 })
 
@@ -166,6 +225,28 @@ describe("numbers that are not finite", () => {
     )
     expect(resultOf(evaluations, { metric: "up1023" })).toBe("–")
   })
+
+  it("[DASHBOARD-007|test|finite-only] gives a percent too large to show no value, and says why", () => {
+    const steps = 1_100
+    const percent = evaluate(
+      dashboardOf([
+        count("total"),
+        { ...count("one"), formula: { count: { where: { size: 2 } } } },
+        ratio("half", "one", "total"),
+        ...Array.from({ length: steps }, (_, index) => ({
+          ...ratio(`up${index + 1}`, index === 0 ? "total" : `up${index}`, "half"),
+          format: "percent" as const,
+        })),
+      ]),
+      { ...evaluationBudget, depth: steps + 1 },
+    )
+    expect(traceOf(percent, { metric: "up1016" })?.problem).toBeUndefined()
+    expect(resultOf(percent, { metric: "up1016" })).toMatch(/^[\d,]+%$/)
+    expect(traceOf(percent, { metric: "up1017" })?.problem).toBe(
+      "up1016 divided by half is too large to show",
+    )
+    expect(formatValue(1e307, "percent")).toBe("–")
+  })
 })
 
 type Shape = "count" | readonly [number, number]
@@ -211,7 +292,7 @@ function expected(graph: readonly Shape[], depth: number): ("problem" | number)[
 
 function shownOf(value: Value | undefined): "problem" | number | undefined | string {
   if (!value) return "absent"
-  if (value.kind === "problem") return "problem"
+  if (value.kind === "problem") return `problem: ${value.problem}`
   return value.kind === "number" ? value.value : value.kind
 }
 
@@ -244,7 +325,11 @@ describe("every graph of three metrics", () => {
           const got = names.map((id) => shownOf(evaluations.get(id)?.value))
           const where = JSON.stringify({ graph, depth, order })
           expect(
-            got.map((each) => (each === "problem" ? "problem" : "value")),
+            got.map((each) =>
+              typeof each === "string" && each.startsWith("problem")
+                ? "problem"
+                : "value",
+            ),
             where,
           ).toEqual(want.map((each) => (each === "problem" ? "problem" : "value")))
           first ??= got
