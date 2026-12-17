@@ -6,6 +6,7 @@ use nessa_auth::application::{ports::Clock, session::AuthenticatedSession};
 use nessa_issues::application::{
     Journaled, MirrorBinding, ProviderWriteJournal, WriteAct, WriteKey, WriteReceipt, WriteSettled,
 };
+use nessa_sdk::infrastructure::clock::Clock as McpClock;
 use serde_json::{json, Value};
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -60,6 +61,35 @@ pub(crate) struct WriteJob {
     journaled: bool,
     settled: Option<WriteSettled>,
     outcome: Option<WriteOutcome>,
+    unsettled: Option<Unsettled>,
+}
+
+struct Unsettled {
+    journal: Arc<dyn ProviderWriteJournal>,
+    clock: Arc<dyn McpClock>,
+    binding: MirrorBinding,
+    own: WriteKey,
+    armed: bool,
+}
+
+impl Drop for Unsettled {
+    fn drop(&mut self) {
+        if !self.armed {
+            return;
+        }
+        let Ok(runtime) = tokio::runtime::Handle::try_current() else {
+            return;
+        };
+        let journal = self.journal.clone();
+        let binding = self.binding.clone();
+        let own = self.own.clone();
+        let at = i64::try_from(self.clock.unix_ms_at(self.clock.now())).unwrap_or(i64::MAX);
+        drop(runtime.spawn(async move {
+            let _ = journal
+                .settle_write(binding, own, WriteSettled::Unknown, at)
+                .await;
+        }));
+    }
 }
 
 impl WriteJob {
@@ -73,6 +103,7 @@ impl WriteJob {
             journaled: false,
             settled: None,
             outcome: None,
+            unsettled: None,
         }
     }
 
@@ -81,6 +112,20 @@ impl WriteJob {
     }
 
     pub(crate) async fn finish(
+        &mut self,
+        journal: &dyn ProviderWriteJournal,
+        run: &str,
+        stopped: Option<WriteOutcome>,
+        at: i64,
+    ) -> WriteOutcome {
+        let outcome = self.settle(journal, run, stopped, at).await;
+        if let Some(unsettled) = &mut self.unsettled {
+            unsettled.armed = false;
+        }
+        outcome
+    }
+
+    async fn settle(
         &self,
         journal: &dyn ProviderWriteJournal,
         run: &str,
@@ -161,7 +206,7 @@ impl Probe {
                 }),
             )
             .await;
-        let Job::Write(write) = job else {
+        let Job::Write(mut write) = job else {
             return WriteOutcome::Refused(WriteRefusal::Unavailable);
         };
         let stopped = matches!(ran, Err(ProbeError::Busy)).then_some(WriteOutcome::Busy);
@@ -318,6 +363,17 @@ async fn send(
         at: write.at,
     };
     write.journaling = true;
+    write.unsettled = Some(Unsettled {
+        journal: source.journal.clone(),
+        clock: source.clock.clone(),
+        binding: request.binding.clone(),
+        own: WriteKey {
+            intent: request.intent.clone(),
+            run: source.run.clone(),
+            sent_at: write.at,
+        },
+        armed: true,
+    });
     match source
         .journal
         .journal_write(request.binding.clone(), receipt)

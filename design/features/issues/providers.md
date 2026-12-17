@@ -444,7 +444,7 @@ The [discussion model](../../../docs/state/services/desktop/workspace/provider-d
 ## Save provider issues as mirrors
 
 - **PROVIDER-024**: A committed provider page saves each shareable issue as a Nessa mirror, one per registration and handle, in the same transaction as the cursor and under the source version. The board lists saved mirrors after one scope check. A moved issue keeps its mirror, a reused address gets a new one, and only an explicit removal closes one.
-  Required scenarios: saved-page, moved-and-reused, local-only-skipped, reclassified-withdrawn, superseded-read, reselect-full-scan, cursor-expired-scan, removal-evidence, stale-page, restart-resume, revoked-list
+  Required scenarios: saved-page, moved-and-reused, local-only-skipped, reclassified-withdrawn, superseded-read, reselect-full-scan, cursor-expired-scan, removal-evidence, stale-page, restart-resume, revoked-list, live-discussion
 
 The small board read every card from the provider twice per list and capped a
 board at 32 handles. A real tracker has hundreds of issues under a request
@@ -467,6 +467,7 @@ budget, so the board saves what the GitHub mirror saves. Saurav chose this on
 | Release, then select the same registration again, or `cursorExpired` | Full scan while saved mirrors keep serving. Each scan page saves its puts and stages their handles; the final page closes the scope's mirrors the scan did not put and saves the scan's cursor: same ids, the scan's addresses |
 | List | One scope check, then saved mirrors. Revoked serves none and records the outcome |
 | A scope answers `revoked` to a list or a sync | Its mirrors are withdrawn in one commit, keeping their ids, with no provider title, body or labels left in the issue row; the source records `unauthorized`. Access back scans the scope in full and shares the same ids again |
+| Opening a mirror's discussion | One scope check, then `provider_read` of the mirror's saved handle and version and a final `provider_visible`, served on that card. Revoked, gone or local-only answers `forbidden`; a changed version or a failed read answers unavailable |
 | A list or sync ends | Its outcome (`complete`, `paging`, `unauthorized`, `unreachable`) is saved on the source under the source version |
 | Provider-specific fields | Saved as the provider sent them in `native` and rendered by provider kind. Never interpreted by the gateway |
 | Nessa closes or reopens a mirror | Stands until the provider changes the item's status; the provider's change moves the issue through the person moves, never into `working` or `review` |

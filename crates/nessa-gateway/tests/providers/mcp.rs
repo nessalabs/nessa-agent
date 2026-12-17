@@ -142,6 +142,19 @@ impl World {
         intent: &str,
         permitted: bool,
     ) -> WriteOutcome {
+        self.send_within(node, act, intent, permitted, None)
+            .await
+            .expect("an uncut write finishes")
+    }
+
+    async fn send_within(
+        &self,
+        node: &Path,
+        act: WriteAct,
+        intent: &str,
+        permitted: bool,
+        cut: Option<Duration>,
+    ) -> Option<WriteOutcome> {
         let mut process = crate::core::infrastructure::process::start(
             node,
             &[script().into_os_string()],
@@ -183,7 +196,7 @@ impl World {
         let admitted = move || -> futures_util::future::BoxFuture<'_, bool> {
             Box::pin(async move { permitted })
         };
-        super::super::writes::exchange(
+        let exchanged = super::super::writes::exchange(
             &client,
             &mut job,
             &source,
@@ -192,14 +205,24 @@ impl World {
                 fence: &fence,
                 admitted: &admitted,
             }),
-        )
-        .await;
+        );
+        let finished = match cut {
+            Some(after) => tokio::time::timeout(after, exchanged).await.is_ok(),
+            None => {
+                exchanged.await;
+                true
+            }
+        };
         client.close().await;
         let _ = process
             .control
             .cleanup(Duration::from_millis(250), Duration::from_secs(1))
             .await;
-        job.finish(self.store.as_ref(), "run-1", None, 70).await
+        if !finished {
+            drop(job);
+            return None;
+        }
+        Some(job.finish(self.store.as_ref(), "run-1", None, 70).await)
     }
 
     async fn receipt(&self, intent: &str) -> (String, Option<String>) {
@@ -380,6 +403,47 @@ async fn spec_provider_024_restart_resume() {
     assert_eq!(second.outcome, MirrorOutcome::Complete, "{second:?}");
     assert_eq!(first.opened + second.opened, 25);
     assert_eq!(world.link("h00").await.unwrap().issue, kept);
+}
+
+#[tokio::test]
+async fn spec_provider_026_dropped_write_settles_unknown() {
+    let Some(node) = node() else {
+        return;
+    };
+    let world = world(json!({ "h1": item("s1", "a#1", "v1", "First") }), &["s1"]).await;
+    world.sync(&node).await;
+    let react = |on| WriteAct::React {
+        target: None,
+        reaction: "+1".to_owned(),
+        on,
+    };
+    let mut hang = world.read();
+    hang["hang"] = json!("provider_react");
+    world.write(hang);
+    assert_eq!(
+        world
+            .send_within(&node, react(true), "r1", true, Some(Duration::from_secs(2)))
+            .await,
+        None,
+        "the caller gave up while the provider held the reaction"
+    );
+    let mut settled = String::new();
+    for _ in 0..50 {
+        settled = world.receipt("r1").await.0;
+        if settled != "sent" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(settled, "unknown", "a dropped write is never left sent");
+    let mut answer = world.read();
+    answer["hang"] = Value::Null;
+    world.write(answer);
+    assert_eq!(
+        world.send(&node, react(false), "r2", true).await,
+        WriteOutcome::Applied { comment: None },
+        "the next toggle of that target is not blocked"
+    );
 }
 
 fn comment(body: &str) -> WriteAct {

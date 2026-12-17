@@ -1,3 +1,4 @@
+use super::board::Withheld;
 use super::Unavailable;
 use jsonschema::{Registry, Resource, Validator};
 use nessa_issues::application::{
@@ -5,6 +6,7 @@ use nessa_issues::application::{
     MirrorWrite, PageEffect, ScopeRow, Shared,
 };
 use nessa_issues::domain::ProviderFields;
+use nessa_protocol::product::generated::ProviderIssueDiscussion;
 use nessa_sdk::infrastructure::clock::Clock as McpClock;
 use nessa_sdk::infrastructure::mcp::{McpError, McpServers, McpSession};
 use serde::Serialize;
@@ -240,12 +242,39 @@ pub(super) async fn exchange(
             };
             let audit = mirror.audit.insert(MirrorAudit::default());
             run.run_into(&client, audit).await;
+            if let (Some(key), MirrorOutcome::Complete) = (&mirror.discuss, audit.outcome) {
+                mirror.discussion = Some(discuss(&client, key).await);
+            }
             Ok(())
         }
         _ => Err(Unavailable),
     };
     client.close().await;
     done
+}
+
+async fn discuss(
+    client: &Client,
+    key: &super::board::DiscussKey,
+) -> Result<ProviderIssueDiscussion, Withheld> {
+    let arguments = json!({ "scope": key.scope, "handle": key.handle, "version": key.version });
+    let withheld = |failure: Failure| match failure {
+        Failure::Revoked | Failure::Gone => Withheld::Forbidden,
+        _ => Withheld::Unavailable,
+    };
+    let read = client
+        .call("provider_read", arguments.clone())
+        .await
+        .map_err(withheld)?;
+    if read["classification"] != "shareable" || read["content"]["kind"] != "issue" {
+        return Err(Withheld::Forbidden);
+    }
+    let discussion = super::board::thread(&read["content"]).map_err(|_| Withheld::Unavailable)?;
+    match client.call("provider_visible", arguments).await {
+        Ok(visible) if visible["classification"] == "shareable" => Ok(discussion),
+        Ok(_) => Err(Withheld::Forbidden),
+        Err(failure) => Err(withheld(failure)),
+    }
 }
 
 pub(crate) struct MirrorRun<'a, 'b> {

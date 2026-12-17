@@ -183,6 +183,12 @@ is scanned in full and its items are shared again under the same ids.
 Withdrawal of a single item arrives as its removal or local-only put on the
 next page.
 
+Opening one mirror's discussion makes the same scope check, then reads that
+mirror's saved handle and version live (`provider_read`, then a final
+`provider_visible`) and serves its body and comments on that card. Revoked,
+gone or local-only answers `forbidden`; anything else that fails answers
+unavailable. Comments are never saved.
+
 Mirrors are ordinary issues, so the provider's content must not outlive its
 grant anywhere an issue is read. A withdrawal therefore also replaces the
 shared fields in the issue row (title, description, labels) with a fixed

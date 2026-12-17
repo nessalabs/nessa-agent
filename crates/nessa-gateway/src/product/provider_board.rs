@@ -3,8 +3,8 @@ use super::provider_probe::{guarded, project_admission, Purpose};
 use super::socket::{admit_now, bounded_success, failure};
 use super::state::ProductRouteState;
 use crate::providers::{
-    board::{Job, MirrorJob, Open, Scope},
-    mcp::MirrorOutcome,
+    board::{DiscussKey, Job, MirrorJob, Open, Scope, Withheld},
+    mcp::{MirrorAudit, MirrorOutcome},
     ClosePhase, McpSource, Note, Probe, SyncPhase,
 };
 use nessa_auth::application::{
@@ -13,7 +13,7 @@ use nessa_auth::application::{
 use nessa_issues::application::{provider::Binding, Making, MirrorBinding, SyncOutcome};
 use nessa_protocol::product::generated::{
     product_method, IssueSyncStatus, ProviderBoard, ProviderBoardCard, ProviderCloseOutcome,
-    ProviderCloseParams, ProviderCloseResult,
+    ProviderCloseParams, ProviderCloseResult, ProviderIssueDiscussion,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
@@ -114,7 +114,7 @@ async fn execute(
             purpose,
             initial: &initial,
         };
-        return run.execute(method, open.is_some(), operation).await;
+        return run.execute(method, open, operation).await;
     }
     let before = sources
         .checkpoint(binding.clone())
@@ -275,7 +275,7 @@ impl McpRun<'_> {
     async fn execute(
         &self,
         method: &'static str,
-        opened: bool,
+        open: Option<Open>,
         operation: Uuid,
     ) -> Result<ResultView, &'static str> {
         let sources = self
@@ -284,16 +284,43 @@ impl McpRun<'_> {
             .as_ref()
             .and_then(|s| s.sources())
             .ok_or(UNAVAILABLE)?;
-        let listing = method == product_method::ISSUE_LIST && !opened;
+        let opened = match open {
+            None => None,
+            Some(Open::Discussion(issue)) => Some(issue),
+            Some(Open::Reviews(_)) => return Err(UNAVAILABLE),
+        };
+        let listing = method == product_method::ISSUE_LIST;
         if !listing && method != product_method::ISSUE_SYNC {
             return Err(UNAVAILABLE);
         }
-        let audit = self.run(listing, operation).await?;
+        let discuss = match &opened {
+            None => None,
+            Some(issue) => {
+                let issue = nessa_issues::domain::IssueId::new(issue).map_err(|_| UNAVAILABLE)?;
+                let link = self
+                    .source
+                    .journal
+                    .mirror_link(self.mirror_binding(), issue)
+                    .await
+                    .map_err(|_| UNAVAILABLE)?
+                    .filter(|link| link.shared)
+                    .ok_or("forbidden")?;
+                Some(DiscussKey {
+                    scope: link.scope,
+                    handle: link.handle,
+                    version: link.version,
+                })
+            }
+        };
+        let (audit, discussion) = self.run(listing, discuss, operation).await?;
         if !listing || audit.outcome == MirrorOutcome::Revoked {
             self.record(audit.outcome).await;
         }
         if listing {
             let revoked = audit.outcome == MirrorOutcome::Revoked;
+            if revoked && opened.is_some() {
+                return Err("forbidden");
+            }
             if !revoked && audit.outcome != MirrorOutcome::Complete {
                 return Err(UNAVAILABLE);
             }
@@ -318,12 +345,22 @@ impl McpRun<'_> {
                     .await
                     .map_err(|_| UNAVAILABLE)?
             };
-            let issues = cards
+            let mut discussion = match (&opened, discussion) {
+                (None, _) => None,
+                (Some(_), Some(Ok(discussion))) => Some(discussion),
+                (Some(_), Some(Err(Withheld::Forbidden))) => return Err("forbidden"),
+                (Some(_), _) => return Err(UNAVAILABLE),
+            };
+            let issues: Vec<ProviderBoardCard> = cards
                 .into_iter()
                 .map(|card| ProviderBoardCard {
                     close_token: None,
                     reviews: None,
-                    discussion: None,
+                    discussion: if opened.as_deref() == Some(card.issue.id.as_str()) {
+                        discussion.take()
+                    } else {
+                        None
+                    },
                     issue_id: card.issue.id.as_str().to_owned(),
                     title: card.issue.title.as_str().to_owned(),
                     status: super::issues::wire_status(card.issue.status),
@@ -339,6 +376,9 @@ impl McpRun<'_> {
                         .collect(),
                 })
                 .collect();
+            if discussion.is_some() {
+                return Err(UNAVAILABLE);
+            }
             return Ok(ResultView::Read(
                 ProviderBoard {
                     source_version: self.binding.version,
@@ -387,13 +427,22 @@ impl McpRun<'_> {
     async fn run(
         &self,
         check_only: bool,
+        discuss: Option<DiscussKey>,
         operation: Uuid,
-    ) -> Result<crate::providers::mcp::MirrorAudit, &'static str> {
+    ) -> Result<
+        (
+            MirrorAudit,
+            Option<Result<ProviderIssueDiscussion, Withheld>>,
+        ),
+        &'static str,
+    > {
         let mut job = Job::Mirror(Box::new(MirrorJob {
             binding: self.mirror_binding(),
             at: self.state.issues.as_ref().ok_or(UNAVAILABLE)?.now_millis(),
             check_only,
             audit: None,
+            discuss,
+            discussion: None,
         }));
         let authorize = || async {
             let (caller, snapshot) = project_admission(
@@ -426,9 +475,9 @@ impl McpRun<'_> {
                 }),
             )
             .await;
-        let audit = match job {
-            Job::Mirror(mirror) => mirror.audit,
-            _ => None,
+        let (audit, discussion) = match job {
+            Job::Mirror(mirror) => (mirror.audit, mirror.discussion),
+            _ => (None, None),
         };
         if audit
             .as_ref()
@@ -450,7 +499,7 @@ impl McpRun<'_> {
                 .map_err(|_| UNAVAILABLE)?;
         }
         ran.map_err(|_| UNAVAILABLE)?.ok_or(UNAVAILABLE)?;
-        audit.ok_or(UNAVAILABLE)
+        Ok((audit.ok_or(UNAVAILABLE)?, discussion))
     }
 }
 

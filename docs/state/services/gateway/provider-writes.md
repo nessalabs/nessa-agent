@@ -85,5 +85,9 @@ out, or the journal write being cut off settles unknown. A settle touches only
 its own receipt (intent, run and send time), so an attempt that never reached
 the journal, such as a retry left waiting on the provider slot, changes
 nothing. The same intent again reads its receipt and is never sent twice.
+From the moment it journals, the write job holds a guard for its receipt: if
+the caller drops the write before it settles (it gave up while the provider
+held the call), dropping the job settles that receipt unknown on its own, so
+a reaction's target is never left blocked until a restart.
 Each receipt carries the gateway process's run id; a receipt still `sent`
 under another run reads as unknown and is marked so by the next write.

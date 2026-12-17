@@ -71,6 +71,8 @@ function current({ handle, version }) {
   return [entry, null]
 }
 
+const HANG = Symbol("hang")
+
 function sent(state, tool, answer) {
   state.sent ??= {}
   state.sent[tool] = (state.sent[tool] ?? 0) + 1
@@ -78,6 +80,7 @@ function sent(state, tool, answer) {
   if (lose) delete state.lose
   save(state)
   if (lose) process.exit(0)
+  if (state.hang === tool) return HANG
   return result(answer)
 }
 
@@ -111,7 +114,7 @@ const tools = {
           labels: entry.labels ?? [],
         },
         assignees: [],
-        comments: [],
+        comments: entry.comments ?? [],
         reviewHandles: [],
         reactions: [],
         url: `https://example.invalid/${encodeURIComponent(entry.item)}`,
@@ -167,7 +170,9 @@ function answer(message) {
 createInterface({ input: process.stdin }).on("line", (line) => {
   const message = JSON.parse(line)
   if (message.id === undefined) return
+  const answered = answer(message)
+  if (answered === HANG) return
   process.stdout.write(
-    JSON.stringify({ jsonrpc: "2.0", id: message.id, result: answer(message) }) + "\n",
+    JSON.stringify({ jsonrpc: "2.0", id: message.id, result: answered }) + "\n",
   )
 })

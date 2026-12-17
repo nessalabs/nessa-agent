@@ -19,6 +19,13 @@ export type ProviderItem = {
   readonly state?: string
   readonly classification?: "shareable" | "localOnly"
   readonly gone?: boolean
+  readonly body?: string
+  readonly comments?: readonly {
+    comment: string
+    author: string
+    body: string
+    reactions: readonly never[]
+  }[]
 }
 
 type WorldFile = {
@@ -39,6 +46,10 @@ export type ScriptedProvider = {
   board(
     client: PersonClient,
   ): Promise<readonly { title: string; status: string; issueId: string }[]>
+  discussion(
+    client: PersonClient,
+    issueId: string,
+  ): Promise<{ body: string; comments: readonly { author: string; body: string }[] }>
 }
 
 export async function withScriptedProvider<T>(
@@ -131,6 +142,17 @@ export async function withScriptedProvider<T>(
         status: card.status,
         issueId: card.issueId,
       }))
+    },
+    async discussion(client, issueId) {
+      const providerSourceVersion = await version(client)
+      const { providerBoard } = await client.issues.list({
+        projectId: "default",
+        providerSourceVersion,
+        providerDiscussionFor: issueId,
+      })
+      const card = providerBoard?.issues.find((each) => each.issueId === issueId)
+      if (card?.discussion === undefined) throw new Error("no discussion was answered")
+      return card.discussion
     },
   })
 }

@@ -38,6 +38,20 @@ pub(crate) struct MirrorJob {
     pub at: i64,
     pub check_only: bool,
     pub audit: Option<super::mcp::MirrorAudit>,
+    pub discuss: Option<DiscussKey>,
+    pub discussion: Option<Result<ProviderIssueDiscussion, Withheld>>,
+}
+
+pub(crate) struct DiscussKey {
+    pub scope: String,
+    pub handle: String,
+    pub version: String,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(crate) enum Withheld {
+    Forbidden,
+    Unavailable,
 }
 
 pub(crate) enum Open {
@@ -267,7 +281,7 @@ impl<W: AsyncWrite + Unpin, R: AsyncRead + Unpin> Session<'_, '_, W, R> {
     }
 }
 
-fn thread(issue: &Value) -> Result<ProviderIssueDiscussion, Unavailable> {
+pub(crate) fn thread(issue: &Value) -> Result<ProviderIssueDiscussion, Unavailable> {
     let mut ids = std::collections::HashSet::new();
     let mut comments = Vec::new();
     for comment in members(issue, "comments")? {
