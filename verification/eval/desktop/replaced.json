@@ -1101,7 +1101,7 @@
       "cases": [
         {
           "rule": "WEBHOOK-001",
-          "scenario": "webhook-synthetic-credential-withholds-secret-and-shares-conversation",
+          "scenario": "webhook-credential-secret-once-and-unpaired-share-refused",
           "tier": "pr"
         }
       ]
@@ -1121,7 +1121,7 @@
       "cases": [
         {
           "rule": "WEBHOOK-001",
-          "scenario": "webhook-synthetic-credential-withholds-secret-and-shares-conversation",
+          "scenario": "webhook-credential-secret-once-and-unpaired-share-refused",
           "tier": "pr"
         }
       ]
