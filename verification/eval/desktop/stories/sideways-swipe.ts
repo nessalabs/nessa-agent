@@ -89,7 +89,7 @@ export default story(
 
     const start = await columns()
     if (start.sidebar !== "open") await page.keyboard.press("ControlOrMeta+KeyB")
-    if (start.list !== "open") await page.keyboard.press("ControlOrMeta+Shift+KeyB")
+    if (start.list !== "open") await page.keyboard.press("ControlOrMeta+Alt+KeyS")
     if (start.panel !== "open") await page.keyboard.press("ControlOrMeta+Alt+KeyB")
 
     const allOpen: ColumnState = { panel: "open", sidebar: "open", list: "open" }
@@ -258,7 +258,7 @@ export default story(
       )
     }
 
-    await page.keyboard.press("ControlOrMeta+Shift+KeyB")
+    await page.keyboard.press("ControlOrMeta+Alt+KeyS")
     await page.keyboard.press("ControlOrMeta+KeyB")
     const folded: ColumnState = { ...allOpen, sidebar: "closed", list: "closed" }
     await waitFor(
@@ -273,7 +273,7 @@ export default story(
     await expectColumns("fling right with sidebars folded", folded)
 
     await page.keyboard.press("ControlOrMeta+KeyB")
-    await page.keyboard.press("ControlOrMeta+Shift+KeyB")
+    await page.keyboard.press("ControlOrMeta+Alt+KeyS")
     await waitFor(
       columns,
       (now) => matchesColumns(now, allOpen),
