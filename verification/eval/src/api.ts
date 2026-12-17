@@ -47,6 +47,8 @@ export type Capability =
   | "artifact.window"
   | "artifact.library"
   | "enterprise.link"
+  | "enterprise.authority"
+  | "enterprise.signer"
   | `legacy.${LegacyKind}`
   | "legacy.junit"
 
