@@ -359,7 +359,9 @@ export function collectRows({
         const style = getComputedStyle(at)
         if (
           (at.textContent ?? "").trim() === "" &&
-          (style.borderTopWidth !== "0px" || style.backgroundColor !== "rgba(0, 0, 0, 0)")
+          (style.borderTopWidth !== "0px" ||
+            style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+            style.backgroundImage !== "none")
         )
           return at
       }

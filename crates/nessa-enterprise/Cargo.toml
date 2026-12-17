@@ -1,0 +1,25 @@
+[package]
+name = "nessa-enterprise"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.89"
+publish = false
+description = "The enterprise above organizations: person ids it mints, the organizations it holds, the views it signs for each, and the one write rule every authority store runs (nessa-agent#1884)."
+
+[dependencies]
+async-trait = "0.1"
+base64 = "0.22"
+nessa-auth = { path = "../nessa-auth" }
+nessa-types = { path = "../nessa-types" }
+cedar-policy = { version = "=4.12.0", default-features = false }
+jsonschema = { version = "0.60.2", default-features = false }
+serde = { version = "1", features = ["derive"] }
+serde_json = "1"
+tokio = { version = "1", features = ["sync"] }
+tracing = "0.1"
+
+[dev-dependencies]
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync"] }
+
+[lints]
+workspace = true

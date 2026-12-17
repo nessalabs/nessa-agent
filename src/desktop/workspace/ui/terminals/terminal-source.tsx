@@ -1,7 +1,3 @@
-/**
- * The window's terminals, for the views that show one: a pane, or a Run
- * block's output. Absent beside no gateway, and then nothing offers one.
- */
 import { createContext, useContext, type ReactNode } from "react"
 import type { TerminalSource } from "../../application/ports"
 
