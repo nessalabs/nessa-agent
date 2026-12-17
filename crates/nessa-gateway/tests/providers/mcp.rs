@@ -109,7 +109,13 @@ impl World {
         .unwrap();
         let input = std::mem::replace(&mut process.input, Box::new(tokio::io::sink()));
         let output = std::mem::replace(&mut process.output, Box::new(tokio::io::empty()));
-        let client = Client::open(input, output).await.unwrap();
+        let client = Client::open(
+            input,
+            output,
+            Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        )
+        .await
+        .unwrap();
         let mut audit = MirrorAudit::default();
         MirrorRun {
             store: self.store.as_ref(),
@@ -145,12 +151,19 @@ impl World {
         .unwrap();
         let input = std::mem::replace(&mut process.input, Box::new(tokio::io::sink()));
         let output = std::mem::replace(&mut process.output, Box::new(tokio::io::empty()));
-        let client = Client::open(input, output).await.unwrap();
+        let client = Client::open(
+            input,
+            output,
+            Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        )
+        .await
+        .unwrap();
         let store = self.store.clone();
         let source = super::super::McpSource {
             scopes: self.scopes.clone(),
             mirrors: store.clone(),
             journal: store,
+            clock: Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
             run: "run-1".to_owned(),
         };
         let link = self.link("h1").await.unwrap();

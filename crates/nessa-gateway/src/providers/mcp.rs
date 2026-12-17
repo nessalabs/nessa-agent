@@ -5,7 +5,7 @@ use nessa_issues::application::{
     MirrorWrite, PageEffect, ScopeRow, Shared,
 };
 use nessa_issues::domain::ProviderFields;
-use nessa_sdk::infrastructure::clock::RuntimeClock;
+use nessa_sdk::infrastructure::clock::Clock as McpClock;
 use nessa_sdk::infrastructure::mcp::{McpError, McpServers, McpSession};
 use serde::Serialize;
 use serde_json::{json, Value};
@@ -109,9 +109,9 @@ impl Client {
     pub(crate) async fn open(
         input: impl AsyncWrite + Unpin + Send + 'static,
         output: impl AsyncRead + Unpin + Send + 'static,
+        clock: Arc<dyn McpClock>,
     ) -> Result<Self, Unavailable> {
-        let servers =
-            McpServers::new(Vec::new(), Arc::new(RuntimeClock::new())).map_err(|_| Unavailable)?;
+        let servers = McpServers::new(Vec::new(), clock).map_err(|_| Unavailable)?;
         let session = servers
             .open_over("issue-provider", output, input, MESSAGE_LIMIT)
             .await
@@ -209,7 +209,7 @@ pub(super) async fn exchange(
     scope: Option<super::board::Scope<'_>>,
 ) -> Result<(), Unavailable> {
     use super::board::Job;
-    let client = Client::open(input, output).await?;
+    let client = Client::open(input, output, source.clock.clone()).await?;
     let done = match job {
         Job::Probe { poll } => {
             let mut opened = Ok(());
@@ -328,7 +328,11 @@ impl MirrorRun<'_, '_> {
                 }
             }
         }
-        audit.outcome = if paging || rows.iter().any(|row| row.scanning) {
+        audit.outcome = if audit.stopped.values().any(|why| why == "revoked") {
+            MirrorOutcome::Revoked
+        } else if !audit.stopped.is_empty() {
+            MirrorOutcome::Unavailable
+        } else if paging || rows.iter().any(|row| row.scanning) {
             MirrorOutcome::Paging
         } else {
             MirrorOutcome::Complete

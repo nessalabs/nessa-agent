@@ -404,6 +404,14 @@ impl McpRun<'_> {
             Job::Mirror(mirror) => mirror.audit,
             _ => None,
         };
+        if audit
+            .as_ref()
+            .is_some_and(|audit| audit.opened + audit.followed + audit.withdrawn > 0)
+        {
+            if let Some(sources) = self.state.issues.as_ref().and_then(|s| s.sources()) {
+                sources.mirrors_changed(&self.binding.owner, &self.binding.project);
+            }
+        }
         if let Some(audit) = &audit {
             self.probe
                 .note(

@@ -197,6 +197,10 @@ impl IssueSources {
     ) -> super::ports::IssueFuture<'_, super::provider::Checkpoint> {
         self.store.checkpoint(binding)
     }
+    pub fn mirrors_changed(&self, owner: &Owner, project: &ProjectId) {
+        self.notifier.source_changed(owner, project);
+    }
+
     pub async fn apply_page(
         &self,
         binding: super::provider::Binding,
