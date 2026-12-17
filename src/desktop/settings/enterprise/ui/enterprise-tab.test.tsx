@@ -131,6 +131,36 @@ it("[ENTORG-015|test|reads-again] keeps one read at a time, and waits a minute a
   await act(async () => settle(served(0, true)))
 })
 
+it("[ENTORG-015|test|reads-again] Try again joins the poll: no second read while one is pending, and the minute counts from it", async () => {
+  let settle: (value: EnterpriseStatusResult) => void = () => undefined
+  let calls = 0
+  const gateway = await open(() => {
+    calls += 1
+    if (calls === 1)
+      return Promise.reject(new NessaRpcError("enterprise_unavailable", "no view yet"))
+    return new Promise<EnterpriseStatusResult>((resolve) => {
+      settle = resolve
+    })
+  })
+  const again = () =>
+    [...host.querySelectorAll("button")].find(
+      (button) => button.textContent === "Try again",
+    )
+  await act(async () => vi.advanceTimersByTime(statusEvery / 2))
+  await act(async () => again()?.click())
+  expect(gateway.status).toHaveBeenCalledTimes(2)
+  await act(async () => again()?.click())
+  await act(async () => vi.advanceTimersByTime(statusEvery / 2 + 1_000))
+  expect(gateway.status).toHaveBeenCalledTimes(2)
+  await act(async () => settle(ofOne))
+  expect(text()).toContain("Just this organization")
+  await act(async () => vi.advanceTimersByTime(statusEvery - 1))
+  expect(gateway.status).toHaveBeenCalledTimes(2)
+  await act(async () => vi.advanceTimersByTime(1))
+  expect(gateway.status).toHaveBeenCalledTimes(3)
+  await act(async () => settle(ofOne))
+})
+
 it("[ENTORG-015|test|refusals] says a gateway without an organization link is in no enterprise, and offers to try again before the first view", async () => {
   await open(async () => {
     throw new NessaRpcError("enterprise_not_configured", "no link")

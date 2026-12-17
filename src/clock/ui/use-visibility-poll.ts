@@ -1,4 +1,4 @@
-import { useEffect, useRef } from "react"
+import { useCallback, useEffect, useRef } from "react"
 
 export type VisibilityPollMode = "interval" | "after-settle"
 
@@ -32,9 +32,10 @@ export function useVisibilityPoll({
   refreshOnVisible = true,
   mode = "interval",
   immediate = false,
-}: VisibilityPollOptions): void {
+}: VisibilityPollOptions): () => void {
   const onPollRef = useRef(onPoll)
   onPollRef.current = onPoll
+  const nowRef = useRef<(() => void) | undefined>(undefined)
 
   useEffect(() => {
     if (!enabled) return
@@ -148,6 +149,8 @@ export function useVisibilityPoll({
       triggerNow()
     }
 
+    nowRef.current = triggerNow
+
     if (immediate) {
       triggerNow()
       if (mode === "interval") startInterval()
@@ -166,6 +169,7 @@ export function useVisibilityPoll({
 
     return () => {
       active = false
+      if (nowRef.current === triggerNow) nowRef.current = undefined
       clearTimer()
       if (listenVisibility) {
         document.removeEventListener("visibilitychange", onVisibilityChange)
@@ -175,4 +179,6 @@ export function useVisibilityPoll({
       }
     }
   }, [enabled, intervalMs, refreshOnFocus, refreshOnVisible, mode, immediate])
+
+  return useCallback(() => nowRef.current?.(), [])
 }

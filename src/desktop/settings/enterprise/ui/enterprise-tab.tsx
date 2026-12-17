@@ -1,6 +1,6 @@
 import { useCallback, useContext, useMemo } from "react"
 import { useVisibilityPoll } from "../../../../clock"
-import { useAnsweredTeamRead } from "../../../teams"
+import { useAnsweredTeamRead, type Shown } from "../../../teams"
 import { DesktopIcon } from "../../../ui/icons"
 import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../../workspace"
 import { enterpriseFailure, type EnterpriseGateway } from "../adapters/enterprise-gateway"
@@ -36,17 +36,27 @@ function Enterprise({
     `enterprise:${workspaceId}`,
     pollerReads,
   )
-  useVisibilityPoll({
+  const readNow = useVisibilityPoll({
     enabled: true,
     intervalMs: statusEvery,
     onPoll: answered,
     mode: "after-settle",
     immediate: true,
   })
-  const page = useMemo(() => enterprisePage(shown, enterpriseFailure), [shown])
+  const page = useMemo(
+    () => enterprisePage(retriedBy(shown, readNow), enterpriseFailure),
+    [shown, readNow],
+  )
   return (
     <div className="settings-enterprise" data-settings-enterprise="">
       <EnterprisePage page={page} />
     </div>
   )
+}
+
+function retriedBy<T>(shown: Shown<T>, retry: () => void): Shown<T> {
+  if (shown.kind === "failed") return { ...shown, retry }
+  if (shown.kind === "read" && shown.stale)
+    return { ...shown, stale: { ...shown.stale, retry } }
+  return shown
 }

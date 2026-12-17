@@ -74,11 +74,12 @@ stateDiagram-v2
 
 A read is keyed by the active gateway's id, so an answer asked of the
 gateway shown before is never shown (`useAnsweredTeamRead`). The poll makes
-the first read too (the read hook does not read on mount), so it knows every
-read in flight: it asks again only after the read before it settled, showing
+the first read too (the read hook does not read on mount), and Try again goes
+through the poll's `readNow`, so it knows every read in flight: it asks again only after the read before it settled, showing
 the window again while a read is pending does not start a second one, and the
 first minute counts from when the first read settles. It stops when the page
-closes.
+closes. The page is keyed by the gateway's id, so a gateway switch
+remounts it and the new poll reads the new gateway at once.
 
 ## Verification
 

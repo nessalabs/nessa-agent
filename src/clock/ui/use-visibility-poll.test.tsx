@@ -305,3 +305,21 @@ it("starts with a poll when immediate, and counts the interval from when it sett
   expect(onPoll).toHaveBeenCalledTimes(2)
   await act(async () => settle())
 })
+
+it("waits for the window to show before an immediate first poll", () => {
+  vi.useFakeTimers()
+  const onPoll = vi.fn()
+  setVisibilityState("hidden")
+
+  mount(
+    <Harness enabled intervalMs={1000} onPoll={onPoll} mode="after-settle" immediate />,
+  )
+  act(() => vi.advanceTimersByTime(3000))
+  expect(onPoll).not.toHaveBeenCalled()
+
+  setVisibilityState("visible")
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  expect(onPoll).toHaveBeenCalledTimes(1)
+})
