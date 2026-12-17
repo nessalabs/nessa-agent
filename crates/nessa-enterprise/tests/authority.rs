@@ -149,7 +149,6 @@ async fn a_finished_leave_makes_a_new_enterprise_of_one() {
     ));
     let leave = Change::Leave {
         organization: org("o1"),
-        publication: None,
     };
     assert!(matches!(
         world
@@ -605,7 +604,6 @@ async fn every_commit_and_refusal_leaves_one_audit_entry_with_its_cause_and_acto
 
     let leave = Change::Leave {
         organization: org("o1"),
-        publication: None,
     };
     assert!(matches!(
         world

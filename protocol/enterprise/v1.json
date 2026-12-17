@@ -772,9 +772,6 @@
               "properties": {
                 "organization": {
                   "$ref": "#/$defs/OrganizationId"
-                },
-                "publication": {
-                  "$ref": "#/$defs/OrgPublication"
                 }
               },
               "required": [

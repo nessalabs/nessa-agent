@@ -4,20 +4,20 @@
 \* their first sign-in (the authority commits, then the organization learns
 \* the answer and adds the member), adds people the enterprise already knows
 \* from its directory without a bind, drops members, and publishes its
-\* membership. It leaves by its own admin's request, carrying a publication of
-\* its membership as of that moment, or an enterprise admin removes it. While
-\* Leaving it may still bind and publish. The authority finishes the leave:
-\* the new enterprise of one holds every person the organization bound in this
-\* enterprise, every member it handed over with its leave or while Leaving,
-\* and every member of its last publication. A publication while Leaving only
-\* adds to what is carried: a later one never takes back an earlier one.
+\* membership. Its own admin leaves only once its publication is current (the
+\* gateway publishes first), or an enterprise admin removes it. Either way the
+\* store folds the last publication into what the organization carries. While
+\* Leaving it may still bind and publish; a publication while Leaving only
+\* adds. The authority finishes the leave: the new enterprise of one holds
+\* everything the organization carries and its last publication.
 EXTENDS FiniteSets, TLC
 
 CONSTANTS People, Known, None
 
 \* Design choices; a negative control is one edit.
 TrackBinds == TRUE              \* FALSE: the authority forgets which organization bound a person
-LeaveCarriesPublication == TRUE \* FALSE: an organization's own leave carries no publication
+PublishBeforeLeave == TRUE      \* FALSE: the organization asks to leave with members it never published
+FoldOnLeave == TRUE             \* FALSE: a leave does not fold the last publication into what is carried
 HandoverAddsOnly == TRUE        \* FALSE: a later publication while Leaving takes back an earlier one
 
 VARIABLES
@@ -87,21 +87,23 @@ Publish ==
   /\ kept' = IF st = "Leaving" /\ HandoverAddsOnly THEN kept \cup members ELSE kept
   /\ UNCHANGED <<st, bound, inflight, members, carried, own, atLeave>>
 
-\* The organization's own admin leaves, carrying its membership as of now.
+\* The organization's own admin leaves once its gateway has published its
+\* current membership.
 Leave ==
   /\ st = "Joined"
+  /\ PublishBeforeLeave => published = members
   /\ st' = "Leaving"
-  /\ published' = IF LeaveCarriesPublication THEN members ELSE published
-  /\ kept' = IF LeaveCarriesPublication THEN kept \cup members ELSE kept
+  /\ kept' = IF FoldOnLeave THEN kept \cup published ELSE kept
   /\ own' = TRUE
   /\ atLeave' = members
-  /\ UNCHANGED <<bound, inflight, members, carried, handed>>
+  /\ UNCHANGED <<bound, inflight, members, published, carried, handed>>
 
 \* An enterprise admin removes the organization; nothing is handed over.
 Remove ==
   /\ st = "Joined"
   /\ st' = "Leaving"
-  /\ UNCHANGED <<bound, kept, inflight, members, published, carried, own, atLeave, handed>>
+  /\ kept' = IF FoldOnLeave THEN kept \cup published ELSE kept
+  /\ UNCHANGED <<bound, inflight, members, published, carried, own, atLeave, handed>>
 
 \* The authority finishes the leave and makes the enterprise of one.
 Finish ==

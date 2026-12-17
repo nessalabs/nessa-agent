@@ -16,9 +16,15 @@ export const probes = [
   },
   {
     document,
-    name: "An organization's own leave carries no publication",
+    name: "The organization asks to leave with members it never published",
     expectedRules: ["OwnLeaveKeepsMembers"],
-    mutate: off("LeaveCarriesPublication"),
+    mutate: off("PublishBeforeLeave"),
+  },
+  {
+    document,
+    name: "A leave does not fold the last publication into what is carried",
+    expectedRules: ["OwnLeaveKeepsMembers"],
+    mutate: off("FoldOnLeave"),
   },
   {
     document,

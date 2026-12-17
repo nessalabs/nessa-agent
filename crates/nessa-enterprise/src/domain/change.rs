@@ -54,7 +54,6 @@ pub enum Change {
     },
     Leave {
         organization: OrganizationId,
-        publication: Option<OrgPublication>,
     },
     RemoveOrg {
         organization: OrganizationId,
@@ -205,7 +204,7 @@ impl Change {
     pub fn target_org(&self) -> Option<&OrganizationId> {
         match self {
             Self::Join { acceptance } => Some(&acceptance.organization),
-            Self::Leave { organization, .. }
+            Self::Leave { organization }
             | Self::RemoveOrg { organization }
             | Self::FinishLeave { organization, .. }
             | Self::RecoverAdmin { organization, .. } => Some(organization),
@@ -389,11 +388,9 @@ pub fn decide(
         } => invite_org(draft, invite, organization_name, *expires_at_ms, facts),
         Change::WithdrawInvite { invite } => withdraw_invite(draft, invite, facts.now_ms),
         Change::Join { acceptance } => join(draft, acceptance, facts),
-        Change::Leave {
-            organization,
-            publication,
-        } => leave(draft, organization, publication.as_ref()),
-        Change::RemoveOrg { organization } => start_leave(draft, organization),
+        Change::Leave { organization } | Change::RemoveOrg { organization } => {
+            start_leave(draft, organization)
+        }
         Change::FinishLeave {
             organization,
             next_of_one,
@@ -593,51 +590,31 @@ fn start_leave(mut draft: EnterpriseRecord, organization: &OrganizationId) -> St
         return Err(Refusal::EnterpriseOfOne);
     }
     joined_row(&mut draft, organization)?.state = OrgState::Leaving;
+    let published = draft.members_of(organization);
+    draft
+        .carry
+        .entry(organization.clone())
+        .or_default()
+        .extend(published);
     write(draft)
 }
 
-fn leave(
-    mut draft: EnterpriseRecord,
-    organization: &OrganizationId,
-    publication: Option<&OrgPublication>,
-) -> Step {
-    if draft.is_of_one() {
-        return Err(Refusal::EnterpriseOfOne);
-    }
-    joined_row(&mut draft, organization)?;
-    if let Some(publication) = publication {
-        hand_over(&mut draft, &publication.for_organization(organization))?;
-    }
-    joined_row(&mut draft, organization)?.state = OrgState::Leaving;
-    write(draft)
-}
-
-fn hand_over(draft: &mut EnterpriseRecord, publication: &OrgPublication) -> Result<(), Refusal> {
+fn keep_publication(draft: &mut EnterpriseRecord, publication: &OrgPublication) {
     let organization = &publication.organization;
-    if draft
-        .org(organization)
-        .is_some_and(|row| row.keys != publication.keys)
-    {
-        return Err(Refusal::OrgKeysNotRotated);
-    }
-    let newer = draft
-        .publications
-        .get(organization)
-        .is_none_or(|kept| kept.revision < publication.revision);
-    if newer {
+    let mut needs = accept_needs(draft, organization, &publication.needs);
+    if !draft.is_joined(organization) {
+        let held = draft
+            .publications
+            .get(organization)
+            .map(|kept| kept.needs.clone())
+            .unwrap_or_default();
+        needs.retain(|need| held.contains(need));
         draft
             .carry
             .entry(organization.clone())
             .or_default()
             .extend(publication.members.iter().cloned());
-        keep_publication(draft, publication);
     }
-    Ok(())
-}
-
-fn keep_publication(draft: &mut EnterpriseRecord, publication: &OrgPublication) {
-    let organization = &publication.organization;
-    let needs = accept_needs(draft, organization, &publication.needs);
     if let Some(row) = draft.orgs.get_mut(organization) {
         row.origin = publication.origin.clone();
     }
@@ -735,10 +712,8 @@ fn bind(
         return Err(Refusal::IdentitySourceMismatch);
     }
     let binder = match actor {
-        Actor::Organization(organization) if draft.holds(organization) => {
-            Some(organization.clone())
-        }
-        Actor::Organization(_) | Actor::Person(_) | Actor::Authority => None,
+        Actor::Organization(organization) => Some(organization.clone()),
+        Actor::Person(_) | Actor::Authority => None,
     };
     if let Some(found) = draft.resolve(binding) {
         if found.standing == Standing::Removed {
@@ -928,16 +903,12 @@ fn publish(mut draft: EnterpriseRecord, publication: &OrgPublication) -> Step {
     {
         return Ok(None);
     }
-    if draft.is_joined(organization) {
-        if draft
-            .org(organization)
-            .is_some_and(|row| row.keys != publication.keys)
-        {
-            return Err(Refusal::OrgKeysNotRotated);
-        }
-        keep_publication(&mut draft, publication);
-    } else {
-        hand_over(&mut draft, publication)?;
+    if draft
+        .org(organization)
+        .is_some_and(|row| row.keys != publication.keys)
+    {
+        return Err(Refusal::OrgKeysNotRotated);
     }
+    keep_publication(&mut draft, publication);
     write(draft)
 }

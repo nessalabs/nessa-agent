@@ -64,7 +64,7 @@ def build(codes, transport):
      req("enterprise.view",obj({"organization":ref("OrganizationId"),"after":obj({"enterprise":ref("EnterpriseId"),"revision":ref("Revision"),"issuedAtMs":ref("Milliseconds")})},["organization"])),
      req("enterprise.publish",obj({"publication":ref("OrgPublication")})),
      req("enterprise.join",obj({"acceptance":ref("Acceptance")})),
-     req("enterprise.leave",obj({"organization":ref("OrganizationId"),"publication":ref("OrgPublication")},["organization"])),
+     req("enterprise.leave",obj({"organization":ref("OrganizationId")})),
      req("enterprise.person.bind",obj({"binding":ref("Binding"),"email":ref("Email"),"displayName":ref("PersonName")},["binding","displayName"])),
      req("enterprise.offer",obj({"subject":ref("ShareSubject"),"offerRevision":ref("Counter")})),
      req("enterprise.withdrawOffer",obj({"subject":ref("ShareSubject"),"offerRevision":ref("Counter")})),

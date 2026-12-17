@@ -218,7 +218,6 @@ fn build(case: &Case) -> EnterpriseRecord {
             Actor::Organization(org("o3")),
             Change::Leave {
                 organization: org("o3"),
-                publication: None,
             },
         );
     }
@@ -727,7 +726,6 @@ fn a_person_share_keeps_its_path_only_through_a_joined_sibling_with_sharing_in()
         Actor::Organization(org("o1")),
         Change::Leave {
             organization: org("o1"),
-            publication: None,
         },
     );
     let view = view_for(&leaving, &org("o2"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
