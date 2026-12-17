@@ -40,6 +40,14 @@ export default story(
     )
     const [plan] = await artifactsNamed(owner, chat, "plan.md")
     assert.ok(plan)
+    for (let n = 0; n < 12; n += 1)
+      await owner.artifacts.comment({
+        conversationId: chat,
+        requestId: randomUUID(),
+        artifactId: plan.artifactId,
+        version: 1,
+        text: `Earlier note ${n}. ${"More words to fill the panel. ".repeat(6)}`,
+      })
     const { comment } = await owner.artifacts.comment({
       conversationId: chat,
       requestId: randomUUID(),
@@ -138,7 +146,20 @@ export default story(
     await page.getByText("Said more in the plan.").first().waitFor()
 
     await folded.getByRole("button", { name: "Open the thread" }).click()
-    await rail.locator(`[data-thread="${thread}"][data-active]`).waitFor()
+    const target = rail.locator(`[data-thread="${thread}"][data-active]`)
+    await target.waitFor()
+    await waitFor(
+      async () => {
+        const list = await rail.locator(".artifact-comments-list").boundingBox()
+        const row = await target.boundingBox()
+        return Boolean(
+          list && row && row.y >= list.y - 1 && row.y + 12 <= list.y + list.height,
+        )
+      },
+      (seen) => seen,
+      abort,
+      "the opened thread to be scrolled into the panel",
+    )
     assert.deepEqual(window.errors(), [])
   },
 )

@@ -85,12 +85,14 @@ export function CommentsRail({
     onQuote(quote)
   }, [quote, onQuote])
   useEffect(() => () => onQuote(undefined), [onQuote])
+  const activeListed =
+    active !== undefined && comments.some((thread) => thread.commentId === active)
   useEffect(() => {
-    if (!active) return
+    if (!active || !activeListed) return
     list.current
       ?.querySelector(`[data-thread="${CSS.escape(active)}"]`)
       ?.scrollIntoView({ block: "nearest", behavior: "smooth" })
-  }, [active])
+  }, [active, activeListed])
   useEffect(() => {
     if (!draft || draft.thread) return
     setContext(draft)
