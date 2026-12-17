@@ -50,6 +50,11 @@ surface's chunk.
   window (`reloadWindow` in `src/host/window.ts`), which starts a fresh module
   cache; Try again on a surface that crashed while drawing draws it again in
   place.
+- A reload is a new page to the host: what the window holds only in memory
+  (open panel tabs, a voice call, the host's browser views) ends with it,
+  and the window comes back on its saved workspace. A load failure means the
+  window's own gateway stopped serving its code, so the window is already
+  unusable for that surface; a fresh page is the only way back.
 
 The table is checked exhaustively: `surface-load.test.ts` walks every
 sequence of eight events and asserts each rule above.

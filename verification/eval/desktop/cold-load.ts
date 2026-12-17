@@ -22,12 +22,14 @@ type HeldChunk = {
 async function holdChunk(page: Page, chunk: RegExp): Promise<HeldChunk> {
   const held: Route[] = []
   let passing = false
+  let asked = 0
   await page.route(chunk, (route) => {
+    asked += 1
     if (passing) return route.continue()
     held.push(route)
   })
   return {
-    requests: () => held.length,
+    requests: () => asked,
     async release(how) {
       const routes = held.splice(0)
       await Promise.all(

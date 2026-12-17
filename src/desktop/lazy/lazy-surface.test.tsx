@@ -89,11 +89,11 @@ it("says a failed load in its place, never loads it again in this window, and Tr
   const importModule = vi.fn(() => first.promise)
   const reload = vi.fn()
   const surface = lazySurface("Word", importModule)
-  const drawWithReload = () =>
+  const drawWithReload = (key = "first") =>
     act(() =>
       root.render(
         <WindowReload.Provider value={reload}>
-          <SurfaceBoundary place="inline">
+          <SurfaceBoundary key={key} place="inline">
             <Suspense fallback={<span data-waiting />}>
               <surface.Surface word="ready" />
             </Suspense>
@@ -106,7 +106,8 @@ it("says a failed load in its place, never loads it again in this window, and Tr
   const failure = await settled('[data-surface-load="failed"]')
   expect(failure?.textContent).toContain("didn't load")
   expect(surface.load()).toEqual({ kind: "failed" })
-  drawWithReload()
+  drawWithReload("fresh")
+  expect(host.querySelector('[data-surface-load="failed"]')).not.toBeNull()
   await surface.preload()
   const retry = [...host.querySelectorAll("button")].find((button) =>
     button.textContent?.includes("Try again"),
