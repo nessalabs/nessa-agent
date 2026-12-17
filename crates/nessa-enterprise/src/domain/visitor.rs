@@ -1,0 +1,117 @@
+use super::publication::ShareSubject;
+use super::values::{EnterpriseId, PersonId, Revision, Sharing, Standing};
+use super::view::{fresh, EnterpriseView};
+use nessa_auth::domain::org_statement::CLOCK_SKEW_MS;
+use nessa_auth::domain::OrganizationId;
+use std::collections::BTreeMap;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct VisitorClaim {
+    pub signer: OrganizationId,
+    pub person: PersonId,
+    pub toward: OrganizationId,
+    pub enterprise: EnterpriseId,
+    pub view_revision: Revision,
+    pub registry_revision: u64,
+    pub issued_at_ms: u64,
+    pub until_ms: u64,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct HeldStatements(BTreeMap<(OrganizationId, PersonId), u64>);
+
+impl HeldStatements {
+    pub fn newest(&self, signer: &OrganizationId, person: &PersonId) -> Option<u64> {
+        self.0.get(&(signer.clone(), person.clone())).copied()
+    }
+
+    pub fn keep(&self, claim: &VisitorClaim) -> Self {
+        let mut next = self.0.clone();
+        let key = (claim.signer.clone(), claim.person.clone());
+        if next
+            .get(&key)
+            .is_none_or(|held| *held < claim.registry_revision)
+        {
+            next.insert(key, claim.registry_revision);
+        }
+        Self(next)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct VisitorFacts {
+    pub same_enterprise: bool,
+    pub signer_joined: bool,
+    pub active_member_of_signer: bool,
+    pub toward_here: bool,
+    pub current: bool,
+    pub newest: bool,
+    pub view_fresh: bool,
+    pub signer_sharing_in: bool,
+}
+
+pub fn visitor_facts(
+    view: &EnterpriseView,
+    held: &HeldStatements,
+    claim: &VisitorClaim,
+    now_ms: u64,
+) -> VisitorFacts {
+    let signer = view.org(&claim.signer);
+    VisitorFacts {
+        same_enterprise: claim.enterprise == view.enterprise,
+        signer_joined: claim.signer != view.organization && view.is_joined(&claim.signer),
+        active_member_of_signer: view.is_member(&claim.person, &claim.signer)
+            && view
+                .person(&claim.person)
+                .is_some_and(|person| person.standing == Standing::Active),
+        toward_here: claim.toward == view.organization,
+        current: claim.issued_at_ms <= now_ms.saturating_add(CLOCK_SKEW_MS)
+            && now_ms < claim.until_ms,
+        newest: held
+            .newest(&claim.signer, &claim.person)
+            .is_none_or(|kept| kept <= claim.registry_revision),
+        view_fresh: fresh(view, now_ms),
+        signer_sharing_in: signer
+            .is_some_and(|entry| entry.effective_policy.sharing_in == Sharing::On),
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct VouchFacts {
+    pub target_joined: bool,
+    pub active_member_here: bool,
+    pub view_fresh: bool,
+}
+
+pub fn vouch_facts(
+    view: &EnterpriseView,
+    person: &PersonId,
+    toward: &OrganizationId,
+    now_ms: u64,
+) -> VouchFacts {
+    VouchFacts {
+        target_joined: *toward != view.organization && view.is_joined(toward),
+        active_member_here: view.is_member(person, &view.organization)
+            && view
+                .person(person)
+                .is_some_and(|record| record.standing == Standing::Active),
+        view_fresh: fresh(view, now_ms),
+    }
+}
+
+pub fn share_path(view: &EnterpriseView, subject: &ShareSubject) -> bool {
+    match subject {
+        ShareSubject::Team { organization, .. } => {
+            *organization == view.organization || view.is_joined(organization)
+        }
+        ShareSubject::Person(person) => {
+            view.is_member(person, &view.organization)
+                || view.orgs.iter().any(|entry| {
+                    entry.organization != view.organization
+                        && view.is_joined(&entry.organization)
+                        && entry.effective_policy.sharing_in == Sharing::On
+                        && view.is_member(person, &entry.organization)
+                })
+        }
+    }
+}

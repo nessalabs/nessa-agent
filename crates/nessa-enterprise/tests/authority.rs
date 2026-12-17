@@ -1,0 +1,469 @@
+mod common;
+
+use common::*;
+use nessa_auth::domain::OrganizationId;
+use nessa_enterprise::application::{
+    Authority, BindAnswer, EnterpriseFeed, EnterpriseStore, IdSource, StoreAnswer, ViewAnswer,
+};
+use nessa_enterprise::domain::{
+    Acceptance, Actor, Change, EnterpriseId, InviteId, OrgName, OrgState, PersonId, Refusal,
+    Revision, DEFAULT_MAX_AGE_MS,
+};
+use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
+use nessa_enterprise::infrastructure::memory::MemoryAuthority;
+use std::sync::atomic::{AtomicU8, Ordering};
+use std::sync::Arc;
+
+struct Counter(AtomicU8);
+
+impl IdSource for Counter {
+    fn person_id(&self) -> PersonId {
+        person(100 + self.0.fetch_add(1, Ordering::SeqCst))
+    }
+
+    fn enterprise_id(&self) -> EnterpriseId {
+        enterprise(&format!("solo-{}", self.0.fetch_add(1, Ordering::SeqCst)))
+    }
+
+    fn invite_id(&self) -> InviteId {
+        invite(&format!("invite-{}", self.0.fetch_add(1, Ordering::SeqCst)))
+    }
+}
+
+struct World {
+    store: Arc<MemoryAuthority>,
+    authority: Authority,
+    e: EnterpriseId,
+}
+
+fn admin() -> Actor {
+    Actor::Person(person(1))
+}
+
+async fn world() -> World {
+    let store = Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS));
+    store
+        .create(served("ent-e", person(1), "sub-1"))
+        .await
+        .unwrap();
+    store
+        .create(of_one("solo-o1", &org("o1"), 11))
+        .await
+        .unwrap();
+    store
+        .create(of_one("solo-o2", &org("o2"), 12))
+        .await
+        .unwrap();
+    let authority = Authority::new(
+        store.clone(),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(Counter(AtomicU8::new(0))),
+    );
+    World {
+        store,
+        authority,
+        e: enterprise("ent-e"),
+    }
+}
+
+fn acceptance(invite: InviteId, organization: &OrganizationId, current: &str) -> Acceptance {
+    Acceptance {
+        invite,
+        enterprise: enterprise("ent-e"),
+        organization: organization.clone(),
+        current_enterprise: enterprise(current),
+        keys: keys(20),
+        origin: None,
+        people: vec![],
+    }
+}
+
+impl World {
+    async fn invite(&self) -> InviteId {
+        let id = self.authority.ids().invite_id();
+        let change = Change::Invite {
+            invite: id.clone(),
+            organization_name: OrgName::new("Org").unwrap(),
+            expires_at_ms: 1_000,
+        };
+        assert!(matches!(
+            self.authority
+                .apply_current(&self.e, &admin(), &change, 0)
+                .await,
+            StoreAnswer::Committed(_)
+        ));
+        id
+    }
+
+    async fn join(&self, organization: &OrganizationId, current: &str) -> StoreAnswer {
+        let invite = self.invite().await;
+        let change = Change::Join {
+            acceptance: acceptance(invite, organization, current),
+        };
+        self.authority
+            .apply_current(
+                &self.e,
+                &Actor::Organization(organization.clone()),
+                &change,
+                0,
+            )
+            .await
+    }
+}
+
+#[tokio::test]
+async fn two_orgs_join_and_leave_their_enterprises_of_one() {
+    let world = world().await;
+    assert!(matches!(
+        world.join(&org("o1"), "solo-o1").await,
+        StoreAnswer::Committed(_)
+    ));
+    assert!(matches!(
+        world.join(&org("o2"), "solo-o2").await,
+        StoreAnswer::Committed(_)
+    ));
+    assert_eq!(
+        world.store.holder_of(&org("o1")).await,
+        Some(world.e.clone())
+    );
+    assert!(world.store.read(&enterprise("solo-o1")).await.is_none());
+    let record = world.store.read(&world.e).await.unwrap();
+    assert!(record.is_joined(&org("o1")) && record.is_joined(&org("o2")));
+}
+
+#[tokio::test]
+async fn an_acceptance_naming_an_old_enterprise_of_one_is_refused() {
+    let world = world().await;
+    let answer = world.join(&org("o1"), "solo-stale").await;
+    assert_eq!(answer, StoreAnswer::Refused(Refusal::AcceptanceStale));
+}
+
+#[tokio::test]
+async fn a_finished_leave_makes_a_new_enterprise_of_one() {
+    let world = world().await;
+    assert!(matches!(
+        world.join(&org("o1"), "solo-o1").await,
+        StoreAnswer::Committed(_)
+    ));
+    let leave = Change::Leave {
+        organization: org("o1"),
+    };
+    assert!(matches!(
+        world
+            .authority
+            .apply_current(&world.e, &Actor::Organization(org("o1")), &leave, 0)
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    let next = world.authority.ids().enterprise_id();
+    let finish = Change::FinishLeave {
+        organization: org("o1"),
+        next_of_one: next.clone(),
+    };
+    assert_eq!(
+        world
+            .authority
+            .apply_current(&world.e, &Actor::Organization(org("o1")), &finish, 0)
+            .await,
+        StoreAnswer::Refused(Refusal::NotPermitted)
+    );
+    assert!(matches!(
+        world
+            .authority
+            .apply_current(&world.e, &Actor::Authority, &finish, 0)
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    assert_eq!(world.store.holder_of(&org("o1")).await, Some(next.clone()));
+    let alone = world.store.read(&next).await.unwrap();
+    assert!(alone.is_of_one() && alone.is_joined(&org("o1")));
+    assert_eq!(
+        world
+            .store
+            .read(&world.e)
+            .await
+            .unwrap()
+            .org_state(&org("o1")),
+        Some(OrgState::Left)
+    );
+    assert_eq!(
+        world.join(&org("o1"), "solo-o1").await,
+        StoreAnswer::Refused(Refusal::AcceptanceStale)
+    );
+    assert!(matches!(
+        world.join(&org("o1"), next.as_str()).await,
+        StoreAnswer::Committed(_)
+    ));
+}
+
+#[tokio::test]
+async fn a_join_is_refused_while_another_enterprise_holds_the_org() {
+    let world = world().await;
+    let store = world.store.clone();
+    store
+        .create(served("ent-f", person(5), "sub-5"))
+        .await
+        .unwrap();
+    assert!(matches!(
+        world.join(&org("o1"), "solo-o1").await,
+        StoreAnswer::Committed(_)
+    ));
+    let other = Authority::new(
+        store.clone(),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(Counter(AtomicU8::new(50))),
+    );
+    let f = enterprise("ent-f");
+    let id = invite("f-invite");
+    let change = Change::Invite {
+        invite: id.clone(),
+        organization_name: OrgName::new("Org").unwrap(),
+        expires_at_ms: 1_000,
+    };
+    assert!(matches!(
+        other
+            .apply_current(&f, &Actor::Person(person(5)), &change, 0)
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    let join = Change::Join {
+        acceptance: Acceptance {
+            enterprise: f.clone(),
+            ..acceptance(id, &org("o1"), "solo-o1")
+        },
+    };
+    assert_eq!(
+        other
+            .apply_current(&f, &Actor::Organization(org("o1")), &join, 0)
+            .await,
+        StoreAnswer::Refused(Refusal::OrganizationNotFree)
+    );
+}
+
+#[tokio::test]
+async fn a_join_on_an_expired_invite_is_refused() {
+    let world = world().await;
+    let id = world.invite().await;
+    let change = Change::Join {
+        acceptance: acceptance(id, &org("o1"), "solo-o1"),
+    };
+    assert_eq!(
+        world
+            .authority
+            .apply_current(&world.e, &Actor::Organization(org("o1")), &change, 1_000)
+            .await,
+        StoreAnswer::Refused(Refusal::InviteExpired)
+    );
+}
+
+#[tokio::test]
+async fn spec_entorg_007_contract_memory() {
+    let world = world().await;
+    let change = Change::Invite {
+        invite: invite("x"),
+        organization_name: OrgName::new("Org").unwrap(),
+        expires_at_ms: 1_000,
+    };
+    let stale = Revision::new(7).unwrap();
+    assert_eq!(
+        world
+            .authority
+            .apply(&world.e, stale, &admin(), &change, 0)
+            .await,
+        StoreAnswer::Conflict
+    );
+    assert_eq!(
+        world
+            .authority
+            .apply(
+                &world.e,
+                Revision::FIRST,
+                &Actor::Person(person(9)),
+                &change,
+                0
+            )
+            .await,
+        StoreAnswer::Refused(Refusal::NotPermitted)
+    );
+    assert_eq!(
+        world
+            .authority
+            .apply(&world.e, Revision::FIRST, &admin(), &change, 0)
+            .await,
+        StoreAnswer::Committed(Revision::new(2).unwrap())
+    );
+    assert_eq!(
+        world
+            .authority
+            .apply(
+                &enterprise("nowhere"),
+                Revision::FIRST,
+                &admin(),
+                &change,
+                0
+            )
+            .await,
+        StoreAnswer::UnknownEnterprise
+    );
+}
+
+#[tokio::test]
+async fn one_of_several_changes_on_one_revision_commits() {
+    let world = world().await;
+    let actor = admin();
+    let changes: Vec<Change> = (0..4)
+        .map(|index| Change::Invite {
+            invite: invite(&format!("race-{index}")),
+            organization_name: OrgName::new("Org").unwrap(),
+            expires_at_ms: 1_000,
+        })
+        .collect();
+    let mut committed = 0;
+    for change in &changes {
+        match world
+            .authority
+            .apply(&world.e, Revision::FIRST, &actor, change, 0)
+            .await
+        {
+            StoreAnswer::Committed(_) => committed += 1,
+            StoreAnswer::Conflict => {}
+            other => panic!("{other:?}"),
+        }
+    }
+    assert_eq!(committed, 1);
+}
+
+#[tokio::test]
+async fn bind_goes_through_a_joined_organization_and_gives_one_person() {
+    let world = world().await;
+    let o1 = Actor::Organization(org("o1"));
+    let o2 = Actor::Organization(org("o2"));
+    let bind = |actor: &'static str| {
+        let actor = if actor == "o1" { &o1 } else { &o2 };
+        world
+            .authority
+            .bind(&world.e, actor, binding("sub-b"), None, named("B"), 0)
+    };
+    assert_eq!(
+        bind("o1").await,
+        Err(BindAnswer::Refused(Refusal::NotPermitted))
+    );
+    assert!(matches!(
+        world.join(&org("o1"), "solo-o1").await,
+        StoreAnswer::Committed(_)
+    ));
+    assert!(matches!(
+        world.join(&org("o2"), "solo-o2").await,
+        StoreAnswer::Committed(_)
+    ));
+    let first = bind("o1").await.unwrap();
+    let second = bind("o2").await.unwrap();
+    assert_eq!(first, second);
+}
+
+#[tokio::test]
+async fn a_suspended_admin_manages_nothing_and_an_org_publishes_only_its_own() {
+    let world = world().await;
+    assert!(matches!(
+        world.join(&org("o1"), "solo-o1").await,
+        StoreAnswer::Committed(_)
+    ));
+    assert!(matches!(
+        world.join(&org("o2"), "solo-o2").await,
+        StoreAnswer::Committed(_)
+    ));
+    let publication = Published::new(1).build(&org("o1"), 20);
+    let change = Change::Publish { publication };
+    assert_eq!(
+        world
+            .authority
+            .apply_current(&world.e, &Actor::Organization(org("o2")), &change, 0)
+            .await,
+        StoreAnswer::Refused(Refusal::NotPermitted)
+    );
+    assert!(matches!(
+        world
+            .authority
+            .apply_current(&world.e, &Actor::Organization(org("o1")), &change, 0)
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    let second = world
+        .authority
+        .bind(
+            &world.e,
+            &Actor::Organization(org("o1")),
+            binding("sub-2"),
+            None,
+            named("Two"),
+            0,
+        )
+        .await
+        .unwrap();
+    let admins = Change::SetAdmins {
+        admins: [person(1), second.clone()].into(),
+    };
+    assert!(matches!(
+        world
+            .authority
+            .apply_current(&world.e, &admin(), &admins, 0)
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    let suspend = Change::Suspend { person: person(1) };
+    assert!(matches!(
+        world
+            .authority
+            .apply_current(&world.e, &Actor::Person(second.clone()), &suspend, 0)
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    let rename = Change::Rename {
+        person: second.clone(),
+        display_name: named("Renamed"),
+    };
+    assert_eq!(
+        world
+            .authority
+            .apply_current(&world.e, &admin(), &rename, 0)
+            .await,
+        StoreAnswer::Refused(Refusal::NotPermitted)
+    );
+    let last = Change::Suspend {
+        person: second.clone(),
+    };
+    assert_eq!(
+        world
+            .authority
+            .apply_current(&world.e, &Actor::Person(second), &last, 0)
+            .await,
+        StoreAnswer::Refused(Refusal::LastEnterpriseAdmin)
+    );
+}
+
+#[tokio::test]
+async fn the_feed_answers_not_modified_only_for_the_held_revision() {
+    let world = world().await;
+    assert_eq!(
+        world.store.view(&org("o9"), None, 0).await,
+        ViewAnswer::NotHeld
+    );
+    let ViewAnswer::View(view) = world.store.view(&org("o1"), None, 5).await else {
+        panic!("no view")
+    };
+    assert_eq!(view.enterprise, enterprise("solo-o1"));
+    assert_eq!(
+        world.store.view(&org("o1"), Some(view.revision), 6).await,
+        ViewAnswer::NotModified
+    );
+    assert!(matches!(
+        world.join(&org("o1"), "solo-o1").await,
+        StoreAnswer::Committed(_)
+    ));
+    let ViewAnswer::View(joined) = world.store.view(&org("o1"), Some(view.revision), 7).await
+    else {
+        panic!("no view")
+    };
+    assert_eq!(joined.enterprise, world.e);
+    assert_eq!(joined.issued_at_ms, 7);
+}

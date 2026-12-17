@@ -538,6 +538,7 @@ alone leaves them absent.
 | `artifact.agent` | artifacts-C | Ask agent on send and steer, and the agent's artifact tools |
 | `artifact.window` | artifacts-D | the desktop artifact view, drafts, merge and comments |
 | `artifact.library` | library-3a | the Library listing of every chat's artifacts, `artifact.library` and `artifact.opened` |
+| `enterprise.link` | enterprise-E2 | an organization gateway linked to an enterprise authority: join, leave, its held view and `enterprise.status` |
 | `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the bridge to old runners |
 | `legacy.junit` | S1 | rule tags on stress results |
 

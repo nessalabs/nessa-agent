@@ -1,0 +1,742 @@
+use super::publication::{accept_needs, OrgKeys, OrgPublication, ShareSubject};
+use super::record::{
+    Admins, EnterpriseRecord, Invite, InviteState, InviteStatus, OrgRow, PersonRecord, Recovery,
+};
+use super::values::{
+    Binding, EnterpriseId, IdentitySource, InviteId, OrgName, OrgPolicy, OrgState, PersonId,
+    Revision, Standing, VerifiedEmail,
+};
+use nessa_auth::domain::{OrganizationId, PersonName};
+use nessa_types::http_origin::HttpOrigin;
+use std::collections::BTreeSet;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct JoiningPerson {
+    pub person: PersonId,
+    pub binding: Binding,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Acceptance {
+    pub invite: InviteId,
+    pub enterprise: EnterpriseId,
+    pub organization: OrganizationId,
+    pub current_enterprise: EnterpriseId,
+    pub keys: OrgKeys,
+    pub origin: Option<HttpOrigin>,
+    pub people: Vec<JoiningPerson>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum OrgHolder {
+    Alone { of_one: EnterpriseId },
+    Held { by: EnterpriseId },
+    Unknown,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Change {
+    Invite {
+        invite: InviteId,
+        organization_name: OrgName,
+        expires_at_ms: u64,
+    },
+    WithdrawInvite {
+        invite: InviteId,
+    },
+    Join {
+        acceptance: Acceptance,
+    },
+    Leave {
+        organization: OrganizationId,
+    },
+    RemoveOrg {
+        organization: OrganizationId,
+    },
+    FinishLeave {
+        organization: OrganizationId,
+        next_of_one: EnterpriseId,
+    },
+    SetPolicy {
+        policy: OrgPolicy,
+    },
+    SetIdentity {
+        identity: IdentitySource,
+    },
+    SetAdmins {
+        admins: BTreeSet<PersonId>,
+    },
+    Bind {
+        binding: Binding,
+        email: Option<VerifiedEmail>,
+        display_name: PersonName,
+        minted: PersonId,
+    },
+    Rename {
+        person: PersonId,
+        display_name: PersonName,
+    },
+    Suspend {
+        person: PersonId,
+    },
+    Restore {
+        person: PersonId,
+    },
+    Remove {
+        person: PersonId,
+    },
+    RecoverAdmin {
+        organization: OrganizationId,
+        person: PersonId,
+    },
+    Offer {
+        resource_org: OrganizationId,
+        subject: ShareSubject,
+        offer_revision: u64,
+    },
+    WithdrawOffer {
+        resource_org: OrganizationId,
+        subject: ShareSubject,
+        offer_revision: u64,
+    },
+    Publish {
+        publication: OrgPublication,
+    },
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum Action {
+    Invite,
+    WithdrawInvite,
+    Join,
+    Leave,
+    RemoveOrg,
+    FinishLeave,
+    SetPolicy,
+    SetIdentity,
+    SetAdmins,
+    Bind,
+    Rename,
+    Suspend,
+    Restore,
+    Remove,
+    RecoverAdmin,
+    Offer,
+    WithdrawOffer,
+    Publish,
+}
+
+impl Action {
+    pub const ALL: [Self; 18] = [
+        Self::Invite,
+        Self::WithdrawInvite,
+        Self::Join,
+        Self::Leave,
+        Self::RemoveOrg,
+        Self::FinishLeave,
+        Self::SetPolicy,
+        Self::SetIdentity,
+        Self::SetAdmins,
+        Self::Bind,
+        Self::Rename,
+        Self::Suspend,
+        Self::Restore,
+        Self::Remove,
+        Self::RecoverAdmin,
+        Self::Offer,
+        Self::WithdrawOffer,
+        Self::Publish,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Invite => "invite",
+            Self::WithdrawInvite => "withdrawInvite",
+            Self::Join => "join",
+            Self::Leave => "leave",
+            Self::RemoveOrg => "removeOrg",
+            Self::FinishLeave => "finishLeave",
+            Self::SetPolicy => "setPolicy",
+            Self::SetIdentity => "setIdentity",
+            Self::SetAdmins => "setAdmins",
+            Self::Bind => "bind",
+            Self::Rename => "rename",
+            Self::Suspend => "suspend",
+            Self::Restore => "restore",
+            Self::Remove => "remove",
+            Self::RecoverAdmin => "recoverAdmin",
+            Self::Offer => "offer",
+            Self::WithdrawOffer => "withdrawOffer",
+            Self::Publish => "publish",
+        }
+    }
+}
+
+impl Change {
+    pub const fn action(&self) -> Action {
+        match self {
+            Self::Invite { .. } => Action::Invite,
+            Self::WithdrawInvite { .. } => Action::WithdrawInvite,
+            Self::Join { .. } => Action::Join,
+            Self::Leave { .. } => Action::Leave,
+            Self::RemoveOrg { .. } => Action::RemoveOrg,
+            Self::FinishLeave { .. } => Action::FinishLeave,
+            Self::SetPolicy { .. } => Action::SetPolicy,
+            Self::SetIdentity { .. } => Action::SetIdentity,
+            Self::SetAdmins { .. } => Action::SetAdmins,
+            Self::Bind { .. } => Action::Bind,
+            Self::Rename { .. } => Action::Rename,
+            Self::Suspend { .. } => Action::Suspend,
+            Self::Restore { .. } => Action::Restore,
+            Self::Remove { .. } => Action::Remove,
+            Self::RecoverAdmin { .. } => Action::RecoverAdmin,
+            Self::Offer { .. } => Action::Offer,
+            Self::WithdrawOffer { .. } => Action::WithdrawOffer,
+            Self::Publish { .. } => Action::Publish,
+        }
+    }
+
+    pub fn target_org(&self) -> Option<&OrganizationId> {
+        match self {
+            Self::Join { acceptance } => Some(&acceptance.organization),
+            Self::Leave { organization }
+            | Self::RemoveOrg { organization }
+            | Self::FinishLeave { organization, .. }
+            | Self::RecoverAdmin { organization, .. } => Some(organization),
+            Self::Offer { resource_org, .. } | Self::WithdrawOffer { resource_org, .. } => {
+                Some(resource_org)
+            }
+            Self::Publish { publication } => Some(&publication.organization),
+            Self::Invite { .. }
+            | Self::WithdrawInvite { .. }
+            | Self::SetPolicy { .. }
+            | Self::SetIdentity { .. }
+            | Self::SetAdmins { .. }
+            | Self::Bind { .. }
+            | Self::Rename { .. }
+            | Self::Suspend { .. }
+            | Self::Restore { .. }
+            | Self::Remove { .. } => None,
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct Permission {
+    pub allowed: bool,
+    pub checked_at: Revision,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Actor {
+    Person(PersonId),
+    Organization(OrganizationId),
+    Authority,
+}
+
+impl Actor {
+    fn person(&self) -> Result<&PersonId, Refusal> {
+        match self {
+            Self::Person(person) => Ok(person),
+            Self::Organization(_) | Self::Authority => Err(Refusal::NotPermitted),
+        }
+    }
+}
+
+pub struct ChangeFacts<'a> {
+    pub actor: &'a Actor,
+    pub permission: Permission,
+    pub now_ms: u64,
+    pub holder: &'a dyn Fn(&OrganizationId) -> OrgHolder,
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum Refusal {
+    NotPermitted,
+    EnterpriseOfOne,
+    OrganizationNotFree,
+    UnknownInvite,
+    InviteSpent,
+    InviteExpired,
+    AcceptanceStale,
+    IdentitySourceMismatch,
+    NotJoined,
+    NotLeaving,
+    UnknownPerson,
+    PersonRemoved,
+    PersonIdTaken,
+    NotMember,
+    LastEnterpriseAdmin,
+    RevisionExhausted,
+}
+
+impl Refusal {
+    pub const ALL: [Self; 16] = [
+        Self::NotPermitted,
+        Self::EnterpriseOfOne,
+        Self::OrganizationNotFree,
+        Self::UnknownInvite,
+        Self::InviteSpent,
+        Self::InviteExpired,
+        Self::AcceptanceStale,
+        Self::IdentitySourceMismatch,
+        Self::NotJoined,
+        Self::NotLeaving,
+        Self::UnknownPerson,
+        Self::PersonRemoved,
+        Self::PersonIdTaken,
+        Self::NotMember,
+        Self::LastEnterpriseAdmin,
+        Self::RevisionExhausted,
+    ];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::NotPermitted => "forbidden",
+            Self::EnterpriseOfOne => "enterprise_of_one",
+            Self::OrganizationNotFree => "org_already_in_enterprise",
+            Self::UnknownInvite => "invite_unknown",
+            Self::InviteSpent => "invite_spent",
+            Self::InviteExpired => "invite_expired",
+            Self::AcceptanceStale => "acceptance_stale",
+            Self::IdentitySourceMismatch => "identity_source_mismatch",
+            Self::NotJoined => "enterprise_not_joined",
+            Self::NotLeaving => "org_not_leaving",
+            Self::UnknownPerson => "person_unknown",
+            Self::PersonRemoved => "person_removed",
+            Self::PersonIdTaken => "person_id_taken",
+            Self::NotMember => "person_not_member",
+            Self::LastEnterpriseAdmin => "enterprise_last_admin",
+            Self::RevisionExhausted => "revision_exhausted",
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Decision {
+    Committed(Box<EnterpriseRecord>),
+    Unchanged,
+    Conflict,
+    Refused(Refusal),
+}
+
+type Step = Result<Option<EnterpriseRecord>, Refusal>;
+
+pub fn decide(
+    record: &EnterpriseRecord,
+    expected: Revision,
+    change: &Change,
+    facts: &ChangeFacts<'_>,
+) -> Decision {
+    if expected != record.revision || facts.permission.checked_at != record.revision {
+        return Decision::Conflict;
+    }
+    if !facts.permission.allowed {
+        return Decision::Refused(Refusal::NotPermitted);
+    }
+    let Some(next) = record.revision.next() else {
+        return Decision::Refused(Refusal::RevisionExhausted);
+    };
+    let mut draft = record.clone();
+    draft.revision = next;
+    let step = match change {
+        Change::Invite {
+            invite,
+            organization_name,
+            expires_at_ms,
+        } => invite_org(draft, invite, organization_name, *expires_at_ms, facts),
+        Change::WithdrawInvite { invite } => withdraw_invite(draft, invite, facts.now_ms),
+        Change::Join { acceptance } => join(draft, acceptance, facts),
+        Change::Leave { organization } => start_leave(draft, organization),
+        Change::RemoveOrg { organization } => remove_org(draft, organization),
+        Change::FinishLeave { organization, .. } => finish_leave(draft, organization),
+        Change::SetPolicy { policy } => {
+            draft.policy = *policy;
+            Ok(Some(draft))
+        }
+        Change::SetIdentity { identity } => {
+            draft.identity = identity.clone();
+            Ok(Some(draft))
+        }
+        Change::SetAdmins { admins } => set_admins(draft, admins),
+        Change::Bind {
+            binding,
+            email,
+            display_name,
+            minted,
+        } => bind(draft, binding, email, display_name, minted),
+        Change::Rename {
+            person,
+            display_name,
+        } => rename(draft, person, display_name),
+        Change::Suspend { person } => set_standing(draft, person, Standing::Suspended),
+        Change::Restore { person } => set_standing(draft, person, Standing::Active),
+        Change::Remove { person } => set_standing(draft, person, Standing::Removed),
+        Change::RecoverAdmin {
+            organization,
+            person,
+        } => recover_admin(draft, organization, person, expected, facts),
+        Change::Offer {
+            resource_org,
+            subject,
+            offer_revision,
+        } => offer(draft, resource_org, subject, *offer_revision),
+        Change::WithdrawOffer {
+            resource_org,
+            subject,
+            offer_revision,
+        } => withdraw_offer(draft, resource_org, subject, *offer_revision),
+        Change::Publish { publication } => publish(draft, publication),
+    };
+    match step {
+        Ok(Some(committed)) => Decision::Committed(Box::new(committed)),
+        Ok(None) => Decision::Unchanged,
+        Err(refusal) => Decision::Refused(refusal),
+    }
+}
+
+fn open_invite(invite: Option<&Invite>, now_ms: u64) -> Result<&Invite, Refusal> {
+    let invite = invite.ok_or(Refusal::UnknownInvite)?;
+    match invite.status(now_ms) {
+        InviteStatus::Open => Ok(invite),
+        InviteStatus::Used | InviteStatus::Withdrawn => Err(Refusal::InviteSpent),
+        InviteStatus::Expired => Err(Refusal::InviteExpired),
+    }
+}
+
+fn invite_org(
+    mut draft: EnterpriseRecord,
+    invite: &InviteId,
+    organization_name: &OrgName,
+    expires_at_ms: u64,
+    facts: &ChangeFacts<'_>,
+) -> Step {
+    let issued_by = facts.actor.person()?.clone();
+    if draft.is_of_one() {
+        return Err(Refusal::EnterpriseOfOne);
+    }
+    if draft.invites.contains_key(invite) {
+        return Err(Refusal::InviteSpent);
+    }
+    if expires_at_ms <= facts.now_ms {
+        return Err(Refusal::InviteExpired);
+    }
+    draft.invites.insert(
+        invite.clone(),
+        Invite {
+            id: invite.clone(),
+            organization_name: organization_name.clone(),
+            issued_by,
+            expires_at_ms,
+            state: InviteState::Open,
+        },
+    );
+    Ok(Some(draft))
+}
+
+fn withdraw_invite(mut draft: EnterpriseRecord, invite: &InviteId, now_ms: u64) -> Step {
+    open_invite(draft.invites.get(invite), now_ms)?;
+    if let Some(found) = draft.invites.get_mut(invite) {
+        found.state = InviteState::Withdrawn;
+    }
+    Ok(Some(draft))
+}
+
+fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFacts<'_>) -> Step {
+    let organization = &acceptance.organization;
+    let holder = (facts.holder)(organization);
+    let of_one = match holder {
+        OrgHolder::Held { .. } => return Err(Refusal::OrganizationNotFree),
+        OrgHolder::Alone { of_one } => Some(of_one),
+        OrgHolder::Unknown => None,
+    };
+    if draft.holds(organization) {
+        return Err(Refusal::OrganizationNotFree);
+    }
+    let invite = open_invite(draft.invites.get(&acceptance.invite), facts.now_ms)?;
+    let name = invite.organization_name.clone();
+    if acceptance.enterprise != draft.id || of_one.as_ref() != Some(&acceptance.current_enterprise)
+    {
+        return Err(Refusal::AcceptanceStale);
+    }
+    for joining in &acceptance.people {
+        match draft.resolve(&joining.binding) {
+            Some(found) if found.id == joining.person => {}
+            _ => return Err(Refusal::IdentitySourceMismatch),
+        }
+    }
+    if let Some(found) = draft.invites.get_mut(&acceptance.invite) {
+        found.state = InviteState::Used;
+    }
+    draft.publications.remove(organization);
+    draft.recoveries.remove(organization);
+    draft.orgs.insert(
+        organization.clone(),
+        OrgRow {
+            organization: organization.clone(),
+            name,
+            keys: acceptance.keys.clone(),
+            origin: acceptance.origin.clone(),
+            state: OrgState::Joined,
+        },
+    );
+    Ok(Some(draft))
+}
+
+fn joined_row<'a>(
+    draft: &'a mut EnterpriseRecord,
+    organization: &OrganizationId,
+) -> Result<&'a mut OrgRow, Refusal> {
+    match draft.orgs.get_mut(organization) {
+        Some(row) if row.state == OrgState::Joined => Ok(row),
+        _ => Err(Refusal::NotJoined),
+    }
+}
+
+fn start_leave(mut draft: EnterpriseRecord, organization: &OrganizationId) -> Step {
+    if draft.is_of_one() {
+        return Err(Refusal::EnterpriseOfOne);
+    }
+    joined_row(&mut draft, organization)?.state = OrgState::Leaving;
+    Ok(Some(draft))
+}
+
+fn remove_org(draft: EnterpriseRecord, organization: &OrganizationId) -> Step {
+    start_leave(draft, organization)
+}
+
+fn finish_leave(mut draft: EnterpriseRecord, organization: &OrganizationId) -> Step {
+    match draft.orgs.get_mut(organization) {
+        Some(row) if row.state == OrgState::Leaving => row.state = OrgState::Left,
+        _ => return Err(Refusal::NotLeaving),
+    }
+    draft.publications.remove(organization);
+    draft.recoveries.remove(organization);
+    draft
+        .offers
+        .retain(|(resource_org, _), _| resource_org != organization);
+    let publications = std::mem::take(&mut draft.publications);
+    draft.publications = publications
+        .into_iter()
+        .map(|(holder, publication)| {
+            let needs = accept_needs(&draft, &holder, &publication.needs);
+            (holder, publication.with_needs(needs))
+        })
+        .collect();
+    Ok(Some(draft))
+}
+
+fn remaining_admins(draft: &EnterpriseRecord) -> Result<(), Refusal> {
+    match &draft.admins {
+        Admins::OfOrganization(_) => Ok(()),
+        Admins::Named(_) if draft.active_admins().is_empty() => Err(Refusal::LastEnterpriseAdmin),
+        Admins::Named(_) => Ok(()),
+    }
+}
+
+fn set_admins(mut draft: EnterpriseRecord, admins: &BTreeSet<PersonId>) -> Step {
+    if draft.is_of_one() {
+        return Err(Refusal::EnterpriseOfOne);
+    }
+    if admins.iter().any(|person| draft.standing(person).is_none()) {
+        return Err(Refusal::UnknownPerson);
+    }
+    if admins
+        .iter()
+        .any(|person| draft.standing(person) == Some(Standing::Removed))
+    {
+        return Err(Refusal::PersonRemoved);
+    }
+    if draft.admins == Admins::Named(admins.clone()) {
+        return Ok(None);
+    }
+    draft.admins = Admins::Named(admins.clone());
+    remaining_admins(&draft)?;
+    Ok(Some(draft))
+}
+
+fn bind(
+    mut draft: EnterpriseRecord,
+    binding: &Binding,
+    email: &Option<VerifiedEmail>,
+    display_name: &PersonName,
+    minted: &PersonId,
+) -> Step {
+    if !draft.identity.holds(binding) {
+        return Err(Refusal::IdentitySourceMismatch);
+    }
+    if let Some(found) = draft.resolve(binding) {
+        return match found.standing {
+            Standing::Removed => Err(Refusal::PersonRemoved),
+            Standing::Active | Standing::Suspended => Ok(None),
+        };
+    }
+    if draft.people.contains_key(minted) {
+        return Err(Refusal::PersonIdTaken);
+    }
+    let changed_at = draft.revision;
+    draft.people.insert(
+        minted.clone(),
+        PersonRecord {
+            id: minted.clone(),
+            bindings: BTreeSet::from([binding.clone()]),
+            email: email.clone(),
+            display_name: display_name.clone(),
+            standing: Standing::Active,
+            changed_at,
+        },
+    );
+    Ok(Some(draft))
+}
+
+fn living_person<'a>(
+    draft: &'a mut EnterpriseRecord,
+    person: &PersonId,
+) -> Result<&'a mut PersonRecord, Refusal> {
+    match draft.people.get_mut(person) {
+        None => Err(Refusal::UnknownPerson),
+        Some(found) if found.standing == Standing::Removed => Err(Refusal::PersonRemoved),
+        Some(found) => Ok(found),
+    }
+}
+
+fn rename(mut draft: EnterpriseRecord, person: &PersonId, display_name: &PersonName) -> Step {
+    let changed_at = draft.revision;
+    let found = living_person(&mut draft, person)?;
+    if found.display_name == *display_name {
+        return Ok(None);
+    }
+    found.display_name = display_name.clone();
+    found.changed_at = changed_at;
+    Ok(Some(draft))
+}
+
+fn set_standing(mut draft: EnterpriseRecord, person: &PersonId, standing: Standing) -> Step {
+    let changed_at = draft.revision;
+    let current = match draft.people.get(person) {
+        None => return Err(Refusal::UnknownPerson),
+        Some(found) => found.standing,
+    };
+    if current == standing {
+        return Ok(None);
+    }
+    if current == Standing::Removed {
+        return Err(Refusal::PersonRemoved);
+    }
+    if let Some(found) = draft.people.get_mut(person) {
+        found.standing = standing;
+        found.changed_at = changed_at;
+    }
+    remaining_admins(&draft)?;
+    Ok(Some(draft))
+}
+
+fn recover_admin(
+    mut draft: EnterpriseRecord,
+    organization: &OrganizationId,
+    person: &PersonId,
+    at_revision: Revision,
+    facts: &ChangeFacts<'_>,
+) -> Step {
+    let requested_by = facts.actor.person()?.clone();
+    if !draft.is_joined(organization) {
+        return Err(Refusal::NotJoined);
+    }
+    match draft.standing(person) {
+        None => return Err(Refusal::UnknownPerson),
+        Some(Standing::Removed) => return Err(Refusal::PersonRemoved),
+        Some(Standing::Suspended) => return Err(Refusal::NotMember),
+        Some(Standing::Active) => {}
+    }
+    if !draft.members_of(organization).contains(person) {
+        return Err(Refusal::NotMember);
+    }
+    draft.recoveries.insert(
+        organization.clone(),
+        Recovery {
+            organization: organization.clone(),
+            person: person.clone(),
+            at_revision,
+            requested_by,
+        },
+    );
+    Ok(Some(draft))
+}
+
+fn subject_open(draft: &EnterpriseRecord, subject: &ShareSubject) -> Result<(), Refusal> {
+    match subject {
+        ShareSubject::Person(person) => match draft.standing(person) {
+            None => Err(Refusal::UnknownPerson),
+            Some(Standing::Removed) => Err(Refusal::PersonRemoved),
+            Some(_) => Ok(()),
+        },
+        ShareSubject::Team { organization, .. } if draft.is_joined(organization) => Ok(()),
+        ShareSubject::Team { .. } => Err(Refusal::NotJoined),
+    }
+}
+
+fn offer(
+    mut draft: EnterpriseRecord,
+    resource_org: &OrganizationId,
+    subject: &ShareSubject,
+    offer_revision: u64,
+) -> Step {
+    if !draft.is_joined(resource_org) {
+        return Err(Refusal::NotJoined);
+    }
+    subject_open(&draft, subject)?;
+    let key = (resource_org.clone(), subject.clone());
+    if draft
+        .offers
+        .get(&key)
+        .is_some_and(|held| *held >= offer_revision)
+    {
+        return Ok(None);
+    }
+    draft.offers.insert(key, offer_revision);
+    Ok(Some(draft))
+}
+
+fn withdraw_offer(
+    mut draft: EnterpriseRecord,
+    resource_org: &OrganizationId,
+    subject: &ShareSubject,
+    offer_revision: u64,
+) -> Step {
+    let key = (resource_org.clone(), subject.clone());
+    match draft.offers.get(&key) {
+        Some(held) if *held <= offer_revision => {}
+        _ => return Ok(None),
+    }
+    draft.offers.remove(&key);
+    if let Some(publication) = draft.publications.get(resource_org) {
+        let mut needs = publication.needs.clone();
+        needs.remove(subject);
+        let trimmed = publication.with_needs(needs);
+        draft.publications.insert(resource_org.clone(), trimmed);
+    }
+    Ok(Some(draft))
+}
+
+fn publish(mut draft: EnterpriseRecord, publication: &OrgPublication) -> Step {
+    let organization = &publication.organization;
+    if !draft.is_joined(organization) {
+        return Err(Refusal::NotJoined);
+    }
+    if draft
+        .publications
+        .get(organization)
+        .is_some_and(|kept| kept.revision >= publication.revision)
+    {
+        return Ok(None);
+    }
+    let needs = accept_needs(&draft, organization, &publication.needs);
+    if let Some(row) = draft.orgs.get_mut(organization) {
+        row.keys = publication.keys.clone();
+        row.origin = publication.origin.clone();
+    }
+    draft
+        .publications
+        .insert(organization.clone(), publication.with_needs(needs));
+    Ok(Some(draft))
+}

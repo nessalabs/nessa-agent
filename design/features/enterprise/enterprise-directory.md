@@ -31,7 +31,7 @@ it. Seeing a person never shows their work.
 
 ## Plan
 
-- [ ] `model` OrgPublication with negative controls (E0).
+- [x] `model` OrgPublication with negative controls (E0a).
 - [ ] `publish` publication and the rule in the organization link (E2).
 - [ ] `search` `directory.search` and `directory.teams` (E5).
 - [ ] `stress` steps `enterpriseDirectory`, `orgHidden` (E5).

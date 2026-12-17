@@ -29,7 +29,7 @@ nessa-agent#1884.
   Model rules: enterprise-org-set#OneEnterprisePerOrg, enterprise-org-set#EveryOrgInOneEnterprise, enterprise-org-set#JoinNeedsBothSides, enterprise-org-set#AcceptanceNotReused, enterprise-org-set#InviteUsedOnce
 - **ENTORG-002** [model]: Every enterprise change commits only against the revision its writer read, and the revision never goes down.
   Model rules: enterprise-org-set#NoLostUpdate, enterprise-org-set#RevisionNeverLowered
-- **ENTORG-003** [property]: The authority's one write rule, `decide`, answers by its stated order (conflict, not an admin, organization not free, invite spent or expired, acceptance stale, last enterprise admin, committed) from every reachable enterprise record and for every change over a small domain of orgs, invites and revisions.
+- **ENTORG-003** [property]: The authority's one write rule, `decide`, answers by its stated order (conflict, forbidden, then per change: enterprise of one, organization not free, invite unknown, spent or expired, acceptance stale, identity source mismatch, not joined, last enterprise admin, unchanged, committed) from every reachable enterprise record and for every change over a small domain of orgs, invites and revisions.
 - **ENTORG-004** [model]: An organization applies only a view signed by its pinned enterprise key (or a key that key rotated in), and only a newer one: a higher revision, or the same revision signed later. Its held revision never goes down, and nothing a view it applied removed is ever treated as present again.
   Model rules: enterprise-view#OnlyPinnedKeyAccepted, enterprise-view#ViewNeverGoesBack, enterprise-view#RemovalAppliedSticks, enterprise-view#QuietEnterpriseStaysFresh
 - **ENTORG-005** [model]: While the held view is past its maximum age, the organization admits no visitor, vouches for no one, grants no cross-organization share and ends every visitor session, and age alone never refuses its own members.
@@ -46,11 +46,11 @@ nessa-agent#1884.
 
 ## Plan
 
-- [ ] `model` EnterpriseOrgSet and EnterpriseView with negative controls (E0).
-- [ ] `contracts` domain types, `decide`, `view_for` signatures, wire schemas and vectors (E0).
+- [x] `model` EnterpriseOrgSet and EnterpriseView with negative controls (E0a).
+- [x] `contracts` domain types, `decide`, `view_for`, `apply_view`, wire schema and vectors, in-memory authority with Cedar (E0b).
 - [ ] `authority` stores, signer and key rotation, `nessa enterprise serve`, embedded composition (E1).
 - [ ] `org-link` join and leave, the view cache with its maximum age, `enterprise.status` (E2).
-- [ ] `stress` steps `enterpriseOfOne`, `enterpriseJoin`, `authorityDown` (E8 harness, filled by E1 and E2).
+- [ ] `stress` eval stories `enterprise-of-one`, `enterprise-join`, `authority-down` in `verification/eval/enterprise/stories/` (placeholders from E0b; filled by E1 and E2).
 
 ## Adversarial review
 
@@ -64,5 +64,17 @@ old view (now ended).
 ## Verification
 
 Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
-`scripts/state-docs/probes/org-set.mjs` and `view.mjs`. Code checks come with
-E1 and E2.
+`scripts/state-docs/probes/org-set.mjs` and `view.mjs`.
+
+- ENTORG-003: `prop_entorg_003` in `crates/nessa-enterprise/tests/decide.rs`
+  walks every record reachable over the small domain and compares each answer
+  of `decide` with an oracle written from the stated order.
+- ENTORG-006: `prop_entorg_006` in `crates/nessa-enterprise/tests/view.rs`
+  checks `view_for` over every combination of the small domain.
+- ENTORG-007: `spec_entorg_007_contract_memory` in
+  `crates/nessa-enterprise/tests/authority.rs` (the memory store answers as
+  `decide`; one of several racing changes commits). SQLite and Postgres come
+  with E1.
+- Wire: `crates/nessa-enterprise/tests/wire.rs` and
+  `scripts/enterprise-vectors.test.mjs` hold the Rust decoder and the schema
+  `protocol/enterprise/v1.json` to the same vectors.

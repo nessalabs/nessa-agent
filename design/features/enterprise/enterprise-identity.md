@@ -41,7 +41,8 @@ as several entries forever.
 
 ## Plan
 
-- [ ] `model` PersonLifecycle with negative controls (E0).
+- [x] `model` PersonLifecycle with negative controls (E0a).
+- [x] `rules` the person changes of `decide` with their property test (E0b).
 - [ ] `store` person store and bindings in nessa-enterprise (E1).
 - [ ] `lift` remove person facts from the organization registry, split standing from role, re-home `person.*` (E3).
 - [ ] `stress` step `personOffboard` (E3, E4).
@@ -58,3 +59,8 @@ removal is immediate, and admin recovery is guaranteed instead.
 
 Model: `docs/state/services/enterprise/person-lifecycle.md`, controls in
 `scripts/state-docs/probes/person-lifecycle.mjs`.
+
+- ENTID-004: `prop_entid_004` in `crates/nessa-enterprise/tests/decide.rs`
+  walks every record reachable through bind, rename, suspend, restore, remove
+  and recover admin over the small domain and compares each answer with an
+  oracle written from the stated order.

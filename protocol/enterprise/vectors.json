@@ -1,0 +1,1610 @@
+{
+  "version": 1,
+  "wire": [
+    {
+      "name": "view from the start",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.view",
+        "params": {
+          "organization": "o1"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "view after a revision",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.view",
+        "params": {
+          "organization": "o1",
+          "after": 4
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "view after revision zero is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.view",
+        "params": {
+          "organization": "o1",
+          "after": 0
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "publish",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.publish",
+        "params": {
+          "publication": {
+            "organization": "o1",
+            "revision": 2,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "group": "t1",
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
+              }
+            ],
+            "needs": [
+              {
+                "kind": "person",
+                "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              {
+                "kind": "team",
+                "organization": "o2",
+                "group": "t2"
+              }
+            ],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
+            "origin": "https://o1.example"
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "publish with no rule and no origin",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.publish",
+        "params": {
+          "publication": {
+            "organization": "o1",
+            "revision": 2,
+            "policy": null,
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "group": "t1",
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
+              }
+            ],
+            "needs": [
+              {
+                "kind": "person",
+                "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              {
+                "kind": "team",
+                "organization": "o2",
+                "group": "t2"
+              }
+            ],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
+            "origin": null
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "publish with an admin who is not a member (the schema cannot say)",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.publish",
+        "params": {
+          "publication": {
+            "organization": "o1",
+            "revision": 2,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_cccccccccccccccccccccccccc"
+            ],
+            "teams": [
+              {
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "group": "t1",
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
+              }
+            ],
+            "needs": [
+              {
+                "kind": "person",
+                "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              {
+                "kind": "team",
+                "organization": "o2",
+                "group": "t2"
+              }
+            ],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
+            "origin": "https://o1.example"
+          }
+        }
+      },
+      "schema": true,
+      "decoder": false
+    },
+    {
+      "name": "publish needing its own team (the schema cannot say)",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.publish",
+        "params": {
+          "publication": {
+            "organization": "o1",
+            "revision": 2,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "group": "t1",
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
+              }
+            ],
+            "needs": [
+              {
+                "kind": "team",
+                "organization": "o1",
+                "group": "t1"
+              }
+            ],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
+            "origin": "https://o1.example"
+          }
+        }
+      },
+      "schema": true,
+      "decoder": false
+    },
+    {
+      "name": "publish with five keys is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.publish",
+        "params": {
+          "publication": {
+            "organization": "o1",
+            "revision": 2,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "group": "t1",
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
+              }
+            ],
+            "needs": [
+              {
+                "kind": "person",
+                "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              {
+                "kind": "team",
+                "organization": "o2",
+                "group": "t2"
+              }
+            ],
+            "keys": [
+              "AAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAAA",
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+              "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+              "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ"
+            ],
+            "origin": "https://o1.example"
+          }
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "publish with no key is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.publish",
+        "params": {
+          "publication": {
+            "organization": "o1",
+            "revision": 2,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "group": "t1",
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
+              }
+            ],
+            "needs": [
+              {
+                "kind": "person",
+                "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              {
+                "kind": "team",
+                "organization": "o2",
+                "group": "t2"
+              }
+            ],
+            "keys": [],
+            "origin": "https://o1.example"
+          }
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "publish with an origin that has a path (the schema cannot say)",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.publish",
+        "params": {
+          "publication": {
+            "organization": "o1",
+            "revision": 2,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "group": "t1",
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
+              }
+            ],
+            "needs": [
+              {
+                "kind": "person",
+                "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              {
+                "kind": "team",
+                "organization": "o2",
+                "group": "t2"
+              }
+            ],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
+            "origin": "https://o1.example/path"
+          }
+        }
+      },
+      "schema": true,
+      "decoder": false
+    },
+    {
+      "name": "join",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.join",
+        "params": {
+          "acceptance": {
+            "invite": "i1",
+            "enterprise": "ent-e",
+            "organization": "o1",
+            "currentEnterprise": "solo-o1",
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            ],
+            "origin": null,
+            "people": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "binding": {
+                  "issuer": "https://sign-in.example",
+                  "client": "nessa",
+                  "subject": "sub-1"
+                }
+              }
+            ],
+            "proof": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "join with a short proof is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.join",
+        "params": {
+          "acceptance": {
+            "invite": "i1",
+            "enterprise": "ent-e",
+            "organization": "o1",
+            "currentEnterprise": "solo-o1",
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            ],
+            "origin": null,
+            "people": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "binding": {
+                  "issuer": "https://sign-in.example",
+                  "client": "nessa",
+                  "subject": "sub-1"
+                }
+              }
+            ],
+            "proof": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH"
+          }
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "join with the same key twice (the schema cannot say)",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.join",
+        "params": {
+          "acceptance": {
+            "invite": "i1",
+            "enterprise": "ent-e",
+            "organization": "o1",
+            "currentEnterprise": "solo-o1",
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
+            "origin": null,
+            "people": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "binding": {
+                  "issuer": "https://sign-in.example",
+                  "client": "nessa",
+                  "subject": "sub-1"
+                }
+              }
+            ],
+            "proof": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+          }
+        }
+      },
+      "schema": true,
+      "decoder": false
+    },
+    {
+      "name": "leave",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.leave",
+        "params": {
+          "organization": "o1"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "bind",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.person.bind",
+        "params": {
+          "binding": {
+            "issuer": "https://sign-in.example",
+            "client": "nessa",
+            "subject": "sub-1"
+          },
+          "email": "Ada@Example.com",
+          "displayName": "Ada"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "bind without an email",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.person.bind",
+        "params": {
+          "binding": {
+            "issuer": "https://sign-in.example",
+            "client": "nessa",
+            "subject": "sub-1"
+          },
+          "displayName": "Ada"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "bind with a name over 64 characters (the schema cannot say)",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.person.bind",
+        "params": {
+          "binding": {
+            "issuer": "https://sign-in.example",
+            "client": "nessa",
+            "subject": "sub-1"
+          },
+          "displayName": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        }
+      },
+      "schema": true,
+      "decoder": false
+    },
+    {
+      "name": "offer to a person",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.offer",
+        "params": {
+          "subject": {
+            "kind": "person",
+            "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "offerRevision": 1
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "offer to a team",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.offer",
+        "params": {
+          "subject": {
+            "kind": "team",
+            "organization": "o2",
+            "group": "t2"
+          },
+          "offerRevision": 2
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "offer to an unknown kind is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.offer",
+        "params": {
+          "subject": {
+            "kind": "group",
+            "group": "t2"
+          },
+          "offerRevision": 1
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "withdraw an offer",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.withdrawOffer",
+        "params": {
+          "subject": {
+            "kind": "person",
+            "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+          },
+          "offerRevision": 1
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a malformed person id is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.offer",
+        "params": {
+          "subject": {
+            "kind": "person",
+            "person": "pe_ABC"
+          },
+          "offerRevision": 1
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "an unknown method is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.remove",
+        "params": {
+          "organization": "o1"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "an unknown parameter is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.leave",
+        "params": {
+          "organization": "o1",
+          "now": true
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "an empty request id is refused",
+      "def": "Request",
+      "value": {
+        "id": "",
+        "method": "enterprise.leave",
+        "params": {
+          "organization": "o1"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "admin invites",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "s",
+          "expectedRevision": 3,
+          "change": {
+            "kind": "invite",
+            "organizationName": "Org Three",
+            "expiresAtMs": 5000
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "admin withdraws an invite",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "s",
+          "expectedRevision": 3,
+          "change": {
+            "kind": "withdrawInvite",
+            "invite": "i1"
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "admin removes an organization",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "s",
+          "expectedRevision": 3,
+          "change": {
+            "kind": "removeOrg",
+            "organization": "o2"
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "admin sets the default rule",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "s",
+          "expectedRevision": 3,
+          "change": {
+            "kind": "setPolicy",
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            }
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "admin sets the sign-in source",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "s",
+          "expectedRevision": 3,
+          "change": {
+            "kind": "setIdentity",
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            }
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "admin sets the admins",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "s",
+          "expectedRevision": 3,
+          "change": {
+            "kind": "setAdmins",
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ]
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "admin renames",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "s",
+          "expectedRevision": 3,
+          "change": {
+            "kind": "rename",
+            "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "displayName": "Ada L"
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "admin suspends",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "s",
+          "expectedRevision": 3,
+          "change": {
+            "kind": "suspend",
+            "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "admin restores",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "s",
+          "expectedRevision": 3,
+          "change": {
+            "kind": "restore",
+            "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "admin removes a person",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "s",
+          "expectedRevision": 3,
+          "change": {
+            "kind": "remove",
+            "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "admin recovers an organization's admin",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "s",
+          "expectedRevision": 3,
+          "change": {
+            "kind": "recoverAdmin",
+            "organization": "o1",
+            "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "admin with sixty-five admins is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "s",
+          "expectedRevision": 3,
+          "change": {
+            "kind": "setAdmins",
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbba",
+              "pe_ccccccccccccccccccccccccca",
+              "pe_ddddddddddddddddddddddddda",
+              "pe_eeeeeeeeeeeeeeeeeeeeeeeeea",
+              "pe_fffffffffffffffffffffffffa",
+              "pe_ggggggggggggggggggggggggga",
+              "pe_hhhhhhhhhhhhhhhhhhhhhhhhha",
+              "pe_iiiiiiiiiiiiiiiiiiiiiiiiia",
+              "pe_jjjjjjjjjjjjjjjjjjjjjjjjja",
+              "pe_kkkkkkkkkkkkkkkkkkkkkkkkka",
+              "pe_llllllllllllllllllllllllla",
+              "pe_mmmmmmmmmmmmmmmmmmmmmmmmma",
+              "pe_nnnnnnnnnnnnnnnnnnnnnnnnna",
+              "pe_oooooooooooooooooooooooooa",
+              "pe_pppppppppppppppppppppppppa",
+              "pe_qqqqqqqqqqqqqqqqqqqqqqqqqa",
+              "pe_rrrrrrrrrrrrrrrrrrrrrrrrra",
+              "pe_sssssssssssssssssssssssssa",
+              "pe_ttttttttttttttttttttttttta",
+              "pe_uuuuuuuuuuuuuuuuuuuuuuuuua",
+              "pe_vvvvvvvvvvvvvvvvvvvvvvvvva",
+              "pe_wwwwwwwwwwwwwwwwwwwwwwwwwa",
+              "pe_xxxxxxxxxxxxxxxxxxxxxxxxxa",
+              "pe_yyyyyyyyyyyyyyyyyyyyyyyyya",
+              "pe_zzzzzzzzzzzzzzzzzzzzzzzzza",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbba",
+              "pe_ccccccccccccccccccccccccca",
+              "pe_ddddddddddddddddddddddddda",
+              "pe_eeeeeeeeeeeeeeeeeeeeeeeeea",
+              "pe_fffffffffffffffffffffffffa",
+              "pe_ggggggggggggggggggggggggga",
+              "pe_hhhhhhhhhhhhhhhhhhhhhhhhha",
+              "pe_iiiiiiiiiiiiiiiiiiiiiiiiia",
+              "pe_jjjjjjjjjjjjjjjjjjjjjjjjja",
+              "pe_kkkkkkkkkkkkkkkkkkkkkkkkka",
+              "pe_llllllllllllllllllllllllla",
+              "pe_mmmmmmmmmmmmmmmmmmmmmmmmma",
+              "pe_nnnnnnnnnnnnnnnnnnnnnnnnna",
+              "pe_oooooooooooooooooooooooooa",
+              "pe_pppppppppppppppppppppppppa",
+              "pe_qqqqqqqqqqqqqqqqqqqqqqqqqa",
+              "pe_rrrrrrrrrrrrrrrrrrrrrrrrra",
+              "pe_sssssssssssssssssssssssssa",
+              "pe_ttttttttttttttttttttttttta",
+              "pe_uuuuuuuuuuuuuuuuuuuuuuuuua",
+              "pe_vvvvvvvvvvvvvvvvvvvvvvvvva",
+              "pe_wwwwwwwwwwwwwwwwwwwwwwwwwa",
+              "pe_xxxxxxxxxxxxxxxxxxxxxxxxxa",
+              "pe_yyyyyyyyyyyyyyyyyyyyyyyyya",
+              "pe_zzzzzzzzzzzzzzzzzzzzzzzzza",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbba",
+              "pe_ccccccccccccccccccccccccca",
+              "pe_ddddddddddddddddddddddddda",
+              "pe_eeeeeeeeeeeeeeeeeeeeeeeeea",
+              "pe_fffffffffffffffffffffffffa",
+              "pe_ggggggggggggggggggggggggga",
+              "pe_hhhhhhhhhhhhhhhhhhhhhhhhha",
+              "pe_iiiiiiiiiiiiiiiiiiiiiiiiia",
+              "pe_jjjjjjjjjjjjjjjjjjjjjjjjja",
+              "pe_kkkkkkkkkkkkkkkkkkkkkkkkka",
+              "pe_llllllllllllllllllllllllla",
+              "pe_mmmmmmmmmmmmmmmmmmmmmmmmma"
+            ]
+          }
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a signed view",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "active",
+                "changedAt": 2
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "not modified",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "notModified"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "committed",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "committed",
+          "revision": 5
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "unchanged",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "unchanged"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "bound",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "bound",
+          "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "an unknown result kind is refused",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "maybe"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a response with both result and error is refused",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "unchanged"
+        },
+        "error": {
+          "code": "conflict",
+          "message": ""
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "an unknown error code is refused",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "teapot",
+          "message": "no"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a view with an unknown standing is refused",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "gone",
+                "changedAt": 2
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "error forbidden",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "forbidden",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error enterprise_of_one",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "enterprise_of_one",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error org_already_in_enterprise",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "org_already_in_enterprise",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error invite_unknown",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "invite_unknown",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error invite_spent",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "invite_spent",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error invite_expired",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "invite_expired",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error acceptance_stale",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "acceptance_stale",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error identity_source_mismatch",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "identity_source_mismatch",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error enterprise_not_joined",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "enterprise_not_joined",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error org_not_leaving",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "org_not_leaving",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error person_unknown",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "person_unknown",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error person_removed",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "person_removed",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error person_id_taken",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "person_id_taken",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error person_not_member",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "person_not_member",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error enterprise_last_admin",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "enterprise_last_admin",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error revision_exhausted",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "revision_exhausted",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error conflict",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "conflict",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error unknown_enterprise",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "unknown_enterprise",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error busy",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "busy",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error malformed",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "malformed",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    }
+  ]
+}

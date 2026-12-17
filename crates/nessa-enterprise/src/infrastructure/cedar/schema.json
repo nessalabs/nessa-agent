@@ -1,0 +1,379 @@
+{
+  "NessaEnterprise": {
+    "entityTypes": {
+      "Person": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "standing": {
+              "type": "String",
+              "required": true
+            }
+          },
+          "additionalAttributes": false
+        }
+      },
+      "Organization": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "state": {
+              "type": "String",
+              "required": true
+            }
+          },
+          "additionalAttributes": false
+        }
+      },
+      "Authority": {
+        "shape": {
+          "type": "Record",
+          "attributes": {},
+          "additionalAttributes": false
+        }
+      },
+      "Enterprise": {
+        "shape": {
+          "type": "Record",
+          "attributes": {
+            "admins": {
+              "type": "Set",
+              "element": {
+                "type": "Entity",
+                "name": "Person"
+              },
+              "required": true
+            }
+          },
+          "additionalAttributes": false
+        }
+      }
+    },
+    "actions": {
+      "invite": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "withdrawInvite": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "join": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "leave": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "removeOrg": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "finishLeave": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "setPolicy": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "setIdentity": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "setAdmins": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "bind": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "rename": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "suspend": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "restore": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "remove": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "recoverAdmin": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "offer": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "withdrawOffer": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "publish": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      }
+    }
+  }
+}
