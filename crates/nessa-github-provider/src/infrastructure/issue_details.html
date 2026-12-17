@@ -30,6 +30,16 @@
     background: var(--color-background-secondary, color-mix(in srgb, CanvasText 8%, transparent));
     border-color: var(--color-border-secondary, color-mix(in srgb, CanvasText 35%, transparent));
   }
+  button.reaction:hover:not(:disabled) {
+    border-color: var(--color-border-secondary, color-mix(in srgb, CanvasText 35%, transparent));
+  }
+  button.reaction:active:not(:disabled) { transform: scale(0.97); }
+  button.reaction:focus-visible {
+    outline: 2px solid var(--color-ring-primary, Highlight); outline-offset: 1px;
+  }
+  @media (prefers-reduced-motion: no-preference) {
+    button.reaction { transition: border-color 120ms ease-out, transform 120ms ease-out; }
+  }
   button.reaction:disabled { cursor: default; opacity: 0.6; }
   .comment { margin: 0 0 6px; }
   .comment .who { font-weight: 600; margin-right: 6px; }
@@ -67,6 +77,9 @@
     return node;
   }
   function applyStyles(context) {
+    if (context && (context.theme === "light" || context.theme === "dark")) {
+      document.documentElement.style.colorScheme = context.theme;
+    }
     var variables = context && context.styles && context.styles.variables;
     if (!variables) return;
     for (var name in variables) {
@@ -75,8 +88,8 @@
   }
   function reportSize() {
     tell("ui/notifications/size-changed", {
-      width: document.documentElement.scrollWidth,
-      height: document.documentElement.scrollHeight
+      width: Math.ceil(document.body.getBoundingClientRect().width),
+      height: Math.ceil(document.body.getBoundingClientRect().height)
     });
   }
 
