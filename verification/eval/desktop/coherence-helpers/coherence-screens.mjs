@@ -279,6 +279,30 @@ export const screens = [
     ],
   },
   {
+    name: "workspace-switcher",
+    page: "/desktop.html?workspace-preview=switcher",
+    ready: "[data-workspace-switcher]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-workspace-switcher]").click()
+      await page.locator("[data-workspace-switcher-menu]").waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/active-workspace-context.tsx",
+      "src/desktop/workspace/ui/workspace-switcher.",
+    ],
+  },
+  {
+    name: "workspace-first-launch",
+    page: "/desktop.html?workspace-preview=first-launch",
+    ready: '[data-cover="workspace-first-launch"]',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/workspace/ui/active-workspace-context.tsx",
+      "src/desktop/workspace/ui/workspace-first-launch.",
+    ],
+  },
+  {
     name: "long-chat",
     page: `/desktop.html${seededSearch(longChatSpec)}`,
     ready: css.workspace,

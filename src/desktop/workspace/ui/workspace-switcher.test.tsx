@@ -1,0 +1,267 @@
+// @vitest-environment jsdom
+import { HostedSignIn } from "@nessa/client"
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { ClockProvider } from "../../../clock"
+import type { HostedReturn } from "../../devices/adapters/hosted-return"
+import { DesktopIconFamilyProvider } from "../../ui/icons"
+import { memoryActiveWorkspaceStore } from "../adapters/storage/active-workspace-store"
+import {
+  createActiveWorkspaceController,
+  type ActiveWorkspaceRegistry,
+} from "../application/active-workspace"
+import type { GatewayRegistryPort } from "../application/gateway-registry"
+import { LOCAL_GATEWAY_ID, type GatewaySnapshot } from "../model/gateway-id"
+import { ActiveWorkspaceProvider } from "./active-workspace-context"
+import { JOIN_ORGANIZATION_EVENT, WorkspaceSwitcher } from "./workspace-switcher"
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let root: Root
+let container: HTMLDivElement
+
+beforeEach(() => {
+  globalThis.ResizeObserver ??= class {
+    observe() {}
+    unobserve() {}
+    disconnect() {}
+  }
+  window.matchMedia ??= ((query: string) => ({
+    matches: false,
+    media: query,
+    addEventListener: () => {},
+    removeEventListener: () => {},
+  })) as unknown as typeof window.matchMedia
+  container = document.createElement("div")
+  document.body.append(container)
+  root = createRoot(container)
+})
+
+afterEach(() => {
+  act(() => root.unmount())
+  container.remove()
+  document.body.replaceChildren()
+  vi.restoreAllMocks()
+})
+
+const localGateway: GatewaySnapshot = {
+  gatewayId: LOCAL_GATEWAY_ID,
+  label: "This Mac",
+  url: "ws://127.0.0.1:4100/",
+  isLocal: true,
+  status: "connected",
+  updatedAtMs: 1_000,
+}
+
+const acmeGateway: GatewaySnapshot = {
+  gatewayId: "org-acme",
+  label: "Acme Corp",
+  url: "wss://acme.example.com/",
+  isLocal: false,
+  status: "connected",
+  updatedAtMs: 1_000,
+}
+
+const betaGateway: GatewaySnapshot = {
+  gatewayId: "org-beta",
+  label: "Beta Labs",
+  url: "wss://beta.example.com/",
+  isLocal: false,
+  status: "auth-refused",
+  updatedAtMs: 1_000,
+}
+
+function makeRegistry(initial: readonly GatewaySnapshot[]) {
+  let list = [...initial]
+  const listeners = new Set<(gateways: readonly GatewaySnapshot[]) => void>()
+  const add = vi.fn(async (): Promise<GatewaySnapshot> => {
+    const added: GatewaySnapshot = {
+      gatewayId: "org-gamma",
+      label: "gamma.example.com",
+      url: "wss://gamma.example.com/",
+      isLocal: false,
+      status: "connected",
+      updatedAtMs: 2_000,
+    }
+    list = [...list, added]
+    for (const listener of listeners) listener(list)
+    return added
+  })
+  const remove = vi.fn(async (gatewayId: string) => {
+    list = list.filter((gateway) => gateway.gatewayId !== gatewayId)
+    for (const listener of listeners) listener(list)
+  })
+  const registry: ActiveWorkspaceRegistry & Pick<GatewayRegistryPort, "add"> = {
+    list: () => list,
+    organizations: () => list.filter((gateway) => !gateway.isLocal),
+    subscribe(listener) {
+      listeners.add(listener)
+      listener(list)
+      return () => listeners.delete(listener)
+    },
+    remove,
+    add,
+  }
+  return { registry, add, remove }
+}
+
+async function openSwitcherMenu() {
+  const trigger = container.querySelector<HTMLButtonElement>("[data-workspace-switcher]")
+  if (!trigger) throw new Error("no switcher trigger")
+  await act(async () => {
+    trigger.dispatchEvent(
+      new PointerEvent("pointerdown", { bubbles: true, button: 0, ctrlKey: false }),
+    )
+    trigger.click()
+  })
+}
+
+it("lists workspaces with connection labels, switches workspace, and signs out of active org", async () => {
+  const { registry, remove } = makeRegistry([localGateway, acmeGateway, betaGateway])
+  const store = memoryActiveWorkspaceStore({
+    activeWorkspaceId: LOCAL_GATEWAY_ID,
+    chosen: true,
+  })
+  const controller = createActiveWorkspaceController({ registry, store })
+
+  await act(async () =>
+    root.render(
+      <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
+        <DesktopIconFamilyProvider>
+          <ActiveWorkspaceProvider controller={controller}>
+            <WorkspaceSwitcher registry={registry as unknown as GatewayRegistryPort} />
+          </ActiveWorkspaceProvider>
+        </DesktopIconFamilyProvider>
+      </ClockProvider>,
+    ),
+  )
+
+  const trigger = container.querySelector<HTMLButtonElement>("[data-workspace-switcher]")
+  expect(trigger?.getAttribute("aria-label")).toBe("Workspace: This Mac")
+
+  await openSwitcherMenu()
+
+  const localItem = document.body.querySelector<HTMLElement>(
+    `[data-workspace-option="${LOCAL_GATEWAY_ID}"]`,
+  )
+  const acmeItem = document.body.querySelector<HTMLElement>(
+    '[data-workspace-option="org-acme"]',
+  )
+  const betaItem = document.body.querySelector<HTMLElement>(
+    '[data-workspace-option="org-beta"]',
+  )
+  expect(localItem?.textContent).toContain("This Mac")
+  expect(localItem?.textContent).toContain("Connected")
+  expect(acmeItem?.textContent).toContain("Acme Corp")
+  expect(acmeItem?.textContent).toContain("Connected")
+  expect(betaItem?.textContent).toContain("Beta Labs")
+  expect(betaItem?.textContent).toContain("Signed out")
+  expect(
+    document.body.querySelector('[data-workspace-action="sign-out-organization"]'),
+  ).toBeNull()
+
+  await act(async () => acmeItem?.click())
+  expect(controller.snapshot().activeWorkspaceId).toBe("org-acme")
+  expect(
+    container
+      .querySelector<HTMLButtonElement>("[data-workspace-switcher]")
+      ?.getAttribute("aria-label"),
+  ).toBe("Workspace: Acme Corp")
+
+  await openSwitcherMenu()
+  const signOutItem = document.body.querySelector<HTMLElement>(
+    '[data-workspace-action="sign-out-organization"]',
+  )
+  expect(signOutItem?.textContent).toContain("Sign out of Acme Corp")
+  await act(async () => signOutItem?.click())
+
+  expect(remove).toHaveBeenCalledWith("org-acme")
+  expect(controller.snapshot().activeWorkspaceId).toBe(LOCAL_GATEWAY_ID)
+  controller.dispose()
+})
+
+it("opens the Join Organization dialog on nessa:join-organization and switches on success", async () => {
+  const { registry, add } = makeRegistry([localGateway])
+  const store = memoryActiveWorkspaceStore({
+    activeWorkspaceId: LOCAL_GATEWAY_ID,
+    chosen: true,
+  })
+  const controller = createActiveWorkspaceController({ registry, store })
+
+  const signIn = {
+    origin: "https://gamma.example.com",
+    descriptor: {
+      issuer: "https://idp.example.com",
+      clientId: "c",
+      audience: "c",
+      scopes: [],
+    },
+    verifyRedirect: async () => {},
+    authorization: async () => ({
+      url: "https://idp.example.com/authorize?state=s",
+      request: { state: "s" },
+    }),
+    complete: async () => ({
+      token: "e30.e30.sig",
+      expiresAt: 2_000,
+      refreshToken: "r",
+    }),
+  } as unknown as HostedSignIn
+  vi.spyOn(HostedSignIn, "forGateway").mockResolvedValue(signIn)
+
+  const hostedReturn = async (): Promise<HostedReturn> => ({
+    redirectUri: "http://127.0.0.1:4000/callback",
+    wait: async () => "http://127.0.0.1:4000/callback?code=c&state=s",
+    cancel: vi.fn(),
+  })
+
+  await act(async () =>
+    root.render(
+      <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
+        <DesktopIconFamilyProvider>
+          <ActiveWorkspaceProvider controller={controller}>
+            <WorkspaceSwitcher
+              registry={registry as unknown as GatewayRegistryPort}
+              hostedReturn={hostedReturn}
+              openInBrowser={vi.fn()}
+            />
+          </ActiveWorkspaceProvider>
+        </DesktopIconFamilyProvider>
+      </ClockProvider>,
+    ),
+  )
+
+  await act(async () => {
+    window.dispatchEvent(new CustomEvent(JOIN_ORGANIZATION_EVENT))
+  })
+
+  const input = await vi.waitFor(() => {
+    const found = document.body.querySelector<HTMLInputElement>(
+      "[data-organization-address]",
+    )
+    if (!found) throw new Error("no address input")
+    return found
+  })
+  expect(input).not.toBeNull()
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    set?.call(input, "https://gamma.example.com/join?token=tok")
+    input?.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () =>
+    document.body
+      .querySelector('[data-devices-page="add-organization"] form')
+      ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+  )
+  await act(async () =>
+    document.body
+      .querySelector<HTMLButtonElement>('[data-organization-action="sign-in"]')
+      ?.click(),
+  )
+
+  expect(add).toHaveBeenCalledTimes(1)
+  expect(controller.snapshot().activeWorkspaceId).toBe("org-gamma")
+  expect(document.body.querySelector("[data-organization-address]")).toBeNull()
+  controller.dispose()
+})

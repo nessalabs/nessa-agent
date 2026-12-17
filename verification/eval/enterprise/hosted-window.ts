@@ -275,33 +275,40 @@ async function hostedSignInHost(
   }
 }
 
-export async function desktopSignInToOrg(
+export async function completeAddOrganizationSignIn(
   page: Page,
   gatewayUrl: string,
   idp: HostedIdentityProvider,
-  options: { readonly user?: string; readonly keep?: boolean },
+  user: string,
   abort: AbortSignal,
 ): Promise<void> {
-  const user = options.user ?? "user_desktop"
-  const keep = options.keep ?? false
   if (!installedPages.has(page)) {
     await page.exposeFunction("__fakeHostedSignIn", hostedSignInHost)
     installedPages.add(page)
   }
-  idp.member(user)
-  await waitForDirectorySync(idp, realTimer())
   idp.signInAs(user)
 
   try {
-    await openDevicesView(page, abort)
-    await page.locator('[data-devices-action="add"]').click({ timeout: 15_000 })
-    await page.locator('[data-devices-add="organization"]').waitFor({ timeout: 15_000 })
-    await page.locator('[data-devices-add="organization"]').click()
     await page.locator("[data-organization-address]").fill(gatewayUrl)
     await page.getByRole("button", { name: "Continue", exact: true }).click()
 
     const signIn = page.locator('[data-organization-action="sign-in"]')
-    await signIn.waitFor({ timeout: 15_000 })
+    try {
+      await signIn.waitFor({ timeout: 15_000 })
+    } catch (error) {
+      const step = await page
+        .locator('[data-devices-page="add-organization"]')
+        .getAttribute("data-organization-step")
+        .catch(() => null)
+      const message = await page
+        .locator("[data-organization-message]")
+        .textContent()
+        .catch(() => null)
+      throw new Error(
+        `sign-in action did not appear (step=${String(step)}, message=${String(message)})`,
+        { cause: error },
+      )
+    }
     const label = (await signIn.textContent()) ?? ""
     assert.ok(
       label.includes(new URL(idp.issuer).host),
@@ -367,39 +374,59 @@ export async function desktopSignInToOrg(
     } finally {
       await returnPage.close().catch(() => {})
     }
-
-    await waitFor(
-      async () =>
-        (await page.locator('[data-devices-page="add-organization"]').count()) === 0,
-      (done) => done,
-      AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
-      "organization add flow to close",
-    )
-
-    await openSettingsTab(page, abort, "Connections", "Gateways")
-    const row = page.locator(
-      `[data-gateway-url^="ws://127.0.0.1:${new URL(gatewayUrl).port}"]`,
-    )
-    await waitFor(
-      async () =>
-        (await row.count()) > 0 &&
-        (await row.getAttribute("data-gateway-status")) === "connected",
-      (connected) => connected,
-      AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
-      "organization gateway to show connected in Settings > Gateways",
-    )
-
-    if (keep) {
-      await closeSettings(page, abort)
-      return
-    }
-    const remove = row.getByRole("button", { name: "Remove" })
-    if ((await remove.count()) > 0) await remove.click().catch(() => {})
-    await closeSettings(page, abort)
-    await showTasksView(page)
   } finally {
     closeAllLoopbacks()
   }
+}
+
+export async function desktopSignInToOrg(
+  page: Page,
+  gatewayUrl: string,
+  idp: HostedIdentityProvider,
+  options: { readonly user?: string; readonly keep?: boolean },
+  abort: AbortSignal,
+): Promise<void> {
+  const user = options.user ?? "user_desktop"
+  const keep = options.keep ?? false
+  idp.member(user)
+  await waitForDirectorySync(idp, realTimer())
+
+  await openDevicesView(page, abort)
+  await page.locator('[data-devices-action="add"]').click({ timeout: 15_000 })
+  await page.locator('[data-devices-add="organization"]').waitFor({ timeout: 15_000 })
+  await page.locator('[data-devices-add="organization"]').click()
+
+  await completeAddOrganizationSignIn(page, gatewayUrl, idp, user, abort)
+
+  await waitFor(
+    async () =>
+      (await page.locator('[data-devices-page="add-organization"]').count()) === 0,
+    (done) => done,
+    AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
+    "organization add flow to close",
+  )
+
+  await openSettingsTab(page, abort, "Connections", "Gateways")
+  const row = page.locator(
+    `[data-gateway-url^="ws://127.0.0.1:${new URL(gatewayUrl).port}"]`,
+  )
+  await waitFor(
+    async () =>
+      (await row.count()) > 0 &&
+      (await row.getAttribute("data-gateway-status")) === "connected",
+    (connected) => connected,
+    AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
+    "organization gateway to show connected in Settings > Gateways",
+  )
+
+  if (keep) {
+    await closeSettings(page, abort)
+    return
+  }
+  const remove = row.getByRole("button", { name: "Remove" })
+  if ((await remove.count()) > 0) await remove.click().catch(() => {})
+  await closeSettings(page, abort)
+  await showTasksView(page)
 }
 
 export async function forgetOrganizationGateway(

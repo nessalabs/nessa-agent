@@ -638,3 +638,22 @@ button.devices-tile:focus-visible,
   align-self: flex-start;
   gap: 6px;
 }
+
+.devices-add-embedded {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+  color: var(--foreground);
+  font-size: var(--desktop-text-body);
+}
+
+.devices-card-embedded {
+  padding: 0;
+  border-radius: 0;
+  background: transparent;
+  box-shadow: none;
+}
+
+.devices-add-embedded .devices-gateway-field {
+  margin-block: 0 12px;
+}

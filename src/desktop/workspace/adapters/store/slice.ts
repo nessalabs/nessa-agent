@@ -49,6 +49,7 @@ import type { WidgetRef } from "../../../widgets/model/widget-ref"
 import {
   entry,
   initialWorkspace,
+  keepShownFailures,
   type ComposerSelection,
   type ContentView,
   type WorkspaceState,
@@ -163,6 +164,42 @@ const workspaceSlice = createSlice({
         payload.gateways.map((gateway) => [gateway.gatewayId, gateway]),
       ),
     }),
+    activeWorkspaceChanged: (
+      state,
+      {
+        payload,
+      }: Payload<{
+        gatewayId: string
+        organizationGatewayIds?: readonly string[]
+      }>,
+    ) => {
+      const organizationUpdate =
+        payload.organizationGatewayIds !== undefined
+          ? { organizationGatewayIds: payload.organizationGatewayIds }
+          : {}
+      if (payload.gatewayId === state.activeGatewayId) {
+        return {
+          ...state,
+          ...organizationUpdate,
+        }
+      }
+      const panesByWorkspace = {
+        ...state.panesByWorkspace,
+        [state.activeGatewayId]: {
+          panes: state.panes,
+          view: state.view,
+        },
+      }
+      const restored = entry(panesByWorkspace, payload.gatewayId)
+      return keepShownFailures({
+        ...state,
+        ...organizationUpdate,
+        activeGatewayId: payload.gatewayId,
+        panesByWorkspace,
+        panes: restored ? restored.panes : initialWorkspace.panes,
+        view: restored ? restored.view : initialWorkspace.view,
+      })
+    },
     openedBeside: (
       state,
       {
@@ -717,10 +754,18 @@ export function initialWorkspaceFrom({
   sharing,
   channels,
   paths,
+  activeWorkspace,
 }: Pick<
   WorkspaceDependencies,
-  "overviewFilter" | "outputPins" | "outputs" | "sharing" | "channels" | "paths"
+  | "overviewFilter"
+  | "outputPins"
+  | "outputs"
+  | "sharing"
+  | "channels"
+  | "paths"
+  | "activeWorkspace"
 >): WorkspaceState {
+  const active = activeWorkspace?.snapshot()
   return {
     ...initialWorkspace,
     outputPins: outputPins?.read() ?? [],
@@ -733,6 +778,14 @@ export function initialWorkspaceFrom({
       sources: channels?.issueSources === true,
       home: null,
     },
+    ...(active
+      ? {
+          activeGatewayId: active.activeWorkspaceId,
+          organizationGatewayIds: active.workspaces
+            .filter((gateway) => !gateway.isLocal)
+            .map((gateway) => gateway.gatewayId),
+        }
+      : {}),
   }
 }
 

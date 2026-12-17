@@ -95,11 +95,16 @@ function parseEntry(raw: unknown): PersistedRemoteGateway | null {
   const cloudBox = Object.hasOwn(record, "cloudBox")
     ? parseCloudBox(record.cloudBox)
     : undefined
+  const isOrganization =
+    Object.hasOwn(record, "isOrganization") && record.isOrganization === true
+      ? true
+      : undefined
   return {
     gatewayId: record.gatewayId,
     label: record.label.trim(),
     url,
     ...(cloudBox ? { cloudBox } : {}),
+    ...(isOrganization ? { isOrganization } : {}),
     addedAtMs,
   }
 }
@@ -140,11 +145,12 @@ export function remoteGatewayStore(
           .filter(
             (entry) => entry.gatewayId !== "" && entry.gatewayId !== LOCAL_GATEWAY_ID,
           )
-          .map(({ gatewayId, label, url, cloudBox, addedAtMs }) => ({
+          .map(({ gatewayId, label, url, cloudBox, isOrganization, addedAtMs }) => ({
             gatewayId,
             label,
             url,
             ...(cloudBox ? { cloudBox } : {}),
+            ...(isOrganization ? { isOrganization } : {}),
             addedAtMs,
           }))
         storage.setItem(storageKey, JSON.stringify(sanitized))

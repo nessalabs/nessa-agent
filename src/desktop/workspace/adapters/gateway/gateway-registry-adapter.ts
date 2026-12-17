@@ -395,6 +395,7 @@ export function createGatewayRegistry(
       serverGatewayId: entry.record.gatewayId,
       ...(entry.record.cloudBox ? { cloudBox: entry.record.cloudBox } : {}),
       ...(entry.record.sshHost ? { sshHost: entry.record.sshHost } : {}),
+      ...(entry.record.isOrganization ? { isOrganization: true } : {}),
       updatedAtMs: entry.updatedAtMs,
     }
   }
@@ -834,6 +835,7 @@ export function createGatewayRegistry(
     organizations: () =>
       listSnapshots().filter((snapshot) => {
         if (snapshot.isLocal) return false
+        if (snapshot.isOrganization === true) return true
         const credential = credentialOf(snapshot.gatewayId)
         return credential !== null && hostedTokensOf(credential) !== undefined
       }),
@@ -946,6 +948,10 @@ export function createGatewayRegistry(
         throw new GatewayRegistryError("offline", BUSY)
       }
       const cloudBox = input.cloudBox ?? existing?.record.cloudBox
+      const isOrganization =
+        hostedTokensOf(credential) !== undefined ||
+        hostedTokensOf(input.credential.trim()) !== undefined ||
+        existing?.record.isOrganization === true
       if (existing) {
         disposeRemoteEntry(existing)
       }
@@ -956,6 +962,7 @@ export function createGatewayRegistry(
         label,
         url,
         ...(cloudBox ? { cloudBox } : {}),
+        ...(isOrganization ? { isOrganization: true } : {}),
         addedAtMs: options.now(),
       }
       const mounted = createEntry(record, client)

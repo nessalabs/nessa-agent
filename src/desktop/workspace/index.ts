@@ -218,11 +218,54 @@ export {
   type RemoteGatewayStore,
 } from "./adapters/storage/gateway-store"
 export {
+  selectActiveGatewayId,
   selectGateway,
   selectGatewayRuntimes,
   selectGateways,
   selectHasMultipleGateways,
 } from "./adapters/store/selectors"
+export {
+  belongsToActiveWorkspace,
+  initialActiveWorkspaceState,
+  isWorkspaceGateway,
+  reconcileActiveWorkspace,
+  resolveInitialActiveWorkspace,
+  stepActiveWorkspace,
+  workspaceConnectionLabel,
+  workspaceGateways,
+  type ActiveWorkspaceEvent,
+  type ActiveWorkspaceState,
+  type WorkspaceConnectionLabel,
+} from "./model/active-workspace"
+export {
+  createActiveWorkspaceController,
+  type ActiveWorkspaceControllerOptions,
+  type ActiveWorkspacePort,
+  type ActiveWorkspaceRegistry,
+  type ActiveWorkspaceSnapshot,
+  type ActiveWorkspaceStore,
+} from "./application/active-workspace"
+export {
+  ACTIVE_WORKSPACE_STORAGE_KEY,
+  localStorageActiveWorkspaceStore,
+  memoryActiveWorkspaceStore,
+  type ActiveWorkspaceStorage,
+} from "./adapters/storage/active-workspace-store"
+export {
+  ActiveWorkspaceContext,
+  ActiveWorkspaceProvider,
+  useActiveWorkspace,
+  useActiveWorkspaceController,
+} from "./ui/active-workspace-context"
+export {
+  WorkspaceFirstLaunch,
+  type WorkspaceFirstLaunchProps,
+} from "./ui/workspace-first-launch"
+export {
+  JOIN_ORGANIZATION_EVENT,
+  WorkspaceSwitcher,
+  type WorkspaceSwitcherProps,
+} from "./ui/workspace-switcher"
 export { workspaceActions } from "./adapters/store/slice"
 export type { Transcript } from "./model/transcript"
 export {

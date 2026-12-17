@@ -246,6 +246,56 @@ describe("createGatewayRegistry (ADR 1417 G3, G4, G7, G8, G9, G11)", () => {
     registry.dispose()
   })
 
+  it("persists isOrganization for hosted gateways and keeps them in organizations() as auth-refused after restart", async () => {
+    const { store, current } = memoryStore()
+    const credentialStore = inMemoryGatewayCredentialStore()
+    const orgClient = fakeRemoteClient("org-acme")
+    const connectRemote: RemoteClientConnector = vi.fn(async () => orgClient.client)
+    const hosted = `nessa-hosted:${JSON.stringify({
+      token: "id-token-1",
+      expiresAt: 9_999_999,
+    })}`
+
+    const firstRegistry = createGatewayRegistry({
+      local: localStub,
+      store,
+      credentialStore,
+      now: () => 1000,
+      after: () => () => {},
+      connectRemote,
+    })
+
+    const added = await firstRegistry.add({
+      label: "Acme Corp",
+      url: "wss://acme.example.com",
+      credential: hosted,
+    })
+    expect(added.isOrganization).toBe(true)
+    expect(current()[0]?.isOrganization).toBe(true)
+    expect("credential" in current()[0]).toBe(false)
+    expect(firstRegistry.organizations().map((g) => g.gatewayId)).toEqual(["org-acme"])
+    firstRegistry.dispose()
+
+    const restarted = createGatewayRegistry({
+      local: localStub,
+      store,
+      credentialStore: inMemoryGatewayCredentialStore(),
+      now: () => 2000,
+      after: () => () => {},
+      connectRemote: vi.fn(),
+    })
+
+    const orgs = restarted.organizations()
+    expect(orgs).toHaveLength(1)
+    expect(orgs[0]).toMatchObject({
+      gatewayId: "org-acme",
+      label: "Acme Corp",
+      isOrganization: true,
+      status: "auth-refused",
+    })
+    restarted.dispose()
+  })
+
   it("updates URL and reconnects on updateEndpoint (G8) and removes cleanly on remove() (G11)", async () => {
     const { store, current } = memoryStore()
     const credentialStore = inMemoryGatewayCredentialStore()

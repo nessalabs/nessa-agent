@@ -26,7 +26,14 @@ import { useEdgePeek, type EdgePeekControls } from "../../adapters/use-edge-peek
 import { useWindowWidth } from "../../adapters/window-width"
 import { chosen, drawn, fitted, type SideColumn } from "../../model/side-column"
 import type { DesktopThemeId } from "../../model/theme"
-import { focusInFront, performanceFocusClock } from "../../workspace"
+import {
+  LOCAL_GATEWAY_ID,
+  focusInFront,
+  performanceFocusClock,
+  useActiveWorkspace,
+  workspaceConnectionLabel,
+  type WorkspaceConnectionLabel,
+} from "../../workspace"
 import { featureOn, useFeatureSettings } from "../../app-mode"
 import { settingsSidebar, settingsSidebarFits } from "../model/settings-sidebar"
 import { LimitsContext } from "./teams-context"
@@ -38,6 +45,7 @@ import {
   scopeFeature,
   scopeOfCategory,
   settingsCategories,
+  settingsCategoryKind,
   settingsScopes,
   searchSettings,
   settingsTab,
@@ -66,6 +74,10 @@ export interface SettingsSurfaceModel {
   browserSurface: boolean
   theme: DesktopThemeId
   onClose: () => void
+  activeWorkspaceId: string
+  workspaceName: string
+  isLocalWorkspace: boolean
+  workspaceStatus: WorkspaceConnectionLabel | undefined
   rootRef: RefObject<HTMLDivElement | null>
   toggleRef: RefObject<HTMLButtonElement | null>
   sidebarRef: RefObject<HTMLDivElement | null>
@@ -84,6 +96,7 @@ export interface SettingsSurfaceModel {
   scopes: readonly (typeof settingsScopes)[number][]
   chooseScope: (id: SettingsScopeId) => void
   category: SettingsCategoryId
+  pageKey: string
   categories: readonly SettingsCategory[]
   chooseCategory: (id: SettingsCategoryId) => void
   gateOpen: GateOpen
@@ -154,6 +167,13 @@ export function useSettingsSurface({
     ? settingsTab(openedOn).category
     : "appearance"
   const [chosenCategory, setCategory] = useState<SettingsCategoryId>(initialCategory)
+  const activeWorkspace = useActiveWorkspace()
+  const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
+  const workspaceName = activeWorkspace?.activeLabel ?? "This Mac"
+  const isLocalWorkspace = activeWorkspace?.isLocal ?? true
+  const workspaceStatus = activeWorkspace?.activeGateway
+    ? workspaceConnectionLabel(activeWorkspace.activeGateway.status)
+    : undefined
   // A category the app's mode hides is listed nowhere (`categoryFeature`);
   // asked for anyway — opened on, or hidden while shown — Appearance shows.
   const featureSettings = useFeatureSettings()
@@ -161,7 +181,7 @@ export function useSettingsSurface({
   const readLimitsAgain = limits.reread
   useEffect(() => {
     readLimitsAgain()
-  }, [readLimitsAgain])
+  }, [readLimitsAgain, activeWorkspaceId])
   const usageShown = limits.access === "open"
   const mockAgentsShown = useMockAgentsAvailable()
   const gateOpen = useCallback<GateOpen>(
@@ -193,11 +213,25 @@ export function useSettingsSurface({
     [featureSettings],
   )
   const category = shows(chosenCategory) ? chosenCategory : "appearance"
+  const pageKey =
+    settingsCategoryKind(category) === "workspace"
+      ? `${category}:${activeWorkspaceId}`
+      : category
   const scope = scopeOfCategory(category)
-  const categories = useMemo(
-    () => settingsCategories.filter((each) => each.scope === scope && shows(each.id)),
-    [scope, shows],
-  )
+  const categories = useMemo(() => {
+    const visible = settingsCategories.filter(
+      (each) => each.scope === scope && shows(each.id),
+    )
+    if (scope !== "general") return visible
+    const deviceMain = visible.filter(
+      (each) => each.kind === "device" && (!("group" in each) || each.group !== "App"),
+    )
+    const workspaceItems = visible.filter((each) => each.kind === "workspace")
+    const deviceApp = visible.filter(
+      (each) => each.kind === "device" && "group" in each && each.group === "App",
+    )
+    return [...deviceMain, ...workspaceItems, ...deviceApp]
+  }, [scope, shows])
   const chooseScope = useCallback(
     (nextScope: SettingsScopeId) => {
       const first = settingsCategories.find(
@@ -240,8 +274,8 @@ export function useSettingsSurface({
       ? chosenTab
       : firstTabOf(category)
   const results = useMemo(
-    () => searchSettings(query, shows, gateOpen),
-    [query, shows, gateOpen],
+    () => searchSettings(query, shows, gateOpen, isLocalWorkspace),
+    [query, shows, gateOpen, isLocalWorkspace],
   )
 
   // Focus comes in on opening and goes back on closing: to what opened
@@ -321,7 +355,7 @@ export function useSettingsSurface({
   // to the middle of the view, where the eye is.
   useLayoutEffect(() => {
     scrollRef.current?.scrollTo({ top: 0 })
-  }, [category])
+  }, [pageKey])
   useEffect(() => {
     if (!found) return
     const row = scrollRef.current?.querySelector(`[data-setting="${found}"]`)
@@ -368,7 +402,7 @@ export function useSettingsSurface({
       cancelAnimationFrame(frame)
       content.removeAttribute("data-condensed")
     }
-  }, [category])
+  }, [pageKey])
 
   const showTab = (next: SettingsTab) => {
     setChosenTabs((all) => ({ ...all, [next.category]: next.id }))
@@ -403,6 +437,10 @@ export function useSettingsSurface({
     browserSurface,
     theme,
     onClose,
+    activeWorkspaceId,
+    workspaceName,
+    isLocalWorkspace,
+    workspaceStatus,
     rootRef,
     toggleRef,
     sidebarRef,
@@ -421,6 +459,7 @@ export function useSettingsSurface({
     scopes,
     chooseScope,
     category,
+    pageKey,
     categories,
     chooseCategory: setCategory,
     gateOpen,

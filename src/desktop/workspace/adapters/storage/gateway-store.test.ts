@@ -37,6 +37,13 @@ describe("remoteGatewayStore & inMemoryGatewayCredentialStore (B4, M6)", () => {
         url: "wss://box.example.com/",
         addedAtMs: 2,
       },
+      {
+        gatewayId: "org-1",
+        label: "Acme Corp",
+        url: "wss://acme.example.com/",
+        isOrganization: true,
+        addedAtMs: 3,
+      },
     ])
 
     const serialized = raw() ?? ""
@@ -48,6 +55,13 @@ describe("remoteGatewayStore & inMemoryGatewayCredentialStore (B4, M6)", () => {
         label: "Cloud Box",
         url: "wss://box.example.com/",
         addedAtMs: 2,
+      },
+      {
+        gatewayId: "org-1",
+        label: "Acme Corp",
+        url: "wss://acme.example.com/",
+        isOrganization: true,
+        addedAtMs: 3,
       },
     ])
   })

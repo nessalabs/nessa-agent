@@ -180,13 +180,13 @@ describe("a renewed gateway credential (hosted sign-in)", () => {
 })
 
 describe("organizations", () => {
-  it("are the remote gateways the window signed in to with a hosted sign-in, for as long as it holds one", async () => {
+  it("are the remote gateways joined with a hosted sign-in, retained after credential expiry until removed", async () => {
     let renew: ((next: string | null) => void) | undefined
     const connectRemote = vi.fn<RemoteClientConnector>(async (params) => {
       if (params.url.includes("team")) renew = params.saveCredential
       return client(params.url.includes("team") ? "gw-team" : "gw-box")
     })
-    const { registry } = registryWith(connectRemote)
+    const { registry, credentialStore } = registryWith(connectRemote)
     const team = await registry.add({
       label: "team",
       url: "wss://team.example.com/",
@@ -201,6 +201,11 @@ describe("organizations", () => {
       team.gatewayId,
     ])
     renew?.(null)
+    expect(credentialStore.read(team.gatewayId)).toBeNull()
+    expect(registry.organizations().map((each) => each.gatewayId)).toEqual([
+      team.gatewayId,
+    ])
+    await registry.remove(team.gatewayId)
     expect(registry.organizations()).toEqual([])
     registry.dispose()
   })

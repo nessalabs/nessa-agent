@@ -12,7 +12,11 @@ export {
   type DevicesGateway,
 } from "./adapters/devices-gateway"
 export { browserPhoneNotifier, waitingPhoneNotices } from "./adapters/phone-notices"
+export type { HostedReturnPort } from "./adapters/hosted-return"
+export type { AddOrganizationProps } from "./ui/add-organization"
 export { DevicesProvider } from "./ui/devices-context"
 export { PhoneRequestNotices } from "./ui/phone-request-notices"
 export { useWaitingPhoneCount } from "./ui/waiting-phones"
+export const loadAddOrganization = () => import("./ui/add-organization")
+export const loadHostedReturn = () => import("./adapters/hosted-return")
 export const loadDevicesView = () => import("./ui/devices-view")

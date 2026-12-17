@@ -203,8 +203,20 @@ it("offers the provider's page again from a press, for a browser that blocked th
   )
 })
 
-it("reads a typed address as the gateway's https origin", () => {
+it("reads a typed address or invite link as the gateway's https origin", () => {
   expect(organizationOrigin("team.example.com")).toBe("https://team.example.com")
+  expect(organizationOrigin("https://team.example.com/invite/abc123")).toBe(
+    "https://team.example.com",
+  )
+  expect(organizationOrigin("https://team.example.com/join?token=xyz#start")).toBe(
+    "https://team.example.com",
+  )
+  expect(organizationOrigin("team.example.com/invite/abc123")).toBe(
+    "https://team.example.com",
+  )
+  expect(organizationOrigin("http://127.0.0.1:4100/invite/abc123")).toBe(
+    "http://127.0.0.1:4100",
+  )
   expect(organizationOrigin("wss://team.example.com/")).toBe("https://team.example.com")
   expect(organizationOrigin("ws://127.0.0.1:4100")).toBe("http://127.0.0.1:4100")
   expect(organizationOrigin("http://team.example.com")).toBeUndefined()
@@ -213,11 +225,71 @@ it("reads a typed address as the gateway's https origin", () => {
   expect(organizationOrigin("http://[::1]:8080")).toBe("http://[::1]:8080")
 })
 
+it("passes the added gatewayId to onDone after sign-in completes", async () => {
+  const signIn = {
+    ...signInThat(() => Promise.reject(new Error("unused"))),
+    authorization: async () => ({
+      url: "https://idp.example.com/authorize?state=s",
+      request: { state: "s" },
+    }),
+    complete: async () => ({
+      token: "e30.e30.sig",
+      expiresAt: 2_000,
+      refreshToken: "r",
+    }),
+  } as unknown as HostedSignIn
+  vi.spyOn(HostedSignIn, "forGateway").mockResolvedValue(signIn)
+  const add = vi.fn(async () => ({
+    gatewayId: "org-acme",
+    label: "team.example.com",
+    url: "wss://team.example.com/",
+    isLocal: false,
+    status: "connected" as const,
+    updatedAtMs: 1_000,
+  }))
+  const onDone = vi.fn()
+  const hostedReturn = async (): Promise<HostedReturn> => ({
+    redirectUri: "http://127.0.0.1:4000/callback",
+    wait: async () => "http://127.0.0.1:4000/callback?code=c&state=s",
+    cancel: vi.fn(),
+  })
+  await act(async () =>
+    root.render(
+      <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
+        <AddOrganization
+          registry={{ add } as unknown as GatewayRegistryPort}
+          hostedReturn={hostedReturn}
+          openInBrowser={vi.fn()}
+          onBack={vi.fn()}
+          onDone={onDone}
+        />
+      </ClockProvider>,
+    ),
+  )
+  const input = container.querySelector<HTMLInputElement>("[data-organization-address]")
+  if (!input) throw new Error("no address field")
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    set?.call(input, "https://team.example.com/invite/abc123")
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () =>
+    container
+      .querySelector("form")
+      ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+  )
+  await press('[data-organization-action="sign-in"]')
+  expect(add).toHaveBeenCalledTimes(1)
+  expect(onDone).toHaveBeenCalledWith("org-acme")
+})
+
 it("accepts only an address whose socket the registry keeps, before anyone signs in", () => {
   const typed = [
     "team.example.com",
     "team.example.com:8443",
     "https://team.example.com/path",
+    "https://team.example.com/invite/abc123",
+    "https://team.example.com/join?token=xyz",
     "wss://team.example.com",
     "http://team.example.com",
     "http://localhost:8080",

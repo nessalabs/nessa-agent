@@ -21,6 +21,8 @@ import {
   PlaceContentProvider,
   SessionsInSidebar,
   ThreeColumns,
+  WorkspaceFirstLaunch,
+  useActiveWorkspace,
   useDecisionsOpening,
 } from "../workspace"
 import { useWorkspaceSelector } from "../workspace/adapters/store/hooks"
@@ -130,17 +132,21 @@ export function DesktopWindow({
   const decisions = useDecisionsOpening()
   const startup = startupFailureCode(useWorkspaceSelector(selectFailure))
   const connecting = useConnecting()
+  const activeWorkspace = useActiveWorkspace()
+  const firstLaunch = activeWorkspace !== undefined && !activeWorkspace.chosen
   const needsYouLink = useNeedsYouLink()
   const issues = layout === "issues"
   return (
     <WindowProviders>
-      {/* Settings and Decisions are modal: the window under them takes no focus or pointer while one is open.
-          A startup screen, or the splash while the gateway connects, covers
-          both and takes the pointer itself. */}
       <div
         className="desktop-window-under"
         inert={
-          settings.open || decisions.open || startup !== null || connecting || undefined
+          settings.open ||
+          decisions.open ||
+          startup !== null ||
+          connecting ||
+          firstLaunch ||
+          undefined
         }
       >
         <PlacesAttention>
@@ -161,24 +167,35 @@ export function DesktopWindow({
       </div>
       <SettingsHost
         {...props}
-        open={settings.open && startup === null && !connecting}
+        open={settings.open && startup === null && !connecting && !firstLaunch}
         tab={settings.tab}
         onClose={settings.close}
       />
       <DecisionsHost
-        open={decisions.open && !settings.open && startup === null && !connecting}
+        open={
+          decisions.open &&
+          !settings.open &&
+          startup === null &&
+          !connecting &&
+          !firstLaunch
+        }
         on={decisions.on}
         onClose={decisions.close}
         title={issues ? "Needs you" : "Decisions"}
         issueLink={issues ? needsYouLink : undefined}
       />
-      {startup === null && !connecting ? (
+      {startup === null && !connecting && !firstLaunch ? (
         <PhoneRequestNotices
           host={props.hostKind}
           surface={props.browserSurface ? "browser" : "window"}
         />
       ) : null}
       <Toaster />
+      {startup === null && firstLaunch ? (
+        <div inert={connecting || undefined}>
+          <WorkspaceFirstLaunch />
+        </div>
+      ) : null}
       <ConnectingSplash connecting={connecting} />
       <StartupFallback />
     </WindowProviders>
