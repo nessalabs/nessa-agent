@@ -27,15 +27,15 @@ pub struct SlotLink {
     pub scope: String,
     pub handle: String,
     pub version: String,
-    pub content: Value,
-    pub native: Value,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
+#[derive(Clone, Debug, PartialEq)]
 pub struct SlotPage {
     pub uri: String,
     pub html: String,
     pub prefers_border: Option<bool>,
+    pub content: Value,
+    pub native: Value,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -54,6 +54,7 @@ pub enum CommentOutcome {
 pub enum ReactOutcome {
     Applied,
     Pending,
+    Unknown,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -61,13 +62,16 @@ pub enum SlotError {
     Unavailable,
     Revoked,
     Denied,
+    Stale,
+    Invalid,
+    Closed,
     Store,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct SlotWriter {
+pub struct SlotWriter<'a> {
     pub principal: PrincipalId,
     pub slot: SlotName,
+    pub shown: &'a (dyn Fn() -> bool + Sync),
 }
 
 pub trait ProviderSlots: Send + Sync {
@@ -76,6 +80,7 @@ pub trait ProviderSlots: Send + Sync {
         owner: &'a Owner,
         project: &'a ProjectId,
         issue: &'a IssueId,
+        source_version: u64,
     ) -> SlotFuture<'a, Result<Option<SlotLink>, SlotError>>;
     fn offers<'a>(
         &'a self,
@@ -90,27 +95,27 @@ pub trait ProviderSlots: Send + Sync {
     fn comment<'a>(
         &'a self,
         link: &'a SlotLink,
-        writer: &'a SlotWriter,
+        writer: &'a SlotWriter<'a>,
         body: String,
     ) -> SlotFuture<'a, Result<CommentOutcome, SlotError>>;
     fn react<'a>(
         &'a self,
         link: &'a SlotLink,
-        writer: &'a SlotWriter,
+        writer: &'a SlotWriter<'a>,
         target: ReactionTarget,
         reaction: String,
         on: bool,
     ) -> SlotFuture<'a, Result<ReactOutcome, SlotError>>;
 }
 
-pub fn slot_input(slot: SlotName, link: &SlotLink) -> Option<Value> {
+pub fn slot_input(slot: SlotName, link: &SlotLink, page: &SlotPage) -> Option<Value> {
     let input = json!({
         "slot": slot.as_str(),
         "scope": link.scope,
         "handle": link.handle,
         "version": link.version,
-        "content": link.content,
-        "native": link.native,
+        "content": page.content,
+        "native": page.native,
     });
     input_validator()?.is_valid(&input).then_some(input)
 }

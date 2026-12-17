@@ -130,6 +130,9 @@ the final commit, and the store tests check the early puts
 - A withdrawn or closed mirror keeps its id, its link stops being shared and
   its issue is canceled, as a GitHub mirror gone from GitHub is. A later
   shareable put shares it again and takes the provider's status.
+- A put that moves a mirror's version without changing any shared field
+  still bumps the issue's version (`Issue::renewed`), so whatever watches the
+  issue, such as an open slot page, sees the provider's new version.
 - A local-only put of a handle the store does not know is skipped and counted;
   nothing is kept of it.
 - The gateway speaks MCP over the provider process the probe starts
@@ -149,9 +152,13 @@ the final commit, and the store tests check the early puts
   `log` of puts and removals that number cursors index, a `floor` below which
   cursors expire, a `page` size, `revoked` scopes, the scope's
   `capabilities`, and `lose`, a write tool whose next call takes effect and
-  then exits without answering). It records `comments` by intent,
-  `reactions` by target and how many writes it was `sent`, so a check changes
-  the provider's world between syncs by rewriting that file.
+  then exits without answering). It records `comments` by intent, the
+  `posted` bodies, `reactions` by target, how many writes it was `sent` and
+  how many `calls` of each tool it took. `pages` lists its slot pages by
+  `ui://` URI, `bumpOnWrite` makes each applied write move the item's version
+  as the contract asks, and `delay` holds a tool's answer for some
+  milliseconds. A check changes the provider's world between syncs by
+  rewriting that file.
 
 - Status follows the provider only when the provider changed it: the link
   keeps the provider's normalized status as last seen, and a new put moves the

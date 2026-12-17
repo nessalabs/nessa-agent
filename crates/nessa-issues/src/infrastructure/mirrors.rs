@@ -3,7 +3,9 @@ use crate::application::{
     IssueFuture, MirrorBinding, MirrorCard, MirrorLinkRow, MirrorPage, MirrorRefusal, MirrorStore,
     MirrorWrite, PageEffect, ScopeRow, ScopeSet, Shared, StoreError, SyncOutcome,
 };
-use crate::domain::{Actor, Entry, EntryId, EntryKind, ExternalSource, IssueId, ProviderFields};
+use crate::domain::{
+    Actor, Entry, EntryId, EntryKind, ExternalSource, IssueId, IssueRefusal, ProviderFields,
+};
 use nessa_local_database::rusqlite::{params, Connection, OptionalExtension, Transaction};
 
 pub const NATIVE_MAX_BYTES: usize = 64 * 1024;
@@ -466,7 +468,9 @@ fn apply(
             )? {
                 return Ok(Err(refused));
             }
-            let known = link(transaction, binding, handle)?.and_then(|row| row.issue);
+            let before = link(transaction, binding, handle)?;
+            let moved = before.as_ref().is_some_and(|row| &row.version != version);
+            let known = before.and_then(|row| row.issue);
             let id = match issue {
                 Shared::Open(new) => {
                     if known.is_some() {
@@ -489,9 +493,15 @@ fn apply(
                     };
                     let now = page.at.max(stored.updated_at);
                     let seen = seen_status(transaction, binding, handle)?;
-                    if let Ok(change) =
-                        stored.take_from_provider(stored.version, (**fields).clone(), seen, now)
-                    {
+                    let taken =
+                        stored.take_from_provider(stored.version, (**fields).clone(), seen, now);
+                    let change = match taken {
+                        Err(IssueRefusal::Unchanged) if moved => {
+                            stored.renewed(stored.version).ok()
+                        }
+                        taken => taken.ok(),
+                    };
+                    if let Some(change) = change {
                         let entries = tracker_entries(issue, &change);
                         if commit_in(transaction, &binding.owner, stored.version, change, entries)?
                             .is_err()

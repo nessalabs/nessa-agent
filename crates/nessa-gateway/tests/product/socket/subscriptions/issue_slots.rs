@@ -14,6 +14,7 @@ enum Written {
 
 struct FakeSlots {
     link: Mutex<Result<Option<SlotLink>, SlotError>>,
+    native: Mutex<Value>,
     offers: Mutex<bool>,
     html: Mutex<String>,
     uri: Mutex<String>,
@@ -26,6 +27,7 @@ impl FakeSlots {
     fn new() -> Arc<Self> {
         Arc::new(Self {
             link: Mutex::new(Ok(Some(link()))),
+            native: Mutex::new(json!({"milestone": "alpha"})),
             offers: Mutex::new(true),
             html: Mutex::new("<p>extras</p>".to_owned()),
             uri: Mutex::new("ui://github/issue-details".to_owned()),
@@ -43,14 +45,16 @@ fn link() -> SlotLink {
         scope: "repository-1".to_owned(),
         handle: "I_1".to_owned(),
         version: "v7".to_owned(),
-        content: json!({
+    }
+}
+
+fn content() -> Value {
+    json!({
             "kind": "issue", "title": "T", "body": "", 
             "workflow": {"state": "todo", "native": "open", "labels": []},
             "assignees": [], "comments": [], "reviewHandles": [], "url": null,
             "reactions": []
-        }),
-        native: json!({"milestone": "alpha"}),
-    }
+        })
 }
 
 impl FakeSlots {
@@ -65,6 +69,7 @@ impl ProviderSlots for FakeSlots {
         _owner: &'a Owner,
         _project: &'a ProjectId,
         _issue: &'a IssueId,
+        _source_version: u64,
     ) -> SlotFuture<'a, Result<Option<SlotLink>, SlotError>> {
         let answer = self.link.lock().unwrap().clone();
         Box::pin(async move { answer })
@@ -84,18 +89,21 @@ impl ProviderSlots for FakeSlots {
     fn page<'a>(&'a self, _link: &'a SlotLink, _slot: SlotName) -> SlotFuture<'a, Result<Option<SlotPage>, SlotError>> {
         let html = self.html.lock().unwrap().clone();
         let uri = self.uri.lock().unwrap().clone();
+        let native = self.native.lock().unwrap().clone();
         Box::pin(async move {
             Ok(Some(SlotPage {
                 uri,
                 html,
                 prefers_border: Some(false),
+                content: content(),
+                native,
             }))
         })
     }
     fn comment<'a>(
         &'a self,
         link: &'a SlotLink,
-        writer: &'a SlotWriter,
+        writer: &'a SlotWriter<'a>,
         body: String,
     ) -> SlotFuture<'a, Result<CommentOutcome, SlotError>> {
         if self.revoked_at("comment") {
@@ -111,7 +119,7 @@ impl ProviderSlots for FakeSlots {
     fn react<'a>(
         &'a self,
         link: &'a SlotLink,
-        _writer: &'a SlotWriter,
+        _writer: &'a SlotWriter<'a>,
         target: ReactionTarget,
         reaction: String,
         on: bool,
@@ -219,11 +227,10 @@ async fn a_page_the_provider_does_not_list_or_cannot_make_shows_the_plain_issue(
     let reply = ask(&mut client, "issue.slot", json!({"issue": issue.id.as_str(), "slot": "issue.details"})).await;
     assert!(reply["payload"].get("page").is_none(), "{reply}");
     *slots.offers.lock().unwrap() = true;
-    let mut bad = link();
-    bad.native = json!(["not", "an", "object"]);
-    *slots.link.lock().unwrap() = Ok(Some(bad));
+    *slots.native.lock().unwrap() = json!(["not", "an", "object"]);
     let reply = ask(&mut client, "issue.slot", json!({"issue": issue.id.as_str(), "slot": "issue.details"})).await;
     assert!(reply["payload"].get("page").is_none(), "{reply}");
+    *slots.native.lock().unwrap() = json!({"milestone": "alpha"});
     *slots.link.lock().unwrap() = Ok(None);
     let reply = ask(&mut client, "issue.slot", json!({"issue": issue.id.as_str(), "slot": "issue.details"})).await;
     assert!(reply["payload"].get("page").is_none(), "{reply}");
@@ -516,13 +523,11 @@ async fn a_page_or_input_past_the_published_bounds_opens_no_instance() {
     let (fixture, slots) = with_slots().await;
     let issue = fixture.open("mirrored").await;
     let mut client = fixture.connect();
-    let mut large = link();
-    large.native = json!({"blob": "x".repeat(1_048_577)});
-    *slots.link.lock().unwrap() = Ok(Some(large));
+    *slots.native.lock().unwrap() = json!({"blob": "x".repeat(1_048_577)});
     let reply = ask(&mut client, "issue.slot", json!({"issue": issue.id.as_str(), "slot": "issue.details"})).await;
     assert_eq!(reply["ok"], true, "{reply}");
     assert!(reply["payload"].get("pageId").is_none(), "{reply}");
-    *slots.link.lock().unwrap() = Ok(Some(link()));
+    *slots.native.lock().unwrap() = json!({"milestone": "alpha"});
     *slots.html.lock().unwrap() = "x".repeat(1_048_577);
     let reply = ask(&mut client, "issue.slot", json!({"issue": issue.id.as_str(), "slot": "issue.details"})).await;
     assert_eq!(reply["ok"], true, "{reply}");
