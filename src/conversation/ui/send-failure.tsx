@@ -53,49 +53,55 @@ export function SendFailure({
   return (
     <div
       role="status"
-      className="mb-2 flex min-w-0 items-center gap-2 rounded-xl bg-popover/90 py-2 ps-3 pe-2 font-sans text-popover-foreground shadow-sm ring-1 ring-border/50 ring-inset animate-in fade-in-0 slide-in-from-bottom-1 motion-reduce:animate-none"
+      className="mb-2 flex min-w-0 flex-wrap items-center gap-x-2 gap-y-1 rounded-xl bg-popover/90 py-2 ps-3 pe-2 font-sans text-popover-foreground shadow-sm ring-1 ring-border/50 ring-inset animate-in fade-in-0 slide-in-from-bottom-1 motion-reduce:animate-none"
       data-send-failure
     >
-      <span className="flex min-w-0 flex-1 flex-col">
+      <span className="flex min-w-0 flex-[1_1_12rem] flex-col">
         <span className="nessa-text-1 text-muted-foreground">{heading}</span>
         {summary || code ? (
-          <span className="truncate nessa-text-2">{summary ?? code}</span>
+          <span className="nessa-text-2 [overflow-wrap:anywhere]">{summary ?? code}</span>
         ) : null}
       </span>
-      <button
-        type="button"
-        className={`${quiet} px-2`}
-        aria-label={copyFailed ? "Copy failed; try again" : "Copy error details"}
-        title={copyFailed ? "Copy failed; try again" : "Copy error details"}
-        disabled={!write}
-        onClick={async () => {
-          if (!write) return
-          try {
-            await write(diagnostic)
-            setCopied(diagnostic)
-            setCopyFailed(false)
-          } catch {
-            setCopyFailed(true)
-          }
-        }}
-      >
-        {copied === diagnostic && !copyFailed ? <Check size={14} /> : <Copy size={14} />}
-      </button>
-      {onDiscard ? (
-        <button type="button" className={quiet} onClick={onDiscard}>
-          Discard
-        </button>
-      ) : null}
-      {onRetry ? (
+      <span className="ms-auto flex shrink-0 items-center gap-1">
         <button
           type="button"
-          className="inline-flex min-h-7 shrink-0 cursor-pointer items-center rounded-full border-0 bg-accent px-3 font-sans nessa-text-2 font-semibold text-(--nessa-chat-accent-ink) transition-colors hover:bg-accent/70 disabled:cursor-default disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
-          disabled={pending}
-          onClick={onRetry}
+          className={`${quiet} px-2`}
+          aria-label={copyFailed ? "Copy failed; try again" : "Copy error details"}
+          title={copyFailed ? "Copy failed; try again" : "Copy error details"}
+          disabled={!write}
+          onClick={async () => {
+            if (!write) return
+            try {
+              await write(diagnostic)
+              setCopied(diagnostic)
+              setCopyFailed(false)
+            } catch {
+              setCopyFailed(true)
+            }
+          }}
         >
-          Send Again
+          {copied === diagnostic && !copyFailed ? (
+            <Check size={14} />
+          ) : (
+            <Copy size={14} />
+          )}
         </button>
-      ) : null}
+        {onDiscard ? (
+          <button type="button" className={quiet} onClick={onDiscard}>
+            Discard
+          </button>
+        ) : null}
+        {onRetry ? (
+          <button
+            type="button"
+            className="inline-flex min-h-7 shrink-0 cursor-pointer items-center rounded-full border-0 bg-accent px-3 font-sans nessa-text-2 font-semibold text-(--nessa-chat-accent-ink) transition-colors hover:bg-accent/70 disabled:cursor-default disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            disabled={pending}
+            onClick={onRetry}
+          >
+            Send again
+          </button>
+        ) : null}
+      </span>
     </div>
   )
 }

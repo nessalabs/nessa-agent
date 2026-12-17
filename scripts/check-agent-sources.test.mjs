@@ -88,6 +88,18 @@ test("vendor folders, test modules and comments are not shared code", () => {
   }
 })
 
+test("Lightbox state files draw sample agents and are not shared code", () => {
+  const name = agentName()
+  const root = planted({
+    "src/shared/card.states.tsx": `export const One = card("${name}")\n`,
+  })
+  try {
+    assert.deepEqual(check(root, ["src"]), [])
+  } finally {
+    rmSync(root, { recursive: true, force: true })
+  }
+})
+
 test("a value is matched as a whole run of tokens", () => {
   assert.deepEqual(tokens("ANTHROPIC_API_KEY"), ["anthropic", "api", "key"])
   const runs = forbiddenRuns([{ name: "one", values: ["one", "ONE_API_KEY"] }])

@@ -330,7 +330,7 @@ describe("a transcript", () => {
       [...(failed?.querySelectorAll("button") ?? [])]
         .filter((b) => b.textContent)
         .map((b) => b.textContent),
-    ).toEqual(["Discard", "Send Again"])
+    ).toEqual(["Discard", "Send again"])
   })
 
   it("shows a failed turn's status and diagnostic apart from a message that was not sent", async () => {
@@ -981,7 +981,7 @@ describe("a transcript", () => {
         (button) => button.textContent === label,
       )
     await act(async () => {
-      unsent("Send Again")?.click()
+      unsent("Send again")?.click()
       await settle()
     })
     expect(source.calls.filter((call) => call[0] === "send")).toHaveLength(2)
@@ -1617,9 +1617,9 @@ describe("provider recovery ownership", () => {
 
   it("offers Claude this computer's sign-in wherever its refused run was", async () => {
     for (const [environment, label] of [
-      ["boat", "Sign in to Claude"],
-      ["here", "Sign in to Claude"],
-      ["ssh", "Sign in to Claude"],
+      ["boat", "Sign in"],
+      ["here", "Sign in"],
+      ["ssh", "Sign in"],
     ] as const) {
       await shown(fakeSource(), {
         ...emptyTranscript("b"),
@@ -1646,7 +1646,7 @@ describe("provider recovery ownership", () => {
       messages: [conversation.messages[0]],
     })
     expect(host.querySelector(".provider-sign-in")).not.toBeNull()
-    expect(host.querySelector(".provider-sign-in button")?.textContent).toContain("Codex")
+    expect(host.querySelector(".provider-sign-in")?.textContent).toContain("Codex")
     let sent: Promise<unknown> | undefined
     await act(async () => {
       sent = store.dispatch(

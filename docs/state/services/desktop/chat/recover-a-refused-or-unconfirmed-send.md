@@ -75,8 +75,8 @@ the conversation's error is a refused message's own is recorded with it, as
 the turn that set it, and never read from the text: a control can fail in the
 same words.
 
-Send Again sends exactly the refused message, or it is held. `canSendAgain`
-in `send-draft.ts` is the one rule, read by the notice and by Send Again
+Send again sends exactly the refused message, or it is held. `canSendAgain`
+in `send-draft.ts` is the one rule, read by the notice and by Send again
 alike:
 
 - A draft that holds something is sent only when it is that message's own
@@ -96,25 +96,25 @@ typing the next, which is the only way it is never put back.
 | # | State | Event | Notice shows | Conversation error |
 |---|-------|-------|--------------|--------------------|
 | 1 | One refused message | none | Error sending for it | its error |
-| 2 | Two refused messages, the older refused while the newer was being typed | Send Again on the newer, accepted or still sending | Error sending for the older, with its own error; Send Again puts it back in the empty draft (files to upload again) and sends it | cleared |
-| 3 | Two refused messages | Send Again on the newer, refused again | Error sending for the newer | the newer's new error |
+| 2 | Two refused messages, the older refused while the newer was being typed | Send again on the newer, accepted or still sending | Error sending for the older, with its own error; Send again puts it back in the empty draft (files to upload again) and sends it | cleared |
+| 3 | Two refused messages | Send again on the newer, refused again | Error sending for the newer | the newer's new error |
 | 4 | A refused message | a control (Close, an answer) fails afterwards | the control failure | the control's error |
 | 5 | A refused message and a later control failure | Discard the refused message | the control failure | unchanged |
 | 6 | Two refused messages, the newer's error current | Discard the newer | Error sending for the older | the older's error |
 | 7 | A refused message | a control fails afterwards in the same words | the control failure | the control's error |
-| 8 | Two refused messages, the older pointing at a file by path | Send Again on the newer, accepted; then Send Again on the older | the older is sent at once, since a file sent by path has nothing to upload | cleared |
-| 9 | Two refused messages, the newer sent again and taken, other work typed in the draft | Send Again on the older | Send Again is held, and nothing is sent; the draft keeps the work | unchanged |
-| 10 | A refused message put back in the draft | the person empties the draft, then Send Again | Send Again is held, and nothing is sent | unchanged |
-| 11 | An older refused message whose image original was let go to bound previews | Send Again on it | Send Again is held, and nothing is sent; Discard still works | unchanged |
-| 12 | An older refused message with an image, put back in the draft by Send Again | the image uploads again | Send Again is held while it uploads, then live; the next press sends it | unchanged |
-| 13 | A refused message put back in the draft | the person replaces it with another message and sends that | Send Again on the refused message is held, and nothing is sent | cleared |
-| 14 | An older refused message with an image, put back in the draft by Send Again | the image fails to upload again | Send Again is held until the upload is retried from its tile | unchanged |
-| 15 | A refused message put back in the draft | the person edits it down to spaces | Send Again is held, as a send would be | unchanged |
+| 8 | Two refused messages, the older pointing at a file by path | Send again on the newer, accepted; then Send again on the older | the older is sent at once, since a file sent by path has nothing to upload | cleared |
+| 9 | Two refused messages, the newer sent again and taken, other work typed in the draft | Send again on the older | Send again is held, and nothing is sent; the draft keeps the work | unchanged |
+| 10 | A refused message put back in the draft | the person empties the draft, then Send again | Send again is held, and nothing is sent | unchanged |
+| 11 | An older refused message whose image original was let go to bound previews | Send again on it | Send again is held, and nothing is sent; Discard still works | unchanged |
+| 12 | An older refused message with an image, put back in the draft by Send again | the image uploads again | Send again is held while it uploads, then live; the next press sends it | unchanged |
+| 13 | A refused message put back in the draft | the person replaces it with another message and sends that | Send again on the refused message is held, and nothing is sent | cleared |
+| 14 | An older refused message with an image, put back in the draft by Send again | the image fails to upload again | Send again is held until the upload is retried from its tile | unchanged |
+| 15 | A refused message put back in the draft | the person edits it down to spaces | Send again is held, as a send would be | unchanged |
 | 16 | An older refusal because no agent was set up, then a newer message sent | the older is offered again | Error sending for it, with its agent setup recovery | cleared |
 
 Tests: rows 1 to 4 and 7 in `src/conversation/ui/notification.test.ts`; rows
 4 to 7 through the store in `src/conversation/adapters/store/unsent.test.ts`;
-rows 2, 8, 9, 10 and 13's Send Again through the rendered control in
+rows 2, 8, 9, 10 and 13's Send again through the rendered control in
 `src/conversation/ui/conversation-notification.test.ts`, its attachments in
 `src/conversation/application/usecases/attachments.test.ts` (rows 11, 12 and 14 to 16 too), and in a real
 browser with `verification/eval/turns/stories/turn-refused-messages-send-again.ts`.

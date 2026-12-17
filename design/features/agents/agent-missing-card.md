@@ -50,7 +50,8 @@ reinstalls what they already have. That case gets its own few words.
 - The card lays out with wrapping instead of fixed breakpoints: the mark sits
   beside a body of title and actions. The actions sit on the title's row,
   at the trailing edge, while the title's own width and theirs fit; they move
-  under the title, starting at its edge, only when they do not. The title
+  under the title, still at the trailing edge, only when they do not, the
+  way the send failure card and dialog footers keep their actions. The title
   never wraps early to make room. The mark lines up with the title's first
   line, and the actions themselves wrap only when even one row of them is
   wider than the card. Lightbox draws every card at 320, 480 and 720 px in

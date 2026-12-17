@@ -74,7 +74,9 @@
   display: flex;
   flex: 0 1 auto;
   flex-wrap: wrap;
+  justify-content: flex-end;
   gap: 4px;
+  margin-inline-start: auto;
 }
 .agent-mark-card-steps
   .agent-action-card-disclosure

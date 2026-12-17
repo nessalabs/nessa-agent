@@ -128,11 +128,7 @@ it("[AGENTMISS-002|test|sign-in-button] makes Sign in the one strong action on t
   const card = container.querySelector(".agent-mark-card")
   expect(card?.querySelector("h3")?.textContent).toBe("Claude isn’t signed in")
   const actions = [...(card?.querySelectorAll(".agent-mark-card-actions button") ?? [])]
-  expect(actions.map((each) => each.textContent)).toEqual([
-    "Sign in",
-    "Retry",
-    "Close",
-  ])
+  expect(actions.map((each) => each.textContent)).toEqual(["Sign in", "Retry", "Close"])
   expect(actions.filter((each) => each.classList.contains("is-primary"))).toEqual([
     actions[0],
   ])

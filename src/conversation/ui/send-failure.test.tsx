@@ -49,7 +49,7 @@ it("shows a compact error with real code and copies the complete diagnostic only
   expect(write).not.toHaveBeenCalled()
   await act(async () => button("Copy error details").click())
   expect(write).toHaveBeenCalledExactlyOnceWith(`agent_not_configured\n${details}`)
-  await act(async () => button("Send Again").click())
+  await act(async () => button("Send again").click())
   await act(async () => button("Discard").click())
   expect(retry).toHaveBeenCalledTimes(1)
   expect(discard).toHaveBeenCalledTimes(1)
@@ -70,7 +70,7 @@ it("does not invent an error code, and reports a clipboard failure without losin
   expect(host.textContent).not.toContain(" · ")
   await act(async () => button("Copy error details").click())
   expect(host.querySelector('[aria-label="Copy failed; try again"]')).not.toBeNull()
-  expect(host.textContent).toContain("Send Again")
+  expect(host.textContent).toContain("Send again")
 })
 
 it("keeps clipboard and retry disabled when unavailable but still permits local discard", async () => {
@@ -80,6 +80,6 @@ it("keeps clipboard and retry disabled when unavailable but still permits local 
     ),
   )
   expect(button("Copy error details").disabled).toBe(true)
-  expect(button("Send Again").disabled).toBe(true)
+  expect(button("Send again").disabled).toBe(true)
   expect(button("Discard").disabled).toBe(false)
 })
