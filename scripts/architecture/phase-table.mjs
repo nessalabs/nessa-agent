@@ -16,6 +16,9 @@ export const SPECIAL_STEP_PATHS = {
   "two-replica": "verification/eval/enterprise/stories/pair-leader-zombie.ts",
   "enterprise-chaos":
     "verification/eval/enterprise/stories/enterprise-chaos-under-faults.ts",
+  "enterprise-of-one": "verification/eval/enterprise/stories/enterprise-of-one.ts",
+  "enterprise-join": "verification/eval/enterprise/stories/enterprise-join.ts",
+  "authority-down": "verification/eval/enterprise/stories/authority-down.ts",
 }
 
 const isDir = (entry) => entry.endsWith("/")
@@ -119,7 +122,8 @@ export function laneViolations(table, phase, changed, added = new Set()) {
 }
 
 export function titlePhase(title) {
-  return /^\s*(P2-[0-6H]|P3-[1-6])\s*:/.exec(title ?? "")?.[1] ?? null
+  const found = /^\s*(?:(P2-[0-6H]|P3-[1-6])|(ENT-[0-8])[ab]?)\s*:/.exec(title ?? "")
+  return found?.[1] ?? found?.[2] ?? null
 }
 
 export function untitledViolations(table, changed) {

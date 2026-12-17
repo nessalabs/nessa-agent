@@ -5,7 +5,7 @@ import {
   AgentRuntimesContext,
   type AgentRuntimesHost,
   type AgentRuntimesSource,
-} from "../ui/agent-runtimes-tab"
+} from "../ui/agent-runtimes-context"
 
 const names = {
   claude: "Claude Code",

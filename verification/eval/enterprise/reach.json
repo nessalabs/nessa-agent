@@ -6,6 +6,7 @@
     "nessa-sandbox",
     "nessa-sandbox-runner",
     "nessa-placement",
+    "nessa-enterprise",
     "nessa-deployment",
     "nessa-postgres",
     "nessa-secrets",

@@ -773,6 +773,12 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
       "the Library listing of every chat's artifacts, artifact.library and artifact.opened",
     absence: localWorld,
   },
+  "enterprise.link": {
+    phase: "enterprise-E2",
+    means:
+      "an organization gateway linked to an enterprise authority: join, leave, the held view and enterprise.status",
+    absence: notShipped,
+  },
   ...legacyEntries,
   "legacy.junit": {
     phase: "S1",

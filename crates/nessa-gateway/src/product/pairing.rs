@@ -242,7 +242,7 @@ pub(super) async fn waiting(
         .ok_or(WaitingRefusal::Stop)?;
     super::socket::admit_action(state, session, "pairing.pending")
         .await
-        .map_err(|_| WaitingRefusal::Stop)?;
+        .map_err(waiting_admission)?;
     let mut records: Vec<_> = pairing
         .pending(session)
         .await
@@ -261,8 +261,24 @@ pub(super) async fn waiting(
     ))
 }
 
+pub(super) fn waiting_admission(code: &'static str) -> WaitingRefusal {
+    if code
+        == nessa_protocol::product_contract::generated::ConversationErrorCode::TemporarilyUnavailable
+            .as_str()
+    {
+        WaitingRefusal::Retry
+    } else {
+        WaitingRefusal::Stop
+    }
+}
+
 pub(super) fn waiting_refusal(error: &PairingRuntimeError) -> WaitingRefusal {
     match error {
+        PairingRuntimeError::Owner(OwnerError::Authorization(error))
+            if super::socket::retryable_access_error(*error) =>
+        {
+            WaitingRefusal::Retry
+        }
         PairingRuntimeError::Owner(OwnerError::Authorization(_))
         | PairingRuntimeError::ShuttingDown => WaitingRefusal::Stop,
         _ => WaitingRefusal::Retry,
@@ -513,5 +529,58 @@ fn domain_refusal(error: PairingError) -> PairingErrorCode {
         | PairingError::WrongActor
         | PairingError::StaleGeneration
         | PairingError::Invalid => PairingErrorCode::PairingIneligible,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn authorization(error: AccessError) -> PairingRuntimeError {
+        PairingRuntimeError::Owner(OwnerError::Authorization(error))
+    }
+
+    #[test]
+    fn spec_ndev_060_a_passing_store_or_policy_failure_is_retried() {
+        for error in [
+            authorization(AccessError::Unavailable),
+            authorization(AccessError::StaleRevision),
+            PairingRuntimeError::Busy,
+            PairingRuntimeError::Owner(OwnerError::Enrollment(PairingStoreError::StaleRevision)),
+            PairingRuntimeError::Owner(OwnerError::Enrollment(PairingStoreError::Unavailable)),
+        ] {
+            assert_eq!(waiting_refusal(&error), WaitingRefusal::Retry, "{error:?}");
+        }
+    }
+
+    #[test]
+    fn spec_ndev_060_an_admission_that_could_not_be_verified_is_retried() {
+        assert_eq!(
+            waiting_admission("temporarily_unavailable"),
+            WaitingRefusal::Retry
+        );
+    }
+
+    #[test]
+    fn spec_ndev_060_a_refused_admission_stops() {
+        for code in ["unauthorized", "forbidden", "unknown_method"] {
+            assert_eq!(waiting_admission(code), WaitingRefusal::Stop, "{code}");
+        }
+    }
+
+    #[test]
+    fn spec_ndev_060_a_standing_refusal_stops() {
+        for error in [
+            authorization(AccessError::Denied),
+            authorization(AccessError::CredentialRevoked),
+            authorization(AccessError::CredentialExpired),
+            authorization(AccessError::InactiveMembership),
+            authorization(AccessError::IdentityMismatch),
+            authorization(AccessError::InvalidCredential),
+            authorization(AccessError::Unsupported),
+            PairingRuntimeError::ShuttingDown,
+        ] {
+            assert_eq!(waiting_refusal(&error), WaitingRefusal::Stop, "{error:?}");
+        }
     }
 }

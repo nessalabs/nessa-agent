@@ -58,9 +58,17 @@ const tools = {
   provider_describe: () =>
     result({ protocol: "nessa.provider/1", classification: "shareable", slots: [] }),
   provider_open: () =>
-    result({ classification: "shareable", capabilities: ["read", "poll"] }),
+    mode === "throttles-open"
+      ? failure("rateLimited")
+      : result({
+          classification: "shareable",
+          capabilities:
+            mode === "push-paged" ? ["read", "poll", "push"] : ["read", "poll"],
+        }),
   provider_changed: ({ cursor }) => {
     if (mode === "scan-unsupported") return failure("unsupported")
+    if (mode === "expires" && cursor === "page-1" && replays++ > 0)
+      return failure("cursorExpired")
     if (mode === "stuck")
       return result({ page: { cursor: "stuck", more: true, changes: [] } })
     const page = pages[cursor ?? "start"]
@@ -78,6 +86,8 @@ const tools = {
   },
   provider_read: ({ handle, version }) => {
     if (mode === "read-unsupported") return failure("unsupported")
+    if (mode === "races" && handle === "I_1") return failure("conflict")
+    if (mode === "throttles-stale" && version !== "v1") return failure("rateLimited")
     const item = items.find((entry) => entry.handle === handle)
     if (!item) return failure("gone")
     if (item.version !== version && mode !== "answers-stale") return failure("conflict")
@@ -110,13 +120,17 @@ function answer(message) {
     case "initialize":
       return {
         protocolVersion: "2025-11-25",
-        capabilities: { tools: {} },
+        capabilities: { tools: {}, resources: { subscribe: true } },
         serverInfo: { name: "reference-provider", version: "1" },
       }
     case "tools/list":
       return { tools: REQUIRED_TOOLS.map(listed) }
     case "tools/call":
       return tools[message.params.name](message.params.arguments ?? {})
+    case "resources/list":
+      return message.params?.cursor
+        ? { resources: [{ uri: "nessa://provider/changes", name: "changes" }] }
+        : { resources: [], nextCursor: "resources-2" }
     default:
       return null
   }

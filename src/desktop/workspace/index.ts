@@ -123,7 +123,7 @@ export {
   useDecisionRecords,
   useDecisions,
 } from "./ui/chrome/decisions-source"
-export type { ChangesSource, DecisionSource } from "./application/ports"
+export type { ChangesSource, DecisionSource, TerminalSource } from "./application/ports"
 export {
   windowPublisher,
   type WindowPublishClient,

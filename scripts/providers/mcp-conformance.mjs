@@ -15,6 +15,15 @@ const REQUIRED_TOOLS = [
 const MAX_PAGES = 64
 const MAX_MESSAGE = 1024 * 1024
 const MAX_NATIVE = 64 * 1024
+const BYTE_LIMITS = { "provider_comment.input": { body: 64 * 1024 } }
+
+function withinByteLimits(def, input) {
+  const limits = BYTE_LIMITS[def] ?? {}
+  return Object.entries(limits).every(
+    ([field, bytes]) =>
+      typeof input[field] !== "string" || Buffer.byteLength(input[field]) <= bytes,
+  )
+}
 const CHANGES = "nessa://provider/changes"
 
 function load(path) {
@@ -115,16 +124,16 @@ function connect(command, args, timeoutMs, problems) {
 
 const STRICTNESS = { shareable: 0, localOnly: 1 }
 
-async function listTools(session) {
-  const tools = []
+async function listAll(session, method, field) {
+  const entries = []
   let cursor
   for (let count = 0; count < MAX_PAGES; count++) {
-    const answer = await session.request("tools/list", cursor ? { cursor } : {})
-    tools.push(...(answer.result?.tools ?? []))
+    const answer = await session.request(method, cursor ? { cursor } : {})
+    entries.push(...(answer.result?.[field] ?? []))
     cursor = answer.result?.nextCursor
     if (!cursor) break
   }
-  return tools
+  return entries
 }
 
 async function checkProvider({
@@ -135,10 +144,14 @@ async function checkProvider({
   maxScanPages = MAX_PAGES,
 }) {
   const problems = []
-  let inconclusive = null
+  const inconclusive = []
+  const verdict = () =>
+    inconclusive.length
+      ? { ok: false, problems, inconclusive }
+      : { ok: problems.length === 0, problems }
   const session = connect(command, args, timeoutMs, problems)
   async function call(name, input) {
-    if (!schemaFor(`${name}.input`)(input))
+    if (!schemaFor(`${name}.input`)(input) || !withinByteLimits(`${name}.input`, input))
       throw new Error(`kit defect: ${name} input is outside the contract`)
     const answer = await session.request("tools/call", { name, arguments: input })
     if (answer.error) return { failure: { code: "unavailable" } }
@@ -152,13 +165,22 @@ async function checkProvider({
       problems.push(`${name}: output does not match its schema`)
     return { value }
   }
-  async function owe(name, input) {
+  async function owe(name, input, races = []) {
     const answer = await call(name, input)
-    if (!answer?.value)
-      problems.push(
-        `${name}: a required check could not run (${answer?.failure?.code ?? "no answer"})`,
-      )
+    const code = answer?.failure?.code
+    if (answer?.value) return answer
+    if (code === "rateLimited" || races.includes(code))
+      inconclusive.push(`${name}: not exercised, the provider answered ${code}`)
+    else problems.push(`${name}: a required check could not run (${code ?? "no answer"})`)
     return answer
+  }
+  async function expect(name, input, codes, message) {
+    const answer = await call(name, input)
+    const code = answer?.failure?.code
+    if (codes.includes(code)) return
+    if (code === "rateLimited")
+      inconclusive.push(`${name}: not exercised, the provider answered ${code}`)
+    else problems.push(message)
   }
 
   try {
@@ -169,7 +191,9 @@ async function checkProvider({
     })
     session.notify("notifications/initialized", {})
     const server = started.result?.capabilities ?? {}
-    const byName = new Map((await listTools(session)).map((tool) => [tool.name, tool]))
+    const byName = new Map(
+      (await listAll(session, "tools/list", "tools")).map((tool) => [tool.name, tool]),
+    )
     for (const name of REQUIRED_TOOLS) {
       const tool = byName.get(name)
       if (!tool) problems.push(`${name}: not listed`)
@@ -180,18 +204,17 @@ async function checkProvider({
       )
         problems.push(`${name}: listed schema is not the contract's`)
     }
-    if (problems.length) return { ok: false, problems }
+    if (problems.length) return verdict()
 
     await owe("provider_describe", {})
     const opened = await owe("provider_open", { scope })
-    if (!opened?.value)
-      return { ok: false, problems: [...problems, "provider_open: scope not opened"] }
+    if (!opened?.value) return verdict()
     const capabilities = new Set(opened.value.capabilities)
 
     if (capabilities.has("push")) {
       if (!server.resources?.subscribe)
         problems.push("push: no resources.subscribe capability")
-      const listed = (await session.request("resources/list", {})).result?.resources ?? []
+      const listed = await listAll(session, "resources/list", "resources")
       if (!listed.some((resource) => resource.uri === CHANGES))
         problems.push(`push: ${CHANGES} not listed`)
     }
@@ -204,29 +227,38 @@ async function checkProvider({
       ],
     ]) {
       if (capabilities.has(capability)) continue
-      const answer = await call(tool, {
-        scope,
-        handle: "conformance",
-        version: "conformance",
-        intent: "conformance",
-        ...input,
-      })
-      if (answer.failure?.code !== "unsupported")
-        problems.push(`${tool}: answered without the ${capability} capability`)
+      await expect(
+        tool,
+        {
+          scope,
+          handle: "conformance",
+          version: "conformance",
+          intent: "conformance",
+          ...input,
+        },
+        ["unsupported"],
+        `${tool}: answered without the ${capability} capability`,
+      )
     }
 
     const pages = []
     const latest = new Map()
     let cursor = null
     const scans = capabilities.has("read")
-    if (!scans) {
-      const answer = await call("provider_changed", { scope, cursor })
-      if (answer.failure?.code !== "unsupported")
-        problems.push("provider_changed: answered without the read capability")
-    }
+    if (!scans)
+      await expect(
+        "provider_changed",
+        { scope, cursor },
+        ["unsupported"],
+        "provider_changed: answered without the read capability",
+      )
     let finished = !scans
     for (let count = 0; scans && count < maxScanPages; count++) {
-      const answer = await owe("provider_changed", { scope, cursor })
+      const answer = await owe(
+        "provider_changed",
+        { scope, cursor },
+        cursor ? ["cursorExpired"] : [],
+      )
       if (!answer?.value) break
       const { page } = answer.value
       pages.push({ cursor, answer: answer.value })
@@ -246,10 +278,14 @@ async function checkProvider({
     }
 
     if (!finished && !problems.some((problem) => problem.startsWith("provider_changed")))
-      inconclusive = `the scan needs more than ${maxScanPages} pages (raise --max-scan-pages)`
+      inconclusive.push(
+        `provider_changed: the scan needs more than ${maxScanPages} pages (raise --max-scan-pages)`,
+      )
     for (const { cursor: from, answer } of pages) {
       if (from === null) continue
-      const replay = await owe("provider_changed", { scope, cursor: from })
+      const replay = await owe("provider_changed", { scope, cursor: from }, [
+        "cursorExpired",
+      ])
       if (!replay?.value) break
       if (!isDeepStrictEqual(replay.value, answer)) {
         problems.push("provider_changed: replaying a cursor gave a different page")
@@ -259,11 +295,11 @@ async function checkProvider({
 
     for (const change of latest.values()) {
       const target = { scope, handle: change.handle, version: change.version }
-      const visible = await owe("provider_visible", target)
+      const visible = await owe("provider_visible", target, ["conflict", "gone"])
       if (!visible?.value) continue
       if (STRICTNESS[visible.value.classification] < STRICTNESS[change.classification])
         problems.push(`provider_visible: ${change.handle} loosened its classification`)
-      const read = await owe("provider_read", target)
+      const read = await owe("provider_read", target, ["conflict", "gone"])
       if (!read?.value) continue
       if (read.value.content.kind !== change.contentKind)
         problems.push(`provider_read: ${change.handle} is not the kind its change named`)
@@ -273,20 +309,19 @@ async function checkProvider({
         problems.push(`provider_read: ${change.handle} loosened its classification`)
       if (Buffer.byteLength(JSON.stringify(read.value.native)) > MAX_NATIVE)
         problems.push(`provider_read: ${change.handle} native is over 64 KiB`)
-      const stale = await call("provider_read", {
-        ...target,
-        version: change.version === "unknown" ? "unknown-2" : "unknown",
-      })
-      if (stale && !["conflict", "gone"].includes(stale.failure?.code))
-        problems.push(`provider_read: ${change.handle} answered an unknown version`)
+      await expect(
+        "provider_read",
+        { ...target, version: change.version === "unknown" ? "unknown-2" : "unknown" },
+        ["conflict", "gone"],
+        `provider_read: ${change.handle} answered an unknown version`,
+      )
     }
   } catch (error) {
     problems.push(error.message)
   } finally {
     session.close()
   }
-  if (inconclusive) return { ok: false, problems, inconclusive }
-  return { ok: problems.length === 0, problems }
+  return verdict()
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {
@@ -308,4 +343,4 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   process.exit(result.ok ? 0 : 1)
 }
 
-export { REQUIRED_TOOLS, bundled, checkProvider }
+export { REQUIRED_TOOLS, bundled, checkProvider, withinByteLimits }
