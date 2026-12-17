@@ -56,11 +56,7 @@ export function SendFailure({
             <Button
               variant="plain"
               size="icon-sm"
-              className={
-                copyFailed
-                  ? "-my-1 size-6"
-                  : "-my-1 size-6 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
-              }
+              className="-my-1 size-6 text-muted-foreground/70 [&_svg]:size-3.5"
               aria-label={copyLabel}
               title={copyLabel}
               onClick={async () => {

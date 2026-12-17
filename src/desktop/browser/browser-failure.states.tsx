@@ -1,5 +1,6 @@
 import type { Feature } from "@nessalabs/lightbox"
 import { useEffect } from "react"
+import { ClipboardProvider } from "../../conversation"
 import { BrowserBoundary } from "./browser-failure"
 import "./browser-view.css"
 
@@ -18,9 +19,11 @@ const pane = (message: string) => ({
   tags: ["error"],
   render: () => (
     <div style={{ blockSize: 420, display: "grid" }}>
-      <BrowserBoundary aria-label="Browser">
-        {(fail) => <Failing fail={fail} message={message} />}
-      </BrowserBoundary>
+      <ClipboardProvider write={(text) => navigator.clipboard.writeText(text)}>
+        <BrowserBoundary aria-label="Browser">
+          {(fail) => <Failing fail={fail} message={message} />}
+        </BrowserBoundary>
+      </ClipboardProvider>
     </div>
   ),
 })
