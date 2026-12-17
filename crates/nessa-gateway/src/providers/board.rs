@@ -30,6 +30,7 @@ pub(crate) enum Job {
     Page(ShareablePage),
     Cards(Vec<ProviderBoardCard>),
     Mirror(Box<MirrorJob>),
+    Write(Box<super::writes::WriteJob>),
 }
 
 pub(crate) struct MirrorJob {

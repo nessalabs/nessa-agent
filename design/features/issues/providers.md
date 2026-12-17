@@ -512,6 +512,28 @@ these checks against any stdio provider; its tests run it against a reference
 provider in each breaking mode. [vectors.json](../../../protocol/providers/mcp/vectors.json)
 pins each tool's input and output schema.
 
+## Send comments and reactions to a provider
+
+- **PROVIDER-026**: A comment or reaction for a saved mirror goes to the provider at most once. The gateway checks the link is shared in that scope, the scope's capabilities, the item's visibility at the shown version and the caller's permission, then journals a receipt before the request leaves. A lost reply, an `uncertain` answer or a restart leaves the receipt unknown and nothing is resent; a denied write sends nothing; one reaction per target is in flight.
+  Required scenarios: comment-applied, comment-sent-once, lost-to-restart, denied-sends-nothing, one-reaction-per-target, reaction-refused-when-stale, changed-source
+
+The [writes model](../../../docs/state/services/gateway/provider-writes.md) and
+[reactions model](../../../docs/state/services/gateway/provider-reactions.md)
+own these rules. The receipt names the gateway process that sent it, so a
+receipt still sent under an earlier process is read as unknown. The caller,
+a slot page, shows what the provider says on its next read.
+
+| Input | Expected |
+| --- | --- |
+| Comment on a shared mirror, provider answers | Receipt applied with the comment's key |
+| Reply lost, `uncertain`, or the gateway restarts mid-call | Receipt unknown, the comment is not sent again |
+| Caller not permitted at dispatch | Receipt denied, nothing sent |
+| Empty comment, or over 64 KiB of UTF-8 | Refused before any provider call |
+| A second reaction on a target while one is in flight | Busy, nothing sent |
+| Item changed since the shown version | `conflict` answered by `provider_visible`, no receipt |
+| Scope opened without the `comment` or `react` capability | Refused as unsupported, nothing sent |
+| Project source changed | No link, no receipt |
+
 ## Shared Product conformance
 
 These supplemental checks exercise PROVIDER-013, PROVIDER-018, PROVIDER-019

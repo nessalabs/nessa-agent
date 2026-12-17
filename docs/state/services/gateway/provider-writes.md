@@ -9,6 +9,9 @@ summary: A comment is journaled before it is sent, sent once, and a lost reply
   dispatch, and "applied" is only said after the provider answered.
 sources:
   - docs/state/tla/services/gateway/ProviderWrites.tla
+  - crates/nessa-gateway/src/providers/writes.rs
+  - crates/nessa-issues/src/infrastructure/provider_writes.rs
+  - crates/nessa-issues/src/application/provider_writes.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ProviderWrites.tla
@@ -62,3 +65,17 @@ The [model](../../tla/services/gateway/ProviderWrites.tla) checks that a
 comment posts at most once across lost replies and restarts
 (`CommentPostedAtMostOnce`), that a denied comment sent nothing, and that
 "applied" is true upstream.
+
+## As built
+
+`Probe::write` (crates/nessa-gateway/src/providers/writes.rs) opens the
+provider, checks that the mirror's link is shared in the named scope, that
+the scope opened with the `comment` capability, and that `provider_visible`
+answers shareable for the shown version. It then asks the caller's permission
+check, journals the receipt in `provider_writes` (state `sent`, or `denied`
+with nothing sent), calls `provider_comment` with a fresh intent and settles
+the receipt as applied, failed with the provider's code, or unknown. A lost
+reply, an `uncertain` answer, a malformed answer, or the exchange timing out
+settles unknown. Each receipt carries the gateway process's run id; a receipt
+still `sent` under another run reads as unknown and is marked so by the next
+write. A body is refused before any call when empty or over 64 KiB of UTF-8.

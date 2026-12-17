@@ -1,6 +1,7 @@
 pub(crate) mod board;
 mod infrastructure;
 pub(crate) mod mcp;
+pub mod writes;
 
 use self::infrastructure::Local;
 use crate::conversation::domain::ChannelId;
@@ -42,6 +43,8 @@ pub struct Probe {
 pub(crate) struct McpSource {
     pub(crate) scopes: Vec<String>,
     pub(crate) mirrors: Arc<dyn nessa_issues::application::MirrorStore>,
+    pub(crate) journal: Arc<dyn nessa_issues::application::ProviderWriteJournal>,
+    pub(crate) run: String,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -198,6 +201,7 @@ impl Probe {
         mut self,
         scopes: Vec<String>,
         mirrors: Arc<dyn nessa_issues::application::MirrorStore>,
+        journal: Arc<dyn nessa_issues::application::ProviderWriteJournal>,
     ) -> Option<Self> {
         let unique: std::collections::BTreeSet<&String> = scopes.iter().collect();
         if scopes.is_empty()
@@ -208,7 +212,12 @@ impl Probe {
         {
             return None;
         }
-        self.mcp = Some(McpSource { scopes, mirrors });
+        self.mcp = Some(McpSource {
+            scopes,
+            mirrors,
+            journal,
+            run: Uuid::new_v4().to_string(),
+        });
         Some(self)
     }
 
@@ -285,7 +294,7 @@ impl Probe {
         job: &mut board::Job,
         scope: Option<board::Scope<'_>>,
     ) -> Result<Option<Permit>, ProbeError> {
-        let mut slot = if matches!(job, board::Job::Read(..)) {
+        let mut slot = if matches!(job, board::Job::Read(..) | board::Job::Write(..)) {
             timeout(EXCHANGE_TIMEOUT, self.slot.clone().lock_owned())
                 .await
                 .map_err(|_| ProbeError::Busy)?

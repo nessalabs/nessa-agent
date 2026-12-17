@@ -10,6 +10,8 @@ summary: A reaction is the person's wanted state, sent once per toggle and one
   request changes the issue version, so the gateway reads again.
 sources:
   - docs/state/tla/services/gateway/ProviderReactions.tla
+  - crates/nessa-gateway/src/providers/writes.rs
+  - crates/nessa-issues/src/infrastructure/provider_writes.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ProviderReactions.tla
@@ -63,3 +65,13 @@ at any later point. It checks that one write per target is in flight, that the
 gateway sends at most one write per toggle (`NoAutoResend`), and that whenever
 it thinks its copy is current and nothing is in flight or still landing from a
 lost request, the copy is right (`KnownIsTrue`).
+
+## As built
+
+Reactions go through the same writer and receipt journal as comments
+([provider-writes](provider-writes.md#as-built)). The partial unique index
+`one_reaction_in_flight` keeps one `sent` reaction per issue or comment
+target, so a second toggle while one is in flight answers busy. An unknown
+receipt frees the target; the caller reads the issue again before showing
+the state, which is the model's read after a lost reply. A changed item
+answers `conflict` from `provider_visible`, before any receipt.

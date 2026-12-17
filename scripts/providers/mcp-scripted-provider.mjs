@@ -71,6 +71,16 @@ function current({ handle, version }) {
   return [entry, null]
 }
 
+function sent(state, tool, answer) {
+  state.sent ??= {}
+  state.sent[tool] = (state.sent[tool] ?? 0) + 1
+  const lose = state.lose === tool
+  if (lose) delete state.lose
+  save(state)
+  if (lose) process.exit(0)
+  return result(answer)
+}
+
 const tools = {
   provider_describe: () =>
     result({ protocol: "nessa.provider/1", classification: "shareable", slots: [] }),
@@ -79,7 +89,7 @@ const tools = {
       ? failure("revoked")
       : result({
           classification: "shareable",
-          capabilities: ["read", "poll", "comment"],
+          capabilities: world().capabilities ?? ["read", "poll", "comment", "react"],
         }),
   provider_changed: changed,
   provider_visible: (input) => {
@@ -115,10 +125,20 @@ const tools = {
     const state = world()
     state.comments ??= {}
     state.comments[input.intent] ??= `C_${Object.keys(state.comments).length + 1}`
-    save(state)
-    return result({ classification: "shareable", comment: state.comments[input.intent] })
+    return sent(state, "provider_comment", {
+      classification: "shareable",
+      comment: state.comments[input.intent],
+    })
   },
-  provider_react: () => failure("unsupported"),
+  provider_react: (input) => {
+    const [, refused] = current(input)
+    if (refused) return refused
+    const state = world()
+    const target = input.target.kind === "issue" ? "issue" : input.target.comment
+    state.reactions ??= {}
+    state.reactions[`${input.handle}/${target}/${input.reaction}`] = input.on
+    return sent(state, "provider_react", { classification: "shareable", on: input.on })
+  },
 }
 
 function answer(message) {

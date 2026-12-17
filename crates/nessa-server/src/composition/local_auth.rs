@@ -1039,9 +1039,12 @@ pub(super) async fn product_state(
     if let Some((hub, host)) = prepare_terminal_runtime(namespace, helper) {
         product = product.with_terminals(hub, host);
     }
-    let mirrors = issues
-        .as_ref()
-        .map(|issues| issues.store.clone() as Arc<dyn nessa_issues::application::MirrorStore>);
+    let mirrors = issues.as_ref().map(|issues| {
+        (
+            issues.store.clone() as Arc<dyn nessa_issues::application::MirrorStore>,
+            issues.store.clone() as Arc<dyn nessa_issues::application::ProviderWriteJournal>,
+        )
+    });
     if let Some(probe) = issue_provider(namespace, mirrors) {
         product = product.with_provider_probe(probe);
     }
@@ -1259,7 +1262,10 @@ pub(super) async fn product_state(
 
 fn issue_provider(
     namespace: &Path,
-    mirrors: Option<Arc<dyn nessa_issues::application::MirrorStore>>,
+    mirrors: Option<(
+        Arc<dyn nessa_issues::application::MirrorStore>,
+        Arc<dyn nessa_issues::application::ProviderWriteJournal>,
+    )>,
 ) -> Option<Probe> {
     let program = std::path::PathBuf::from(std::env::var_os("NESSA_ISSUE_PROVIDER_PROGRAM")?);
     let scope = std::env::var("NESSA_ISSUE_PROVIDER_SCOPE").ok()?;
@@ -1280,7 +1286,8 @@ fn issue_provider(
         namespace.join("provider-probe-audit"),
     )?;
     let probe = if mcp {
-        probe.over_mcp(scopes, mirrors?)?
+        let (mirrors, journal) = mirrors?;
+        probe.over_mcp(scopes, mirrors, journal)?
     } else {
         probe
     };

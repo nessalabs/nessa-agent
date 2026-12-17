@@ -28,6 +28,7 @@ pub(crate) enum Failure {
     Uncertain,
     Unavailable,
     Broken,
+    Lost,
 }
 
 impl Failure {
@@ -41,6 +42,21 @@ impl Failure {
             "unsupported" => Self::Unsupported,
             "uncertain" => Self::Uncertain,
             _ => Self::Unavailable,
+        }
+    }
+
+    pub(crate) fn code(self) -> &'static str {
+        match self {
+            Self::Revoked => "revoked",
+            Self::Gone => "gone",
+            Self::RateLimited => "rateLimited",
+            Self::CursorExpired => "cursorExpired",
+            Self::Conflict => "conflict",
+            Self::Unsupported => "unsupported",
+            Self::Uncertain => "uncertain",
+            Self::Unavailable => "unavailable",
+            Self::Broken => "broken",
+            Self::Lost => "lost",
         }
     }
 }
@@ -120,7 +136,7 @@ impl Client {
                 self.close().await;
                 return Err(Failure::Broken);
             }
-            Err(_) => return Err(Failure::Unavailable),
+            Err(_) => return Err(Failure::Lost),
         };
         let content = &answer["structuredContent"];
         if answer["isError"] == true {
@@ -128,7 +144,7 @@ impl Client {
             return Err(if failure.is_valid(content) {
                 Failure::parse(content["code"].as_str().unwrap_or_default())
             } else {
-                Failure::Unavailable
+                Failure::Broken
             });
         }
         let schema = validator(&format!("{tool}.output")).ok_or(Failure::Unavailable)?;
@@ -204,6 +220,10 @@ pub(super) async fn exchange(
                 }
             }
             opened
+        }
+        Job::Write(write) => {
+            super::writes::exchange(&client, write, source, scope).await;
+            Ok(())
         }
         Job::Mirror(mirror) => {
             let audit = MirrorRun {

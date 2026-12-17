@@ -1,6 +1,9 @@
+use super::super::writes::{ProviderWrite, WriteJob, WriteOutcome, WriteRefusal};
 use super::*;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
-use nessa_issues::application::{IssueStore, SourceKind, SourceStore};
+use nessa_issues::application::{
+    IssueStore, ProviderWriteJournal, SourceKind, SourceStore, WriteAct,
+};
 use nessa_issues::domain::{IssueId, ProjectId, Status};
 use nessa_issues::infrastructure::LocalIssueStore;
 use serde_json::{json, Value};
@@ -8,7 +11,7 @@ use std::path::{Path, PathBuf};
 
 struct World {
     directory: tempfile::TempDir,
-    store: LocalIssueStore,
+    store: Arc<LocalIssueStore>,
     binding: MirrorBinding,
     scopes: Vec<String>,
 }
@@ -36,7 +39,7 @@ async fn world(items: Value, scopes: &[&str]) -> World {
     let directory = tempfile::tempdir().unwrap();
     let private = directory.path().join("private");
     nessa_local_storage::create_directory(&private).unwrap();
-    let store = LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap();
+    let store = Arc::new(LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap());
     let project = ProjectId::new("ch_a").unwrap();
     let registration = uuid::Uuid::from_u128(9);
     let row = store
@@ -108,7 +111,7 @@ impl World {
         let output = std::mem::replace(&mut process.output, Box::new(tokio::io::empty()));
         let client = Client::open(input, output).await.unwrap();
         let audit = MirrorRun {
-            store: &self.store,
+            store: self.store.as_ref(),
             binding: self.binding.clone(),
             scopes: &self.scopes,
             at: 50,
@@ -123,6 +126,76 @@ impl World {
             .cleanup(Duration::from_millis(250), Duration::from_secs(1))
             .await;
         audit
+    }
+
+    async fn send(
+        &self,
+        node: &Path,
+        act: WriteAct,
+        intent: &str,
+        permitted: bool,
+    ) -> WriteOutcome {
+        let mut process = crate::core::infrastructure::process::start(
+            node,
+            &[script().into_os_string()],
+            self.directory.path(),
+            Vec::new(),
+        )
+        .unwrap();
+        let input = std::mem::replace(&mut process.input, Box::new(tokio::io::sink()));
+        let output = std::mem::replace(&mut process.output, Box::new(tokio::io::empty()));
+        let client = Client::open(input, output).await.unwrap();
+        let store = self.store.clone();
+        let source = super::super::McpSource {
+            scopes: self.scopes.clone(),
+            mirrors: store.clone(),
+            journal: store,
+            run: "run-1".to_owned(),
+        };
+        let link = self.link("h1").await.unwrap();
+        let mut job = WriteJob::new(
+            ProviderWrite {
+                binding: self.binding.clone(),
+                scope: link.scope,
+                handle: "h1".to_owned(),
+                version: link.version,
+                writer: "p".to_owned(),
+                act,
+            },
+            intent.to_owned(),
+            60,
+        );
+        let fence = |_| -> futures_util::future::BoxFuture<'_, _> { Box::pin(async { None }) };
+        let admitted = move || -> futures_util::future::BoxFuture<'_, bool> {
+            Box::pin(async move { permitted })
+        };
+        super::super::writes::exchange(
+            &client,
+            &mut job,
+            &source,
+            Some(super::super::board::Scope {
+                operation: uuid::Uuid::new_v4(),
+                fence: &fence,
+                admitted: &admitted,
+            }),
+        )
+        .await;
+        client.close().await;
+        let _ = process
+            .control
+            .cleanup(Duration::from_millis(250), Duration::from_secs(1))
+            .await;
+        job.outcome().cloned().unwrap()
+    }
+
+    async fn receipt(&self, intent: &str) -> (String, Option<String>) {
+        let row = self
+            .store
+            .read_write(self.binding.clone(), intent.to_owned(), "run-1".to_owned())
+            .await
+            .unwrap()
+            .unwrap();
+        (row.state, row.outcome)
     }
 
     async fn link(&self, handle: &str) -> Option<MirrorLinkRow> {
@@ -271,4 +344,101 @@ async fn spec_provider_024_restart_resume() {
     assert_eq!(second.outcome, MirrorOutcome::Complete, "{second:?}");
     assert_eq!(first.opened + second.opened, 25);
     assert_eq!(world.link("h00").await.unwrap().issue, kept);
+}
+
+fn comment(body: &str) -> WriteAct {
+    WriteAct::Comment {
+        body: body.to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn spec_provider_026_comment_sent_once() {
+    let Some(node) = node() else {
+        eprintln!("node is not installed; the scripted provider cannot run");
+        return;
+    };
+    let world = world(json!({ "h1": item("s1", "a#1", "v1", "First") }), &["s1"]).await;
+    world.sync(&node).await;
+
+    assert_eq!(
+        world.send(&node, comment("hello"), "i1", true).await,
+        WriteOutcome::Applied {
+            comment: Some("C_1".to_owned())
+        }
+    );
+    assert_eq!(
+        world.receipt("i1").await,
+        ("applied".to_owned(), Some("C_1".to_owned()))
+    );
+
+    let mut lost = world.read();
+    lost["lose"] = json!("provider_comment");
+    world.write(lost);
+    assert_eq!(
+        world.send(&node, comment("again"), "i2", true).await,
+        WriteOutcome::Unknown
+    );
+    assert_eq!(world.receipt("i2").await.0, "unknown");
+    assert_eq!(world.read()["sent"]["provider_comment"], 2);
+
+    assert_eq!(
+        world.send(&node, comment("no"), "i3", false).await,
+        WriteOutcome::Denied
+    );
+    assert_eq!(
+        world.send(&node, comment(""), "i4", true).await,
+        WriteOutcome::Refused(WriteRefusal::Invalid)
+    );
+    assert_eq!(
+        world
+            .send(&node, comment(&"x".repeat(64 * 1024 + 1)), "i5", true)
+            .await,
+        WriteOutcome::Refused(WriteRefusal::Invalid)
+    );
+    assert_eq!(world.read()["sent"]["provider_comment"], 2);
+}
+
+#[tokio::test]
+async fn spec_provider_026_reaction_refused_when_stale() {
+    let Some(node) = node() else {
+        eprintln!("node is not installed; the scripted provider cannot run");
+        return;
+    };
+    let world = world(json!({ "h1": item("s1", "a#1", "v1", "First") }), &["s1"]).await;
+    world.sync(&node).await;
+    let react = |on| WriteAct::React {
+        target: None,
+        reaction: "+1".to_owned(),
+        on,
+    };
+    assert_eq!(
+        world.send(&node, react(true), "r1", true).await,
+        WriteOutcome::Applied { comment: None }
+    );
+    assert_eq!(world.read()["reactions"]["h1/issue/+1"], true);
+
+    let mut changed = world.read();
+    changed["items"]["h1"]["version"] = json!("v2");
+    world.write(changed);
+    assert_eq!(
+        world.send(&node, react(false), "r2", true).await,
+        WriteOutcome::Refused(WriteRefusal::Conflict)
+    );
+    assert!(world
+        .store
+        .read_write(world.binding.clone(), "r2".to_owned(), "run-1".to_owned())
+        .await
+        .unwrap()
+        .is_none());
+
+    let mut narrowed = world.read();
+    narrowed["items"]["h1"]["version"] = json!("v1");
+    narrowed["capabilities"] = json!(["read", "poll"]);
+    world.write(narrowed);
+    assert_eq!(
+        world.send(&node, react(false), "r3", true).await,
+        WriteOutcome::Refused(WriteRefusal::Unsupported)
+    );
+    assert_eq!(world.read()["sent"]["provider_react"], 1);
 }

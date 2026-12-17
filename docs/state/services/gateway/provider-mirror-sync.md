@@ -145,8 +145,11 @@ the final commit, and the store tests check the early puts
   tests and the eval story run. It keeps no state: every call reads
   `world.json` in its working directory (`items` by handle, an append-only
   `log` of puts and removals that number cursors index, a `floor` below which
-  cursors expire, a `page` size, `revoked` scopes), so a check changes the
-  provider's world between syncs by rewriting that file.
+  cursors expire, a `page` size, `revoked` scopes, the scope's
+  `capabilities`, and `lose`, a write tool whose next call takes effect and
+  then exits without answering). It records `comments` by intent,
+  `reactions` by target and how many writes it was `sent`, so a check changes
+  the provider's world between syncs by rewriting that file.
 
 ## A list
 
