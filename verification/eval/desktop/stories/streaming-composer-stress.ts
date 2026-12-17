@@ -94,18 +94,22 @@ export default story(
       (_, index) => `chunk-${index + 1} streaming payload segment. `,
     )
     const finalMarker = `chunk-${STREAM_CHUNKS} streaming payload segment.`
-    await agent.queueTurn({
-      steps: [
-        { do: "text", chunks: chunks.slice(0, 15) },
-        {
+    const streamSteps: Record<string, unknown>[] = []
+    for (let i = 0; i < chunks.length; i += 2) {
+      streamSteps.push({ do: "text", chunks: chunks.slice(i, i + 2) })
+      if (i === 14) {
+        streamSteps.push({
           do: "tool",
           title: "Inspect src/conversation/ui/transcript.tsx",
           rawInput: { path: "src/conversation/ui/transcript.tsx" },
-        },
-        { do: "text", chunks: chunks.slice(15) },
-        { do: "end" },
-      ],
-    })
+        })
+      }
+      if (i + 2 < chunks.length) {
+        streamSteps.push({ do: "pause", ms: 40 })
+      }
+    }
+    streamSteps.push({ do: "end" })
+    await agent.queueTurn({ steps: streamSteps })
 
     await client.conversation.submit(
       client.conversation.prepare(conversationId, "Stream a long multi-chunk reply"),
@@ -118,63 +122,95 @@ export default story(
       "streaming reply to begin arriving",
     )
 
-    await page.evaluate(() => {
-      const w = window as unknown as {
-        __streamInputPerf?: {
-          inputDelays: number[]
-          longTasks: number[]
-          disconnect: () => void
+    await page.evaluate(
+      ({ transcriptSelector, fieldSelector }) => {
+        const w = window as unknown as {
+          __streamInputPerf?: {
+            deliveredInputs: number
+            inputDelays: number[]
+            longTasks: number[]
+            transcriptMutations: number
+            disconnect: () => void
+          }
         }
-      }
-      const inputDelays: number[] = []
-      const longTasks: number[] = []
-      const observers: PerformanceObserver[] = []
-      if (typeof PerformanceObserver !== "undefined") {
-        try {
-          const eventObserver = new PerformanceObserver((list) => {
-            for (const entry of list.getEntries()) {
-              if (entry.name === "keydown" || entry.name === "input") {
-                const timing = entry as PerformanceEventTiming
-                const processing =
-                  timing.processingEnd > 0
-                    ? timing.processingEnd - timing.startTime
-                    : timing.duration
-                inputDelays.push(Math.max(0, processing))
+        const state = {
+          deliveredInputs: 0,
+          inputDelays: [] as number[],
+          longTasks: [] as number[],
+          transcriptMutations: 0,
+          disconnect: () => {},
+        }
+        const observers: PerformanceObserver[] = []
+        const fieldEl = document.querySelector(fieldSelector)
+        const onInput = () => {
+          state.deliveredInputs += 1
+        }
+        fieldEl?.addEventListener("input", onInput)
+
+        const transcriptEl = document.querySelector(transcriptSelector)
+        const mutationObserver = new MutationObserver((records) => {
+          state.transcriptMutations += records.length
+        })
+        if (transcriptEl) {
+          mutationObserver.observe(transcriptEl, {
+            childList: true,
+            subtree: true,
+            characterData: true,
+          })
+        }
+
+        if (typeof PerformanceObserver !== "undefined") {
+          try {
+            const eventObserver = new PerformanceObserver((list) => {
+              for (const entry of list.getEntries()) {
+                if (entry.name === "input") {
+                  const timing = entry as PerformanceEventTiming
+                  const processing =
+                    timing.processingEnd > 0
+                      ? timing.processingEnd - timing.startTime
+                      : timing.duration
+                  state.inputDelays.push(Math.max(0, processing))
+                }
               }
-            }
-          })
-          eventObserver.observe({
-            type: "event",
-            buffered: false,
-            durationThreshold: 0,
-          } as PerformanceObserverInit)
-          observers.push(eventObserver)
-        } catch {
-          void 0
+            })
+            eventObserver.observe({
+              type: "event",
+              buffered: false,
+              durationThreshold: 0,
+            } as PerformanceObserverInit)
+            observers.push(eventObserver)
+          } catch {
+            void 0
+          }
+          try {
+            const longTaskObserver = new PerformanceObserver((list) => {
+              for (const entry of list.getEntries()) {
+                state.longTasks.push(entry.duration)
+              }
+            })
+            longTaskObserver.observe({ entryTypes: ["longtask"] })
+            observers.push(longTaskObserver)
+          } catch {
+            void 0
+          }
         }
-        try {
-          const longTaskObserver = new PerformanceObserver((list) => {
-            for (const entry of list.getEntries()) {
-              longTasks.push(entry.duration)
-            }
-          })
-          longTaskObserver.observe({ entryTypes: ["longtask"] })
-          observers.push(longTaskObserver)
-        } catch {
-          void 0
-        }
-      }
-      w.__streamInputPerf = {
-        inputDelays,
-        longTasks,
-        disconnect: () => {
+        state.disconnect = () => {
+          fieldEl?.removeEventListener("input", onInput)
+          mutationObserver.disconnect()
           for (const observer of observers) observer.disconnect()
-        },
-      }
-    })
+        }
+        w.__streamInputPerf = state
+      },
+      { transcriptSelector: TRANSCRIPT, fieldSelector: FIELD },
+    )
 
     let frameStats: Awaited<ReturnType<typeof measureFrames>>
-    let inputPerf: { readonly inputDelays: number[]; readonly longTasks: number[] }
+    let inputPerf: {
+      readonly deliveredInputs: number
+      readonly inputDelays: number[]
+      readonly longTasks: number[]
+      readonly transcriptMutations: number
+    }
     try {
       frameStats = await measureFrames(page, async () => {
         await page.keyboard.type(TYPED_FOLLOW_UP, { delay: 10 })
@@ -189,15 +225,19 @@ export default story(
       inputPerf = await page.evaluate(() => {
         const w = window as unknown as {
           __streamInputPerf?: {
+            deliveredInputs: number
             inputDelays: number[]
             longTasks: number[]
+            transcriptMutations: number
             disconnect: () => void
           }
         }
         w.__streamInputPerf?.disconnect()
         return {
+          deliveredInputs: w.__streamInputPerf?.deliveredInputs ?? 0,
           inputDelays: w.__streamInputPerf?.inputDelays ?? [],
           longTasks: w.__streamInputPerf?.longTasks ?? [],
+          transcriptMutations: w.__streamInputPerf?.transcriptMutations ?? 0,
         }
       })
     }
@@ -209,14 +249,22 @@ export default story(
       "final streaming chunk to settle in transcript",
     )
 
-    const sortedInputs = [...inputPerf.inputDelays].sort((a, b) => a - b)
-    const inputP50 = percentile(sortedInputs, 0.5)
-    const inputP95 = percentile(sortedInputs, 0.95)
-    const inputMax = sortedInputs.at(-1) ?? 0
+    const EVENT_TIMING_FLOOR_MS = 16
+    const omittedFastCount = Math.max(
+      0,
+      inputPerf.deliveredInputs - inputPerf.inputDelays.length,
+    )
+    const boundedInputs = [
+      ...Array.from({ length: omittedFastCount }, () => EVENT_TIMING_FLOOR_MS),
+      ...inputPerf.inputDelays,
+    ].sort((a, b) => a - b)
+    const inputP50 = percentile(boundedInputs, 0.5)
+    const inputP95 = percentile(boundedInputs, 0.95)
+    const inputMax = boundedInputs.at(-1) ?? 0
     const maxLongTask = inputPerf.longTasks.reduce((max, ms) => Math.max(max, ms), 0)
 
     console.info(
-      `[PERFBUDGET-002] frames=${frameStats.frames} frameP50=${frameStats.p50Ms.toFixed(1)}ms frameP95=${frameStats.p95Ms.toFixed(1)}ms frameMax=${frameStats.maxDeltaMs.toFixed(1)}ms inputEvents=${sortedInputs.length} inputP50=${inputP50.toFixed(1)}ms inputP95=${inputP95.toFixed(1)}ms inputMax=${inputMax.toFixed(1)}ms longTasks=${inputPerf.longTasks.length} maxLongTask=${maxLongTask.toFixed(1)}ms`,
+      `[PERFBUDGET-002] frames=${frameStats.frames} frameP50=${frameStats.p50Ms.toFixed(1)}ms frameP95=${frameStats.p95Ms.toFixed(1)}ms frameMax=${frameStats.maxDeltaMs.toFixed(1)}ms deliveredInputs=${inputPerf.deliveredInputs} reportedTimings=${inputPerf.inputDelays.length} transcriptMutations=${inputPerf.transcriptMutations} inputP50=${inputP50.toFixed(1)}ms inputP95=${inputP95.toFixed(1)}ms inputMax=${inputMax.toFixed(1)}ms longTasks=${inputPerf.longTasks.length} maxLongTask=${maxLongTask.toFixed(1)}ms`,
     )
 
     assert.ok(
@@ -224,8 +272,12 @@ export default story(
       `missing frame samples (${JSON.stringify(frameStats)})`,
     )
     assert.ok(
-      sortedInputs.length >= TYPED_FOLLOW_UP.length,
-      `expected at least ${TYPED_FOLLOW_UP.length} input events, got ${sortedInputs.length}`,
+      inputPerf.deliveredInputs >= TYPED_FOLLOW_UP.length,
+      `expected at least ${TYPED_FOLLOW_UP.length} delivered input events, got ${inputPerf.deliveredInputs}`,
+    )
+    assert.ok(
+      inputPerf.transcriptMutations > 0,
+      "expected transcript DOM updates to overlap the measured typing window",
     )
     const inputBudgetMs = FRAME_BUDGET_MS * 2
     assert.ok(
