@@ -1702,13 +1702,7 @@ pub(super) async fn read_view(
         // renders; this gateway is not going to run that agent. A replica
         // with no selection is not given a passive view: there is no saved
         // agent to keep.
-        let mut view = match wire_view(state, opened.view.clone()).await {
-            Ok(view) => view,
-            Err(
-                ConversationError::ModelUnavailable | ConversationError::ApprovalModeUnavailable,
-            ) => passive_shared_view(state, opened.view).await?,
-            Err(error) => return Err(error),
-        };
+        let mut view = wire_view(state, opened.view, WithoutListing::Passive).await?;
         name_note_authors(state, session, &mut view).await;
         return Ok(ReadView {
             view,
@@ -1737,7 +1731,7 @@ pub(super) async fn read_view(
         publish_retry(&mut fields, None);
         serde_json::from_value(Value::Object(fields)).map_err(|_| ConversationError::Unavailable)?
     } else {
-        wire_view(state, view).await?
+        wire_view(state, view, WithoutListing::Unavailable).await?
     };
     name_note_authors(state, session, &mut view).await;
     Ok(ReadView {
@@ -2456,6 +2450,12 @@ fn point(
     })
 }
 
+#[derive(Clone, Copy)]
+enum WithoutListing {
+    Passive,
+    Unavailable,
+}
+
 /// The authenticated catalog owns display facts and preset descriptions. The
 /// application view owns the committed selection; the wire joins them once.
 ///
@@ -2466,34 +2466,37 @@ fn point(
 async fn wire_view(
     state: &ProductRouteState,
     view: ApplicationConversationView,
+    without_listing: WithoutListing,
 ) -> Result<WireConversationView, ConversationError> {
     let selection = view
         .selection
         .clone()
         .ok_or(ConversationError::Unavailable)?;
-    let listing = state.agents_listing();
+    let Some(listing) = state.agents_listing() else {
+        return match without_listing {
+            WithoutListing::Passive => passive_view(state, view).await,
+            WithoutListing::Unavailable => Err(ConversationError::Unavailable),
+        };
+    };
     let model = listing
-        .as_ref()
-        .and_then(|catalog| {
-            catalog
-                .agents
-                .iter()
-                .find(|agent| agent.agent == selection.agent.name())
-        })
+        .agents
+        .iter()
+        .find(|agent| agent.agent == selection.agent.name())
         .and_then(|agent| {
             agent
                 .models
                 .iter()
                 .find(|model| model.model_id == selection.model)
         })
-        .ok_or(ConversationError::ModelUnavailable)?;
-    if !model
-        .approval_modes
-        .iter()
-        .any(|mode| mode.id.as_str() == selection.approval_mode.as_str())
-    {
-        return Err(ConversationError::ApprovalModeUnavailable);
-    }
+        .filter(|model| {
+            model
+                .approval_modes
+                .iter()
+                .any(|mode| mode.id.as_str() == selection.approval_mode.as_str())
+        });
+    let Some(model) = model else {
+        return passive_view(state, view).await;
+    };
     let conversation_id = view.conversation_id.clone();
     let mut value = serde_json::to_value(view).map_err(|_| ConversationError::Unavailable)?;
     let fields = value
@@ -2525,13 +2528,18 @@ async fn wire_view(
         );
         runtime.insert("reasoning".into(), Value::Bool(model.reasoning));
     }
+    publish_service_facts(state, &conversation_id, fields).await?;
+    serde_json::from_value(value).map_err(|_| ConversationError::Unavailable)
+}
+
+async fn publish_service_facts(
+    state: &ProductRouteState,
+    conversation_id: &str,
+    fields: &mut serde_json::Map<String, Value>,
+) -> Result<(), ConversationError> {
     if let Some(service) = state.conversation.service.as_ref() {
-        // One snapshot. Unbound storage is off and has no row. A read that
-        // fails is not that: the view would otherwise show the preference off
-        // and drop auto-resuming while the durable row is still open, or
-        // show them from two moments.
         let id =
-            ConversationId::new(&conversation_id).map_err(|_| ConversationError::InvalidInput)?;
+            ConversationId::new(conversation_id).map_err(|_| ConversationError::InvalidInput)?;
         let snapshot = service.usage_limit_snapshot(&id).await?;
         fields.insert("usageLimitAutoContinue".into(), json!(snapshot.enabled));
         publish_retry(fields, service.failure_retry(&id));
@@ -2556,7 +2564,7 @@ async fn wire_view(
     } else {
         publish_retry(fields, None);
     }
-    serde_json::from_value(value).map_err(|_| ConversationError::Unavailable)
+    Ok(())
 }
 
 /// Says a failure waits for a retry only while the retry loop will send it
@@ -2587,26 +2595,13 @@ fn publish_retry(fields: &mut serde_json::Map<String, Value>, retry: Option<Fail
     }
 }
 
-/// A shared transcript whose agent or model is not in this gateway's catalog.
-/// The selection is kept as the grantor saved it. The runtime display facts
-/// that catalog would have supplied are left off, and every approval mode is
-/// offered so the saved one is still a choice the client accepts. Nothing
-/// here can be run.
-async fn passive_shared_view(
+async fn passive_view(
     state: &ProductRouteState,
     view: ApplicationConversationView,
 ) -> Result<WireConversationView, ConversationError> {
     let conversation_id = view.conversation_id.clone();
     let mut fields = passive_view_fields(state, view)?;
-    if let Some(service) = state.conversation.service.as_ref() {
-        let id =
-            ConversationId::new(&conversation_id).map_err(|_| ConversationError::InvalidInput)?;
-        let snapshot = service.usage_limit_snapshot(&id).await?;
-        fields.insert("usageLimitAutoContinue".into(), json!(snapshot.enabled));
-        publish_retry(&mut fields, service.failure_retry(&id));
-    } else {
-        publish_retry(&mut fields, None);
-    }
+    publish_service_facts(state, &conversation_id, &mut fields).await?;
     serde_json::from_value(Value::Object(fields)).map_err(|_| ConversationError::Unavailable)
 }
 

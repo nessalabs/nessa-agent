@@ -268,9 +268,15 @@ async fn settle(world: &World) -> AgentRuntimeStatus {
 }
 
 fn publish_blocking(catalog: &Catalog, version: &str) {
+    publish_rules(catalog, |band| {
+        band["blockedCliVersions"] = serde_json::json!([version]);
+    });
+}
+
+fn publish_rules(catalog: &Catalog, change: impl FnOnce(&mut serde_json::Value)) {
     let mut rules: serde_json::Value =
         serde_json::from_str(include_str!("../../../../catalog/runtimes.json")).unwrap();
-    rules["agents"]["opencode"]["bands"][0]["blockedCliVersions"] = serde_json::json!([version]);
+    change(&mut rules["agents"]["opencode"]["bands"][0]);
     catalog
         .publish(
             catalog.current().id().next(),
@@ -429,6 +435,40 @@ async fn spec_hostrt_021_blocked_never_runs() {
         world.runtimes.status(opencode()).state,
         RuntimeState::Blocked
     );
+}
+
+#[tokio::test]
+async fn spec_catalog_006_publish_raises_minimum() {
+    let world = world(login(&[Path::new("/login")]), &[]);
+    world.probe.install("/login/opencode", 1, IN_BAND);
+    let ready = settle(&world).await;
+    assert_eq!(ready.state, RuntimeState::Ready);
+    let before = world.catalog.current().id();
+    publish_rules(&world.catalog, |band| {
+        band["minCliVersion"] = serde_json::json!("1.18.32");
+        band["maxTestedCliVersion"] = serde_json::json!("1.18.32");
+    });
+    assert!(world.catalog.current().id() > before);
+    assert_eq!(
+        world
+            .runtimes
+            .admit(opencode(), &world.catalog.admission())
+            .unwrap_err(),
+        RuntimeRefusal::Outdated
+    );
+    let outdated = tokio::time::timeout(Duration::from_secs(5), async {
+        loop {
+            let status = world.runtimes.status(opencode());
+            if status.state == RuntimeState::Outdated {
+                break status;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .unwrap();
+    assert!(outdated.generation > ready.generation);
+    assert_eq!(outdated.required.as_deref(), Some("1.18.32"));
 }
 
 #[tokio::test]
@@ -894,7 +934,7 @@ async fn spec_hostrt_042_link_moved_before_spawn() {
 }
 
 #[tokio::test]
-async fn spec_hostrt_042_link_moved_while_its_version_is_asked() {
+async fn spec_hostrt_042_link_moved_while_asked() {
     let world = world(login(&[Path::new("/login")]), &[]);
     settle(&world).await;
     world.probe.asked.lock().unwrap().clear();

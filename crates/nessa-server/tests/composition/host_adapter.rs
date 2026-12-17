@@ -257,7 +257,7 @@ fn spec_hostrt_003_moved_program_changed() {
 }
 
 #[test]
-fn spec_hostrt_042_file_changed_behind_its_path_after_spawn() {
+fn spec_hostrt_042_file_changed_after_spawn() {
     let catalog = baseline().unwrap();
     let runtimes = FakeRuntimes::ready(AgentId::OPENCODE, "/bin/opencode");
     let environment = crate::agents::application::UncapturedEnvironment::default();
@@ -811,6 +811,34 @@ fn spec_agent_033_change_reaches_next_open() {
         .unwrap();
     command.admit().unwrap().release().unwrap();
     command.check_turn().unwrap();
+}
+
+#[test]
+fn spec_hostrt_022_publish_while_agent_runs() {
+    let catalog = listing(&[AgentId::OPENCODE]);
+    let command = direct_program_use(
+        AgentId::OPENCODE,
+        ExecutableUseSnapshot::unmanaged(PathBuf::from("/mock/mock-opencode")),
+        Arc::new(catalog.clone()),
+        None,
+    );
+    let mut running = command.admit().unwrap();
+    running.spawned();
+    let before = catalog.current().id();
+    let publisher = catalog.clone();
+    let (published, landed) = std::sync::mpsc::channel();
+    std::thread::spawn(move || {
+        published
+            .send(retire_all_but(&publisher, &[AgentId::OPENCODE]))
+            .unwrap();
+    });
+    let id = landed
+        .recv_timeout(std::time::Duration::from_secs(5))
+        .expect("a publish does not wait for a running agent");
+    assert!(id > before);
+    assert_eq!(catalog.current().id(), id);
+    command.check_turn().unwrap();
+    running.release().unwrap();
 }
 
 #[test]

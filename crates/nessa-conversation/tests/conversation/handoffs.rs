@@ -2849,10 +2849,16 @@ async fn recover_saved_mode(drop_target: bool) {
     );
     assert_eq!(fixture.record(&id).await.model(), &model);
     if drop_target {
-        assert!(matches!(
-            fixture.service.read(id, caller("read")).await,
-            Err(ConversationError::ApprovalModeUnavailable)
-        ));
+        let view = fixture.service.read(id, caller("read")).await.unwrap();
+        assert_eq!(
+            view.lifecycle.phase,
+            nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent
+        );
+        assert_eq!(
+            view.selection.map(|selection| selection.model),
+            Some(model.as_str().to_owned())
+        );
+        assert_eq!(fixture.claude.open_calls.load(Ordering::SeqCst), 0);
     }
     fixture.retire().await;
 }

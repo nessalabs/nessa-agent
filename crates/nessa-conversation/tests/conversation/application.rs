@@ -5256,17 +5256,28 @@ async fn a_conversation_refused_for_its_missing_agent_does_not_keep_the_slot_it_
         None,
     )
     .unwrap();
-    assert!(matches!(
-        without_codex
+    for _ in 0..2 {
+        let view = without_codex
             .read(stranded.clone(), caller("panel", "reopen"))
-            .await,
-        Err(ConversationError::AgentNotConfigured)
-    ));
-    // Refused the same way however many times it is asked: the slot going back
-    // is not a retry reaching a different answer.
+            .await
+            .unwrap();
+        assert_eq!(
+            view.lifecycle.phase,
+            nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent
+        );
+    }
     assert!(matches!(
         without_codex
-            .read(stranded, caller("panel", "reopen"))
+            .submit(
+                stranded,
+                caller("panel", "send"),
+                "refused-send".into(),
+                SubmittedMessage {
+                    text: "still here?".into(),
+                    ..Default::default()
+                },
+                SubmissionMode::Queue,
+            )
             .await,
         Err(ConversationError::AgentNotConfigured)
     ));

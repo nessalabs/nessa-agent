@@ -550,7 +550,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_catalog_013_a_config_naming_agents_catalog_is_refused_naming_the_key() {
+    fn spec_catalog_013_catalog_key_refused() {
         let refused = RuntimeConfig::parse(br#"{"agents":{"catalog":"/m.json","workspace":"/w"}}"#)
             .unwrap_err()
             .to_string();
@@ -592,7 +592,7 @@ mod tests {
 
     #[cfg(unix)]
     #[tokio::test]
-    async fn a_desktop_start_removes_only_the_catalog_key() {
+    async fn spec_catalog_013_desktop_removes_catalog_key() {
         use std::io::Write;
         let root = tempfile::tempdir().unwrap();
         let namespace = root.path().join("namespace");

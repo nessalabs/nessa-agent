@@ -42,7 +42,7 @@ A person changes one gateway's catalog through `<namespace>/catalog/override.jso
   Required scenarios: invalid-override-keeps-last
 - **CATALOG-006** [model]: Every publish has a new `SnapshotId`; a runtime status of an older id never admits a launch.
   Model rules: gateway-catalog-snapshot#SnapshotIdGrows, gateway-catalog-snapshot#AdmitMatchesCurrentRules
-  Required scenarios: override-raises-minimum
+  Required scenarios: publish-raises-minimum
 - **CATALOG-007** [model]: A change reaches new provider builds, `agents.listed` and the egress without a restart; a model the snapshot no longer has is refused at the next build as `model_unavailable`.
   Model rules: gateway-catalog-snapshot#SnapshotConverges
   Required scenarios: override-adds-a-model
@@ -114,6 +114,7 @@ Adversarial review. Recheck runtime identity after I/O, exclude registered accou
 
 ## Observations and assumptions
 
+- CATALOG-006 `publish-raises-minimum`: `spec_catalog_006_publish_raises_minimum` in `crates/nessa-gateway/tests/agents/local_host_runtimes.rs` (a ready status settled under the older snapshot is refused `agent_runtime_outdated` at the next admission and re-settles as outdated under the new minimum). CATALOG-033 waits on the remote signed catalog (P1-C2), which waits on a published release.
 - Token limits have one owner, `models.json`; a price row repeats its model's limits and is refused unless they are equal.
 - Data never names something Nessa runs, except detection facts, display-only install and update command text (never executed) and, in Phase 2, a `standard-acp` program basename with bounded arguments behind per-host enablement.
 - Shared (enterprise) replicas each read their own accepted override and can differ for one poll interval.

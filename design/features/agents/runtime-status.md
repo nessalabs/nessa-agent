@@ -27,9 +27,9 @@ A launch the status does not admit is refused with
 
 - **RUNUPD-001**: Only an active admin may call `agents.recheckRuntimes` or `agents.setExecutablePath`: Cedar action `runtime.manage`, permitted to an active admin holding the `credential.manage` grant, like every other admin action; a member, paired phone, app, peer gateway and guest are refused `forbidden` before the handler. `agents.runtimeStatus` is a read under `server.read`.
   Required scenarios: only-an-admin-reaches-the-runtime-commands
-- **RUNUPD-002**: `agents.runtimeStatus`, the `runtimes` of `agents.list` and every `agents.listed` frame return HostRuntimes' published status and generation, never a copy, with the snapshot and gateway process it came from; they start no process, and the agents subscription sends again each time HostRuntimes publishes.
+- **RUNUPD-002**: `agents.runtimeStatus`, the `runtimes` of `agents.list` and every `agents.listed` frame return HostRuntimes' published status and generation, never a copy, with the snapshot and gateway process it came from; they start no runtime check and no new generation (the sign-in reads a status read may start belong to readiness, HOSTRT-009, and to a standard agent's sign-in check, AGENT-038), and the agents subscription sends again each time HostRuntimes publishes.
   Model rules: gateway-agent-runtime-status#StatusCurrent
-  Required scenarios: status-starts-no-process, catalog-carries-published-status
+  Required scenarios: status-starts-no-runtime-check, catalog-carries-published-status
 - **RUNUPD-003**: `agents.setExecutablePath` refuses an invalid candidate with `agent_executable_invalid` and its reason and stores nothing; a valid one is stored as the path it was asked for (HOSTRT-042: the program runs by that path, which resolves to the file that was checked) in `launch-sources.json`, beside the mock choice and without changing it, with requested and outcome records, and HostRuntimes starts a new generation before it answers; the same request id for another path or setting is `request_reused`, judged by that agent's setting alone; a path that cannot be kept (not absolute, too long, a control character) is `invalid_request` and nothing is checked or stored; `null` clears the pin.
   Model rules: gateway-runtime-pin-command#NothingInvalidStored
   Required scenarios: invalid-pin-stores-nothing, pin-recorded-before-answer, request-reused, path-refused-before-check, retry-after-other-agent
@@ -59,8 +59,24 @@ A launch the status does not admit is refused with
 
 - P1-U builds the commands against the `HostRuntimes` port; R1b's
   `LocalHostRuntimes` reads the stored pin at each probe through
-  `RuntimePins`. RUNUPD-005's spawn scenario needs a real second program on
-  the gateway's computer, which the mock-agent eval world does not have yet.
+  `RuntimePins`. Pins reach a launch only through `HostLaunch` in a
+  packaged gateway; the eval world runs standalone on configured commands, so
+  RUNUPD-005 is checked in composition with two programs on disk
+  (`spec_runupd_005_pin_applies_to_next_spawn` in
+  `crates/nessa-server/tests/composition/current_agent.rs`: the live chat
+  keeps its process, a new chat spawns the new program, and the chat closed
+  in between resumes its own session on the new program). That test starts
+  from the status a stored pin produces (HostRuntimes answering ready at the
+  second program); the pin-to-status step is RUNUPD-003 and RUNUPD-004.
+- RUNUPD-002 `status-starts-no-runtime-check`:
+  `spec_runupd_002_status_starts_no_runtime_check` in
+  `crates/nessa-gateway/tests/product/socket/runtime_commands.rs` (status reads
+  admit, re-check and validate nothing and start no generation).
+  Review decision (2026-12-17): RUNUPD-002 said a status read starts "no
+  process", which was never true: an `agents.runtimeStatus` read refreshes
+  readiness (HOSTRT-009) and may start a standard agent's sign-in check
+  (AGENT-038). The rule now says what it owns: no runtime check and no new
+  generation.
 - The Re-check limit (`x-recheckBudget`) is the brief's recommended
   answer; each Re-check runs the person's shell profile.
 - A `launch-sources.json` that cannot be read loses its pins as it loses its

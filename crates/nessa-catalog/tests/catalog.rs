@@ -28,7 +28,7 @@ fn parse(value: &serde_json::Value) -> Result<RuntimeRules, RuntimeRulesError> {
 }
 
 #[test]
-fn the_baseline_names_every_agent_this_build_ships_with_a_band_for_its_adapter() {
+fn spec_catalog_014_baseline_rules_parse() {
     let catalog = baseline().unwrap();
     let snapshot = catalog.current();
     assert_eq!(snapshot.id(), SnapshotId::FIRST);
@@ -112,7 +112,7 @@ fn the_version_pattern_reads_the_version_a_cli_prints() {
 }
 
 #[test]
-fn a_rules_file_is_refused_whole_for_any_field_outside_its_shape() {
+fn spec_catalog_014_malformed_rules_refused() {
     let refused: Vec<(&str, Breaks)> = vec![
         (
             "unknown field",
@@ -208,6 +208,33 @@ fn publish_next(
             Err(stale) => expected = stale.current,
         }
     }
+}
+
+#[test]
+fn spec_catalog_001_readers_share_snapshot() {
+    let catalog = baseline().unwrap();
+    let held = catalog.current();
+    let admitted = {
+        let admission = catalog.admission();
+        assert!(std::ptr::eq(admission.snapshot(), held.as_ref()));
+        admission.snapshot().id()
+    };
+    assert!(std::sync::Arc::ptr_eq(&held, &catalog.current()));
+    assert_eq!(admitted, held.id());
+    let revision = held.revision();
+    let id = publish_next(
+        &catalog,
+        CatalogRevision::new(revision.get() + 1).unwrap(),
+        CatalogSource::Baseline,
+        members(),
+        OverrideState::None,
+    );
+    assert_eq!(held.id(), admitted);
+    assert_eq!(held.revision(), revision);
+    let after = catalog.current();
+    assert_eq!(after.id(), id);
+    assert_eq!(after.revision().get(), revision.get() + 1);
+    assert!(!std::sync::Arc::ptr_eq(&held, &after));
 }
 
 #[test]

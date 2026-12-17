@@ -830,7 +830,7 @@ fn provider_capture() -> Capture {
 
 #[cfg(unix)]
 #[test]
-fn spec_hostrt_006_the_captured_selectors_and_plumbing_reach_the_launch() {
+fn spec_hostrt_006_bedrock_by_shell() {
     let gateway = |key: &str| match key {
         "AWS_PROFILE" => Some(OsString::from("gateway")),
         "AWS_REGION" => Some(OsString::from("eu-west-1")),
@@ -906,6 +906,53 @@ fn spec_hostrt_006_user_settings_set_selectors_and_pass_the_rest_unhashed() {
 
 #[cfg(unix)]
 #[test]
+fn spec_hostrt_006_vertex_by_settings() {
+    let settings = crate::agents::infrastructure::UserSettings {
+        env: BTreeMap::from([
+            ("CLAUDE_CODE_USE_VERTEX".to_owned(), "1".to_owned()),
+            ("CLOUD_ML_REGION".to_owned(), "us-east5".to_owned()),
+            (
+                "ANTHROPIC_VERTEX_PROJECT_ID".to_owned(),
+                "settings-project".to_owned(),
+            ),
+        ]),
+        session: serde_json::Map::from_iter([(
+            "gcpAuthRefresh".to_owned(),
+            serde_json::json!("gcloud auth application-default login"),
+        )]),
+    };
+    let mut process = BTreeMap::from([(
+        OsString::from("ANTHROPIC_VERTEX_PROJECT_ID"),
+        OsString::from("shell-project"),
+    )]);
+    let mut credentials = BTreeMap::new();
+    let forwarded = build::user_settings(AgentId::CLAUDE, settings, &mut process, &mut credentials);
+    assert_eq!(
+        process,
+        BTreeMap::from([
+            (
+                OsString::from("ANTHROPIC_VERTEX_PROJECT_ID"),
+                OsString::from("settings-project")
+            ),
+            (
+                OsString::from("CLAUDE_CODE_USE_VERTEX"),
+                OsString::from("1")
+            ),
+            (
+                OsString::from("CLOUD_ML_REGION"),
+                OsString::from("us-east5")
+            ),
+        ])
+    );
+    assert!(forwarded.environment.is_empty());
+    assert_eq!(
+        forwarded.session.get("gcpAuthRefresh"),
+        Some(&serde_json::json!("gcloud auth application-default login"))
+    );
+}
+
+#[cfg(unix)]
+#[test]
 fn spec_hostrt_008_an_account_reads_its_own_folder_settings() {
     let account = BTreeMap::from([
         (
@@ -931,7 +978,7 @@ fn spec_hostrt_008_an_account_reads_its_own_folder_settings() {
 
 #[cfg(unix)]
 #[test]
-fn spec_hostrt_008_an_account_launch_never_takes_the_default_folders_settings() {
+fn spec_hostrt_008_account_folder_decides_provider() {
     let root = tempfile::tempdir().unwrap();
     let home = root.path().join("home");
     let work = root.path().join("work");

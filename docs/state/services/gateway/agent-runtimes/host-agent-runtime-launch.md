@@ -168,7 +168,7 @@ identity; a moved pin, link or identity re-probes and answers
 A version answer is kept only if the path still resolves to the same file with
 the same identity once the answer is in; otherwise it is dropped uncached and
 the candidate is asked again, at most three times
-(`spec_hostrt_042_link_moved_while_its_version_is_asked`). A link moved away
+(`spec_hostrt_042_link_moved_while_asked`). A link moved away
 and back while one answer runs is not seen; that is the accepted exec window.
 
 Because the started path stays the same when an update replaces the file
@@ -177,7 +177,7 @@ on (`AdmittedProcess`, handed to the SDK as the process's `ReportedVersion`).
 Right before `session/new` or `session/resume` the worker asks that process's
 `ReportedVersion::check_session`, which admits again and refuses with
 `agent_runtime_changed` when the path now resolves to a different file
-(`spec_hostrt_042_file_changed_behind_its_path_after_spawn`,
+(`spec_hostrt_042_file_changed_after_spawn`,
 `spec_hostrt_042_a_process_whose_file_was_replaced_opens_no_session`). The
 check is per process because one `ExecutableUse` serves every process started
 from one launch; the shared `ExecutableUse::check_session` keeps only the
