@@ -146,7 +146,8 @@ S12).
 can say what the agent can do. When that opening is refused because this
 gateway, as configured now, does not offer the conversation's saved selection
 (`refuses_selection_here` on `ConversationError`: an older build placed it on
-another machine; the catalog no longer lists its agent, its model, or that
+another machine; its agent is no longer configured here; the catalog no
+longer lists its agent, its model, or that
 approval mode for the model; the provider no longer offers the model), the
 read answers the same unopened fold described below, and a send is still
 refused with that reason. Every other refusal still refuses the read. The

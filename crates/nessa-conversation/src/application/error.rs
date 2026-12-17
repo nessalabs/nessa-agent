@@ -205,6 +205,7 @@ impl ConversationError {
         matches!(
             self,
             Self::EnvironmentNotConfigured
+                | Self::AgentNotConfigured
                 | Self::AgentUnavailable
                 | Self::ModelUnavailable
                 | Self::ModelNotOfferedByProvider

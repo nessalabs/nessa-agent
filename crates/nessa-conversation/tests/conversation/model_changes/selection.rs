@@ -1518,31 +1518,44 @@ async fn read_refused_as(
 }
 
 #[tokio::test]
-async fn a_closed_chat_whose_agent_was_retired_is_read_without_opening() {
-    let view = read_refused_as(ConversationError::AgentUnavailable)
-        .await
-        .unwrap();
-    assert_eq!(
-        view.lifecycle.phase,
-        nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent
-    );
-    assert!(view
-        .messages
-        .iter()
-        .any(|message| serde_json::to_string(message).unwrap().contains("before")));
+async fn a_selection_not_offered_here_is_read_without_opening() {
+    for refusal in [
+        ConversationError::EnvironmentNotConfigured,
+        ConversationError::AgentNotConfigured,
+        ConversationError::AgentUnavailable,
+        ConversationError::ModelUnavailable,
+        ConversationError::ModelNotOfferedByProvider,
+        ConversationError::ApprovalModeUnavailable,
+    ] {
+        let named = format!("{refusal:?}");
+        let view = read_refused_as(refusal).await.unwrap();
+        assert_eq!(
+            view.lifecycle.phase,
+            nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent,
+            "{named}"
+        );
+        assert!(
+            view.messages
+                .iter()
+                .any(|message| serde_json::to_string(message).unwrap().contains("before")),
+            "{named}"
+        );
+    }
 }
 
 #[tokio::test]
-async fn a_refusal_worth_asking_again_still_refuses_the_read() {
-    let refused = read_refused_as(ConversationError::LeaseRefused(
-        nessa_sdk::domain::agent_execution::leases::LeaseRefusal::EnvironmentBusy,
-    ))
-    .await
-    .unwrap_err();
-    assert!(matches!(
-        refused,
-        ConversationError::LeaseRefused(
-            nessa_sdk::domain::agent_execution::leases::LeaseRefusal::EnvironmentBusy
-        )
-    ));
+async fn every_other_refusal_still_refuses_the_read() {
+    use nessa_sdk::domain::agent_execution::leases::LeaseRefusal;
+    for refusal in [
+        ConversationError::LeaseRefused(LeaseRefusal::EnvironmentBusy),
+        ConversationError::LeaseRefused(LeaseRefusal::AgentUnavailable),
+        ConversationError::LeaseUnreadable,
+        ConversationError::PlacementUnreadable,
+        ConversationError::ProfileNotUsable,
+        ConversationError::ModelAccountMissing,
+    ] {
+        let named = format!("{refusal:?}");
+        let refused = read_refused_as(refusal).await.unwrap_err();
+        assert_eq!(format!("{refused:?}"), named);
+    }
 }

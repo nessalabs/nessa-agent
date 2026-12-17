@@ -126,6 +126,13 @@ export default story(
       abort,
       "the retired agent's idle harness to be ended",
     )
+    const unopened = await client.conversation.read(conversationId)
+    assert.equal(unopened.lifecycle.phase, "absent", "reading the chat opened its agent")
+    assert.ok(
+      unopened.messages.some((message) => message.userText === ACROSS),
+      "a chat on a retired catalog agent can still be read once its harness ended",
+    )
+    assert.equal(unopened.runtime, undefined, "a retired agent's chat is read as passive")
     await assert.rejects(
       client.conversation.submit(client.conversation.prepare(conversationId, AFTER)),
       (error: unknown) =>
