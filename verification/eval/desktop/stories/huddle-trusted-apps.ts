@@ -26,7 +26,7 @@ export default story(
     let revision = 1
     const untrustedRequests: string[] = []
 
-    const reviewKey = "review-huddle-1"
+    const reviewKey = "4f1c0d2e9a8b7c6d5e4f3a2b1c0d9e8f"
     const initialTurn = {
       executionId: "run-1",
       turn: 0,
@@ -54,7 +54,12 @@ export default story(
               attachments: [],
               files: [],
               status: "completed",
-              app: { server: SERVER_NAME, tool: APP_TOOL },
+              app: {
+                executionId: "run-1",
+                toolId: "call-1",
+                server: SERVER_NAME,
+                tool: APP_TOOL,
+              },
               parts: [
                 {
                   offset: 0,
@@ -294,7 +299,7 @@ export default story(
 
       await trustedRow
         .first()
-        .getByRole("button", { name: "Revoke", exact: true })
+        .getByRole("button", { name: `Revoke ${SERVER_NAME}`, exact: true })
         .click()
       await waitFor(
         () => untrustedRequests.length,

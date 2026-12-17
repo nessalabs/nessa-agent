@@ -38,9 +38,13 @@ export function defaultPeople(
 
 let tsxLoader: Promise<void> | undefined
 let clientPackage: Promise<typeof import("@nessa/client")> | undefined
-let productShapes:
-  | Promise<typeof import("../../../packages/nessa-client/src/protocol/product-shape.ts")>
-  | undefined
+type ProductShapes =
+  typeof import("../../../packages/nessa-client/src/protocol/product-shape.ts") &
+    Pick<
+      typeof import("../../../packages/nessa-client/src/generated/product-shapes.ts"),
+      "productMethodResults"
+    >
+let productShapes: Promise<ProductShapes> | undefined
 
 function registerTsx(): Promise<void> {
   tsxLoader ??= (async () => {
@@ -59,9 +63,12 @@ export async function loadClient() {
 }
 
 export async function loadProductShapes() {
-  productShapes ??= registerTsx().then(
-    () => import("../../../packages/nessa-client/src/protocol/product-shape.ts"),
-  )
+  productShapes ??= registerTsx().then(async () => ({
+    ...(await import("../../../packages/nessa-client/src/protocol/product-shape.ts")),
+    productMethodResults: (
+      await import("../../../packages/nessa-client/src/generated/product-shapes.ts")
+    ).productMethodResults,
+  }))
   return productShapes
 }
 

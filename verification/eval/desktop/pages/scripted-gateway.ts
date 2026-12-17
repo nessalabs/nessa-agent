@@ -35,7 +35,7 @@ const DEFAULT_METHODS = [
   "conversation.unsubscribe",
   "conversation.read",
   "conversation.subscribe",
-  "conversation.answerPermission",
+  "conversation.answer",
   "credential.list",
   "credential.revoke",
   "channel.list",
@@ -107,12 +107,20 @@ export async function openScriptedGatewayPage(
   })
 
   let subscriptions = 0
-  const { checkedAnswer, checkedEvent } = await loadProductShapes()
+  const { checkedAnswer, checkedEvent, productMethodResults } = await loadProductShapes()
+  const unknown = (options.methods ?? []).filter(
+    (method) => !Object.hasOwn(productMethodResults, method),
+  )
+  if (unknown.length > 0)
+    throw new Error(
+      `the scripted gateway offers methods the product does not have: ${unknown.join(", ")}`,
+    )
   const wireMistake = (error: unknown) => {
     const reason = `the scripted gateway sent what the real one never would: ${
       error instanceof Error ? error.message : String(error)
     }`
     pageErrors.push(reason)
+    console.error(reason)
     void page.close({ reason })
   }
 
