@@ -176,7 +176,7 @@ replays the same world against the real reducer and `questionView`.
 The existing model leaves out the gateway's exact ask check and the ordering
 of the confirmation read before the hold. The tests for #2268
 exercise these boundaries in the shared viewer and issue entry tests. The
-model also omits out-of-order reads (`DecisionReads` keeps the newest),
+model also omits out-of-order reads ([decision reads](decision-reads.md) owns them),
 chat renames during a send, keys and drawing.
 
 ## Model coverage
