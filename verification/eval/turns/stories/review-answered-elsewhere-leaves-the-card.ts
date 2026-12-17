@@ -11,16 +11,28 @@ import {
   waitForTurn,
 } from "../turns.ts"
 
-type Hold = { on: () => void; release: () => void }
+type Hold = {
+  on: () => void
+  release: () => void
+  refusals: () => number
+}
 
 async function holdEvents(page: Page): Promise<Hold> {
   let holding = false
+  let refused = 0
   const held: (() => void)[] = []
+  const answers = new Set<string>()
   await page.routeWebSocket(/\/session(?:\?|$)/, (socket) => {
     const server = socket.connectToServer()
-    socket.onMessage((raw) => server.send(raw))
+    socket.onMessage((raw) => {
+      const frame = JSON.parse(String(raw))
+      if (frame.method === "conversation.answer") answers.add(frame.id)
+      server.send(raw)
+    })
     server.onMessage((raw) => {
       const frame = JSON.parse(String(raw))
+      if (frame.type === "res" && answers.delete(frame.id) && frame.ok === false)
+        refused += 1
       if (holding && frame.type === "event") {
         held.push(() => socket.send(raw))
         return
@@ -37,6 +49,7 @@ async function holdEvents(page: Page): Promise<Hold> {
       holding = false
       for (const send of held.splice(0)) send()
     },
+    refusals: () => refused,
   }
 }
 
@@ -150,9 +163,16 @@ export default story(
     hold.on()
     await answerFromAnotherClient(client, conversationId, cardReview)
     await settled(client, conversationId, cardReview, abort)
+    const cardRefusedBefore = hold.refusals()
     await card.getByRole("button", { name: "Allow once", exact: true }).click({
       timeout: STEP_MS,
     })
+    await waitFor(
+      async () => hold.refusals() > cardRefusedBefore,
+      (refused) => refused,
+      abort,
+      "the late answer from the card to be refused",
+    )
     await card.waitFor({ state: "detached", timeout: STEP_MS })
     assert.equal(await page.getByText("This was already answered.").count(), 0)
     hold.release()
@@ -190,12 +210,16 @@ export default story(
     hold.on()
     await answerFromAnotherClient(client, conversationId, rowReview)
     await settled(client, conversationId, rowReview, abort)
+    const refusedBefore = hold.refusals()
     await row.locator('button[data-answer="once"]').first().click({ timeout: STEP_MS })
     await waitFor(
-      () => row.locator("button[data-answer]:not([disabled])").count(),
-      (enabled) => enabled === 0,
+      async () => ({
+        refused: hold.refusals() > refusedBefore,
+        phase: await row.getAttribute("data-phase"),
+      }),
+      ({ refused, phase }) => refused && phase === null,
       abort,
-      "the row to stop offering an answer",
+      "the late answer to be refused and the row to stop settling",
     )
     await offersNoAnswer(row, "the overview row")
     await offersNoAnswer(peek, "the peek")
