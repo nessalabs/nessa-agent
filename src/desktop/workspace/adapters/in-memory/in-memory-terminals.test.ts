@@ -27,6 +27,20 @@ describe("inMemoryTerminals", () => {
     expect(lists.map((list) => list.length)).toEqual([0, 1])
   })
 
+  it("answers a retried request with its closed terminal and opens a new one for a new request", async () => {
+    const source = inMemoryTerminals({ now: () => 5 })
+    let listed: readonly TerminalEntry[] = []
+    source.follow((list) => (listed = list))
+    const first = await source.open({ kind: "shell" }, "req-1", fit)
+    await source.close(first.id)
+    const retried = await source.open({ kind: "shell" }, "req-1", fit)
+    expect(retried.id).toBe(first.id)
+    expect(listed).toEqual([])
+    const fresh = await source.open({ kind: "shell" }, "req-2", fit)
+    expect(fresh.id).not.toBe(first.id)
+    expect(listed.map((each) => each.id)).toEqual([fresh.id])
+  })
+
   it("draws the prompt and cursor on the first row, echoes typing, and ends on close", async () => {
     const source = inMemoryTerminals({ now: () => 5 })
     let listed: readonly TerminalEntry[] = []

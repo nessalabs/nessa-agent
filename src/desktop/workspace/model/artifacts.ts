@@ -21,6 +21,20 @@ export interface ArtifactVersion {
   readonly size: number
   readonly author: ArtifactAuthor
   readonly recordedAt: number
+  readonly commentId?: string
+}
+
+export interface ArtifactThreadEdit {
+  readonly commentId: string
+  readonly version: number
+}
+
+export function threadEditsOf(
+  versions: readonly ArtifactVersion[],
+): readonly ArtifactThreadEdit[] {
+  return versions.flatMap((entry) =>
+    entry.commentId ? [{ commentId: entry.commentId, version: entry.version }] : [],
+  )
 }
 
 export interface ArtifactAnchor {

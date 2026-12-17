@@ -102,8 +102,6 @@ export function inMemoryTerminals({ now }: { now: () => number }): TerminalSourc
       screens.delete(terminalId)
       decoders.delete(terminalId)
       painters.delete(terminalId)
-      for (const [requestId, entry] of made)
-        if (entry.id === terminalId) made.delete(requestId)
       publish(terminals.filter((each) => each.id !== terminalId))
       return Promise.resolve()
     },

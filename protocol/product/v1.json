@@ -5117,6 +5117,10 @@
           "minimum": 1,
           "maximum": 67108864,
           "description": "Its length in bytes, at most 64 MiB."
+        },
+        "commentId": {
+          "$ref": "#/$defs/ArtifactCommentId",
+          "description": "The comment thread the agent made this version for, when its edit named one (edit_artifact's commentId); the thread's Edited rows are read from it. Absent for every other version."
         }
       },
       "required": [
