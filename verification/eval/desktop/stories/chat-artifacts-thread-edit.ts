@@ -4,9 +4,6 @@ import { gateway, mock, story } from "../../src/index.ts"
 import { artifactsNamed, openChat, runTurn } from "../artifacts.ts"
 import { editArtifact, publish, replyToComment, writeFile } from "../steps/artifacts.ts"
 
-// ARTIFACT-018: an edit the agent makes for a comment thread names it, and
-// the version records the thread as its cause; a thread the store does not
-// hold refuses the edit and records nothing.
 export default story(
   {
     rule: "ARTIFACT-018",

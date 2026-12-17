@@ -4,8 +4,6 @@ import { gateway, mock, story } from "../../src/index.ts"
 import { artifactsNamed, openChat, readText, runTurn } from "../artifacts.ts"
 import { editArtifact, listArtifacts, publish, writeFile } from "../steps/artifacts.ts"
 
-// ARTIFACT-017: in a later turn, with no artifactId in the person's message,
-// the agent finds the document with list_artifacts and edits it.
 export default story(
   {
     rule: "ARTIFACT-017",
@@ -23,7 +21,6 @@ export default story(
     const owner = await people.owner.app()
     const agent = world.agent("codex")
     const chat = await openChat(owner)
-    // Two turns, so the plan's version is the newer by the gateway's clock.
     await runTurn(
       owner,
       agent,

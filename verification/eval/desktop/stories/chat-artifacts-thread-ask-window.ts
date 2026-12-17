@@ -1,0 +1,143 @@
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { artifactsNamed, openArtifactInWindow, openChat, runTurn } from "../artifacts.ts"
+import {
+  editArtifact,
+  publish,
+  replyToComment,
+  say,
+  writeFile,
+} from "../steps/artifacts.ts"
+
+export default story(
+  {
+    rule: "ARTIFACT-019",
+    scenario: "ask-from-thread-box",
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "agent.mock",
+      "artifact.versions",
+      "artifact.comments",
+      "artifact.agent",
+      "artifact.window",
+    ],
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+  },
+  async ({ world, people, abort }) => {
+    const owner = await people.owner.app()
+    const agent = world.agent("codex")
+    const chat = await openChat(owner)
+    await runTurn(
+      owner,
+      agent,
+      chat,
+      "publish the plan",
+      [writeFile("outputs/plan.md", "# Plan\n\nOne.\n"), publish("outputs/plan.md")],
+      "published",
+      abort,
+    )
+    const [plan] = await artifactsNamed(owner, chat, "plan.md")
+    assert.ok(plan)
+    const { comment } = await owner.artifacts.comment({
+      conversationId: chat,
+      requestId: randomUUID(),
+      artifactId: plan.artifactId,
+      version: 1,
+      text: "Say more here",
+    })
+    const thread = comment.commentId
+    await agent.queueTurn({
+      steps: [
+        editArtifact(
+          plan.artifactId,
+          [{ old: "One.", new: "One, said more." }],
+          { save: "edit" },
+          thread,
+        ),
+        replyToComment(plan.artifactId, thread, "Said more in version ${edit.version}."),
+        say("Said more in the plan."),
+        { do: "end" },
+      ],
+    })
+
+    const window = await people.owner.window("chromium")
+    const page = window.page
+    await openArtifactInWindow(page, chat, "plan.md", abort)
+    const artifact = page.locator("[data-artifact-view]")
+    await artifact.getByRole("button", { name: "Comments", exact: true }).click()
+    const rail = artifact.getByRole("complementary", { name: "Comments" })
+    const row = rail.locator(`[data-thread="${thread}"]`)
+    await row.getByRole("button", { name: "Ask agent to edit" }).click()
+    assert.equal(
+      await rail
+        .getByRole("button", { name: "Ask agent", exact: true })
+        .getAttribute("aria-pressed"),
+      "true",
+      "the thread's box turns Ask on",
+    )
+    await rail.getByRole("textbox", { name: "Comment" }).fill("expand the first line")
+    await rail.getByRole("button", { name: "Send" }).click()
+
+    await waitFor(
+      async () => (await artifactsNamed(owner, chat, "plan.md"))[0]?.version,
+      (version) => version === 2,
+      abort,
+      "the agent's edit to show as version 2",
+    )
+    const versions = await owner.artifacts.versions({
+      conversationId: chat,
+      artifactId: plan.artifactId,
+    })
+    assert.equal(versions.versions.at(-1)?.commentId, thread, "the edit names the thread")
+    const sent = (await owner.conversation.read(chat)).messages.find((message) =>
+      message.userText?.includes("expand the first line"),
+    )
+    assert.equal(sent?.artifact?.commentId, thread, "the send names the thread")
+
+    await waitFor(
+      async () =>
+        (
+          await owner.artifacts.comments({
+            conversationId: chat,
+            artifactId: plan.artifactId,
+          })
+        ).comments
+          .find((each) => each.commentId === thread)
+          ?.replies.map((reply) => reply.text)
+          .join(" | ") ?? "",
+      (replies) => replies.includes("Said more in version 2."),
+      abort,
+      "the agent's reply to be written in the thread",
+    )
+    await row.getByText("Edited · v2").waitFor()
+    await row.getByText("Said more in version 2.").waitFor()
+    assert.equal(
+      await row.getByText("expand the first line").count(),
+      1,
+      "the ask is a reply in the thread",
+    )
+
+    await page.keyboard.press("Escape")
+    await rail.waitFor({ state: "detached" })
+    await page.keyboard.press("Escape")
+    await artifact.waitFor({ state: "detached" })
+    const folded = page
+      .getByRole("main", { name: "Conversations" })
+      .locator(`[data-thread-ask="${thread}"]`)
+    await folded.getByRole("button", { name: "Comment on ‘Plan’" }).waitFor()
+    assert.equal(
+      await folded.getByText("expand the first line").count(),
+      0,
+      "the ask's words stay folded",
+    )
+    await folded.getByRole("button", { name: "Show the ask" }).click()
+    await folded.getByText("expand the first line").waitFor()
+    await page.getByText("Said more in the plan.").first().waitFor()
+
+    await folded.getByRole("button", { name: "Comment on ‘Plan’" }).click()
+    await rail.locator(`[data-thread="${thread}"][data-active]`).waitFor()
+    assert.deepEqual(window.errors(), [])
+  },
+)

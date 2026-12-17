@@ -1,4 +1,9 @@
 import type { ArtifactAsk } from "./artifacts"
+
+export interface ThreadAskTurn {
+  readonly executions: readonly string[]
+  readonly working: boolean
+}
 import type { RetryCaption } from "./retry"
 import type { AgentPlan } from "./agent-plan"
 import type { ModelControl, ModelAttempt, ModelSelection } from "./model-choice"
@@ -245,6 +250,12 @@ export interface TurnMessage {
    */
   readonly spoken?: true
   readonly artifact?: ArtifactAsk
+  /**
+   * On the person's message sent from a comment thread, as the source read
+   * its turn: every attempt's execution (a reply the agent wrote for the ask
+   * carries one of them) and whether the turn still runs or waits to.
+   */
+  readonly threadAsk?: ThreadAskTurn
   /**
    * Set on the agent's reply while its turn still runs or waits to, as the
    * source reported the turn. Absent once the turn ended, however it ended:

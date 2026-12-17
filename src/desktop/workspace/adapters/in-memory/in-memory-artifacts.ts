@@ -8,6 +8,7 @@ import {
   type ArtifactComment,
   type ArtifactKey,
   type ArtifactVersion,
+  threadEditsOf,
 } from "../../model/artifacts"
 import type { FilePart } from "../../model/transcript"
 import type {
@@ -211,7 +212,11 @@ export function inMemoryArtifacts({
     },
     async newest(key) {
       const found = find(key)
-      return { version: newestOf(found).version, change: found.change }
+      return {
+        version: newestOf(found).version,
+        edits: threadEditsOf(found.versions.map((entry) => entry.version)),
+        change: found.change,
+      }
     },
     async comments(key) {
       const found = find(key)

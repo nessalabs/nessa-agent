@@ -72,16 +72,20 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: artifact-reads-follow-read, artifact-comments-follow-comment, artifact-writes-stay-with-owner
 - **ARTIFACT-011**: Deleting a chat removes its artifact comments, and no comment is written for it afterwards.
   Required scenarios: chat-delete-removes-comments
-- **ARTIFACT-012**: Ask agent sends a turn naming the artifact, its version and optionally a quote or comment; a send that names a thread the comment store does not hold on that artifact is refused (`comment_target_gone`), and a retry of a send already admitted is answered as it was. The agent reads it and its edit shows as a new version.
-  Required scenarios: ask-agent-with-quote
+- **ARTIFACT-012**: Ask agent sends a turn naming the artifact, its version and optionally a quote or comment; a send that names a thread the comment store does not hold on that artifact is refused (`comment_target_gone`), and a retry of a send already admitted is answered as it was. The agent reads it and its edit shows as a new version. Ask works from a new comment, from a reply, and from the thread's "Ask agent to edit" box, and typing `@` with the agent's name (or `@agent`) in a comment turns Ask on; it never turns it off.
+  Required scenarios: ask-agent-with-quote, ask-from-thread-box, ask-from-reply-by-name
 - **ARTIFACT-013**: An HTML page renders sandboxed: no network, no app IPC, links only through the host opener, view-only, never its source.
   Required scenarios: html-page-sandboxed
 - **ARTIFACT-015**: The agent reads a document or page in pages of one version, lists its comment threads in pages that fit one answer, and replies to a thread as the agent for the person who started its turn, in owner and report-started turns alike; an asked artifact reaches the agent as the chat lists it when each turn starts, or as removed. An ask from a comment thread tells the agent to reply in that thread with what it changed or its answer.
   Required scenarios: agent-reads-and-replies
 - **ARTIFACT-017**: The agent lists the chat's artifacts with `list_artifacts`: each artifact's id, name, media type, newest version, when that version was recorded and how many of its comment threads are open, the most recently versioned first, in pages that fit one answer, in owner and report-started turns alike. A page's cursor names a place in that order, so artifacts versioned or removed in between are neither skipped nor repeated, except the one that moved.
   Required scenarios: agent-finds-artifact-in-later-turn
-- **ARTIFACT-018**: When an ask names a comment thread, the agent's reply and any `edit_artifact` naming the thread (`commentId`) are written only while the turn's lease is live (`lease_ended`) and the comment store holds the thread on that artifact (`comment_target_gone`; a resolved thread takes them, as for people), both checked under the session lock that comment writes take. The edit's version records the thread as its cause (`commentId` on the version), and nothing else does. The agent has no tool to resolve a thread.
-  Required scenarios: edit-for-thread-records-cause
+- **ARTIFACT-018**: When an ask names a comment thread, the agent's reply and any `edit_artifact` naming the thread (`commentId`) are written only while the turn's lease is live (`lease_ended`) and the comment store holds the thread on that artifact (`comment_target_gone`; a resolved thread takes them, as for people), both checked under the session lock that comment writes take. The edit's version records the thread as its cause (`commentId` on the version), and nothing else does. The agent has no tool to resolve a thread. The thread shows "Edited · vN" for each version whose `commentId` names it, read from the versions.
+  Required scenarios: edit-for-thread-records-cause, ask-from-thread-box
+- **ARTIFACT-019**: The chat draws an ask that names a thread as one folded row, "Comment on ‘title’", that opens the artifact at that thread; unfolding it shows the ask's words. The agent's reply follows it as one line (the ask tells the agent the thread holds the answer), its steps folded as in any reply.
+  Required scenarios: ask-from-thread-box
+- **ARTIFACT-020**: A thread shows the agent working while any ask naming it that the desktop knows of has not ended, and "No reply" when the newest ask naming it ended with no reply written for it (a reply carries the execution of the turn that wrote it, and any attempt of a resent turn counts). The desktop works this out from the chat as read and keeps no working flag: a late, repeated or lost event can leave it behind, never make it show an ask as ended that has not, and reading the chat again catches it up.
+  Required scenarios: ask-from-reply-by-name
 - **ARTIFACT-016**: A document's tables fill its page at any page width: choosing Wide widens them, choosing Standard narrows them again, and a resized column keeps its share of the table rather than its pixels.
   Required scenarios: tables-fill-the-page-width
 - **ARTIFACT-021**: The comments rail closes before the artifact does: Esc, or a click outside the rail, closes only the rail, in the artifact view and in Outputs. A click that belongs to commenting (a comment highlight, selected text, the Comment or Ask agent buttons, the rail's edge, a menu or tooltip) leaves it open, and so does any click or Esc while the person has an unsent comment typed.
@@ -137,22 +141,15 @@ Sources, each quoted where a rule below rests on it:
   -019, -020). The stress steps the plan named are eval stories now
   (stress steps moved into `verification/eval/`): PR 1 adds
   `chat-artifacts-list-lookup.ts` (ARTIFACT-017) and
-  `chat-artifacts-thread-edit.ts` (ARTIFACT-018); PR 2 adds the comment ask
-  and ask-on-reply stories in the window. ARTIFACT-004 stays as it is: merging an edited
+  `chat-artifacts-thread-edit.ts` (ARTIFACT-018); PR 2 adds the window stories
+  `chat-artifacts-thread-ask-window.ts` (ARTIFACT-012, -018, -019) and
+  `chat-artifacts-reply-ask-window.ts` (ARTIFACT-012, -020). Both were built in one PR. ARTIFACT-004 stays as it is: merging an edited
   folder copy on publish was modelled and dropped, because the folder copy
   is a second copy of the document that the gateway cannot see, and three
   review rounds kept finding lost or silently dropped changes from it. The
   agent changes a document only with `edit_artifact`, whose old text must
   match the newest version.
-  Proposed rule text, moved into Requirements by the PR that builds each:
-
-  - `ARTIFACT-012` (proposed addition): Ask works from a new comment, from a reply, and from the thread's "Ask agent to edit" box, and typing the agent's name in a comment turns Ask on.
-
-  - `ARTIFACT-018` (proposed addition): the thread shows "Edited" for each version whose `commentId` names it, read from the versions.
-
-  - `ARTIFACT-019` (proposed): The chat draws an ask that names a thread, with the agent's turn for it, as one folded row that opens the artifact at that thread, with the agent's closing line under it; opening the row shows the ask and the steps.
-
-  - `ARTIFACT-020` (proposed): A thread shows the agent working while any ask naming it that the desktop knows of has not ended, and "No reply" for an ask whose turn ended with no reply written for it (a reply carries the execution of the turn that wrote it). The desktop works this out from the asks and turn ends it has heard of and keeps no working flag: a late, repeated or lost event can leave it behind, never make it show an ask as ended that has not, and reading the chat again catches it up.
+  All of E's rules are in Requirements now.
 
 ## Verification
 
@@ -198,3 +195,10 @@ Sources, each quoted where a rule below rests on it:
   (`an_edit_for_a_comment_thread_records_the_thread_while_the_store_holds_it`);
   the cause round-trips through the stored records
   (`a_replacement_its_request_and_its_comment_round_trip_through_the_semantic_stream`).
+- ARTIFACT-018's "Edited" rows: the desktop reads each version's thread from
+  `artifact.versions` (`artifacts-gateway.test.ts`).
+- ARTIFACT-012's `@` name: `artifact-comments.test.ts`.
+- ARTIFACT-020 beyond its story: working while any ask runs, "No reply" for
+  the newest ended ask, any attempt's reply counting, the person's own reply
+  not counting, and other artifacts' asks ignored
+  (`model/artifact-thread-asks.test.ts`).

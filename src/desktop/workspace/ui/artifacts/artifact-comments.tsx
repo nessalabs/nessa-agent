@@ -13,7 +13,9 @@ import {
   type ArtifactAuthor,
   type ArtifactComment,
   type ArtifactRefusal,
+  type ArtifactThreadEdit,
 } from "../../model/artifacts"
+import type { ThreadAskShown } from "../../model/artifact-thread-asks"
 import type { PendingComment } from "../../model/artifact-comment-pending"
 
 export interface CommentDraft {
@@ -35,6 +37,8 @@ export function CommentsRail({
   comments,
   agent,
   draft,
+  edits,
+  asks,
   active,
   onHover,
   onQuote,
@@ -52,6 +56,8 @@ export function CommentsRail({
   resolveRefusal?: ArtifactRefusal | undefined
   agent: string
   draft: CommentDraft | undefined
+  edits: readonly ArtifactThreadEdit[]
+  asks: ReadonlyMap<string, ThreadAskShown>
   active: string | undefined
   onHover: (thread?: string) => void
   onQuote: (quote?: string) => void
@@ -113,7 +119,7 @@ export function CommentsRail({
     setText("")
     const refusal = await onPost({
       text: checked.text,
-      ask: ask && !replyTo,
+      ask,
       ...(replyTo ? { replyTo: replyTo.commentId } : {}),
       ...(context?.anchor && !replyTo ? { anchor: context.anchor } : {}),
       ...(context?.quote && !replyTo ? { quote: context.quote } : {}),
@@ -220,6 +226,25 @@ export function CommentsRail({
                   {repliesTo(thread.commentId).map((row) => (
                     <PendingBody key={row.requestId} text={row.text} agent={agent} />
                   ))}
+                  {edits
+                    .filter((edit) => edit.commentId === thread.commentId)
+                    .map((edit) => (
+                      <p key={edit.version} className="artifact-thread-note">
+                        <span className="artifact-avatar" data-agent aria-hidden="true">
+                          <Sparkle />
+                        </span>
+                        Edited · v{edit.version}
+                      </p>
+                    ))}
+                  {asks.get(thread.commentId) === "working" ? (
+                    <p className="artifact-thread-note" data-working role="status">
+                      {agent} is working…
+                    </p>
+                  ) : asks.get(thread.commentId) === "no-reply" ? (
+                    <p className="artifact-thread-note" data-quiet>
+                      No reply
+                    </p>
+                  ) : null}
                   <div className="artifact-thread-actions">
                     <button
                       type="button"
@@ -227,10 +252,23 @@ export function CommentsRail({
                       onClick={() => {
                         setReplyTo(thread)
                         setContext(undefined)
+                        setAsk(false)
                         field.current?.focus()
                       }}
                     >
                       Reply
+                    </button>
+                    <button
+                      type="button"
+                      className="artifact-thread-reply"
+                      onClick={() => {
+                        setReplyTo(thread)
+                        setContext(undefined)
+                        setAsk(true)
+                        field.current?.focus()
+                      }}
+                    >
+                      Ask agent to edit
                     </button>
                     <button
                       type="button"
@@ -287,14 +325,19 @@ export function CommentsRail({
               rows={2}
               aria-label="Comment"
               placeholder={
-                replyTo
-                  ? "Reply…"
-                  : ask
-                    ? "Ask the agent to change this…"
+                ask
+                  ? "Ask the agent to change this…"
+                  : replyTo
+                    ? "Reply…"
                     : "Add a comment…"
               }
               value={text}
-              onChange={(event) => setText(event.target.value)}
+              onChange={(event) => {
+                const typed = event.target.value
+                if (!ask && namesAgent(typed, agent) && !namesAgent(text, agent))
+                  setAsk(true)
+                setText(typed)
+              }}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                   event.preventDefault()
@@ -303,17 +346,15 @@ export function CommentsRail({
               }}
             />
             <div className="artifact-composer-row">
-              {replyTo ? null : (
-                <button
-                  type="button"
-                  className="artifact-ask-chip"
-                  aria-pressed={ask}
-                  onClick={() => setAsk(!ask)}
-                >
-                  <Sparkle />
-                  Ask agent
-                </button>
-              )}
+              <button
+                type="button"
+                className="artifact-ask-chip"
+                aria-pressed={ask}
+                onClick={() => setAsk(!ask)}
+              >
+                <Sparkle />
+                Ask agent
+              </button>
               <button
                 type="submit"
                 className="artifact-send"
@@ -358,6 +399,17 @@ export function refusalWords(refusal: ArtifactRefusal): string {
     default:
       return "Not sent. Try again."
   }
+}
+
+/**
+ * Whether the text mentions the agent: `@` and its name, or `@agent`. Typing
+ * one turns Ask on (the person's choice, 2026-12-13); it never turns it off.
+ */
+export function namesAgent(text: string, agent: string): boolean {
+  const names = new Set(["agent", agent.toLowerCase().replace(/\s+/g, "")])
+  for (const [, name] of text.matchAll(/(?:^|\s)@([\p{L}\p{N}_-]+)/gu))
+    if (name && names.has(name.toLowerCase())) return true
+  return false
 }
 
 function authorName(author: ArtifactAuthor, agent: string): string {

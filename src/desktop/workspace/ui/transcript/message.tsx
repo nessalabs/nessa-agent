@@ -48,6 +48,7 @@ import { MessageCaption, useRetryEntry, type CaptionEntry } from "./message-capt
 import { AgentProse, RichText } from "./rich-text"
 import { named, Saying, type Said } from "./said"
 import { SetupTrace } from "./setup-trace"
+import { ThreadAskRow } from "./thread-ask-row"
 import { ToolSteps } from "./tool-steps"
 import { UnsentRow } from "./unsent-row"
 import type { DraftImage } from "../../model/draft-images"
@@ -218,6 +219,34 @@ export const Message = memo(function Message({
               <span> {reportVerb(report.outcome)}</span>
             </span>
           </p>
+          {message.retry?.phase === "failed" ? (
+            <FailedRow sessionId={sessionId} failed={message.retry} />
+          ) : null}
+          {message.terminal && !message.terminal.onMessage ? (
+            <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
+          ) : null}
+        </div>
+      )
+    // An ask from a comment thread is one folded row; its words live in the
+    // thread, and the row opens the artifact there.
+    const threadAsk = message.artifact?.commentId
+      ? { ...message.artifact, commentId: message.artifact.commentId }
+      : undefined
+    if (threadAsk)
+      return (
+        <div
+          className="workspace-message"
+          data-role="user"
+          data-thread-ask={threadAsk.commentId}
+          data-new={isNew || undefined}
+        >
+          <ThreadAskRow
+            sessionId={sessionId}
+            ask={threadAsk}
+            text={message.parts
+              .flatMap((part) => (part.kind === "text" ? [part.text] : []))
+              .join(" ")}
+          />
           {message.retry?.phase === "failed" ? (
             <FailedRow sessionId={sessionId} failed={message.retry} />
           ) : null}

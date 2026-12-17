@@ -33,7 +33,8 @@ import { useSaveHeldFile } from "../../../../conversation"
 import { openInBrowser } from "../../../settings/adapters/boat-gateway"
 import { sendMessage } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectSession } from "../../adapters/store/selectors"
+import { selectSession, selectTranscript } from "../../adapters/store/selectors"
+import { threadAsksShown } from "../../model/artifact-thread-asks"
 import { anchorOfSpan, spanOfAnchor } from "../../model/artifact-anchor"
 import { draftChanged } from "../../model/artifact-draft"
 import {
@@ -45,7 +46,7 @@ import {
   type ArtifactRefusal,
 } from "../../model/artifacts"
 import type { ArtifactChoices } from "../../model/chat-details"
-import type { FilePart } from "../../model/transcript"
+import type { FilePart, Message } from "../../model/transcript"
 import { agentName, agentOf, type ModelRef } from "../../model/workspace-index"
 import {
   CommentsRail,
@@ -101,6 +102,9 @@ function spokenAgent(model: ModelRef | undefined): string {
   return agentName(agentOf(model))
 }
 
+const noMessages: readonly Message[] = []
+const noComments: readonly ArtifactComment[] = []
+
 export function ArtifactDocument({
   sessionId,
   artifactId,
@@ -123,6 +127,7 @@ export function ArtifactDocument({
   const { drafts, source, sandbox, newId: requestId } = useArtifactPorts()
   const dispatch = useWorkspaceDispatch()
   const {
+    shown: artifactShown,
     version,
     comments,
     commentsChange,
@@ -161,6 +166,13 @@ export function ArtifactDocument({
   const title = artifactTitleOf(version?.name ?? file?.name ?? "")
   const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
   const agent = spokenAgent(model)
+  const messages = useWorkspaceSelector(
+    (state) => selectTranscript(state, sessionId)?.messages,
+  )
+  const threadAsks = useMemo(
+    () => threadAsksShown(messages ?? noMessages, artifactId, comments ?? noComments),
+    [messages, artifactId, comments],
+  )
   const editing =
     kind === "document" && (choices.mode === "editing" || draft !== undefined)
   const [refusal, setRefusal] = useState<ArtifactRefusal | "unknown">()
@@ -312,6 +324,11 @@ export function ArtifactDocument({
     },
     [text],
   )
+
+  const openedThread = choices.thread
+  useEffect(() => {
+    if (openedThread) setCommentDraft({ thread: openedThread })
+  }, [openedThread])
 
   const openComments = useCallback(
     (wanted: CommentDraft) => {
@@ -515,6 +532,8 @@ export function ArtifactDocument({
           resolveRefusal={resolveRefusal}
           agent={agent}
           draft={commentDraft}
+          edits={artifactShown.edits}
+          asks={threadAsks}
           active={hovered ?? commentDraft?.thread}
           onHover={setHovered}
           onQuote={setPending}

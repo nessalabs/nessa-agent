@@ -1,0 +1,100 @@
+.workspace-thread-ask {
+  display: flex;
+  min-width: 0;
+  max-width: min(84%, 540px);
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.workspace-thread-ask-open {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--desktop-muted);
+  font: inherit;
+  font-size: var(--desktop-text-body);
+  line-height: 1.75;
+  cursor: pointer;
+  transition: color var(--desktop-fast) ease;
+}
+
+.workspace-thread-ask-open > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-thread-ask-open svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .workspace-thread-ask-open:hover {
+    color: var(--foreground);
+  }
+}
+
+.workspace-thread-ask-open:focus-visible {
+  border-radius: 4px;
+  outline: 2px solid var(--ring);
+  outline-offset: 2px;
+}
+
+.workspace-thread-ask-row {
+  display: flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 2px;
+}
+
+.workspace-thread-ask-toggle {
+  display: grid;
+  width: 22px;
+  height: 22px;
+  flex: none;
+  place-items: center;
+  padding: 0;
+  border: 0;
+  border-radius: 6px;
+  background: none;
+  color: var(--desktop-muted);
+  cursor: pointer;
+  transition: color var(--desktop-fast) ease;
+}
+
+.workspace-thread-ask-toggle svg {
+  width: 14px;
+  height: 14px;
+  transition: transform var(--desktop-fast) var(--desktop-out);
+}
+
+.workspace-thread-ask-toggle[aria-expanded="true"] svg {
+  transform: rotate(180deg);
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .workspace-thread-ask-toggle:hover {
+    color: var(--foreground);
+  }
+}
+
+.workspace-thread-ask-toggle:focus-visible {
+  outline: 2px solid var(--ring);
+  outline-offset: 1px;
+}
+
+.workspace-thread-ask-text {
+  margin: 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-body);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

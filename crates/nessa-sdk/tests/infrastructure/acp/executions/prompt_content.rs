@@ -1003,6 +1003,7 @@ fn an_ask_from_a_comment_thread_tells_the_agent_to_reply_there() {
          edit_artifact for a change you make for it, and when you are done, reply in \
          the thread with reply_to_artifact_comment"
     ));
+    assert!(text.contains("your reply in the chat is then one line"));
     assert_eq!(
         artifact_in(&blocks[0])["commentId"],
         "fedcba9876543210fedcba9876543210"

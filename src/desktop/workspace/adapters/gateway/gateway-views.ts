@@ -783,6 +783,15 @@ export function transcriptFrom(
       ...writtenBy(first.app, first.agent),
       ...nudge,
       ...(retry ? { retry } : {}),
+      ...(first.artifact ? { artifact: first.artifact } : {}),
+      ...(first.artifact?.commentId
+        ? {
+            threadAsk: {
+              executions: chain.map((attempt) => attempt.executionId),
+              working,
+            },
+          }
+        : {}),
     }
     const parts: Part[] = []
     let lastTool: ConversationTool | undefined
