@@ -332,6 +332,15 @@ impl Issue {
         })
     }
 
+    pub fn renewed(&self, base: u64) -> Result<Change, IssueRefusal> {
+        self.checked(base)?;
+        Ok(Change {
+            issue: self.next(self.updated_at),
+            events: Vec::new(),
+            ended: Vec::new(),
+        })
+    }
+
     pub fn hand_to(&self, base: u64, thread: ThreadId, now: i64) -> Result<Change, IssueRefusal> {
         self.open(base)?;
         if self.lead.as_ref().is_some_and(|lead| lead.thread == thread) {

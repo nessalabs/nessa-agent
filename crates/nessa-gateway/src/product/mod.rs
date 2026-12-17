@@ -98,6 +98,7 @@ pub use model_accounts::ModelAccountRoutes;
 mod people;
 mod provider_board;
 mod provider_probe;
+mod provider_slots;
 mod remote;
 mod team_profiles;
 pub use issues::{

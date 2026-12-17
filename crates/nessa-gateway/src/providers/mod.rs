@@ -2,6 +2,7 @@ pub(crate) mod board;
 mod infrastructure;
 pub(crate) mod mcp;
 pub mod slot_pages;
+pub(crate) mod slot_reads;
 pub mod slots;
 pub mod writes;
 
@@ -299,7 +300,10 @@ impl Probe {
         job: &mut board::Job,
         scope: Option<board::Scope<'_>>,
     ) -> Result<Option<Permit>, ProbeError> {
-        let mut slot = if matches!(job, board::Job::Read(..) | board::Job::Write(..)) {
+        let mut slot = if matches!(
+            job,
+            board::Job::Read(..) | board::Job::Write(..) | board::Job::Slot(..)
+        ) {
             timeout(EXCHANGE_TIMEOUT, self.slot.clone().lock_owned())
                 .await
                 .map_err(|_| ProbeError::Busy)?

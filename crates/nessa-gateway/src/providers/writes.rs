@@ -14,6 +14,7 @@ use std::time::Duration;
 use uuid::Uuid;
 
 pub const COMMENT_LIMIT: usize = 64 * 1024;
+const WITHDRAWN: &str = "withdrawn";
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct ProviderWrite {
@@ -372,7 +373,7 @@ async fn send(
         Ok(_) => return refused(WriteRefusal::LocalOnly),
         Err(failure) => return refused(refusal(failure)),
     }
-    let permitted = match scope {
+    let permitted = match &scope {
         Some(scope) => (scope.admitted)().await,
         None => false,
     };
@@ -416,6 +417,16 @@ async fn send(
         Ok(Journaled::Busy) => return WriteOutcome::Busy,
         Ok(Journaled::Replayed) => return replayed(write, source).await,
         Err(_) => return refused(WriteRefusal::Unavailable),
+    }
+    let still = match &scope {
+        Some(scope) => (scope.admitted)().await,
+        None => false,
+    };
+    if !still {
+        write.settled = Some(WriteSettled::Failed {
+            code: WITHDRAWN.to_owned(),
+        });
+        return WriteOutcome::Denied;
     }
     let (settled, outcome) = match client.call(tool, arguments).await {
         Ok(answer) => {

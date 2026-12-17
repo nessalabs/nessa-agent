@@ -31,6 +31,7 @@ pub(crate) enum Job {
     Cards(Vec<ProviderBoardCard>),
     Mirror(Box<MirrorJob>),
     Write(Box<super::writes::WriteJob>),
+    Slot(Box<super::slot_reads::SlotJob>),
 }
 
 pub(crate) struct MirrorJob {

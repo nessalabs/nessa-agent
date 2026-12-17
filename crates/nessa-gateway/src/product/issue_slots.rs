@@ -1,3 +1,4 @@
+use super::super::provider_slots::McpSlots;
 use super::super::socket::{failure, success};
 use super::{json, Answer, Call, Refused};
 use crate::installed_apps::transfer::{TransferError, Transfers};
@@ -55,10 +56,29 @@ pub(crate) fn end_slot_pages(state: &super::ProductRouteState) {
 }
 
 pub(crate) fn attach_slot_pages(state: &mut super::ProductRouteState) {
-    state.slot_pages = state
-        .provider_slots
+    let over_mcp = state
+        .provider_probe
         .as_ref()
-        .map(|_| Arc::new(Mutex::new(SlotPages::default())));
+        .is_some_and(|probe| probe.mcp.is_some());
+    #[cfg(test)]
+    let over_mcp = over_mcp || state.provider_slots.is_some();
+    state.slot_pages = over_mcp.then(|| Arc::new(Mutex::new(SlotPages::default())));
+}
+
+enum Slots<'c> {
+    Mcp(Box<McpSlots<'c>>),
+    #[cfg(test)]
+    Given(Arc<dyn ProviderSlots>),
+}
+
+impl Slots<'_> {
+    fn get(&self) -> &dyn ProviderSlots {
+        match self {
+            Self::Mcp(slots) => slots.as_ref(),
+            #[cfg(test)]
+            Self::Given(slots) => slots.as_ref(),
+        }
+    }
 }
 
 impl Call<'_> {
@@ -74,21 +94,27 @@ impl Call<'_> {
             page: None,
             transfer: None,
         };
-        let Some(slots) = self.slots() else {
+        let Some(held) = self.slots() else {
             return json(&none);
         };
-        let link = match slots.link(&self.owner, &issue.project, &issue.id).await {
+        let slots = held.get();
+        let link = match slots
+            .link(&self.owner, &issue.project, &issue.id, source_version)
+            .await
+        {
             Ok(Some(link)) => link,
-            Ok(None) | Err(SlotError::Revoked) => return json(&none),
+            Ok(None) | Err(SlotError::Revoked | SlotError::Closed) => return json(&none),
             Err(error) => return Err(refused(error)),
         };
         if !slots.offers(&link, slot).await.map_err(refused)? {
             return json(&none);
         }
-        let Some(page) = slots.page(&link, slot).await.map_err(refused)? else {
-            return json(&none);
+        let page = match slots.page(&link, slot).await {
+            Ok(Some(page)) => page,
+            Ok(None) | Err(SlotError::Revoked | SlotError::Closed) => return json(&none),
+            Err(error) => return Err(refused(error)),
         };
-        let Some(input) = slot_input(slot, &link) else {
+        let Some(input) = slot_input(slot, &link, &page) else {
             return json(&none);
         };
         let page = wire::IssueSlotPage {
@@ -108,6 +134,7 @@ impl Call<'_> {
             issue: issue.id.clone(),
             slot,
             source_version,
+            issue_version: issue.version,
             grant: link.grant.clone(),
             version: link.version.clone(),
         };
@@ -152,11 +179,22 @@ impl Call<'_> {
             Ok(issue) => issue,
             Err(refusal) => return Err(self.end_page(&params.page, refusal)),
         };
-        if self.source_version(&issue.project).await? != opened.source_version {
+        if self.source_version(&issue.project).await? != opened.source_version
+            || issue.version != opened.issue_version
+        {
             return Err(self.end_page(&params.page, Refused::Code(Code::IssueSlotClosed)));
         }
-        let slots = self.slots().ok_or(Refused::Code(Code::IssueSlotClosed))?;
-        let link = match slots.link(&self.owner, &issue.project, &issue.id).await {
+        let held = self.slots().ok_or(Refused::Code(Code::IssueSlotClosed))?;
+        let slots = held.get();
+        let link = match slots
+            .link(
+                &self.owner,
+                &issue.project,
+                &issue.id,
+                opened.source_version,
+            )
+            .await
+        {
             Ok(Some(link)) if link.grant == opened.grant && link.version == opened.version => link,
             Ok(_) => return Err(self.end_page(&params.page, Refused::Code(Code::IssueSlotClosed))),
             Err(error) => return Err(self.end_page_on(&params.page, error)),
@@ -176,9 +214,14 @@ impl Call<'_> {
             return Err(Refused::Code(Code::IssueSlotClosed));
         }
         let slot = opened.slot;
+        let shown = || {
+            self.pages(|pages| pages.get(&params.page) == Some(&opened))
+                .unwrap_or(false)
+        };
         let writer = SlotWriter {
             principal: self.session.context().principal_id().clone(),
             slot,
+            shown: &shown,
         };
         let answer = match call {
             Asked::Comment(body) => match slots.comment(&link, &writer, body).await {
@@ -201,6 +244,7 @@ impl Call<'_> {
                     outcome: match outcome {
                         ReactOutcome::Applied => "applied",
                         ReactOutcome::Pending => "pending",
+                        ReactOutcome::Unknown => "unknown",
                     }
                     .to_owned(),
                     comment: None,
@@ -218,8 +262,12 @@ impl Call<'_> {
 
     fn end_page_on(&self, page: &str, error: SlotError) -> Refused {
         match error {
-            SlotError::Revoked => self.end_page(page, refused(error)),
-            SlotError::Denied | SlotError::Unavailable | SlotError::Store => refused(error),
+            SlotError::Revoked | SlotError::Closed => self.end_page(page, refused(error)),
+            SlotError::Denied
+            | SlotError::Unavailable
+            | SlotError::Stale
+            | SlotError::Invalid
+            | SlotError::Store => refused(error),
         }
     }
 
@@ -233,8 +281,12 @@ impl Call<'_> {
         Ok(step(&mut pages))
     }
 
-    fn slots(&self) -> Option<Arc<dyn ProviderSlots>> {
-        self.state.provider_slots.clone()
+    fn slots(&self) -> Option<Slots<'_>> {
+        let slots = McpSlots::for_session(self.state, self.session, &self.frame.id)
+            .map(|slots| Slots::Mcp(Box::new(slots)));
+        #[cfg(test)]
+        let slots = slots.or_else(|| self.state.provider_slots.clone().map(Slots::Given));
+        slots
     }
 
     async fn source_version(&self, project: &ProjectId) -> Result<u64, Refused> {
@@ -322,6 +374,9 @@ fn refused(error: SlotError) -> Refused {
         SlotError::Unavailable => Code::IssueSourceUnreachable,
         SlotError::Revoked => Code::IssueNotFound,
         SlotError::Denied => Code::IssueNotPermitted,
+        SlotError::Stale => Code::IssueStale,
+        SlotError::Closed => Code::IssueSlotClosed,
+        SlotError::Invalid => return Refused::Invalid,
         SlotError::Store => Code::IssuesUnavailable,
     })
 }
