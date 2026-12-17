@@ -13,6 +13,7 @@ import { PageHeader } from "@nessa-ui/react/page-header"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { AwsSetupErrorCode, type AwsProfile, type AwsSetupView } from "@nessa/client"
 import { useCallback, useEffect, useRef, useState, type ReactNode } from "react"
+import { useVisibilityPoll } from "../../../clock"
 import { RadioList } from "../../teams/ui/radio-list"
 import { DesktopIcon } from "../../ui/icons"
 import type { AwsAnswer, AwsSetupGateway } from "../adapters/aws-setup-gateway"
@@ -144,23 +145,12 @@ export function AwsSetup({
   const moving = awsMoving(view)
   const stopped = awsStopped(view)
   const reading = known && (moving || lost) && pressed === undefined
-  useEffect(() => {
-    if (!reading) return
-    let wanted = true
-    let timer: number | undefined
-    const next = () => {
-      timer = window.setTimeout(() => {
-        void ask(() => gateway.read(), true).then(() => {
-          if (wanted) next()
-        })
-      }, gateway.pollMs)
-    }
-    next()
-    return () => {
-      wanted = false
-      window.clearTimeout(timer)
-    }
-  }, [ask, gateway, reading])
+  useVisibilityPoll({
+    enabled: reading,
+    intervalMs: gateway.pollMs,
+    onPoll: () => ask(() => gateway.read(), true),
+    mode: "after-settle",
+  })
 
   const picking = known && (page === "profiles" || page === "looking")
   const profilesTry = tries.profiles

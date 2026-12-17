@@ -83,8 +83,35 @@ import {
   setupStepLabel,
   type MachineSetup,
 } from "../../model/machine-setup"
+import type { ModelControl } from "../../model/model-choice"
 import { toolStep } from "./gateway-steps"
 import { gatewayToolWidget } from "./tool-widget"
+
+const emptyModelControl: ModelControl = Object.freeze({})
+const nextTurnModelControl: ModelControl = Object.freeze({ effect: "nextTurn" })
+const subsequentResponsesModelControl: ModelControl = Object.freeze({
+  effect: "subsequentResponses",
+})
+const emptyApprovals: readonly Approval[] = Object.freeze([])
+const emptyFiles: readonly FilePart[] = Object.freeze([])
+const emptyQuestions: readonly TranscriptQuestion[] = Object.freeze([])
+
+function modelControlFrom(view: ConversationView): ModelControl {
+  if (view.modelChange) {
+    return {
+      pending: { ...view.modelChange },
+      ...(view.modelChangeEffect ? { effect: view.modelChangeEffect } : {}),
+    }
+  }
+  switch (view.modelChangeEffect) {
+    case "nextTurn":
+      return nextTurnModelControl
+    case "subsequentResponses":
+      return subsequentResponsesModelControl
+    case undefined:
+      return emptyModelControl
+  }
+}
 
 /** The one section the gateway's conversations are listed under. */
 export const gatewaySection: Section = { id: "gateway", name: "Nessa" }
@@ -946,46 +973,45 @@ export function transcriptFrom(
   // What runs is the tool and its exact input; why is the provider's title
   // for it. The view lists a review by its key; what it shows is read from
   // its live owner, and the card offers no answer until then (`loading`).
-  const approvals: Approval[] = view.permissions.map((entry): Approval => {
-    const detail = details.find((each) => each.entry.review === entry.review)
-    const asked = detail?.state === "loaded" ? detail.shown : undefined
-    return !asked
-      ? {
-          id: approvalId(entry),
-          command: entry.toolName,
-          loading: detail?.state === "failed" ? "failed" : "reading",
-          reason: "",
-          origin:
-            entry.origin === "app"
-              ? { kind: "app", server: "", tool: entry.toolName }
-              : { kind: "agent" },
-          options: [],
-          ask: "tool",
-        }
-      : {
-          id: approvalId(entry),
-          command: `${asked.toolName} ${asked.argumentsJson}`,
-          reason: asked.title,
-          origin: approvalOrigins[asked.origin.kind](asked.origin),
-          options: approvalOptions(asked),
-          // The gateway's own word for what is asked, a closed set the client
-          // holds the review to (`conversation-validate.ts`, D19 on #390).
-          ask: asked.ask,
-          deadline: asked.deadline && {
-            waitMs: asked.deadline.waitMs,
-            // The gateway's clock's moment as the window's, so the card's
-            // countdown does not move with the difference between the two.
-            dueAtMs: clientDueAtMs(
-              asked.deadline.dueAtMs,
-              view.serverNowMs,
-              receivedAtMs,
-            ),
-            effect: asked.deadline.effect,
-            reason: asked.deadline.reason,
-            stopsTurn: asked.deadline.stopsTurn,
-          },
-        }
-  })
+  const approvals: readonly Approval[] =
+    view.permissions.length === 0
+      ? emptyApprovals
+      : view.permissions.map((entry): Approval => {
+          const detail = details.find((each) => each.entry.review === entry.review)
+          const asked = detail?.state === "loaded" ? detail.shown : undefined
+          return !asked
+            ? {
+                id: approvalId(entry),
+                command: entry.toolName,
+                loading: detail?.state === "failed" ? "failed" : "reading",
+                reason: "",
+                origin:
+                  entry.origin === "app"
+                    ? { kind: "app", server: "", tool: entry.toolName }
+                    : { kind: "agent" },
+                options: [],
+                ask: "tool",
+              }
+            : {
+                id: approvalId(entry),
+                command: `${asked.toolName} ${asked.argumentsJson}`,
+                reason: asked.title,
+                origin: approvalOrigins[asked.origin.kind](asked.origin),
+                options: approvalOptions(asked),
+                ask: asked.ask,
+                deadline: asked.deadline && {
+                  waitMs: asked.deadline.waitMs,
+                  dueAtMs: clientDueAtMs(
+                    asked.deadline.dueAtMs,
+                    view.serverNowMs,
+                    receivedAtMs,
+                  ),
+                  effect: asked.deadline.effect,
+                  reason: asked.deadline.reason,
+                  stopsTurn: asked.deadline.stopsTurn,
+                },
+              }
+        })
   return {
     sessionId: view.conversationId,
     messages,
@@ -1005,7 +1031,10 @@ export function transcriptFrom(
         }
       : {}),
     // The view lists them oldest first; Chat context shows the newest first.
-    published: view.artifacts.map(publishedPart).reverse(),
+    published:
+      view.artifacts.length === 0
+        ? emptyFiles
+        : view.artifacts.map(publishedPart).reverse(),
     publishedTotal: view.artifactsTotal,
     ...(setups.length ? { setups } : {}),
     lease: view.lease && {
@@ -1015,10 +1044,7 @@ export function transcriptFrom(
       cause: view.lease.cause,
       refusal: view.lease.refusal,
     },
-    modelControl: {
-      ...(view.modelChange ? { pending: { ...view.modelChange } } : {}),
-      ...(view.modelChangeEffect ? { effect: view.modelChangeEffect } : {}),
-    },
+    modelControl: modelControlFrom(view),
     access: {
       mode: view.approvalMode,
       modes: view.approvalModes.map((choice) => choice.id),
@@ -1101,6 +1127,7 @@ function questionsFrom(
   entries: readonly ConversationQuestionEntry[],
   details: readonly QuestionDetail[],
 ): readonly TranscriptQuestion[] {
+  if (entries.length === 0) return emptyQuestions
   const questions: TranscriptQuestion[] = []
   const read = new Map(details.map((detail) => [detail.entry.question, detail]))
   for (const entry of entries) {
@@ -1154,5 +1181,5 @@ function questionsFrom(
       questions: fields,
     })
   }
-  return questions
+  return questions.length === 0 ? emptyQuestions : questions
 }

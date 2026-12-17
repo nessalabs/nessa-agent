@@ -1613,3 +1613,70 @@ async fn spec_hostrt_043_a_start_refused_for_another_reason_logs_nothing() {
         "{log}"
     );
 }
+
+#[cfg(unix)]
+#[test]
+fn spec_kirosi_003_link_refused_by_the_kiro_binding() {
+    use crate::infrastructure::acp::binding::VendorWire;
+    use crate::infrastructure::acp::vendors::kiro::{sessions::data_folder, Kiro};
+    let (root, config, _) = test_acp_configuration("unused", 16);
+    let text = ModalitiesDto {
+        text: true,
+        image: false,
+        audio: false,
+    };
+    let model = ModelMetadata::from_dto(
+        ModelMetadataDto {
+            provider: "kiro".into(),
+            model_id: "kiro_default".into(),
+            display_name: "Kiro".into(),
+            input: text,
+            image_input: None,
+            output: text,
+            tool_use: true,
+            reasoning: None,
+            fast_mode: false,
+            max_context_window_tokens: 1000,
+            max_output_tokens: 200,
+            knowledge_cutoff: "2026-01".into(),
+            documentation_url: "https://example.com".into(),
+            provider_ids: Vec::new(),
+        },
+        &nessa_types::agents::AgentRegistry::compiled(),
+    )
+    .unwrap();
+    let folder = root.path().join("login");
+    std::fs::create_dir_all(&folder).unwrap();
+    let binding = AcpBinding::<Kiro>::new(
+        config,
+        &model,
+        TokenLimits::new(900, 100).unwrap(),
+        Arc::new(RecordingAudit::default()),
+    )
+    .unwrap()
+    .with_sign_in_folder(Some(folder));
+    let home = root.path().join("private");
+    let taken = data_folder(&BTreeMap::from([
+        (OsString::from("HOME"), home.as_os_str().to_owned()),
+        (
+            OsString::from("XDG_DATA_HOME"),
+            home.join("data").into_os_string(),
+        ),
+    ]))
+    .unwrap();
+    std::fs::create_dir_all(&taken).unwrap();
+    let mut command = tokio::process::Command::new("kiro-cli");
+    let refused = <Kiro as VendorWire>::finish_command(&binding, &mut command, false, Some(&home))
+        .unwrap_err();
+    let AgentError::Configuration(cause) = refused else {
+        panic!("a refused link is a configuration failure, got {refused:?}");
+    };
+    assert!(
+        cause.starts_with("Kiro's login folder could not be linked into its private home: "),
+        "{cause}"
+    );
+    assert!(
+        <Kiro as VendorWire>::finish_command(&binding, &mut command, false, None).is_ok(),
+        "a launch with no private home links nothing and is not refused"
+    );
+}

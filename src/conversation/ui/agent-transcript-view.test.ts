@@ -946,3 +946,72 @@ it("shows a deadline notice beside a review notice that uses the same decimal", 
     },
   ])
 })
+
+it("projects 200+ turns identically with explicit turnIndex and default lookup", () => {
+  const count = 220
+  const turns = Array.from({ length: count }, (_, i) => [
+    {
+      id: `user-${i}`,
+      from: "user" as const,
+      executionId: `exec-${i}`,
+      receipt: "delivered" as const,
+      content: textContent(`Prompt ${i}`),
+    },
+    {
+      id: `assistant-${i}`,
+      from: "assistant" as const,
+      executionId: `exec-${i}`,
+      text: `Answer ${i}`,
+      status: "completed",
+      parts: [
+        {
+          offset: 0,
+          kind: "thought" as const,
+          text: `Thought ${i}`,
+          toolId: "",
+          noticeId: "",
+        },
+        { offset: 1, kind: "tool" as const, text: "", toolId: `tool-${i}`, noticeId: "" },
+        {
+          offset: 2,
+          kind: "text" as const,
+          text: `Interim ${i}`,
+          messageId: `m-${i}-a`,
+          toolId: "",
+          noticeId: "",
+        },
+        {
+          offset: 3,
+          kind: "text" as const,
+          text: `Answer ${i}`,
+          messageId: `m-${i}-b`,
+          toolId: "",
+          noticeId: "",
+        },
+      ],
+    },
+  ]).flat()
+  const tools = Array.from({ length: count }, (_, i) => ({
+    executionId: `exec-${i}`,
+    toolId: `tool-${i}`,
+    title: `Shell ${i}`,
+    kind: "execute",
+    input: "{}",
+    details: `output-${i}`,
+    status: "completed",
+  }))
+  const transcript = agentTranscript("large", turns, tools)
+  const indexed = transcript.turns.map((turn, index) =>
+    agentTurnView(turn, transcript, index),
+  )
+  expect(indexed).toHaveLength(count)
+  expect(indexed[0]?.promptId).toBe("user-0")
+  expect(indexed[0]?.content.at(-1)?.text).toBe("Answer 0")
+  expect(indexed[count - 1]?.promptId).toBe(`user-${count - 1}`)
+  expect(indexed[count - 1]?.content.at(-1)?.text).toBe(`Answer ${count - 1}`)
+  expect(indexed[0]).toEqual(agentTurnView(transcript.turns[0]!, transcript))
+  expect(indexed[100]).toEqual(agentTurnView(transcript.turns[100]!, transcript))
+  expect(indexed[count - 1]).toEqual(
+    agentTurnView(transcript.turns[count - 1]!, transcript),
+  )
+})

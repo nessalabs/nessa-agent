@@ -71,6 +71,7 @@ struct FakeEngine {
     acknowledged_clears: Mutex<Vec<(u64, String, u64)>>,
     saturated: std::sync::atomic::AtomicUsize,
     saturated_views: Mutex<Vec<(u64, String)>>,
+    link_replaced: std::sync::atomic::AtomicBool,
 }
 
 struct RenamePause {
@@ -81,7 +82,7 @@ struct RenamePause {
 
 impl TerminalEngine for FakeEngine {
     fn is_current_frame(&self, epoch: u64) -> bool {
-        epoch == 1
+        epoch == 1 && !self.link_replaced.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn acknowledge_resume_clear(&self, epoch: u64, id: String, token: u64) {
@@ -1110,7 +1111,6 @@ fn a_report_made_as_a_resumed_program_starts_is_kept_over_the_old_record() {
                 owner_cwd: None,
                 time: 2,
             }),
-            0,
         );
     }));
     assert_eq!(hub.resume_saved(&Here), 1);
@@ -1192,7 +1192,6 @@ fn kept_and_reported(store: Arc<MemoryResumeStore>) -> (Arc<TerminalHub>, Arc<dy
             owner_cwd: None,
             time: 2,
         }),
-        0,
     );
     assert_eq!(store.saved()[0].record.pid, 20);
     (hub, events)
@@ -1214,9 +1213,7 @@ fn across_a_freeze(hub: &Arc<TerminalHub>, change: impl FnOnce() + Send + 'stati
 fn a_forget_waiting_on_the_lock_as_the_gateway_freezes_keeps_the_record() {
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, events) = kept_and_reported(store.clone());
-    across_a_freeze(&hub, move || {
-        events.resume("t_kept", ResumeChange::Forget, 0)
-    });
+    across_a_freeze(&hub, move || events.resume("t_kept", ResumeChange::Forget));
     assert_eq!(store.saved().len(), 1);
 }
 
@@ -1388,13 +1385,13 @@ fn a_failed_forget_commit_is_not_a_pending_entry() {
     store
         .fail_audit
         .store(true, std::sync::atomic::Ordering::SeqCst);
-    events.resume("t_kept", ResumeChange::Forget, 4);
+    events.resume("t_kept", ResumeChange::Forget);
     assert_eq!(store.saved().len(), 1);
     assert!(store.record().pending.is_empty());
     store
         .fail_audit
         .store(false, std::sync::atomic::Ordering::SeqCst);
-    events.resume("t_kept", ResumeChange::Forget, 0);
+    events.resume("t_kept", ResumeChange::Forget);
     assert!(store.saved().is_empty());
     let forget = store
         .audits()
@@ -1839,7 +1836,6 @@ fn a_first_save_during_rename_keeps_the_accepted_title_after_adoption() {
                 owner_cwd: None,
                 time: 2,
             }),
-            0,
         );
         assert_eq!(while_waiting.saved()[0].title, "sh");
     }));
@@ -1921,7 +1917,6 @@ fn a_late_rename_audit_failure_leaves_the_title_uncommitted() {
                     owner_cwd: None,
                     time: 2,
                 }),
-                0,
             );
             std::fs::rename(&audit, backup).unwrap();
             std::fs::create_dir(audit).unwrap();
@@ -1967,7 +1962,7 @@ fn an_accepted_rename_does_not_recreate_a_file_cleared_while_waiting() {
     let during = store.clone();
     *engine.during_rename.lock().unwrap() = Some(Box::new(move || {
         assert_eq!(during.saved()[0].title, "logs");
-        events.resume("t_kept", ResumeChange::Forget, 0);
+        events.resume("t_kept", ResumeChange::Forget);
         assert!(during.saved().is_empty());
     }));
     assert_eq!(hub.rename(&owner("ana"), "t_kept", "logs".into()), Ok(()));
@@ -2300,7 +2295,7 @@ fn a_save_after_a_failed_forget_is_not_deleted_on_reconnect() {
     store
         .fail_audit
         .store(true, std::sync::atomic::Ordering::SeqCst);
-    events.resume("t_kept", ResumeChange::Forget, 0);
+    events.resume("t_kept", ResumeChange::Forget);
     assert_eq!(store.saved().len(), 1);
     store
         .fail_audit
@@ -2316,7 +2311,6 @@ fn a_save_after_a_failed_forget_is_not_deleted_on_reconnect() {
             owner_cwd: None,
             time: 3,
         }),
-        0,
     );
     assert_eq!(store.saved()[0].record.argv, vec!["vim".to_owned()]);
     let hook = engine.hook.lock().unwrap().clone().unwrap();
@@ -2494,7 +2488,6 @@ fn a_disable_forgets_a_committed_save_and_not_a_failed_one() {
             owner_cwd: None,
             time: 10,
         }),
-        1,
     );
     assert!(store.saved().iter().all(|saved| saved.id != id));
     assert!(hub
@@ -3110,11 +3103,95 @@ fn a_replayed_clear_with_a_failed_audit_fences_restore_until_commit() {
 }
 
 #[test]
+fn a_save_after_an_acknowledged_program_forget_stays() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    assert_eq!(hub.resume_saved(&Here), 1);
+    let frames = engine.frames.lock().unwrap().clone().unwrap();
+    let events = engine.events.lock().unwrap().clone().expect("started");
+    let clear = |token| HelperMessage::ResumeClear {
+        id: "t_kept".into(),
+        token,
+    };
+
+    frames(1, clear(9));
+    hub.finish_lane();
+    assert!(store.saved().is_empty());
+    assert_eq!(
+        engine.acknowledged_clears.lock().unwrap().as_slice(),
+        [(1, "t_kept".into(), 9)]
+    );
+
+    events.resume(
+        "t_kept",
+        ResumeChange::Saved(AcceptedRecord {
+            pid: 21,
+            started: None,
+            uid: 501,
+            argv: vec!["vim".into()],
+            cwd: None,
+            owner_cwd: None,
+            time: 3,
+        }),
+    );
+    assert_eq!(store.saved()[0].record.argv, vec!["vim".to_owned()]);
+
+    frames(0, clear(9));
+    hub.finish_lane();
+    assert_eq!(
+        store.saved()[0].record.argv,
+        vec!["vim".to_owned()],
+        "an old link's clear must not remove a save accepted after the acknowledgement"
+    );
+
+    frames(1, clear(10));
+    hub.finish_lane();
+    assert!(
+        store.saved().is_empty(),
+        "a later program forget removes it"
+    );
+    let forgets = store
+        .audits()
+        .into_iter()
+        .filter(|audit| audit.fact == ResumeFact::Forget)
+        .count();
+    assert_eq!(forgets, 2);
+}
+
+#[test]
+fn a_clear_held_during_restore_is_dropped_once_its_link_is_replaced() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    let frames = engine.frames.lock().unwrap().clone().unwrap();
+    let during = Arc::clone(&engine);
+    *engine.during_start.lock().unwrap() = Some(Box::new(move |_, _| {
+        frames(
+            1,
+            HelperMessage::ResumeClear {
+                id: "t_kept".into(),
+                token: 9,
+            },
+        );
+        during
+            .link_replaced
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }));
+    assert_eq!(hub.resume_saved(&Here), 1);
+    hub.finish_lane();
+    assert_eq!(
+        store.saved().len(),
+        1,
+        "a clear from a replaced link must not run when the restore finishes"
+    );
+    assert!(engine.acknowledged_clears.lock().unwrap().is_empty());
+}
+
+#[test]
 fn a_resume_clear_after_an_unknown_close_keeps_that_close() {
     let store = Arc::new(MemoryResumeStore::default());
     let (hub, engine) = unknown_person_close(store.clone());
     let events = engine.events.lock().unwrap().clone().expect("started");
-    events.resume("t_kept", ResumeChange::Forget, 0);
+    events.resume("t_kept", ResumeChange::Forget);
     assert!(store.saved().is_empty());
     assert!(matches!(
         store.record().pending.as_slice(),
@@ -3373,7 +3450,6 @@ fn an_absent_shell_settles_its_close_even_if_the_saved_generation_advanced() {
             owner_cwd: None,
             time: 2,
         }),
-        0,
     );
     assert!(store.saved()[0].generation > 0);
     drop(hub);
@@ -3493,7 +3569,6 @@ fn a_failed_save_leaves_no_file_and_nothing_on_the_helper() {
             owner_cwd: None,
             time: 2,
         }),
-        0,
     );
     assert!(!changes.has_changed().unwrap());
     assert_eq!(store.saved()[0].record.argv, vec!["nvim".to_owned()]);
@@ -3579,7 +3654,7 @@ fn restoring_does_not_hold_the_resume_lock_across_open() {
         let done_tx = done_tx.clone();
         std::thread::spawn(move || {
             probe.probe_resume_unlocked();
-            events.resume("t_kept", ResumeChange::Forget, 0);
+            events.resume("t_kept", ResumeChange::Forget);
             let _ = done_tx.send(());
         });
         let waiting = done_rx.lock().unwrap().take().expect("one open");

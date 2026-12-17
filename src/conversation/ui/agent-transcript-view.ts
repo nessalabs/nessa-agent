@@ -103,7 +103,48 @@ function executionMetadata(events: readonly AgentEvent[]): ExecutionMetadata | u
     throw new Error("Transcript row combines different execution metadata")
   return first
 }
-export function agentTurnView(turn: Turn, transcript: Transcript) {
+function findFinalEvent(
+  events: readonly AgentEvent[],
+  start: number,
+  end: number,
+  finalText: string | null,
+): AgentEvent | undefined {
+  if (finalText === null || events.length === 0) return undefined
+  let index = events.length - 1
+  if (Number.isFinite(end)) {
+    let lo = 0
+    let hi = events.length - 1
+    index = -1
+    while (lo <= hi) {
+      const mid = (lo + hi) >>> 1
+      const midEvent = events[mid]
+      if (midEvent && midEvent.seq < end) {
+        index = mid
+        lo = mid + 1
+      } else {
+        hi = mid - 1
+      }
+    }
+  }
+  for (let i = index; i >= 0; i--) {
+    const event = events[i]
+    if (!event) continue
+    if (event.seq < start) break
+    if (
+      event.seq < end &&
+      event.payload.type === "assistant_text" &&
+      event.payload.text === finalText
+    ) {
+      return event
+    }
+  }
+  return undefined
+}
+export function agentTurnView(
+  turn: Turn,
+  transcript: Transcript,
+  turnIndex: number = transcript.turns.indexOf(turn),
+) {
   const events: AgentEvent[] = turn.work.flatMap((item) =>
     isToolGroup(item) ? [...item.calls] : [item],
   )
@@ -114,48 +155,40 @@ export function agentTurnView(turn: Turn, transcript: Transcript) {
   events.sort((left, right) => left.seq - right.seq)
   // The builder separates finalText from work. Find the event it came from,
   // so every other line of assistant text can be told apart from the answer.
-  const nextTurn = transcript.turns[transcript.turns.indexOf(turn) + 1]
+  const nextTurn = turnIndex >= 0 ? transcript.turns[turnIndex + 1] : undefined
   const start = turn.prompt?.seq ?? events[0]?.seq ?? -1
   const end = nextTurn?.prompt?.seq ?? turn.completed?.seq ?? Infinity
-  const finalEvent = [...transcript.events]
-    .reverse()
-    .find(
-      (event) =>
-        event.seq >= start &&
-        event.seq < end &&
-        event.payload.type === "assistant_text" &&
-        event.payload.text === turn.finalText,
-    )
-  const tools: AgentToolView[] = events.flatMap(({ payload, raw }) => {
-    if (payload.type !== "tool_call_started") return []
+  const finalEvent = findFinalEvent(transcript.events, start, end, turn.finalText)
+  const toolsByCallId = new Map<string, AgentToolView>()
+  for (const { payload, raw } of events) {
+    if (payload.type !== "tool_call_started" || toolsByCallId.has(payload.callId))
+      continue
     const result = transcript.resultByCallId.get(payload.callId)
-    return [
-      {
-        callId: payload.callId,
-        title: payload.title,
-        kind: payload.kind,
-        status: result
-          ? result.isError
-            ? "failed"
-            : "completed"
-          : rawText(raw, "executionStatus") === "cancelled"
-            ? "stopped"
-            : rawText(raw, "status") === "pending" || rawText(raw, "status") === "running"
-              ? rawText(raw, "status")
-              : transcript.abandonedCallIds.has(payload.callId)
-                ? "stopped"
-                : rawText(raw, "status") || "running",
-        input:
-          rawText(raw, "input") ||
-          (typeof payload.input === "string"
-            ? payload.input
-            : payload.input === null
-              ? ""
-              : JSON.stringify(payload.input, null, 2)),
-        details: result?.text ?? rawText(raw, "details"),
-      },
-    ]
-  })
+    toolsByCallId.set(payload.callId, {
+      callId: payload.callId,
+      title: payload.title,
+      kind: payload.kind,
+      status: result
+        ? result.isError
+          ? "failed"
+          : "completed"
+        : rawText(raw, "executionStatus") === "cancelled"
+          ? "stopped"
+          : rawText(raw, "status") === "pending" || rawText(raw, "status") === "running"
+            ? rawText(raw, "status")
+            : transcript.abandonedCallIds.has(payload.callId)
+              ? "stopped"
+              : rawText(raw, "status") || "running",
+      input:
+        rawText(raw, "input") ||
+        (typeof payload.input === "string"
+          ? payload.input
+          : payload.input === null
+            ? ""
+            : JSON.stringify(payload.input, null, 2)),
+      details: result?.text ?? rawText(raw, "details"),
+    })
+  }
   const content: AgentTurnContentView[] = []
   let steps: WorkStep[] = []
   const execution = executionMetadata([
@@ -205,7 +238,7 @@ export function agentTurnView(turn: Turn, transcript: Transcript) {
     )
       steps.push({ key: event.id, text: payload.text })
     if (payload.type === "tool_call_started") {
-      const tool = tools.find((tool) => tool.callId === payload.callId)
+      const tool = toolsByCallId.get(payload.callId)
       if (tool) steps.push({ key: event.id, tool })
     }
     if (payload.type === "unknown") {

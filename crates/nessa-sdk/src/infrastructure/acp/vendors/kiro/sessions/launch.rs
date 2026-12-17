@@ -53,24 +53,30 @@ impl super::super::Kiro {
                 .find_map(|(key, value)| (key == "KIRO_HOME").then(|| value.map(OsStr::to_owned)))
                 .flatten()
                 .map(PathBuf::from);
-            Self::isolate_command(&mut command, home, state.as_deref(), None);
-            command
+            Self::isolate_command(&mut command, home, state.as_deref(), None)?;
+            Ok(command)
         })
     }
 
+    /// # Errors
+    /// [`AgentError::Configuration`] when the login folder handed cannot be
+    /// linked into `private_home`: Kiro would start signed out although its
+    /// readiness read the login, so the start fails with that cause instead.
     fn isolate_command(
         command: &mut Command,
         private_home: &Path,
         state_directory: Option<&Path>,
         sign_in_folder: Option<&Path>,
-    ) {
+    ) -> Result<(), AgentError> {
         for key in INHERITED_SETTINGS {
             command.env_remove(key);
         }
         if let Some(folder) = sign_in_folder {
-            if let Err(error) = link_sign_in(private_home, folder) {
-                tracing::error!(%error, "Kiro's login folder could not be handed to its process");
-            }
+            link_sign_in(private_home, folder).map_err(|error| {
+                AgentError::Configuration(format!(
+                    "Kiro's login folder could not be linked into its private home: {error}"
+                ))
+            })?;
         }
         let kiro_home =
             state_directory.map_or_else(|| private_home.join("kiro"), Path::to_path_buf);
@@ -82,6 +88,7 @@ impl super::super::Kiro {
             .env("XDG_DATA_HOME", private_home.join("data"))
             .env("KIRO_HOME", kiro_home)
             .env("KIRO_NO_AUTO_UPDATE", "1");
+        Ok(())
     }
 }
 
@@ -160,14 +167,15 @@ impl VendorWire for super::super::Kiro {
         command: &mut Command,
         _allowed: bool,
         private_home: Option<&Path>,
-    ) {
-        if let Some(private_home) = private_home {
-            Self::isolate_command(
+    ) -> Result<(), AgentError> {
+        match private_home {
+            Some(private_home) => Self::isolate_command(
                 command,
                 private_home,
                 binding.state_directory(),
                 binding.sign_in_folder(),
-            );
+            ),
+            None => Ok(()),
         }
     }
 

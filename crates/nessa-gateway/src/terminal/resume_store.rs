@@ -32,9 +32,9 @@ pub struct SavedTerminal {
     pub cols: u16,
     pub rows: u16,
     pub record: SavedRecord,
-    /// Helper revision this file was written for. A forget names the revision
-    /// it is removing; a newer revision stays. A file written before revisions
-    /// reads as `0`.
+    /// Which save of this terminal wrote the file, counted by the gateway. A
+    /// pending entry names the generation it is owed for, so a newer save is
+    /// not mistaken for it. A file without one reads as `0`.
     #[serde(default)]
     pub generation: u64,
 }
