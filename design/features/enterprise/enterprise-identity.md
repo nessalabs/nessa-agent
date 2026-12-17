@@ -29,7 +29,7 @@ as several entries forever.
   Model rules: enterprise-person-lifecycle#RemovedIsTerminal, enterprise-person-lifecycle#StandingNeverGoesBack, enterprise-person-lifecycle#RemovedNotAdmitted
 - **ENTID-003** [model]: Suspension and removal take effect at once. The last enterprise admin can never be removed, suspended or demoted, checked again at commit. An organization left without an admin can always be given one through an enterprise admin's signed request naming the revision it checks against, which the organization applies itself, and that act is audited. The enterprise never writes a role.
   Model rules: enterprise-person-lifecycle#EnterpriseKeepsAnAdmin, enterprise-person-lifecycle#OrgAdminRecoverable
-- **ENTID-004** [property]: The person rule (bind, rename, suspend, restore, remove, recover admin) answers by its stated order from every reachable record over a small domain of people, bindings and standings.
+- **ENTID-004** [property]: The person rule (bind, rename, suspend, restore, remove, recover admin) answers by the order contracts section 3 states, from every record reachable within five changes, over a small domain of people, bindings and standings.
 - **ENTID-005**: A first sign-in at any organization of an enterprise binds the person through the enterprise; a second organization sees the same person id, name and email; two organizations binding the same pair at once get one person.
   Required scenarios: first-sign-in-binds, second-org-same-person, racing-binds-one-person, roster-invite-by-email, token-claim-membership
 - **ENTID-006**: Removing a person ends their visitor sessions and the statements their home organizations sign for them everywhere within the view's maximum age plus the statement lifetime, and ends their member sessions at each organization when it applies the removal: within the view's maximum age plus 5 minutes while it reaches the authority, and otherwise at its next applied view or when its admin ends the membership locally (contracts rule 6).
@@ -41,7 +41,8 @@ as several entries forever.
 
 ## Plan
 
-- [ ] `model` PersonLifecycle with negative controls (E0).
+- [x] `model` PersonLifecycle with negative controls (E0a).
+- [x] `rules` the person changes of `decide` with their property test (E0b).
 - [ ] `store` person store and bindings in nessa-enterprise (E1).
 - [ ] `lift` remove person facts from the organization registry, split standing from role, re-home `person.*` (E3).
 - [ ] `stress` step `personOffboard` (E3, E4).
@@ -58,3 +59,8 @@ removal is immediate, and admin recovery is guaranteed instead.
 
 Model: `docs/state/services/enterprise/person-lifecycle.md`, controls in
 `scripts/state-docs/probes/person-lifecycle.mjs`.
+
+- ENTID-004: `prop_entid_004` in `crates/nessa-enterprise/tests/decide.rs`
+  walks every record reachable within five changes through bind, rename,
+  suspend, restore, remove, recover admin and set admins over the small domain
+  and compares each answer with an oracle written from the stated order.
