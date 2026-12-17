@@ -26,6 +26,7 @@ export {
   inMemoryChannels,
   type InMemoryChannels,
 } from "./adapters/in-memory/in-memory-channels"
+export { inMemoryTerminals } from "./adapters/in-memory/in-memory-terminals"
 export {
   inMemorySharing,
   type InMemorySharing,
