@@ -8,7 +8,7 @@ summary: A dashboard's trace panel shows where one number comes from (its
   formula, source and rows), steps into the numbers that formula used and back,
   can fill the dashboard, and keeps only traces that still exist when the file
   is replaced.
-sourceRevision: "b80784d742c523da27294a84ae7631ed02d0cc8d"
+sourceRevision: "406c7a271219c4fc3ffdfe0210fbea3a2e14b2f1"
 sources:
   - design/features/desktop/traceable-dashboards.md
   - docs/state/tla/services/desktop/workspace/DashboardTrace.tla
@@ -49,9 +49,11 @@ whole, and a card's title drills straight into its rows at full size.
 A number that cannot be worked out (a loop, a missing input, or a file past
 the evaluation budget of
 [DASHBOARD-007](../../../../../design/features/desktop/traceable-dashboards.md))
-is a dash, and the dash is a button too: its trace names why. A trace opened
-from the keyboard appears without the panel's fade; the dashboard remembers
-only whether the last press was a key or a pointer, outside the selection.
+is a dash, and the dash is a button too: its trace names why. Its trace lists
+the metrics it was worked out from, so a reason can be followed to its cause.
+A trace opened from the keyboard appears without the panel's fade; the
+dashboard remembers only whether the last press was a key or a pointer,
+outside the selection, and each panel reads it once, when it opens.
 
 The window keeps one value for this, the selection: the version of the file it
 was made for, the traces shown (the last is in front) and whether the panel
