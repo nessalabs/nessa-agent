@@ -3,7 +3,7 @@ id: desktop-terminal-helper
 title: Supervised terminal helper
 kind: statechart
 status: proposed
-sourceRevision: "7f862ec9a822cd42f47dbd90a55728e591a1378c"
+sourceRevision: "30296ab8f8ddb5f2b27ccc233fffcb67edec6f71"
 summary: One kept helper owns the PTY pump and the Ghostty model. A server restart adopts that process instead of ending its shells.
 parent: desktop-workspace
 sources:
@@ -59,3 +59,7 @@ fails. Replay after repair commits the forget once.
 accepts a later save, and shows that the same clear from the replaced link
 leaves that save while a newer clear on the current link removes it. With the
 gateway's current-link check removed, the save is deleted and the test fails.
+The current-link check runs when a clear is applied, so a clear held during a
+restore is checked again when it runs:
+`a_clear_held_during_restore_is_dropped_once_its_link_is_replaced` failed
+before that and passes now.
