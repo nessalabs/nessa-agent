@@ -43,12 +43,20 @@ nessa-agent#1884.
   Required scenarios: fresh-local-gateway, fresh-hosted-gateway, status-of-one
 - **ENTORG-010**: With the authority unreachable past the view's maximum age, an organization keeps serving its own members, refuses cross-organization work with `enterprise_view_too_old`, and recovers on the next signed view.
   Required scenarios: authority-down, authority-back
+- **ENTORG-011** [model]: A finished leave never leaves behind a person the organization knew. The enterprise of one it makes holds every person that organization bound in the enterprise (a first sign-in there, while Joined or Leaving), every person its join listed, every member its own leave or a publication while Leaving handed over (a later publication adds, never takes back), and every member of its last publication, each with the same person id and record. The organization's own leave carries its membership as of that moment in the same commit; a removed organization can still publish while Leaving.
+  Model rules: enterprise-leave-carry#KeepsEveryoneBound, enterprise-leave-carry#OwnLeaveKeepsMembers, enterprise-leave-carry#HandedOverKept
+  Required scenarios: bound-while-leaving, leave-hands-over, removed-org-hands-over, later-publication-adds
+- **ENTORG-012** [model]: A join never undoes a standing decision. The store reads who holds the organization inside the join, with each person's standing in the enterprise of one, and refuses the join with `standing_relaxed` while any listed person is less restricted in the destination (Active, then Suspended, then Removed).
+  Model rules: enterprise-join-standing#JoinKeepsStanding
+  Required scenarios: suspended-after-acceptance, removed-after-acceptance, stricter-destination-joins
 
 ## Plan
 
 - [x] `model` EnterpriseOrgSet and EnterpriseView with negative controls (E0a).
 - [x] `contracts` domain types, `decide`, `view_for`, `apply_view`, wire schema and vectors, in-memory authority with Cedar (E0b).
 - [ ] `authority` stores, signer and key rotation, `nessa enterprise serve`, embedded composition (E1).
+- [x] `model` OrgLeaveCarry and JoinStanding with negative controls (E2, the two handoff rules).
+- [x] `handoff` a finished leave carries everyone bound or handed over; a join keeps standings (E2, PR ENT-2a).
 - [ ] `org-link` join and leave, the view cache with its maximum age, `enterprise.status` (E2).
 - [ ] `stress` eval stories `enterprise-of-one`, `enterprise-join`, `authority-down` in `verification/eval/enterprise/stories/` (placeholders from E0b; filled by E1 and E2).
 
@@ -79,6 +87,15 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   revision from four threads: one commits, the rest conflict) in
   `crates/nessa-enterprise/tests/authority.rs`. SQLite and Postgres come with
   E1.
+- ENTORG-011: `spec_entorg_011_*` in `crates/nessa-enterprise/tests/handoff.rs`
+  run each scenario through the in-memory authority; `prop_entorg_003` also
+  checks every finished leave carries exactly `carried_by` and every bind by a
+  holding organization is carried by it. Model: `leave-carry.md`, controls in
+  `scripts/state-docs/probes/leave-carry.mjs`.
+- ENTORG-012: `spec_entorg_012_*` in `crates/nessa-enterprise/tests/handoff.rs`;
+  `prop_entorg_003` compares each join with holders whose standings are Active,
+  Suspended and Removed. Model: `join-standing.md`, controls in
+  `scripts/state-docs/probes/join-standing.mjs`.
 - Wire: `crates/nessa-enterprise/tests/wire.rs` and
   `scripts/enterprise-vectors.test.mjs` hold the Rust decoder and the schema
   `protocol/enterprise/v1.json` to the same vectors.

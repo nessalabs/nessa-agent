@@ -772,6 +772,9 @@
               "properties": {
                 "organization": {
                   "$ref": "#/$defs/OrganizationId"
+                },
+                "publication": {
+                  "$ref": "#/$defs/OrgPublication"
                 }
               },
               "required": [
@@ -1233,6 +1236,7 @@
         "enterprise_last_admin",
         "enterprise_id_taken",
         "org_keys_not_rotated",
+        "standing_relaxed",
         "revision_exhausted",
         "conflict",
         "unknown_enterprise",

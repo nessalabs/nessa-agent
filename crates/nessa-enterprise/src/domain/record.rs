@@ -204,6 +204,7 @@ pub struct EnterpriseRecord {
     pub(crate) offers: BTreeMap<(OrganizationId, ShareSubject), u64>,
     pub(crate) withdrawn: BTreeMap<(OrganizationId, ShareSubject), u64>,
     pub(crate) recoveries: BTreeMap<OrganizationId, Recovery>,
+    pub(crate) carry: BTreeMap<OrganizationId, BTreeSet<PersonId>>,
 }
 
 pub struct ServedEnterprise {
@@ -254,6 +255,7 @@ impl EnterpriseRecord {
             offers: BTreeMap::new(),
             withdrawn: BTreeMap::new(),
             recoveries: BTreeMap::new(),
+            carry: BTreeMap::new(),
         }
     }
 
@@ -279,6 +281,7 @@ impl EnterpriseRecord {
             offers: BTreeMap::new(),
             withdrawn: BTreeMap::new(),
             recoveries: BTreeMap::new(),
+            carry: BTreeMap::new(),
         }
     }
 
@@ -287,16 +290,17 @@ impl EnterpriseRecord {
         id: &EnterpriseId,
         mut row: OrgRow,
         publication: Option<OrgPublication>,
+        carried: &BTreeSet<PersonId>,
     ) -> Self {
         let organization = row.organization.clone();
         row.state = OrgState::Joined;
         let publication = publication.map(|kept| kept.with_needs(BTreeSet::new()));
-        let people = publication
+        let people: BTreeMap<PersonId, PersonRecord> = carried
             .iter()
-            .flat_map(|kept| kept.members.iter())
             .filter_map(|person| served.people.get(person))
             .map(|found| (found.id.clone(), found.clone()))
             .collect();
+        let kept = people.keys().cloned().collect();
         Self {
             id: id.clone(),
             name: EnterpriseName::from(&row.name),
@@ -308,11 +312,12 @@ impl EnterpriseRecord {
             invites: BTreeMap::new(),
             people,
             publications: publication
-                .map(|kept| BTreeMap::from([(organization, kept)]))
+                .map(|kept| BTreeMap::from([(organization.clone(), kept)]))
                 .unwrap_or_default(),
             offers: BTreeMap::new(),
             withdrawn: BTreeMap::new(),
             recoveries: BTreeMap::new(),
+            carry: BTreeMap::from([(organization, kept)]),
         }
     }
 
@@ -447,5 +452,15 @@ impl EnterpriseRecord {
 
     pub fn recovery(&self, organization: &OrganizationId) -> Option<&Recovery> {
         self.recoveries.get(organization)
+    }
+
+    pub fn carry_of(&self, organization: &OrganizationId) -> BTreeSet<PersonId> {
+        self.carry.get(organization).cloned().unwrap_or_default()
+    }
+
+    pub fn carried_by(&self, organization: &OrganizationId) -> BTreeSet<PersonId> {
+        let mut carried = self.carry.get(organization).cloned().unwrap_or_default();
+        carried.extend(self.members_of(organization));
+        carried
     }
 }

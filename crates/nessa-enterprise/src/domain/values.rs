@@ -209,6 +209,14 @@ impl Standing {
             Self::Removed => "removed",
         }
     }
+
+    pub const fn restriction(self) -> u8 {
+        match self {
+            Self::Active => 0,
+            Self::Suspended => 1,
+            Self::Removed => 2,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

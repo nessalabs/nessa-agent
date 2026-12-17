@@ -165,6 +165,7 @@ pub enum Call {
     },
     Leave {
         organization: OrganizationId,
+        publication: Option<OrgPublication>,
     },
     Bind {
         binding: Binding,
@@ -395,6 +396,8 @@ struct JoinParams {
 #[serde(deny_unknown_fields)]
 struct LeaveParams {
     organization: String,
+    #[serde(default, deserialize_with = "omittable")]
+    publication: Option<WirePublication>,
 }
 
 #[derive(Deserialize)]
@@ -901,9 +904,13 @@ pub fn decode_request(text: &str) -> Result<Request, WireError> {
             let (acceptance, proof) = acceptance(value::<JoinParams>(params)?.acceptance)?;
             Call::Join { acceptance, proof }
         }
-        "enterprise.leave" => Call::Leave {
-            organization: organization(value::<LeaveParams>(params)?.organization)?,
-        },
+        "enterprise.leave" => {
+            let params: LeaveParams = value(params)?;
+            Call::Leave {
+                organization: organization(params.organization)?,
+                publication: params.publication.map(publication).transpose()?,
+            }
+        }
         "enterprise.person.bind" => {
             let params: BindParams = value(params)?;
             Call::Bind {
