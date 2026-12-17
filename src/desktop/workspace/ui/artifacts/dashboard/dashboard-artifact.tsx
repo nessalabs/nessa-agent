@@ -21,6 +21,7 @@ import {
   traceSelection,
 } from "../../../model/dashboard/trace-selection"
 import { DashboardBlock } from "./dashboard-blocks"
+import { DashboardSourceNote, scriptStateOf, type ScriptStates } from "./dashboard-source"
 import { TracePanel } from "./trace-panel"
 import { TraceProvider, Traced } from "./traced"
 import "./dashboard.css"
@@ -58,12 +59,18 @@ export function DashboardView({
   initial,
   escapeFirst,
   onTraceOpened,
+  editedBy,
+  scriptStates,
+  initialFull = false,
 }: {
   dashboard: Dashboard
   version: string
   initial?: readonly TraceTarget[]
   escapeFirst?: MutableRefObject<(() => boolean) | undefined>
   onTraceOpened?: () => void
+  editedBy?: string
+  scriptStates?: ScriptStates
+  initialFull?: boolean
 }) {
   const evaluations = useMemo(() => evaluate(dashboard), [dashboard])
   const [theme, setTheme] = useState<DashboardTheme>(dashboard.theme ?? "ink")
@@ -73,6 +80,7 @@ export function DashboardView({
   const [selection, dispatch] = useReducer(nextSelection, version, (start) => ({
     ...traceSelection(start),
     shown: initial ?? [],
+    full: initialFull && (initial ?? []).length > 0,
   }))
   useEffect(() => {
     dispatch({
@@ -103,6 +111,10 @@ export function DashboardView({
         dispatch({ kind: "open", target })
         onTraceOpened?.()
       },
+      drill: (target: TraceTarget) => {
+        dispatch({ kind: "drill", target })
+        onTraceOpened?.()
+      },
     }),
     [evaluations, shown, trace, onTraceOpened],
   )
@@ -115,26 +127,33 @@ export function DashboardView({
         data-trace-full={trace && selection.full ? "" : undefined}
         data-dashboard-theme={theme}
       >
-        <div className="dashboard-scroll" inert={trace !== undefined && selection.full}>
-          <div className="dashboard-page">
-            <div className="dashboard-head">
-              <h2 className="dashboard-title">{dashboard.title}</h2>
-              <ChoiceMenu
-                tone="quiet"
-                label="Theme"
-                value={theme}
-                options={themeChoices}
-                onChange={setTheme}
-                data-dashboard-theme-choice=""
-              />
+        <div className="dashboard-main" inert={trace !== undefined && selection.full}>
+          <div className="dashboard-scroll">
+            <div className="dashboard-page">
+              <div className="dashboard-head">
+                <h2 className="dashboard-title">{dashboard.title}</h2>
+                <ChoiceMenu
+                  tone="quiet"
+                  label="Theme"
+                  value={theme}
+                  options={themeChoices}
+                  onChange={setTheme}
+                  data-dashboard-theme-choice=""
+                />
+              </div>
+              {dashboard.summary ? (
+                <Summary text={dashboard.summary} evaluations={evaluations} />
+              ) : null}
+              {dashboard.blocks.map((block, index) => (
+                <DashboardBlock key={index} block={block} />
+              ))}
             </div>
-            {dashboard.summary ? (
-              <Summary text={dashboard.summary} evaluations={evaluations} />
-            ) : null}
-            {dashboard.blocks.map((block, index) => (
-              <DashboardBlock key={index} block={block} />
-            ))}
           </div>
+          <DashboardSourceNote
+            sources={dashboard.sources}
+            states={scriptStates}
+            editedBy={editedBy}
+          />
         </div>
         {trace ? (
           <TracePanel
@@ -142,6 +161,7 @@ export function DashboardView({
             trace={trace}
             canGoBack={selection.shown.length > 1}
             full={selection.full}
+            scriptState={scriptStateOf(scriptStates, trace.source.id)}
             onSize={() => dispatch({ kind: selection.full ? "restore" : "maximize" })}
             onBack={() => dispatch({ kind: "back" })}
             onClose={() => dispatch({ kind: "close" })}
@@ -158,11 +178,13 @@ export function DashboardArtifact({
   version,
   escapeFirst,
   onTraceOpened,
+  editedBy,
 }: {
   text: string
   version: string
   escapeFirst?: MutableRefObject<(() => boolean) | undefined>
   onTraceOpened?: () => void
+  editedBy?: string
 }) {
   const read = useMemo(() => readDashboard(text), [text])
   if (read.kind === "unreadable")
@@ -178,6 +200,7 @@ export function DashboardArtifact({
       version={version}
       escapeFirst={escapeFirst}
       onTraceOpened={onTraceOpened}
+      editedBy={editedBy}
     />
   )
 }

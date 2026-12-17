@@ -1,5 +1,5 @@
 import { flow, type Feature, type PlayContext, type State } from "@nessalabs/lightbox"
-import type { ReactNode } from "react"
+import type { ComponentProps, ReactNode } from "react"
 import { CodeBlockProvider } from "@nessa-ui/react/code-block"
 import { readDashboard, type Dashboard } from "../../../model/dashboard/dashboard"
 import type { TraceTarget } from "../../../model/dashboard/trace"
@@ -99,16 +99,34 @@ function view(
   dashboard: Dashboard,
   shownTargets: readonly TraceTarget[],
   play: (context: PlayContext) => Promise<void>,
+  extra: Partial<ComponentProps<typeof DashboardView>> = {},
 ): State {
   return {
     render: () => (
       <Frame>
-        <DashboardView dashboard={dashboard} version="v1" initial={shownTargets} />
+        <DashboardView
+          dashboard={dashboard}
+          version="v1"
+          initial={shownTargets}
+          editedBy="Dashboard of open and closed issues"
+          {...extra}
+        />
       </Frame>
     ),
     play,
   }
 }
+
+const manyIssues: Dashboard = (() => {
+  const base = sampleDashboard()
+  const source = base.sources[0]
+  if (!source) return base
+  const rows = Array.from({ length: 10_000 }, (_, index) => {
+    const row = source.rows[index % source.rows.length] ?? {}
+    return { ...row, number: 10_000 - index }
+  })
+  return { ...base, title: "Ten thousand issues", sources: [{ ...source, rows }] }
+})()
 
 const resultIs =
   (expected: string) =>
@@ -240,6 +258,87 @@ export const FullSizeTrace = view(
         canvas.querySelector("[data-dashboard-trace]") !== null,
     )
     await press(/^Show full size$/)
+  },
+)
+
+export const DrilledIntoACard = view(sampleDashboard(), [], async ({ canvas, check }) => {
+  const title = await shown(canvas, "[data-drill='byLabel']")
+  title.click()
+  await shown(canvas, "[data-trace-full]")
+  check(
+    "The card's rows fill the view as a table",
+    canvas.querySelector("[data-rows-grid]") !== null,
+  )
+})
+
+export const HoveredAWeek = view(sampleDashboard(), [], async ({ canvas, check }) => {
+  const week = await shown(canvas, "[data-traced='perWeek:2026-10-26']")
+  week.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }))
+  week.dispatchEvent(new PointerEvent("pointerenter"))
+  const tip = await shown(canvas, ".dashboard-tip")
+  check("Hovering a week shows its count", /12/.test(tip.textContent ?? ""))
+})
+
+export const TenThousandRows = view(
+  manyIssues,
+  [{ metric: "total" }],
+  async ({ canvas, check }) => {
+    const grid = await shown(canvas, "[data-rows-grid]")
+    check(
+      "Only the rows in view are drawn",
+      grid.querySelectorAll("[role='row']").length < 60,
+    )
+  },
+  { initialFull: true },
+)
+
+async function openSource(canvas: HTMLElement): Promise<HTMLElement> {
+  const toggle = await shown(canvas, ".dashboard-foot-toggle")
+  toggle.click()
+  return shown(canvas, ".dashboard-foot-note")
+}
+
+export const SourceScheduled = view(sampleDashboard(), [], async ({ canvas, check }) => {
+  const note = await openSource(canvas)
+  check("Says when it runs next", /Next run Dec 18/.test(note.textContent ?? ""))
+  check(
+    "Names the chat that edits it",
+    /Dashboard of open and closed issues/.test(note.textContent ?? ""),
+  )
+})
+
+export const SourceRefreshing = view(
+  sampleDashboard(),
+  [],
+  async ({ canvas, check }) => {
+    const note = await openSource(canvas)
+    check("Says it is refreshing", /Running now/.test(note.textContent ?? ""))
+  },
+  { scriptStates: { issues: { kind: "running" } } },
+)
+
+export const SourceFailed = view(
+  sampleDashboard(),
+  [],
+  async ({ canvas, check }) => {
+    const note = await openSource(canvas)
+    check("Says why the last run failed", /gh: HTTP 401/.test(note.textContent ?? ""))
+  },
+  { scriptStates: { issues: { kind: "failed", message: "gh: HTTP 401" } } },
+)
+
+export const StaticSource = view(
+  (() => {
+    const base = sampleDashboard()
+    return {
+      ...base,
+      sources: base.sources.map((source) => ({ ...source, script: undefined })),
+    }
+  })(),
+  [],
+  async ({ canvas, check }) => {
+    const note = await openSource(canvas)
+    check("Says it does not refresh", /does not refresh/.test(note.textContent ?? ""))
   },
 )
 

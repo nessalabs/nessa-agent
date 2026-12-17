@@ -162,6 +162,9 @@ export function ArtifactDocument({
       : "document"
   const title = artifactTitleOf(version?.name ?? file?.name ?? "")
   const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
+  const chatTitle = useWorkspaceSelector(
+    (state) => selectSession(state, sessionId)?.title,
+  )
   const agent = spokenAgent(model)
   const editing =
     kind === "document" && (choices.mode === "editing" || draft !== undefined)
@@ -512,6 +515,7 @@ export function ArtifactDocument({
           version={heldVersion?.digest ?? ""}
           escapeFirst={dashboardEscape}
           onTraceOpened={railShown ? closeRail : undefined}
+          editedBy={chatTitle}
         />
       ) : kind === "page" ? (
         <HtmlPage

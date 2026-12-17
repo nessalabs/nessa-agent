@@ -1,4 +1,6 @@
-import { useState } from "react"
+import { useLayoutEffect, useRef, useState } from "react"
+import { ChevronRight } from "lucide-react"
+import { ChartTooltip } from "@nessa-ui/react/chart-tooltip"
 import { Meter } from "@nessa-ui/react/meter"
 import { PieChart } from "@nessa-ui/react/pie-chart"
 import { Sparkline } from "@nessa-ui/react/sparkline"
@@ -18,7 +20,7 @@ import {
   type Evaluation,
   type Part,
 } from "../../../model/dashboard/evaluate"
-import { resultOf } from "../../../model/dashboard/trace"
+import { resultOf, type TraceTarget } from "../../../model/dashboard/trace"
 import { Traced, useTraceReach } from "./traced"
 import { rowLine } from "./row-line"
 
@@ -47,7 +49,7 @@ function StatTile({ item }: { item: StatItem }) {
   return (
     <div className="dashboard-tile" data-dashboard-tile={item.metric}>
       <Stat
-        caption={label}
+        caption={<DrillTitle title={label} drill={{ metric: item.metric }} />}
         value={<Traced target={{ metric: item.metric }} label={label} />}
         of={
           whole ? (
@@ -74,13 +76,32 @@ function StatTile({ item }: { item: StatItem }) {
   )
 }
 
+function DrillTitle({ title, drill }: { title: string; drill?: TraceTarget }) {
+  const { drill: show } = useTraceReach()
+  if (!drill) return <>{title}</>
+  return (
+    <button
+      type="button"
+      className="dashboard-drill"
+      aria-label={`${title}. Show the rows behind it`}
+      data-drill={drill.metric}
+      onClick={() => show(drill)}
+    >
+      {title}
+      <ChevronRight aria-hidden="true" />
+    </button>
+  )
+}
+
 function Card({
   title,
+  drill,
   count,
   children,
   wide,
 }: {
   title: string
+  drill?: TraceTarget
   count?: React.ReactNode
   children: React.ReactNode
   wide?: boolean
@@ -88,7 +109,9 @@ function Card({
   return (
     <section className="dashboard-card" data-wide={wide ? "" : undefined}>
       <header className="dashboard-card-header">
-        <h3>{title}</h3>
+        <h3>
+          <DrillTitle title={title} drill={drill} />
+        </h3>
         {count}
       </header>
       {children}
@@ -124,7 +147,7 @@ function Donut({
   const middleResult =
     center === undefined ? undefined : resultOf(evaluations, { metric: center })
   return (
-    <Card title={title}>
+    <Card title={title} drill={center === undefined ? undefined : { metric: center }}>
       <div className="dashboard-donut">
         <PieChart
           className="dashboard-donut-chart"
@@ -135,6 +158,14 @@ function Donut({
           labels="none"
           aria-label={title}
           selectedSliceIds={shown && metrics.includes(shown.metric) ? [shown.metric] : []}
+          renderHoverDetail={({ context }) => (
+            <span className="dashboard-tip">
+              <span className="dashboard-tip-label">{context.slice.label}</span>
+              <span className="dashboard-tip-value">
+                {`${formatValue(context.value, "number")} · ${formatValue(context.share, "percent")}`}
+              </span>
+            </span>
+          )}
           onSelectedSlicesChange={(ids) => {
             const id = ids[0]
             if (id) open({ metric: id })
@@ -178,6 +209,87 @@ function weekLabel(key: string): string {
   return shortDate.format(new Date(`${key}T00:00:00Z`))
 }
 
+const inset = 4
+
+function TrendChart({
+  metric,
+  label,
+  parts,
+}: {
+  metric: string
+  label: string
+  parts: readonly Part[]
+}) {
+  const { open } = useTraceReach()
+  const box = useRef<HTMLDivElement>(null)
+  const [size, setSize] = useState({ width: 0, height: 0 })
+  const [hovered, setHovered] = useState<number | undefined>(undefined)
+  useLayoutEffect(() => {
+    const element = box.current
+    if (!element) return
+    const observer = new ResizeObserver(() =>
+      setSize({ width: element.clientWidth, height: element.clientHeight }),
+    )
+    observer.observe(element)
+    return () => observer.disconnect()
+  }, [])
+  const values = parts.map((part) => part.value)
+  const low = Math.min(...values)
+  const high = Math.max(...values)
+  const step = parts.length > 1 ? (size.width - inset * 2) / (parts.length - 1) : 0
+  const pointOf = (index: number) => ({
+    x: inset + index * step,
+    y:
+      inset +
+      (high === low ? 0.5 : 1 - ((values[index] ?? 0) - low) / (high - low)) *
+        (size.height - inset * 2),
+  })
+  const hoveredPart = hovered === undefined ? undefined : parts[hovered]
+  return (
+    <div className="dashboard-trend" ref={box}>
+      <Sparkline
+        className="dashboard-trend-line"
+        points={parts.map((part, index) => ({ x: index, y: part.value }))}
+        variant="line"
+        markers="all"
+        aria-label={label}
+      />
+      <div className="dashboard-trend-hits" onPointerLeave={() => setHovered(undefined)}>
+        {parts.map((part, index) => (
+          <button
+            key={part.key}
+            type="button"
+            className="dashboard-trend-hit"
+            style={hitBox(pointOf(index).x, Math.max(step, 8), size.width)}
+            aria-label={`${label}, week of ${weekLabel(part.key)}, ${formatValue(part.value, "number")}. Show where it comes from`}
+            data-traced={`${metric}:${part.key}`}
+            onPointerEnter={() => setHovered(index)}
+            onFocus={() => setHovered(index)}
+            onBlur={() => setHovered(undefined)}
+            onClick={() => open({ metric, part: part.key })}
+          />
+        ))}
+      </div>
+      {hoveredPart && hovered !== undefined ? (
+        <ChartTooltip anchor={pointOf(hovered)} boundary={box} className="dashboard-tip">
+          <span className="dashboard-tip-label">
+            Week of {weekLabel(hoveredPart.key)}
+          </span>
+          <span className="dashboard-tip-value">
+            {formatValue(hoveredPart.value, "number")}
+          </span>
+        </ChartTooltip>
+      ) : null}
+    </div>
+  )
+}
+
+function hitBox(center: number, width: number, total: number) {
+  const left = Math.max(0, center - width / 2)
+  const right = Math.min(total, center + width / 2)
+  return { left, width: Math.max(0, right - left) }
+}
+
 function Trend({ metric }: { metric: string }) {
   const evaluation = useEvaluation(metric)
   const parts = partsOf(evaluation)
@@ -194,14 +306,8 @@ function Trend({ metric }: { metric: string }) {
   const latest = value.latest
   const first = parts[0]?.key ?? latest
   return (
-    <Card title={label}>
-      <Sparkline
-        className="dashboard-trend"
-        points={parts.map((part, index) => ({ x: index, y: part.value }))}
-        variant="line"
-        markers="all"
-        aria-label={label}
-      />
+    <Card title={label} drill={{ metric }}>
+      <TrendChart metric={metric} label={label} parts={parts} />
       <div className="dashboard-trend-axis" aria-hidden="true">
         <span>{weekLabel(first)}</span>
         <span>{weekLabel(latest)}</span>
@@ -235,6 +341,7 @@ function Bars({ metric }: { metric: string }) {
   return (
     <Card
       title={label}
+      drill={{ metric }}
       wide
       count={
         <Traced
@@ -272,15 +379,16 @@ const firstRows = 6
 
 function RowsTable({ metric }: { metric: string }) {
   const evaluation = useEvaluation(metric)
-  const [all, setAll] = useState(false)
+  const { drill } = useTraceReach()
   if (!evaluation || evaluation.value.kind !== "rows") return null
   const { source } = evaluation
   const label = evaluation.metric.label
   const rows = evaluation.value.rows
-  const shown = all ? rows : rows.slice(0, firstRows)
+  const shown = rows.slice(0, firstRows)
   return (
     <Card
       title={label}
+      drill={{ metric }}
       wide
       count={
         <Traced
@@ -317,9 +425,9 @@ function RowsTable({ metric }: { metric: string }) {
         <button
           type="button"
           className="artifact-text-button dashboard-more"
-          onClick={() => setAll(!all)}
+          onClick={() => drill({ metric })}
         >
-          {all ? "Show fewer" : `Show all ${rows.length}`}
+          {`Show all ${rows.length}`}
         </button>
       ) : null}
     </Card>

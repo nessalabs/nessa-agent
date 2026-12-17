@@ -7,7 +7,10 @@
       "id": "issues",
       "name": "nessa-agent GitHub issues",
       "file": "issues.json",
-      "pulledWith": "gh api repos/nessalabs/nessa-agent/issues --paginate -f state=all",
+      "script": {
+        "command": "gh api repos/nessalabs/nessa-agent/issues --paginate -f state=all > issues.json",
+        "every": "day"
+      },
       "pulledAt": "2026-12-17T06:30:00Z",
       "note": "Sample data for the mock, not real issues.",
       "rows": [

@@ -7,7 +7,7 @@ export interface RowLine {
   readonly tags: readonly string[]
 }
 
-function textOf(cell: Cell | undefined): string | undefined {
+export function textOf(cell: Cell | undefined): string | undefined {
   if (cell === undefined || cell === null) return undefined
   return Array.isArray(cell) ? cell.join(", ") : String(cell)
 }

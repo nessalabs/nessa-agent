@@ -9,6 +9,7 @@ export interface TraceSelection {
 export type TraceEvent =
   | { readonly kind: "open"; readonly target: TraceTarget }
   | { readonly kind: "follow"; readonly target: TraceTarget }
+  | { readonly kind: "drill"; readonly target: TraceTarget }
   | { readonly kind: "back" }
   | { readonly kind: "close" }
   | { readonly kind: "maximize" }
@@ -47,6 +48,8 @@ function moved(selection: TraceSelection, event: TraceEvent): TraceSelection {
       return sameTarget(top, event.target)
         ? selection
         : { ...selection, shown: [...selection.shown, event.target] }
+    case "drill":
+      return { ...selection, shown: [event.target], full: true }
     case "back":
       return { ...selection, shown: selection.shown.slice(0, -1) }
     case "close":

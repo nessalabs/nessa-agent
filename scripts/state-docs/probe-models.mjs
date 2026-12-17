@@ -38,6 +38,7 @@ import { probes as artifactIndex } from "./probes/artifact-index.mjs"
 import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as chatImageView } from "./probes/chat-image-view.mjs"
+import { probes as dashboardTrace } from "./probes/dashboard-trace.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
 import { probes as projectPlace } from "./probes/project-place.mjs"
 import { probes as harnessAgentChoice } from "./probes/harness-agent-choice.mjs"
@@ -185,6 +186,7 @@ const probes = [
   ...artifactRecents,
   ...chatDetails,
   ...chatImageView,
+  ...dashboardTrace,
   ...changesService,
   ...projectPlace,
   ...harnessAgentChoice,

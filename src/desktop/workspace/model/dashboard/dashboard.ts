@@ -4,11 +4,20 @@ export type Cell = string | number | boolean | null | readonly string[]
 
 export type Row = Readonly<Record<string, Cell>>
 
+export const refreshPeriods = ["hour", "day", "week"] as const
+
+export type RefreshPeriod = (typeof refreshPeriods)[number]
+
+export interface SourceScript {
+  readonly command: string
+  readonly every?: RefreshPeriod
+}
+
 export interface DashboardSource {
   readonly id: string
   readonly name: string
   readonly file: string
-  readonly pulledWith?: string
+  readonly script?: SourceScript
   readonly pulledAt?: string
   readonly note?: string
   readonly rows: readonly Row[]
@@ -143,14 +152,15 @@ function rowOf(value: Json, where: string): Row {
 
 function sourceOf(value: Json, where: string): DashboardSource {
   const fields = record(value, where)
-  const pulledWith = optionalText(fields.pulledWith, `${where}.pulledWith`)
+  const script =
+    fields.script === undefined ? undefined : scriptOf(fields.script, `${where}.script`)
   const pulledAt = optionalText(fields.pulledAt, `${where}.pulledAt`)
   const note = optionalText(fields.note, `${where}.note`)
   return {
     id: text(fields.id, `${where}.id`),
     name: text(fields.name, `${where}.name`),
     file: text(fields.file, `${where}.file`),
-    ...(pulledWith === undefined ? {} : { pulledWith }),
+    ...(script === undefined ? {} : { script }),
     ...(pulledAt === undefined ? {} : { pulledAt }),
     ...(note === undefined ? {} : { note }),
     rows: list(fields.rows, `${where}.rows`).map((row, index) =>
@@ -377,6 +387,16 @@ function checkReferences(dashboard: Dashboard): void {
   for (const [, id] of (dashboard.summary ?? "").matchAll(summaryPlaceholder))
     if (id !== undefined && !metrics.has(id))
       throw new Unreadable(`The summary names a metric that is not here, ${id}`)
+}
+
+function scriptOf(value: Json, where: string): SourceScript {
+  const fields = record(value, where)
+  const command = text(fields.command, `${where}.command`)
+  if (fields.every === undefined) return { command }
+  const every = refreshPeriods.find((each) => each === fields.every)
+  if (every === undefined)
+    throw new Unreadable(`${where}.every is not one of ${refreshPeriods.join(", ")}`)
+  return { command, every }
 }
 
 function themeOf(value: Json | undefined): DashboardTheme | undefined {

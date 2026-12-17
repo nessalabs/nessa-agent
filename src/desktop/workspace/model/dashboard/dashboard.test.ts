@@ -103,7 +103,7 @@ function read(text: string): Dashboard {
 describe("a dashboard's numbers", () => {
   const evaluations = evaluate(read(small()))
 
-  it("are each worked out from the one source's rows", () => {
+  it("[DASHBOARD-001|test|numbers-from-rows] are each worked out from the one source's rows", () => {
     expect(resultOf(evaluations, { metric: "total" })).toBe("4")
     expect(resultOf(evaluations, { metric: "closed" })).toBe("3")
     expect(resultOf(evaluations, { metric: "share" })).toBe("75%")
@@ -149,7 +149,7 @@ describe("a dashboard's numbers", () => {
     expect(weekOf("2026-12-14")).toBe("2026-12-14")
   })
 
-  it("say a number that cannot be worked out instead of guessing one", () => {
+  it("[DASHBOARD-001|test|no-guessing] say a number that cannot be worked out instead of guessing one", () => {
     expect(formatValue(undefined, "percent")).toBe("–")
     const loop = evaluate(
       read(

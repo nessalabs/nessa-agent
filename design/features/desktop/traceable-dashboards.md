@@ -1,0 +1,75 @@
+# Trace every number on a dashboard
+
+## User intent
+
+Saurav, 2026-12-17: a data dashboard in Nessa where "each number in that
+dashboard can be traced back to the code or source that we got it from". Later
+the same day: dashboards will be big, so tables hold huge row counts, a card
+drills down to the rows inside it, and a point shows its value on hover. The
+numbers are deterministic: "they shouldn't be coming from agents, but they
+could come from the scripts agents wrote". Each source has the one script that
+pulls it, with its own refresh cycle, and one chat edits the dashboard's
+design. A quiet Source toggle at the bottom right says where the data comes
+from and what updates it. Built-in themes show the same data, and a big
+formula can be read full size.
+
+Sources:
+
+- [Trace a dashboard number](../../../docs/state/services/desktop/workspace/dashboard-trace.md)
+  owns which traces the panel shows and when it fills the dashboard.
+- [Artifact library](../gateway/artifact-library.md) LIBRARY-004 owns the
+  `dashboard` kind (`application/vnd.nessa.dashboard+json`, `*.dashboard.json`).
+
+## Observations and assumptions
+
+- A dashboard is one JSON file, format `nessa.dashboard/1`, published with
+  `publish_file`. It holds its sources (each with its rows, the file they came
+  from and the script that pulls them), its metrics (each a formula over one
+  source) and its blocks (stat tiles, donut, trend, bars, table).
+- The window works every number out from the rows when it reads the file. The
+  file holds no computed numbers.
+- No script runs yet: a source's script, cadence and last pull are what the
+  file says. The run state comes from the caller (today only the gallery).
+  Running scripts on a schedule is a later piece with its own model.
+
+## Requirements
+
+- **DASHBOARD-001**: Every number a dashboard shows is worked out by the one evaluator from its source's rows; a number that cannot be worked out shows a dash and names why, never a guess.
+  Required scenarios: numbers-from-rows, no-guessing
+- **DASHBOARD-002**: The formula a trace shows is code that, run over the same rows with the evaluator's own helpers, gives the very number shown.
+  Required scenarios: shown-code-gives-shown-number
+- **DASHBOARD-003** [model]: In every run of five panel events (open, follow, drill, back, close, maximize, restore, file replaced), the same trace never sits twice in a row, the panel is never full size with nothing in it, drill fills it with only its target, and a replaced file keeps only traces that still exist.
+  Model rules: desktop-workspace-dashboard-trace#NoRepeat, desktop-workspace-dashboard-trace#NeverFullEmpty, desktop-workspace-dashboard-trace#ShownExist, desktop-workspace-dashboard-trace#DrillFills
+  Required scenarios: every-five-event-run
+- **DASHBOARD-004**: A dashboard an agent published opens from its chat card; clicking a number opens where it comes from (formula, source, rows), the panel can fill the dashboard, and Escape steps back out.
+  Required scenarios: published-dashboard-traces-a-number
+- **DASHBOARD-005**: Each source names the one script that pulls it, how often, when it last ran and its state (next run, running, failed with the error); a source with no script says it does not refresh. The Source toggle lists every source and the chat that edits the dashboard.
+  Required scenarios: source-scheduled, source-running, source-failed, source-static
+- **DASHBOARD-006**: A dashboard shows in one of three built-in themes (Ink, Blue, Color), starting from the file's own and switched from its header; a theme the file names that is not built in is refused.
+  Required scenarios: theme-from-file, theme-switched, unknown-theme-refused
+
+## Plan
+
+- [x] `kind` LIBRARY-004 names the dashboard kind; the chat shows it as an artifact chip.
+- [x] `model` `model/dashboard/`: reader, evaluator, shown code built from the evaluator's helpers, the trace panel reducer with its exhaustive test; `DashboardTrace.tla` with four controls.
+- [x] `view` Dashboard page from nessa_ui parts (stat tiles, meters, sparkline, pie, chart tooltip, virtual list), trace rail sharing the comments rail's chrome, full-size trace, drill-down, hover details, Source toggle.
+- [x] `gallery` Lightbox feature "Artifacts/Dashboard": every variation, themes, drill, hover, 10,000 rows, every source state.
+- [x] `eval` Story `dashboard-trace-published.ts`.
+- [ ] `runner` Scripts that run on their schedule, owned by the dashboard, with a state model and stale results dropped by version. Not in this change.
+
+## Adversarial review
+
+Round 1 found the shown formula was written apart from the evaluator, so the
+two could disagree; the shown code now calls only the helpers the evaluator
+exports, and a test runs it. Rows became null-prototype objects and keys are
+read with `Object.hasOwn`, so a field named `constructor` cannot reach a
+prototype. Round 2 found name clashes between a list and its rows in the shown
+code; one naming owner in `trace.ts` decides every name.
+
+## Verification
+
+- `src/desktop/workspace/model/dashboard/dashboard.test.ts` (DASHBOARD-001).
+- `src/desktop/workspace/model/dashboard/formula-code.test.ts` (DASHBOARD-002, DASHBOARD-006).
+- `docs/state/tla/services/desktop/workspace/DashboardTrace.tla`, `scripts/state-docs/probes/dashboard-trace.mjs`, `src/desktop/workspace/model/dashboard/trace-selection.test.ts` (DASHBOARD-003).
+- `verification/eval/desktop/stories/dashboard-trace-published.ts` (DASHBOARD-004).
+- Lightbox `Artifacts/Dashboard` states SourceScheduled, SourceRefreshing, SourceFailed, StaticSource, BlueTheme, ColorTheme, SwitchedTheme (DASHBOARD-005, DASHBOARD-006).

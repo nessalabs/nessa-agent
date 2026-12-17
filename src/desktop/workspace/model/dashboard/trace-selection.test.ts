@@ -16,6 +16,7 @@ const targets = [a, b, bPart]
 const events: readonly TraceEvent[] = [
   ...targets.map((target): TraceEvent => ({ kind: "open", target })),
   ...targets.map((target): TraceEvent => ({ kind: "follow", target })),
+  ...targets.map((target): TraceEvent => ({ kind: "drill", target })),
   { kind: "back" },
   { kind: "close" },
   { kind: "maximize" },
@@ -51,6 +52,8 @@ function broken(
   if (event.kind === "maximize" && after.full !== before.shown.length > 0)
     return "maximize did not fill with what is shown"
   if (event.kind === "restore" && after.full) return "restore stayed full size"
+  if (event.kind === "drill" && !(after.full && same(after.shown, [event.target])))
+    return "drill did not fill with only its target"
   if (
     (event.kind === "follow" || event.kind === "back") &&
     after.shown.length > 0 &&
@@ -84,7 +87,7 @@ function broken(
   return undefined
 }
 
-it("keeps every trace-panel invariant over every run of five events", () => {
+it("[DASHBOARD-003|test|every-five-event-run] keeps every trace-panel invariant over every run of five events", () => {
   const failures: string[] = []
   let checked = 0
   for (const run of runs(5)) {

@@ -285,7 +285,7 @@ describe("the code the panel shows", () => {
         .replaceAll('"source":"items"', '"source":"cases"'),
     ],
   ] as const)
-    it(`works out the very number the dashboard shows, for every metric and part of ${name}`, () => {
+    it(`[DASHBOARD-002|test|shown-code-gives-shown-number] works out the very number the dashboard shows, for every metric and part of ${name}`, () => {
       const read = readDashboard(text)
       if (read.kind !== "read") throw new Error(read.problem)
       const evaluations = evaluate(read.dashboard)
@@ -319,7 +319,7 @@ describe("a filter list", () => {
 })
 
 describe("a theme", () => {
-  it("is one of the built-in ones", () => {
+  it("[DASHBOARD-006|test|unknown-theme-refused] is one of the built-in ones", () => {
     const blue = readDashboard(
       edge.replace('"title":"Edges"', '"title":"Edges","theme":"blue"'),
     )

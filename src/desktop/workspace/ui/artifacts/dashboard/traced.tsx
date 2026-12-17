@@ -6,6 +6,7 @@ export interface TraceReach {
   readonly evaluations: Evaluations
   readonly shown: TraceTarget | undefined
   readonly open: (target: TraceTarget) => void
+  readonly drill: (target: TraceTarget) => void
 }
 
 const Reach = createContext<TraceReach | undefined>(undefined)
