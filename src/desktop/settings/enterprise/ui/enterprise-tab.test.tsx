@@ -104,6 +104,33 @@ it("[ENTORG-015|test|reads-again] reads the status again each minute while open,
   expect(text()).toContain("Updated 1 min ago")
 })
 
+it("[ENTORG-015|test|reads-again] keeps one read at a time, and waits a minute after the first read settles", async () => {
+  let settle: (value: EnterpriseStatusResult) => void = () => undefined
+  const gateway = await open(
+    () =>
+      new Promise<EnterpriseStatusResult>((resolve) => {
+        settle = resolve
+      }),
+  )
+  for (const state of ["hidden", "visible"] as const) {
+    Object.defineProperty(document, "visibilityState", {
+      configurable: true,
+      value: state,
+    })
+    await act(async () => {
+      document.dispatchEvent(new Event("visibilitychange"))
+    })
+  }
+  expect(gateway.status).toHaveBeenCalledTimes(1)
+  await act(async () => vi.advanceTimersByTime(statusEvery / 2))
+  await act(async () => settle(served(0, true)))
+  await act(async () => vi.advanceTimersByTime(statusEvery / 2 + 1_000))
+  expect(gateway.status).toHaveBeenCalledTimes(1)
+  await act(async () => vi.advanceTimersByTime(statusEvery / 2))
+  expect(gateway.status).toHaveBeenCalledTimes(2)
+  await act(async () => settle(served(0, true)))
+})
+
 it("[ENTORG-015|test|refusals] says a gateway without an organization link is in no enterprise, and offers to try again before the first view", async () => {
   await open(async () => {
     throw new NessaRpcError("enterprise_not_configured", "no link")

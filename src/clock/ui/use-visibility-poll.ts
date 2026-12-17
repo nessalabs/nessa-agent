@@ -9,6 +9,7 @@ export interface VisibilityPollOptions {
   readonly refreshOnFocus?: boolean
   readonly refreshOnVisible?: boolean
   readonly mode?: VisibilityPollMode
+  readonly immediate?: boolean
 }
 
 function isHidden(): boolean {
@@ -30,6 +31,7 @@ export function useVisibilityPoll({
   refreshOnFocus = false,
   refreshOnVisible = true,
   mode = "interval",
+  immediate = false,
 }: VisibilityPollOptions): void {
   const onPollRef = useRef(onPoll)
   onPollRef.current = onPoll
@@ -146,7 +148,12 @@ export function useVisibilityPoll({
       triggerNow()
     }
 
-    start()
+    if (immediate) {
+      triggerNow()
+      if (mode === "interval") startInterval()
+    } else {
+      start()
+    }
 
     const listenVisibility =
       typeof document !== "undefined" && (intervalMs > 0 || refreshOnVisible)
@@ -167,5 +174,5 @@ export function useVisibilityPoll({
         window.removeEventListener("focus", onFocus)
       }
     }
-  }, [enabled, intervalMs, refreshOnFocus, refreshOnVisible, mode])
+  }, [enabled, intervalMs, refreshOnFocus, refreshOnVisible, mode, immediate])
 }

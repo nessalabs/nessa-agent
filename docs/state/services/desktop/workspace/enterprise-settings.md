@@ -44,7 +44,7 @@ The gateway's side is the organization link (`enterprise.status`,
 | How old the view is | the gateway (`view.ageMs`) | whole minutes of the last answer |
 | The caller's role | the gateway (`role`, null in a served enterprise until E3) | shown only when named |
 | Which answer is shown | `teamReadReducer` | the newest answered ask for the gateway asked about now |
-| When to read again | `useVisibilityPoll` (after settle) | a minute after each read settles, while the page is open and visible |
+| When to read | `useVisibilityPoll` (after settle, immediate) | every scheduled read, the first included: on open, then a minute after each read settles, while the page is open and visible |
 
 The window never ages the view itself, never decides whether it is fresh,
 and offers no change: joining, leaving, the organization rule, people and
@@ -73,9 +73,12 @@ stateDiagram-v2
 ```
 
 A read is keyed by the active gateway's id, so an answer asked of the
-gateway shown before is never shown (`useAnsweredTeamRead`). The poll asks
-again only after the read before it settled, so asks never pile up behind a
-slow gateway, and it stops when the page closes.
+gateway shown before is never shown (`useAnsweredTeamRead`). The poll makes
+the first read too (the read hook does not read on mount), so it knows every
+read in flight: it asks again only after the read before it settled, showing
+the window again while a read is pending does not start a second one, and the
+first minute counts from when the first read settles. It stops when the page
+closes.
 
 ## Verification
 

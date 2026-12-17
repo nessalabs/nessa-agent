@@ -271,3 +271,37 @@ it("keeps interval polling alive if onPoll throws on visibility resume or reject
   })
   expect(onPoll).toHaveBeenCalledTimes(3)
 })
+
+it("starts with a poll when immediate, and counts the interval from when it settles", async () => {
+  vi.useFakeTimers()
+  let settle: () => void = () => undefined
+  const onPoll = vi.fn(
+    () =>
+      new Promise<void>((resolve) => {
+        settle = resolve
+      }),
+  )
+
+  mount(
+    <Harness enabled intervalMs={1000} onPoll={onPoll} mode="after-settle" immediate />,
+  )
+  expect(onPoll).toHaveBeenCalledTimes(1)
+
+  setVisibilityState("hidden")
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  setVisibilityState("visible")
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  expect(onPoll).toHaveBeenCalledTimes(1)
+
+  act(() => vi.advanceTimersByTime(500))
+  await act(async () => settle())
+  act(() => vi.advanceTimersByTime(999))
+  expect(onPoll).toHaveBeenCalledTimes(1)
+  act(() => vi.advanceTimersByTime(1))
+  expect(onPoll).toHaveBeenCalledTimes(2)
+  await act(async () => settle())
+})

@@ -8,6 +8,8 @@ import { enterprisePage, statusEvery } from "../model/enterprise-page"
 import { EnterpriseContext } from "./enterprise-context"
 import { EnterprisePage } from "./enterprise-page"
 
+const pollerReads = { onMount: false } as const
+
 export function EnterpriseTab() {
   const gateway = useContext(EnterpriseContext)
   const activeWorkspace = useActiveWorkspace()
@@ -32,12 +34,14 @@ function Enterprise({
   const [shown, , answered] = useAnsweredTeamRead(
     useCallback(() => gateway.status(), [gateway]),
     `enterprise:${workspaceId}`,
+    pollerReads,
   )
   useVisibilityPoll({
     enabled: true,
     intervalMs: statusEvery,
     onPoll: answered,
     mode: "after-settle",
+    immediate: true,
   })
   const page = useMemo(() => enterprisePage(shown, enterpriseFailure), [shown])
   return (
