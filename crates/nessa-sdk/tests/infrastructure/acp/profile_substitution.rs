@@ -952,7 +952,9 @@ fn one_failed_restoration(
         if observed_calls.fetch_add(1, Ordering::SeqCst) == 1 {
             let mut failure = match ProcessScope::spawn_with_private_directory(|path| {
                 *observed_directory.lock().unwrap() = Some(path.to_path_buf());
-                tokio::process::Command::new("/definitely/not/a/real/restored-provider")
+                Ok(tokio::process::Command::new(
+                    "/definitely/not/a/real/restored-provider",
+                ))
             }) {
                 Ok(_) => panic!("invalid restoration executable unexpectedly spawned"),
                 Err(failure) => failure,
@@ -1232,7 +1234,9 @@ async fn failed_spawn_with_a_retained_resource_returns_retryable_cleanup() {
     let directory = Mutex::new(None);
     let failure = match ProcessScope::spawn_with_private_directory(|path| {
         *directory.lock().unwrap() = Some(path.to_path_buf());
-        tokio::process::Command::new("/definitely/not/a/real/nessa-agent-provider")
+        Ok(tokio::process::Command::new(
+            "/definitely/not/a/real/nessa-agent-provider",
+        ))
     }) {
         Ok(_) => panic!("invalid executable unexpectedly spawned"),
         Err(failure) => failure,

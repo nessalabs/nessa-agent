@@ -152,7 +152,7 @@ impl super::super::Opencode {
             if let Some(database) = database {
                 command.env("OPENCODE_DB", database);
             }
-            command
+            Ok(command)
         })
     }
     fn isolate_command(command: &mut Command, private_home: &Path) {
@@ -303,13 +303,14 @@ impl VendorWire for super::super::Opencode {
         command: &mut Command,
         _allowed: bool,
         private_home: Option<&Path>,
-    ) {
+    ) -> Result<(), AgentError> {
         if let Some(private_home) = private_home {
             Self::isolate_command(command, private_home);
         }
         if let Some(state) = binding.state_directory() {
             command.env("OPENCODE_DB", state.join("sessions.sqlite3"));
         }
+        Ok(())
     }
 
     fn restores_saved_context(_has_invocations: bool) -> bool {
