@@ -56,7 +56,7 @@ export default story(
 
     const message = page
       .locator('.workspace-message[data-role="agent"]')
-      .filter({ hasText: `Tables: ${promptText}` })
+      .filter({ has: page.locator(`[data-chat-pill="${chatId}"]`) })
     const tables = message.locator('[data-slot="markdown-table"]')
 
     await waitFor(
