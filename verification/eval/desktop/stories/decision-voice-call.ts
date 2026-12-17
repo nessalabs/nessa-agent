@@ -160,7 +160,7 @@ export default story(
       handle: (method, params, _socket, emitEvent) => {
         if (method === "conversation.subscribeList") {
           subscriptions += 1
-          const subscriptionId = `list-${subscriptions}`
+          const subscriptionId = String(subscriptions)
           relist = (withAsk) =>
             emitEvent("conversation.listed", {
               subscriptionId,
@@ -191,7 +191,7 @@ export default story(
         }
         if (method === "conversation.subscribe") {
           subscriptions += 1
-          const subscriptionId = `sub-${subscriptions}`
+          const subscriptionId = String(subscriptions)
           queueMicrotask(() =>
             emitEvent("conversation.view", {
               subscriptionId,

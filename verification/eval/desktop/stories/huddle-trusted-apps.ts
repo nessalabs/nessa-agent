@@ -157,17 +157,16 @@ export default story(
           conversationId: CONVERSATION_ID,
           title: "Talk board huddle",
           preview: "Talk board ready.",
-          status: "completed",
-          agent: "claude",
           updatedAtMs: now(),
           createdAtMs: now() - 10_000,
-          waitingOnUser: true,
+          running: false,
+          archived: false,
         },
       ],
       handle: (method, params, _socket, emitEvent) => {
         if (method === "conversation.read") return { ok: true, payload: buildView() }
         if (method === "conversation.subscribe") {
-          const subscriptionId = "sub-huddle"
+          const subscriptionId = "41"
           queueMicrotask(() => {
             emitEvent("conversation.view", {
               subscriptionId,
@@ -220,7 +219,7 @@ export default story(
           const next = buildView()
           queueMicrotask(() => {
             emitEvent("conversation.view", {
-              subscriptionId: "sub-huddle",
+              subscriptionId: "41",
               view: next,
               cursor: { incarnation: "inc-1", position: String(revision) },
             })

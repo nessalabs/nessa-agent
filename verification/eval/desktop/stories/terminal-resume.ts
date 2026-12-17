@@ -1,5 +1,12 @@
 import assert from "node:assert/strict"
-import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
+import {
+  advancedMode,
+  gateway,
+  mock,
+  openSettings,
+  story,
+  waitFor,
+} from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
 const RESUME_ROW = '[data-setting="terminal-resume"]'
@@ -129,6 +136,7 @@ export default story(
         abort,
         "workspace to mount before opening Terminal settings",
       )
+      await advancedMode(page, abort)
       await openSettings(page, abort, "Terminal")
 
       const toggle = page.locator(RESUME_SWITCH)
