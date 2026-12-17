@@ -1,0 +1,39 @@
+name: Nessa GitHub provider live check
+on:
+  push:
+    branches: [main]
+  workflow_dispatch:
+    inputs:
+      ref:
+        description: nessa-agent ref to check
+        default: main
+permissions:
+  contents: read
+concurrency:
+  group: live-check
+  cancel-in-progress: false
+jobs:
+  live:
+    runs-on: ubuntu-latest
+    timeout-minutes: 90
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          repository: nessalabs/nessa-agent
+          ref: ${{ inputs.ref || 'main' }}
+      - name: Free runner disk
+        run: sudo rm -rf /usr/share/dotnet /usr/local/lib/android /opt/ghc /opt/hostedtoolcache/CodeQL /usr/local/share/boost
+      - uses: ./.github/actions/eval-world
+      - uses: ./.github/actions/secret-service
+      - run: timeout 300 sudo apt-get install -y -qq libsecret-tools
+      - name: Run the live check
+        env:
+          LIVE_CHECK_TOKEN: ${{ secrets.LIVE_CHECK_TOKEN }}
+          NESSA_LIVE_GITHUB_REPOS: ${{ vars.NESSA_LIVE_GITHUB_REPOS || format('{0}/nessa-provider-live-a {0}/nessa-provider-live-b', github.repository_owner) }}
+        run: node verification/eval/issues/live/github.ts
+      - if: ${{ always() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: github-live
+          path: target/eval
+          if-no-files-found: ignore

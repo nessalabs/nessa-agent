@@ -1,8 +1,7 @@
-import { randomUUID } from "node:crypto"
 import { chmodSync, copyFileSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
-import type { Person, PersonClient, World } from "../src/api.ts"
-import { asOwner } from "./client.ts"
+import type { Person, World } from "../src/api.ts"
+import { bindProvider, type ProviderSource } from "./provider-source.ts"
 
 const SCRIPT = new URL(
   "../../../scripts/providers/mcp-scripted-provider.mjs",
@@ -44,7 +43,7 @@ type WorldFile = {
   lose?: string
 }
 
-export type ScriptedProvider = {
+export type ScriptedProvider = ProviderSource & {
   put(handle: string, item: ProviderItem): void
   remove(handle: string): void
   vanishAndExpire(handle: string): void
@@ -57,15 +56,6 @@ export type ScriptedProvider = {
   bumpOnWrite(): void
   delay(tool: string, ms: number): void
   loseNext(tool: string): void
-  lastOutcome(client: PersonClient): Promise<string | undefined>
-  sync(client: PersonClient): Promise<void>
-  board(
-    client: PersonClient,
-  ): Promise<readonly { title: string; status: string; issueId: string }[]>
-  discussion(
-    client: PersonClient,
-    issueId: string,
-  ): Promise<{ body: string; comments: readonly { author: string; body: string }[] }>
 }
 
 export async function withScriptedProvider<T>(
@@ -89,28 +79,11 @@ export async function withScriptedProvider<T>(
   const write = (state: WorldFile) => writeFileSync(file, JSON.stringify(state))
   write({ items: { ...items }, log: [], floor: 0, page: 2 })
 
-  const session = await asOwner(people, (client) => client.auth.session())
-  await world.server.restart({
-    env: {
-      NESSA_ISSUE_PROVIDER_PROGRAM: program,
-      NESSA_ISSUE_PROVIDER_PROTOCOL: "mcp",
-      NESSA_ISSUE_PROVIDER_SCOPE: scopes.join(" "),
-      NESSA_ISSUE_PROVIDER_ORGANIZATION: session.organizationId,
-      NESSA_ISSUE_PROVIDER_PRINCIPAL: session.principalId,
-      NESSA_ISSUE_PROVIDER_ID: PROVIDER_ID,
-      NESSA_ISSUE_PROVIDER_PROJECT: "default",
-      NESSA_ISSUE_PROVIDER_INSTANCE: randomUUID(),
-    },
+  const source = await bindProvider(world, people, {
+    program,
+    scopes,
+    providerId: PROVIDER_ID,
   })
-  const version = async (client: PersonClient) =>
-    (await client.issues.readSource("default")).sync.sourceVersion
-  await asOwner(people, async (client) =>
-    client.issues.setSource({
-      projectId: "default",
-      source: { kind: "provider", providerId: PROVIDER_ID },
-      sourceVersion: await version(client),
-    }),
-  )
 
   return use({
     put(handle, item) {
@@ -172,35 +145,6 @@ export async function withScriptedProvider<T>(
       state.lose = tool
       write(state)
     },
-    async lastOutcome(client) {
-      return (await client.issues.readSource("default")).sync.lastOutcome
-    },
-    async sync(client) {
-      await client.issues.sync("default", await version(client))
-    },
-    async board(client) {
-      const providerSourceVersion = await version(client)
-      const { providerBoard } = await client.issues.list({
-        projectId: "default",
-        providerSourceVersion,
-      })
-      if (providerBoard === undefined) throw new Error("no provider board was answered")
-      return providerBoard.issues.map((card) => ({
-        title: card.title,
-        status: card.status,
-        issueId: card.issueId,
-      }))
-    },
-    async discussion(client, issueId) {
-      const providerSourceVersion = await version(client)
-      const { providerBoard } = await client.issues.list({
-        projectId: "default",
-        providerSourceVersion,
-        providerDiscussionFor: issueId,
-      })
-      const card = providerBoard?.issues.find((each) => each.issueId === issueId)
-      if (card?.discussion === undefined) throw new Error("no discussion was answered")
-      return card.discussion
-    },
+    ...source,
   })
 }

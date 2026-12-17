@@ -1320,7 +1320,12 @@ fn issue_provider(
     )?;
     let probe = if mcp {
         let (mirrors, journal) = mirrors?;
-        probe.over_mcp(scopes, mirrors, journal, Arc::new(RuntimeClock::new()))?
+        probe.over_mcp(
+            scopes,
+            mirrors,
+            journal,
+            Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        )?
     } else {
         probe
     };

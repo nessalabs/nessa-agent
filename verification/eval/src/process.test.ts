@@ -314,3 +314,18 @@ test("onStdout and onStderr receive all chunks and drain before exited resolves"
   assert.equal(out, `out-1:${"a".repeat(32768)}`)
   assert.equal(err, `err-1:${"b".repeat(32768)}`)
 })
+
+test("runUntil gives the command the request's stdin, and none when the request has none", async () => {
+  const processes = systemProcesses()
+  const env = { PATH: process.env.PATH ?? "" }
+  const given = await processes.runUntil(
+    { command: "cat", args: [], env, tag: "eval-stdin-given", stdin: "sign-in" },
+    AbortSignal.timeout(10_000),
+  )
+  assert.deepEqual([given.status, given.stdout], [0, "sign-in"])
+  const none = await processes.runUntil(
+    { command: "cat", args: [], env, tag: "eval-stdin-none" },
+    AbortSignal.timeout(10_000),
+  )
+  assert.deepEqual([none.status, none.stdout], [0, ""])
+})
