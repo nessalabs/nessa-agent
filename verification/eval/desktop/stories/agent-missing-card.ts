@@ -26,7 +26,13 @@ export default story(
     try {
       assert.equal(await card.locator(".agent-mark-card-text p").count(), 0)
       assert.deepEqual(
-        (await card.locator("button").allTextContents()).map((each) => each.trim()),
+        await card
+          .locator("button")
+          .evaluateAll((buttons) =>
+            buttons.map(
+              (button) => button.textContent?.trim() || button.getAttribute("aria-label"),
+            ),
+          ),
         ["Retry", "Close"],
       )
       const box = await card.boundingBox()
