@@ -939,12 +939,30 @@
   display: flex;
   flex-direction: column;
   min-width: 0;
+  margin: 26px 0 0;
+}
+
+.issue-provider-slot:has(.widget-app-frame[data-hidden]) {
+  margin-top: 0;
+}
+
+.issue-provider-slot .widget-app-waiting {
+  display: none;
 }
 
 .issue-provider-slot[data-prefers-border] {
-  border: 1px solid var(--issues-line);
+  position: relative;
   border-radius: var(--desktop-radius-sm);
   overflow: hidden;
+}
+
+.issue-provider-slot[data-prefers-border]::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--desktop-card-rim);
+  content: "";
+  pointer-events: none;
 }
 
 .issue-detail-description {

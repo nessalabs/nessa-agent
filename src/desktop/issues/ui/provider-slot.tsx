@@ -55,10 +55,13 @@ export function ProviderSlotHere({
     [version, fence],
   )
   if (!told || !gateway?.slot || !pages?.sandbox) return null
+  const provider =
+    source !== undefined && source !== "unreadable" ? source.availableProvider : undefined
   return (
     <ProviderSlot
       key={issueId}
       issueId={issueId}
+      provider={provider ?? "Provider"}
       told={told}
       gateway={gateway}
       ports={pages}
@@ -93,11 +96,13 @@ function useSlotMachine(close: (pageId: string) => void) {
 
 export function ProviderSlot({
   issueId,
+  provider,
   told,
   gateway,
   ports,
 }: {
   issueId: string
+  provider: string
   told: SlotTold
   gateway: IssuesGateway
   ports: SlotPagePorts
@@ -155,15 +160,17 @@ export function ProviderSlot({
   const painted = paintedOf(machine.view)
   const read = painted?.state === "shown" ? painted.page : undefined
   if (!read) return null
-  return <SlotPage read={read} gateway={gateway} ports={ports} />
+  return <SlotPage read={read} provider={provider} gateway={gateway} ports={ports} />
 }
 
 function SlotPage({
   read,
+  provider,
   gateway,
   ports,
 }: {
   read: SlotPageRead
+  provider: string
   gateway: IssuesGateway
   ports: SlotPagePorts
 }) {
@@ -174,7 +181,7 @@ function SlotPage({
     () =>
       appPlugin({
         server: slotServer(read.issueId),
-        name: "Provider",
+        name: provider,
         ports: {
           ...ports,
           server: slotAppServer(read, {
@@ -183,7 +190,7 @@ function SlotPage({
           calls: slotAppCalls(read),
         },
       }),
-    [read, ports, slotCall],
+    [read, provider, ports, slotCall],
   )
   return (
     <section

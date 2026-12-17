@@ -74,7 +74,13 @@ const frame = () => container.querySelector<HTMLIFrameElement>("iframe[data-app-
 async function draw(gateway: IssuesGateway, told: { version: number; fence: number }) {
   await act(async () =>
     root.render(
-      <ProviderSlot issueId="issue-1" told={told} gateway={gateway} ports={ports} />,
+      <ProviderSlot
+        issueId="issue-1"
+        provider="Atlas"
+        told={told}
+        gateway={gateway}
+        ports={ports}
+      />,
     ),
   )
 }
