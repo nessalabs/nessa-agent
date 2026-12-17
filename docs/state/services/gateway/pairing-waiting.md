@@ -7,7 +7,7 @@ parent: gateway
 summary: Each owner connection's pairing.waiting forwarder sends the open
   introductions whenever they change, retries a read that can pass with a
   growing wait, and stops only on a standing refusal or a closed connection.
-sourceRevision: "0bcffc656a12b4521fa5ab41a3cd5aa068aa6520"
+sourceRevision: "9f7e320f92bde7fe114ed64736d776f00452d398"
 sources:
   - crates/nessa-gateway/src/product/pairing_waiting.rs
   - crates/nessa-gateway/src/product/pairing.rs
@@ -24,9 +24,9 @@ model:
     Close: The owner's connection closes.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "0bcffc656a12b4521fa5ab41a3cd5aa068aa6520"
+  sourceRevision: "9f7e320f92bde7fe114ed64736d776f00452d398"
   checker: tlc-1.7.4
-  date: 2026-12-17T21:00:32.369Z
+  date: 2026-12-17T21:11:44.443Z
   config: tla/services/gateway/PairingWaiting.cfg
   modelDigest: f0ac0ec68985be4a7e846fb8ab77afd3a8adb82dcdb966825b198efcafc90421
   states: 114
