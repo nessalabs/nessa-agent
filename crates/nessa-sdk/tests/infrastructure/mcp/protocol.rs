@@ -562,7 +562,12 @@ async fn past_the_in_flight_bound_a_call_is_busy_and_nothing_is_sent() {
     let (client, mut server) = tokio::io::duplex(1024 * 1024);
     let (input, output) = tokio::io::split(client);
     let clock = Arc::new(crate::infrastructure::clock::manual::ManualClock::default());
-    let connection = Arc::new(Connection::open(input, output, clock));
+    let connection = Arc::new(Connection::open_within(
+        input,
+        output,
+        clock,
+        crate::infrastructure::mcp::framing::MAX_FRAME_BYTES,
+    ));
     let mut waiting = Vec::new();
     for _ in 0..MAX_IN_FLIGHT {
         let connection = connection.clone();
@@ -605,4 +610,25 @@ async fn past_the_in_flight_bound_a_call_is_busy_and_nothing_is_sent() {
         connection.call("big", Some(huge)).await,
         Err(McpError::TooLarge("a JSON-RPC frame"))
     );
+}
+
+#[tokio::test]
+async fn a_frame_past_the_connections_own_limit_ends_it_as_too_large() {
+    use tokio::io::{AsyncReadExt, AsyncWriteExt};
+    let (client, mut server) = tokio::io::duplex(64 * 1024);
+    let (input, output) = tokio::io::split(client);
+    let clock = Arc::new(crate::infrastructure::clock::manual::ManualClock::default());
+    let connection = Arc::new(Connection::open_within(input, output, clock, 1024));
+    let call = tokio::spawn({
+        let connection = connection.clone();
+        async move { connection.call("provider_read", None).await }
+    });
+    let mut request = [0; 256];
+    let _ = server.read(&mut request).await.unwrap();
+    let big = format!(
+        "{{\"jsonrpc\":\"2.0\",\"id\":1,\"result\":{{\"text\":\"{}\"}}}}\n",
+        "x".repeat(2048)
+    );
+    server.write_all(big.as_bytes()).await.unwrap();
+    assert!(matches!(call.await.unwrap(), Err(McpError::TooLarge(_))));
 }

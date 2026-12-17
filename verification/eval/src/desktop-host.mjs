@@ -14,7 +14,19 @@ export function gatewayHost({
   panel = false,
   zoomSteps = null,
   runtimeCopy = null,
+  firstLaunch = false,
 }) {
+  if (!firstLaunch) {
+    try {
+      if (window.localStorage.getItem("nessa.desktop.activeWorkspace.v1") === null)
+        window.localStorage.setItem(
+          "nessa.desktop.activeWorkspace.v1",
+          JSON.stringify({ activeWorkspaceId: "local", chosen: true }),
+        )
+    } catch (error) {
+      void error
+    }
+  }
   const started = setup || panel
   const APPS_CHANGED = "nessa://installed-apps-changed"
   const launchers = new Map()

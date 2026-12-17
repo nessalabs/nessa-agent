@@ -2205,6 +2205,7 @@
       "enum": [
         "document",
         "page",
+        "dashboard",
         "text",
         "word",
         "spreadsheet",
@@ -2218,7 +2219,7 @@
         "archive",
         "other"
       ],
-      "description": "What kind of file an artifact is, as the Library groups them, derived by the gateway from its media type (publish_file.rs artifact_kind) and never stored. document is Markdown and page is HTML, as the chat's artifact chip means them; a type the table does not name is other."
+      "description": "What kind of file an artifact is, as the Library groups them, derived by the gateway from its media type (publish_file.rs artifact_kind) and never stored. document is Markdown, page is HTML and dashboard is a Nessa dashboard (application/vnd.nessa.dashboard+json, a .dashboard.json file), as the chat's artifact chip means them; a type the table does not name is other."
     },
     "ArtifactReach": {
       "type": "string",
@@ -17989,15 +17990,15 @@
       "properties": {
         "source": {
           "type": "string",
-          "enum": ["github"],
-          "description": "The tracker the outside issue is in."
+          "enum": ["github", "provider"],
+          "description": "The tracker the outside issue is in. provider: the project's MCP issue provider, whose sync alone makes such a link; a person cannot link to one."
         },
         "reference": {
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The tracker's own reference: owner/repository#number for GitHub."
+          "description": "The tracker's own reference: owner/repository#number for GitHub; for a provider, the item's address, cut to 256 bytes."
         }
       },
       "description": "An issue in another tracker, linked to this one. Nessa keeps only the link."
@@ -18281,7 +18282,7 @@
         },
         "source": {
           "type": "string",
-          "enum": ["github"],
+          "enum": ["github", "provider"],
           "description": "For linked and unlinked: the tracker."
         },
         "reference": {

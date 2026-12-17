@@ -1,100 +1,68 @@
 ---
 id: gateway-provider-scopes
-title: Follow several scopes in one provider registration
+title: Follow an issue between a provider's scopes
 kind: statechart
 status: proposed
 parent: gateway
-summary: A registration can follow several scopes, each with its own cursor. An
-  issue moved between scopes keeps its Nessa issue, the scope it left is scanned
-  again, and a scope closes only the mirrors that are in it. GitHub's provider
-  follows one scope per repository and finds deletions only by a full scan.
+summary: A registration with several scopes follows each on its own cursor. An
+  item that moves between scopes keeps its Nessa issue; the scope it left is
+  scanned again, and a removal or scan closes a mirror only where its link sits
+  now.
 sources:
-  - docs/state/tla/services/gateway/ProviderScopes.tla
-  - crates/nessa-github-provider/src/domain/sync/cursor.rs
-  - crates/nessa-github-provider/src/application/provider.rs
+  - docs/state/tla/services/gateway/ProviderMirrorScopes.tla
 diagramLinks: {}
 model:
-  spec: tla/services/gateway/ProviderScopes.tla
-  config: tla/services/gateway/ProviderScopes.cfg
+  spec: tla/services/gateway/ProviderMirrorScopes.tla
+  config: tla/services/gateway/ProviderMirrorScopes.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-17T09:23:33.712Z
-  config: tla/services/gateway/ProviderScopes.cfg
-  modelDigest: c59f8fa931ec07f5d384fbd527227e80400240f47b0840fd5f4d89d4cdae7851
-  states: 1177
+  date: 2026-12-17T12:51:06.251Z
+  config: tla/services/gateway/ProviderMirrorScopes.cfg
+  modelDigest: 93c628de8c3519c8d5b81e1b3663682cfdc178c6468bcff9d45bb6ea9ed9a47e
+  states: 1922
   held:
+    - TypeOK
     - CaughtUpMatchesUpstream
+    - CursorNeverAhead
     - IdsAreStable
     - KnownKeepsItsId
-    - OpenAddressesUnique
+    - ActiveAddressesUnique
+    - RemovalOnlyFromEvidence
+    - RevokedKeepsNothing
   broke: []
   unchecked: []
 ---
-# Follow several scopes in one provider registration
+# Follow an issue between a provider's scopes
 
-The built-in GitHub provider has one registration per project, `github`, and
-one scope per repository, `repository-<numeric id>` (#2283). Each scope syncs
-on its own, with its own opaque cursor, as
-[saved mirrors](provider-mirror-sync.md) describes for one scope. This page
-adds what changes when there are several.
+The built-in GitHub provider has one registration per project and one scope
+per repository. GitHub lists only the issues a repository holds now: an issue
+transferred away, or deleted, simply stops being listed, so the scope it left
+never sends a removal. A page of one repository read before a transfer can
+also commit after the other repository already put the same handle.
 
-## What GitHub tells us
+## Rules
 
-A repository's issue listing shows the issues in it now, oldest created
-first, filtered by update time. An issue transferred to another repository,
-or deleted, simply stops being listed: nothing in the old repository's
-listing says it left. GitHub keeps an issue's node id across a transfer, so
-the provider keeps the same handle and the new repository lists it as a put.
+1. **A put moves the link.** A put of a handle whose link sits in another
+   scope moves the link there, keeping the Nessa issue, and in the same
+   transaction raises the epoch of the scope it left and starts a full scan
+   of it. That scope's page in flight is dropped at its commit. This holds for
+   a local-only put too, which records where the item is without showing it.
+2. **A removal is local to its scope.** A removal change, or a full scan that
+   did not list a handle, closes the mirror only if its link sits in that
+   scope.
+3. **No evidence, a scan.** A provider that has no evidence of a deletion or
+   a move out of a scope answers `cursorExpired` for that scope in time, and
+   the scan finds it.
 
-So the provider never sends a `remove`. It answers `cursorExpired` on its own
-schedule (after a fixed number of change rounds), and the full scan that
-follows is the evidence that an issue is gone.
-
-## Who owns what
-
-| Fact | Owner | Everyone else |
-| --- | --- | --- |
-| Which scope an issue is in | the latest committed put of its handle | never inferred from an older page |
-| A scope's cursor | the issue store, per (registration, scope) | the provider reads it back, opaque |
-| When a scope must be scanned again | the gateway, on a put that moved a handle out of it, or on `cursorExpired` | |
-| When a scope's cursor expires | the provider | the gateway only reacts |
-
-## A page across scopes
-
-```mermaid
-stateDiagram-v2
-    [*] --> Scanning
-    Scanning --> Following: final scan page committed
-    Following --> Following: change page committed at the saved cursor
-    Following --> Scanning: a put in another scope moved one of this scope's handles out
-    Following --> Scanning: cursor expired
-    Scanning --> Scanning: a put in another scope moved one of this scope's handles out (epoch bumped, page in flight dropped)
-```
-
-- **A put of a handle open in another scope** moves its mirror, keeping its
-  Nessa issue, and starts a full scan of the scope it left. That scope's
-  listing will never say the issue left, and a page of it read before the
-  transfer can commit after the new scope's put: without the rescan, the
-  issue would stay shown in the wrong repository once both scopes are caught
-  up.
-- **A full scan that did not list a handle**, or an explicit `remove`,
-  closes the mirror only if its current address is in that scope. A scan of
-  the old repository must not close an issue that now lives in the new one.
-- A rescan bumps the scope's epoch, so a page of it already in flight is
-  dropped when it lands, as any page from an old epoch is.
+Without rule 1 a stale page leaves an issue shown in the wrong scope for good;
+without rule 2 one scope's scan closes an issue that now lives in another;
+without recording local-only puts, an item that moved and turned local-only
+can be brought back by an older page of the scope it left.
 
 ## Model coverage
 
-The [model](../../tla/services/gateway/ProviderScopes.tla) serves upstream the
-way GitHub does: each change moves an issue's update time forward, a change
-page lists a scope's issues updated after the cursor as they are when read,
-a full scan lists them all, and a transfer or deletion leaves no trace in the
-old scope. Pages of both scopes can be in flight at once and land in any
-order; a restart drops them. With two scopes, two handles and two addresses
-per scope, it checks that once every scope is caught up each issue is shown
-where it is (`CaughtUpMatchesUpstream`, except a deletion no full scan has
-seen yet), that a handle keeps one id across moves, and that open addresses
-stay unique. Cursor expiry, release and selection within one scope are
-checked by the [saved mirrors](provider-mirror-sync.md) model, not again here.
-The controls drop the rescan of the scope an issue left, and let a scan close
-mirrors in other scopes; both break `CaughtUpMatchesUpstream`.
+The [mirror page](provider-mirror-sync.md)'s model, copied word for word as
+[ProviderMirrorScopes](../../tla/services/gateway/ProviderMirrorScopes.tla) because a page checks one
+spec (`scripts/state-docs/model-copies.test.mjs` keeps the copy equal), with two scopes, two log entries and
+removals with and without evidence. Upstream moves never log anything in the
+scope they leave; the provider then owes that scope an expiry (`owed`).

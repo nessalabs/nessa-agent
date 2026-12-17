@@ -920,10 +920,11 @@ export interface ArtifactGetResult {
   /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   change: number
 }
-/** What kind of file an artifact is, as the Library groups them, derived by the gateway from its media type (publish_file.rs artifact_kind) and never stored. document is Markdown and page is HTML, as the chat's artifact chip means them; a type the table does not name is other. */
+/** What kind of file an artifact is, as the Library groups them, derived by the gateway from its media type (publish_file.rs artifact_kind) and never stored. document is Markdown, page is HTML and dashboard is a Nessa dashboard (application/vnd.nessa.dashboard+json, a .dashboard.json file), as the chat's artifact chip means them; a type the table does not name is other. */
 export const ArtifactKind = {
   Document: "document",
   Page: "page",
+  Dashboard: "dashboard",
   Text: "text",
   Word: "word",
   Spreadsheet: "spreadsheet",
@@ -7130,9 +7131,9 @@ export interface IssueActor {
 }
 /** An issue in another tracker, linked to this one. Nessa keeps only the link. */
 export interface IssueExternal {
-  /** The tracker the outside issue is in. */
-  source: "github"
-  /** The tracker's own reference: owner/repository#number for GitHub. */
+  /** The tracker the outside issue is in. provider: the project's MCP issue provider, whose sync alone makes such a link; a person cannot link to one. */
+  source: "github" | "provider"
+  /** The tracker's own reference: owner/repository#number for GitHub; for a provider, the item's address, cut to 256 bytes. */
   reference: string
 }
 /** A thread on the issue now. Whether it is running or waiting is the thread's own fact, read from the conversation. */
@@ -7230,7 +7231,7 @@ export interface IssueEvent {
   /** A conversation working on the issue, by its conversation id. */
   threadId?: string
   /** For linked and unlinked: the tracker. */
-  source?: "github"
+  source?: "github" | "provider"
   /** For linked and unlinked: the tracker's reference. */
   reference?: string
   /** For subIssueOpened: the issue opened under this one. */

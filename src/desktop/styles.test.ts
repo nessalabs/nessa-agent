@@ -890,6 +890,7 @@ const covers: Record<string, string> = {
   "place-view": "place-view",
   connecting: "connecting-splash",
   "workspace-first-launch": "workspace-first-launch",
+  "artifact-rail": "artifact-rail",
 }
 
 it("names every cover the window draws, so each is held to the rule below", () => {

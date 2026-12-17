@@ -116,44 +116,97 @@ export const probes = [
   },
   {
     document: "gateway-provider-mirror-sync",
-    name: "Commit a change page without the source version or cursor fence",
-    expectedRules: ["ActiveAddressesUnique"],
+    name: "Commit a change page without the scope epoch or cursor fence",
+    expectedRules: ["RemovalOnlyFromEvidence"],
     mutate: (spec) =>
       spec.replace(
-        '  /\\ p.version = version\n  /\\ IF p.kind = "change" THEN ~scanning /\\ p.base = cursor ELSE',
-        '  /\\ IF p.kind = "change" THEN ~scanning ELSE',
+        '  /\\ p.epoch = epoch[p.scope]\n  /\\ IF p.kind = "change" THEN ~scanning[p.scope] /\\ p.base = cursor[p.scope]',
+        '  /\\ IF p.kind = "change" THEN ~scanning[p.scope]',
       ),
   },
+
   {
     document: "gateway-provider-mirror-sync",
-    name: "Mint a new issue for every put of a handle",
-    expectedRules: ["IdsAreStable"],
+    name: "Mint a new issue for every shareable put of a handle",
+    expectedRules: ["IdsAreStable", "KnownKeepsItsId"],
     mutate: (spec) =>
       spec.replace(
-        "IF c.address # None /\\ ~mirrors[c.handle].known",
-        "IF c.address # None",
+        "IF h \\in DOMAIN puts /\\ ~puts[h] /\\ ~links[h].known",
+        "IF h \\in DOMAIN puts /\\ ~puts[h] /\\ mints[h] < 2",
       ),
   },
-  {
-    document: "gateway-provider-mirror-sync",
-    name: "Replay history from the start on reselect instead of a full scan",
-    expectedRules: ["ActiveAddressesUnique"],
-    mutate: (spec) =>
-      spec.replace(
-        "  /\\ following' = TRUE\n  /\\ scanning' = TRUE\n  /\\ version' = version + 1\n  /\\ UNCHANGED <<upstream, log, cursor, mirrors, mints, inflight>>",
-        "  /\\ following' = TRUE\n  /\\ scanning' = FALSE\n  /\\ version' = version + 1\n  /\\ cursor' = 0\n  /\\ UNCHANGED <<upstream, log, mirrors, mints, inflight>>",
-      ),
-  },
+
   {
     document: "gateway-provider-mirror-sync",
     name: "Close saved mirrors when the cursor expires, before the scan finishes",
     expectedRules: ["RemovalOnlyFromEvidence"],
     mutate: (spec) =>
       spec.replace(
-        "  /\\ scanning' = TRUE\n  /\\ UNCHANGED <<upstream, log, cursor, mirrors, mints, inflight, following>>",
-        "  /\\ scanning' = TRUE\n  /\\ mirrors' = [h \\in Handles |-> [mirrors[h] EXCEPT !.address = None]]\n  /\\ UNCHANGED <<upstream, log, cursor, mints, inflight, following>>",
+        "    /\\ bumps' = bumps + 1\n    /\\ UNCHANGED <<upstream, local, logs, cursor, links, mints, inflight, following, owed, gone>>",
+        "    /\\ bumps' = bumps + 1\n    /\\ links' = [h \\in Handles |-> [links[h] EXCEPT !.shared = FALSE]]\n    /\\ UNCHANGED <<upstream, local, logs, cursor, mints, inflight, following, owed, gone>>",
       ),
   },
+  {
+    document: "gateway-provider-mirror-sync",
+    name: "Keep a mirror open when its item turns local-only",
+    expectedRules: ["CaughtUpMatchesUpstream"],
+    mutate: (spec) =>
+      spec.replace(
+        "THEN [known |-> links[h].known \\/ ~puts[h], at |-> s, shared |-> ~puts[h]]",
+        "THEN [known |-> links[h].known \\/ ~puts[h], at |-> s, shared |-> ~puts[h] \\/ links[h].shared]",
+      ),
+  },
+  {
+    document: "gateway-provider-mirror-sync",
+    name: "Serve nothing for a revoked scope but keep its saved mirrors",
+    expectedRules: ["RevokedKeepsNothing"],
+    mutate: (spec) =>
+      spec.replace(
+        "                   IF links[h].shared /\\ links[h].at = s\n                     THEN [links[h] EXCEPT !.shared = FALSE] ELSE links[h]]",
+        "                   links[h]]",
+      ),
+  },
+  {
+    document: "gateway-provider-mirror-sync",
+    name: "Withdraw a revoked scope's mirrors but let its page in flight commit",
+    expectedRules: ["RevokedKeepsNothing"],
+    mutate: (spec) =>
+      spec.replace(
+        "    /\\ lost' = [h \\in Handles |-> lost[h] \\/ (links[h].shared /\\ links[h].at = s)]\n    /\\ epoch' = [epoch EXCEPT ![s] = @ + 1]\n    /\\ scanning' = [scanning EXCEPT ![s] = TRUE]\n    /\\ UNCHANGED <<upstream, local, logs, cursor, mints, inflight,",
+        "    /\\ lost' = [h \\in Handles |-> lost[h] \\/ (links[h].shared /\\ links[h].at = s)]\n    /\\ UNCHANGED <<epoch, scanning>>\n    /\\ UNCHANGED <<upstream, local, logs, cursor, mints, inflight,",
+      ),
+  },
+  {
+    document: "gateway-provider-scopes",
+    name: "Keep the other handle's mirror open when a put takes its address",
+    expectedRules: ["ActiveAddressesUnique"],
+    mutate: (spec) =>
+      spec.replace(
+        "     ELSE IF DOMAIN puts # {} /\\ links[h].at = s THEN [links[h] EXCEPT !.shared = FALSE]\n",
+        "",
+      ),
+  },
+  {
+    document: "gateway-provider-scopes",
+    name: "Move a mirror to its new scope without rescanning the scope it left",
+    expectedRules: ["CaughtUpMatchesUpstream"],
+    mutate: (spec) =>
+      spec.replace(
+        "  {links[h].at : h \\in {x \\in DOMAIN puts: links[x].at # None /\\ links[x].at # s}}",
+        "  {}",
+      ),
+  },
+  {
+    document: "gateway-provider-scopes",
+    name: "Close a mirror on a removal or scan of a scope it no longer sits in",
+    expectedRules: ["CaughtUpMatchesUpstream"],
+    mutate: (spec) =>
+      spec.replace(
+        "  IN Apply(p, puts, {h \\in Handles: h \\notin listed /\\ links[h].at = p.scope}, p.base)",
+        "  IN Apply(p, puts, {h \\in Handles: h \\notin listed /\\ links[h].known}, p.base)",
+      ),
+  },
+
   {
     document: "gateway-provider-writes",
     name: "Retry a comment after its reply was lost",
@@ -235,25 +288,6 @@ export const probes = [
       spec.replace(
         "    /\\ known' = IF e.orphan THEN FALSE ELSE known\n    /\\ UNCHANGED <<desired, shown, owed, toggles, sends, restarts>>",
         "    /\\ UNCHANGED <<desired, shown, known, owed, toggles, sends, restarts>>",
-      ),
-  },
-  {
-    document: "gateway-provider-scopes",
-    name: "Leave the scope a moved issue came from as it was",
-    expectedRules: ["CaughtUpMatchesUpstream"],
-    mutate: (spec) =>
-      spec
-        .replace("scanning[t] \\/ t \\in left", "scanning[t]")
-        .replace("IF t \\in left THEN epoch[t] + 1", "IF FALSE THEN epoch[t] + 1"),
-  },
-  {
-    document: "gateway-provider-scopes",
-    name: "Close every mirror a full scan did not list, in any scope",
-    expectedRules: ["CaughtUpMatchesUpstream"],
-    mutate: (spec) =>
-      spec.replace(
-        "{h \\in Handles \\ puts: OpenIn(h, s)}",
-        "{h \\in Handles \\ puts: mirrors[h].open}",
       ),
   },
   {
