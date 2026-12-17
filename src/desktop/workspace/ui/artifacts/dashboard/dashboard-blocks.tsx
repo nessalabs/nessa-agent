@@ -12,7 +12,7 @@ import {
   TableRow,
 } from "@nessa-ui/react/table"
 import type { Block, StatItem } from "../../../model/dashboard/dashboard"
-import type { Evaluation, Part } from "../../../model/dashboard/evaluate"
+import { headlineOf, type Evaluation, type Part } from "../../../model/dashboard/evaluate"
 import { resultOf } from "../../../model/dashboard/trace"
 import { Traced, useTraceReach } from "./traced"
 import { rowLine } from "./row-line"
@@ -22,11 +22,7 @@ function useEvaluation(metric: string): Evaluation | undefined {
 }
 
 function numberOf(evaluation: Evaluation | undefined): number | undefined {
-  const value = evaluation?.value
-  if (!value) return undefined
-  if (value.kind === "number") return value.value
-  if (value.kind === "problem") return undefined
-  return value.rows.length
+  return evaluation ? headlineOf(evaluation.value) : undefined
 }
 
 function partsOf(evaluation: Evaluation | undefined): readonly Part[] {
@@ -40,13 +36,7 @@ function StatTile({ item }: { item: StatItem }) {
   const trend = useEvaluation(item.trend ?? "")
   if (!evaluation) return null
   const label = evaluation.metric.label
-  const value = numberOf(evaluation)
-  const fraction =
-    evaluation.metric.format === "percent"
-      ? value
-      : value !== undefined && numberOf(whole)
-        ? value / (numberOf(whole) ?? 1)
-        : undefined
+  const fraction = evaluation.metric.format === "percent" ? numberOf(evaluation) : undefined
   const points = partsOf(trend).map((part, index) => ({ x: index, y: part.value }))
   return (
     <div className="dashboard-tile" data-dashboard-tile={item.metric}>
@@ -174,15 +164,15 @@ function Trend({ metric }: { metric: string }) {
   const evaluation = useEvaluation(metric)
   const parts = partsOf(evaluation)
   if (!evaluation || parts.length === 0) return null
+  const value = evaluation.value
+  if (value.kind !== "series" || value.busiest === undefined || value.latest === undefined)
+    return null
   const label = evaluation.metric.label
-  const busiest = parts.reduce((best, part) => (part.value > best.value ? part : best))
-  const latest = parts[parts.length - 1] ?? busiest
-  const first = parts[0] ?? busiest
+  const busiest = value.busiest
+  const latest = value.latest
+  const first = parts[0]?.key ?? latest
   return (
-    <Card
-      title={label}
-      count={<Traced target={{ metric }} label={label} className="dashboard-number dashboard-card-count" />}
-    >
+    <Card title={label}>
       <Sparkline
         className="dashboard-trend"
         points={parts.map((part, index) => ({ x: index, y: part.value }))}
@@ -191,22 +181,22 @@ function Trend({ metric }: { metric: string }) {
         aria-label={label}
       />
       <div className="dashboard-trend-axis" aria-hidden="true">
-        <span>{weekLabel(first.key)}</span>
-        <span>{weekLabel(latest.key)}</span>
+        <span>{weekLabel(first)}</span>
+        <span>{weekLabel(latest)}</span>
       </div>
       <dl className="dashboard-facts">
         <div>
           <dt>Busiest week</dt>
           <dd>
-            <Traced target={{ metric, part: busiest.key }} label={`${label}, busiest week`} />
-            <span className="dashboard-fact-note">{weekLabel(busiest.key)}</span>
+            <Traced target={{ metric, part: busiest }} label={`${label}, busiest week`} />
+            <span className="dashboard-fact-note">{weekLabel(busiest)}</span>
           </dd>
         </div>
         <div>
           <dt>Latest week</dt>
           <dd>
-            <Traced target={{ metric, part: latest.key }} label={`${label}, latest week`} />
-            <span className="dashboard-fact-note">{weekLabel(latest.key)}</span>
+            <Traced target={{ metric, part: latest }} label={`${label}, latest week`} />
+            <span className="dashboard-fact-note">{weekLabel(latest)}</span>
           </dd>
         </div>
       </dl>
@@ -224,7 +214,9 @@ function Bars({ metric }: { metric: string }) {
     <Card
       title={label}
       wide
-      count={<Traced target={{ metric }} label={label} className="dashboard-number dashboard-card-count" />}
+      count={
+        <Traced target={{ metric }} label={label} className="dashboard-number dashboard-card-count" />
+      }
     >
       <div className="dashboard-bars">
         {parts.map((part) => (
@@ -295,8 +287,8 @@ export function DashboardBlock({ block }: { block: Block }) {
     case "stats":
       return (
         <div className="dashboard-stats">
-          {block.items.map((item) => (
-            <StatTile key={item.metric} item={item} />
+          {block.items.map((item, index) => (
+            <StatTile key={`${index}:${item.metric}`} item={item} />
           ))}
         </div>
       )

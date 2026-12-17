@@ -318,17 +318,43 @@ function named(blocks: readonly Block[]): readonly string[] {
   })
 }
 
+function meters(blocks: readonly Block[]): readonly string[] {
+  return blocks.flatMap((block): readonly string[] =>
+    block.kind === "stats"
+      ? block.items.filter((item) => item.meter).map((item) => item.metric)
+      : block.kind === "split"
+        ? meters(block.items)
+        : [],
+  )
+}
+
+export const summaryPlaceholder = /\{([A-Za-z0-9_-]+)\}/g
+
 function checkReferences(dashboard: Dashboard): void {
   const sources = new Set(dashboard.sources.map((source) => source.id))
-  const metrics = new Set<string>()
+  const metrics = new Map<string, Metric>()
   for (const metric of dashboard.metrics) {
     if (metrics.has(metric.id)) throw new Unreadable(`Two metrics are called ${metric.id}`)
-    metrics.add(metric.id)
+    metrics.set(metric.id, metric)
     if (!sources.has(metric.source))
       throw new Unreadable(`${metric.id} reads a source that is not here, ${metric.source}`)
   }
+  for (const metric of dashboard.metrics) {
+    if (!("ratio" in metric.formula)) continue
+    for (const input of [metric.formula.ratio.of, metric.formula.ratio.to]) {
+      const read = metrics.get(input)
+      if (read && read.source !== metric.source)
+        throw new Unreadable(`${metric.id} divides ${input}, which reads another source`)
+    }
+  }
   for (const id of named(dashboard.blocks))
     if (!metrics.has(id)) throw new Unreadable(`A block shows a metric that is not here, ${id}`)
+  for (const id of meters(dashboard.blocks))
+    if (metrics.get(id)?.format !== "percent")
+      throw new Unreadable(`A meter shows ${id}, which is not a percent`)
+  for (const [, id] of (dashboard.summary ?? "").matchAll(summaryPlaceholder))
+    if (id !== undefined && !metrics.has(id))
+      throw new Unreadable(`The summary names a metric that is not here, ${id}`)
 }
 
 export function readDashboard(textOfFile: string): DashboardRead {

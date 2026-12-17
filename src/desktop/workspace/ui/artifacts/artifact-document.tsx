@@ -444,6 +444,9 @@ export function ArtifactDocument({
     },
     [railShown, closeRail],
   )
+  useEffect(() => {
+    if (railShown) dashboardEscape.current?.()
+  }, [railShown])
   const pane = useRef<HTMLDivElement>(null)
   const threadHit = useRef<(x: number, y: number) => boolean>(undefined)
   useEffect(() => {
@@ -511,6 +514,7 @@ export function ArtifactDocument({
           text={shownText}
           version={heldVersion?.digest ?? ""}
           escapeFirst={dashboardEscape}
+          onTraceOpened={railShown ? closeRail : undefined}
         />
       ) : kind === "page" ? (
         <HtmlPage
@@ -555,6 +559,13 @@ export function ArtifactDocument({
       })}
     </>
   )
+}
+
+const copyLabels: Readonly<Record<ArtifactKind, string>> = {
+  document: "Copy as Markdown",
+  page: "Copy HTML",
+  dashboard: "Copy JSON",
+  file: "Copy text",
 }
 
 export function IconAction({
@@ -806,7 +817,7 @@ function ShareMenu({
       <DropdownMenuContent align="end" sideOffset={6} className="artifact-menu">
         <DropdownMenuItem onSelect={() => void writeClipboardText(text)}>
           <Copy />
-          {kind === "page" ? "Copy HTML" : "Copy as Markdown"}
+          {copyLabels[kind]}
         </DropdownMenuItem>
         {save ? (
           <DropdownMenuItem onSelect={save}>

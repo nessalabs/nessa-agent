@@ -40,8 +40,9 @@ export function TracePanel({
   const rows = all ? trace.rows : trace.rows.slice(0, firstRows)
   const when = pulledOn(source.pulledAt)
   return (
-    <aside className="dashboard-trace" aria-label={`Where ${trace.label} comes from`} data-dashboard-trace="">
-      <header className="dashboard-trace-header">
+    <aside
+      className="artifact-rail dashboard-trace" aria-label={`Where ${trace.label} comes from`} data-dashboard-trace="">
+      <header className="artifact-rail-header dashboard-trace-header">
         {canGoBack ? (
           <button type="button" className="artifact-icon-button" aria-label="Back" onClick={onBack}>
             <ArrowLeft />
@@ -65,6 +66,16 @@ export function TracePanel({
             {trace.result}
           </p>
           {trace.problem ? <p className="dashboard-trace-problem">{trace.problem}</p> : null}
+          {trace.parts ? (
+            <ul className="dashboard-trace-parts" aria-label="Result">
+              {trace.parts.map((part) => (
+                <li key={part.key}>
+                  <span className="dashboard-trace-row-text">{part.key}</span>
+                  <span>{part.result}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
         </section>
         <section className="dashboard-trace-section">
           <h4>Formula</h4>

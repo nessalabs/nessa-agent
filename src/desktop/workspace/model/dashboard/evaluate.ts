@@ -24,7 +24,13 @@ export type Value =
       readonly inputs: readonly string[]
     }
   | { readonly kind: "groups"; readonly parts: readonly Part[]; readonly rows: readonly number[] }
-  | { readonly kind: "series"; readonly parts: readonly Part[]; readonly rows: readonly number[] }
+  | {
+      readonly kind: "series"
+      readonly parts: readonly Part[]
+      readonly rows: readonly number[]
+      readonly busiest: string | undefined
+      readonly latest: string | undefined
+    }
   | { readonly kind: "rows"; readonly rows: readonly number[] }
   | { readonly kind: "problem"; readonly problem: string }
 
@@ -54,7 +60,7 @@ function matches(cell: Cell | undefined, match: Match): boolean {
       const pattern = new RegExp(rule.pattern, "i")
       return Array.isArray(cell)
         ? cell.some((item) => pattern.test(item))
-        : typeof cell === "string" && pattern.test(cell)
+        : pattern.test(cell === null || cell === undefined ? "" : String(cell))
     }
   }
 }
@@ -108,6 +114,31 @@ function partsBy(
     }
   }
   return [...byKey].map(([key, matched]) => ({ key, value: matched.length, rows: matched }))
+}
+
+function everyWeek(counted: readonly Part[]): Part[] {
+  const byWeek = new Map(counted.map((part) => [part.key, part]))
+  const weeks = [...byWeek.keys()].sort()
+  const first = weeks[0]
+  const last = weeks.at(-1)
+  if (first === undefined || last === undefined) return []
+  const filled: Part[] = []
+  for (let at = Date.parse(`${first}T00:00:00Z`); at <= Date.parse(`${last}T00:00:00Z`); at += 7 * day) {
+    const key = new Date(at).toISOString().slice(0, 10)
+    filled.push(byWeek.get(key) ?? { key, value: 0, rows: [] })
+  }
+  return filled
+}
+
+export function headlineOf(value: Value): number | undefined {
+  switch (value.kind) {
+    case "number":
+      return value.value
+    case "rows":
+      return value.rows.length
+    default:
+      return undefined
+  }
 }
 
 function keysOfCell(cell: Cell | undefined): readonly string[] {
@@ -166,11 +197,22 @@ function evaluateOne(
   if ("perWeek" in formula) {
     const { field, where } = formula.perWeek
     const kept = rowsWhere(rows, where)
-    const parts = partsBy(rows, kept, (row) => {
+    const counted = partsBy(rows, kept, (row) => {
       const week = weekOf(row[field])
       return week === undefined ? [] : [week]
-    }).sort((a, b) => a.key.localeCompare(b.key))
-    return { kind: "series", parts, rows: kept }
+    })
+    const parts = everyWeek(counted)
+    const busiest = parts.reduce<Part | undefined>(
+      (best, part) => (best === undefined || part.value > best.value ? part : best),
+      undefined,
+    )
+    return {
+      kind: "series",
+      parts,
+      rows: kept,
+      busiest: busiest?.key,
+      latest: parts.at(-1)?.key,
+    }
   }
   return { kind: "rows", rows: rowsWhere(rows, formula.rows.where) }
 }

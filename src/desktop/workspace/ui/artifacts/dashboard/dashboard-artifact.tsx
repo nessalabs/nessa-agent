@@ -34,11 +34,13 @@ export function DashboardView({
   version,
   initial,
   escapeFirst,
+  onTraceOpened,
 }: {
   dashboard: Dashboard
   version: string
   initial?: readonly TraceTarget[]
   escapeFirst?: MutableRefObject<(() => boolean) | undefined>
+  onTraceOpened?: () => void
 }) {
   const evaluations = useMemo(() => evaluate(dashboard), [dashboard])
   const [selection, dispatch] = useReducer(nextSelection, version, (start) => ({
@@ -69,9 +71,12 @@ export function DashboardView({
     () => ({
       evaluations,
       shown: trace ? shown : undefined,
-      open: (target: TraceTarget) => dispatch({ kind: "open", target }),
+      open: (target: TraceTarget) => {
+        dispatch({ kind: "open", target })
+        onTraceOpened?.()
+      },
     }),
-    [evaluations, shown, trace],
+    [evaluations, shown, trace, onTraceOpened],
   )
   return (
     <TraceProvider value={reach}>
@@ -106,10 +111,12 @@ export function DashboardArtifact({
   text,
   version,
   escapeFirst,
+  onTraceOpened,
 }: {
   text: string
   version: string
   escapeFirst?: MutableRefObject<(() => boolean) | undefined>
+  onTraceOpened?: () => void
 }) {
   const read = useMemo(() => readDashboard(text), [text])
   if (read.kind === "unreadable")
@@ -119,5 +126,12 @@ export function DashboardArtifact({
         <p className="dashboard-trace-muted">{read.problem}</p>
       </div>
     )
-  return <DashboardView dashboard={read.dashboard} version={version} escapeFirst={escapeFirst} />
+  return (
+    <DashboardView
+      dashboard={read.dashboard}
+      version={version}
+      escapeFirst={escapeFirst}
+      onTraceOpened={onTraceOpened}
+    />
+  )
 }

@@ -158,6 +158,10 @@ impl ArtifactKind {
         }
     }
 
+    pub fn shows_in_chat(self) -> bool {
+        matches!(self, Self::Document | Self::Page | Self::Dashboard)
+    }
+
     pub fn media_types(self) -> &'static [&'static str] {
         match self {
             Self::Document => &[crate::domain::ANCHORABLE_MEDIA_TYPE],
@@ -286,7 +290,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_library_004_document_and_page_mean_what_the_chat_chip_means() {
+    fn spec_library_004_chat_kinds_mean_what_the_chat_chip_means() {
         let shared: serde_json::Value =
             serde_json::from_str(include_str!("../../tests/fixtures/artifact-kinds.json")).unwrap();
         let cases = shared["cases"].as_array().unwrap();
@@ -296,12 +300,16 @@ mod tests {
             let chip = case["chip"].as_str().unwrap();
             assert_eq!(artifact_kind(media_type).as_str(), library, "{media_type}");
             assert!(chip == "file" || chip == library, "{media_type}");
+            assert_eq!(
+                chip != "file",
+                artifact_kind(media_type).shows_in_chat(),
+                "{media_type}"
+            );
         }
-        for kind in [
-            ArtifactKind::Document,
-            ArtifactKind::Page,
-            ArtifactKind::Dashboard,
-        ] {
+        for kind in ArtifactKind::ALL
+            .into_iter()
+            .filter(|kind| kind.shows_in_chat())
+        {
             for media_type in kind.media_types() {
                 assert!(
                     cases

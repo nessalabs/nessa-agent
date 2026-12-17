@@ -51,7 +51,7 @@ const variations: Dashboard = (() => {
       },
       {
         kind: "stats",
-        items: [{ metric: "daysToClose" }, { metric: "bugsClosed", of: "bugs", meter: true }, { metric: "loop" }],
+        items: [{ metric: "daysToClose" }, { metric: "bugsClosed", of: "bugs" }, { metric: "loop" }],
       },
       {
         kind: "split",

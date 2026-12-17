@@ -6,7 +6,7 @@ use super::{
 };
 use crate::application::drive_tools::DIRECTORY_TOOL_SERVER;
 use crate::application::{
-    artifact_kind, media_type_for, ArtifactKind, FolderFiles, NamedFileFound, NamedFileNudgeAudit,
+    artifact_kind, media_type_for, FolderFiles, NamedFileFound, NamedFileNudgeAudit,
     NamedFileNudgeAuditRecord, NamedFileNudgeDecision, NAMED_FILE_NUDGE_SURFACE, PUBLISH_FILE_TOOL,
 };
 use crate::timer::clock;
@@ -447,10 +447,7 @@ impl ConversationService {
 }
 
 fn shows_as_artifact(path: &str) -> bool {
-    matches!(
-        artifact_kind(media_type_for(path).as_str()),
-        ArtifactKind::Document | ArtifactKind::Page
-    )
+    artifact_kind(media_type_for(path).as_str()).shows_in_chat()
 }
 
 #[derive(Clone, Debug)]

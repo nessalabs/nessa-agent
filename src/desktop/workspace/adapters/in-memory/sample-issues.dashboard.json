@@ -244,8 +244,7 @@
    "items": [
     {
      "metric": "bugsClosed",
-     "of": "bugs",
-     "meter": true
+     "of": "bugs"
     },
     {
      "metric": "closedShare",

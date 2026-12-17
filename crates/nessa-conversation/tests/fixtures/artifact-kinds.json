@@ -1,5 +1,5 @@
 {
-  "about": "Which media types the chat's artifact chip calls a document or a page (the desktop's artifactKindOf) and which kind the Library gives them (publish_file.rs, artifact_kind). Both tests read this file, so the two cannot drift: a chip kind other than file must be the Library's kind.",
+  "about": "Which media types the chat's artifact chip calls a document or a page (the desktop's artifactKindOf) and which kind the Library gives them (publish_file.rs, artifact_kind). Both tests read this file, so the two cannot drift: a chip kind other than file must be the Library's kind, and it is exactly the kinds ArtifactKind::shows_in_chat names.",
   "cases": [
     { "mediaType": "text/markdown", "chip": "document", "library": "document" },
     { "mediaType": "text/html", "chip": "page", "library": "page" },

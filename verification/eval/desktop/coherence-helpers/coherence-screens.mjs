@@ -83,6 +83,14 @@ const openArtifactChat = async (page) => {
   await page.locator("[data-artifact-chip]").first().waitFor()
 }
 
+const openDashboardChat = async (page) => {
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.keyboard.type("Dashboard of open and closed issues")
+  await page.keyboard.press("Enter")
+  await page.locator('[data-artifact-chip$=".dashboard.json"]').first().click()
+  await page.locator("[data-dashboard]").waitFor()
+}
+
 const artifactSources = [
   ARTIFACTS,
   "src/desktop/workspace/ui/chat-views/",
@@ -228,6 +236,30 @@ export const screens = [
       await page.waitForTimeout(600)
     },
     sources: artifactSources,
+  },
+  {
+    name: "artifact-dashboard",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openDashboardChat(page)
+      await page.waitForTimeout(600)
+    },
+    sources: [`${ARTIFACTS}dashboard/`, `${ARTIFACTS}artifact-chip.tsx`, `${ARTIFACTS}artifact-glyph.tsx`],
+  },
+  {
+    name: "artifact-dashboard-trace",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openDashboardChat(page)
+      await page.locator("[data-dashboard-tile] [data-traced]").first().click()
+      await page.locator("[data-dashboard-trace]").waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: [`${ARTIFACTS}dashboard/`],
   },
   {
     name: "artifact-outputs",
