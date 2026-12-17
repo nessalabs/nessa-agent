@@ -180,7 +180,7 @@ impl World {
 }
 
 #[tokio::test]
-async fn spec_provider_028_first_put_at_its_address_keeps_the_issue() {
+async fn spec_provider_017_first_put_at_its_address_keeps_the_issue() {
     let world = world().await;
     let kept = world.legacy(3, Status::Todo, Some("todo")).await;
     world.scope_row().await;
@@ -197,7 +197,7 @@ async fn spec_provider_028_first_put_at_its_address_keeps_the_issue() {
 }
 
 #[tokio::test]
-async fn spec_provider_028_another_number_never_adopts() {
+async fn spec_provider_017_another_number_never_adopts() {
     let world = world().await;
     let kept = world.legacy(3, Status::Todo, Some("todo")).await;
     world.scope_row().await;
@@ -209,7 +209,7 @@ async fn spec_provider_028_another_number_never_adopts() {
 }
 
 #[tokio::test]
-async fn spec_provider_028_scan_end_closes_only_unclaimed_adoptions() {
+async fn spec_provider_017_scan_end_closes_only_unclaimed_adoptions() {
     let world = world().await;
     let claimed = world.legacy(3, Status::Todo, Some("todo")).await;
     let unclaimed = world.legacy(9, Status::Todo, Some("todo")).await;
@@ -269,7 +269,7 @@ async fn a_github_mirror_names_its_github_issue_for_linked_work() {
 }
 
 #[tokio::test]
-async fn spec_provider_028_an_upgraded_store_turns_legacy_mirrors_into_adoptions() {
+async fn spec_provider_017_an_upgraded_store_turns_legacy_mirrors_into_adoptions() {
     let world = world().await;
     let kept = world
         .store

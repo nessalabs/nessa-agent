@@ -65,7 +65,7 @@ fn item(number: u64, title: &str) -> Value {
 }
 
 #[tokio::test]
-async fn spec_provider_028_the_built_in_provider_adopts_a_legacy_mirror_and_records_its_sync() {
+async fn spec_provider_017_the_built_in_provider_adopts_a_legacy_mirror_and_records_its_sync() {
     let Some(node) = node() else {
         return;
     };
@@ -172,7 +172,7 @@ async fn spec_provider_028_the_built_in_provider_adopts_a_legacy_mirror_and_reco
 }
 
 #[tokio::test]
-async fn spec_provider_028_a_comment_on_a_github_issue_goes_through_the_built_in_provider_once() {
+async fn spec_provider_026_built_in_github_comment_goes_once() {
     let Some(node) = node() else {
         return;
     };
@@ -258,5 +258,8 @@ async fn spec_provider_028_a_comment_on_a_github_issue_goes_through_the_built_in
     );
     let state: Value =
         serde_json::from_slice(&std::fs::read(world.join("world.json")).unwrap()).unwrap();
-    assert_eq!(state["posted"], json!([{ "handle": "node-3", "body": "on it" }]));
+    assert_eq!(
+        state["posted"],
+        json!([{ "handle": "node-3", "body": "on it" }])
+    );
 }

@@ -74,47 +74,6 @@ export const probes = [
       ),
   },
   {
-    document: "gateway-issue-mirror-follow",
-    name: "Reopen a listed issue whose mirror is closed, changed on GitHub or not",
-    expectedRules: ["NoUndoNessaMove"],
-    mutate: (spec) =>
-      spec.replace(
-        'reopen == Transition /\\ snap = "open" /\\ mstatus = "closed"',
-        'reopen == snap = "open" /\\ mstatus = "closed"',
-      ),
-  },
-  {
-    document: "gateway-issue-mirror-follow",
-    name: "Sweep closes a mirror GitHub shows closed",
-    expectedRules: ["NoUndoNessaMove"],
-    mutate: (spec) => spec.replace('Gone == ans = "missing"', 'Gone == ans # "open"'),
-  },
-  {
-    document: "gateway-issue-mirror-follow",
-    name: "Take a missing issue as gone without reading the repository after it",
-    expectedRules: ["NoWrongClose"],
-    mutate: (spec) => spec.replace("RepoReadable == repoAfter", "RepoReadable == TRUE"),
-  },
-  {
-    document: "gateway-issue-mirror-follow",
-    name: "Close an open mirror the read did not list, without its own answer",
-    expectedRules: ["NoWrongClose"],
-    mutate: (spec) => spec.replace('Gone == ans = "missing"', 'Gone == snap # "open"'),
-  },
-  {
-    document: "gateway-issue-mirror-follow",
-    name: "Key links by the repository's name",
-    expectedRules: ["OneMirrorEach"],
-    mutate: (spec) => spec.replace('KeyOf(n) == "id"', "KeyOf(n) == n"),
-  },
-  {
-    document: "gateway-issue-mirror-follow",
-    name: "Move the cursor to now, not to the listed change",
-    expectedRules: ["CursorHonest"],
-    mutate: (spec) =>
-      spec.replace("    /\\ cursor' = snapVer\n", "    /\\ cursor' = ghVer\n"),
-  },
-  {
     document: "gateway-provider-mirror-sync",
     name: "Commit a change page without the scope epoch or cursor fence",
     expectedRules: ["RemovalOnlyFromEvidence"],

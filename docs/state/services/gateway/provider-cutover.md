@@ -11,6 +11,12 @@ summary: One transaction turns a project's legacy GitHub mirrors into pending
   provider's first handle, so the issue keeps its id across repositories.
 sources:
   - docs/state/tla/services/gateway/ProviderCutover.tla
+  - crates/nessa-issues/src/infrastructure/issues_from_7.sql
+  - crates/nessa-issues/src/infrastructure/mirrors.rs
+  - crates/nessa-issues/src/application/mirrors.rs
+  - crates/nessa-issues/src/application/sync.rs
+  - crates/nessa-gateway/src/providers/github_host.rs
+  - crates/nessa-github-provider/src/infrastructure/lineage_files.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ProviderCutover.tla
@@ -36,9 +42,9 @@ modelCheck:
 
 Before the switch a GitHub project kept legacy mirrors that name their
 GitHub issue by repository id and number. After it, the built-in GitHub
-provider (registration `github`, scope `repository-<id>`) names each item by
-a handle. The gateway never holds a GitHub token for issues, so it cannot
-look handles up itself; it lets the provider's first full scan say which
+provider (registration `00000000-0000-4000-8000-676974687562`, scope
+`repository-<id>`) names each item by a handle. The gateway does not look
+handles up on GitHub itself; it lets the provider's first full scan say which
 handle is at each address. GitHub never gives a number in a repository to a
 second issue, so an address names one issue for good, though the issue can
 leave it.
@@ -56,10 +62,12 @@ stateDiagram-v2
 
 ## Rules
 
-1. **One transaction.** The switch turns every legacy mirror into a pending
-   adoption keyed by (scope, number), sets the source to the provider under a
-   new source version and starts a full scan of each scope. Nothing reads the
-   legacy rows afterwards.
+1. **One transaction.** The store upgrade (`issues_from_7.sql`) turns every
+   legacy mirror into a pending adoption keyed by (scope, number), drops the
+   legacy links and sync progress and moves each GitHub source to a new source
+   version, so the provider's first run is a full scan of each scope. Nothing
+   reads the legacy rows afterwards; until its adoption is claimed or closed an
+   issue still reads as the GitHub mirror it was.
 2. **Adopt by address.** A put of a handle with no link, at an address with a
    pending adoption, links that handle to the pending issue instead of
    minting one, and keeps the issue's threads, decisions and history. Only the

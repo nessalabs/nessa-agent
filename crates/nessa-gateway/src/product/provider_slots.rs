@@ -2,13 +2,13 @@ use super::issues::requested_owner;
 use super::provider_probe::{admitted_actions, project_admission, Purpose};
 use super::socket::admit_now;
 use super::state::ProductRouteState;
+use crate::providers::github_host::BuiltInGithub;
 use crate::providers::slot_reads::{Offered, PageJob, SlotJob, SlotKey};
 use crate::providers::slots::{
     CommentOutcome, ProviderSlots, ReactOutcome, ReactionTarget, SlotError, SlotFuture, SlotLink,
     SlotName, SlotPage, SlotWriter,
 };
 use crate::providers::writes::{ProviderWrite, WriteDecision, WriteOutcome, WriteRefusal};
-use crate::providers::github_host::BuiltInGithub;
 use crate::providers::Probe;
 use futures_util::future::BoxFuture;
 use nessa_auth::application::session::AuthenticatedSession;
@@ -203,8 +203,11 @@ impl<'c> McpSlots<'c> {
                 };
                 *ended.lock().unwrap_or_else(PoisonError::into_inner) = refusal;
                 let registration = Uuid::parse_str(&binding.registration).unwrap_or_default();
-                let purpose =
-                    Purpose::Board(binding.version, registration, product_method::ISSUE_SLOT_CALL);
+                let purpose = Purpose::Board(
+                    binding.version,
+                    registration,
+                    product_method::ISSUE_SLOT_CALL,
+                );
                 match refusal {
                     None => WriteDecision {
                         permitted: true,
@@ -291,19 +294,16 @@ impl ProviderSlots for McpSlots<'_> {
     ) -> SlotFuture<'a, Result<Option<SlotLink>, SlotError>> {
         Box::pin(async move {
             self.hold(None);
-            let Some((binding, runner)) = self.binding(owner, project, source_version).await
-            else {
+            let Some((binding, runner)) = self.binding(owner, project, source_version).await else {
                 return Ok(None);
             };
             let journal = match runner {
-                Runner::Probe(probe) => {
-                    probe
-                        .mcp
-                        .as_ref()
-                        .ok_or(SlotError::Unavailable)?
-                        .journal
-                        .clone()
-                }
+                Runner::Probe(probe) => probe
+                    .mcp
+                    .as_ref()
+                    .ok_or(SlotError::Unavailable)?
+                    .journal
+                    .clone(),
                 Runner::Github(github) => github.journal(),
             };
             let row = journal

@@ -43,23 +43,14 @@ handshake. Its local adapter and the local team host share the
 The [socket tests](../crates/nessa-gateway/tests/product/socket/subscriptions/provider_probe.rs)
 launch a synthetic child and exercise admission and revocation.
 
-The opt-in [GitHub issue adapter](../crates/nessa-server/src/composition/issues/provider/process.rs)
-runs separately. It shares the [projection and cursor](../crates/nessa-server/src/composition/issues/provider.rs)
-with the GitHub handoff tests. Its credential and HTTP fixture stay outside
-the gateway. The [HTTP tests](../crates/nessa-server/tests/composition/github_http.rs)
-exercise the existing GitHub transport with synthetic responses.
-The [review mapper](../crates/nessa-server/src/composition/issues/provider/review.rs)
-projects [captured GitHub review data](../crates/nessa-server/tests/composition/github-review.json)
-into the same read-only review model as other providers.
-
 ### GitHub as an MCP issue provider
 
 `crates/nessa-github-provider/` is GitHub as the built-in issue provider of
 [the MCP provider contract](../protocol/providers/mcp/README.md) (#2283), served
 as `nessa issue-provider github` on stdio and composed in
 [github_issue_provider.rs](../crates/nessa-server/src/composition/github_issue_provider.rs)
-from the one directory the gateway gives it (`NESSA_PROVIDER_DATA`). It replaces
-the opt-in adapter above, and the in-gateway GitHub mirror's scan (`nessa-issues` `Scan` and its five-minute look-back), which both go when the gateway switches over (#2283 P6). An issue with more than 1,100 comments cannot be read whole and makes its listing page unavailable. Every tool reply is measured whole, as the serialized JSON-RPC message, against the 1 MiB bound; a reply over it answers `unavailable`. Labels are read up to 100 and assignees up to 20 (GitHub allows 10 assignees); more labels than that are cut.
+from the one directory the gateway gives it (`NESSA_PROVIDER_DATA`). It replaced
+the opt-in v1 GitHub adapter and the in-gateway GitHub mirror's scan (#2283 P6): the gateway starts it per owner from [github_host.rs](../crates/nessa-gateway/src/providers/github_host.rs), hands it the token of the app's GitHub connection (`HandedSignIn`), and saves what it lists as provider mirrors; [the cutover](state/services/gateway/provider-cutover.md) keeps the ids of the old mirrors. An issue with more than 1,100 comments cannot be read whole and makes its listing page unavailable. Every tool reply is measured whole, as the serialized JSON-RPC message, against the 1 MiB bound; a reply over it answers `unavailable`. Labels are read up to 100 and assignees up to 20 (GitHub allows 10 assignees); more labels than that are cut.
 
 | Path | Owns |
 | --- | --- |

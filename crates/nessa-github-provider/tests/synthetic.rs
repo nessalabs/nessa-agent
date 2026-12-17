@@ -326,7 +326,7 @@ async fn reactions_are_wanted_state_on_the_issue_and_its_comments() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_deleted_issue_is_gone_and_a_transferred_one_keeps_its_handle() {
+async fn spec_provider_017_github_transfer_keeps_the_handle() {
     let (world, app, data) = world().await;
     let (deleted, moved) = {
         let mut world = world.lock().unwrap();

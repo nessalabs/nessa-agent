@@ -34,20 +34,21 @@ modelCheck:
 ---
 # Share one GitHub budget and answer cache per sign-in
 
-Three things read GitHub with the person's sign-in: an agent's repository
-read ([GitHub reads](github-reads.md)), the issue sync
-([Follow a GitHub issue](issue-mirror-follow.md)) and an issue's linked
+Two things in the gateway read GitHub with the person's sign-in: an agent's
+repository read ([GitHub reads](github-reads.md)) and an issue's linked
 work ([Read an issue's linked GitHub work](issue-linked-work.md)). GitHub
-counts all of them against one token's rate limit, so the gateway keeps one
+counts both against one token's rate limit, so the gateway keeps one
 budget and one answer cache for that token, in `GithubConnections`. Nothing
-of it is written to disk.
+of it is written to disk. The issue sync runs in the built-in GitHub
+provider, a process of its own with the same token
+([Switch GitHub sources to the provider](provider-cutover.md)), and paces
+its own reads.
 
 ## What each answer carries
 
 `GithubApi::read_conditional` returns the answer with GitHub's headers:
 
-- `Date`: GitHub's clock when it answered. The issue sync starts its scan
-  from it ([IssueScanClock.tla](../../tla/services/gateway/IssueScanClock.tla)).
+- `Date`: GitHub's clock when it answered.
 - `ETag`: the answer's version.
 - `x-ratelimit-remaining`, `x-ratelimit-reset` and `Retry-After`: the budget.
 
