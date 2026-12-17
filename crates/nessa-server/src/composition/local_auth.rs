@@ -916,7 +916,7 @@ pub(super) async fn product_state(
             }),
             access: Arc::new(AdmissionAccess(store)),
             clock: Arc::new(SystemClock),
-            policy: Arc::new(AdmissionPolicy(policy)),
+            policy,
             uptime_clock: uptime,
             agent_probe: agent_probe.0,
         },
@@ -3182,24 +3182,5 @@ impl<A: nessa_auth::application::ports::AccessReader + ?Sized>
             });
         }
         self.0.read(credential)
-    }
-}
-
-struct AdmissionPolicy<P: ?Sized>(Arc<P>);
-impl<P: nessa_auth::application::ports::PolicyEvaluator + ?Sized>
-    nessa_auth::application::ports::PolicyEvaluator for AdmissionPolicy<P>
-{
-    fn evaluate(
-        &self,
-        context: &nessa_auth::domain::AuthContext,
-        action: &nessa_auth::domain::Action,
-        resource: &nessa_auth::domain::Resource,
-        snapshot: &nessa_auth::application::ports::AccessSnapshot,
-    ) -> Result<nessa_auth::application::ports::Decision, nessa_auth::application::ports::AccessError>
-    {
-        if nessa_eval_control::flag(nessa_eval_control::Flag::PolicyUnavailable) {
-            return Err(nessa_auth::application::ports::AccessError::Unavailable);
-        }
-        self.0.evaluate(context, action, resource, snapshot)
     }
 }

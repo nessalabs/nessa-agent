@@ -139,6 +139,9 @@ impl PolicyEvaluator for CedarPolicyEvaluator {
         resource: &Resource,
         snapshot: &AccessSnapshot,
     ) -> Result<Decision, AccessError> {
+        if nessa_eval_control::flag(nessa_eval_control::Flag::PolicyUnavailable) {
+            return Err(AccessError::Unavailable);
+        }
         if !Self::identity_matches(context, snapshot) {
             tracing::debug!(
                 asked = action.as_str(),
