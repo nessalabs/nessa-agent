@@ -87,7 +87,7 @@ export function setupRecovery(handoff: SetupHandoff | undefined): SetupRecovery 
     default:
       return {
         heading: "Couldn’t open the panel",
-        detail: "Or open Nessa from the menu bar.",
+        detail: "Try again, or use the menu bar.",
         offer: "hand-over-again",
       }
   }
