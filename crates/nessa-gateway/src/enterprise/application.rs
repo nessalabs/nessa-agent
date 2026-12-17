@@ -76,6 +76,13 @@ impl ViewCache {
         self.with(|held| {
             let received = receive(held.view.as_ref(), signed, &held.pinned);
             held.pinned = received.pinned;
+            for rotation in &received.rotated {
+                tracing::info!(
+                    from = ?rotation.from,
+                    to = ?rotation.to,
+                    "the enterprise authority's view key rotated"
+                );
+            }
             match received.view {
                 ViewApplied::Applied(view) => {
                     held.view = Some(*view);

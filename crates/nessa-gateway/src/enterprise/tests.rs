@@ -135,6 +135,35 @@ fn cache() -> Arc<ViewCache> {
 }
 
 #[test]
+fn the_cache_follows_a_rotation_even_from_a_view_it_drops() {
+    let signer = AuthoritySigner::ephemeral("o1").unwrap();
+    let first = signer.key().unwrap();
+    let cache = Arc::new(ViewCache::new(PinnedKeys::new(
+        enterprise("ent-e"),
+        org("o1"),
+        [first],
+    )));
+    assert_eq!(cache.offer(&signed(view(2, 20), &signer)), Offered::Applied);
+    let old_key_view = signed(view(3, 30), &signer);
+    let rotated = signer
+        .rotate(nessa_deployment::Epoch::FIRST, &first)
+        .unwrap()
+        .unwrap();
+    assert_eq!(rotated.rotation.from, first);
+    assert_eq!(
+        cache.offer(&signed(view(1, 10), &signer)),
+        Offered::Dropped(Dropped::Older),
+        "an older view is dropped, but the rotation it carries is followed"
+    );
+    assert_eq!(
+        cache.offer(&old_key_view),
+        Offered::Dropped(Dropped::UnknownKey),
+        "the replaced key is no longer pinned"
+    );
+    assert_eq!(cache.offer(&signed(view(4, 40), &signer)), Offered::Applied);
+}
+
+#[test]
 fn a_view_signed_by_another_key_is_dropped() {
     let cache = cache();
     assert_eq!(

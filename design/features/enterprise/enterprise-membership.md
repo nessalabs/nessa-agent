@@ -69,6 +69,7 @@ nessa-agent#1884.
 - [x] `authority` view signer on the `nessa-secrets` rotating signer (DSEC-008) and key rotation, verified with `receive` on the organization side (E1b).
 - [ ] `authority` `nessa enterprise rotate-key` records each rotation (from, to, keyring revisions, initiator) in the authority's audit (E1c).
 - [ ] `authority` `nessa enterprise serve`, embedded composition (E1c).
+- [ ] `org-link` the organization's journal records each authority key rotation its view cache follows (from, to); until then the gateway logs it (E1c).
 - [x] `org-link-cache` the view cache, the maximum-age gate, `SiblingTrust.vouches`, the link's refresh and `enterprise.status` from the gateway's embedded enterprise of one (E2, PR ENT-2b). A gateway without native enrollment has no organization key yet, so it answers `enterprise_not_configured`; scenario fresh-local-gateway stays open until the gateway key is restored outside native enrollment.
 - [ ] `org-link` join and leave from the organization side, publication, `org.policy.*`, the served-authority feed (E2, after ENT-1c's client).
 - [ ] `stress` eval stories `enterprise-of-one`, `enterprise-join`, `authority-down` in `verification/eval/enterprise/stories/` (placeholders from E0b; filled by E1 and E2).
