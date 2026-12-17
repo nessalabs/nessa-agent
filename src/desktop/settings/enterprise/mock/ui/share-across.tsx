@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState, type KeyboardEvent } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { DesktopIcon } from "../../../../ui/icons"
@@ -97,6 +97,32 @@ export function ShareAcrossDialog({
   const [open, setOpen] = useState(true)
   const [access, setAccess] = useState<Access>("read")
   const [picked, setPicked] = useState<readonly Offer[]>([])
+  const findRef = useRef<HTMLInputElement>(null)
+  const listRef = useRef<HTMLDivElement>(null)
+  const pick = (offer: Offer) => {
+    setPicked((was) => [...was, offer])
+    setText("")
+    findRef.current?.focus()
+  }
+  const step = (event: KeyboardEvent<HTMLElement>) => {
+    if (event.key !== "ArrowDown" && event.key !== "ArrowUp") return
+    const options = [
+      ...(listRef.current?.querySelectorAll<HTMLButtonElement>(
+        '[role="option"]:not(:disabled)',
+      ) ?? []),
+    ]
+    if (options.length === 0) return
+    event.preventDefault()
+    const at = options.findIndex((each) => each === event.currentTarget)
+    const next =
+      event.key === "ArrowDown"
+        ? (options[at + 1] ?? (at === -1 ? options[0] : undefined))
+        : at <= 0
+          ? undefined
+          : options[at - 1]
+    if (next) next.focus()
+    else if (event.key === "ArrowUp") findRef.current?.focus()
+  }
   const needle = text.trim().toLocaleLowerCase()
   const outward = outwardBlock(state)
   const shown = offersOf(state)
@@ -142,7 +168,12 @@ export function ShareAcrossDialog({
         </>
       }
     >
-      <div className="shares-picker">
+      <div
+        className="shares-picker"
+        onBlur={(event) => {
+          if (!event.currentTarget.contains(event.relatedTarget)) setOpen(false)
+        }}
+      >
         <div className="shares-field">
           {picked.map((offer) => (
             <span key={offer.key} className="shares-chip" data-picked={offer.key}>
@@ -166,8 +197,9 @@ export function ShareAcrossDialog({
             placeholder={picked.length === 0 ? "Add people or teams" : ""}
             value={text}
             autoFocus
+            ref={findRef}
             onFocus={() => setOpen(true)}
-            onBlur={() => setOpen(false)}
+            onKeyDown={step}
             onChange={(event) => {
               setText(event.target.value)
               setOpen(true)
@@ -179,6 +211,7 @@ export function ShareAcrossDialog({
             className="teams-card shares-offers"
             role="listbox"
             aria-label="People and teams"
+            ref={listRef}
           >
             {shown.length === 0 ? <p className="teams-empty">No one found</p> : null}
             {shown.map((offer) => {
@@ -193,12 +226,11 @@ export function ShareAcrossDialog({
                   className="teams-choice"
                   data-share-offer={offer.key}
                   disabled={block !== undefined}
-                  onMouseDown={(event) => {
-                    event.preventDefault()
-                    if (block) return
-                    setPicked((was) => [...was, offer])
-                    setText("")
+                  onMouseDown={(event) => event.preventDefault()}
+                  onClick={() => {
+                    if (!block) pick(offer)
                   }}
+                  onKeyDown={step}
                 >
                   {mark(offer)}
                   <span className="teams-row-text">

@@ -294,7 +294,15 @@ function apply(state: EnterpriseMock, change: EnterpriseChange): EnterpriseMock 
         people: [...state.people, ...JOINED_PEOPLE],
       }
     case "renameEnterprise":
-      return { ...next, name: named(change.name) }
+      return state.kind === "alone"
+        ? {
+            ...next,
+            name: named(change.name),
+            orgs: state.orgs.map((org) =>
+              org.id === state.yourOrg ? { ...org, name: named(change.name) } : org,
+            ),
+          }
+        : { ...next, name: named(change.name) }
     case "deleteEnterprise":
     case "leaveEnterprise":
       return aloneFrom(

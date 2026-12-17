@@ -67,6 +67,11 @@ function invariants(before: EnterpriseMock, after: EnterpriseMock) {
   if (!after.orgs.some((org) => org.id === after.yourOrg)) fail("your organization went")
   if (after.kind === "alone" && (after.orgs.length !== 1 || after.invites.length > 0))
     fail("an enterprise of one holds others")
+  if (
+    after.kind === "alone" &&
+    after.orgs.find((org) => org.id === after.yourOrg)?.name !== after.name
+  )
+    fail("an organization on its own shows another name")
   if (after.kind === "enterprise" && after.admins.length === 0)
     fail("no enterprise admin")
   if (!after.admins.every((id) => after.people.some((person) => person.id === id)))
@@ -133,6 +138,20 @@ describe("enterprise mock state machine", () => {
     expect(
       decide(demoted.state, { kind: "setRule", key: "listed", on: false }).kind,
     ).toBe("committed")
+  })
+
+  it("keeps a rename made on its own through creating and deleting an enterprise", () => {
+    let state = fixture("alone")
+    const step = (change: EnterpriseChange) => {
+      const outcome = decide(state, change)
+      if (outcome.kind !== "committed") throw new Error(change.kind)
+      state = outcome.state
+    }
+    step({ kind: "renameEnterprise", name: "Nessa" })
+    step({ kind: "createEnterprise", name: "Acme", invites: [] })
+    expect(state.orgs.find((org) => org.id === state.yourOrg)?.name).toBe("Nessa")
+    step({ kind: "deleteEnterprise" })
+    expect(state.name).toBe("Nessa")
   })
 
   it("counts the person who runs a new organization among its people", () => {
