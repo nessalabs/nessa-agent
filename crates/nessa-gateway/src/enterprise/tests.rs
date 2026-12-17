@@ -1,17 +1,19 @@
 use super::application::{
-    of_one_start, status_of, AuthorityFeed, EnterpriseLink, FeedAnswer, Freshness, OfOneSettings,
-    Offered, Refreshed, SiblingTrust, SignInSource, ViewCache, Vouch,
+    of_one_start, status_of, ApplyAnswer, AuthorityApply, AuthorityFeed, BindAnswer,
+    EnterpriseLink, FeedAnswer, Freshness, LinkPorts, OfOneSettings, Offered, Refreshed,
+    SiblingTrust, SignInSource, ViewCache, Vouch,
 };
 use super::infrastructure::InProcessFeed;
+use super::publication::OwnFacts;
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PersonName};
 use nessa_enterprise::application::{EnterpriseStore, SignedView, StoreAnswer};
 use nessa_enterprise::domain::{
-    Actor, Binding, ClientId, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne,
+    Actor, Binding, Change, ClientId, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne,
     EnterpriseRecord, EnterpriseView, HeldMark, IdentitySource, Issuer, Membership,
     MembershipSource, OrgEntry, OrgKeys, OrgName, OrgPolicy, OrgState, PersonId, PersonRecord,
-    PinnedKeys, Revision, Standing, Subject, ViewParts,
+    PinnedKeys, Revision, Standing, Subject, VerifiedEmail, ViewParts,
 };
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
 use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
@@ -20,6 +22,45 @@ use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
 
 const MAX_AGE_MS: u64 = 600_000;
+
+struct Unreachable;
+
+#[async_trait]
+impl AuthorityApply for Unreachable {
+    async fn apply(&self, _: &OrganizationId, _: Change) -> ApplyAnswer {
+        ApplyAnswer::Unreachable
+    }
+
+    async fn bind(
+        &self,
+        _: &OrganizationId,
+        _: Binding,
+        _: Option<VerifiedEmail>,
+        _: PersonName,
+    ) -> BindAnswer {
+        BindAnswer::Unreachable
+    }
+}
+
+fn read_only(
+    organization: OrganizationId,
+    feed: Arc<dyn AuthorityFeed>,
+    cache: Arc<ViewCache>,
+) -> EnterpriseLink {
+    EnterpriseLink::new(
+        organization,
+        LinkPorts {
+            feed,
+            apply: Arc::new(Unreachable),
+        },
+        cache,
+        OwnFacts {
+            keys: OrgKeys::new(vec![key(1)]).unwrap(),
+            origin: None,
+            local_issuer: None,
+        },
+    )
+}
 
 fn org(name: &str) -> OrganizationId {
     OrganizationId::new(name).unwrap()
@@ -329,7 +370,7 @@ async fn an_unreachable_authority_keeps_the_held_view_until_it_ages() {
         ])),
         asked: Mutex::new(Vec::new()),
     });
-    let link = EnterpriseLink::new(org("o1"), feed.clone(), cache());
+    let link = read_only(org("o1"), feed.clone(), cache());
     assert_eq!(link.refresh().await, Refreshed::Applied);
     assert_eq!(link.refresh().await, Refreshed::Kept);
     assert_eq!(link.refresh().await, Refreshed::Unreachable);
@@ -379,7 +420,7 @@ async fn the_in_process_authority_serves_the_enterprise_of_one() {
         ),
         Arc::new(Ed25519ViewCheck),
     ));
-    let link = EnterpriseLink::new(organization, feed, cache);
+    let link = read_only(organization, feed, cache);
     assert_eq!(link.refresh().await, Refreshed::Applied);
     let status = status_of(&link, true, 5_000).unwrap();
     assert_eq!(
@@ -407,7 +448,7 @@ async fn status_lists_this_organization_first_and_reports_the_view_age() {
         )))])),
         asked: Mutex::new(Vec::new()),
     });
-    let link = EnterpriseLink::new(org("o1"), feed, cache());
+    let link = read_only(org("o1"), feed, cache());
     assert_eq!(status_of(&link, true, 1_000), None);
     link.refresh().await;
     let status = status_of(&link, true, 4_000).unwrap();

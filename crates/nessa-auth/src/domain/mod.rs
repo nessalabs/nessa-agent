@@ -28,6 +28,7 @@ mod group;
 mod identifiers;
 mod models;
 mod namespace;
+mod org_rule;
 pub mod org_statement;
 mod owner;
 /// One-use native device enrollment rules and replayed causal evidence.
@@ -52,6 +53,7 @@ pub use models::{
     PrincipalKind, Resource,
 };
 pub use namespace::AppNamespace;
+pub use org_rule::{DirectoryListing, OrganizationRule};
 pub use owner::{Owner, OwnerRef};
 pub use person_name::{PersonName, MAX_PERSON_NAME_CHARS};
 pub use transition::{
