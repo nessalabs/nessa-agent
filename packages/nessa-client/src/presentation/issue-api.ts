@@ -20,6 +20,12 @@ import {
   type IssueSetHelperParams,
   type IssueSetSourceParams,
   type IssueSetStatusParams,
+  type IssueSlotCallParams,
+  type IssueSlotCallResult,
+  type IssueSlotCloseParams,
+  type IssueSlotParams,
+  type IssueSlotPage,
+  type IssueSlotResult,
   type IssueSourceResult,
   type IssueSyncResult,
   type IssueUpdateParams,
@@ -35,7 +41,20 @@ import {
   issueReadText,
   issueSourceChangedFrame,
 } from "../protocol/issue-validate.js"
+import { checkedShape } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
+import { readTransfer } from "./transfers.js"
+
+export interface IssueSlotRead {
+  readonly issueVersion: number
+  readonly sourceVersion: number
+  readonly opened?: IssueSlotOpened
+}
+
+export interface IssueSlotOpened {
+  readonly pageId: string
+  readonly page: IssueSlotPage
+}
 
 export const issueBounds = {
   titleBytes: bounds.maxIssueTitleBytes,
@@ -64,6 +83,9 @@ export interface IssueApi {
   setSource(params: IssueSetSourceParams): Promise<IssueSourceResult>
   sync(projectId: string, providerSourceVersion?: number): Promise<IssueSyncResult>
   readGithub(issue: string, refresh: IssueGithubRefresh): Promise<IssueReadGithubResult>
+  slot(params: IssueSlotParams): Promise<IssueSlotRead>
+  slotCall(params: IssueSlotCallParams): Promise<IssueSlotCallResult>
+  slotClose(params: IssueSlotCloseParams): Promise<void>
 }
 
 function sourceResult(value: unknown): IssueSourceResult {
@@ -125,5 +147,51 @@ export function createIssueApi(port: RpcRequester): IssueApi {
       issueReadGithub(
         await session.request(ProductMethod.IssueReadGithub, { issue, refresh }),
       ),
+    slot: async (params) => {
+      const answer = (await session.request(
+        ProductMethod.IssueSlot,
+        params,
+      )) as IssueSlotResult
+      const { issueVersion, sourceVersion, pageId, page, transfer } = answer
+      if (page && transfer) throw new Error("Invalid issue slot response")
+      if ((page || transfer) && !pageId) throw new Error("Invalid issue slot response")
+      if (!pageId) return { issueVersion, sourceVersion }
+      if (page) return { issueVersion, sourceVersion, opened: { pageId, page } }
+      if (!transfer) throw new Error("Invalid issue slot response")
+      try {
+        const bytes = await readTransfer(
+          session,
+          transfer,
+          ProductMethod.AppsTransferRead,
+        )
+        const parsed: unknown = JSON.parse(
+          new TextDecoder("utf-8", { fatal: true }).decode(bytes),
+        )
+        return {
+          issueVersion,
+          sourceVersion,
+          opened: {
+            pageId,
+            page: checkedShape(
+              ProductMethod.IssueSlot,
+              parsed,
+              "IssueSlotPage",
+            ) as IssueSlotPage,
+          },
+        }
+      } catch (error) {
+        await session
+          .request(ProductMethod.IssueSlotClose, { page: pageId })
+          .catch(() => undefined)
+        throw error instanceof SyntaxError || error instanceof TypeError
+          ? new Error("Invalid issue slot response")
+          : error
+      }
+    },
+    slotCall: async (params) =>
+      (await session.request(ProductMethod.IssueSlotCall, params)) as IssueSlotCallResult,
+    slotClose: async (params) => {
+      await session.request(ProductMethod.IssueSlotClose, params)
+    },
   }
 }

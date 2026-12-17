@@ -914,3 +914,6 @@ async fn a_feed_of_a_project_shared_by_someone_else_tells_its_tasks_but_not_its_
 #[cfg(unix)]
 #[path = "restricted.rs"]
 mod restricted;
+
+#[path = "issue_slots.rs"]
+mod slots;

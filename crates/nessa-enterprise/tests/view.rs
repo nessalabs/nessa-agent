@@ -25,7 +25,7 @@ fn commit(record: EnterpriseRecord, actor: Actor, change: Change) -> EnterpriseR
     };
     let solo = |organization: &OrganizationId| OrgHolder::Alone {
         of_one: enterprise(&format!("solo-{}", organization.as_str())),
-        people: std::collections::BTreeSet::new(),
+        people: std::collections::BTreeMap::new(),
     };
     let facts = ChangeFacts {
         actor: &actor,

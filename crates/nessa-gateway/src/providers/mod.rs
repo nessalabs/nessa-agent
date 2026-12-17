@@ -1,6 +1,8 @@
 pub(crate) mod board;
 mod infrastructure;
 pub(crate) mod mcp;
+pub mod slot_pages;
+pub mod slots;
 pub mod writes;
 
 use self::infrastructure::Local;

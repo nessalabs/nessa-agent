@@ -36,18 +36,40 @@ export function defaultPeople(
   return specs ?? { owner: { role: "owner" } }
 }
 
+let tsxLoader: Promise<void> | undefined
 let clientPackage: Promise<typeof import("@nessa/client")> | undefined
+type ProductShapes =
+  typeof import("../../../packages/nessa-client/src/protocol/product-shape.ts") &
+    Pick<
+      typeof import("../../../packages/nessa-client/src/generated/product-shapes.ts"),
+      "productMethodResults"
+    >
+let productShapes: Promise<ProductShapes> | undefined
 
-export async function loadClient() {
-  clientPackage ??= (async () => {
+function registerTsx(): Promise<void> {
+  tsxLoader ??= (async () => {
     const tsx = realpathSync(createRequire(import.meta.url).resolve("tsx/esm/api"))
     const { register } = (await import(
       pathToFileURL(tsx).href
     )) as typeof import("tsx/esm/api")
     register()
-    return import("@nessa/client")
   })()
+  return tsxLoader
+}
+
+export async function loadClient() {
+  clientPackage ??= registerTsx().then(() => import("@nessa/client"))
   return clientPackage
+}
+
+export async function loadProductShapes() {
+  productShapes ??= registerTsx().then(async () => ({
+    ...(await import("../../../packages/nessa-client/src/protocol/product-shape.ts")),
+    productMethodResults: (
+      await import("../../../packages/nessa-client/src/generated/product-shapes.ts")
+    ).productMethodResults,
+  }))
+  return productShapes
 }
 
 export async function connectPerson(

@@ -1265,6 +1265,27 @@ export const screens = [
     ],
   },
   {
+    name: "issue-provider-slot",
+    page: "/issue-provider-preview.html?view=slot",
+    ready: ".issue-detail-title",
+    size: { width: 960, height: 720 },
+    open: async (page) => {
+      const frame = page.locator(".issue-provider-slot iframe")
+      await frame.waitFor()
+      await page
+        .frameLocator(".issue-provider-slot iframe")
+        .frameLocator("iframe")
+        .locator('body[data-slot-state="shown"]')
+        .waitFor()
+    },
+    sources: [
+      "src/desktop/issues/fixture/preview.tsx",
+      "src/desktop/issues/fixture/slot-page.ts",
+      "src/desktop/issues/ui/provider-slot.tsx",
+      "src/desktop/issues/ui/issues.css",
+    ],
+  },
+  {
     name: "issue-provider-structured",
     page: "/issue-provider-preview.html?view=structured",
     ready: ".issue-provider-row",

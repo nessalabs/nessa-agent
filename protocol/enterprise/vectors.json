@@ -3281,6 +3281,19 @@
       "decoder": true
     },
     {
+      "name": "error standing_relaxed",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "standing_relaxed",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
       "name": "error revision_exhausted",
       "def": "Response",
       "value": {

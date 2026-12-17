@@ -1,9 +1,8 @@
 import assert from "node:assert/strict"
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
+import { UNLOCK_DIALOG } from "../pages/vault.ts"
 
-const SETTINGS = ".settings"
-const UNLOCK_DIALOG = '[data-vault-dialog="unlock"]'
 const TOUCH_ID_ROW = '[data-setting="vault-touch-id"]'
 
 const VAULT_PHRASE = "cobalt-orchard-touch-id-vault-phrase"
@@ -136,21 +135,17 @@ export default story(
       const useTouchId = dialog.getByRole("button", { name: "Use Touch ID", exact: true })
       const toggle = page.locator(TOUCH_ID_ROW).getByRole("switch")
 
-      const reopenLockedAccounts = async () => {
-        if (await page.locator(SETTINGS).isVisible()) {
-          await page.keyboard.press("Escape")
-          await waitFor(
-            () => page.locator(SETTINGS).count(),
-            (count) => count === 0,
-            abort,
-            "Settings dialog to close before relocking",
-          )
-        }
+      const relaunchLocked = async () => {
         vaultState = "locked"
-        await openSettings(page, abort, "Security")
+        await page.reload()
+        await waitFor(
+          () => page.locator("[data-workspace]").count(),
+          (count) => count > 0,
+          abort,
+          "workspace to mount after relaunching with the vault locked",
+        )
       }
 
-      await reopenLockedAccounts()
       await waitFor(
         () => dialog.count(),
         (count) => count === 1,
@@ -171,6 +166,7 @@ export default story(
         "unlock dialog to close after saving passphrase for Touch ID",
       )
       assert.equal(touchId.saved, VAULT_PHRASE)
+      await openSettings(page, abort, "Security")
       await waitFor(
         async () =>
           (await toggle.count()) > 0 ? toggle.getAttribute("aria-checked") : null,
@@ -179,7 +175,7 @@ export default story(
         "Settings Touch ID switch to reflect saved passphrase",
       )
 
-      await reopenLockedAccounts()
+      await relaunchLocked()
       await waitFor(
         async () => vaultState === "unlocked" && (await dialog.count()) === 0,
         (done) => done,
@@ -189,7 +185,7 @@ export default story(
       assert.equal(touchId.prompts, 1)
 
       touchId.answer = "cancel"
-      await reopenLockedAccounts()
+      await relaunchLocked()
       await waitFor(
         async () => (await useTouchId.count()) === 1 && !(await useTouchId.isDisabled()),
         (ready) => ready,
@@ -209,7 +205,7 @@ export default story(
       )
 
       touchId.answer = "changed"
-      await reopenLockedAccounts()
+      await relaunchLocked()
       await waitFor(
         () =>
           dialog
@@ -237,6 +233,7 @@ export default story(
       )
       assert.equal(touchId.saved, VAULT_PHRASE)
 
+      await openSettings(page, abort, "Security")
       await waitFor(
         async () =>
           (await toggle.count()) > 0 ? toggle.getAttribute("aria-checked") : null,

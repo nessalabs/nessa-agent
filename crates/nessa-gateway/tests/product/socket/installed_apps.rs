@@ -66,7 +66,7 @@ async fn owner(grants: &[&str], role: MembershipRole) -> (ProductRouteState, Aut
 }
 
 #[test]
-fn every_apps_method_is_admitted_as_credential_manage() {
+fn every_apps_method_but_the_transfer_read_is_admitted_as_credential_manage() {
     for method in [
         "apps.starter",
         "apps.review",
@@ -76,7 +76,6 @@ fn every_apps_method_is_admitted_as_credential_manage() {
         "apps.uninstall",
         "apps.transferBegin",
         "apps.transferWrite",
-        "apps.transferRead",
     ] {
         assert_eq!(
             nessa_protocol::product::generated::action_for_method(method),
@@ -84,6 +83,10 @@ fn every_apps_method_is_admitted_as_credential_manage() {
             "{method}"
         );
     }
+    assert_eq!(
+        nessa_protocol::product::generated::action_for_method("apps.transferRead"),
+        Some("conversation.read")
+    );
 }
 
 #[tokio::test]
@@ -353,7 +356,7 @@ async fn read_back(
 async fn a_page_past_one_frame_goes_in_parts_and_installs_only_as_reviewed() {
     use base64::{engine::general_purpose::STANDARD, Engine};
     let (state, session, _kept, _folder) =
-        owner(&["credential.manage"], MembershipRole::Admin).await;
+        owner(&["credential.manage", "conversation.read"], MembershipRole::Admin).await;
     let page = format!("<!doctype html><title>Big</title>{}", "x".repeat(300 * 1024));
     let page_transfer = sent(&state, &session, page.as_bytes()).await;
     let another_connection = connected(state.clone());
