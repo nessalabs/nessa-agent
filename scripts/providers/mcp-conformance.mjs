@@ -135,7 +135,7 @@ async function checkProvider({
   maxScanPages = MAX_PAGES,
 }) {
   const problems = []
-  let inconclusive = null
+  const inconclusive = []
   const session = connect(command, args, timeoutMs, problems)
   async function call(name, input) {
     if (!schemaFor(`${name}.input`)(input))
@@ -152,12 +152,13 @@ async function checkProvider({
       problems.push(`${name}: output does not match its schema`)
     return { value }
   }
-  async function owe(name, input) {
+  async function owe(name, input, races = []) {
     const answer = await call(name, input)
-    if (!answer?.value)
-      problems.push(
-        `${name}: a required check could not run (${answer?.failure?.code ?? "no answer"})`,
-      )
+    const code = answer?.failure?.code
+    if (answer?.value) return answer
+    if (code === "rateLimited" || races.includes(code))
+      inconclusive.push(`${name}: not exercised, the provider answered ${code}`)
+    else problems.push(`${name}: a required check could not run (${code ?? "no answer"})`)
     return answer
   }
 
@@ -246,7 +247,9 @@ async function checkProvider({
     }
 
     if (!finished && !problems.some((problem) => problem.startsWith("provider_changed")))
-      inconclusive = `the scan needs more than ${maxScanPages} pages (raise --max-scan-pages)`
+      inconclusive.push(
+        `provider_changed: the scan needs more than ${maxScanPages} pages (raise --max-scan-pages)`,
+      )
     for (const { cursor: from, answer } of pages) {
       if (from === null) continue
       const replay = await owe("provider_changed", { scope, cursor: from })
@@ -259,11 +262,11 @@ async function checkProvider({
 
     for (const change of latest.values()) {
       const target = { scope, handle: change.handle, version: change.version }
-      const visible = await owe("provider_visible", target)
+      const visible = await owe("provider_visible", target, ["conflict", "gone"])
       if (!visible?.value) continue
       if (STRICTNESS[visible.value.classification] < STRICTNESS[change.classification])
         problems.push(`provider_visible: ${change.handle} loosened its classification`)
-      const read = await owe("provider_read", target)
+      const read = await owe("provider_read", target, ["conflict", "gone"])
       if (!read?.value) continue
       if (read.value.content.kind !== change.contentKind)
         problems.push(`provider_read: ${change.handle} is not the kind its change named`)
@@ -285,7 +288,7 @@ async function checkProvider({
   } finally {
     session.close()
   }
-  if (inconclusive) return { ok: false, problems, inconclusive }
+  if (inconclusive.length) return { ok: false, problems, inconclusive }
   return { ok: problems.length === 0, problems }
 }
 

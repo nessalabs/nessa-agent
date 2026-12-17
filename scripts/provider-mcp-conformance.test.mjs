@@ -24,11 +24,21 @@ test("a scan larger than the page budget is inconclusive, not a contract failure
   const result = await check("conforming", { maxScanPages: 1 })
   assert.equal(result.ok, false)
   assert.deepEqual(result.problems, [])
-  assert.match(result.inconclusive, /more than 1 pages/)
+  assert.match(result.inconclusive.join(), /more than 1 pages/)
 })
 
 test("a provider whose versions are at the schema's maximum length passes", async () => {
   assert.deepEqual(await check("longest-version"), { ok: true, problems: [] })
+})
+
+test("an item that changes during qualification is inconclusive, not a contract failure", async () => {
+  const result = await check("races")
+  assert.equal(result.ok, false)
+  assert.deepEqual(result.problems, [])
+  assert.match(
+    result.inconclusive.join(),
+    /provider_read: not exercised, the provider answered conflict/,
+  )
 })
 
 test("a provider that logs heavily to stderr still passes", async () => {

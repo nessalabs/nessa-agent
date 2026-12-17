@@ -172,4 +172,6 @@ contract. A provider passes only when every check it owes actually ran: with
 the `read` capability, a scan that cannot finish, or a cursor replay that
 fails, is a failed check, not a skipped one. The kit reads at most 64 scan
 pages by default (`--max-scan-pages` raises it); a scope larger than that is
-reported as inconclusive, not as a contract failure.
+reported as inconclusive, not as a contract failure. So is a check the
+provider could not answer because an item changed or vanished meanwhile
+(`conflict`, `gone`) or because it was throttled (`rateLimited`).
