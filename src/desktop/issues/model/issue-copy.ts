@@ -84,6 +84,15 @@ export function boardCards<C extends CardShape, D>(copy: ProjectCopy<C, D>): C[]
   )
 }
 
+export function providerOnly<
+  P extends { readonly issueId: string },
+  C extends CardShape,
+  D,
+>(offered: readonly P[], copy: ProjectCopy<C, D>): P[] {
+  const local = new Set(boardCards(copy).map((card) => card.issueId))
+  return offered.filter((card) => !local.has(card.issueId))
+}
+
 function onBoard(
   offBoard: Readonly<Record<string, true>>,
   issues: readonly CardShape[],

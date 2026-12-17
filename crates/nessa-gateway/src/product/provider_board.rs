@@ -3,16 +3,17 @@ use super::provider_probe::{guarded, project_admission, Purpose};
 use super::socket::{admit_now, bounded_success, failure};
 use super::state::ProductRouteState;
 use crate::providers::{
-    board::{Job, Open, Scope},
-    ClosePhase, Note, SyncPhase,
+    board::{DiscussKey, Job, MirrorJob, Open, Scope, Withheld},
+    mcp::{MirrorAudit, MirrorOutcome},
+    ClosePhase, McpSource, Note, Probe, SyncPhase,
 };
 use nessa_auth::application::{
     owner_moves::OwnersSteady, ports::AccessHold, session::AuthenticatedSession,
 };
-use nessa_issues::application::{provider::Binding, Making};
+use nessa_issues::application::{provider::Binding, Making, MirrorBinding, SyncOutcome};
 use nessa_protocol::product::generated::{
-    product_method, IssueSyncStatus, ProviderBoard, ProviderCloseOutcome, ProviderCloseParams,
-    ProviderCloseResult,
+    product_method, IssueSyncStatus, ProviderBoard, ProviderBoardCard, ProviderCloseOutcome,
+    ProviderCloseParams, ProviderCloseResult, ProviderIssueDiscussion,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, ResponseFrame};
 use serde_json::{json, Value};
@@ -101,6 +102,19 @@ async fn execute(
     let initial = initial.ok_or("forbidden")?;
     if socket.is_some_and(|(_, revision)| revision != initial.revision) {
         return Err("forbidden");
+    }
+    if let Some(source) = &probe.mcp {
+        let run = McpRun {
+            state,
+            session,
+            id,
+            probe,
+            source,
+            binding: &binding,
+            purpose,
+            initial: &initial,
+        };
+        return run.execute(method, open, operation).await;
     }
     let before = sources
         .checkpoint(binding.clone())
@@ -232,6 +246,274 @@ async fn execute(
             ))
         }
         _ => Err(UNAVAILABLE),
+    }
+}
+
+struct McpRun<'a> {
+    state: &'a ProductRouteState,
+    session: &'a AuthenticatedSession,
+    id: &'a str,
+    probe: &'a Probe,
+    source: &'a McpSource,
+    binding: &'a Binding,
+    purpose: Purpose,
+    initial: &'a nessa_auth::application::ports::AccessSnapshot,
+}
+
+const MIRROR_CARDS: usize = 100;
+
+impl McpRun<'_> {
+    fn mirror_binding(&self) -> MirrorBinding {
+        MirrorBinding {
+            owner: self.binding.owner.clone(),
+            project: self.binding.project.clone(),
+            registration: self.binding.registration.to_string(),
+            version: self.binding.version,
+        }
+    }
+
+    async fn execute(
+        &self,
+        method: &'static str,
+        open: Option<Open>,
+        operation: Uuid,
+    ) -> Result<ResultView, &'static str> {
+        let sources = self
+            .state
+            .issues
+            .as_ref()
+            .and_then(|s| s.sources())
+            .ok_or(UNAVAILABLE)?;
+        let opened = match open {
+            None => None,
+            Some(Open::Discussion(issue)) => Some(issue),
+            Some(Open::Reviews(_)) => return Err(UNAVAILABLE),
+        };
+        let listing = method == product_method::ISSUE_LIST;
+        if !listing && method != product_method::ISSUE_SYNC {
+            return Err(UNAVAILABLE);
+        }
+        let discuss = match &opened {
+            None => None,
+            Some(issue) => {
+                let issue = nessa_issues::domain::IssueId::new(issue).map_err(|_| UNAVAILABLE)?;
+                let link = self
+                    .source
+                    .journal
+                    .mirror_link(self.mirror_binding(), issue)
+                    .await
+                    .map_err(|_| UNAVAILABLE)?
+                    .filter(|link| link.shared)
+                    .ok_or("forbidden")?;
+                Some(DiscussKey {
+                    scope: link.scope,
+                    handle: link.handle,
+                    version: link.version,
+                })
+            }
+        };
+        let (audit, discussion) = self.run(listing, discuss, operation).await?;
+        if !listing || audit.outcome == MirrorOutcome::Revoked {
+            self.record(audit.outcome).await?;
+        }
+        if listing {
+            let revoked = audit.outcome == MirrorOutcome::Revoked;
+            if revoked && opened.is_some() {
+                return Err("forbidden");
+            }
+            if !revoked && audit.outcome != MirrorOutcome::Complete {
+                return Err(UNAVAILABLE);
+            }
+            let (access, steady) = guarded(
+                self.state,
+                self.session,
+                self.id,
+                &self.binding.project,
+                self.purpose,
+                Some(self.initial),
+            )
+            .await?;
+            let turn = sources
+                .making(self.binding.owner.clone(), self.binding.project.clone())
+                .await;
+            let (cards, more) = if revoked {
+                (Vec::new(), false)
+            } else {
+                self.source
+                    .mirrors
+                    .mirror_cards(self.mirror_binding(), MIRROR_CARDS)
+                    .await
+                    .map_err(|_| UNAVAILABLE)?
+            };
+            let mut discussion = match (&opened, discussion) {
+                (None, _) => None,
+                (Some(_), Some(Ok(discussion))) => Some(discussion),
+                (Some(_), Some(Err(Withheld::Forbidden))) => return Err("forbidden"),
+                (Some(_), _) => return Err(UNAVAILABLE),
+            };
+            let mut cards = cards;
+            if let Some(issue) = &opened {
+                if !cards.iter().any(|card| card.issue.id.as_str() == issue) {
+                    let issue =
+                        nessa_issues::domain::IssueId::new(issue).map_err(|_| UNAVAILABLE)?;
+                    let card = self
+                        .source
+                        .mirrors
+                        .mirror_card(self.mirror_binding(), issue)
+                        .await
+                        .map_err(|_| UNAVAILABLE)?
+                        .ok_or("forbidden")?;
+                    cards.push(card);
+                }
+            }
+            let issues: Vec<ProviderBoardCard> = cards
+                .into_iter()
+                .map(|card| ProviderBoardCard {
+                    close_token: None,
+                    reviews: None,
+                    discussion: if opened.as_deref() == Some(card.issue.id.as_str()) {
+                        discussion.take()
+                    } else {
+                        None
+                    },
+                    issue_id: card.issue.id.as_str().to_owned(),
+                    title: card.issue.title.as_str().to_owned(),
+                    status: super::issues::wire_status(card.issue.status),
+                    native: card
+                        .state
+                        .unwrap_or_else(|| card.issue.status.as_str().to_owned()),
+                    labels: card
+                        .issue
+                        .labels
+                        .as_slice()
+                        .iter()
+                        .map(|label| label.as_str().to_owned())
+                        .collect(),
+                })
+                .collect();
+            return Ok(ResultView::Read(
+                ProviderBoard {
+                    source_version: self.binding.version,
+                    more,
+                    issues,
+                },
+                Box::new((access, steady, turn, None)),
+            ));
+        }
+        match audit.outcome {
+            MirrorOutcome::Complete | MirrorOutcome::Paging => {}
+            MirrorOutcome::Revoked => return Err("forbidden"),
+            MirrorOutcome::SourceMoved => return Err("issue_source_stale"),
+            MirrorOutcome::Unavailable => return Err(UNAVAILABLE),
+        }
+        let view = sources
+            .view(self.binding.owner.clone(), self.binding.project.clone())
+            .await
+            .map_err(|_| UNAVAILABLE)?;
+        Ok(ResultView::Synced(super::issue_source::sync_status(&view)))
+    }
+
+    async fn record(&self, outcome: MirrorOutcome) -> Result<(), &'static str> {
+        let outcome = match outcome {
+            MirrorOutcome::Complete => SyncOutcome::Complete,
+            MirrorOutcome::Paging => SyncOutcome::Paging,
+            MirrorOutcome::Revoked => SyncOutcome::Unauthorized,
+            MirrorOutcome::Unavailable => SyncOutcome::Unreachable,
+            MirrorOutcome::SourceMoved => return Ok(()),
+        };
+        let issues = self.state.issues.as_ref().ok_or(UNAVAILABLE)?;
+        match self
+            .source
+            .mirrors
+            .mirror_synced(self.mirror_binding(), outcome, issues.now_millis())
+            .await
+        {
+            Ok(Ok(())) => {}
+            Ok(Err(_)) => return Err("issue_source_stale"),
+            Err(_) => return Err(UNAVAILABLE),
+        }
+        if let Some(sources) = issues.sources() {
+            sources.mirrors_changed(&self.binding.owner, &self.binding.project);
+        }
+        Ok(())
+    }
+
+    async fn run(
+        &self,
+        check_only: bool,
+        discuss: Option<DiscussKey>,
+        operation: Uuid,
+    ) -> Result<
+        (
+            MirrorAudit,
+            Option<Result<ProviderIssueDiscussion, Withheld>>,
+        ),
+        &'static str,
+    > {
+        let mut job = Job::Mirror(Box::new(MirrorJob {
+            binding: self.mirror_binding(),
+            at: self.state.issues.as_ref().ok_or(UNAVAILABLE)?.now_millis(),
+            check_only,
+            audit: None,
+            discuss,
+            discussion: None,
+        }));
+        let authorize = || async {
+            let (caller, snapshot) = project_admission(
+                self.state,
+                self.session,
+                self.id,
+                &self.binding.project,
+                self.purpose,
+            )
+            .await
+            .ok()?;
+            (snapshot?.revision == self.initial.revision).then_some(caller)
+        };
+        let ran = self
+            .probe
+            .run(
+                self.session,
+                self.state.clock.as_ref(),
+                authorize(),
+                async {
+                    admit_now(self.state, self.session, product_method::PROVIDERS_PROBE)
+                        .await
+                        .ok()
+                },
+                &mut job,
+                Some(Scope {
+                    operation,
+                    fence: &|_| Box::pin(async { None }),
+                    admitted: &|| Box::pin(async { authorize().await.is_some() }),
+                }),
+            )
+            .await;
+        let (audit, discussion) = match job {
+            Job::Mirror(mirror) => (mirror.audit, mirror.discussion),
+            _ => (None, None),
+        };
+        if audit
+            .as_ref()
+            .is_some_and(|audit| audit.opened + audit.followed + audit.withdrawn > 0)
+        {
+            if let Some(sources) = self.state.issues.as_ref().and_then(|s| s.sources()) {
+                sources.mirrors_changed(&self.binding.owner, &self.binding.project);
+            }
+        }
+        if let Some(audit) = &audit {
+            self.probe
+                .note(
+                    operation,
+                    self.session,
+                    Note::Mirrors(audit.clone()),
+                    self.state.clock.as_ref(),
+                )
+                .await
+                .map_err(|_| UNAVAILABLE)?;
+        }
+        ran.map_err(|_| UNAVAILABLE)?.ok_or(UNAVAILABLE)?;
+        Ok((audit.ok_or(UNAVAILABLE)?, discussion))
     }
 }
 

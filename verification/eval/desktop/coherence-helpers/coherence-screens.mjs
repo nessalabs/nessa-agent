@@ -1532,6 +1532,23 @@ export const screens = [
     ],
   },
   {
+    name: "issue-provider-mirrored",
+    page: "/issue-provider-preview.html?view=mirrored",
+    ready: ".issues-list-row",
+    size: { width: 1440, height: 840 },
+    open: async (page) => {
+      const rows = page.locator("[data-showing=list] .issues-list-row")
+      await rows.nth(1).waitFor()
+      if ((await rows.count()) !== 2) throw new Error("a saved provider task shows once")
+      await page.getByText("Board", { exact: true }).first().click()
+      await page.locator(".issue-card").nth(1).waitFor()
+    },
+    sources: [
+      "src/desktop/issues/ui/issues-view.tsx",
+      "src/desktop/issues/model/issue-copy.ts",
+    ],
+  },
+  {
     name: "issue-provider-search",
     page: "/issue-provider-preview.html?view=search",
     ready: ".issue-provider-row",

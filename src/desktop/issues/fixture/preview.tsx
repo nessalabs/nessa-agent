@@ -32,6 +32,15 @@ const slotIssue =
         description: "Publish once the **changelog** is reviewed.",
       })
     : undefined
+if (view === "mirrored") {
+  memory.seed({
+    projectId: project,
+    issueId: "task-a",
+    title: "Verify the publishing checklist",
+    status: "review",
+  })
+  memory.seed({ projectId: project, title: "Local only task", status: "todo" })
+}
 const slotSeen = { calls: [] as string[], closes: [] as string[] }
 Object.assign(window, { slotSeen })
 const gateway: IssuesGateway = {

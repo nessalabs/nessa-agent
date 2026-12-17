@@ -948,7 +948,7 @@ fn a_file_keyed_by_person_only_is_refused_by_its_version() {
         .unwrap();
     match LocalIssueStore::open(&path) {
         Err(nessa_local_database::OpenError::Version { found, expected }) => {
-            assert_eq!((found, expected), (3, 6));
+            assert_eq!((found, expected), (3, 7));
         }
         Err(other) => panic!("{other}"),
         Ok(_) => panic!("an older file opened"),

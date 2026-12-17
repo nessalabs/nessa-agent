@@ -9,6 +9,9 @@ summary: A comment is journaled before it is sent, sent once, and a lost reply
   dispatch, and "applied" is only said after the provider answered.
 sources:
   - docs/state/tla/services/gateway/ProviderWrites.tla
+  - crates/nessa-gateway/src/providers/writes.rs
+  - crates/nessa-issues/src/infrastructure/provider_writes.rs
+  - crates/nessa-issues/src/application/provider_writes.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ProviderWrites.tla
@@ -62,3 +65,32 @@ The [model](../../tla/services/gateway/ProviderWrites.tla) checks that a
 comment posts at most once across lost replies and restarts
 (`CommentPostedAtMostOnce`), that a denied comment sent nothing, and that
 "applied" is true upstream.
+
+## As built
+
+`Probe::write` (crates/nessa-gateway/src/providers/writes.rs) takes the
+intent from the caller, one per person's action, and the writer from the
+session. Inside the provider slot it checks the request against the
+contract's `provider_comment.input` or `provider_react.input` schema and the
+64 KiB UTF-8 byte limit, checks that the mirror's link is shared in the named
+scope, that the scope opened with the needed capability, and that
+`provider_visible` answers shareable for the shown version. It then asks the
+caller's decision (permitted, and the ids of the policies that decided it),
+journals the receipt in `provider_writes` (state `sent`, or `denied` with
+nothing sent) with those ids, and calls the tool. After the exchange it
+settles the receipt with the gateway clock: applied, failed with the
+provider's code, or unknown. A lost reply, an `uncertain` answer, a malformed
+answer (including a tool error without a valid failure), the exchange timing
+out, or the journal write being cut off settles unknown. A settle touches only
+its own receipt (intent, run and send time), so an attempt that never reached
+the journal, such as a retry left waiting on the provider slot, changes
+nothing. The same intent again reads its receipt and is never sent twice.
+From the moment it journals, the write job holds a guard for its receipt: if
+the caller drops the write before it settles (it gave up while the provider
+held the call), dropping the job settles that receipt unknown on its own, so
+a reaction's target is never left blocked until a restart. The guard stays
+the receipt's owner until the store confirms a settle: if saving the settle
+fails, it keeps the provider's answer (applied, failed or unknown) and saves
+it after the job ends, retrying with backoff.
+Each receipt carries the gateway process's run id; a receipt still `sent`
+under another run reads as unknown and is marked so by the next write.

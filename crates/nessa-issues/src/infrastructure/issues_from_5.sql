@@ -7,4 +7,3 @@ CREATE TABLE provider_receipts (
     revision INTEGER NOT NULL,
     credential_id TEXT NOT NULL
 ) STRICT;
-PRAGMA user_version = 6;
