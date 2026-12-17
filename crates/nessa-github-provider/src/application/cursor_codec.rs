@@ -1,5 +1,3 @@
-//! The opaque cursor the gateway saves for a scope: a bookmark as URL-safe
-//! base64 of JSON. Anything that does not decode is an expired cursor.
 use crate::domain::sync::cursor::Bookmark;
 use base64::{engine::general_purpose::URL_SAFE_NO_PAD, Engine};
 use serde::{Deserialize, Serialize};

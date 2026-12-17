@@ -155,7 +155,6 @@ pub enum Command {
     },
     /// Print the effective operational limits as JSON on stdout.
     Limits,
-    /// Run the built-in GitHub issue provider (#2283), or sign it in or out.
     IssueProvider(IssueProviderCommand),
     /// Stand in for a configured MCP server in a harness's session (ADR 344):
     /// relay this process's stdin and stdout to the gateway's one connection
@@ -564,14 +563,10 @@ fn parse_call(rest: &[String]) -> Result<Command, String> {
     })
 }
 
-/// What `nessa issue-provider github` does.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum IssueProviderCommand {
-    /// Serve the provider's MCP tools on stdin and stdout.
     Serve,
-    /// Sign the provider in to GitHub with a device code.
     SignIn,
-    /// Forget the provider's GitHub token.
     SignOut,
 }
 

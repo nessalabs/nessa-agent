@@ -1,9 +1,3 @@
-//! GitHub for the provider: the numeric-id repository read over REST, and
-//! issues, comments and reactions over GraphQL, through the gateway crate's
-//! GitHub client (`GithubApi`), which owns hosts, limits and statuses.
-//!
-//! What an answer means is decided by the pure functions at the bottom,
-//! tested on GitHub's documented shapes; the adapter only carries them.
 use super::graph_queries::{
     ADD_COMMENT, ADD_REACTION, COMMENTS, ISSUES, ISSUE_BY_ID, REMOVE_REACTION,
 };
@@ -19,11 +13,7 @@ use nessa_gateway::github::domain::{rfc3339, AccessToken, GithubReadKind, Github
 use serde_json::{json, Value};
 use std::sync::{Arc, Mutex};
 
-/// Issues one page asks for. A page whose answer is too large is asked for
-/// again one issue at a time.
 const PAGE_SIZE: u64 = 10;
-/// Pages of one issue's comments read beyond the first: 1,100 comments in
-/// all. An issue with more cannot be read whole and is unavailable.
 const MORE_COMMENT_PAGES: usize = 10;
 
 pub struct GraphGithub {
@@ -41,7 +31,6 @@ impl GraphGithub {
         }
     }
 
-    /// The stored token, read once and kept for the session.
     fn token(&self) -> Result<AccessToken, Upstream> {
         let mut held = self.token.lock().map_err(|_| Upstream::Unavailable)?;
         if let Some(token) = held.as_ref() {
@@ -173,20 +162,16 @@ impl GithubIssues for GraphGithub {
     }
 }
 
-/// A GraphQL answer: GitHub's envelope and its `Date`.
 pub(super) struct Graph {
     envelope: Value,
     date: Option<i64>,
 }
 
 impl Graph {
-    /// `data`, unless GitHub named an error.
     fn data(self) -> Result<Value, Upstream> {
         self.data_or_missing()?.ok_or(Upstream::Revoked)
     }
 
-    /// `data`, or `None` when the only errors say the thing asked for does
-    /// not exist or cannot be seen.
     fn data_or_missing(self) -> Result<Option<Value>, Upstream> {
         let errors = match self.envelope.get("errors") {
             None | Some(Value::Null) => {
@@ -238,8 +223,6 @@ pub(super) fn graph(response: GithubResponse) -> Result<Graph, Upstream> {
     Ok(Graph { envelope, date })
 }
 
-/// GitHub's repository resource as the provider's repository. The id must
-/// be the one asked for: `/repositories/{id}` never redirects to another.
 pub(super) fn repository(id: u64, value: &Value) -> Result<Repository, Upstream> {
     let node = value["node_id"].as_str().filter(|n| !n.is_empty());
     let name = value["full_name"].as_str().filter(|n| n.contains('/'));
@@ -257,7 +240,6 @@ fn text(value: &Value) -> Option<String> {
     value.as_str().map(str::to_owned)
 }
 
-/// A deleted account shows as no author; GitHub itself shows it as "ghost".
 fn login(value: &Value) -> String {
     value["login"].as_str().unwrap_or("ghost").to_owned()
 }
@@ -285,7 +267,6 @@ fn comment(value: &Value) -> Option<IssueComment> {
     })
 }
 
-/// One issue node with every comment page already joined.
 pub(super) fn parse_issue(value: &Value) -> Option<GithubIssue> {
     let state = match (value["state"].as_str()?, value["stateReason"].as_str()) {
         ("OPEN", _) => IssueState::Open,

@@ -1,6 +1,3 @@
-//! The provider contract's schema (protocol/providers/mcp/v1.json), compiled
-//! once: each tool's input and output validator, and each tool's schemas with
-//! every reference resolved, as `tools/list` must give them.
 use jsonschema::{Registry, Resource, Validator};
 use serde_json::{json, Map, Value};
 use std::collections::HashMap;
@@ -9,7 +6,6 @@ const PRODUCT: &str = include_str!("../../../../protocol/product/v1.json");
 const PROVIDER: &str = include_str!("../../../../protocol/providers/mcp/v1.json");
 const PROVIDER_ID: &str = "nessa://protocol/providers/mcp/v1";
 
-/// The contract's seven tools.
 pub const TOOLS: [&str; 7] = [
     "provider_describe",
     "provider_open",
@@ -32,7 +28,6 @@ pub struct Contract {
 }
 
 impl Contract {
-    /// `None` only if the schema built into this binary does not compile.
     pub fn load() -> Option<Self> {
         let product: Value = serde_json::from_str(PRODUCT).ok()?;
         let provider: Value = serde_json::from_str(PROVIDER).ok()?;
@@ -72,9 +67,6 @@ impl Contract {
     }
 }
 
-/// The definition `def` of document `base`, with every `$ref` replaced by
-/// what it names. The contract has no recursive definitions; a depth bound
-/// keeps a broken one from looping.
 fn bundled(documents: &HashMap<String, Value>, base: &str, def: &str, depth: u8) -> Option<Value> {
     let node = documents.get(base)?.get("$defs")?.get(def)?;
     resolve(documents, base, node, depth)

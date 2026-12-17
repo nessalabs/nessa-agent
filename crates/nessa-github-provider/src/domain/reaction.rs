@@ -1,6 +1,3 @@
-//! The reactions GitHub offers, named on the contract the way GitHub's REST
-//! API names them (`+1`, `heart`, ...). GraphQL spells them as an enum.
-
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash, PartialOrd, Ord)]
 pub enum Reaction {
     ThumbsUp,
@@ -14,7 +11,6 @@ pub enum Reaction {
 }
 
 impl Reaction {
-    /// Every reaction, in the order GitHub shows them.
     pub const ALL: [Self; 8] = [
         Self::ThumbsUp,
         Self::ThumbsDown,
@@ -26,7 +22,6 @@ impl Reaction {
         Self::Eyes,
     ];
 
-    /// The contract's name for it.
     pub fn key(self) -> &'static str {
         match self {
             Self::ThumbsUp => "+1",
@@ -40,7 +35,6 @@ impl Reaction {
         }
     }
 
-    /// GitHub's GraphQL `ReactionContent` value.
     pub fn content(self) -> &'static str {
         match self {
             Self::ThumbsUp => "THUMBS_UP",

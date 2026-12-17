@@ -1,6 +1,3 @@
-//! The GraphQL documents the provider sends. Each is a constant: nothing a
-//! caller passes becomes query text, only variables.
-
 macro_rules! reacted {
     () => {
         "fragment Reacted on Reactable { reactionGroups { content viewerHasReacted reactors { totalCount } } }"
@@ -26,8 +23,6 @@ macro_rules! issue_fields {
     };
 }
 
-/// One page of a repository's issues, oldest created first, updated at or
-/// after `$since` when it is given.
 pub const ISSUES: &str = concat!(
     "query($repository: ID!, $since: DateTime, $after: String, $size: Int!) { ",
     "node(id: $repository) { ... on Repository { ",
@@ -38,7 +33,6 @@ pub const ISSUES: &str = concat!(
     reacted!()
 );
 
-/// One issue by node id; any other kind of node answers only its type.
 pub const ISSUE_BY_ID: &str = concat!(
     "query($id: ID!) { node(id: $id) { __typename ...IssueFields } } ",
     issue_fields!(),
@@ -46,7 +40,6 @@ pub const ISSUE_BY_ID: &str = concat!(
     reacted!()
 );
 
-/// The next page of one issue's comments.
 pub const COMMENTS: &str = concat!(
     "query($id: ID!, $after: String) { node(id: $id) { ... on Issue { comments(first: 100, after: $after) { ",
     comment_fields!(),

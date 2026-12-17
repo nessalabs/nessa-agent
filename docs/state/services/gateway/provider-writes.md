@@ -9,17 +9,19 @@ summary: A comment is journaled before it is sent, sent once, and a lost reply
   dispatch, and "applied" is only said after the provider answered.
 sources:
   - docs/state/tla/services/gateway/ProviderWrites.tla
-  - crates/nessa-github-provider/src/application/intents.rs
+  - crates/nessa-github-provider/src/domain/intent.rs
+  - crates/nessa-github-provider/src/application/provider.rs
+  - crates/nessa-github-provider/src/infrastructure/intent_files.rs
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ProviderWrites.tla
   config: tla/services/gateway/ProviderWrites.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-17T08:28:56.350Z
+  date: 2026-12-17T09:23:34.717Z
   config: tla/services/gateway/ProviderWrites.cfg
-  modelDigest: 9fe880e1d097085aa61f3dbedae0fb02f903be7ffbabfbb62534f47676b8c43e
-  states: 51
+  modelDigest: 1966dc683cfe1eedafa81b65fd559b4018717e13dae9b8bd5070655e2ddf1080
+  states: 169
   held:
     - CommentPostedAtMostOnce
     - AppliedIsTrue

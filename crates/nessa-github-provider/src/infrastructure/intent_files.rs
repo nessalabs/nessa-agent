@@ -1,6 +1,3 @@
-//! The intent record as files in the provider's data directory: one file per
-//! intent, named by the intent's SHA-256, holding the record. A write is
-//! flushed, renamed into place and its directory flushed before it returns.
 use crate::application::ports::{IntentRecords, RecordUnavailable};
 use crate::domain::intent::IntentRecord;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
@@ -9,7 +6,6 @@ use sha2::{Digest, Sha256};
 use std::io::{Read, Write};
 use std::path::PathBuf;
 
-/// A record is a comment's node id and a few words; anything larger is not one.
 const RECORD_LIMIT: u64 = 4096;
 
 #[derive(Serialize, Deserialize)]
@@ -24,7 +20,6 @@ pub struct IntentFiles {
 }
 
 impl IntentFiles {
-    /// Records under `data/intents`, the directory made private if missing.
     pub fn new(data: PathBuf) -> std::io::Result<Self> {
         let directory = data.join("intents");
         create_directory(&directory)?;

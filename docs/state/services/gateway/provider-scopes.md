@@ -4,11 +4,10 @@ title: Follow several scopes in one provider registration
 kind: statechart
 status: proposed
 parent: gateway
-summary: A registration can follow several scopes, each with its own cursor.
-  An issue moved between scopes keeps its Nessa issue, the scope it left is
-  scanned again, and a scope closes only the mirrors that are in it. GitHub's
-  provider follows one scope per repository and finds deletions only by a
-  full scan.
+summary: A registration can follow several scopes, each with its own cursor. An
+  issue moved between scopes keeps its Nessa issue, the scope it left is scanned
+  again, and a scope closes only the mirrors that are in it. GitHub's provider
+  follows one scope per repository and finds deletions only by a full scan.
 sources:
   - docs/state/tla/services/gateway/ProviderScopes.tla
   - crates/nessa-github-provider/src/domain/sync/cursor.rs
@@ -17,6 +16,19 @@ diagramLinks: {}
 model:
   spec: tla/services/gateway/ProviderScopes.tla
   config: tla/services/gateway/ProviderScopes.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-17T09:23:33.712Z
+  config: tla/services/gateway/ProviderScopes.cfg
+  modelDigest: c59f8fa931ec07f5d384fbd527227e80400240f47b0840fd5f4d89d4cdae7851
+  states: 1177
+  held:
+    - CaughtUpMatchesUpstream
+    - IdsAreStable
+    - KnownKeepsItsId
+    - OpenAddressesUnique
+  broke: []
+  unchecked: []
 ---
 # Follow several scopes in one provider registration
 

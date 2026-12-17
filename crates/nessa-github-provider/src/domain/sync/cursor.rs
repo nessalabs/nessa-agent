@@ -1,45 +1,22 @@
-//! Where a scope's sync stands: the provider's side of an opaque cursor.
-//!
-//! A pass lists the repository's issues, oldest created first, through
-//! GitHub's own page cursor. The first pass from a null cursor lists every
-//! issue (a full scan); each later pass lists the issues updated since the
-//! previous pass began, less a margin for GitHub's own lag. GitHub never
-//! says that an issue was deleted or transferred out, so after
-//! [`MAX_ROUNDS`] passes the cursor expires and the gateway runs a full scan,
-//! the only evidence that an issue is gone
-//! (docs/state/services/gateway/provider-scopes.md).
-
-/// How far before a pass's start the next pass looks back, in seconds.
-/// GitHub's listing by update time can lag a write by a few seconds; five
-/// minutes covers it and a machine clock that is off.
 pub const MARGIN_SECONDS: i64 = 5 * 60;
 
-/// Passes after the last full scan before the cursor expires.
 pub const MAX_ROUNDS: u32 = 96;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Bookmark {
     repository: u64,
-    /// `owner/name` when the pass began: a different name now means every
-    /// address changed, so the pass starts again as a full listing.
     name: String,
-    /// `None` lists every issue.
     since: Option<i64>,
-    /// GitHub's time when this pass read its first page.
     began: Option<i64>,
-    /// GitHub's page cursor inside this pass.
     after: Option<String>,
     rounds: u32,
 }
 
-/// Why a cursor cannot be resumed.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Resume {
-    /// The cursor names another repository, or its time is up.
     Expired,
 }
 
-/// What the gateway is told after a page.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct Turned {
     pub bookmark: Bookmark,
@@ -47,7 +24,6 @@ pub struct Turned {
 }
 
 impl Bookmark {
-    /// A full scan of `repository` from its first issue.
     pub fn start(repository: u64, name: &str) -> Self {
         Self {
             repository,
@@ -59,7 +35,6 @@ impl Bookmark {
         }
     }
 
-    /// Rebuild a saved bookmark; `None` for one that cannot have been ours.
     pub fn restore(
         repository: u64,
         name: String,
@@ -82,9 +57,6 @@ impl Bookmark {
         })
     }
 
-    /// Resume against the repository as it is now. A different repository
-    /// expires the cursor; a new name restarts the pass as a full listing,
-    /// so every address is read again under the same handles.
     pub fn resume(mut self, repository: u64, name: &str) -> Result<Self, Resume> {
         if self.repository != repository {
             return Err(Resume::Expired);
@@ -101,8 +73,6 @@ impl Bookmark {
         Ok(self)
     }
 
-    /// The page read at GitHub time `server_time` ended at `end` (GitHub's
-    /// page cursor) with `has_next` more pages in this pass.
     pub fn turn(mut self, server_time: i64, end: Option<String>, has_next: bool) -> Option<Turned> {
         let began = self.began.unwrap_or(server_time);
         if has_next {
@@ -217,7 +187,6 @@ mod tests {
             ),
             ("acme/backend", None, None, None)
         );
-        // Ending that listing resets the rounds: it was a full scan.
         assert_eq!(pass(renamed, &[(3_000, None, false)]).rounds(), 0);
     }
 

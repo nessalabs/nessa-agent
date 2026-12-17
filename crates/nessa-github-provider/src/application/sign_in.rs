@@ -1,11 +1,7 @@
-//! The provider's own GitHub sign-in: the Nessa GitHub App's device flow,
-//! kept in the provider's data directory. The gateway never holds or passes
-//! a GitHub token for issues.
 use nessa_gateway::github::application::{DeviceAuthorization, GithubApi, PollAnswer};
 use nessa_gateway::github::domain::{ConnectEnd, GithubAccount, GithubSignIn};
 use std::time::Duration;
 
-/// Where the sign-in is kept. A write returns only once it is durable.
 pub trait SignInStore: Send + Sync {
     fn load(&self) -> Result<Option<GithubSignIn>, StoreFailed>;
     fn save(&self, sign_in: &GithubSignIn) -> Result<(), StoreFailed>;
@@ -15,11 +11,8 @@ pub trait SignInStore: Send + Sync {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct StoreFailed;
 
-/// The fastest the provider polls, whatever GitHub asks.
 const MIN_INTERVAL: Duration = Duration::from_secs(1);
 
-/// Ask GitHub for a code, hand it to `show`, and wait until the person
-/// approves it on GitHub. The token is saved before the account is returned.
 pub async fn sign_in(
     api: &dyn GithubApi,
     store: &dyn SignInStore,

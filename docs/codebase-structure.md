@@ -52,6 +52,34 @@ The [review mapper](../crates/nessa-server/src/composition/issues/provider/revie
 projects [captured GitHub review data](../crates/nessa-server/tests/composition/github-review.json)
 into the same read-only review model as other providers.
 
+### GitHub as an MCP issue provider
+
+`crates/nessa-github-provider/` is GitHub as the built-in issue provider of
+[the MCP provider contract](../protocol/providers/mcp/README.md) (#2283), served
+as `nessa issue-provider github` on stdio and composed in
+[github_issue_provider.rs](../crates/nessa-server/src/composition/github_issue_provider.rs)
+from the one directory the gateway gives it (`NESSA_PROVIDER_DATA`). It replaces
+the opt-in adapter above, which goes when the gateway switches over.
+
+| Path | Owns |
+| --- | --- |
+| `domain/scope.rs` | A scope is one repository by numeric id, `repository-<id>`, so a rename or transfer of the repository keeps it. |
+| `domain/sync/cursor.rs` | Where a scope's sync stands: a full listing from a null cursor, then passes of the issues updated since the last pass began less five minutes; a new repository name restarts as a full listing; after 96 passes the cursor expires so the gateway runs the full scan that is its only evidence of a deleted or transferred issue ([provider-scopes](state/services/gateway/provider-scopes.md)). |
+| `domain/intent.rs` | The record that makes a repeated comment intent the same action: none posts, `sending` is uncertain and never posts again, `posted` answers the same comment ([provider-writes](state/services/gateway/provider-writes.md#on-the-providers-side)). |
+| `domain/issue.rs`, `domain/reaction.rs` | An issue as GitHub shows it, and the eight GitHub reactions under their contract keys. |
+| `application/provider.rs` | The seven `provider_*` tools over the ports: every item shareable, `gone` for one issue deleted or moved out while the repository still reads, `revoked` when the repository does not, `conflict` for a read at another version. |
+| `application/content.rs`, `application/cursor_codec.rs` | The contract issue, `native`, and the version (a digest of everything returned, reactions included); the bookmark as an opaque base64url cursor, anything undecodable expired. |
+| `application/sign_in.rs` | The device-flow sign-in through the gateway crate's GitHub client, saved before it returns. |
+| `infrastructure/github.rs`, `graph_queries.rs` | GraphQL reads and writes (node-id handles, cursor paging, `reactionGroups`), REST `/repositories/{id}` for the scope; GraphQL errors by type: all `NOT_FOUND` is missing, `NOT_FOUND`/`FORBIDDEN` revoked, `RATE_LIMITED` rate limited. |
+| `infrastructure/intent_files.rs` | One flushed file per intent under `intents/`, renamed into place and its directory flushed. |
+| `infrastructure/sign_in_store.rs` | The token in the OS credential store, one entry per data directory; nothing in plain text. |
+| `infrastructure/mcp.rs`, `contract.rs`, `issue_details.html` | Newline JSON-RPC within the 1 MiB bound, every tool input and result checked against the built-in contract, and the `issue.details` slot page (no network, host styles). |
+
+[tests/synthetic.rs](../crates/nessa-github-provider/tests/synthetic.rs) runs the
+provider through the real GitHub client against a synthetic GitHub on loopback;
+[tests/conformance.rs](../crates/nessa-github-provider/tests/conformance.rs) runs the
+contract's conformance kit against it.
+
 ## Today
 
 Nessa has a Rust desktop host (window, tray, settings, OS integration), a React

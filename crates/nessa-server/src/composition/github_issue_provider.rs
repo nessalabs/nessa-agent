@@ -1,11 +1,3 @@
-//! `nessa issue-provider github`: the built-in GitHub issue provider (#2283)
-//! composed from its data directory and served on stdio, or signed in or out.
-//!
-//! ```text
-//! NESSA_PROVIDER_DATA ──▶ KeychainSignIns + IntentFiles
-//! configured_app()    ──▶ GithubHttps ──▶ GraphGithub ──▶ GithubProvider ──▶ mcp::serve(stdin, stdout)
-//! ```
-//! Arrows are what each part is built from.
 use std::path::PathBuf;
 use std::sync::Arc;
 
@@ -24,8 +16,6 @@ use tokio::io::{AsyncWriteExt, BufReader};
 
 use crate::core::RunError;
 
-/// The one entry of the provider's environment the gateway sets: its own
-/// directory, made by the gateway before the provider starts.
 const DATA: &str = "NESSA_PROVIDER_DATA";
 
 fn failed(what: &str) -> RunError {
@@ -83,7 +73,6 @@ pub(super) async fn execute(command: IssueProviderCommand) -> Result<(), RunErro
     }
 }
 
-/// One JSON line on stdout: sign-in's only output, read by whoever started it.
 fn line(value: &serde_json::Value) {
     use std::io::Write;
     let mut out = std::io::stdout().lock();

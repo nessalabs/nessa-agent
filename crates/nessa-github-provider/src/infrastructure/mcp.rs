@@ -1,26 +1,17 @@
-//! The provider as an MCP server on stdio: newline-delimited JSON-RPC, one
-//! request at a time. Every tool input is checked against the contract before
-//! the provider sees it, and every result before it is written.
 use super::contract::{Contract, TOOLS};
 use crate::application::provider::{Answer, Failure, GithubProvider, ISSUE_DETAILS};
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
-/// The contract's bound on any one message.
 const MAX_MESSAGE: usize = 1024 * 1024;
-/// The oldest MCP revision with `structuredContent` and `outputSchema`.
 const OLDEST_REVISION: &str = "2025-06-18";
 const APP_MIME_TYPE: &str = "text/html;profile=mcp-app";
 const ISSUE_DETAILS_HTML: &str = include_str!("issue_details.html");
 
-/// Why serving stopped.
 #[derive(Debug, PartialEq, Eq)]
 pub enum Stopped {
-    /// The client closed the provider's input.
     Closed,
-    /// A line over the message bound, or input that is not text.
     Refused,
-    /// Writing the answer failed.
     Output,
 }
 
@@ -73,7 +64,6 @@ fn result(id: &Value, result: Value) -> Value {
     json!({"jsonrpc": "2.0", "id": id, "result": result})
 }
 
-/// The reply to one message; `None` for a notification.
 pub async fn answer(provider: &GithubProvider, contract: &Contract, text: &str) -> Option<Value> {
     let Ok(message) = serde_json::from_str::<Value>(text) else {
         return Some(error(&Value::Null, -32700, "parse error"));
@@ -111,7 +101,6 @@ pub async fn answer(provider: &GithubProvider, contract: &Contract, text: &str) 
     })
 }
 
-/// The client's revision when it is one with structured results, else ours.
 fn revision(asked: Option<&str>) -> &str {
     match asked {
         Some(asked) if asked >= OLDEST_REVISION => asked,
@@ -166,8 +155,6 @@ async fn call(
     }
     let answer = dispatch(provider, name, &arguments).await;
     Ok(match answer {
-        // The reply carries the value twice (structured and as text), so the
-        // value takes at most half of the message bound.
         Ok(value) if tool.output.is_valid(&value) && value.to_string().len() < MAX_MESSAGE / 2 => {
             structured(value, false)
         }

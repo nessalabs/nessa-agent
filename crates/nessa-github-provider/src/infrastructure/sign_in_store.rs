@@ -1,7 +1,3 @@
-//! The provider's GitHub sign-in in the operating system's credential store
-//! (Keychain, Credential Manager, Secret Service), one entry per data
-//! directory, so two providers with two data directories keep two sign-ins.
-//! Nothing is written in plain text.
 use crate::application::sign_in::{SignInStore, StoreFailed};
 use nessa_gateway::github::domain::{AccessToken, GithubAccount, GithubSignIn};
 use nessa_gateway::secrets::{KeychainSecret, SecretStore};

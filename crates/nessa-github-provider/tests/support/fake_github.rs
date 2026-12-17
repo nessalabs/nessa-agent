@@ -1,6 +1,3 @@
-//! A synthetic GitHub on 127.0.0.1: the REST repository read and the
-//! GraphQL documents the provider sends, over one in-memory world. Answers
-//! carry a `Date` from the world's own clock, as GitHub's do.
 use axum::extract::{Path, State};
 use axum::http::{HeaderMap, HeaderValue, StatusCode};
 use axum::response::{IntoResponse, Response};
@@ -41,7 +38,6 @@ pub struct Repo {
     pub node: String,
     pub name: String,
     pub issues: Vec<Issue>,
-    /// `false` once the signed-in account loses access.
     pub readable: bool,
 }
 
@@ -50,11 +46,8 @@ pub struct World {
     pub clock: i64,
     pub repos: Vec<Repo>,
     pub next: u64,
-    /// Comments the provider posted, in order.
     pub posted: Vec<(String, String)>,
-    /// Comments shown on the first page of an issue; the rest are paged.
     pub comment_page: usize,
-    /// Answer every request with a 502 while set.
     pub down: bool,
 }
 
@@ -131,7 +124,6 @@ impl World {
         }
     }
 
-    /// Transfer an issue to another repository, keeping its node id.
     pub fn transfer(&mut self, issue: &str, to: u64) {
         let now = self.tick();
         let mut moved = None;
@@ -166,8 +158,6 @@ impl World {
             .find(|(_, i)| i.id == id)
     }
 
-    /// Set the viewer's reaction on an issue or comment, as GitHub does:
-    /// adding twice or removing what is absent changes nothing.
     fn react(&mut self, subject: &str, content: &'static str, on: bool) -> bool {
         let now = self.tick();
         for repo in self.repos.iter_mut().filter(|r| r.readable) {
@@ -407,7 +397,6 @@ fn time_from(text: &str) -> Option<i64> {
     let number = |range: std::ops::Range<usize>| text.get(range)?.parse::<i64>().ok();
     let (year, month, day) = (number(0..4)?, number(5..7)?, number(8..10)?);
     let (hour, minute, second) = (number(11..13)?, number(14..16)?, number(17..19)?);
-    // Days from the civil date (Howard Hinnant's algorithm).
     let y = if month <= 2 { year - 1 } else { year };
     let era = y.div_euclid(400);
     let yoe = y - era * 400;
@@ -418,7 +407,6 @@ fn time_from(text: &str) -> Option<i64> {
     Some(days * 86_400 + hour * 3_600 + minute * 60 + second)
 }
 
-/// Serve `world` on a loopback port; the returned JSON describes the app.
 pub async fn start(world: Shared) -> String {
     let app = Router::new()
         .route("/repositories/{id}", get(repository))

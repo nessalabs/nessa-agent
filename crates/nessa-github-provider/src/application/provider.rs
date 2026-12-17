@@ -1,10 +1,3 @@
-//! The seven `provider_*` tools for GitHub (protocol/providers/mcp/README.md),
-//! one method each. Inputs arrive already checked against the contract's
-//! schema; outputs are checked again by the transport before they leave.
-//!
-//! One `GithubProvider` serves one MCP session: the scopes it opened belong
-//! to that session, and an item tool on a scope it has not opened answers
-//! `revoked`.
 use super::content::{content, native, version};
 use super::cursor_codec;
 use super::ports::{GithubIssues, IntentRecords, Upstream};
@@ -19,13 +12,9 @@ use serde_json::{json, Value};
 use std::collections::HashSet;
 use std::sync::{Arc, Mutex};
 
-/// The contract's failure codes (`$defs/failure`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Failure {
-    /// The whole scope can no longer be read.
     Revoked,
-    /// This one item was deleted, moved out of the scope, or can no longer
-    /// be read.
     Gone,
     RateLimited,
     CursorExpired,
@@ -60,7 +49,6 @@ impl From<Upstream> for Failure {
     }
 }
 
-/// For a write, no answer means the effect is not known.
 fn written(upstream: Upstream) -> Failure {
     match upstream {
         Upstream::Unavailable => Failure::Uncertain,
@@ -68,10 +56,7 @@ fn written(upstream: Upstream) -> Failure {
     }
 }
 
-/// The `ui://` page this provider shows under an opened issue.
 pub const ISSUE_DETAILS: &str = "ui://nessa-github/issue-details";
-/// Every item is shareable: a person who brings a repository into a project
-/// can already read it, private or not, as the GitHub mirror always could.
 const SHAREABLE: &str = "shareable";
 const CAPABILITIES: [&str; 4] = ["read", "comment", "react", "poll"];
 
@@ -154,9 +139,6 @@ impl GithubProvider {
         Ok(json!({"page": {"cursor": cursor, "more": turned.more, "changes": changes}}))
     }
 
-    /// The issue `handle` as it is now, if it is still in `scope`. An issue
-    /// GitHub no longer shows is `gone` while the repository can still be
-    /// read, and `revoked` once the repository cannot.
     async fn current(&self, scope: Scope, handle: &str) -> Result<GithubIssue, Failure> {
         match self.github.issue(handle).await? {
             Some(issue) if issue.repository == scope.repository() => Ok(issue),
@@ -194,8 +176,6 @@ impl GithubProvider {
         )
     }
 
-    /// Post a comment once per intent. `version` is the one the person acted
-    /// on: a deleted issue is `gone`, a changed one is not a conflict.
     pub async fn comment(&self, scope: &str, handle: &str, intent: &str, body: &str) -> Answer {
         let scope = self.opened(scope)?;
         let record = self
@@ -218,8 +198,6 @@ impl GithubProvider {
             .add_comment(handle, body)
             .await
             .map_err(written)?;
-        // A record left as sending only makes a repeat of this intent
-        // uncertain; the comment exists either way.
         let _ = self.intents.write(
             intent,
             &IntentRecord::Posted {
@@ -229,7 +207,6 @@ impl GithubProvider {
         Ok(json!({"classification": SHAREABLE, "comment": comment}))
     }
 
-    /// Give or take back a reaction on the issue or one of its comments.
     pub async fn react(
         &self,
         scope: &str,

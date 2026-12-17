@@ -1,6 +1,3 @@
-//! The provider end to end against a synthetic GitHub: the real GitHub
-//! client over HTTP, the real GraphQL adapter, the intent files, and the MCP
-//! layer that checks every input and result against the contract.
 mod support;
 
 use nessa_gateway::github::domain::{AccessToken, GithubAccount, GithubSignIn};
@@ -71,7 +68,6 @@ impl Session {
         reply["result"].clone()
     }
 
-    /// A tool's structured result, or `Err(code)` for a provider failure.
     async fn call(&self, name: &str, arguments: Value) -> Result<Value, String> {
         let result = self
             .rpc("tools/call", json!({"name": name, "arguments": arguments}))
@@ -88,7 +84,6 @@ impl Session {
         self.call("provider_open", json!({"scope": scope})).await
     }
 
-    /// Every change from `cursor` until a page says there is no more.
     async fn drain(&self, scope: &str, mut cursor: Value) -> (Vec<Value>, Value) {
         let mut changes = Vec::new();
         for _ in 0..64 {
@@ -178,7 +173,6 @@ async fn lists_reads_and_follows_edits_by_node_id() {
         session.read(A, &second, &edited).await.unwrap()["content"]["title"],
         "Retry with backoff"
     );
-    // An unchanged issue may be listed again; its version stays the same.
     if changes.iter().any(|c| c["handle"] == first.as_str()) {
         assert_eq!(version_of(&changes, &first), version);
     }
@@ -260,8 +254,6 @@ async fn a_comment_whose_answer_never_came_is_uncertain_and_never_resent() {
     let arguments = json!({"scope": A, "handle": issue, "version": "any", "intent": "intent-1", "body": "On it"});
     let session = Session::new(&app, data.path(), signed_in(TOKEN));
     session.open(A).await.unwrap();
-    // The record says sending: what a crash between the write and its
-    // answer leaves behind.
     IntentFiles::new(data.path().to_path_buf())
         .unwrap()
         .write("intent-1", &IntentRecord::Sending)
@@ -385,8 +377,6 @@ async fn a_deleted_issue_is_gone_and_a_transferred_one_keeps_its_handle() {
         in_b[0]["address"],
         json!({"scope": B, "item": "acme/web#1"})
     );
-    // A full scan of the scope it left no longer lists it: the gateway's
-    // evidence to close the mirror there (provider-scopes.md).
     let (in_a, _) = session.drain(A, Value::Null).await;
     assert!(in_a.is_empty(), "{in_a:?}");
 }

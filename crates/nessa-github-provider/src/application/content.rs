@@ -1,7 +1,3 @@
-//! A GitHub issue as the contract's generic issue (`$defs/issue`), its
-//! GitHub extras (`native`, read only by this provider's slot page), and its
-//! version. The version is a digest of everything returned for the item,
-//! reactions included, so any change to what a read returns changes it.
 use crate::domain::issue::{GithubIssue, ReactionCount};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
@@ -50,7 +46,6 @@ pub fn native(issue: &GithubIssue) -> Value {
     })
 }
 
-/// The digest of the handle, address, content and native extras.
 pub fn version(issue: &GithubIssue) -> String {
     let mut whole = json!([issue.handle, issue.address(), content(issue), native(issue)]);
     whole.sort_all_objects();

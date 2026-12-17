@@ -1,15 +1,9 @@
-//! A scope is one GitHub repository, named by its numeric id so a rename or
-//! a transfer of the repository keeps it.
-
 const PREFIX: &str = "repository-";
 
-/// `repository-<numeric repository id>`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub struct Scope(u64);
 
 impl Scope {
-    /// `None` for anything but `repository-` followed by a positive decimal
-    /// id with no sign or leading zero.
     pub fn parse(text: &str) -> Option<Self> {
         let digits = text.strip_prefix(PREFIX)?;
         if digits.is_empty()
