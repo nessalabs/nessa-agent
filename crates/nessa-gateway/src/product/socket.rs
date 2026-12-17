@@ -11187,4 +11187,19 @@ mod tests {
             );
         }
     }
+
+    #[test]
+    fn spec_ndev_062_a_phone_check_that_could_not_be_verified_stays_a_wait_in_record_reads() {
+        for (code, refusal) in [
+            ("temporarily_unavailable", ReadRefusal::Unverifiable),
+            ("unauthorized", ReadRefusal::Unauthorized),
+            ("forbidden", ReadRefusal::Forbidden),
+        ] {
+            assert_eq!(
+                super::super::owner_phone::refusal_of_code(code),
+                refusal,
+                "{code}"
+            );
+        }
+    }
 }

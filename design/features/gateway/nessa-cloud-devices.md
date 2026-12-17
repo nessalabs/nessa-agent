@@ -145,7 +145,7 @@ owns the chart. The desktop approval is
 - **NDEV-061**: Failed `pairing.waiting` reads in a row wait 1, 2, 4, 8 and 16 seconds, then 30 seconds each; a good read starts again from one second.
   Required scenarios: failures-in-a-row-wait-longer-up-to-the-cap, a-good-read-starts-the-wait-again-from-one-second
 - **NDEV-062**: When the session store, the browser-session store or Cedar cannot answer now, request admission answers `temporarily_unavailable`, so a window or a phone's pairing stream waits and asks again; a refused credential is still answered `unauthorized`.
-  Required scenarios: a-store-outage-is-answered-as-a-wait, a-policy-outage-is-answered-as-a-wait, a-browser-session-store-outage-is-answered-as-a-wait, a-refused-credential-is-answered-unauthorized
+  Required scenarios: a-store-outage-is-answered-as-a-wait, a-policy-outage-is-answered-as-a-wait, a-browser-session-store-outage-is-answered-as-a-wait, a-phone-check-that-could-not-be-verified-stays-a-wait-in-record-reads, a-refused-credential-is-answered-unauthorized
 - **NDEV-063**: One classifier, `AccessError::refusal`, splits every access error into one that passes (the authority could not answer now) and one that stands; every admission code and connection close reason follows it.
   Required scenarios: the-classifier-splits-every-access-error, every-admission-code-comes-from-the-one-classifier
 

@@ -25,7 +25,7 @@ pub enum Flag {
     /// owed: a fault between a commit and its drain.
     ArtifactDrainHeld,
     /// The access registry that product admission reads answers that it
-    /// cannot answer now: a session store or policy outage.
+    /// cannot answer now: a session store outage.
     AccessUnavailable,
     /// Cedar, as product admission asks it, answers that it cannot evaluate
     /// now: a policy store outage.

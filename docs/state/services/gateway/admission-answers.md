@@ -58,7 +58,7 @@ the caller changes. `AccessError::refusal` is the one place that says which:
 it answers `None` for the first and an `AccessRefusal` for the second. Every
 reader that splits them asks it: admission, the close reason of a live
 connection, passive and live record reads, browser-session removal and the
-browser login and check pages, the session journal, the pairing refusal
+browser login and check pages, group owners, the session journal, the pairing refusal
 table, phone recurrence, project, provider, budget and share admission,
 webhook admission and registration, Nessa Cloud webhook turns and external
 events. Readers that pick out one refusal for its own meaning (a policy
@@ -127,6 +127,8 @@ request it admits, so no answer can arrive for an older ask.
 `ports.rs`); `spec_ndev_062_a_store_outage_is_answered_as_a_wait`,
 `spec_ndev_062_a_policy_outage_is_answered_as_a_wait`,
 `spec_ndev_062_a_browser_session_store_outage_is_answered_as_a_wait`,
+`spec_ndev_062_a_phone_check_that_could_not_be_verified_stays_a_wait_in_record_reads`,
+`check_preserves_session_on_unavailable_and_reclaims_confirmed_invalid`,
 `spec_ndev_062_a_refused_credential_is_answered_unauthorized` and
 `spec_ndev_063_every_admission_code_comes_from_the_one_classifier` (gateway
 `socket.rs`); and the eval story

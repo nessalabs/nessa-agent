@@ -35,6 +35,17 @@ fn refusal_code(refusal: ReadRefusal) -> &'static str {
     }
 }
 
+/// The refusal an [`admit_method`] code stands for, for a reader that answers
+/// in refusals: the inverse of `refusal_code`, so a phone check that could not
+/// be verified stays a wait.
+pub(super) fn refusal_of_code(code: &'static str) -> ReadRefusal {
+    match code {
+        "temporarily_unavailable" => ReadRefusal::Unverifiable,
+        "unauthorized" => ReadRefusal::Unauthorized,
+        _ => ReadRefusal::Forbidden,
+    }
+}
+
 /// Cedar receives the published method classification and canonical facts.
 /// This decision does not replace coarse grants or authoritative target checks.
 pub(super) async fn admit_method(

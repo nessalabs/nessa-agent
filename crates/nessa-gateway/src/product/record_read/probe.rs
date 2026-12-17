@@ -334,7 +334,7 @@ impl RecordOperationAuthorizer for Probe<'_> {
             nessa_timer::clock::timeout(AUTH_BUDGET, async {
                 crate::product::owner_phone::admit_method(self.state, self.session, method)
                     .await
-                    .map_err(|_| ReadRefusal::Forbidden)?;
+                    .map_err(crate::product::owner_phone::refusal_of_code)?;
                 use_case
                     .admission
                     .execute(
