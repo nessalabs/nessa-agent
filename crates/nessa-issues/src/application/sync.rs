@@ -845,7 +845,7 @@ impl Run<'_> {
             {
                 change = Some(match change {
                     None => edited,
-                    Some(first) => merge(first, edited),
+                    Some(first) => first.then(edited),
                 });
             }
         }
@@ -1018,19 +1018,6 @@ impl Run<'_> {
             )
             .await;
         self.fenced(report, swept)
-    }
-}
-
-fn merge(first: Change, mut second: Change) -> Change {
-    second.issue.version = first.issue.version;
-    let mut events = first.events;
-    events.append(&mut second.events);
-    let mut ended = first.ended;
-    ended.append(&mut second.ended);
-    Change {
-        issue: second.issue,
-        events,
-        ended,
     }
 }
 

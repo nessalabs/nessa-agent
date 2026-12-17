@@ -1,4 +1,4 @@
-use super::{Description, Title};
+use super::{Description, Labels, Status, Title};
 use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -73,6 +73,55 @@ impl super::Issue {
     }
 }
 
+/// What a provider's item says of the fields a mirror shares with every
+/// issue. The provider owns them; nobody edits them here.
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderFields {
+    pub title: Title,
+    pub text: TrackerText,
+    pub status: Status,
+    pub labels: Labels,
+}
+
+impl super::Issue {
+    /// The change that makes this mirror say what the provider says, in one
+    /// version step. Unchanged when it already does.
+    pub fn take_from_provider(
+        &self,
+        base: u64,
+        fields: ProviderFields,
+        now: i64,
+    ) -> Result<super::Change, super::IssueRefusal> {
+        let edited = self.edit(
+            base,
+            super::IssueEdit {
+                title: Some(fields.title),
+                description: Some(fields.text.description.clone()),
+                labels: Some(fields.labels),
+                ..super::IssueEdit::default()
+            },
+            now,
+        );
+        let mut change = match edited {
+            Ok(mut change) => {
+                change.issue.description_source_bytes = fields.text.cut_from;
+                Some(change)
+            }
+            Err(super::IssueRefusal::Unchanged) => None,
+            Err(refused) => return Err(refused),
+        };
+        if fields.status != self.status {
+            let from = change.as_ref().map_or(self, |change| &change.issue);
+            let moved = from.moved(fields.status, now);
+            change = Some(match change {
+                None => moved,
+                Some(first) => first.then(moved),
+            });
+        }
+        change.ok_or(super::IssueRefusal::Unchanged)
+    }
+}
+
 fn clean(raw: &str) -> String {
     raw.replace("\r\n", "\n")
         .replace('\r', "\n")
@@ -109,6 +158,22 @@ pub fn tracker_title(raw: &str) -> Title {
 }
 
 pub fn tracker_text(raw: &str, whole_at: &str) -> TrackerText {
+    cut_text(raw, &format!("on GitHub: {whole_at}"))
+}
+
+/// A provider item's body as a description; a cut one says where the whole
+/// text is when the provider gave a link.
+pub fn provider_text(raw: &str, whole_at: Option<&str>) -> TrackerText {
+    cut_text(
+        raw,
+        &whole_at.map_or_else(
+            || "with the provider.".to_owned(),
+            |url| format!("at {url}"),
+        ),
+    )
+}
+
+fn cut_text(raw: &str, whole_at: &str) -> TrackerText {
     let cleaned = clean(raw);
     let cleaned = cleaned.trim();
     let hash = text_hash(raw);
@@ -119,7 +184,7 @@ pub fn tracker_text(raw: &str, whole_at: &str) -> TrackerText {
             hash,
         };
     }
-    let mark = format!("\n\n… cut here. The whole text is on GitHub: {whole_at}");
+    let mark = format!("\n\n… cut here. The whole text is {whole_at}");
     let keep = cut(cleaned, Description::MAX_BYTES.saturating_sub(mark.len()));
     TrackerText {
         description: Description::new(&format!("{}{mark}", keep.trim_end()))

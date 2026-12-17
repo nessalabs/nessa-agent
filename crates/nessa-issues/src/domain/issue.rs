@@ -186,6 +186,23 @@ pub struct Change {
     pub ended: Vec<(Assignment, EndReason)>,
 }
 
+impl Change {
+    /// This change followed by `second`, made from this one's issue: one
+    /// version step, both changes' events and ended assignments.
+    pub fn then(self, mut second: Change) -> Change {
+        second.issue.version = self.issue.version;
+        let mut events = self.events;
+        events.append(&mut second.events);
+        let mut ended = self.ended;
+        ended.append(&mut second.ended);
+        Change {
+            issue: second.issue,
+            events,
+            ended,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentMove {
     Submit,
@@ -449,7 +466,7 @@ impl Issue {
         Ok(self.moved(target, now))
     }
 
-    fn moved(&self, target: Status, now: i64) -> Change {
+    pub(super) fn moved(&self, target: Status, now: i64) -> Change {
         let mut issue = self.next(now);
         issue.status = target;
         let mut ended = Vec::new();

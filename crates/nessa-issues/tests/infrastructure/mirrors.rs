@@ -1,0 +1,432 @@
+//! The page commit against the rules ProviderMirrorSync.tla and
+//! ProviderMirrorScopes.tla check (PROVIDER-024).
+
+use super::*;
+use crate::application::{new_mirror, IssueStore, MirrorExtras, SourceKind, SourceStore};
+use crate::domain::{provider_text, tracker_title, Labels, ProjectId, ProviderFields, Status};
+use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
+
+struct World {
+    _directory: tempfile::TempDir,
+    store: LocalIssueStore,
+    binding: MirrorBinding,
+}
+
+fn owner() -> Owner {
+    Owner::person(
+        OrganizationId::new("org").unwrap(),
+        PrincipalId::new("p").unwrap(),
+    )
+}
+
+fn project() -> ProjectId {
+    ProjectId::new("ch_a").unwrap()
+}
+
+async fn world() -> World {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let store = LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap();
+    let registration = uuid::Uuid::from_u128(7);
+    let row = store
+        .put_source(
+            owner(),
+            project(),
+            SourceKind::Provider(registration),
+            Some(0),
+            1,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let binding = MirrorBinding {
+        owner: owner(),
+        project: project(),
+        registration: registration.to_string(),
+        version: row.version,
+    };
+    World {
+        _directory: directory,
+        store,
+        binding,
+    }
+}
+
+fn fields(title: &str, status: Status) -> ProviderFields {
+    ProviderFields {
+        title: tracker_title(title),
+        text: provider_text("body", None),
+        status,
+        labels: Labels::default(),
+    }
+}
+
+impl World {
+    async fn scopes(&self, attested: &[&str]) -> Vec<ScopeRow> {
+        self.store
+            .mirror_scopes(
+                self.binding.clone(),
+                attested.iter().map(|scope| (*scope).to_owned()).collect(),
+                5,
+            )
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    async fn scope(&self, scope: &str) -> ScopeRow {
+        self.scopes_now()
+            .await
+            .into_iter()
+            .find(|row| row.scope == scope)
+            .unwrap()
+    }
+
+    async fn scopes_now(&self) -> Vec<ScopeRow> {
+        let attested: Vec<String> = self
+            .store
+            .run({
+                let binding = self.binding.clone();
+                move |connection| scope_rows(connection, &binding)
+            })
+            .await
+            .unwrap()
+            .into_iter()
+            .map(|row| row.scope)
+            .collect();
+        self.store
+            .mirror_scopes(self.binding.clone(), attested, 5)
+            .await
+            .unwrap()
+            .unwrap()
+    }
+
+    async fn link(&self, handle: &str) -> Option<MirrorLinkRow> {
+        self.store
+            .mirror_links(self.binding.clone(), vec![handle.to_owned()])
+            .await
+            .unwrap()
+            .pop()
+    }
+
+    async fn share(&self, handle: &str, item: &str, title: &str) -> MirrorWrite {
+        let link = self.link(handle).await;
+        MirrorWrite::Share {
+            handle: handle.to_owned(),
+            item: item.to_owned(),
+            version: format!("v-{title}"),
+            extras: MirrorExtras {
+                native: Some("{\"n\":1}".to_owned()),
+                url: None,
+            },
+            issue: Shared::for_read(
+                link.as_ref(),
+                &project(),
+                item,
+                fields(title, Status::Todo),
+                10,
+            )
+            .unwrap(),
+        }
+    }
+
+    /// Commits a page at where the scope stands now.
+    async fn page(
+        &self,
+        scope: &str,
+        next: &str,
+        more: bool,
+        writes: Vec<MirrorWrite>,
+    ) -> Result<PageEffect, MirrorRefusal> {
+        let row = self.scope(scope).await;
+        self.store
+            .commit_mirror_page(
+                self.binding.clone(),
+                MirrorPage {
+                    scope: scope.to_owned(),
+                    epoch: row.epoch,
+                    scan: row.scanning,
+                    from: row.next_from().map(str::to_owned),
+                    next: Some(next.to_owned()),
+                    more,
+                    writes,
+                    at: 20,
+                },
+            )
+            .await
+            .unwrap()
+    }
+
+    async fn status(&self, handle: &str) -> Status {
+        let issue = self.link(handle).await.unwrap().issue.unwrap();
+        self.store
+            .read(owner(), issue)
+            .await
+            .unwrap()
+            .unwrap()
+            .status
+    }
+}
+
+#[tokio::test]
+async fn a_new_scope_scans_first_then_follows_its_cursor() {
+    let world = world().await;
+    let rows = world.scopes(&["s1"]).await;
+    assert!(rows[0].scanning && rows[0].epoch == 1 && rows[0].next_from().is_none());
+    let write = world.share("h1", "i1", "First").await;
+    let effect = world.page("s1", "c1", false, vec![write]).await.unwrap();
+    assert_eq!(effect.opened.len(), 1);
+    let row = world.scope("s1").await;
+    assert!(!row.scanning);
+    assert_eq!(row.cursor.as_deref(), Some("c1"));
+    let issue = world
+        .store
+        .read(owner(), effect.opened[0].clone())
+        .await
+        .unwrap()
+        .unwrap();
+    assert!(issue.is_mirror());
+    assert_eq!(issue.mirror_of.unwrap().reference(), "i1");
+}
+
+#[tokio::test]
+async fn a_page_asked_under_another_cursor_or_epoch_is_dropped() {
+    let world = world().await;
+    world.scopes(&["s1"]).await;
+    world.page("s1", "c1", false, Vec::new()).await.unwrap();
+    let stale = MirrorPage {
+        scope: "s1".to_owned(),
+        epoch: 1,
+        scan: false,
+        from: None,
+        next: Some("c9".to_owned()),
+        more: false,
+        writes: Vec::new(),
+        at: 20,
+    };
+    assert_eq!(
+        world
+            .store
+            .commit_mirror_page(world.binding.clone(), stale.clone())
+            .await
+            .unwrap(),
+        Err(MirrorRefusal::Fenced)
+    );
+    world
+        .store
+        .restart_scan(world.binding.clone(), "s1".to_owned(), 1)
+        .await
+        .unwrap()
+        .unwrap();
+    let late = MirrorPage {
+        from: Some("c1".to_owned()),
+        ..stale
+    };
+    assert_eq!(
+        world
+            .store
+            .commit_mirror_page(world.binding.clone(), late)
+            .await
+            .unwrap(),
+        Err(MirrorRefusal::Fenced)
+    );
+}
+
+#[tokio::test]
+async fn a_handle_keeps_its_issue_id_through_withdraw_and_return() {
+    let world = world().await;
+    world.scopes(&["s1"]).await;
+    let write = world.share("h1", "i1", "First").await;
+    world.page("s1", "c1", false, vec![write]).await.unwrap();
+    let id = world.link("h1").await.unwrap().issue.unwrap();
+    let effect = world
+        .page(
+            "s1",
+            "c2",
+            false,
+            vec![MirrorWrite::Withdraw {
+                handle: "h1".to_owned(),
+            }],
+        )
+        .await
+        .unwrap();
+    assert_eq!(effect.withdrawn, vec![id.clone()]);
+    assert!(!world.link("h1").await.unwrap().shared);
+    assert_eq!(world.status("h1").await, Status::Canceled);
+    let back = world.share("h1", "i1", "Back").await;
+    let effect = world.page("s1", "c3", false, vec![back]).await.unwrap();
+    assert!(effect.opened.is_empty());
+    let link = world.link("h1").await.unwrap();
+    assert!(link.shared);
+    assert_eq!(link.issue, Some(id));
+    assert_eq!(world.status("h1").await, Status::Todo);
+}
+
+#[tokio::test]
+async fn a_put_at_an_address_another_mirror_holds_withdraws_that_mirror() {
+    let world = world().await;
+    world.scopes(&["s1"]).await;
+    let first = world.share("h1", "i1", "First").await;
+    world.page("s1", "c1", false, vec![first]).await.unwrap();
+    let second = world.share("h2", "i1", "Second").await;
+    let effect = world.page("s1", "c2", false, vec![second]).await.unwrap();
+    assert_eq!(effect.withdrawn.len(), 1);
+    assert!(!world.link("h1").await.unwrap().shared);
+    assert!(world.link("h2").await.unwrap().shared);
+}
+
+#[tokio::test]
+async fn a_put_from_another_scope_moves_the_link_and_rescans_the_scope_it_left() {
+    let world = world().await;
+    world.scopes(&["s1", "s2"]).await;
+    let first = world.share("h1", "i1", "First").await;
+    world.page("s1", "c1", false, vec![first]).await.unwrap();
+    world.page("s2", "d1", false, Vec::new()).await.unwrap();
+    let id = world.link("h1").await.unwrap().issue;
+    let moved = world.share("h1", "j1", "Moved").await;
+    let effect = world.page("s2", "d2", false, vec![moved]).await.unwrap();
+    assert_eq!(effect.rescans, vec!["s1".to_owned()]);
+    let link = world.link("h1").await.unwrap();
+    assert_eq!((link.scope.as_str(), link.issue), ("s2", id));
+    let left = world.scope("s1").await;
+    assert!(left.scanning && left.epoch == 2);
+    // A removal in the scope the link left closes nothing.
+    world.page("s1", "c2", true, Vec::new()).await.unwrap();
+    let effect = world
+        .page(
+            "s1",
+            "c3",
+            false,
+            vec![MirrorWrite::Remove {
+                handle: "h1".to_owned(),
+            }],
+        )
+        .await
+        .unwrap();
+    assert!(effect.withdrawn.is_empty());
+    assert!(world.link("h1").await.unwrap().shared);
+}
+
+#[tokio::test]
+async fn a_finished_scan_withdraws_only_its_scopes_unlisted_mirrors() {
+    let world = world().await;
+    world.scopes(&["s1", "s2"]).await;
+    let a = world.share("h1", "i1", "A").await;
+    let b = world.share("h2", "i2", "B").await;
+    world.page("s1", "c1", false, vec![a, b]).await.unwrap();
+    let c = world.share("h3", "k1", "C").await;
+    world.page("s2", "d1", false, vec![c]).await.unwrap();
+    world
+        .store
+        .restart_scan(world.binding.clone(), "s1".to_owned(), 1)
+        .await
+        .unwrap()
+        .unwrap();
+    let again = world.share("h1", "i1", "A").await;
+    let effect = world.page("s1", "c2", true, vec![again]).await.unwrap();
+    assert!(
+        effect.withdrawn.is_empty(),
+        "nothing closes before the scan ends"
+    );
+    assert!(world.link("h2").await.unwrap().shared);
+    let effect = world.page("s1", "c3", false, Vec::new()).await.unwrap();
+    assert_eq!(effect.withdrawn.len(), 1);
+    assert!(world.link("h1").await.unwrap().shared);
+    assert!(!world.link("h2").await.unwrap().shared);
+    assert!(
+        world.link("h3").await.unwrap().shared,
+        "another scope's mirror stays"
+    );
+    let row = world.scope("s1").await;
+    assert!(!row.scanning);
+    assert_eq!(row.cursor.as_deref(), Some("c3"));
+}
+
+#[tokio::test]
+async fn a_superseded_read_places_a_new_handle_without_showing_it() {
+    let world = world().await;
+    world.scopes(&["s1"]).await;
+    world
+        .page(
+            "s1",
+            "c1",
+            false,
+            vec![MirrorWrite::Place {
+                handle: "h1".to_owned(),
+                item: "i1".to_owned(),
+                version: "v1".to_owned(),
+            }],
+        )
+        .await
+        .unwrap();
+    let link = world.link("h1").await.unwrap();
+    assert!(!link.shared && link.issue.is_none());
+    let write = world.share("h1", "i1", "Later").await;
+    let effect = world.page("s1", "c2", false, vec![write]).await.unwrap();
+    assert_eq!(effect.opened.len(), 1);
+    assert!(world.link("h1").await.unwrap().shared);
+}
+
+#[tokio::test]
+async fn a_scope_no_longer_attested_is_released_and_its_mirrors_withdrawn() {
+    let world = world().await;
+    world.scopes(&["s1", "s2"]).await;
+    let a = world.share("h1", "i1", "A").await;
+    world.page("s1", "c1", false, vec![a]).await.unwrap();
+    let rows = world.scopes(&["s2"]).await;
+    assert_eq!(rows.len(), 1);
+    assert!(!world.link("h1").await.unwrap().shared);
+    assert_eq!(world.status("h1").await, Status::Canceled);
+}
+
+#[tokio::test]
+async fn a_changed_source_fences_every_mirror_write() {
+    let world = world().await;
+    world.scopes(&["s1"]).await;
+    world
+        .store
+        .put_source(
+            owner(),
+            project(),
+            SourceKind::Nessa,
+            Some(world.binding.version),
+            2,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        world
+            .store
+            .mirror_scopes(world.binding.clone(), vec!["s1".to_owned()], 5)
+            .await
+            .unwrap(),
+        Err(MirrorRefusal::Fenced)
+    );
+    let page = MirrorPage {
+        scope: "s1".to_owned(),
+        epoch: 1,
+        scan: true,
+        from: None,
+        next: None,
+        more: false,
+        writes: Vec::new(),
+        at: 20,
+    };
+    assert_eq!(
+        world
+            .store
+            .commit_mirror_page(world.binding.clone(), page)
+            .await
+            .unwrap(),
+        Err(MirrorRefusal::Fenced)
+    );
+}
+
+#[test]
+fn a_new_mirror_names_its_item_and_the_provider() {
+    let new = new_mirror(&project(), "item-1", fields("T", Status::Working), 3).unwrap();
+    assert_eq!(new.issue.status, Status::Working);
+    assert_eq!(new.issue.mirror_of.unwrap().reference(), "item-1");
+}

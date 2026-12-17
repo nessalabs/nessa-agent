@@ -324,8 +324,9 @@ impl IssuesService {
         let links: Vec<GithubIssueRef> = issue
             .external
             .iter()
-            .map(|link| match link {
-                ExternalIssue::Github(reference) => reference.clone(),
+            .filter_map(|link| match link {
+                ExternalIssue::Github(reference) => Some(reference.clone()),
+                ExternalIssue::Provider(_) => None,
             })
             .collect();
         if links.is_empty() {
