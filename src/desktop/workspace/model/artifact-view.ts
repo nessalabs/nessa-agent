@@ -1,8 +1,9 @@
-import type { ArtifactComment, ArtifactVersion } from "./artifacts"
+import type { ArtifactComment, ArtifactThreadEdit, ArtifactVersion } from "./artifacts"
 
 export interface ArtifactShown {
   readonly versionChange: number
   readonly version: ArtifactVersion | undefined
+  readonly edits: readonly ArtifactThreadEdit[]
   readonly commentsChange: number
   readonly comments: readonly ArtifactComment[] | undefined
   readonly gone: boolean
@@ -11,6 +12,7 @@ export interface ArtifactShown {
 export const nothingShown: ArtifactShown = {
   versionChange: 0,
   version: undefined,
+  edits: [],
   commentsChange: 0,
   comments: undefined,
   gone: false,
@@ -21,6 +23,7 @@ export type ArtifactNews =
       readonly kind: "version"
       readonly change: number
       readonly version: ArtifactVersion
+      readonly edits: readonly ArtifactThreadEdit[]
     }
   | {
       readonly kind: "comments"
@@ -37,7 +40,12 @@ export function applyArtifactNews(
   switch (news.kind) {
     case "version":
       if (news.change <= shown.versionChange) return shown
-      return { ...shown, versionChange: news.change, version: news.version }
+      return {
+        ...shown,
+        versionChange: news.change,
+        version: news.version,
+        edits: news.edits,
+      }
     case "comments":
       if (news.change <= shown.commentsChange) return shown
       return { ...shown, commentsChange: news.change, comments: news.comments }
@@ -46,12 +54,13 @@ export function applyArtifactNews(
   }
 }
 
-export function artifactNewsWanted(
+export function artifactReadsWanted(
   shown: ArtifactShown,
   announced: { readonly kind: "version" | "comments"; readonly change: number },
-): boolean {
-  if (shown.gone) return false
-  return announced.kind === "version"
-    ? announced.change > shown.versionChange
-    : announced.change > shown.commentsChange
+): { readonly version: boolean; readonly comments: boolean } {
+  if (shown.gone) return { version: false, comments: false }
+  return {
+    version: announced.kind === "version" && announced.change > shown.versionChange,
+    comments: announced.change > shown.commentsChange,
+  }
 }

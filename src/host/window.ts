@@ -147,9 +147,13 @@ export async function observeNessaInstall(
   return invoke<InstallSnapshot | null>("observe_nessa_install", { after })
 }
 
+export function reloadWindow(): void {
+  window.location.reload()
+}
+
 export async function restartNessa(): Promise<void> {
   if (!inTauri) {
-    window.location.reload()
+    reloadWindow()
     return
   }
   const { invoke } = await import("@tauri-apps/api/core")

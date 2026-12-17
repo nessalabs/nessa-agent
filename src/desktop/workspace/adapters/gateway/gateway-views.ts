@@ -52,7 +52,12 @@ import { nudgeNames } from "../../model/named-file-nudge"
 import { defaultAccess } from "../../model/access"
 import { DEFAULT_CHANNEL_ID } from "../../model/gateway-id"
 import { agentChoice } from "../../../../onboarding/model/onboarding"
-import { retryCaption, retryChains, showsTerminal } from "../../model/retry"
+import {
+  answeringTurns,
+  retryCaption,
+  retryChains,
+  showsTerminal,
+} from "../../model/retry"
 import { encodeId } from "../../../model/id-encoding"
 import type {
   Approval,
@@ -769,7 +774,8 @@ export function transcriptFrom(
   // The turns the gateway sent again for the person are one message: the
   // chain's first input, the attempts' parts in order, and one caption over
   // it that says where the retries stand (`model/retry.ts`).
-  for (const chain of retryChains(view.messages)) {
+  const chains = retryChains(view.messages)
+  for (const chain of chains) {
     const first = chain[0]
     const turn = chain.at(-1)
     if (!first || !turn) continue
@@ -801,6 +807,9 @@ export function transcriptFrom(
           : wordsAlone
             ? { ...stood, resend: first.userText }
             : stood
+    const answering = first.artifact?.commentId
+      ? answeringTurns(chains, chain)
+      : undefined
     const user: TurnMessage = {
       id: input,
       role: "user",
@@ -810,6 +819,15 @@ export function transcriptFrom(
       ...writtenBy(first.app, first.agent),
       ...nudge,
       ...(retry ? { retry } : {}),
+      ...(first.artifact ? { artifact: first.artifact } : {}),
+      ...(answering
+        ? {
+            threadAsk: {
+              executions: answering.executions,
+              working: !answering.ended,
+            },
+          }
+        : {}),
     }
     const parts: Part[] = []
     let lastTool: ConversationTool | undefined

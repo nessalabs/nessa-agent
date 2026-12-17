@@ -249,6 +249,44 @@ export const screens = [
     sources: artifactSources,
   },
   {
+    name: "artifact-thread-asks",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator("[data-artifact-chip]").first().click()
+      await page.locator(".nessa-document-content").first().waitFor()
+      await page
+        .locator("[data-artifact-view]")
+        .getByRole("button", { name: "Comments", exact: true })
+        .click()
+      const thread = page.locator(".artifact-thread").first()
+      await thread.getByText("Edited · v2").waitFor()
+      await thread.hover()
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      "src/desktop/workspace/ui/artifacts/artifact-comments.tsx",
+      "src/desktop/workspace/model/artifact-thread-asks.ts",
+    ],
+  },
+  {
+    name: "chat-thread-ask",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      const folded = page.locator("[data-thread-ask]").first()
+      await folded.scrollIntoViewIfNeeded()
+      await folded.getByRole("button", { name: /Comment on/ }).click()
+      await folded.getByRole("button", { name: "Open the thread" }).waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: ["src/desktop/workspace/ui/transcript/thread-ask-row.tsx"],
+  },
+  {
     name: "artifact-title-selection",
     page: "/desktop.html",
     ready: css.workspace,

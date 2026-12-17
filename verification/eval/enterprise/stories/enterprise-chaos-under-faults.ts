@@ -1,6 +1,15 @@
 import type { ConversationView } from "@nessa/client"
 import type { Action, CheckContext, Invariant, RecordSnapshot } from "../../src/api.ts"
-import { gateway, mock, modelRun, waitFor } from "../../src/index.ts"
+import {
+  authorityActions,
+  authorityEndInvariants,
+  authorityStepInvariants,
+  enterprise,
+  mock,
+  modelRun,
+  settleAuthority,
+  waitFor,
+} from "../../src/index.ts"
 import {
   CONVERSATION_VIEWS,
   conversationRecords,
@@ -288,17 +297,25 @@ const transcriptsCompleteAtRest: Invariant = {
 
 export default modelRun({
   name: "enterprise-chaos-under-faults",
-  rules: ["ENTCHAOS-001"],
-  needs: ["world.local", "agent.mock"],
+  rules: ["ENTCHAOS-001", "ENTCHAOS-002"],
+  needs: ["world.local", "agent.mock", "enterprise.authority"],
   world: {
-    gateway: gateway.local(),
+    gateway: enterprise(),
     agents: { codex: mock.codex() },
     records: [conversationRecords],
   },
-  actions: [sendEnterpriseTurn, restartLeader, createTeamGroup],
-  invariants: [],
-  settle: settleAtRest,
-  atEnd: [noChatWorkingAtRest, everyTurnTerminalAndUnique, transcriptsCompleteAtRest],
+  actions: [sendEnterpriseTurn, restartLeader, createTeamGroup, ...authorityActions],
+  invariants: [...authorityStepInvariants],
+  settle: async (context) => {
+    await settleAuthority(context)
+    await settleAtRest(context)
+  },
+  atEnd: [
+    noChatWorkingAtRest,
+    everyTurnTerminalAndUnique,
+    transcriptsCompleteAtRest,
+    ...authorityEndInvariants,
+  ],
   envelope: { faults: ["restart"] },
-  steps: 18,
+  steps: 24,
 })

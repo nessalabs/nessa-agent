@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
 import {
+  answeringTurns,
   retryCaption,
   retryCaptionText,
   retryChains,
@@ -164,5 +165,49 @@ describe("retryCaptionText", () => {
       "Failed after 4 tries",
     )
     expect(retryCaptionText({ phase: "failed", tries: 1, errors: [] }, 0)).toBe("Failed")
+  })
+})
+
+describe("answeringTurns", () => {
+  type Steered = RetryAttempt & { steeringTarget?: string }
+  const answering = (turns: Steered[], at: string) => {
+    const chains = retryChains(turns)
+    const own = chains.find((c) => c.some((t) => t.executionId === at)) ?? []
+    return answeringTurns(chains, own)
+  }
+
+  it("[ARTIFACT-020] follows a steered input to the turn it joined", () => {
+    const running: Steered[] = [
+      { executionId: "run", status: "running" },
+      { executionId: "ask", status: "injected", steeringTarget: "run" },
+    ]
+    expect(answering(running, "ask")).toEqual({
+      executions: ["ask", "run"],
+      ended: false,
+    })
+    const done: Steered[] = [
+      { executionId: "run", status: "completed" },
+      { executionId: "ask", status: "injected", steeringTarget: "run" },
+    ]
+    expect(answering(done, "ask")).toEqual({ executions: ["ask", "run"], ended: true })
+  })
+
+  it("[ARTIFACT-020] says nothing when the receiving turn is not listed", () => {
+    expect(
+      answering(
+        [{ executionId: "ask", status: "injected", steeringTarget: "gone" }],
+        "ask",
+      ),
+    ).toBeUndefined()
+  })
+
+  it("[ARTIFACT-020] keeps an input working while a retry is owed", () => {
+    expect(
+      answering([{ executionId: "ask", status: "failed", retryOwed: true }], "ask"),
+    ).toEqual({ executions: ["ask"], ended: false })
+    expect(answering([{ executionId: "ask", status: "failed" }], "ask")).toEqual({
+      executions: ["ask"],
+      ended: true,
+    })
   })
 })

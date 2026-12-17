@@ -12,6 +12,7 @@ import type {
   Part,
   TranscriptLease,
   TranscriptRuntime,
+  TurnMessage,
 } from "../../model/transcript"
 
 /**
@@ -88,6 +89,7 @@ export interface SampleSession {
     "user" | "agent" | "note",
     number,
     readonly Part[],
+    Pick<TurnMessage, "artifact" | "threadAsk">?,
   ])[]
 }
 

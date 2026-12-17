@@ -1958,6 +1958,8 @@ export interface ConversationArtifact {
   mimeType: string
   /** Its length in bytes, at most 64 MiB. */
   size: number
+  /** The comment thread the agent made this version for, when its edit named one (edit_artifact's commentId); the thread's Edited rows are read from it. Absent for every other version. */
+  commentId?: ArtifactCommentId
 }
 /** Idempotently create or reopen one named conversation. */
 export interface ConversationCreateParams {

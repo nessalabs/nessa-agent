@@ -22,6 +22,7 @@ import type {
   ArtifactCommitOutcome,
   ArtifactKey,
   ArtifactRevision,
+  ArtifactThreadEdit,
   ArtifactVersion,
 } from "../model/artifacts"
 import type { DraftState, SentCommit, StoredDraft } from "../model/artifact-draft"
@@ -832,9 +833,11 @@ export type WorkspaceHeldFiles = (
 ) => Promise<Blob>
 
 export interface ArtifactSource {
-  newest(
-    key: ArtifactKey,
-  ): Promise<{ readonly version: ArtifactVersion; readonly change: number }>
+  newest(key: ArtifactKey): Promise<{
+    readonly version: ArtifactVersion
+    readonly edits: readonly ArtifactThreadEdit[]
+    readonly change: number
+  }>
   comments(
     key: ArtifactKey,
   ): Promise<{ readonly comments: readonly ArtifactComment[]; readonly change: number }>
