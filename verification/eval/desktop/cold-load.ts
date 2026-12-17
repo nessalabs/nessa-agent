@@ -156,6 +156,33 @@ export async function browserTabColdLoad(
     `${engine}: each browser tab keeps its own failure`,
   )
 
+  chunk.pass()
+  const reloaded = page.waitForEvent("load")
+  await panel
+    .locator(LOAD_FAILED)
+    .filter({ visible: true })
+    .getByRole("button", { name: "Try again" })
+    .click()
+  await reloaded
+  await waitFor(
+    () => page.locator(FOCUSED_PANE).count(),
+    (count) => count === 1,
+    abort,
+    `${engine}: Try again to bring up a fresh window`,
+  )
+  await openBrowserTab()
+  await waitFor(
+    () => field.count(),
+    (count) => count === 1,
+    abort,
+    `${engine}: the browser view to load in the fresh window`,
+  )
+  assert.equal(
+    await panel.locator(LOAD_FAILED).count(),
+    0,
+    `${engine}: no failure is left after the fresh window loads the view`,
+  )
+
   assert.deepEqual(unexpected(opened.errors(), BROWSER_CHUNK, "Browser"), [])
 }
 
@@ -185,15 +212,18 @@ export async function appViewColdLoad(
       abort,
       `${engine}: sample workspace to mount`,
     )
-    await page.keyboard.press("ControlOrMeta+k")
-    await waitFor(
-      () => page.locator(SWITCHER_FIELD).isVisible(),
-      (visible) => visible,
-      abort,
-      `${engine}: quick switcher to open`,
-    )
-    await page.keyboard.type("An MCP App, in its sandbox")
-    await page.keyboard.press("Enter")
+    const openApp = async () => {
+      await page.keyboard.press("ControlOrMeta+k")
+      await waitFor(
+        () => page.locator(SWITCHER_FIELD).isVisible(),
+        (visible) => visible,
+        abort,
+        `${engine}: quick switcher to open`,
+      )
+      await page.keyboard.type("An MCP App, in its sandbox")
+      await page.keyboard.press("Enter")
+    }
+    await openApp()
     await waitFor(
       () => visibleCount(page, APP_WAITING),
       (count) => count >= 1,
@@ -211,17 +241,26 @@ export async function appViewColdLoad(
     )
 
     chunk.pass()
+    const reloaded = page.waitForEvent("load")
     await page
       .locator(LOAD_FAILED)
       .filter({ visible: true })
       .first()
       .getByRole("button", { name: "Try again" })
       .click()
+    await reloaded
+    await waitFor(
+      () => page.locator(PANE).count(),
+      (count) => count >= 1,
+      abort,
+      `${engine}: Try again to bring up a fresh window`,
+    )
+    await openApp()
     await waitFor(
       () => page.locator(APP_VIEW).count(),
       (count) => count >= 1,
       abort,
-      `${engine}: Try again to load the app view`,
+      `${engine}: the app view to load in the fresh window`,
     )
     await waitFor(
       () => page.locator(LOAD_FAILED).count(),

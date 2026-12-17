@@ -7,6 +7,7 @@ import {
   lazySurface,
   SurfaceBoundary,
   WindowFailureLog,
+  WindowReload,
   windowFailure,
   type SurfaceModule,
   type WindowFailure,
@@ -72,7 +73,7 @@ it("waits behind its boundary, then draws the loaded surface, loading it once", 
   await act(async () => load.resolve(module))
   expect((await settled("[data-word]"))?.textContent).toBe("ready")
   expect(importModule).toHaveBeenCalledTimes(1)
-  expect(surface.load()).toEqual({ kind: "ready", attempt: 1 })
+  expect(surface.load()).toEqual({ kind: "ready" })
 })
 
 it("draws a preloaded surface in the same commit, without waiting", async () => {
@@ -83,28 +84,62 @@ it("draws a preloaded surface in the same commit, without waiting", async () => 
   expect(host.querySelector("[data-word]")?.textContent).toBe("ready")
 })
 
-it("says a failed load in its place, and loads again only when asked", async () => {
+it("says a failed load in its place, never loads it again in this window, and Try again reloads the window", async () => {
   const first = deferred()
-  const second = deferred()
-  const importModule = vi
-    .fn<() => SurfaceModule<{ word: string }>>()
-    .mockReturnValueOnce(first.promise)
-    .mockReturnValueOnce(second.promise)
+  const importModule = vi.fn(() => first.promise)
+  const reload = vi.fn()
   const surface = lazySurface("Word", importModule)
-  draw(surface.Surface)
+  const drawWithReload = () =>
+    act(() =>
+      root.render(
+        <WindowReload.Provider value={reload}>
+          <SurfaceBoundary place="inline">
+            <Suspense fallback={<span data-waiting />}>
+              <surface.Surface word="ready" />
+            </Suspense>
+          </SurfaceBoundary>
+        </WindowReload.Provider>,
+      ),
+    )
+  drawWithReload()
   await act(async () => first.reject(new TypeError("Failed to fetch")))
   const failure = await settled('[data-surface-load="failed"]')
   expect(failure?.textContent).toContain("didn't load")
-  expect(importModule).toHaveBeenCalledTimes(1)
-  draw(surface.Surface)
-  expect(importModule).toHaveBeenCalledTimes(1)
+  expect(surface.load()).toEqual({ kind: "failed" })
+  drawWithReload()
+  await surface.preload()
   const retry = [...host.querySelectorAll("button")].find((button) =>
     button.textContent?.includes("Try again"),
   )
   act(() => retry?.click())
-  expect(importModule).toHaveBeenCalledTimes(2)
-  await act(async () => second.resolve(module))
-  expect((await settled("[data-word]"))?.textContent).toBe("ready")
+  expect(reload).toHaveBeenCalledTimes(1)
+  expect(importModule).toHaveBeenCalledTimes(1)
+  expect(surface.load()).toEqual({ kind: "failed" })
+})
+
+it("draws a surface that crashed again when Try again is pressed, without reloading the window", () => {
+  let broken = true
+  const Flaky = () => {
+    if (broken) throw new Error("broken")
+    return <p data-word>fine</p>
+  }
+  const reload = vi.fn()
+  act(() =>
+    root.render(
+      <WindowReload.Provider value={reload}>
+        <SurfaceBoundary place="inline">
+          <Flaky />
+        </SurfaceBoundary>
+      </WindowReload.Provider>,
+    ),
+  )
+  broken = false
+  const retry = [...host.querySelectorAll("button")].find((button) =>
+    button.textContent?.includes("Try again"),
+  )
+  act(() => retry?.click())
+  expect(host.querySelector("[data-word]")?.textContent).toBe("fine")
+  expect(reload).not.toHaveBeenCalled()
 })
 
 it("keeps a surface that throws while drawing to its own place", () => {
