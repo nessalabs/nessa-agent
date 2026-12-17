@@ -19,6 +19,7 @@ struct FakeSlots {
     uri: Mutex<String>,
     written: Mutex<Vec<Written>>,
     revoked_at: Mutex<Option<&'static str>>,
+    held_offers: Mutex<Option<(Arc<tokio::sync::Notify>, Arc<tokio::sync::Notify>)>>,
 }
 
 impl FakeSlots {
@@ -30,6 +31,7 @@ impl FakeSlots {
             uri: Mutex::new("ui://github/issue-details".to_owned()),
             written: Mutex::default(),
             revoked_at: Mutex::default(),
+            held_offers: Mutex::default(),
         })
     }
 }
@@ -70,7 +72,14 @@ impl ProviderSlots for FakeSlots {
     fn offers<'a>(&'a self, _link: &'a SlotLink, _slot: SlotName) -> SlotFuture<'a, Result<bool, SlotError>> {
         let offers = *self.offers.lock().unwrap();
         let revoked = self.revoked_at("offers");
-        Box::pin(async move { if revoked { Err(SlotError::Revoked) } else { Ok(offers) } })
+        let held = self.held_offers.lock().unwrap().take();
+        Box::pin(async move {
+            if let Some((entered, release)) = held {
+                entered.notify_one();
+                release.notified().await;
+            }
+            if revoked { Err(SlotError::Revoked) } else { Ok(offers) }
+        })
     }
     fn page<'a>(&'a self, _link: &'a SlotLink, _slot: SlotName) -> SlotFuture<'a, Result<Option<SlotPage>, SlotError>> {
         let html = self.html.lock().unwrap().clone();
@@ -500,4 +509,66 @@ async fn a_call_outside_the_published_bounds_or_on_a_moved_item_writes_nothing()
     assert_eq!(reply["error"]["code"], "issue_slot_closed", "{reply}");
     assert!(slots.written.lock().unwrap().is_empty());
     client.close().await;
+}
+
+#[tokio::test]
+async fn a_page_or_input_past_the_published_bounds_opens_no_instance() {
+    let (fixture, slots) = with_slots().await;
+    let issue = fixture.open("mirrored").await;
+    let mut client = fixture.connect();
+    let mut large = link();
+    large.native = json!({"blob": "x".repeat(1_048_577)});
+    *slots.link.lock().unwrap() = Ok(Some(large));
+    let reply = ask(&mut client, "issue.slot", json!({"issue": issue.id.as_str(), "slot": "issue.details"})).await;
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert!(reply["payload"].get("pageId").is_none(), "{reply}");
+    *slots.link.lock().unwrap() = Ok(Some(link()));
+    *slots.html.lock().unwrap() = "x".repeat(1_048_577);
+    let reply = ask(&mut client, "issue.slot", json!({"issue": issue.id.as_str(), "slot": "issue.details"})).await;
+    assert_eq!(reply["ok"], true, "{reply}");
+    assert!(reply["payload"].get("pageId").is_none(), "{reply}");
+    *slots.html.lock().unwrap() = "<p>extras</p>".to_owned();
+    for _ in 0..16 {
+        open_page(&mut client, issue.id.as_str()).await;
+    }
+    client.close().await;
+}
+
+#[tokio::test]
+async fn a_source_switched_while_the_provider_answers_ends_the_page_before_any_write() {
+    let (mut fixture, slots) = with_slots().await;
+    let (service, _) = super::issues::issues_with_source(
+        &fixture._directory.path().join("private/sourced.sqlite3"),
+        CedarIssuePolicyEvaluator::new().unwrap(),
+    );
+    fixture.state = fixture.state.clone().with_issues(service.clone());
+    fixture.service = service;
+    let issue = fixture.open("mirrored").await;
+    let mut page_client = fixture.connect();
+    let page = open_page(&mut page_client, issue.id.as_str()).await;
+    let entered = Arc::new(tokio::sync::Notify::new());
+    let release = Arc::new(tokio::sync::Notify::new());
+    *slots.held_offers.lock().unwrap() = Some((entered.clone(), release.clone()));
+    page_client.send(
+        "call",
+        "issue.slotCall",
+        json!({"page": page, "call": {"tool": "provider_comment", "body": "hi"}}),
+    );
+    entered.notified().await;
+    let mut writer = fixture.connect();
+    let switched = ask(
+        &mut writer,
+        "issue.setSource",
+        json!({"projectId": "default", "source": {"kind": "nessa"}, "sourceVersion": 0}),
+    )
+    .await;
+    assert_eq!(switched["payload"]["sync"]["sourceVersion"], 1, "{switched}");
+    release.notify_one();
+    let reply = page_client.reply("call").await.0;
+    assert_eq!(reply["error"]["code"], "issue_slot_closed", "{reply}");
+    assert!(slots.written.lock().unwrap().is_empty());
+    let again = comment(&mut page_client, &page).await;
+    assert_eq!(again["error"]["code"], "issue_slot_closed", "{again}");
+    writer.close().await;
+    page_client.close().await;
 }
