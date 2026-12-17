@@ -4,16 +4,16 @@ def build(codes):
     ref=lambda n:{"$ref":f"#/$defs/{n}"}
     arr=lambda item,mx=None,mn=None,uniq=False:{**{"type":"array","items":item},**({"maxItems":mx} if mx is not None else {}),**({"minItems":mn} if mn is not None else {}),**({"uniqueItems":True} if uniq else {})}
     token={"type":"string","minLength":1,"maxLength":128,"pattern":"^[A-Za-z0-9_.:-]+$"}
-    text255={"type":"string","minLength":1,"maxLength":255,"pattern":"^\\S(.*\\S)?$"}
-    personname={"type":"string","minLength":1,"maxLength":64,"pattern":"^\\S(.*\\S)?$","description":"nessa_auth::domain::PersonName: 1 to 64 characters with no surrounding whitespace or control characters."}
-    orgname={"type":"string","minLength":1,"maxLength":64,"pattern":"^\\S(.*\\S)?$","description":"nessa_enterprise::domain::OrgName: 1 to 64 characters with no surrounding whitespace or control characters."}
-    teamname={"type":"string","minLength":1,"maxLength":80,"pattern":"^\\S(.*\\S)?$","description":"nessa_auth::domain::GroupName: 1 to 80 characters with no surrounding whitespace or control characters."}
+    text255={"type":"string","minLength":1,"maxLength":255,"pattern":"^\\S([\\s\\S]*\\S)?$"}
+    personname={"type":"string","minLength":1,"maxLength":64,"pattern":"^\\S([\\s\\S]*\\S)?$","description":"nessa_auth::domain::PersonName: 1 to 64 characters with no surrounding whitespace or control characters."}
+    orgname={"type":"string","minLength":1,"maxLength":64,"pattern":"^\\S([\\s\\S]*\\S)?$","description":"nessa_enterprise::domain::OrgName: 1 to 64 characters with no surrounding whitespace or control characters."}
+    teamname={"type":"string","minLength":1,"maxLength":80,"pattern":"^\\S([\\s\\S]*\\S)?$","description":"nessa_auth::domain::GroupName: 1 to 80 characters with no surrounding whitespace or control characters."}
     defs={
      "EnterpriseId":{**token,"description":"Opaque, minted with the enterprise (nessa_enterprise::domain::EnterpriseId)."},
      "InviteId":{**token,"description":"Opaque, minted with the invite."},
      "PersonId":{"type":"string","pattern":"^pe_[a-z2-7]{26}$","description":"Minted by the enterprise: pe_ and 26 lowercase base32 characters."},
-     "OrganizationId":{"type":"string","minLength":1,"maxLength":256,"pattern":"^\\S(.*\\S)?$","description":"nessa_auth::domain::OrganizationId: no surrounding whitespace, at most 256 bytes; the decoder also refuses control characters."},
-     "GroupId":{"type":"string","minLength":1,"maxLength":256,"pattern":"^\\S(.*\\S)?$"},
+     "OrganizationId":{"type":"string","minLength":1,"maxLength":256,"pattern":"^\\S([\\s\\S]*\\S)?$","description":"nessa_auth::domain::OrganizationId: no surrounding whitespace, at most 256 bytes; the decoder also refuses control characters."},
+     "GroupId":{"type":"string","minLength":1,"maxLength":256,"pattern":"^\\S([\\s\\S]*\\S)?$"},
      "PersonName":personname,
      "OrgName":orgname,
      "TeamName":teamname,
@@ -23,7 +23,7 @@ def build(codes):
      "Email":{"type":"string","minLength":3,"maxLength":254,"pattern":"^[^@\\s]+@[^@\\s]+$","description":"An address the provider marked verified; the decoder lower-cases it."},
      "DeviceKey":{"type":"string","pattern":"^[A-Za-z0-9_-]{43}$","description":"A 32-byte Ed25519 public key, base64url without padding."},
      "Signature":{"type":"string","pattern":"^[A-Za-z0-9_-]{86}$","description":"A 64-byte Ed25519 signature, base64url without padding."},
-     "Origin":{"type":"string","minLength":8,"maxLength":2048,"pattern":"^https?://","description":"An http or https origin with no path, as nessa_types::http_origin::HttpOrigin parses it."},
+     "Origin":{"type":"string","minLength":8,"maxLength":2048,"pattern":"^[Hh][Tt][Tt][Pp][Ss]?://","description":"An http or https origin with no path, as nessa_types::http_origin::HttpOrigin parses it."},
      "Keys":arr(ref("DeviceKey"),4,1,True),
      "Binding":obj({"issuer":text255,"client":text255,"subject":text255}),
      "Directory":{"enum":["listed","hidden"]},
@@ -61,7 +61,7 @@ def build(codes):
     def req(method, params):
         return obj({"id":ref("RequestId"),"method":{"const":method},"params":params})
     defs["Request"]={"oneOf":[
-     req("enterprise.view",obj({"organization":ref("OrganizationId"),"after":obj({"revision":ref("Revision"),"issuedAtMs":ref("Milliseconds")})},["organization"])),
+     req("enterprise.view",obj({"organization":ref("OrganizationId"),"after":obj({"enterprise":ref("EnterpriseId"),"revision":ref("Revision"),"issuedAtMs":ref("Milliseconds")})},["organization"])),
      req("enterprise.publish",obj({"publication":ref("OrgPublication")})),
      req("enterprise.join",obj({"acceptance":ref("Acceptance")})),
      req("enterprise.leave",obj({"organization":ref("OrganizationId")})),

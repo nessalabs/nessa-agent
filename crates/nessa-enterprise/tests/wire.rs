@@ -7,8 +7,9 @@ use nessa_enterprise::domain::{
     MAX_PUBLISHED_TEAMS, MAX_REVISION, MAX_SUBJECT_BYTES,
 };
 use nessa_enterprise::infrastructure::wire::{
-    decode_request, decode_response, encode_response, ErrorCode, MAX_MESSAGE_CHARS,
-    MAX_ORIGIN_BYTES, MAX_PERSON_BINDINGS, MAX_REQUEST_ID_BYTES, MAX_SESSION_BYTES,
+    decode_request, decode_response, encode_response, Answer, ErrorCode, Response,
+    MAX_MESSAGE_CHARS, MAX_ORIGIN_BYTES, MAX_PERSON_BINDINGS, MAX_REQUEST_ID_BYTES,
+    MAX_SESSION_BYTES,
 };
 use serde::Deserialize;
 use serde_json::Value;
@@ -80,7 +81,12 @@ fn every_decoded_response_encodes_back_to_the_same_frame() {
         .filter(|case| case.def == "Response" && case.decoder)
     {
         let response = decode_response(&case.value.to_string()).unwrap();
-        assert_eq!(encode_response(&response), case.value, "{}", case.name);
+        assert_eq!(
+            encode_response(&response).unwrap(),
+            case.value,
+            "{}",
+            case.name
+        );
     }
 }
 
@@ -154,6 +160,7 @@ fn oversized_publication(field: &str, count: usize) -> Value {
         })
         .collect();
     request["params"]["publication"][field] = Value::Array(items);
+    request["params"]["publication"]["teamMembers"] = Value::Array(Vec::new());
     request
 }
 
@@ -169,6 +176,10 @@ fn the_decoder_and_the_schema_refuse_one_past_each_publication_bound() {
         assert!(
             request.is_valid(&oversized_publication(field, bound)),
             "{field}: the schema accepts the bound"
+        );
+        assert!(
+            decode_request(&oversized_publication(field, bound).to_string()).is_ok(),
+            "{field}: the decoder accepts the bound"
         );
         let value = oversized_publication(field, bound + 1);
         assert!(!request.is_valid(&value), "{field}: the schema refuses");
@@ -336,4 +347,40 @@ fn a_frame_naming_a_key_twice_is_refused_at_any_depth() {
     ] {
         assert!(decode_response(doubled).is_err(), "{doubled}");
     }
+}
+
+#[test]
+fn the_decoder_refuses_a_list_where_the_schema_wants_an_object() {
+    assert!(decode_request(
+        r#"{"id":"1","method":"enterprise.leave","params":{"organization":"o1"}}"#
+    )
+    .is_ok());
+    assert!(decode_request(r#"{"id":"1","method":"enterprise.leave","params":["o1"]}"#).is_err());
+    assert!(decode_response(r#"{"id":"1","error":{"code":"conflict","message":""}}"#).is_ok());
+    assert!(decode_response(r#"{"id":"1","error":["conflict",""]}"#).is_err());
+}
+
+#[test]
+fn a_response_the_reader_would_refuse_is_never_encoded() {
+    let fits = Response {
+        id: "1".to_owned(),
+        answer: Answer::Error {
+            code: ErrorCode::Conflict,
+            message: "x".repeat(MAX_MESSAGE_CHARS),
+        },
+    };
+    assert!(encode_response(&fits).is_ok());
+    let long = Response {
+        id: "1".to_owned(),
+        answer: Answer::Error {
+            code: ErrorCode::Conflict,
+            message: "x".repeat(MAX_MESSAGE_CHARS + 1),
+        },
+    };
+    assert!(encode_response(&long).is_err());
+    let unnamed = Response {
+        id: String::new(),
+        answer: Answer::Unchanged,
+    };
+    assert!(encode_response(&unnamed).is_err());
 }

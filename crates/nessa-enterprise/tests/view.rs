@@ -3,11 +3,13 @@ mod common;
 use common::*;
 use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::domain::{
-    apply_view, decide, fresh, share_path, view_for, visitor_facts, vouch_facts, Acceptance, Actor,
-    Change, ChangeFacts, Decision, Directory, Dropped, EnterpriseId, EnterpriseRecord,
-    EnterpriseView, HeldStatements, OrgHolder, OrgName, OrgPolicy, OrgState, Permission, PersonId,
-    PinnedKeys, Revision, ShareSubject, Sharing, ViewApplied, VisitorClaim, DEFAULT_MAX_AGE_MS,
+    apply_view, decide, fresh, not_modified, share_path, view_for, visitor_facts, vouch_facts,
+    Acceptance, Actor, Change, ChangeFacts, Decision, Directory, Dropped, EnterpriseId,
+    EnterpriseRecord, EnterpriseView, HeldMark, HeldStatements, OrgHolder, OrgKeys, OrgName,
+    OrgPolicy, OrgState, Permission, PersonId, PinnedKeys, Recovery, Revision, ShareSubject,
+    Sharing, ViewApplied, VisitorClaim, DEFAULT_MAX_AGE_MS,
 };
+use nessa_types::http_origin::HttpOrigin;
 use std::collections::BTreeSet;
 
 const NOW: u64 = 10_000;
@@ -60,7 +62,7 @@ fn joined(names: &[&str]) -> EnterpriseRecord {
                     enterprise: enterprise("ent-e"),
                     organization: org(name),
                     current_enterprise: enterprise(&format!("solo-{name}")),
-                    keys: keys(20),
+                    keys: keys(seed_of(name)),
                     origin: None,
                     people: vec![],
                 },
@@ -80,6 +82,25 @@ fn joined(names: &[&str]) -> EnterpriseRecord {
         );
     }
     record
+}
+
+fn seed_of(name: &str) -> u8 {
+    match name {
+        "o1" => 21,
+        "o2" => 22,
+        _ => 23,
+    }
+}
+
+fn origin_of(name: &str) -> Option<HttpOrigin> {
+    (name == "o2").then(|| HttpOrigin::parse("https://o2.example:8443").unwrap())
+}
+
+fn offer_revision_of(subject: &ShareSubject) -> u64 {
+    subjects()
+        .iter()
+        .position(|known| known == subject)
+        .map_or(1, |index| 3 + 2 * index as u64)
 }
 
 fn policy(directory: Directory) -> Option<OrgPolicy> {
@@ -132,7 +153,11 @@ fn build(case: &Case) -> EnterpriseRecord {
             record,
             Actor::Organization(org(name)),
             Change::Publish {
-                publication: published.build(&org(name), 20),
+                publication: Published {
+                    origin: origin_of(name),
+                    ..published
+                }
+                .build(&org(name), seed_of(name)),
             },
         )
     };
@@ -163,7 +188,7 @@ fn build(case: &Case) -> EnterpriseRecord {
             Change::Offer {
                 resource_org: org("o1"),
                 subject: subject.clone(),
-                offer_revision: 1,
+                offer_revision: offer_revision_of(subject),
             },
         );
     }
@@ -177,6 +202,16 @@ fn build(case: &Case) -> EnterpriseRecord {
             ..Published::new(1)
         },
     );
+    if !case.o3_leaving {
+        record = commit(
+            record,
+            Actor::Person(p(1)),
+            Change::RecoverAdmin {
+                organization: org("o3"),
+                person: p(3),
+            },
+        );
+    }
     if case.o3_leaving {
         record = commit(
             record,
@@ -190,14 +225,24 @@ fn build(case: &Case) -> EnterpriseRecord {
 }
 
 #[derive(Debug, Eq, PartialEq)]
+struct OrgSeen {
+    organization: OrganizationId,
+    name: String,
+    keys: OrgKeys,
+    origin: Option<HttpOrigin>,
+    state: OrgState,
+    policy: OrgPolicy,
+}
+
+#[derive(Debug, Eq, PartialEq)]
 struct Sent {
     people: BTreeSet<PersonId>,
     memberships: BTreeSet<(PersonId, OrganizationId)>,
-    teams: BTreeSet<(OrganizationId, String)>,
+    teams: BTreeSet<(OrganizationId, String, String)>,
     team_members: BTreeSet<(OrganizationId, String, BTreeSet<PersonId>)>,
-    offers: BTreeSet<(OrganizationId, ShareSubject)>,
-    orgs: BTreeSet<(OrganizationId, OrgState, Directory)>,
-    recovery: bool,
+    offers: BTreeSet<(OrganizationId, ShareSubject, u64)>,
+    orgs: Vec<OrgSeen>,
+    recovery: Option<Recovery>,
 }
 
 fn contract_view(record: &EnterpriseRecord, x: &OrganizationId) -> Sent {
@@ -238,8 +283,8 @@ fn contract_view(record: &EnterpriseRecord, x: &OrganizationId) -> Sent {
         teams: BTreeSet::new(),
         team_members: BTreeSet::new(),
         offers: BTreeSet::new(),
-        orgs: BTreeSet::new(),
-        recovery: record.recovery(x).is_some(),
+        orgs: Vec::new(),
+        recovery: record.recovery(x).cloned(),
     };
     for person in &people {
         for o in &orgs {
@@ -250,17 +295,27 @@ fn contract_view(record: &EnterpriseRecord, x: &OrganizationId) -> Sent {
         }
     }
     for o in &orgs {
-        if let Some(state) = record.org_state(o).filter(|state| *state != OrgState::Left) {
-            sent.orgs
-                .insert((o.clone(), state, record.policy_of(o).directory));
+        if let Some(row) = record.org(o).filter(|row| row.state() != OrgState::Left) {
+            sent.orgs.push(OrgSeen {
+                organization: o.clone(),
+                name: row.name().as_str().to_owned(),
+                keys: row.keys().clone(),
+                origin: row.origin().cloned(),
+                state: row.state(),
+                policy: record.policy_of(o),
+            });
         }
         if o == x || (joined(o) && listed(o)) {
-            for team in record
+            for (team, name) in record
                 .publication(o)
                 .iter()
-                .flat_map(|kept| kept.teams().keys())
+                .flat_map(|kept| kept.teams().iter())
             {
-                sent.teams.insert((o.clone(), team.as_str().to_owned()));
+                sent.teams.insert((
+                    o.clone(),
+                    team.as_str().to_owned(),
+                    name.as_str().to_owned(),
+                ));
             }
         }
     }
@@ -276,13 +331,14 @@ fn contract_view(record: &EnterpriseRecord, x: &OrganizationId) -> Sent {
             }
         }
     }
-    for (resource_org, subject, _) in record.offers() {
+    for (resource_org, subject, revision) in record.offers() {
         let to_x = match subject {
             ShareSubject::Person(person) => member(x, person),
             ShareSubject::Team { organization, .. } => organization == x,
         };
         if to_x {
-            sent.offers.insert((resource_org.clone(), subject.clone()));
+            sent.offers
+                .insert((resource_org.clone(), subject.clone(), revision));
         }
     }
     sent
@@ -303,7 +359,13 @@ fn sent_by(view: &EnterpriseView) -> Sent {
         teams: view
             .teams()
             .iter()
-            .map(|team| (team.organization.clone(), team.group.as_str().to_owned()))
+            .map(|team| {
+                (
+                    team.organization.clone(),
+                    team.group.as_str().to_owned(),
+                    team.name.as_str().to_owned(),
+                )
+            })
             .collect(),
         team_members: view
             .team_members()
@@ -319,20 +381,27 @@ fn sent_by(view: &EnterpriseView) -> Sent {
         offers: view
             .offers()
             .iter()
-            .map(|offer| (offer.resource_org.clone(), offer.subject.clone()))
+            .map(|offer| {
+                (
+                    offer.resource_org.clone(),
+                    offer.subject.clone(),
+                    offer.offer_revision,
+                )
+            })
             .collect(),
         orgs: view
             .orgs()
             .iter()
-            .map(|entry| {
-                (
-                    entry.organization.clone(),
-                    entry.state,
-                    entry.effective_policy.directory,
-                )
+            .map(|entry| OrgSeen {
+                organization: entry.organization.clone(),
+                name: entry.name.as_str().to_owned(),
+                keys: entry.keys.clone(),
+                origin: entry.origin.clone(),
+                state: entry.state,
+                policy: entry.effective_policy,
             })
             .collect(),
-        recovery: view.recovery().is_some(),
+        recovery: view.recovery().cloned(),
     }
 }
 
@@ -423,7 +492,7 @@ fn withdrawing_an_offer_drops_its_need_in_the_same_commit() {
         Change::WithdrawOffer {
             resource_org: org("o1"),
             subject: subject.clone(),
-            offer_revision: 1,
+            offer_revision: offer_revision_of(&subject),
         },
     );
     assert!(record.publication(&org("o1")).unwrap().needs().is_empty());
@@ -517,7 +586,7 @@ fn visitor_view(o1_sharing_in: Sharing) -> (EnterpriseRecord, EnterpriseView) {
                 }),
                 ..Published::new(1)
             }
-            .build(&org("o1"), 20),
+            .build(&org("o1"), seed_of("o1")),
         },
     );
     record = commit(
@@ -528,7 +597,7 @@ fn visitor_view(o1_sharing_in: Sharing) -> (EnterpriseRecord, EnterpriseView) {
                 members: vec![p(3)],
                 ..Published::new(1)
             }
-            .build(&org("o2"), 20),
+            .build(&org("o2"), seed_of("o2")),
         },
     );
     let view = view_for(&record, &org("o2"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
@@ -667,5 +736,29 @@ fn a_person_share_keeps_its_path_only_through_a_joined_sibling_with_sharing_in()
             organization: org("o1"),
             group: group("t")
         }
+    ));
+}
+
+#[test]
+fn a_refresh_mark_from_another_enterprise_never_answers_not_modified() {
+    let record = joined(&["o1", "o2"]);
+    let mark = |enterprise: EnterpriseId| HeldMark {
+        enterprise,
+        revision: record.revision(),
+        issued_at_ms: NOW,
+    };
+    let own = mark(record.id().clone());
+    assert!(not_modified(
+        Some(&own),
+        &record,
+        NOW + 1,
+        DEFAULT_MAX_AGE_MS
+    ));
+    let other = mark(enterprise("ent-other"));
+    assert!(!not_modified(
+        Some(&other),
+        &record,
+        NOW + 1,
+        DEFAULT_MAX_AGE_MS
     ));
 }

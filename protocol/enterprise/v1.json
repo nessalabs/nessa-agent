@@ -27,34 +27,34 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 256,
-      "pattern": "^\\S(.*\\S)?$",
+      "pattern": "^\\S([\\s\\S]*\\S)?$",
       "description": "nessa_auth::domain::OrganizationId: no surrounding whitespace, at most 256 bytes; the decoder also refuses control characters."
     },
     "GroupId": {
       "type": "string",
       "minLength": 1,
       "maxLength": 256,
-      "pattern": "^\\S(.*\\S)?$"
+      "pattern": "^\\S([\\s\\S]*\\S)?$"
     },
     "PersonName": {
       "type": "string",
       "minLength": 1,
       "maxLength": 64,
-      "pattern": "^\\S(.*\\S)?$",
+      "pattern": "^\\S([\\s\\S]*\\S)?$",
       "description": "nessa_auth::domain::PersonName: 1 to 64 characters with no surrounding whitespace or control characters."
     },
     "OrgName": {
       "type": "string",
       "minLength": 1,
       "maxLength": 64,
-      "pattern": "^\\S(.*\\S)?$",
+      "pattern": "^\\S([\\s\\S]*\\S)?$",
       "description": "nessa_enterprise::domain::OrgName: 1 to 64 characters with no surrounding whitespace or control characters."
     },
     "TeamName": {
       "type": "string",
       "minLength": 1,
       "maxLength": 80,
-      "pattern": "^\\S(.*\\S)?$",
+      "pattern": "^\\S([\\s\\S]*\\S)?$",
       "description": "nessa_auth::domain::GroupName: 1 to 80 characters with no surrounding whitespace or control characters."
     },
     "Revision": {
@@ -94,7 +94,7 @@
       "type": "string",
       "minLength": 8,
       "maxLength": 2048,
-      "pattern": "^https?://",
+      "pattern": "^[Hh][Tt][Tt][Pp][Ss]?://",
       "description": "An http or https origin with no path, as nessa_types::http_origin::HttpOrigin parses it."
     },
     "Keys": {
@@ -113,19 +113,19 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 255,
-          "pattern": "^\\S(.*\\S)?$"
+          "pattern": "^\\S([\\s\\S]*\\S)?$"
         },
         "client": {
           "type": "string",
           "minLength": 1,
           "maxLength": 255,
-          "pattern": "^\\S(.*\\S)?$"
+          "pattern": "^\\S([\\s\\S]*\\S)?$"
         },
         "subject": {
           "type": "string",
           "minLength": 1,
           "maxLength": 255,
-          "pattern": "^\\S(.*\\S)?$"
+          "pattern": "^\\S([\\s\\S]*\\S)?$"
         }
       },
       "required": [
@@ -182,13 +182,13 @@
           "type": "string",
           "minLength": 1,
           "maxLength": 255,
-          "pattern": "^\\S(.*\\S)?$"
+          "pattern": "^\\S([\\s\\S]*\\S)?$"
         },
         "client": {
           "type": "string",
           "minLength": 1,
           "maxLength": 255,
-          "pattern": "^\\S(.*\\S)?$"
+          "pattern": "^\\S([\\s\\S]*\\S)?$"
         },
         "membership": {
           "$ref": "#/$defs/MembershipSource"
@@ -669,6 +669,9 @@
                 "after": {
                   "type": "object",
                   "properties": {
+                    "enterprise": {
+                      "$ref": "#/$defs/EnterpriseId"
+                    },
                     "revision": {
                       "$ref": "#/$defs/Revision"
                     },
@@ -677,6 +680,7 @@
                     }
                   },
                   "required": [
+                    "enterprise",
                     "issuedAtMs",
                     "revision"
                   ],

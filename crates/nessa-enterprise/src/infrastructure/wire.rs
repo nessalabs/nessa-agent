@@ -15,6 +15,33 @@ use serde::de::DeserializeOwned;
 use serde::{Deserialize, Serialize};
 use serde_json::{Map, Value};
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
+
+const SCHEMA_JSON: &str = include_str!("../../../../protocol/enterprise/v1.json");
+
+struct Shapes {
+    request: jsonschema::Validator,
+    response: jsonschema::Validator,
+}
+
+fn shape(schema: &Value, def: &str) -> jsonschema::Validator {
+    let root = serde_json::json!({
+        "$ref": format!("#/$defs/{def}"),
+        "$defs": schema["$defs"].clone(),
+    });
+    jsonschema::options()
+        .offline()
+        .build(&root)
+        .expect("the enterprise schema compiles")
+}
+
+static SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
+    let schema: Value = serde_json::from_str(SCHEMA_JSON).expect("the enterprise schema is JSON");
+    Shapes {
+        request: shape(&schema, "Request"),
+        response: shape(&schema, "Response"),
+    }
+});
 
 pub const SIGNATURE_BYTES: usize = 64;
 pub const MAX_REQUEST_ID_BYTES: usize = 64;
@@ -344,6 +371,7 @@ struct ViewParams {
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct WireHeldMark {
+    enterprise: String,
     revision: u64,
     issued_at_ms: u64,
 }
@@ -687,6 +715,7 @@ fn distinct<T, K: Ord>(items: &[T], key: impl Fn(&T) -> K, field: &str) -> Resul
 
 fn held_mark(wire: WireHeldMark) -> Result<HeldMark, WireError> {
     Ok(HeldMark {
+        enterprise: domain(EnterpriseId::new(wire.enterprise))?,
         revision: revision(wire.revision)?,
         issued_at_ms: milliseconds(wire.issued_at_ms)?,
     })
@@ -824,8 +853,16 @@ fn admin_change(wire: WireAdminChange) -> Result<AdminChange, WireError> {
     })
 }
 
-fn envelope(text: &str, fields: [&str; 2]) -> Result<(String, Map<String, Value>), WireError> {
-    let Value::Object(mut object) = super::strict_json::parse(text).map_err(malformed)? else {
+fn envelope(
+    text: &str,
+    fields: [&str; 2],
+    shape: &jsonschema::Validator,
+) -> Result<(String, Map<String, Value>), WireError> {
+    let frame = super::strict_json::parse(text).map_err(malformed)?;
+    if let Some(error) = shape.iter_errors(&frame).next() {
+        return Err(malformed(format!("{} at {}", error, error.instance_path())));
+    }
+    let Value::Object(mut object) = frame else {
         return Err(malformed("a frame is an object"));
     };
     let Some(Value::String(id)) = object.remove("id") else {
@@ -841,7 +878,7 @@ fn envelope(text: &str, fields: [&str; 2]) -> Result<(String, Map<String, Value>
 }
 
 pub fn decode_request(text: &str) -> Result<Request, WireError> {
-    let (id, mut object) = envelope(text, ["method", "params"])?;
+    let (id, mut object) = envelope(text, ["method", "params"], &SHAPES.request)?;
     let Some(Value::String(method)) = object.remove("method") else {
         return Err(malformed("method"));
     };
@@ -1133,7 +1170,13 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
     }))
 }
 
-pub fn encode_response(response: &Response) -> Value {
+pub fn encode_response(response: &Response) -> Result<Value, WireError> {
+    let frame = frame_of(response);
+    decode_response(&frame.to_string())?;
+    Ok(frame)
+}
+
+fn frame_of(response: &Response) -> Value {
     let mut object = Map::new();
     object.insert("id".to_owned(), Value::String(response.id.clone()));
     let result = |fields: Value| ("result", fields);
@@ -1161,7 +1204,7 @@ pub fn encode_response(response: &Response) -> Value {
 }
 
 pub fn decode_response(text: &str) -> Result<Response, WireError> {
-    let (id, mut object) = envelope(text, ["result", "error"])?;
+    let (id, mut object) = envelope(text, ["result", "error"], &SHAPES.response)?;
     let answer = match (object.remove("result"), object.remove("error")) {
         (Some(result), None) => match value::<WireResult>(result)? {
             WireResult::View {

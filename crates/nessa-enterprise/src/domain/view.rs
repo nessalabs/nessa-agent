@@ -186,20 +186,23 @@ fn needed_people(record: &EnterpriseRecord, organization: &OrganizationId) -> BT
     people
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HeldMark {
+    pub enterprise: EnterpriseId,
     pub revision: Revision,
     pub issued_at_ms: u64,
 }
 
 pub fn not_modified(
-    after: Option<HeldMark>,
-    current: Revision,
+    after: Option<&HeldMark>,
+    current: &EnterpriseRecord,
     now_ms: u64,
     max_age_ms: u64,
 ) -> bool {
     after.is_some_and(|held| {
-        held.revision == current && now_ms.saturating_sub(held.issued_at_ms) < max_age_ms / 2
+        held.enterprise == current.id
+            && held.revision == current.revision
+            && now_ms.saturating_sub(held.issued_at_ms) < max_age_ms / 2
     })
 }
 

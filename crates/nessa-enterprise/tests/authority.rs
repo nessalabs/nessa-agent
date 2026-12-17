@@ -470,16 +470,17 @@ async fn the_feed_answers_not_modified_only_for_a_recent_view_of_the_current_rev
     };
     assert_eq!(*view.enterprise(), enterprise("solo-o1"));
     let held = HeldMark {
+        enterprise: view.enterprise().clone(),
         revision: view.revision(),
         issued_at_ms: view.issued_at_ms(),
     };
     assert_eq!(
-        world.store.view(&org("o1"), Some(held), 6).await,
+        world.store.view(&org("o1"), Some(held.clone()), 6).await,
         ViewAnswer::NotModified
     );
     let ViewAnswer::View(resigned) = world
         .store
-        .view(&org("o1"), Some(held), 5 + DEFAULT_MAX_AGE_MS / 2)
+        .view(&org("o1"), Some(held.clone()), 5 + DEFAULT_MAX_AGE_MS / 2)
         .await
     else {
         panic!("a quiet enterprise re-signs its view by half its maximum age")
@@ -490,7 +491,7 @@ async fn the_feed_answers_not_modified_only_for_a_recent_view_of_the_current_rev
         world.join(&org("o1"), "solo-o1").await,
         StoreAnswer::Committed(_)
     ));
-    let ViewAnswer::View(joined) = world.store.view(&org("o1"), Some(held), 7).await else {
+    let ViewAnswer::View(joined) = world.store.view(&org("o1"), Some(held.clone()), 7).await else {
         panic!("no view")
     };
     assert_eq!(*joined.enterprise(), world.e);

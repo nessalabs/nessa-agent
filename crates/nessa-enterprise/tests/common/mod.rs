@@ -7,6 +7,7 @@ use nessa_enterprise::domain::{
     IdentitySource, InviteId, Issuer, MembershipSource, OrgKeys, OrgName, OrgPolicy,
     OrgPublication, PersonId, PublicationParts, ServedEnterprise, ShareSubject, Subject,
 };
+use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const ISSUER: &str = "https://sign-in.example";
@@ -108,6 +109,7 @@ pub struct Published {
     pub admins: Vec<PersonId>,
     pub teams: Vec<(GroupId, Vec<PersonId>)>,
     pub needs: Vec<ShareSubject>,
+    pub origin: Option<HttpOrigin>,
 }
 
 impl Published {
@@ -119,6 +121,7 @@ impl Published {
             admins: Vec::new(),
             teams: Vec::new(),
             needs: Vec::new(),
+            origin: None,
         }
     }
 
@@ -126,7 +129,7 @@ impl Published {
         let teams: BTreeMap<GroupId, GroupName> = self
             .teams
             .iter()
-            .map(|(id, _)| (id.clone(), GroupName::new(id.as_str()).unwrap()))
+            .map(|(id, _)| (id.clone(), team_name(id)))
             .collect();
         let team_members = self
             .teams
@@ -143,8 +146,12 @@ impl Published {
             team_members,
             needs: self.needs.into_iter().collect(),
             keys: keys(seed),
-            origin: None,
+            origin: self.origin,
         })
         .unwrap()
     }
+}
+
+pub fn team_name(group: &GroupId) -> GroupName {
+    GroupName::new(format!("Team {}", group.as_str())).unwrap()
 }

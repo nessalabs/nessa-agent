@@ -23,6 +23,7 @@
         "params": {
           "organization": "o1",
           "after": {
+            "enterprise": "ent-e",
             "revision": 4,
             "issuedAtMs": 1000
           }
@@ -40,6 +41,7 @@
         "params": {
           "organization": "o1",
           "after": {
+            "enterprise": "ent-e",
             "revision": 0,
             "issuedAtMs": 1000
           }
@@ -85,6 +87,7 @@
         "params": {
           "organization": "o1",
           "after": {
+            "enterprise": "ent-e",
             "revision": 4,
             "issuedAtMs": 9007199254740992
           }
@@ -933,6 +936,63 @@
       "decoder": false
     },
     {
+      "name": "publish with a 2048-byte origin",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.publish",
+        "params": {
+          "publication": {
+            "organization": "o1",
+            "revision": 2,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "group": "t1",
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
+              }
+            ],
+            "needs": [
+              {
+                "kind": "person",
+                "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              {
+                "kind": "team",
+                "organization": "o2",
+                "group": "t2"
+              }
+            ],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
+            "origin": "https://o1.example:0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008443"
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
       "name": "publish with an origin over 2048 bytes is refused",
       "def": "Request",
       "value": {
@@ -982,12 +1042,88 @@
             "keys": [
               "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
             ],
-            "origin": "https://aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa.x"
+            "origin": "https://o1.example:00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008443"
           }
         }
       },
       "schema": false,
       "decoder": false
+    },
+    {
+      "name": "publish with an upper-case scheme",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.publish",
+        "params": {
+          "publication": {
+            "organization": "o1",
+            "revision": 2,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "group": "t1",
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
+              }
+            ],
+            "needs": [
+              {
+                "kind": "person",
+                "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              {
+                "kind": "team",
+                "organization": "o2",
+                "group": "t2"
+              }
+            ],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
+            "origin": "HTTPS://o1.example"
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "admin invites an organization whose name holds a line separator",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "s",
+          "expectedRevision": 3,
+          "change": {
+            "kind": "invite",
+            "organizationName": "A\u2028B",
+            "expiresAtMs": 5000
+          }
+        }
+      },
+      "schema": true,
+      "decoder": true
     },
     {
       "name": "leave",
@@ -1599,70 +1735,70 @@
             "kind": "setAdmins",
             "admins": [
               "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "pe_bbbbbbbbbbbbbbbbbbbbbbbbba",
-              "pe_ccccccccccccccccccccccccca",
-              "pe_ddddddddddddddddddddddddda",
-              "pe_eeeeeeeeeeeeeeeeeeeeeeeeea",
-              "pe_fffffffffffffffffffffffffa",
-              "pe_ggggggggggggggggggggggggga",
-              "pe_hhhhhhhhhhhhhhhhhhhhhhhhha",
-              "pe_iiiiiiiiiiiiiiiiiiiiiiiiia",
-              "pe_jjjjjjjjjjjjjjjjjjjjjjjjja",
-              "pe_kkkkkkkkkkkkkkkkkkkkkkkkka",
-              "pe_llllllllllllllllllllllllla",
-              "pe_mmmmmmmmmmmmmmmmmmmmmmmmma",
-              "pe_nnnnnnnnnnnnnnnnnnnnnnnnna",
-              "pe_oooooooooooooooooooooooooa",
-              "pe_pppppppppppppppppppppppppa",
-              "pe_qqqqqqqqqqqqqqqqqqqqqqqqqa",
-              "pe_rrrrrrrrrrrrrrrrrrrrrrrrra",
-              "pe_sssssssssssssssssssssssssa",
-              "pe_ttttttttttttttttttttttttta",
-              "pe_uuuuuuuuuuuuuuuuuuuuuuuuua",
-              "pe_vvvvvvvvvvvvvvvvvvvvvvvvva",
-              "pe_wwwwwwwwwwwwwwwwwwwwwwwwwa",
-              "pe_xxxxxxxxxxxxxxxxxxxxxxxxxa",
-              "pe_yyyyyyyyyyyyyyyyyyyyyyyyya",
-              "pe_zzzzzzzzzzzzzzzzzzzzzzzzza",
-              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "pe_bbbbbbbbbbbbbbbbbbbbbbbbba",
-              "pe_ccccccccccccccccccccccccca",
-              "pe_ddddddddddddddddddddddddda",
-              "pe_eeeeeeeeeeeeeeeeeeeeeeeeea",
-              "pe_fffffffffffffffffffffffffa",
-              "pe_ggggggggggggggggggggggggga",
-              "pe_hhhhhhhhhhhhhhhhhhhhhhhhha",
-              "pe_iiiiiiiiiiiiiiiiiiiiiiiiia",
-              "pe_jjjjjjjjjjjjjjjjjjjjjjjjja",
-              "pe_kkkkkkkkkkkkkkkkkkkkkkkkka",
-              "pe_llllllllllllllllllllllllla",
-              "pe_mmmmmmmmmmmmmmmmmmmmmmmmma",
-              "pe_nnnnnnnnnnnnnnnnnnnnnnnnna",
-              "pe_oooooooooooooooooooooooooa",
-              "pe_pppppppppppppppppppppppppa",
-              "pe_qqqqqqqqqqqqqqqqqqqqqqqqqa",
-              "pe_rrrrrrrrrrrrrrrrrrrrrrrrra",
-              "pe_sssssssssssssssssssssssssa",
-              "pe_ttttttttttttttttttttttttta",
-              "pe_uuuuuuuuuuuuuuuuuuuuuuuuua",
-              "pe_vvvvvvvvvvvvvvvvvvvvvvvvva",
-              "pe_wwwwwwwwwwwwwwwwwwwwwwwwwa",
-              "pe_xxxxxxxxxxxxxxxxxxxxxxxxxa",
-              "pe_yyyyyyyyyyyyyyyyyyyyyyyyya",
-              "pe_zzzzzzzzzzzzzzzzzzzzzzzzza",
-              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
-              "pe_bbbbbbbbbbbbbbbbbbbbbbbbba",
-              "pe_ccccccccccccccccccccccccca",
-              "pe_ddddddddddddddddddddddddda",
-              "pe_eeeeeeeeeeeeeeeeeeeeeeeeea",
-              "pe_fffffffffffffffffffffffffa",
-              "pe_ggggggggggggggggggggggggga",
-              "pe_hhhhhhhhhhhhhhhhhhhhhhhhha",
-              "pe_iiiiiiiiiiiiiiiiiiiiiiiiia",
-              "pe_jjjjjjjjjjjjjjjjjjjjjjjjja",
-              "pe_kkkkkkkkkkkkkkkkkkkkkkkkka",
-              "pe_llllllllllllllllllllllllla",
-              "pe_mmmmmmmmmmmmmmmmmmmmmmmmma"
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaab",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaac",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaad",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaae",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaf",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaag",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaah",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaai",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaj",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaak",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaal",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaam",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaan",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaao",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaap",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaq",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaar",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaas",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaat",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaau",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaav",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaw",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaax",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaay",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaz",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaa2",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaa3",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaa4",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaa5",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaa6",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaa7",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaba",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabb",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabc",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabd",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabe",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabf",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabg",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabh",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabi",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabj",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabk",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabl",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabm",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabn",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabo",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabp",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabq",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabr",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabs",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabt",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabu",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabv",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabw",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabx",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaby",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaabz",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaab2",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaab3",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaab4",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaab5",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaab6",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaab7",
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaca"
             ]
           }
         }

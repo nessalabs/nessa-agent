@@ -197,7 +197,7 @@ impl EnterpriseFeed for MemoryAuthority {
         let Some(record) = state.enterprises.get(&enterprise) else {
             return ViewAnswer::NotHeld;
         };
-        if not_modified(after, record.revision(), now_ms, self.max_age_ms) {
+        if not_modified(after.as_ref(), record, now_ms, self.max_age_ms) {
             return ViewAnswer::NotModified;
         }
         match view_for(record, organization, now_ms, self.max_age_ms) {
