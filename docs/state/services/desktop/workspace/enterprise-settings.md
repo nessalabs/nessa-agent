@@ -44,7 +44,7 @@ The gateway's side is the organization link (`enterprise.status`,
 | How old the view is | the gateway (`view.ageMs`) | whole minutes of the last answer |
 | The caller's role | the gateway (`role`, null in a served enterprise until E3) | shown only when named |
 | Which answer is shown | `teamReadReducer` | the newest answered ask for the gateway asked about now |
-| When to read | `useVisibilityPoll` (after settle, immediate) | every scheduled read, the first included: on open, then a minute after each read settles, while the page is open and visible |
+| When to read | `useVisibilityPoll` (after settle, immediate) | every read, the first and each Try again included: on open, then a minute after each read settles, while the page is open and visible |
 
 The window never ages the view itself, never decides whether it is fresh,
 and offers no change: joining, leaving, the organization rule, people and
