@@ -355,7 +355,12 @@ function meters(blocks: readonly Block[]): readonly string[] {
 export const summaryPlaceholder = /\{([A-Za-z0-9_-]+)\}/g
 
 function checkReferences(dashboard: Dashboard): void {
-  const sources = new Set(dashboard.sources.map((source) => source.id))
+  const sources = new Set<string>()
+  for (const source of dashboard.sources) {
+    if (sources.has(source.id))
+      throw new Unreadable(`Two sources are called ${source.id}`)
+    sources.add(source.id)
+  }
   const metrics = new Map<string, Metric>()
   for (const metric of dashboard.metrics) {
     if (metrics.has(metric.id))

@@ -155,8 +155,7 @@ export interface ArtifactAsk {
 
 export function artifactTitleOf(name: string): string {
   return name
-    .replace(/\.dashboard\.json$/i, "")
-    .replace(/\.[^.]+$/, "")
+    .replace(/(\.dashboard\.json|\.[^.]+)$/i, "")
     .replace(/[-_]+/g, " ")
     .replace(/^./, (first) => first.toUpperCase())
 }

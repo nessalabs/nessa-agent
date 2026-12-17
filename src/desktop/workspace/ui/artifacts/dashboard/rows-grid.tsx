@@ -8,11 +8,12 @@ const sampled = 200
 
 function columnsOf(source: DashboardSource): readonly VirtualTableColumn[] {
   const longest = new Map<string, number>()
-  for (const row of source.rows.slice(0, sampled))
+  source.rows.forEach((row, index) => {
     for (const name of Object.keys(row)) {
-      const length = (textOf(row[name]) ?? "").length
+      const length = index < sampled ? (textOf(row[name]) ?? "").length : 0
       longest.set(name, Math.max(longest.get(name) ?? name.length, length))
     }
+  })
   return [...longest].map(([name, length]) => ({
     key: name,
     header: name,

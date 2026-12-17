@@ -268,7 +268,13 @@ export function traceOf(
     result: resultOf(evaluations, { metric: id }) ?? "–",
   })
   if (value.kind === "number")
-    return { ...base, result, rows: value.rows, inputs: value.inputs.map(input) }
+    return {
+      ...base,
+      result,
+      rows: value.rows,
+      inputs: value.inputs.map(input),
+      ...(value.why === undefined ? {} : { problem: value.why }),
+    }
   if (value.kind === "rows") return { ...base, result, rows: value.rows, inputs: [] }
   const part = partsOf(value).find((each) => each.key === target.part)
   if (part)

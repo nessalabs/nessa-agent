@@ -22,6 +22,7 @@ export type Value =
       readonly value: number | undefined
       readonly rows: readonly number[]
       readonly inputs: readonly string[]
+      readonly why?: string
     }
   | {
       readonly kind: "groups"
@@ -92,8 +93,12 @@ const day = 86_400_000
 
 function dateOf(cell: Cell | undefined): number | undefined {
   if (typeof cell !== "string") return undefined
-  const at = Date.parse(`${cell.slice(0, 10)}T00:00:00Z`)
-  return Number.isFinite(at) ? at : undefined
+  const date = cell.slice(0, 10)
+  if (!/^\d{4}-\d{2}-\d{2}$/.test(date)) return undefined
+  const at = Date.parse(`${date}T00:00:00Z`)
+  return Number.isFinite(at) && new Date(at).toISOString().startsWith(date)
+    ? at
+    : undefined
 }
 
 export function weekOf(cell: Cell | undefined): string | undefined {
@@ -237,11 +242,19 @@ function evaluateOne(
         kind: "problem",
         problem: `${metric.id} divides metrics that are not numbers`,
       }
+    const value = divide(top.value, bottom.value)
+    const why =
+      value !== undefined
+        ? undefined
+        : top.value === undefined || bottom.value === undefined
+          ? `${top.value === undefined ? of : to} has no value to divide`
+          : `${to} is 0, so nothing can be divided by it`
     return {
       kind: "number",
-      value: divide(top.value, bottom.value),
+      value,
       rows: top.rows,
       inputs: [of, to],
+      ...(why === undefined ? {} : { why }),
     }
   }
   if ("median" in formula) {
@@ -254,7 +267,16 @@ function evaluateOne(
       kept.push(index)
       days.push(between)
     }
-    return { kind: "number", value: median(days), rows: kept, inputs: [] }
+    const value = median(days)
+    return {
+      kind: "number",
+      value,
+      rows: kept,
+      inputs: [],
+      ...(value === undefined
+        ? { why: `No row has both a ${from} and a ${until} date` }
+        : {}),
+    }
   }
   if ("countBy" in formula) {
     const { field, where, top } = formula.countBy

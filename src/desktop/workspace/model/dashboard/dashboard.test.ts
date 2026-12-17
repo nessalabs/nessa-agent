@@ -176,6 +176,35 @@ describe("a dashboard's numbers", () => {
     )
     expect(traceOf(loop, { metric: "a" })?.problem).toMatch(/worked out from itself/)
   })
+
+  it("[DASHBOARD-001|test|no-guessing] names why a ratio or a median has no value", () => {
+    const empty = evaluate(
+      read(
+        small({
+          sources: [
+            {
+              id: "issues",
+              name: "Issues",
+              file: "issues.json",
+              rows: [],
+            },
+          ],
+          blocks: [],
+        }),
+      ),
+    )
+    expect(traceOf(empty, { metric: "share" })?.problem).toBe(
+      "total is 0, so nothing can be divided by it",
+    )
+    expect(traceOf(empty, { metric: "days" })?.problem).toBe(
+      "No row has both a created and a closed date",
+    )
+  })
+
+  it("[DASHBOARD-001|test|no-guessing] does not read an impossible date as the next real one", () => {
+    expect(weekOf("2026-02-30")).toBeUndefined()
+    expect(weekOf("2026-03-04T10:00:00Z")).toBe("2026-03-02")
+  })
 })
 
 describe("reading a dashboard file", () => {
@@ -191,6 +220,11 @@ describe("reading a dashboard file", () => {
       problem: "A block shows a metric that is not here, missing",
     })
     expect(readDashboard(small({ format: "other" })).kind).toBe("unreadable")
+    const issues = { id: "issues", name: "Issues", file: "issues.json", rows }
+    expect(readDashboard(small({ sources: [issues, issues] }))).toEqual({
+      kind: "unreadable",
+      problem: "Two sources are called issues",
+    })
   })
 
   it("[DASHBOARD-001|test|bounded-filters] filters by plain text only, so a filter cannot stall the window", () => {
