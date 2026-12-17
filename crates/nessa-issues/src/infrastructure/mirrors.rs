@@ -134,6 +134,26 @@ pub(super) fn link(
     .transpose()
 }
 
+fn seen_status(
+    transaction: &Transaction<'_>,
+    binding: &MirrorBinding,
+    handle: &str,
+) -> Result<Option<crate::domain::Status>, StoreError> {
+    let [org, kind, id, project, registration] = key(binding);
+    let status: Option<Option<String>> = transaction
+        .query_row(
+            "SELECT status FROM provider_links WHERE organization_id = ?1 AND owner_kind = ?2 \
+             AND owner_id = ?3 AND project = ?4 AND registration = ?5 AND handle = ?6",
+            params![org, kind, id, project, registration, handle],
+            |row| row.get(0),
+        )
+        .optional()
+        .map_err(failed)?;
+    Ok(status
+        .flatten()
+        .and_then(|status| crate::domain::Status::parse(&status)))
+}
+
 fn holders(
     transaction: &Transaction<'_>,
     binding: &MirrorBinding,
@@ -211,7 +231,7 @@ fn withdraw(
     let [org, kind, id, project, registration] = key(binding);
     transaction
         .execute(
-            "UPDATE provider_links SET shared = 0, closed_at = ?7 \
+            "UPDATE provider_links SET shared = 0, closed_at = ?7, status = NULL \
              WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4 \
              AND registration = ?5 AND handle = ?6",
             params![org, kind, id, project, registration, handle, at],
@@ -296,19 +316,23 @@ fn place(
     }
     let url = extras.and_then(|extras| extras.url.clone());
     let state = extras.and_then(|extras| extras.state.clone());
+    let status = extras
+        .and_then(|extras| extras.status)
+        .map(|status| status.as_str());
     let keep_extras = extras.is_none();
     transaction
         .execute(
             "INSERT INTO provider_links (organization_id, owner_kind, owner_id, project, registration, \
-             handle, issue, scope, item, version, native, url, shared, closed_at, state) \
+             handle, issue, scope, item, version, native, url, shared, closed_at, state, status) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, \
-             CASE WHEN ?13 THEN NULL ELSE ?14 END, ?16) \
+             CASE WHEN ?13 THEN NULL ELSE ?14 END, ?16, ?17) \
              ON CONFLICT (organization_id, owner_kind, owner_id, project, registration, handle) \
              DO UPDATE SET issue = coalesce(excluded.issue, issue), scope = excluded.scope, \
              item = excluded.item, version = excluded.version, \
              native = CASE WHEN ?15 THEN native ELSE excluded.native END, \
              url = CASE WHEN ?15 THEN url ELSE excluded.url END, \
              state = CASE WHEN ?15 THEN state ELSE excluded.state END, \
+             status = CASE WHEN ?15 THEN status ELSE excluded.status END, \
              shared = CASE WHEN ?15 THEN shared ELSE excluded.shared END, \
              closed_at = CASE WHEN ?15 THEN closed_at ELSE excluded.closed_at END",
             params![
@@ -327,7 +351,8 @@ fn place(
                 shared,
                 page.at,
                 keep_extras,
-                state
+                state,
+                status
             ],
         )
         .map_err(failed)?;
@@ -462,8 +487,9 @@ fn apply(
                         return Ok(Err(MirrorRefusal::Stale));
                     };
                     let now = page.at.max(stored.updated_at);
+                    let seen = seen_status(transaction, binding, handle)?;
                     if let Ok(change) =
-                        stored.take_from_provider(stored.version, (**fields).clone(), now)
+                        stored.take_from_provider(stored.version, (**fields).clone(), seen, now)
                     {
                         let entries = tracker_entries(issue, &change);
                         if commit_in(transaction, &binding.owner, stored.version, change, entries)?
@@ -496,18 +522,16 @@ fn apply(
         } => {
             let known = link(transaction, binding, handle)?;
             let shared = known.as_ref().is_some_and(|row| row.shared);
-            if shared {
-                if let Err(refused) = displace(
-                    transaction,
-                    binding,
-                    &page.scope,
-                    item,
-                    handle,
-                    page.at,
-                    effect,
-                )? {
-                    return Ok(Err(refused));
-                }
+            if let Err(refused) = displace(
+                transaction,
+                binding,
+                &page.scope,
+                item,
+                handle,
+                page.at,
+                effect,
+            )? {
+                return Ok(Err(refused));
             }
             place(
                 transaction,
@@ -522,9 +546,38 @@ fn apply(
                 effect,
             )?;
         }
-        MirrorWrite::Withdraw { handle } => {
+        MirrorWrite::Withdraw {
+            handle,
+            item,
+            version,
+        } => {
+            if let Err(refused) = displace(
+                transaction,
+                binding,
+                &page.scope,
+                item,
+                handle,
+                page.at,
+                effect,
+            )? {
+                return Ok(Err(refused));
+            }
             if let Err(refused) = withdraw(transaction, binding, handle, page.at, effect)? {
                 return Ok(Err(refused));
+            }
+            if link(transaction, binding, handle)?.is_some() {
+                place(
+                    transaction,
+                    binding,
+                    page,
+                    handle,
+                    item,
+                    version,
+                    None,
+                    false,
+                    None,
+                    effect,
+                )?;
             }
         }
         MirrorWrite::Remove { handle } => {
@@ -598,6 +651,10 @@ fn commit_page(
     Ok(Ok(effect))
 }
 
+fn json_list(values: &[String]) -> String {
+    serde_json::to_string(values).unwrap_or_else(|_| "[]".to_owned())
+}
+
 fn set_scopes(
     connection: &mut Connection,
     binding: &MirrorBinding,
@@ -609,58 +666,71 @@ fn set_scopes(
         return Ok(Err(MirrorRefusal::Fenced));
     }
     let [org, kind, id, project, registration] = key(binding);
+    let version = int(binding.version)?;
+    transaction
+        .execute(
+            "DELETE FROM provider_scan_items \
+             WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4 \
+             AND (registration <> ?5 OR scope IN (SELECT scope FROM provider_scopes \
+               WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4 \
+               AND registration = ?5 AND source_version <> ?6) \
+             OR scope NOT IN (SELECT value FROM json_each(?7)))",
+            params![
+                org,
+                kind,
+                id,
+                project,
+                registration,
+                version,
+                json_list(attested)
+            ],
+        )
+        .map_err(failed)?;
     transaction
         .execute(
             "DELETE FROM provider_scopes \
              WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4 \
-             AND (registration <> ?5 OR source_version <> ?6)",
-            params![org, kind, id, project, registration, int(binding.version)?],
+             AND (registration <> ?5 OR source_version <> ?6 \
+             OR scope NOT IN (SELECT value FROM json_each(?7)))",
+            params![
+                org,
+                kind,
+                id,
+                project,
+                registration,
+                version,
+                json_list(attested)
+            ],
         )
         .map_err(failed)?;
     let mut effect = PageEffect::default();
-    for row in scope_rows(&transaction, binding)? {
-        if attested.contains(&row.scope) {
-            continue;
-        }
-        let shared: Vec<String> = {
-            let mut statement = transaction
-                .prepare(
-                    "SELECT handle FROM provider_links \
-                     WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 \
-                     AND project = ?4 AND registration = ?5 AND scope = ?6 AND shared = 1",
-                )
-                .map_err(failed)?;
-            let rows = statement
-                .query_map(
-                    params![org, kind, id, project, registration, row.scope],
-                    |r| r.get(0),
-                )
-                .map_err(failed)?
-                .collect::<Result<Vec<String>, _>>()
-                .map_err(failed)?;
-            rows
+    let released: Vec<(String, String)> = {
+        let mut statement = transaction
+            .prepare(
+                "SELECT registration, handle FROM provider_links \
+                 WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 \
+                 AND project = ?4 AND shared = 1 \
+                 AND (registration <> ?5 OR scope NOT IN (SELECT value FROM json_each(?6)))",
+            )
+            .map_err(failed)?;
+        let rows = statement
+            .query_map(
+                params![org, kind, id, project, registration, json_list(attested)],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(failed)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(failed)?;
+        rows
+    };
+    for (other, handle) in released {
+        let holder = MirrorBinding {
+            registration: other,
+            ..binding.clone()
         };
-        for handle in shared {
-            if let Err(refused) = withdraw(&transaction, binding, &handle, at, &mut effect)? {
-                return Ok(Err(refused));
-            }
+        if let Err(refused) = withdraw(&transaction, &holder, &handle, at, &mut effect)? {
+            return Ok(Err(refused));
         }
-        transaction
-            .execute(
-                "DELETE FROM provider_scopes \
-                 WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4 \
-                 AND registration = ?5 AND scope = ?6",
-                params![org, kind, id, project, registration, row.scope],
-            )
-            .map_err(failed)?;
-        transaction
-            .execute(
-                "DELETE FROM provider_scan_items \
-                 WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4 \
-                 AND registration = ?5 AND scope = ?6",
-                params![org, kind, id, project, registration, row.scope],
-            )
-            .map_err(failed)?;
     }
     for scope in attested {
         transaction

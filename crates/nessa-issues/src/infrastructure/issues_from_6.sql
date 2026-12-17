@@ -43,6 +43,9 @@ CREATE TABLE provider_links (
     url TEXT CHECK (length(url) <= 2048),
     -- The provider's own name for the item's workflow state.
     state TEXT CHECK (length(state) <= 2048),
+    -- The provider's normalized status when it last changed, so only a change
+    -- the provider made moves the issue's status.
+    status TEXT CHECK (status IN ('backlog', 'todo', 'working', 'review', 'done', 'canceled')),
     shared INTEGER NOT NULL CHECK (shared IN (0, 1)),
     closed_at INTEGER,
     CHECK ((shared = 1) = (closed_at IS NULL)),
@@ -84,6 +87,8 @@ CREATE TABLE provider_writes (
     scope TEXT NOT NULL CHECK (length(scope) BETWEEN 1 AND 2048),
     version TEXT NOT NULL CHECK (length(version) BETWEEN 1 AND 2048),
     writer TEXT NOT NULL CHECK (length(writer) BETWEEN 1 AND 256),
+    -- The ids of the policies that decided the write, as a JSON array.
+    decided_by TEXT NOT NULL CHECK (json_valid(decided_by)),
     kind TEXT NOT NULL CHECK (kind IN ('comment', 'react')),
     -- For a reaction: '' is the issue itself, otherwise the comment's key.
     target TEXT CHECK (length(target) <= 2048),

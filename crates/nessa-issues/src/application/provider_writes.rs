@@ -23,6 +23,7 @@ pub struct WriteReceipt {
     pub writer: String,
     pub act: WriteAct,
     pub permitted: bool,
+    pub decided_by: Vec<String>,
     pub at: i64,
 }
 

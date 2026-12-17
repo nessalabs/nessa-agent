@@ -74,6 +74,7 @@ async fn world() -> World {
                         native: None,
                         url: None,
                         state: None,
+                        status: None,
                     },
                     issue: Shared::Open(Box::new(new_mirror(&project(), "1", fields, 10).unwrap())),
                 }],
@@ -100,6 +101,7 @@ fn receipt(intent: &str, run: &str, act: WriteAct) -> WriteReceipt {
         writer: "p".to_owned(),
         act,
         permitted: true,
+        decided_by: vec!["provider-comment-own-issue".to_owned()],
         at: 20,
     }
 }

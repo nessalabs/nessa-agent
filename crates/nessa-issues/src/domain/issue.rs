@@ -464,7 +464,7 @@ impl Issue {
         Ok(self.moved(target, now))
     }
 
-    pub(super) fn moved(&self, target: Status, now: i64) -> Change {
+    fn moved(&self, target: Status, now: i64) -> Change {
         let mut issue = self.next(now);
         issue.status = target;
         let mut ended = Vec::new();

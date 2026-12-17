@@ -20,8 +20,8 @@ pub use linked_work::{
     PullState, ReviewState, Roll, MAX_CHECKS, MAX_LINKED_ISSUES, MAX_PULLS,
 };
 pub use mirror::{
-    provider_text, text_hash, tracker_text, tracker_title, LinkRole, ProviderFields, Seen,
-    TrackerText,
+    provider_opening_status, provider_text, text_hash, tracker_text, tracker_title, LinkRole,
+    ProviderFields, Seen, TrackerText,
 };
 pub use values::{
     CommentBody, Description, Intent, Label, Labels, Priority, Status, Title, ValueError,

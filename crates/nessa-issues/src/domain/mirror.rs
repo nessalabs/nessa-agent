@@ -108,6 +108,7 @@ impl super::Issue {
         &self,
         base: u64,
         fields: ProviderFields,
+        seen: Option<super::Status>,
         now: i64,
     ) -> Result<super::Change, super::IssueRefusal> {
         let edited = self.edit(
@@ -128,15 +129,42 @@ impl super::Issue {
             Err(super::IssueRefusal::Unchanged) => None,
             Err(refused) => return Err(refused),
         };
-        if fields.status != self.status {
-            let from = change.as_ref().map_or(self, |change| &change.issue);
-            let moved = from.moved(fields.status, now);
-            change = Some(match change {
-                None => moved,
-                Some(first) => first.then(moved),
-            });
+        if seen != Some(fields.status) {
+            for to in provider_moves(
+                change.as_ref().map_or(self, |change| &change.issue).status,
+                fields.status,
+            ) {
+                let from = change.as_ref().map_or(self, |change| &change.issue);
+                let Ok(moved) = from.person_move(from.version, to, now) else {
+                    break;
+                };
+                change = Some(match change {
+                    None => moved,
+                    Some(first) => first.then(moved),
+                });
+            }
         }
         change.ok_or(super::IssueRefusal::Unchanged)
+    }
+}
+
+fn provider_moves(local: super::Status, provider: super::Status) -> Vec<super::PersonMove> {
+    use super::{PersonMove, Status};
+    match (local.is_closed(), provider) {
+        (false, Status::Done) => vec![PersonMove::Close],
+        (false, Status::Canceled) => vec![PersonMove::Cancel],
+        (true, Status::Backlog) => vec![PersonMove::Reopen, PersonMove::Park],
+        (true, status) if !status.is_closed() => vec![PersonMove::Reopen],
+        (false, Status::Backlog) if local == Status::Todo => vec![PersonMove::Park],
+        (false, Status::Todo) if local == Status::Backlog => vec![PersonMove::Unpark],
+        _ => Vec::new(),
+    }
+}
+
+pub fn provider_opening_status(provider: super::Status) -> super::Status {
+    match provider {
+        super::Status::Working | super::Status::Review => super::Status::Todo,
+        status => status,
     }
 }
 

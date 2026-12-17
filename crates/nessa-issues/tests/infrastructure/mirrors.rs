@@ -108,6 +108,10 @@ impl World {
     }
 
     async fn share(&self, handle: &str, item: &str, title: &str) -> MirrorWrite {
+        self.share_as(handle, item, title, Status::Todo).await
+    }
+
+    async fn share_as(&self, handle: &str, item: &str, title: &str, status: Status) -> MirrorWrite {
         let link = self.link(handle).await;
         MirrorWrite::Share {
             handle: handle.to_owned(),
@@ -117,15 +121,10 @@ impl World {
                 native: Some("{\"n\":1}".to_owned()),
                 url: None,
                 state: Some("open".to_owned()),
+                status: Some(status),
             },
-            issue: Shared::for_read(
-                link.as_ref(),
-                &project(),
-                item,
-                fields(title, Status::Todo),
-                10,
-            )
-            .unwrap(),
+            issue: Shared::for_read(link.as_ref(), &project(), item, fields(title, status), 10)
+                .unwrap(),
         }
     }
 
@@ -244,6 +243,8 @@ async fn spec_provider_024_reclassified_withdrawn() {
             false,
             vec![MirrorWrite::Withdraw {
                 handle: "h1".to_owned(),
+                item: "i1".to_owned(),
+                version: "v-local".to_owned(),
             }],
         )
         .await
@@ -492,8 +493,71 @@ async fn spec_provider_024_reselect_full_scan() {
 }
 
 #[test]
-fn a_new_mirror_names_its_item_and_the_provider() {
+fn a_new_mirror_names_its_item_and_opens_a_lead_only_status_as_todo() {
     let new = new_mirror(&project(), "item-1", fields("T", Status::Working), 3).unwrap();
-    assert_eq!(new.issue.status, Status::Working);
+    assert_eq!(new.issue.status, Status::Todo);
     assert_eq!(new.issue.mirror_of.unwrap().reference(), "item-1");
+}
+
+fn withdraw_at(handle: &str, item: &str) -> MirrorWrite {
+    MirrorWrite::Withdraw {
+        handle: handle.to_owned(),
+        item: item.to_owned(),
+        version: "v-local".to_owned(),
+    }
+}
+
+#[tokio::test]
+async fn a_local_only_put_from_another_scope_moves_the_link_and_rescans_the_scope_it_left() {
+    let world = world().await;
+    world.scopes(&["s1", "s2"]).await;
+    let write = world.share("h1", "a", "First").await;
+    world.page("s1", "c1", false, vec![write]).await.unwrap();
+    world.page("s2", "d1", false, Vec::new()).await.unwrap();
+    let before = world.scope("s1").await.epoch;
+    let effect = world
+        .page("s2", "d2", false, vec![withdraw_at("h1", "b")])
+        .await
+        .unwrap();
+    assert_eq!(effect.rescans, vec!["s1".to_owned()]);
+    let link = world.link("h1").await.unwrap();
+    assert_eq!(
+        (link.scope.as_str(), link.item.as_str(), link.shared),
+        ("s2", "b", false)
+    );
+    assert!(world.scope("s1").await.epoch > before);
+}
+
+#[tokio::test]
+async fn a_local_only_put_frees_its_address_from_another_mirror() {
+    let world = world().await;
+    world.scopes(&["s1"]).await;
+    let write = world.share("h1", "x", "First").await;
+    world.page("s1", "c1", false, vec![write]).await.unwrap();
+    let id = world.link("h1").await.unwrap().issue.unwrap();
+    let effect = world
+        .page("s1", "c2", false, vec![withdraw_at("h2", "x")])
+        .await
+        .unwrap();
+    assert_eq!(effect.withdrawn, vec![id]);
+    assert!(!world.link("h1").await.unwrap().shared);
+    assert!(world.link("h2").await.is_none());
+}
+
+#[tokio::test]
+async fn only_a_status_change_the_provider_made_moves_the_mirror() {
+    let world = world().await;
+    world.scopes(&["s1"]).await;
+    let write = world.share_as("h1", "x", "One", Status::Working).await;
+    world.page("s1", "c1", false, vec![write]).await.unwrap();
+    assert_eq!(world.status("h1").await, Status::Todo);
+    let write = world.share_as("h1", "x", "Two", Status::Working).await;
+    world.page("s1", "c2", false, vec![write]).await.unwrap();
+    assert_eq!(world.status("h1").await, Status::Todo);
+    let write = world.share_as("h1", "x", "Three", Status::Done).await;
+    world.page("s1", "c3", false, vec![write]).await.unwrap();
+    assert_eq!(world.status("h1").await, Status::Done);
+    let write = world.share_as("h1", "x", "Four", Status::Backlog).await;
+    world.page("s1", "c4", false, vec![write]).await.unwrap();
+    assert_eq!(world.status("h1").await, Status::Backlog);
 }

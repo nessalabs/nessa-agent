@@ -44,6 +44,7 @@ pub struct MirrorExtras {
     pub native: Option<String>,
     pub url: Option<String>,
     pub state: Option<String>,
+    pub status: Option<crate::domain::Status>,
 }
 
 #[derive(Debug, Clone)]
@@ -77,6 +78,8 @@ pub enum MirrorWrite {
     },
     Withdraw {
         handle: String,
+        item: String,
+        version: String,
     },
     Remove {
         handle: String,
@@ -88,7 +91,7 @@ impl MirrorWrite {
         match self {
             Self::Share { handle, .. }
             | Self::Place { handle, .. }
-            | Self::Withdraw { handle }
+            | Self::Withdraw { handle, .. }
             | Self::Remove { handle } => handle,
         }
     }
@@ -192,7 +195,7 @@ pub fn new_mirror(
         project: project.clone(),
         title: fields.title,
         description: fields.text.description,
-        status: fields.status,
+        status: crate::domain::provider_opening_status(fields.status),
         priority: Priority::None,
         labels: fields.labels,
         parent: None,

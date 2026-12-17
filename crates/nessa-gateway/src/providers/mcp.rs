@@ -12,8 +12,8 @@ use serde_json::{json, Value};
 use std::{collections::BTreeMap, sync::Arc, time::Duration};
 use tokio::io::{AsyncRead, AsyncWrite};
 
-pub const MESSAGE_LIMIT: usize = 1 << 20;
-pub const NATIVE_LIMIT: usize = 64 * 1024;
+pub const MESSAGE_LIMIT: usize = super::FRAME_LIMIT as usize;
+pub const NATIVE_LIMIT: usize = nessa_issues::infrastructure::NATIVE_MAX_BYTES;
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 const PAGES_PER_SCOPE: usize = 20;
 
@@ -32,7 +32,7 @@ pub(crate) enum Failure {
 }
 
 impl Failure {
-    fn parse(code: &str) -> Self {
+    pub(crate) fn parse(code: &str) -> Self {
         match code {
             "revoked" => Self::Revoked,
             "gone" => Self::Gone,
@@ -61,7 +61,7 @@ impl Failure {
     }
 }
 
-fn validator(name: &str) -> Option<&'static Validator> {
+pub(crate) fn validator(name: &str) -> Option<&'static Validator> {
     static VALIDATORS: std::sync::LazyLock<Option<Vec<(String, Validator)>>> =
         std::sync::LazyLock::new(|| {
             let schema: Value =
@@ -77,7 +77,9 @@ fn validator(name: &str) -> Option<&'static Validator> {
                 .ok()?;
             let defs = schema["$defs"].as_object()?;
             defs.keys()
-                .filter(|name| name.ends_with(".output") || *name == "failure")
+                .filter(|name| {
+                    name.ends_with(".output") || name.ends_with(".input") || *name == "failure"
+                })
                 .map(|name| {
                     let selected =
                         json!({"$defs": schema["$defs"], "$ref": format!("#/$defs/{name}")});
@@ -144,7 +146,7 @@ impl Client {
             return Err(if failure.is_valid(content) {
                 Failure::parse(content["code"].as_str().unwrap_or_default())
             } else {
-                Failure::Broken
+                Failure::Unavailable
             });
         }
         let schema = validator(&format!("{tool}.output")).ok_or(Failure::Unavailable)?;
@@ -226,17 +228,16 @@ pub(super) async fn exchange(
             Ok(())
         }
         Job::Mirror(mirror) => {
-            let audit = MirrorRun {
+            let run = MirrorRun {
                 store: source.mirrors.as_ref(),
                 binding: mirror.binding.clone(),
                 scopes: &source.scopes,
                 at: mirror.at,
                 admitted: scope.map(|scope| scope.admitted),
                 check_only: mirror.check_only,
-            }
-            .run(&client)
-            .await;
-            mirror.audit = Some(audit);
+            };
+            let audit = mirror.audit.insert(MirrorAudit::default());
+            run.run_into(&client, audit).await;
             Ok(())
         }
         _ => Err(Unavailable),
@@ -263,30 +264,31 @@ enum PageEnd {
 }
 
 impl MirrorRun<'_, '_> {
-    pub(crate) async fn run(&self, client: &Client) -> MirrorAudit {
-        let mut audit = MirrorAudit::default();
+    pub(crate) async fn run_into(&self, client: &Client, audit: &mut MirrorAudit) {
+        audit.outcome = MirrorOutcome::Unavailable;
         for scope in self.scopes {
             match client.open_scope(scope).await {
                 Ok(caps) if caps.iter().any(|cap| cap == "read") => {}
                 Ok(_) => {
                     audit.outcome = MirrorOutcome::Unavailable;
-                    return audit;
+                    return;
                 }
                 Err(Failure::Revoked) => {
                     audit.outcome = MirrorOutcome::Revoked;
-                    return audit;
+                    return;
                 }
                 Err(_) => {
                     audit.outcome = MirrorOutcome::Unavailable;
-                    return audit;
+                    return;
                 }
             }
         }
         if self.check_only {
-            return audit;
+            audit.outcome = MirrorOutcome::Complete;
+            return;
         }
-        let Some(mut rows) = self.rows(&mut audit).await else {
-            return audit;
+        let Some(mut rows) = self.rows(audit).await else {
+            return;
         };
         let mut paging = false;
         for scope in self.scopes {
@@ -297,7 +299,7 @@ impl MirrorRun<'_, '_> {
                     break;
                 }
                 pages += 1;
-                match self.page(client, &row, &mut audit).await {
+                match self.page(client, &row, audit).await {
                     PageEnd::Done => break,
                     PageEnd::More => {}
                     PageEnd::Stop(why) => {
@@ -318,16 +320,17 @@ impl MirrorRun<'_, '_> {
                     }
                     PageEnd::Fenced => {}
                 }
-                match self.rows(&mut audit).await {
+                match self.rows(audit).await {
                     Some(fresh) => rows = fresh,
-                    None => return audit,
+                    None => return,
                 }
             }
         }
-        if paging || rows.iter().any(|row| row.scanning) {
-            audit.outcome = MirrorOutcome::Paging;
-        }
-        audit
+        audit.outcome = if paging || rows.iter().any(|row| row.scanning) {
+            MirrorOutcome::Paging
+        } else {
+            MirrorOutcome::Complete
+        };
     }
 
     async fn rows(&self, audit: &mut MirrorAudit) -> Option<Vec<ScopeRow>> {
@@ -368,7 +371,11 @@ impl MirrorRun<'_, '_> {
         if more && next == from {
             return PageEnd::Stop("cursorDidNotMove");
         }
-        let changes = page["changes"].as_array().cloned().unwrap_or_default();
+        let mut changes = page["changes"].as_array().cloned().unwrap_or_default();
+        let mut seen = std::collections::BTreeSet::new();
+        changes.reverse();
+        changes.retain(|change| seen.insert(change["handle"].as_str().map(str::to_owned)));
+        changes.reverse();
         for _ in 0..3 {
             let handles: Vec<String> = changes
                 .iter()
@@ -438,24 +445,24 @@ impl MirrorRun<'_, '_> {
         if change["kind"] == "remove" {
             return Ok(Some(MirrorWrite::Remove { handle }));
         }
-        let withdraw = || {
-            Ok(known
-                .is_some_and(|link| link.shared)
-                .then(|| MirrorWrite::Withdraw {
-                    handle: handle.clone(),
-                }))
-        };
         if change["contentKind"] != "issue" {
             return Ok(None);
-        }
-        if change["classification"] != "shareable" {
-            return withdraw();
         }
         let item = change["address"]["item"]
             .as_str()
             .ok_or("malformed")?
             .to_owned();
         let version = change["version"].as_str().ok_or("malformed")?.to_owned();
+        let withdraw = || {
+            Ok(Some(MirrorWrite::Withdraw {
+                handle: handle.clone(),
+                item: item.clone(),
+                version: version.clone(),
+            }))
+        };
+        if change["classification"] != "shareable" {
+            return withdraw();
+        }
         let key = json!({ "scope": scope, "handle": handle, "version": version });
         let place = || {
             Ok(Some(MirrorWrite::Place {
@@ -506,6 +513,7 @@ impl MirrorRun<'_, '_> {
             &labels,
         )
         .ok_or("malformed")?;
+        let status = Some(fields.status);
         let issue = Shared::for_read(known, &self.binding.project, &item, fields, self.at)
             .map_err(|_| "malformed")?;
         Ok(Some(MirrorWrite::Share {
@@ -516,6 +524,7 @@ impl MirrorRun<'_, '_> {
                 native: Some(native),
                 url,
                 state: content["workflow"]["native"].as_str().map(str::to_owned),
+                status,
             },
             issue,
         }))

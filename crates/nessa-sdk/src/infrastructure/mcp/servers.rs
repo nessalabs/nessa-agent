@@ -1162,20 +1162,7 @@ impl McpServers {
         timeout: Duration,
     ) -> Result<Value, McpError> {
         let own = self.newest(session, server).ok_or(McpError::NoSession)?;
-        let mut params = json!({ "name": name });
-        if let Some(arguments) = arguments {
-            params["arguments"] = arguments;
-        }
-        let result = own
-            .connection
-            .request("tools/call", Some(params), timeout)
-            .await?;
-        if !result.is_object() {
-            return Err(McpError::Malformed(
-                "a tools/call result that is not an object".into(),
-            ));
-        }
-        Ok(result)
+        tools_call(&own.connection, name, arguments, timeout).await
     }
 
     /// Read the MCP App resource `uri` over `session`'s own newest open
@@ -1450,7 +1437,8 @@ impl McpSession {
     }
 
     /// Call the tool `name` on this session's server within `timeout`, for a
-    /// session opened outside a conversation ([`McpServers::open_once`]).
+    /// session opened outside a conversation ([`McpServers::open_once`] or
+    /// [`McpServers::open_over`]).
     ///
     /// # Errors
     ///
@@ -1464,24 +1452,11 @@ impl McpSession {
         arguments: Option<Value>,
         timeout: Duration,
     ) -> Result<Value, McpError> {
-        let mut params = json!({ "name": name });
-        if let Some(arguments) = arguments {
-            params["arguments"] = arguments;
-        }
-        let result = contain_caller_wake(
+        contain_caller_wake(
             format!("MCP tool call on {}", self.server()),
-            self.owner
-                .0
-                .connection
-                .request("tools/call", Some(params), timeout),
+            tools_call(&self.owner.0.connection, name, arguments, timeout),
         )
-        .await?;
-        if !result.is_object() {
-            return Err(McpError::Malformed(
-                "a tools/call result that is not an object".into(),
-            ));
-        }
-        Ok(result)
+        .await
     }
 
     async fn read_ui_resource_now(&self, uri: &UiResourceUri) -> Result<UiResource, McpError> {
@@ -1944,4 +1919,25 @@ fn listed_as(first: &ListedTool, visibility: UiVisibility) -> ListedTool {
         ToolUi::new(first.ui().resource_uri().cloned(), visibility),
     )
     .with_hints(first.hints())
+}
+
+async fn tools_call(
+    connection: &Connection,
+    name: &str,
+    arguments: Option<Value>,
+    timeout: Duration,
+) -> Result<Value, McpError> {
+    let mut params = json!({ "name": name });
+    if let Some(arguments) = arguments {
+        params["arguments"] = arguments;
+    }
+    let result = connection
+        .request("tools/call", Some(params), timeout)
+        .await?;
+    if !result.is_object() {
+        return Err(McpError::Malformed(
+            "a tools/call result that is not an object".into(),
+        ));
+    }
+    Ok(result)
 }

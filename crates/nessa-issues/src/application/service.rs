@@ -204,6 +204,10 @@ impl IssuesService {
         self.sources.as_ref()
     }
 
+    pub fn now_millis(&self) -> i64 {
+        self.clock.now_millis()
+    }
+
     pub fn with_linked(mut self, linked: Arc<LinkedWorkReads>) -> Self {
         self.linked = Some(linked);
         self

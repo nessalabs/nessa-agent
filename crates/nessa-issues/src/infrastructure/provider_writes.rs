@@ -1,5 +1,6 @@
 use super::mirrors::{current, key, link};
 use super::store::{failed, LocalIssueStore};
+use crate::application::StoreError;
 use crate::application::{
     IssueFuture, Journaled, MirrorBinding, MirrorLinkRow, ProviderWriteJournal, WriteAct,
     WriteReceipt, WriteRow, WriteSettled,
@@ -56,8 +57,8 @@ fn journal(
     let inserted = connection.execute(
         "INSERT INTO provider_writes (organization_id, owner_kind, owner_id, project, \
          registration, intent, run, handle, scope, version, writer, kind, target, reaction, \
-         wanted, state, at, settled_at) \
-         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18)",
+         wanted, state, at, settled_at, decided_by) \
+         VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, ?14, ?15, ?16, ?17, ?18, ?19)",
         params![
             org,
             kind,
@@ -76,7 +77,8 @@ fn journal(
             wanted,
             state,
             receipt.at,
-            settled
+            settled,
+            serde_json::to_string(&receipt.decided_by).map_err(|_| StoreError::Unavailable)?
         ],
     );
     match inserted {

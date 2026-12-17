@@ -1,11 +1,14 @@
 use super::board::{Job, Scope};
-use super::mcp::{Client, Failure};
+use super::mcp::{validator, Client, Failure};
 use super::{McpSource, Probe, ProbeError};
 use futures_util::future::BoxFuture;
 use nessa_auth::application::{ports::Clock, session::AuthenticatedSession};
-use nessa_issues::application::{Journaled, MirrorBinding, WriteAct, WriteReceipt, WriteSettled};
+use nessa_issues::application::{
+    Journaled, MirrorBinding, ProviderWriteJournal, WriteAct, WriteReceipt, WriteSettled,
+};
 use serde_json::{json, Value};
 use std::future::Future;
+use std::sync::{Arc, Mutex, PoisonError};
 use uuid::Uuid;
 
 pub const COMMENT_LIMIT: usize = 64 * 1024;
@@ -16,8 +19,14 @@ pub struct ProviderWrite {
     pub scope: String,
     pub handle: String,
     pub version: String,
-    pub writer: String,
+    pub intent: String,
     pub act: WriteAct,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WriteDecision {
+    pub permitted: bool,
+    pub policies: Vec<String>,
 }
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
@@ -44,25 +53,59 @@ pub enum WriteOutcome {
 
 pub(crate) struct WriteJob {
     request: ProviderWrite,
-    intent: String,
+    writer: String,
     at: i64,
+    decided_by: Arc<Mutex<Vec<String>>>,
     journaled: bool,
+    settled: Option<WriteSettled>,
     outcome: Option<WriteOutcome>,
 }
 
 impl WriteJob {
-    pub(crate) fn new(request: ProviderWrite, intent: String, at: i64) -> Self {
+    pub(crate) fn new(request: ProviderWrite, writer: String, at: i64) -> Self {
         Self {
             request,
-            intent,
+            writer,
             at,
+            decided_by: Arc::default(),
             journaled: false,
+            settled: None,
             outcome: None,
         }
     }
 
-    pub(crate) fn outcome(&self) -> Option<&WriteOutcome> {
-        self.outcome.as_ref()
+    pub(crate) fn decided_by(&self) -> Arc<Mutex<Vec<String>>> {
+        self.decided_by.clone()
+    }
+
+    pub(crate) async fn finish(
+        &self,
+        journal: &dyn ProviderWriteJournal,
+        stopped: Option<WriteOutcome>,
+        at: i64,
+    ) -> WriteOutcome {
+        let binding = self.request.binding.clone();
+        let intent = self.request.intent.clone();
+        if let Some(settled) = &self.settled {
+            return match journal
+                .settle_write(binding, intent, settled.clone(), at)
+                .await
+            {
+                Ok(true) => self.outcome.clone().unwrap_or(WriteOutcome::Unknown),
+                _ => WriteOutcome::Unknown,
+            };
+        }
+        if let (Some(outcome), false) = (&self.outcome, self.journaled) {
+            return outcome.clone();
+        }
+        let lost = journal
+            .settle_write(binding, intent, WriteSettled::Unknown, at)
+            .await;
+        if self.journaled || !matches!(lost, Ok(false)) {
+            WriteOutcome::Unknown
+        } else {
+            stopped.unwrap_or(WriteOutcome::Refused(WriteRefusal::Unavailable))
+        }
     }
 }
 
@@ -74,17 +117,18 @@ impl Probe {
         launch: impl Future<Output = Option<AuthenticatedSession>>,
         cleanup: impl Future<Output = Option<AuthenticatedSession>>,
         request: ProviderWrite,
-        permitted: &'a (dyn Fn() -> BoxFuture<'a, bool> + Sync),
+        decide: &'a (dyn Fn() -> BoxFuture<'a, WriteDecision> + Sync),
     ) -> WriteOutcome {
         let Some(source) = &self.mcp else {
             return WriteOutcome::Refused(WriteRefusal::Unsupported);
         };
-        let binding = request.binding.clone();
-        let mut job = Job::Write(Box::new(WriteJob::new(
+        let job = WriteJob::new(
             request,
-            Uuid::new_v4().to_string(),
-            i64::try_from(clock.unix_milliseconds()).unwrap_or(i64::MAX),
-        )));
+            session.context().principal_id().as_str().to_owned(),
+            millis(clock),
+        );
+        let decided_by = job.decided_by();
+        let mut job = Job::Write(Box::new(job));
         let ran = self
             .run(
                 session,
@@ -95,29 +139,30 @@ impl Probe {
                 Some(Scope {
                     operation: Uuid::new_v4(),
                     fence: &no_fence,
-                    admitted: permitted,
+                    admitted: &|| {
+                        let decided_by = decided_by.clone();
+                        Box::pin(async move {
+                            let decision = decide().await;
+                            *decided_by.lock().unwrap_or_else(PoisonError::into_inner) =
+                                decision.policies;
+                            decision.permitted
+                        })
+                    },
                 }),
             )
             .await;
         let Job::Write(write) = job else {
             return WriteOutcome::Refused(WriteRefusal::Unavailable);
         };
-        if let Some(outcome) = write.outcome() {
-            return outcome.clone();
-        }
-        if !write.journaled {
-            return match ran {
-                Err(ProbeError::Busy) => WriteOutcome::Busy,
-                _ => WriteOutcome::Refused(WriteRefusal::Unavailable),
-            };
-        }
-        let at = i64::try_from(clock.unix_milliseconds()).unwrap_or(i64::MAX);
-        let _ = source
-            .journal
-            .settle_write(binding, write.intent, WriteSettled::Unknown, at)
-            .await;
-        WriteOutcome::Unknown
+        let stopped = matches!(ran, Err(ProbeError::Busy)).then_some(WriteOutcome::Busy);
+        write
+            .finish(source.journal.as_ref(), stopped, millis(clock))
+            .await
     }
+}
+
+fn millis(clock: &dyn Clock) -> i64 {
+    i64::try_from(clock.unix_milliseconds()).unwrap_or(i64::MAX)
 }
 
 fn no_fence<'a, T: Send + 'a>(_: bool) -> BoxFuture<'a, Option<T>> {
@@ -135,17 +180,16 @@ fn refusal(failure: Failure) -> WriteRefusal {
     }
 }
 
-fn arguments(write: &WriteJob) -> Option<(&'static str, &'static str, Value)> {
-    let request = &write.request;
+fn arguments(request: &ProviderWrite) -> Option<(&'static str, &'static str, Value)> {
     let mut arguments = json!({
         "scope": request.scope,
         "handle": request.handle,
         "version": request.version,
-        "intent": write.intent,
+        "intent": request.intent,
     });
     let (tool, capability) = match &request.act {
         WriteAct::Comment { body } => {
-            if body.is_empty() || body.len() > COMMENT_LIMIT {
+            if body.len() > COMMENT_LIMIT {
                 return None;
             }
             arguments["body"] = json!(body);
@@ -156,13 +200,6 @@ fn arguments(write: &WriteJob) -> Option<(&'static str, &'static str, Value)> {
             reaction,
             on,
         } => {
-            let valid = (1..=32).contains(&reaction.len())
-                && reaction
-                    .bytes()
-                    .all(|b| b.is_ascii_lowercase() || b.is_ascii_digit() || b"_+-".contains(&b));
-            if !valid || target.as_deref().is_some_and(str::is_empty) {
-                return None;
-            }
             arguments["target"] = match target {
                 Some(comment) => json!({ "kind": "comment", "comment": comment }),
                 None => json!({ "kind": "issue" }),
@@ -172,7 +209,9 @@ fn arguments(write: &WriteJob) -> Option<(&'static str, &'static str, Value)> {
             ("provider_react", "react")
         }
     };
-    Some((tool, capability, arguments))
+    validator(&format!("{tool}.input"))?
+        .is_valid(&arguments)
+        .then_some((tool, capability, arguments))
 }
 
 pub(crate) async fn exchange(
@@ -185,6 +224,30 @@ pub(crate) async fn exchange(
     write.outcome = Some(outcome);
 }
 
+async fn replayed(write: &WriteJob, source: &McpSource) -> WriteOutcome {
+    let row = source
+        .journal
+        .read_write(
+            write.request.binding.clone(),
+            write.request.intent.clone(),
+            source.run.clone(),
+        )
+        .await;
+    match row {
+        Ok(Some(row)) => match row.state.as_str() {
+            "applied" => WriteOutcome::Applied {
+                comment: row.outcome,
+            },
+            "denied" => WriteOutcome::Denied,
+            "failed" => WriteOutcome::Refused(refusal(Failure::parse(
+                row.outcome.as_deref().unwrap_or_default(),
+            ))),
+            _ => WriteOutcome::Unknown,
+        },
+        _ => WriteOutcome::Unknown,
+    }
+}
+
 async fn send(
     client: &Client,
     write: &mut WriteJob,
@@ -192,10 +255,10 @@ async fn send(
     scope: Option<Scope<'_>>,
 ) -> WriteOutcome {
     let refused = WriteOutcome::Refused;
-    let Some((tool, capability, arguments)) = arguments(write) else {
+    let request = write.request.clone();
+    let Some((tool, capability, arguments)) = arguments(&request) else {
         return refused(WriteRefusal::Invalid);
     };
-    let request = write.request.clone();
     let linked = source
         .mirrors
         .mirror_links(request.binding.clone(), vec![request.handle.clone()])
@@ -227,15 +290,21 @@ async fn send(
         Some(scope) => (scope.admitted)().await,
         None => false,
     };
+    let decided_by = write
+        .decided_by
+        .lock()
+        .unwrap_or_else(PoisonError::into_inner)
+        .clone();
     let receipt = WriteReceipt {
-        intent: write.intent.clone(),
+        intent: request.intent.clone(),
         run: source.run.clone(),
         scope: request.scope.clone(),
         handle: request.handle.clone(),
         version: request.version.clone(),
-        writer: request.writer.clone(),
+        writer: write.writer.clone(),
         act: request.act.clone(),
         permitted,
+        decided_by,
         at: write.at,
     };
     match source
@@ -246,7 +315,8 @@ async fn send(
         Ok(Journaled::Send) => write.journaled = true,
         Ok(Journaled::Denied) => return WriteOutcome::Denied,
         Ok(Journaled::Busy) => return WriteOutcome::Busy,
-        Ok(Journaled::Replayed) | Err(_) => return refused(WriteRefusal::Unavailable),
+        Ok(Journaled::Replayed) => return replayed(write, source).await,
+        Err(_) => return refused(WriteRefusal::Unavailable),
     }
     let (settled, outcome) = match client.call(tool, arguments).await {
         Ok(answer) => {
@@ -268,12 +338,6 @@ async fn send(
             refused(refusal(failure)),
         ),
     };
-    match source
-        .journal
-        .settle_write(request.binding, write.intent.clone(), settled, write.at)
-        .await
-    {
-        Ok(true) => outcome,
-        _ => WriteOutcome::Unknown,
-    }
+    write.settled = Some(settled);
+    outcome
 }

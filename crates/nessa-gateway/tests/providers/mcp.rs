@@ -110,7 +110,8 @@ impl World {
         let input = std::mem::replace(&mut process.input, Box::new(tokio::io::sink()));
         let output = std::mem::replace(&mut process.output, Box::new(tokio::io::empty()));
         let client = Client::open(input, output).await.unwrap();
-        let audit = MirrorRun {
+        let mut audit = MirrorAudit::default();
+        MirrorRun {
             store: self.store.as_ref(),
             binding: self.binding.clone(),
             scopes: &self.scopes,
@@ -118,7 +119,7 @@ impl World {
             admitted: None,
             check_only: false,
         }
-        .run(&client)
+        .run_into(&client, &mut audit)
         .await;
         client.close().await;
         let _ = process
@@ -159,10 +160,10 @@ impl World {
                 scope: link.scope,
                 handle: "h1".to_owned(),
                 version: link.version,
-                writer: "p".to_owned(),
+                intent: intent.to_owned(),
                 act,
             },
-            intent.to_owned(),
+            "p".to_owned(),
             60,
         );
         let fence = |_| -> futures_util::future::BoxFuture<'_, _> { Box::pin(async { None }) };
@@ -185,7 +186,7 @@ impl World {
             .control
             .cleanup(Duration::from_millis(250), Duration::from_secs(1))
             .await;
-        job.outcome().cloned().unwrap()
+        job.finish(self.store.as_ref(), None, 70).await
     }
 
     async fn receipt(&self, intent: &str) -> (String, Option<String>) {
@@ -380,6 +381,17 @@ async fn spec_provider_026_comment_sent_once() {
         WriteOutcome::Unknown
     );
     assert_eq!(world.receipt("i2").await.0, "unknown");
+    assert_eq!(world.read()["sent"]["provider_comment"], 2);
+    assert_eq!(
+        world.send(&node, comment("again"), "i2", true).await,
+        WriteOutcome::Unknown
+    );
+    assert_eq!(
+        world.send(&node, comment("hello"), "i1", true).await,
+        WriteOutcome::Applied {
+            comment: Some("C_1".to_owned())
+        }
+    );
     assert_eq!(world.read()["sent"]["provider_comment"], 2);
 
     assert_eq!(

@@ -1277,7 +1277,8 @@ fn issue_provider(
         Some("mcp") => true,
         Some(_) => return None,
     };
-    let scopes: Vec<String> = scope.split_whitespace().map(str::to_owned).collect();
+    let mut scopes: Vec<String> = scope.split_whitespace().map(str::to_owned).collect();
+    scopes.sort();
     let probe = Probe::local(
         program,
         if mcp { scopes.first()?.clone() } else { scope },

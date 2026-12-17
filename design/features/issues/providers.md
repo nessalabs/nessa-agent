@@ -457,7 +457,7 @@ budget, so the board saves what the GitHub mirror saves. Saurav chose this on
 | Put of a known handle at a new address | Same mirror, new address |
 | Put of a new handle at an address another handle left | New mirror |
 | Removal change | Close the mirror and mark its link gone |
-| Local-only put | Skipped and counted in the audit record, the cursor advances |
+| Local-only put | Skipped and counted in the audit record, frees its address from any other mirror, the cursor advances |
 | Local-only put of an item that has a mirror | The mirror is withdrawn in the same commit, keeping its id |
 | Put whose content read answers `conflict` (changed since the page) | Identity and address applied, cursor advances, last saved content kept (a new item stays out of lists) until the later put for the newer version |
 | Put whose content read answers `gone` (deleted or no longer readable) | The mirror is withdrawn as for a local-only put, the cursor advances |
@@ -467,7 +467,7 @@ budget, so the board saves what the GitHub mirror saves. Saurav chose this on
 | Release, then select the same registration again, or `cursorExpired` | Full scan while saved mirrors keep serving. Each scan page saves its puts and stages their handles; the final page closes the scope's mirrors the scan did not put and saves the scan's cursor: same ids, the scan's addresses |
 | List | One scope check, then saved mirrors. Revoked serves none and records the outcome |
 | Provider-specific fields | Saved as the provider sent them in `native` and rendered by provider kind. Never interpreted by the gateway |
-| Nessa closes or reopens a mirror | Stands until the provider's item version changes, as for GitHub mirrors |
+| Nessa closes or reopens a mirror | Stands until the provider changes the item's status; the provider's change moves the issue through the person moves, never into `working` or `review` |
 
 Shared fields (title, body, normalized status, labels) land in the mirror's
 issue row. Comments stay a live read of the opened issue (PROVIDER-023), so a

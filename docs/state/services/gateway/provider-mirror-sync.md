@@ -151,6 +151,23 @@ the final commit, and the store tests check the early puts
   `reactions` by target and how many writes it was `sent`, so a check changes
   the provider's world between syncs by rewriting that file.
 
+- Status follows the provider only when the provider changed it: the link
+  keeps the provider's normalized status as last seen, and a new put moves the
+  issue only when that status differs, through the person moves (close,
+  cancel, reopen, park, unpark). `working` and `review` stay the lead's, so a
+  new mirror opens them as `todo`. A withdrawal forgets the seen status, so a
+  later share reopens the issue.
+- A local-only or `gone` put names its address too: it frees that address
+  from any other mirror, withdraws its own mirror, and moves the link to its
+  scope, rescanning the scope it left.
+- Only the last change per handle in one page is applied.
+- Times are the issues clock's milliseconds. The sync's audit fills page by
+  page, so a sync cut off by the exchange timeout still records what it
+  committed.
+- `provider_open` releases every shared mirror whose scope is not attested or
+  whose registration is not the current one, and drops scan rows of scopes
+  from another source version.
+
 ## A list
 
 The board asks the provider once whether its scopes are still readable

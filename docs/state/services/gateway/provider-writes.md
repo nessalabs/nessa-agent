@@ -68,14 +68,19 @@ comment posts at most once across lost replies and restarts
 
 ## As built
 
-`Probe::write` (crates/nessa-gateway/src/providers/writes.rs) opens the
-provider, checks that the mirror's link is shared in the named scope, that
-the scope opened with the `comment` capability, and that `provider_visible`
-answers shareable for the shown version. It then asks the caller's permission
-check, journals the receipt in `provider_writes` (state `sent`, or `denied`
-with nothing sent), calls `provider_comment` with a fresh intent and settles
-the receipt as applied, failed with the provider's code, or unknown. A lost
-reply, an `uncertain` answer, a malformed answer, or the exchange timing out
-settles unknown. Each receipt carries the gateway process's run id; a receipt
-still `sent` under another run reads as unknown and is marked so by the next
-write. A body is refused before any call when empty or over 64 KiB of UTF-8.
+`Probe::write` (crates/nessa-gateway/src/providers/writes.rs) takes the
+intent from the caller, one per person's action, and the writer from the
+session. Inside the provider slot it checks the request against the
+contract's `provider_comment.input` or `provider_react.input` schema and the
+64 KiB UTF-8 byte limit, checks that the mirror's link is shared in the named
+scope, that the scope opened with the needed capability, and that
+`provider_visible` answers shareable for the shown version. It then asks the
+caller's decision (permitted, and the ids of the policies that decided it),
+journals the receipt in `provider_writes` (state `sent`, or `denied` with
+nothing sent) with those ids, and calls the tool. After the exchange it
+settles the receipt with the gateway clock: applied, failed with the
+provider's code, or unknown. A lost reply, an `uncertain` answer, a malformed
+answer, the exchange timing out, or the journal write being cut off settles
+unknown. The same intent again reads its receipt and is never sent twice.
+Each receipt carries the gateway process's run id; a receipt still `sent`
+under another run reads as unknown and is marked so by the next write.

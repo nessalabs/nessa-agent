@@ -365,7 +365,7 @@ impl McpRun<'_> {
     ) -> Result<crate::providers::mcp::MirrorAudit, &'static str> {
         let mut job = Job::Mirror(Box::new(MirrorJob {
             binding: self.mirror_binding(),
-            at: i64::try_from(self.state.clock.unix_seconds()).map_err(|_| UNAVAILABLE)?,
+            at: self.state.issues.as_ref().ok_or(UNAVAILABLE)?.now_millis(),
             check_only,
             audit: None,
         }));
