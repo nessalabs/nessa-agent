@@ -1,5 +1,12 @@
 import assert from "node:assert/strict"
-import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
+import {
+  advancedMode,
+  gateway,
+  mock,
+  openSettings,
+  story,
+  waitFor,
+} from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
 const BOX_ROW = '[data-ssh-host="box"]'
@@ -144,6 +151,7 @@ export default story(
         abort,
         "workspace to mount before opening Gateways settings",
       )
+      await advancedMode(page, abort)
       await openSettings(page, abort, "Gateways")
 
       const box = page.locator(BOX_ROW)

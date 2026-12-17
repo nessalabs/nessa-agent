@@ -36,18 +36,33 @@ export function defaultPeople(
   return specs ?? { owner: { role: "owner" } }
 }
 
+let tsxLoader: Promise<void> | undefined
 let clientPackage: Promise<typeof import("@nessa/client")> | undefined
+let productShapes:
+  | Promise<typeof import("../../../packages/nessa-client/src/protocol/product-shape.ts")>
+  | undefined
 
-export async function loadClient() {
-  clientPackage ??= (async () => {
+function registerTsx(): Promise<void> {
+  tsxLoader ??= (async () => {
     const tsx = realpathSync(createRequire(import.meta.url).resolve("tsx/esm/api"))
     const { register } = (await import(
       pathToFileURL(tsx).href
     )) as typeof import("tsx/esm/api")
     register()
-    return import("@nessa/client")
   })()
+  return tsxLoader
+}
+
+export async function loadClient() {
+  clientPackage ??= registerTsx().then(() => import("@nessa/client"))
   return clientPackage
+}
+
+export async function loadProductShapes() {
+  productShapes ??= registerTsx().then(
+    () => import("../../../packages/nessa-client/src/protocol/product-shape.ts"),
+  )
+  return productShapes
 }
 
 export async function connectPerson(

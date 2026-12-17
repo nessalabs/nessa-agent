@@ -1,9 +1,9 @@
 import assert from "node:assert/strict"
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
+import { putOffLaunchUnlock, UNLOCK_DIALOG } from "../pages/vault.ts"
 
 const SETTINGS = ".settings"
-const UNLOCK_DIALOG = '[data-vault-dialog="unlock"]'
 const TOUCH_ID_ROW = '[data-setting="vault-touch-id"]'
 
 const VAULT_PHRASE = "cobalt-orchard-touch-id-vault-phrase"
@@ -128,6 +128,7 @@ export default story(
         abort,
         "workspace to mount before Touch ID flow",
       )
+      await putOffLaunchUnlock(page, abort)
 
       const dialog = page.locator(UNLOCK_DIALOG)
       const remember = dialog.getByLabel("Use Touch ID to unlock next time", {

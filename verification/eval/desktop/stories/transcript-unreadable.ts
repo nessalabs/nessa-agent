@@ -95,11 +95,10 @@ export default story(
           conversationId: CONVERSATION_ID,
           title: "Unreadable record",
           preview: "Here is the plan.",
-          status: "completed",
-          agent: "claude",
           updatedAtMs: now(),
           createdAtMs: now() - 10_000,
-          waitingOnUser: false,
+          running: false,
+          archived: false,
         },
       ],
       handle: (method) => {
@@ -110,7 +109,7 @@ export default story(
           return {
             ok: true,
             payload: {
-              subscriptionId: "sub-unreadable",
+              subscriptionId: "42",
               view: wireView,
               cursor: { incarnation: "inc-1", position: 1 },
             },

@@ -1,6 +1,7 @@
 import type { BrowserContext, Page, WebSocketRoute } from "playwright"
 import agentsDescribed from "../../../../protocol/defaults/agents-described.json" with { type: "json" }
 import { gatewayHost } from "../../src/desktop-host.mjs"
+import { loadProductShapes } from "../../src/person.ts"
 
 export type RpcResponse =
   | { readonly ok: true; readonly payload: unknown }
@@ -106,6 +107,14 @@ export async function openScriptedGatewayPage(
   })
 
   let subscriptions = 0
+  const { checkedAnswer, checkedEvent } = await loadProductShapes()
+  const wireMistake = (error: unknown) => {
+    const reason = `the scripted gateway sent what the real one never would: ${
+      error instanceof Error ? error.message : String(error)
+    }`
+    pageErrors.push(reason)
+    void page.close({ reason })
+  }
 
   const okJson = (route: import("playwright").Route) =>
     route.fulfill({ status: 200, contentType: "application/json", body: "{}" })
@@ -118,7 +127,27 @@ export async function openScriptedGatewayPage(
       let seq = 1
       const nonce = `eval-${options.now()}`
 
+      const answer = (id: string, method: string, response: RpcResponse) => {
+        try {
+          if (response.ok) checkedAnswer(method, response.payload)
+        } catch (error) {
+          wireMistake(error)
+          return
+        }
+        try {
+          socket.send(JSON.stringify({ type: "res", id, ...response }))
+        } catch {
+          return
+        }
+      }
+
       const emitEvent = (event: string, payload: unknown) => {
+        try {
+          checkedEvent(event, payload)
+        } catch (error) {
+          wireMistake(error)
+          return
+        }
         seq += 1
         socket.send(
           JSON.stringify({
@@ -169,36 +198,24 @@ export async function openScriptedGatewayPage(
           return
         }
 
-        const custom = options.handle?.(frame.method, params, socket, emitEvent)
+        const method = frame.method
+        const id = frame.id
+        const custom = options.handle?.(method, params, socket, emitEvent)
         if (custom !== undefined) {
           if (custom instanceof Promise) {
             void custom
-              .then((resolved) => {
-                try {
-                  socket.send(JSON.stringify({ type: "res", id: frame.id, ...resolved }))
-                } catch {
-                  return
-                }
-              })
-              .catch((error: unknown) => {
-                try {
-                  socket.send(
-                    JSON.stringify({
-                      type: "res",
-                      id: frame.id,
-                      ok: false,
-                      error: {
-                        code: "internal_error",
-                        message: error instanceof Error ? error.message : String(error),
-                      },
-                    }),
-                  )
-                } catch {
-                  return
-                }
-              })
+              .then((resolved) => answer(id, method, resolved))
+              .catch((error: unknown) =>
+                answer(id, method, {
+                  ok: false,
+                  error: {
+                    code: "internal_error",
+                    message: error instanceof Error ? error.message : String(error),
+                  },
+                }),
+              )
           } else {
-            socket.send(JSON.stringify({ type: "res", id: frame.id, ...custom }))
+            answer(id, method, custom)
           }
           return
         }
@@ -220,8 +237,7 @@ export async function openScriptedGatewayPage(
         } else if (frame.method === "conversation.subscribeList") {
           subscriptions += 1
           const subscriptionId = String(subscriptions)
-          result = { ok: true, payload: { subscriptionId } }
-          socket.send(JSON.stringify({ type: "res", id: frame.id, ...result }))
+          answer(id, method, { ok: true, payload: { subscriptionId } })
           emitEvent("conversation.listed", {
             subscriptionId,
             replace: true,
@@ -307,7 +323,7 @@ export async function openScriptedGatewayPage(
             error: { code: "invalid_request", message: `unhandled ${frame.method}` },
           }
         }
-        socket.send(JSON.stringify({ type: "res", id: frame.id, ...result }))
+        answer(id, method, result)
       })
     }
   await page.routeWebSocket(

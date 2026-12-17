@@ -1,5 +1,12 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import {
+  advancedMode,
+  closeSettings,
+  gateway,
+  mock,
+  story,
+  waitFor,
+} from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
 const SIDEBAR_VIEW_TOGGLE = ".sidebar-view-toggle"
@@ -115,6 +122,14 @@ export default story(
 
     try {
       const { page } = scripted
+      await waitFor(
+        () => page.locator("[data-workspace]").count(),
+        (count) => count > 0,
+        abort,
+        "workspace to mount before turning on Advanced mode",
+      )
+      await advancedMode(page, abort)
+      await closeSettings(page, abort)
       const toggle = page.locator(SIDEBAR_VIEW_TOGGLE).first()
       await waitFor(
         () => toggle.count(),

@@ -1,8 +1,8 @@
 import assert from "node:assert/strict"
 import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
+import { putOffLaunchUnlock, UNLOCK_DIALOG } from "../pages/vault.ts"
 
-const UNLOCK_DIALOG = '[data-vault-dialog="unlock"]'
 const CHANGE_DIALOG = "[data-vault-change]"
 
 const INITIAL_PHRASE = "cobalt-orchard-initial-vault-phrase"
@@ -94,6 +94,7 @@ export default story(
         abort,
         "workspace to mount before opening Settings",
       )
+      await putOffLaunchUnlock(page, abort)
       await openSettings(page, abort, "Security")
 
       const unlockDialog = page.locator(UNLOCK_DIALOG)
