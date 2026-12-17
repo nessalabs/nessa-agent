@@ -185,12 +185,12 @@ impl ConversationService {
                     if let (Some(store), Some(thread), Some(artifact)) =
                         (threads.as_ref(), thread, asked.as_ref())
                     {
-                        let refusal = match store.holds_thread(&conversation, artifact, thread).await
-                        {
-                            Ok(true) => None,
-                            Ok(false) => Some(PublishFileError::CommentTargetGone),
-                            Err(_) => Some(PublishFileError::Unavailable),
-                        };
+                        let refusal =
+                            match store.holds_thread(&conversation, artifact, thread).await {
+                                Ok(true) => None,
+                                Ok(false) => Some(PublishFileError::CommentTargetGone),
+                                Err(_) => Some(PublishFileError::Unavailable),
+                            };
                         if let Some(refusal) = refusal {
                             if let Ok(mut slot) = thread_refused.lock() {
                                 *slot = Some(refusal);
