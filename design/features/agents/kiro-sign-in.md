@@ -37,11 +37,17 @@ person can close it
   the host finds the login with it, and the launch places the link with it.
   The link needs a symbolic link, so only Unix hosts offer the login. A launch
   for a registered account never gets the person's default login.
-- A link that cannot be made in a fresh private home is logged as an error,
-  and Kiro then starts with no sign-in and refuses as signed out. Failing the
-  start itself would widen the shared process-start seam (`finish_command` and
-  every private-directory spawn) beyond this change; that is follow-up work
-  (nessa-agent#2050).
+- A link that cannot be made in a fresh private home fails the start with a
+  named cause, instead of Kiro starting with no sign-in and refusing as signed
+  out while readiness says it is signed in (nessa-agent#2050). The shared
+  process-start seam carries the refusal: `VendorWire::finish_command` answers
+  `Result<(), AgentError>`, every private-directory build closure answers
+  `Result<Command, AgentError>`, and a refused build spawns nothing and hands
+  its private home to the start failure's recovery, as a failed spawn does.
+  The cause is `AgentError::Configuration`, which leaves no work owed, so the
+  start is not retried by itself (gate 16: the least behaviour that tells the
+  truth). The order is modelled on
+  [Start an agent in a private home](../../../docs/state/services/sdk/private-start.md).
 - Only a local launch is handed the login. A Kiro placed on another host (a
   sandbox or a team environment) gets the key Nessa keeps, or no sign-in; it
   is not handed the person's login folder.
@@ -73,8 +79,8 @@ person can close it
   Required scenarios: signed-in, signed-in-on-3-x, signed-out, failed, malformed, missing-program, login-environment, held-output
 - **KIROSI-002**: A keyed observation uses a kept key first, and only then the agent's own login. A login launch is built without the key variable and is handed the login folder. With neither, the agent needs signing in. A login that cannot be asked (an earlier probe's process may still run, or the install's state is unknown) is unanswered, never signed out.
   Required scenarios: key-wins, login, neither, login-unanswered, cleanup-pending, cleanup-unconfirmed, install-unknown
-- **KIROSI-003**: A Kiro process handed a login folder sees it at the place in its private home where `kiro-cli` reads its data. A process handed none gets no link.
-  Required scenarios: linked, none
+- **KIROSI-003**: A Kiro process handed a login folder sees it at the place in its private home where `kiro-cli` reads its data. A process handed none gets no link. When the link cannot be made, the start fails with the cause "Kiro's login folder could not be linked into its private home", no Kiro process is spawned, and the private home is released.
+  Required scenarios: linked, none, link-refused
 - **KIROSI-004**: Setup for an agent that runs on its own login, when it needs signing in, offers **Sign in** first (the host's terminal sign-in), and the key form beneath it only after a quiet **Use an API key instead** is chosen; where the host cannot open the sign-in, the key form shows directly. An agent that signs in only with a key still shows only the key form.
   Required scenarios: own-login, no-terminal, key-only
 - **KIROSI-005**: After a refused message in the desktop window, the setup card is for the agent of the chat's next model. Switching to a ready agent removes it, and switching back brings it back.
@@ -90,6 +96,7 @@ person can close it
 - [x] `probe` Kiro vendor part: whoami answer table, login folder; registry paired with the descriptor.
 - [x] `observe` Keyed observation: key, then own login; login launch without key, with folder.
 - [x] `sdk-link` Kiro binding links a handed login folder into its private home.
+- [x] `link-refused` A link that cannot be made fails the start with a named cause (nessa-agent#2050).
 - [x] `billing` A keyed agent's opens record the sign-in its binding carries.
 - [x] `setup-card` Sign in first for own-login agents, key form behind Use an API key instead; Close; in the desktop window, follows the next model's agent.
 
@@ -97,7 +104,7 @@ person can close it
 
 - KIROSI-001: `spec_kirosi_001_*` in `crates/nessa-gateway/tests/agents/kiro.rs` (no eval story: the eval world runs Kiro as a configured agent, which is never asked `whoami`), and `spec_kirosi_001_login_environment` in `crates/nessa-sdk/tests/infrastructure/acp/vendors/kiro/sessions/launch.rs`.
 - KIROSI-002: `spec_kirosi_002_*` in `crates/nessa-server/tests/composition/current_agent.rs`.
-- KIROSI-003: `spec_kirosi_003_*` in `crates/nessa-sdk/tests/infrastructure/acp/vendors/kiro/sessions/launch.rs`.
+- KIROSI-003: `spec_kirosi_003_*` in `crates/nessa-sdk/tests/infrastructure/acp/vendors/kiro/sessions/launch.rs`; the start order and its refusal are the model `PrivateStart.tla` on [Start an agent in a private home](../../../docs/state/services/sdk/private-start.md), and `a_refused_build_spawns_nothing_and_releases_its_home` in `crates/nessa-sdk/tests/infrastructure/process.rs`. No eval story: the eval world runs Kiro as a configured agent with a key, which is never handed a login folder.
 - KIROSI-004, KIROSI-006: `[KIROSI-004|test|...]`, `[KIROSI-006|test|...]` in `src/onboarding/ui/selected-agent-setup.test.tsx`; the panel's `[KIROSI-006|test|panel]` in `src/conversation/ui/conversation-notification.test.ts`.
 - KIROSI-005: `[KIROSI-005|test|...]` in `src/desktop/workspace/ui/send-failure.test.tsx` and `src/onboarding/ui/selected-agent-setup.test.tsx`.
 - KIROSI-007: `spec_kirosi_007_recorded` and `spec_kirosi_007_opened` in `crates/nessa-gateway/tests/agents/launched_provider.rs`, `spec_kirosi_007_billed` in `crates/nessa-server/tests/composition/local_auth.rs`.

@@ -3,7 +3,10 @@ id: "desktop-chat-rename-a-tab-and-inspect-conversation-details"
 title: "rename a tab and inspect conversation details"
 kind: "flow"
 status: "mixed"
-summary: "Renaming changes the tab title in this window."
+summary: "Renaming a panel tab changes its title in this window only. The
+  gateway keeps its own title for the conversation, which the desktop window's
+  chat-row Rename changes; a tab not renamed here follows it."
+sourceRevision: "bac385db8a61944eaa2688bad43a686ec8e80f5d"
 parent: "desktop-chat"
 sources:
   - "src/panel/ui/app.tsx"
@@ -11,6 +14,10 @@ sources:
   - "src/conversation/adapters/store/slice.ts"
   - "src/conversation/application/usecases/apply-view.ts"
   - "src/conversation/application/saved-tabs.ts"
+  - "crates/nessa-protocol/src/conversation/domain/conversation_summary.rs"
+  - "crates/nessa-conversation/src/application/service.rs"
+  - "src/desktop/workspace/adapters/gateway/gateway-source.ts"
+  - "verification/eval/desktop/stories/chat-rename.ts"
   - "crates/nessa-protocol/src/conversation/catalogue_metadata.rs"
   - "src/conversation/ui/conversation-details.test.tsx"
   - "src/conversation/adapters/store/slice.test.ts"
@@ -20,30 +27,50 @@ model:
   spec: tla/services/desktop/chat/rename-a-tab-and-inspect-conversation-details.tla
   config: tla/services/desktop/chat/rename-a-tab-and-inspect-conversation-details.cfg
 modelCheck:
+  sourceRevision: "bac385db8a61944eaa2688bad43a686ec8e80f5d"
   checker: tlc-1.7.4
-  date: 2026-11-03T03:27:47.772Z
+  date: 2026-12-17T05:49:41.474Z
   config: tla/services/desktop/chat/rename-a-tab-and-inspect-conversation-details.cfg
-  modelDigest: 648276471204e15c5d5a76ed2be6cb932fd4f08ae4b93ae4cc639fb98c83060b
-  states: 55
+  modelDigest: 86be6dca8d978a576dfc793aa30bf7b226be5d1544fe679f6366a4dc1b735d89
+  states: 775
   held:
     - EditedTitleRetained
     - OtherTabUnchanged
     - EmptyNoRename
+    - LocalRenameStaysLocal
+    - MessageKeepsTitle
+    - DerivedFollowsGateway
   broke: []
   unchecked: []
 ---
 # rename a tab and inspect conversation details
 
-Renaming changes the tab title in this window. It does not rename the server conversation or change the agent's stored context. Blank names are ignored.
+Renaming a panel tab changes its title in this window. It does not rename the
+gateway's conversation or change the agent's stored context. Blank names are
+ignored.
 
-Another surface may still show the gateway title. Local titles are limited to 120 JavaScript string units, so an emoji at the boundary may be split. That is a documented concern requiring a rendering check, not a reproduced failure here.
+The gateway keeps its own title for each conversation. The first message a
+person sends titles it. `conversation.rename` replaces that title, and the
+desktop window's **Rename** on a chat row sends it (CHATROW-002, checked by the
+eval story `verification/eval/desktop/stories/chat-rename.ts`). A later
+message never titles a conversation again, so a rename sticks. A conversation
+nothing was said in is listed nowhere, and a rename leaves it so.
+
+A panel tab that was not renamed here follows the gateway's title, including a
+rename made in the desktop window, the next time a view of the conversation
+reaches the tab. A tab renamed here keeps its own title. The panel itself has
+no gateway rename.
+
+Local titles are limited to 120 JavaScript string units, so an emoji at the
+boundary may be split. That is a documented concern requiring a rendering
+check, not a reproduced failure here.
 
 ```mermaid
 stateDiagram-v2
     state "Gateway-derived local title" as Derived
     state "Locally edited title" as Edited
     [*] --> Derived
-    Derived --> Derived: Replacement view / update title and runtime facts
+    Derived --> Derived: Replacement view / take the gateway title (first message or conversation.rename)
     Derived --> Edited: Rename [trimmed title nonblank] / keep first 120 string units
     Edited --> Edited: Rename [trimmed title nonblank] / replace local title
     Edited --> Edited: Replacement view / preserve edited title, update runtime facts
@@ -52,20 +79,22 @@ stateDiagram-v2
     note right of Edited
         titleEdited belongs to this local tab.
         Browser snapshots preserve it with the server reference.
-        No remote rename command exists.
+        The panel sends no conversation.rename.
     end note
 ```
 
 ## Further reading
 
-[Source](../../../../../src/panel/ui/app.tsx) · [Related source](../../../../../src/conversation/ui/conversation-details.tsx) · [Related tests](../../../../../src/conversation/ui/conversation-details.test.tsx)
+[Source](../../../../../src/panel/ui/app.tsx) · [Related source](../../../../../src/conversation/ui/conversation-details.tsx) · [Gateway title](../../../../../crates/nessa-protocol/src/conversation/domain/conversation_summary.rs) · [Related tests](../../../../../src/conversation/ui/conversation-details.test.tsx) · [Desktop rename story](../../../../../verification/eval/desktop/stories/chat-rename.ts)
 
 ## Model coverage
 
 Disposition: direct model. The bounded rule model section names this owner, its guarded transitions and the finite design checked. Pure value parsing and geometry stay with the linked source contracts. No claim is made that a checked design is an implementation proof.
 
-The source owner and regression intent were traced at `77a6b620af4d94b234294f6d273fd74b3dfb44c7`; older page checkpoints are retained where the wider journey was only partially re-reviewed. No browser or application-test execution is claimed.
+The panel tab owner, the gateway's title rule (`ConversationSummary::after_message`, `after_renaming`) and `ConversationService::rename` were traced at `bac385db8a61944eaa2688bad43a686ec8e80f5d` (nessa-agent#2029). The desktop window's row rename and its optimistic row are owned by the desktop workspace and are not modelled here. No browser or application-test execution is claimed.
 
 ## Bounded rule model
 
-Two local tab identities distinguish locally edited names from gateway titles. Renaming targets its exact tab and marks the title as user-owned; later source projection cannot overwrite that choice. Empty trimmed names are refused. The 120-character bound and detail-sheet fields are immutable projection/format contracts. Details show source evidence and do not authorize a tool or restart an agent. Tab restoration has its own identity model. The model checks design safety, not the implementation. It asserts no liveness and abstracts transport timing into nondeterministic completion order. Regression sources are evidence of intended behavior; this documentation change does not claim their execution.
+Two panel tabs, each on its own conversation, distinguish locally edited names from gateway titles. The gateway title of each conversation is none, the first message's, or a rename's. Renaming a tab targets its exact tab, marks the title as user-owned and leaves the gateway title alone (`LocalRenameStaysLocal`); later views cannot overwrite that choice (`EditedTitleRetained`). Empty trimmed names are refused. A message titles only an untitled conversation (`MessageKeepsTitle`), `conversation.rename` from another surface needs a titled conversation, and a view reaching an unedited tab gives it the gateway's current title (`DerivedFollowsGateway`). The 120-character bound and detail-sheet fields are immutable projection/format contracts. Details show source evidence and do not authorize a tool or restart an agent. Tab restoration has its own identity model. The model checks design safety, not the implementation. It asserts no liveness and abstracts transport timing into nondeterministic completion order.
+
+Negative controls in `scripts/state-docs/probes/desktop.mjs`: a view that overwrites an edited tab breaks `EditedTitleRetained`; a message that retitles breaks `MessageKeepsTitle`; a panel rename sent to the gateway breaks `LocalRenameStaysLocal`; an unedited tab that keeps its first title after a rename elsewhere breaks `DerivedFollowsGateway`.

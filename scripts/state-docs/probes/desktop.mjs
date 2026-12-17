@@ -377,7 +377,29 @@ export const probes = [
     name: "LocalTabTitle safety weakening",
     expectedRules: ["EditedTitleRetained"],
     mutate: (spec) =>
-      spec.replace('IF tab \\in edited THEN @ ELSE "new-gateway"', '"new-gateway"'),
+      spec.replace('IF tab \\in edited \\/ gw[tab] = "none"', 'IF gw[tab] = "none"'),
+  },
+  {
+    document: "desktop-chat-rename-a-tab-and-inspect-conversation-details",
+    name: "A later message titles the conversation again",
+    expectedRules: ["MessageKeepsTitle"],
+    mutate: (spec) => spec.replace('IF @ = "none" THEN "first" ELSE @', '"first"'),
+  },
+  {
+    document: "desktop-chat-rename-a-tab-and-inspect-conversation-details",
+    name: "The panel's rename renames the gateway conversation",
+    expectedRules: ["LocalRenameStaysLocal"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ edited\' = edited \\cup {tab}\n  /\\ UNCHANGED gw',
+        '/\\ edited\' = edited \\cup {tab}\n  /\\ gw\' = [gw EXCEPT ![tab] = "renamed"]',
+      ),
+  },
+  {
+    document: "desktop-chat-rename-a-tab-and-inspect-conversation-details",
+    name: "An unedited tab keeps its first title after a rename elsewhere",
+    expectedRules: ["DerivedFollowsGateway"],
+    mutate: (spec) => spec.replace("ELSE gw[tab]]", 'ELSE "first"]'),
   },
   {
     document: "desktop-mcp-integration-management",
