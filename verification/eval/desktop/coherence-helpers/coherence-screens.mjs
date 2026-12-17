@@ -1640,6 +1640,30 @@ export const screens = [
     ],
   },
   {
+    name: "setup-handoff-not-saved",
+    page: "/__lightbox/?state=onboarding-setup-gate--handoff-failed-screens--setup-not-saved-true",
+    ready: '.nessa-setup-sheet [data-slot="empty-state"]',
+    size: { width: 1800, height: 1000 },
+    scope: ".nessa-setup-sheet",
+    sources: [
+      "src/onboarding/fixture/preview.states.tsx",
+      "src/onboarding/ui/setup-gate.tsx",
+      "src/onboarding/application/setup-recovery.ts",
+    ],
+  },
+  {
+    name: "setup-handoff-close-failed",
+    page: "/__lightbox/?state=onboarding-setup-gate--handoff-failed-screens--window-would-not-close-false",
+    ready: '.nessa-setup-sheet [data-slot="empty-state"]',
+    size: { width: 1800, height: 1000 },
+    scope: ".nessa-setup-sheet",
+    sources: [
+      "src/onboarding/fixture/preview.states.tsx",
+      "src/onboarding/ui/setup-gate.tsx",
+      "src/onboarding/application/setup-recovery.ts",
+    ],
+  },
+  {
     name: "setup-agent-picker",
     page: "/setup-preview.html",
     ready: ".nessa-setup-window",

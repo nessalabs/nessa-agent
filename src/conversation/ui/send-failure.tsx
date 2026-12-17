@@ -56,7 +56,7 @@ export function SendFailure({
             <Button
               variant="plain"
               size="icon-sm"
-              className="-my-1 size-6 text-muted-foreground/70 [&_svg]:size-3.5"
+              className="-my-1 size-[26px] text-foreground/40"
               aria-label={copyLabel}
               title={copyLabel}
               onClick={async () => {
@@ -69,7 +69,11 @@ export function SendFailure({
                 }
               }}
             >
-              {copied === diagnostic && !copyFailed ? <Check /> : <Copy />}
+              {copied === diagnostic && !copyFailed ? (
+                <Check className="size-3.5" />
+              ) : (
+                <Copy className="size-3.5" />
+              )}
             </Button>
           ) : null}
         </span>

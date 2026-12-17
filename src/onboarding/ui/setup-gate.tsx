@@ -72,7 +72,11 @@ export function HandoffFailed({
           description={recovery.detail}
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
-              <Button variant="ghost" size="sm" onClick={onClose}>
+              <Button
+                variant={recovery.offer ? "ghost" : "outline"}
+                size="sm"
+                onClick={onClose}
+              >
                 Close this window
               </Button>
               {recovery.offer === "hand-over-again" ? (
