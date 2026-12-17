@@ -56,6 +56,9 @@ nessa-agent#1884.
 - **ENTORG-014**: An organization drops a view or rotation changed after signing, or signed by a key it does not pin, never again accepts a key a rotation replaced, and signer and verifier agree on the canonical bytes the protocol vectors name.
   Required scenarios: signed-view-applies, altered-view-dropped, altered-rotation-dropped, unpinned-key-dropped, rotation-followed, dropped-key-refused, replayed-rotation-changes-nothing, stale-view-after-rotation, rotation-race-once, deposed-rotation-refused, kept-rotations-bounded, behind-rotations-reported, behind-rotations-need-every-check, forged-chain-pins-nothing
 
+- **ENTORG-015**: Settings › Enterprise shows what the active gateway's `enterprise.status` answers: an organization alone shows its name and "Just this organization"; a served enterprise shows its name, the role where the gateway names one, the view's age in whole minutes, "Sharing paused" only when the gateway says the view is too old, and its organizations in the gateway's order; a gateway with no organization link yet (no native enrollment) says it is not set up for an enterprise. It reads again a minute after each read settles while open, shows only the newest answer for the gateway asked about now, keeps the last answer when a later read fails and says so, and decides nothing itself.
+  Required scenarios: newest-read-shown, other-gateway-never-shown, view-age, of-one-page, served-page, view-too-old, reads-again, refusals, stale-kept, settings-window-of-one
+
 ## Plan
 
 - [x] `model` EnterpriseOrgSet and EnterpriseView with negative controls (E0a).
@@ -72,6 +75,7 @@ nessa-agent#1884.
 - [ ] `org-link` the organization's journal records each authority key rotation its view cache follows (from, to); until then the gateway logs it (E1c).
 - [x] `org-link-cache` the view cache, the maximum-age gate, `SiblingTrust.vouches`, the link's refresh and `enterprise.status` from the gateway's embedded enterprise of one (E2, PR ENT-2b). A gateway without native enrollment has no organization key yet, so it answers `enterprise_not_configured`; scenario fresh-local-gateway stays open until the gateway key is restored outside native enrollment.
 - [ ] `org-link` join and leave from the organization side, publication, `org.policy.*`, the served-authority feed (E2, after ENT-1c's client).
+- [x] `desktop` Settings › Enterprise reads `enterprise.status` (E6b, ENTORG-015); its changes come with the methods of ENT-2c, ENT-3, ENT-4 and ENT-5.
 - [ ] `stress` eval stories `enterprise-of-one`, `enterprise-join`, `authority-down` in `verification/eval/enterprise/stories/` (placeholders from E0b; filled by E1 and E2).
 
 ## Adversarial review
@@ -112,6 +116,11 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   `scripts/state-docs/probes/authority-store-write.mjs`. The whole crate runs in
   the `conversation-checks` job of `local-auth.yml`, against its Postgres service.
 - ENTORG-009: `verification/eval/enterprise/stories/enterprise-of-one.ts` (status-of-one, a local gateway with native enrollment, capability `enterprise.status`); the gateway's `enterprise::tests` cover the cache, the maximum age and `status_of`.
+- ENTORG-015: `src/desktop/settings/enterprise/model/enterprise-page.test.ts`
+  (every order of asks, answers and failures for two gateways up to six
+  steps against an oracle), `src/desktop/settings/enterprise/ui/enterprise-tab.test.tsx`,
+  and the eval story `verification/eval/enterprise/stories/enterprise-settings-window.ts`
+  (settings-window-of-one). Model: `docs/state/services/desktop/workspace/enterprise-settings.md`.
 - ENTORG-011: `spec_entorg_011_*` in `crates/nessa-enterprise/tests/handoff.rs`
   run each scenario through the in-memory authority; `prop_entorg_003` also
   computes each change's carried set on its own (a bind adds the binder's

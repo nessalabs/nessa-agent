@@ -1,0 +1,90 @@
+---
+id: desktop-workspace-enterprise-settings
+title: See the enterprise in Settings
+kind: statechart
+status: implemented
+parent: desktop-workspace
+summary: Settings › Teams › Enterprise reads enterprise.status from the active
+  gateway when it opens and again a minute after each read settles, and shows
+  what the gateway answered. An answer to an older ask, or to another gateway,
+  moves nothing; a failed read again keeps what was shown and says so.
+sources:
+  - design/features/enterprise/enterprise-membership.md
+  - docs/design/enterprise-layer/contracts.md
+  - src/desktop/settings/enterprise/model/enterprise-page.ts
+  - src/desktop/settings/enterprise/model/enterprise-page.test.ts
+  - src/desktop/settings/enterprise/adapters/enterprise-gateway.ts
+  - src/desktop/settings/enterprise/ui/enterprise-tab.tsx
+  - src/desktop/settings/enterprise/ui/enterprise-page.tsx
+  - src/desktop/teams/model/team-reads.ts
+  - src/desktop/teams/ui/use-team-read.ts
+  - src/clock/ui/use-visibility-poll.ts
+diagramLinks: {}
+---
+
+# See the enterprise in Settings
+
+A person opens Settings › Teams › Enterprise. The page shows the enterprise
+the active gateway's organization is in, from the signed view that gateway
+holds: its name, the caller's role where the gateway names one, how old the
+view is, and the organizations it lists. An organization alone in its
+enterprise of one shows its name and "Just this organization".
+
+The gateway's side is the organization link (`enterprise.status`,
+`crates/nessa-gateway/src/enterprise/`); the contract is section 7 of
+`docs/design/enterprise-layer/contracts.md`, and the rule is ENTORG-015 in
+`design/features/enterprise/enterprise-membership.md`.
+
+## One owner for each fact
+
+| Fact | Owner | The window |
+| --- | --- | --- |
+| Which enterprise, its name, its organizations and their state | the gateway's view cache | shows `enterprise.status` as answered, in its order |
+| Whether the view is too old for work across organizations | the gateway (`view.fresh`) | says "Sharing paused" only when the gateway says so |
+| How old the view is | the gateway (`view.ageMs`) | whole minutes of the last answer |
+| The caller's role | the gateway (`role`, null in a served enterprise until E3) | shown only when named |
+| Which answer is shown | `teamReadReducer` | the newest answered ask for the gateway asked about now |
+| When to read again | `useVisibilityPoll` (after settle) | a minute after each read settles, while the page is open and visible |
+
+The window never ages the view itself, never decides whether it is fresh,
+and offers no change: joining, leaving, the organization rule, people and
+sharing across organizations wait for their gateway methods (ENT-2c, ENT-3,
+ENT-4, ENT-5).
+
+## A read and what it shows
+
+```mermaid
+stateDiagram-v2
+    [*] --> Reading: open the page, or switch the active gateway / new key
+    Reading --> OfOne: answer for this key, newer than the one shown, ofOne
+    Reading --> Served: answer for this key, newer than the one shown, not ofOne
+    Reading --> Reading: answer for another key or an older ask / dropped
+    Reading --> NotConfigured: refused enterprise_not_configured
+    Reading --> NoView: refused enterprise_unavailable / Try again
+    Reading --> Failed: any other failure / Try again
+    NoView --> Reading: Try again, or the next poll
+    Failed --> Reading: Try again, or the next poll
+    OfOne --> OfOne: the next poll answers
+    Served --> Served: the next poll answers
+    OfOne --> Stale: the next poll fails / last answer kept, Try again
+    Served --> Stale: the next poll fails / last answer kept, Try again
+    Stale --> OfOne: a later read answers ofOne
+    Stale --> Served: a later read answers not ofOne
+```
+
+A read is keyed by the active gateway's id, so an answer asked of the
+gateway shown before is never shown (`useAnsweredTeamRead`). The poll asks
+again only after the read before it settled, so asks never pile up behind a
+slow gateway, and it stops when the page closes.
+
+## Verification
+
+`[ENTORG-015|property|newest-read-shown]` walks every order of asks for two
+gateways, answers in four shapes and three kinds of failure, up to six steps,
+and compares each page with an oracle written from this chart.
+`[ENTORG-015|property|other-gateway-never-shown]` checks after every step that
+a shown enterprise answers an ask about the gateway asked about now. Both fail
+when the reducer stops dropping older answers or answers for another key.
+`enterprise-tab.test.tsx` covers each page, the minute poll and that it leaves
+no timer behind. The eval story `enterprise-settings-window` opens the page in
+a real window on a gateway alone in its enterprise of one.

@@ -271,6 +271,20 @@ export const settingsCategories = [
     ],
   },
   {
+    id: "enterprise",
+    label: "Enterprise",
+    scope: "teams",
+    kind: "workspace",
+    group: "Organization",
+    tabs: [
+      {
+        id: "enterprise",
+        label: "Enterprise",
+        keywords: "enterprise organizations organization company companies",
+      },
+    ],
+  },
+  {
     id: "usage",
     label: "Usage & limits",
     scope: "teams",
@@ -527,6 +541,12 @@ export const settingsEntries = [
     tab: "teams",
     label: "Teams",
     keywords: "team group people members owner organization",
+  },
+  {
+    id: "enterprise",
+    tab: "enterprise",
+    label: "Enterprise",
+    keywords: "enterprise organizations company",
   },
   {
     id: "usage",
