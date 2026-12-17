@@ -181,7 +181,7 @@
         "classification": "shareable",
         "content": {
           "kind": "issue",
-          "title": "Synthetic café",
+          "title": "Synthetic caf\u00e9",
           "body": "Fixture text",
           "workflow": {
             "state": "review",
@@ -193,11 +193,19 @@
             {
               "comment": "c-1",
               "author": "reader",
-              "body": "Fixture comment"
+              "body": "Fixture comment",
+              "reactions": []
             }
           ],
           "reviewHandles": ["review-1"],
-          "url": "https://github.com/acme/app/issues/7"
+          "url": "https://github.com/acme/app/issues/7",
+          "reactions": [
+            {
+              "reaction": "+1",
+              "count": 2,
+              "mine": true
+            }
+          ]
         },
         "native": {
           "reactions": {
@@ -288,7 +296,8 @@
                 {
                   "comment": "c-1",
                   "author": "user-1",
-                  "body": "Synthetic"
+                  "body": "Synthetic",
+                  "reactions": []
                 }
               ]
             },
@@ -305,7 +314,8 @@
                 {
                   "comment": "c-2",
                   "author": "user-1",
-                  "body": "Synthetic"
+                  "body": "Synthetic",
+                  "reactions": []
                 }
               ]
             }
@@ -339,7 +349,7 @@
         "classification": "shareable",
         "content": {
           "kind": "issue",
-          "title": "Synthetic café",
+          "title": "Synthetic caf\u00e9",
           "body": "Fixture text",
           "workflow": {
             "state": "review",
@@ -351,11 +361,19 @@
             {
               "comment": "c-1",
               "author": "reader",
-              "body": "Fixture comment"
+              "body": "Fixture comment",
+              "reactions": []
             }
           ],
           "reviewHandles": ["review-1"],
-          "url": "https://github.com/acme/app/issues/7"
+          "url": "https://github.com/acme/app/issues/7",
+          "reactions": [
+            {
+              "reaction": "+1",
+              "count": 2,
+              "mine": true
+            }
+          ]
         }
       }
     },
@@ -367,7 +385,7 @@
         "classification": "shareable",
         "content": {
           "kind": "issue",
-          "title": "Synthetic café",
+          "title": "Synthetic caf\u00e9",
           "body": "Fixture text",
           "workflow": {
             "state": "review",
@@ -379,11 +397,19 @@
             {
               "comment": "c-1",
               "author": "reader",
-              "body": "Fixture comment"
+              "body": "Fixture comment",
+              "reactions": []
             }
           ],
           "reviewHandles": ["review-1"],
-          "url": "https://github.com/acme/app/issues/7"
+          "url": "https://github.com/acme/app/issues/7",
+          "reactions": [
+            {
+              "reaction": "+1",
+              "count": 2,
+              "mine": true
+            }
+          ]
         },
         "native": "{}"
       }
@@ -428,7 +454,7 @@
         "classification": "shareable",
         "content": {
           "kind": "issue",
-          "title": "Synthetic café",
+          "title": "Synthetic caf\u00e9",
           "body": "Fixture text",
           "workflow": {
             "state": "review",
@@ -440,10 +466,18 @@
             {
               "comment": "c-1",
               "author": "reader",
-              "body": "Fixture comment"
+              "body": "Fixture comment",
+              "reactions": []
             }
           ],
-          "reviewHandles": ["review-1"]
+          "reviewHandles": ["review-1"],
+          "reactions": [
+            {
+              "reaction": "+1",
+              "count": 2,
+              "mine": true
+            }
+          ]
         },
         "native": {}
       }
@@ -983,7 +1017,7 @@
         "version": "v3",
         "content": {
           "kind": "issue",
-          "title": "Synthetic café",
+          "title": "Synthetic caf\u00e9",
           "body": "Fixture text",
           "workflow": {
             "state": "review",
@@ -995,11 +1029,19 @@
             {
               "comment": "c-1",
               "author": "reader",
-              "body": "Fixture comment"
+              "body": "Fixture comment",
+              "reactions": []
             }
           ],
           "reviewHandles": ["review-1"],
-          "url": "https://github.com/acme/app/issues/7"
+          "url": "https://github.com/acme/app/issues/7",
+          "reactions": [
+            {
+              "reaction": "+1",
+              "count": 2,
+              "mine": true
+            }
+          ]
         },
         "native": {
           "milestone": "v2"
@@ -1090,7 +1132,8 @@
                 {
                   "comment": "c-1",
                   "author": "user-1",
-                  "body": "Synthetic"
+                  "body": "Synthetic",
+                  "reactions": []
                 }
               ]
             },
@@ -1107,7 +1150,8 @@
                 {
                   "comment": "c-2",
                   "author": "user-1",
-                  "body": "Synthetic"
+                  "body": "Synthetic",
+                  "reactions": []
                 }
               ]
             }
@@ -1129,6 +1173,42 @@
               }
             ]
           }
+        },
+        "native": {}
+      }
+    },
+    {
+      "name": "read-issue-reaction-without-mine",
+      "def": "provider_read.output",
+      "valid": false,
+      "value": {
+        "classification": "shareable",
+        "content": {
+          "kind": "issue",
+          "title": "Synthetic caf\u00e9",
+          "body": "Fixture text",
+          "workflow": {
+            "state": "review",
+            "native": "Awaiting second reader",
+            "labels": ["sev-2"]
+          },
+          "assignees": [],
+          "comments": [
+            {
+              "comment": "c-1",
+              "author": "reader",
+              "body": "Fixture comment",
+              "reactions": []
+            }
+          ],
+          "reviewHandles": ["review-1"],
+          "url": "https://github.com/acme/app/issues/7",
+          "reactions": [
+            {
+              "reaction": "+1",
+              "count": 1
+            }
+          ]
         },
         "native": {}
       }

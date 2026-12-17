@@ -444,7 +444,7 @@ The [discussion model](../../../docs/state/services/desktop/workspace/provider-d
 ## Save provider issues as mirrors
 
 - **PROVIDER-024**: A committed provider page saves each shareable issue as a Nessa mirror, one per registration and handle, in the same transaction as the cursor and under the source version. The board lists saved mirrors after one scope check. A moved issue keeps its mirror, a reused address gets a new one, and only an explicit removal closes one.
-  Required scenarios: saved-page, moved-and-reused, local-only-skipped, reselect-full-scan, cursor-expired-scan, removal-evidence, stale-page, restart-resume, revoked-list
+  Required scenarios: saved-page, moved-and-reused, local-only-skipped, reclassified-withdrawn, reselect-full-scan, cursor-expired-scan, removal-evidence, stale-page, restart-resume, revoked-list
 
 The small board read every card from the provider twice per list and capped a
 board at 32 handles. A real tracker has hundreds of issues under a request
@@ -458,6 +458,7 @@ budget, so the board saves what the GitHub mirror saves. Saurav chose this on
 | Put of a new handle at an address another handle left | New mirror |
 | Removal change | Close the mirror and mark its link gone |
 | Local-only put | Skipped and counted in the audit record, the cursor advances |
+| Local-only put of an item that has a mirror | The mirror is withdrawn in the same commit, keeping its id |
 | Missing row, partial page, failed read | No removal, no cursor move |
 | Page read under an older source version or cursor | Dropped |
 | Restart with a page in flight | Cursor unchanged, the page is read again |
@@ -485,8 +486,9 @@ that a closed mirror has a logged removal behind it.
 Saurav chose on 2026-12-17 that providers are MCP servers, local over stdio or
 hosted, with `ui://` slot pages for provider-specific views, and that GitHub is
 the built-in default. The contract stands alone, so the v1 pipe can be deleted
-at the switch, after GitHub runs on it. Writes are comments, sent once, and
-reactions, idempotent, as the [writes model](../../../docs/state/services/gateway/provider-writes.md)
+at the switch, after GitHub runs on it. Writes are comments, sent once, as the [writes model](../../../docs/state/services/gateway/provider-writes.md)
+checks, and reactions, one write per toggle with a read-back after a lost
+reply, as the [reactions model](../../../docs/state/services/gateway/provider-reactions.md)
 checks. Slot pages can only comment and react on their own issue, as the
 [slot model](../../../docs/state/services/desktop/workspace/provider-slot.md)
 checks.

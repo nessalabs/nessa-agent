@@ -73,7 +73,9 @@ its scopes again before the next call.
 A null cursor starts a consistent full scan of the scope as it is now: it
 returns the current items, not their history. A non-null cursor resumes
 exactly, and the provider must replay the same changes from any cursor it
-returned. A page with `more` true must return a new cursor. The gateway runs
+returned. A page with `more` true must return a new cursor. An item's
+version changes whenever anything the provider returns for it changes,
+reactions included. The gateway runs
 one sync per scope at a time, and saves the page's mirrors, links, audit and
 cursor in one transaction, conditional on the cursor it sent and the current
 source version. A partial page, a crash or a failed check leaves the saved
@@ -82,7 +84,9 @@ cursor as it was.
 **Classification per item.** Each put names its own classification.
 The gateway saves shareable puts as mirrors and skips local-only ones, counting
 them in the sync's audit record, and the cursor still advances. One restricted
-issue never stops a scope.
+issue never stops a scope. A local-only put of an item that already has a
+mirror withdraws that mirror, as a removal does, in the same commit; the
+mirror keeps its id in case the item becomes shareable again.
 
 **Removal needs evidence.** A mirror closes only on an explicit `remove`, or
 at the final commit of a full scan that did not put it. Until that commit,
@@ -107,7 +111,9 @@ inaccessible item answers `revoked`. Every failure is machine-local unless it
 says `shareable`.
 
 An issue carries its title, body, workflow, assignees, comments, linked
-review handles and its web `url`. Provider-specific extras ride in `native`,
+review handles, reactions and its web `url`. Each reaction on an issue or a
+comment gives its count and whether it is the signed-in person's own
+(`mine`). Provider-specific extras ride in `native`,
 saved as sent and never read by the gateway; only the provider's own slot
 page reads them. A review put is not a board row: the gateway keeps it as the
 target of issues' `reviewHandles` and opens it in the Changes viewer, after
@@ -120,9 +126,12 @@ repeated intent as the same action. `version` on a write is the version the
 person acted on: the provider answers `revoked` if the item is gone, and does
 not answer `conflict` only because the item changed since. A comment is sent
 once: a lost reply leaves it unknown and the gateway never sends it again. A
-reaction is idempotent; the gateway resends an intent only while no newer
-intent for the same issue or comment and reaction exists. There are no
-workflow, label, title or assignee edits. These rules are modelled in
+reaction is sent once per toggle, one write at a time per issue or comment.
+After a lost reply or a restart the gateway reads the item's `reactions`
+before sending more; a late effect of the lost request changes the item's
+version, so the gateway reads again. The rules are modelled in
+[provider-reactions](../../../docs/state/services/gateway/provider-reactions.md). There are no
+workflow, label, title or assignee edits. The comment rules are modelled in
 [provider-writes](../../../docs/state/services/gateway/provider-writes.md).
 
 ## Slot pages

@@ -218,6 +218,7 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
     }
 
     for (const { cursor: from, answer } of pages) {
+      if (from === null) continue
       const replay = await call("provider_changed", { scope, cursor: from })
       if (replay?.value && !isDeepStrictEqual(replay.value, answer)) {
         problems.push("provider_changed: replaying a cursor gave a different page")

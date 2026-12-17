@@ -192,23 +192,43 @@ export const probes = [
       ),
   },
   {
-    document: "gateway-provider-writes",
+    document: "gateway-provider-reactions",
     name: "Send a newer reaction while an older one is in flight",
-    expectedRules: ["OneReactionWriteAtATime"],
+    expectedRules: ["OneWriteAtATime"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ permitted /\\ known /\\ flight = {}\n",
-        "/\\ permitted /\\ known /\\ Cardinality(flight) < 2\n",
+        "/\\ known /\\ owed /\\ flight = {} /\\ sends <= MaxToggles\n  /\\ flight' = {[on |-> desired, landed |-> FALSE]}",
+        "/\\ known /\\ owed /\\ Cardinality(flight) < 2 /\\ sends <= MaxToggles\n  /\\ flight' = flight \\cup {[on |-> desired, landed |-> FALSE]}",
       ),
   },
   {
-    document: "gateway-provider-writes",
+    document: "gateway-provider-reactions",
     name: "Trust the reaction state from before a restart",
     expectedRules: ["KnownIsTrue"],
     mutate: (spec) =>
       spec.replace(
-        "  /\\ flight' = {}\n  /\\ known' = FALSE\n  /\\ UNCHANGED <<sent, posted, permitted, desired, believed, actual, toggles>>",
-        "  /\\ flight' = {}\n  /\\ UNCHANGED <<sent, posted, permitted, desired, believed, actual, known, toggles>>",
+        "  /\\ effects' = Orphaned\n  /\\ known' = FALSE\n  /\\ UNCHANGED <<desired, shown, actual, owed, toggles, sends>>",
+        "  /\\ effects' = Orphaned\n  /\\ UNCHANGED <<desired, shown, actual, known, owed, toggles, sends>>",
+      ),
+  },
+  {
+    document: "gateway-provider-reactions",
+    name: "Resend a reaction by itself after its reply was lost",
+    expectedRules: ["NoAutoResend"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ known' = FALSE\n  /\\ UNCHANGED <<desired, shown, actual, owed, toggles, sends, restarts>>",
+        "  /\\ known' = FALSE\n  /\\ owed' = TRUE\n  /\\ UNCHANGED <<desired, shown, actual, toggles, sends, restarts>>",
+      ),
+  },
+  {
+    document: "gateway-provider-reactions",
+    name: "Ignore a late effect of a request whose reply was lost",
+    expectedRules: ["KnownIsTrue"],
+    mutate: (spec) =>
+      spec.replace(
+        "    /\\ known' = IF e.orphan THEN FALSE ELSE known\n    /\\ UNCHANGED <<desired, shown, owed, toggles, sends, restarts>>",
+        "    /\\ UNCHANGED <<desired, shown, known, owed, toggles, sends, restarts>>",
       ),
   },
 ]
