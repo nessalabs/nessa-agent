@@ -25,6 +25,7 @@ diagramLinks:
   Shares: "enterprise-cross-org-share"
   Carry: "enterprise-leave-carry"
   Standing: "enterprise-join-standing"
+  Faults: "enterprise-authority-under-faults"
 ---
 
 # Enterprises above organizations
@@ -57,6 +58,7 @@ flowchart TB
     Shares["Share work with a sibling organization's people and teams"]
     Carry["Keep everyone an organization bound when it leaves"]
     Standing["Keep standing decisions when an organization joins"]
+    Faults["Judge an authority's answers while it is paused, refusing writes or raced"]
     OrgSet --> View
     Publication --> View
     Offers --> Publication
@@ -67,6 +69,7 @@ flowchart TB
     OrgSet --> Carry
     OrgSet --> Standing
     People --> Standing
+    Faults --> OrgSet
 ```
 
 ## Browse this area
@@ -81,6 +84,7 @@ flowchart TB
 - [Share work with a sibling organization's people and teams](cross-org-share.md) (proposed)
 - [Keep everyone an organization bound when it leaves](leave-carry.md) (proposed)
 - [Keep standing decisions when an organization joins](join-standing.md) (proposed)
+- [Judge an authority's answers while it is paused, refusing writes or raced](authority-under-faults.md) (proposed)
 
 ## Model coverage
 

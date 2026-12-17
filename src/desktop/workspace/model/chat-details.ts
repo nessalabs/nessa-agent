@@ -8,6 +8,7 @@ export interface ArtifactChoices {
   readonly mode: ArtifactMode
   readonly outline: boolean
   readonly comments: boolean
+  readonly thread?: string | undefined
 }
 
 export const firstArtifactChoices: ArtifactChoices = {
@@ -186,7 +187,8 @@ export function stepChatDetails(
       if (
         artifact.mode === view.artifact.mode &&
         artifact.outline === view.artifact.outline &&
-        artifact.comments === view.artifact.comments
+        artifact.comments === view.artifact.comments &&
+        artifact.thread === view.artifact.thread
       )
         return state
       return { ...state, view: { ...view, artifact } }

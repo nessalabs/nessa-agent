@@ -1,0 +1,86 @@
+.workspace-thread-ask {
+  display: flex;
+  min-width: 0;
+  max-width: min(84%, 540px);
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 2px;
+}
+
+.workspace-thread-ask-toggle {
+  display: inline-flex;
+  max-width: 100%;
+  align-items: center;
+  gap: 2px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--desktop-muted);
+  font: inherit;
+  font-size: var(--desktop-text-body);
+  line-height: 1.75;
+  cursor: pointer;
+  transition: color var(--desktop-fast) ease;
+}
+
+.workspace-thread-ask-toggle > span {
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-thread-ask-toggle svg {
+  width: 14px;
+  height: 14px;
+  flex: none;
+  transition: transform var(--desktop-fast) var(--desktop-out);
+}
+
+.workspace-thread-ask-toggle[aria-expanded="true"] svg {
+  transform: rotate(90deg);
+}
+
+.workspace-thread-ask-open {
+  padding: 0;
+  border: 0;
+  background: none;
+  color: var(--desktop-muted);
+  font: inherit;
+  font-size: var(--desktop-text-footnote);
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, currentColor 40%, transparent);
+  text-underline-offset: 2px;
+  cursor: pointer;
+  transition: color var(--desktop-fast) ease;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .workspace-thread-ask-toggle:hover,
+  .workspace-thread-ask-open:hover {
+    color: var(--foreground);
+  }
+}
+
+.workspace-thread-ask-toggle:focus-visible,
+.workspace-thread-ask-open:focus-visible {
+  border-radius: 4px;
+  outline: var(--desktop-focus-outline);
+  outline-offset: 2px;
+}
+
+.workspace-thread-ask-body {
+  display: flex;
+  max-width: 100%;
+  flex-direction: column;
+  align-items: flex-end;
+  gap: 4px;
+}
+
+.workspace-thread-ask-text {
+  margin: 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-body);
+  line-height: 1.55;
+  overflow-wrap: anywhere;
+  white-space: pre-wrap;
+}

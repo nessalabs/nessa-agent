@@ -9,6 +9,7 @@ import {
   type ArtifactKey,
   type ArtifactRefusal,
   type ArtifactVersion,
+  threadEditsOf,
 } from "../../model/artifacts"
 import {
   libraryKindOf,
@@ -114,6 +115,7 @@ export function artifactVersionOf(record: ConversationArtifact): ArtifactVersion
     size: record.size,
     author: authorOf(record.actor),
     recordedAt: record.recordedAt,
+    ...(record.commentId ? { commentId: record.commentId } : {}),
   }
 }
 
@@ -166,11 +168,14 @@ export function artifactsGateway(
     newest: (key) =>
       reading(async () => {
         const { api, conversationId } = await on(key)
-        const answer = await api.artifacts.get({
+        const answer = await api.artifacts.versions({
           conversationId,
           artifactId: key.artifactId,
         })
-        return { version: artifactVersionOf(answer.artifact), change: answer.change }
+        const versions = answer.versions.map(artifactVersionOf)
+        const version = versions.at(-1)
+        if (!version) throw new ArtifactRefused("not-found")
+        return { version, edits: threadEditsOf(versions), change: answer.change }
       }),
     comments: (key) =>
       reading(async () => {

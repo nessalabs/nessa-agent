@@ -72,8 +72,17 @@ export function editArtifact(
   artifactId: string,
   edits: readonly { readonly old: string; readonly new: string }[],
   saved?: Saved,
+  commentId?: string,
 ) {
-  return tool("edit_artifact", { artifactId, edits }, saved)
+  return tool(
+    "edit_artifact",
+    { artifactId, edits, ...(commentId === undefined ? {} : { commentId }) },
+    saved,
+  )
+}
+
+export function listArtifacts(saved?: Saved) {
+  return tool("list_artifacts", {}, saved)
 }
 
 export function listComments(artifactId: string, saved?: Saved) {
