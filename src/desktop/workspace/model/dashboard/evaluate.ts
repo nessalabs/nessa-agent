@@ -180,7 +180,7 @@ export function countByWeek(weeks: readonly (string | undefined)[]): [string, nu
 }
 
 export function keysOf(cell: Cell | undefined): readonly string[] {
-  if (Array.isArray(cell)) return cell
+  if (Array.isArray(cell)) return [...new Set(cell)]
   if (cell === null || cell === undefined) return []
   return [String(cell)]
 }

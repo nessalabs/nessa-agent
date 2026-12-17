@@ -130,9 +130,9 @@ function cell(value: Json, where: string): Cell {
 
 function rowOf(value: Json, where: string): Row {
   const fields = record(value, where)
-  return Object.fromEntries(
-    Object.entries(fields).map(([name, field]) => [name, cell(field, `${where}.${name}`)]),
-  )
+  const row: Record<string, Cell> = Object.create(null)
+  for (const [name, field] of Object.entries(fields)) row[name] = cell(field, `${where}.${name}`)
+  return row
 }
 
 function sourceOf(value: Json, where: string): DashboardSource {

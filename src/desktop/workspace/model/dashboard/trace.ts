@@ -7,7 +7,7 @@ import {
   type Scalar,
   type Where,
 } from "./dashboard"
-import { formatValue, headlineOf, patternOf, type Evaluations, type Part, type Value } from "./evaluate"
+import { formatValue, formulaHelpers, headlineOf, patternOf, type Evaluations, type Part, type Value } from "./evaluate"
 
 export interface TraceTarget {
   readonly metric: string
@@ -37,48 +37,75 @@ export interface Trace {
   readonly problem?: string
 }
 
-function sourceName(source: DashboardSource): string {
-  return source.id.replace(/[^A-Za-z0-9_]/g, "_")
+const reserved = new Set([
+  ...Object.keys(formulaHelpers),
+  "metric",
+  "Math",
+  "break", "case", "catch", "class", "const", "continue", "debugger", "default", "delete", "do",
+  "else", "enum", "export", "extends", "false", "finally", "for", "function", "if", "import", "in",
+  "instanceof", "new", "null", "return", "super", "switch", "this", "throw", "true", "try",
+  "typeof", "var", "void", "while", "with", "yield", "let", "static", "implements", "interface",
+  "package", "private", "protected", "public", "await", "async", "of", "undefined", "NaN",
+  "Infinity", "arguments", "eval",
+])
+
+const identifier = /^[A-Za-z_$][A-Za-z0-9_$]*$/
+
+function nameable(text: string): boolean {
+  return identifier.test(text) && !reserved.has(text)
+}
+
+export function listName(source: DashboardSource): string {
+  return nameable(source.id) ? source.id : "rows"
 }
 
 function rowName(source: DashboardSource): string {
-  const id = sourceName(source)
-  return id.endsWith("s") && id.length > 1 ? id.slice(0, -1) : "row"
+  const id = listName(source)
+  const single = id.endsWith("s") && id.length > 1 ? id.slice(0, -1) : "row"
+  return nameable(single) && single !== id ? single : "row"
+}
+
+export function inputName(id: string): string {
+  return nameable(id) ? id : `metric(${JSON.stringify(id)})`
+}
+
+function read(item: string, name: string): string {
+  return identifier.test(name) ? `${item}.${name}` : `${item}[${JSON.stringify(name)}]`
 }
 
 function literal(value: Scalar): string {
   return JSON.stringify(value)
 }
 
-function isTest(read: string, value: Scalar): string {
-  return `is(${read}, ${literal(value)})`
+function isTest(cell: string, value: Scalar): string {
+  return `is(${cell}, ${literal(value)})`
 }
 
-function test(item: string, field: string, match: Match): string {
-  const read = `${item}.${field}`
+function test(item: string, name: string, match: Match): string {
+  const cell = read(item, name)
   const rule = ruleOf(match)
   switch (rule.kind) {
     case "is":
-      return isTest(read, rule.value)
+      return isTest(cell, rule.value)
     case "any":
-      return `(${rule.values.map((value) => isTest(read, value)).join(" || ")})`
+      return `(${rule.values.map((value) => isTest(cell, value)).join(" || ")})`
     case "not":
-      return `!${isTest(read, rule.value)}`
+      return `!${isTest(cell, rule.value)}`
     case "matches":
-      return `matches(${read}, ${patternOf(rule.pattern).toString()})`
+      return `matches(${cell}, ${patternOf(rule.pattern).toString()})`
   }
 }
 
 function filtered(source: DashboardSource, tests: readonly string[]): string {
   const item = rowName(source)
-  const list = sourceName(source)
+  const list = listName(source)
   if (tests.length === 0) return list
   return [`${list}`, `  .filter((${item}) =>`, `    ${tests.join(" &&\n    ")})`].join("\n")
 }
 
 function testsOf(source: DashboardSource, where: Where | undefined): string[] {
   const item = rowName(source)
-  return Object.entries(where ?? {}).map(([field, match]) => test(item, field, match))
+  return Object.entries(where ?? {}).map(([name, match]) => test(item, name, match))
 }
 
 function indented(code: string, by: string): string {
@@ -89,14 +116,14 @@ export function formulaCode(metric: Metric, source: DashboardSource, part?: stri
   const formula: Formula = metric.formula
   const item = rowName(source)
   if ("count" in formula) return `${filtered(source, testsOf(source, formula.count.where))}\n  .length`
-  if ("ratio" in formula) return `divide(${formula.ratio.of}, ${formula.ratio.to})`
+  if ("ratio" in formula) return `divide(${inputName(formula.ratio.of)}, ${inputName(formula.ratio.to)})`
   if ("median" in formula) {
     const [from, until] = formula.median.daysBetween
     return [
       "median(",
       `  ${indented(filtered(source, testsOf(source, formula.median.where)), "  ")}`,
       `    .map((${item}) =>`,
-      `      daysBetween(${item}.${from}, ${item}.${until}))`,
+      `      daysBetween(${read(item, from)}, ${read(item, until)}))`,
       `    .filter((days) => days !== undefined),`,
       ")",
     ].join("\n")
@@ -105,11 +132,11 @@ export function formulaCode(metric: Metric, source: DashboardSource, part?: stri
     const { field, where, top } = formula.countBy
     const tests = testsOf(source, where)
     if (part !== undefined)
-      return `${filtered(source, [...tests, `keysOf(${item}.${field}).includes(${literal(part)})`])}\n  .length`
+      return `${filtered(source, [...tests, `keysOf(${read(item, field)}).includes(${literal(part)})`])}\n  .length`
     return [
       "countBy(",
       `  ${indented(filtered(source, tests), "  ")}`,
-      `    .flatMap((${item}) => keysOf(${item}.${field})),`,
+      `    .flatMap((${item}) => keysOf(${read(item, field)})),`,
       `)${top === undefined ? "" : `\n  .slice(0, ${top})`}`,
     ].join("\n")
   }
@@ -117,11 +144,11 @@ export function formulaCode(metric: Metric, source: DashboardSource, part?: stri
     const { field, where } = formula.perWeek
     const tests = testsOf(source, where)
     if (part !== undefined)
-      return `${filtered(source, [...tests, `weekOf(${item}.${field}) === ${literal(part)}`])}\n  .length`
+      return `${filtered(source, [...tests, `weekOf(${read(item, field)}) === ${literal(part)}`])}\n  .length`
     return [
       "countByWeek(",
       `  ${indented(filtered(source, tests), "  ")}`,
-      `    .map((${item}) => weekOf(${item}.${field})),`,
+      `    .map((${item}) => weekOf(${read(item, field)})),`,
       ")",
     ].join("\n")
   }

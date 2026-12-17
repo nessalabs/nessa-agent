@@ -1,6 +1,6 @@
 {
  "format": "nessa.dashboard/1",
- "title": "nessa-agent issues",
+ "title": "Nessa agent issues",
  "summary": "{total} issues in the sample: {closed} closed ({closedShare}), {open} still open, and {bugs} carry the bug label.",
  "sources": [
   {

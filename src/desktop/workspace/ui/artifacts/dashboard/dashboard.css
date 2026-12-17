@@ -195,7 +195,9 @@
 
 .dashboard-donut {
   display: grid;
+  flex: 1;
   grid-template-columns: 132px minmax(0, 1fr);
+  align-content: center;
   align-items: center;
   gap: 20px;
 }
