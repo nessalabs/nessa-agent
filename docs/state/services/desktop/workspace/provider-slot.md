@@ -19,7 +19,7 @@ model:
   config: tla/services/desktop/workspace/ProviderSlot.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-17T08:35:13.223Z
+  date: 2026-12-17T08:42:27.119Z
   config: tla/services/desktop/workspace/ProviderSlot.cfg
   modelDigest: bc07d438e7d4b3b53fca894903e90c5e89f043190bff6f3bfbc9954debe3f437
   states: 261

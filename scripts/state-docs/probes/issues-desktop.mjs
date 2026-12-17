@@ -557,7 +557,7 @@ export const probes = [
     name: "Admit a call from a page of the previous source or a closed page",
     expectedRules: ["SentWithinGrant"],
     mutate: (spec) =>
-      spec.replace('/\\ a.src = source /\\ slot.state = "Shown" /\\ access', "/\\ TRUE"),
+      spec.replace("/\\ a.src = source /\\ access", "/\\ TRUE"),
   },
   {
     document: "desktop-provider-slot",
@@ -578,5 +578,44 @@ export const probes = [
         "  /\\ access /\\ access' = FALSE\n  /\\ slot' = Closed\n  /\\ UNCHANGED <<version, source, asks, sent>>",
         "  /\\ access /\\ access' = FALSE\n  /\\ UNCHANGED <<version, source, slot, asks, sent>>",
       ),
+  },
+  {
+    document: "desktop-provider-slot-view",
+    name: "Paint any answer for the slot, not only the newest request's",
+    expectedRules: ["PaintedIsTold"],
+    mutate: (spec) => spec.replace("/\\ m.req = slot.req /\\ m.fence", "/\\ m.fence"),
+  },
+  {
+    document: "desktop-provider-slot-view",
+    name: "Paint an answer from past a fence the window was not told of",
+    expectedRules: ["PaintedIsTold"],
+    mutate: (spec) => spec.replace(" /\\ m.fence = slot.fence\n", "\n"),
+  },
+  {
+    document: "desktop-provider-slot-view",
+    name: "Keep the painted page when a newer issue version is told",
+    expectedRules: ["PaintedIsTold"],
+    mutate: (spec) =>
+      spec.replace(
+        "ELSE IF Now.ver > slot.ver",
+        "ELSE IF FALSE",
+      ),
+  },
+  {
+    document: "desktop-provider-slot-view",
+    name: "Keep the slot open past a source switch or lost access",
+    expectedRules: ["PaintedIsTold"],
+    mutate: (spec) =>
+      spec.replace(
+        "THEN slot' = Closed /\\ UNCHANGED <<seq, reads>>",
+        "THEN UNCHANGED <<slot, seq, reads>>",
+      ),
+  },
+  {
+    document: "desktop-provider-slot-view",
+    name: "Show a page whatever the answer said",
+    expectedRules: ["PaintedMatchesOffer"],
+    mutate: (spec) =>
+      spec.replace('state |-> IF m.page = "none" THEN "Plain" ELSE "Shown"', 'state |-> "Shown"'),
   },
 ]

@@ -19,9 +19,9 @@ model:
   config: tla/services/desktop/workspace/ProviderSlotView.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-17T08:35:12.433Z
+  date: 2026-12-17T08:42:26.274Z
   config: tla/services/desktop/workspace/ProviderSlotView.cfg
-  modelDigest: 565b8c0bb5f3cae3cff54f1d31909c7f07bdec867c8ca4f8863bbf9b89adf77d
+  modelDigest: b55dd5b7cf0ca5f8e28dd1765f650cce065be7831c5f2ef3be33cdfe18904768
   states: 1318
   held:
     - PaintedIsTold
@@ -43,7 +43,7 @@ stateDiagram-v2
     Closed --> Loading: issue opened (request n)
     Loading --> Shown: answer to request n, page offered, same fence
     Loading --> Plain: answer to request n, no page, same fence
-    Loading --> Loading: feed tells of anything (request n+1)
+    Loading --> Loading: feed tells of a newer version (request n+1)
     Shown --> Loading: feed tells of a newer version (request n+1)
     Plain --> Loading: feed tells of a newer version (request n+1)
     Loading --> Closed: feed tells of a new fence

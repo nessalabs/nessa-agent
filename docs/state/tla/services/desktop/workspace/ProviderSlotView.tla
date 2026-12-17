@@ -63,14 +63,15 @@ Deliver ==
     /\ UNCHANGED <<version, fence, told, seq, reads>>
 
 \* The feed tells the window the gateway's state, in order. A new fence
-\* closes the slot; a newer version, or any news while loading, asks again.
+\* closes the slot; a newer version than the one painted asks again, which
+\* also retires a request still waiting.
 Tell ==
   /\ told # Now
   /\ told' = Now
   /\ IF slot.state = "Closed" THEN UNCHANGED <<slot, seq, reads>>
      ELSE IF Now.fence # slot.fence
        THEN slot' = Closed /\ UNCHANGED <<seq, reads>>
-     ELSE IF slot.state = "Loading" \/ Now.ver > slot.ver
+     ELSE IF Now.ver > slot.ver
        THEN Ask(slot.ver)
      ELSE UNCHANGED <<slot, seq, reads>>
   /\ UNCHANGED <<version, fence, answers>>
