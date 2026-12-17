@@ -2594,6 +2594,32 @@ async fn answer_request(
     }
 }
 
+/// Why an admission refused: the code the request is answered with, and
+/// whether the refusal can pass because a policy, session or browser store
+/// could not answer now. A long-lived reader retries a passing refusal and
+/// stops on any other (`pairing::waiting`).
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub(super) struct AdmissionRefusal {
+    pub(super) code: &'static str,
+    pub(super) passing: bool,
+}
+
+impl AdmissionRefusal {
+    fn standing(code: &'static str) -> Self {
+        Self {
+            code,
+            passing: false,
+        }
+    }
+
+    fn access(error: AccessError) -> Self {
+        Self {
+            code: "unauthorized",
+            passing: retryable_access_error(error),
+        }
+    }
+}
+
 /// The one admission of an authenticated action, for a session whose
 /// identity was just found current: the method's grant under current policy,
 /// then browser presence. A request asks it once; a subscription asks it
@@ -2603,9 +2629,23 @@ pub(super) async fn admit_action(
     session: &AuthenticatedSession,
     method: &str,
 ) -> Result<(), &'static str> {
-    super::owner_phone::admit_method(state, session, method).await?;
-    let action_name = action_for_method(method).ok_or("unknown_method")?;
-    admit_grant(state, session, action_name).await
+    admit_action_refusal(state, session, method)
+        .await
+        .map_err(|refusal| refusal.code)
+}
+
+/// [`admit_action`], keeping whether its refusal can pass.
+pub(super) async fn admit_action_refusal(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    method: &str,
+) -> Result<(), AdmissionRefusal> {
+    super::owner_phone::admit_method(state, session, method)
+        .await
+        .map_err(super::owner_phone::admission_refusal)?;
+    let action_name =
+        action_for_method(method).ok_or(AdmissionRefusal::standing("unknown_method"))?;
+    admit_grant_refusal(state, session, action_name).await
 }
 
 /// [`admit_action`] for a grant named directly: `action_name` under current
@@ -2616,12 +2656,22 @@ pub(super) async fn admit_grant(
     session: &AuthenticatedSession,
     action_name: &str,
 ) -> Result<(), &'static str> {
+    admit_grant_refusal(state, session, action_name)
+        .await
+        .map_err(|refusal| refusal.code)
+}
+
+async fn admit_grant_refusal(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    action_name: &str,
+) -> Result<(), AdmissionRefusal> {
     match authorize(state, session, action_name).await {
         Ok(Decision::Allow) => ensure_browser_session_present(state, session)
             .await
-            .map_err(|_| "unauthorized"),
-        Ok(Decision::Deny) => Err("forbidden"),
-        Err(_) => Err("unauthorized"),
+            .map_err(AdmissionRefusal::access),
+        Ok(Decision::Deny) => Err(AdmissionRefusal::standing("forbidden")),
+        Err(error) => Err(AdmissionRefusal::access(error)),
     }
 }
 

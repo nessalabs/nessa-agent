@@ -396,3 +396,64 @@ fn spec_ndev_056_an_introduction_whose_evidence_fails_commits_nothing() {
         &[created.record().id()]
     );
 }
+
+/// Evidence whose first write lets the same phone and key introduce itself
+/// under another invitation, as a second ask racing this one would.
+struct RacingEvidence<'a> {
+    f: &'a Introductions,
+    raced: AtomicBool,
+    introduced: std::sync::Mutex<Vec<InvitationId>>,
+}
+
+impl IntroductionEvidence for RacingEvidence<'_> {
+    fn introduced<'a>(&'a self, record: &'a PairingRecord) -> PortFuture<'a, (), ()> {
+        Box::pin(async move {
+            self.introduced.lock().unwrap().push(record.id());
+            if !self.raced.swap(true, Ordering::SeqCst) {
+                let won = introduce(self.f, 0x44, &verified(0x17, 0x55), 2).unwrap();
+                assert!(matches!(won, Introduced::Created(_)));
+            }
+            Ok(())
+        })
+    }
+}
+
+#[test]
+fn spec_ndev_059_two_identical_asks_at_once_share_one_record() {
+    let f = introductions();
+    let racing = RacingEvidence {
+        f: &f,
+        raced: AtomicBool::new(false),
+        introduced: std::sync::Mutex::default(),
+    };
+    let answer = ready(
+        AccountIntroductions {
+            introductions: f.store.as_ref(),
+            enrollments: f.store.as_ref(),
+            evidence: &racing,
+            gateway: &f.gateway,
+            clock: &Time,
+        }
+        .introduce(
+            DeviceKey::new([0x44; 32]),
+            &verified(0x17, 0x55),
+            InvitationId::new([1; 16]),
+            ConsentIntentId::new([1; 16]),
+        ),
+    )
+    .unwrap();
+    let winner = InvitationId::new([2; 16]);
+    let Introduced::Existing(existing) = answer else {
+        panic!("the losing ask is answered with the committed record, got {answer:?}");
+    };
+    assert_eq!(existing.id(), winner);
+    let pending = f.store.pending_pairings().unwrap();
+    assert_eq!(pending.len(), 1);
+    assert_eq!(pending[0].id(), winner);
+    assert_eq!(f.evidence.introduced.lock().unwrap().as_slice(), &[winner]);
+    assert_eq!(
+        racing.introduced.lock().unwrap().as_slice(),
+        &[InvitationId::new([1; 16])],
+        "the loser's audit names an invitation that is never committed"
+    );
+}

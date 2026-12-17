@@ -17,6 +17,21 @@ sources:
   - crates/nessa-gateway/src/nessa_cloud/directory/application/directory.rs
   - crates/nessa-gateway/src/product/socket.rs
   - crates/nessa-server/tests/device_pairing/account_introduction.rs
+  - docs/state/tla/services/gateway/AccountIntroducedPhone.tla
+model:
+  spec: tla/services/gateway/AccountIntroducedPhone.tla
+  config: tla/services/gateway/AccountIntroducedPhone.cfg
+  steps:
+    Admit: The registry decides the ask under its lock; the same phone and key
+      is answered with its record, a busy or declined phone is refused.
+    Audit: phone-introduced is written for the ask's invitation id, or the ask
+      is answered unavailable when the audit file cannot take it.
+    Commit: The registry decides the ask again under its lock and commits the
+      record, answers the record a racing ask committed, or refuses.
+    OwnerDenies: The owner denies an open record, which starts the cool-down.
+    Lapses: An open record expires unanswered.
+    AuditLost: The audit file stops taking writes.
+    AuditBack: The audit file takes writes again.
 diagramLinks: {}
 ---
 # Pair a phone introduced by its Nessa Cloud account
@@ -37,7 +52,7 @@ stateDiagram-v2
     [*] --> Refused: token, account or signature check fails
     [*] --> Refused: busy, recently declined or more than one person
     [*] --> Claimed: verified introduction for the proved key
-    Claimed --> Claimed: same phone and key again
+    Claimed --> Claimed: same phone and key again, also while racing
     Claimed --> Approved: owner approves the introduced key
     Claimed --> Denied: owner denies
     Claimed --> Expired: 900 s pass unanswered
@@ -49,20 +64,35 @@ stateDiagram-v2
 
 Refused leaves no record; it is answered with its cause and audited
 `phone-introduction-refused`. A new introduction is audited `phone-introduced`,
-with the device key as initiator and the short fingerprint the owner and the
-phone show, before the record is written; the registry then admits it again
-under its mutation lock. If that audit cannot be written, or the registry
-changed so the same record is no longer admitted, nothing is committed, the
-phone is answered `unavailable`, and a written `phone-introduced` is followed
-by `phone-introduction-refused`. Each committed introduce, approve and deny bumps the introductions
-changed signal, and every product socket admitted to `pairing.pending` receives a
-`pairing.waiting` snapshot. Expiry is not announced on that signal; each
-forwarder wakes at the earliest open expiry instead. A snapshot read that fails
-for a passing reason (a busy registry or a stale revision while two phones ask
-at once) is read again after a second or on the next change; the forwarder
-stops only when the session is refused or the connection closes. An owner-phone
-session is refused `pairing.pending` by the default Cedar deny and so never
-receives it.
+with the device key as initiator, the short fingerprint the owner and the
+phone show and the ask's invitation id, before the record is written; the
+registry then decides the ask again under its mutation lock. That second
+decision is the same `admit_introduction` as the first, so whatever changed in
+between is answered as if the ask had come a moment later:
+
+| Found at the second decision | Answer | Audit after `phone-introduced` |
+|---|---|---|
+| Nothing in the way | Claimed, the record is committed | none |
+| The same phone and key committed meanwhile (two identical asks at once) | Claimed, the record the other ask committed | none |
+| The phone became busy, was declined, or the open cap was reached | that refusal (`busy`, `recentlyDeclined`) | `phone-introduction-refused` |
+| The gateway now serves more than one person | `unavailable` | `phone-introduction-refused` |
+
+If the `phone-introduced` audit itself cannot be written, nothing is committed
+and the phone is answered `unavailable`. A refusal whose own audit cannot be
+written is answered `unavailable` too.
+
+A `phone-introduced` entry is the promise to try, not the commit: the record
+with its invitation id is the commit. Readers pair audits with records by that
+id. A `phone-introduced` whose invitation has no record is a refusal (followed
+by `phone-introduction-refused` for the same device, or by nothing when that
+audit could not be written) or an identical ask that lost a race and was
+answered with the winner's record.
+
+Each committed introduce, approve and deny bumps the introductions changed
+signal, and every owner socket hears it through its `pairing.waiting`
+forwarder ([who hears about waiting phones](pairing-waiting.md)). An
+owner-phone session is refused `pairing.pending` by the default Cedar deny and
+so never receives it.
 
 Every refusal is worded so it says nothing about whether, or to whom, the Mac
 is signed in. `IntroducePhone` is synchronous against the registry, so the
@@ -101,16 +131,28 @@ whatever its phase. Rolling back after any phone has been introduced on a Mac
 needs those records removed from the credential registry first, or a release
 that reads them.
 
+## Model
+
+`AccountIntroducedPhone.tla` races two asks from one phone, with the same or
+another proved key, against an owner who denies or lets records lapse and an
+audit file that goes away and comes back. It checks that the phone never has
+two open records (`OneOpenPerPhone`), that every record was audited before it
+was committed (`CommitAudited`), that an ask is answered with an existing
+record only when that record is for its own key (`ExistingMatches`), that,
+with the one person the model holds, `unavailable` means an audit could not be
+written (`UnavailableOnlyWhenUnaudited`),
+and that every finished `phone-introduced` pairs with a record, a refusal or an
+existing record (`IntroducedAccounted`). Its negative controls commit without
+the second decision (breaks `OneOpenPerPhone`) and answer a racing identical
+ask `unavailable`, as the code did before #2159 (breaks
+`UnavailableOnlyWhenUnaudited`). The decline cool-down is held for the whole
+run and the open cap is never reached by two asks; both are the domain's and
+tested there. The exact-key approval stays `DevicePairing.tla`'s.
+
 ## Evidence and exclusions
 
-The `spec_ndev_015` to `spec_ndev_055` tests listed in
+The `spec_ndev_015` to `spec_ndev_059` tests listed in
 [the feature file](../../../../design/features/gateway/nessa-cloud-devices.md)
 enforce each transition above, including the real native TLS end-to-end tests
-`spec_ndev_053` and `spec_ndev_054`.
-
-The TLA+ extension of `DevicePairing.tla` with an `Introduce` action and a
-negative control (an introduction that claims a key other than the proved one,
-which must break `ExactApprovedKey`) is deferred: this checkout had no Java
-runtime and no Nessa Docs renderer, so the model could not be checked and a
-result cannot be recorded. Until then this page has no model, and the
-introduction's exact-key property rests on the domain and registry tests.
+`spec_ndev_053`, `spec_ndev_054` and `spec_ndev_059` (two identical asks at
+once), and the registry test that makes the race happen on purpose.

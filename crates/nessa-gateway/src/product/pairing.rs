@@ -240,9 +240,15 @@ pub(super) async fn waiting(
         .commands
         .as_ref()
         .ok_or(WaitingRefusal::Stop)?;
-    super::socket::admit_action(state, session, "pairing.pending")
+    super::socket::admit_action_refusal(state, session, "pairing.pending")
         .await
-        .map_err(|_| WaitingRefusal::Stop)?;
+        .map_err(|refusal| {
+            if refusal.passing {
+                WaitingRefusal::Retry
+            } else {
+                WaitingRefusal::Stop
+            }
+        })?;
     let mut records: Vec<_> = pairing
         .pending(session)
         .await
@@ -261,8 +267,16 @@ pub(super) async fn waiting(
     ))
 }
 
+/// Whether a failed `pairing.waiting` read can pass. A policy or session
+/// store that could not answer now is retried like a busy registry; a
+/// session the policy refuses, and a gateway shutting down, stop the stream.
 pub(super) fn waiting_refusal(error: &PairingRuntimeError) -> WaitingRefusal {
     match error {
+        PairingRuntimeError::Owner(OwnerError::Authorization(error))
+            if super::socket::retryable_access_error(*error) =>
+        {
+            WaitingRefusal::Retry
+        }
         PairingRuntimeError::Owner(OwnerError::Authorization(_))
         | PairingRuntimeError::ShuttingDown => WaitingRefusal::Stop,
         _ => WaitingRefusal::Retry,
@@ -513,5 +527,43 @@ fn domain_refusal(error: PairingError) -> PairingErrorCode {
         | PairingError::WrongActor
         | PairingError::StaleGeneration
         | PairingError::Invalid => PairingErrorCode::PairingIneligible,
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    fn authorization(error: AccessError) -> PairingRuntimeError {
+        PairingRuntimeError::Owner(OwnerError::Authorization(error))
+    }
+
+    #[test]
+    fn spec_ndev_060_a_passing_store_or_policy_failure_is_retried() {
+        for error in [
+            authorization(AccessError::Unavailable),
+            authorization(AccessError::StaleRevision),
+            PairingRuntimeError::Busy,
+            PairingRuntimeError::Owner(OwnerError::Enrollment(PairingStoreError::StaleRevision)),
+            PairingRuntimeError::Owner(OwnerError::Enrollment(PairingStoreError::Unavailable)),
+        ] {
+            assert_eq!(waiting_refusal(&error), WaitingRefusal::Retry, "{error:?}");
+        }
+    }
+
+    #[test]
+    fn spec_ndev_060_a_standing_refusal_stops() {
+        for error in [
+            authorization(AccessError::Denied),
+            authorization(AccessError::CredentialRevoked),
+            authorization(AccessError::CredentialExpired),
+            authorization(AccessError::InactiveMembership),
+            authorization(AccessError::IdentityMismatch),
+            authorization(AccessError::InvalidCredential),
+            authorization(AccessError::Unsupported),
+            PairingRuntimeError::ShuttingDown,
+        ] {
+            assert_eq!(waiting_refusal(&error), WaitingRefusal::Stop, "{error:?}");
+        }
     }
 }

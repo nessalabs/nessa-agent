@@ -138,6 +138,12 @@ owns the chart. The desktop approval is
   Required scenarios: a-transient-read-failure-is-retried-and-the-stream-goes-on, a-permission-refusal-stops-the-stream, a-closed-connection-stops-the-stream
 - **NDEV-058**: `phone-introduced` carries the short fingerprint of the device key the owner compares, not the phone's account key.
   Required scenarios: introductions-are-audited-with-the-device-as-initiator
+- **NDEV-059**: Two identical asks from the same phone and key at once are both answered with the one record that commits; neither is answered `unavailable` or audited as refused.
+  Required scenarios: two-identical-asks-at-once-share-one-record
+- **NDEV-060**: A failed `pairing.waiting` read is retried when it can pass (a busy or stale registry, or a policy or session store that could not answer) and stops the stream on a standing refusal (a refused, revoked, expired or mismatched session, or a gateway shutting down).
+  Required scenarios: a-passing-store-or-policy-failure-is-retried, a-standing-refusal-stops
+- **NDEV-061**: Failed `pairing.waiting` reads in a row wait 1, 2, 4, 8 and 16 seconds, then 30 seconds each; a good read starts again from one second.
+  Required scenarios: failures-in-a-row-wait-longer-up-to-the-cap, a-good-read-starts-the-wait-again-from-one-second
 
 ## Plan
 
@@ -146,12 +152,14 @@ owns the chart. The desktop approval is
 - [x] `device-pairing` Admit `Introduce` as a first envelope on native TLS, audit it and announce introductions changed (NDEV-032 to NDEV-038).
 - [x] `gateway` Add the Cloud phone verifier and audit, `NessaCloudDirectory` with its signed HTTP client and vault store, `pairing.waiting` and the directory status (NDEV-039 to NDEV-052, NDEV-055).
 - [x] `server` Compose the directory and bind introductions when native pairing is composed (NDEV-053, NDEV-054).
-- [ ] `model` Extend the device pairing TLA+ model with the introduction and a negative control (deferred: see the state page).
+- [x] `model` Model racing introductions and the `pairing.waiting` forwarder, with negative controls (`AccountIntroducedPhone.tla`, `PairingWaiting.tla`; #2159).
+- [x] `follow-ups` Answer a racing identical ask with its record, retry policy errors in `pairing.waiting` with a growing wait (NDEV-059 to NDEV-061; #2159).
 
 ## Verification
 
 - Protocol: `crates/nessa-protocol/tests/nessa_cloud_vectors.rs` and `tests/pairing/wire/introduction.rs`.
 - Auth: `crates/nessa-auth/tests/domain/pairing/introduction.rs` and `src/adapters/local/registry/pairing/introductions_tests.rs`.
 - Native connection: `crates/nessa-server/tests/device_pairing/infrastructure/{introduction,listener}.rs`.
-- Gateway: `crates/nessa-gateway/tests/nessa_cloud/{phone_introduction,directory}.rs`, `tests/product/socket/vault.rs` and `src/product/pairing_waiting.rs` (NDEV-057).
+- Gateway: `crates/nessa-gateway/tests/nessa_cloud/{phone_introduction,directory}.rs`, `tests/product/socket/vault.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060).
+- Models: [`AccountIntroducedPhone.tla`](../../../docs/state/tla/services/gateway/AccountIntroducedPhone.tla) and [`PairingWaiting.tla`](../../../docs/state/tla/services/gateway/PairingWaiting.tla), with their negative controls in `scripts/state-docs/probes/account-introduced-phone.mjs`.
 - End to end: `crates/nessa-server/tests/device_pairing/account_introduction.rs`.

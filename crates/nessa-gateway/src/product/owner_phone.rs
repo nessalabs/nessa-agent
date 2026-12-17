@@ -27,11 +27,22 @@ pub(super) async fn current(
     .map_err(refusal_code)
 }
 
+const UNVERIFIABLE: &str = "temporarily_unavailable";
+
 fn refusal_code(refusal: ReadRefusal) -> &'static str {
     match refusal {
-        ReadRefusal::Unverifiable => "temporarily_unavailable",
+        ReadRefusal::Unverifiable => UNVERIFIABLE,
         ReadRefusal::Unauthorized => "unauthorized",
         _ => "forbidden",
+    }
+}
+
+/// An owner-phone admission refusal, which can pass only when the phone's
+/// standing could not be verified now.
+pub(super) fn admission_refusal(code: &'static str) -> super::socket::AdmissionRefusal {
+    super::socket::AdmissionRefusal {
+        code,
+        passing: code == UNVERIFIABLE,
     }
 }
 

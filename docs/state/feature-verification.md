@@ -67,7 +67,7 @@ results for the other models. [Gateway model evidence](../reviews/gateway-covera
 | Reference guide | 16 | Accounted for; this is not a TLC pass. |
 | Shared owner; partial scope | 33 | Open the owner link for the modeled part; inspect the feature for exclusions. |
 
-A coverage run of this tree reports 303 direct models and 388 documents. The 108 and 189 figures above are the November snapshot. The four browser rows below are part of the 303. Three older pages are still unmodeled: the composer tray plan, gateway pairing, and the introduced phone.
+A coverage run of this tree reports 305 direct models and 389 documents. The 108 and 189 figures above are the November snapshot. The four browser rows below are part of the 305. Two older pages are still unmodeled: the composer tray plan and gateway pairing.
 
 ## Auth features
 
@@ -215,6 +215,8 @@ A coverage run of this tree reports 303 direct models and 388 documents. The 108
 | [Put a persistent cloud gateway to sleep](services/gateway/cloud-box-sleep.md) | Direct model | 5 rules held; 43 states |
 | [Conversation identity and deletion](services/gateway/conversation.md) | Direct model | 3 rules held; 22 states |
 | [Approve and activate a linked device](services/gateway/device-pairing.md) | Direct model | 4 rules held; 82 states |
+| [Pair a phone introduced by its Nessa Cloud account](services/gateway/account-introduced-phone.md) | Direct model | 6 rules held; 344 states |
+| [Tell the owner which phones are waiting](services/gateway/pairing-waiting.md) | Direct model | 3 rules held; 114 states |
 | [Let a remote agent use one folder on this computer](services/gateway/directory-grants.md) | Direct model | 7 rules held; 652 states |
 | [Admit a Drive turn and its tool calls](services/gateway/drive-tool-admission.md) | Direct model | 3 rules held; 80 states |
 | [External event admission](services/gateway/external-events.md) | Direct model | 2 rules held; 12 states |

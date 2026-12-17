@@ -197,7 +197,15 @@ impl IntroductionStore for LocalCredentialStore {
                 clock.unix_milliseconds(),
             )? {
                 Prepared::New { record, next } if record.id() == audited.id() => (record, *next),
-                _ => return Err(IntroductionFailure::Store(PairingStoreError::StaleRevision)),
+                // The same phone and key committed while this ask was being
+                // audited: it is answered with that record, as it would have
+                // been had it asked a moment later. Its own `phone-introduced`
+                // names an invitation that is never committed; readers pair
+                // audits with records by invitation id.
+                Prepared::Existing(existing) => return Ok(Introduced::Existing(existing)),
+                Prepared::New { .. } => {
+                    return Err(IntroductionFailure::Store(PairingStoreError::StaleRevision))
+                }
             };
             self.persist(&next).map_err(|_| failed)?;
             let revision = next.revision;
