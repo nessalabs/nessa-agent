@@ -23,16 +23,6 @@ import {
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectSession } from "../../adapters/store/selectors"
 
-/**
- * One read of a chat's decisions shared by everything that shows them
- * (Chat context, the dialog, the transcript card's auto-pick line), so a
- * chat is asked once per change, not once per place it is drawn. A chat is
- * read when the first of them appears, when its ask changes, on retry, and
- * all at once when the person's decision settings change. The list shown is
- * the answer of the newest read that succeeded, and the state says how the
- * newest read asked stands, so a read that fails never hides what an
- * earlier read found.
- */
 class DecisionReads {
   private readonly held = new Map<string, HeldDecisions>()
   private readonly asked = new Map<string, string | undefined>()
@@ -175,12 +165,6 @@ export function useDecisionSource(): DecisionSource | null {
   return useContext(DecisionsContext)?.source ?? null
 }
 
-/**
- * Where a chat's decisions stand. `decisions` is the list from the
- * newest-asked read of this chat that succeeded, kept while the next read
- * is on its way and after one fails, so the rows and an open dialog stay
- * put; `retry` asks again.
- */
 export type DecisionsRead =
   | { readonly state: "none" }
   | {
