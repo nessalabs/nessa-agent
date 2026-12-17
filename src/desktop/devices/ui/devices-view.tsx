@@ -15,7 +15,8 @@ import { Button } from "@nessa-ui/react/button"
 import { DeviceFigure, type DeviceFigureKind } from "@nessa-ui/react/device-figure"
 import { LoadingText } from "@nessa-ui/react/loading-text"
 import { Meter } from "@nessa-ui/react/meter"
-import { useContext, useEffect, useId, useState } from "react"
+import { useContext, useEffect, useId, useRef, useState } from "react"
+import { useVisibilityPoll } from "../../../clock"
 import { linkedOn, type LinkedDevice } from "../../model/linked-device"
 import { LinkedDevicesTab } from "../../settings/ui/linked-devices-tab"
 import { PageHeader } from "@nessa-ui/react/page-header"
@@ -74,8 +75,12 @@ interface Read {
 function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () => void } {
   const [read, setRead] = useState<Read>({ unreachable: false })
   const [round, setRound] = useState(0)
+  const loadRef = useRef<() => void>(() => undefined)
   useEffect(() => {
-    if (!gateway) return
+    if (!gateway) {
+      loadRef.current = () => undefined
+      return
+    }
     let live = true
     const load = async () => {
       const [list, cloud, linked, introduced, aws] = await Promise.all([
@@ -97,17 +102,22 @@ function useDevices(gateway: DevicesGateway | undefined): Read & { reload: () =>
         unreachable: !list.ok,
       }))
     }
+    loadRef.current = () => void load()
     void load()
-    const timer = window.setInterval(() => void load(), gateway.pollMs)
     const stopWaiting = gateway.onWaiting((introduced) => {
       if (live) setRead((last) => ({ ...last, introduced }))
     })
     return () => {
       live = false
-      window.clearInterval(timer)
+      loadRef.current = () => undefined
       stopWaiting()
     }
   }, [gateway, round])
+  useVisibilityPoll({
+    enabled: Boolean(gateway),
+    intervalMs: gateway?.pollMs ?? 0,
+    onPoll: () => loadRef.current(),
+  })
   return { ...read, reload: () => setRound((value) => value + 1) }
 }
 

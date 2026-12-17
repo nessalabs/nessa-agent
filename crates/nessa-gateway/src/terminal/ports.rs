@@ -12,9 +12,9 @@ pub trait EngineEvents: Send + Sync {
     fn thread_ended(&self, terminal: &str);
     /// The terminal's effective OSC 7501 program status changed.
     fn program_status(&self, terminal: &str, status: Option<ProgramStatus>);
-    /// The shell reported an OSC 7577 command. The helper does not store it.
-    /// `revision` is unused; the gateway store is the only copy.
-    fn resume(&self, _terminal: &str, _change: ResumeChange, _revision: u64) {}
+    /// The shell reported an OSC 7577 command. The helper does not store it;
+    /// the gateway store is the only copy.
+    fn resume(&self, _terminal: &str, _change: ResumeChange) {}
     /// What reads the processes a resume report names.
     fn processes(&self) -> Arc<dyn Processes> {
         Arc::new(SystemProcesses)

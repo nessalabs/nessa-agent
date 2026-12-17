@@ -122,6 +122,12 @@ pub enum AccountKind {
 }
 
 impl AgentDescriptor {
+    /// Whether team profiles may run it: only an agent that reaches its
+    /// provider through sandbox egress can be placed in a team sandbox.
+    pub fn runs_team_profiles(&self) -> bool {
+        self.launch.sandbox_egress.is_some()
+    }
+
     /// The variables Nessa hands it its kept credential in, by kind; empty
     /// when Nessa keeps none for it or hands it none through a variable.
     pub fn kept_environment(&self) -> &'static [(&'static str, AgentCredentialKind)] {

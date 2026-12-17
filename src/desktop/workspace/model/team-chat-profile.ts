@@ -1,7 +1,6 @@
 import type { AgentId } from "../../../onboarding/model/onboarding"
 import type { AccessMode } from "./access"
 
-/** An agent a team profile runs: one that asks before every tool call. */
 export type ProfileAgent = AgentId
 
 export interface ChatProfile {

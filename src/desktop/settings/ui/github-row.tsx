@@ -1,4 +1,4 @@
-import { useClock } from "../../../clock"
+import { useClock, useVisibilityPoll } from "../../../clock"
 import { useVaultUnlock } from "../../../vault"
 import { useContext, useEffect, useMemo, useRef, useState } from "react"
 import { PairingCode } from "@nessa-ui/react/pairing-code"
@@ -99,29 +99,23 @@ export function GithubRow() {
     }
     setPhase({ kind: "reading" })
     read.current()
-    const onFocus = () => read.current()
-    const onVisible = () => {
-      if (document.visibilityState === "visible") read.current()
-    }
-    window.addEventListener("focus", onFocus)
-    document.addEventListener("visibilitychange", onVisible)
     return () => {
       current = false
       reading.current = false
       latest.current = { kind: "read" }
       read.current = () => undefined
-      window.removeEventListener("focus", onFocus)
-      document.removeEventListener("visibilitychange", onVisible)
     }
   }, [gateway])
   // While a code is shown, the gateway is waiting on GitHub: read again on
   // the gateway's pace, and stop the moment the row leaves that state.
   const waiting = phase.kind === "ready" && phase.view.kind === "connecting"
-  useEffect(() => {
-    if (!gateway || !waiting) return
-    const timer = window.setInterval(() => read.current(), gateway.pollMs)
-    return () => window.clearInterval(timer)
-  }, [gateway, waiting])
+  useVisibilityPoll({
+    enabled: Boolean(gateway),
+    intervalMs: gateway && waiting ? gateway.pollMs : 0,
+    onPoll: () => read.current(),
+    refreshOnFocus: true,
+    refreshOnVisible: true,
+  })
   // A code's deadline is fixed when it is first seen, so later reads do not
   // nudge the countdown.
   const deadline = useRef<{ code: string; at: number } | null>(null)

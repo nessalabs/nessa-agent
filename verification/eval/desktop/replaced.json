@@ -1163,6 +1163,11 @@
           "rule": "GWPAIR-001",
           "scenario": "gateway-pairing-invitation-lifecycle-and-resume",
           "tier": "merge"
+        },
+        {
+          "rule": "GWPAIR-001",
+          "scenario": "gateway-pairing-invitation-lifecycle-and-resume-webkit",
+          "tier": "full"
         }
       ]
     },

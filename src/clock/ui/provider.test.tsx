@@ -5,6 +5,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, expect, it, vi } from "vitest"
 import { ClockProvider, useClock, useElapsed, useNow } from "../index"
+import { createClockStore } from "./provider"
 
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
@@ -18,9 +19,17 @@ function mount(children: React.ReactNode) {
   act(() => root.render(children))
 }
 
+function setVisibilityState(state: DocumentVisibilityState) {
+  Object.defineProperty(document, "visibilityState", {
+    configurable: true,
+    value: state,
+  })
+}
+
 afterEach(() => {
   if (root) act(() => root.unmount())
   host?.remove()
+  setVisibilityState("visible")
   vi.restoreAllMocks()
   vi.useRealTimers()
 })
@@ -51,7 +60,7 @@ it("publishes timer ticks to same-interval readers without mixing provider clock
   vi.useFakeTimers()
   let firstNow = 10
   let secondNow = 20
-  const setInterval = vi.spyOn(window, "setInterval")
+  const setTimeoutSpy = vi.spyOn(window, "setTimeout")
 
   mount(
     <>
@@ -65,7 +74,7 @@ it("publishes timer ticks to same-interval readers without mixing provider clock
     </>,
   )
 
-  expect(setInterval).toHaveBeenCalledTimes(2)
+  expect(setTimeoutSpy).toHaveBeenCalledTimes(2)
   expect(host.querySelector('[data-testid="first-a"]')?.textContent).toBe("10")
   expect(host.querySelector('[data-testid="first-b"]')?.textContent).toBe("10")
   expect(host.querySelector('[data-testid="second"]')?.textContent).toBe("20")
@@ -90,12 +99,12 @@ it("keeps a retired timer from changing the remounted snapshot", async () => {
     return currentTime
   }
   const callbacks: Array<() => void> = []
-  const originalSetInterval = window.setInterval.bind(window)
-  const setInterval = vi.spyOn(window, "setInterval")
-  setInterval.mockImplementation(((callback: TimerHandler, delay?: number) => {
+  const originalSetTimeout = window.setTimeout.bind(window)
+  const setTimeoutSpy = vi.spyOn(window, "setTimeout")
+  setTimeoutSpy.mockImplementation(((callback: TimerHandler, delay?: number) => {
     if (typeof callback === "function") callbacks.push(callback as () => void)
-    return originalSetInterval(callback, delay)
-  }) as typeof window.setInterval)
+    return originalSetTimeout(callback, delay)
+  }) as typeof window.setTimeout)
   const renders = { reader: 0, probe: 0 }
   let setReaderVisible: (visible: boolean) => void = () => {}
   let setProbeVisible: (visible: boolean) => void = () => {}
@@ -199,8 +208,8 @@ it("replaces interval and provider subscriptions with the current clock", () => 
   vi.useFakeTimers()
   const firstNow = () => 100
   const secondNow = () => 200
-  const setInterval = vi.spyOn(window, "setInterval")
-  const clearInterval = vi.spyOn(window, "clearInterval")
+  const setTimeoutSpy = vi.spyOn(window, "setTimeout")
+  const clearTimeoutSpy = vi.spyOn(window, "clearTimeout")
   const render = (now: () => number, interval: number) =>
     act(() =>
       root.render(
@@ -218,10 +227,165 @@ it("replaces interval and provider subscriptions with the current clock", () => 
   expect(host.querySelector('[data-testid="clock"]')?.textContent).toBe("100")
 
   render(firstNow, 2000)
-  expect(setInterval).toHaveBeenCalledTimes(2)
-  expect(clearInterval).toHaveBeenCalledTimes(1)
+  expect(setTimeoutSpy).toHaveBeenCalledTimes(2)
+  expect(clearTimeoutSpy).toHaveBeenCalledTimes(1)
   render(secondNow, 2000)
-  expect(setInterval).toHaveBeenCalledTimes(3)
-  expect(clearInterval).toHaveBeenCalledTimes(2)
+  expect(setTimeoutSpy).toHaveBeenCalledTimes(3)
+  expect(clearTimeoutSpy).toHaveBeenCalledTimes(2)
   expect(host.querySelector('[data-testid="clock"]')?.textContent).toBe("200")
+})
+
+it("pauses ticks while the document is hidden and emits and reschedules on visible", () => {
+  vi.useFakeTimers()
+  let current = 1000
+
+  mount(
+    <ClockProvider now={() => current} elapsed={() => current}>
+      <Reader name="clock" interval={1000} />
+    </ClockProvider>,
+  )
+
+  expect(host.querySelector('[data-testid="clock"]')?.textContent).toBe("1000")
+
+  setVisibilityState("hidden")
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+
+  current = 5000
+  act(() => vi.advanceTimersByTime(10_000))
+  expect(host.querySelector('[data-testid="clock"]')?.textContent).toBe("1000")
+
+  setVisibilityState("visible")
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  expect(host.querySelector('[data-testid="clock"]')?.textContent).toBe("5000")
+
+  current = 6000
+  act(() => vi.advanceTimersByTime(1000))
+  expect(host.querySelector('[data-testid="clock"]')?.textContent).toBe("6000")
+})
+
+it("does not schedule timers when mounted while hidden and catches up on visible", () => {
+  vi.useFakeTimers()
+  setVisibilityState("hidden")
+  let current = 1000
+  const setTimeoutSpy = vi.spyOn(window, "setTimeout")
+
+  mount(
+    <ClockProvider now={() => current} elapsed={() => current}>
+      <Reader name="clock" interval={1000} />
+    </ClockProvider>,
+  )
+
+  expect(setTimeoutSpy).not.toHaveBeenCalled()
+  current = 2500
+  act(() => vi.advanceTimersByTime(5000))
+  expect(host.querySelector('[data-testid="clock"]')?.textContent).toBe("1000")
+
+  setVisibilityState("visible")
+  act(() => {
+    document.dispatchEvent(new Event("visibilitychange"))
+  })
+  expect(host.querySelector('[data-testid="clock"]')?.textContent).toBe("2500")
+  expect(setTimeoutSpy).toHaveBeenCalledTimes(1)
+})
+
+it("aligns minute-scale intervals to boundaries of the injected clock", () => {
+  vi.useFakeTimers()
+  let current = 120_000 + 17_000
+  const setTimeoutSpy = vi.spyOn(window, "setTimeout")
+
+  mount(
+    <ClockProvider now={() => current} elapsed={() => current}>
+      <Reader name="clock" interval={60_000} />
+    </ClockProvider>,
+  )
+
+  expect(setTimeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), 43_000)
+
+  current = 180_000
+  act(() => vi.advanceTimersByTime(42_999))
+  expect(host.querySelector('[data-testid="clock"]')?.textContent).toBe("137000")
+
+  act(() => vi.advanceTimersByTime(1))
+  expect(host.querySelector('[data-testid="clock"]')?.textContent).toBe("180000")
+  expect(setTimeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), 60_000)
+})
+
+it("falls back to the raw interval for frozen, zero, and negative clocks without spinning", () => {
+  vi.useFakeTimers()
+  const setTimeoutSpy = vi.spyOn(window, "setTimeout")
+
+  for (const value of [0, -5000, 60_000]) {
+    setTimeoutSpy.mockClear()
+    mount(
+      <ClockProvider now={() => value} elapsed={() => value}>
+        <Reader name="clock" interval={60_000} />
+      </ClockProvider>,
+    )
+    expect(setTimeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), 60_000)
+    act(() => root.unmount())
+    host.remove()
+  }
+
+  let frozen = 12_345
+  setTimeoutSpy.mockClear()
+  mount(
+    <ClockProvider now={() => frozen} elapsed={() => frozen}>
+      <Reader name="clock" interval={60_000} />
+    </ClockProvider>,
+  )
+  expect(setTimeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), 47_655)
+  act(() => vi.advanceTimersByTime(47_655))
+  expect(setTimeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), 47_655)
+  frozen = 60_000
+  act(() => vi.advanceTimersByTime(47_655))
+  expect(setTimeoutSpy).toHaveBeenLastCalledWith(expect.any(Function), 60_000)
+})
+
+it("removes the visibilitychange listener when the last subscriber unsubscribes", () => {
+  vi.useFakeTimers()
+  const addSpy = vi.spyOn(document, "addEventListener")
+  const removeSpy = vi.spyOn(document, "removeEventListener")
+
+  mount(
+    <ClockProvider now={() => 1000} elapsed={() => 1000}>
+      <Reader name="a" interval={1000} />
+      <Reader name="b" interval={1000} />
+    </ClockProvider>,
+  )
+
+  const added = addSpy.mock.calls.filter(([event]) => event === "visibilitychange")
+  expect(added).toHaveLength(1)
+
+  act(() => root.unmount())
+
+  const removed = removeSpy.mock.calls.filter(([event]) => event === "visibilitychange")
+  expect(removed).toHaveLength(1)
+  expect(removed[0]?.[1]).toBe(added[0]?.[1])
+})
+
+it("does not let a retired generation cancel a newer generation's timer during emit", () => {
+  vi.useFakeTimers()
+  let current = 1000
+  const store = createClockStore(1000, () => current)
+  let secondTicks = 0
+  let unsubSecond: (() => void) | undefined
+
+  const unsubFirst = store.subscribe(() => {
+    unsubFirst()
+    unsubSecond = store.subscribe(() => {
+      secondTicks += 1
+    })
+  })
+
+  current = 2000
+  vi.advanceTimersByTime(1000)
+  current = 3000
+  vi.advanceTimersByTime(1000)
+
+  expect(secondTicks).toBe(1)
+  unsubSecond?.()
 })

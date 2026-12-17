@@ -29,6 +29,7 @@ import {
 } from "../onboarding/model/onboarding"
 import { Onboarding } from "../onboarding/ui/onboarding"
 import { ProviderSignInCard } from "../provider-authentication/ui/provider-sign-in"
+import { newDraft, profileAgents, withModel } from "../desktop/teams/model/team-profiles"
 
 const quokka = {
   kind: "standard-acp",
@@ -47,7 +48,7 @@ const quokka = {
   offeredAtSetup: true,
   catalogProvider: "quokka",
   modelMaker: "Quokka",
-  asksBeforeEveryTool: true,
+  runsTeamProfiles: false,
   mark: "quokka",
   signInArt: "quokka",
   terminalApps: [],
@@ -150,5 +151,14 @@ describe("AGENT-002: an agent only the gateway describes", () => {
     const mark = container.querySelector<HTMLElement>(".agent-mark-card-mark")
     expect(mark?.style.getPropertyValue("--sign-in-halo")).toBe(PLAIN_LIGHT.halo)
     expect(container.textContent).toContain("Quokka")
+  })
+})
+
+describe("AGENT-039: a standard agent never runs a team profile", () => {
+  it("offers only the agents the gateway describes as running team profiles", () => {
+    expect(profileAgents()).toEqual(["claude", "codex"])
+    const models = catalogModels(withQuokka)
+    const draft = newDraft(models)
+    expect(withModel(draft, { provider: "quokka", modelId: "quokka-one" })).toBe(draft)
   })
 })

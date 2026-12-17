@@ -4,14 +4,14 @@ import {
   type ComposerModel,
 } from "../../model/composer-options"
 
-import { toolAskingAgents } from "../../../onboarding/model/onboarding"
+import { teamProfileAgents } from "../../../onboarding/model/onboarding"
 import type { AccessMode } from "../../workspace/model/access"
 import type { ProfileAgent } from "../../workspace/model/team-chat-profile"
 
 export type { ProfileAgent }
 export type ProfileAccess = AccessMode
 
-export const profileAgents = (): readonly ProfileAgent[] => toolAskingAgents()
+export const profileAgents = (): readonly ProfileAgent[] => teamProfileAgents()
 
 export interface TeamProfile {
   readonly id: string

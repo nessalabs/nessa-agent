@@ -252,7 +252,7 @@ impl EngineEvents for HelperEvents {
         });
     }
 
-    fn resume(&self, terminal: &str, change: ResumeChange, _revision: u64) {
+    fn resume(&self, terminal: &str, change: ResumeChange) {
         let records = pumps(&self.records);
         if records.contains_key(terminal) {
             self.link.resume(terminal, change);
@@ -969,14 +969,14 @@ mod record_order {
             next(&first),
             Some(HelperMessage::Inventory { .. })
         ));
-        events.resume("t", ResumeChange::Forget, 0);
+        events.resume("t", ResumeChange::Forget);
         let Some(HelperMessage::ResumeClear {
             token: first_token, ..
         }) = next(&first)
         else {
             panic!("expected clear before transport failure");
         };
-        events.resume("t", save.clone(), 0);
+        events.resume("t", save.clone());
         assert_eq!(
             next(&first),
             Some(HelperMessage::ResumeClear {
@@ -986,9 +986,9 @@ mod record_order {
         );
         assert_eq!(next(&first), None);
         link.clear();
-        events.resume("t", save.clone(), 0);
-        events.resume("t", ResumeChange::Forget, 0);
-        events.resume("t", save.clone(), 0);
+        events.resume("t", save.clone());
+        events.resume("t", ResumeChange::Forget);
+        events.resume("t", save.clone());
 
         let replacement = connect();
         assert_eq!(next(&replacement), Some(HelperMessage::Ready));
@@ -1015,8 +1015,8 @@ mod record_order {
         assert_eq!(next(&replacement), None);
 
         link.clear();
-        events.resume("t", ResumeChange::Forget, 0);
-        events.resume("t", save, 0);
+        events.resume("t", ResumeChange::Forget);
+        events.resume("t", save);
         events.thread_ended("t");
         let replacement = connect();
         assert_eq!(next(&replacement), Some(HelperMessage::Ready));
@@ -1059,7 +1059,6 @@ mod record_order {
                 owner_cwd: None,
                 time: 1,
             }),
-            0,
         );
         let mut forwarded = false;
         while let Some(item) = outbox.try_pop() {

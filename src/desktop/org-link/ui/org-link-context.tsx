@@ -8,6 +8,7 @@ import {
   useState,
   type ReactNode,
 } from "react"
+import { useVisibilityPoll } from "../../../clock"
 import { useFeature } from "../../app-mode"
 import type { OrgLinkPorts } from "../application/link-mac"
 import type { OfferKeeper } from "../application/offer-keeper"
@@ -86,19 +87,23 @@ export function OrgLinkProvider({
     const ask = () => orgLink.keeper.ask()
     ask()
     reread()
-    const timer = window.setInterval(ask, KEEP_EVERY_MS)
-    window.addEventListener("focus", ask)
     const stopHearing = orgLink.ports.onOrganizations(() => {
       ask()
       reread()
     })
     return () => {
       seqRef.current += 1
-      window.clearInterval(timer)
-      window.removeEventListener("focus", ask)
       stopHearing()
     }
   }, [orgLink, reread])
+
+  useVisibilityPoll({
+    enabled: Boolean(orgLink),
+    intervalMs: KEEP_EVERY_MS,
+    onPoll: () => orgLink?.keeper.ask(),
+    refreshOnFocus: true,
+    refreshOnVisible: true,
+  })
 
   const linkStatus = useMemo<MacLinkStatusState>(
     () => ({
