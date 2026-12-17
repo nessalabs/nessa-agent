@@ -267,9 +267,6 @@ async function main() {
   )
   const people: Record<string, Person> = { owner: world.person("owner") }
   const directory = join(world.server.directory, "github-live")
-  mkdirSync(directory, { recursive: true })
-  const program = providerProgram(directory)
-  await seedSignIn(join(directory, "data"), viewer, token)
 
   const step = async (name: string, check: () => Promise<string>) => {
     try {
@@ -317,12 +314,22 @@ async function main() {
     return shown.opened.pageId
   }
 
+  const opened = async (repo: Repo, title: string, body: string) => {
+    const issue = await hub.open(repo, mark(title), body)
+    created.push(issue)
+    return issue
+  }
+
+  let problems: readonly unknown[] | undefined
   try {
-    let exportIssue = await hub.open(a, mark("Export fails on Safari"), "Seen on 17.4")
-    let sidebar = await hub.open(a, mark("Sidebar flickers"), "")
-    const login = await hub.open(a, mark("Login loops"), "")
-    const other = await hub.open(b, mark("Docs link is broken"), "")
-    created.push(exportIssue, sidebar, login, other)
+    mkdirSync(directory, { recursive: true })
+    const program = providerProgram(directory)
+    await seedSignIn(join(directory, "data"), viewer, token)
+
+    let exportIssue = await opened(a, "Export fails on Safari", "Seen on 17.4")
+    let sidebar = await opened(a, "Sidebar flickers", "")
+    const login = await opened(a, "Login loops", "")
+    await opened(b, "Docs link is broken", "")
 
     source = await bindProvider(world, people, {
       program,
@@ -489,6 +496,7 @@ async function main() {
     }
     const seen = calls()
     const report = await world.stop()
+    problems = report.problems
     const out = join(repoRoot, "target/eval")
     mkdirSync(out, { recursive: true })
     const tools: Record<string, number> = {}
@@ -505,7 +513,7 @@ async function main() {
   process.stdout.write(
     `${steps.length - failed.length} of ${steps.length} steps passed\n`,
   )
-  process.exitCode = failed.length === 0 ? 0 : 1
+  process.exitCode = failed.length === 0 && problems?.length === 0 ? 0 : 1
 }
 
 main().catch((error) => {
