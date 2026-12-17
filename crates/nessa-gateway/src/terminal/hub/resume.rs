@@ -139,7 +139,16 @@ impl TerminalHub {
         }
     }
 
+    /// The program forgot its command; the clear came on link `epoch`. Checked
+    /// here, so a clear held during a restore is checked again when it runs.
     pub(super) fn helper_resume_clear(&self, id: &str, epoch: u64, token: u64) {
+        if !self
+            .facts
+            .as_ref()
+            .is_some_and(|facts| facts.is_current_frame(epoch))
+        {
+            return;
+        }
         let _hold = self.resume.as_ref().map(|resume| resume.hold());
         {
             let mut hub = self.lock();

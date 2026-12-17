@@ -71,6 +71,7 @@ struct FakeEngine {
     acknowledged_clears: Mutex<Vec<(u64, String, u64)>>,
     saturated: std::sync::atomic::AtomicUsize,
     saturated_views: Mutex<Vec<(u64, String)>>,
+    link_replaced: std::sync::atomic::AtomicBool,
 }
 
 struct RenamePause {
@@ -81,7 +82,7 @@ struct RenamePause {
 
 impl TerminalEngine for FakeEngine {
     fn is_current_frame(&self, epoch: u64) -> bool {
-        epoch == 1
+        epoch == 1 && !self.link_replaced.load(std::sync::atomic::Ordering::SeqCst)
     }
 
     fn acknowledge_resume_clear(&self, epoch: u64, id: String, token: u64) {
@@ -3155,6 +3156,34 @@ fn a_save_after_an_acknowledged_program_forget_stays() {
         .filter(|audit| audit.fact == ResumeFact::Forget)
         .count();
     assert_eq!(forgets, 2);
+}
+
+#[test]
+fn a_clear_held_during_restore_is_dropped_once_its_link_is_replaced() {
+    let store = Arc::new(MemoryResumeStore::default());
+    let (hub, engine) = resuming(store.clone());
+    let frames = engine.frames.lock().unwrap().clone().unwrap();
+    let during = Arc::clone(&engine);
+    *engine.during_start.lock().unwrap() = Some(Box::new(move |_, _| {
+        frames(
+            1,
+            HelperMessage::ResumeClear {
+                id: "t_kept".into(),
+                token: 9,
+            },
+        );
+        during
+            .link_replaced
+            .store(true, std::sync::atomic::Ordering::SeqCst);
+    }));
+    assert_eq!(hub.resume_saved(&Here), 1);
+    hub.finish_lane();
+    assert_eq!(
+        store.saved().len(),
+        1,
+        "a clear from a replaced link must not run when the restore finishes"
+    );
+    assert!(engine.acknowledged_clears.lock().unwrap().is_empty());
 }
 
 #[test]

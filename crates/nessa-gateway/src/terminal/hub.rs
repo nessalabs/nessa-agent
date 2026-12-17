@@ -661,9 +661,7 @@ impl TerminalHub {
         if let Some(facts) = &self.facts {
             match message {
                 HelperMessage::ResumeClear { id, token } => {
-                    if facts.is_current_frame(epoch) {
-                        self.helper_resume_clear(&id, epoch, token);
-                    }
+                    self.helper_resume_clear(&id, epoch, token);
                 }
                 message => facts.apply_frame(epoch, message),
             }
