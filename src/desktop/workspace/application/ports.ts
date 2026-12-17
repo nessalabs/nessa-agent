@@ -729,8 +729,9 @@ export interface WorkspaceDependencies {
   /** The system's pickers for a channel's paths; absent where there are none. */
   readonly paths?: PathPicker
   /**
-   * The person's terminals (`terminal.*`). Absent beside no gateway, or a
-   * gateway built without terminals; ⌘J and the + menu then offer none.
+   * The person's terminals (`terminal.*`), or the sample window's pretend
+   * shell. Absent beside a gateway built without terminals or a given
+   * source; ⌘J and the + menu then offer none.
    */
   readonly terminals?: TerminalSource
   /**

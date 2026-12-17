@@ -8,11 +8,19 @@ import type { TerminalEntry } from "../../model/terminal"
 
 const prompt = "~/nessa % "
 
+interface Screen {
+  readonly lines: readonly string[]
+  readonly typed: string
+  readonly ended: boolean
+}
+
 export function inMemoryTerminals({ now }: { now: () => number }): TerminalSource {
   let terminals: readonly TerminalEntry[] = []
   const made = new Map<string, TerminalEntry>()
   const followers = new Set<(list: readonly TerminalEntry[]) => void>()
-  const screens = new Map<string, { lines: readonly string[]; typed: string }>()
+  const screens = new Map<string, Screen>()
+  const decoders = new Map<string, TextDecoder>()
+  let opened = 0
   const painters = new Map<string, Set<() => void>>()
   const publish = (next: readonly TerminalEntry[]) => {
     terminals = next
@@ -23,16 +31,17 @@ export function inMemoryTerminals({ now }: { now: () => number }): TerminalSourc
   }
   const type = (terminalId: string, bytes: Uint8Array) => {
     const screen = screens.get(terminalId)
-    if (!screen) return
+    const decoder = decoders.get(terminalId)
+    if (!screen || !decoder || screen.ended) return
     let { lines, typed } = screen
-    for (const char of new TextDecoder().decode(bytes)) {
+    for (const char of decoder.decode(bytes, { stream: true })) {
       if (char === "\r") {
         lines = [...lines, `${prompt}${typed}`]
         typed = ""
       } else if (char === "\x7f") typed = typed.slice(0, -1)
       else if (char >= " ") typed += char
     }
-    screens.set(terminalId, { lines, typed })
+    screens.set(terminalId, { lines, typed, ended: false })
     repaint(terminalId)
   }
   return {
@@ -44,7 +53,8 @@ export function inMemoryTerminals({ now }: { now: () => number }): TerminalSourc
     open(request, requestId) {
       const held = made.get(requestId)
       if (held) return Promise.resolve(held)
-      const n = made.size + 1
+      const n = (opened += 1)
+      const run = request.kind === "run"
       const entry: TerminalEntry = {
         id: `t_${n.toString(16).padStart(32, "0")}`,
         title: request.kind === "run" ? request.command : "zsh",
@@ -56,10 +66,17 @@ export function inMemoryTerminals({ now }: { now: () => number }): TerminalSourc
         shell: "/bin/zsh",
         runsOn: "here",
         startedAtMs: now(),
-        state: "running",
+        ...(run
+          ? { state: "exited", exitStatus: 0, endedAtMs: now() }
+          : { state: "running" }),
       }
       made.set(requestId, entry)
-      screens.set(entry.id, { lines: [], typed: "" })
+      screens.set(entry.id, {
+        lines: run ? [`${prompt}${request.command}`] : [],
+        typed: "",
+        ended: run,
+      })
+      decoders.set(entry.id, new TextDecoder())
       publish([...terminals, entry])
       return Promise.resolve(entry)
     },
@@ -77,6 +94,10 @@ export function inMemoryTerminals({ now }: { now: () => number }): TerminalSourc
     input: type,
     close(terminalId) {
       screens.delete(terminalId)
+      decoders.delete(terminalId)
+      painters.delete(terminalId)
+      for (const [requestId, entry] of made)
+        if (entry.id === terminalId) made.delete(requestId)
       publish(terminals.filter((each) => each.id !== terminalId))
       return Promise.resolve()
     },
@@ -94,7 +115,7 @@ function sampleView({
   painters,
   type,
 }: {
-  screen: () => { lines: readonly string[]; typed: string } | undefined
+  screen: () => Screen | undefined
   painters: () => Set<() => void>
   type: (bytes: Uint8Array) => void
 }): TerminalView {
@@ -103,26 +124,32 @@ function sampleView({
   const emit = (message: TerminalProtocolMessage) => {
     for (const listener of listeners) listener(message)
   }
-  const row = (text: string, cols: number) =>
-    Array.from({ length: cols }, (_, index) => [text[index] ?? "", 1, 0] as const)
+  const row = (text: string, cols: number) => {
+    const glyphs = Array.from(text)
+    return Array.from(
+      { length: cols },
+      (_, index) => [glyphs[index] ?? "", 1, 0] as const,
+    )
+  }
   const paint = () => {
     const held = screen()
     if (!size || !held) return
-    const all = [...held.lines, `${prompt}${held.typed}`]
+    const all = held.ended ? held.lines : [...held.lines, `${prompt}${held.typed}`]
     const shown = all.slice(-size.rows)
+    const last = shown.at(-1) ?? ""
     const { cols, rows } = size
     emit({
       type: "frame",
       cursor: {
-        col: Math.min(prompt.length + held.typed.length, cols - 1),
-        row: shown.length - 1,
-        visible: true,
+        col: Math.min(Array.from(last).length, cols - 1),
+        row: Math.max(shown.length - 1, 0),
+        visible: !held.ended,
       },
       rows: Array.from({ length: rows }, (_, y) => ({
         y,
         cells: row(shown[y] ?? "", cols),
       })),
-      total: all.length,
+      total: shown.length,
     })
   }
   const attach = (fit: TerminalFit) => {

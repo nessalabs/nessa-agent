@@ -147,7 +147,7 @@ export const Pane = memo(function Pane({
   const pictured = picture === "on"
   return (
     <article
-      className="workspace-pane"
+      className="workspace-pane workspace-session-pane"
       {...frame}
       aria-label={sessionTitle ?? (showHome ? "New session" : "Empty pane")}
       {...focusHandlers}

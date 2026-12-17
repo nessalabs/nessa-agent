@@ -46,4 +46,23 @@ describe("inMemoryTerminals", () => {
     await source.close(id)
     expect(listed).toEqual([])
   })
+
+  it("ends a Run at once with its command on screen and no prompt", async () => {
+    const source = inMemoryTerminals({ now: () => 5 })
+    const entry = await source.open(
+      { kind: "run", conversationId: "s", command: "pnpm test" },
+      "req-1",
+      fit,
+    )
+    expect(entry).toMatchObject({ kind: "run", state: "exited", exitStatus: 0 })
+    const frames: TerminalProtocolMessage[] = []
+    const view = source.view(entry.id)
+    view.subscribe((message) => {
+      if (message.type === "frame") frames.push(message)
+    })
+    view.fit(fit)
+    expect(rowText(frames.at(-1)!, 0).trimEnd()).toBe("~/nessa % pnpm test")
+    expect(rowText(frames.at(-1)!, 1).trim()).toBe("")
+    expect((frames.at(-1)!.cursor as { visible: boolean }).visible).toBe(false)
+  })
 })

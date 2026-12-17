@@ -4,13 +4,20 @@ import type { Page } from "playwright"
 import { gateway, story, waitFor } from "../../src/index.ts"
 import { makeChannel } from "../stores.ts"
 
-async function clearance(page: Page) {
-  return page.locator(".workspace-terminal-pane").evaluate((pane) => {
+interface Clearance {
+  readonly paneWidth: number
+  readonly gridTop: number | null
+  readonly buttonsBottom: number | null
+}
+
+async function clearance(page: Page): Promise<Clearance> {
+  return page.locator(".project-page .workspace-terminal-pane").evaluate((pane) => {
     const grid = pane.querySelector('[data-slot="terminal"]')?.getBoundingClientRect()
     const buttons = Array.from(
       pane.querySelectorAll(".workspace-pane-actions button"),
     ).map((button) => button.getBoundingClientRect())
     return {
+      paneWidth: pane.getBoundingClientRect().width,
       gridTop: grid?.top ?? null,
       buttonsBottom: buttons.length
         ? Math.max(...buttons.map((each) => each.bottom))
@@ -53,15 +60,29 @@ export default story(
       abort,
       "ControlOrMeta+KeyJ to open a terminal tab with its grid drawn",
     )
+    assert.equal(
+      await page
+        .locator(
+          '.project-tabs [role="tab"][aria-selected="true"][data-tab^="terminal:"]',
+        )
+        .count(),
+      1,
+      "the terminal opened as the project's front tab",
+    )
 
     const viewport = page.viewportSize()
     assert.ok(viewport, "page has a viewport size")
     try {
+      let before: number = (await clearance(page)).paneWidth
       for (const width of [viewport.width, 760]) {
+        const resized = width !== viewport.width
         await page.setViewportSize({ width, height: viewport.height })
-        const measured = await waitFor(
+        const measured: Clearance = await waitFor(
           () => clearance(page),
-          (each) => each.gridTop !== null && each.buttonsBottom !== null,
+          (each) =>
+            each.gridTop !== null &&
+            each.buttonsBottom !== null &&
+            (!resized || each.paneWidth < before),
           abort,
           `terminal grid and header buttons to lay out at ${width}px`,
         )
@@ -72,6 +93,7 @@ export default story(
           `at ${width}px the terminal's first row starts below the header's buttons ` +
             `(grid top ${measured.gridTop}, buttons bottom ${measured.buttonsBottom})`,
         )
+        before = measured.paneWidth
       }
     } finally {
       await page.setViewportSize(viewport)
