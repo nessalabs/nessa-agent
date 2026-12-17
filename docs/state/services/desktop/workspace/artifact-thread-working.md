@@ -2,7 +2,7 @@
 id: desktop-workspace-artifact-thread-working
 title: Show the agent working on a thread
 kind: statechart
-status: proposed
+status: implemented
 parent: desktop-workspace
 summary: A comment thread shows the agent working while any ask naming it that
   the desktop knows of has not ended; the desktop works this out from the asks
@@ -12,7 +12,9 @@ sources:
   - design/features/desktop/chat-artifacts.md
   - src/desktop/workspace/ui/artifacts/artifact-comments.tsx
   - src/desktop/workspace/model/transcript.ts
-sourceRevision: "ce0191f05a9b113cf540fb12854dbcbca670ad6e"
+  - src/desktop/workspace/model/artifact-thread-asks.ts
+  - src/desktop/workspace/adapters/gateway/gateway-views.ts
+sourceRevision: "118cea94cf89f6049d304e03c8d78020468b50ff"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ArtifactThreadWorking.tla
@@ -60,7 +62,21 @@ stateDiagram-v2
   desktop reads it from the thread's replies and the turn; that reading is
   its tests, not this model.
 
-Status: proposed, models only. No code yet.
+Status: implemented. `model/artifact-thread-asks.ts` works it out from the
+chat as read: each of the person's messages that names a thread carries its
+answering turns and whether they ended (`threadAsk`). One function owns
+that mapping, `answeringTurns` in `model/retry.ts`, from the gateway's own
+facts: a resent turn's attempts count (`resumedFrom`), a failed turn with a
+retry owed has not ended (`retryOwed`), and an ask steered into a running
+turn is answered by that turn's chain (`injected`, `steeringTarget`). When
+the receiving turn is not listed it says nothing, so the thread shows
+neither state rather than a false one. Working shows while any ask
+naming the thread runs. "No reply" shows for the newest ended ask with no
+agent reply carrying one of its attempts' executions, and only once the
+comments read after the latest change answered, so a reply still being read
+never shows as none. A message still sending, or held waiting for an agent,
+carries no turn yet, so the thread falls behind for it rather than showing
+anything false.
 
 ## Rules the model checks
 
