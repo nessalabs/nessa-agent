@@ -131,7 +131,7 @@ export function gatewayHost({
       if (command === "vault_command")
         return typeof window.__NESSA_VAULT_COMMAND === "function"
           ? window.__NESSA_VAULT_COMMAND(args.request)
-          : new Promise(() => {})
+          : Promise.resolve({ ok: true, status: { state: "unlocked" } })
       if (command === "vault_biometrics")
         return typeof window.__NESSA_VAULT_BIOMETRICS === "function"
           ? window

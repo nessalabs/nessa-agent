@@ -13,6 +13,8 @@ summary: An opened provider issue shows the provider's ui:// page for the
 sources:
   - docs/state/tla/services/desktop/workspace/ProviderSlot.tla
   - src/desktop/widgets/app/ui/app-view.tsx
+  - crates/nessa-gateway/src/product/issue_slots.rs
+  - crates/nessa-gateway/src/providers/slot_pages.rs
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ProviderSlot.tla
@@ -74,3 +76,33 @@ shown page is for the current version and source and only while access holds,
 and that every call sent was a write, came from the page instance shown at
 admission, was aimed at that page's issue, and was admitted for the current
 source while access held.
+
+## As built
+
+The gateway holds each page instance, one per `issue.slot` answer that
+carries a page, on the connection that asked
+(`crates/nessa-gateway/src/providers/slot_pages.rs`). The model's steps map
+onto it so:
+
+| Model step | Where |
+| --- | --- |
+| Open | `issue.slot` mints a fresh `pageId` with the issue, its source version, the provider grant and the item version it was read under, only for a page that matches the product's `IssueSlotPage` shape (byte bounds included); a connection already holding `issue_slots.connection_pages` open is refused `issue_slot_capacity`, so no shown page is ever pushed out |
+| Close | `issue.slotClose` (asked of no policy: it only releases this connection's own state), or the connection ending, which ends every instance it holds and opens no more, so a call still waiting on the provider is refused at the last check |
+| Ask | the page's `tools/call`, which the window sends as `issue.slotCall` naming only its `pageId` (`src/desktop/issues/adapters/app/slot-app.ts`) |
+| Admission | `issue.slotCall`: params match the product's `IssueSlotCallParams` shape, the instance is open here for this owner, the issue policy admits the owner now, the source version, grant and item version are the ones it opened under, and the provider still lists the slot |
+| SwitchSource, Revoke | a call that finds another source version, a revoked link (from any provider step), another grant, a moved item, a slot the provider no longer lists, or a board the owner policy refuses ends the instance before it refuses, so access that comes back revives nothing; after the last provider read the source version and the open instance are checked once more, then the write goes to the provider |
+
+Behind `ProviderSlots` (`crates/nessa-gateway/src/providers/slots.rs`) the
+saved mirrors and the provider MCP client own every provider fact: which issue
+mirrors what, its scope, handle, version, `native` and grant, which pages the
+provider lists, and how a write is sent once. The gateway owns only what a
+slot is given, the one `slotInput` built from that link and checked against
+its own copy of the provider contract, and the two writes, aimed at the slot's
+own issue whatever the page said.
+
+A call names an instance and never an issue, so the target is always the
+instance's own issue (`SentToItsOwnIssue`), and only an open instance is
+admitted (`SentFromLivePage`). The socket tests in
+`crates/nessa-gateway/tests/product/socket/subscriptions/issue_slots.rs` hold
+each refusal.
+

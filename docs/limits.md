@@ -85,6 +85,8 @@ Each row is a limit the gateway names when a refusal or a silent close hits it. 
 | directory.list_entries | fixed | 1000 | MAX_DIRECTORY_LIST_ENTRIES in crates/nessa-conversation/src/application/service/directory_tools.rs | a directory_list answers at most this many entries of a folder, in pages that each fit one tool answer |
 | directory.pending_records | fixed | 256 | MAX_PENDING_DIRECTORY_RECORDS in crates/nessa-conversation/src/application/directory_grants.rs | decision records kept while the grant store cannot take them; past this the oldest is dropped, and every call is refused until the store takes them |
 | mcp.built_in_line_bytes | fixed | 3260416 | built-in MCP server MAX_BUILT_IN_LINE_BYTES | a message longer than this ends the stand-in's connection |
+| issue_slots.connection_pages | fixed | 16 | MAX_CONNECTION_PAGES in crates/nessa-gateway/src/providers/slot_pages.rs | an `issue.slot` past this many page instances open on one connection is refused issue_slot_capacity; ending one with `issue.slotClose` makes room |
+| issue_slots.page_bytes | fixed | 1048576 | MAX_PAGE_BYTES in crates/nessa-gateway/src/providers/slots.rs | a provider's slot page larger than this is not shown, and the issue shows plain |
 
 | client.preparing_attempts | client | the client's own | `PREPARING_ATTEMPTS` in `crates/nessa-client-core/src/read_only_sync/application/follow.rs` | how many times a preparing read is asked again |
 | client.foreground_sends | client | the client's own | `FOREGROUND_SENDS` in `crates/nessa-client-core/src/outbox/domain/decide.rs` | how many times one foreground phone send is asked |

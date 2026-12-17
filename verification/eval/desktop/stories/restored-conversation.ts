@@ -150,7 +150,7 @@ export default story(
         "conversation.unsubscribe",
         "conversation.read",
         "conversation.subscribe",
-        "conversation.submit",
+        "conversation.send",
         "channel.list",
         "mcpServers.list",
         "terminal.list",
@@ -173,7 +173,7 @@ export default story(
         }
         if (method === "conversation.subscribe") {
           subscriptions += 1
-          const subscriptionId = `sub-${subscriptions}`
+          const subscriptionId = String(subscriptions)
           const id = String(params.conversationId ?? "")
           queueMicrotask(() => {
             emitEvent("conversation.view", {
@@ -184,11 +184,11 @@ export default story(
           })
           return { ok: true, payload: { subscriptionId } }
         }
-        if (method === "conversation.submit") {
+        if (method === "conversation.send") {
           return {
             ok: false,
             error: {
-              code: "invalid_request",
+              code: "deferred_source_unavailable",
               message: "The restored conversation is no longer at its source.",
             },
           }
@@ -239,11 +239,13 @@ export default story(
         .first()
         .click()
 
+      const unsent = page.locator(FOCUSED_PANE).locator("[data-unsent]")
       await waitFor(
-        async () => (await page.locator(FOCUSED_PANE).textContent()) ?? "",
-        (text) => text.includes("no longer at its source"),
+        async () =>
+          (await unsent.count()) > 0 ? await unsent.first().textContent() : "",
+        (text) => (text ?? "").includes("Couldn’t send"),
         abort,
-        "missing-source refusal message to appear",
+        "refused message to show it did not go",
       )
 
       await waitFor(

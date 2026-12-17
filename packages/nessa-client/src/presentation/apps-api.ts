@@ -12,16 +12,15 @@ import {
   type AppsRevokeCredentialsResult,
   type AppsStopResult,
   type AppsTransferBeginResult,
-  type AppsTransferReadResult,
   type AppsTransferWriteResult,
   type AppsTrustedResult,
   type AppsUninstallResult,
   type AppsUntrustResult,
-  type AppTransfer,
   type InstalledApp,
 } from "../generated/product.js"
 import { checkedShape } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
+import { fromBase64, readTransfer, sha256 } from "./transfers.js"
 
 /**
  * The apps the person always allows: every MCP server whose app was answered
@@ -249,7 +248,7 @@ async function checkedPackage(
   const { package: inline, transfer, review } = value as AppsPackageResult
   if (inline && !transfer) return { package: inline, review }
   if (inline || !transfer) throw new Error("Invalid app package response")
-  const bytes = await readTransfer(session, transfer)
+  const bytes = await readTransfer(session, transfer, ProductMethod.AppsTransferRead)
   let parsed: unknown
   try {
     parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
@@ -300,49 +299,9 @@ async function sendTransfer(
   return transferId
 }
 
-/** A transfer's bytes, read in parts, once their size and SHA-256 match. */
-async function readTransfer(
-  session: RpcRequester,
-  transfer: AppTransfer,
-): Promise<Uint8Array> {
-  const bytes = new Uint8Array(transfer.size)
-  let offset = 0
-  while (offset < transfer.size) {
-    const answer = (await session.request(ProductMethod.AppsTransferRead, {
-      transferId: transfer.transferId,
-      offset,
-      maxBytes: Math.min(APP_TRANSFER_PART_BYTES, transfer.size - offset),
-    })) as AppsTransferReadResult
-    if (answer.offset !== offset) throw new Error("Invalid app transfer response")
-    const part = fromBase64(answer.data)
-    if (part.length === 0 || offset + part.length > transfer.size)
-      throw new Error("Invalid app transfer response")
-    bytes.set(part, offset)
-    offset += part.length
-  }
-  if ((await sha256(bytes)) !== transfer.digest)
-    throw new Error("Invalid app transfer response")
-  return bytes
-}
-
-async function sha256(bytes: Uint8Array<ArrayBuffer>): Promise<string> {
-  const digest = new Uint8Array(await crypto.subtle.digest("SHA-256", bytes))
-  return Array.from(digest, (byte) => byte.toString(16).padStart(2, "0")).join("")
-}
-
 function toBase64(bytes: Uint8Array): string {
   let binary = ""
   for (let index = 0; index < bytes.length; index += 0x8000)
     binary += String.fromCharCode(...bytes.subarray(index, index + 0x8000))
   return btoa(binary)
-}
-
-function fromBase64(text: string): Uint8Array<ArrayBuffer> {
-  let binary: string
-  try {
-    binary = atob(text)
-  } catch {
-    throw new Error("Invalid base64")
-  }
-  return Uint8Array.from(binary, (char) => char.charCodeAt(0))
 }

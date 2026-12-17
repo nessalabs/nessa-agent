@@ -1,5 +1,12 @@
 import assert from "node:assert/strict"
-import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
+import {
+  advancedMode,
+  gateway,
+  mock,
+  openSettings,
+  story,
+  waitFor,
+} from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
 const BOX_ROW = '[data-ssh-host="box"]'
@@ -10,12 +17,21 @@ const GATEWAY_ID = "gw-remote-box-eval"
 const LOCAL_PORT = 48123
 
 type ForwardWire = {
-  forward: string
+  forward: number
   seq: number
   gatewayId: string
   sshAlias: string
   port: number
-  phase: "starting" | "connected" | "reconnecting" | "stopped"
+  phase:
+    | "idle"
+    | "starting"
+    | "up"
+    | "lost"
+    | "backoff"
+    | "needsAuth"
+    | "unreachable"
+    | "removing"
+    | "removed"
   generation: number
   fails: number
   detail: string
@@ -44,12 +60,12 @@ export default story(
     let registered = true
     let seq = 1
     let currentView: ForwardWire | null = {
-      forward: "fwd-box",
+      forward: 1,
       seq,
       gatewayId: GATEWAY_ID,
       sshAlias: "box",
       port: LOCAL_PORT,
-      phase: "connected",
+      phase: "up",
       generation: 1,
       fails: 0,
       detail: "",
@@ -58,6 +74,9 @@ export default story(
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       desktopHost: true,
+      remotes: [
+        { url: new RegExp(`127\\.0\\.0\\.1:${LOCAL_PORT}`), gatewayId: GATEWAY_ID },
+      ],
       methods: [
         "server.health",
         "auth.session",
@@ -76,6 +95,7 @@ export default story(
         "budget.list",
         "credential.list",
         "remote.list",
+        "remote.credential",
         "remote.remove",
       ],
       beforeGoto: async (page) => {
@@ -118,7 +138,7 @@ export default story(
           },
         )
       },
-      handle: (method) => {
+      handle: (method, params) => {
         if (method === "remote.list") {
           const items = registered ? [remoteEntry] : []
           assert.equal(
@@ -128,6 +148,14 @@ export default story(
           )
           return { ok: true, payload: { items } }
         }
+        if (method === "remote.credential")
+          return {
+            ok: true,
+            payload: {
+              id: String(params.id ?? ""),
+              credential: "eval-remote-credential",
+            },
+          }
         if (method === "remote.remove") {
           registered = false
           return { ok: true, payload: remoteEntry }
@@ -144,6 +172,7 @@ export default story(
         abort,
         "workspace to mount before opening Gateways settings",
       )
+      await advancedMode(page, abort)
       await openSettings(page, abort, "Gateways")
 
       const box = page.locator(BOX_ROW)
@@ -169,12 +198,12 @@ export default story(
 
       seq += 1
       await emitForward({
-        forward: "fwd-box",
+        forward: 1,
         seq,
         gatewayId: GATEWAY_ID,
         sshAlias: "box",
         port: LOCAL_PORT,
-        phase: "reconnecting",
+        phase: "lost",
         generation: 1,
         fails: 1,
         detail: "ssh master exited",
@@ -188,12 +217,12 @@ export default story(
 
       seq += 1
       await emitForward({
-        forward: "fwd-box",
+        forward: 1,
         seq,
         gatewayId: GATEWAY_ID,
         sshAlias: "box",
         port: LOCAL_PORT,
-        phase: "connected",
+        phase: "up",
         generation: 2,
         fails: 0,
         detail: "",
