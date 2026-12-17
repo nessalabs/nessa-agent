@@ -13,6 +13,9 @@ const REQUIRED_TOOLS = [
   "provider_react",
 ]
 const MAX_PAGES = 64
+const MAX_MESSAGE = 1024 * 1024
+const MAX_NATIVE = 64 * 1024
+const CHANGES = "nessa://provider/changes"
 
 function load(path) {
   return JSON.parse(
@@ -20,14 +23,31 @@ function load(path) {
   )
 }
 
+const documents = {
+  "nessa://protocol/product/v1": load("product/v1.json"),
+  "nessa://protocol/providers/mcp/v1": load("providers/mcp/v1.json"),
+}
 const ajv = new Ajv2020({ strict: false })
-ajv.addSchema(load("product/v1.json"))
-ajv.addSchema(load("providers/v1.json"))
-ajv.addSchema(load("providers/mcp/v1.json"))
+for (const document of Object.values(documents)) ajv.addSchema(document)
 const schemaFor = (def) =>
   ajv.getSchema(`nessa://protocol/providers/mcp/v1#/$defs/${def}`)
 
-function connect(command, args, timeoutMs) {
+function bundled(def, base = "nessa://protocol/providers/mcp/v1") {
+  function resolve(node, from) {
+    if (Array.isArray(node)) return node.map((entry) => resolve(entry, from))
+    if (!node || typeof node !== "object") return node
+    if (typeof node.$ref === "string") {
+      const [target, pointer] = node.$ref.split("#")
+      const document = target || from
+      const name = pointer.replace("/$defs/", "")
+      return resolve(documents[document].$defs[name], document)
+    }
+    return Object.fromEntries(Object.entries(node).map(([k, v]) => [k, resolve(v, from)]))
+  }
+  return resolve(documents[base].$defs[def], base)
+}
+
+function connect(command, args, timeoutMs, problems) {
   const child = spawn(command, args, {
     stdio: ["pipe", "pipe", "pipe"],
     env: { PATH: process.env.PATH ?? "" },
@@ -35,21 +55,6 @@ function connect(command, args, timeoutMs) {
   const waiting = new Map()
   let buffer = ""
   let next = 1
-  child.stdout.setEncoding("utf8")
-  child.stdout.on("data", (text) => {
-    buffer += text
-    for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
-      const line = buffer.slice(0, end)
-      buffer = buffer.slice(end + 1)
-      if (!line.trim()) continue
-      const message = JSON.parse(line)
-      const entry = waiting.get(message.id)
-      if (!entry) continue
-      waiting.delete(message.id)
-      clearTimeout(entry.timer)
-      entry.resolve(message)
-    }
-  })
   function abandon(reason) {
     for (const entry of waiting.values()) {
       clearTimeout(entry.timer)
@@ -59,6 +64,37 @@ function connect(command, args, timeoutMs) {
   }
   child.on("error", (error) => abandon(`provider did not start: ${error.code}`))
   child.on("exit", () => abandon("provider exited"))
+  child.stdin.on("error", () => abandon("provider closed its input"))
+  child.stdout.setEncoding("utf8")
+  child.stdout.on("data", (text) => {
+    buffer += text
+    if (buffer.length > MAX_MESSAGE && !buffer.includes("\n")) {
+      problems.push("message over 1 MiB")
+      child.kill()
+      return
+    }
+    for (let end = buffer.indexOf("\n"); end >= 0; end = buffer.indexOf("\n")) {
+      const line = buffer.slice(0, end)
+      buffer = buffer.slice(end + 1)
+      if (!line.trim()) continue
+      if (Buffer.byteLength(line) > MAX_MESSAGE) {
+        problems.push("message over 1 MiB")
+        continue
+      }
+      let message
+      try {
+        message = JSON.parse(line)
+      } catch {
+        problems.push("provider wrote a line that is not JSON")
+        continue
+      }
+      const entry = waiting.get(message.id)
+      if (!entry) continue
+      waiting.delete(message.id)
+      clearTimeout(entry.timer)
+      entry.resolve(message)
+    }
+  })
   function request(method, params) {
     const id = next++
     child.stdin.write(JSON.stringify({ jsonrpc: "2.0", id, method, params }) + "\n")
@@ -78,15 +114,24 @@ function connect(command, args, timeoutMs) {
 
 const STRICTNESS = { shareable: 0, localOnly: 1 }
 
+async function listTools(session) {
+  const tools = []
+  let cursor
+  for (let count = 0; count < MAX_PAGES; count++) {
+    const answer = await session.request("tools/list", cursor ? { cursor } : {})
+    tools.push(...(answer.result?.tools ?? []))
+    cursor = answer.result?.nextCursor
+    if (!cursor) break
+  }
+  return tools
+}
+
 async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
   const problems = []
-  const session = connect(command, args, timeoutMs)
+  const session = connect(command, args, timeoutMs, problems)
   async function call(name, input) {
     const answer = await session.request("tools/call", { name, arguments: input })
-    if (answer.error) {
-      problems.push(`${name}: JSON-RPC error ${answer.error.code}`)
-      return null
-    }
+    if (answer.error) return { failure: { code: "unavailable" } }
     const value = answer.result?.structuredContent
     if (answer.result?.isError) {
       if (!schemaFor("failure")(value))
@@ -98,17 +143,23 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
     return { value }
   }
   try {
-    await session.request("initialize", {
+    const started = await session.request("initialize", {
       protocolVersion: "2025-11-25",
       capabilities: {},
       clientInfo: { name: "nessa-provider-conformance", version: "1" },
     })
     session.notify("notifications/initialized", {})
-    const listed = (await session.request("tools/list", {})).result?.tools ?? []
-    const byName = new Map(listed.map((tool) => [tool.name, tool]))
+    const server = started.result?.capabilities ?? {}
+    const byName = new Map((await listTools(session)).map((tool) => [tool.name, tool]))
     for (const name of REQUIRED_TOOLS) {
-      if (!byName.has(name)) problems.push(`${name}: not listed`)
-      else if (!byName.get(name).outputSchema) problems.push(`${name}: no outputSchema`)
+      const tool = byName.get(name)
+      if (!tool) problems.push(`${name}: not listed`)
+      else if (!tool.outputSchema) problems.push(`${name}: no outputSchema`)
+      else if (
+        !isDeepStrictEqual(tool.inputSchema, bundled(`${name}.input`)) ||
+        !isDeepStrictEqual(tool.outputSchema, bundled(`${name}.output`))
+      )
+        problems.push(`${name}: listed schema is not the contract's`)
     }
     if (problems.length) return { ok: false, problems }
 
@@ -116,6 +167,34 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
     const opened = await call("provider_open", { scope })
     if (!opened?.value)
       return { ok: false, problems: [...problems, "provider_open: scope not opened"] }
+    const capabilities = new Set(opened.value.capabilities)
+
+    if (capabilities.has("push")) {
+      if (!server.resources?.subscribe)
+        problems.push("push: no resources.subscribe capability")
+      const listed = (await session.request("resources/list", {})).result?.resources ?? []
+      if (!listed.some((resource) => resource.uri === CHANGES))
+        problems.push(`push: ${CHANGES} not listed`)
+    }
+    for (const [capability, tool, input] of [
+      ["comment", "provider_comment", { body: "conformance" }],
+      [
+        "react",
+        "provider_react",
+        { target: { kind: "issue" }, reaction: "eyes", on: true },
+      ],
+    ]) {
+      if (capabilities.has(capability)) continue
+      const answer = await call(tool, {
+        scope,
+        handle: "conformance",
+        version: "conformance",
+        intent: "conformance",
+        ...input,
+      })
+      if (answer.failure?.code !== "unsupported")
+        problems.push(`${tool}: answered without the ${capability} capability`)
+    }
 
     const pages = []
     const latest = new Map()
@@ -123,10 +202,10 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
     for (let count = 0; count < MAX_PAGES; count++) {
       const answer = await call("provider_changed", { scope, cursor })
       if (!answer?.value) break
-      const { classification, page } = answer.value
+      const { page } = answer.value
       pages.push({ cursor, answer: answer.value })
       for (const change of page.changes) {
-        if (change.kind === "put") latest.set(change.handle, { change, classification })
+        if (change.kind === "put") latest.set(change.handle, change)
         else latest.delete(change.handle)
       }
       if (!page.more) break
@@ -138,17 +217,19 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
       if (count === MAX_PAGES - 1) problems.push("provider_changed: scan did not finish")
     }
 
-    if (pages.length) {
-      const replay = await call("provider_changed", { scope, cursor: pages[0].cursor })
-      if (replay?.value && !isDeepStrictEqual(replay.value, pages[0].answer))
+    for (const { cursor: from, answer } of pages) {
+      const replay = await call("provider_changed", { scope, cursor: from })
+      if (replay?.value && !isDeepStrictEqual(replay.value, answer)) {
         problems.push("provider_changed: replaying a cursor gave a different page")
+        break
+      }
     }
 
-    for (const { change, classification } of latest.values()) {
-      const target = { handle: change.handle, version: change.version }
+    for (const change of latest.values()) {
+      const target = { scope, handle: change.handle, version: change.version }
       const visible = await call("provider_visible", target)
       if (!visible?.value) continue
-      if (STRICTNESS[visible.value.classification] < STRICTNESS[classification])
+      if (STRICTNESS[visible.value.classification] < STRICTNESS[change.classification])
         problems.push(`provider_visible: ${change.handle} loosened its classification`)
       const read = await call("provider_read", target)
       if (!read?.value) continue
@@ -158,9 +239,11 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
         STRICTNESS[read.value.classification] < STRICTNESS[visible.value.classification]
       )
         problems.push(`provider_read: ${change.handle} loosened its classification`)
+      if (Buffer.byteLength(JSON.stringify(read.value.native)) > MAX_NATIVE)
+        problems.push(`provider_read: ${change.handle} native is over 64 KiB`)
       const stale = await call("provider_read", {
         ...target,
-        version: `${change.version}-superseded`,
+        version: `${change.version}-unknown`,
       })
       if (stale && !["conflict", "revoked"].includes(stale.failure?.code))
         problems.push(`provider_read: ${change.handle} answered an unknown version`)
@@ -190,4 +273,4 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   process.exit(result.ok ? 0 : 1)
 }
 
-export { REQUIRED_TOOLS, checkProvider }
+export { REQUIRED_TOOLS, bundled, checkProvider }

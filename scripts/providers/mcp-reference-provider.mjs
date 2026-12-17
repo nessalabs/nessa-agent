@@ -1,12 +1,8 @@
 import { createInterface } from "node:readline"
-import { readFileSync } from "node:fs"
-import { REQUIRED_TOOLS } from "./mcp-conformance.mjs"
+import { REQUIRED_TOOLS, bundled } from "./mcp-conformance.mjs"
 
 const mode = process.argv[2] ?? "conforming"
-const schema = JSON.parse(
-  readFileSync(new URL("../../protocol/providers/mcp/v1.json", import.meta.url), "utf8"),
-)
-const issue = (title) => ({
+const issue = (title, handle) => ({
   kind: "issue",
   title,
   body: "",
@@ -14,6 +10,7 @@ const issue = (title) => ({
   assignees: [],
   comments: [],
   reviewHandles: [],
+  url: `https://example.invalid/${handle}`,
 })
 const items = [
   {
@@ -33,12 +30,14 @@ const pages = {
   start: { cursor: "page-1", more: true, items: [items[0]] },
   "page-1": { cursor: "page-2", more: false, items: [items[1]] },
 }
+let replays = 0
 const put = ({ handle, version, address }) => ({
   kind: "put",
   handle,
   version,
   address,
   contentKind: "issue",
+  classification: mode === "loosens" ? "localOnly" : "shareable",
 })
 
 function result(value) {
@@ -53,21 +52,18 @@ function failure(code) {
 
 const tools = {
   provider_describe: () =>
-    result({ protocol: "nessa.provider/1", capabilities: ["read", "poll"], slots: [] }),
+    result({ protocol: "nessa.provider/1", classification: "shareable", slots: [] }),
   provider_open: () =>
     result({ classification: "shareable", capabilities: ["read", "poll"] }),
   provider_changed: ({ cursor }) => {
     if (mode === "stuck")
-      return result({
-        classification: "shareable",
-        page: { cursor: "stuck", more: true, changes: [] },
-      })
+      return result({ page: { cursor: "stuck", more: true, changes: [] } })
     const page = pages[cursor ?? "start"]
     if (!page) return failure("cursorExpired")
-    return result({
-      classification: mode === "loosens" ? "localOnly" : "shareable",
-      page: { cursor: page.cursor, more: page.more, changes: page.items.map(put) },
-    })
+    const changes = page.items.map(put)
+    if (mode === "replay-differs" && cursor === null && replays++ > 0)
+      changes.reverse().push(put(items[1]))
+    return result({ page: { cursor: page.cursor, more: page.more, changes } })
   },
   provider_visible: ({ handle, version }) => {
     const item = items.find((entry) => entry.handle === handle)
@@ -79,19 +75,27 @@ const tools = {
     const item = items.find((entry) => entry.handle === handle)
     if (!item) return failure("revoked")
     if (item.version !== version && mode !== "answers-stale") return failure("conflict")
-    return result({ classification: "shareable", content: issue(item.title), native: {} })
+    return result({
+      classification: "shareable",
+      content: issue(item.title, handle),
+      native: {},
+    })
   },
-  provider_comment: () => failure("unsupported"),
+  provider_comment: () =>
+    mode === "ignores-capabilities"
+      ? result({ classification: "shareable", comment: "C_1" })
+      : failure("unsupported"),
   provider_react: () => failure("unsupported"),
 }
 
 function listed(name) {
   const tool = {
     name,
-    inputSchema: schema.$defs[`${name}.input`],
-    outputSchema: schema.$defs[`${name}.output`],
+    inputSchema: bundled(`${name}.input`),
+    outputSchema: bundled(`${name}.output`),
   }
   if (mode === "no-output-schema") delete tool.outputSchema
+  if (mode === "loose-schema") tool.inputSchema = { type: "object" }
   return tool
 }
 
@@ -116,6 +120,8 @@ const lines = createInterface({ input: process.stdin })
 lines.on("line", (line) => {
   const message = JSON.parse(line)
   if (message.id === undefined) return
+  if (mode === "garbage" && message.method === "tools/list")
+    process.stdout.write("not json\n")
   process.stdout.write(
     JSON.stringify({ jsonrpc: "2.0", id: message.id, result: answer(message) }) + "\n",
   )

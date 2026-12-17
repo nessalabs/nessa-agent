@@ -4,11 +4,13 @@ EXTENDS Naturals, Sequences, FiniteSets, TLC
 CONSTANTS Handles, Addresses, MaxLog, MaxVersion
 
 None == "none"
-Replay == "replay"
 
-VARIABLES upstream, log, version, cursor, mirrors, mints, inflight, following, base
-vars == <<upstream, log, version, cursor, mirrors, mints, inflight, following, base>>
+VARIABLES upstream, log, version, cursor, mirrors, mints, inflight, following, scanning
+vars == <<upstream, log, version, cursor, mirrors, mints, inflight, following, scanning>>
 
+Empty == [h \in Handles |-> [known |-> FALSE, address |-> None]]
+
+Nowhere == [h \in Handles |-> None]
 
 Occupied(a) == \E h \in Handles: upstream[h] = a
 
@@ -17,96 +19,117 @@ Init ==
   /\ log = <<>>
   /\ version = 1
   /\ cursor = 0
-  /\ mirrors = [h \in Handles |-> [known |-> FALSE, address |-> None]]
+  /\ mirrors = Empty
   /\ mints = [h \in Handles |-> 0]
   /\ inflight = {}
   /\ following = TRUE
-  /\ base = [h \in Handles |-> [known |-> FALSE, address |-> None]]
+  /\ scanning = FALSE
 
 Record(h, a) ==
   /\ Len(log) < MaxLog
   /\ upstream' = [upstream EXCEPT ![h] = a]
   /\ log' = Append(log, [handle |-> h, address |-> a])
+  /\ UNCHANGED <<version, cursor, mirrors, mints, inflight, following, scanning>>
 
 Put ==
   \E h \in Handles, a \in Addresses:
     /\ upstream[h] # a
     /\ ~Occupied(a)
     /\ Record(h, a)
-    /\ UNCHANGED <<version, cursor, mirrors, mints, inflight, following, base>>
 
 Remove ==
   \E h \in Handles:
     /\ upstream[h] # None
     /\ Record(h, None)
-    /\ UNCHANGED <<version, cursor, mirrors, mints, inflight, following, base>>
 
-Fetch ==
-  /\ following
+FetchChange ==
+  /\ following /\ ~scanning /\ inflight = {}
   /\ cursor < Len(log)
-  /\ Cardinality(inflight) < 2
-  /\ inflight' = inflight \cup
-       {[version |-> version, base |-> cursor, change |-> log[cursor + 1]]}
-  /\ UNCHANGED <<upstream, log, version, cursor, mirrors, mints, following, base>>
+  /\ inflight' = {[kind |-> "change", version |-> version, base |-> cursor, snap |-> Nowhere]}
+  /\ UNCHANGED <<upstream, log, version, cursor, mirrors, mints, following, scanning>>
+
+FetchScan ==
+  /\ following /\ scanning /\ \A q \in inflight: q.kind = "change"
+  /\ inflight' = inflight \cup {[kind |-> "scan", version |-> version, base |-> Len(log), snap |-> upstream]}
+  /\ UNCHANGED <<upstream, log, version, cursor, mirrors, mints, following, scanning>>
 
 Apply(m, c) ==
   IF c.address = None
     THEN [m EXCEPT ![c.handle].address = None]
     ELSE [m EXCEPT ![c.handle] = [known |-> TRUE, address |-> c.address]]
 
+Swap(m, snap) ==
+  [h \in Handles |->
+     IF snap[h] # None THEN [known |-> TRUE, address |-> snap[h]]
+     ELSE IF m[h].known THEN [m[h] EXCEPT !.address = None]
+     ELSE m[h]]
+
+Current(p) ==
+  /\ p.version = version
+  /\ IF p.kind = "change" THEN ~scanning /\ p.base = cursor ELSE scanning
+
 Commit ==
   \E p \in inflight:
     /\ inflight' = inflight \ {p}
-    /\ IF p.version = version /\ p.base = cursor
-         THEN /\ mirrors' = Apply(mirrors, p.change)
-              /\ mints' = IF p.change.address # None /\ ~mirrors[p.change.handle].known
-                            THEN [mints EXCEPT ![p.change.handle] = @ + 1]
-                            ELSE mints
-              /\ cursor' = p.base + 1
-         ELSE UNCHANGED <<mirrors, mints, cursor>>
-    /\ UNCHANGED <<upstream, log, version, following, base>>
+    /\ IF Current(p)
+         THEN IF p.kind = "change"
+                THEN LET c == log[p.base + 1] IN
+                     /\ mirrors' = Apply(mirrors, c)
+                     /\ mints' = IF c.address # None /\ ~mirrors[c.handle].known
+                                   THEN [mints EXCEPT ![c.handle] = @ + 1]
+                                   ELSE mints
+                     /\ cursor' = p.base + 1
+                     /\ UNCHANGED scanning
+                ELSE /\ mirrors' = Swap(mirrors, p.snap)
+                     /\ mints' = [h \in Handles |->
+                                   IF p.snap[h] # None /\ ~mirrors[h].known
+                                     THEN mints[h] + 1 ELSE mints[h]]
+                     /\ cursor' = p.base
+                     /\ scanning' = FALSE
+         ELSE UNCHANGED <<cursor, mirrors, mints, scanning>>
+    /\ UNCHANGED <<upstream, log, version, following>>
 
-Unaddressed(m) == [h \in Handles |-> [m[h] EXCEPT !.address = IF @ = None THEN None ELSE Replay]]
+CursorExpired ==
+  /\ following /\ ~scanning /\ version < MaxVersion
+  /\ version' = version + 1
+  /\ scanning' = TRUE
+  /\ UNCHANGED <<upstream, log, cursor, mirrors, mints, inflight, following>>
 
 Release ==
   /\ following /\ version < MaxVersion
   /\ following' = FALSE
+  /\ scanning' = FALSE
   /\ version' = version + 1
-  /\ base' = mirrors
   /\ UNCHANGED <<upstream, log, cursor, mirrors, mints, inflight>>
 
 Select ==
   /\ ~following /\ version < MaxVersion
   /\ following' = TRUE
+  /\ scanning' = TRUE
   /\ version' = version + 1
-  /\ cursor' = 0
-  /\ base' = Unaddressed(mirrors)
-  /\ mirrors' = Unaddressed(mirrors)
-  /\ UNCHANGED <<upstream, log, mints, inflight>>
+  /\ UNCHANGED <<upstream, log, cursor, mirrors, mints, inflight>>
 
 Restart ==
   /\ inflight # {}
   /\ inflight' = {}
-  /\ UNCHANGED <<upstream, log, version, cursor, mirrors, mints, following, base>>
+  /\ UNCHANGED <<upstream, log, version, cursor, mirrors, mints, following, scanning>>
 
-Active(m) == {h \in Handles: m[h].address \notin {None, Replay}}
-
-Next == Put \/ Remove \/ Fetch \/ Commit \/ Release \/ Select \/ Restart
+Next == Put \/ Remove \/ FetchChange \/ FetchScan \/ Commit \/ CursorExpired
+        \/ Release \/ Select \/ Restart
 
 Spec == Init /\ [][Next]_vars
 
 Symmetric == Permutations(Handles) \cup Permutations(Addresses)
 
-RECURSIVE Fold(_, _)
-Fold(m, n) == IF n = 0 THEN m ELSE Apply(Fold(m, n - 1), log[n])
-
-Empty == [h \in Handles |-> [known |-> FALSE, address |-> None]]
+Active(m) == {h \in Handles: m[h].address # None}
 
 TypeOK ==
   /\ cursor \in 0..MaxLog
   /\ version \in 1..MaxVersion
 
-SavedIsLogPrefix == mirrors = IF following THEN Fold(base, cursor) ELSE base
+CaughtUpMatchesUpstream ==
+  (following /\ ~scanning /\ cursor = Len(log)) =>
+    \A h \in Handles: mirrors[h].address = upstream[h]
 
 CursorNeverAhead == cursor <= Len(log)
 
@@ -121,10 +144,5 @@ RemovalOnlyFromEvidence ==
   \A h \in Handles:
     (mirrors[h].known /\ mirrors[h].address = None) =>
       \E n \in 1..Len(log): log[n].handle = h /\ log[n].address = None
-
-ReplayEndsWithTheLog ==
-  (following /\ cursor = Len(log)) => \A h \in Handles: mirrors[h].address # Replay
-
-
 
 ====

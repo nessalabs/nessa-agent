@@ -177,8 +177,24 @@ platforms stay closed.
 A shareable provider issue is saved as a Nessa mirror, like a GitHub mirror,
 so a board lists from the issue store after one scope check instead of
 reading every card from the provider. Content classified local-only is never
-saved. This replaces the first board's descriptor list and its rule that no
-issue text is cached; see PROVIDER-024.
+saved: each put carries its own classification, and a local-only put is
+skipped without stopping the scope. A full scan, after a reselect or an
+expired cursor, is staged and swapped in by one commit. This replaces the
+first board's descriptor list and its rule that no issue text is cached; see
+PROVIDER-024.
+
+### Providers are MCP servers
+
+The typed child protocol above becomes a fixed set of MCP tools, decided on
+2026-12-17. A provider is an MCP server, started over stdio or hosted, that
+lists the seven `provider_*` tools of the
+[MCP provider contract](../../../protocol/providers/mcp/README.md). This is
+not a generic MCP tool: the gateway validates every result against its own
+copy of the schema, and the authority, change replay and residency rules of
+this record hold as written there. Provider-specific views are MCP Apps
+`ui://` slot pages, so adding a provider never forks the app. GitHub is the
+built-in provider. The v1 pipe is deleted once GitHub runs on the contract;
+see PROVIDER-025.
 
 ### Rollout
 
@@ -195,7 +211,8 @@ regressions with synthetic upstream responses pass.
 
 An in-process plugin makes every credential available in the gateway address
 space. A generic MCP tool leaves authority, change replay and residency
-undefined. A typed child protocol costs a supervised process and durable
+undefined, which is why the MCP contract fixes its tools and the gateway
+checks them. A typed child protocol costs a supervised process and durable
 adapter identity mapping, but enables adapters to ship independently.
 Conformance must exercise both sides through the gateway before declaring an
 adapter supported. This record proposes the boundary. It does not establish

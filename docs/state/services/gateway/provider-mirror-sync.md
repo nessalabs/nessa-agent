@@ -20,19 +20,18 @@ model:
   config: tla/services/gateway/ProviderMirrorSync.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-17T05:52:26.076Z
+  date: 2026-12-17T06:29:14.396Z
   config: tla/services/gateway/ProviderMirrorSync.cfg
-  modelDigest: d9feaa4ce0d250b5c2505dd57c60c7f4f994a2065a0cccffe3d70ab8ed2e92c9
-  states: 643
+  modelDigest: 6ed5e2d325b8427a9426e0ba1ea01a84cb871ccec1e7b30cbe5eb5c9ca721a97
+  states: 1744
   held:
     - TypeOK
-    - SavedIsLogPrefix
+    - CaughtUpMatchesUpstream
     - CursorNeverAhead
     - IdsAreStable
     - KnownKeepsItsId
     - ActiveAddressesUnique
     - RemovalOnlyFromEvidence
-    - ReplayEndsWithTheLog
   broke: []
   unchecked: []
 ---
@@ -58,38 +57,55 @@ mirror does. Issue #2283 tracks the cutover this enables.
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Fetched: changed page for the saved cursor
-    Fetched --> Committed: version and cursor still current
-    Fetched --> Dropped: version moved or cursor moved
-    Fetched --> Dropped: restart
-    Committed --> [*]
-    Dropped --> [*]
+    [*] --> Following
+    Following --> Scanning: cursor expired, or the registration selected again
+    Scanning --> Following: final scan page committed (swap, retire, cursor = scan's)
+    Following --> Following: change page committed at the saved cursor
+    Following --> Released: registration released
+    Scanning --> Released: registration released
+    Released --> Scanning: selected again
 ```
 
 A page names the source version and the cursor it was read from. The store
-applies it only while both are still current, so a page is applied once, in
-order, and never after a source change. A restart loses pages in flight and
-keeps the cursor, so the next sync reads them again.
+applies a change page only while both are still current and no full scan is
+running, so a page is applied once, in order, and never after a source change.
+A restart loses pages in flight and keeps the cursor, so the next sync reads
+them again.
 
 - **Put** of a known handle updates that mirror, whatever its address. A
   moved issue keeps its Nessa issue.
 - **Put** of a new handle mints one Nessa issue. A handle at a reused address
   is a new issue.
-- **Removal** only on an explicit removal change. A missing row, partial page
-  or failed read removes nothing.
+- **Put** that is local-only is skipped and counted in the sync's audit
+  record. The cursor still advances.
+- **Removal** on an explicit removal change, or at the end of a full scan.
+
+## A full scan
+
+Selecting a registration again, or `cursorExpired`, starts a full scan from a
+null cursor. The provider returns the scope as it is now, not its history,
+and a cursor to resume from. The scan's pages go to staging; existing mirrors
+keep serving unchanged. The final page's commit swaps staging in at once: each
+scanned handle updates or mints its mirror, each saved mirror the scan did not
+put is closed, and the saved cursor becomes the scan's. Because the swap is one
+transaction, two mirrors never hold one address, and a mirror deleted while
+the registration was released is closed rather than left behind.
 
 ## A list
 
 The board asks the provider once whether the scope is still readable, then
 serves the saved mirrors. A revoked answer serves nothing and records the
 outcome, which also stops the next sync until access returns. Withdrawal of
-a single item arrives as its removal on the next page.
+a single item arrives as its removal on the next page. This list rule is
+checked by the [issue source sync](issue-source-sync.md) model, not here.
 
 ## Model coverage
 
-The [model](../../tla/services/gateway/ProviderMirrorSync.tla) folds the
-upstream change log and checks that the saved mirrors always equal the log up
-to the cursor (`SavedIsLogPrefix`), that a handle keeps one id
-(`IdsAreStable`), that active addresses are unique, that removal needs
-evidence, and that a list is served only while the scope answered readable
-for the current version.
+The [model](../../tla/services/gateway/ProviderMirrorSync.tla) logs every
+upstream put and removal, lets a change page and a full scan be in flight at
+once, and lets the cursor expire or the registration be released and selected
+again at any point. It checks that once caught up the saved mirrors equal
+upstream (`CaughtUpMatchesUpstream`), that a handle keeps one id
+(`IdsAreStable`), that active addresses are unique, and that a closed mirror
+has a logged removal behind it (`RemovalOnlyFromEvidence`). Each scan is one
+staged swap, which is what the store does with its pages.

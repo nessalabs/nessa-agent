@@ -6,7 +6,7 @@
       "valid": true,
       "value": {
         "protocol": "nessa.provider/1",
-        "capabilities": ["read", "comment", "react", "poll"],
+        "classification": "shareable",
         "slots": [
           {
             "slot": "issue.details",
@@ -21,18 +21,17 @@
       "valid": true,
       "value": {
         "protocol": "nessa.provider/1",
-        "capabilities": ["read", "push"],
+        "classification": "localOnly",
         "slots": []
       }
     },
     {
-      "name": "describe-old-write-capability",
-      "def": "provider_describe.output",
+      "name": "open-old-write-capability",
+      "def": "provider_open.output",
       "valid": false,
       "value": {
-        "protocol": "nessa.provider/1",
-        "capabilities": ["read", "writeBack"],
-        "slots": []
+        "classification": "shareable",
+        "capabilities": ["read", "writeBack"]
       }
     },
     {
@@ -41,7 +40,7 @@
       "valid": false,
       "value": {
         "protocol": "nessa.provider/1",
-        "capabilities": ["read"],
+        "classification": "shareable",
         "slots": [
           {
             "slot": "issue.details",
@@ -56,7 +55,7 @@
       "valid": false,
       "value": {
         "protocol": "nessa.provider/1",
-        "capabilities": ["read"],
+        "classification": "shareable",
         "slots": [
           {
             "slot": "board.header",
@@ -103,7 +102,6 @@
       "def": "provider_changed.output",
       "valid": true,
       "value": {
-        "classification": "shareable",
         "page": {
           "cursor": "ctx:/+not-a-time==",
           "more": false,
@@ -116,7 +114,8 @@
                 "item": "R-1"
               },
               "version": "v3",
-              "contentKind": "review"
+              "contentKind": "review",
+              "classification": "shareable"
             },
             {
               "kind": "put",
@@ -126,14 +125,15 @@
                 "item": "b29e2495-cfef-4d53-b860-197e0b85b29d"
               },
               "version": "e-tag-8",
-              "contentKind": "issue"
+              "contentKind": "issue",
+              "classification": "shareable"
             }
           ]
         }
       }
     },
     {
-      "name": "changed-unclassified-page",
+      "name": "changed-unclassified-put",
       "def": "provider_changed.output",
       "valid": false,
       "value": {
@@ -196,7 +196,8 @@
               "body": "Fixture comment"
             }
           ],
-          "reviewHandles": ["review-1"]
+          "reviewHandles": ["review-1"],
+          "url": "https://github.com/acme/app/issues/7"
         },
         "native": {
           "reactions": {
@@ -353,7 +354,8 @@
               "body": "Fixture comment"
             }
           ],
-          "reviewHandles": ["review-1"]
+          "reviewHandles": ["review-1"],
+          "url": "https://github.com/acme/app/issues/7"
         }
       }
     },
@@ -380,7 +382,8 @@
               "body": "Fixture comment"
             }
           ],
-          "reviewHandles": ["review-1"]
+          "reviewHandles": ["review-1"],
+          "url": "https://github.com/acme/app/issues/7"
         },
         "native": "{}"
       }
@@ -390,6 +393,7 @@
       "def": "provider_comment.input",
       "valid": true,
       "value": {
+        "scope": "repository-42",
         "handle": "I_1",
         "version": "v3",
         "intent": "intent-9",
@@ -397,10 +401,476 @@
       }
     },
     {
+      "name": "describe-with-capabilities",
+      "def": "provider_describe.output",
+      "valid": false,
+      "value": {
+        "protocol": "nessa.provider/1",
+        "classification": "shareable",
+        "slots": [],
+        "capabilities": ["read"]
+      }
+    },
+    {
+      "name": "visible-without-scope",
+      "def": "provider_visible.input",
+      "valid": false,
+      "value": {
+        "handle": "I_1",
+        "version": "v3"
+      }
+    },
+    {
+      "name": "read-issue-without-url",
+      "def": "provider_read.output",
+      "valid": false,
+      "value": {
+        "classification": "shareable",
+        "content": {
+          "kind": "issue",
+          "title": "Synthetic café",
+          "body": "Fixture text",
+          "workflow": {
+            "state": "review",
+            "native": "Awaiting second reader",
+            "labels": ["sev-2"]
+          },
+          "assignees": [],
+          "comments": [
+            {
+              "comment": "c-1",
+              "author": "reader",
+              "body": "Fixture comment"
+            }
+          ],
+          "reviewHandles": ["review-1"]
+        },
+        "native": {}
+      }
+    },
+    {
+      "name": "changed-page-over-100",
+      "def": "provider_changed.output",
+      "valid": false,
+      "value": {
+        "page": {
+          "cursor": "c",
+          "more": true,
+          "changes": [
+            {
+              "kind": "remove",
+              "handle": "I_0"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_1"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_2"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_3"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_4"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_5"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_6"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_7"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_8"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_9"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_10"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_11"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_12"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_13"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_14"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_15"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_16"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_17"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_18"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_19"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_20"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_21"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_22"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_23"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_24"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_25"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_26"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_27"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_28"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_29"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_30"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_31"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_32"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_33"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_34"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_35"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_36"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_37"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_38"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_39"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_40"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_41"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_42"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_43"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_44"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_45"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_46"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_47"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_48"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_49"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_50"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_51"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_52"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_53"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_54"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_55"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_56"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_57"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_58"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_59"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_60"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_61"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_62"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_63"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_64"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_65"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_66"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_67"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_68"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_69"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_70"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_71"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_72"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_73"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_74"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_75"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_76"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_77"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_78"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_79"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_80"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_81"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_82"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_83"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_84"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_85"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_86"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_87"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_88"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_89"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_90"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_91"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_92"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_93"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_94"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_95"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_96"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_97"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_98"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_99"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_100"
+            }
+          ]
+        }
+      }
+    },
+    {
       "name": "comment-without-intent",
       "def": "provider_comment.input",
       "valid": false,
       "value": {
+        "scope": "repository-42",
         "handle": "I_1",
         "version": "v3",
         "body": "Looks good"
@@ -411,6 +881,7 @@
       "def": "provider_comment.input",
       "valid": false,
       "value": {
+        "scope": "repository-42",
         "handle": "I_1",
         "version": "v3",
         "intent": "intent-9",
@@ -431,6 +902,7 @@
       "def": "provider_react.input",
       "valid": true,
       "value": {
+        "scope": "repository-42",
         "handle": "I_1",
         "version": "v3",
         "intent": "intent-10",
@@ -447,6 +919,7 @@
       "def": "provider_react.input",
       "valid": true,
       "value": {
+        "scope": "repository-42",
         "handle": "I_1",
         "version": "v3",
         "intent": "intent-11",
@@ -462,6 +935,7 @@
       "def": "provider_react.input",
       "valid": false,
       "value": {
+        "scope": "repository-42",
         "handle": "I_1",
         "version": "v3",
         "intent": "intent-12",
@@ -504,6 +978,7 @@
       "valid": true,
       "value": {
         "slot": "issue.details",
+        "scope": "repository-42",
         "handle": "I_1",
         "version": "v3",
         "content": {
@@ -523,7 +998,8 @@
               "body": "Fixture comment"
             }
           ],
-          "reviewHandles": ["review-1"]
+          "reviewHandles": ["review-1"],
+          "url": "https://github.com/acme/app/issues/7"
         },
         "native": {
           "milestone": "v2"
@@ -536,6 +1012,7 @@
       "valid": false,
       "value": {
         "slot": "issue.details",
+        "scope": "repository-42",
         "handle": "R_1",
         "version": "v1",
         "content": {

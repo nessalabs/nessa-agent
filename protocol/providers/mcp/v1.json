@@ -2,10 +2,436 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "nessa://protocol/providers/mcp/v1",
   "$defs": {
+    "content": {
+      "oneOf": [
+        {
+          "$ref": "#/$defs/issue"
+        },
+        {
+          "$ref": "#/$defs/review"
+        }
+      ]
+    },
+    "issue": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "kind",
+        "title",
+        "body",
+        "workflow",
+        "assignees",
+        "comments",
+        "reviewHandles",
+        "url"
+      ],
+      "properties": {
+        "kind": {
+          "const": "issue"
+        },
+        "title": {
+          "type": "string"
+        },
+        "body": {
+          "type": "string"
+        },
+        "workflow": {
+          "$ref": "#/$defs/workflow"
+        },
+        "assignees": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          }
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/comment"
+          }
+        },
+        "reviewHandles": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          }
+        },
+        "url": {
+          "oneOf": [
+            {
+              "type": "string",
+              "minLength": 1,
+              "maxLength": 2048,
+              "pattern": "^https://"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      }
+    },
+    "workflow": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "native", "labels"],
+      "properties": {
+        "state": {
+          "$ref": "nessa://protocol/product/v1#/$defs/IssueStatus"
+        },
+        "native": {
+          "$ref": "#/$defs/key"
+        },
+        "labels": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/key"
+          }
+        }
+      }
+    },
     "key": {
       "type": "string",
       "minLength": 1,
       "maxLength": 2048
+    },
+    "comment": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["comment", "author", "body"],
+      "properties": {
+        "comment": {
+          "$ref": "#/$defs/key"
+        },
+        "author": {
+          "$ref": "#/$defs/key"
+        },
+        "body": {
+          "type": "string"
+        }
+      }
+    },
+    "review": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "title", "revisions", "threads", "verdicts", "status"],
+      "properties": {
+        "kind": {
+          "const": "review"
+        },
+        "title": {
+          "type": "string"
+        },
+        "revisions": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/revision"
+          }
+        },
+        "threads": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/thread"
+          }
+        },
+        "verdicts": {
+          "type": "array",
+          "items": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["revision", "reviewer", "verdict"],
+            "properties": {
+              "revision": {
+                "$ref": "#/$defs/key"
+              },
+              "reviewer": {
+                "$ref": "#/$defs/key"
+              },
+              "verdict": {
+                "$ref": "#/$defs/verdict"
+              }
+            }
+          }
+        },
+        "status": {
+          "$ref": "#/$defs/reviewStatus"
+        }
+      }
+    },
+    "revision": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "files"],
+      "properties": {
+        "revision": {
+          "$ref": "#/$defs/key"
+        },
+        "files": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/file"
+          }
+        }
+      }
+    },
+    "file": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["file", "path", "source"],
+      "properties": {
+        "file": {
+          "$ref": "#/$defs/key"
+        },
+        "path": {
+          "$ref": "#/$defs/key"
+        },
+        "source": {
+          "$ref": "#/$defs/source"
+        }
+      }
+    },
+    "source": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "origin", "patch"],
+          "properties": {
+            "kind": {
+              "const": "diff"
+            },
+            "origin": {
+              "oneOf": [
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind", "handle"],
+                  "properties": {
+                    "kind": {
+                      "const": "repository"
+                    },
+                    "handle": {
+                      "$ref": "#/$defs/key"
+                    }
+                  }
+                },
+                {
+                  "type": "object",
+                  "additionalProperties": false,
+                  "required": ["kind", "handle"],
+                  "properties": {
+                    "kind": {
+                      "const": "snapshot"
+                    },
+                    "handle": {
+                      "$ref": "#/$defs/key"
+                    }
+                  }
+                }
+              ]
+            },
+            "patch": {
+              "type": "string"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "repository", "base", "head"],
+          "properties": {
+            "kind": {
+              "const": "checkout"
+            },
+            "repository": {
+              "$ref": "#/$defs/key"
+            },
+            "base": {
+              "$ref": "#/$defs/key"
+            },
+            "head": {
+              "$ref": "#/$defs/key"
+            }
+          }
+        }
+      ]
+    },
+    "thread": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["thread", "anchor", "resolved", "comments"],
+      "properties": {
+        "thread": {
+          "$ref": "#/$defs/key"
+        },
+        "anchor": {
+          "$ref": "#/$defs/anchor"
+        },
+        "resolved": {
+          "type": "boolean"
+        },
+        "comments": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/comment"
+          }
+        }
+      }
+    },
+    "anchor": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "file", "side", "line"],
+      "properties": {
+        "revision": {
+          "$ref": "#/$defs/key"
+        },
+        "file": {
+          "$ref": "#/$defs/key"
+        },
+        "side": {
+          "$ref": "nessa://protocol/product/v1#/$defs/ProviderReviewSide"
+        },
+        "line": {
+          "$ref": "nessa://protocol/product/v1#/$defs/ProviderReviewLine"
+        }
+      }
+    },
+    "verdict": {
+      "enum": ["approve", "requestChanges", "comment"]
+    },
+    "reviewStatus": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["lifecycle", "mergeability", "checks"],
+      "properties": {
+        "lifecycle": {
+          "$ref": "nessa://protocol/product/v1#/$defs/ProviderReviewLifecycle"
+        },
+        "mergeability": {
+          "enum": ["mergeable", "conflicting", "blocked", "unavailable"]
+        },
+        "checks": {
+          "oneOf": [
+            {
+              "enum": ["pass", "fail", "pending", "unavailable"]
+            },
+            {
+              "type": "array",
+              "minItems": 1,
+              "items": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["name", "status"],
+                "properties": {
+                  "name": {
+                    "$ref": "#/$defs/key"
+                  },
+                  "status": {
+                    "enum": ["pass", "fail", "pending", "unavailable"]
+                  },
+                  "detail": {
+                    "type": "string"
+                  },
+                  "durationSeconds": {
+                    "type": "integer",
+                    "minimum": 0
+                  },
+                  "url": {
+                    "type": "string",
+                    "pattern": "^https://"
+                  }
+                }
+              }
+            }
+          ]
+        }
+      }
+    },
+    "address": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["scope", "item"],
+      "properties": {
+        "scope": {
+          "$ref": "#/$defs/key"
+        },
+        "item": {
+          "$ref": "#/$defs/key"
+        }
+      }
+    },
+    "classification": {
+      "enum": ["localOnly", "shareable"]
+    },
+    "change": {
+      "oneOf": [
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": [
+            "kind",
+            "handle",
+            "address",
+            "version",
+            "contentKind",
+            "classification"
+          ],
+          "properties": {
+            "kind": {
+              "const": "put"
+            },
+            "handle": {
+              "$ref": "#/$defs/key"
+            },
+            "address": {
+              "$ref": "#/$defs/address"
+            },
+            "version": {
+              "$ref": "#/$defs/key"
+            },
+            "contentKind": {
+              "enum": ["issue", "review"]
+            },
+            "classification": {
+              "$ref": "#/$defs/classification"
+            }
+          }
+        },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "handle"],
+          "properties": {
+            "kind": {
+              "const": "remove"
+            },
+            "handle": {
+              "$ref": "#/$defs/key"
+            }
+          }
+        }
+      ]
+    },
+    "page": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["cursor", "more", "changes"],
+      "properties": {
+        "cursor": {
+          "$ref": "#/$defs/key"
+        },
+        "more": {
+          "type": "boolean"
+        },
+        "changes": {
+          "type": "array",
+          "maxItems": 100,
+          "items": {
+            "$ref": "#/$defs/change"
+          }
+        }
+      }
     },
     "capabilities": {
       "type": "array",
@@ -50,17 +476,20 @@
           ]
         },
         "classification": {
-          "$ref": "nessa://protocol/providers/v1#/$defs/classification"
+          "$ref": "#/$defs/classification"
         }
       }
     },
     "slotInput": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["slot", "handle", "version", "content", "native"],
+      "required": ["slot", "scope", "handle", "version", "content", "native"],
       "properties": {
         "slot": {
           "enum": ["issue.details"]
+        },
+        "scope": {
+          "$ref": "#/$defs/key"
         },
         "handle": {
           "$ref": "#/$defs/key"
@@ -69,7 +498,7 @@
           "$ref": "#/$defs/key"
         },
         "content": {
-          "$ref": "nessa://protocol/providers/v1#/$defs/issue"
+          "$ref": "#/$defs/issue"
         },
         "native": {
           "$ref": "#/$defs/native"
@@ -85,13 +514,13 @@
     "provider_describe.output": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["protocol", "capabilities", "slots"],
+      "required": ["protocol", "classification", "slots"],
       "properties": {
         "protocol": {
           "const": "nessa.provider/1"
         },
-        "capabilities": {
-          "$ref": "#/$defs/capabilities"
+        "classification": {
+          "$ref": "#/$defs/classification"
         },
         "slots": {
           "type": "array",
@@ -118,7 +547,7 @@
       "required": ["classification", "capabilities"],
       "properties": {
         "classification": {
-          "$ref": "nessa://protocol/providers/v1#/$defs/classification"
+          "$ref": "#/$defs/classification"
         },
         "capabilities": {
           "$ref": "#/$defs/capabilities"
@@ -148,21 +577,21 @@
     "provider_changed.output": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["classification", "page"],
+      "required": ["page"],
       "properties": {
-        "classification": {
-          "$ref": "nessa://protocol/providers/v1#/$defs/classification"
-        },
         "page": {
-          "$ref": "nessa://protocol/providers/v1#/$defs/page"
+          "$ref": "#/$defs/page"
         }
       }
     },
     "provider_visible.input": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["handle", "version"],
+      "required": ["scope", "handle", "version"],
       "properties": {
+        "scope": {
+          "$ref": "#/$defs/key"
+        },
         "handle": {
           "$ref": "#/$defs/key"
         },
@@ -177,15 +606,18 @@
       "required": ["classification"],
       "properties": {
         "classification": {
-          "$ref": "nessa://protocol/providers/v1#/$defs/classification"
+          "$ref": "#/$defs/classification"
         }
       }
     },
     "provider_read.input": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["handle", "version"],
+      "required": ["scope", "handle", "version"],
       "properties": {
+        "scope": {
+          "$ref": "#/$defs/key"
+        },
         "handle": {
           "$ref": "#/$defs/key"
         },
@@ -200,10 +632,10 @@
       "required": ["classification", "content", "native"],
       "properties": {
         "classification": {
-          "$ref": "nessa://protocol/providers/v1#/$defs/classification"
+          "$ref": "#/$defs/classification"
         },
         "content": {
-          "$ref": "nessa://protocol/providers/v1#/$defs/content"
+          "$ref": "#/$defs/content"
         },
         "native": {
           "$ref": "#/$defs/native"
@@ -213,8 +645,11 @@
     "provider_comment.input": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["handle", "version", "intent", "body"],
+      "required": ["scope", "handle", "version", "intent", "body"],
       "properties": {
+        "scope": {
+          "$ref": "#/$defs/key"
+        },
         "handle": {
           "$ref": "#/$defs/key"
         },
@@ -237,7 +672,7 @@
       "required": ["classification", "comment"],
       "properties": {
         "classification": {
-          "$ref": "nessa://protocol/providers/v1#/$defs/classification"
+          "$ref": "#/$defs/classification"
         },
         "comment": {
           "$ref": "#/$defs/key"
@@ -247,8 +682,11 @@
     "provider_react.input": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["handle", "version", "intent", "target", "reaction", "on"],
+      "required": ["scope", "handle", "version", "intent", "target", "reaction", "on"],
       "properties": {
+        "scope": {
+          "$ref": "#/$defs/key"
+        },
         "handle": {
           "$ref": "#/$defs/key"
         },
@@ -300,7 +738,7 @@
       "required": ["classification", "on"],
       "properties": {
         "classification": {
-          "$ref": "nessa://protocol/providers/v1#/$defs/classification"
+          "$ref": "#/$defs/classification"
         },
         "on": {
           "type": "boolean"

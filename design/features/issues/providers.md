@@ -444,7 +444,7 @@ The [discussion model](../../../docs/state/services/desktop/workspace/provider-d
 ## Save provider issues as mirrors
 
 - **PROVIDER-024**: A committed provider page saves each shareable issue as a Nessa mirror, one per registration and handle, in the same transaction as the cursor and under the source version. The board lists saved mirrors after one scope check. A moved issue keeps its mirror, a reused address gets a new one, and only an explicit removal closes one.
-  Required scenarios: saved-page, moved-and-reused, reselect-replay, removal-evidence, stale-page, restart-resume, revoked-list
+  Required scenarios: saved-page, moved-and-reused, local-only-skipped, reselect-full-scan, cursor-expired-scan, removal-evidence, stale-page, restart-resume, revoked-list
 
 The small board read every card from the provider twice per list and capped a
 board at 32 handles. A real tracker has hundreds of issues under a request
@@ -457,45 +457,51 @@ budget, so the board saves what the GitHub mirror saves. Saurav chose this on
 | Put of a known handle at a new address | Same mirror, new address |
 | Put of a new handle at an address another handle left | New mirror |
 | Removal change | Close the mirror and mark its link gone |
+| Local-only put | Skipped and counted in the audit record, the cursor advances |
 | Missing row, partial page, failed read | No removal, no cursor move |
 | Page read under an older source version or cursor | Dropped |
 | Restart with a page in flight | Cursor unchanged, the page is read again |
-| Release, then select the same registration again | Keep each mirror and its id, hold its address as replaying until the replay passes it, so two mirrors never share an address |
+| Release, then select the same registration again, or `cursorExpired` | Full scan into staging while saved mirrors keep serving. The final commit swaps it in: same ids, the scan's addresses, mirrors the scan did not put closed, the scan's cursor saved |
 | List | One scope check, then saved mirrors. Revoked serves none and records the outcome |
 | Provider-specific fields | Saved as the provider sent them in `native` and rendered by provider kind. Never interpreted by the gateway |
 | Nessa closes or reopens a mirror | Stands until the provider's item version changes, as for GitHub mirrors |
 
 Shared fields (title, body, normalized status, labels) land in the mirror's
 issue row. Comments stay a live read of the opened issue (PROVIDER-023), so a
-list never reads a discussion. Local-only content is never saved: a restricted
-page is refused before the transaction, as today.
+list never reads a discussion. Each put carries its own classification: a
+local-only put is skipped and counted in the sync's audit record, and the
+cursor still advances, so one restricted issue never stops a scope.
 
 The [mirror sync model](../../../docs/state/services/gateway/provider-mirror-sync.md)
-checks that the saved mirrors always equal the provider's change log up to the
-saved cursor, that a handle keeps one id, that active addresses stay unique
-through a reselect replay, and that removal needs evidence.
+checks that once caught up the saved mirrors equal the provider's items, that a
+handle keeps one id, that active addresses stay unique through a full scan, and
+that a closed mirror has a logged removal behind it.
 
 ## Providers are MCP servers
 
-- **PROVIDER-025**: A provider is an MCP server that lists the seven `provider_*` tools of the [MCP provider contract](../../../protocol/providers/mcp/README.md), each with an output schema, and answers every call with structured content that matches it or a typed failure. Its pages advance, replay the same from a saved cursor, never loosen classification after the page, and a superseded version answers conflict or revoked.
-  Required scenarios: conforming-provider, missing-output-schema, stuck-cursor, loosened-classification, stale-version-answered
+- **PROVIDER-025**: A provider is an MCP server that lists the seven `provider_*` tools of the [MCP provider contract](../../../protocol/providers/mcp/README.md) with the contract's own input and output schemas, honours the capabilities its scope opened with, and answers every call with structured content that matches or a typed failure. Its pages advance, replay the same from every cursor it returned, never loosen a put's classification afterwards, and an unknown version answers conflict or revoked.
+  Required scenarios: conforming-provider, missing-output-schema, loose-schema, garbage-line, ignored-capability, stuck-cursor, replay-differs, loosened-classification, stale-version-answered
 
 Saurav chose on 2026-12-17 that providers are MCP servers, local over stdio or
 hosted, with `ui://` slot pages for provider-specific views, and that GitHub is
-the built-in default. The v1 pipe is deleted at the switch, after GitHub runs
-on this contract. Writes are comments, sent once, and reactions, idempotent,
-as the [writes model](../../../docs/state/services/gateway/provider-writes.md)
-checks. Slot pages follow the
-[slot model](../../../docs/state/services/desktop/workspace/provider-slot.md).
+the built-in default. The contract stands alone, so the v1 pipe can be deleted
+at the switch, after GitHub runs on it. Writes are comments, sent once, and
+reactions, idempotent, as the [writes model](../../../docs/state/services/gateway/provider-writes.md)
+checks. Slot pages can only comment and react on their own issue, as the
+[slot model](../../../docs/state/services/desktop/workspace/provider-slot.md)
+checks.
 
 | Input | Expected |
 | --- | --- |
 | A provider meeting the contract | The conformance kit reports no problems |
 | A required tool without an output schema | Refused before any call |
+| A listed schema that is not the contract's | Refused before any call |
+| A line that is not JSON | Reported, the kit keeps going |
+| A write tool answering without its capability | Refused |
 | `more` true with the same cursor | Refused |
-| Replaying the first cursor gives another page | Refused |
-| `provider_visible` less strict than the page | Refused |
-| `provider_read` answers a superseded version | Refused |
+| Replaying any returned cursor gives another page | Refused |
+| `provider_visible` less strict than the put | Refused |
+| `provider_read` answers an unknown version | Refused |
 
 The [conformance kit](../../../scripts/providers/mcp-conformance.mjs) runs
 these checks against any stdio provider; its tests run it against a reference

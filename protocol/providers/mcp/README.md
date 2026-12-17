@@ -1,67 +1,150 @@
 # Issue providers as MCP servers, version 1 (proposed)
 
-An issue provider is an MCP server. The gateway is its client. It starts a
-local provider over stdio from local configuration, or connects to a hosted
-one the owner registered. GitHub is the built-in provider, used when a project
-names no other. This contract replaces the [v1 pipe](../README.md), which is
-deleted at the switch.
+An issue provider is an MCP server and the gateway is its client. GitHub is
+the built-in provider, used when a project names no other. This document and
+[v1.json](v1.json) are the whole contract: nothing here depends on the
+[v1 pipe](../README.md), which is deleted at the switch.
 
-The [schema](v1.json) names each tool's input and output under
-`$defs/<tool>.input` and `$defs/<tool>.output`. A provider lists every tool
-below in `tools/list` with an `outputSchema`, and answers each call with
-`structuredContent` that matches it. A tool error sets `isError` and carries
-`$defs/failure` as its `structuredContent`. Anything else is a protocol
-violation: the gateway closes the session and fails closed.
+## Tools
+
+The schema names each tool's input and output as `$defs/<tool>.input` and
+`$defs/<tool>.output`.
 
 | Tool | Needs | Does |
 | --- | --- | --- |
-| `provider_describe` | | Says what the provider can do and which slot pages it has. |
-| `provider_open` | | Attests the provider can reach one scope now. |
-| `provider_changed` | `read` | Returns the next page of changes from a cursor. |
+| `provider_describe` | | Lists the provider's slot pages. |
+| `provider_open` | | Attests the provider can reach one scope now, and owns that scope's capabilities. |
+| `provider_changed` | `read` | Returns the next page of changes in a scope from a cursor. |
 | `provider_visible` | `read` | Rechecks access and classification for one item version. |
 | `provider_read` | `read` | Returns one item version's content and its `native` extras. |
 | `provider_comment` | `comment` | Posts one comment for one intent. |
-| `provider_react` | `react` | Sets one reaction on or off. |
+| `provider_react` | `react` | Sets one reaction on or off for one intent. |
 
-**Sessions, sync and identity** keep the v1 rules: open before read, the
-cursor is opaque and replayable from the last committed value, `more` must
-advance, a handle is one lineage for the connection's lifetime, and a
-superseded version answers `conflict`. The gateway saves pages as mirrors as
-modelled in
+A tool the scope's capabilities leave out answers `unsupported` and the
+gateway does not call it.
+
+## Connection
+
+**Transport.** A local provider speaks MCP over stdio. A hosted provider
+speaks Streamable HTTP and is registered by its owner with an issued
+credential and a pinned origin. The provider supports MCP revision
+`2025-06-18` or later, because the contract needs `structuredContent` and
+`outputSchema`.
+
+**Process.** The gateway starts a local provider only from local
+configuration, with a cleared environment holding only the configured entries,
+in a fixed working directory. The provider keeps its own upstream credentials;
+the gateway never passes a person's token. No result can name a command, a URL
+for the gateway to fetch, or a destination machine.
+
+**Limits.** The gateway refuses any message over 1 MiB while reading it. A
+page holds at most 100 changes. `native` holds at most 64 properties and
+64 KiB once serialized. A comment body is at most 64 KiB.
+
+**Validation.** The gateway validates each result against its own copy of
+this schema, never against the schema the provider lists. A provider lists
+every tool in `tools/list` with this contract's input and output schemas,
+with every reference resolved, so a client that validates locally can. A
+result with `structuredContent` that does not match closes the session. A
+tool error with a `$defs/failure` value is that failure. A tool error without
+one, or a JSON-RPC error, is a machine-local `unavailable` for that call.
+
+## Sessions and scopes
+
+One MCP session belongs to one gateway principal, one registration and one
+authority epoch. Every item tool names its scope, and a scope is used only
+after `provider_open` for it succeeded in this session. The gateway opens a
+scope again before each sync. `revoked` from an item tool fences that scope;
+from `provider_open` or `provider_describe` it fences the session. A fenced
+scope's outstanding results are dropped when they arrive, by epoch, so a late
+answer cannot show what access no longer allows.
+
+**Hints.** A provider that pushes exposes the resource
+`nessa://provider/changes`, declares the `resources.subscribe` capability,
+and sends `notifications/resources/updated` for it when a scope changed. The
+gateway subscribes after opening and calls `provider_changed` from its last
+saved cursor. A push-only provider (`push` without `poll`) sends one update
+after every session start, so nothing is missed across a reconnect.
+`notifications/tools/list_changed` means the gateway lists tools and opens
+its scopes again before the next call.
+
+## Sync
+
+A null cursor starts a consistent full scan of the scope as it is now: it
+returns the current items, not their history. A non-null cursor resumes
+exactly, and the provider must replay the same changes from any cursor it
+returned. A page with `more` true must return a new cursor. The gateway runs
+one sync per scope at a time, and saves the page's mirrors, links, audit and
+cursor in one transaction, conditional on the cursor it sent and the current
+source version. A partial page, a crash or a failed check leaves the saved
+cursor as it was.
+
+**Classification per item.** Each put names its own classification.
+The gateway saves shareable puts as mirrors and skips local-only ones, counting
+them in the sync's audit record, and the cursor still advances. One restricted
+issue never stops a scope.
+
+**Removal needs evidence.** A mirror closes only on an explicit `remove`, or
+at the final commit of a full scan that did not put it. Until that commit,
+existing mirrors stay as they are. `cursorExpired` starts a new full scan.
+`rateLimited` keeps the cursor and backs off.
+
+**Identity.** A handle is one item's lineage for the registration's lifetime,
+across renames and moves. A provider whose native ids can change keeps its
+own stable handles. A move between scopes is a removal from the old scope and
+a put of the same handle in the new one. A new handle at an address another
+handle left is a new item.
+
+These rules are modelled in
 [provider-mirror-sync](../../../docs/state/services/gateway/provider-mirror-sync.md).
 
-**Classification.** Every successful result carries `classification`. A page
-takes the most restrictive value of its items. `visible` can only tighten what
-`changed` said. A failure is machine-local unless it says `shareable`.
+## Reads
 
-**Content.** `provider_read` returns the whole item; the gateway refuses a
-result over 1 MiB. Provider-specific extras ride in `native`: an object of at
-most 64 properties and 64 KiB once serialized, stored as given and never read
-by the gateway. Only the provider's own slot page reads it.
+The gateway calls `provider_visible` before each read and each write.
+`visible` and `read` can make an item's classification stricter than its put
+said, never looser. A superseded version answers `conflict`; a missing or
+inaccessible item answers `revoked`. Every failure is machine-local unless it
+says `shareable`.
 
-**Writes** follow
+An issue carries its title, body, workflow, assignees, comments, linked
+review handles and its web `url`. Provider-specific extras ride in `native`,
+saved as sent and never read by the gateway; only the provider's own slot
+page reads them. A review put is not a board row: the gateway keeps it as the
+target of issues' `reviewHandles` and opens it in the Changes viewer, after
+checking access to both ends.
+
+## Writes
+
+The gateway mints one `intent` per person's action and the provider treats a
+repeated intent as the same action. `version` on a write is the version the
+person acted on: the provider answers `revoked` if the item is gone, and does
+not answer `conflict` only because the item changed since. A comment is sent
+once: a lost reply leaves it unknown and the gateway never sends it again. A
+reaction is idempotent; the gateway resends an intent only while no newer
+intent for the same issue or comment and reaction exists. There are no
+workflow, label, title or assignee edits. These rules are modelled in
 [provider-writes](../../../docs/state/services/gateway/provider-writes.md).
-The gateway mints `intent` once per person's action. A comment is sent once: a
-lost reply leaves its receipt unknown and the gateway never sends it again. A
-reaction is idempotent, so the gateway may resend the same intent. A provider
-must treat a repeated `intent` as the same action. There are no workflow,
-label, title or assignee edits.
 
-**Hints** are standard MCP notifications. The provider exposes the resource
-`nessa://provider/changes` and sends `notifications/resources/updated` for it
-when a scope changed; the gateway calls `provider_changed` from its last
-committed cursor. A `revoked` failure from any tool fences the session.
-`notifications/tools/list_changed` means describe again before the next call.
+## Slot pages
 
-**Slots.** `provider_describe` lists slot pages as `ui://` resources. The
-first slot, `issue.details`, is shown under an opened issue in the sandboxed
-MCP Apps host. Its page receives `$defs/slotInput`: that one issue's shared
-fields and `native`, nothing else. Calls from the page go to this provider's
-own tools under Cedar. A page whose provider changed, whose source switched or
-whose access ended is closed, as modelled in
+`provider_describe` lists slot pages as `ui://` resources. The first slot,
+`issue.details`, shows under an opened issue in the sandboxed MCP Apps host.
+Its page receives `$defs/slotInput`: that one issue's scope, handle, version,
+shared fields and `native`, nothing else. A new version of the issue sends the
+page a new input. A different provider, a switched source or ended access
+closes the page.
+
+A page can call only `provider_comment` and `provider_react`, through the
+app-call path under Cedar. The gateway sets the scope, handle and version
+from the slot's current input and mints the intent; the page supplies only
+the body, or the target, reaction and on or off. The page runs with no network
+access, whatever CSP the provider declares. With no slot page, the issue shows
+the plain card. These rules are modelled in
 [provider-slot](../../../docs/state/services/desktop/workspace/provider-slot.md).
-With no slot page, the issue shows the plain card.
+
+## Checking a provider
 
 [vectors.json](vectors.json) holds valid and invalid values for each
-definition. `scripts/providers/mcp-conformance.mjs <command> [args…]` starts a
-stdio provider and checks it against this contract.
+definition. `scripts/providers/mcp-conformance.mjs --scope <scope> --
+<command> [args…]` starts a stdio provider and checks it against this
+contract.
