@@ -8,7 +8,7 @@ summary: When the session store or Cedar cannot answer now, every admission
   answers temporarily_unavailable, which windows and subscriptions wait out;
   only a standing refusal answers unauthorized. One classifier,
   AccessError::refusal, decides which is which.
-sourceRevision: "3e18ec5ea123710c2f305cfd9cc49494688b6c20"
+sourceRevision: "0bcffc656a12b4521fa5ab41a3cd5aa068aa6520"
 sources:
   - crates/nessa-auth/src/application/ports.rs
   - crates/nessa-gateway/src/product/socket.rs
@@ -27,11 +27,11 @@ model:
       code says.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "3e18ec5ea123710c2f305cfd9cc49494688b6c20"
+  sourceRevision: "0bcffc656a12b4521fa5ab41a3cd5aa068aa6520"
   checker: tlc-1.7.4
-  date: 2026-12-17T20:01:47.458Z
+  date: 2026-12-17T21:00:31.487Z
   config: tla/services/gateway/AdmissionAnswers.cfg
-  modelDigest: ac1bb856367a1b28c4d0e545e9122230df78dbcbc0d159a01be3f5161e607c28
+  modelDigest: 8de31eb0f91000915a3c50666608a5594b3b9d10f3d9a6069631ebd3479570ca
   states: 75
   held:
     - TypeOK
