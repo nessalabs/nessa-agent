@@ -43,6 +43,7 @@ import {
   type ArtifactComment,
   type ArtifactKey,
   type ArtifactRefusal,
+  type ArtifactKind,
 } from "../../model/artifacts"
 import type { ArtifactChoices } from "../../model/chat-details"
 import type { FilePart } from "../../model/transcript"
@@ -66,6 +67,7 @@ import {
 import { ArtifactGlyph } from "./artifact-glyph"
 import { ArtifactMerge } from "./artifact-merge-view"
 import { HtmlPage } from "./html-page"
+import { DashboardArtifact } from "./dashboard/dashboard-artifact"
 import {
   useArtifact,
   useArtifactDraft,
@@ -76,7 +78,7 @@ import "./artifacts.css"
 
 export interface ArtifactParts {
   readonly title: string
-  readonly kind: "document" | "page" | "file"
+  readonly kind: ArtifactKind
   readonly version: number | undefined
   readonly actions: ReactNode
   readonly body: ReactNode
@@ -364,7 +366,7 @@ export function ArtifactDocument({
     </span>
   ) : (
     <ArtifactGlyph
-      kind={kind === "page" ? "html" : kind === "document" ? "markdown" : "file"}
+      kind={kind}
       className="artifact-toolbar-icon"
     />
   )
@@ -429,8 +431,13 @@ export function ArtifactDocument({
     unsent.current = now
   }, [])
   const closeRail = useCallback(() => onChoices({ comments: false }), [onChoices])
+  const dashboardEscape = useRef<() => boolean>(undefined)
   const onEscape = useCallback(
     (event: KeyboardEvent) => {
+      if (dashboardEscape.current?.()) {
+        event.preventDefault()
+        return
+      }
       if (!railShown) return
       event.preventDefault()
       if (!unsent.current) closeRail()
@@ -498,6 +505,12 @@ export function ArtifactDocument({
           onCurrent={setCurrent}
           goTo={goTo}
           threadHit={threadHit}
+        />
+      ) : kind === "dashboard" ? (
+        <DashboardArtifact
+          text={shownText}
+          version={heldVersion?.digest ?? ""}
+          escapeFirst={dashboardEscape}
         />
       ) : kind === "page" ? (
         <HtmlPage
@@ -771,7 +784,7 @@ function ShareMenu({
 }: {
   sessionId: string
   file: FilePart
-  kind: "document" | "page" | "file"
+  kind: ArtifactKind
   text: string
 }) {
   const { save } = useSaveHeldFile(sessionId, file, file.name)

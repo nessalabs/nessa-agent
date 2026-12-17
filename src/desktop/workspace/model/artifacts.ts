@@ -3,7 +3,7 @@ export interface ArtifactKey {
   readonly artifactId: string
 }
 
-export type ArtifactKind = "document" | "page" | "file"
+export type ArtifactKind = "document" | "page" | "dashboard" | "file"
 
 export interface ArtifactAuthor {
   readonly kind: "person" | "agent"
@@ -124,6 +124,7 @@ export function artifactKindOf(file: {
   const type = file.mimeType.split(";")[0]?.trim().toLowerCase()
   if (type === "text/markdown") return "document"
   if (type === "text/html" || type === "application/xhtml+xml") return "page"
+  if (type === "application/vnd.nessa.dashboard+json") return "dashboard"
   return "file"
 }
 
@@ -140,6 +141,7 @@ export interface ArtifactAsk {
 
 export function artifactTitleOf(name: string): string {
   return name
+    .replace(/\.dashboard\.json$/i, "")
     .replace(/\.[^.]+$/, "")
     .replace(/[-_]+/g, " ")
     .replace(/^./, (first) => first.toUpperCase())

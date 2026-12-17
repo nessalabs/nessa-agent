@@ -94,6 +94,8 @@ pub enum PublishRefusal {
     Unavailable,
 }
 
+const DASHBOARD: &str = "application/vnd.nessa.dashboard+json";
+const DASHBOARD_SUFFIX: &str = ".dashboard.json";
 const DOCX: &str = "application/vnd.openxmlformats-officedocument.wordprocessingml.document";
 const XLSX: &str = "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet";
 const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml.presentation";
@@ -102,6 +104,7 @@ const PPTX: &str = "application/vnd.openxmlformats-officedocument.presentationml
 pub enum ArtifactKind {
     Document,
     Page,
+    Dashboard,
     Text,
     Word,
     Spreadsheet,
@@ -117,9 +120,10 @@ pub enum ArtifactKind {
 }
 
 impl ArtifactKind {
-    pub const ALL: [Self; 14] = [
+    pub const ALL: [Self; 15] = [
         Self::Document,
         Self::Page,
+        Self::Dashboard,
         Self::Text,
         Self::Word,
         Self::Spreadsheet,
@@ -138,6 +142,7 @@ impl ArtifactKind {
         match self {
             Self::Document => "document",
             Self::Page => "page",
+            Self::Dashboard => "dashboard",
             Self::Text => "text",
             Self::Word => "word",
             Self::Spreadsheet => "spreadsheet",
@@ -157,6 +162,7 @@ impl ArtifactKind {
         match self {
             Self::Document => &[crate::domain::ANCHORABLE_MEDIA_TYPE],
             Self::Page => &["text/html", "application/xhtml+xml"],
+            Self::Dashboard => &[DASHBOARD],
             Self::Text => &["text/plain"],
             Self::Word => &[DOCX],
             Self::Spreadsheet => &["text/csv", XLSX],
@@ -192,6 +198,9 @@ pub fn artifact_kind(media_type: &str) -> ArtifactKind {
 }
 
 pub fn media_type_for(name: &str) -> MediaType {
+    if name.to_ascii_lowercase().ends_with(DASHBOARD_SUFFIX) {
+        return MediaType::parse(DASHBOARD).expect("a well-formed media type");
+    }
     let extension = name
         .rsplit_once('.')
         .map(|(_, extension)| extension.to_ascii_lowercase())
@@ -235,6 +244,9 @@ mod tests {
     fn spec_library_004_every_published_media_type_has_one_kind() {
         let names = [
             ("plan.md", ArtifactKind::Document),
+            ("issues.dashboard.json", ArtifactKind::Dashboard),
+            ("Issues.Dashboard.JSON", ArtifactKind::Dashboard),
+            ("issues.json", ArtifactKind::Data),
             ("notes.txt", ArtifactKind::Text),
             ("main.rs", ArtifactKind::Text),
             ("letter.docx", ArtifactKind::Word),
@@ -285,7 +297,11 @@ mod tests {
             assert_eq!(artifact_kind(media_type).as_str(), library, "{media_type}");
             assert!(chip == "file" || chip == library, "{media_type}");
         }
-        for kind in [ArtifactKind::Document, ArtifactKind::Page] {
+        for kind in [
+            ArtifactKind::Document,
+            ArtifactKind::Page,
+            ArtifactKind::Dashboard,
+        ] {
             for media_type in kind.media_types() {
                 assert!(
                     cases

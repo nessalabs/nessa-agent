@@ -1,10 +1,17 @@
 import { openArtifact } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChatView } from "../../adapters/store/selectors"
-import { artifactKindOf, artifactTitleOf } from "../../model/artifacts"
+import { artifactKindOf, artifactTitleOf, type ArtifactKind } from "../../model/artifacts"
 import type { FilePart } from "../../model/transcript"
 import { ArtifactGlyph } from "./artifact-glyph"
 import "./artifacts.css"
+
+const chipMeta: Readonly<Record<ArtifactKind, string>> = {
+  document: "Document · Markdown",
+  page: "Page · HTML",
+  dashboard: "Dashboard · Data",
+  file: "File",
+}
 
 export function isArtifact(file: FilePart): boolean {
   return artifactKindOf(file) !== "file"
@@ -49,14 +56,14 @@ function ArtifactChip({ sessionId, file }: { sessionId: string; file: FilePart }
     >
       <span className="artifact-chip-tile">
         <ArtifactGlyph
-          kind={kind === "page" ? "html" : "markdown"}
+          kind={kind}
           className="artifact-chip-icon"
         />
       </span>
       <span className="artifact-chip-text">
         <span className="artifact-chip-title">{artifactTitleOf(file.name)}</span>
         <span className="artifact-chip-meta">
-          {kind === "page" ? "Page · HTML" : "Document · Markdown"}
+          {chipMeta[kind]}
         </span>
       </span>
     </button>

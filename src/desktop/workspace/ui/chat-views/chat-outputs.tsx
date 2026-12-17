@@ -204,9 +204,7 @@ function OutputsList({
                 onClick={() => onOpen(key)}
                 leading={
                   <ArtifactGlyph
-                    kind={
-                      kind === "document" ? "markdown" : kind === "page" ? "html" : "file"
-                    }
+                    kind={kind}
                     className="chat-outputs-row-icon"
                   />
                 }
@@ -228,6 +226,7 @@ function kindLabel(file: FilePart): string {
   const kind = artifactKindOf(file)
   if (kind === "document") return "Document"
   if (kind === "page") return "Page"
+  if (kind === "dashboard") return "Dashboard"
   return extensionOf(file.name).toUpperCase() || "File"
 }
 

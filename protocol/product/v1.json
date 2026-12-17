@@ -2205,6 +2205,7 @@
       "enum": [
         "document",
         "page",
+        "dashboard",
         "text",
         "word",
         "spreadsheet",
@@ -2218,7 +2219,7 @@
         "archive",
         "other"
       ],
-      "description": "What kind of file an artifact is, as the Library groups them, derived by the gateway from its media type (publish_file.rs artifact_kind) and never stored. document is Markdown and page is HTML, as the chat's artifact chip means them; a type the table does not name is other."
+      "description": "What kind of file an artifact is, as the Library groups them, derived by the gateway from its media type (publish_file.rs artifact_kind) and never stored. document is Markdown, page is HTML and dashboard is a Nessa dashboard (application/vnd.nessa.dashboard+json, a .dashboard.json file), as the chat's artifact chip means them; a type the table does not name is other."
     },
     "ArtifactReach": {
       "type": "string",

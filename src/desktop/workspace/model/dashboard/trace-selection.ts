@@ -1,0 +1,52 @@
+import { sameTarget, type TraceTarget } from "./trace"
+
+export interface TraceSelection {
+  readonly version: string
+  readonly shown: readonly TraceTarget[]
+}
+
+export type TraceEvent =
+  | { readonly kind: "open"; readonly target: TraceTarget }
+  | { readonly kind: "follow"; readonly target: TraceTarget }
+  | { readonly kind: "back" }
+  | { readonly kind: "close" }
+  | {
+      readonly kind: "replaced"
+      readonly version: string
+      readonly exists: (target: TraceTarget) => boolean
+    }
+
+export function traceSelection(version: string): TraceSelection {
+  return { version, shown: [] }
+}
+
+export function shownTarget(selection: TraceSelection): TraceTarget | undefined {
+  return selection.shown.at(-1)
+}
+
+export function nextSelection(selection: TraceSelection, event: TraceEvent): TraceSelection {
+  const top = shownTarget(selection)
+  switch (event.kind) {
+    case "open":
+      return top && selection.shown.length === 1 && sameTarget(top, event.target)
+        ? { ...selection, shown: [] }
+        : { ...selection, shown: [event.target] }
+    case "follow":
+      if (!top) return { ...selection, shown: [event.target] }
+      return sameTarget(top, event.target)
+        ? selection
+        : { ...selection, shown: [...selection.shown, event.target] }
+    case "back":
+      return { ...selection, shown: selection.shown.slice(0, -1) }
+    case "close":
+      return { ...selection, shown: [] }
+    case "replaced": {
+      const kept: TraceTarget[] = []
+      for (const target of selection.shown) {
+        const last = kept.at(-1)
+        if (event.exists(target) && !(last && sameTarget(last, target))) kept.push(target)
+      }
+      return { version: event.version, shown: kept }
+    }
+  }
+}
