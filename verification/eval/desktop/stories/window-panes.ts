@@ -142,18 +142,24 @@ export default story(
       "vertical hairline edge between two side-by-side panes",
     )
 
-    const gutters = await page.evaluate(
-      (paneSel) =>
-        Array.from(document.querySelectorAll(paneSel)).map((pane) => {
-          const composer = pane.querySelector(".workspace-dock .desktop-composer")
-          return composer
-            ? Math.round(
-                pane.getBoundingClientRect().right -
-                  composer.getBoundingClientRect().right,
-              )
-            : null
-        }),
-      PANE,
+    const gutters = await waitFor(
+      () =>
+        page.evaluate(
+          (paneSel) =>
+            Array.from(document.querySelectorAll(paneSel)).map((pane) => {
+              const composer = pane.querySelector(".desktop-composer")
+              return composer
+                ? Math.round(
+                    pane.getBoundingClientRect().right -
+                      composer.getBoundingClientRect().right,
+                  )
+                : null
+            }),
+          PANE,
+        ),
+      (each) => each.length === 2 && each.every((gutter) => gutter !== null),
+      abort,
+      "both panes to draw their composers",
     )
     assert.equal(gutters.length, 2, "both side-by-side panes measured for gutters")
     for (const gutter of gutters) {
@@ -185,7 +191,7 @@ export default story(
     )
     assert.equal(await home.locator(PANE_HOME).count(), 1)
 
-    await page.keyboard.press("ControlOrMeta+Shift+KeyL")
+    await page.keyboard.press("ControlOrMeta+Alt+KeyS")
     await waitFor(
       () => page.locator(`${WORKSPACE}[data-panes-alone]`).count(),
       (count) => count === 1,

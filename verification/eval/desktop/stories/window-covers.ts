@@ -1,5 +1,5 @@
 import assert from "node:assert/strict"
-import { gateway, story } from "../../src/index.ts"
+import { gateway, mock, story } from "../../src/index.ts"
 import { closeSettings, settingsPanel } from "../../src/window-settings.ts"
 import {
   motionSwitch,
@@ -13,8 +13,8 @@ export default story(
   {
     rule: "COVER-001",
     scenario: "covers-opaque-across-motion-and-fold",
-    needs: ["world.local", "world.window.chromium"],
-    world: { gateway: gateway.local() },
+    needs: ["world.local", "world.window.chromium", "agent.mock"],
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ people, abort }) => {
     const window = await people.owner.window("chromium")
