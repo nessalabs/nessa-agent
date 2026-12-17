@@ -1228,11 +1228,6 @@ export function answerOf(
   )
 }
 
-/**
- * Whether the source refused this answer because it no longer waits on the
- * approval: it was answered elsewhere, so nothing is left to show or answer
- * until the conversation drops it.
- */
 export function answeredElsewhere(
   answer: Answer | undefined,
   approvalId: string,
