@@ -10,6 +10,7 @@ const issue = (title, handle) => ({
   assignees: [],
   comments: [],
   reviewHandles: [],
+  reactions: [],
   url: `https://example.invalid/${handle}`,
 })
 const items = [
@@ -61,7 +62,7 @@ const tools = {
     const page = pages[cursor ?? "start"]
     if (!page) return failure("cursorExpired")
     const changes = page.items.map(put)
-    if (mode === "replay-differs" && cursor === null && replays++ > 0)
+    if (mode === "replay-differs" && cursor === "page-1" && replays++ > 0)
       changes.reverse().push(put(items[1]))
     return result({ page: { cursor: page.cursor, more: page.more, changes } })
   },

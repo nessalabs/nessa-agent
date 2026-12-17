@@ -77,7 +77,9 @@ them again.
 - **Put** of a new handle mints one Nessa issue. A handle at a reused address
   is a new issue.
 - **Put** that is local-only is skipped and counted in the sync's audit
-  record. The cursor still advances.
+  record. The cursor still advances. If the item already has a mirror, the
+  mirror is withdrawn in the same commit, as a removal is; it keeps its id.
+  The model's removal stands for both.
 - **Removal** on an explicit removal change, or at the end of a full scan.
 
 ## A full scan

@@ -23,7 +23,8 @@
         "assignees",
         "comments",
         "reviewHandles",
-        "url"
+        "url",
+        "reactions"
       ],
       "properties": {
         "kind": {
@@ -68,6 +69,9 @@
               "type": "null"
             }
           ]
+        },
+        "reactions": {
+          "$ref": "#/$defs/reactions"
         }
       }
     },
@@ -98,7 +102,7 @@
     "comment": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["comment", "author", "body"],
+      "required": ["comment", "author", "body", "reactions"],
       "properties": {
         "comment": {
           "$ref": "#/$defs/key"
@@ -108,6 +112,9 @@
         },
         "body": {
           "type": "string"
+        },
+        "reactions": {
+          "$ref": "#/$defs/reactions"
         }
       }
     },
@@ -742,6 +749,28 @@
         },
         "on": {
           "type": "boolean"
+        }
+      }
+    },
+    "reactions": {
+      "type": "array",
+      "maxItems": 32,
+      "items": {
+        "type": "object",
+        "additionalProperties": false,
+        "required": ["reaction", "count", "mine"],
+        "properties": {
+          "reaction": {
+            "type": "string",
+            "pattern": "^[a-z0-9_+-]{1,32}$"
+          },
+          "count": {
+            "type": "integer",
+            "minimum": 0
+          },
+          "mine": {
+            "type": "boolean"
+          }
         }
       }
     }
