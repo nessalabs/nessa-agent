@@ -759,7 +759,6 @@ export function createDesktopDependencies(
       ? multiChannelGateway(gatewayRegistry)
       : (samples?.channels ?? options.channels),
     paths: options.paths,
-    // Terminals are the gateway's own; the sample draws a prompt in memory.
     terminals: gatewayRegistry
       ? multiTerminalGateway(gatewayRegistry)
       : samples?.terminals,

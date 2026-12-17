@@ -728,11 +728,6 @@ export interface WorkspaceDependencies {
   readonly cloudPlaces?: CloudPlaces
   /** The system's pickers for a channel's paths; absent where there are none. */
   readonly paths?: PathPicker
-  /**
-   * The person's terminals (`terminal.*`), or the sample window's pretend
-   * shell. Absent beside a gateway built without terminals or a given
-   * source; ⌘J and the + menu then offer none.
-   */
   readonly terminals?: TerminalSource
   /**
    * Multi-gateway connection registry (ADR 1417, #1419). Absent in sample /
