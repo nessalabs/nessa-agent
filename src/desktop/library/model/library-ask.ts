@@ -52,6 +52,7 @@ export const typeNames: Readonly<Record<LibraryType, string>> = {
   any: "Any type",
   document: "Documents",
   page: "Pages",
+  dashboard: "Dashboards",
   text: "Text",
   word: "Word",
   spreadsheet: "Spreadsheets",
@@ -69,6 +70,7 @@ export const typeNames: Readonly<Record<LibraryType, string>> = {
 export const kindNames: Readonly<Record<LibraryKind, string>> = {
   document: "Document",
   page: "Page",
+  dashboard: "Dashboard",
   text: "Text",
   word: "Word",
   spreadsheet: "Spreadsheet",
