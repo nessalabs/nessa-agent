@@ -7,7 +7,7 @@ parent: gateway
 summary: Each owner connection's pairing.waiting forwarder sends the open
   introductions whenever they change, retries a read that can pass with a
   growing wait, and stops only on a standing refusal or a closed connection.
-sourceRevision: "6ca9605a9de3e370b05491a29e1a739321519d0d"
+sourceRevision: "9ee7226fd9bb2961180eb5bbb572159bd5454826"
 sources:
   - crates/nessa-gateway/src/product/pairing_waiting.rs
   - crates/nessa-gateway/src/product/pairing.rs
@@ -23,6 +23,19 @@ model:
     Wake: A change, the earliest expiry or the retry timer wakes the forwarder.
     Close: The owner's connection closes.
 diagramLinks: {}
+modelCheck:
+  sourceRevision: "9ee7226fd9bb2961180eb5bbb572159bd5454826"
+  checker: tlc-1.7.4
+  date: 2026-12-17T06:31:20.938Z
+  config: tla/services/gateway/PairingWaiting.cfg
+  modelDigest: 56c7a07fd4eb4d862284410fcabf86b555f7ddae9e82289956e3b07b453dd13b
+  states: 114
+  held:
+    - TypeOK
+    - StopsOnlyWhenRefused
+    - WaitGrows
+  broke: []
+  unchecked: []
 ---
 # Tell the owner which phones are waiting
 

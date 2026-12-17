@@ -4,9 +4,9 @@ title: Pair a phone introduced by its Nessa Cloud account
 kind: statechart
 status: implemented
 parent: gateway
-summary: A phone of the signed-in Nessa Cloud account claims a pairing record for
-  its TLS-proved key; the owner still approves that exact key.
-sourceRevision: "f21be2f3f1a1443a26116f4e42ad68da2f16e7c4"
+summary: A phone of the signed-in Nessa Cloud account claims a pairing record
+  for its TLS-proved key; the owner still approves that exact key.
+sourceRevision: "9ee7226fd9bb2961180eb5bbb572159bd5454826"
 sources:
   - crates/nessa-auth/src/domain/pairing/aggregates/invitation.rs
   - crates/nessa-auth/src/application/pairing/introductions.rs
@@ -22,10 +22,10 @@ model:
   spec: tla/services/gateway/AccountIntroducedPhone.tla
   config: tla/services/gateway/AccountIntroducedPhone.cfg
   steps:
-    Admit: The registry decides the ask under its lock; the same phone and key
-      is answered with its record, a busy or declined phone is refused.
-    Audit: phone-introduced is written for the ask's invitation id, or the ask
-      is answered unavailable when the audit file cannot take it.
+    Admit: The registry decides the ask under its lock; the same phone and key is
+      answered with its record, a busy or declined phone is refused.
+    Audit: phone-introduced is written for the ask's invitation id, or the ask is
+      answered unavailable when the audit file cannot take it.
     Commit: The registry decides the ask again under its lock and commits the
       record, answers the record a racing ask committed, or refuses.
     OwnerDenies: The owner denies an open record, which starts the cool-down.
@@ -33,6 +33,22 @@ model:
     AuditLost: The audit file stops taking writes.
     AuditBack: The audit file takes writes again.
 diagramLinks: {}
+modelCheck:
+  sourceRevision: "9ee7226fd9bb2961180eb5bbb572159bd5454826"
+  checker: tlc-1.7.4
+  date: 2026-12-17T06:31:20.163Z
+  config: tla/services/gateway/AccountIntroducedPhone.cfg
+  modelDigest: 07688cf5ed96f267e602db8dc6bdf8a811aeb13f2b71cdf9e7f4830aa9f98e6a
+  states: 344
+  held:
+    - TypeOK
+    - OneOpenPerPhone
+    - CommitAudited
+    - ExistingMatches
+    - UnavailableOnlyWhenUnaudited
+    - IntroducedAccounted
+  broke: []
+  unchecked: []
 ---
 # Pair a phone introduced by its Nessa Cloud account
 
