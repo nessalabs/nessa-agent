@@ -14,8 +14,8 @@ Sources:
 
 ## Requirements
 
-- **GWPAIR-001**: Places › Devices › Add device offers `gateway`, `organization`, `phone`, and `cloud`, and the Gateway pairing flow renders its same-person option and navigates cleanly.
-  Required scenarios: devices-add-gateway-tiles-and-choice
+- **GWPAIR-001**: Places › Devices › Add device offers `gateway`, `organization`, `phone`, and `cloud`, and the Gateway pairing flow renders its same-person option and navigates cleanly. An invitation's create, cancel, same-person sign-in and resume after a reload leave no browser error in Chromium or WebKit.
+  Required scenarios: devices-add-gateway-tiles-and-choice, gateway-pairing-invitation-lifecycle-and-resume, gateway-pairing-invitation-lifecycle-and-resume-webkit
 
 ## Plan
 
@@ -24,3 +24,4 @@ Sources:
 ## Verification
 
 - `verification/eval/desktop/stories/gateway-pairing-flow.ts`
+- `verification/eval/desktop/stories/gateway-pairing-invitation.ts` and `gateway-pairing-invitation-webkit.ts`, one flow in `verification/eval/desktop/gateway-pairing.ts` run in each engine.
