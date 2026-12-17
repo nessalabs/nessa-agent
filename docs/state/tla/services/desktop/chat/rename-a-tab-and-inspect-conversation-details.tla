@@ -6,13 +6,14 @@
 \* gateway's title.
 EXTENDS Naturals, FiniteSets
 Tabs == {"A", "B"}
-VARIABLES title, edited, chosen, gw, last, before, gwBefore, target
-vars == <<title, edited, chosen, gw, last, before, gwBefore, target>>
+VARIABLES title, edited, chosen, gw, listed, last, before, gwBefore, target
+vars == <<title, edited, chosen, gw, listed, last, before, gwBefore, target>>
 Init ==
   /\ title = [tab \in Tabs |-> "none"]
   /\ edited = {}
   /\ chosen = [tab \in Tabs |-> "none"]
   /\ gw = [tab \in Tabs |-> "none"]
+  /\ listed = [tab \in Tabs |-> FALSE]
   /\ last = "init"
   /\ before = title
   /\ gwBefore = gw
@@ -25,29 +26,37 @@ Rename == \E tab \in Tabs:
   /\ title' = [title EXCEPT ![tab] = "local"]
   /\ chosen' = [chosen EXCEPT ![tab] = "local"]
   /\ edited' = edited \cup {tab}
-  /\ UNCHANGED gw
+  /\ UNCHANGED <<gw, listed>>
 RefuseEmpty == \E tab \in Tabs:
   /\ Step(tab, "empty")
-  /\ UNCHANGED <<title, edited, chosen, gw>>
+  /\ UNCHANGED <<title, edited, chosen, gw, listed>>
 \* A person's message: titles a conversation that has no title, else nothing.
 Message == \E tab \in Tabs:
   /\ Step(tab, "message")
   /\ gw' = [gw EXCEPT ![tab] = IF @ = "none" THEN "first" ELSE @]
+  /\ listed' = [listed EXCEPT ![tab] = TRUE]
   /\ UNCHANGED <<title, edited, chosen>>
+\* An agent's ask or reply lists a conversation but never titles it; it
+\* matters only before the conversation is listed.
+AgentSpeaks == \E tab \in Tabs:
+  /\ ~listed[tab]
+  /\ Step(tab, "agent")
+  /\ listed' = [listed EXCEPT ![tab] = TRUE]
+  /\ UNCHANGED <<title, edited, chosen, gw>>
 \* conversation.rename from another surface; a conversation nothing was said
 \* in is listed nowhere and is left so.
 RemoteRename == \E tab \in Tabs:
-  /\ gw[tab] # "none"
+  /\ listed[tab]
   /\ Step(tab, "remote")
   /\ gw' = [gw EXCEPT ![tab] = "renamed"]
-  /\ UNCHANGED <<title, edited, chosen>>
+  /\ UNCHANGED <<title, edited, chosen, listed>>
 \* A replacement view reaches the tab with the gateway's title.
 Project == \E tab \in Tabs:
   /\ Step(tab, "project")
   /\ title' = [title EXCEPT ![tab] =
        IF tab \in edited \/ gw[tab] = "none" THEN @ ELSE gw[tab]]
-  /\ UNCHANGED <<edited, chosen, gw>>
-Next == Rename \/ RefuseEmpty \/ Message \/ RemoteRename \/ Project
+  /\ UNCHANGED <<edited, chosen, gw, listed>>
+Next == Rename \/ RefuseEmpty \/ Message \/ AgentSpeaks \/ RemoteRename \/ Project
 Spec == Init /\ [][Next]_vars
 
 EditedTitleRetained == \A tab \in edited: title[tab] = chosen[tab]

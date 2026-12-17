@@ -391,8 +391,8 @@ export const probes = [
     expectedRules: ["LocalRenameStaysLocal"],
     mutate: (spec) =>
       spec.replace(
-        '/\\ edited\' = edited \\cup {tab}\n  /\\ UNCHANGED gw',
-        '/\\ edited\' = edited \\cup {tab}\n  /\\ gw\' = [gw EXCEPT ![tab] = "renamed"]',
+        '/\\ edited\' = edited \\cup {tab}\n  /\\ UNCHANGED <<gw, listed>>',
+        '/\\ edited\' = edited \\cup {tab}\n  /\\ gw\' = [gw EXCEPT ![tab] = "renamed"]\n  /\\ UNCHANGED listed',
       ),
   },
   {

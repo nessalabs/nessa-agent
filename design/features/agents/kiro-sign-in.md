@@ -39,14 +39,10 @@ person can close it
   for a registered account never gets the person's default login.
 - A link that cannot be made in a fresh private home fails the start with a
   named cause, instead of Kiro starting with no sign-in and refusing as signed
-  out while readiness says it is signed in (nessa-agent#2050). The shared
-  process-start seam carries the refusal: `VendorWire::finish_command` answers
-  `Result<(), AgentError>`, every private-directory build closure answers
-  `Result<Command, AgentError>`, and a refused build spawns nothing and hands
-  its private home to the start failure's recovery, as a failed spawn does.
-  The cause is `AgentError::Configuration`, which leaves no work owed, so the
-  start is not retried by itself (gate 16: the least behaviour that tells the
-  truth). The order is modelled on
+  out while readiness says it is signed in (nessa-agent#2050). The cause is
+  `AgentError::Configuration`, so the start is not retried by itself (gate 16:
+  the least behaviour that tells the truth). How a start refuses, and what it
+  leaves behind, is owned by
   [Start an agent in a private home](../../../docs/state/services/sdk/private-start.md).
 - Only a local launch is handed the login. A Kiro placed on another host (a
   sandbox or a team environment) gets the key Nessa keeps, or no sign-in; it
@@ -104,7 +100,7 @@ person can close it
 
 - KIROSI-001: `spec_kirosi_001_*` in `crates/nessa-gateway/tests/agents/kiro.rs` (no eval story: the eval world runs Kiro as a configured agent, which is never asked `whoami`), and `spec_kirosi_001_login_environment` in `crates/nessa-sdk/tests/infrastructure/acp/vendors/kiro/sessions/launch.rs`.
 - KIROSI-002: `spec_kirosi_002_*` in `crates/nessa-server/tests/composition/current_agent.rs`.
-- KIROSI-003: `spec_kirosi_003_*` in `crates/nessa-sdk/tests/infrastructure/acp/vendors/kiro/sessions/launch.rs`; the start order and its refusal are the model `PrivateStart.tla` on [Start an agent in a private home](../../../docs/state/services/sdk/private-start.md), and `a_refused_build_spawns_nothing_and_releases_its_home` in `crates/nessa-sdk/tests/infrastructure/process.rs`. No eval story: the eval world runs Kiro as a configured agent with a key, which is never handed a login folder.
+- KIROSI-003: `spec_kirosi_003_*` in `crates/nessa-sdk/tests/infrastructure/acp/vendors/kiro/sessions/launch.rs`; the start order and its refusal are the model `PrivateStart.tla` on [Start an agent in a private home](../../../docs/state/services/sdk/private-start.md), `spec_kirosi_003_link_refused_by_the_kiro_binding` in `crates/nessa-sdk/tests/infrastructure/acp/contracts/configuration.rs`, and `a_refused_build_spawns_nothing_and_releases_its_home` in `crates/nessa-sdk/tests/infrastructure/process.rs`. No eval story: the eval world runs Kiro as a configured agent with a key, which is never handed a login folder.
 - KIROSI-004, KIROSI-006: `[KIROSI-004|test|...]`, `[KIROSI-006|test|...]` in `src/onboarding/ui/selected-agent-setup.test.tsx`; the panel's `[KIROSI-006|test|panel]` in `src/conversation/ui/conversation-notification.test.ts`.
 - KIROSI-005: `[KIROSI-005|test|...]` in `src/desktop/workspace/ui/send-failure.test.tsx` and `src/onboarding/ui/selected-agent-setup.test.tsx`.
 - KIROSI-007: `spec_kirosi_007_recorded` and `spec_kirosi_007_opened` in `crates/nessa-gateway/tests/agents/launched_provider.rs`, `spec_kirosi_007_billed` in `crates/nessa-server/tests/composition/local_auth.rs`.

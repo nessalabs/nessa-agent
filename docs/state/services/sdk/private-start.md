@@ -8,7 +8,7 @@ summary: "A local agent that runs in a private home of its own is started in
   a finished command is spawned. A vendor can refuse to finish; Kiro does when
   the person's login folder it was handed cannot be linked into the home, so the
   start fails with that named cause instead of Kiro starting signed out."
-sourceRevision: "25d02a264ec03d47edafb710e17441942693da8d"
+sourceRevision: "968794ba0f5a4dd145a1bb812fc24468c7b57238"
 parent: sdk
 sources:
   - crates/nessa-sdk/src/infrastructure/process.rs
@@ -32,9 +32,9 @@ model:
     Spawn: The finished command is spawned; the process scope holds the home.
     SpawnFails: The spawn fails; the home goes to the failure's recovery.
 modelCheck:
-  sourceRevision: "25d02a264ec03d47edafb710e17441942693da8d"
+  sourceRevision: "968794ba0f5a4dd145a1bb812fc24468c7b57238"
   checker: tlc-1.7.4
-  date: 2026-12-17T05:49:42.667Z
+  date: 2026-12-17T06:03:00.241Z
   config: tla/services/sdk/PrivateStart.cfg
   modelDigest: e99f726ba4b302aac2a942d479789029d0ec094a7fa2d60a98c91a0ec178d8a6
   states: 11
@@ -82,8 +82,10 @@ home variables, and for Kiro link the login folder the host handed.
 answers `Result<Command, AgentError>`. A refusal from the build is handled
 like a spawn failure: nothing is spawned, and the refusal comes back as a
 `ProcessStartFailure` that carries the retained directory, so the caller's
-recovery releases it. A start with no private home refuses the same way,
-before any spawn.
+recovery releases it. A harness started for a host (`SupervisedHarness::start_private`)
+gets the same failure as a harness whose output fails with the cause. No
+vendor refuses a start without a private home today; if one did, the refusal
+would come back before admission, with no directory to release.
 
 Kiro refuses when it was handed the person's login folder and the link into
 its private home cannot be made. The refusal is
@@ -98,7 +100,7 @@ refuses here.
 | --- | --- | --- | --- |
 | Finished and spawned | runs | held by the process scope until cleanup is confirmed | a started agent |
 | Link refused | none | released by the failure's recovery | `Configuration`: the login folder could not be linked |
-| Spawn failed | none | released by the failure's recovery | `Transport`, as before |
+| Spawn failed | none | released by the failure's recovery | `Transport`, or `Configuration` when the admission lease refuses the process group, as before |
 
 A refused start is not retried by itself: `Configuration` leaves no work owed
 ([`AgentError::leaves_work_owed`](../../../../crates/nessa-sdk/src/application/agent_execution/agents/error.rs)).
