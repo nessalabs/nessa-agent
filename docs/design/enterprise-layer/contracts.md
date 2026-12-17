@@ -76,7 +76,9 @@ OrgPublication      { organization, revision: u64, policy: Option<OrgPolicy>,
                     bounds: 10000 members, 1000 teams, 10000 needs; admins and team members
                     are members; a team member's team is a published team
 Membership          { person: PersonId, organization: OrganizationId }
-EnterpriseView      { enterprise, organization, revision, issued_at_ms, max_age_ms,
+EnterpriseView      { enterprise, name: EnterpriseName, of_one: bool (derived from
+                      who administers the enterprise, never stored), organization,
+                      revision, issued_at_ms, max_age_ms,
                       identity: IdentitySource, policy: OrgPolicy (default),
                       orgs: [OrgEntry], people: [PersonRecord], memberships: [Membership],
                       teams: [{ organization, group, name }],
