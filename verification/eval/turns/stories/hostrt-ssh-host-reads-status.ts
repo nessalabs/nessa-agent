@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import { chmodSync, mkdirSync, writeFileSync } from "node:fs"
 import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { shellQuoted } from "../catalog-agents.ts"
 import { OPENCODE_VERSION, foundProgramsFolder, removeFolder } from "../found-programs.ts"
 
 const BASE = foundProgramsFolder()
@@ -14,7 +15,7 @@ function place(file: string, text: string): void {
 
 const loginShell = `#!/bin/sh
 for last; do :; done
-PATH=${BIN}:/usr/bin:/bin
+PATH=${shellQuoted(BIN)}:/usr/bin:/bin
 export PATH
 exec /bin/sh -c "$last"
 `

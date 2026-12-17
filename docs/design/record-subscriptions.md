@@ -148,7 +148,9 @@ gateway, as configured now, does not offer the conversation's saved selection
 (`refuses_selection_here` on `ConversationError`: an older build placed it on
 another machine; its agent is no longer configured here; the catalog no
 longer lists its agent, its model, or that
-approval mode for the model; the provider no longer offers the model), the
+approval mode for the model; the provider no longer offers the model; or the
+agent cannot be built from this gateway's configuration, such as a missing
+workspace or command, which composition reports as `ModelUnavailable`), the
 read answers the same unopened fold described below, and a send is still
 refused with that reason. Every other refusal still refuses the read,
 including a retirement that lands between that check and the agent's start,
