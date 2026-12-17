@@ -19,6 +19,7 @@ import {
   isAdmin,
   isOrgAdmin,
   membersOf,
+  discoverable,
   runsOrg,
   orgOf,
   yourOrg,
@@ -444,7 +445,7 @@ export function EnterpriseSettings({
           }),
       })
     const members = membersOf(state, org.id)
-    const seesTeams = mine || org.rule.listed
+    const seesTeams = discoverable(state, org.id)
     const teams = seesTeams ? state.teams.filter((team) => team.org === org.id) : []
     return (
       <div className="teams-page enterprise-page">
@@ -479,7 +480,7 @@ export function EnterpriseSettings({
             ))}
           </div>
         </Section>
-        {mine || org.rule.listed
+        {discoverable(state, org.id)
           ? peopleSection("People", members, false, undefined, org.id)
           : null}
         {teams.length > 0 ? (

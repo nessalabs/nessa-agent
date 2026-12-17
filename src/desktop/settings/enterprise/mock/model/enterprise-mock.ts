@@ -117,6 +117,12 @@ export const runsOrg = (state: EnterpriseMock, id: string, person: string) =>
   orgOf(state, id)?.admin === person ||
   (id === state.yourOrg && person === state.you && isOrgAdmin(state))
 
+export const discoverable = (state: EnterpriseMock, id: string) => {
+  if (id === state.yourOrg) return true
+  const org = orgOf(state, id)
+  return org !== undefined && org.state === "joined" && org.rule.listed
+}
+
 export const membersOf = (state: EnterpriseMock, id: string): readonly Person[] => {
   const runBy = orgOf(state, id)?.admin
   return state.people.filter((person) => person.org === id || person.id === runBy)
@@ -413,9 +419,7 @@ export function findPeople(
 ): { readonly rows: readonly Person[]; readonly more: boolean; readonly total: number } {
   const needle = query.trim().toLocaleLowerCase()
   const visible = state.people.filter((person) => {
-    const org = orgOf(state, person.org)
-    if (!org) return false
-    if (org.id !== state.yourOrg && !org.rule.listed) return false
+    if (!discoverable(state, person.org)) return false
     return (
       needle === "" ||
       person.name.toLocaleLowerCase().includes(needle) ||

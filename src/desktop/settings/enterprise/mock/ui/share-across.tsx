@@ -11,6 +11,7 @@ import {
 } from "../../../../ui/menu"
 import { PersonMark, TeamMark, peopleCount } from "../../../../teams"
 import {
+  discoverable,
   orgOf,
   outwardBlock,
   shareBlock,
@@ -56,8 +57,7 @@ function byTurns(offers: readonly Offer[]): readonly Offer[] {
 }
 
 function offersOf(state: EnterpriseMock): readonly Offer[] {
-  const seen = (org: string) =>
-    org === state.yourOrg || orgOf(state, org)?.rule.listed === true
+  const seen = (org: string) => discoverable(state, org)
   return byTurns([
     ...state.people
       .filter(

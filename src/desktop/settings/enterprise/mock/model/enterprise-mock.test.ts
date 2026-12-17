@@ -2,6 +2,7 @@ import { describe, expect, it } from "vitest"
 import {
   decide,
   findPeople,
+  discoverable,
   isAdmin,
   membersOf,
   runsOrg,
@@ -72,6 +73,8 @@ function invariants(before: EnterpriseMock, after: EnterpriseMock) {
     after.orgs.find((org) => org.id === after.yourOrg)?.name !== after.name
   )
     fail("an organization on its own shows another name")
+  if (findPeople(after, "", 100).rows.some((person) => !discoverable(after, person.org)))
+    fail("search shows someone from an organization it may not")
   if (after.kind === "enterprise" && after.admins.length === 0)
     fail("no enterprise admin")
   if (!after.admins.every((id) => after.people.some((person) => person.id === id)))
@@ -152,6 +155,14 @@ describe("enterprise mock state machine", () => {
     expect(state.orgs.find((org) => org.id === state.yourOrg)?.name).toBe("Nessa")
     step({ kind: "deleteEnterprise" })
     expect(state.name).toBe("Nessa")
+  })
+
+  it("leaves a leaving organization's people out of search", () => {
+    const removed = decide(fixture("admin"), { kind: "removeOrg", org: "org-orbit" })
+    if (removed.kind !== "committed") throw new Error("not removed")
+    const all = findPeople(removed.state, "", 100)
+    expect(all.rows.some((person) => person.org === "org-orbit")).toBe(false)
+    expect(all.rows.some((person) => person.org === removed.state.yourOrg)).toBe(true)
   })
 
   it("counts the person who runs a new organization among its people", () => {
