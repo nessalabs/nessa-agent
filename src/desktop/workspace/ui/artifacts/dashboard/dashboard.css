@@ -670,6 +670,10 @@
 
 .dashboard-table .dashboard-table-id {
   width: var(--dashboard-id-width);
+}
+
+.dashboard-grid [data-slot="virtual-table-cell"]:first-child,
+.dashboard-table .dashboard-table-id {
   color: var(--desktop-muted);
   font-variant-numeric: tabular-nums;
 }
