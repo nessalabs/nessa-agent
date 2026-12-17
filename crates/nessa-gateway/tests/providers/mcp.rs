@@ -142,7 +142,7 @@ impl World {
         intent: &str,
         permitted: bool,
     ) -> WriteOutcome {
-        self.send_within(node, act, intent, permitted, None)
+        self.send_within(node, act, intent, permitted, None, self.store.clone())
             .await
             .expect("an uncut write finishes")
     }
@@ -154,6 +154,7 @@ impl World {
         intent: &str,
         permitted: bool,
         cut: Option<Duration>,
+        journal: Arc<dyn ProviderWriteJournal>,
     ) -> Option<WriteOutcome> {
         let mut process = crate::core::infrastructure::process::start(
             node,
@@ -174,8 +175,8 @@ impl World {
         let store = self.store.clone();
         let source = super::super::McpSource {
             scopes: self.scopes.clone(),
-            mirrors: store.clone(),
-            journal: store,
+            mirrors: store,
+            journal: journal.clone(),
             clock: Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
             run: "run-1".to_owned(),
         };
@@ -222,7 +223,7 @@ impl World {
             drop(job);
             return None;
         }
-        Some(job.finish(self.store.as_ref(), "run-1", None, 70).await)
+        Some(job.finish(journal.as_ref(), "run-1", None, 70).await)
     }
 
     async fn receipt(&self, intent: &str) -> (String, Option<String>) {
@@ -422,7 +423,14 @@ async fn spec_provider_026_dropped_write_settles_unknown() {
     world.write(hang);
     assert_eq!(
         world
-            .send_within(&node, react(true), "r1", true, Some(Duration::from_secs(2)))
+            .send_within(
+                &node,
+                react(true),
+                "r1",
+                true,
+                Some(Duration::from_secs(2)),
+                world.store.clone(),
+            )
             .await,
         None,
         "the caller gave up while the provider held the reaction"
@@ -443,6 +451,89 @@ async fn spec_provider_026_dropped_write_settles_unknown() {
         world.send(&node, react(false), "r2", true).await,
         WriteOutcome::Applied { comment: None },
         "the next toggle of that target is not blocked"
+    );
+}
+
+struct SettleFailsOnce {
+    store: Arc<LocalIssueStore>,
+    failed: std::sync::atomic::AtomicBool,
+}
+
+impl ProviderWriteJournal for SettleFailsOnce {
+    fn mirror_link(
+        &self,
+        binding: MirrorBinding,
+        issue: IssueId,
+    ) -> nessa_issues::application::IssueFuture<'_, Option<MirrorLinkRow>> {
+        self.store.mirror_link(binding, issue)
+    }
+
+    fn journal_write(
+        &self,
+        binding: MirrorBinding,
+        receipt: nessa_issues::application::WriteReceipt,
+    ) -> nessa_issues::application::IssueFuture<'_, nessa_issues::application::Journaled> {
+        self.store.journal_write(binding, receipt)
+    }
+
+    fn settle_write(
+        &self,
+        binding: MirrorBinding,
+        key: nessa_issues::application::WriteKey,
+        settled: nessa_issues::application::WriteSettled,
+        at: i64,
+    ) -> nessa_issues::application::IssueFuture<'_, bool> {
+        if !self.failed.swap(true, std::sync::atomic::Ordering::SeqCst) {
+            return Box::pin(async { Err(nessa_issues::application::StoreError::Unavailable) });
+        }
+        self.store.settle_write(binding, key, settled, at)
+    }
+
+    fn read_write(
+        &self,
+        binding: MirrorBinding,
+        intent: String,
+        run: String,
+    ) -> nessa_issues::application::IssueFuture<'_, Option<nessa_issues::application::WriteRow>>
+    {
+        self.store.read_write(binding, intent, run)
+    }
+}
+
+#[tokio::test]
+async fn spec_provider_026_failed_settle_keeps_the_known_outcome() {
+    let Some(node) = node() else {
+        return;
+    };
+    let world = world(json!({ "h1": item("s1", "a#1", "v1", "First") }), &["s1"]).await;
+    world.sync(&node).await;
+    let journal = Arc::new(SettleFailsOnce {
+        store: world.store.clone(),
+        failed: std::sync::atomic::AtomicBool::new(false),
+    });
+    let react = WriteAct::React {
+        target: None,
+        reaction: "+1".to_owned(),
+        on: true,
+    };
+    assert_eq!(
+        world
+            .send_within(&node, react, "r1", true, None, journal)
+            .await,
+        Some(WriteOutcome::Unknown),
+        "the caller is told unknown while the receipt is not yet settled"
+    );
+    let mut settled = String::new();
+    for _ in 0..100 {
+        settled = world.receipt("r1").await.0;
+        if settled != "sent" {
+            break;
+        }
+        tokio::time::sleep(Duration::from_millis(20)).await;
+    }
+    assert_eq!(
+        settled, "applied",
+        "the guard settles the provider's answer later"
     );
 }
 

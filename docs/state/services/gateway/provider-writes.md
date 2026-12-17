@@ -88,6 +88,9 @@ nothing. The same intent again reads its receipt and is never sent twice.
 From the moment it journals, the write job holds a guard for its receipt: if
 the caller drops the write before it settles (it gave up while the provider
 held the call), dropping the job settles that receipt unknown on its own, so
-a reaction's target is never left blocked until a restart.
+a reaction's target is never left blocked until a restart. The guard stays
+the receipt's owner until the store confirms a settle: if saving the settle
+fails, it keeps the provider's answer (applied, failed or unknown) and saves
+it after the job ends, retrying with backoff.
 Each receipt carries the gateway process's run id; a receipt still `sent`
 under another run reads as unknown and is marked so by the next write.

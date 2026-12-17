@@ -10,6 +10,7 @@ use nessa_sdk::infrastructure::clock::Clock as McpClock;
 use serde_json::{json, Value};
 use std::future::Future;
 use std::sync::{Arc, Mutex, PoisonError};
+use std::time::Duration;
 use uuid::Uuid;
 
 pub const COMMENT_LIMIT: usize = 64 * 1024;
@@ -69,8 +70,12 @@ struct Unsettled {
     clock: Arc<dyn McpClock>,
     binding: MirrorBinding,
     own: WriteKey,
+    settled: WriteSettled,
     armed: bool,
 }
+
+const SETTLE_RETRIES: u32 = 6;
+const SETTLE_BACKOFF: Duration = Duration::from_millis(200);
 
 impl Drop for Unsettled {
     fn drop(&mut self) {
@@ -81,13 +86,24 @@ impl Drop for Unsettled {
             return;
         };
         let journal = self.journal.clone();
+        let clock = self.clock.clone();
         let binding = self.binding.clone();
         let own = self.own.clone();
-        let at = i64::try_from(self.clock.unix_ms_at(self.clock.now())).unwrap_or(i64::MAX);
+        let settled = self.settled.clone();
         drop(runtime.spawn(async move {
-            let _ = journal
-                .settle_write(binding, own, WriteSettled::Unknown, at)
-                .await;
+            let mut wait = SETTLE_BACKOFF;
+            for _ in 0..SETTLE_RETRIES {
+                let at = i64::try_from(clock.unix_ms_at(clock.now())).unwrap_or(i64::MAX);
+                if journal
+                    .settle_write(binding.clone(), own.clone(), settled.clone(), at)
+                    .await
+                    .is_ok()
+                {
+                    return;
+                }
+                clock.sleep_until(clock.now() + wait).await;
+                wait *= 2;
+            }
         }));
     }
 }
@@ -118,9 +134,11 @@ impl WriteJob {
         stopped: Option<WriteOutcome>,
         at: i64,
     ) -> WriteOutcome {
-        let outcome = self.settle(journal, run, stopped, at).await;
+        let (outcome, durable) = self.settle(journal, run, stopped, at).await;
+        let known = self.settled.clone().unwrap_or(WriteSettled::Unknown);
         if let Some(unsettled) = &mut self.unsettled {
-            unsettled.armed = false;
+            unsettled.armed = !durable;
+            unsettled.settled = known;
         }
         outcome
     }
@@ -131,7 +149,7 @@ impl WriteJob {
         run: &str,
         stopped: Option<WriteOutcome>,
         at: i64,
-    ) -> WriteOutcome {
+    ) -> (WriteOutcome, bool) {
         let binding = self.request.binding.clone();
         let own = WriteKey {
             intent: self.request.intent.clone(),
@@ -143,24 +161,37 @@ impl WriteJob {
                 .settle_write(binding, own, settled.clone(), at)
                 .await
             {
-                Ok(true) => self.outcome.clone().unwrap_or(WriteOutcome::Unknown),
-                _ => WriteOutcome::Unknown,
+                Ok(true) => (self.outcome.clone().unwrap_or(WriteOutcome::Unknown), true),
+                Ok(false) => (WriteOutcome::Unknown, true),
+                Err(_) => (WriteOutcome::Unknown, false),
             };
         }
         if let (Some(outcome), false) = (&self.outcome, self.journaled) {
-            return outcome.clone();
+            if !self.journaling {
+                return (outcome.clone(), true);
+            }
+            let lost = journal
+                .settle_write(binding, own, WriteSettled::Unknown, at)
+                .await;
+            return match lost {
+                Ok(true) => (WriteOutcome::Unknown, true),
+                Ok(false) => (outcome.clone(), true),
+                Err(_) => (WriteOutcome::Unknown, false),
+            };
         }
         if !self.journaling {
-            return stopped.unwrap_or(WriteOutcome::Refused(WriteRefusal::Unavailable));
+            let refused = WriteOutcome::Refused(WriteRefusal::Unavailable);
+            return (stopped.unwrap_or(refused), true);
         }
         let lost = journal
             .settle_write(binding, own, WriteSettled::Unknown, at)
             .await;
-        if self.journaled || !matches!(lost, Ok(false)) {
+        let outcome = if self.journaled || !matches!(lost, Ok(false)) {
             WriteOutcome::Unknown
         } else {
             stopped.unwrap_or(WriteOutcome::Refused(WriteRefusal::Unavailable))
-        }
+        };
+        (outcome, lost.is_ok())
     }
 }
 
@@ -372,6 +403,7 @@ async fn send(
             run: source.run.clone(),
             sent_at: write.at,
         },
+        settled: WriteSettled::Unknown,
         armed: true,
     });
     match source
