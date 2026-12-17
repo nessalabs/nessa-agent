@@ -348,3 +348,26 @@ fn spec_dsec_001_store_postgres() {
         assert!(refused.is_err(), "a reader's transaction cannot write");
     }
 }
+
+#[test]
+fn a_secret_that_does_not_open_is_a_damaged_key_and_an_outage_is_not() {
+    for damaged in [
+        SecretError::Corrupt("row".into()),
+        SecretError::Wrap(WrapError::Damaged("blob".into())),
+    ] {
+        assert!(matches!(
+            SignerError::from(damaged),
+            SignerError::Damaged(_)
+        ));
+    }
+    for outage in [
+        SecretError::Unavailable("down".into()),
+        SecretError::Wrap(WrapError::Unavailable("down".into())),
+        SecretError::Wrap(WrapError::Refused("policy".into())),
+    ] {
+        assert_eq!(
+            SignerError::from(outage.clone()),
+            SignerError::Store(outage)
+        );
+    }
+}

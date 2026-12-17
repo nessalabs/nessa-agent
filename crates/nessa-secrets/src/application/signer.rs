@@ -89,7 +89,12 @@ impl std::error::Error for SignerError {}
 
 impl From<SecretError> for SignerError {
     fn from(error: SecretError) -> Self {
-        Self::Store(error)
+        match error {
+            SecretError::Corrupt(_) | SecretError::Wrap(WrapError::Damaged(_)) => {
+                Self::Damaged(error.to_string())
+            }
+            other => Self::Store(other),
+        }
     }
 }
 
