@@ -125,12 +125,16 @@ pub(crate) trait VendorWire: Clone + Send + Sync + 'static {
         allowed: bool,
     ) -> HarnessLaunch;
     /// Finish a local launch command, given its private home when it has one.
+    ///
+    /// # Errors
+    /// Why this start cannot run; nothing is spawned then, and the private
+    /// home goes to the start failure's recovery.
     fn finish_command(
         binding: &AcpBinding<Self>,
         command: &mut Command,
         allowed: bool,
         private_home: Option<&Path>,
-    );
+    ) -> Result<(), AgentError>;
     /// Whether a saved context is restored on attach (see
     /// [`AgentProvider::restores_saved_context`]).
     fn restores_saved_context(has_invocations: bool) -> bool;
@@ -468,8 +472,13 @@ impl<V: VendorWire> AcpBinding<V> {
         }
     }
 
-    /// The command a local launch starts, before the vendor finishes it.
-    fn launch_command(&self, allowed: bool, private_home: Option<&Path>) -> Command {
+    /// The command a local launch starts, finished by the vendor, or the
+    /// vendor's refusal to start it.
+    fn launch_command(
+        &self,
+        allowed: bool,
+        private_home: Option<&Path>,
+    ) -> Result<Command, AgentError> {
         let mut command = Command::new(self.config.executable.executable());
         command
             .args(self.config.command_arguments())
@@ -478,8 +487,8 @@ impl<V: VendorWire> AcpBinding<V> {
             .envs(&self.config.environment)
             .envs(&self.config.runtime_environment)
             .envs(&self.config.credential_environment);
-        V::finish_command(self, &mut command, allowed, private_home);
-        command
+        V::finish_command(self, &mut command, allowed, private_home)?;
+        Ok(command)
     }
 
     /// How every connection this provider opens is launched. The closure
@@ -529,7 +538,7 @@ impl<V: VendorWire> AcpBinding<V> {
                 .map(|(scope, _)| scope)
             }),
             None => Arc::new(move || {
-                let command = factory.launch_command(allowed.load(Ordering::Relaxed), None);
+                let command = factory.launch_command(allowed.load(Ordering::Relaxed), None)?;
                 match admit(&factory.admission)? {
                     Some(lease) => ProcessScope::spawn_admitted(command, lease),
                     None => ProcessScope::spawn(command),
