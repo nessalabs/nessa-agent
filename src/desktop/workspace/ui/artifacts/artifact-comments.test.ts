@@ -1,5 +1,6 @@
 import { describe, expect, it } from "vitest"
-import { namesAgent } from "./artifact-comments"
+import type { ArtifactComment } from "../../model/artifacts"
+import { namesAgent, threadsShown } from "./artifact-comments"
 
 describe("typing the agent's name in a comment", () => {
   it("[ARTIFACT-012] finds @ and the agent's name, whatever its case", () => {
@@ -17,5 +18,22 @@ describe("typing the agent's name in a comment", () => {
     expect(namesAgent("@sam look", "Codex")).toBe(false)
     expect(namesAgent("mail me@codex.dev", "Codex")).toBe(false)
     expect(namesAgent("codex make it shorter", "Codex")).toBe(false)
+  })
+})
+
+describe("which threads the rail lists", () => {
+  const thread = (commentId: string, resolved: boolean) =>
+    ({ commentId, resolved }) as unknown as ArtifactComment
+  const comments = [thread("open", false), thread("done", true)]
+
+  it("[ARTIFACT-019] leaves resolved threads out", () => {
+    expect(threadsShown(comments, undefined).map((t) => t.commentId)).toEqual(["open"])
+  })
+
+  it("[ARTIFACT-019] lists a resolved thread the chat opened", () => {
+    expect(threadsShown(comments, "done").map((t) => t.commentId)).toEqual([
+      "open",
+      "done",
+    ])
   })
 })

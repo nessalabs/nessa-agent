@@ -160,6 +160,16 @@ export default story(
       abort,
       "the opened thread to be scrolled into the panel",
     )
+
+    await target.getByRole("button", { name: "Resolve", exact: true }).click()
+    await target.getByRole("button", { name: "Reopen", exact: true }).waitFor()
+    await page.keyboard.press("Escape")
+    await rail.waitFor({ state: "detached" })
+    await page.keyboard.press("Escape")
+    await artifact.waitFor({ state: "detached" })
+    await folded.getByRole("button", { name: "Open the thread" }).click()
+    await target.getByRole("button", { name: "Reopen", exact: true }).waitFor()
+    await target.getByText("Said more in version 2.").waitFor()
     assert.deepEqual(window.errors(), [])
   },
 )

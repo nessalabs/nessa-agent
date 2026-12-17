@@ -230,33 +230,11 @@ export const Message = memo(function Message({
     const threadAsk = message.artifact?.commentId
       ? { ...message.artifact, commentId: message.artifact.commentId }
       : undefined
-    if (threadAsk)
-      return (
-        <div
-          className="workspace-message"
-          data-role="user"
-          data-thread-ask={threadAsk.commentId}
-          data-new={isNew || undefined}
-        >
-          <ThreadAskRow
-            sessionId={sessionId}
-            ask={threadAsk}
-            text={message.parts
-              .flatMap((part) => (part.kind === "text" ? [part.text] : []))
-              .join(" ")}
-          />
-          {message.retry?.phase === "failed" ? (
-            <FailedRow sessionId={sessionId} failed={message.retry} />
-          ) : null}
-          {message.terminal && !message.terminal.onMessage ? (
-            <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />
-          ) : null}
-        </div>
-      )
     return (
       <div
         className="workspace-message"
         data-role="user"
+        data-thread-ask={threadAsk?.commentId}
         data-new={isNew || undefined}
         data-sending={message.delivery?.state === "sending" || undefined}
         data-unsent={message.delivery?.state === "failed" || undefined}
@@ -265,20 +243,30 @@ export const Message = memo(function Message({
           <SwitchingRow sessionId={sessionId} target={message.selection} />
         ) : null}
         <UserCaption message={message} />
-        <div className="workspace-bubble">
-          {message.parts.map((part, index) =>
-            part.kind === "text" && part.text ? (
-              <p key={index}>
-                <RichText text={part.text} />
-              </p>
-            ) : part.kind === "attachments" ? (
-              <SentImages key={index} sessionId={sessionId} content={part.content} />
-            ) : null,
-          )}
-          {message.localImages?.length ? (
-            <LocalImages sessionId={sessionId} images={message.localImages} />
-          ) : null}
-        </div>
+        {threadAsk ? (
+          <ThreadAskRow
+            sessionId={sessionId}
+            ask={threadAsk}
+            text={message.parts
+              .flatMap((part) => (part.kind === "text" ? [part.text] : []))
+              .join(" ")}
+          />
+        ) : (
+          <div className="workspace-bubble">
+            {message.parts.map((part, index) =>
+              part.kind === "text" && part.text ? (
+                <p key={index}>
+                  <RichText text={part.text} />
+                </p>
+              ) : part.kind === "attachments" ? (
+                <SentImages key={index} sessionId={sessionId} content={part.content} />
+              ) : null,
+            )}
+            {message.localImages?.length ? (
+              <LocalImages sessionId={sessionId} images={message.localImages} />
+            ) : null}
+          </div>
+        )}
         {(message.delivery?.state === "failed" ||
           message.delivery?.state === "waiting") &&
         !(refusalCard && refusedOpening(message.delivery)) ? (

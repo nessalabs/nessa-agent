@@ -105,7 +105,7 @@ export function CommentsRail({
     onUnsent(unsent)
   }, [unsent, onUnsent])
   useEffect(() => () => onUnsent(false), [onUnsent])
-  const shown = comments.filter((thread) => !thread.resolved)
+  const shown = threadsShown(comments, draft?.thread)
   const newThreads = pending.filter((row) => row.replyTo === undefined)
   const repliesTo = (commentId: string) =>
     pending.filter((row) => row.replyTo === commentId)
@@ -261,9 +261,9 @@ export function CommentsRail({
                     <button
                       type="button"
                       className="artifact-thread-reply"
-                      onClick={() => onResolve(thread.commentId, true)}
+                      onClick={() => onResolve(thread.commentId, !thread.resolved)}
                     >
-                      Resolve
+                      {thread.resolved ? "Reopen" : "Resolve"}
                     </button>
                   </div>
                 </article>
@@ -387,6 +387,13 @@ export function refusalWords(refusal: ArtifactRefusal): string {
     default:
       return "Not sent. Try again."
   }
+}
+
+export function threadsShown(
+  comments: readonly ArtifactComment[],
+  opened: string | undefined,
+): readonly ArtifactComment[] {
+  return comments.filter((thread) => !thread.resolved || thread.commentId === opened)
 }
 
 export function namesAgent(text: string, agent: string): boolean {
