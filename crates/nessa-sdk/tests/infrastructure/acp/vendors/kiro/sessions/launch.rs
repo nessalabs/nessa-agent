@@ -10,7 +10,7 @@ fn spec_kirosi_003_linked() {
     std::fs::create_dir_all(&folder).unwrap();
     std::fs::write(folder.join("data.sqlite3"), b"session").unwrap();
     let mut command = Command::new("kiro-cli");
-    super::super::super::Kiro::isolate_command(&mut command, &home, None, Some(&folder));
+    super::super::super::Kiro::isolate_command(&mut command, &home, None, Some(&folder)).unwrap();
     let link = private_sign_in_folder(&home).unwrap();
     assert_eq!(std::fs::read_link(&link).unwrap(), folder);
     let launched: BTreeMap<OsString, OsString> = command
@@ -41,8 +41,31 @@ fn spec_kirosi_003_none() {
     let home = root.path().join("private");
     std::fs::create_dir_all(&home).unwrap();
     let mut command = Command::new("kiro-cli");
-    super::super::super::Kiro::isolate_command(&mut command, &home, None, None);
+    super::super::super::Kiro::isolate_command(&mut command, &home, None, None).unwrap();
     assert!(std::fs::symlink_metadata(private_sign_in_folder(&home).unwrap()).is_err());
+}
+
+#[cfg(unix)]
+#[test]
+fn spec_kirosi_003_link_refused() {
+    let root = tempfile::tempdir().unwrap();
+    let home = root.path().join("private");
+    let folder = root.path().join("login");
+    std::fs::create_dir_all(&folder).unwrap();
+    let taken = private_sign_in_folder(&home).unwrap();
+    std::fs::create_dir_all(&taken).unwrap();
+    let mut command = Command::new("kiro-cli");
+    let refused =
+        super::super::super::Kiro::isolate_command(&mut command, &home, None, Some(&folder))
+            .unwrap_err();
+    let AgentError::Configuration(cause) = refused else {
+        panic!("a refused link is a configuration failure, got {refused:?}");
+    };
+    assert!(
+        cause.starts_with("Kiro's login folder could not be linked into its private home: "),
+        "{cause}"
+    );
+    assert!(std::fs::read_link(&taken).is_err(), "no link was made");
 }
 
 #[test]
