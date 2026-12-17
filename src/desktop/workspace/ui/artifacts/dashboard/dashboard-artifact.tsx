@@ -131,6 +131,12 @@ export function DashboardView({
         data-trace-open={trace ? "" : undefined}
         data-trace-full={trace && selection.full ? "" : undefined}
         data-dashboard-theme={theme}
+        onKeyDownCapture={(event) => {
+          event.currentTarget.dataset.input = "keys"
+        }}
+        onPointerDownCapture={(event) => {
+          event.currentTarget.dataset.input = "pointer"
+        }}
       >
         <div className="dashboard-main" inert={trace !== undefined && selection.full}>
           <div className="dashboard-scroll">

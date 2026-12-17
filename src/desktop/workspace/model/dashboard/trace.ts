@@ -226,7 +226,7 @@ function wholeResult(value: Value, metric: Metric): string | undefined {
     return `${value.parts.length} ${value.parts.length === 1 ? "group" : "groups"}`
   if (value.kind === "series")
     return `${value.parts.length} ${value.parts.length === 1 ? "week" : "weeks"}`
-  if (value.kind === "problem") return undefined
+  if (value.kind === "problem") return formatValue(undefined, metric.format)
   return formatValue(headlineOf(value), metric.format)
 }
 

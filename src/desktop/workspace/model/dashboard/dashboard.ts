@@ -1,3 +1,5 @@
+import { evaluationBudget } from "./budget"
+
 export const dashboardFormat = "nessa.dashboard/1"
 
 export type Cell = string | number | boolean | null | readonly string[]
@@ -130,7 +132,7 @@ function isScalar(value: Json): value is string | number | boolean | null {
   return (
     value === null ||
     typeof value === "string" ||
-    typeof value === "number" ||
+    (typeof value === "number" && Number.isFinite(value)) ||
     typeof value === "boolean"
   )
 }
@@ -139,7 +141,7 @@ function cell(value: Json, where: string): Cell {
   if (isScalar(value)) return value
   if (Array.isArray(value) && value.every((item) => typeof item === "string"))
     return value as readonly string[]
-  throw new Unreadable(`${where} is not a text, number, flag or list of text`)
+  throw new Unreadable(`${where} is not a text, finite number, flag or list of text`)
 }
 
 function rowOf(value: Json, where: string): Row {
@@ -179,7 +181,9 @@ function matchOf(value: Json, where: string): Match {
     if (wanted === "") throw new Unreadable(`${where}.contains is empty`)
     return { contains: wanted }
   }
-  throw new Unreadable(`${where} is not a value, a list, not or contains`)
+  throw new Unreadable(
+    `${where} is not a value (numbers finite), a list, not or contains`,
+  )
 }
 
 function whereOf(value: Json, where: string): Where | undefined {
@@ -284,7 +288,9 @@ function statOf(value: Json, where: string): StatItem {
   }
 }
 
-function blockOf(value: Json, where: string): Block {
+function blockOf(value: Json, where: string, depth = 0): Block {
+  if (depth > evaluationBudget.depth)
+    throw new Unreadable(`${where} nests more than ${evaluationBudget.depth} splits deep`)
   const fields = record(value, where)
   switch (fields.kind) {
     case "stats":
@@ -298,7 +304,7 @@ function blockOf(value: Json, where: string): Block {
       return {
         kind: "split",
         items: list(fields.items, `${where}.items`).map((item, index) =>
-          blockOf(item, `${where}.items[${index}]`),
+          blockOf(item, `${where}.items[${index}]`, depth + 1),
         ),
       }
     case "donut": {

@@ -274,6 +274,22 @@ function TrendChart({
 function Trend({ metric }: { metric: string }) {
   const evaluation = useEvaluation(metric)
   const parts = partsOf(evaluation)
+  if (evaluation?.value.kind === "problem")
+    return (
+      <Card
+        title={evaluation.metric.label}
+        drill={{ metric }}
+        count={
+          <Traced
+            target={{ metric }}
+            label={evaluation.metric.label}
+            className="dashboard-number dashboard-card-count"
+          />
+        }
+      >
+        <p className="dashboard-card-problem">{evaluation.value.problem}</p>
+      </Card>
+    )
   if (!evaluation || parts.length === 0) return null
   const value = evaluation.value
   if (

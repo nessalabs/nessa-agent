@@ -151,7 +151,9 @@ export const EveryVariation = view(variations, [], async ({ canvas, check }) => 
   check("Every block draws", canvas.querySelectorAll(".dashboard-card").length === 4)
   check(
     "A number that cannot be worked out shows a dash, not a guess",
-    canvas.querySelector("[data-traced='loop']") === null,
+    [...canvas.querySelectorAll("[data-traced='loop']")].every(
+      (dash) => dash.textContent === "–",
+    ),
   )
 })
 
@@ -352,6 +354,79 @@ export const StaticSource = view(
     check("Says it does not refresh", /Does not refresh/.test(note.textContent ?? ""))
   },
 )
+
+export const DashOpensItsTrace = view(variations, [], async ({ canvas, check }) => {
+  const dash = await shown(canvas, ".dashboard-summary [data-traced='loop']")
+  check("The dash is a button", dash.tagName === "BUTTON" && dash.textContent === "–")
+  dash.click()
+  const problem = await shown(canvas, ".dashboard-trace-problem")
+  check("Its trace says why", /worked out from itself/.test(problem.textContent ?? ""))
+})
+
+export const OpenedFromTheKeyboard = view(
+  sampleDashboard(),
+  [],
+  async ({ canvas, key, click, check }) => {
+    const open = await shown(canvas, "[data-traced='closedShare']")
+    open.focus()
+    await key("Enter", open)
+    open.click()
+    const panel = await shown(canvas, "[data-dashboard-trace] > *")
+    check(
+      "The trace appears without a fade",
+      getComputedStyle(panel).animationName === "none",
+    )
+    await click("[data-dashboard-trace] .dashboard-trace-row")
+    const followed = await shown(canvas, "[data-dashboard-trace] > *")
+    check(
+      "A pointer press brings the fade back",
+      matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        getComputedStyle(followed).animationName !== "none",
+    )
+  },
+)
+
+const overBudget: Dashboard = (() => {
+  const base = sampleDashboard()
+  return {
+    ...base,
+    title: "Past the budget",
+    summary: "Issues per week since the year 1: {allTime}.",
+    sources: [
+      ...base.sources,
+      {
+        id: "spread",
+        name: "Two far-apart issues",
+        file: "spread.json",
+        rows: [{ created: "0001-01-01" }, { created: "9999-12-31" }],
+      },
+    ],
+    metrics: [
+      ...base.metrics,
+      {
+        id: "allTime",
+        label: "Opened per week, all time",
+        description: "Every week from the first issue to the last.",
+        source: "spread",
+        format: "number",
+        formula: { perWeek: { field: "created" } },
+      },
+    ],
+    blocks: [{ kind: "trend", metric: "allTime" }],
+  }
+})()
+
+export const PastTheBudget = view(overBudget, [], async ({ canvas, check }) => {
+  const card = await shown(canvas, ".dashboard-card-problem")
+  check(
+    "The trend says why it has no line",
+    /more than the 1,000 a trend/.test(card.textContent ?? ""),
+  )
+  const dash = await shown(canvas, ".dashboard-summary [data-traced='allTime']")
+  dash.click()
+  const problem = await shown(canvas, ".dashboard-trace-problem")
+  check("Its trace says why", /spans [\d,]+ weeks/.test(problem.textContent ?? ""))
+})
 
 export const Unreadable: State = {
   render: () => (
