@@ -113,6 +113,10 @@ export const isOrgAdmin = (state: EnterpriseMock) => state.orgRole === "admin"
 export const orgOf = (state: EnterpriseMock, id: string) =>
   state.orgs.find((org) => org.id === id)
 
+export const runsOrg = (state: EnterpriseMock, id: string, person: string) =>
+  orgOf(state, id)?.admin === person ||
+  (id === state.yourOrg && person === state.you && isOrgAdmin(state))
+
 export const membersOf = (state: EnterpriseMock, id: string): readonly Person[] => {
   const runBy = orgOf(state, id)?.admin
   return state.people.filter((person) => person.org === id || person.id === runBy)

@@ -4,6 +4,7 @@ import {
   findPeople,
   isAdmin,
   membersOf,
+  runsOrg,
   shareBlock,
   PEOPLE_PAGE,
   type EnterpriseChange,
@@ -147,6 +148,7 @@ describe("enterprise mock state machine", () => {
     expect(membersOf(created.state, org.id).map((person) => person.id)).toEqual([
       "pe-orbit-3",
     ])
+    expect(runsOrg(created.state, org.id, "pe-orbit-3")).toBe(true)
   })
 
   it("refuses adding organizations past the view's maximum age", () => {

@@ -13,6 +13,7 @@ import {
   isAdmin,
   isOrgAdmin,
   membersOf,
+  runsOrg,
   orgOf,
   yourOrg,
   type EnterpriseChange,
@@ -176,8 +177,9 @@ export function EnterpriseSettings({
     </>
   )
 
-  const personSide = (person: Person, showOrg: boolean) => (
+  const personSide = (person: Person, showOrg: boolean, runs?: string) => (
     <>
+      {runs && runsOrg(state, runs, person.id) ? <span>Admin</span> : null}
       {person.standing === "suspended" ? <span>Suspended</span> : null}
       {showOrg ? (
         <span className="enterprise-org-tag">{orgOf(state, person.org)?.name}</span>
@@ -191,6 +193,7 @@ export function EnterpriseSettings({
     people: readonly Person[],
     showOrg: boolean,
     action?: ReactNode,
+    runs?: string,
   ) => {
     const byId = new Map(people.map((person) => [person.id, person]))
     return (
@@ -215,7 +218,7 @@ export function EnterpriseSettings({
         }}
         side={(row) => {
           const person = byId.get(row.principalId)
-          return person ? personSide(person, showOrg) : null
+          return person ? personSide(person, showOrg, runs) : null
         }}
       />
     )
@@ -470,7 +473,9 @@ export function EnterpriseSettings({
             ))}
           </div>
         </Section>
-        {mine || org.rule.listed ? peopleSection("People", members, false) : null}
+        {mine || org.rule.listed
+          ? peopleSection("People", members, false, undefined, org.id)
+          : null}
         {teams.length > 0 ? (
           <Section title="Teams">
             <div className="teams-card">
