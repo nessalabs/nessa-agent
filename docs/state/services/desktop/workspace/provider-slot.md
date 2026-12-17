@@ -92,6 +92,14 @@ onto it so:
 | Admission | `issue.slotCall`: the instance is open here for this owner, the issue policy admits the owner now, the source version and the grant are the ones it opened under, and the provider still lists the slot |
 | SwitchSource, Revoke | a call that finds another source version, a revoked link or another grant ends the instance before it refuses, so a grant that comes back revives nothing |
 
+Behind `ProviderSlots` (`crates/nessa-gateway/src/providers/slots.rs`) the
+saved mirrors and the provider MCP client own every provider fact: which issue
+mirrors what, its scope, handle, version, `native` and grant, which pages the
+provider lists, and how a write is sent once. The gateway owns only what a
+slot is given, the one `slotInput` built from that link and checked against
+its own copy of the provider contract, and the two writes, aimed at the slot's
+own issue whatever the page said.
+
 A call names an instance and never an issue, so the target is always the
 instance's own issue (`SentToItsOwnIssue`), and only an open instance is
 admitted (`SentFromLivePage`). The socket tests in

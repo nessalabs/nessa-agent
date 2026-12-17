@@ -1,27 +1,3 @@
-//! `issue.slot` and `issue.slotCall` (#2283, P3): a provider issue's slot
-//! page, and the two calls it may make. Only the board's owner reaches
-//! either, under the issue policy (`board_access`): a slot page writes to the
-//! provider as the owner's provider session, so no share reaches it
-//! (`shared_action` names neither) and a sharee sees the plain issue.
-//!
-//! ```text
-//! issue.slot:      issue (policy) ─▶ issue version ─▶ source version ─▶ link ─▶ offered ─▶ page + input ─▶ open an instance
-//! issue.slotCall:  instance open? ─▶ issue (policy, now) ─▶ same source? ─▶ link, same grant? ─▶ offered ─▶ comment | react
-//! issue.slotClose: end the instance
-//! ```
-//!
-//! A call names the page instance that asks, never an issue: the gateway aims
-//! it at that instance's issue and admits it only while the instance is open
-//! on this connection (`providers::slot_pages`). A moved source or an ended
-//! grant ends the instance for good, so neither a reopened page nor a grant
-//! that came back admits a call from a page opened before
-//! (docs/state/services/desktop/workspace/provider-slot.md).
-//!
-//! The answer names the issue and source versions it was read at, read
-//! before the link: the content it carries is that version or newer, never
-//! older, so a window that was told of a newer version asks again rather
-//! than paint something stale as current
-//! (docs/state/services/desktop/workspace/provider-slot-view.md).
 use super::{json, Answer, Call, Refused};
 use crate::installed_apps::transfer::{TransferError, Transfers};
 use crate::providers::slot_pages::{OpenedPage, SlotPages};
@@ -38,10 +14,8 @@ use uuid::Uuid;
 
 use wire::IssueErrorCode as Code;
 
-/// The most bytes of a slot answer sent inline; past it, a transfer.
 const INLINE_BYTES: usize = super::BUDGET;
 
-/// Give a new connection its own slot page instances, which end with it.
 pub(crate) fn attach_slot_pages(state: &mut super::ProductRouteState) {
     state.slot_pages = state
         .provider_slots
@@ -78,8 +52,6 @@ impl Call<'_> {
         let Some(page) = slots.page(&link, slot).await.map_err(refused)? else {
             return json(&none);
         };
-        // A page or an input the contract does not allow is the provider's
-        // fault: the plain issue shows, as with no page.
         let Some(input) = slot_input(slot, &link) else {
             return json(&none);
         };
@@ -143,9 +115,7 @@ impl Call<'_> {
         let slots = self.slots().ok_or(Refused::Code(Code::IssueSlotClosed))?;
         let link = match slots.link(&self.owner, &issue.project, &issue.id).await {
             Ok(Some(link)) if link.grant == opened.grant => link,
-            Ok(_) => {
-                return Err(self.end_page(&params.page, Refused::Code(Code::IssueSlotClosed)))
-            }
+            Ok(_) => return Err(self.end_page(&params.page, Refused::Code(Code::IssueSlotClosed))),
             Err(error) => return Err(self.end_page_on(&params.page, error)),
         };
         if !slots.offers(&link, opened.slot).await.map_err(refused)? {
@@ -187,7 +157,6 @@ impl Call<'_> {
         json(&answer)
     }
 
-    /// One range of a slot page held as a transfer of this connection.
     pub(super) fn slot_read(&self) -> Answer {
         let params: wire::IssueSlotReadParams = self.params()?;
         let max = usize::try_from(params.max_bytes).map_err(|_| Refused::Invalid)?;
@@ -200,22 +169,17 @@ impl Call<'_> {
         })
     }
 
-    /// Ends a page instance of this connection; one not open changes nothing.
     pub(super) fn slot_close(&self) -> Answer {
         let params: wire::IssueSlotCloseParams = self.params()?;
         self.pages(|pages| pages.close(&params.page))?;
         json(&wire::EmptyResult {})
     }
 
-    /// Ends `page` for good and answers `refusal`: the instance outlived its
-    /// source, its grant or its access.
     fn end_page(&self, page: &str, refusal: Refused) -> Refused {
         let _ = self.pages(|pages| pages.close(page));
         refusal
     }
 
-    /// An ended grant ends the instance; a refusal of this one call, or a
-    /// provider that did not answer, leaves it open.
     fn end_page_on(&self, page: &str, error: SlotError) -> Refused {
         match error {
             SlotError::Revoked => self.end_page(page, refused(error)),
@@ -223,8 +187,6 @@ impl Call<'_> {
         }
     }
 
-    /// A step on this connection's open page instances. A connection without
-    /// them (no provider slots composed) has none open.
     fn pages<T>(&self, step: impl FnOnce(&mut SlotPages) -> T) -> Result<T, Refused> {
         let pages = self
             .state
@@ -239,7 +201,6 @@ impl Call<'_> {
         self.state.provider_slots.clone()
     }
 
-    /// The project's source version now, as `issue.readSource` names it.
     async fn source_version(&self, project: &ProjectId) -> Result<u64, Refused> {
         let Some(sources) = self.service.sources() else {
             return Ok(0);
@@ -251,8 +212,6 @@ impl Call<'_> {
         Ok(view.row.as_ref().map_or(0, |row| row.version))
     }
 
-    /// Hold `bytes` as a transfer of this connection, for the window to read
-    /// back with `apps.transferRead`: the one owner of answers past a frame.
     fn hold(&self, bytes: Vec<u8>) -> Result<wire::AppTransfer, Refused> {
         let held = self.transfers(|transfers| transfers.hold(bytes, clock::now()))?;
         Ok(wire::AppTransfer {
@@ -264,8 +223,6 @@ impl Call<'_> {
 }
 
 impl Call<'_> {
-    /// A step on this connection's held transfers. A connection without them
-    /// (no apps composed) holds none, and a missing transfer is not found.
     fn transfers<T>(
         &self,
         step: impl FnOnce(&mut Transfers) -> Result<T, TransferError>,
@@ -287,7 +244,6 @@ impl Call<'_> {
     }
 }
 
-/// What a page asked, held to the two shapes it may take.
 enum Asked {
     Comment(String),
     React {

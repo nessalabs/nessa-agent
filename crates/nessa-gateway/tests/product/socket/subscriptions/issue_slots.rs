@@ -1,6 +1,3 @@
-//! `issue.slot`, `issue.slotCall` and `issue.slotClose` over a real socket
-//! and a real issue store, with the provider behind a fake `ProviderSlots`
-//! (crates/nessa-gateway/src/product/issue_slots.rs).
 use super::*;
 use crate::providers::slots::{
     CommentOutcome, ProviderSlots, ReactOutcome, ReactionTarget, SlotError, SlotFuture, SlotLink,

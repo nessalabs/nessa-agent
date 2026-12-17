@@ -5,12 +5,6 @@ import {
   type AppsTransferReadResult,
 } from "../generated/product.js"
 
-/**
- * Bytes the gateway holds for this connection past one frame (an
- * `AppTransfer`), read back range by range with `method` — `apps.transferRead`
- * for an app package, `issue.slotRead` for a slot page — and handed on only
- * once their size and SHA-256 match. The one reader of held transfers.
- */
 export async function readTransfer(
   session: RpcRequester,
   transfer: AppTransfer,
