@@ -83,6 +83,32 @@ pub struct ProviderFields {
     pub labels: Labels,
 }
 
+impl ProviderFields {
+    /// What a provider's issue content says, as the shared fields hold it:
+    /// the title on one line, the body cut to a description, the workflow
+    /// state as a status, and the first labels a label can hold. `None` for
+    /// a state no status names.
+    pub fn from_item(
+        title: &str,
+        body: &str,
+        url: Option<&str>,
+        state: &str,
+        labels: &[String],
+    ) -> Option<Self> {
+        let labels = labels
+            .iter()
+            .filter_map(|label| super::Label::new(label).ok())
+            .take(Labels::MAX)
+            .collect();
+        Some(Self {
+            title: tracker_title(title),
+            text: provider_text(body, url),
+            status: Status::parse(state)?,
+            labels: Labels::new(labels).ok()?,
+        })
+    }
+}
+
 impl super::Issue {
     /// The change that makes this mirror say what the provider says, in one
     /// version step. Unchanged when it already does.

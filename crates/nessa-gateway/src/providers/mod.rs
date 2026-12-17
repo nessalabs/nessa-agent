@@ -1,5 +1,6 @@
 pub(crate) mod board;
 mod infrastructure;
+pub(crate) mod mcp;
 
 use self::infrastructure::Local;
 use crate::conversation::domain::ChannelId;

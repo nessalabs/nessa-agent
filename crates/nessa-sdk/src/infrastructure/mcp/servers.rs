@@ -667,22 +667,38 @@ impl McpServers {
         self.open_launch(launch, None, MAX_FRAME_BYTES).await
     }
 
-    /// [`Self::open_once`] with a smaller bound on what the server may send:
-    /// a frame past `frame_limit` bytes ends the session with
-    /// [`McpError::TooLarge`] before it is read whole.
+    /// Open a session, outside a conversation, on a server the caller
+    /// already started: `output` is its stdout, `input` its stdin. The
+    /// caller owns the process and its cleanup; a frame past `frame_limit`
+    /// bytes ends the session with [`McpError::TooLarge`].
     ///
     /// # Errors
     ///
-    /// As [`Self::open_once`].
-    pub async fn open_once_within(
+    /// [`McpError::Stopped`], [`McpError::Handshake`], [`McpError::Timeout`]
+    /// and [`McpError::ServerGone`] as for [`Self::open`].
+    pub async fn open_over(
         &self,
-        launch: &McpServerLaunch,
+        server: &str,
+        output: impl tokio::io::AsyncRead + Unpin + Send + 'static,
+        input: impl tokio::io::AsyncWrite + Unpin + Send + 'static,
         frame_limit: usize,
     ) -> Result<McpSession, McpError> {
-        if let Some(problem) = launch.problem() {
-            return Err(McpError::InvalidConfiguration(problem));
+        let inner = &self.inner;
+        if *inner.stopping.borrow() {
+            return Err(McpError::Stopped);
         }
-        self.open_launch(launch, None, frame_limit).await
+        let deadline = inner.clock.now() + INITIALIZE_TIMEOUT;
+        let connection = Arc::new(Connection::open_within(
+            output,
+            input,
+            inner.clock.clone(),
+            frame_limit,
+        ));
+        contain_caller_wake(
+            format!("MCP open of {server}"),
+            self.finish_open(connection, None, server.to_owned(), None, deadline, false),
+        )
+        .await
     }
 
     /// Open a remote session once, outside a conversation.
