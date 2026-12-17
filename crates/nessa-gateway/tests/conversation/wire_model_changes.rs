@@ -383,11 +383,6 @@ async fn a_schedule_store_failure_fails_the_conversation_view() {
         .unwrap();
 }
 
-/// Two separate reads would disagree. The first preference read is `first`.
-/// The next preference read is the opposite, and an open row is waiting.
-/// The view follows the one snapshot: off publishes no auto-resuming row,
-/// and on publishes the row from that same read. A passive view, whose
-/// model is no longer listed, publishes the same two facts.
 #[tokio::test]
 async fn a_conversation_view_reads_the_preference_and_the_schedule_from_one_snapshot() {
     for withdrawn in [false, true] {
