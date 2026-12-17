@@ -3165,9 +3165,6 @@ fn bind_restored_catalogue_owner(
     }
 }
 
-/// The access registry as product admission reads it. An eval world's
-/// `access-unavailable` flag makes it answer that it cannot answer now, as a
-/// session store outage would; outside an eval build it is the registry.
 struct AdmissionAccess<A: ?Sized>(Arc<A>);
 impl<A: nessa_auth::application::ports::AccessReader + ?Sized>
     nessa_auth::application::ports::AccessReader for AdmissionAccess<A>
@@ -3188,9 +3185,6 @@ impl<A: nessa_auth::application::ports::AccessReader + ?Sized>
     }
 }
 
-/// Cedar as product admission asks it. An eval world's `policy-unavailable`
-/// flag makes it answer that it cannot evaluate now, as a policy store outage
-/// would; outside an eval build it is Cedar.
 struct AdmissionPolicy<P: ?Sized>(Arc<P>);
 impl<P: nessa_auth::application::ports::PolicyEvaluator + ?Sized>
     nessa_auth::application::ports::PolicyEvaluator for AdmissionPolicy<P>

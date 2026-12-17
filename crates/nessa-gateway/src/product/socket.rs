@@ -2635,8 +2635,6 @@ pub(super) async fn admit_now(
     Ok(current)
 }
 
-/// The session as it stands now, as a request finds it before it is
-/// dispatched: refused with its [`admission_code`] when it is not current.
 pub(super) async fn current_session_now(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -4166,11 +4164,6 @@ pub(super) fn close_reason(error: AccessError) -> SessionCloseReason {
     }
 }
 
-/// The one mapping from an access error to the code an admission answers:
-/// `temporarily_unavailable` when the authority could not answer now, which
-/// every client waits out and asks again, and `unauthorized` for a refusal.
-/// `forbidden` is a policy decision, not an error, and is answered by its
-/// caller.
 pub(super) const fn admission_code(error: AccessError) -> &'static str {
     if error.is_momentary() {
         "temporarily_unavailable"

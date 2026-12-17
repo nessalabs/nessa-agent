@@ -14,7 +14,6 @@ pub enum CliError {
     Protocol,
     Correlation,
     Unauthorized,
-    /// The gateway could not check access now; the command did not run.
     Unavailable,
     Denied,
     Capacity,

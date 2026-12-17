@@ -76,11 +76,6 @@ pub enum AccessError {
     Unavailable,
 }
 impl AccessError {
-    /// The one classifier of access failures: `None` when the authority could
-    /// not answer now ([`Self::Unavailable`], [`Self::StaleRevision`]), so
-    /// asking again later can pass; otherwise the refusal, which stands until
-    /// something about the caller changes. Every admission, read and close
-    /// that splits passing failures from standing ones asks this.
     #[must_use]
     pub const fn refusal(self) -> Option<AccessRefusal> {
         match self {
@@ -94,8 +89,6 @@ impl AccessError {
         }
     }
 
-    /// Whether the failure is about this moment, not about the caller:
-    /// [`Self::refusal`] has none.
     #[must_use]
     pub const fn is_momentary(self) -> bool {
         self.refusal().is_none()
@@ -108,22 +101,13 @@ impl fmt::Display for AccessError {
 }
 impl std::error::Error for AccessError {}
 
-/// An [`AccessError`] that stands: the caller was refused, not left waiting.
-/// Only [`AccessError::refusal`] makes one, so a reader that maps refusals to
-/// finer answers matches this, and cannot classify a passing failure itself.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AccessRefusal {
-    /// [`AccessError::InvalidCredential`].
     InvalidCredential,
-    /// [`AccessError::Denied`].
     Denied,
-    /// [`AccessError::CredentialRevoked`].
     CredentialRevoked,
-    /// [`AccessError::CredentialExpired`].
     CredentialExpired,
-    /// [`AccessError::InactiveMembership`].
     InactiveMembership,
-    /// [`AccessError::IdentityMismatch`].
     IdentityMismatch,
 }
 
