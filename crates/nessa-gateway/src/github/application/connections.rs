@@ -14,12 +14,12 @@ use tokio::{sync::watch, task::AbortHandle};
 use uuid::Uuid;
 
 use super::budget::{GithubBudget, GithubRead};
+use super::device_flow::{account_step, poll_step, AccountStep, PollStep};
 #[cfg(any(unix, test))]
 use super::ports::StoreUnavailable;
 use super::ports::{
     ApiFailure, AuditUnavailable, DeviceCode, EndCause, GithubAccess, GithubApi, GithubAudit,
     GithubAuditEvent, GithubAuditRecord, GithubCaller, GithubReadFailure, GithubTokenStore,
-    PollAnswer,
 };
 use crate::github::domain::{
     AccessToken, ConnectEnd, GithubReadKind, GithubRepository, GithubSignIn, GithubStatus,
@@ -830,11 +830,14 @@ impl Inner {
                 return None;
             }
         };
-        let updated = GithubSignIn {
-            account,
-            token: refreshed.token.clone(),
-            refresh_token: refreshed.refresh_token.or(Some(refresh_token)),
-        };
+        let updated = super::device_flow::refreshed(
+            &GithubSignIn {
+                account,
+                token: failed_token.clone(),
+                refresh_token: Some(refresh_token),
+            },
+            refreshed,
+        );
         let Ok(_read) = self.read_in(generation).await else {
             return None;
         };
@@ -856,9 +859,10 @@ impl Inner {
                 && *current_serial == serial
                 && self.access.generation() == Some(generation) =>
             {
+                let token = updated.token.clone();
                 *sign_in = updated;
                 tracing::info!("refreshed GitHub access token");
-                Some(refreshed.token)
+                Some(token)
             }
             _ => None,
         }
@@ -1229,52 +1233,22 @@ async fn poll(
                     )
                     .await
                 }
-                Ok(Ok(PollAnswer::Pending)) => continue,
-                Ok(Ok(PollAnswer::SlowDown { interval: slower })) => {
-                    interval = slower.max(interval);
-                    continue;
-                }
-                Ok(Ok(PollAnswer::Expired)) => {
-                    return finish(
-                        &owner,
-                        &operation_id,
-                        ConnectEnd::Expired,
-                        EndCause::GithubAnswered,
-                    )
-                    .await
-                }
-                Ok(Ok(PollAnswer::Denied)) => {
-                    return finish(
-                        &owner,
-                        &operation_id,
-                        ConnectEnd::Denied,
-                        EndCause::GithubAnswered,
-                    )
-                    .await
-                }
-                Ok(Err(ApiFailure::Rejected | ApiFailure::Unauthorized)) => {
-                    return finish(
-                        &owner,
-                        &operation_id,
-                        ConnectEnd::Rejected,
-                        EndCause::GithubAnswered,
-                    )
-                    .await
-                }
-                Ok(Err(ApiFailure::Unreachable | ApiFailure::Malformed | ApiFailure::TooLarge)) => {
-                    continue
-                }
-                Ok(Ok(PollAnswer::Granted(token))) => {
-                    granted = Some((token.clone(), None));
-                    (token, None)
-                }
-                Ok(Ok(PollAnswer::GrantedWithRefresh {
-                    token,
-                    refresh_token,
-                })) => {
-                    granted = Some((token.clone(), Some(refresh_token.clone())));
-                    (token, Some(refresh_token))
-                }
+                Ok(answer) => match poll_step(answer, interval) {
+                    PollStep::Wait(next) => {
+                        interval = next;
+                        continue;
+                    }
+                    PollStep::End(end) => {
+                        return finish(&owner, &operation_id, end, EndCause::GithubAnswered).await
+                    }
+                    PollStep::Granted {
+                        token,
+                        refresh_token,
+                    } => {
+                        granted = Some((token.clone(), refresh_token.clone()));
+                        (token, refresh_token)
+                    }
+                },
             },
         };
         if owner
@@ -1286,33 +1260,27 @@ async fn poll(
         // Approved: whose it is. A lost answer is asked again until the code
         // would have expired; a refused token is not GitHub's to give.
         match within(timer.as_ref(), expires_at, api.account(&token)).await {
-            Ok(Ok(account)) => {
-                if let Some(inner) = owner.upgrade() {
-                    inner
-                        .complete(
-                            &operation_id,
-                            GithubSignIn {
-                                account,
-                                token,
-                                refresh_token,
-                            },
-                        )
-                        .await;
+            Ok(answer) => match account_step(answer) {
+                AccountStep::Signed(account) => {
+                    if let Some(inner) = owner.upgrade() {
+                        inner
+                            .complete(
+                                &operation_id,
+                                GithubSignIn {
+                                    account,
+                                    token,
+                                    refresh_token,
+                                },
+                            )
+                            .await;
+                    }
+                    return;
                 }
-                return;
-            }
-            Ok(Err(ApiFailure::Rejected | ApiFailure::Unauthorized)) => {
-                return finish(
-                    &owner,
-                    &operation_id,
-                    ConnectEnd::Rejected,
-                    EndCause::GithubAnswered,
-                )
-                .await
-            }
-            Ok(Err(ApiFailure::Unreachable | ApiFailure::Malformed | ApiFailure::TooLarge)) => {
-                continue
-            }
+                AccountStep::AskAgain => continue,
+                AccountStep::End(end) => {
+                    return finish(&owner, &operation_id, end, EndCause::GithubAnswered).await
+                }
+            },
             Err(_) => {
                 return finish(
                     &owner,

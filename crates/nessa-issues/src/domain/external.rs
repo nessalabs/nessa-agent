@@ -4,18 +4,21 @@ use std::fmt;
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
 pub enum ExternalSource {
     Github,
+    Provider,
 }
 
 impl ExternalSource {
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Github => "github",
+            Self::Provider => "provider",
         }
     }
 
     pub fn parse(value: &str) -> Option<Self> {
         match value {
             "github" => Some(Self::Github),
+            "provider" => Some(Self::Provider),
             _ => None,
         }
     }
@@ -118,26 +121,60 @@ impl fmt::Display for GithubIssueRef {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq, Hash)]
+pub struct ProviderItemRef(String);
+
+impl ProviderItemRef {
+    pub const MAX_BYTES: usize = 256;
+
+    pub fn new(item: &str) -> Result<Self, ValueError> {
+        let mut end = item.len().min(Self::MAX_BYTES);
+        while !item.is_char_boundary(end) {
+            end -= 1;
+        }
+        let cut = &item[..end];
+        if cut.is_empty() {
+            return Err(ValueError::Malformed);
+        }
+        Ok(Self(cut.to_owned()))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
+}
+
+#[derive(Debug, Clone, PartialEq, Eq, Hash)]
 pub enum ExternalIssue {
     Github(GithubIssueRef),
+    Provider(ProviderItemRef),
 }
 
 impl ExternalIssue {
     pub fn parse(source: &str, reference: &str) -> Result<Self, ValueError> {
         match ExternalSource::parse(source).ok_or(ValueError::Malformed)? {
             ExternalSource::Github => GithubIssueRef::parse(reference).map(Self::Github),
+            ExternalSource::Provider => Err(ValueError::Malformed),
+        }
+    }
+
+    pub fn stored(source: &str, reference: &str) -> Result<Self, ValueError> {
+        match ExternalSource::parse(source).ok_or(ValueError::Malformed)? {
+            ExternalSource::Provider => ProviderItemRef::new(reference).map(Self::Provider),
+            ExternalSource::Github => Self::parse(source, reference),
         }
     }
 
     pub fn source(&self) -> ExternalSource {
         match self {
             Self::Github(_) => ExternalSource::Github,
+            Self::Provider(_) => ExternalSource::Provider,
         }
     }
 
     pub fn reference(&self) -> String {
         match self {
             Self::Github(reference) => reference.to_string(),
+            Self::Provider(item) => item.as_str().to_owned(),
         }
     }
 }
@@ -151,6 +188,7 @@ impl ExternalProject {
     pub fn parse(source: &str, reference: &str) -> Result<Self, ValueError> {
         match ExternalSource::parse(source).ok_or(ValueError::Malformed)? {
             ExternalSource::Github => GithubRepo::parse(reference).map(Self::Github),
+            ExternalSource::Provider => Err(ValueError::Malformed),
         }
     }
 
@@ -169,6 +207,7 @@ impl ExternalProject {
     pub fn holds(&self, issue: &ExternalIssue) -> bool {
         match (self, issue) {
             (Self::Github(repo), ExternalIssue::Github(reference)) => reference.repo() == repo,
+            (Self::Github(_), ExternalIssue::Provider(_)) => false,
         }
     }
 }
@@ -201,6 +240,17 @@ mod tests {
             );
         }
         assert!(ExternalIssue::parse("linear", "TEAM-1").is_err());
+    }
+
+    #[test]
+    fn a_person_cannot_link_to_a_provider_item_but_the_store_reads_one_back_cut() {
+        assert!(ExternalIssue::parse("provider", "item-1").is_err());
+        let long = format!("{}é", "x".repeat(255));
+        let stored = ExternalIssue::stored("provider", &long).unwrap();
+        assert_eq!(stored.source(), ExternalSource::Provider);
+        assert_eq!(stored.reference(), "x".repeat(255));
+        assert!(ExternalIssue::stored("provider", "").is_err());
+        assert!(ExternalProject::parse("provider", "scope").is_err());
     }
 
     #[test]

@@ -5,9 +5,9 @@ use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::domain::{
     apply_view, decide, fresh, not_modified, share_path, view_for, visitor_facts, vouch_facts,
     Acceptance, Actor, Change, ChangeFacts, Decision, Directory, Dropped, EnterpriseId,
-    EnterpriseRecord, EnterpriseView, HeldMark, HeldStatements, OrgHolder, OrgKeys, OrgName,
-    OrgPolicy, OrgState, Permission, PersonId, PinnedKeys, Recovery, Revision, ShareSubject,
-    Sharing, ViewApplied, VisitorClaim, DEFAULT_MAX_AGE_MS,
+    EnterpriseRecord, EnterpriseView, HeldMark, HeldStatements, JoiningPeople, Milliseconds,
+    OrgHolder, OrgKeys, OrgName, OrgPolicy, OrgState, Permission, PersonId, PinnedKeys, Recovery,
+    Revision, ShareSubject, Sharing, ViewApplied, VisitorClaim, DEFAULT_MAX_AGE_MS,
 };
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::BTreeSet;
@@ -25,7 +25,7 @@ fn commit(record: EnterpriseRecord, actor: Actor, change: Change) -> EnterpriseR
     };
     let solo = |organization: &OrganizationId| OrgHolder::Alone {
         of_one: enterprise(&format!("solo-{}", organization.as_str())),
-        people: std::collections::BTreeSet::new(),
+        people: std::collections::BTreeMap::new(),
     };
     let facts = ChangeFacts {
         actor: &actor,
@@ -50,7 +50,7 @@ fn joined(names: &[&str]) -> EnterpriseRecord {
             Change::Invite {
                 invite: invite(&invite_name),
                 organization_name: OrgName::new(*name).unwrap(),
-                expires_at_ms: 1_000,
+                expires_at_ms: Milliseconds::new(1_000).unwrap(),
             },
         );
         record = commit(
@@ -64,7 +64,7 @@ fn joined(names: &[&str]) -> EnterpriseRecord {
                     current_enterprise: enterprise(&format!("solo-{name}")),
                     keys: keys(seed_of(name)),
                     origin: None,
-                    people: vec![],
+                    people: JoiningPeople::default(),
                 },
             },
         );
@@ -188,7 +188,7 @@ fn build(case: &Case) -> EnterpriseRecord {
             Change::Offer {
                 resource_org: org("o1"),
                 subject: subject.clone(),
-                offer_revision: offer_revision_of(subject),
+                offer_revision: Revision::new(offer_revision_of(subject)).unwrap(),
             },
         );
     }
@@ -492,7 +492,7 @@ fn withdrawing_an_offer_drops_its_need_in_the_same_commit() {
         Change::WithdrawOffer {
             resource_org: org("o1"),
             subject: subject.clone(),
-            offer_revision: offer_revision_of(&subject),
+            offer_revision: Revision::new(offer_revision_of(&subject)).unwrap(),
         },
     );
     assert!(record.publication(&org("o1")).unwrap().needs().is_empty());

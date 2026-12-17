@@ -1004,6 +1004,18 @@
     "added": "P2-0"
   },
   {
+    "id": "C3",
+    "item": "Scopes opened in one session of the built-in GitHub issue provider (`GithubProvider::opened`) **[new]**",
+    "sites": ["crates/nessa-github-provider/src/application/provider.rs"],
+    "parts": [
+      {
+        "outcome": "client"
+      }
+    ],
+    "text": "Not gateway state",
+    "note": "The provider is its own process, an MCP server the gateway starts (#2283). The set holds the scopes `provider_open` admitted on this one connection and dies with it; the gateway's issue store keeps every cursor and mirror, and a new connection opens its scopes again."
+  },
+  {
     "id": "S20",
     "item": "`deployment.epoch` and `deployment.incarnation` beside `gateway.lock`",
     "sites": ["crates/nessa-gateway/src/env/namespace_lock.rs"],

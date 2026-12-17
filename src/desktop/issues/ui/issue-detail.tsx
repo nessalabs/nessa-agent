@@ -47,6 +47,7 @@ import {
   useDecidedRows,
 } from "./sections/question-entry"
 import { SubIssues } from "./sections/sub-issues"
+import { ProviderSlotHere } from "./provider-slot"
 import { useIssues } from "./issues-context"
 import type { LeadPick } from "../application/ports"
 import { ThreadPicker } from "./thread-picker"
@@ -247,6 +248,9 @@ export function IssueDetail({
         title={card.title}
         clamp={variant === "page"}
       />
+      {given.own ? (
+        <ProviderSlotHere project={project} issueId={issueId} version={card.version} />
+      ) : null}
       {given.own ? (
         <SubIssues
           project={project}

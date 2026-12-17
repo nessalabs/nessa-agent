@@ -43,12 +43,23 @@ nessa-agent#1884.
   Required scenarios: fresh-local-gateway, fresh-hosted-gateway, status-of-one
 - **ENTORG-010**: With the authority unreachable past the view's maximum age, an organization keeps serving its own members, refuses cross-organization work with `enterprise_view_too_old`, and recovers on the next signed view.
   Required scenarios: authority-down, authority-back
+- **ENTORG-011** [model]: A finished leave keeps every person the organization bound, with the same id and record. The store keeps one carried set per organization: a bind by the organization adds the person (while Joined or Leaving), a join sets it to the people the join listed, and a leave or removal adds every member of the kept publication in the same commit. The enterprise of one a finished leave makes holds exactly that set. A Leaving organization cannot publish. A person added from the directory is kept only if a publication listed them before the leave started; the organization's link publishes before it asks to leave (held by ENT-2b), so its own leave keeps all its members. Nobody else is carried: not a member dropped before the last publication, not a person another organization bound.
+  Model rules: enterprise-leave-carry#KeepsEveryoneBound, enterprise-leave-carry#KeepsLastPublication, enterprise-leave-carry#KeepsNobodyElse
+  Required scenarios: bound-while-leaving, leave-hands-over, last-publication-kept, join-listed-kept, dropped-member-left-behind, other-binds-left-behind
+- **ENTORG-012** [model]: A join never undoes a standing decision. The store reads who holds the organization inside the join, with each person's standing in the enterprise of one, and refuses the join with `standing_relaxed` while any listed person is less restricted in the destination (Active, then Suspended, then Removed).
+  Model rules: enterprise-join-standing#JoinKeepsStanding
+  Required scenarios: suspended-after-acceptance, removed-after-acceptance, stricter-destination-joins
 
 ## Plan
 
 - [x] `model` EnterpriseOrgSet and EnterpriseView with negative controls (E0a).
 - [x] `contracts` domain types, `decide`, `view_for`, `apply_view`, wire schema and vectors, in-memory authority with Cedar (E0b).
-- [ ] `authority` stores, signer and key rotation, `nessa enterprise serve`, embedded composition (E1).
+- [x] `model` AuthorityStoreWrite with negative controls: one write row, fence and audit inside the transaction, retired ids kept (E1a).
+- [x] `authority` SQL stores on SQLite and Postgres with the shared store suite (E1a).
+- [ ] `authority` signer and key rotation, `nessa enterprise serve`, embedded composition (E1b, E1c).
+- [x] `model` OrgLeaveCarry and JoinStanding with negative controls (E2, the two handoff rules).
+- [x] `handoff` a finished leave carries exactly the carried set; a join keeps standings (E2, PR ENT-2a).
+- [ ] `handoff-link` the organization's link publishes before it asks to leave (model rule enterprise-leave-carry#OwnLeaveKeepsMembers, E2, PR ENT-2b).
 - [ ] `org-link` join and leave, the view cache with its maximum age, `enterprise.status` (E2).
 - [ ] `stress` eval stories `enterprise-of-one`, `enterprise-join`, `authority-down` in `verification/eval/enterprise/stories/` (placeholders from E0b; filled by E1 and E2).
 
@@ -74,11 +85,33 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   checks every field of `view_for` (people, rows, teams, team members, offers,
   entries, recovery) against the filter written from section 3, over every
   combination of the small domain.
-- ENTORG-007: `spec_entorg_007_contract_memory` (the memory store answers as
-  `decide`) and `spec_entorg_007_racing_changes_memory` (four changes on one
-  revision from four threads: one commits, the rest conflict) in
-  `crates/nessa-enterprise/tests/authority.rs`. SQLite and Postgres come with
-  E1.
+- ENTORG-007: `spec_entorg_007_contract_{memory,sqlite,postgres}` (each store
+  answers as `decide`) and `spec_entorg_007_racing_changes_{memory,sqlite,postgres}`
+  (four changes on one revision from four threads: one commits, the rest
+  conflict) in `crates/nessa-enterprise/tests/authority.rs`, where every other
+  authority test also runs on all three stores (`memory::`, `sqlite::`,
+  `postgres::`). `prop_entorg_007_sql_answers_as_memory_{sqlite,postgres}`
+  runs 24 seeded programs of 60 changes each against the memory store and a
+  SQL store and requires the same answers, records, versions, audit logs,
+  holders and views, and that the programs commit joins, leaves, finished
+  leaves, binds, publications and offers. SQL only: a deposed replica commits
+  nothing, a failed audit insert rolls the whole change back, everything
+  survives a restart, and a bind racing a join loses nobody. A stored audit body that no transition makes (a founding that commits, a denied request that changes something, a commit that is not the next revision of the enterprise asked, a retirement or split naming another source) is refused on read by `AuditEntry::restored`, the one constructor the codec uses (`a_stored_audit_entry_that_no_transition_makes_is_refused`). A request can hold only values the audit reads back: revisions, times, a publication's revision and the people joining are domain types with the codec's ranges (`a_request_value_the_audit_could_not_read_back_cannot_be_built`), and the store writes no audit entry that does not read back as written, answering unavailable instead (`an_audit_entry_that_would_not_read_back_is_never_written`). Model:
+  `docs/state/services/enterprise/authority-store-write.md`, controls in
+  `scripts/state-docs/probes/authority-store-write.mjs`. The whole crate runs in
+  the `conversation-checks` job of `local-auth.yml`, against its Postgres service.
+- ENTORG-011: `spec_entorg_011_*` in `crates/nessa-enterprise/tests/handoff.rs`
+  run each scenario through the in-memory authority; `prop_entorg_003` also
+  computes each change's carried set on its own (a bind adds the binder's
+  person outside an enterprise of one, a join sets the listed people, a
+  leave or removal adds the kept publication's members, a finished leave
+  clears it, nothing else changes it) and checks every finished leave holds
+  exactly that set. Model: `leave-carry.md`, controls in
+  `scripts/state-docs/probes/leave-carry.mjs`.
+- ENTORG-012: `spec_entorg_012_*` in `crates/nessa-enterprise/tests/handoff.rs`;
+  `prop_entorg_003` compares each join with holders whose standings are Active,
+  Suspended and Removed. Model: `join-standing.md`, controls in
+  `scripts/state-docs/probes/join-standing.mjs`.
 - Wire: `crates/nessa-enterprise/tests/wire.rs` and
   `scripts/enterprise-vectors.test.mjs` hold the Rust decoder and the schema
   `protocol/enterprise/v1.json` to the same vectors.

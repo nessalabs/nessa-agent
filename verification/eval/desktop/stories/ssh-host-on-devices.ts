@@ -1,5 +1,12 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import {
+  advancedMode,
+  closeSettings,
+  gateway,
+  mock,
+  story,
+  waitFor,
+} from "../../src/index.ts"
 import { openScriptedGatewayPage } from "../pages/scripted-gateway.ts"
 
 const SIDEBAR_VIEW_TOGGLE = ".sidebar-view-toggle"
@@ -37,6 +44,9 @@ export default story(
     const scripted = await openScriptedGatewayPage(baseWindow.page, {
       now,
       desktopHost: true,
+      remotes: [
+        { url: new RegExp(`127\\.0\\.0\\.1:${LOCAL_PORT}`), gatewayId: GATEWAY_ID },
+      ],
       methods: [
         "server.health",
         "auth.session",
@@ -57,6 +67,7 @@ export default story(
         "devices.list",
         "boat.status",
         "remote.list",
+        "remote.credential",
         "remote.remove",
       ],
       beforeGoto: async (page) => {
@@ -71,12 +82,12 @@ export default story(
                 return []
               return [
                 {
-                  forward: "fwd-box",
+                  forward: 1,
                   seq: 1,
                   gatewayId: GATEWAY_ID,
                   sshAlias: "box",
                   port: LOCAL_PORT,
-                  phase: "connected",
+                  phase: "up",
                   generation: 1,
                   fails: 0,
                   detail: "",
@@ -99,9 +110,17 @@ export default story(
           },
         )
       },
-      handle: (method) => {
+      handle: (method, params) => {
         if (method === "remote.list")
           return { ok: true, payload: { items: registered ? [remoteEntry] : [] } }
+        if (method === "remote.credential")
+          return {
+            ok: true,
+            payload: {
+              id: String(params.id ?? ""),
+              credential: "eval-remote-credential",
+            },
+          }
         if (method === "remote.remove") {
           registered = false
           return { ok: true, payload: remoteEntry }
@@ -115,6 +134,14 @@ export default story(
 
     try {
       const { page } = scripted
+      await waitFor(
+        () => page.locator("[data-workspace]").count(),
+        (count) => count > 0,
+        abort,
+        "workspace to mount before turning on Advanced mode",
+      )
+      await advancedMode(page, abort)
+      await closeSettings(page, abort)
       const toggle = page.locator(SIDEBAR_VIEW_TOGGLE).first()
       await waitFor(
         () => toggle.count(),

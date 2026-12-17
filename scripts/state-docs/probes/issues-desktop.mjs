@@ -536,4 +536,85 @@ export const probes = [
         "  /\\ UNCHANGED <<seq, view>>\n",
       ),
   },
+  {
+    document: "desktop-provider-slot",
+    name: "Send a slot page's write to the issue the page names",
+    expectedRules: ["SentToItsOwnIssue"],
+    mutate: (spec) =>
+      spec.replace(
+        "target |-> a.issue, src |-> a.src",
+        "target |-> a.target, src |-> a.src",
+      ),
+  },
+  {
+    document: "desktop-provider-slot",
+    name: "Let a slot page call any provider tool",
+    expectedRules: ["SentOnlyWrites"],
+    mutate: (spec) => spec.replace("Admit(a) == a.tool \\in Writes /\\ ", "Admit(a) == "),
+  },
+  {
+    document: "desktop-provider-slot",
+    name: "Admit a call from a page that was closed, replaced, or opened under an ended source or grant",
+    expectedRules: ["SentFromLivePage", "SentToItsOwnIssue", "SentWithinGrant"],
+    mutate: (spec) =>
+      spec.replace('/\\ slot.state = "Shown" /\\ a.page = slot.page', "/\\ TRUE"),
+  },
+  {
+    document: "desktop-provider-slot",
+    name: "Keep showing the version the page opened with after the issue changed",
+    expectedRules: ["ShownIsCurrent"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ slot\' = IF slot.state = "Shown" THEN [slot EXCEPT !.ver = version + 1] ELSE slot\n  /\\ UNCHANGED <<source, access, pages, asks, sent>>',
+        "  /\\ UNCHANGED <<slot, source, access, pages, asks, sent>>",
+      ),
+  },
+  {
+    document: "desktop-provider-slot",
+    name: "Keep a slot page open after access ended",
+    expectedRules: ["ShownOnlyWithAccess"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ access /\\ access' = FALSE\n  /\\ slot' = Closed\n  /\\ UNCHANGED <<version, source, pages, asks, sent>>",
+        "  /\\ access /\\ access' = FALSE\n  /\\ UNCHANGED <<version, source, pages, slot, asks, sent>>",
+      ),
+  },
+  {
+    document: "desktop-provider-slot-view",
+    name: "Paint any answer for the slot, not only the newest request's",
+    expectedRules: ["PaintedIsTold"],
+    mutate: (spec) => spec.replace("/\\ m.req = slot.req /\\ m.fence", "/\\ m.fence"),
+  },
+  {
+    document: "desktop-provider-slot-view",
+    name: "Paint an answer from past a fence the window was not told of",
+    expectedRules: ["PaintedIsTold"],
+    mutate: (spec) => spec.replace(" /\\ m.fence = slot.fence\n", "\n"),
+  },
+  {
+    document: "desktop-provider-slot-view",
+    name: "Keep the painted page when a newer issue version is told",
+    expectedRules: ["PaintedIsTold"],
+    mutate: (spec) => spec.replace("ELSE IF Now.ver > slot.ver", "ELSE IF FALSE"),
+  },
+  {
+    document: "desktop-provider-slot-view",
+    name: "Keep the slot open past a source switch or lost access",
+    expectedRules: ["PaintedIsTold"],
+    mutate: (spec) =>
+      spec.replace(
+        "THEN slot' = Closed /\\ UNCHANGED <<seq, reads>>",
+        "THEN UNCHANGED <<slot, seq, reads>>",
+      ),
+  },
+  {
+    document: "desktop-provider-slot-view",
+    name: "Show a page whatever the answer said",
+    expectedRules: ["PaintedMatchesOffer"],
+    mutate: (spec) =>
+      spec.replace(
+        'state |-> IF m.page = "none" THEN "Plain" ELSE "Shown"',
+        'state |-> "Shown"',
+      ),
+  },
 ]

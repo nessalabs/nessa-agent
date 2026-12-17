@@ -91,3 +91,13 @@ export { readPageContext } from "./app/adapters/dom/page-context"
 export { platformFor, sandboxFor } from "./app/adapters/dom/sandbox-origin"
 export { gatewayApps, type GatewayApps } from "./app/adapters/gateway/gateway-apps"
 export { appPluginId, isAppPluginId } from "./app/model/app-ref"
+export { AppView } from "./app/ui/app-view"
+export { appPlugin } from "./app/ui/app-plugin"
+export { useHostContext } from "./adapters/dom/host-context"
+export type {
+  CallRead,
+  McpAppCalls,
+  McpAppServer,
+  ServerAnswer,
+} from "./app/application/ports"
+export type { JsonObject } from "./app/model/json-rpc"

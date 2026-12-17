@@ -1,5 +1,5 @@
 use super::record::EnterpriseRecord;
-use super::values::{OrgPolicy, PersonId};
+use super::values::{OrgPolicy, PersonId, Revision};
 use nessa_auth::domain::org_statement::MAX_ORG_KEYS;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{DomainError, GroupId, GroupName, OrganizationId};
@@ -84,8 +84,8 @@ impl OrgPublication {
                 reason,
             })
         };
-        if parts.revision == 0 {
-            return invalid("revision must be at least 1");
+        if Revision::new(parts.revision).is_err() {
+            return invalid("revision must be 1 to 2^53-1");
         }
         if parts.members.len() > MAX_PUBLISHED_PEOPLE
             || parts.teams.len() > MAX_PUBLISHED_TEAMS

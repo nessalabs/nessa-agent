@@ -14,7 +14,19 @@ export function gatewayHost({
   panel = false,
   zoomSteps = null,
   runtimeCopy = null,
+  firstLaunch = false,
 }) {
+  if (!firstLaunch) {
+    try {
+      if (window.localStorage.getItem("nessa.desktop.activeWorkspace.v1") === null)
+        window.localStorage.setItem(
+          "nessa.desktop.activeWorkspace.v1",
+          JSON.stringify({ activeWorkspaceId: "local", chosen: true }),
+        )
+    } catch (error) {
+      void error
+    }
+  }
   const started = setup || panel
   const APPS_CHANGED = "nessa://installed-apps-changed"
   const launchers = new Map()
@@ -131,7 +143,7 @@ export function gatewayHost({
       if (command === "vault_command")
         return typeof window.__NESSA_VAULT_COMMAND === "function"
           ? window.__NESSA_VAULT_COMMAND(args.request)
-          : new Promise(() => {})
+          : Promise.resolve({ ok: true, status: { state: "unlocked" } })
       if (command === "vault_biometrics")
         return typeof window.__NESSA_VAULT_BIOMETRICS === "function"
           ? window

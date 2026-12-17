@@ -1,0 +1,1225 @@
+{
+  "vectors": [
+    {
+      "name": "describe-with-details-slot",
+      "def": "provider_describe.output",
+      "valid": true,
+      "value": {
+        "protocol": "nessa.provider/1",
+        "classification": "shareable",
+        "slots": [
+          {
+            "slot": "issue.details",
+            "uri": "ui://github/issue-details"
+          }
+        ]
+      }
+    },
+    {
+      "name": "describe-read-only-no-slots",
+      "def": "provider_describe.output",
+      "valid": true,
+      "value": {
+        "protocol": "nessa.provider/1",
+        "classification": "localOnly",
+        "slots": []
+      }
+    },
+    {
+      "name": "open-old-write-capability",
+      "def": "provider_open.output",
+      "valid": false,
+      "value": {
+        "classification": "shareable",
+        "capabilities": ["read", "writeBack"]
+      }
+    },
+    {
+      "name": "describe-slot-over-https",
+      "def": "provider_describe.output",
+      "valid": false,
+      "value": {
+        "protocol": "nessa.provider/1",
+        "classification": "shareable",
+        "slots": [
+          {
+            "slot": "issue.details",
+            "uri": "https://example.invalid/page"
+          }
+        ]
+      }
+    },
+    {
+      "name": "describe-unknown-slot",
+      "def": "provider_describe.output",
+      "valid": false,
+      "value": {
+        "protocol": "nessa.provider/1",
+        "classification": "shareable",
+        "slots": [
+          {
+            "slot": "board.header",
+            "uri": "ui://x/y"
+          }
+        ]
+      }
+    },
+    {
+      "name": "open-scope",
+      "def": "provider_open.input",
+      "valid": true,
+      "value": {
+        "scope": "repository-42"
+      }
+    },
+    {
+      "name": "open-unclassified",
+      "def": "provider_open.output",
+      "valid": false,
+      "value": {
+        "capabilities": ["read"]
+      }
+    },
+    {
+      "name": "changed-from-start",
+      "def": "provider_changed.input",
+      "valid": true,
+      "value": {
+        "scope": "repository-42",
+        "cursor": null
+      }
+    },
+    {
+      "name": "changed-missing-cursor",
+      "def": "provider_changed.input",
+      "valid": false,
+      "value": {
+        "scope": "repository-42"
+      }
+    },
+    {
+      "name": "changed-page",
+      "def": "provider_changed.output",
+      "valid": true,
+      "value": {
+        "page": {
+          "cursor": "ctx:/+not-a-time==",
+          "more": false,
+          "changes": [
+            {
+              "kind": "put",
+              "handle": "review-1",
+              "address": {
+                "scope": "team-with-dashes",
+                "item": "R-1"
+              },
+              "version": "v3",
+              "contentKind": "review",
+              "classification": "shareable"
+            },
+            {
+              "kind": "put",
+              "handle": "item-lifetime-8",
+              "address": {
+                "scope": "team-with-dashes",
+                "item": "b29e2495-cfef-4d53-b860-197e0b85b29d"
+              },
+              "version": "e-tag-8",
+              "contentKind": "issue",
+              "classification": "shareable"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "changed-unclassified-put",
+      "def": "provider_changed.output",
+      "valid": false,
+      "value": {
+        "page": {
+          "cursor": "ctx:/+not-a-time==",
+          "more": false,
+          "changes": [
+            {
+              "kind": "put",
+              "handle": "review-1",
+              "address": {
+                "scope": "team-with-dashes",
+                "item": "R-1"
+              },
+              "version": "v3",
+              "contentKind": "review"
+            },
+            {
+              "kind": "put",
+              "handle": "item-lifetime-8",
+              "address": {
+                "scope": "team-with-dashes",
+                "item": "b29e2495-cfef-4d53-b860-197e0b85b29d"
+              },
+              "version": "e-tag-8",
+              "contentKind": "issue"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "visible-local-only",
+      "def": "provider_visible.output",
+      "valid": true,
+      "value": {
+        "classification": "localOnly"
+      }
+    },
+    {
+      "name": "read-issue-with-native",
+      "def": "provider_read.output",
+      "valid": true,
+      "value": {
+        "classification": "shareable",
+        "content": {
+          "kind": "issue",
+          "title": "Synthetic caf\u00e9",
+          "body": "Fixture text",
+          "workflow": {
+            "state": "review",
+            "native": "Awaiting second reader",
+            "labels": ["sev-2"]
+          },
+          "assignees": [],
+          "comments": [
+            {
+              "comment": "c-1",
+              "author": "reader",
+              "body": "Fixture comment",
+              "reactions": []
+            }
+          ],
+          "reviewHandles": ["review-1"],
+          "url": "https://github.com/acme/app/issues/7",
+          "reactions": [
+            {
+              "reaction": "+1",
+              "count": 2,
+              "mine": true
+            }
+          ]
+        },
+        "native": {
+          "reactions": {
+            "+1": 2
+          },
+          "milestone": "v2"
+        }
+      }
+    },
+    {
+      "name": "read-review",
+      "def": "provider_read.output",
+      "valid": true,
+      "value": {
+        "classification": "localOnly",
+        "content": {
+          "kind": "review",
+          "title": "Synthetic review",
+          "revisions": [
+            {
+              "revision": "r-one",
+              "files": [
+                {
+                  "file": "f-one",
+                  "path": "one.txt",
+                  "source": {
+                    "kind": "diff",
+                    "origin": {
+                      "kind": "snapshot",
+                      "handle": "upload-1"
+                    },
+                    "patch": "@@ -1 +1 @@\n-old\n+new\n"
+                  }
+                },
+                {
+                  "file": "f-two",
+                  "path": "two.txt",
+                  "source": {
+                    "kind": "checkout",
+                    "repository": "registered-two",
+                    "base": "1111111111111111111111111111111111111111",
+                    "head": "2222222222222222222222222222222222222222"
+                  }
+                },
+                {
+                  "file": "f-three",
+                  "path": "one.txt",
+                  "source": {
+                    "kind": "diff",
+                    "origin": {
+                      "kind": "repository",
+                      "handle": "repo-three"
+                    },
+                    "patch": "@@ -1 +1 @@\n-old\n+new\n"
+                  }
+                }
+              ]
+            },
+            {
+              "revision": "r-two",
+              "files": [
+                {
+                  "file": "f-one",
+                  "path": "one.txt",
+                  "source": {
+                    "kind": "diff",
+                    "origin": {
+                      "kind": "snapshot",
+                      "handle": "upload-1"
+                    },
+                    "patch": "@@ -1 +1 @@\n-old\n+new\n"
+                  }
+                }
+              ]
+            }
+          ],
+          "threads": [
+            {
+              "thread": "t-1",
+              "anchor": {
+                "revision": "r-one",
+                "file": "f-one",
+                "side": "after",
+                "line": 1
+              },
+              "resolved": false,
+              "comments": [
+                {
+                  "comment": "c-1",
+                  "author": "user-1",
+                  "body": "Synthetic",
+                  "reactions": []
+                }
+              ]
+            },
+            {
+              "thread": "t-2",
+              "anchor": {
+                "revision": "r-one",
+                "file": "f-one",
+                "side": "after",
+                "line": 1
+              },
+              "resolved": false,
+              "comments": [
+                {
+                  "comment": "c-2",
+                  "author": "user-1",
+                  "body": "Synthetic",
+                  "reactions": []
+                }
+              ]
+            }
+          ],
+          "verdicts": [
+            {
+              "revision": "r-two",
+              "reviewer": "reader",
+              "verdict": "approve"
+            }
+          ],
+          "status": {
+            "lifecycle": "open",
+            "mergeability": "mergeable",
+            "checks": [
+              {
+                "name": "Tests",
+                "status": "pass"
+              }
+            ]
+          }
+        },
+        "native": {}
+      }
+    },
+    {
+      "name": "read-without-native",
+      "def": "provider_read.output",
+      "valid": false,
+      "value": {
+        "classification": "shareable",
+        "content": {
+          "kind": "issue",
+          "title": "Synthetic caf\u00e9",
+          "body": "Fixture text",
+          "workflow": {
+            "state": "review",
+            "native": "Awaiting second reader",
+            "labels": ["sev-2"]
+          },
+          "assignees": [],
+          "comments": [
+            {
+              "comment": "c-1",
+              "author": "reader",
+              "body": "Fixture comment",
+              "reactions": []
+            }
+          ],
+          "reviewHandles": ["review-1"],
+          "url": "https://github.com/acme/app/issues/7",
+          "reactions": [
+            {
+              "reaction": "+1",
+              "count": 2,
+              "mine": true
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "read-native-not-object",
+      "def": "provider_read.output",
+      "valid": false,
+      "value": {
+        "classification": "shareable",
+        "content": {
+          "kind": "issue",
+          "title": "Synthetic caf\u00e9",
+          "body": "Fixture text",
+          "workflow": {
+            "state": "review",
+            "native": "Awaiting second reader",
+            "labels": ["sev-2"]
+          },
+          "assignees": [],
+          "comments": [
+            {
+              "comment": "c-1",
+              "author": "reader",
+              "body": "Fixture comment",
+              "reactions": []
+            }
+          ],
+          "reviewHandles": ["review-1"],
+          "url": "https://github.com/acme/app/issues/7",
+          "reactions": [
+            {
+              "reaction": "+1",
+              "count": 2,
+              "mine": true
+            }
+          ]
+        },
+        "native": "{}"
+      }
+    },
+    {
+      "name": "comment-with-intent",
+      "def": "provider_comment.input",
+      "valid": true,
+      "value": {
+        "scope": "repository-42",
+        "handle": "I_1",
+        "version": "v3",
+        "intent": "intent-9",
+        "body": "Looks good"
+      }
+    },
+    {
+      "name": "describe-with-capabilities",
+      "def": "provider_describe.output",
+      "valid": false,
+      "value": {
+        "protocol": "nessa.provider/1",
+        "classification": "shareable",
+        "slots": [],
+        "capabilities": ["read"]
+      }
+    },
+    {
+      "name": "visible-without-scope",
+      "def": "provider_visible.input",
+      "valid": false,
+      "value": {
+        "handle": "I_1",
+        "version": "v3"
+      }
+    },
+    {
+      "name": "read-issue-without-url",
+      "def": "provider_read.output",
+      "valid": false,
+      "value": {
+        "classification": "shareable",
+        "content": {
+          "kind": "issue",
+          "title": "Synthetic caf\u00e9",
+          "body": "Fixture text",
+          "workflow": {
+            "state": "review",
+            "native": "Awaiting second reader",
+            "labels": ["sev-2"]
+          },
+          "assignees": [],
+          "comments": [
+            {
+              "comment": "c-1",
+              "author": "reader",
+              "body": "Fixture comment",
+              "reactions": []
+            }
+          ],
+          "reviewHandles": ["review-1"],
+          "reactions": [
+            {
+              "reaction": "+1",
+              "count": 2,
+              "mine": true
+            }
+          ]
+        },
+        "native": {}
+      }
+    },
+    {
+      "name": "changed-page-over-100",
+      "def": "provider_changed.output",
+      "valid": false,
+      "value": {
+        "page": {
+          "cursor": "c",
+          "more": true,
+          "changes": [
+            {
+              "kind": "remove",
+              "handle": "I_0"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_1"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_2"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_3"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_4"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_5"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_6"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_7"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_8"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_9"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_10"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_11"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_12"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_13"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_14"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_15"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_16"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_17"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_18"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_19"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_20"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_21"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_22"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_23"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_24"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_25"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_26"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_27"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_28"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_29"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_30"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_31"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_32"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_33"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_34"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_35"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_36"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_37"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_38"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_39"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_40"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_41"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_42"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_43"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_44"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_45"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_46"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_47"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_48"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_49"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_50"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_51"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_52"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_53"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_54"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_55"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_56"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_57"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_58"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_59"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_60"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_61"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_62"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_63"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_64"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_65"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_66"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_67"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_68"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_69"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_70"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_71"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_72"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_73"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_74"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_75"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_76"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_77"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_78"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_79"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_80"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_81"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_82"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_83"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_84"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_85"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_86"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_87"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_88"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_89"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_90"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_91"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_92"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_93"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_94"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_95"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_96"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_97"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_98"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_99"
+            },
+            {
+              "kind": "remove",
+              "handle": "I_100"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "comment-without-intent",
+      "def": "provider_comment.input",
+      "valid": false,
+      "value": {
+        "scope": "repository-42",
+        "handle": "I_1",
+        "version": "v3",
+        "body": "Looks good"
+      }
+    },
+    {
+      "name": "comment-empty-body",
+      "def": "provider_comment.input",
+      "valid": false,
+      "value": {
+        "scope": "repository-42",
+        "handle": "I_1",
+        "version": "v3",
+        "intent": "intent-9",
+        "body": ""
+      }
+    },
+    {
+      "name": "comment-posted",
+      "def": "provider_comment.output",
+      "valid": true,
+      "value": {
+        "classification": "shareable",
+        "comment": "IC_77"
+      }
+    },
+    {
+      "name": "react-on-comment",
+      "def": "provider_react.input",
+      "valid": true,
+      "value": {
+        "scope": "repository-42",
+        "handle": "I_1",
+        "version": "v3",
+        "intent": "intent-10",
+        "target": {
+          "kind": "comment",
+          "comment": "IC_77"
+        },
+        "reaction": "+1",
+        "on": true
+      }
+    },
+    {
+      "name": "react-on-issue-off",
+      "def": "provider_react.input",
+      "valid": true,
+      "value": {
+        "scope": "repository-42",
+        "handle": "I_1",
+        "version": "v3",
+        "intent": "intent-11",
+        "target": {
+          "kind": "issue"
+        },
+        "reaction": "rocket",
+        "on": false
+      }
+    },
+    {
+      "name": "react-free-text",
+      "def": "provider_react.input",
+      "valid": false,
+      "value": {
+        "scope": "repository-42",
+        "handle": "I_1",
+        "version": "v3",
+        "intent": "intent-12",
+        "target": {
+          "kind": "issue"
+        },
+        "reaction": "Great job!",
+        "on": true
+      }
+    },
+    {
+      "name": "react-applied",
+      "def": "provider_react.output",
+      "valid": true,
+      "value": {
+        "classification": "shareable",
+        "on": true
+      }
+    },
+    {
+      "name": "failure-shareable-conflict",
+      "def": "failure",
+      "valid": true,
+      "value": {
+        "code": "conflict",
+        "classification": "shareable"
+      }
+    },
+    {
+      "name": "failure-item-gone",
+      "def": "failure",
+      "valid": true,
+      "value": {
+        "code": "gone"
+      }
+    },
+    {
+      "name": "failure-unknown-code",
+      "def": "failure",
+      "valid": false,
+      "value": {
+        "code": "timeout"
+      }
+    },
+    {
+      "name": "slot-input-issue",
+      "def": "slotInput",
+      "valid": true,
+      "value": {
+        "slot": "issue.details",
+        "scope": "repository-42",
+        "handle": "I_1",
+        "version": "v3",
+        "content": {
+          "kind": "issue",
+          "title": "Synthetic caf\u00e9",
+          "body": "Fixture text",
+          "workflow": {
+            "state": "review",
+            "native": "Awaiting second reader",
+            "labels": ["sev-2"]
+          },
+          "assignees": [],
+          "comments": [
+            {
+              "comment": "c-1",
+              "author": "reader",
+              "body": "Fixture comment",
+              "reactions": []
+            }
+          ],
+          "reviewHandles": ["review-1"],
+          "url": "https://github.com/acme/app/issues/7",
+          "reactions": [
+            {
+              "reaction": "+1",
+              "count": 2,
+              "mine": true
+            }
+          ]
+        },
+        "native": {
+          "milestone": "v2"
+        }
+      }
+    },
+    {
+      "name": "slot-input-review",
+      "def": "slotInput",
+      "valid": false,
+      "value": {
+        "slot": "issue.details",
+        "scope": "repository-42",
+        "handle": "R_1",
+        "version": "v1",
+        "content": {
+          "kind": "review",
+          "title": "Synthetic review",
+          "revisions": [
+            {
+              "revision": "r-one",
+              "files": [
+                {
+                  "file": "f-one",
+                  "path": "one.txt",
+                  "source": {
+                    "kind": "diff",
+                    "origin": {
+                      "kind": "snapshot",
+                      "handle": "upload-1"
+                    },
+                    "patch": "@@ -1 +1 @@\n-old\n+new\n"
+                  }
+                },
+                {
+                  "file": "f-two",
+                  "path": "two.txt",
+                  "source": {
+                    "kind": "checkout",
+                    "repository": "registered-two",
+                    "base": "1111111111111111111111111111111111111111",
+                    "head": "2222222222222222222222222222222222222222"
+                  }
+                },
+                {
+                  "file": "f-three",
+                  "path": "one.txt",
+                  "source": {
+                    "kind": "diff",
+                    "origin": {
+                      "kind": "repository",
+                      "handle": "repo-three"
+                    },
+                    "patch": "@@ -1 +1 @@\n-old\n+new\n"
+                  }
+                }
+              ]
+            },
+            {
+              "revision": "r-two",
+              "files": [
+                {
+                  "file": "f-one",
+                  "path": "one.txt",
+                  "source": {
+                    "kind": "diff",
+                    "origin": {
+                      "kind": "snapshot",
+                      "handle": "upload-1"
+                    },
+                    "patch": "@@ -1 +1 @@\n-old\n+new\n"
+                  }
+                }
+              ]
+            }
+          ],
+          "threads": [
+            {
+              "thread": "t-1",
+              "anchor": {
+                "revision": "r-one",
+                "file": "f-one",
+                "side": "after",
+                "line": 1
+              },
+              "resolved": false,
+              "comments": [
+                {
+                  "comment": "c-1",
+                  "author": "user-1",
+                  "body": "Synthetic",
+                  "reactions": []
+                }
+              ]
+            },
+            {
+              "thread": "t-2",
+              "anchor": {
+                "revision": "r-one",
+                "file": "f-one",
+                "side": "after",
+                "line": 1
+              },
+              "resolved": false,
+              "comments": [
+                {
+                  "comment": "c-2",
+                  "author": "user-1",
+                  "body": "Synthetic",
+                  "reactions": []
+                }
+              ]
+            }
+          ],
+          "verdicts": [
+            {
+              "revision": "r-two",
+              "reviewer": "reader",
+              "verdict": "approve"
+            }
+          ],
+          "status": {
+            "lifecycle": "open",
+            "mergeability": "mergeable",
+            "checks": [
+              {
+                "name": "Tests",
+                "status": "pass"
+              }
+            ]
+          }
+        },
+        "native": {}
+      }
+    },
+    {
+      "name": "read-issue-reaction-without-mine",
+      "def": "provider_read.output",
+      "valid": false,
+      "value": {
+        "classification": "shareable",
+        "content": {
+          "kind": "issue",
+          "title": "Synthetic caf\u00e9",
+          "body": "Fixture text",
+          "workflow": {
+            "state": "review",
+            "native": "Awaiting second reader",
+            "labels": ["sev-2"]
+          },
+          "assignees": [],
+          "comments": [
+            {
+              "comment": "c-1",
+              "author": "reader",
+              "body": "Fixture comment",
+              "reactions": []
+            }
+          ],
+          "reviewHandles": ["review-1"],
+          "url": "https://github.com/acme/app/issues/7",
+          "reactions": [
+            {
+              "reaction": "+1",
+              "count": 1
+            }
+          ]
+        },
+        "native": {}
+      }
+    }
+  ]
+}

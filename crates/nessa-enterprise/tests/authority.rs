@@ -4,16 +4,19 @@ use common::*;
 use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::application::{
     Authority, BindAnswer, EnterpriseFeed, EnterpriseIdSource, EnterpriseStore, StoreAnswer,
-    StoreFacts, ViewAnswer,
+    StoreFacts, StoreRead, ViewAnswer,
 };
 use nessa_enterprise::domain::{
-    Acceptance, Actor, AdminSet, AuditCause, AuditEntry, AuditOutcome, Change, Directory,
-    EnterpriseId, EnterpriseRecord, HeldMark, InviteId, OrgName, OrgPolicy, OrgState, PersonId,
-    Refusal, Revision, DEFAULT_MAX_AGE_MS,
+    Acceptance, Action, Actor, AdminSet, AuditCause, AuditEntry, AuditOutcome, Change, Directory,
+    EnterpriseId, EnterpriseRecord, HeldMark, InviteId, JoiningPeople, Milliseconds, OrgName,
+    OrgPolicy, OrgState, PersonId, Refusal, Revision, DEFAULT_MAX_AGE_MS, MAX_REVISION,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
-use std::sync::atomic::{AtomicU8, Ordering};
+use nessa_enterprise::infrastructure::sql::{SqlEnterpriseStore, SCHEMA};
+use nessa_sql::{PostgresTarget, SqlStore};
+use std::collections::BTreeSet;
+use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::Arc;
 
 struct Counter(AtomicU8);
@@ -32,8 +35,120 @@ impl EnterpriseIdSource for Counter {
     }
 }
 
+trait Stores: EnterpriseStore + EnterpriseFeed {}
+
+impl<T: EnterpriseStore + EnterpriseFeed> Stores for T {}
+
+#[derive(Clone, Copy, Debug)]
+enum Kind {
+    Memory,
+    Sqlite,
+    Postgres,
+}
+
+enum Place {
+    Memory,
+    Sqlite(Arc<tempfile::TempDir>),
+    Postgres(PostgresTarget),
+}
+
+static OPENED: AtomicUsize = AtomicUsize::new(0);
+
+impl Place {
+    fn new(kind: Kind) -> Option<Self> {
+        match kind {
+            Kind::Memory => Some(Self::Memory),
+            Kind::Sqlite => Some(Self::Sqlite(Arc::new(tempfile::tempdir().unwrap()))),
+            Kind::Postgres => {
+                let Ok(url) = std::env::var("NESSA_POSTGRES_URL") else {
+                    eprintln!(
+                        "NESSA_POSTGRES_URL is not set; the Postgres enterprise store did not run"
+                    );
+                    return None;
+                };
+                let database = nessa_postgres::BlockingDatabase::open(
+                    &url,
+                    nessa_postgres::PoolOptions::default(),
+                )
+                .unwrap();
+                let n = OPENED.fetch_add(1, Ordering::SeqCst);
+                Some(Self::Postgres(PostgresTarget {
+                    database,
+                    schema: format!("enterprise_test_{}_{n}", std::process::id()),
+                }))
+            }
+        }
+    }
+
+    fn sql(&self, epoch: u64) -> SqlStore {
+        let epoch = nessa_deployment::Epoch::new(epoch).unwrap();
+        match self {
+            Self::Memory => panic!("the memory store has no SQL"),
+            Self::Sqlite(directory) => {
+                let path = directory.path().join("enterprise").join("authority.sqlite");
+                nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
+                SqlStore::sqlite(&path, SCHEMA, epoch).unwrap()
+            }
+            Self::Postgres(target) => SqlStore::postgres(target, SCHEMA, epoch).unwrap(),
+        }
+    }
+
+    fn open(&self) -> Arc<dyn Stores> {
+        match self {
+            Self::Memory => Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS)),
+            Self::Sqlite(_) | Self::Postgres(_) => {
+                Arc::new(SqlEnterpriseStore::new(self.sql(1), DEFAULT_MAX_AGE_MS))
+            }
+        }
+    }
+}
+
+#[derive(Clone)]
+struct Probe(Arc<dyn Stores>);
+
+impl Probe {
+    async fn read(&self, enterprise: &EnterpriseId) -> Option<EnterpriseRecord> {
+        self.0.read(enterprise).await.unwrap()
+    }
+
+    async fn holder_of(&self, organization: &OrganizationId) -> Option<EnterpriseId> {
+        self.0.holder_of(organization).await.unwrap()
+    }
+
+    async fn audit(&self, enterprise: &EnterpriseId) -> Vec<AuditEntry> {
+        self.0.audit(enterprise).await.unwrap()
+    }
+
+    async fn record_at(
+        &self,
+        enterprise: &EnterpriseId,
+        revision: Revision,
+    ) -> Option<EnterpriseRecord> {
+        self.0.record_at(enterprise, revision).await.unwrap()
+    }
+
+    async fn view(
+        &self,
+        organization: &OrganizationId,
+        after: Option<HeldMark>,
+        now_ms: u64,
+    ) -> ViewAnswer {
+        self.0.view(organization, after, now_ms).await
+    }
+
+    async fn create(&self, record: EnterpriseRecord) {
+        let revision = record.revision();
+        assert_eq!(
+            self.0.found(record, &Actor::Authority, 0).await,
+            StoreAnswer::Committed(revision)
+        );
+    }
+}
+
 struct World {
-    store: Arc<MemoryAuthority>,
+    place: Place,
+    raw: Arc<dyn Stores>,
+    store: Probe,
     authority: Authority,
     e: EnterpriseId,
 }
@@ -42,30 +157,63 @@ fn admin() -> Actor {
     Actor::Person(person(1))
 }
 
-async fn world() -> World {
-    let store = Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS));
-    store
-        .create(served("ent-e", person(1), "sub-1"), Actor::Authority, 0)
-        .await
-        .unwrap();
-    store
-        .create(of_one("solo-o1", &org("o1"), 11), Actor::Authority, 0)
-        .await
-        .unwrap();
-    store
-        .create(of_one("solo-o2", &org("o2"), 12), Actor::Authority, 0)
-        .await
-        .unwrap();
-    let authority = Authority::new(
-        store.clone(),
-        Arc::new(CedarEnterprisePolicy::new().unwrap()),
-        Arc::new(Counter(AtomicU8::new(0))),
-    );
-    World {
+fn authority_over(store: Arc<dyn Stores>, first: u8) -> Authority {
+    Authority::new(
         store,
-        authority,
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(Counter(AtomicU8::new(first))),
+    )
+}
+
+async fn world_on(kind: Kind) -> Option<World> {
+    let place = Place::new(kind)?;
+    let raw = place.open();
+    let store = Probe(raw.clone());
+    store.create(served("ent-e", person(1), "sub-1")).await;
+    store.create(of_one("solo-o1", &org("o1"), 11)).await;
+    store.create(of_one("solo-o2", &org("o2"), 12)).await;
+    Some(World {
+        place,
+        authority: authority_over(raw.clone(), 0),
+        raw,
+        store,
         e: enterprise("ent-e"),
-    }
+    })
+}
+
+macro_rules! on_every_store {
+    ($($case:ident),* $(,)?) => {
+        mod memory {
+            $(
+                #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+                async fn $case() {
+                    if let Some(world) = super::world_on(super::Kind::Memory).await {
+                        super::$case(world).await;
+                    }
+                }
+            )*
+        }
+        mod sqlite {
+            $(
+                #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+                async fn $case() {
+                    if let Some(world) = super::world_on(super::Kind::Sqlite).await {
+                        super::$case(world).await;
+                    }
+                }
+            )*
+        }
+        mod postgres {
+            $(
+                #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+                async fn $case() {
+                    if let Some(world) = super::world_on(super::Kind::Postgres).await {
+                        super::$case(world).await;
+                    }
+                }
+            )*
+        }
+    };
 }
 
 fn acceptance(invite: InviteId, organization: &OrganizationId, current: &str) -> Acceptance {
@@ -76,7 +224,7 @@ fn acceptance(invite: InviteId, organization: &OrganizationId, current: &str) ->
         current_enterprise: enterprise(current),
         keys: keys(20),
         origin: None,
-        people: vec![],
+        people: JoiningPeople::default(),
     }
 }
 
@@ -86,7 +234,7 @@ impl World {
         let change = Change::Invite {
             invite: id.clone(),
             organization_name: OrgName::new("Org").unwrap(),
-            expires_at_ms: 1_000,
+            expires_at_ms: Milliseconds::new(1_000).unwrap(),
         };
         assert!(matches!(
             self.authority
@@ -113,9 +261,7 @@ impl World {
     }
 }
 
-#[tokio::test]
-async fn two_orgs_join_and_leave_their_enterprises_of_one() {
-    let world = world().await;
+async fn two_orgs_join_and_leave_their_enterprises_of_one(world: World) {
     assert!(matches!(
         world.join(&org("o1"), "solo-o1").await,
         StoreAnswer::Committed(_)
@@ -133,16 +279,12 @@ async fn two_orgs_join_and_leave_their_enterprises_of_one() {
     assert!(record.is_joined(&org("o1")) && record.is_joined(&org("o2")));
 }
 
-#[tokio::test]
-async fn an_acceptance_naming_an_old_enterprise_of_one_is_refused() {
-    let world = world().await;
+async fn an_acceptance_naming_an_old_enterprise_of_one_is_refused(world: World) {
     let answer = world.join(&org("o1"), "solo-stale").await;
     assert_eq!(answer, StoreAnswer::Refused(Refusal::AcceptanceStale));
 }
 
-#[tokio::test]
-async fn a_finished_leave_makes_a_new_enterprise_of_one() {
-    let world = world().await;
+async fn a_finished_leave_makes_a_new_enterprise_of_one(world: World) {
     assert!(matches!(
         world.join(&org("o1"), "solo-o1").await,
         StoreAnswer::Committed(_)
@@ -209,29 +351,22 @@ async fn a_finished_leave_makes_a_new_enterprise_of_one() {
     ));
 }
 
-#[tokio::test]
-async fn a_join_is_refused_while_another_enterprise_holds_the_org() {
-    let world = world().await;
-    let store = world.store.clone();
-    store
-        .create(served("ent-f", person(5), "sub-5"), Actor::Authority, 0)
-        .await
-        .unwrap();
+async fn a_join_is_refused_while_another_enterprise_holds_the_org(world: World) {
+    world
+        .store
+        .create(served("ent-f", person(5), "sub-5"))
+        .await;
     assert!(matches!(
         world.join(&org("o1"), "solo-o1").await,
         StoreAnswer::Committed(_)
     ));
-    let other = Authority::new(
-        store.clone(),
-        Arc::new(CedarEnterprisePolicy::new().unwrap()),
-        Arc::new(Counter(AtomicU8::new(50))),
-    );
+    let other = authority_over(world.raw.clone(), 50);
     let f = enterprise("ent-f");
     let id = invite("f-invite");
     let change = Change::Invite {
         invite: id.clone(),
         organization_name: OrgName::new("Org").unwrap(),
-        expires_at_ms: 1_000,
+        expires_at_ms: Milliseconds::new(1_000).unwrap(),
     };
     assert!(matches!(
         other
@@ -253,9 +388,7 @@ async fn a_join_is_refused_while_another_enterprise_holds_the_org() {
     );
 }
 
-#[tokio::test]
-async fn a_join_on_an_expired_invite_is_refused() {
-    let world = world().await;
+async fn a_join_on_an_expired_invite_is_refused(world: World) {
     let id = world.invite().await;
     let change = Change::Join {
         acceptance: acceptance(id, &org("o1"), "solo-o1"),
@@ -269,13 +402,11 @@ async fn a_join_on_an_expired_invite_is_refused() {
     );
 }
 
-#[tokio::test]
-async fn spec_entorg_007_contract_memory() {
-    let world = world().await;
+async fn contract(world: World) {
     let change = Change::Invite {
         invite: invite("x"),
         organization_name: OrgName::new("Org").unwrap(),
-        expires_at_ms: 1_000,
+        expires_at_ms: Milliseconds::new(1_000).unwrap(),
     };
     let stale = Revision::new(7).unwrap();
     assert_eq!(
@@ -320,14 +451,12 @@ async fn spec_entorg_007_contract_memory() {
     );
 }
 
-#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
-async fn spec_entorg_007_racing_changes_memory() {
-    let world = world().await;
+async fn racing_changes(world: World) {
     let actor = admin();
     let change = |index: usize| Change::Invite {
         invite: invite(&format!("race-{index}")),
         organization_name: OrgName::new("Org").unwrap(),
-        expires_at_ms: 1_000,
+        expires_at_ms: Milliseconds::new(1_000).unwrap(),
     };
     let (one, two, three, four) = (change(0), change(1), change(2), change(3));
     let race = |change| {
@@ -351,9 +480,7 @@ async fn spec_entorg_007_racing_changes_memory() {
     );
 }
 
-#[tokio::test]
-async fn bind_goes_through_a_joined_organization_and_gives_one_person() {
-    let world = world().await;
+async fn bind_goes_through_a_joined_organization_and_gives_one_person(world: World) {
     let o1 = Actor::Organization(org("o1"));
     let o2 = Actor::Organization(org("o2"));
     let bind = |actor: &'static str| {
@@ -379,9 +506,7 @@ async fn bind_goes_through_a_joined_organization_and_gives_one_person() {
     assert_eq!(first, second);
 }
 
-#[tokio::test]
-async fn a_suspended_admin_manages_nothing_and_an_org_publishes_only_its_own() {
-    let world = world().await;
+async fn a_suspended_admin_manages_nothing_and_an_org_publishes_only_its_own(world: World) {
     assert!(matches!(
         world.join(&org("o1"), "solo-o1").await,
         StoreAnswer::Committed(_)
@@ -459,9 +584,9 @@ async fn a_suspended_admin_manages_nothing_and_an_org_publishes_only_its_own() {
     );
 }
 
-#[tokio::test]
-async fn the_feed_answers_not_modified_only_for_a_recent_view_of_the_current_revision() {
-    let world = world().await;
+async fn the_feed_answers_not_modified_only_for_a_recent_view_of_the_current_revision(
+    world: World,
+) {
     assert_eq!(
         world.store.view(&org("o9"), None, 0).await,
         ViewAnswer::NotHeld
@@ -499,9 +624,7 @@ async fn the_feed_answers_not_modified_only_for_a_recent_view_of_the_current_rev
     assert_eq!(joined.issued_at_ms(), 7);
 }
 
-#[tokio::test]
-async fn every_commit_and_refusal_leaves_one_audit_entry_with_its_cause_and_actor() {
-    let world = world().await;
+async fn every_commit_and_refusal_leaves_one_audit_entry_with_its_cause_and_actor(world: World) {
     let founded = world.store.audit(&world.e).await;
     assert_eq!(founded.len(), 1);
     assert_eq!(*founded[0].actor(), Actor::Authority);
@@ -664,15 +787,19 @@ async fn every_commit_and_refusal_leaves_one_audit_entry_with_its_cause_and_acto
     assert_eq!(*created_log[0].actor(), Actor::Authority);
 }
 
-struct WithoutAudit(Arc<MemoryAuthority>);
+struct WithoutAudit(Arc<dyn Stores>);
 
 #[async_trait::async_trait]
 impl EnterpriseStore for WithoutAudit {
-    async fn read(&self, enterprise: &EnterpriseId) -> Option<EnterpriseRecord> {
+    async fn found(&self, _record: EnterpriseRecord, _actor: &Actor, _now_ms: u64) -> StoreAnswer {
+        StoreAnswer::Unavailable
+    }
+
+    async fn read(&self, enterprise: &EnterpriseId) -> StoreRead<Option<EnterpriseRecord>> {
         self.0.read(enterprise).await
     }
 
-    async fn holder_of(&self, organization: &OrganizationId) -> Option<EnterpriseId> {
+    async fn holder_of(&self, organization: &OrganizationId) -> StoreRead<Option<EnterpriseId>> {
         self.0.holder_of(organization).await
     }
 
@@ -686,7 +813,7 @@ impl EnterpriseStore for WithoutAudit {
         StoreAnswer::Unavailable
     }
 
-    async fn audit(&self, enterprise: &EnterpriseId) -> Vec<AuditEntry> {
+    async fn audit(&self, enterprise: &EnterpriseId) -> StoreRead<Vec<AuditEntry>> {
         self.0.audit(enterprise).await
     }
 
@@ -694,16 +821,14 @@ impl EnterpriseStore for WithoutAudit {
         &self,
         enterprise: &EnterpriseId,
         revision: Revision,
-    ) -> Option<EnterpriseRecord> {
+    ) -> StoreRead<Option<EnterpriseRecord>> {
         self.0.record_at(enterprise, revision).await
     }
 }
 
-#[tokio::test]
-async fn a_store_that_cannot_write_its_audit_reports_unavailable_and_nothing_commits() {
-    let w = world().await;
+async fn a_store_that_cannot_write_its_audit_reports_unavailable_and_nothing_commits(w: World) {
     let authority = Authority::new(
-        Arc::new(WithoutAudit(w.store.clone())),
+        Arc::new(WithoutAudit(w.raw.clone())),
         Arc::new(CedarEnterprisePolicy::new().unwrap()),
         Arc::new(Counter(AtomicU8::new(0))),
     );
@@ -729,9 +854,7 @@ async fn a_store_that_cannot_write_its_audit_reports_unavailable_and_nothing_com
     assert_eq!(w.store.audit(&w.e).await.len(), logged);
 }
 
-#[tokio::test]
-async fn every_audited_commit_names_a_before_revision_the_store_still_holds() {
-    let w = world().await;
+async fn every_audited_commit_names_a_before_revision_the_store_still_holds(w: World) {
     let old = w.store.read(&w.e).await.unwrap().default_policy();
     let new = OrgPolicy {
         directory: match old.directory {
@@ -767,4 +890,512 @@ async fn every_audited_commit_names_a_before_revision_the_store_still_holds() {
             .default_policy(),
         new
     );
+}
+
+on_every_store!(
+    two_orgs_join_and_leave_their_enterprises_of_one,
+    an_acceptance_naming_an_old_enterprise_of_one_is_refused,
+    a_finished_leave_makes_a_new_enterprise_of_one,
+    a_join_is_refused_while_another_enterprise_holds_the_org,
+    a_join_on_an_expired_invite_is_refused,
+    bind_goes_through_a_joined_organization_and_gives_one_person,
+    a_suspended_admin_manages_nothing_and_an_org_publishes_only_its_own,
+    the_feed_answers_not_modified_only_for_a_recent_view_of_the_current_revision,
+    every_commit_and_refusal_leaves_one_audit_entry_with_its_cause_and_actor,
+    a_store_that_cannot_write_its_audit_reports_unavailable_and_nothing_commits,
+    every_audited_commit_names_a_before_revision_the_store_still_holds,
+);
+
+async fn on(
+    kind: Kind,
+    case: fn(World) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>,
+) {
+    if let Some(world) = world_on(kind).await {
+        case(world).await;
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_007_contract_memory() {
+    on(Kind::Memory, |world| Box::pin(contract(world))).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_007_contract_sqlite() {
+    on(Kind::Sqlite, |world| Box::pin(contract(world))).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_007_contract_postgres() {
+    on(Kind::Postgres, |world| Box::pin(contract(world))).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_007_racing_changes_memory() {
+    on(Kind::Memory, |world| Box::pin(racing_changes(world))).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_007_racing_changes_sqlite() {
+    on(Kind::Sqlite, |world| Box::pin(racing_changes(world))).await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_007_racing_changes_postgres() {
+    on(Kind::Postgres, |world| Box::pin(racing_changes(world))).await;
+}
+
+macro_rules! on_sql_stores {
+    ($($case:ident),* $(,)?) => {
+        mod sql_sqlite {
+            $(
+                #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+                async fn $case() {
+                    if let Some(world) = super::world_on(super::Kind::Sqlite).await {
+                        super::$case(world).await;
+                    }
+                }
+            )*
+        }
+        mod sql_postgres {
+            $(
+                #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+                async fn $case() {
+                    if let Some(world) = super::world_on(super::Kind::Postgres).await {
+                        super::$case(world).await;
+                    }
+                }
+            )*
+        }
+    };
+}
+
+fn hide() -> Change {
+    Change::SetPolicy {
+        policy: OrgPolicy {
+            directory: Directory::Hidden,
+            ..OrgPolicy::OPEN
+        },
+    }
+}
+
+async fn a_deposed_replica_commits_nothing_and_answers_unavailable(world: World) {
+    let before = world.store.read(&world.e).await.unwrap();
+    let logged = world.store.audit(&world.e).await.len();
+    let newer = SqlEnterpriseStore::new(world.place.sql(2), DEFAULT_MAX_AGE_MS);
+    assert_eq!(
+        world
+            .authority
+            .apply_current(&world.e, &admin(), &hide(), 5)
+            .await,
+        StoreAnswer::Unavailable
+    );
+    assert_eq!(
+        world
+            .raw
+            .found(served("ent-late", person(7), "sub-7"), &Actor::Authority, 5)
+            .await,
+        StoreAnswer::Unavailable
+    );
+    assert_eq!(world.store.read(&world.e).await.unwrap(), before);
+    assert_eq!(world.store.audit(&world.e).await.len(), logged);
+    let leader = authority_over(Arc::new(newer), 60);
+    assert!(matches!(
+        leader.apply_current(&world.e, &admin(), &hide(), 6).await,
+        StoreAnswer::Committed(_)
+    ));
+}
+
+async fn a_failed_audit_write_rolls_the_whole_change_back(world: World) {
+    let refuse = match world.place {
+        Place::Sqlite(_) => {
+            "CREATE TRIGGER refuse_audit BEFORE INSERT ON enterprise_audit \
+             BEGIN SELECT RAISE(ABORT, 'audit refused'); END;"
+        }
+        Place::Postgres(_) => {
+            "CREATE FUNCTION refuse_audit() RETURNS trigger AS $$ \
+             BEGIN RAISE EXCEPTION 'audit refused'; END $$ LANGUAGE plpgsql; \
+             CREATE TRIGGER refuse_audit BEFORE INSERT ON enterprise_audit \
+             FOR EACH ROW EXECUTE FUNCTION refuse_audit();"
+        }
+        Place::Memory => unreachable!(),
+    };
+    world
+        .place
+        .sql(1)
+        .write(|tx| tx.execute_batch(refuse))
+        .unwrap();
+    let before = world.store.read(&world.e).await.unwrap();
+    assert_eq!(
+        world
+            .authority
+            .apply_current(&world.e, &admin(), &hide(), 5)
+            .await,
+        StoreAnswer::Unavailable
+    );
+    assert_eq!(
+        world
+            .raw
+            .found(served("ent-g", person(8), "sub-8"), &Actor::Authority, 5)
+            .await,
+        StoreAnswer::Unavailable
+    );
+    assert_eq!(world.store.read(&world.e).await.unwrap(), before);
+    assert_eq!(
+        world
+            .store
+            .record_at(&world.e, before.revision().next().unwrap())
+            .await,
+        None
+    );
+    assert_eq!(world.store.read(&enterprise("ent-g")).await, None);
+    let retry = SqlEnterpriseStore::new(world.place.sql(1), DEFAULT_MAX_AGE_MS);
+    assert_eq!(
+        retry
+            .found(served("ent-g", person(8), "sub-8"), &Actor::Authority, 6)
+            .await,
+        StoreAnswer::Unavailable
+    );
+}
+
+async fn an_audit_entry_that_would_not_read_back_is_never_written(world: World) {
+    let before = world.store.read(&world.e).await.unwrap();
+    let logged = world.store.audit(&world.e).await;
+    assert_eq!(
+        world
+            .authority
+            .apply_current(
+                &world.e,
+                &Actor::Person(person(9)),
+                &hide(),
+                MAX_REVISION + 1
+            )
+            .await,
+        StoreAnswer::Unavailable
+    );
+    assert_eq!(world.store.read(&world.e).await.unwrap(), before);
+    assert_eq!(world.store.audit(&world.e).await, logged);
+    assert!(matches!(
+        world
+            .authority
+            .apply_current(&world.e, &Actor::Person(person(9)), &hide(), 7)
+            .await,
+        StoreAnswer::Refused(Refusal::NotPermitted)
+    ));
+    assert_eq!(world.store.audit(&world.e).await.len(), logged.len() + 1);
+}
+
+async fn records_versions_and_audit_survive_a_restart(world: World) {
+    assert!(matches!(
+        world.join(&org("o1"), "solo-o1").await,
+        StoreAnswer::Committed(_)
+    ));
+    let reopened = Probe(world.place.open());
+    for id in [&world.e, &enterprise("solo-o1"), &enterprise("solo-o2")] {
+        assert_eq!(reopened.read(id).await, world.store.read(id).await);
+        assert_eq!(reopened.audit(id).await, world.store.audit(id).await);
+    }
+    assert_eq!(
+        reopened
+            .record_at(&enterprise("solo-o1"), Revision::FIRST)
+            .await,
+        Some(of_one("solo-o1", &org("o1"), 11))
+    );
+    assert_eq!(reopened.holder_of(&org("o1")).await, Some(world.e.clone()));
+    assert_eq!(
+        reopened.view(&org("o1"), None, 9).await,
+        world.store.view(&org("o1"), None, 9).await
+    );
+}
+
+async fn racing_join_and_bind_lose_nobody(world: World) -> bool {
+    let invite = world.invite().await;
+    let join = Change::Join {
+        acceptance: acceptance(invite, &org("o1"), "solo-o1"),
+    };
+    let solo = enterprise("solo-o1");
+    let o1 = Actor::Organization(org("o1"));
+    let bind = world
+        .authority
+        .bind(&solo, &o1, binding("sub-race"), None, named("Racer"), 0);
+    let joined = world.authority.apply_current(&world.e, &o1, &join, 0);
+    let (bound, joined) = tokio::join!(bind, joined);
+    let Ok(person) = bound else {
+        assert_eq!(bound, Err(BindAnswer::UnknownEnterprise), "join {joined:?}");
+        assert!(matches!(joined, StoreAnswer::Committed(_)));
+        return false;
+    };
+    let home = match joined {
+        StoreAnswer::Committed(_) => world.e.clone(),
+        _ => solo,
+    };
+    let held = world.store.read(&home).await.unwrap();
+    assert!(
+        held.person(&person).is_some(),
+        "{person:?} lost; join {joined:?}"
+    );
+    true
+}
+
+on_sql_stores!(
+    a_deposed_replica_commits_nothing_and_answers_unavailable,
+    a_failed_audit_write_rolls_the_whole_change_back,
+    an_audit_entry_that_would_not_read_back_is_never_written,
+    records_versions_and_audit_survive_a_restart,
+);
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn racing_join_and_bind_lose_nobody_on_every_store() {
+    for kind in [Kind::Memory, Kind::Sqlite, Kind::Postgres] {
+        let mut bound = 0;
+        for _ in 0..12 {
+            let Some(world) = world_on(kind).await else {
+                break;
+            };
+            if racing_join_and_bind_lose_nobody(world).await {
+                bound += 1;
+            }
+        }
+        if Place::new(kind).is_some() {
+            assert!(
+                bound > 0,
+                "{kind:?}: the bind never committed, so nothing was checked"
+            );
+        }
+    }
+}
+
+struct Lcg(u64);
+
+impl Lcg {
+    fn pick(&mut self, bound: usize) -> usize {
+        self.0 = self
+            .0
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1_442_695_040_888_963_407);
+        ((self.0 >> 33) % bound as u64) as usize
+    }
+}
+
+fn step(
+    random: &mut Lcg,
+    index: usize,
+    ids: &mut Vec<InviteId>,
+    holders: &[Option<EnterpriseId>; 2],
+) -> (EnterpriseId, Actor, Change) {
+    let which = random.pick(2);
+    let organization = [org("o1"), org("o2")][which].clone();
+    let home = holders[which]
+        .clone()
+        .unwrap_or_else(|| enterprise("solo-o1"));
+    let wild = random.pick(4) == 0;
+    let target = if wild {
+        [enterprise("ent-e"), home.clone(), enterprise("solo-o2")][random.pick(3)].clone()
+    } else {
+        enterprise("ent-e")
+    };
+    let actor = if wild {
+        [
+            admin(),
+            Actor::Organization(organization.clone()),
+            Actor::Authority,
+            Actor::Person(person(100 + random.pick(4) as u8)),
+        ][random.pick(4)]
+        .clone()
+    } else {
+        Actor::Organization(organization.clone())
+    };
+    let someone = person(100 + random.pick(4) as u8);
+    let at_home = |change: Change| {
+        if wild {
+            (target.clone(), actor.clone(), change)
+        } else {
+            (
+                home.clone(),
+                Actor::Organization(organization.clone()),
+                change,
+            )
+        }
+    };
+    match random.pick(12) {
+        0 => {
+            let id = invite(&format!("p-{index}"));
+            ids.push(id.clone());
+            let change = Change::Invite {
+                invite: id,
+                organization_name: OrgName::new("Org").unwrap(),
+                expires_at_ms: Milliseconds::new(40 + random.pick(100) as u64).unwrap(),
+            };
+            (target, if wild { actor } else { admin() }, change)
+        }
+        1 => (
+            target,
+            if wild { actor } else { admin() },
+            Change::WithdrawInvite {
+                invite: ids.last().cloned().unwrap_or_else(|| invite("none")),
+            },
+        ),
+        2 | 3 => (
+            target,
+            actor,
+            Change::Join {
+                acceptance: acceptance(
+                    ids.last().cloned().unwrap_or_else(|| invite("none")),
+                    &organization,
+                    home.as_str(),
+                ),
+            },
+        ),
+        4 => (target, actor, Change::Leave { organization }),
+        5 => (
+            target,
+            if wild { actor } else { Actor::Authority },
+            Change::FinishLeave {
+                organization,
+                next_of_one: enterprise(&format!("solo-{}", random.pick(4))),
+            },
+        ),
+        6 => at_home(Change::Bind {
+            binding: binding(&format!("sub-p{}", random.pick(4))),
+            email: None,
+            display_name: named("P"),
+            minted: person(100 + random.pick(4) as u8),
+        }),
+        7 => (
+            target,
+            if wild { actor } else { admin() },
+            [
+                Change::Suspend {
+                    person: someone.clone(),
+                },
+                Change::Restore {
+                    person: someone.clone(),
+                },
+                Change::Remove {
+                    person: someone.clone(),
+                },
+            ][random.pick(3)]
+            .clone(),
+        ),
+        8 => (target, if wild { actor } else { admin() }, hide()),
+        9 => at_home(Change::Offer {
+            resource_org: organization.clone(),
+            subject: nessa_enterprise::domain::ShareSubject::Person(someone),
+            offer_revision: Revision::new(1 + random.pick(3) as u64).unwrap(),
+        }),
+        10 => at_home(Change::WithdrawOffer {
+            resource_org: organization.clone(),
+            subject: nessa_enterprise::domain::ShareSubject::Person(someone),
+            offer_revision: Revision::new(1 + random.pick(3) as u64).unwrap(),
+        }),
+        _ => at_home(Change::Publish {
+            publication: Published {
+                members: vec![someone],
+                ..Published::new(1 + random.pick(3) as u64)
+            }
+            .build(&organization, 11 + which as u8),
+        }),
+    }
+}
+
+async fn answers_as_memory(kind: Kind, seed: u64) -> BTreeSet<Action> {
+    let mut committed = BTreeSet::new();
+    let Some(sql) = world_on(kind).await else {
+        return committed;
+    };
+    let memory = world_on(Kind::Memory).await.unwrap();
+    let mut random = Lcg(seed);
+    let mut ids = Vec::new();
+    for index in 0..60 {
+        let holders = [
+            memory.store.holder_of(&org("o1")).await,
+            memory.store.holder_of(&org("o2")).await,
+        ];
+        let (target, actor, change) = step(&mut random, index, &mut ids, &holders);
+        let at = index as u64;
+        let expected = memory
+            .authority
+            .apply_current(&target, &actor, &change, at)
+            .await;
+        let answered = sql
+            .authority
+            .apply_current(&target, &actor, &change, at)
+            .await;
+        assert_eq!(answered, expected, "seed {seed} step {index}: {change:?}");
+        if matches!(answered, StoreAnswer::Committed(_)) {
+            committed.insert(change.action());
+        }
+    }
+    let known = [
+        "ent-e", "solo-o1", "solo-o2", "solo-0", "solo-1", "solo-2", "solo-3",
+    ];
+    for id in known.map(enterprise) {
+        assert_eq!(
+            sql.store.read(&id).await,
+            memory.store.read(&id).await,
+            "seed {seed}"
+        );
+        assert_eq!(
+            sql.store.audit(&id).await,
+            memory.store.audit(&id).await,
+            "seed {seed}"
+        );
+        for revision in 1..=8 {
+            let revision = Revision::new(revision).unwrap();
+            assert_eq!(
+                sql.store.record_at(&id, revision).await,
+                memory.store.record_at(&id, revision).await,
+                "seed {seed}"
+            );
+        }
+    }
+    for organization in [org("o1"), org("o2")] {
+        assert_eq!(
+            sql.store.holder_of(&organization).await,
+            memory.store.holder_of(&organization).await
+        );
+        assert_eq!(
+            sql.store.view(&organization, None, 99).await,
+            memory.store.view(&organization, None, 99).await
+        );
+    }
+    committed
+}
+
+fn reaches_every_kind_of_commit(committed: &BTreeSet<Action>) {
+    for action in [
+        Action::Invite,
+        Action::Join,
+        Action::Leave,
+        Action::FinishLeave,
+        Action::Bind,
+        Action::Publish,
+        Action::Offer,
+    ] {
+        assert!(
+            committed.contains(&action),
+            "no {action:?} committed: {committed:?}"
+        );
+    }
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn prop_entorg_007_sql_answers_as_memory_sqlite() {
+    let mut committed = BTreeSet::new();
+    for seed in 0..24 {
+        committed.extend(answers_as_memory(Kind::Sqlite, seed).await);
+    }
+    reaches_every_kind_of_commit(&committed);
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn prop_entorg_007_sql_answers_as_memory_postgres() {
+    if Place::new(Kind::Postgres).is_none() {
+        return;
+    }
+    let mut committed = BTreeSet::new();
+    for seed in 0..24 {
+        committed.extend(answers_as_memory(Kind::Postgres, seed).await);
+    }
+    reaches_every_kind_of_commit(&committed);
 }

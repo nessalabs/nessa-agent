@@ -1,6 +1,7 @@
 import { gateway, story } from "../../src/index.ts"
 
-export const placeholder = "E2 fills this: a fresh local gateway answers enterprise.status as an enterprise of one, and its people, shares and settings are as before"
+export const placeholder =
+  "E2 fills this: a fresh local gateway answers enterprise.status as an enterprise of one, and its people, shares and settings are as before"
 
 export default story(
   {

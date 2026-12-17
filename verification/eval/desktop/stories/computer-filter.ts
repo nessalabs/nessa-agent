@@ -87,12 +87,12 @@ export default story(
               return hosts.some((each) => each.gatewayId === GATEWAY_ID)
                 ? [
                     {
-                      forward: "fwd-dev",
+                      forward: 1,
                       seq: 1,
                       gatewayId: GATEWAY_ID,
                       sshAlias: "dev-desktop",
                       port: LOCAL_PORT,
-                      phase: "connected",
+                      phase: "up",
                       generation: 1,
                       fails: 0,
                       detail: "",
