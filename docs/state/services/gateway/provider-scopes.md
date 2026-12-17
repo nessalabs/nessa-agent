@@ -16,9 +16,9 @@ model:
   config: tla/services/gateway/ProviderMirrorScopes.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-17T08:57:57.162Z
+  date: 2026-12-17T12:51:06.251Z
   config: tla/services/gateway/ProviderMirrorScopes.cfg
-  modelDigest: 8e7020b7014aaeb03e5142553bf196556c017420fc5830216ffefb939fbc6948
+  modelDigest: 93c628de8c3519c8d5b81e1b3663682cfdc178c6468bcff9d45bb6ea9ed9a47e
   states: 1922
   held:
     - TypeOK
@@ -28,6 +28,7 @@ modelCheck:
     - KnownKeepsItsId
     - ActiveAddressesUnique
     - RemovalOnlyFromEvidence
+    - RevokedKeepsNothing
   broke: []
   unchecked: []
 ---

@@ -18,17 +18,18 @@ sources:
   - crates/nessa-gateway/src/product/provider_board.rs
   - crates/nessa-gateway/src/providers/board.rs
   - scripts/providers/mcp-scripted-provider.mjs
-sourceRevision: "4d0f5920e88645e224e4e8cc0caa2d6cb8307c2a"
+sourceRevision: "7826019629252296cef071ef1bdb499ce595f913"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ProviderMirrorSync.tla
   config: tla/services/gateway/ProviderMirrorSync.cfg
 modelCheck:
+  sourceRevision: "7826019629252296cef071ef1bdb499ce595f913"
   checker: tlc-1.7.4
-  date: 2026-12-17T08:57:54.746Z
+  date: 2026-12-17T12:51:04.793Z
   config: tla/services/gateway/ProviderMirrorSync.cfg
-  modelDigest: d511430603a636cd847616a1a66a0ff82be276b05e0a67f420b2826c74f1a9ef
-  states: 1352
+  modelDigest: 48e9a99525a9677a12f1569de7bb3fd712454a5fa664e8c7e6363552b1873f59
+  states: 1906
   held:
     - TypeOK
     - CaughtUpMatchesUpstream
@@ -37,6 +38,7 @@ modelCheck:
     - KnownKeepsItsId
     - ActiveAddressesUnique
     - RemovalOnlyFromEvidence
+    - RevokedKeepsNothing
   broke: []
   unchecked: []
 ---
