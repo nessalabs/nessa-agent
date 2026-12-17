@@ -24,9 +24,10 @@ const DEFINITION: &str = concat!(
     include_str!("issues.sql"),
     include_str!("issues_from_4.sql"),
     include_str!("issues_from_5.sql"),
-    include_str!("issues_from_6.sql")
+    include_str!("issues_from_6.sql"),
+    include_str!("issues_from_7.sql")
 );
-const UPGRADES: [Upgrade; 3] = [
+const UPGRADES: [Upgrade; 4] = [
     Upgrade::new(
         4,
         concat!(
@@ -41,7 +42,14 @@ const UPGRADES: [Upgrade; 3] = [
             "PRAGMA user_version = 6;"
         ),
     ),
-    Upgrade::new(6, include_str!("issues_from_6.sql")),
+    Upgrade::new(
+        6,
+        concat!(
+            include_str!("issues_from_6.sql"),
+            "PRAGMA user_version = 7;"
+        ),
+    ),
+    Upgrade::new(7, include_str!("issues_from_7.sql")),
 ];
 const COLUMNS: [&str; 19] = [
     "id",
@@ -438,6 +446,18 @@ fn issue(connection: &Connection, row: Stored) -> Result<Issue, StoreError> {
         None => connection
             .query_row(
                 "SELECT item FROM provider_links WHERE issue = ?1",
+                params![row.id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(failed)?
+            .map(|item: String| (ExternalSource::Provider, item)),
+    };
+    let mirror_of = match mirror_of {
+        Some(found) => Some(found),
+        None => connection
+            .query_row(
+                "SELECT item FROM provider_adoptions WHERE issue = ?1",
                 params![row.id],
                 |r| r.get(0),
             )

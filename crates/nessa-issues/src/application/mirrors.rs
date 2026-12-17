@@ -59,9 +59,18 @@ pub struct MirrorCard {
     pub state: Option<String>,
 }
 
+pub const GITHUB_REGISTRATION: &str = "github";
+
+pub fn github_scope(repository: u64) -> String {
+    format!("repository-{repository}")
+}
+
 #[derive(Debug, Clone)]
 pub enum Shared {
-    Open(Box<NewIssue>),
+    Open {
+        new: Box<NewIssue>,
+        fields: Box<ProviderFields>,
+    },
     Follow {
         issue: IssueId,
         fields: Box<ProviderFields>,
@@ -191,9 +200,10 @@ impl Shared {
                 fields: Box::new(fields),
             });
         }
-        Ok(Self::Open(Box::new(new_mirror(
-            project, item, fields, now,
-        )?)))
+        Ok(Self::Open {
+            new: Box::new(new_mirror(project, item, fields.clone(), now)?),
+            fields: Box::new(fields),
+        })
     }
 }
 
