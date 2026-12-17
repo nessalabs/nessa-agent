@@ -197,9 +197,39 @@ fn trimming_keeps_who_set_each_live_rule() {
             at: 1,
         })
         .collect();
-    trim_transitions(&mut transitions);
+    let live = BTreeSet::from(["org-a".to_owned(), "org-b".to_owned()]);
+    assert_eq!(trim_transitions(&mut transitions, &live), Ok(()));
     assert_eq!(transitions.len(), KEPT_RULE_TRANSITIONS);
     assert_eq!(transitions[0].organization_id, "org-a");
+}
+
+#[test]
+fn trimming_refuses_rather_than_lose_who_set_a_live_rule() {
+    let mut transitions: Vec<StoredRuleTransition> = (0..=KEPT_RULE_TRANSITIONS as u64)
+        .map(|index| StoredRuleTransition {
+            sequence: index + 1,
+            revision: index + 1,
+            organization_id: format!("org-{index}"),
+            before: None,
+            after: Some(StoredRule::of(HIDDEN)),
+            initiator: InitiatorDto::Principal { id: "owner".into() },
+            at: 1,
+        })
+        .collect();
+    let live: BTreeSet<String> = transitions
+        .iter()
+        .map(|transition| transition.organization_id.clone())
+        .collect();
+    assert_eq!(
+        trim_transitions(&mut transitions.clone(), &live),
+        Err(RuleChangeError::Capacity)
+    );
+    let mut cleared = live.clone();
+    cleared.remove("org-3");
+    assert_eq!(trim_transitions(&mut transitions, &cleared), Ok(()));
+    assert!(transitions
+        .iter()
+        .all(|kept| kept.organization_id != "org-3"));
 }
 
 #[test]
@@ -219,13 +249,30 @@ fn a_leave_request_is_recorded_with_who_asked() {
         );
         let noted = ready(store.note_leave(request("owner"))).unwrap();
         assert_eq!(noted, base + 1);
-        noted
+        let settled = ready(store.settle_leave(
+            &organization(),
+            noted,
+            LeaveOutcome::Refused("enterprise_of_one".into()),
+        ))
+        .unwrap();
+        assert_eq!(
+            ready(store.settle_leave(&organization(), noted, LeaveOutcome::Leaving)),
+            Ok(settled),
+            "an outcome is recorded once"
+        );
+        settled
     };
     let store = open_store(path).unwrap();
     let registry = store.registry().unwrap();
     let held = registry.as_ref().unwrap();
     assert_eq!(held.revision, noted);
     assert_eq!(held.enterprise_leave_requests.len(), 1);
+    assert_eq!(
+        held.enterprise_leave_requests[0].outcome,
+        Some(StoredLeaveOutcome::Refused {
+            code: "enterprise_of_one".into()
+        })
+    );
     assert_eq!(
         held.enterprise_leave_requests[0].initiator,
         InitiatorDto::Principal { id: "owner".into() }

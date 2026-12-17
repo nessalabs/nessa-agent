@@ -4,8 +4,8 @@ use crate::{
         credential_registry::{CredentialRegistryFault, RegistryInvariant},
         dto::{InitiatorDto, MembershipRoleDto, MembershipStateDto},
         org_publication::{
-            LeaveRequest, OrganizationRegistry, OrganizationSnapshot, RegistryPerson, RegistryTeam,
-            RuleChangeError, RuleChangeRequest,
+            LeaveOutcome, LeaveRequest, OrganizationRegistry, OrganizationSnapshot, RegistryPerson,
+            RegistryTeam, RuleChangeError, RuleChangeRequest,
         },
         ports::{AccessError, PortFuture},
     },
@@ -25,6 +25,26 @@ pub(super) struct StoredLeaveRequest {
     organization_id: String,
     initiator: InitiatorDto,
     at: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    outcome: Option<StoredLeaveOutcome>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(tag = "kind", deny_unknown_fields, rename_all = "camelCase")]
+pub(super) enum StoredLeaveOutcome {
+    Leaving,
+    Refused { code: String },
+    Unanswered,
+}
+
+impl StoredLeaveOutcome {
+    fn of(outcome: &LeaveOutcome) -> Self {
+        match outcome {
+            LeaveOutcome::Leaving => Self::Leaving,
+            LeaveOutcome::Refused(code) => Self::Refused { code: code.clone() },
+            LeaveOutcome::Unanswered => Self::Unanswered,
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
@@ -251,7 +271,12 @@ impl LocalCredentialStore {
             },
             at: request.at,
         });
-        trim_transitions(&mut registry.org_rule_transitions);
+        let live: BTreeSet<String> = registry
+            .org_rules
+            .iter()
+            .map(|held| held.organization_id.clone())
+            .collect();
+        trim_transitions(&mut registry.org_rule_transitions, &live)?;
         self.persist(&registry).map_err(|error| match error {
             LocalStoreError::Capacity => RuleChangeError::Capacity,
             _ => RuleChangeError::Unavailable,
@@ -265,24 +290,23 @@ impl LocalCredentialStore {
     }
 }
 
-fn trim_transitions(transitions: &mut Vec<StoredRuleTransition>) {
+fn trim_transitions(
+    transitions: &mut Vec<StoredRuleTransition>,
+    live: &BTreeSet<String>,
+) -> Result<(), RuleChangeError> {
     while transitions.len() > KEPT_RULE_TRANSITIONS {
-        let superseded = transitions.iter().position(|old| {
-            transitions
+        let spare = transitions.iter().position(|old| {
+            let newest = transitions
                 .iter()
                 .rev()
-                .find(|newer| newer.organization_id == old.organization_id)
-                .is_some_and(|newest| newest.sequence != old.sequence)
+                .find(|newer| newer.organization_id == old.organization_id);
+            newest.is_some_and(|newest| newest.sequence != old.sequence)
+                || !live.contains(&old.organization_id)
         });
-        match superseded {
-            Some(index) => {
-                transitions.remove(index);
-            }
-            None => {
-                transitions.remove(0);
-            }
-        }
+        let index = spare.ok_or(RuleChangeError::Capacity)?;
+        transitions.remove(index);
     }
+    Ok(())
 }
 
 impl LocalCredentialStore {
@@ -313,12 +337,53 @@ impl LocalCredentialStore {
                 id: request.initiator.as_str().to_owned(),
             },
             at: request.at,
+            outcome: None,
         });
         let overflow = registry
             .enterprise_leave_requests
             .len()
             .saturating_sub(KEPT_LEAVE_REQUESTS);
         registry.enterprise_leave_requests.drain(..overflow);
+        self.persist(&registry).map_err(|error| match error {
+            LocalStoreError::Capacity => RuleChangeError::Capacity,
+            _ => RuleChangeError::Unavailable,
+        })?;
+        let revision = registry.revision;
+        **slot = Some(registry.clone());
+        self.publish_snapshot(registry)
+            .map_err(|_| RuleChangeError::Unavailable)?;
+        self.publish_revision(revision);
+        Ok(revision)
+    }
+}
+
+impl LocalCredentialStore {
+    fn settle_leave_in_slot(
+        &self,
+        organization: &OrganizationId,
+        noted: u64,
+        outcome: &LeaveOutcome,
+        slot: &mut RegistrySlot<'_>,
+    ) -> Result<u64, RuleChangeError> {
+        let current = slot.as_ref().ok_or(RuleChangeError::Unavailable)?;
+        let mut registry = current.clone();
+        let Some(request) = registry
+            .enterprise_leave_requests
+            .iter_mut()
+            .find(|request| {
+                request.revision == noted && request.organization_id == organization.as_str()
+            })
+        else {
+            return Ok(current.revision);
+        };
+        if request.outcome.is_some() {
+            return Ok(current.revision);
+        }
+        request.outcome = Some(StoredLeaveOutcome::of(outcome));
+        registry.revision = registry
+            .revision
+            .checked_add(1)
+            .ok_or(RuleChangeError::Capacity)?;
         self.persist(&registry).map_err(|error| match error {
             LocalStoreError::Capacity => RuleChangeError::Capacity,
             _ => RuleChangeError::Unavailable,
@@ -359,6 +424,21 @@ impl OrganizationRegistry for LocalCredentialStore {
                 .await
                 .map_err(|_| RuleChangeError::Unavailable)?;
             self.note_leave_in_slot(request, &mut slot)
+        })
+    }
+
+    fn settle_leave<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+        noted: u64,
+        outcome: LeaveOutcome,
+    ) -> PortFuture<'a, u64, RuleChangeError> {
+        Box::pin(async move {
+            let mut slot = self
+                .waited_slot()
+                .await
+                .map_err(|_| RuleChangeError::Unavailable)?;
+            self.settle_leave_in_slot(organization, noted, &outcome, &mut slot)
         })
     }
 }

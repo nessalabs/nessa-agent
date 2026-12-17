@@ -173,7 +173,7 @@ Track G does today, and the new cross-organization permits add the
 | `SiblingTrust` | organization | `vouches(signer, person, now)` | `Keys(..)`, `NotSibling`, `NotMember`, `ViewTooOld` |
 | `AuthorityFeed` | organization | `view(org, after?)`: the gateway's side of `EnterpriseFeed`, signed | `View(signed)`, `NotModified`, `NotHeld`, `Unreachable` |
 | `AuthorityApply` | organization | `apply(org, change)` with the organization as actor (`Publish`, `Leave`, later `Join`), `bind(org, binding, email?, displayName)` | `Committed`, `Unchanged`, `Refused(reason)`, `Busy` (contention outlasted the retries), `Unreachable` (store or transport down); `bind` answers `Bound(person)` in place of `Committed`/`Unchanged` |
-| `OrganizationRegistry` | organization (`nessa-auth`) | `snapshot(org)`: registry revision, active people (admin or not, external subject, name), active teams with their closure members, rule; `set_rule(org, initiator, base revision, rule?)` | a snapshot, or the new revision; `NotMember`, `RevisionConflict { revision }`, `Capacity`, `Unavailable` |
+| `OrganizationRegistry` | organization (`nessa-auth`) | `snapshot(org)`: registry revision, active people (admin or not, external subject, name), active teams with their closure members, rule; `set_rule(org, initiator, base revision, rule?)`, `note_leave(org, initiator, at)` and `settle_leave(org, noted revision, outcome)` (who asked to leave and what came of it: leaving, refused with its code, or unanswered) | a snapshot, or the new revision; `NotMember`, `RevisionConflict { revision }`, `Capacity`, `Unavailable` |
 
 The embedded authority (enterprise of one) implements the authority ports in
 the gateway process and has no wire.
@@ -192,9 +192,9 @@ revision is the registry revision and an older one is answered `Unchanged`.
 The enterprise record is the only map from a member to a person; the gateway
 keeps none. A pass whose content equals the last committed one sends nothing.
 The link keeps no lifecycle state: whether it is Joined, Leaving or Left is the held view's `OrgEntry.state`, refreshed after every write. While Leaving a pass only binds (a Leaving organization cannot publish, and a
-bind adds the person to its carried set). Before anything else `enterprise.leave` records in the registry who asked and when (`Registry.enterprise_leave_requests`, newest 512 kept), since the enterprise's own audit names only the organization. It then holds the
+bind adds the person to its carried set). Before anything else `enterprise.leave` records in the registry who asked and when (`Registry.enterprise_leave_requests`, newest 512 kept), since the enterprise's own audit names only the organization, and once answered records the outcome on that same request. It then holds the
 registry fence from the snapshot through the publication's commit until the
-leave is answered (at most 4 s, under the registry's 5 s write wait so a waiting registry write still lands; then the link reads its state again and answers `leaving` or `enterprise_unavailable`), and sends
+leave is answered (at most 4 s, waiting for a pass already running included, under the registry's 5 s write wait so a waiting registry write still lands; then the link reads its state again and answers `leaving` or `enterprise_unavailable`), and sends
 `Leave` only after the publication committed. The authority finishes a leave
 no sooner than the view's maximum age after the `Leave` (or `RemoveOrg`)
 commit, which the model `OrgLinkLeave` assumes; a second `enterprise.leave`

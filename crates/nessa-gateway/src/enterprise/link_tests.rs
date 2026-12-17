@@ -5,8 +5,8 @@ use super::infrastructure::{InProcessApply, InProcessFeed, RandomIds};
 use super::publication::OwnFacts;
 use async_trait::async_trait;
 use nessa_auth::application::org_publication::{
-    ExternalSignIn, LeaveRequest, OrganizationRegistry, OrganizationSnapshot, RegistryPerson,
-    RegistryTeam, RuleChangeError, RuleChangeRequest,
+    ExternalSignIn, LeaveOutcome, LeaveRequest, OrganizationRegistry, OrganizationSnapshot,
+    RegistryPerson, RegistryTeam, RuleChangeError, RuleChangeRequest,
 };
 use nessa_auth::application::ports::{AccessError, Clock, PortFuture, RegistryFence};
 use nessa_auth::domain::pairing::DeviceKey;
@@ -96,6 +96,7 @@ struct Registry {
     snapshot: Mutex<OrganizationSnapshot>,
     down: AtomicBool,
     leaves: Mutex<Vec<LeaveRequest>>,
+    outcomes: Mutex<Vec<LeaveOutcome>>,
 }
 
 impl Registry {
@@ -104,6 +105,7 @@ impl Registry {
             snapshot: Mutex::new(snapshot),
             down: AtomicBool::new(false),
             leaves: Mutex::new(Vec::new()),
+            outcomes: Mutex::new(Vec::new()),
         }
     }
 }
@@ -135,6 +137,16 @@ impl OrganizationRegistry for Registry {
         self.leaves.lock().unwrap().push(request);
         Box::pin(async { Ok(1) })
     }
+
+    fn settle_leave<'a>(
+        &'a self,
+        _: &'a OrganizationId,
+        _: u64,
+        outcome: LeaveOutcome,
+    ) -> PortFuture<'a, u64, RuleChangeError> {
+        self.outcomes.lock().unwrap().push(outcome);
+        Box::pin(async { Ok(2) })
+    }
 }
 
 struct Fence(Arc<AtomicBool>);
@@ -162,6 +174,7 @@ struct Recorded {
     calls: Mutex<Vec<(String, bool)>>,
     fenced: Arc<AtomicBool>,
     busy_publish: AtomicBool,
+    hang_after_leave: AtomicBool,
 }
 
 impl Recorded {
@@ -200,7 +213,12 @@ impl AuthorityApply for Recorded {
         if matches!(change, Change::Publish { .. }) && self.busy_publish.load(Ordering::SeqCst) {
             return ApplyAnswer::Busy;
         }
-        self.inner.apply(organization, change).await
+        let leave = matches!(change, Change::Leave { .. });
+        let answer = self.inner.apply(organization, change).await;
+        if leave && self.hang_after_leave.load(Ordering::SeqCst) {
+            std::future::pending::<()>().await;
+        }
+        answer
     }
 
     async fn bind(
@@ -352,6 +370,7 @@ async fn linked(store: Arc<MemoryAuthority>, held: &str) -> World {
         calls: Mutex::new(Vec::new()),
         fenced: fenced.clone(),
         busy_publish: AtomicBool::new(false),
+        hang_after_leave: AtomicBool::new(false),
     });
     let cache = Arc::new(ViewCache::new(
         PinnedKeys::new(
@@ -753,4 +772,21 @@ async fn spec_entorg_018_leave_records_who_asked() {
     let leaves = registry.leaves.lock().unwrap().clone();
     assert_eq!(leaves.len(), 1);
     assert_eq!(leaves[0].initiator, principal(5));
+    assert_eq!(
+        registry.outcomes.lock().unwrap().clone(),
+        [LeaveOutcome::Leaving],
+        "the request is settled with what came of it"
+    );
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_entorg_018_leave_committed_then_timed_out_answers_leaving() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    world.apply.hang_after_leave.store(true, Ordering::SeqCst);
+    assert_eq!(
+        world.leave().await,
+        Left::Leaving,
+        "a leave that committed before the hold ran out is read back from the view"
+    );
+    assert_eq!(world.link.state(), Some(OrgState::Leaving));
 }

@@ -4,7 +4,7 @@ use super::publication::{
 use async_trait::async_trait;
 use nessa_auth::application::credential_admin::AuthRevisionSource;
 use nessa_auth::application::org_publication::{
-    LeaveRequest, OrganizationRegistry, RuleChangeError,
+    LeaveOutcome, LeaveRequest, OrganizationRegistry, RuleChangeError,
 };
 use nessa_auth::application::ports::RegistryFence;
 use nessa_auth::domain::{
@@ -305,8 +305,8 @@ impl EnterpriseLink {
         registry: &dyn OrganizationRegistry,
         fence: &dyn RegistryFence,
     ) -> Left {
-        let mut lane = self.lane.lock().await;
         let held = nessa_timer::clock::timeout(LEAVE_HOLD, async {
+            let mut lane = self.lane.lock().await;
             let Ok(_steady) = fence.steady().await else {
                 return Left::RegistryUnavailable;
             };
@@ -509,16 +509,34 @@ pub enum Asked {
 
 impl LinkedOrganization {
     pub async fn leave(&self, request: LeaveRequest) -> Asked {
-        match self.registry.note_leave(request).await {
-            Ok(_) => {}
+        let organization = request.organization.clone();
+        let noted = match self.registry.note_leave(request).await {
+            Ok(noted) => noted,
             Err(RuleChangeError::NotMember) => return Asked::NotMember,
             Err(_) => return Asked::NotRecorded,
+        };
+        let left = self
+            .link
+            .leave(self.registry.as_ref(), self.fence.as_ref())
+            .await;
+        let outcome = match left {
+            Left::Leaving => LeaveOutcome::Leaving,
+            Left::Refused(refusal) => LeaveOutcome::Refused(refusal.as_str().to_owned()),
+            Left::NotPublished(Passed::TooLarge) => {
+                LeaveOutcome::Refused("enterprise_publication_too_large".to_owned())
+            }
+            Left::NotPublished(_) | Left::Busy | Left::Unreachable | Left::RegistryUnavailable => {
+                LeaveOutcome::Unanswered
+            }
+        };
+        if let Err(error) = self
+            .registry
+            .settle_leave(&organization, noted, outcome)
+            .await
+        {
+            tracing::warn!(?error, "the leave's outcome was not recorded");
         }
-        Asked::Left(
-            self.link
-                .leave(self.registry.as_ref(), self.fence.as_ref())
-                .await,
-        )
+        Asked::Left(left)
     }
 }
 
