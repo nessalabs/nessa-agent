@@ -28,6 +28,13 @@ pub struct WriteReceipt {
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
+pub struct WriteKey {
+    pub intent: String,
+    pub run: String,
+    pub sent_at: i64,
+}
+
+#[derive(Debug, Clone, PartialEq, Eq)]
 pub enum WriteSettled {
     Applied { comment: Option<String> },
     Failed { code: String },
@@ -65,7 +72,7 @@ pub trait ProviderWriteJournal: Send + Sync {
     fn settle_write(
         &self,
         binding: MirrorBinding,
-        intent: String,
+        key: WriteKey,
         settled: WriteSettled,
         at: i64,
     ) -> IssueFuture<'_, bool>;

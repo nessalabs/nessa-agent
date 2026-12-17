@@ -80,7 +80,10 @@ journals the receipt in `provider_writes` (state `sent`, or `denied` with
 nothing sent) with those ids, and calls the tool. After the exchange it
 settles the receipt with the gateway clock: applied, failed with the
 provider's code, or unknown. A lost reply, an `uncertain` answer, a malformed
-answer, the exchange timing out, or the journal write being cut off settles
-unknown. The same intent again reads its receipt and is never sent twice.
+answer (including a tool error without a valid failure), the exchange timing
+out, or the journal write being cut off settles unknown. A settle touches only
+its own receipt (intent, run and send time), so an attempt that never reached
+the journal, such as a retry left waiting on the provider slot, changes
+nothing. The same intent again reads its receipt and is never sent twice.
 Each receipt carries the gateway process's run id; a receipt still `sent`
 under another run reads as unknown and is marked so by the next write.

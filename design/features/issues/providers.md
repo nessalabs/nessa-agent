@@ -515,7 +515,7 @@ pins each tool's input and output schema.
 ## Send comments and reactions to a provider
 
 - **PROVIDER-026**: A comment or reaction for a saved mirror goes to the provider at most once. The gateway checks the link is shared in that scope, the scope's capabilities, the item's visibility at the shown version and the caller's permission, then journals a receipt before the request leaves. A lost reply, an `uncertain` answer or a restart leaves the receipt unknown and nothing is resent; a denied write sends nothing; one reaction per target is in flight.
-  Required scenarios: comment-applied, comment-sent-once, lost-to-restart, denied-sends-nothing, one-reaction-per-target, reaction-refused-when-stale, changed-source
+  Required scenarios: comment-applied, comment-sent-once, lost-to-restart, denied-sends-nothing, one-reaction-per-target, reaction-refused-when-stale, changed-source, settle-only-its-own-receipt
 
 The [writes model](../../../docs/state/services/gateway/provider-writes.md) and
 [reactions model](../../../docs/state/services/gateway/provider-reactions.md)

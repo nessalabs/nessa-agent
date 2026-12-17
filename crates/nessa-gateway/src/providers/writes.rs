@@ -4,7 +4,7 @@ use super::{McpSource, Probe, ProbeError};
 use futures_util::future::BoxFuture;
 use nessa_auth::application::{ports::Clock, session::AuthenticatedSession};
 use nessa_issues::application::{
-    Journaled, MirrorBinding, ProviderWriteJournal, WriteAct, WriteReceipt, WriteSettled,
+    Journaled, MirrorBinding, ProviderWriteJournal, WriteAct, WriteKey, WriteReceipt, WriteSettled,
 };
 use serde_json::{json, Value};
 use std::future::Future;
@@ -56,6 +56,7 @@ pub(crate) struct WriteJob {
     writer: String,
     at: i64,
     decided_by: Arc<Mutex<Vec<String>>>,
+    journaling: bool,
     journaled: bool,
     settled: Option<WriteSettled>,
     outcome: Option<WriteOutcome>,
@@ -68,6 +69,7 @@ impl WriteJob {
             writer,
             at,
             decided_by: Arc::default(),
+            journaling: false,
             journaled: false,
             settled: None,
             outcome: None,
@@ -81,14 +83,19 @@ impl WriteJob {
     pub(crate) async fn finish(
         &self,
         journal: &dyn ProviderWriteJournal,
+        run: &str,
         stopped: Option<WriteOutcome>,
         at: i64,
     ) -> WriteOutcome {
         let binding = self.request.binding.clone();
-        let intent = self.request.intent.clone();
+        let own = WriteKey {
+            intent: self.request.intent.clone(),
+            run: run.to_owned(),
+            sent_at: self.at,
+        };
         if let Some(settled) = &self.settled {
             return match journal
-                .settle_write(binding, intent, settled.clone(), at)
+                .settle_write(binding, own, settled.clone(), at)
                 .await
             {
                 Ok(true) => self.outcome.clone().unwrap_or(WriteOutcome::Unknown),
@@ -98,8 +105,11 @@ impl WriteJob {
         if let (Some(outcome), false) = (&self.outcome, self.journaled) {
             return outcome.clone();
         }
+        if !self.journaling {
+            return stopped.unwrap_or(WriteOutcome::Refused(WriteRefusal::Unavailable));
+        }
         let lost = journal
-            .settle_write(binding, intent, WriteSettled::Unknown, at)
+            .settle_write(binding, own, WriteSettled::Unknown, at)
             .await;
         if self.journaled || !matches!(lost, Ok(false)) {
             WriteOutcome::Unknown
@@ -156,7 +166,7 @@ impl Probe {
         };
         let stopped = matches!(ran, Err(ProbeError::Busy)).then_some(WriteOutcome::Busy);
         write
-            .finish(source.journal.as_ref(), stopped, millis(clock))
+            .finish(source.journal.as_ref(), &source.run, stopped, millis(clock))
             .await
     }
 }
@@ -307,6 +317,7 @@ async fn send(
         decided_by,
         at: write.at,
     };
+    write.journaling = true;
     match source
         .journal
         .journal_write(request.binding.clone(), receipt)
@@ -328,7 +339,7 @@ async fn send(
                 WriteOutcome::Applied { comment },
             )
         }
-        Err(Failure::Uncertain | Failure::Lost | Failure::Broken) => {
+        Err(Failure::Uncertain | Failure::Lost | Failure::Broken | Failure::Malformed) => {
             (WriteSettled::Unknown, WriteOutcome::Unknown)
         }
         Err(failure) => (

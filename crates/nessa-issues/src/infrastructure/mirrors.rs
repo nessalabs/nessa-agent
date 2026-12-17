@@ -575,7 +575,12 @@ fn apply(
                     version,
                     None,
                     false,
-                    None,
+                    Some(&crate::application::MirrorExtras {
+                        native: None,
+                        url: None,
+                        state: None,
+                        status: None,
+                    }),
                     effect,
                 )?;
             }

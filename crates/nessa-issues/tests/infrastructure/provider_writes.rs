@@ -130,7 +130,16 @@ impl World {
 
     async fn settle(&self, intent: &str, settled: WriteSettled) -> bool {
         self.store
-            .settle_write(self.binding.clone(), intent.to_owned(), settled, 30)
+            .settle_write(
+                self.binding.clone(),
+                WriteKey {
+                    intent: intent.to_owned(),
+                    run: "r1".to_owned(),
+                    sent_at: 20,
+                },
+                settled,
+                30,
+            )
             .await
             .unwrap()
     }
@@ -280,4 +289,31 @@ async fn spec_provider_026_changed_source() {
         .await
         .unwrap()
         .is_none());
+}
+
+#[tokio::test]
+async fn spec_provider_026_settle_only_its_own_receipt() {
+    let world = world().await;
+    assert_eq!(
+        world.journal(receipt("i1", "r1", comment())).await,
+        Journaled::Send
+    );
+    for (run, sent_at) in [("r2", 20), ("r1", 21)] {
+        let settled = world
+            .store
+            .settle_write(
+                world.binding.clone(),
+                WriteKey {
+                    intent: "i1".to_owned(),
+                    run: run.to_owned(),
+                    sent_at,
+                },
+                WriteSettled::Unknown,
+                30,
+            )
+            .await
+            .unwrap();
+        assert!(!settled);
+    }
+    assert_eq!(world.state("i1", "r1").await.0, "sent");
 }

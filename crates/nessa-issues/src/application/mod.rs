@@ -27,7 +27,7 @@ pub use ports::{
     SharedAction, SharedFacts, StoreError, ThreadAction, ThreadFacts, WallClock,
 };
 pub use provider_writes::{
-    Journaled, ProviderWriteJournal, WriteAct, WriteReceipt, WriteRow, WriteSettled,
+    Journaled, ProviderWriteJournal, WriteAct, WriteKey, WriteReceipt, WriteRow, WriteSettled,
 };
 pub use service::{
     CommentFrom, CreateIssue, GithubReadRefused, IssueError, IssueRead, IssueRef, IssuesService,

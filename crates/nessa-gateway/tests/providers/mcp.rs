@@ -186,7 +186,7 @@ impl World {
             .control
             .cleanup(Duration::from_millis(250), Duration::from_secs(1))
             .await;
-        job.finish(self.store.as_ref(), None, 70).await
+        job.finish(self.store.as_ref(), "run-1", None, 70).await
     }
 
     async fn receipt(&self, intent: &str) -> (String, Option<String>) {

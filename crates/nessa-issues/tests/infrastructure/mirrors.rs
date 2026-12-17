@@ -557,7 +557,13 @@ async fn only_a_status_change_the_provider_made_moves_the_mirror() {
     let write = world.share_as("h1", "x", "Three", Status::Done).await;
     world.page("s1", "c3", false, vec![write]).await.unwrap();
     assert_eq!(world.status("h1").await, Status::Done);
-    let write = world.share_as("h1", "x", "Four", Status::Backlog).await;
+    let write = world.share_as("h1", "x", "Four", Status::Canceled).await;
     world.page("s1", "c4", false, vec![write]).await.unwrap();
+    assert_eq!(world.status("h1").await, Status::Canceled);
+    let write = world.share_as("h1", "x", "Five", Status::Backlog).await;
+    world.page("s1", "c5", false, vec![write]).await.unwrap();
     assert_eq!(world.status("h1").await, Status::Backlog);
+    let write = world.share_as("h1", "x", "Six", Status::Working).await;
+    world.page("s1", "c6", false, vec![write]).await.unwrap();
+    assert_eq!(world.status("h1").await, Status::Todo);
 }

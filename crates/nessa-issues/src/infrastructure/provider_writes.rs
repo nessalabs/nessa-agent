@@ -2,7 +2,7 @@ use super::mirrors::{current, key, link};
 use super::store::{failed, LocalIssueStore};
 use crate::application::StoreError;
 use crate::application::{
-    IssueFuture, Journaled, MirrorBinding, MirrorLinkRow, ProviderWriteJournal, WriteAct,
+    IssueFuture, Journaled, MirrorBinding, MirrorLinkRow, ProviderWriteJournal, WriteAct, WriteKey,
     WriteReceipt, WriteRow, WriteSettled,
 };
 use crate::domain::IssueId;
@@ -107,7 +107,7 @@ fn journal(
 fn settle(
     connection: &Connection,
     binding: &MirrorBinding,
-    intent: &str,
+    write: &WriteKey,
     settled: &WriteSettled,
     at: i64,
 ) -> Result<bool, crate::application::StoreError> {
@@ -121,17 +121,19 @@ fn settle(
         .execute(
             "UPDATE provider_writes SET state = ?7, outcome = ?8, settled_at = ?9 \
              WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4 \
-             AND registration = ?5 AND intent = ?6 AND state = 'sent'",
+             AND registration = ?5 AND intent = ?6 AND state = 'sent' AND run = ?10 AND at = ?11",
             params![
                 org,
                 kind,
                 id,
                 project,
                 registration,
-                intent,
+                write.intent,
                 state,
                 outcome,
-                at
+                at,
+                write.run,
+                write.sent_at
             ],
         )
         .map_err(failed)?;
@@ -202,11 +204,11 @@ impl ProviderWriteJournal for LocalIssueStore {
     fn settle_write(
         &self,
         binding: MirrorBinding,
-        intent: String,
+        write: WriteKey,
         settled: WriteSettled,
         at: i64,
     ) -> IssueFuture<'_, bool> {
-        self.run(move |connection| settle(connection, &binding, &intent, &settled, at))
+        self.run(move |connection| settle(connection, &binding, &write, &settled, at))
     }
 
     fn read_write(

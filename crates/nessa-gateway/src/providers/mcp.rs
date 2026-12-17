@@ -29,6 +29,7 @@ pub(crate) enum Failure {
     Unavailable,
     Broken,
     Lost,
+    Malformed,
 }
 
 impl Failure {
@@ -57,6 +58,7 @@ impl Failure {
             Self::Unavailable => "unavailable",
             Self::Broken => "broken",
             Self::Lost => "lost",
+            Self::Malformed => "malformed",
         }
     }
 }
@@ -146,7 +148,7 @@ impl Client {
             return Err(if failure.is_valid(content) {
                 Failure::parse(content["code"].as_str().unwrap_or_default())
             } else {
-                Failure::Unavailable
+                Failure::Malformed
             });
         }
         let schema = validator(&format!("{tool}.output")).ok_or(Failure::Unavailable)?;

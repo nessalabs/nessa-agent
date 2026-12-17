@@ -158,8 +158,9 @@ the final commit, and the store tests check the early puts
   new mirror opens them as `todo`. A withdrawal forgets the seen status, so a
   later share reopens the issue.
 - A local-only or `gone` put names its address too: it frees that address
-  from any other mirror, withdraws its own mirror, and moves the link to its
-  scope, rescanning the scope it left.
+  from any other mirror, withdraws its own mirror, drops the provider content
+  kept on its link (`native`, url, state), and moves the link to its scope,
+  rescanning the scope it left.
 - Only the last change per handle in one page is applied.
 - Times are the issues clock's milliseconds. The sync's audit fills page by
   page, so a sync cut off by the exchange timeout still records what it
