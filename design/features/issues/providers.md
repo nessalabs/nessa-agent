@@ -475,6 +475,33 @@ checks that the saved mirrors always equal the provider's change log up to the
 saved cursor, that a handle keeps one id, that active addresses stay unique
 through a reselect replay, and that removal needs evidence.
 
+## Providers are MCP servers
+
+- **PROVIDER-025**: A provider is an MCP server that lists the seven `provider_*` tools of the [MCP provider contract](../../../protocol/providers/mcp/README.md), each with an output schema, and answers every call with structured content that matches it or a typed failure. Its pages advance, replay the same from a saved cursor, never loosen classification after the page, and a superseded version answers conflict or revoked.
+  Required scenarios: conforming-provider, missing-output-schema, stuck-cursor, loosened-classification, stale-version-answered
+
+Saurav chose on 2026-12-17 that providers are MCP servers, local over stdio or
+hosted, with `ui://` slot pages for provider-specific views, and that GitHub is
+the built-in default. The v1 pipe is deleted at the switch, after GitHub runs
+on this contract. Writes are comments, sent once, and reactions, idempotent,
+as the [writes model](../../../docs/state/services/gateway/provider-writes.md)
+checks. Slot pages follow the
+[slot model](../../../docs/state/services/desktop/workspace/provider-slot.md).
+
+| Input | Expected |
+| --- | --- |
+| A provider meeting the contract | The conformance kit reports no problems |
+| A required tool without an output schema | Refused before any call |
+| `more` true with the same cursor | Refused |
+| Replaying the first cursor gives another page | Refused |
+| `provider_visible` less strict than the page | Refused |
+| `provider_read` answers a superseded version | Refused |
+
+The [conformance kit](../../../scripts/providers/mcp-conformance.mjs) runs
+these checks against any stdio provider; its tests run it against a reference
+provider in each breaking mode. [vectors.json](../../../protocol/providers/mcp/vectors.json)
+pins each tool's input and output schema.
+
 ## Shared Product conformance
 
 These supplemental checks exercise PROVIDER-013, PROVIDER-018, PROVIDER-019

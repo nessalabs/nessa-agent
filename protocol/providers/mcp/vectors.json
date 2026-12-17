@@ -1,0 +1,660 @@
+{
+  "vectors": [
+    {
+      "name": "describe-with-details-slot",
+      "def": "provider_describe.output",
+      "valid": true,
+      "value": {
+        "protocol": "nessa.provider/1",
+        "capabilities": ["read", "comment", "react", "poll"],
+        "slots": [
+          {
+            "slot": "issue.details",
+            "uri": "ui://github/issue-details"
+          }
+        ]
+      }
+    },
+    {
+      "name": "describe-read-only-no-slots",
+      "def": "provider_describe.output",
+      "valid": true,
+      "value": {
+        "protocol": "nessa.provider/1",
+        "capabilities": ["read", "push"],
+        "slots": []
+      }
+    },
+    {
+      "name": "describe-old-write-capability",
+      "def": "provider_describe.output",
+      "valid": false,
+      "value": {
+        "protocol": "nessa.provider/1",
+        "capabilities": ["read", "writeBack"],
+        "slots": []
+      }
+    },
+    {
+      "name": "describe-slot-over-https",
+      "def": "provider_describe.output",
+      "valid": false,
+      "value": {
+        "protocol": "nessa.provider/1",
+        "capabilities": ["read"],
+        "slots": [
+          {
+            "slot": "issue.details",
+            "uri": "https://example.invalid/page"
+          }
+        ]
+      }
+    },
+    {
+      "name": "describe-unknown-slot",
+      "def": "provider_describe.output",
+      "valid": false,
+      "value": {
+        "protocol": "nessa.provider/1",
+        "capabilities": ["read"],
+        "slots": [
+          {
+            "slot": "board.header",
+            "uri": "ui://x/y"
+          }
+        ]
+      }
+    },
+    {
+      "name": "open-scope",
+      "def": "provider_open.input",
+      "valid": true,
+      "value": {
+        "scope": "repository-42"
+      }
+    },
+    {
+      "name": "open-unclassified",
+      "def": "provider_open.output",
+      "valid": false,
+      "value": {
+        "capabilities": ["read"]
+      }
+    },
+    {
+      "name": "changed-from-start",
+      "def": "provider_changed.input",
+      "valid": true,
+      "value": {
+        "scope": "repository-42",
+        "cursor": null
+      }
+    },
+    {
+      "name": "changed-missing-cursor",
+      "def": "provider_changed.input",
+      "valid": false,
+      "value": {
+        "scope": "repository-42"
+      }
+    },
+    {
+      "name": "changed-page",
+      "def": "provider_changed.output",
+      "valid": true,
+      "value": {
+        "classification": "shareable",
+        "page": {
+          "cursor": "ctx:/+not-a-time==",
+          "more": false,
+          "changes": [
+            {
+              "kind": "put",
+              "handle": "review-1",
+              "address": {
+                "scope": "team-with-dashes",
+                "item": "R-1"
+              },
+              "version": "v3",
+              "contentKind": "review"
+            },
+            {
+              "kind": "put",
+              "handle": "item-lifetime-8",
+              "address": {
+                "scope": "team-with-dashes",
+                "item": "b29e2495-cfef-4d53-b860-197e0b85b29d"
+              },
+              "version": "e-tag-8",
+              "contentKind": "issue"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "changed-unclassified-page",
+      "def": "provider_changed.output",
+      "valid": false,
+      "value": {
+        "page": {
+          "cursor": "ctx:/+not-a-time==",
+          "more": false,
+          "changes": [
+            {
+              "kind": "put",
+              "handle": "review-1",
+              "address": {
+                "scope": "team-with-dashes",
+                "item": "R-1"
+              },
+              "version": "v3",
+              "contentKind": "review"
+            },
+            {
+              "kind": "put",
+              "handle": "item-lifetime-8",
+              "address": {
+                "scope": "team-with-dashes",
+                "item": "b29e2495-cfef-4d53-b860-197e0b85b29d"
+              },
+              "version": "e-tag-8",
+              "contentKind": "issue"
+            }
+          ]
+        }
+      }
+    },
+    {
+      "name": "visible-local-only",
+      "def": "provider_visible.output",
+      "valid": true,
+      "value": {
+        "classification": "localOnly"
+      }
+    },
+    {
+      "name": "read-issue-with-native",
+      "def": "provider_read.output",
+      "valid": true,
+      "value": {
+        "classification": "shareable",
+        "content": {
+          "kind": "issue",
+          "title": "Synthetic café",
+          "body": "Fixture text",
+          "workflow": {
+            "state": "review",
+            "native": "Awaiting second reader",
+            "labels": ["sev-2"]
+          },
+          "assignees": [],
+          "comments": [
+            {
+              "comment": "c-1",
+              "author": "reader",
+              "body": "Fixture comment"
+            }
+          ],
+          "reviewHandles": ["review-1"]
+        },
+        "native": {
+          "reactions": {
+            "+1": 2
+          },
+          "milestone": "v2"
+        }
+      }
+    },
+    {
+      "name": "read-review",
+      "def": "provider_read.output",
+      "valid": true,
+      "value": {
+        "classification": "localOnly",
+        "content": {
+          "kind": "review",
+          "title": "Synthetic review",
+          "revisions": [
+            {
+              "revision": "r-one",
+              "files": [
+                {
+                  "file": "f-one",
+                  "path": "one.txt",
+                  "source": {
+                    "kind": "diff",
+                    "origin": {
+                      "kind": "snapshot",
+                      "handle": "upload-1"
+                    },
+                    "patch": "@@ -1 +1 @@\n-old\n+new\n"
+                  }
+                },
+                {
+                  "file": "f-two",
+                  "path": "two.txt",
+                  "source": {
+                    "kind": "checkout",
+                    "repository": "registered-two",
+                    "base": "1111111111111111111111111111111111111111",
+                    "head": "2222222222222222222222222222222222222222"
+                  }
+                },
+                {
+                  "file": "f-three",
+                  "path": "one.txt",
+                  "source": {
+                    "kind": "diff",
+                    "origin": {
+                      "kind": "repository",
+                      "handle": "repo-three"
+                    },
+                    "patch": "@@ -1 +1 @@\n-old\n+new\n"
+                  }
+                }
+              ]
+            },
+            {
+              "revision": "r-two",
+              "files": [
+                {
+                  "file": "f-one",
+                  "path": "one.txt",
+                  "source": {
+                    "kind": "diff",
+                    "origin": {
+                      "kind": "snapshot",
+                      "handle": "upload-1"
+                    },
+                    "patch": "@@ -1 +1 @@\n-old\n+new\n"
+                  }
+                }
+              ]
+            }
+          ],
+          "threads": [
+            {
+              "thread": "t-1",
+              "anchor": {
+                "revision": "r-one",
+                "file": "f-one",
+                "side": "after",
+                "line": 1
+              },
+              "resolved": false,
+              "comments": [
+                {
+                  "comment": "c-1",
+                  "author": "user-1",
+                  "body": "Synthetic"
+                }
+              ]
+            },
+            {
+              "thread": "t-2",
+              "anchor": {
+                "revision": "r-one",
+                "file": "f-one",
+                "side": "after",
+                "line": 1
+              },
+              "resolved": false,
+              "comments": [
+                {
+                  "comment": "c-2",
+                  "author": "user-1",
+                  "body": "Synthetic"
+                }
+              ]
+            }
+          ],
+          "verdicts": [
+            {
+              "revision": "r-two",
+              "reviewer": "reader",
+              "verdict": "approve"
+            }
+          ],
+          "status": {
+            "lifecycle": "open",
+            "mergeability": "mergeable",
+            "checks": [
+              {
+                "name": "Tests",
+                "status": "pass"
+              }
+            ]
+          }
+        },
+        "native": {}
+      }
+    },
+    {
+      "name": "read-without-native",
+      "def": "provider_read.output",
+      "valid": false,
+      "value": {
+        "classification": "shareable",
+        "content": {
+          "kind": "issue",
+          "title": "Synthetic café",
+          "body": "Fixture text",
+          "workflow": {
+            "state": "review",
+            "native": "Awaiting second reader",
+            "labels": ["sev-2"]
+          },
+          "assignees": [],
+          "comments": [
+            {
+              "comment": "c-1",
+              "author": "reader",
+              "body": "Fixture comment"
+            }
+          ],
+          "reviewHandles": ["review-1"]
+        }
+      }
+    },
+    {
+      "name": "read-native-not-object",
+      "def": "provider_read.output",
+      "valid": false,
+      "value": {
+        "classification": "shareable",
+        "content": {
+          "kind": "issue",
+          "title": "Synthetic café",
+          "body": "Fixture text",
+          "workflow": {
+            "state": "review",
+            "native": "Awaiting second reader",
+            "labels": ["sev-2"]
+          },
+          "assignees": [],
+          "comments": [
+            {
+              "comment": "c-1",
+              "author": "reader",
+              "body": "Fixture comment"
+            }
+          ],
+          "reviewHandles": ["review-1"]
+        },
+        "native": "{}"
+      }
+    },
+    {
+      "name": "comment-with-intent",
+      "def": "provider_comment.input",
+      "valid": true,
+      "value": {
+        "handle": "I_1",
+        "version": "v3",
+        "intent": "intent-9",
+        "body": "Looks good"
+      }
+    },
+    {
+      "name": "comment-without-intent",
+      "def": "provider_comment.input",
+      "valid": false,
+      "value": {
+        "handle": "I_1",
+        "version": "v3",
+        "body": "Looks good"
+      }
+    },
+    {
+      "name": "comment-empty-body",
+      "def": "provider_comment.input",
+      "valid": false,
+      "value": {
+        "handle": "I_1",
+        "version": "v3",
+        "intent": "intent-9",
+        "body": ""
+      }
+    },
+    {
+      "name": "comment-posted",
+      "def": "provider_comment.output",
+      "valid": true,
+      "value": {
+        "classification": "shareable",
+        "comment": "IC_77"
+      }
+    },
+    {
+      "name": "react-on-comment",
+      "def": "provider_react.input",
+      "valid": true,
+      "value": {
+        "handle": "I_1",
+        "version": "v3",
+        "intent": "intent-10",
+        "target": {
+          "kind": "comment",
+          "comment": "IC_77"
+        },
+        "reaction": "+1",
+        "on": true
+      }
+    },
+    {
+      "name": "react-on-issue-off",
+      "def": "provider_react.input",
+      "valid": true,
+      "value": {
+        "handle": "I_1",
+        "version": "v3",
+        "intent": "intent-11",
+        "target": {
+          "kind": "issue"
+        },
+        "reaction": "rocket",
+        "on": false
+      }
+    },
+    {
+      "name": "react-free-text",
+      "def": "provider_react.input",
+      "valid": false,
+      "value": {
+        "handle": "I_1",
+        "version": "v3",
+        "intent": "intent-12",
+        "target": {
+          "kind": "issue"
+        },
+        "reaction": "Great job!",
+        "on": true
+      }
+    },
+    {
+      "name": "react-applied",
+      "def": "provider_react.output",
+      "valid": true,
+      "value": {
+        "classification": "shareable",
+        "on": true
+      }
+    },
+    {
+      "name": "failure-shareable-conflict",
+      "def": "failure",
+      "valid": true,
+      "value": {
+        "code": "conflict",
+        "classification": "shareable"
+      }
+    },
+    {
+      "name": "failure-unknown-code",
+      "def": "failure",
+      "valid": false,
+      "value": {
+        "code": "timeout"
+      }
+    },
+    {
+      "name": "slot-input-issue",
+      "def": "slotInput",
+      "valid": true,
+      "value": {
+        "slot": "issue.details",
+        "handle": "I_1",
+        "version": "v3",
+        "content": {
+          "kind": "issue",
+          "title": "Synthetic café",
+          "body": "Fixture text",
+          "workflow": {
+            "state": "review",
+            "native": "Awaiting second reader",
+            "labels": ["sev-2"]
+          },
+          "assignees": [],
+          "comments": [
+            {
+              "comment": "c-1",
+              "author": "reader",
+              "body": "Fixture comment"
+            }
+          ],
+          "reviewHandles": ["review-1"]
+        },
+        "native": {
+          "milestone": "v2"
+        }
+      }
+    },
+    {
+      "name": "slot-input-review",
+      "def": "slotInput",
+      "valid": false,
+      "value": {
+        "slot": "issue.details",
+        "handle": "R_1",
+        "version": "v1",
+        "content": {
+          "kind": "review",
+          "title": "Synthetic review",
+          "revisions": [
+            {
+              "revision": "r-one",
+              "files": [
+                {
+                  "file": "f-one",
+                  "path": "one.txt",
+                  "source": {
+                    "kind": "diff",
+                    "origin": {
+                      "kind": "snapshot",
+                      "handle": "upload-1"
+                    },
+                    "patch": "@@ -1 +1 @@\n-old\n+new\n"
+                  }
+                },
+                {
+                  "file": "f-two",
+                  "path": "two.txt",
+                  "source": {
+                    "kind": "checkout",
+                    "repository": "registered-two",
+                    "base": "1111111111111111111111111111111111111111",
+                    "head": "2222222222222222222222222222222222222222"
+                  }
+                },
+                {
+                  "file": "f-three",
+                  "path": "one.txt",
+                  "source": {
+                    "kind": "diff",
+                    "origin": {
+                      "kind": "repository",
+                      "handle": "repo-three"
+                    },
+                    "patch": "@@ -1 +1 @@\n-old\n+new\n"
+                  }
+                }
+              ]
+            },
+            {
+              "revision": "r-two",
+              "files": [
+                {
+                  "file": "f-one",
+                  "path": "one.txt",
+                  "source": {
+                    "kind": "diff",
+                    "origin": {
+                      "kind": "snapshot",
+                      "handle": "upload-1"
+                    },
+                    "patch": "@@ -1 +1 @@\n-old\n+new\n"
+                  }
+                }
+              ]
+            }
+          ],
+          "threads": [
+            {
+              "thread": "t-1",
+              "anchor": {
+                "revision": "r-one",
+                "file": "f-one",
+                "side": "after",
+                "line": 1
+              },
+              "resolved": false,
+              "comments": [
+                {
+                  "comment": "c-1",
+                  "author": "user-1",
+                  "body": "Synthetic"
+                }
+              ]
+            },
+            {
+              "thread": "t-2",
+              "anchor": {
+                "revision": "r-one",
+                "file": "f-one",
+                "side": "after",
+                "line": 1
+              },
+              "resolved": false,
+              "comments": [
+                {
+                  "comment": "c-2",
+                  "author": "user-1",
+                  "body": "Synthetic"
+                }
+              ]
+            }
+          ],
+          "verdicts": [
+            {
+              "revision": "r-two",
+              "reviewer": "reader",
+              "verdict": "approve"
+            }
+          ],
+          "status": {
+            "lifecycle": "open",
+            "mergeability": "mergeable",
+            "checks": [
+              {
+                "name": "Tests",
+                "status": "pass"
+              }
+            ]
+          }
+        },
+        "native": {}
+      }
+    }
+  ]
+}
