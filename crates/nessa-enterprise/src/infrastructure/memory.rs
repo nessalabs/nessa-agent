@@ -139,7 +139,14 @@ impl EnterpriseStore for MemoryAuthority {
     ) -> StoreAnswer {
         let mut state = self.state.lock().await;
         settled(
-            apply_in(&mut *state, enterprise, expected, change, &facts),
+            apply_in(
+                &mut *state,
+                enterprise,
+                expected,
+                change,
+                &facts,
+                self.max_age_ms,
+            ),
             StoreAnswer::Unavailable,
         )
     }

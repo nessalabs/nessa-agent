@@ -3,6 +3,7 @@ use super::publication::{
 };
 use super::record::{
     Admins, EnterpriseRecord, Invite, InviteState, InviteStatus, OrgRow, PersonRecord, Recovery,
+    LEAVE_MARGIN_MS,
 };
 use super::values::{
     AdminSet, Binding, EnterpriseId, IdentitySource, InviteId, Milliseconds, OrgName, OrgPolicy,
@@ -289,6 +290,7 @@ pub struct ChangeFacts<'a> {
     pub actor: &'a Actor,
     pub permission: Permission,
     pub now_ms: u64,
+    pub max_age_ms: u64,
     pub holder: &'a dyn Fn(&OrganizationId) -> OrgHolder,
 }
 
@@ -304,6 +306,7 @@ pub enum Refusal {
     IdentitySourceMismatch,
     NotJoined,
     NotLeaving,
+    LeaveNotDue,
     UnknownPerson,
     PersonRemoved,
     PersonIdTaken,
@@ -316,7 +319,7 @@ pub enum Refusal {
 }
 
 impl Refusal {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 20] = [
         Self::NotPermitted,
         Self::EnterpriseOfOne,
         Self::OrganizationNotFree,
@@ -327,6 +330,7 @@ impl Refusal {
         Self::IdentitySourceMismatch,
         Self::NotJoined,
         Self::NotLeaving,
+        Self::LeaveNotDue,
         Self::UnknownPerson,
         Self::PersonRemoved,
         Self::PersonIdTaken,
@@ -350,6 +354,7 @@ impl Refusal {
             Self::IdentitySourceMismatch => "identity_source_mismatch",
             Self::NotJoined => "enterprise_not_joined",
             Self::NotLeaving => "org_not_leaving",
+            Self::LeaveNotDue => "leave_not_due",
             Self::UnknownPerson => "person_unknown",
             Self::PersonRemoved => "person_removed",
             Self::PersonIdTaken => "person_id_taken",
@@ -461,12 +466,12 @@ pub fn decide(
         Change::WithdrawInvite { invite } => withdraw_invite(draft, invite, facts.now_ms),
         Change::Join { acceptance } => join(draft, acceptance, facts),
         Change::Leave { organization } | Change::RemoveOrg { organization } => {
-            start_leave(draft, organization)
+            start_leave(draft, organization, facts)
         }
         Change::FinishLeave {
             organization,
             next_of_one,
-        } => finish_leave(draft, organization, next_of_one),
+        } => finish_leave(draft, organization, next_of_one, facts.now_ms),
         Change::SetPolicy { policy } => set_policy(draft, *policy),
         Change::SetIdentity { identity } => set_identity(draft, identity),
         Change::SetAdmins { admins } => set_admins(draft, admins.people()),
@@ -636,6 +641,7 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
             keys: acceptance.keys.clone(),
             origin: acceptance.origin.clone(),
             state: OrgState::Joined,
+            leave_due_at_ms: None,
         },
     );
     Ok(Some(Commit {
@@ -655,11 +661,30 @@ fn joined_row<'a>(
     }
 }
 
-fn start_leave(mut draft: EnterpriseRecord, organization: &OrganizationId) -> Step {
+fn start_leave(
+    mut draft: EnterpriseRecord,
+    organization: &OrganizationId,
+    facts: &ChangeFacts<'_>,
+) -> Step {
     if draft.is_of_one() {
         return Err(Refusal::EnterpriseOfOne);
     }
-    joined_row(&mut draft, organization)?.state = OrgState::Leaving;
+    if draft
+        .orgs
+        .get(organization)
+        .is_some_and(|row| row.state == OrgState::Leaving)
+    {
+        return Ok(None);
+    }
+    let due = facts
+        .now_ms
+        .checked_add(facts.max_age_ms)
+        .and_then(|sum| sum.checked_add(LEAVE_MARGIN_MS))
+        .and_then(|sum| Milliseconds::new(sum).ok())
+        .ok_or(Refusal::RevisionExhausted)?;
+    let row = joined_row(&mut draft, organization)?;
+    row.state = OrgState::Leaving;
+    row.leave_due_at_ms = Some(due);
     let published = draft.members_of(organization);
     draft
         .carry
@@ -684,10 +709,15 @@ fn finish_leave(
     mut draft: EnterpriseRecord,
     organization: &OrganizationId,
     next_of_one: &EnterpriseId,
+    now_ms: u64,
 ) -> Step {
     let row = match draft.orgs.get_mut(organization) {
         Some(row) if row.state == OrgState::Leaving => {
+            if row.leave_due_at_ms.is_none_or(|due| now_ms <= due.get()) {
+                return Err(Refusal::LeaveNotDue);
+            }
             row.state = OrgState::Left;
+            row.leave_due_at_ms = None;
             row.clone()
         }
         _ => return Err(Refusal::NotLeaving),

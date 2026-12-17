@@ -21,7 +21,7 @@ use nessa_enterprise::domain::{
     EnterpriseOfOne, EnterpriseRecord, EnterpriseView, Founder, IdentitySource, InviteId, Issuer,
     JoiningPeople, MembershipSource, Milliseconds, OrgKeys, OrgName, OrgState, PersonId,
     PinnedKeys, Refusal, ServedEnterprise, Subject, VerifiedEmail, DEFAULT_MAX_AGE_MS,
-    MAX_PUBLISHED_PEOPLE,
+    LEAVE_MARGIN_MS, MAX_PUBLISHED_PEOPLE,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -460,7 +460,7 @@ impl World {
                         organization: org("o1"),
                         next_of_one: enterprise("next-o1"),
                     },
-                    self.clock.unix_milliseconds(),
+                    self.clock.unix_milliseconds() + DEFAULT_MAX_AGE_MS + LEAVE_MARGIN_MS + 1,
                 )
                 .await,
         );

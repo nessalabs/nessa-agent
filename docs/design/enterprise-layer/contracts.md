@@ -200,6 +200,31 @@ no sooner than the view's maximum age after the `Leave` (or `RemoveOrg`)
 commit, which the model `OrgLinkLeave` assumes; a second `enterprise.leave`
 while Leaving answers the same.
 
+**Leave due time (ENT-1c, ENTORG-020).** The commit that starts a leave
+(`Leave` or `RemoveOrg` on a Joined organization) stamps
+`OrgRow.leave_due_at_ms` = that commit's time + the store's maximum age then
+in force + `LEAVE_MARGIN_MS` (`2 * CLOCK_SKEW_MS`). The record is the one
+owner of the due time: it is kept exactly while the organization is Leaving,
+survives restarts and leader changes, and nothing else derives it. A second
+`Leave` or `RemoveOrg` while Leaving answers `Unchanged`, writes nothing and
+keeps the due time (a due time past 2^53-1 is `revision_exhausted`). `FinishLeave` is refused `leave_not_due` unless the
+deciding clock is strictly past the due time (a view is fresh through its
+last millisecond, so a finish at the due time itself could meet a Joined view
+in its last fresh moment). The margin covers clock skew: with every clock
+within ±S of true time and `CLOCK_SKEW_MS` = 2S bounding any two clocks, a
+Joined view stamped before the commit is fresh for any holder until at most
+commit + MaxAge + 3S in true time, and the finisher acts no earlier than
+due − S, so a margin of 4S suffices. A view's `issuedAtMs` is a clock reading
+taken before the store read it is built from, so a view read before the
+commit and signed later, even by a deposed replica, still expires before the
+finish; the signer takes no epoch. Lowering the maximum age needs serve
+stopped on every replica for at least the old maximum age, since views
+issued under the old value outlive a due time stamped under the new one.
+Model: [`AuthorityLeaveFinish`](../../state/services/enterprise/authority-leave-finish.md)
+(`NoFreshJoinedAtFinish`, `FinishedOnce`, `DeposedNeverFinishes`,
+`RepeatLeaveChangesNothing`), which `OrgLinkLeave` cites for its
+`FinishAfterMaxAge` assumption.
+
 ## 6. Wire between an organization gateway and a served authority
 
 New schema `protocol/enterprise/v1.json`, with vectors. The caller is an
@@ -245,7 +270,7 @@ New refusals: `enterprise_not_joined`, `enterprise_view_too_old`,
 `invite_spent`, `acceptance_stale`, `enterprise_last_admin`,
 `org_has_admin` (for `person.recoverAdmin`). The authority's own refusals, as
 built in E0b: `forbidden`, `enterprise_of_one`, `invite_unknown`,
-`invite_expired`, `org_not_leaving`, `person_unknown`, `person_removed`,
+`invite_expired`, `org_not_leaving`, `leave_not_due` (a finish before the leave's due time, ENT-1c), `person_unknown`, `person_removed`,
 `person_id_taken`, `person_not_member` (recovery names someone who is not an
 active member of that organization), `enterprise_id_taken`,
 `org_keys_not_rotated`, `standing_relaxed` (a join while a listed person is

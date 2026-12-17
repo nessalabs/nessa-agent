@@ -5,7 +5,7 @@ use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::application::{Authority, EnterpriseIdSource, EnterpriseStore, StoreAnswer};
 use nessa_enterprise::domain::{
     Acceptance, Actor, Change, EnterpriseId, InviteId, JoiningPeople, JoiningPerson, Milliseconds,
-    OrgName, OrgPublication, PersonId, Refusal, Standing, DEFAULT_MAX_AGE_MS,
+    OrgName, OrgPublication, PersonId, Refusal, Standing, DEFAULT_MAX_AGE_MS, LEAVE_MARGIN_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -186,15 +186,17 @@ impl World {
     async fn finish(&self, organization: &OrganizationId) -> EnterpriseId {
         let next = self.authority.ids().enterprise_id();
         committed(
-            self.apply(
-                &self.e,
-                &Actor::Authority,
-                Change::FinishLeave {
-                    organization: organization.clone(),
-                    next_of_one: next.clone(),
-                },
-            )
-            .await,
+            self.authority
+                .apply_current(
+                    &self.e,
+                    &Actor::Authority,
+                    &Change::FinishLeave {
+                        organization: organization.clone(),
+                        next_of_one: next.clone(),
+                    },
+                    DEFAULT_MAX_AGE_MS + LEAVE_MARGIN_MS + 1,
+                )
+                .await,
         );
         next
     }

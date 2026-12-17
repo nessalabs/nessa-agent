@@ -352,6 +352,7 @@ impl EnterpriseStore for SqlEnterpriseStore {
             permission: facts.permission,
             now_ms: facts.now_ms,
         };
+        let max_age_ms = self.max_age_ms;
         self.blocking(move |store| {
             store.write(|tx| {
                 take_write_row(tx)?;
@@ -365,6 +366,7 @@ impl EnterpriseStore for SqlEnterpriseStore {
                         permission: facts.permission,
                         now_ms: facts.now_ms,
                     },
+                    max_age_ms,
                 )
             })
         })

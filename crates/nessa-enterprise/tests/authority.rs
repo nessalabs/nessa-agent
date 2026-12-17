@@ -9,7 +9,8 @@ use nessa_enterprise::application::{
 use nessa_enterprise::domain::{
     Acceptance, Action, Actor, AdminSet, AuditCause, AuditEntry, AuditOutcome, Change, Directory,
     EnterpriseId, EnterpriseRecord, HeldMark, InviteId, JoiningPeople, Milliseconds, OrgName,
-    OrgPolicy, OrgState, PersonId, Refusal, Revision, DEFAULT_MAX_AGE_MS, MAX_REVISION,
+    OrgPolicy, OrgState, PersonId, Refusal, Revision, DEFAULT_MAX_AGE_MS, LEAVE_MARGIN_MS,
+    MAX_REVISION,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -18,6 +19,8 @@ use nessa_sql::{PostgresTarget, SqlStore};
 use std::collections::BTreeSet;
 use std::sync::atomic::{AtomicU8, AtomicUsize, Ordering};
 use std::sync::Arc;
+
+const PAST_DUE: u64 = DEFAULT_MAX_AGE_MS + LEAVE_MARGIN_MS + 64;
 
 struct Counter(AtomicU8);
 
@@ -318,14 +321,14 @@ async fn a_finished_leave_makes_a_new_enterprise_of_one(world: World) {
     assert_eq!(
         world
             .authority
-            .apply_current(&world.e, &Actor::Authority, &onto_another, 0)
+            .apply_current(&world.e, &Actor::Authority, &onto_another, PAST_DUE)
             .await,
         StoreAnswer::Refused(Refusal::EnterpriseIdTaken)
     );
     assert!(matches!(
         world
             .authority
-            .apply_current(&world.e, &Actor::Authority, &finish, 0)
+            .apply_current(&world.e, &Actor::Authority, &finish, PAST_DUE)
             .await,
         StoreAnswer::Committed(_)
     ));
@@ -742,7 +745,7 @@ async fn every_commit_and_refusal_leaves_one_audit_entry_with_its_cause_and_acto
     assert_eq!(
         world
             .authority
-            .apply_current(&world.e, &Actor::Authority, &onto_retired, 11)
+            .apply_current(&world.e, &Actor::Authority, &onto_retired, 11 + PAST_DUE)
             .await,
         StoreAnswer::Refused(Refusal::EnterpriseIdTaken)
     );
@@ -760,7 +763,7 @@ async fn every_commit_and_refusal_leaves_one_audit_entry_with_its_cause_and_acto
     };
     let StoreAnswer::Committed(finished_at) = world
         .authority
-        .apply_current(&world.e, &Actor::Authority, &finish, 12)
+        .apply_current(&world.e, &Actor::Authority, &finish, 12 + PAST_DUE)
         .await
     else {
         panic!("the leave finishes")
@@ -905,6 +908,273 @@ on_every_store!(
     a_store_that_cannot_write_its_audit_reports_unavailable_and_nothing_commits,
     every_audited_commit_names_a_before_revision_the_store_still_holds,
 );
+
+async fn leave_due(world: &World) -> u64 {
+    world
+        .store
+        .read(&world.e)
+        .await
+        .unwrap()
+        .org(&org("o1"))
+        .and_then(|row| row.leave_due_at_ms())
+        .unwrap()
+        .get()
+}
+
+async fn joined_then_leaving(world: &World, leave: &Change, at: u64) -> Revision {
+    assert!(matches!(
+        world.join(&org("o1"), "solo-o1").await,
+        StoreAnswer::Committed(_)
+    ));
+    let StoreAnswer::Committed(revision) = world
+        .authority
+        .apply_current(&world.e, &Actor::Organization(org("o1")), leave, at)
+        .await
+    else {
+        panic!("the leave commits")
+    };
+    revision
+}
+
+async fn a_second_leave_while_leaving_changes_nothing(world: World, second: Change) {
+    let leave = Change::Leave {
+        organization: org("o1"),
+    };
+    let revision = joined_then_leaving(&world, &leave, 10).await;
+    let due = leave_due(&world).await;
+    assert_eq!(due, 10 + DEFAULT_MAX_AGE_MS + LEAVE_MARGIN_MS);
+    let actor = match second {
+        Change::RemoveOrg { .. } => admin(),
+        _ => Actor::Organization(org("o1")),
+    };
+    assert_eq!(
+        world
+            .authority
+            .apply_current(&world.e, &actor, &second, 500)
+            .await,
+        StoreAnswer::Unchanged
+    );
+    let record = world.store.read(&world.e).await.unwrap();
+    assert_eq!(record.revision(), revision);
+    assert_eq!(leave_due(&world).await, due);
+}
+
+async fn repeat_leave_unchanged(world: World) {
+    a_second_leave_while_leaving_changes_nothing(
+        world,
+        Change::Leave {
+            organization: org("o1"),
+        },
+    )
+    .await;
+}
+
+async fn remove_while_leaving_unchanged(world: World) {
+    a_second_leave_while_leaving_changes_nothing(
+        world,
+        Change::RemoveOrg {
+            organization: org("o1"),
+        },
+    )
+    .await;
+}
+
+fn finish(next: &str) -> Change {
+    Change::FinishLeave {
+        organization: org("o1"),
+        next_of_one: enterprise(next),
+    }
+}
+
+async fn finish_before_due_refused(world: World) {
+    let leave = Change::Leave {
+        organization: org("o1"),
+    };
+    joined_then_leaving(&world, &leave, 10).await;
+    let due = leave_due(&world).await;
+    for at in [10, due - 1, due] {
+        assert_eq!(
+            world
+                .authority
+                .apply_current(&world.e, &Actor::Authority, &finish("solo-next"), at)
+                .await,
+            StoreAnswer::Refused(Refusal::LeaveNotDue),
+            "at {at}, due {due}"
+        );
+    }
+    let record = world.store.read(&world.e).await.unwrap();
+    assert_eq!(record.org_state(&org("o1")), Some(OrgState::Leaving));
+}
+
+async fn finish_past_due_commits(world: World) {
+    let leave = Change::RemoveOrg {
+        organization: org("o1"),
+    };
+    assert!(matches!(
+        world.join(&org("o1"), "solo-o1").await,
+        StoreAnswer::Committed(_)
+    ));
+    assert!(matches!(
+        world
+            .authority
+            .apply_current(&world.e, &admin(), &leave, 10)
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    let due = leave_due(&world).await;
+    assert!(matches!(
+        world
+            .authority
+            .apply_current(&world.e, &Actor::Authority, &finish("solo-next"), due + 1)
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    let record = world.store.read(&world.e).await.unwrap();
+    assert_eq!(record.org_state(&org("o1")), Some(OrgState::Left));
+    assert_eq!(record.org(&org("o1")).unwrap().leave_due_at_ms(), None);
+}
+
+async fn due_kept_when_max_age_changes(world: World) {
+    let leave = Change::Leave {
+        organization: org("o1"),
+    };
+    joined_then_leaving(&world, &leave, 10).await;
+    let due = leave_due(&world).await;
+    let shorter = authority_over(
+        Arc::new(SqlEnterpriseStore::new(world.place.sql(1), 1_000)),
+        60,
+    );
+    assert_eq!(
+        shorter
+            .apply_current(
+                &world.e,
+                &Actor::Authority,
+                &finish("solo-next"),
+                10 + 1_000 + LEAVE_MARGIN_MS + 1
+            )
+            .await,
+        StoreAnswer::Refused(Refusal::LeaveNotDue),
+        "the due time stamped at the leave holds under a smaller maximum age"
+    );
+    assert!(matches!(
+        shorter
+            .apply_current(&world.e, &Actor::Authority, &finish("solo-next"), due + 1)
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_repeat_leave_unchanged_memory() {
+    on(Kind::Memory, |world| {
+        Box::pin(repeat_leave_unchanged(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_repeat_leave_unchanged_sqlite() {
+    on(Kind::Sqlite, |world| {
+        Box::pin(repeat_leave_unchanged(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_repeat_leave_unchanged_postgres() {
+    on(Kind::Postgres, |world| {
+        Box::pin(repeat_leave_unchanged(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_remove_while_leaving_unchanged_memory() {
+    on(Kind::Memory, |world| {
+        Box::pin(remove_while_leaving_unchanged(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_remove_while_leaving_unchanged_sqlite() {
+    on(Kind::Sqlite, |world| {
+        Box::pin(remove_while_leaving_unchanged(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_remove_while_leaving_unchanged_postgres() {
+    on(Kind::Postgres, |world| {
+        Box::pin(remove_while_leaving_unchanged(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_finish_before_due_refused_memory() {
+    on(Kind::Memory, |world| {
+        Box::pin(finish_before_due_refused(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_finish_before_due_refused_sqlite() {
+    on(Kind::Sqlite, |world| {
+        Box::pin(finish_before_due_refused(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_finish_before_due_refused_postgres() {
+    on(Kind::Postgres, |world| {
+        Box::pin(finish_before_due_refused(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_finish_past_due_commits_memory() {
+    on(Kind::Memory, |world| {
+        Box::pin(finish_past_due_commits(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_finish_past_due_commits_sqlite() {
+    on(Kind::Sqlite, |world| {
+        Box::pin(finish_past_due_commits(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_finish_past_due_commits_postgres() {
+    on(Kind::Postgres, |world| {
+        Box::pin(finish_past_due_commits(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_due_kept_when_max_age_changes_sqlite() {
+    on(Kind::Sqlite, |world| {
+        Box::pin(due_kept_when_max_age_changes(world))
+    })
+    .await;
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_due_kept_when_max_age_changes_postgres() {
+    on(Kind::Postgres, |world| {
+        Box::pin(due_kept_when_max_age_changes(world))
+    })
+    .await;
+}
 
 async fn on(
     kind: Kind,
@@ -1312,7 +1582,11 @@ async fn answers_as_memory(kind: Kind, seed: u64) -> BTreeSet<Action> {
             memory.store.holder_of(&org("o2")).await,
         ];
         let (target, actor, change) = step(&mut random, index, &mut ids, &holders);
-        let at = index as u64;
+        let at = index as u64
+            + match change {
+                Change::FinishLeave { .. } => PAST_DUE,
+                _ => 0,
+            };
         let expected = memory
             .authority
             .apply_current(&target, &actor, &change, at)
