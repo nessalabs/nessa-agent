@@ -16,6 +16,7 @@ sources:
   - src/desktop/workspace/ui/chrome/decisions-source.tsx
   - src/desktop/workspace/ui/decisions/decision-answers.tsx
   - src/desktop/workspace/ui/decisions/decisions-view.test.tsx
+  - verification/eval/desktop/stories/decision-confirmation-reads.ts
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/DecisionReads.tla
@@ -63,6 +64,7 @@ stateDiagram-v2
     Read --> Reading: read asked (list kept)
     Failed --> Reading: read asked (list kept)
     Failed --> Failed: older read answers, newer than the list shown (list replaced)
+    Failed --> Failed: older read answers or fails, otherwise (dropped)
 ```
 
 A read that answers replaces the list when no later-asked read has already
@@ -91,7 +93,12 @@ older failure mark the state failed, and give an overtaken caller nothing.
 real transition functions, and the `answer-delivery` cases in
 `decisions-view.test.tsx` hold a confirmation read, start a dialog refresh,
 finish them in both orders with the refresh failing, and check one confirmed
-answer, the answer still shown, and no second send.
+answer, the answer still shown, and no second send. The eval story
+`decision-confirmation-reads` plays the same race in a Chromium window on a
+real gateway: it loses the answer's acknowledgement, holds the read that finds
+the answer, fails every read asked after it in both completion orders, and
+waits for the dialog to show the answer decided beside the failed refresh,
+with one answer sent.
 
 ## Model coverage
 

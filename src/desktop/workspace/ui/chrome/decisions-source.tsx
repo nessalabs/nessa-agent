@@ -177,8 +177,9 @@ export function useDecisionSource(): DecisionSource | null {
 
 /**
  * Where a chat's decisions stand. `decisions` is the list from the
- * newest-asked read of this chat that succeeded, kept while the next read is on its way and after one fails, so
- * the rows and an open dialog stay put; `retry` asks again.
+ * newest-asked read of this chat that succeeded, kept while the next read
+ * is on its way and after one fails, so the rows and an open dialog stay
+ * put; `retry` asks again.
  */
 export type DecisionsRead =
   | { readonly state: "none" }

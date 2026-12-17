@@ -30,6 +30,7 @@ export default story(
     const asked: string[] = []
     const out = new Map<string, (raw: string) => void>()
     const held = new Map<string, Held>()
+    const failing = new Set<string>()
     await page.routeWebSocket(/\/session(?:\?|$)/, (socket) => {
       const server = socket.connectToServer()
       socket.onMessage((raw) => {
@@ -40,6 +41,7 @@ export default story(
             lost.add(frame.id)
           }
           if (frame.method === "conversation.decisions" && holding) {
+            if (failing.size > 0) failing.add(frame.id)
             asked.push(frame.id)
             out.set(frame.id, (text) => socket.send(text))
           }
@@ -65,6 +67,19 @@ export default story(
           return
         }
         out.delete(frame.id)
+        const fail = () =>
+          reply(
+            JSON.stringify({
+              type: "res",
+              id: frame.id,
+              ok: false,
+              error: { code: "temporarily_unavailable", message: "refresh failed" },
+            }),
+          )
+        if (failing.has(frame.id)) {
+          fail()
+          return
+        }
         held.set(frame.id, {
           id: frame.id,
           decided:
@@ -74,15 +89,7 @@ export default story(
                 one.ask.askId === askId && one.outcome?.state === "decided",
             ),
           pass: () => reply(String(raw)),
-          fail: () =>
-            reply(
-              JSON.stringify({
-                type: "res",
-                id: frame.id,
-                ok: false,
-                error: { code: "temporarily_unavailable", message: "refresh failed" },
-              }),
-            ),
+          fail,
         })
       })
     })
@@ -168,7 +175,10 @@ export default story(
       assert.ok(confirmation)
       for (const id of asked.slice(0, split.confirming)) held.get(id)?.pass()
       const failNewer = () => {
-        for (const id of split.newer) held.get(id)?.fail()
+        for (const id of asked.slice(split.confirming + 1)) {
+          failing.add(id)
+          held.get(id)?.fail()
+        }
       }
       if (order === "answer first") {
         confirmation.pass()
@@ -181,7 +191,10 @@ export default story(
       await detail
         .locator('.decisions-dialog-state[data-state="decided"]')
         .waitFor({ timeout: STEP_MS })
-      assert.equal(await dialog.locator("[data-decisions-failure]").count(), 0)
+      await dialog.locator("[data-decisions-failed]").waitFor({ timeout: STEP_MS })
+      await detail
+        .locator('.decisions-dialog-state[data-state="decided"]')
+        .waitFor({ timeout: STEP_MS })
       assert.equal(answers.length, 1)
       const after = await client.conversation.read(conversationId)
       assert.equal(
@@ -191,8 +204,8 @@ export default story(
       )
       holding = false
       watched = undefined
-      const settled = new Set([...split.newer, ...asked.slice(0, split.confirming + 1)])
-      for (const id of asked) if (!settled.has(id)) held.get(id)?.pass()
+      failing.clear()
+      held.clear()
       out.clear()
       await page.keyboard.press("Escape")
       await dialog.waitFor({ state: "detached", timeout: STEP_MS })
