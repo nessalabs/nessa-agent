@@ -205,7 +205,6 @@ fn count(bound: usize) -> u64 {
 
 #[test]
 fn every_schema_bound_is_the_rust_constant_that_owns_it() {
-    assert_eq!(MAX_NAME_CHARS, MAX_PERSON_NAME_CHARS);
     let mut found = BTreeMap::new();
     bounds_in(&schema(), "", &mut found);
     let owned: BTreeMap<String, u64> = [
@@ -216,7 +215,8 @@ fn every_schema_bound_is_the_rust_constant_that_owns_it() {
             count(MAX_IDENTIFIER_BYTES),
         ),
         ("/$defs/GroupId/maxLength", count(MAX_IDENTIFIER_BYTES)),
-        ("/$defs/Name/maxLength", count(MAX_NAME_CHARS)),
+        ("/$defs/PersonName/maxLength", count(MAX_PERSON_NAME_CHARS)),
+        ("/$defs/OrgName/maxLength", count(MAX_NAME_CHARS)),
         ("/$defs/TeamName/maxLength", count(MAX_GROUP_NAME_CHARS)),
         ("/$defs/Revision/maximum", MAX_REVISION),
         ("/$defs/Counter/maximum", MAX_REVISION),
@@ -327,4 +327,13 @@ fn a_frame_naming_a_key_twice_is_refused_at_any_depth() {
     let top = frame.replacen("{\"id\":", "{\"id\":\"0\",\"id\":", 1);
     assert_ne!(top, frame);
     assert!(decode_request(&top).is_err(), "{top}");
+    let committed = "{\"id\":\"1\",\"result\":{\"kind\":\"committed\",\"revision\":2}}";
+    assert!(decode_response(committed).is_ok());
+    for doubled in [
+        "{\"id\":\"1\",\"result\":{\"kind\":\"committed\",\"revision\":2,\"revision\":3}}",
+        "{\"id\":\"1\",\"result\":{\"kind\":\"committed\",\"revision\":2,\"revision\":2}}",
+        "{\"id\":\"1\",\"id\":\"1\",\"result\":{\"kind\":\"committed\",\"revision\":2}}",
+    ] {
+        assert!(decode_response(doubled).is_err(), "{doubled}");
+    }
 }

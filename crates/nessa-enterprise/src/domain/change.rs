@@ -813,6 +813,10 @@ fn withdraw_offer(
     {
         return Ok(None);
     }
+    let unseen = !draft.offers.contains_key(&key);
+    if unseen && (!draft.holds(resource_org) || subject_open(&draft, subject).is_err()) {
+        return Ok(None);
+    }
     draft.offers.remove(&key);
     draft.withdrawn.insert(key, offer_revision);
     if let Some(publication) = draft.publications.get(resource_org) {

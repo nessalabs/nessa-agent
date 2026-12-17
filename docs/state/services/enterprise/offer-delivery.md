@@ -71,6 +71,7 @@ stateDiagram-v2
     None --> Withdrawn: withdraw r arrives first
     Withdrawn --> Live: offer r, r above the mark
     Withdrawn --> Withdrawn: offer r at or below the mark / dropped
+    Withdrawn --> Withdrawn: withdraw r above the mark / mark raised
     Live --> Withdrawn: the leave finishes
 ```
 
@@ -78,7 +79,13 @@ An offer goes live only when its revision is above both the live offer and
 the mark. A withdrawal at revision r ends a live offer at or below r and
 raises the mark to r, even when it arrives before its offer. A finished
 leave turns the live offer into the mark, so after X joins again, an old
-offer still in flight is dropped.
+offer still in flight is dropped. X then re-sends each share it still holds
+with a new share revision; its resend at the old revision stays dropped.
+
+With no live offer, the enterprise records a withdrawal only while X is held
+(Joined or Leaving) and the subject could be offered, so X cannot grow the
+record with made-up subjects. The model's leave is one step, so its
+withdrawals need X Joined.
 
 ## Rules
 
@@ -104,6 +111,9 @@ leave and join again any number of times.
 The model does not cover needs (see [publication](org-publication.md)),
 team subjects, or offers from other organizations; each (organization,
 subject) pair has its own live offer and mark, so one pair stands for all.
+The guarantee holds within one enterprise record: the marks are not copied
+into the enterprise of one a leave makes, or into another enterprise X joins
+later.
 
 ## Negative controls and witnesses
 

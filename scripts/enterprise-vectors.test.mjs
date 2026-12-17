@@ -1,5 +1,7 @@
 import assert from "node:assert/strict"
+import { execFileSync } from "node:child_process"
 import { readFileSync } from "node:fs"
+import { fileURLToPath } from "node:url"
 import test from "node:test"
 
 import Ajv2020 from "ajv/dist/2020.js"
@@ -75,4 +77,11 @@ test("the enterprise schema takes each publication bound and refuses one past it
     assert.equal(validate(sized(bound)), true, `${field} at the bound`)
     assert.equal(validate(sized(bound + 1)), false, `${field} past the bound`)
   }
+})
+
+test("the enterprise schema and vectors are what their generator writes", () => {
+  const generator = fileURLToPath(
+    new URL("./enterprise-protocol/generate.py", import.meta.url),
+  )
+  execFileSync("python3", [generator, "--check"], { stdio: "pipe" })
 })

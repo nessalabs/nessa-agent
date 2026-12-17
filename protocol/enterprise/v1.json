@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "nessa:enterprise/v1",
   "title": "Enterprise above organizations: what an organization gateway and a served enterprise authority send each other",
-  "$comment": "File protocol/enterprise/v1.json, owned by E0 (docs/design/enterprise-layer/contracts.md section 6). Rust authority: crate nessa-enterprise, module infrastructure::wire (serde, deny_unknown_fields); crates/nessa-enterprise/tests/wire.rs runs protocol/enterprise/vectors.json through that decoder and this schema, and scripts/enterprise-vectors.test.mjs checks the vectors against this schema. The caller is an organization gateway over mutual TLS with its workload identity; calls that act for the organization carry an organization statement, so offer and publish name no caller.",
+  "$comment": "File protocol/enterprise/v1.json, owned by E0 (docs/design/enterprise-layer/contracts.md section 6), written with protocol/enterprise/vectors.json by scripts/enterprise-protocol/generate.py; edit the generator, never this file. Every bound here is checked against the Rust constant that owns it in crates/nessa-enterprise/tests/wire.rs. Rust authority: crate nessa-enterprise, module infrastructure::wire (serde, deny_unknown_fields); crates/nessa-enterprise/tests/wire.rs runs protocol/enterprise/vectors.json through that decoder and this schema, and scripts/enterprise-vectors.test.mjs checks the vectors against this schema. The caller is an organization gateway over mutual TLS with its workload identity; calls that act for the organization carry an organization statement, so offer and publish name no caller.",
   "$defs": {
     "EnterpriseId": {
       "type": "string",
@@ -36,12 +36,19 @@
       "maxLength": 256,
       "pattern": "^\\S(.*\\S)?$"
     },
-    "Name": {
+    "PersonName": {
       "type": "string",
       "minLength": 1,
       "maxLength": 64,
       "pattern": "^\\S(.*\\S)?$",
-      "description": "1 to 64 characters with no surrounding whitespace or control characters."
+      "description": "nessa_auth::domain::PersonName: 1 to 64 characters with no surrounding whitespace or control characters."
+    },
+    "OrgName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^\\S(.*\\S)?$",
+      "description": "nessa_enterprise::domain::OrgName: 1 to 64 characters with no surrounding whitespace or control characters."
     },
     "TeamName": {
       "type": "string",
@@ -449,7 +456,7 @@
               "const": "invite"
             },
             "organizationName": {
-              "$ref": "#/$defs/Name"
+              "$ref": "#/$defs/OrgName"
             },
             "expiresAtMs": {
               "$ref": "#/$defs/Milliseconds"
@@ -557,7 +564,7 @@
               "$ref": "#/$defs/PersonId"
             },
             "displayName": {
-              "$ref": "#/$defs/Name"
+              "$ref": "#/$defs/PersonName"
             }
           },
           "required": [
@@ -795,7 +802,7 @@
                   "$ref": "#/$defs/Email"
                 },
                 "displayName": {
-                  "$ref": "#/$defs/Name"
+                  "$ref": "#/$defs/PersonName"
                 }
               },
               "required": [
@@ -945,7 +952,7 @@
           ]
         },
         "displayName": {
-          "$ref": "#/$defs/Name"
+          "$ref": "#/$defs/PersonName"
         },
         "standing": {
           "$ref": "#/$defs/Standing"
@@ -971,7 +978,7 @@
           "$ref": "#/$defs/OrganizationId"
         },
         "name": {
-          "$ref": "#/$defs/Name"
+          "$ref": "#/$defs/OrgName"
         },
         "keys": {
           "$ref": "#/$defs/Keys"

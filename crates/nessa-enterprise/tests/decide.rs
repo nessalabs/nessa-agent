@@ -282,6 +282,25 @@ fn alphabet() -> Vec<(Actor, Change)> {
             },
         ),
         (
+            by(o1()),
+            Change::Offer {
+                resource_org: o1(),
+                subject: ShareSubject::Person(pc()),
+                offer_revision: 3,
+            },
+        ),
+        (
+            by(o2()),
+            Change::WithdrawOffer {
+                resource_org: o2(),
+                subject: ShareSubject::Team {
+                    organization: o1(),
+                    group: group("t1"),
+                },
+                offer_revision: 1,
+            },
+        ),
+        (
             by(o2()),
             Change::Offer {
                 resource_org: o2(),
@@ -485,6 +504,19 @@ fn invite_refusal(
     }
 }
 
+fn subject_refusal(record: &EnterpriseRecord, subject: &ShareSubject) -> Option<Refusal> {
+    match subject {
+        ShareSubject::Person(person) => match record.standing(person) {
+            None => Some(Refusal::UnknownPerson),
+            Some(Standing::Removed) => Some(Refusal::PersonRemoved),
+            Some(_) => None,
+        },
+        ShareSubject::Team { organization, .. } => {
+            (!record.is_joined(organization)).then_some(Refusal::NotJoined)
+        }
+    }
+}
+
 fn standing_expect(record: &EnterpriseRecord, person: &PersonId, standing: Standing) -> Expect {
     match record.standing(person) {
         None => Expect::Refused(Refusal::UnknownPerson),
@@ -685,16 +717,7 @@ fn oracle(
             subject,
             offer_revision,
         } => {
-            let subject_refusal = match subject {
-                ShareSubject::Person(person) => match record.standing(person) {
-                    None => Some(Refusal::UnknownPerson),
-                    Some(Standing::Removed) => Some(Refusal::PersonRemoved),
-                    Some(_) => None,
-                },
-                ShareSubject::Team { organization, .. } => {
-                    (!record.is_joined(organization)).then_some(Refusal::NotJoined)
-                }
-            };
+            let subject_refusal = subject_refusal(record, subject);
             match first(&[(!record.is_joined(resource_org), Refusal::NotJoined)])
                 .or(subject_refusal)
             {
@@ -714,14 +737,19 @@ fn oracle(
             subject,
             offer_revision,
         } => {
-            let newer = record
+            let ends_live = record
                 .offer(resource_org, subject)
-                .max(record.withdrawn(resource_org, subject))
-                .is_some_and(|held| held > *offer_revision);
-            if newer || record.withdrawn(resource_org, subject) == Some(*offer_revision) {
-                Expect::Unchanged
-            } else {
+                .is_some_and(|live| live <= *offer_revision);
+            let raises_mark = record.offer(resource_org, subject).is_none()
+                && record
+                    .withdrawn(resource_org, subject)
+                    .is_none_or(|mark| mark < *offer_revision)
+                && record.holds(resource_org)
+                && subject_refusal(record, subject).is_none();
+            if ends_live || raises_mark {
                 Expect::Commit
+            } else {
+                Expect::Unchanged
             }
         }
         Change::Publish { publication } => {
@@ -780,6 +808,23 @@ fn holds_after_commit(
         bindings_unique(after),
         "a binding resolves to two people after {change:?}"
     );
+    for (resource_org, subject, mark) in before.withdrawals() {
+        assert!(
+            after
+                .withdrawn(resource_org, subject)
+                .is_some_and(|kept| kept >= mark),
+            "a withdrawal mark went down after {change:?}"
+        );
+    }
+    for (resource_org, subject, live) in before.offers() {
+        assert!(
+            after
+                .offer(resource_org, subject)
+                .max(after.withdrawn(resource_org, subject))
+                .is_some_and(|seen| seen >= live),
+            "an offer went back after {change:?}"
+        );
+    }
     for person in before.people() {
         if person.standing() == Standing::Removed {
             assert_eq!(
@@ -1128,6 +1173,18 @@ fn prop_entorg_003() {
         .count()
         == 2));
     assert!(records.iter().any(EnterpriseRecord::is_of_one));
+    assert!(records
+        .iter()
+        .any(|record| record.is_of_one() && !record.active_admins().is_empty()));
+    let person_offer = ShareSubject::Person(pc());
+    assert!(records.iter().any(|record| {
+        record.offer(&o1(), &person_offer) == Some(3)
+            && record.withdrawn(&o1(), &person_offer).is_some()
+    }));
+    assert!(records.iter().any(|record| {
+        record.offer(&o1(), &person_offer).is_none()
+            && record.withdrawn(&o1(), &person_offer) == Some(2)
+    }));
     assert!(check_all(&records, false) > 10_000);
 }
 

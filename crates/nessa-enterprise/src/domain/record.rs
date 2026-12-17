@@ -433,6 +433,12 @@ impl EnterpriseRecord {
             .copied()
     }
 
+    pub fn withdrawals(&self) -> impl Iterator<Item = (&OrganizationId, &ShareSubject, u64)> {
+        self.withdrawn
+            .iter()
+            .map(|((organization, subject), mark)| (organization, subject, *mark))
+    }
+
     pub fn offers(&self) -> impl Iterator<Item = (&OrganizationId, &ShareSubject, u64)> {
         self.offers
             .iter()

@@ -510,12 +510,26 @@ async fn every_commit_and_refusal_leaves_one_audit_entry_with_its_cause_and_acto
     ));
     let joined = world.store.audit(&world.e).await;
     assert_eq!(joined.len(), 3);
-    assert!(matches!(
-        joined[2].outcome(),
-        AuditOutcome::Committed { retired: Some(retired), created: None, .. }
-            if *retired == enterprise("solo-o1")
-    ));
-    assert_eq!(world.store.audit(&enterprise("solo-o1")).await.len(), 1);
+    let AuditOutcome::Committed {
+        revision: join_revision,
+        retired: Some(retired),
+        created: None,
+    } = joined[2].outcome().clone()
+    else {
+        panic!("the join names the enterprise of one it retires")
+    };
+    assert_eq!(retired, enterprise("solo-o1"));
+    let retired_log = world.store.audit(&retired).await;
+    assert_eq!(retired_log.len(), 2);
+    assert_eq!(
+        retired_log[1].outcome(),
+        &AuditOutcome::RetiredInto {
+            enterprise: world.e.clone(),
+            revision: join_revision,
+        }
+    );
+    assert_eq!(retired_log[1].cause(), joined[2].cause());
+
     let before = world.store.read(&world.e).await.unwrap().revision();
     let change = Change::Suspend { person: person(1) };
     let outsider = Actor::Person(person(9));
@@ -536,6 +550,7 @@ async fn every_commit_and_refusal_leaves_one_audit_entry_with_its_cause_and_acto
         &AuditOutcome::Refused(Refusal::NotPermitted)
     );
     let AuditCause::Request {
+        enterprise: asked_of,
         before: checked,
         change: asked,
         permission,
@@ -543,9 +558,29 @@ async fn every_commit_and_refusal_leaves_one_audit_entry_with_its_cause_and_acto
     else {
         panic!("a refusal names its request")
     };
+    assert_eq!(*asked_of, world.e);
     assert_eq!(*checked, before);
     assert_eq!(**asked, change);
     assert!(!permission.allowed);
+
+    assert_eq!(
+        world
+            .authority
+            .apply(&world.e, before, &admin(), &change, 8)
+            .await,
+        StoreAnswer::Refused(Refusal::LastEnterpriseAdmin)
+    );
+    let allowed_but_refused = world.store.audit(&world.e).await;
+    assert_eq!(allowed_but_refused.len(), 5);
+    assert_eq!(
+        allowed_but_refused[4].outcome(),
+        &AuditOutcome::Refused(Refusal::LastEnterpriseAdmin)
+    );
+    assert!(matches!(
+        allowed_but_refused[4].cause(),
+        AuditCause::Request { permission, .. } if permission.allowed
+    ));
+
     let policy = Change::SetPolicy {
         policy: world.store.read(&world.e).await.unwrap().default_policy(),
     };
@@ -563,5 +598,66 @@ async fn every_commit_and_refusal_leaves_one_audit_entry_with_its_cause_and_acto
             .await,
         StoreAnswer::Conflict
     );
-    assert_eq!(world.store.audit(&world.e).await.len(), 4);
+    assert_eq!(world.store.audit(&world.e).await.len(), 5);
+
+    let leave = Change::Leave {
+        organization: org("o1"),
+    };
+    assert!(matches!(
+        world
+            .authority
+            .apply_current(&world.e, &Actor::Organization(org("o1")), &leave, 10)
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    let onto_retired = Change::FinishLeave {
+        organization: org("o1"),
+        next_of_one: retired.clone(),
+    };
+    assert_eq!(
+        world
+            .authority
+            .apply_current(&world.e, &Actor::Authority, &onto_retired, 11)
+            .await,
+        StoreAnswer::Refused(Refusal::EnterpriseIdTaken)
+    );
+    let taken = world.store.audit(&world.e).await;
+    assert_eq!(
+        taken.last().unwrap().outcome(),
+        &AuditOutcome::Refused(Refusal::EnterpriseIdTaken)
+    );
+    assert_eq!(world.store.audit(&retired).await.len(), 2);
+
+    let next = enterprise("solo-next");
+    let finish = Change::FinishLeave {
+        organization: org("o1"),
+        next_of_one: next.clone(),
+    };
+    let StoreAnswer::Committed(finished_at) = world
+        .authority
+        .apply_current(&world.e, &Actor::Authority, &finish, 12)
+        .await
+    else {
+        panic!("the leave finishes")
+    };
+    let finished = world.store.audit(&world.e).await;
+    assert_eq!(
+        finished.last().unwrap().outcome(),
+        &AuditOutcome::Committed {
+            revision: finished_at,
+            retired: None,
+            created: Some(next.clone()),
+        }
+    );
+    let created_log = world.store.audit(&next).await;
+    assert_eq!(created_log.len(), 1);
+    assert_eq!(
+        created_log[0].outcome(),
+        &AuditOutcome::SplitFrom {
+            enterprise: world.e.clone(),
+            revision: world.store.read(&next).await.unwrap().revision(),
+        }
+    );
+    assert_eq!(created_log[0].cause(), finished.last().unwrap().cause());
+    assert_eq!(*created_log[0].actor(), Actor::Authority);
 }

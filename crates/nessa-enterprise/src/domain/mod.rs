@@ -4,7 +4,8 @@
 //! is held, and get back a decision or a set of facts.
 //!
 //! ```text
-//!   change ──▶ decide(record) ──▶ record' + audit     (authority, one write rule)
+//!   change ──▶ decide(record) ──▶ record'            (authority, one write rule)
+//!   decision ──▶ AuditedRequest ──▶ audit entries     (authority, kept with the write)
 //!   record ──▶ view_for(org)  ──▶ view               (authority, what org sees)
 //!   view   ──▶ apply_view     ──▶ held view          (organization, newest only)
 //!   view   ──▶ visitor_facts / vouch_facts / share_path ──▶ facts for Cedar
@@ -20,7 +21,7 @@ mod values;
 mod view;
 mod visitor;
 
-pub use audit::{AuditCause, AuditEntry, AuditOutcome};
+pub use audit::{AuditCause, AuditEntry, AuditOutcome, AuditedRequest};
 pub use change::{
     decide, found, Acceptance, Action, Actor, Change, ChangeFacts, Commit, Decision, JoiningPerson,
     OrgHolder, Permission, Refusal,

@@ -1,6 +1,6 @@
 use crate::application::{EnterpriseFeed, EnterpriseStore, StoreAnswer, StoreFacts, ViewAnswer};
 use crate::domain::{
-    decide, found, not_modified, view_for, Actor, AuditEntry, AuditOutcome, Change, ChangeFacts,
+    decide, found, not_modified, view_for, Actor, AuditEntry, AuditedRequest, Change, ChangeFacts,
     Commit, Decision, EnterpriseId, EnterpriseRecord, HeldMark, OrgHolder, Refusal, Revision,
 };
 use async_trait::async_trait;
@@ -53,17 +53,17 @@ impl State {
             .push(entry);
     }
 
-    fn commit(&mut self, commit: Commit) -> Result<AuditOutcome, Refusal> {
+    fn used(&self, enterprise: &EnterpriseId) -> bool {
+        self.enterprises.contains_key(enterprise) || self.audit.contains_key(enterprise)
+    }
+
+    fn commit(&mut self, commit: Commit, entries: Vec<AuditEntry>) -> Result<Revision, Refusal> {
         if let Some(created) = &commit.create {
-            if self.enterprises.contains_key(created.id()) {
+            if self.used(created.id()) {
                 return Err(Refusal::EnterpriseIdTaken);
             }
         }
-        let outcome = AuditOutcome::Committed {
-            revision: commit.record.revision(),
-            retired: commit.retire.clone(),
-            created: commit.create.as_ref().map(|created| created.id().clone()),
-        };
+        let revision = commit.record.revision();
         if let Some(retired) = &commit.retire {
             self.enterprises.remove(retired);
         }
@@ -72,7 +72,10 @@ impl State {
         }
         self.enterprises
             .insert(commit.record.id().clone(), commit.record);
-        Ok(outcome)
+        for entry in entries {
+            self.record_audit(entry);
+        }
+        Ok(revision)
     }
 }
 
@@ -96,7 +99,7 @@ impl MemoryAuthority {
         now_ms: u64,
     ) -> Result<(), Refusal> {
         let mut state = self.state.lock().await;
-        if state.enterprises.contains_key(record.id()) {
+        if state.used(record.id()) {
             return Err(Refusal::EnterpriseIdTaken);
         }
         found(&record, &|organization: &OrganizationId| {
@@ -144,31 +147,28 @@ impl EnterpriseStore for MemoryAuthority {
                 },
             )
         };
-        let outcome = match decision {
-            Decision::Committed(commit) => match state.commit(*commit) {
-                Ok(outcome) => outcome,
-                Err(refusal) => AuditOutcome::Refused(refusal),
-            },
+        let request = AuditedRequest {
+            enterprise,
+            before: record.revision(),
+            actor: facts.actor,
+            change,
+            permission: facts.permission,
+            at_ms: facts.now_ms,
+        };
+        let refusal = match decision {
+            Decision::Committed(commit) => {
+                let entries = request.committed(&commit);
+                match state.commit(*commit, entries) {
+                    Ok(revision) => return StoreAnswer::Committed(revision),
+                    Err(refusal) => refusal,
+                }
+            }
             Decision::Unchanged => return StoreAnswer::Unchanged,
             Decision::Conflict => return StoreAnswer::Conflict,
-            Decision::Refused(refusal) => AuditOutcome::Refused(refusal),
+            Decision::Refused(refusal) => refusal,
         };
-        let answer = match &outcome {
-            AuditOutcome::Committed { revision, .. } | AuditOutcome::Founded { revision } => {
-                StoreAnswer::Committed(*revision)
-            }
-            AuditOutcome::Refused(refusal) => StoreAnswer::Refused(*refusal),
-        };
-        state.record_audit(AuditEntry::requested(
-            enterprise.clone(),
-            record.revision(),
-            facts.actor.clone(),
-            change.clone(),
-            facts.permission,
-            facts.now_ms,
-            outcome,
-        ));
-        answer
+        state.record_audit(request.refused(refusal));
+        StoreAnswer::Refused(refusal)
     }
 
     async fn audit(&self, enterprise: &EnterpriseId) -> Vec<AuditEntry> {
