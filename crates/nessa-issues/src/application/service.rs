@@ -204,6 +204,10 @@ impl IssuesService {
         self.sources.as_ref()
     }
 
+    pub fn now_millis(&self) -> i64 {
+        self.clock.now_millis()
+    }
+
     pub fn with_linked(mut self, linked: Arc<LinkedWorkReads>) -> Self {
         self.linked = Some(linked);
         self
@@ -324,8 +328,9 @@ impl IssuesService {
         let links: Vec<GithubIssueRef> = issue
             .external
             .iter()
-            .map(|link| match link {
-                ExternalIssue::Github(reference) => reference.clone(),
+            .filter_map(|link| match link {
+                ExternalIssue::Github(reference) => Some(reference.clone()),
+                ExternalIssue::Provider(_) => None,
             })
             .collect();
         if links.is_empty() {

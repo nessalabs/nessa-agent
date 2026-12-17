@@ -1,0 +1,398 @@
+import { flow, type Feature, type PlayContext, type State } from "@nessalabs/lightbox"
+import type { ComponentProps, ReactNode } from "react"
+import { CodeBlockProvider } from "@nessa-ui/react/code-block"
+import { readDashboard, type Dashboard } from "../../../model/dashboard/dashboard"
+import type { TraceTarget } from "../../../model/dashboard/trace"
+import { DashboardArtifact, DashboardView } from "./dashboard-artifact"
+import { desktop, openChat } from "../../../../lightbox/window"
+import { sampleIssuesDashboard } from "../../../testing"
+import "../artifacts.css"
+
+export default {
+  title: "Artifacts/Dashboard",
+  about:
+    "A dashboard artifact: every tile, chart and table worked out from one source file, and the panel that shows where any number comes from.",
+  widths: [1100, 640],
+} satisfies Feature
+
+function sampleDashboard(): Dashboard {
+  const read = readDashboard(sampleIssuesDashboard)
+  if (read.kind !== "read") throw new Error(read.problem)
+  return read.dashboard
+}
+
+const variations: Dashboard = (() => {
+  const base = sampleDashboard()
+  return {
+    ...base,
+    title: "Every variation",
+    summary:
+      "Inline numbers in a sentence: {total} issues, {closedShare} closed, a median of {daysToClose}, and one that cannot be worked out: {loop}.",
+    metrics: [
+      ...base.metrics,
+      {
+        id: "loop",
+        label: "Worked out from itself",
+        description: "A ratio whose inputs lead back to it, so it has no value.",
+        source: "issues",
+        format: "number",
+        formula: { ratio: { of: "loop", to: "total" } },
+      },
+    ],
+    blocks: [
+      {
+        kind: "stats",
+        items: [
+          { metric: "total" },
+          { metric: "closed", of: "total" },
+          { metric: "closedShare", meter: true },
+          { metric: "total", trend: "perWeek" },
+        ],
+      },
+      {
+        kind: "stats",
+        items: [
+          { metric: "daysToClose" },
+          { metric: "bugsClosed", of: "bugs" },
+          { metric: "loop" },
+        ],
+      },
+      {
+        kind: "split",
+        items: [
+          {
+            kind: "donut",
+            title: "Closed and open",
+            metrics: ["closed", "open"],
+            center: "closedShare",
+          },
+          { kind: "trend", metric: "perWeek" },
+        ],
+      },
+      { kind: "bars", metric: "byLabel" },
+      { kind: "table", metric: "openList" },
+    ],
+  }
+})()
+
+function Frame({ children }: { children: ReactNode }) {
+  const dark = document.documentElement.classList.contains("dark")
+  return (
+    <CodeBlockProvider mode={dark ? "dark" : "light"}>
+      <div className="artifact-pane-body" style={{ height: 760 }}>
+        {children}
+      </div>
+    </CodeBlockProvider>
+  )
+}
+
+async function openedMenu(trigger: HTMLElement): Promise<string> {
+  for (let tries = 0; tries < 150; tries++) {
+    const id = trigger.getAttribute("aria-controls")
+    if (id && trigger.getAttribute("aria-expanded") === "true") return id
+    if (tries % 15 === 0)
+      trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  throw new Error("the theme menu never opened")
+}
+
+async function shown(canvas: HTMLElement, selector: string): Promise<HTMLElement> {
+  for (let tries = 0; tries < 150; tries++) {
+    const found = canvas.querySelector<HTMLElement>(selector)
+    if (found) return found
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  throw new Error(`${selector} never appeared`)
+}
+
+function view(
+  dashboard: Dashboard,
+  shownTargets: readonly TraceTarget[],
+  play: (context: PlayContext) => Promise<void>,
+  extra: Partial<ComponentProps<typeof DashboardView>> = {},
+): State {
+  return {
+    render: () => (
+      <Frame>
+        <DashboardView
+          dashboard={dashboard}
+          version="v1"
+          initial={shownTargets}
+          editedBy="Dashboard of open and closed issues"
+          {...extra}
+        />
+      </Frame>
+    ),
+    play,
+  }
+}
+
+const manyIssues: Dashboard = (() => {
+  const base = sampleDashboard()
+  const source = base.sources[0]
+  if (!source) return base
+  const rows = Array.from({ length: 10_000 }, (_, index) => {
+    const row = source.rows[index % source.rows.length] ?? {}
+    return { ...row, number: 10_000 - index }
+  })
+  return { ...base, title: "Ten thousand issues", sources: [{ ...source, rows }] }
+})()
+
+const resultIs =
+  (expected: string) =>
+  async ({ canvas, check }: PlayContext) => {
+    const result = await shown(canvas, "[data-trace-result]")
+    check(`The panel shows ${expected}`, result.textContent === expected)
+  }
+
+export const EveryVariation = view(variations, [], async ({ canvas, check }) => {
+  await shown(canvas, "[data-dashboard]")
+  check("Every block draws", canvas.querySelectorAll(".dashboard-card").length === 4)
+  check(
+    "A number that cannot be worked out shows a dash, not a guess",
+    canvas.querySelector("[data-traced='loop']") === null,
+  )
+})
+
+export const TracingACount = view(
+  sampleDashboard(),
+  [{ metric: "closed" }],
+  resultIs("47"),
+)
+
+export const TracingARatio = view(
+  sampleDashboard(),
+  [{ metric: "closedShare" }],
+  async (context) => {
+    await resultIs("78%")(context)
+    context.check(
+      "Names both inputs",
+      context.canvas.querySelectorAll(".dashboard-trace-inputs li").length === 2,
+    )
+  },
+)
+
+export const FollowedAnInput = view(
+  sampleDashboard(),
+  [{ metric: "closedShare" }, { metric: "total" }],
+  async (context) => {
+    await resultIs("60")(context)
+    context.check(
+      "Offers a way back",
+      context.canvas.querySelector("[aria-label='Back']") !== null,
+    )
+  },
+)
+
+export const TracingABar = view(
+  sampleDashboard(),
+  [{ metric: "byLabel", part: "bug" }],
+  resultIs("32"),
+)
+
+export const TracingAWeek = view(
+  sampleDashboard(),
+  [{ metric: "perWeek", part: "2026-10-26" }],
+  resultIs("12"),
+)
+
+export const NoValue = view(variations, [{ metric: "loop" }], async (context) => {
+  const problem = await shown(context.canvas, ".dashboard-trace-problem")
+  context.check("Says why", /worked out from itself/.test(problem.textContent ?? ""))
+})
+
+export const OpenedByClick = view(
+  sampleDashboard(),
+  [],
+  async ({ canvas, press, check }) => {
+    await shown(canvas, "[data-traced='open']")
+    await press(/^Open, 13/)
+    const result = await shown(canvas, "[data-trace-result]")
+    check("Clicking a number opens its trace", result.textContent === "13")
+    await press(/^Close$/)
+    check(
+      "Close hides the panel",
+      canvas.querySelector("[data-dashboard-trace]") === null,
+    )
+  },
+)
+
+export const BlueTheme = view(
+  { ...sampleDashboard(), theme: "blue" },
+  [],
+  async ({ canvas, check }) => {
+    const root = await shown(canvas, "[data-dashboard]")
+    check("Draws in blue", root.dataset.dashboardTheme === "blue")
+  },
+)
+
+export const ColorTheme = view(
+  { ...sampleDashboard(), theme: "color" },
+  [],
+  async ({ canvas, check }) => {
+    const root = await shown(canvas, "[data-dashboard]")
+    check("Draws in color", root.dataset.dashboardTheme === "color")
+  },
+)
+
+export const SwitchedTheme = view(sampleDashboard(), [], async ({ canvas, check }) => {
+  const root = await shown(canvas, "[data-dashboard]")
+  const trigger = await shown(canvas, "[data-dashboard-theme-choice]")
+  const menu = await shown(document.body, `[id="${await openedMenu(trigger)}"]`)
+  const color = await shown(menu, "[data-value='color']")
+  color.click()
+  for (let tries = 0; tries < 50 && root.dataset.dashboardTheme !== "color"; tries++)
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  check("The theme menu repaints the charts", root.dataset.dashboardTheme === "color")
+})
+
+export const FullSizeTrace = view(
+  variations,
+  [{ metric: "byLabel" }],
+  async ({ canvas, press, check }) => {
+    await shown(canvas, "[data-dashboard-trace]")
+    await press(/^Show full size$/)
+    const root = await shown(canvas, "[data-trace-full]")
+    check("The trace takes the dashboard's place", root !== null)
+    await press(/^Show beside the dashboard$/)
+    check(
+      "Restoring puts the dashboard back",
+      canvas.querySelector("[data-trace-full]") === null &&
+        canvas.querySelector("[data-dashboard-trace]") !== null,
+    )
+    await press(/^Show full size$/)
+  },
+)
+
+export const DrilledIntoACard = view(sampleDashboard(), [], async ({ canvas, check }) => {
+  const title = await shown(canvas, "[data-drill='byLabel']")
+  title.click()
+  await shown(canvas, "[data-trace-full]")
+  check(
+    "The card's rows fill the view as a table",
+    canvas.querySelector("[data-rows-grid]") !== null,
+  )
+})
+
+export const HoveredAWeek = view(sampleDashboard(), [], async ({ canvas, check }) => {
+  const week = await shown(canvas, "[data-traced='perWeek:2026-10-26']")
+  week.dispatchEvent(new PointerEvent("pointerover", { bubbles: true }))
+  week.dispatchEvent(new PointerEvent("pointerenter"))
+  const tip = await shown(canvas, ".dashboard-tip")
+  check("Hovering a week shows its count", /12/.test(tip.textContent ?? ""))
+})
+
+export const TenThousandRows = view(
+  manyIssues,
+  [{ metric: "total" }],
+  async ({ canvas, check }) => {
+    const grid = await shown(canvas, "[data-rows-grid]")
+    check(
+      "Only the rows in view are drawn",
+      grid.querySelectorAll("[role='rowgroup'] [role='row']").length > 0 &&
+        grid.querySelectorAll("[role='rowgroup'] [role='row']").length < 60,
+    )
+  },
+  { initialFull: true },
+)
+
+async function openSource(canvas: HTMLElement): Promise<HTMLElement> {
+  const toggle = await shown(canvas, ".dashboard-foot-toggle")
+  toggle.click()
+  const note = await shown(canvas, ".dashboard-foot-note")
+  note.scrollIntoView({ block: "end" })
+  return note
+}
+
+export const SourceScript = view(sampleDashboard(), [], async ({ canvas, check }) => {
+  const note = await openSource(canvas)
+  check(
+    "Names the script, how often it runs and when it last ran",
+    /gh api/.test(note.textContent ?? "") &&
+      /Every day · last Dec 17/.test(note.textContent ?? ""),
+  )
+  check(
+    "Names the chat that edits it",
+    /Dashboard of open and closed issues/.test(note.textContent ?? ""),
+  )
+})
+
+export const SourceRefreshing = view(
+  sampleDashboard(),
+  [],
+  async ({ canvas, check }) => {
+    const note = await openSource(canvas)
+    check("Says it is refreshing", /Running now/.test(note.textContent ?? ""))
+  },
+  { scriptStates: { issues: { kind: "running" } } },
+)
+
+export const SourceFailed = view(
+  sampleDashboard(),
+  [],
+  async ({ canvas, check }) => {
+    const note = await openSource(canvas)
+    check("Says why the last run failed", /gh: HTTP 401/.test(note.textContent ?? ""))
+  },
+  { scriptStates: { issues: { kind: "failed", message: "gh: HTTP 401" } } },
+)
+
+export const StaticSource = view(
+  (() => {
+    const base = sampleDashboard()
+    return {
+      ...base,
+      sources: base.sources.map((source) => ({ ...source, script: undefined })),
+    }
+  })(),
+  [],
+  async ({ canvas, check }) => {
+    const note = await openSource(canvas)
+    check("Says it does not refresh", /Does not refresh/.test(note.textContent ?? ""))
+  },
+)
+
+export const Unreadable: State = {
+  render: () => (
+    <Frame>
+      <DashboardArtifact
+        text={'{"format":"nessa.dashboard/1","title":"Broken"}'}
+        version="v1"
+      />
+    </Frame>
+  ),
+  play: async ({ canvas, check }) => {
+    await shown(canvas, ".dashboard-unreadable")
+    check("Names what is missing", /sources is not a list/.test(canvas.textContent ?? ""))
+  },
+}
+
+export const InTheWindow = flow(desktop(), {
+  "Opened the chat": (context) =>
+    openChat(context, /Dashboard of open and closed issues/),
+  "Opened the dashboard": async ({ press, find }) => {
+    await press(/Nessa agent issues/)
+    await find("[data-dashboard]")
+  },
+  "Traced a number": async ({ press, find }) => {
+    await press(/^Closed share, 78%/)
+    await find("[data-dashboard-trace]")
+  },
+  "Showed it full size": async ({ press, find }) => {
+    await press(/^Show full size$/)
+    await find("[data-trace-full]")
+  },
+  "Kept an unsent comment": async ({ press, find, type, has, check }) => {
+    await press(/^Comments$/)
+    await type("textarea[aria-label='Comment']", "Check the closed count")
+    await press(/^Closed share, 78%/)
+    check("No trace replaced the comment", !has("[data-dashboard-trace]"))
+    const field = await find("textarea[aria-label='Comment']")
+    check(
+      "The comment is still there",
+      field.getAttribute("aria-label") === "Comment" &&
+        (field as HTMLTextAreaElement).value === "Check the closed count",
+    )
+  },
+})

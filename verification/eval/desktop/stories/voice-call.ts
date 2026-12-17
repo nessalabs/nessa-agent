@@ -130,7 +130,7 @@ export default story(
         }
         if (method === "conversation.subscribe") {
           subscriptions += 1
-          const subscriptionId = `sub-voice-${subscriptions}`
+          const subscriptionId = String(subscriptions)
           queueMicrotask(() => {
             emitEvent("conversation.view", {
               subscriptionId,

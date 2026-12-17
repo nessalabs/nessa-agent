@@ -17,7 +17,7 @@ import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
 import { boardFits, refusalText, syncText, type IssueStatusId } from "../model/board"
-import { boardCards, shownStatus } from "../model/issue-copy"
+import { boardCards, providerOnly, shownStatus } from "../model/issue-copy"
 import {
   issueTabs,
   listOrder,
@@ -193,10 +193,16 @@ export function IssuesView({
       ? seen
       : undefined
   const provider = useProviderCards(project, copy.feed, live)
-  const external = provider.board?.issues
+  const offered = provider.board?.issues
+  const external = useMemo(
+    () => (offered === undefined ? undefined : providerOnly(offered, copy)),
+    [offered, copy],
+  )
   const partial = source === "provider" && (!provider.board || provider.board.more)
+  const fromProvider = (id: string) =>
+    offered?.some((card) => card.issueId === id) ?? false
   const open: OpenIssue = (id, tab) => {
-    if (external?.some((card) => card.issueId === id)) provider.inspect(id)
+    if (fromProvider(id)) provider.inspect(id)
     else onOpenPage(id, tab)
   }
   const tracked = source === "github"
@@ -511,9 +517,7 @@ export function IssuesView({
             rows={rows}
             pending={(issueId) => Object.hasOwn(copy.pending, issueId)}
             onOpen={open}
-            onPeek={(id) =>
-              external?.some((card) => card.issueId === id) ? open(id) : setPeek(id)
-            }
+            onPeek={(id) => (fromProvider(id) ? open(id) : setPeek(id))}
             startAt={lastPage.current}
           />
         )}

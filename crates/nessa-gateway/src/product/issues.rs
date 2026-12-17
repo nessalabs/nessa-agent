@@ -23,11 +23,16 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::application::agent_execution::commands::CreationFailure;
 use serde::de::DeserializeOwned;
 
+#[path = "issue_slots.rs"]
+mod slots;
+pub(super) use slots::{attach_slot_pages, end_slot_pages};
+
 pub const BUDGET: usize = wire::MAX_PAYLOAD_BYTES as usize - 2048;
 pub const PREVIEW_BYTES: usize = 512;
 
 enum Refused {
     Invalid,
+    Code(wire::IssueErrorCode),
     ThreadNotFound,
     ThreadNotStarted,
     Project,
@@ -62,7 +67,12 @@ pub(super) async fn dispatch(
     };
     let reads = matches!(
         frame.method.as_str(),
-        "issue.list" | "issue.read" | "issue.readText" | "issue.readGithub"
+        "issue.list"
+            | "issue.read"
+            | "issue.readText"
+            | "issue.readGithub"
+            | "issue.slot"
+            | "issue.slotClose"
     );
     use nessa_auth::application::ports::AccessError;
     let held: Result<Option<Box<dyn Send>>, wire::IssueErrorCode> = if reads {
@@ -85,9 +95,13 @@ pub(super) async fn dispatch(
         Ok(held) => held,
         Err(code) => return failure(&frame.id, code.as_str()),
     };
+    if frame.method == "issue.slotClose" {
+        return slots::close_page(state, &frame);
+    }
     let access = match board_access(&service, session, &owner, frame.method.as_str()) {
         Ok(Some(access)) => access,
         Ok(None) => {
+            slots::end_named_page(state, &frame);
             return failure(&frame.id, wire::IssueErrorCode::IssueNotPermitted.as_str());
         }
         Err(_) => return failure(&frame.id, wire::IssueErrorCode::IssuesUnavailable.as_str()),
@@ -120,6 +134,8 @@ pub(super) async fn dispatch(
         "issue.setHelper" => call.set_helper().await,
         "issue.comment" => call.comment().await,
         "issue.linkExternal" => call.link_external().await,
+        "issue.slot" => call.slot().await,
+        "issue.slotCall" => call.slot_call().await,
         "issue.readGithub" => {
             return match call.read_github().await {
                 Ok(value) => success(&frame.id, &value),
@@ -719,6 +735,7 @@ fn code(refused: &Refused) -> wire::IssueErrorCode {
     use wire::IssueErrorCode as Code;
     match refused {
         Refused::Invalid => Code::InvalidRequest,
+        Refused::Code(code) => *code,
         Refused::ThreadNotFound => Code::IssueThreadNotFound,
         Refused::ThreadNotStarted => Code::IssueThreadNotStarted,
         Refused::Project => Code::IssueNotPermitted,
@@ -764,7 +781,7 @@ fn status(value: wire::IssueStatus) -> Status {
     }
 }
 
-fn wire_status(value: Status) -> wire::IssueStatus {
+pub(super) fn wire_status(value: Status) -> wire::IssueStatus {
     match value {
         Status::Backlog => wire::IssueStatus::Backlog,
         Status::Todo => wire::IssueStatus::Todo,

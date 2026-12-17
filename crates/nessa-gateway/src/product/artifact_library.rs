@@ -181,6 +181,7 @@ fn domain_kind(kind: ArtifactKind) -> Kind {
     match kind {
         ArtifactKind::Document => Kind::Document,
         ArtifactKind::Page => Kind::Page,
+        ArtifactKind::Dashboard => Kind::Dashboard,
         ArtifactKind::Text => Kind::Text,
         ArtifactKind::Word => Kind::Word,
         ArtifactKind::Spreadsheet => Kind::Spreadsheet,
@@ -200,6 +201,7 @@ fn wire_kind(kind: Kind) -> ArtifactKind {
     match kind {
         Kind::Document => ArtifactKind::Document,
         Kind::Page => ArtifactKind::Page,
+        Kind::Dashboard => ArtifactKind::Dashboard,
         Kind::Text => ArtifactKind::Text,
         Kind::Word => ArtifactKind::Word,
         Kind::Spreadsheet => ArtifactKind::Spreadsheet,

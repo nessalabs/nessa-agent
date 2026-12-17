@@ -88,8 +88,8 @@ Sources, each quoted where a rule below rests on it:
   Required scenarios: ask-from-reply-by-name
 - **ARTIFACT-016**: A document's tables fill its page at any page width: choosing Wide widens them, choosing Standard narrows them again, and a resized column keeps its share of the table rather than its pixels.
   Required scenarios: tables-fill-the-page-width
-- **ARTIFACT-021**: The comments rail closes before the artifact does: Esc, or a click outside the rail, closes only the rail, in the artifact view and in Outputs. A click that belongs to commenting (a comment highlight, selected text, the Comment or Ask agent buttons, the rail's edge, a menu or tooltip) leaves it open, and so does any click or Esc while the person has an unsent comment typed.
-  Required scenarios: rail-closes-before-the-view
+- **ARTIFACT-021**: The comments rail closes before the artifact does: Esc, or a click outside the rail, closes only the rail, in the artifact view and in Outputs. A click that belongs to commenting (a comment highlight, selected text, the Comment or Ask agent buttons, the rail's edge, a menu or tooltip) leaves it open, and so does any click or Esc while the person has an unsent comment typed; a click on a dashboard number then opens no trace. The toolbar Comments button and the rail's own close button close it even then, because the person asked for exactly that.
+  Required scenarios: rail-closes-before-the-view, unsent-comment-keeps-trace-closed
 - **ARTIFACT-022**: A single line break inside a document's paragraph or list item is a Markdown soft break and shows as a space, so text an agent wrapped flows to the page width; hard breaks (two trailing spaces or a backslash), code blocks and inline code keep their line breaks. Opening, editing nothing and pressing Done leaves the stored bytes as they were, with no new version.
   Required scenarios: soft-breaks-flow-to-the-page-width
 
@@ -171,6 +171,7 @@ Sources, each quoted where a rule below rests on it:
 - A comment share holder's reach (ARTIFACT-009, ARTIFACT-010) is the policy
   table's; B's story adds the store's side.
 - Eval stories: `verification/eval/desktop/stories/chat-artifacts-*.ts`.
+- ARTIFACT-021 `unsent-comment-keeps-trace-closed`: Lightbox `Artifacts/Dashboard` flow "In the window", step "Kept an unsent comment".
 - ARTIFACT-015 beyond its story: the ask kept on the turn and rendered per
   delivery, listed or removed (`an_asked_artifact_is_given_as_the_chat_lists_it_when_each_turn_starts`),
   paged reads of one version (`an_agent_reads_one_version_of_a_document_in_pages`),

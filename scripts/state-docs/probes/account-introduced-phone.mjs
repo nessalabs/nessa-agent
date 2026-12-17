@@ -26,6 +26,7 @@ export const probes = [
     document: "gateway-pairing-waiting",
     name: "Retry every second however long the failure lasts",
     expectedRules: ["WaitGrows"],
-    mutate: (spec) => replaceOnce(spec, "\nGrowingWait == TRUE", "\nGrowingWait == FALSE"),
+    mutate: (spec) =>
+      replaceOnce(spec, "\nGrowingWait == TRUE", "\nGrowingWait == FALSE"),
   },
 ]

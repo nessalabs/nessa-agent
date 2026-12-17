@@ -23,9 +23,10 @@ use std::{
 const DEFINITION: &str = concat!(
     include_str!("issues.sql"),
     include_str!("issues_from_4.sql"),
-    include_str!("issues_from_5.sql")
+    include_str!("issues_from_5.sql"),
+    include_str!("issues_from_6.sql")
 );
-const UPGRADES: [Upgrade; 2] = [
+const UPGRADES: [Upgrade; 3] = [
     Upgrade::new(
         4,
         concat!(
@@ -33,7 +34,14 @@ const UPGRADES: [Upgrade; 2] = [
             "PRAGMA user_version = 5;"
         ),
     ),
-    Upgrade::new(5, include_str!("issues_from_5.sql")),
+    Upgrade::new(
+        5,
+        concat!(
+            include_str!("issues_from_5.sql"),
+            "PRAGMA user_version = 6;"
+        ),
+    ),
+    Upgrade::new(6, include_str!("issues_from_6.sql")),
 ];
 const COLUMNS: [&str; 19] = [
     "id",
@@ -425,9 +433,21 @@ fn issue(connection: &Connection, row: Stored) -> Result<Issue, StoreError> {
         )
         .optional()
         .map_err(failed)?;
+    let mirror_of = match mirror_of {
+        Some(reference) => Some((ExternalSource::Github, reference)),
+        None => connection
+            .query_row(
+                "SELECT item FROM provider_links WHERE issue = ?1",
+                params![row.id],
+                |r| r.get(0),
+            )
+            .optional()
+            .map_err(failed)?
+            .map(|item: String| (ExternalSource::Provider, item)),
+    };
     let mirror_of = mirror_of
-        .map(|reference| {
-            ExternalIssue::parse(ExternalSource::Github.as_str(), &reference)
+        .map(|(source, reference)| {
+            ExternalIssue::stored(source.as_str(), &reference)
                 .map_err(|_| unreadable("mirror link"))
         })
         .transpose()?;

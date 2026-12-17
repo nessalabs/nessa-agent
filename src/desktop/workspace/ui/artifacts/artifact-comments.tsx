@@ -164,11 +164,12 @@ export function CommentsRail({
       />
       <aside
         ref={rail}
-        className="artifact-comments"
+        className="artifact-rail artifact-comments"
+        data-cover="artifact-rail"
         aria-label="Comments"
-        style={{ "--artifact-comments-width": `${width}px` } as CSSProperties}
+        style={{ "--artifact-rail-width": `${width}px` } as CSSProperties}
       >
-        <header className="artifact-comments-header">
+        <header className="artifact-rail-header">
           <span>Comments</span>
           <button
             type="button"

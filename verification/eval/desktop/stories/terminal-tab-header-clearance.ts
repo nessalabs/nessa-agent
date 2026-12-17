@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import { randomUUID } from "node:crypto"
 import type { Page } from "playwright"
-import { gateway, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { makeChannel } from "../stores.ts"
 
 interface Clearance {
@@ -30,8 +30,8 @@ export default story(
   {
     rule: "TERM-003",
     scenario: "terminal-tab-first-row-clears-header",
-    needs: ["world.local", "world.window.chromium"],
-    world: { gateway: gateway.local() },
+    needs: ["world.local", "world.window.chromium", "agent.mock"],
+    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
   },
   async ({ people, abort }) => {
     const owner = await people.owner.app()
