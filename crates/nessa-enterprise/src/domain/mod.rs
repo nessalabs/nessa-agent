@@ -6,7 +6,7 @@ mod values;
 mod view;
 mod visitor;
 
-pub use audit::{AuditCause, AuditEntry, AuditOutcome, AuditedRequest};
+pub use audit::{AuditCause, AuditEntry, AuditOutcome, AuditedRequest, ImpossibleAudit};
 pub use change::{
     decide, found, holder_among, Acceptance, Action, Actor, Change, ChangeFacts, Commit, Decision,
     JoiningPerson, OrgHolder, Permission, Refusal,

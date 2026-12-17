@@ -1,8 +1,8 @@
 use crate::domain::{
     Acceptance, Actor, AdminSet, Admins, AuditCause, AuditEntry, AuditOutcome, Change,
-    EnterpriseId, EnterpriseName, EnterpriseRecord, Invite, InviteId, InviteState, OrgName, OrgRow,
-    OrgState, Permission, PersonId, PersonRecord, Recovery, Refusal, ShareSubject, Standing,
-    VerifiedEmail, MAX_ENTERPRISE_ADMINS,
+    EnterpriseId, EnterpriseName, EnterpriseRecord, ImpossibleAudit, Invite, InviteId, InviteState,
+    OrgName, OrgRow, OrgState, Permission, PersonId, PersonRecord, Recovery, Refusal, ShareSubject,
+    Standing, VerifiedEmail, MAX_ENTERPRISE_ADMINS,
 };
 use crate::infrastructure::wire::{
     acceptance_of, binding, counter, domain, identity, milliseconds, org_keys, organization,
@@ -847,11 +847,11 @@ fn stored_audit(entry: &AuditEntry) -> StoredAudit {
 }
 
 fn audit(stored: StoredAudit) -> Decoded<AuditEntry> {
-    Ok(AuditEntry {
-        enterprise: enterprise_id(stored.enterprise)?,
-        actor: actor(stored.actor)?,
-        at_ms: milliseconds(stored.at_ms)?,
-        cause: match stored.cause {
+    AuditEntry::restored(
+        enterprise_id(stored.enterprise)?,
+        actor(stored.actor)?,
+        milliseconds(stored.at_ms)?,
+        match stored.cause {
             StoredCause::Founding => AuditCause::Founding,
             StoredCause::Request {
                 enterprise,
@@ -868,8 +868,9 @@ fn audit(stored: StoredAudit) -> Decoded<AuditEntry> {
                 },
             },
         },
-        outcome: outcome(stored.outcome)?,
-    })
+        outcome(stored.outcome)?,
+    )
+    .map_err(|ImpossibleAudit(why)| CodecError(why.into()))
 }
 
 fn encode<T: Serialize>(value: &T) -> Decoded<Vec<u8>> {
@@ -1202,68 +1203,180 @@ mod tests {
                 .len(),
             crate::domain::Action::ALL.len()
         );
-        let outcomes = [
-            AuditOutcome::Committed {
-                revision: Revision::new(2).unwrap(),
-                retired: Some(EnterpriseId::new("solo-o3").unwrap()),
-                created: None,
+        let ent = |name: &str| EnterpriseId::new(name).unwrap();
+        let request = |change: &Change, allowed: bool| AuditCause::Request {
+            enterprise: ent("ent-e"),
+            before: Revision::FIRST,
+            change: Box::new(change.clone()),
+            permission: Permission {
+                allowed,
+                checked_at: Revision::FIRST,
             },
-            AuditOutcome::Committed {
-                revision: Revision::new(2).unwrap(),
-                retired: None,
-                created: Some(EnterpriseId::new("solo-next").unwrap()),
-            },
-            AuditOutcome::SplitFrom {
-                enterprise: EnterpriseId::new("ent-e").unwrap(),
-                revision: Revision::FIRST,
-            },
-            AuditOutcome::RetiredInto {
-                enterprise: EnterpriseId::new("ent-e").unwrap(),
-                revision: Revision::new(3).unwrap(),
-            },
-        ];
+        };
         let actors = [
             Actor::Person(pid(1)),
             Actor::Organization(org("o1")),
             Actor::Authority,
         ];
+        let next = Revision::new(2).unwrap();
         let mut entries = vec![AuditEntry::founded(
-            EnterpriseId::new("ent-e").unwrap(),
+            ent("ent-e"),
             Revision::FIRST,
             Actor::Authority,
             3,
         )];
         for (index, change) in changes.iter().enumerate() {
-            let outcome = if index < outcomes.len() {
-                outcomes[index].clone()
-            } else {
-                AuditOutcome::Refused(Refusal::ALL[index % Refusal::ALL.len()])
+            let actor = actors[index % actors.len()].clone();
+            let entry = |enterprise: &str, allowed: bool, outcome: AuditOutcome| {
+                AuditEntry::restored(
+                    ent(enterprise),
+                    actor.clone(),
+                    index as u64,
+                    request(change, allowed),
+                    outcome,
+                )
+                .unwrap()
             };
-            entries.push(AuditEntry {
-                enterprise: EnterpriseId::new("ent-e").unwrap(),
-                actor: actors[index % actors.len()].clone(),
-                at_ms: index as u64,
-                cause: AuditCause::Request {
-                    enterprise: EnterpriseId::new("ent-e").unwrap(),
-                    before: Revision::new(index as u64 + 1).unwrap(),
-                    change: Box::new(change.clone()),
-                    permission: Permission {
-                        allowed: index % 2 == 0,
-                        checked_at: Revision::FIRST,
-                    },
+            entries.push(entry(
+                "ent-e",
+                false,
+                AuditOutcome::Refused(Refusal::NotPermitted),
+            ));
+            entries.push(entry(
+                "ent-e",
+                true,
+                AuditOutcome::Refused(Refusal::ALL[index % Refusal::ALL.len()]),
+            ));
+            entries.push(entry(
+                "ent-e",
+                true,
+                AuditOutcome::Committed {
+                    revision: next,
+                    retired: Some(ent("solo-o3")),
+                    created: Some(ent("solo-next")),
                 },
-                outcome,
-            });
+            ));
+            entries.push(entry(
+                "solo-o3",
+                true,
+                AuditOutcome::RetiredInto {
+                    enterprise: ent("ent-e"),
+                    revision: next,
+                },
+            ));
+            entries.push(entry(
+                "solo-next",
+                true,
+                AuditOutcome::SplitFrom {
+                    enterprise: ent("ent-e"),
+                    revision: Revision::FIRST,
+                },
+            ));
         }
         for refusal in Refusal::ALL {
-            entries.push(AuditEntry {
-                outcome: AuditOutcome::Refused(refusal),
-                ..entries[1].clone()
-            });
+            entries.push(
+                AuditEntry::restored(
+                    ent("ent-e"),
+                    Actor::Authority,
+                    0,
+                    request(&changes[0], true),
+                    AuditOutcome::Refused(refusal),
+                )
+                .unwrap(),
+            );
         }
         for entry in entries {
             let bytes = encode_audit(&entry).unwrap();
             assert_eq!(decode_audit(&bytes).unwrap(), entry);
+        }
+    }
+
+    #[test]
+    fn a_stored_audit_entry_that_no_transition_makes_is_refused() {
+        let ent = |name: &str| EnterpriseId::new(name).unwrap();
+        let change = every_change().remove(0);
+        let request = |before: u64, checked_at: u64, allowed: bool| AuditCause::Request {
+            enterprise: ent("ent-e"),
+            before: Revision::new(before).unwrap(),
+            change: Box::new(change.clone()),
+            permission: Permission {
+                allowed,
+                checked_at: Revision::new(checked_at).unwrap(),
+            },
+        };
+        let committed =
+            |revision: u64, retired: Option<&str>, created: Option<&str>| AuditOutcome::Committed {
+                revision: Revision::new(revision).unwrap(),
+                retired: retired.map(ent),
+                created: created.map(ent),
+            };
+        let retired_into = |enterprise: &str, revision: u64| AuditOutcome::RetiredInto {
+            enterprise: ent(enterprise),
+            revision: Revision::new(revision).unwrap(),
+        };
+        let split_from = |enterprise: &str| AuditOutcome::SplitFrom {
+            enterprise: ent(enterprise),
+            revision: Revision::FIRST,
+        };
+        let founded = AuditOutcome::Founded {
+            revision: Revision::FIRST,
+        };
+        let impossible = [
+            ("ent-e", AuditCause::Founding, committed(2, None, None)),
+            ("ent-e", request(1, 1, true), founded),
+            (
+                "ent-e",
+                request(2, 1, true),
+                AuditOutcome::Refused(Refusal::EnterpriseIdTaken),
+            ),
+            (
+                "ent-o",
+                request(1, 1, true),
+                AuditOutcome::Refused(Refusal::EnterpriseIdTaken),
+            ),
+            (
+                "ent-e",
+                request(1, 1, false),
+                AuditOutcome::Refused(Refusal::EnterpriseIdTaken),
+            ),
+            ("ent-e", request(1, 1, false), committed(2, None, None)),
+            ("ent-e", request(1, 1, true), committed(3, None, None)),
+            ("ent-o", request(1, 1, true), committed(2, None, None)),
+            (
+                "ent-e",
+                request(1, 1, true),
+                committed(2, Some("ent-e"), None),
+            ),
+            (
+                "ent-e",
+                request(1, 1, true),
+                committed(2, None, Some("ent-e")),
+            ),
+            (
+                "ent-e",
+                request(1, 1, true),
+                committed(2, Some("ent-o"), Some("ent-o")),
+            ),
+            ("ent-o", request(1, 1, true), retired_into("ent-x", 2)),
+            ("ent-e", request(1, 1, true), retired_into("ent-e", 2)),
+            ("ent-o", request(1, 1, true), retired_into("ent-e", 3)),
+            ("ent-o", request(1, 1, false), retired_into("ent-e", 2)),
+            ("ent-o", request(1, 1, true), split_from("ent-x")),
+            ("ent-e", request(1, 1, true), split_from("ent-e")),
+        ];
+        for (index, (enterprise, cause, outcome)) in impossible.into_iter().enumerate() {
+            let entry = AuditEntry {
+                enterprise: ent(enterprise),
+                actor: Actor::Authority,
+                at_ms: 0,
+                cause,
+                outcome,
+            };
+            assert!(entry.possible().is_err(), "case {index}");
+            assert!(
+                decode_audit(&encode_audit(&entry).unwrap()).is_err(),
+                "case {index}"
+            );
         }
     }
 

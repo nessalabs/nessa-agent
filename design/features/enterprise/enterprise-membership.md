@@ -87,7 +87,7 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   holders and views, and that the programs commit joins, leaves, finished
   leaves, binds, publications and offers. SQL only: a deposed replica commits
   nothing, a failed audit insert rolls the whole change back, everything
-  survives a restart, and a bind racing a join loses nobody. Model:
+  survives a restart, and a bind racing a join loses nobody. A stored audit body that no transition makes (a founding that commits, a denied request that changes something, a commit that is not the next revision of the enterprise asked, a retirement or split naming another source) is refused on read by `AuditEntry::restored`, the one constructor the codec uses (`a_stored_audit_entry_that_no_transition_makes_is_refused`). Model:
   `docs/state/services/enterprise/authority-store-write.md`, controls in
   `scripts/state-docs/probes/authority-store-write.mjs`. The whole crate runs in
   the `conversation-checks` job of `local-auth.yml`, against its Postgres service.
