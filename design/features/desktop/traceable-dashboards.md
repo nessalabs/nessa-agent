@@ -29,7 +29,8 @@ Sources:
 - The window works every number out from the rows when it reads the file. The
   file holds no computed numbers.
 - No script runs yet: a source's script, cadence and last pull are what the
-  file says. The run state comes from the caller (today only the gallery).
+  file says. A run state comes only from the caller (today only the gallery);
+  without one the page shows none.
   Running scripts on a schedule is a later piece with its own model.
 
 ## Requirements
@@ -43,8 +44,8 @@ Sources:
   Required scenarios: every-five-event-run
 - **DASHBOARD-004**: A dashboard an agent published opens from its chat card; clicking a number opens where it comes from (formula, source, rows), the panel can fill the dashboard, and Escape steps back out.
   Required scenarios: published-dashboard-traces-a-number
-- **DASHBOARD-005**: Each source names the one script that pulls it, how often, when it last ran and its state (next run, running, failed with the error); a source with no script says it does not refresh. The Source toggle lists every source and the chat that edits the dashboard.
-  Required scenarios: source-scheduled, source-running, source-failed, source-static
+- **DASHBOARD-005**: Each source names the one script that pulls it, how often the file says it runs and when it last pulled; a run state (running, or failed with the error) shows only when the one that runs the script gives it, and the page never works out a next run on its own. A source with no script says it does not refresh. The Source toggle, at the end of the page, lists every source and the chat that edits the dashboard.
+  Required scenarios: source-script, source-running, source-failed, source-static
 - **DASHBOARD-006**: A dashboard shows in one of three built-in themes (Ink, Blue, Color), starting from the file's own and switched from its header; a theme the file names that is not built in is refused.
   Required scenarios: theme-from-file, theme-switched, unknown-theme-refused
 
@@ -72,4 +73,4 @@ code; one naming owner in `trace.ts` decides every name.
 - `src/desktop/workspace/model/dashboard/formula-code.test.ts` (DASHBOARD-002, DASHBOARD-006).
 - `docs/state/tla/services/desktop/workspace/DashboardTrace.tla`, `scripts/state-docs/probes/dashboard-trace.mjs`, `src/desktop/workspace/model/dashboard/trace-selection.test.ts` (DASHBOARD-003).
 - `verification/eval/desktop/stories/dashboard-trace-published.ts` (DASHBOARD-004).
-- Lightbox `Artifacts/Dashboard` states SourceScheduled, SourceRefreshing, SourceFailed, StaticSource, BlueTheme, ColorTheme, SwitchedTheme (DASHBOARD-005, DASHBOARD-006).
+- Lightbox `Artifacts/Dashboard` states SourceScript, SourceRefreshing, SourceFailed, StaticSource, BlueTheme, ColorTheme, SwitchedTheme (DASHBOARD-005, DASHBOARD-006).

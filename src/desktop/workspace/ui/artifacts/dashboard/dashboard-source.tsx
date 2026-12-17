@@ -1,25 +1,12 @@
-import { useState } from "react"
+import { useId, useState } from "react"
 import { ChevronDown } from "lucide-react"
-import type {
-  DashboardSource,
-  RefreshPeriod,
-  SourceScript,
-} from "../../../model/dashboard/dashboard"
+import type { DashboardSource, RefreshPeriod } from "../../../model/dashboard/dashboard"
+import { formatValue } from "../../../model/dashboard/evaluate"
 
 export type ScriptState =
-  | { readonly kind: "scheduled" }
-  | { readonly kind: "running" }
-  | { readonly kind: "failed"; readonly message: string }
+  { readonly kind: "running" } | { readonly kind: "failed"; readonly message: string }
 
 export type ScriptStates = Readonly<Record<string, ScriptState>>
-
-const hour = 3_600_000
-
-const periodLength: Record<RefreshPeriod, number> = {
-  hour,
-  day: 24 * hour,
-  week: 7 * 24 * hour,
-}
 
 const periodWords: Record<RefreshPeriod, string> = {
   hour: "Every hour",
@@ -36,15 +23,20 @@ const at = new Intl.DateTimeFormat("en", {
   timeZoneName: "short",
 })
 
-function pulledTime(source: DashboardSource): number | undefined {
+export function pulledText(source: DashboardSource): string | undefined {
   const time = source.pulledAt === undefined ? Number.NaN : Date.parse(source.pulledAt)
-  return Number.isFinite(time) ? time : undefined
+  return Number.isFinite(time) ? at.format(new Date(time)) : undefined
 }
 
-function stateWords(state: ScriptState, next: number | undefined): string {
+export function scriptStateOf(
+  states: ScriptStates | undefined,
+  source: string,
+): ScriptState | undefined {
+  return states && Object.hasOwn(states, source) ? states[source] : undefined
+}
+
+function stateWords(state: ScriptState): string {
   switch (state.kind) {
-    case "scheduled":
-      return next === undefined ? "Scheduled" : `Next run ${at.format(new Date(next))}`
     case "running":
       return "Running now"
     case "failed":
@@ -52,45 +44,52 @@ function stateWords(state: ScriptState, next: number | undefined): string {
   }
 }
 
-export function ScriptLines({
+export function SourceFacts({
   source,
-  script,
   state,
 }: {
   source: DashboardSource
-  script: SourceScript
-  state: ScriptState
+  state: ScriptState | undefined
 }) {
-  const last = pulledTime(source)
-  const next =
-    script.every === undefined || last === undefined
-      ? undefined
-      : last + periodLength[script.every]
+  const pulled = pulledText(source)
+  const script = source.script
+  const cadence = script
+    ? script.every === undefined
+      ? "Ran once"
+      : periodWords[script.every]
+    : "Does not refresh"
   return (
-    <span className="dashboard-script">
-      <code className="dashboard-trace-command">{script.command}</code>
-      <span className="dashboard-foot-line dashboard-trace-muted">
-        {script.every === undefined ? "Ran once" : periodWords[script.every]}
-        {last === undefined ? "" : ` · last ran ${at.format(new Date(last))}`}
-      </span>
-      {script.every === undefined && state.kind === "scheduled" ? null : (
-        <span className="dashboard-foot-line" data-script-state={state.kind}>
-          <span className="dashboard-foot-dot" aria-hidden="true" />
-          {stateWords(state, next)}
-        </span>
-      )}
-    </span>
-  )
-}
-
-export function scriptStateOf(
-  states: ScriptStates | undefined,
-  source: string,
-): ScriptState {
-  return (
-    (states && Object.hasOwn(states, source) ? states[source] : undefined) ?? {
-      kind: "scheduled",
-    }
+    <dl className="dashboard-source-facts">
+      <div>
+        <dt>Data</dt>
+        <dd>
+          <span>{source.name}</span>
+          <span className="dashboard-trace-muted">
+            <code>{source.file}</code>
+            {` · ${formatValue(source.rows.length, "number")} rows`}
+          </span>
+        </dd>
+      </div>
+      <div>
+        <dt>Pulled by</dt>
+        <dd>
+          {script ? (
+            <code className="dashboard-trace-command">{script.command}</code>
+          ) : (
+            <span>No script</span>
+          )}
+          <span className="dashboard-trace-muted">
+            {pulled === undefined ? cadence : `${cadence} · last ${pulled}`}
+          </span>
+          {state ? (
+            <span className="dashboard-source-state" data-script-state={state.kind}>
+              <span className="dashboard-source-dot" aria-hidden="true" />
+              {stateWords(state)}
+            </span>
+          ) : null}
+        </dd>
+      </div>
+    </dl>
   )
 }
 
@@ -104,42 +103,29 @@ export function DashboardSourceNote({
   editedBy: string | undefined
 }) {
   const [open, setOpen] = useState(false)
+  const id = useId()
   return (
-    <footer className="dashboard-foot" data-dashboard-source="">
+    <section className="dashboard-foot" data-dashboard-source="">
+      <button
+        type="button"
+        className="artifact-text-button dashboard-foot-toggle"
+        aria-expanded={open}
+        aria-controls={open ? id : undefined}
+        onClick={() => setOpen(!open)}
+      >
+        Source
+        <ChevronDown aria-hidden="true" data-open={open ? "" : undefined} />
+      </button>
       {open ? (
-        <div className="dashboard-foot-note" id="dashboard-source-note">
+        <div className="dashboard-foot-note" id={id}>
           {sources.map((source) => (
-            <dl key={source.id} className="dashboard-foot-source">
-              <div>
-                <dt>Data</dt>
-                <dd>
-                  <span>
-                    {source.name}
-                    <span className="dashboard-trace-muted">
-                      {` · ${source.file} · ${source.rows.length} rows`}
-                    </span>
-                  </span>
-                </dd>
-              </div>
-              <div>
-                <dt>Pulled by</dt>
-                <dd>
-                  {source.script ? (
-                    <ScriptLines
-                      source={source}
-                      script={source.script}
-                      state={scriptStateOf(states, source.id)}
-                    />
-                  ) : (
-                    <span className="dashboard-trace-muted">
-                      No script. It does not refresh.
-                    </span>
-                  )}
-                </dd>
-              </div>
-            </dl>
+            <SourceFacts
+              key={source.id}
+              source={source}
+              state={scriptStateOf(states, source.id)}
+            />
           ))}
-          <dl className="dashboard-foot-source">
+          <dl className="dashboard-source-facts">
             <div>
               <dt>Edited by</dt>
               <dd>{editedBy ?? "The chat that made it"}</dd>
@@ -147,16 +133,6 @@ export function DashboardSourceNote({
           </dl>
         </div>
       ) : null}
-      <button
-        type="button"
-        className="artifact-text-button dashboard-foot-toggle"
-        aria-expanded={open}
-        aria-controls={open ? "dashboard-source-note" : undefined}
-        onClick={() => setOpen(!open)}
-      >
-        Source
-        <ChevronDown aria-hidden="true" data-open={open ? "" : undefined} />
-      </button>
-    </footer>
+    </section>
   )
 }

@@ -48,7 +48,7 @@ export const inventory: Inventory = {
     "Drilled into a card",
     "Hovered a week",
     "Ten thousand rows",
-    "Source scheduled",
+    "Source script",
     "Source refreshing",
     "Source failed",
     "Static source",

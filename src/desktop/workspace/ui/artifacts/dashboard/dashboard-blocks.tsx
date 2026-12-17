@@ -1,4 +1,4 @@
-import { useLayoutEffect, useRef, useState } from "react"
+import { useState } from "react"
 import { ChevronRight } from "lucide-react"
 import { ChartTooltip } from "@nessa-ui/react/chart-tooltip"
 import { Meter } from "@nessa-ui/react/meter"
@@ -209,8 +209,6 @@ function weekLabel(key: string): string {
   return shortDate.format(new Date(`${key}T00:00:00Z`))
 }
 
-const inset = 4
-
 function TrendChart({
   metric,
   label,
@@ -221,73 +219,50 @@ function TrendChart({
   parts: readonly Part[]
 }) {
   const { open } = useTraceReach()
-  const box = useRef<HTMLDivElement>(null)
-  const [size, setSize] = useState({ width: 0, height: 0 })
   const [hovered, setHovered] = useState<number | undefined>(undefined)
-  useLayoutEffect(() => {
-    const element = box.current
-    if (!element) return
-    const observer = new ResizeObserver(() =>
-      setSize({ width: element.clientWidth, height: element.clientHeight }),
-    )
-    observer.observe(element)
-    return () => observer.disconnect()
-  }, [])
-  const values = parts.map((part) => part.value)
-  const low = Math.min(...values)
-  const high = Math.max(...values)
-  const step = parts.length > 1 ? (size.width - inset * 2) / (parts.length - 1) : 0
-  const pointOf = (index: number) => ({
-    x: inset + index * step,
-    y:
-      inset +
-      (high === low ? 0.5 : 1 - ((values[index] ?? 0) - low) / (high - low)) *
-        (size.height - inset * 2),
-  })
-  const hoveredPart = hovered === undefined ? undefined : parts[hovered]
   return (
-    <div className="dashboard-trend" ref={box}>
+    <div className="dashboard-trend" onPointerLeave={() => setHovered(undefined)}>
       <Sparkline
         className="dashboard-trend-line"
         points={parts.map((part, index) => ({ x: index, y: part.value }))}
         variant="line"
         markers="all"
         aria-label={label}
+        renderPoint={(place) => {
+          const part = parts[place.point.x]
+          if (!part) return null
+          return (
+            <>
+              <button
+                type="button"
+                className="dashboard-trend-hit"
+                style={{ left: place.left, width: place.right - place.left }}
+                aria-label={`${label}, week of ${weekLabel(part.key)}, ${formatValue(part.value, "number")}. Show where it comes from`}
+                data-traced={`${metric}:${part.key}`}
+                onPointerEnter={() => setHovered(place.index)}
+                onFocus={() => setHovered(place.index)}
+                onBlur={() => setHovered(undefined)}
+                onClick={() => open({ metric, part: part.key })}
+              />
+              {hovered === place.index ? (
+                <ChartTooltip
+                  anchor={{ x: place.x, y: place.y }}
+                  className="dashboard-tip"
+                >
+                  <span className="dashboard-tip-label">
+                    Week of {weekLabel(part.key)}
+                  </span>
+                  <span className="dashboard-tip-value">
+                    {formatValue(part.value, "number")}
+                  </span>
+                </ChartTooltip>
+              ) : null}
+            </>
+          )
+        }}
       />
-      <div className="dashboard-trend-hits" onPointerLeave={() => setHovered(undefined)}>
-        {parts.map((part, index) => (
-          <button
-            key={part.key}
-            type="button"
-            className="dashboard-trend-hit"
-            style={hitBox(pointOf(index).x, Math.max(step, 8), size.width)}
-            aria-label={`${label}, week of ${weekLabel(part.key)}, ${formatValue(part.value, "number")}. Show where it comes from`}
-            data-traced={`${metric}:${part.key}`}
-            onPointerEnter={() => setHovered(index)}
-            onFocus={() => setHovered(index)}
-            onBlur={() => setHovered(undefined)}
-            onClick={() => open({ metric, part: part.key })}
-          />
-        ))}
-      </div>
-      {hoveredPart && hovered !== undefined ? (
-        <ChartTooltip anchor={pointOf(hovered)} boundary={box} className="dashboard-tip">
-          <span className="dashboard-tip-label">
-            Week of {weekLabel(hoveredPart.key)}
-          </span>
-          <span className="dashboard-tip-value">
-            {formatValue(hoveredPart.value, "number")}
-          </span>
-        </ChartTooltip>
-      ) : null}
     </div>
   )
-}
-
-function hitBox(center: number, width: number, total: number) {
-  const left = Math.max(0, center - width / 2)
-  const right = Math.min(total, center + width / 2)
-  return { left, width: Math.max(0, right - left) }
 }
 
 function Trend({ metric }: { metric: string }) {

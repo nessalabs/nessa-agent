@@ -444,9 +444,6 @@ export function ArtifactDocument({
     },
     [railShown, closeRail],
   )
-  useEffect(() => {
-    if (railShown) dashboardEscape.current?.()
-  }, [railShown])
   const pane = useRef<HTMLDivElement>(null)
   const threadHit = useRef<(x: number, y: number) => boolean>(undefined)
   useEffect(() => {
@@ -514,6 +511,7 @@ export function ArtifactDocument({
           text={shownText}
           version={heldVersion?.digest ?? ""}
           escapeFirst={dashboardEscape}
+          railOpen={railShown}
           onTraceOpened={railShown ? closeRail : undefined}
           editedBy={chatTitle}
         />

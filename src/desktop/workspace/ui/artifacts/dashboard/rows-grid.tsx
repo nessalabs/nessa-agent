@@ -1,17 +1,22 @@
-import type { CSSProperties } from "react"
-import { VirtualList } from "@nessa-ui/react/virtual-list"
+import { VirtualTable, type VirtualTableColumn } from "@nessa-ui/react/table"
 import type { DashboardSource } from "../../../model/dashboard/dashboard"
 import { textOf } from "./row-line"
 
-const rowHeight = 32
-const mostColumns = 8
+const rowHeight = 36
 
-function columnsOf(source: DashboardSource): readonly string[] {
+function columnsOf(source: DashboardSource): readonly VirtualTableColumn[] {
   const names: string[] = []
   for (const row of source.rows)
-    for (const name of Object.keys(row))
-      if (!names.includes(name) && names.length < mostColumns) names.push(name)
-  return names
+    for (const name of Object.keys(row)) if (!names.includes(name)) names.push(name)
+  return names.map((name) => ({ key: name, header: headerOf(name) }))
+}
+
+function headerOf(name: string): string {
+  const words = name
+    .replace(/([a-z0-9])([A-Z])/g, "$1 $2")
+    .replace(/[_-]+/g, " ")
+    .toLowerCase()
+  return words.charAt(0).toUpperCase() + words.slice(1)
 }
 
 export function RowsGrid({
@@ -23,46 +28,17 @@ export function RowsGrid({
   rows: readonly number[]
   label: string
 }) {
-  const columns = columnsOf(source)
-  const style = {
-    "--dashboard-grid-columns": columns
-      .map((name) =>
-        name === "title" || name === "name" ? "minmax(12rem, 3fr)" : "minmax(5rem, 1fr)",
-      )
-      .join(" "),
-  } as CSSProperties
   return (
-    <div
+    <VirtualTable
       className="dashboard-grid"
-      style={style}
-      role="table"
-      aria-label={label}
       data-rows-grid=""
-    >
-      <div className="dashboard-grid-row dashboard-grid-head" role="row">
-        {columns.map((name) => (
-          <span key={name} role="columnheader">
-            {name}
-          </span>
-        ))}
-      </div>
-      <VirtualList
-        items={rows}
-        getKey={(index) => index}
-        rowHeight={rowHeight}
-        height={Math.min(rows.length, 14) * rowHeight}
-        className="dashboard-grid-body"
-      >
-        {(index) => (
-          <div className="dashboard-grid-row" role="row">
-            {columns.map((name) => (
-              <span key={name} role="cell">
-                {textOf(source.rows[index]?.[name]) ?? "–"}
-              </span>
-            ))}
-          </div>
-        )}
-      </VirtualList>
-    </div>
+      columns={columnsOf(source)}
+      rows={rows}
+      getKey={(index) => index}
+      cell={(index, column) => textOf(source.rows[index]?.[column.key]) ?? "–"}
+      rowHeight={rowHeight}
+      height={Math.min(rows.length, 14) * rowHeight}
+      label={label}
+    />
   )
 }

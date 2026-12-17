@@ -86,6 +86,15 @@ function Frame({ children }: { children: ReactNode }) {
   )
 }
 
+async function controlled(trigger: HTMLElement): Promise<string> {
+  for (let tries = 0; tries < 150; tries++) {
+    const id = trigger.getAttribute("aria-controls")
+    if (id && trigger.getAttribute("aria-expanded") === "true") return id
+    await new Promise((resolve) => setTimeout(resolve, 20))
+  }
+  throw new Error("the theme menu never opened")
+}
+
 async function shown(canvas: HTMLElement, selector: string): Promise<HTMLElement> {
   for (let tries = 0; tries < 150; tries++) {
     const found = canvas.querySelector<HTMLElement>(selector)
@@ -228,15 +237,13 @@ export const ColorTheme = view(
 export const SwitchedTheme = view(
   sampleDashboard(),
   [],
-  async ({ canvas, press, check }) => {
+  async ({ canvas, check }) => {
     const root = await shown(canvas, "[data-dashboard]")
-    await press(/^Theme: Ink/)
-    await shown(document.body, "[data-value='color']")
-    for (let tries = 0; tries < 50 && root.dataset.dashboardTheme !== "color"; tries++) {
-      const items = document.querySelectorAll<HTMLElement>("[data-value='color']")
-      items[items.length - 1]?.click()
-      await new Promise((resolve) => setTimeout(resolve, 40))
-    }
+    const trigger = await shown(canvas, "[data-dashboard-theme-choice]")
+    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
+    const menu = await shown(document.body, `[id="${await controlled(trigger)}"]`)
+    const color = await shown(menu, "[data-value='color']")
+    color.click()
     for (let tries = 0; tries < 50 && root.dataset.dashboardTheme !== "color"; tries++)
       await new Promise((resolve) => setTimeout(resolve, 20))
     check("The theme menu repaints the charts", root.dataset.dashboardTheme === "color")
@@ -295,12 +302,18 @@ export const TenThousandRows = view(
 async function openSource(canvas: HTMLElement): Promise<HTMLElement> {
   const toggle = await shown(canvas, ".dashboard-foot-toggle")
   toggle.click()
-  return shown(canvas, ".dashboard-foot-note")
+  const note = await shown(canvas, ".dashboard-foot-note")
+  note.scrollIntoView({ block: "end" })
+  return note
 }
 
-export const SourceScheduled = view(sampleDashboard(), [], async ({ canvas, check }) => {
+export const SourceScript = view(sampleDashboard(), [], async ({ canvas, check }) => {
   const note = await openSource(canvas)
-  check("Says when it runs next", /Next run Dec 18/.test(note.textContent ?? ""))
+  check(
+    "Names the script, how often it runs and when it last ran",
+    /gh api/.test(note.textContent ?? "") &&
+      /Every day · last Dec 17/.test(note.textContent ?? ""),
+  )
   check(
     "Names the chat that edits it",
     /Dashboard of open and closed issues/.test(note.textContent ?? ""),
@@ -338,7 +351,7 @@ export const StaticSource = view(
   [],
   async ({ canvas, check }) => {
     const note = await openSource(canvas)
-    check("Says it does not refresh", /does not refresh/.test(note.textContent ?? ""))
+    check("Says it does not refresh", /Does not refresh/.test(note.textContent ?? ""))
   },
 )
 

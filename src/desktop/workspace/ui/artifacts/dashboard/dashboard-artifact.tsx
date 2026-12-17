@@ -58,6 +58,7 @@ export function DashboardView({
   version,
   initial,
   escapeFirst,
+  railOpen = false,
   onTraceOpened,
   editedBy,
   scriptStates,
@@ -67,16 +68,15 @@ export function DashboardView({
   version: string
   initial?: readonly TraceTarget[]
   escapeFirst?: MutableRefObject<(() => boolean) | undefined>
+  railOpen?: boolean
   onTraceOpened?: () => void
   editedBy?: string
   scriptStates?: ScriptStates
   initialFull?: boolean
 }) {
   const evaluations = useMemo(() => evaluate(dashboard), [dashboard])
-  const [theme, setTheme] = useState<DashboardTheme>(dashboard.theme ?? "ink")
-  useEffect(() => {
-    setTheme(dashboard.theme ?? "ink")
-  }, [dashboard.theme])
+  const [picked, setTheme] = useState<DashboardTheme | undefined>(undefined)
+  const theme = picked ?? dashboard.theme ?? "ink"
   const [selection, dispatch] = useReducer(nextSelection, version, (start) => ({
     ...traceSelection(start),
     shown: initial ?? [],
@@ -89,6 +89,9 @@ export function DashboardView({
       exists: (target) => traceOf(evaluations, target) !== undefined,
     })
   }, [version, evaluations])
+  useEffect(() => {
+    if (railOpen) dispatch({ kind: "close" })
+  }, [railOpen])
   const shown = shownTarget(selection)
   const full = selection.full
   const trace = shown ? traceOf(evaluations, shown) : undefined
@@ -147,13 +150,13 @@ export function DashboardView({
               {dashboard.blocks.map((block, index) => (
                 <DashboardBlock key={index} block={block} />
               ))}
+              <DashboardSourceNote
+                sources={dashboard.sources}
+                states={scriptStates}
+                editedBy={editedBy}
+              />
             </div>
           </div>
-          <DashboardSourceNote
-            sources={dashboard.sources}
-            states={scriptStates}
-            editedBy={editedBy}
-          />
         </div>
         {trace ? (
           <TracePanel
@@ -177,12 +180,14 @@ export function DashboardArtifact({
   text,
   version,
   escapeFirst,
+  railOpen,
   onTraceOpened,
   editedBy,
 }: {
   text: string
   version: string
   escapeFirst?: MutableRefObject<(() => boolean) | undefined>
+  railOpen?: boolean
   onTraceOpened?: () => void
   editedBy?: string
 }) {
@@ -199,6 +204,7 @@ export function DashboardArtifact({
       dashboard={read.dashboard}
       version={version}
       escapeFirst={escapeFirst}
+      railOpen={railOpen}
       onTraceOpened={onTraceOpened}
       editedBy={editedBy}
     />

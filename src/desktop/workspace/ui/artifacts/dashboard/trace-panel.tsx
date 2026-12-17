@@ -3,24 +3,10 @@ import { CodeBlock } from "@nessa-ui/react/code-block"
 import { inputName, type Trace, type TraceTarget } from "../../../model/dashboard/trace"
 import { rowLine } from "./row-line"
 import { RowsGrid } from "./rows-grid"
-import { ScriptLines, type ScriptState } from "./dashboard-source"
+import { SourceFacts, type ScriptState } from "./dashboard-source"
+import { formatValue } from "../../../model/dashboard/evaluate"
 
 const firstRows = 8
-
-const pulledAt = new Intl.DateTimeFormat("en", {
-  day: "numeric",
-  month: "short",
-  hour: "numeric",
-  minute: "2-digit",
-  timeZone: "UTC",
-  timeZoneName: "short",
-})
-
-function pulledOn(at: string | undefined): string | undefined {
-  if (at === undefined) return undefined
-  const time = Date.parse(at)
-  return Number.isFinite(time) ? pulledAt.format(new Date(time)) : undefined
-}
 
 export function TracePanel({
   trace,
@@ -35,7 +21,7 @@ export function TracePanel({
   trace: Trace
   canGoBack: boolean
   full: boolean
-  scriptState: ScriptState
+  scriptState: ScriptState | undefined
   onSize: () => void
   onBack: () => void
   onClose: () => void
@@ -43,7 +29,6 @@ export function TracePanel({
 }) {
   const { source } = trace
   const rows = trace.rows.slice(0, firstRows)
-  const when = pulledOn(source.pulledAt)
   return (
     <aside
       className="artifact-rail dashboard-trace"
@@ -66,7 +51,6 @@ export function TracePanel({
           type="button"
           className="artifact-icon-button"
           aria-label={full ? "Show beside the dashboard" : "Show full size"}
-          aria-pressed={full}
           onClick={onSize}
         >
           {full ? <Minimize2 /> : <Maximize2 />}
@@ -131,42 +115,15 @@ export function TracePanel({
         </section>
         <section className="dashboard-trace-section">
           <h4>Source</h4>
-          <dl className="dashboard-trace-source">
-            <div>
-              <dt>Data</dt>
-              <dd>{source.name}</dd>
-            </div>
-            <div>
-              <dt>File</dt>
-              <dd>
-                <code>{source.file}</code>
-                <span className="dashboard-trace-muted">{` · ${source.rows.length} rows`}</span>
-              </dd>
-            </div>
-            {source.script ? (
-              <div>
-                <dt>Pulled by</dt>
-                <dd className="dashboard-trace-script">
-                  <ScriptLines
-                    source={source}
-                    script={source.script}
-                    state={scriptState}
-                  />
-                </dd>
-              </div>
-            ) : null}
-            {when && !source.script ? (
-              <div>
-                <dt>Pulled</dt>
-                <dd>{when}</dd>
-              </div>
-            ) : null}
-          </dl>
+          <SourceFacts source={source} state={scriptState} />
           {source.note ? <p className="dashboard-trace-muted">{source.note}</p> : null}
         </section>
         <section className="dashboard-trace-section">
           <h4>
-            Rows used <span className="dashboard-trace-muted">{trace.rows.length}</span>
+            Rows used{" "}
+            <span className="dashboard-trace-muted">
+              {formatValue(trace.rows.length, "number")}
+            </span>
           </h4>
           {trace.rows.length === 0 ? (
             <p className="dashboard-trace-muted">No rows.</p>
@@ -198,7 +155,7 @@ export function TracePanel({
               className="artifact-text-button dashboard-more"
               onClick={onSize}
             >
-              {`Show all ${trace.rows.length}`}
+              {`Show all ${formatValue(trace.rows.length, "number")}`}
             </button>
           ) : null}
         </section>
