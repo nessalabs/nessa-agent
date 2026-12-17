@@ -151,7 +151,11 @@ impl Call<'_> {
             Ok(_) => return Err(self.end_page(&params.page, Refused::Code(Code::IssueSlotClosed))),
             Err(error) => return Err(self.end_page_on(&params.page, error)),
         };
-        if !slots.offers(&link, opened.slot).await.map_err(refused)? {
+        let offered = slots
+            .offers(&link, opened.slot)
+            .await
+            .map_err(|error| self.end_page_on(&params.page, error))?;
+        if !offered {
             return Err(self.end_page(&params.page, Refused::Code(Code::IssueSlotClosed)));
         }
         let still_open = self.pages(|pages| pages.get(&params.page) == Some(&opened))?;
@@ -173,7 +177,7 @@ impl Call<'_> {
                     outcome: "unknown".to_owned(),
                     comment: None,
                 },
-                Err(error) => return Err(refused(error)),
+                Err(error) => return Err(self.end_page_on(&params.page, error)),
             },
             Asked::React {
                 target,
@@ -188,7 +192,7 @@ impl Call<'_> {
                     .to_owned(),
                     comment: None,
                 },
-                Err(error) => return Err(refused(error)),
+                Err(error) => return Err(self.end_page_on(&params.page, error)),
             },
         };
         json(&answer)

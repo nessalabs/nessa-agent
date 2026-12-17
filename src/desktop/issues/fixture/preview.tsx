@@ -1,4 +1,5 @@
 import { configureStore } from "@reduxjs/toolkit"
+import { useState } from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { ClockProvider } from "../../../clock"
@@ -31,6 +32,8 @@ const slotIssue =
         description: "Publish once the **changelog** is reviewed.",
       })
     : undefined
+const slotSeen = { calls: [] as string[], closes: [] as string[] }
+Object.assign(window, { slotSeen })
 const gateway: IssuesGateway = {
   ...memory,
   slot: async (issueId) => ({
@@ -56,8 +59,13 @@ const gateway: IssuesGateway = {
         }
       : {}),
   }),
-  slotCall: async () => ({ outcome: "applied" }),
-  slotClose: async () => undefined,
+  slotCall: async (params) => {
+    slotSeen.calls.push(params.call.tool)
+    return { outcome: "applied" }
+  },
+  slotClose: async (pageId) => {
+    slotSeen.closes.push(pageId)
+  },
   readSource: async () => ({
     projectId: project,
     availableProvider: "Atlas",
@@ -186,6 +194,19 @@ const gateway: IssuesGateway = {
     }
   },
 }
+function PreviewIssues() {
+  const [page, setPage] = useState(slotIssue?.issueId ?? null)
+  return (
+    <IssuesView
+      project={project}
+      page={page}
+      onOpenPage={setPage}
+      onClosePage={() => setPage(null)}
+      onOpenThread={() => undefined}
+    />
+  )
+}
+
 const timers = {
   now: Date.now,
   after: (ms: number, run: () => void) => {
@@ -222,13 +243,7 @@ createRoot(document.getElementById("root") as HTMLElement).render(
           <DecisionsProvider source={undefined}>
             <DecisionAnswersProvider>
               <div data-surface={view === "slot" ? "window" : undefined}>
-                <IssuesView
-                  project={project}
-                  page={slotIssue?.issueId ?? null}
-                  onOpenPage={() => undefined}
-                  onClosePage={() => undefined}
-                  onOpenThread={() => undefined}
-                />
+                <PreviewIssues />
               </div>
             </DecisionAnswersProvider>
           </DecisionsProvider>

@@ -17,6 +17,7 @@ struct FakeSlots {
     offers: Mutex<bool>,
     html: Mutex<String>,
     written: Mutex<Vec<Written>>,
+    revoked_at: Mutex<Option<&'static str>>,
 }
 
 impl FakeSlots {
@@ -26,6 +27,7 @@ impl FakeSlots {
             offers: Mutex::new(true),
             html: Mutex::new("<p>extras</p>".to_owned()),
             written: Mutex::default(),
+            revoked_at: Mutex::default(),
         })
     }
 }
@@ -47,6 +49,12 @@ fn link() -> SlotLink {
     }
 }
 
+impl FakeSlots {
+    fn revoked_at(&self, stage: &str) -> bool {
+        *self.revoked_at.lock().unwrap() == Some(stage)
+    }
+}
+
 impl ProviderSlots for FakeSlots {
     fn link<'a>(
         &'a self,
@@ -59,7 +67,8 @@ impl ProviderSlots for FakeSlots {
     }
     fn offers<'a>(&'a self, _link: &'a SlotLink, _slot: SlotName) -> SlotFuture<'a, Result<bool, SlotError>> {
         let offers = *self.offers.lock().unwrap();
-        Box::pin(async move { Ok(offers) })
+        let revoked = self.revoked_at("offers");
+        Box::pin(async move { if revoked { Err(SlotError::Revoked) } else { Ok(offers) } })
     }
     fn page<'a>(&'a self, _link: &'a SlotLink, _slot: SlotName) -> SlotFuture<'a, Result<Option<SlotPage>, SlotError>> {
         let html = self.html.lock().unwrap().clone();
@@ -77,6 +86,9 @@ impl ProviderSlots for FakeSlots {
         writer: &'a SlotWriter,
         body: String,
     ) -> SlotFuture<'a, Result<CommentOutcome, SlotError>> {
+        if self.revoked_at("comment") {
+            return Box::pin(async { Err(SlotError::Revoked) });
+        }
         self.written.lock().unwrap().push(Written::Comment {
             handle: link.handle.clone(),
             by: writer.principal.as_str().to_owned(),
@@ -92,6 +104,9 @@ impl ProviderSlots for FakeSlots {
         reaction: String,
         on: bool,
     ) -> SlotFuture<'a, Result<ReactOutcome, SlotError>> {
+        if self.revoked_at("react") {
+            return Box::pin(async { Err(SlotError::Revoked) });
+        }
         self.written.lock().unwrap().push(Written::React {
             handle: link.handle.clone(),
             target,
@@ -427,6 +442,28 @@ async fn an_ended_grant_ends_the_page_for_good_and_an_unlisted_page_takes_no_cal
     *slots.link.lock().unwrap() = Ok(Some(regranted));
     let reply = comment(&mut client, &page).await;
     assert_eq!(reply["error"]["code"], "issue_slot_closed", "{reply}");
+    assert!(slots.written.lock().unwrap().is_empty());
+    client.close().await;
+}
+
+#[tokio::test]
+async fn a_revocation_seen_at_any_provider_step_ends_the_page_for_good() {
+    let (fixture, slots) = with_slots().await;
+    let issue = fixture.open("mirrored").await;
+    let id = issue.id.as_str();
+    let mut client = fixture.connect();
+    let react = json!({"tool": "provider_react", "target": {"kind": "issue"}, "reaction": "+1", "on": true});
+    let comment_call = json!({"tool": "provider_comment", "body": "hi"});
+
+    for (stage, call) in [("offers", &comment_call), ("comment", &comment_call), ("react", &react)] {
+        let page = open_page(&mut client, id).await;
+        *slots.revoked_at.lock().unwrap() = Some(stage);
+        let reply = ask(&mut client, "issue.slotCall", json!({"page": page, "call": call})).await;
+        assert_eq!(reply["error"]["code"], "issue_not_found", "{stage}: {reply}");
+        *slots.revoked_at.lock().unwrap() = None;
+        let reply = ask(&mut client, "issue.slotCall", json!({"page": page, "call": call})).await;
+        assert_eq!(reply["error"]["code"], "issue_slot_closed", "{stage}: {reply}");
+    }
     assert!(slots.written.lock().unwrap().is_empty());
     client.close().await;
 }
