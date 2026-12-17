@@ -1374,16 +1374,26 @@ fn frame_of(response: &Response) -> Value {
     Value::Object(object)
 }
 
+fn signed_view_as_sent(sent: &Value, wire: WireView) -> Result<EnterpriseView, WireError> {
+    let decoded = view(wire)?;
+    if canonical(sent) != view_bytes(&decoded) {
+        return Err(malformed(
+            "view: a signed view is sent in its canonical form, every list in order",
+        ));
+    }
+    Ok(decoded)
+}
+
 pub fn decode_response(text: &str) -> Result<Response, WireError> {
     let (id, mut object) = envelope(text, ["result", "error"], &SHAPES.response)?;
     let answer = match (object.remove("result"), object.remove("error")) {
-        (Some(result), None) => match value::<WireResult>(result)? {
+        (Some(result), None) => match value::<WireResult>(result.clone())? {
             WireResult::View {
                 view: wire,
                 signature,
                 rotations,
             } => Answer::View(SignedView {
-                view: Box::new(view(*wire)?),
+                view: Box::new(signed_view_as_sent(&result["view"], *wire)?),
                 signature: decode_bytes::<SIGNATURE_BYTES>(&signature, "signature")?,
                 rotations: signed_rotations(rotations)?,
             }),

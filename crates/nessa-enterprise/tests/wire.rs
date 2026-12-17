@@ -520,3 +520,45 @@ fn a_known_ed25519_signature_over_the_rich_view_checks_and_decodes() {
         ViewApplied::Applied(_)
     ));
 }
+
+#[test]
+fn a_signed_view_decodes_only_to_the_bytes_that_were_signed() {
+    let vectors: Vectors = serde_json::from_str(VECTORS).unwrap();
+    let wire = vectors
+        .wire
+        .iter()
+        .find(|case| case.name == "a signed rich view")
+        .unwrap();
+    assert!(decode_response(&wire.value.to_string()).is_ok());
+    let mut reordered = 0;
+    for list in [
+        "orgs",
+        "people",
+        "memberships",
+        "teams",
+        "teamMembers",
+        "offers",
+    ] {
+        let mut sent = wire.value.clone();
+        let Some(items) = sent["result"]["view"][list].as_array_mut() else {
+            continue;
+        };
+        if items.len() < 2 {
+            continue;
+        }
+        items.reverse();
+        match decode_response(&sent.to_string()) {
+            Ok(Response {
+                answer: Answer::View(signed),
+                ..
+            }) => assert_eq!(
+                view_bytes(&signed.view),
+                canonical(&sent["result"]["view"]),
+                "{list} reversed decodes to other bytes than were signed"
+            ),
+            Ok(_) => panic!("a view answer"),
+            Err(_) => reordered += 1,
+        }
+    }
+    assert!(reordered > 0);
+}
