@@ -14,7 +14,8 @@ const downloadHandlers: Array<
   (event: { private: boolean; rows: DownloadRow[] }) => void
 > = []
 
-vi.mock("../../host/window", () => ({
+vi.mock("../../host/window", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../host/window")>()),
   previewPane: vi.fn(),
   listenBrowserPopup: vi.fn(async () => () => {}),
   listenBrowserBlocked: vi.fn(async () => () => {}),

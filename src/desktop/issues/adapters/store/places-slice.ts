@@ -158,6 +158,10 @@ const placesSlice = createSlice({
       )
       return next === state ? state : { ...next, opened }
     },
+    historyOpened: (state, { payload }: PayloadAction<Project>) =>
+      Object.hasOwn(state.projects, payload.project)
+        ? change(state, payload.project, tabsModel.openHistory)
+        : state,
     browserMoved: (
       state,
       {

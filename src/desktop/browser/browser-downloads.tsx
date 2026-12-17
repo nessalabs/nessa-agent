@@ -1,5 +1,7 @@
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
+import { EmptyState } from "@nessa-ui/react/empty-state"
+import { useBrowserOverlay } from "./overlay-hold"
 import { IconButton } from "../ui/icon-button"
 import { ListRow } from "../ui/list-row"
 import type { DownloadRow, DownloadState } from "./browser-everyday"
@@ -26,10 +28,11 @@ export function DownloadList({
   onClear: (id: string) => void
   onClearAll: () => void
 }) {
+  useBrowserOverlay(true)
   return (
     <Dialog
       open
-      size="sm"
+      size="lg"
       title="Downloads"
       className="workspace-browser-downloads"
       onOpenChange={(open) => {
@@ -37,7 +40,11 @@ export function DownloadList({
       }}
     >
       {rows.length === 0 ? (
-        <p className="workspace-browser-downloads-empty">No downloads</p>
+        <EmptyState
+          className="workspace-browser-downloads-empty"
+          title="No downloads yet"
+          description="Files you save from pages show up here."
+        />
       ) : null}
       <div className="workspace-browser-download-list">
         {rows.map((row) => (

@@ -142,9 +142,13 @@
   inset: 0;
   width: 100%;
   height: 100%;
-  object-fit: cover;
-  object-position: top left;
+  object-fit: fill;
   pointer-events: none;
+}
+
+[data-browser-held] {
+  opacity: 0 !important;
+  transition: none !important;
 }
 
 .workspace-browser-download-list {
@@ -191,8 +195,70 @@
   margin-top: 12px;
 }
 
+.workspace-browser-downloads .workspace-browser-download-list {
+  min-height: 0;
+  max-height: min(56vh, 30rem);
+  overflow-y: auto;
+}
+
+.workspace-browser-downloads .workspace-browser-download-list,
 .workspace-browser-downloads-empty {
-  margin: 0;
-  color: var(--desktop-muted);
+  min-height: min(40vh, 18rem);
+}
+
+.workspace-browser-downloads-empty {
+  justify-content: center;
+}
+
+.workspace-browser-menu {
+  min-width: 236px;
+}
+
+.workspace-browser-menu-zoom {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
+  min-height: 30px;
+  padding: 2px 4px 2px 10px;
   font-size: var(--desktop-text-body);
+}
+
+.workspace-browser-menu-zoom-controls {
+  display: inline-flex;
+  align-items: center;
+  gap: 2px;
+}
+
+.workspace-browser-menu-zoom-value {
+  min-width: 46px;
+  height: 26px;
+  padding: 0 6px;
+  border: 0;
+  border-radius: var(--desktop-radius-sm);
+  transition: background-color var(--desktop-fast) ease-out;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-variant-numeric: tabular-nums;
+}
+
+@media (hover: hover) {
+  .workspace-browser-menu-zoom-value:not(:disabled):hover {
+    background: var(--desktop-material-highlight);
+  }
+}
+
+.workspace-browser-menu-zoom-value:not(:disabled):active {
+  background: var(--desktop-material-highlight);
+  transform: scale(0.97);
+}
+
+.workspace-browser-menu-zoom-value:disabled {
+  color: var(--desktop-muted);
+}
+
+.workspace-browser-clear-error {
+  margin: 8px 0 0;
+  color: var(--destructive);
 }

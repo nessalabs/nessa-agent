@@ -3,6 +3,7 @@ id: desktop-workspace-browser-tab-preview
 title: Show a browser tab's card and its sound
 kind: statechart
 status: implemented
+sourceRevision: "876fa6ab4f7606539193681bed0b3ba4634575cd"
 parent: desktop-workspace
 summary: Resting the pointer on a browser tab behind the front one shows a card
   with the page's title, its host and a picture of the page, and a tab whose
@@ -16,6 +17,7 @@ sources:
   - src/desktop/issues/ui/project-page.tsx
   - src/desktop/browser/browser-surface.tsx
   - src/desktop/browser/browser-viewport.ts
+  - src/desktop/browser/page-cover.ts
   - src-tauri/src/preview_pane.rs
   - src-tauri/src/preview_pane/snapshot.rs
   - src-tauri/src/browser-probe.js
@@ -115,10 +117,12 @@ picture under another page's title.
 ## The page under a card
 
 The native page is drawn above the window's HTML, so nothing can sit over it.
-While a card overlaps the page in front, the page is hidden (`browserViewport`
-treats `[data-browser-card]` as an overlay) and its slot shows the page's own
-picture in its place, if that picture is under 4s old and of the address the
-page is on. Otherwise the slot is left empty for that moment.
+While a card overlaps the page in front, the page is swapped for a full-size
+picture of itself taken at that moment, drawn exactly where the page is, and
+only then hidden; the card shows after that. When the card goes, the page is
+shown again before the picture is removed. The swap and its model are
+[keep the page still under a card or menu](browser-page-cover.md). The card's
+own small picture is not used for this.
 
 ## Model
 
