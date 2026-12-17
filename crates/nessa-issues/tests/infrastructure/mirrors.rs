@@ -119,6 +119,7 @@ impl World {
             extras: MirrorExtras {
                 native: Some("{\"n\":1}".to_owned()),
                 url: None,
+                state: Some("open".to_owned()),
             },
             issue: Shared::for_read(
                 link.as_ref(),
@@ -274,6 +275,11 @@ async fn a_put_at_an_address_another_mirror_holds_withdraws_that_mirror() {
     assert_eq!(effect.withdrawn.len(), 1);
     assert!(!world.link("h1").await.unwrap().shared);
     assert!(world.link("h2").await.unwrap().shared);
+    let (cards, more) = world.store.mirror_cards(world.binding.clone(), 5).await.unwrap();
+    assert!(!more);
+    assert_eq!(cards.len(), 1);
+    assert_eq!(cards[0].state.as_deref(), Some("open"));
+    assert_eq!(cards[0].issue.title.as_str(), "Second");
 }
 
 #[tokio::test]

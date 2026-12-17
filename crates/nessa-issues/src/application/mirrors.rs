@@ -54,6 +54,15 @@ pub struct MirrorLinkRow {
 pub struct MirrorExtras {
     pub native: Option<String>,
     pub url: Option<String>,
+    /// The provider's own name for the workflow state.
+    pub state: Option<String>,
+}
+
+/// A shared mirror as a provider board card shows it.
+#[derive(Debug, Clone)]
+pub struct MirrorCard {
+    pub issue: crate::domain::Issue,
+    pub state: Option<String>,
 }
 
 /// The issue row a shareable read changes.
@@ -163,6 +172,14 @@ pub trait MirrorStore: Send + Sync {
         binding: MirrorBinding,
         page: MirrorPage,
     ) -> IssueFuture<'_, Result<PageEffect, MirrorRefusal>>;
+
+    /// The registration's shared mirrors, oldest link first, at most
+    /// `limit`, and whether there are more.
+    fn mirror_cards(
+        &self,
+        binding: MirrorBinding,
+        limit: usize,
+    ) -> IssueFuture<'_, (Vec<MirrorCard>, bool)>;
 
     /// The provider expired the scope's cursor: start a scan from the start,
     /// under a new epoch, if the scope is still at `epoch`.

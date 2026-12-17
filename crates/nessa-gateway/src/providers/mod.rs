@@ -18,6 +18,9 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(3);
+/// How long one MCP exchange may take: the handshake, every scope's open
+/// and, for a sync, its pages.
+const MCP_EXCHANGE_TIMEOUT: Duration = Duration::from_secs(60);
 pub const FRAME_LIMIT: u64 = 1 << 20;
 
 pub(crate) struct Binding {
@@ -35,6 +38,14 @@ pub struct Probe {
     slot: Arc<Mutex<Slot>>,
     replies: &'static Validator,
     host: Arc<dyn Host>,
+    pub(crate) mcp: Option<McpSource>,
+}
+
+/// A provider that speaks MCP: the scopes it is asked about, and the store
+/// its mirrors are kept in.
+pub(crate) struct McpSource {
+    pub(crate) scopes: Vec<String>,
+    pub(crate) mirrors: Arc<dyn nessa_issues::application::MirrorStore>,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -71,12 +82,14 @@ pub(crate) enum ClosePhase {
 pub(crate) enum Note {
     Sync(SyncPhase),
     Close(ClosePhase),
+    Mirrors(mcp::MirrorAudit),
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 enum Phase {
     Sync(SyncPhase),
     Close(ClosePhase),
+    Mirrors(mcp::MirrorAudit),
     Started,
     NotLaunched,
     StartFailed,
@@ -181,7 +194,29 @@ impl Probe {
             slot: Arc::new(Mutex::new(Slot::Idle)),
             replies: validator("#/$defs/reply")?,
             host: Arc::new(Local { executable, audit }),
+            mcp: None,
         })
+    }
+
+    /// Speak MCP to the provider (protocol/providers/mcp) about `scopes`,
+    /// keeping its mirrors in `mirrors`. The v1 scope stays the first one,
+    /// for the registration's identity.
+    pub fn over_mcp(
+        mut self,
+        scopes: Vec<String>,
+        mirrors: Arc<dyn nessa_issues::application::MirrorStore>,
+    ) -> Option<Self> {
+        let unique: std::collections::BTreeSet<&String> = scopes.iter().collect();
+        if scopes.is_empty()
+            || unique.len() != scopes.len()
+            || scopes
+                .iter()
+                .any(|scope| scope.is_empty() || scope.len() > 2048)
+        {
+            return None;
+        }
+        self.mcp = Some(McpSource { scopes, mirrors });
+        Some(self)
     }
 
     pub fn for_project(mut self, provider_id: String, project: &str) -> Option<Self> {
@@ -301,6 +336,7 @@ impl Probe {
         let phase = match note {
             Note::Sync(phase) => Phase::Sync(phase),
             Note::Close(phase) => Phase::Close(phase),
+            Note::Mirrors(audit) => Phase::Mirrors(audit),
         };
         self.record(operation, session, phase, clock.unix_milliseconds())
             .await
@@ -354,12 +390,21 @@ impl Probe {
             return Phase::StartFailed;
         };
         *slot = Slot::Running(operation, control);
-        let exchange =
-            match timeout(EXCHANGE_TIMEOUT, job.exchange(input, output, self, scope)).await {
-                Ok(Ok(())) => Exchange::Readable,
-                Ok(Err(_)) => Exchange::Unavailable,
-                Err(_) => Exchange::TimedOut,
-            };
+        let answered = match &self.mcp {
+            Some(source) => {
+                timeout(
+                    MCP_EXCHANGE_TIMEOUT,
+                    mcp::exchange(input, output, job, source, scope),
+                )
+                .await
+            }
+            None => timeout(EXCHANGE_TIMEOUT, job.exchange(input, output, self, scope)).await,
+        };
+        let exchange = match answered {
+            Ok(Ok(())) => Exchange::Readable,
+            Ok(Err(_)) => Exchange::Unavailable,
+            Err(_) => Exchange::TimedOut,
+        };
         Phase::Ran {
             exchange,
             cleanup: slot.release().await,

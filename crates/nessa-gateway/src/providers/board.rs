@@ -29,6 +29,14 @@ pub(crate) enum Job {
     Closed(nessa_protocol::product::generated::ProviderCloseOutcome),
     Page(ShareablePage),
     Cards(Vec<ProviderBoardCard>),
+    /// An MCP provider's sync: pages commit as they are read.
+    Mirror(Box<MirrorJob>),
+}
+
+pub(crate) struct MirrorJob {
+    pub binding: nessa_issues::application::MirrorBinding,
+    pub at: i64,
+    pub audit: Option<super::mcp::MirrorAudit>,
 }
 
 pub(crate) enum Open {

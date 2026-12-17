@@ -4,7 +4,7 @@
 
 use super::store::{begin, commit_in, failed, insert_issue, read_id, unreadable, LocalIssueStore};
 use crate::application::{
-    IssueFuture, MirrorBinding, MirrorLinkRow, MirrorPage, MirrorRefusal, MirrorStore, MirrorWrite,
+    IssueFuture, MirrorBinding, MirrorCard, MirrorLinkRow, MirrorPage, MirrorRefusal, MirrorStore, MirrorWrite,
     PageEffect, ScopeRow, Shared, StoreError,
 };
 use crate::domain::{Actor, Entry, EntryId, EntryKind, ExternalSource, IssueId, PersonMove};
@@ -311,18 +311,20 @@ fn place(
         return Err(StoreError::Unavailable);
     }
     let url = extras.and_then(|extras| extras.url.clone());
+    let state = extras.and_then(|extras| extras.state.clone());
     let keep_extras = extras.is_none();
     transaction
         .execute(
             "INSERT INTO provider_links (organization_id, owner_kind, owner_id, project, registration, \
-             handle, issue, scope, item, version, native, url, shared, closed_at) \
+             handle, issue, scope, item, version, native, url, shared, closed_at, state) \
              VALUES (?1, ?2, ?3, ?4, ?5, ?6, ?7, ?8, ?9, ?10, ?11, ?12, ?13, \
-             CASE WHEN ?13 THEN NULL ELSE ?14 END) \
+             CASE WHEN ?13 THEN NULL ELSE ?14 END, ?16) \
              ON CONFLICT (organization_id, owner_kind, owner_id, project, registration, handle) \
              DO UPDATE SET issue = coalesce(excluded.issue, issue), scope = excluded.scope, \
              item = excluded.item, version = excluded.version, \
              native = CASE WHEN ?15 THEN native ELSE excluded.native END, \
              url = CASE WHEN ?15 THEN url ELSE excluded.url END, \
+             state = CASE WHEN ?15 THEN state ELSE excluded.state END, \
              shared = CASE WHEN ?15 THEN shared ELSE excluded.shared END, \
              closed_at = CASE WHEN ?15 THEN closed_at ELSE excluded.closed_at END",
             params![
@@ -340,7 +342,8 @@ fn place(
                 url,
                 shared,
                 page.at,
-                keep_extras
+                keep_extras,
+                state
             ],
         )
         .map_err(failed)?;
@@ -725,6 +728,44 @@ impl MirrorStore for LocalIssueStore {
         page: MirrorPage,
     ) -> IssueFuture<'_, Result<PageEffect, MirrorRefusal>> {
         self.run(move |connection| commit_page(connection, &binding, &page))
+    }
+
+    fn mirror_cards(
+        &self,
+        binding: MirrorBinding,
+        limit: usize,
+    ) -> IssueFuture<'_, (Vec<MirrorCard>, bool)> {
+        self.run(move |connection| {
+            let [org, kind, id, project, registration] = key(&binding);
+            let rows: Vec<(String, Option<String>)> = {
+                let mut statement = connection
+                    .prepare(
+                        "SELECT issue, state FROM provider_links \
+                         WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 \
+                         AND project = ?4 AND registration = ?5 AND shared = 1 \
+                         ORDER BY rowid LIMIT ?6",
+                    )
+                    .map_err(failed)?;
+                let rows = statement
+                    .query_map(
+                        params![org, kind, id, project, registration, int(limit as u64 + 1)?],
+                        |row| Ok((row.get(0)?, row.get(1)?)),
+                    )
+                    .map_err(failed)?
+                    .collect::<Result<Vec<_>, _>>()
+                    .map_err(failed)?;
+                rows
+            };
+            let more = rows.len() > limit;
+            let mut cards = Vec::with_capacity(rows.len().min(limit));
+            for (issue, state) in rows.into_iter().take(limit) {
+                let issue = IssueId::new(&issue).map_err(|_| unreadable("link issue"))?;
+                if let Some(issue) = read_id(connection, &binding.owner, &issue)? {
+                    cards.push(MirrorCard { issue, state });
+                }
+            }
+            Ok((cards, more))
+        })
     }
 
     fn restart_scan(

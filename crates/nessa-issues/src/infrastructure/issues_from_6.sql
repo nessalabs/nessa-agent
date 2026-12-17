@@ -41,6 +41,8 @@ CREATE TABLE provider_links (
     version TEXT NOT NULL CHECK (length(version) BETWEEN 1 AND 2048),
     native TEXT CHECK (length(CAST(native AS BLOB)) <= 65536),
     url TEXT CHECK (length(url) <= 2048),
+    -- The provider's own name for the item's workflow state.
+    state TEXT CHECK (length(state) <= 2048),
     shared INTEGER NOT NULL CHECK (shared IN (0, 1)),
     closed_at INTEGER,
     CHECK ((shared = 1) = (closed_at IS NULL)),

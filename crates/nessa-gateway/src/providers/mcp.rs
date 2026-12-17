@@ -24,8 +24,6 @@ use tokio::io::{AsyncRead, AsyncWrite};
 pub const MESSAGE_LIMIT: usize = 1 << 20;
 /// The largest `native` a provider's item carries, serialized, in bytes.
 pub const NATIVE_LIMIT: usize = 64 * 1024;
-/// The largest comment body, in bytes of UTF-8.
-pub const COMMENT_LIMIT: usize = 64 * 1024;
 /// How long one tool call may take.
 const CALL_TIMEOUT: Duration = Duration::from_secs(10);
 /// Pages one sync reads of each scope before it lets the next sync go on.
@@ -205,12 +203,58 @@ pub(crate) enum MirrorOutcome {
     Unavailable,
 }
 
+/// One MCP exchange for the probe: the handshake, then `job`.
+pub(super) async fn exchange(
+    input: impl AsyncWrite + Unpin + Send + 'static,
+    output: impl AsyncRead + Unpin + Send + 'static,
+    job: &mut super::board::Job,
+    source: &super::McpSource,
+    scope: Option<super::board::Scope<'_>>,
+) -> Result<(), Unavailable> {
+    use super::board::Job;
+    let client = Client::open(input, output).await?;
+    let done = match job {
+        Job::Probe { poll } => {
+            let mut opened = Ok(());
+            for each in &source.scopes {
+                let caps = client.open_scope(each).await.map_err(|_| Unavailable);
+                if !caps.is_ok_and(|caps| {
+                    caps.iter().any(|cap| cap == "read")
+                        && (!*poll || caps.iter().any(|cap| cap == "poll"))
+                }) {
+                    opened = Err(Unavailable);
+                    break;
+                }
+            }
+            opened
+        }
+        Job::Mirror(mirror) => {
+            let audit = MirrorRun {
+                store: source.mirrors.as_ref(),
+                binding: mirror.binding.clone(),
+                scopes: &source.scopes,
+                at: mirror.at,
+                admitted: scope.map(|scope| scope.admitted),
+            }
+            .run(&client)
+            .await;
+            mirror.audit = Some(audit);
+            Ok(())
+        }
+        _ => Err(Unavailable),
+    };
+    client.close().await;
+    done
+}
+
 /// A sync of every scope the registration names.
-pub(crate) struct MirrorRun<'a> {
+pub(crate) struct MirrorRun<'a, 'b> {
     pub store: &'a dyn MirrorStore,
     pub binding: MirrorBinding,
     pub scopes: &'a [String],
     pub at: i64,
+    /// Asked before each page commits: the caller may still sync.
+    pub admitted: Option<&'b (dyn Fn() -> futures_util::future::BoxFuture<'b, bool> + Sync)>,
 }
 
 enum PageEnd {
@@ -221,7 +265,7 @@ enum PageEnd {
     Fenced,
 }
 
-impl MirrorRun<'_> {
+impl MirrorRun<'_, '_> {
     pub(crate) async fn run(&self, client: &Client) -> MirrorAudit {
         let mut audit = MirrorAudit::default();
         for scope in self.scopes {
@@ -351,6 +395,11 @@ impl MirrorRun<'_> {
                     Err(why) => return PageEnd::Stop(why),
                 }
             }
+            if let Some(admitted) = self.admitted {
+                if !admitted().await {
+                    return PageEnd::Stop("notAdmitted");
+                }
+            }
             let committed = self
                 .store
                 .commit_mirror_page(
@@ -470,6 +519,7 @@ impl MirrorRun<'_> {
             extras: MirrorExtras {
                 native: Some(native),
                 url,
+                state: content["workflow"]["native"].as_str().map(str::to_owned),
             },
             issue,
         }))
