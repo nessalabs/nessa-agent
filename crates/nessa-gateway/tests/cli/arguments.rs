@@ -660,3 +660,35 @@ fn deployment_commands_parse_and_anything_else_prints_their_help() {
         assert_eq!(parse(&args(&refused)).unwrap_err(), DEPLOYMENT_HELP);
     }
 }
+
+#[test]
+fn issue_provider_takes_github_and_an_optional_sign_in_or_out() {
+    use crate::cli::entrypoint::IssueProviderCommand;
+    for (words, command) in [
+        (
+            vec!["issue-provider", "github"],
+            IssueProviderCommand::Serve,
+        ),
+        (
+            vec!["issue-provider", "github", "sign-in"],
+            IssueProviderCommand::SignIn,
+        ),
+        (
+            vec!["issue-provider", "github", "sign-out"],
+            IssueProviderCommand::SignOut,
+        ),
+    ] {
+        assert_eq!(
+            parse(&args(&words)).unwrap(),
+            Command::IssueProvider(command)
+        );
+    }
+    for words in [
+        vec!["issue-provider"],
+        vec!["issue-provider", "linear"],
+        vec!["issue-provider", "github", "sign-in", "now"],
+        vec!["issue-provider", "github", "--data", "/tmp"],
+    ] {
+        assert!(parse(&args(&words)).is_err(), "{words:?}");
+    }
+}
