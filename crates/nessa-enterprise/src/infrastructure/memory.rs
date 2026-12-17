@@ -25,7 +25,10 @@ impl State {
             if record.is_of_one() {
                 alone = Some((
                     record.id().clone(),
-                    record.people().map(|person| person.id().clone()).collect(),
+                    record
+                        .people()
+                        .map(|person| (person.id().clone(), person.standing()))
+                        .collect(),
                 ));
             } else {
                 return OrgHolder::Held {
