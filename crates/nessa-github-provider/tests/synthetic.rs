@@ -25,6 +25,14 @@ impl SignInStore for Remembered {
         *self.0.lock().unwrap() = Some(sign_in.clone());
         Ok(())
     }
+    fn replace(&self, expected: &GithubSignIn, next: &GithubSignIn) -> Result<bool, StoreFailed> {
+        let mut held = self.0.lock().unwrap();
+        if held.as_ref() != Some(expected) {
+            return Ok(false);
+        }
+        *held = Some(next.clone());
+        Ok(true)
+    }
     fn delete(&self) -> Result<(), StoreFailed> {
         *self.0.lock().unwrap() = None;
         Ok(())
@@ -503,4 +511,15 @@ async fn signing_out_stops_a_running_provider_and_signing_in_again_resumes_it() 
         .save(&signed_in(TOKEN).load().unwrap().unwrap())
         .unwrap();
     assert_eq!(session.drain(A, Value::Null).await.0.len(), 1);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_sign_out_during_a_refresh_stays_signed_out() {
+    let (world, app, data) = world().await;
+    let store = signed_in_with("expired", Some(REFRESH));
+    let signing_out = store.clone();
+    world.lock().unwrap().on_refresh = Some(Box::new(move || signing_out.delete().unwrap()));
+    let session = Session::new(&app, data.path(), store.clone());
+    assert_eq!(session.open(A).await, Err("revoked".into()));
+    assert_eq!(store.load().unwrap(), None);
 }

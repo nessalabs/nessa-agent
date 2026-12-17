@@ -7,6 +7,7 @@ use std::time::Duration;
 pub trait SignInStore: Send + Sync {
     fn load(&self) -> Result<Option<GithubSignIn>, StoreFailed>;
     fn save(&self, sign_in: &GithubSignIn) -> Result<(), StoreFailed>;
+    fn replace(&self, expected: &GithubSignIn, next: &GithubSignIn) -> Result<bool, StoreFailed>;
     fn delete(&self) -> Result<(), StoreFailed>;
 }
 

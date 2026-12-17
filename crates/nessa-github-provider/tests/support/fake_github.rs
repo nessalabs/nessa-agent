@@ -51,6 +51,7 @@ pub struct World {
     pub comment_page: usize,
     pub down: bool,
     pub refreshes: u32,
+    pub on_refresh: Option<Box<dyn Fn() + Send>>,
 }
 
 pub type Shared = Arc<Mutex<World>>;
@@ -415,6 +416,9 @@ async fn refresh(State(world): State<Shared>, body: String) -> Response {
         && body.contains(&format!("refresh_token={REFRESH}"))
     {
         world.refreshes += 1;
+        if let Some(hook) = world.on_refresh.as_ref() {
+            hook();
+        }
         answer(
             &world,
             StatusCode::OK,

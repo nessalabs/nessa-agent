@@ -22,6 +22,9 @@ impl SignInStore for Held {
     fn save(&self, _: &GithubSignIn) -> Result<(), StoreFailed> {
         Err(StoreFailed)
     }
+    fn replace(&self, _: &GithubSignIn, _: &GithubSignIn) -> Result<bool, StoreFailed> {
+        Err(StoreFailed)
+    }
     fn delete(&self) -> Result<(), StoreFailed> {
         Err(StoreFailed)
     }

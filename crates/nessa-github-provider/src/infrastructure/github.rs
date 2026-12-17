@@ -7,7 +7,7 @@ use crate::domain::issue::{GithubIssue, IssueComment, IssueState, Label, Reactio
 use crate::domain::reaction::Reaction;
 use async_trait::async_trait;
 use nessa_gateway::github::application::{
-    refreshed, GithubApi, GithubBody, GithubReadFailure, GithubResponse,
+    refreshed, ApiFailure, GithubApi, GithubBody, GithubReadFailure, GithubResponse,
 };
 use nessa_gateway::github::domain::{rfc3339, AccessToken, GithubReadKind, GithubRepository};
 use serde_json::{json, Value};
@@ -59,16 +59,27 @@ impl GraphGithub {
         let Some(refresh_token) = sign_in.refresh_token.as_ref() else {
             return Ok(response);
         };
-        let tokens = self
-            .api
-            .refresh_token(refresh_token)
-            .await
-            .map_err(|_| Upstream::Revoked)?;
+        let tokens = match self.api.refresh_token(refresh_token).await {
+            Ok(tokens) => tokens,
+            Err(ApiFailure::Rejected | ApiFailure::Unauthorized) => return Err(Upstream::Revoked),
+            Err(ApiFailure::Unreachable | ApiFailure::Malformed | ApiFailure::TooLarge) => {
+                return Err(Upstream::Unavailable)
+            }
+        };
         let renewed = refreshed(&sign_in, tokens);
-        self.sign_ins
-            .save(&renewed)
-            .map_err(|_| Upstream::Unavailable)?;
-        Ok(self.send(&renewed.token, &request).await)
+        let current = if self
+            .sign_ins
+            .replace(&sign_in, &renewed)
+            .map_err(|_| Upstream::Unavailable)?
+        {
+            renewed
+        } else {
+            self.sign_ins
+                .load()
+                .map_err(|_| Upstream::Unavailable)?
+                .ok_or(Upstream::Revoked)?
+        };
+        Ok(self.send(&current.token, &request).await)
     }
 
     async fn graph(&self, document: &'static str, variables: Value) -> Result<Graph, Upstream> {
