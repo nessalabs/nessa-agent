@@ -137,10 +137,12 @@ const sketchPicture = (page) =>
 const terminalSources = [
   "src/desktop/workspace/ui/panes/terminal-pane.",
   "src/desktop/workspace/adapters/in-memory/in-memory-terminals.ts",
+  "src/desktop/workspace/ui/terminals/terminal-rows.tsx",
+  "src/desktop/workspace/ui/terminals/terminal-source.tsx",
 ]
 
 async function openTerminal(page, within) {
-  await page.mouse.click(10, 400)
+  await page.evaluate(() => document.activeElement?.blur())
   await page.keyboard.press("ControlOrMeta+j")
   await page
     .locator(`${within} .workspace-terminal-pane [data-slot="terminal-row"]`)

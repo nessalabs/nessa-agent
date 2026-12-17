@@ -89,8 +89,8 @@ export default story(
         assert.ok(
           measured.gridTop !== null &&
             measured.buttonsBottom !== null &&
-            measured.gridTop >= measured.buttonsBottom,
-          `at ${width}px the terminal's first row starts below the header's buttons ` +
+            measured.gridTop - measured.buttonsBottom >= 8,
+          `at ${width}px the terminal's first row starts at least a gutter (8 px) below the header's buttons ` +
             `(grid top ${measured.gridTop}, buttons bottom ${measured.buttonsBottom})`,
         )
         before = measured.paneWidth

@@ -57,7 +57,7 @@ export function inMemoryTerminals({ now }: { now: () => number }): TerminalSourc
       const run = request.kind === "run"
       const entry: TerminalEntry = {
         id: `t_${n.toString(16).padStart(32, "0")}`,
-        title: request.kind === "run" ? request.command : "zsh",
+        title: request.kind === "run" ? (request.command.split("\n")[0] ?? "") : "zsh",
         kind: request.kind,
         channelId: request.kind === "shell" ? (request.channelId ?? "") : "",
         ...(request.kind === "run" ? { conversationId: request.conversationId } : {}),
@@ -72,7 +72,11 @@ export function inMemoryTerminals({ now }: { now: () => number }): TerminalSourc
       }
       made.set(requestId, entry)
       screens.set(entry.id, {
-        lines: run ? [`${prompt}${request.command}`] : [],
+        lines: run
+          ? request.command
+              .split("\n")
+              .map((line, at) => (at === 0 ? `${prompt}${line}` : line))
+          : [],
         typed: "",
         ended: run,
       })
@@ -83,11 +87,13 @@ export function inMemoryTerminals({ now }: { now: () => number }): TerminalSourc
     view(terminalId) {
       return sampleView({
         screen: () => screens.get(terminalId),
-        painters: () => {
+        watch: (paint) => {
+          if (!screens.has(terminalId)) return
           const held = painters.get(terminalId) ?? new Set<() => void>()
           painters.set(terminalId, held)
-          return held
+          held.add(paint)
         },
+        unwatch: (paint) => void painters.get(terminalId)?.delete(paint),
         type: (bytes) => type(terminalId, bytes),
       })
     },
@@ -102,6 +108,8 @@ export function inMemoryTerminals({ now }: { now: () => number }): TerminalSourc
       return Promise.resolve()
     },
     rename(terminalId, title) {
+      for (const [requestId, entry] of made)
+        if (entry.id === terminalId) made.set(requestId, { ...entry, title })
       publish(
         terminals.map((each) => (each.id === terminalId ? { ...each, title } : each)),
       )
@@ -112,11 +120,13 @@ export function inMemoryTerminals({ now }: { now: () => number }): TerminalSourc
 
 function sampleView({
   screen,
-  painters,
+  watch,
+  unwatch,
   type,
 }: {
   screen: () => Screen | undefined
-  painters: () => Set<() => void>
+  watch: (paint: () => void) => void
+  unwatch: (paint: () => void) => void
   type: (bytes: Uint8Array) => void
 }): TerminalView {
   const listeners = new Set<(message: TerminalProtocolMessage) => void>()
@@ -166,7 +176,7 @@ function sampleView({
         mouse: "none",
         mouse_encoding: "sgr",
       })
-      painters().add(paint)
+      watch(paint)
     }
     paint()
   }
@@ -180,7 +190,7 @@ function sampleView({
     input: type,
     history() {},
     release() {
-      painters().delete(paint)
+      unwatch(paint)
       listeners.clear()
     },
   }
