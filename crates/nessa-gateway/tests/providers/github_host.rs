@@ -15,7 +15,7 @@ struct Scripted {
 }
 
 impl ProviderProcesses for Scripted {
-    fn start(&self, data: &Path) -> Result<HarnessProcess, NotStarted> {
+    fn start(&self, data: &Path, _lease: &GithubLease) -> Result<HarnessProcess, NotStarted> {
         assert!(data.is_dir(), "each owner's provider has its own directory");
         self.started.fetch_add(1, Ordering::SeqCst);
         crate::core::infrastructure::process::start(
@@ -27,6 +27,44 @@ impl ProviderProcesses for Scripted {
             Vec::new(),
         )
         .map_err(|_| NotStarted::Failed)
+    }
+}
+
+struct SignIns {
+    held: std::sync::atomic::AtomicBool,
+    renew: Mutex<Renewed>,
+    renewed: AtomicUsize,
+}
+
+impl SignIns {
+    fn new(held: bool, renew: Renewed) -> Arc<Self> {
+        Arc::new(Self {
+            held: std::sync::atomic::AtomicBool::new(held),
+            renew: Mutex::new(renew),
+            renewed: AtomicUsize::new(0),
+        })
+    }
+}
+
+impl GithubSignIns for SignIns {
+    fn lease(&self) -> Option<GithubLease> {
+        Some(GithubLease::for_tests(
+            crate::github::domain::GithubAccount {
+                id: 1,
+                login: "octo".to_owned(),
+            },
+            crate::github::domain::AccessToken::new("token".to_owned()).unwrap(),
+        ))
+    }
+
+    fn holds(&self, _lease: &GithubLease) -> bool {
+        self.held.load(Ordering::SeqCst)
+    }
+
+    fn renew<'a>(&'a self, _lease: &'a GithubLease) -> BoxFuture<'a, Renewed> {
+        self.renewed.fetch_add(1, Ordering::SeqCst);
+        let answer = self.renew.lock().unwrap().clone();
+        Box::pin(async move { answer })
     }
 }
 
@@ -141,6 +179,7 @@ async fn spec_provider_017_the_built_in_provider_adopts_a_legacy_mirror_and_reco
     });
     let host = BuiltInGithub::new(
         processes.clone(),
+        SignIns::new(true, Renewed::Valid),
         directory.path().join("providers/github"),
         store.clone(),
         store.clone(),
@@ -209,6 +248,7 @@ async fn spec_provider_026_built_in_github_comment_goes_once() {
             node,
             started: AtomicUsize::new(0),
         }),
+        SignIns::new(true, Renewed::Valid),
         directory.path().join("providers/github"),
         store.clone(),
         store.clone(),
@@ -262,4 +302,172 @@ async fn spec_provider_026_built_in_github_comment_goes_once() {
         state["posted"],
         json!([{ "handle": "node-3", "body": "on it" }])
     );
+}
+
+struct Revoking {
+    _directory: tempfile::TempDir,
+    store: Arc<LocalIssueStore>,
+    world: PathBuf,
+    node: PathBuf,
+    binding: MirrorBinding,
+    providers: PathBuf,
+}
+
+async fn revoking(node: PathBuf) -> Revoking {
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let store = Arc::new(LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap());
+    let project = ProjectId::new("ch_a").unwrap();
+    let row = store
+        .put_source(
+            owner(),
+            project.clone(),
+            SourceKind::Github(GithubSource {
+                repo_id: 7,
+                name: GithubRepo::parse("nessalabs/alpha").unwrap(),
+            }),
+            Some(0),
+            1,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let world = directory.path().join("world");
+    nessa_local_storage::create_directory(&world).unwrap();
+    std::fs::write(
+        world.join("world.json"),
+        json!({ "items": { "node-3": item(3, "Fix export") }, "log": [], "floor": 0, "page": 100 })
+            .to_string(),
+    )
+    .unwrap();
+    Revoking {
+        providers: directory.path().join("providers/github"),
+        _directory: directory,
+        store,
+        world,
+        node,
+        binding: MirrorBinding {
+            owner: owner(),
+            project,
+            registration: GITHUB_REGISTRATION.to_owned(),
+            version: row.version,
+        },
+    }
+}
+
+impl Revoking {
+    fn host(&self, sign_ins: Arc<SignIns>) -> BuiltInGithub {
+        BuiltInGithub::new(
+            Arc::new(Scripted {
+                world: self.world.clone(),
+                node: self.node.clone(),
+                started: AtomicUsize::new(0),
+            }),
+            sign_ins,
+            self.providers.clone(),
+            self.store.clone(),
+            self.store.clone(),
+            Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+            Arc::new(Wall),
+        )
+    }
+
+    fn revoke(&self) {
+        let path = self.world.join("world.json");
+        let mut world: Value =
+            serde_json::from_str(&std::fs::read_to_string(&path).unwrap()).unwrap();
+        world["revoked"] = json!([github_scope(7)]);
+        std::fs::write(&path, world.to_string()).unwrap();
+    }
+
+    async fn shared(&self) -> bool {
+        self.store
+            .mirror_links(self.binding.clone(), vec!["node-3".to_owned()])
+            .await
+            .unwrap()
+            .pop()
+            .is_some_and(|link| link.shared)
+    }
+}
+
+#[tokio::test]
+async fn a_revoked_answer_under_a_token_the_gateway_has_since_refreshed_withdraws_nothing() {
+    let Some(node) = node() else {
+        return;
+    };
+    let world = revoking(node).await;
+    let sign_ins = SignIns::new(true, Renewed::Valid);
+    assert_eq!(
+        world
+            .host(sign_ins)
+            .sync(world.binding.clone(), 7)
+            .await
+            .opened,
+        1
+    );
+    world.revoke();
+    let refreshed = SignIns::new(
+        true,
+        Renewed::Refreshed(GithubLease::for_tests(
+            crate::github::domain::GithubAccount {
+                id: 1,
+                login: "octo".to_owned(),
+            },
+            crate::github::domain::AccessToken::new("fresh".to_owned()).unwrap(),
+        )),
+    );
+    let report = world
+        .host(refreshed.clone())
+        .sync(world.binding.clone(), 7)
+        .await;
+    assert_eq!(refreshed.renewed.load(Ordering::SeqCst), 1);
+    assert_eq!(
+        (report.ended, report.more, report.withdrawn),
+        (None, true, 0),
+        "{report:?}"
+    );
+    assert!(
+        world.shared().await,
+        "the mirror stays while the token is renewed"
+    );
+    let gone = SignIns::new(true, Renewed::Gone);
+    let report = world.host(gone).sync(world.binding.clone(), 7).await;
+    assert_eq!(report.ended, Some(RunEnd::SignedOut));
+    assert!(
+        world.shared().await,
+        "a dead sign-in withdraws nothing either"
+    );
+    let valid = SignIns::new(true, Renewed::Valid);
+    let report = world.host(valid).sync(world.binding.clone(), 7).await;
+    assert_eq!(report.ended, Some(RunEnd::Revoked));
+    assert!(
+        !world.shared().await,
+        "a revocation the gateway's own sign-in confirms withdraws"
+    );
+}
+
+#[tokio::test]
+async fn a_run_whose_sign_in_ended_commits_no_page_and_reads_as_not_connected() {
+    let Some(node) = node() else {
+        return;
+    };
+    let world = revoking(node).await;
+    let report = world
+        .host(SignIns::new(false, Renewed::Valid))
+        .sync(world.binding.clone(), 7)
+        .await;
+    assert_eq!(
+        (report.opened, report.ended),
+        (0, Some(RunEnd::SignedOut)),
+        "{report:?}"
+    );
+    assert!(!world.shared().await);
+    let saved = world
+        .store
+        .source(owner(), world.binding.project.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(saved.outcome, Some(SyncOutcome::NotConnected));
 }

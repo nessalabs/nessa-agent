@@ -16,6 +16,7 @@ sources:
   - crates/nessa-issues/src/application/mirrors.rs
   - crates/nessa-issues/src/application/sync.rs
   - crates/nessa-gateway/src/providers/github_host.rs
+  - crates/nessa-gateway/src/github/application/connections.rs
   - crates/nessa-github-provider/src/infrastructure/lineage_files.rs
 diagramLinks: {}
 model:
@@ -83,6 +84,13 @@ stateDiagram-v2
    rule 1). A transfer to a repository outside the registration is a removal.
 5. **Stale pages drop.** A page commits only under the epoch it was fetched
    with; the switch and every rescan raise it.
+6. **The gateway's sign-in owns the run.** The provider gets a lease on the
+   gateway's GitHub sign-in (`GithubConnections::lease`) and never refreshes
+   or saves it. A page commits only while that sign-in still holds, so a
+   disconnect, a locked vault or another account ends the run as not
+   connected. A `revoked` answer withdraws mirrors only after the gateway
+   checks its own token (`renew`): a token it has since refreshed reruns the
+   sync with the new one, and a sign-in that is gone withdraws nothing.
 
 ## Known limit
 

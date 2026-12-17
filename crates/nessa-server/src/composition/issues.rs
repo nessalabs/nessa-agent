@@ -44,6 +44,7 @@ impl LinkedWorkNotifier for FeedWake {
 
 pub(super) struct GithubProvider {
     pub(super) processes: Arc<dyn nessa_gateway::providers::github_host::ProviderProcesses>,
+    pub(super) sign_ins: Arc<dyn nessa_gateway::providers::github_host::GithubSignIns>,
     pub(super) data: std::path::PathBuf,
 }
 
@@ -84,6 +85,7 @@ pub(super) fn compose(
     let github = github.map(|github| {
         Arc::new(nessa_gateway::providers::github_host::BuiltInGithub::new(
             github.processes,
+            github.sign_ins,
             github.data,
             store.clone(),
             store.clone(),

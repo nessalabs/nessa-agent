@@ -3,6 +3,7 @@ use super::mcp::{Client, MirrorAudit, MirrorOutcome, MirrorRun};
 use super::slot_reads::{self, SlotJob};
 use super::writes::{self, ProviderWrite, WriteDecision, WriteJob, WriteOutcome, WriteRefusal};
 use super::{McpSource, CLEANUP_GRACE, CLEANUP_KILL, EXCHANGE_TIMEOUT, MCP_EXCHANGE_TIMEOUT};
+use crate::github::application::{GithubConnections, GithubLease, Renewed};
 use futures_util::future::BoxFuture;
 use nessa_auth::domain::Owner;
 use nessa_issues::application::{
@@ -37,35 +38,47 @@ pub(crate) enum Wait {
 }
 
 pub trait ProviderProcesses: Send + Sync {
-    fn start(&self, data: &Path) -> Result<HarnessProcess, NotStarted>;
+    fn start(&self, data: &Path, lease: &GithubLease) -> Result<HarnessProcess, NotStarted>;
+}
+
+pub trait GithubSignIns: Send + Sync {
+    fn lease(&self) -> Option<GithubLease>;
+    fn holds(&self, lease: &GithubLease) -> bool;
+    fn renew<'a>(&'a self, lease: &'a GithubLease) -> BoxFuture<'a, Renewed>;
+}
+
+impl GithubSignIns for GithubConnections {
+    fn lease(&self) -> Option<GithubLease> {
+        GithubConnections::lease(self)
+    }
+
+    fn holds(&self, lease: &GithubLease) -> bool {
+        GithubConnections::holds(self, lease)
+    }
+
+    fn renew<'a>(&'a self, lease: &'a GithubLease) -> BoxFuture<'a, Renewed> {
+        Box::pin(GithubConnections::renew(self, lease))
+    }
 }
 
 pub struct ServeGithub {
     executable: PathBuf,
     environment: Vec<(String, String)>,
-    connections: Arc<crate::github::application::GithubConnections>,
 }
 
 impl ServeGithub {
-    pub fn new(
-        executable: PathBuf,
-        environment: Vec<(String, String)>,
-        connections: Arc<crate::github::application::GithubConnections>,
-    ) -> Option<Self> {
+    pub fn new(executable: PathBuf, environment: Vec<(String, String)>) -> Option<Self> {
         executable.is_absolute().then_some(Self {
             executable,
             environment,
-            connections,
         })
     }
 }
 
 impl ProviderProcesses for ServeGithub {
-    fn start(&self, data: &Path) -> Result<HarnessProcess, NotStarted> {
-        let (account, token) = self
-            .connections
-            .account_token()
-            .ok_or(NotStarted::SignedOut)?;
+    fn start(&self, data: &Path, lease: &GithubLease) -> Result<HarnessProcess, NotStarted> {
+        let account = &lease.account;
+        let token = &lease.token;
         let data = data.to_str().ok_or(NotStarted::Failed)?;
         let mut environment: Vec<(String, String)> = self
             .environment
@@ -77,7 +90,7 @@ impl ProviderProcesses for ServeGithub {
             (PROVIDER_DATA.to_owned(), data.to_owned()),
             (HANDED_TOKEN.to_owned(), token.expose().to_owned()),
             (HANDED_ACCOUNT.to_owned(), account.id.to_string()),
-            (HANDED_LOGIN.to_owned(), account.login),
+            (HANDED_LOGIN.to_owned(), account.login.clone()),
         ]);
         crate::core::infrastructure::process::start(
             &self.executable,
@@ -91,6 +104,7 @@ impl ProviderProcesses for ServeGithub {
 
 pub struct BuiltInGithub {
     processes: Arc<dyn ProviderProcesses>,
+    sign_ins: Arc<dyn GithubSignIns>,
     data: PathBuf,
     mirrors: Arc<dyn MirrorStore>,
     journal: Arc<dyn ProviderWriteJournal>,
@@ -103,6 +117,7 @@ pub struct BuiltInGithub {
 impl BuiltInGithub {
     pub fn new(
         processes: Arc<dyn ProviderProcesses>,
+        sign_ins: Arc<dyn GithubSignIns>,
         data: PathBuf,
         mirrors: Arc<dyn MirrorStore>,
         journal: Arc<dyn ProviderWriteJournal>,
@@ -111,6 +126,7 @@ impl BuiltInGithub {
     ) -> Self {
         Self {
             processes,
+            sign_ins,
             data,
             mirrors,
             journal,
@@ -145,7 +161,12 @@ impl BuiltInGithub {
             .clone()
     }
 
-    pub(crate) async fn open(&self, owner: &Owner, wait: Wait) -> Result<Opened, NotStarted> {
+    pub(crate) async fn open(
+        &self,
+        owner: &Owner,
+        wait: Wait,
+        lease: &GithubLease,
+    ) -> Result<Opened, NotStarted> {
         let directory = self.directory(owner);
         nessa_local_storage::create_directory(&directory).map_err(|_| NotStarted::Failed)?;
         let bound = match wait {
@@ -159,7 +180,7 @@ impl BuiltInGithub {
             input,
             output,
             mut control,
-        } = self.processes.start(&directory)?;
+        } = self.processes.start(&directory, lease)?;
         match Client::open(input, output, self.clock.clone()).await {
             Ok(client) => Ok(Opened {
                 client,
@@ -183,9 +204,14 @@ impl BuiltInGithub {
         admitted: impl std::future::Future<Output = bool> + Send,
         mut job: SlotJob,
     ) -> SlotJob {
-        let ran = match self.open(owner, Wait::Person).await {
+        let Some(lease) = self.sign_ins.lease() else {
+            job.settle(false);
+            return job;
+        };
+        let ran = match self.open(owner, Wait::Person, &lease).await {
             Ok(opened) => {
                 let ran = admitted.await
+                    && self.sign_ins.holds(&lease)
                     && timeout(
                         MCP_EXCHANGE_TIMEOUT,
                         slot_reads::exchange(&opened.client, &mut job),
@@ -216,16 +242,25 @@ impl BuiltInGithub {
             clock: self.clock.clone(),
             run: self.run.clone(),
         };
+        let lease = self.sign_ins.lease();
         let admitted = || -> BoxFuture<'_, bool> {
             let decided_by = decided_by.clone();
+            let lease = lease.clone();
             Box::pin(async move {
                 let decision = decide().await;
                 *decided_by.lock().unwrap_or_else(PoisonError::into_inner) = decision.policies;
                 decision.permitted
+                    && lease
+                        .as_ref()
+                        .is_some_and(|lease| self.sign_ins.holds(lease))
             })
         };
         let fence = |_: bool| -> BoxFuture<'_, Option<_>> { Box::pin(async { None }) };
-        let stopped = match self.open(&owner, Wait::Person).await {
+        let opened = match &lease {
+            Some(lease) => self.open(&owner, Wait::Person, lease).await,
+            None => Err(NotStarted::SignedOut),
+        };
+        let stopped = match opened {
             Ok(opened) => {
                 let scope = Scope {
                     operation: uuid::Uuid::new_v4(),
@@ -259,32 +294,60 @@ impl BuiltInGithub {
             ..MirrorAudit::default()
         };
         let mut signed_out = false;
-        match self.open(&binding.owner, Wait::Sync).await {
-            Err(NotStarted::SignedOut) => signed_out = true,
-            Err(NotStarted::Busy | NotStarted::Failed) => {}
-            Ok(opened) => {
-                let run = MirrorRun {
-                    store: self.mirrors.as_ref(),
-                    binding: binding.clone(),
-                    scopes: &scopes,
-                    at,
-                    admitted: None,
-                    check_only: false,
-                };
-                let mut ran = MirrorAudit::default();
-                let finished =
-                    timeout(MCP_EXCHANGE_TIMEOUT, run.run_into(&opened.client, &mut ran))
-                        .await
-                        .is_ok();
-                if !finished {
-                    ran.outcome = MirrorOutcome::Unavailable;
+        let mut renewed = false;
+        match self.sign_ins.lease() {
+            None => signed_out = true,
+            Some(lease) => match self.open(&binding.owner, Wait::Sync, &lease).await {
+                Err(NotStarted::SignedOut) => signed_out = true,
+                Err(NotStarted::Busy | NotStarted::Failed) => {}
+                Ok(opened) => {
+                    let verdict = Mutex::new(None);
+                    let admitted = || -> BoxFuture<'_, bool> {
+                        let held = self.sign_ins.holds(&lease);
+                        Box::pin(async move { held })
+                    };
+                    let confirm = || -> BoxFuture<'_, bool> {
+                        Box::pin(async {
+                            let answer = self.sign_ins.renew(&lease).await;
+                            let real = matches!(answer, Renewed::Valid);
+                            *verdict.lock().unwrap_or_else(PoisonError::into_inner) = Some(answer);
+                            real
+                        })
+                    };
+                    let run = MirrorRun {
+                        store: self.mirrors.as_ref(),
+                        binding: binding.clone(),
+                        scopes: &scopes,
+                        at,
+                        admitted: Some(&admitted),
+                        confirm_revoked: Some(&confirm),
+                        check_only: false,
+                    };
+                    let mut ran = MirrorAudit::default();
+                    let finished =
+                        timeout(MCP_EXCHANGE_TIMEOUT, run.run_into(&opened.client, &mut ran))
+                            .await
+                            .is_ok();
+                    if !finished {
+                        ran.outcome = MirrorOutcome::Unavailable;
+                    }
+                    audit = ran;
+                    opened.finish().await;
+                    match verdict.into_inner().unwrap_or_else(PoisonError::into_inner) {
+                        Some(Renewed::Gone) => signed_out = true,
+                        Some(Renewed::Refreshed(_)) => renewed = true,
+                        _ => {}
+                    }
+                    if !self.sign_ins.holds(&lease) {
+                        signed_out = true;
+                    }
                 }
-                audit = ran;
-                opened.finish().await;
-            }
+            },
         }
         let (outcome, ended) = if signed_out {
             (Some(SyncOutcome::NotConnected), Some(RunEnd::SignedOut))
+        } else if renewed {
+            (None, None)
         } else {
             let ended = match audit.outcome {
                 MirrorOutcome::Complete | MirrorOutcome::Paging => None,
@@ -306,7 +369,7 @@ impl BuiltInGithub {
             opened: audit.opened,
             followed: audit.followed,
             withdrawn: audit.withdrawn,
-            more: audit.outcome == MirrorOutcome::Paging && ended.is_none(),
+            more: (renewed || audit.outcome == MirrorOutcome::Paging) && ended.is_none(),
             ended,
         }
     }

@@ -129,6 +129,7 @@ impl World {
             scopes,
             at: 50,
             admitted: None,
+            confirm_revoked: None,
             check_only,
         }
         .run_into(&client, &mut audit)

@@ -1325,13 +1325,12 @@ fn github_provider(
         .iter()
         .filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?)))
         .collect();
-    let processes = nessa_gateway::providers::github_host::ServeGithub::new(
-        executable,
-        environment,
-        connections?,
-    )?;
+    let sign_ins = connections?;
+    let processes =
+        nessa_gateway::providers::github_host::ServeGithub::new(executable, environment)?;
     Some(super::issues::GithubProvider {
         processes: Arc::new(processes),
+        sign_ins,
         data: namespace.join("providers").join("github"),
     })
 }
