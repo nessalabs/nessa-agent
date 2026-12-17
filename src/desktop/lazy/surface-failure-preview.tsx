@@ -9,7 +9,7 @@ const params = new URLSearchParams(location.search)
 document.documentElement.classList.toggle("dark", params.get("theme") !== "light")
 const error =
   params.get("state") === "unloaded"
-    ? new SurfaceLoadFailure("Artifact", new TypeError("Failed to fetch"), () => {})
+    ? new SurfaceLoadFailure("Artifact", new TypeError("Failed to fetch"))
     : crashed
 const root = document.getElementById("root")
 if (root)
