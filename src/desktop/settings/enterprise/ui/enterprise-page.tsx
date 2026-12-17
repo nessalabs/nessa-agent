@@ -1,7 +1,10 @@
-import type { EnterpriseOrganization } from "@nessa/client"
 import { ReadFailure, TeamMark } from "../../../teams"
 import { DesktopIcon } from "../../../ui/icons"
-import type { EnterprisePage as Page, ViewLine } from "../model/enterprise-page"
+import type {
+  EnterpriseOrganization,
+  EnterprisePage as Page,
+  ViewLine,
+} from "../model/enterprise-page"
 import "../../../teams/ui/teams.css"
 import "./enterprise.css"
 

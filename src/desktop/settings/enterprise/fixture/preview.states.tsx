@@ -1,5 +1,5 @@
 import { matrix, page, type Feature } from "@nessalabs/lightbox"
-import { previewStates } from "./fixture/states"
+import { previewStates } from "./states"
 
 export default {
   title: "Settings/Enterprise",

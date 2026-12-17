@@ -1,17 +1,27 @@
-import type {
-  EnterpriseErrorCode,
-  EnterpriseOrganization,
-  EnterpriseRole,
-  EnterpriseStatusResult,
-} from "@nessa/client"
 import type { Shown } from "../../../teams"
 
-export interface EnterpriseStatusRead {
-  readonly status: EnterpriseStatusResult
+export type EnterpriseRole = "admin" | "member"
+
+export interface EnterpriseOrganization {
+  readonly organizationId: string
+  readonly name: string
+  readonly state: "joined" | "leaving" | "left"
+  readonly yours: boolean
 }
 
+export interface EnterpriseStatus {
+  readonly name: string
+  readonly ofOne: boolean
+  readonly role: EnterpriseRole | null
+  readonly organizations: readonly EnterpriseOrganization[]
+  readonly complete: boolean
+  readonly view: { readonly ageMs: number; readonly fresh: boolean }
+}
+
+export type EnterpriseRefusal = "notConfigured" | "noView"
+
 export type EnterpriseReadFailure =
-  | { readonly kind: "refused"; readonly code: EnterpriseErrorCode }
+  | { readonly kind: "refused"; readonly refusal: EnterpriseRefusal }
   | { readonly kind: "failed" }
 
 export type EnterprisePage =
@@ -42,27 +52,27 @@ export const statusEvery = 60_000
 
 const minutesOf = (ms: number) => Math.floor(Math.max(0, ms) / 60_000)
 
-export function viewLine(status: EnterpriseStatusResult): ViewLine {
+export function viewLine(status: EnterpriseStatus): ViewLine {
   const minutes = minutesOf(status.view.ageMs)
   return status.view.fresh ? { kind: "fresh", minutes } : { kind: "old", minutes }
 }
 
 const refusedPage: Readonly<
-  Record<EnterpriseErrorCode, (retry: () => void) => EnterprisePage>
+  Record<EnterpriseRefusal, (retry: () => void) => EnterprisePage>
 > = {
-  enterprise_not_configured: () => ({ kind: "notConfigured" }),
-  enterprise_unavailable: (retry) => ({ kind: "noView", retry }),
+  notConfigured: () => ({ kind: "notConfigured" }),
+  noView: (retry) => ({ kind: "noView", retry }),
 }
 
 export function enterprisePage(
-  shown: Shown<EnterpriseStatusResult>,
+  shown: Shown<EnterpriseStatus>,
   failure: (error: unknown) => EnterpriseReadFailure,
 ): EnterprisePage {
   if (shown.kind === "reading") return { kind: "reading" }
   if (shown.kind === "failed") {
     const why = failure(shown.error)
     return why.kind === "refused"
-      ? refusedPage[why.code](shown.retry)
+      ? refusedPage[why.refusal](shown.retry)
       : { kind: "failed", retry: shown.retry }
   }
   const status = shown.value
