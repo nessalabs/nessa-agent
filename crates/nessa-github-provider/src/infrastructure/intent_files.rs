@@ -1,4 +1,4 @@
-use crate::application::ports::{IntentRecords, RecordUnavailable};
+use crate::application::ports::{Claim, IntentRecords, RecordUnavailable};
 use crate::domain::intent::IntentRecord;
 use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
 use serde::{Deserialize, Serialize};
@@ -48,10 +48,28 @@ impl IntentRecords for IntentFiles {
         if bytes.len() as u64 > RECORD_LIMIT {
             return Err(RecordUnavailable);
         }
+        if bytes.is_empty() {
+            return Ok(Some(IntentRecord::Sending));
+        }
         match serde_json::from_slice(&bytes).map_err(|_| RecordUnavailable)? {
             Saved::Sending => Ok(Some(IntentRecord::Sending)),
             Saved::Posted { comment } => Ok(Some(IntentRecord::Posted { comment })),
         }
+    }
+
+    fn claim(&self, intent: &str) -> Result<Claim, RecordUnavailable> {
+        let mut file = match open(&self.path(intent), OpenMode::CreateNew) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::AlreadyExists => {
+                return Ok(Claim::Taken)
+            }
+            Err(_) => return Err(RecordUnavailable),
+        };
+        let bytes = serde_json::to_vec(&Saved::Sending).map_err(|_| RecordUnavailable)?;
+        file.write_all(&bytes).map_err(|_| RecordUnavailable)?;
+        file.sync_all().map_err(|_| RecordUnavailable)?;
+        sync_directory(&self.directory).map_err(|_| RecordUnavailable)?;
+        Ok(Claim::Mine)
     }
 
     fn write(&self, intent: &str, record: &IntentRecord) -> Result<(), RecordUnavailable> {
@@ -70,5 +88,28 @@ impl IntentRecords for IntentFiles {
         file.persist(&self.path(intent))
             .map_err(|_| RecordUnavailable)?;
         sync_directory(&self.directory).map_err(|_| RecordUnavailable)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn one_claim_per_intent_and_an_empty_claim_reads_as_sending() {
+        let data = tempfile::tempdir().unwrap();
+        let records = IntentFiles::new(data.path().to_path_buf()).unwrap();
+        assert_eq!(records.read("a"), Ok(None));
+        assert_eq!(records.claim("a"), Ok(Claim::Mine));
+        assert_eq!(records.claim("a"), Ok(Claim::Taken));
+        assert_eq!(records.read("a"), Ok(Some(IntentRecord::Sending)));
+        let posted = IntentRecord::Posted {
+            comment: "IC_1".into(),
+        };
+        records.write("a", &posted).unwrap();
+        assert_eq!(records.read("a"), Ok(Some(posted)));
+        drop(open(&records.path("b"), OpenMode::CreateNew).unwrap());
+        assert_eq!(records.read("b"), Ok(Some(IntentRecord::Sending)));
+        assert_eq!(records.claim("b"), Ok(Claim::Taken));
     }
 }

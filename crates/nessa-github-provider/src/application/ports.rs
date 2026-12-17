@@ -19,6 +19,7 @@ pub struct IssuePage {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Upstream {
     Revoked,
+    Gone,
     RateLimited,
     Unavailable,
 }
@@ -45,7 +46,14 @@ pub trait GithubIssues: Send + Sync {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct RecordUnavailable;
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Claim {
+    Mine,
+    Taken,
+}
+
 pub trait IntentRecords: Send + Sync {
     fn read(&self, intent: &str) -> Result<Option<IntentRecord>, RecordUnavailable>;
+    fn claim(&self, intent: &str) -> Result<Claim, RecordUnavailable>;
     fn write(&self, intent: &str, record: &IntentRecord) -> Result<(), RecordUnavailable>;
 }

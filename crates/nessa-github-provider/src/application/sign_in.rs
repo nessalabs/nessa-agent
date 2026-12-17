@@ -1,4 +1,6 @@
-use nessa_gateway::github::application::{DeviceAuthorization, GithubApi, PollAnswer};
+use nessa_gateway::github::application::{
+    account_step, poll_step, AccountStep, DeviceAuthorization, GithubApi, PollStep,
+};
 use nessa_gateway::github::domain::{ConnectEnd, GithubAccount, GithubSignIn};
 use std::time::Duration;
 
@@ -25,29 +27,38 @@ pub async fn sign_in(
     show(&authorization);
     let deadline = nessa_timer::clock::now() + authorization.expires_in;
     let mut interval = authorization.interval.max(MIN_INTERVAL);
+    let mut granted = None;
     loop {
         if nessa_timer::clock::now() + interval > deadline {
-            return Err(ConnectEnd::Expired);
+            return Err(if granted.is_some() {
+                ConnectEnd::Unreachable
+            } else {
+                ConnectEnd::Expired
+            });
         }
         nessa_timer::clock::sleep(interval).await;
-        let (token, refresh_token) = match api.poll(&authorization.device_code).await {
-            Ok(PollAnswer::Pending) | Err(_) => continue,
-            Ok(PollAnswer::SlowDown { interval: next }) => {
-                interval = next.max(MIN_INTERVAL);
-                continue;
-            }
-            Ok(PollAnswer::Granted(token)) => (token, None),
-            Ok(PollAnswer::GrantedWithRefresh {
-                token,
-                refresh_token,
-            }) => (token, Some(refresh_token)),
-            Ok(PollAnswer::Expired) => return Err(ConnectEnd::Expired),
-            Ok(PollAnswer::Denied) => return Err(ConnectEnd::Denied),
+        let (token, refresh_token) = match granted.clone() {
+            Some(held) => held,
+            None => match poll_step(api.poll(&authorization.device_code).await, interval) {
+                PollStep::Wait(next) => {
+                    interval = next;
+                    continue;
+                }
+                PollStep::End(end) => return Err(end),
+                PollStep::Granted {
+                    token,
+                    refresh_token,
+                } => {
+                    granted = Some((token.clone(), refresh_token.clone()));
+                    (token, refresh_token)
+                }
+            },
         };
-        let account = api
-            .account(&token)
-            .await
-            .map_err(|_| ConnectEnd::Unreachable)?;
+        let account = match account_step(api.account(&token).await) {
+            AccountStep::Signed(account) => account,
+            AccountStep::AskAgain => continue,
+            AccountStep::End(end) => return Err(end),
+        };
         store
             .save(&GithubSignIn {
                 account: account.clone(),

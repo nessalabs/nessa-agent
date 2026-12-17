@@ -8,6 +8,7 @@ use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
 pub const TOKEN: &str = "synthetic-token";
+pub const REFRESH: &str = "synthetic-refresh";
 
 #[derive(Clone, Default)]
 pub struct Reactions(pub BTreeMap<&'static str, (u64, bool)>);
@@ -49,6 +50,7 @@ pub struct World {
     pub posted: Vec<(String, String)>,
     pub comment_page: usize,
     pub down: bool,
+    pub refreshes: u32,
 }
 
 pub type Shared = Arc<Mutex<World>>;
@@ -407,10 +409,31 @@ fn time_from(text: &str) -> Option<i64> {
     Some(days * 86_400 + hour * 3_600 + minute * 60 + second)
 }
 
+async fn refresh(State(world): State<Shared>, body: String) -> Response {
+    let mut world = world.lock().unwrap();
+    if body.contains("grant_type=refresh_token")
+        && body.contains(&format!("refresh_token={REFRESH}"))
+    {
+        world.refreshes += 1;
+        answer(
+            &world,
+            StatusCode::OK,
+            json!({"access_token": TOKEN, "token_type": "bearer"}),
+        )
+    } else {
+        answer(
+            &world,
+            StatusCode::OK,
+            json!({"error": "bad_refresh_token"}),
+        )
+    }
+}
+
 pub async fn start(world: Shared) -> String {
     let app = Router::new()
         .route("/repositories/{id}", get(repository))
         .route("/graphql", post(graphql))
+        .route("/login/oauth/access_token", post(refresh))
         .with_state(world);
     let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
     let address = listener.local_addr().unwrap();

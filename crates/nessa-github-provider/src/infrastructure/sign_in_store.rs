@@ -13,6 +13,8 @@ struct Stored {
     account_id: u64,
     login: String,
     token: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    refresh_token: Option<String>,
 }
 
 pub struct KeychainSignIns {
@@ -44,7 +46,10 @@ impl SignInStore for KeychainSignIns {
                 login: stored.login,
             },
             token: AccessToken::new(stored.token).ok_or(StoreFailed)?,
-            refresh_token: None,
+            refresh_token: match stored.refresh_token {
+                Some(token) => Some(AccessToken::new(token).ok_or(StoreFailed)?),
+                None => None,
+            },
         }))
     }
 
@@ -54,6 +59,10 @@ impl SignInStore for KeychainSignIns {
                 account_id: sign_in.account.id,
                 login: sign_in.account.login.clone(),
                 token: sign_in.token.expose().to_owned(),
+                refresh_token: sign_in
+                    .refresh_token
+                    .as_ref()
+                    .map(|token| token.expose().to_owned()),
             })
             .map_err(|_| StoreFailed)?,
         );
@@ -89,7 +98,7 @@ mod tests {
     }
 
     #[test]
-    fn a_sign_in_round_trips_without_its_refresh_token_and_is_forgotten() {
+    fn a_sign_in_round_trips_with_its_refresh_token_and_is_forgotten() {
         let store = KeychainSignIns::with(Box::<Held>::default());
         assert_eq!(store.load(), Ok(None));
         let sign_in = GithubSignIn {
@@ -101,12 +110,7 @@ mod tests {
             refresh_token: AccessToken::new("refresh".into()),
         };
         store.save(&sign_in).unwrap();
-        let loaded = store.load().unwrap().unwrap();
-        assert_eq!(
-            (loaded.account, loaded.token),
-            (sign_in.account, sign_in.token)
-        );
-        assert_eq!(loaded.refresh_token, None);
+        assert_eq!(store.load().unwrap(), Some(sign_in));
         store.delete().unwrap();
         assert_eq!(store.load(), Ok(None));
     }

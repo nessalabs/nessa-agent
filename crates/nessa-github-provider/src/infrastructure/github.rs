@@ -7,11 +7,11 @@ use crate::domain::issue::{GithubIssue, IssueComment, IssueState, Label, Reactio
 use crate::domain::reaction::Reaction;
 use async_trait::async_trait;
 use nessa_gateway::github::application::{
-    GithubApi, GithubBody, GithubReadFailure, GithubResponse,
+    refreshed, GithubApi, GithubBody, GithubReadFailure, GithubResponse,
 };
 use nessa_gateway::github::domain::{rfc3339, AccessToken, GithubReadKind, GithubRepository};
 use serde_json::{json, Value};
-use std::sync::{Arc, Mutex};
+use std::sync::Arc;
 
 const PAGE_SIZE: u64 = 10;
 const MORE_COMMENT_PAGES: usize = 10;
@@ -19,36 +19,63 @@ const MORE_COMMENT_PAGES: usize = 10;
 pub struct GraphGithub {
     api: Arc<dyn GithubApi>,
     sign_ins: Arc<dyn SignInStore>,
-    token: Mutex<Option<AccessToken>>,
+}
+
+enum Request<'a> {
+    Graph(&'static str, &'a Value),
+    Repository(&'a GithubRepository),
 }
 
 impl GraphGithub {
     pub fn new(api: Arc<dyn GithubApi>, sign_ins: Arc<dyn SignInStore>) -> Self {
-        Self {
-            api,
-            sign_ins,
-            token: Mutex::new(None),
+        Self { api, sign_ins }
+    }
+
+    async fn send(&self, token: &AccessToken, request: &Request<'_>) -> GithubResponse {
+        match request {
+            Request::Graph(document, variables) => {
+                self.api
+                    .graphql(token, document, (*variables).clone())
+                    .await
+            }
+            Request::Repository(address) => {
+                self.api
+                    .read_repository(token, address, GithubReadKind::Repository, None)
+                    .await
+            }
         }
     }
 
-    fn token(&self) -> Result<AccessToken, Upstream> {
-        let mut held = self.token.lock().map_err(|_| Upstream::Unavailable)?;
-        if let Some(token) = held.as_ref() {
-            return Ok(token.clone());
-        }
+    async fn authorized(&self, request: Request<'_>) -> Result<GithubResponse, Upstream> {
         let sign_in = self
             .sign_ins
             .load()
             .map_err(|_| Upstream::Unavailable)?
             .ok_or(Upstream::Revoked)?;
-        *held = Some(sign_in.token.clone());
-        Ok(sign_in.token)
+        let response = self.send(&sign_in.token, &request).await;
+        if response.body != Err(GithubReadFailure::Unauthorized) {
+            return Ok(response);
+        }
+        let Some(refresh_token) = sign_in.refresh_token.as_ref() else {
+            return Ok(response);
+        };
+        let tokens = self
+            .api
+            .refresh_token(refresh_token)
+            .await
+            .map_err(|_| Upstream::Revoked)?;
+        let renewed = refreshed(&sign_in, tokens);
+        self.sign_ins
+            .save(&renewed)
+            .map_err(|_| Upstream::Unavailable)?;
+        Ok(self.send(&renewed.token, &request).await)
     }
 
     async fn graph(&self, document: &'static str, variables: Value) -> Result<Graph, Upstream> {
-        let token = self.token()?;
-        let response = self.api.graphql(&token, document, variables).await;
-        graph(response)
+        graph(
+            self.authorized(Request::Graph(document, &variables))
+                .await?,
+        )
     }
 
     async fn whole(&self, mut issue: Value) -> Result<GithubIssue, Upstream> {
@@ -61,7 +88,7 @@ impl GraphGithub {
             let answer = self
                 .graph(COMMENTS, json!({"id": issue["id"], "after": after}))
                 .await?
-                .data()?;
+                .data(Upstream::Unavailable)?;
             let page = &answer["node"]["comments"];
             let nodes = page["nodes"].as_array().ok_or(Upstream::Unavailable)?;
             issue["comments"]["nodes"]
@@ -77,12 +104,8 @@ impl GraphGithub {
 #[async_trait]
 impl GithubIssues for GraphGithub {
     async fn repository(&self, id: u64) -> Result<Repository, Upstream> {
-        let token = self.token()?;
         let address = GithubRepository::by_id(id).map_err(|_| Upstream::Revoked)?;
-        let response = self
-            .api
-            .read_repository(&token, &address, GithubReadKind::Repository, None)
-            .await;
+        let response = self.authorized(Request::Repository(&address)).await?;
         repository(id, &fresh(response)?.0)
     }
 
@@ -104,7 +127,7 @@ impl GithubIssues for GraphGithub {
             }
         };
         let server_time = graph.date.ok_or(Upstream::Unavailable)?;
-        let data = graph.data()?;
+        let data = graph.data(Upstream::Revoked)?;
         let listing = &data["node"]["issues"];
         let nodes = listing["nodes"].as_array().ok_or(Upstream::Revoked)?;
         let mut issues = Vec::with_capacity(nodes.len());
@@ -124,7 +147,7 @@ impl GithubIssues for GraphGithub {
         let data = self
             .graph(ISSUE_BY_ID, json!({"id": handle}))
             .await?
-            .data_or_missing()?;
+            .found()?;
         let Some(node) = data else { return Ok(None) };
         let node = &node["node"];
         if node["__typename"] != "Issue" {
@@ -137,7 +160,7 @@ impl GithubIssues for GraphGithub {
         let data = self
             .graph(ADD_COMMENT, json!({"subject": subject, "body": body}))
             .await?
-            .data()?;
+            .data(Upstream::Gone)?;
         data["addComment"]["commentEdge"]["node"]["id"]
             .as_str()
             .filter(|id| !id.is_empty())
@@ -157,7 +180,7 @@ impl GithubIssues for GraphGithub {
             json!({"subject": subject, "content": reaction.content()}),
         )
         .await?
-        .data()?;
+        .data(Upstream::Gone)?;
         Ok(())
     }
 }
@@ -168,11 +191,11 @@ pub(super) struct Graph {
 }
 
 impl Graph {
-    fn data(self) -> Result<Value, Upstream> {
-        self.data_or_missing()?.ok_or(Upstream::Revoked)
+    fn data(self, missing: Upstream) -> Result<Value, Upstream> {
+        self.found()?.ok_or(missing)
     }
 
-    fn data_or_missing(self) -> Result<Option<Value>, Upstream> {
+    fn found(self) -> Result<Option<Value>, Upstream> {
         let errors = match self.envelope.get("errors") {
             None | Some(Value::Null) => {
                 return match self.envelope.get("data") {
@@ -190,14 +213,11 @@ impl Graph {
         if kinds.contains(&"RATE_LIMITED") {
             return Err(Upstream::RateLimited);
         }
-        if kinds.iter().all(|kind| *kind == "NOT_FOUND") {
-            return Ok(None);
-        }
         if kinds
             .iter()
             .all(|kind| matches!(*kind, "NOT_FOUND" | "FORBIDDEN"))
         {
-            return Err(Upstream::Revoked);
+            return Ok(None);
         }
         Err(Upstream::Unavailable)
     }
@@ -332,13 +352,17 @@ mod tests {
 
     fn errors(kinds: &[&str]) -> Result<Option<Value>, Upstream> {
         let errors: Vec<Value> = kinds.iter().map(|kind| json!({"type": kind})).collect();
-        graph(answer(Ok(json!({"data": null, "errors": errors}))))?.data_or_missing()
+        graph(answer(Ok(json!({"data": null, "errors": errors}))))?.found()
     }
 
     #[test]
     fn graphql_errors_are_read_by_their_type() {
         assert_eq!(errors(&["NOT_FOUND"]), Ok(None));
-        assert_eq!(errors(&["NOT_FOUND", "FORBIDDEN"]), Err(Upstream::Revoked));
+        assert_eq!(errors(&["NOT_FOUND", "FORBIDDEN"]), Ok(None));
+        assert_eq!(
+            errors(&["FORBIDDEN", "INTERNAL"]),
+            Err(Upstream::Unavailable)
+        );
         assert_eq!(
             errors(&["RATE_LIMITED", "NOT_FOUND"]),
             Err(Upstream::RateLimited)
@@ -347,10 +371,17 @@ mod tests {
         assert_eq!(errors(&[]), Err(Upstream::Unavailable));
         let data = graph(answer(Ok(json!({"data": {"node": null}})))).unwrap();
         assert_eq!(data.date, Some(1_800_000_000));
-        assert_eq!(data.data(), Ok(json!({"node": null})));
+        assert_eq!(data.data(Upstream::Gone), Ok(json!({"node": null})));
         assert_eq!(
-            graph(answer(Ok(json!({"data": "text"})))).unwrap().data(),
+            graph(answer(Ok(json!({"data": "text"}))))
+                .unwrap()
+                .data(Upstream::Gone),
             Err(Upstream::Unavailable)
+        );
+        let missing = json!({"data": null, "errors": [{"type": "FORBIDDEN"}]});
+        assert_eq!(
+            graph(answer(Ok(missing))).unwrap().data(Upstream::Gone),
+            Err(Upstream::Gone)
         );
     }
 

@@ -1,6 +1,6 @@
 use super::content::{content, native, version};
 use super::cursor_codec;
-use super::ports::{GithubIssues, IntentRecords, Upstream};
+use super::ports::{Claim, GithubIssues, IntentRecords, Upstream};
 use crate::domain::{
     intent::{CommentStep, IntentRecord},
     issue::GithubIssue,
@@ -43,6 +43,7 @@ impl From<Upstream> for Failure {
     fn from(upstream: Upstream) -> Self {
         match upstream {
             Upstream::Revoked => Self::Revoked,
+            Upstream::Gone => Self::Gone,
             Upstream::RateLimited => Self::RateLimited,
             Upstream::Unavailable => Self::Unavailable,
         }
@@ -190,9 +191,11 @@ impl GithubProvider {
             CommentStep::Post => {}
         }
         self.current(scope, handle).await?;
-        self.intents
-            .write(intent, &IntentRecord::Sending)
-            .map_err(|_| Failure::Unavailable)?;
+        match self.intents.claim(intent) {
+            Ok(Claim::Mine) => {}
+            Ok(Claim::Taken) => return Err(Failure::Uncertain),
+            Err(_) => return Err(Failure::Unavailable),
+        }
         let comment = self
             .github
             .add_comment(handle, body)

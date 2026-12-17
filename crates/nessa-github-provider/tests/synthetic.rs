@@ -13,7 +13,7 @@ use nessa_github_provider::infrastructure::mcp;
 use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
-use support::fake_github::{self, Shared, World, TOKEN};
+use support::fake_github::{self, Shared, World, REFRESH, TOKEN};
 
 struct Remembered(Mutex<Option<GithubSignIn>>);
 
@@ -31,15 +31,19 @@ impl SignInStore for Remembered {
     }
 }
 
-fn signed_in(token: &str) -> Arc<Remembered> {
+fn signed_in_with(token: &str, refresh: Option<&str>) -> Arc<Remembered> {
     Arc::new(Remembered(Mutex::new(Some(GithubSignIn {
         account: GithubAccount {
             id: 7,
             login: "octo".into(),
         },
         token: AccessToken::new(token.into()).unwrap(),
-        refresh_token: None,
+        refresh_token: refresh.map(|refresh| AccessToken::new(refresh.into()).unwrap()),
     }))))
+}
+
+fn signed_in(token: &str) -> Arc<Remembered> {
+    signed_in_with(token, None)
 }
 
 struct Session {
@@ -463,4 +467,40 @@ async fn serves_the_issue_details_page_and_refuses_bad_arguments() {
         .await
         .unwrap();
     assert_eq!(reply["error"]["code"], -32602);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_expired_token_is_refreshed_once_and_kept() {
+    let (world, app, data) = world().await;
+    let store = signed_in_with("expired", Some(REFRESH));
+    let session = Session::new(&app, data.path(), store.clone());
+    session.open(A).await.unwrap();
+    session.open(B).await.unwrap();
+    assert_eq!(world.lock().unwrap().refreshes, 1);
+    let kept = store.load().unwrap().unwrap();
+    assert_eq!(kept.token.expose(), TOKEN);
+    assert_eq!(kept.refresh_token.unwrap().expose(), REFRESH);
+
+    let refused = Session::new(&app, data.path(), signed_in_with("expired", Some("wrong")));
+    assert_eq!(refused.open(A).await, Err("revoked".into()));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn signing_out_stops_a_running_provider_and_signing_in_again_resumes_it() {
+    let (world, app, data) = world().await;
+    world.lock().unwrap().add_issue(101, "Uploads fail");
+    let store = signed_in(TOKEN);
+    let session = Session::new(&app, data.path(), store.clone());
+    session.open(A).await.unwrap();
+    store.delete().unwrap();
+    assert_eq!(
+        session
+            .call("provider_changed", json!({"scope": A, "cursor": null}))
+            .await,
+        Err("revoked".into())
+    );
+    store
+        .save(&signed_in(TOKEN).load().unwrap().unwrap())
+        .unwrap();
+    assert_eq!(session.drain(A, Value::Null).await.0.len(), 1);
 }

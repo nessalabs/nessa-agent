@@ -59,7 +59,7 @@ into the same read-only review model as other providers.
 as `nessa issue-provider github` on stdio and composed in
 [github_issue_provider.rs](../crates/nessa-server/src/composition/github_issue_provider.rs)
 from the one directory the gateway gives it (`NESSA_PROVIDER_DATA`). It replaces
-the opt-in adapter above, which goes when the gateway switches over.
+the opt-in adapter above, and the in-gateway GitHub mirror's scan (`nessa-issues` `Scan` and its five-minute look-back), which both go when the gateway switches over (#2283 P6). An issue with more than 1,100 comments, or one whose answer exceeds half the 1 MiB message bound, cannot be read whole and makes its listing page unavailable. Labels are read up to 100 and assignees up to 20 (GitHub allows 10 assignees); more labels than that are cut.
 
 | Path | Owns |
 | --- | --- |
@@ -69,9 +69,9 @@ the opt-in adapter above, which goes when the gateway switches over.
 | `domain/issue.rs`, `domain/reaction.rs` | An issue as GitHub shows it, and the eight GitHub reactions under their contract keys. |
 | `application/provider.rs` | The seven `provider_*` tools over the ports: every item shareable, `gone` for one issue deleted or moved out while the repository still reads, `revoked` when the repository does not, `conflict` for a read at another version. |
 | `application/content.rs`, `application/cursor_codec.rs` | The contract issue, `native`, and the version (a digest of everything returned, reactions included); the bookmark as an opaque base64url cursor, anything undecodable expired. |
-| `application/sign_in.rs` | The device-flow sign-in through the gateway crate's GitHub client, saved before it returns. |
-| `infrastructure/github.rs`, `graph_queries.rs` | GraphQL reads and writes (node-id handles, cursor paging, `reactionGroups`), REST `/repositories/{id}` for the scope; GraphQL errors by type: all `NOT_FOUND` is missing, `NOT_FOUND`/`FORBIDDEN` revoked, `RATE_LIMITED` rate limited. |
-| `infrastructure/intent_files.rs` | One flushed file per intent under `intents/`, renamed into place and its directory flushed. |
+| `application/sign_in.rs` | The device-flow sign-in through the gateway crate's GitHub client, saved with its refresh token before it returns. What each poll and account answer means is the gateway's (`github/application/device_flow.rs`), shared with the gateway's own sign-in. |
+| `infrastructure/github.rs`, `graph_queries.rs` | GraphQL reads and writes (node-id handles, cursor paging, `reactionGroups`), REST `/repositories/{id}` for the scope; GraphQL errors by type: only `NOT_FOUND`/`FORBIDDEN` is missing (revoked for the listing, gone for a write, re-checked against the repository for a read), `RATE_LIMITED` rate limited. The token is read from the store on every call, so sign-out stops a running provider; a refused token is refreshed once when a refresh token is held. |
+| `infrastructure/intent_files.rs` | One file per intent under `intents/`: claimed with create-new before the post, so two processes on one directory cannot both post, then replaced by the posted record; an empty claim reads as sending. |
 | `infrastructure/sign_in_store.rs` | The token in the OS credential store, one entry per data directory; nothing in plain text. |
 | `infrastructure/mcp.rs`, `contract.rs`, `issue_details.html` | Newline JSON-RPC within the 1 MiB bound, every tool input and result checked against the built-in contract, and the `issue.details` slot page (no network, host styles). |
 

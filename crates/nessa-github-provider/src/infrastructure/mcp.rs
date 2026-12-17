@@ -1,5 +1,8 @@
 use super::contract::{Contract, TOOLS};
 use crate::application::provider::{Answer, Failure, GithubProvider, ISSUE_DETAILS};
+use nessa_sdk::infrastructure::mcp::{
+    answered_protocol_version, NEWEST_INITIALIZE_VERSION, PROTOCOL_VERSIONS,
+};
 use serde_json::{json, Value};
 use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt};
 
@@ -101,10 +104,13 @@ pub async fn answer(provider: &GithubProvider, contract: &Contract, text: &str) 
     })
 }
 
-fn revision(asked: Option<&str>) -> &str {
-    match asked {
-        Some(asked) if asked >= OLDEST_REVISION => asked,
-        _ => OLDEST_REVISION,
+fn revision(asked: Option<&str>) -> &'static str {
+    let answered = answered_protocol_version(asked);
+    let age = |version: &str| PROTOCOL_VERSIONS.iter().position(|known| *known == version);
+    if age(answered) > age(OLDEST_REVISION) {
+        NEWEST_INITIALIZE_VERSION
+    } else {
+        answered
     }
 }
 
