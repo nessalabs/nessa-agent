@@ -420,14 +420,17 @@ export function findPeople(
 
 export type ShareBlock = "sharing_out_off" | "sharing_in_off" | "view_too_old" | "leaving"
 
+export type OutwardBlock = "sharing_out_off" | "view_too_old"
+
+export function outwardBlock(state: EnterpriseMock): OutwardBlock | undefined {
+  if (!fresh(state)) return "view_too_old"
+  if (yourOrg(state)?.rule.sharingOut === false) return "sharing_out_off"
+  return undefined
+}
+
 export function shareBlock(state: EnterpriseMock, org: string): ShareBlock | undefined {
   if (org === state.yourOrg) return undefined
-  const own = yourOrg(state)
   const theirs = orgOf(state, org)
-  if (!own || !theirs) return "leaving"
-  if (theirs.state !== "joined") return "leaving"
-  if (!fresh(state)) return "view_too_old"
-  if (!own.rule.sharingOut) return "sharing_out_off"
-  if (!theirs.rule.sharingIn) return "sharing_in_off"
-  return undefined
+  if (!yourOrg(state) || !theirs || theirs.state !== "joined") return "leaving"
+  return outwardBlock(state) ?? (theirs.rule.sharingIn ? undefined : "sharing_in_off")
 }

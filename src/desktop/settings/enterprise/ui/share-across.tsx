@@ -12,6 +12,7 @@ import {
 import { PersonMark, TeamMark, peopleCount } from "../../../teams"
 import {
   orgOf,
+  outwardBlock,
   shareBlock,
   type EnterpriseMock,
   type ShareBlock,
@@ -97,10 +98,19 @@ export function ShareAcrossDialog({
   const [access, setAccess] = useState<Access>("read")
   const [picked, setPicked] = useState<readonly Offer[]>([])
   const needle = text.trim().toLocaleLowerCase()
+  const outward = outwardBlock(state)
   const shown = offersOf(state)
     .filter((offer) => !picked.some((each) => each.key === offer.key))
+    .filter((offer) => needle !== "" || shareBlock(state, offer.org) === undefined)
     .filter((offer) => needle === "" || offer.name.toLocaleLowerCase().includes(needle))
     .slice(0, 8)
+  const ownName = orgOf(state, state.yourOrg)?.name ?? ""
+  const outwardLine =
+    outward === "view_too_old"
+      ? `Sharing is paused. Only ${ownName} for now.`
+      : outward === "sharing_out_off"
+        ? `${ownName} doesn't share with other organizations.`
+        : null
   const mark = (offer: Offer) =>
     offer.kind === "person" ? (
       <PersonMark id={offer.key} name={offer.name} />
@@ -110,7 +120,7 @@ export function ShareAcrossDialog({
   return (
     <Dialog
       open
-      size="sm"
+      size="lg"
       title={`Share ${workName}`}
       className="teams-dialog shares-dialog"
       onOpenChange={(next) => {
@@ -210,6 +220,11 @@ export function ShareAcrossDialog({
           </div>
         ) : null}
       </div>
+      {outwardLine ? (
+        <p className="teams-quiet enterprise-share-note" role="status">
+          {outwardLine}
+        </p>
+      ) : null}
       <div className="teams-card shares-fields" data-flat>
         <div className="teams-item">
           <span className="teams-row-text">

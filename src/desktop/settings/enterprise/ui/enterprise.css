@@ -101,3 +101,9 @@
 .enterprise-page .teams-people-list {
   margin-top: 12px;
 }
+
+.enterprise-share-note {
+  margin: -4px 0 10px;
+  font-size: var(--desktop-text-footnote);
+  line-height: 18px;
+}

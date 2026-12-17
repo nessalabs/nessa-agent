@@ -262,9 +262,13 @@ export const LastEnterpriseAdmin = flow(at("admin"), {
 
 export const ShareAcrossOrganizations = flow(at("admin", "share"), {
   "Share dialog": () => {},
-  Picked: async ({ type, click }) => {
-    await type('input[aria-label="Add people or teams"]', "Research")
-    await click('[data-share-offer="t-research"]')
+  "Searched someone you can't share with": async (context) => {
+    await retype(context, 'input[aria-label="Add people or teams"]', "Jonas Mensah")
+    await context.find({ text: "Not accepting shares" })
+  },
+  Picked: async (context) => {
+    await retype(context, 'input[aria-label="Add people or teams"]', "Research")
+    await context.click('[data-share-offer="t-research"]')
   },
   Shared: async ({ press, find }) => {
     await press("Share")
