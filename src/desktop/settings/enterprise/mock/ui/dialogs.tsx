@@ -68,13 +68,21 @@ function NameInput({
       value={value}
       onChange={(event) => onChange(event.target.value)}
       onKeyDown={(event) => {
-        if (event.key === "Enter" && onEnter) onEnter()
+        if (event.key === "Enter" && !event.nativeEvent.isComposing && onEnter) onEnter()
       }}
     />
   )
 }
 
 const filled = (value: string) => value.trim() !== ""
+
+const INVITE_LINK = "nessa.link/join/7KQ4-M2XP"
+
+export const copyInvite = (): Promise<boolean> =>
+  navigator.clipboard.writeText(INVITE_LINK).then(
+    () => true,
+    () => false,
+  )
 
 function PersonPicker({
   people,
@@ -89,9 +97,11 @@ function PersonPicker({
 }) {
   const [query, setQuery] = useState("")
   const needle = query.trim().toLocaleLowerCase()
-  const shown = people
+  const matches = people
     .filter((person) => needle === "" || person.name.toLocaleLowerCase().includes(needle))
     .slice(0, 6)
+  const chosen = people.find((person) => person.id === picked)
+  const shown = chosen && !matches.includes(chosen) ? [chosen, ...matches] : matches
   return (
     <div className="enterprise-picker">
       <SearchField
@@ -102,7 +112,7 @@ function PersonPicker({
         value={query}
         onValueChange={setQuery}
       />
-      {shown.length === 0 ? <p className="teams-empty">No match.</p> : null}
+      {matches.length === 0 && !chosen ? <p className="teams-empty">No match.</p> : null}
       <RadioList
         label="People"
         items={shown.map((person) => ({
@@ -364,8 +374,12 @@ export function AddOrgDialog({
       }
     >
       <div className="enterprise-link">
-        <code>nessa.link/join/7KQ4-M2XP</code>
-        <Button variant="tinted" size="30" onClick={() => setCopied(true)}>
+        <code>{INVITE_LINK}</code>
+        <Button
+          variant="tinted"
+          size="30"
+          onClick={() => void copyInvite().then(setCopied)}
+        >
           {copied ? "Copied" : "Copy"}
         </Button>
       </div>

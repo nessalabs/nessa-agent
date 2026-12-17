@@ -341,7 +341,10 @@ export function SharedWork({
           workName={workName}
           onCancel={() => setOpen(false)}
           onShare={(offers) => {
-            setShared((was) => [...was, ...offers])
+            setShared((was) => [
+              ...was,
+              ...offers.filter((offer) => !was.some((each) => each.key === offer.key)),
+            ])
             setOpen(false)
           }}
         />

@@ -36,6 +36,7 @@ import {
   AddOrgDialog,
   CreateEnterpriseDialog,
   JoinDialog,
+  copyInvite,
 } from "./dialogs"
 import { Actions, Confirm, NameField, Section, refusalText, type Action } from "./parts"
 
@@ -110,6 +111,7 @@ export function EnterpriseSettings({
   const rename = (change: EnterpriseChange, was: string, name: string) => {
     setRenaming(undefined)
     if (name.trim() !== was) send(change)
+    else setRefusal(undefined)
   }
   const close = () => setOpened({ kind: "none" })
   const go = (next: Place) => {
@@ -569,25 +571,25 @@ export function EnterpriseSettings({
     : []
 
   const orgRow = (org: Organization) => (
-    <button
-      key={org.id}
-      type="button"
-      className="teams-item"
-      role="listitem"
-      onClick={() => go({ page: "org", org: org.id })}
-    >
-      <TeamMark name={org.name} />
-      <span className="teams-row-text">
-        <span className="teams-row-name">{org.name}</span>
-      </span>
-      <span className="teams-row-side">
-        {org.id === state.yourOrg ? <span>Yours</span> : null}
-        {org.state === "leaving" ? <span>Leaving</span> : null}
-        {!org.rule.listed ? <span>Hidden</span> : null}
-        <span>{peopleCount(membersOf(state, org.id).length)}</span>
-      </span>
-      <DesktopIcon name="chevronRight" className="teams-chevron" />
-    </button>
+    <div key={org.id} role="listitem" className="enterprise-row-item">
+      <button
+        type="button"
+        className="teams-item"
+        onClick={() => go({ page: "org", org: org.id })}
+      >
+        <TeamMark name={org.name} />
+        <span className="teams-row-text">
+          <span className="teams-row-name">{org.name}</span>
+        </span>
+        <span className="teams-row-side">
+          {org.id === state.yourOrg ? <span>Yours</span> : null}
+          {org.state === "leaving" ? <span>Leaving</span> : null}
+          {!org.rule.listed ? <span>Hidden</span> : null}
+          <span>{peopleCount(membersOf(state, org.id).length)}</span>
+        </span>
+        <DesktopIcon name="chevronRight" className="teams-chevron" />
+      </button>
+    </div>
   )
 
   const admins = state.admins.flatMap((id) => {
@@ -656,7 +658,10 @@ export function EnterpriseSettings({
                               onSelect: () =>
                                 setRenaming({ kind: "invite", id: invite.id }),
                             },
-                            { label: "Copy invite link", onSelect: () => {} },
+                            {
+                              label: "Copy invite link",
+                              onSelect: () => void copyInvite(),
+                            },
                             {
                               label: "Withdraw invite",
                               apart: true,

@@ -107,3 +107,7 @@
   font-size: var(--desktop-text-footnote);
   line-height: 18px;
 }
+
+.enterprise-row-item {
+  display: contents;
+}

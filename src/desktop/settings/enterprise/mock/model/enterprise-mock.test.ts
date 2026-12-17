@@ -12,7 +12,7 @@ import {
   type EnterpriseChange,
   type EnterpriseMock,
 } from "./enterprise-mock"
-import { fixture, scenarios } from "./enterprise-fixture"
+import { fixture, scenarios, type Scenario } from "./enterprise-fixture"
 
 function changes(state: EnterpriseMock): EnterpriseChange[] {
   const other = state.orgs.find((org) => org.id !== state.yourOrg)
@@ -121,7 +121,42 @@ function explore(start: EnterpriseMock, depth: number): number {
   return reached
 }
 
+const REFUSALS: readonly (readonly [string, EnterpriseChange, string])[] = [
+  ["admin", { kind: "renameEnterprise", name: "  " }, "name_empty"],
+  [
+    "admin",
+    { kind: "createEnterprise", name: "Acme", invites: [] },
+    "enterprise_has_orgs",
+  ],
+  [
+    "alone",
+    { kind: "createOrg", name: "Fieldwork", admin: "pe-nessa-0" },
+    "enterprise_of_one",
+  ],
+  ["alone", { kind: "joinEnterprise", code: "mismatch" }, "identity_source_mismatch"],
+  ["admin", { kind: "deleteEnterprise" }, "enterprise_has_orgs"],
+  ["admin", { kind: "removeOrg", org: "org-nessa" }, "own_org"],
+  ["admin", { kind: "renameOrg", org: "org-none", name: "Ghost" }, "org_not_joined"],
+  ["admin", { kind: "createOrg", name: "Ghost", admin: "pe-nobody" }, "person_unknown"],
+  ["admin", { kind: "suspendPerson", person: "pe-nessa-0" }, "self"],
+  ["admin", { kind: "withdrawInvite", invite: "inv-none" }, "invite_unknown"],
+  [
+    "stale",
+    { kind: "createOrg", name: "Fieldwork", admin: "pe-nessa-0" },
+    "enterprise_view_too_old",
+  ],
+  ["stale", { kind: "inviteOrg", name: "Fieldwork" }, "enterprise_view_too_old"],
+  ["member", { kind: "addAdmin", person: "pe-orbit-1" }, "forbidden"],
+]
+
 describe("enterprise mock state machine", () => {
+  it.each(REFUSALS)("from %s refuses %o with %s", (scenario, change, refusal) => {
+    expect(decide(fixture(scenario as Scenario), change)).toEqual({
+      kind: "refused",
+      refusal,
+    })
+  })
+
   it.each(scenarios.filter((each) => each !== "member"))(
     "holds every invariant on every path of three changes from %s",
     (scenario) => {
@@ -236,7 +271,8 @@ describe("enterprise mock state machine", () => {
   it("leaves a hidden organization's people out of search and pages by 32", () => {
     const state = fixture("admin")
     const first = findPeople(state, "", 1)
-    expect(first.rows).toHaveLength(PEOPLE_PAGE)
+    expect(PEOPLE_PAGE).toBe(32)
+    expect(first.rows).toHaveLength(32)
     expect(first.more).toBe(true)
     const all = findPeople(state, "", 10)
     expect(all.rows.some((person) => person.org === "org-northwind")).toBe(false)

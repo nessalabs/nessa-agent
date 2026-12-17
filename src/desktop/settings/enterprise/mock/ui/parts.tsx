@@ -39,6 +39,15 @@ export interface Action {
   readonly takesFocus?: boolean
 }
 
+const renameFrom: { trigger: HTMLElement | null } = { trigger: null }
+
+const returnFocus = () =>
+  window.requestAnimationFrame(() => {
+    const trigger = renameFrom.trigger
+    renameFrom.trigger = null
+    if (trigger?.isConnected) trigger.focus()
+  })
+
 export function Actions({
   label,
   actions,
@@ -49,11 +58,13 @@ export function Actions({
   inRow?: boolean
 }) {
   const focusMoves = useRef(false)
+  const trigger = useRef<HTMLButtonElement>(null)
   if (actions.length === 0) return null
   return (
     <DropdownMenu>
       <DropdownMenuTrigger asChild>
         <Button
+          ref={trigger}
           variant="plain"
           size="icon-sm"
           className={inRow ? "teams-person-actions" : undefined}
@@ -77,6 +88,7 @@ export function Actions({
               data-close-immediately
               onSelect={() => {
                 focusMoves.current = action.takesFocus === true
+                renameFrom.trigger = focusMoves.current ? trigger.current : null
                 action.onSelect()
               }}
             >
@@ -131,10 +143,14 @@ export function NameField({
       onBlur={() => onRename(draft)}
       onKeyDown={(event) => {
         if (event.nativeEvent.isComposing) return
-        if (event.key === "Enter") onRename(draft)
+        if (event.key === "Enter") {
+          onRename(draft)
+          returnFocus()
+        }
         if (event.key === "Escape") {
           event.preventDefault()
           onCancel()
+          returnFocus()
         }
       }}
     />
