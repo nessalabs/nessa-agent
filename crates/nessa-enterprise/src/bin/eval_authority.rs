@@ -14,9 +14,9 @@ use nessa_enterprise::application::{
     StoreFacts, ViewAnswer,
 };
 use nessa_enterprise::domain::{
-    Actor, AuditCause, AuditEntry, AuditOutcome, Binding, Change, ClientId, EnterpriseId, EnterpriseName,
-    EnterpriseOfOne, EnterpriseRecord, Founder, HeldMark, IdentitySource, InviteId, Issuer,
-    MembershipSource, OrgKeys, OrgName, PersonId, Refusal, Revision, ServedEnterprise,
+    Actor, AuditCause, AuditEntry, AuditOutcome, Binding, Change, ClientId, EnterpriseId,
+    EnterpriseName, EnterpriseOfOne, EnterpriseRecord, Founder, HeldMark, IdentitySource, InviteId,
+    Issuer, MembershipSource, OrgKeys, OrgName, PersonId, Refusal, Revision, ServedEnterprise,
     Subject, DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
@@ -94,7 +94,8 @@ fn options(arguments: Vec<String>) -> Result<Options, String> {
         control_port: port("control-port")?,
         seed: number("seed")?,
         enterprise: EnterpriseId::new(one("enterprise")?).map_err(|error| error.to_string())?,
-        founder_subject: Subject::new(one("founder-subject")?).map_err(|error| error.to_string())?,
+        founder_subject: Subject::new(one("founder-subject")?)
+            .map_err(|error| error.to_string())?,
         identity: IdentitySource {
             issuer: Issuer::new(one("issuer")?).map_err(|error| error.to_string())?,
             client: ClientId::new(one("client")?).map_err(|error| error.to_string())?,
@@ -234,9 +235,7 @@ fn written(answer: StoreAnswer, conflict: ErrorCode) -> Answer {
         StoreAnswer::Unchanged => Answer::Unchanged,
         StoreAnswer::Conflict => error(conflict, conflict.as_str()),
         StoreAnswer::Refused(refusal) => refused(refusal),
-        StoreAnswer::UnknownEnterprise => {
-            error(ErrorCode::UnknownEnterprise, "no such enterprise")
-        }
+        StoreAnswer::UnknownEnterprise => error(ErrorCode::UnknownEnterprise, "no such enterprise"),
         StoreAnswer::Unavailable => error(
             ErrorCode::Unavailable,
             "the store could not write the change with its audit",
@@ -293,12 +292,7 @@ async fn answer(host: &Host, caller: OrganizationId, call: Call) -> Answer {
         Call::View {
             organization,
             after,
-        } => {
-            if organization != caller {
-                return refused(Refusal::NotPermitted);
-            }
-            view(host, &organization, after, host.issued_at_ms()).await
-        }
+        } => view(host, &organization, after, host.issued_at_ms()).await,
         Call::Publish { publication } => {
             let enterprise = match holder(host, publication.organization()).await {
                 Ok(found) => found,
@@ -386,12 +380,21 @@ async fn answer(host: &Host, caller: OrganizationId, call: Call) -> Answer {
             change,
         } => {
             let Ok(person) = PersonId::new(session) else {
-                return error(ErrorCode::Malformed, "the stand-in reads a session as a person id");
+                return error(
+                    ErrorCode::Malformed,
+                    "the stand-in reads a session as a person id",
+                );
             };
             let change = admin_change(host, change);
             written(
                 host.authority
-                    .apply(&host.enterprise, expected, &Actor::Person(person), &change, now_ms)
+                    .apply(
+                        &host.enterprise,
+                        expected,
+                        &Actor::Person(person),
+                        &change,
+                        now_ms,
+                    )
                     .await,
                 ErrorCode::Conflict,
             )
@@ -469,6 +472,15 @@ async fn call(
             format!("send {ACTOR_HEADER}: organization:<id>"),
         );
     };
+    let views_another =
+        matches!(&call, Call::View { organization: viewed, .. } if *viewed != organization);
+    if views_another {
+        return (
+            StatusCode::FORBIDDEN,
+            boot,
+            format!("{} may view only itself", organization.as_str()),
+        );
+    }
     let response = Response {
         id,
         answer: answer(&host, organization, call).await,
@@ -563,15 +575,42 @@ fn outcome(entry: &AuditEntry) -> Value {
     }
 }
 
-async fn records(State(host): State<Arc<Host>>) -> Json<Value> {
+const SETTLE_TRIES: usize = 16;
+
+async fn records(State(host): State<Arc<Host>>) -> (StatusCode, Json<Value>) {
+    let mut last = pass(&host).await;
+    for _ in 0..SETTLE_TRIES {
+        let next = pass(&host).await;
+        if next.revisions == last.revisions {
+            return (
+                StatusCode::OK,
+                Json(json!({ "boot": host.boot, "enterprises": next.rows })),
+            );
+        }
+        last = next;
+    }
+    (
+        StatusCode::SERVICE_UNAVAILABLE,
+        Json(json!({ "error": "the enterprises kept changing while they were read" })),
+    )
+}
+
+struct Pass {
+    revisions: Vec<(EnterpriseId, Option<u64>)>,
+    rows: Vec<Value>,
+}
+
+async fn pass(host: &Host) -> Pass {
     let mut seen: BTreeSet<EnterpriseId> = BTreeSet::new();
     let mut waiting: VecDeque<EnterpriseId> = host.founded.iter().cloned().collect();
+    let mut revisions = Vec::new();
     let mut rows = Vec::new();
     while let Some(enterprise) = waiting.pop_front() {
         if !seen.insert(enterprise.clone()) {
             continue;
         }
-        let (record, audit) = settled(&host, &enterprise).await;
+        let audit = host.store.audit(&enterprise).await;
+        let record = host.store.read(&enterprise).await;
         for entry in &audit {
             if let AuditOutcome::Committed {
                 retired, created, ..
@@ -580,9 +619,11 @@ async fn records(State(host): State<Arc<Host>>) -> Json<Value> {
                 waiting.extend(retired.iter().chain(created.iter()).cloned());
             }
         }
+        let revision = record.as_ref().map(|kept| kept.revision().get());
+        revisions.push((enterprise.clone(), revision));
         rows.push(json!({
             "enterprise": enterprise.as_str(),
-            "revision": record.as_ref().map(|kept| kept.revision().get()),
+            "revision": revision,
             "orgs": record.as_ref().map(|kept| kept.orgs().map(|row| json!({
                 "organization": row.organization().as_str(),
                 "state": row.state().as_str(),
@@ -590,22 +631,7 @@ async fn records(State(host): State<Arc<Host>>) -> Json<Value> {
             "audit": audit.iter().map(outcome).collect::<Vec<_>>(),
         }));
     }
-    Json(json!({ "boot": host.boot, "enterprises": rows }))
-}
-
-async fn settled(
-    host: &Host,
-    enterprise: &EnterpriseId,
-) -> (Option<EnterpriseRecord>, Vec<AuditEntry>) {
-    loop {
-        let before = host.store.read(enterprise).await;
-        let audit = host.store.audit(enterprise).await;
-        let after = host.store.read(enterprise).await;
-        let revision = |record: &Option<EnterpriseRecord>| record.as_ref().map(EnterpriseRecord::revision);
-        if revision(&before) == revision(&after) {
-            return (after, audit);
-        }
-    }
+    Pass { revisions, rows }
 }
 
 async fn found(options: &Options, faults: Arc<Faults>) -> Result<Host, String> {

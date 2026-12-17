@@ -108,6 +108,10 @@ everything when it restarts, so every answer carries the boot id of the run
 that gave it, and the harness checks answers only against that run's log. E1's durable
 stores make a restart keep the log.
 
+The harness judges one winner per revision by the commits writers saw
+answered. A late commit from a writer who gave up is not in that count; the
+audit bound in `AnswersMatchAudit` catches it instead.
+
 ## Negative controls and witnesses
 
 `scripts/state-docs/probes/authority-under-faults.mjs` turns off one guard at

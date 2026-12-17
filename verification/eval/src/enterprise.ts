@@ -57,6 +57,7 @@ export type Answer =
 export type AnswerRow = {
   readonly seq: number
   readonly boot: string | null
+  readonly lostIn?: string | null
   readonly method: string
   readonly race?: number
   readonly answer: Answer
@@ -103,6 +104,7 @@ export type EnterpriseOptions = {
 }
 
 type Health = {
+  readonly boot: string
   readonly enterprise: string
   readonly founder: string
   readonly refusals: readonly string[]
@@ -118,6 +120,7 @@ type Authority = {
   readonly answers: AnswerRow[]
   readonly secondOrg: SecondOrg | undefined
   health: Health | undefined
+  boot: string | undefined
   seq: number
   races: number
   paused: boolean
@@ -133,9 +136,11 @@ function field(value: unknown, name: string): unknown {
 
 function text(value: unknown, name: string): string {
   const found = field(value, name)
-  if (typeof found !== "string") throw new Error(`the authority sent no string ${name}`)
+  if (typeof found !== "string") throw new MalformedAnswer(`the authority sent no string ${name}`)
   return found
 }
+
+export class MalformedAnswer extends Error {}
 
 export function readAnswer(frame: unknown): Answer {
   const failed = field(frame, "error")
@@ -146,7 +151,7 @@ export function readAnswer(frame: unknown): Answer {
   switch (kind) {
     case "committed": {
       const revision = field(result, "revision")
-      if (typeof revision !== "number") throw new Error("a commit without a revision")
+      if (typeof revision !== "number") throw new MalformedAnswer("a commit without a revision")
       return { kind, revision }
     }
     case "unchanged":
@@ -156,11 +161,11 @@ export function readAnswer(frame: unknown): Answer {
       return { kind, person: text(result, "person") }
     case "view": {
       const view = field(result, "view")
-      if (typeof view !== "object" || view === null) throw new Error("a view answer without a view")
+      if (typeof view !== "object" || view === null) throw new MalformedAnswer("a view answer without a view")
       return { kind, view: view as Record<string, unknown> }
     }
     default:
-      throw new Error(`the authority answered an unknown kind ${kind}`)
+      throw new MalformedAnswer(`the authority answered an unknown kind ${kind}`)
   }
 }
 
@@ -208,6 +213,7 @@ async function send(
   authority.seq += 1
   const seq = authority.seq
   const timeout = authority.paused ? PAUSED_CALL_TIMEOUT_MS : CALL_TIMEOUT_MS
+  const lostIn = authority.boot
   let boot: string | null = null
   let answer: Answer
   let failure: unknown
@@ -219,11 +225,18 @@ async function send(
       signal: AbortSignal.timeout(timeout),
     })
     const body = await response.text()
-    if (response.status === 400 || response.status === 401)
+    if (!response.ok)
       throw new FrameRefused(`the authority refused the frame (${response.status}): ${body}`)
-    if (!response.ok) throw new Error(`the authority answered ${response.status}: ${body}`)
-    answer = readAnswer(JSON.parse(body))
+    let frame: unknown
+    try {
+      frame = JSON.parse(body)
+    } catch (error) {
+      throw new MalformedAnswer(`the authority sent a frame that is not JSON: ${String(error)}`)
+    }
+    answer = readAnswer(frame)
     boot = response.headers.get(BOOT_HEADER)
+    if (boot === null) throw new MalformedAnswer(`the authority sent no ${BOOT_HEADER}`)
+    authority.boot = boot
   } catch (error) {
     failure = error
     answer = {
@@ -231,9 +244,15 @@ async function send(
       reason: error instanceof Error ? error.message : String(error),
     }
   }
-  authority.answers.push({ seq, boot, method, ...(race === undefined ? {} : { race }), answer })
-  if (failure instanceof FrameRefused || failure instanceof SyntaxError) throw failure
-  if (failure instanceof Error && failure.message.startsWith("the authority sent")) throw failure
+  authority.answers.push({
+    seq,
+    boot,
+    ...(boot === null ? { lostIn: lostIn ?? null } : {}),
+    method,
+    ...(race === undefined ? {} : { race }),
+    answer,
+  })
+  if (failure instanceof FrameRefused || failure instanceof MalformedAnswer) throw failure
   return answer
 }
 
@@ -247,6 +266,7 @@ async function readHealth(authority: Authority): Promise<Health> {
   const maxAgeMs = field(health, "maxAgeMs")
   if (typeof maxAgeMs !== "number") throw new Error("the authority sent no maxAgeMs")
   return {
+    boot: text(health, "boot"),
     enterprise: text(health, "enterprise"),
     founder: text(health, "founder"),
     refusals: refusals as string[],
@@ -350,6 +370,7 @@ function authoritySpec(
       authority.paused = false
       const health = await readHealth(authority)
       authority.health = health
+      authority.boot = health.boot
       if (authority.joined) await joinAll(authority, health)
     },
   }
@@ -429,6 +450,7 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
           answers: [],
           secondOrg: second === undefined ? undefined : secondOrgHandle(second),
           health: undefined,
+          boot: undefined,
           seq: 0,
           races: 0,
           paused: false,
@@ -618,8 +640,10 @@ export function tally(snapshot: RecordSnapshot): AnswerTally {
         refusals.has(row.answer.code),
     ).length,
     unknown:
-      answers.filter((row) => row.boot === null).length +
-      answered.filter((row) => row.answer.kind === "bound").length,
+      answers.filter(
+        (row) =>
+          row.boot === null && row.lostIn === boot && row.method !== "enterprise.view",
+      ).length + answered.filter((row) => row.answer.kind === "bound").length,
     committedAudit: audit.filter((entry) => entry.outcome === "committed").length,
     refusedAudit: audit.filter((entry) => entry.outcome === "refused").length,
   }
@@ -678,6 +702,11 @@ export const answersMatchAudit: Invariant = {
       return {
         holds: false,
         why: `${seen.refusedSeen} refusals were answered (${seen.unknown} unanswered) but the audit holds ${seen.refusedAudit}`,
+      }
+    if (seen.committedAudit + seen.refusedAudit > seen.committedSeen + seen.refusedSeen + seen.unknown)
+      return {
+        holds: false,
+        why: `the audit holds ${seen.committedAudit + seen.refusedAudit} outcomes, more than the ${seen.committedSeen + seen.refusedSeen} answered plus ${seen.unknown} unanswered`,
       }
     return { holds: true }
   },
@@ -792,7 +821,9 @@ const AUTHORITY_FAULTS: readonly AuthorityFault[] = [
     try {
       const answer = await harness.view(random.pick(harness.orgs).organization)
       const issued = answer.kind === "view" ? answer.view.issuedAtMs : undefined
-      if (typeof issued === "number" && wallMs() - issued <= harness.maxAgeMs)
+      if (typeof issued !== "number")
+        throw new Error(`a stale view was asked for but the authority answered ${JSON.stringify(answer)}`)
+      if (wallMs() - issued <= harness.maxAgeMs)
         throw new Error(`a stale view was issued only ${wallMs() - issued} ms ago`)
     } finally {
       await harness.issueFreshViews()

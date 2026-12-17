@@ -8,6 +8,7 @@ import {
   type AnswerRow,
   type AuthorityRow,
   answersMatchAudit,
+  MalformedAnswer,
   oneWinnerPerRevision,
   readAnswer,
   revisionIsCommitCount,
@@ -65,11 +66,28 @@ describe("enterprise authority records", () => {
   test("an audit commit with no answer fails unless a call went unanswered", () => {
     const audit = [{ outcome: "committed" as const, revision: 2 }]
     assert.equal(answersMatchAudit.check(snapshot([served(audit)], []), []).holds, false)
-    const unanswered = answered(1, lost, { boot: null })
+    const unanswered = answered(1, lost, { boot: null, lostIn: BOOT })
     assert.deepEqual(
       answersMatchAudit.check(snapshot([served(audit)], [unanswered]), []),
       { holds: true },
     )
+  })
+
+  test("a call lost in an earlier boot or a lost view excuses nothing", () => {
+    const audit = [{ outcome: "committed" as const, revision: 2 }]
+    const earlier = answered(1, lost, { boot: null, lostIn: "boot-old" })
+    assert.equal(answersMatchAudit.check(snapshot([served(audit)], [earlier]), []).holds, false)
+    const view = answered(1, lost, { boot: null, lostIn: BOOT, method: "enterprise.view" })
+    assert.equal(answersMatchAudit.check(snapshot([served(audit)], [view]), []).holds, false)
+  })
+
+  test("one lost call excuses one extra outcome, not a commit and a refusal", () => {
+    const audit = [
+      { outcome: "committed" as const, revision: 2 },
+      { outcome: "refused" as const, refusal: "forbidden" },
+    ]
+    const unanswered = answered(1, lost, { boot: null, lostIn: BOOT })
+    assert.equal(answersMatchAudit.check(snapshot([served(audit)], [unanswered]), []).holds, false)
   })
 
   test("refusals count only for codes the authority names, never for views", () => {
@@ -136,7 +154,7 @@ describe("enterprise authority records", () => {
       code: "busy",
       message: "try again",
     })
-    assert.throws(() => readAnswer({ result: { kind: "committed" } }))
-    assert.throws(() => readAnswer({ result: { kind: "surprise" } }))
+    assert.throws(() => readAnswer({ result: { kind: "committed" } }), MalformedAnswer)
+    assert.throws(() => readAnswer({ result: { kind: "surprise" } }), MalformedAnswer)
   })
 })
