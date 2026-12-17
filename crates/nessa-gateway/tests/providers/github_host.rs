@@ -143,6 +143,7 @@ async fn spec_provider_028_the_built_in_provider_adopts_a_legacy_mirror_and_reco
         processes.clone(),
         directory.path().join("providers/github"),
         store.clone(),
+        store.clone(),
         Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
         Arc::new(Wall),
     );
@@ -168,4 +169,94 @@ async fn spec_provider_028_the_built_in_provider_adopts_a_legacy_mirror_and_reco
         ..binding
     };
     assert_eq!(host.sync(moved, 7).await.ended, Some(RunEnd::SourceMoved));
+}
+
+#[tokio::test]
+async fn spec_provider_028_a_comment_on_a_github_issue_goes_through_the_built_in_provider_once() {
+    let Some(node) = node() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let store = Arc::new(LocalIssueStore::open(&private.join("issues.sqlite3")).unwrap());
+    let project = ProjectId::new("ch_a").unwrap();
+    let row = store
+        .put_source(
+            owner(),
+            project.clone(),
+            SourceKind::Github(GithubSource {
+                repo_id: 7,
+                name: GithubRepo::parse("nessalabs/alpha").unwrap(),
+            }),
+            Some(0),
+            1,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let world = directory.path().join("world");
+    nessa_local_storage::create_directory(&world).unwrap();
+    let entry = item(3, "Fix export");
+    std::fs::write(
+        world.join("world.json"),
+        json!({ "items": { "node-3": entry }, "log": [], "floor": 0, "page": 100 }).to_string(),
+    )
+    .unwrap();
+    let host = BuiltInGithub::new(
+        Arc::new(Scripted {
+            world: world.clone(),
+            node,
+            started: AtomicUsize::new(0),
+        }),
+        directory.path().join("providers/github"),
+        store.clone(),
+        store.clone(),
+        Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        Arc::new(Wall),
+    );
+    let binding = MirrorBinding {
+        owner: owner(),
+        project,
+        registration: GITHUB_REGISTRATION.to_owned(),
+        version: row.version,
+    };
+    assert_eq!(host.sync(binding.clone(), 7).await.opened, 1);
+    let link = store
+        .mirror_links(binding.clone(), vec!["node-3".to_owned()])
+        .await
+        .unwrap()
+        .pop()
+        .unwrap();
+    let decide = || -> BoxFuture<'_, WriteDecision> {
+        Box::pin(async {
+            WriteDecision {
+                permitted: true,
+                policies: vec!["test".to_owned()],
+            }
+        })
+    };
+    let outcome = host
+        .write(
+            "p".to_owned(),
+            ProviderWrite {
+                binding,
+                scope: link.scope,
+                handle: "node-3".to_owned(),
+                version: link.version,
+                intent: "intent-1".to_owned(),
+                act: nessa_issues::application::WriteAct::Comment {
+                    body: "on it".to_owned(),
+                },
+            },
+            &decide,
+        )
+        .await;
+    assert!(
+        matches!(outcome, WriteOutcome::Applied { comment: Some(_) }),
+        "{outcome:?}"
+    );
+    let state: Value =
+        serde_json::from_slice(&std::fs::read(world.join("world.json")).unwrap()).unwrap();
+    assert_eq!(state["posted"], json!([{ "handle": "node-3", "body": "on it" }]));
 }

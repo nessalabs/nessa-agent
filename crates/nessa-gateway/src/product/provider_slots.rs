@@ -8,23 +8,30 @@ use crate::providers::slots::{
     SlotName, SlotPage, SlotWriter,
 };
 use crate::providers::writes::{ProviderWrite, WriteDecision, WriteOutcome, WriteRefusal};
+use crate::providers::github_host::BuiltInGithub;
 use crate::providers::Probe;
 use futures_util::future::BoxFuture;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::Owner;
-use nessa_issues::application::{MirrorBinding, WriteAct};
+use nessa_issues::application::{MirrorBinding, WriteAct, GITHUB_REGISTRATION};
 use nessa_issues::domain::{IssueId, ProjectId};
 use nessa_protocol::product::generated::product_method;
 use std::sync::{Mutex, PoisonError};
 use uuid::Uuid;
 
+#[derive(Clone, Copy)]
+enum Runner<'c> {
+    Probe(&'c Probe),
+    Github(&'c BuiltInGithub),
+}
+
 pub(super) struct McpSlots<'c> {
     state: &'c ProductRouteState,
     session: &'c AuthenticatedSession,
     request: &'c str,
-    probe: &'c Probe,
-    registration: Uuid,
-    linked: Mutex<Option<(MirrorBinding, Offered)>>,
+    probe: Option<(&'c Probe, Uuid)>,
+    github: Option<&'c BuiltInGithub>,
+    linked: Mutex<Option<(MirrorBinding, Offered, Runner<'c>)>>,
 }
 
 impl<'c> McpSlots<'c> {
@@ -33,31 +40,34 @@ impl<'c> McpSlots<'c> {
         session: &'c AuthenticatedSession,
         request: &'c str,
     ) -> Option<Self> {
-        let probe = state.probe_for(session)?;
-        probe.mcp.as_ref()?;
-        let registration = probe
-            .binding
-            .as_ref()
-            .filter(|bound| bound.durable)?
-            .registration;
-        Some(Self {
+        let probe = state.probe_for(session).and_then(|probe| {
+            probe.mcp.as_ref()?;
+            let registration = probe
+                .binding
+                .as_ref()
+                .filter(|bound| bound.durable)?
+                .registration;
+            Some((probe.as_ref(), registration))
+        });
+        let github = state.github_provider.as_deref();
+        (probe.is_some() || github.is_some()).then_some(Self {
             state,
             session,
             request,
             probe,
-            registration,
+            github,
             linked: Mutex::new(None),
         })
     }
 
-    fn linked(&self) -> Option<(MirrorBinding, Offered)> {
+    fn linked(&self) -> Option<(MirrorBinding, Offered, Runner<'c>)> {
         self.linked
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
             .clone()
     }
 
-    fn hold(&self, linked: Option<(MirrorBinding, Offered)>) {
+    fn hold(&self, linked: Option<(MirrorBinding, Offered, Runner<'c>)>) {
         *self.linked.lock().unwrap_or_else(PoisonError::into_inner) = linked;
     }
 
@@ -66,7 +76,9 @@ impl<'c> McpSlots<'c> {
         binding: &MirrorBinding,
         method: &'static str,
     ) -> Result<AuthenticatedSession, &'static str> {
-        let purpose = Purpose::Board(binding.version, self.registration, method);
+        let registration =
+            Uuid::parse_str(&binding.registration).map_err(|_| "issues_unavailable")?;
+        let purpose = Purpose::Board(binding.version, registration, method);
         project_admission(
             self.state,
             self.session,
@@ -86,32 +98,75 @@ impl<'c> McpSlots<'c> {
         self.admission(binding, method).await.ok()
     }
 
-    async fn read(&self, binding: &MirrorBinding, job: SlotJob) -> Result<SlotJob, SlotError> {
-        self.probe
-            .slot_read(
-                self.session,
-                self.state.clock.as_ref(),
-                self.admitted(binding, product_method::ISSUE_SLOT),
-                async {
-                    admit_now(self.state, self.session, product_method::PROVIDERS_PROBE)
-                        .await
-                        .ok()
-                },
-                job,
-            )
-            .await
-            .ok_or(SlotError::Unavailable)
+    async fn read(
+        &self,
+        runner: Runner<'c>,
+        binding: &MirrorBinding,
+        job: SlotJob,
+    ) -> Result<SlotJob, SlotError> {
+        match runner {
+            Runner::Probe(probe) => probe
+                .slot_read(
+                    self.session,
+                    self.state.clock.as_ref(),
+                    self.admitted(binding, product_method::ISSUE_SLOT),
+                    async {
+                        admit_now(self.state, self.session, product_method::PROVIDERS_PROBE)
+                            .await
+                            .ok()
+                    },
+                    job,
+                )
+                .await
+                .ok_or(SlotError::Unavailable),
+            Runner::Github(github) => {
+                self.admission(binding, product_method::ISSUE_SLOT)
+                    .await
+                    .map_err(refusal)?;
+                Ok(github.slot_read(&binding.owner, job).await)
+            }
+        }
     }
 
-    fn binding(&self, owner: &Owner, project: &ProjectId, version: u64) -> Option<MirrorBinding> {
-        let bound = self.probe.binding.as_ref()?;
+    async fn binding(
+        &self,
+        owner: &Owner,
+        project: &ProjectId,
+        version: u64,
+    ) -> Option<(MirrorBinding, Runner<'c>)> {
         let own = requested_owner(self.session, None)?;
-        (&bound.project == project && &own == owner).then(|| MirrorBinding {
-            owner: own,
-            project: project.clone(),
-            registration: self.registration.to_string(),
-            version,
-        })
+        if &own != owner {
+            return None;
+        }
+        if let Some((probe, registration)) = self.probe {
+            if probe
+                .binding
+                .as_ref()
+                .is_some_and(|bound| &bound.project == project)
+            {
+                let binding = MirrorBinding {
+                    owner: own,
+                    project: project.clone(),
+                    registration: registration.to_string(),
+                    version,
+                };
+                return Some((binding, Runner::Probe(probe)));
+            }
+        }
+        let github = self.github?;
+        let sources = self.state.issues.as_ref()?.sources()?;
+        let view = sources.view(own.clone(), project.clone()).await.ok()?;
+        let row = view.row.filter(|row| row.version == version)?;
+        row.syncing()?;
+        Some((
+            MirrorBinding {
+                owner: own,
+                project: project.clone(),
+                registration: GITHUB_REGISTRATION.to_owned(),
+                version,
+            },
+            Runner::Github(github),
+        ))
     }
 
     async fn write(
@@ -120,7 +175,7 @@ impl<'c> McpSlots<'c> {
         writer: &SlotWriter<'_>,
         act: WriteAct,
     ) -> Result<WriteOutcome, SlotError> {
-        let (binding, _) = self.linked().ok_or(SlotError::Revoked)?;
+        let (binding, _, runner) = self.linked().ok_or(SlotError::Revoked)?;
         let request = ProviderWrite {
             binding: binding.clone(),
             scope: link.scope.clone(),
@@ -147,11 +202,9 @@ impl<'c> McpSlots<'c> {
                     }
                 };
                 *ended.lock().unwrap_or_else(PoisonError::into_inner) = refusal;
-                let purpose = Purpose::Board(
-                    binding.version,
-                    self.registration,
-                    product_method::ISSUE_SLOT_CALL,
-                );
+                let registration = Uuid::parse_str(&binding.registration).unwrap_or_default();
+                let purpose =
+                    Purpose::Board(binding.version, registration, product_method::ISSUE_SLOT_CALL);
                 match refusal {
                     None => WriteDecision {
                         permitted: true,
@@ -167,21 +220,28 @@ impl<'c> McpSlots<'c> {
                 }
             })
         };
-        let outcome = self
-            .probe
-            .write(
-                self.session,
-                self.state.clock.as_ref(),
-                self.admitted(&binding, product_method::ISSUE_SLOT_CALL),
-                async {
-                    admit_now(self.state, self.session, product_method::PROVIDERS_PROBE)
-                        .await
-                        .ok()
-                },
-                request,
-                &decide,
-            )
-            .await;
+        let outcome = match runner {
+            Runner::Probe(probe) => {
+                probe
+                    .write(
+                        self.session,
+                        self.state.clock.as_ref(),
+                        self.admitted(&binding, product_method::ISSUE_SLOT_CALL),
+                        async {
+                            admit_now(self.state, self.session, product_method::PROVIDERS_PROBE)
+                                .await
+                                .ok()
+                        },
+                        request,
+                        &decide,
+                    )
+                    .await
+            }
+            Runner::Github(github) => {
+                let writer = self.session.context().principal_id().as_str().to_owned();
+                github.write(writer, request, &decide).await
+            }
+        };
         let refusal = *ended.lock().unwrap_or_else(PoisonError::into_inner);
         match (&outcome, refusal) {
             (WriteOutcome::Denied, Some(PAGE_CLOSED | SOURCE_STALE)) => Err(SlotError::Closed),
@@ -231,12 +291,22 @@ impl ProviderSlots for McpSlots<'_> {
     ) -> SlotFuture<'a, Result<Option<SlotLink>, SlotError>> {
         Box::pin(async move {
             self.hold(None);
-            let Some(binding) = self.binding(owner, project, source_version) else {
+            let Some((binding, runner)) = self.binding(owner, project, source_version).await
+            else {
                 return Ok(None);
             };
-            let source = self.probe.mcp.as_ref().ok_or(SlotError::Unavailable)?;
-            let row = source
-                .journal
+            let journal = match runner {
+                Runner::Probe(probe) => {
+                    probe
+                        .mcp
+                        .as_ref()
+                        .ok_or(SlotError::Unavailable)?
+                        .journal
+                        .clone()
+                }
+                Runner::Github(github) => github.journal(),
+            };
+            let row = journal
                 .mirror_link(binding.clone(), issue.clone())
                 .await
                 .map_err(|_| SlotError::Store)?;
@@ -250,7 +320,7 @@ impl ProviderSlots for McpSlots<'_> {
                 scope: row.scope.clone(),
                 answer: None,
             };
-            let SlotJob::Offers { answer, .. } = self.read(&binding, job).await? else {
+            let SlotJob::Offers { answer, .. } = self.read(runner, &binding, job).await? else {
                 return Err(SlotError::Unavailable);
             };
             let offered = answer.unwrap_or(Err(SlotError::Unavailable))?;
@@ -261,7 +331,7 @@ impl ProviderSlots for McpSlots<'_> {
                 handle: row.handle,
                 version: row.version,
             };
-            self.hold(Some((binding, offered)));
+            self.hold(Some((binding, offered, runner)));
             Ok(Some(link))
         })
     }
@@ -273,7 +343,7 @@ impl ProviderSlots for McpSlots<'_> {
     ) -> SlotFuture<'a, Result<bool, SlotError>> {
         let offered = self
             .linked()
-            .is_some_and(|(_, offered)| offered.uri(slot).is_some());
+            .is_some_and(|(_, offered, _)| offered.uri(slot).is_some());
         Box::pin(async move { Ok(offered) })
     }
 
@@ -283,7 +353,7 @@ impl ProviderSlots for McpSlots<'_> {
         slot: SlotName,
     ) -> SlotFuture<'a, Result<Option<SlotPage>, SlotError>> {
         Box::pin(async move {
-            let Some((binding, _)) = self.linked() else {
+            let Some((binding, _, runner)) = self.linked() else {
                 return Ok(None);
             };
             let key = SlotKey {
@@ -296,7 +366,7 @@ impl ProviderSlots for McpSlots<'_> {
                 slot,
                 answer: None,
             }));
-            match self.read(&binding, job).await? {
+            match self.read(runner, &binding, job).await? {
                 SlotJob::Page(job) => job.answer.unwrap_or(Err(SlotError::Unavailable)),
                 SlotJob::Offers { .. } => Err(SlotError::Unavailable),
             }

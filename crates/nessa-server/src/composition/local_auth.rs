@@ -1058,6 +1058,9 @@ pub(super) async fn product_state(
     if let Some(probe) = issue_provider(namespace, mirrors) {
         product = product.with_provider_probe(probe);
     }
+    if let Some(github) = issues.as_ref().and_then(|issues| issues.github.clone()) {
+        product = product.with_github_provider(github);
+    }
     if let Some(issues) = issues {
         product = product.with_issues(issues.service);
     }

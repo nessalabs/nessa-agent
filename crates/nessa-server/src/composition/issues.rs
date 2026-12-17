@@ -16,6 +16,7 @@ use std::{
 pub(super) struct ComposedIssues {
     pub(super) service: Arc<IssuesService>,
     pub(super) store: Arc<LocalIssueStore>,
+    pub(super) github: Option<Arc<nessa_gateway::providers::github_host::BuiltInGithub>>,
     #[cfg(unix)]
     pub(super) outbox: Arc<dyn nessa_issues::application::NoteOutbox>,
     #[cfg(unix)]
@@ -80,15 +81,19 @@ pub(super) fn compose(
     };
     let feed = Arc::new(FeedWake::default());
     let clock = Arc::new(SystemWallClock);
-    let mirrors = github.map(|github| {
+    let github = github.map(|github| {
         Arc::new(nessa_gateway::providers::github_host::BuiltInGithub::new(
             github.processes,
             github.data,
             store.clone(),
+            store.clone(),
             Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
             clock.clone(),
-        )) as Arc<dyn GithubMirrors>
+        ))
     });
+    let mirrors = github
+        .clone()
+        .map(|github| github as Arc<dyn GithubMirrors>);
     let sources = IssueSources::new(store.clone(), repos, mirrors, clock.clone(), feed.clone());
     let mut service = IssuesService::new(store.clone(), Arc::new(policy), clock.clone())
         .with_sources(sources.clone());
@@ -102,6 +107,7 @@ pub(super) fn compose(
     Some(ComposedIssues {
         service: Arc::new(service),
         store: store.clone(),
+        github,
         #[cfg(unix)]
         outbox: store.clone(),
         #[cfg(unix)]

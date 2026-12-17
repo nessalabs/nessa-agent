@@ -1,8 +1,13 @@
+use super::board::Scope;
 use super::mcp::{Client, MirrorAudit, MirrorOutcome, MirrorRun};
+use super::slot_reads::{self, SlotJob};
+use super::writes::{self, ProviderWrite, WriteDecision, WriteJob, WriteOutcome, WriteRefusal};
+use super::McpSource;
+use futures_util::future::BoxFuture;
 use nessa_auth::domain::Owner;
 use nessa_issues::application::{
-    github_scope, GithubMirrors, MirrorBinding, MirrorStore, MirrorsFuture, RunEnd, SyncOutcome,
-    SyncReport, WallClock,
+    github_scope, GithubMirrors, MirrorBinding, MirrorStore, MirrorsFuture, ProviderWriteJournal,
+    RunEnd, SyncOutcome, SyncReport, WallClock,
 };
 use nessa_sdk::application::agent_execution::providers::HarnessProcess;
 use nessa_sdk::infrastructure::clock::Clock as McpClock;
@@ -85,6 +90,8 @@ pub struct BuiltInGithub {
     processes: Arc<dyn ProviderProcesses>,
     data: PathBuf,
     mirrors: Arc<dyn MirrorStore>,
+    journal: Arc<dyn ProviderWriteJournal>,
+    run: String,
     clock: Arc<dyn McpClock>,
     wall: Arc<dyn WallClock>,
     turns: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
@@ -95,6 +102,7 @@ impl BuiltInGithub {
         processes: Arc<dyn ProviderProcesses>,
         data: PathBuf,
         mirrors: Arc<dyn MirrorStore>,
+        journal: Arc<dyn ProviderWriteJournal>,
         clock: Arc<dyn McpClock>,
         wall: Arc<dyn WallClock>,
     ) -> Self {
@@ -102,6 +110,8 @@ impl BuiltInGithub {
             processes,
             data,
             mirrors,
+            journal,
+            run: uuid::Uuid::new_v4().to_string(),
             clock,
             wall,
             turns: Mutex::new(HashMap::new()),
@@ -152,6 +162,75 @@ impl BuiltInGithub {
                 Err(NotStarted::Failed)
             }
         }
+    }
+
+    pub(crate) fn journal(&self) -> Arc<dyn ProviderWriteJournal> {
+        self.journal.clone()
+    }
+
+    pub(crate) async fn slot_read(&self, owner: &Owner, mut job: SlotJob) -> SlotJob {
+        let ran = match self.open(owner).await {
+            Ok(opened) => {
+                let ran = timeout(RUN_TIMEOUT, slot_reads::exchange(&opened.client, &mut job))
+                    .await
+                    .is_ok();
+                opened.finish().await && ran
+            }
+            Err(_) => false,
+        };
+        job.settle(ran);
+        job
+    }
+
+    pub(crate) async fn write<'a>(
+        &'a self,
+        writer: String,
+        request: ProviderWrite,
+        decide: &'a (dyn Fn() -> BoxFuture<'a, WriteDecision> + Sync),
+    ) -> WriteOutcome {
+        let owner = request.binding.owner.clone();
+        let mut job = WriteJob::new(request, writer, self.wall.now_millis());
+        let decided_by = job.decided_by();
+        let source = McpSource {
+            scopes: Vec::new(),
+            mirrors: self.mirrors.clone(),
+            journal: self.journal.clone(),
+            clock: self.clock.clone(),
+            run: self.run.clone(),
+        };
+        let admitted = || -> BoxFuture<'_, bool> {
+            let decided_by = decided_by.clone();
+            Box::pin(async move {
+                let decision = decide().await;
+                *decided_by.lock().unwrap_or_else(PoisonError::into_inner) = decision.policies;
+                decision.permitted
+            })
+        };
+        let fence = |_: bool| -> BoxFuture<'_, Option<_>> { Box::pin(async { None }) };
+        let stopped = match self.open(&owner).await {
+            Ok(opened) => {
+                let scope = Scope {
+                    operation: uuid::Uuid::new_v4(),
+                    fence: &fence,
+                    admitted: &admitted,
+                };
+                let _ = timeout(
+                    RUN_TIMEOUT,
+                    writes::exchange(&opened.client, &mut job, &source, Some(scope)),
+                )
+                .await;
+                opened.finish().await;
+                None
+            }
+            Err(_) => Some(WriteOutcome::Refused(WriteRefusal::Unavailable)),
+        };
+        job.finish(
+            self.journal.as_ref(),
+            &self.run,
+            stopped,
+            self.wall.now_millis(),
+        )
+        .await
     }
 
     async fn run(&self, binding: MirrorBinding, repository: u64) -> SyncReport {
@@ -219,9 +298,12 @@ pub(crate) struct Opened {
 }
 
 impl Opened {
-    pub(crate) async fn finish(mut self) {
+    pub(crate) async fn finish(mut self) -> bool {
         self.client.close().await;
-        let _ = self.control.cleanup(CLEANUP_GRACE, CLEANUP_KILL).await;
+        self.control
+            .cleanup(CLEANUP_GRACE, CLEANUP_KILL)
+            .await
+            .is_ok()
     }
 }
 
