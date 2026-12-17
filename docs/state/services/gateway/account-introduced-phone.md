@@ -6,7 +6,7 @@ status: implemented
 parent: gateway
 summary: A phone of the signed-in Nessa Cloud account claims a pairing record
   for its TLS-proved key; the owner still approves that exact key.
-sourceRevision: "9ee7226fd9bb2961180eb5bbb572159bd5454826"
+sourceRevision: "1088ac9ce7e3ca326e71c7b57861a98ea5c6351b"
 sources:
   - crates/nessa-auth/src/domain/pairing/aggregates/invitation.rs
   - crates/nessa-auth/src/application/pairing/introductions.rs
@@ -34,9 +34,9 @@ model:
     AuditBack: The audit file takes writes again.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "9ee7226fd9bb2961180eb5bbb572159bd5454826"
+  sourceRevision: "1088ac9ce7e3ca326e71c7b57861a98ea5c6351b"
   checker: tlc-1.7.4
-  date: 2026-12-17T06:31:20.163Z
+  date: 2026-12-17T06:43:59.981Z
   config: tla/services/gateway/AccountIntroducedPhone.cfg
   modelDigest: 07688cf5ed96f267e602db8dc6bdf8a811aeb13f2b71cdf9e7f4830aa9f98e6a
   states: 344
