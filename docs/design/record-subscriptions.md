@@ -150,7 +150,9 @@ another machine; its agent is no longer configured here; the catalog no
 longer lists its agent, its model, or that
 approval mode for the model; the provider no longer offers the model), the
 read answers the same unopened fold described below, and a send is still
-refused with that reason. Every other refusal still refuses the read. The
+refused with that reason. Every other refusal still refuses the read,
+including a retirement that lands between that check and the agent's start,
+which the next read then answers unopened. The
 gateway answers a view whose selection its agents listing does not describe
 as a passive view: no `runtime`, every approval mode offered, the saved
 selection kept. With no
