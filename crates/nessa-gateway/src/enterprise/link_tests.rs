@@ -95,6 +95,7 @@ fn snapshot(revision: u64, people: &[u8]) -> OrganizationSnapshot {
 struct Registry {
     snapshot: Mutex<OrganizationSnapshot>,
     down: AtomicBool,
+    settle_down: AtomicBool,
     leaves: Mutex<Vec<LeaveRequest>>,
     outcomes: Mutex<Vec<LeaveOutcome>>,
 }
@@ -104,6 +105,7 @@ impl Registry {
         Self {
             snapshot: Mutex::new(snapshot),
             down: AtomicBool::new(false),
+            settle_down: AtomicBool::new(false),
             leaves: Mutex::new(Vec::new()),
             outcomes: Mutex::new(Vec::new()),
         }
@@ -144,6 +146,9 @@ impl OrganizationRegistry for Registry {
         _: u64,
         outcome: LeaveOutcome,
     ) -> PortFuture<'a, u64, RuleChangeError> {
+        if self.settle_down.load(Ordering::SeqCst) {
+            return Box::pin(async { Err(RuleChangeError::Unavailable) });
+        }
         self.outcomes.lock().unwrap().push(outcome);
         Box::pin(async { Ok(2) })
     }
@@ -789,4 +794,38 @@ async fn spec_entorg_019_leave_committed_then_timed_out_answers_leaving() {
         "a leave that committed before the hold ran out is read back from the view"
     );
     assert_eq!(world.link.state(), Some(OrgState::Leaving));
+}
+
+#[tokio::test]
+async fn spec_entorg_019_leave_unsettled_is_not_reported_done() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    let registry = Arc::new(Registry::new(snapshot(1, &[5])));
+    registry.settle_down.store(true, Ordering::SeqCst);
+    let linked = super::application::LinkedOrganization {
+        link: Arc::new(world.link),
+        registry: registry.clone(),
+        fence: Arc::new(Fence(Arc::new(AtomicBool::new(false)))),
+    };
+    let request = || LeaveRequest {
+        organization: org("o1"),
+        initiator: principal(5),
+        at: 7,
+    };
+    assert_eq!(
+        linked.leave(request()).await,
+        super::application::Asked::NotRecorded,
+        "a leave whose outcome was not recorded is not answered as done"
+    );
+    assert_eq!(linked.link.state(), Some(OrgState::Leaving));
+    registry.settle_down.store(false, Ordering::SeqCst);
+    assert_eq!(
+        linked.leave(request()).await,
+        super::application::Asked::Left(Left::Leaving),
+        "asking again records the outcome"
+    );
+    assert_eq!(registry.leaves.lock().unwrap().len(), 2);
+    assert_eq!(
+        registry.outcomes.lock().unwrap().clone(),
+        [LeaveOutcome::Leaving]
+    );
 }

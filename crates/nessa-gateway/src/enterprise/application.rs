@@ -529,14 +529,17 @@ impl LinkedOrganization {
                 LeaveOutcome::Unanswered
             }
         };
-        if let Err(error) = self
+        match self
             .registry
             .settle_leave(&organization, noted, outcome)
             .await
         {
-            tracing::warn!(?error, "the leave's outcome was not recorded");
+            Ok(_) => Asked::Left(left),
+            Err(error) => {
+                tracing::warn!(?error, "the leave's outcome was not recorded");
+                Asked::NotRecorded
+            }
         }
-        Asked::Left(left)
     }
 }
 
