@@ -1791,6 +1791,70 @@ export const screens = [
     ],
   },
   {
+    name: "project-browser-menu",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.getByRole("button", { name: "More" }).click()
+      await page.locator("[data-browser-menu]").waitFor()
+    },
+    sources: [
+      "src/desktop/browser/browser-menu.tsx",
+      "src/desktop/browser/browser-view.css",
+    ],
+  },
+  {
+    name: "project-browser-clear",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.getByRole("button", { name: "More" }).click()
+      await page.getByRole("menuitem", { name: "Clear browsing data…" }).click()
+      await page.getByRole("dialog", { name: "Clear browsing data" }).waitFor()
+    },
+    sources: ["src/desktop/browser/clear-browsing.tsx"],
+  },
+  {
+    name: "project-browser-history",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.getByRole("button", { name: "More" }).click()
+      await page.getByRole("menuitem", { name: "History" }).click()
+      await page.locator(".project-history-item").first().waitFor()
+      await page.locator(".project-history-item").first().hover()
+    },
+    sources: [
+      "src/desktop/issues/ui/project-history.tsx",
+      "src/desktop/issues/ui/project-history.css",
+    ],
+  },
+  {
+    name: "project-browser-history-empty",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.evaluate(() => {
+        window.__coherenceNoHistory = true
+      })
+      await page.getByRole("button", { name: "More" }).click()
+      await page.getByRole("menuitem", { name: "History" }).click()
+      await page.getByText("No history yet").waitFor()
+    },
+    sources: [
+      "src/desktop/issues/ui/project-history.tsx",
+      "src/desktop/issues/ui/project-history.css",
+    ],
+  },
+  {
     name: "project-browser-private",
     page: "/desktop.html",
     ready: css.workspace,
@@ -2139,6 +2203,22 @@ async function answerBrowserPane(page) {
               { id: "d3", name: "installer.dmg", state: "failed", canOpen: false },
             ],
           })
+        if (command === "browser_everyday" && args.query.kind === "historyList") {
+          const at = new Date(2026, 0, 15, 11).getTime()
+          const rows = window.__coherenceNoHistory
+            ? []
+            : [
+                { id: "3", url: "https://example.com/", title: "Example Domain", at },
+                {
+                  id: "2",
+                  url: "https://docs.example.org/guide",
+                  title: "Guide",
+                  at: at - 3e6,
+                },
+                { id: "1", url: "https://news.example.net/", title: "", at: at - 9e7 },
+              ]
+          return Promise.resolve({ kind: "visits", rows, more: false })
+        }
         if (command !== "preview_pane")
           return Promise.reject(new Error(`no host for ${command}`))
         if (args.action.kind === "close" || args.action.kind === "place")

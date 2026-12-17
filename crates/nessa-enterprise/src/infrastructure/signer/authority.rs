@@ -4,8 +4,12 @@ use crate::domain::{AuthorityRotation, EnterpriseView};
 use crate::infrastructure::wire::view_bytes;
 use async_trait::async_trait;
 use nessa_auth::domain::pairing::DeviceKey;
-use nessa_deployment::Epoch;
-use nessa_secrets::application::{Rotated, RotatingSigner, SecretStore, SignerError, SignerPublic};
+use nessa_deployment::{Epoch, Fenced};
+use nessa_secrets::application::{
+    KeyWraps, Rotated, RotatingSigner, SecretError, SecretStore, SignerError, SignerPublic,
+};
+use nessa_secrets::infrastructure::{MemoryKeyWrap, MemorySealedRows};
+use nessa_secrets::ScopeClass;
 use std::sync::Arc;
 
 #[must_use]
@@ -26,6 +30,26 @@ impl AuthoritySigner {
         Ok(Self {
             keyring: RotatingSigner::ensure(store, epoch, POLICY)?,
         })
+    }
+
+    pub fn ephemeral(organization: &str) -> Result<Self, SignerError> {
+        let epoch = Epoch::FIRST;
+        let rows = MemorySealedRows::new();
+        if rows.raise(epoch) != Fenced::Holds {
+            return Err(SignerError::Deposed);
+        }
+        let wrap = |class| {
+            MemoryKeyWrap::generate(class)
+                .map_err(|error| SignerError::Store(SecretError::from(error)))
+        };
+        let wraps = KeyWraps::new(
+            organization,
+            Arc::new(wrap(ScopeClass::Org)?),
+            "embedded",
+            Arc::new(wrap(ScopeClass::Cell)?),
+        )
+        .map_err(|error| SignerError::Store(SecretError::from(error)))?;
+        Self::ensure(SecretStore::new(Arc::new(rows), wraps), epoch)
     }
 
     pub fn sign_view(&self, view: EnterpriseView) -> Result<SignedView, SignerError> {

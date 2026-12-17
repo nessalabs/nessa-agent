@@ -214,12 +214,23 @@ export default story(
         })
         const page = await context.newPage()
         page.on("pageerror", (error) => pageErrors.push(`pageerror: ${error.message}`))
+        const startupSentences: Readonly<Record<string, unknown>> = startupRefusals
+        const startupSentence =
+          scenario.calm && Object.hasOwn(startupSentences, scenario.calm)
+            ? startupSentences[scenario.calm]
+            : undefined
+        const startupLog =
+          typeof startupSentence === "string" ? startupSentence : undefined
         page.on("console", (message) => {
           if (message.type() !== "error") return
           if (
             scenario.endpoint === NO_GATEWAY &&
-            /WebSocket connection to '.+\/session' failed/.test(message.text())
+            /WebSocket connection to '.+\/session' failed|Connecting to '.+\/session' violates the following Content Security Policy/.test(
+              message.text(),
+            )
           )
+            return
+          if (startupLog !== undefined && message.text() === `[nessa] ${startupLog}`)
             return
           pageErrors.push(`console.error: ${message.text()}`)
         })

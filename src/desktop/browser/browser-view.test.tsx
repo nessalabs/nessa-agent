@@ -18,7 +18,8 @@ function show(node: ReactNode) {
   )
 }
 
-vi.mock("../../host/window", () => ({
+vi.mock("../../host/window", async (importOriginal) => ({
+  ...(await importOriginal<typeof import("../../host/window")>()),
   previewPane: vi.fn(),
   listenBrowserBlocked: vi.fn(async () => () => {}),
   listenBrowserPasskey: vi.fn(async () => () => {}),

@@ -255,6 +255,7 @@ fn every_schema_bound_is_the_rust_constant_that_owns_it() {
         ("/$defs/GroupId/maxLength", count(MAX_IDENTIFIER_BYTES)),
         ("/$defs/PersonName/maxLength", count(MAX_PERSON_NAME_CHARS)),
         ("/$defs/OrgName/maxLength", count(MAX_NAME_CHARS)),
+        ("/$defs/EnterpriseName/maxLength", count(MAX_NAME_CHARS)),
         ("/$defs/TeamName/maxLength", count(MAX_GROUP_NAME_CHARS)),
         ("/$defs/Revision/maximum", MAX_REVISION),
         ("/$defs/Counter/maximum", MAX_REVISION),

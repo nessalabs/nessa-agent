@@ -9,6 +9,65 @@ use nessa_auth::application::dto::{
 use nessa_auth::domain::pairing::{ConsentIntentId, DeviceKey, InvitationId};
 use serde::{Deserialize, Serialize};
 use serde_json::Value;
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum EnterpriseErrorCode {
+    #[serde(rename = "enterprise_not_configured")]
+    EnterpriseNotConfigured,
+    #[serde(rename = "enterprise_unavailable")]
+    EnterpriseUnavailable,
+}
+impl EnterpriseErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum EnterpriseRole {
+    #[serde(rename = "admin")]
+    Admin,
+    #[serde(rename = "member")]
+    Member,
+}
+impl EnterpriseRole {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Admin => "admin",
+            Self::Member => "member",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseOrganization {
+    pub organization_id: String,
+    pub name: String,
+    pub state: String,
+    pub yours: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseViewAge {
+    pub revision: u64,
+    pub issued_at_ms: u64,
+    pub age_ms: u64,
+    pub max_age_ms: u64,
+    pub fresh: bool,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseStatusResult {
+    pub enterprise_id: String,
+    pub name: String,
+    pub of_one: bool,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub role: Option<EnterpriseRole>,
+    pub organizations: Vec<EnterpriseOrganization>,
+    pub complete: bool,
+    pub view: EnterpriseViewAge,
+}
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SharedResourceRef {
@@ -10747,6 +10806,7 @@ pub mod product_method {
     pub const ORG_LINK: &str = "org.link";
     pub const ORG_GATEWAY_PROOF: &str = "org.gatewayProof";
     pub const ORG_UNLINK: &str = "org.unlink";
+    pub const ENTERPRISE_STATUS: &str = "enterprise.status";
     pub const ORG_LINK_STATUS: &str = "org.linkStatus";
     pub const GUEST_REFRESH: &str = "guest.refresh";
     pub const GUEST_KEY: &str = "guest.key";
@@ -10993,7 +11053,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 323
+                items.len() <= 324
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -11307,6 +11367,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "org.link",
     "org.gatewayProof",
     "org.unlink",
+    "enterprise.status",
     "org.linkStatus",
     "guest.refresh",
     "guest.key",
@@ -11698,6 +11759,7 @@ pub enum ProductMethod {
     OrgLink,
     OrgGatewayProof,
     OrgUnlink,
+    EnterpriseStatus,
     OrgLinkStatus,
     GuestRefresh,
     GuestKey,
@@ -12027,6 +12089,7 @@ impl ProductMethod {
         ProductMethod::OrgLink,
         ProductMethod::OrgGatewayProof,
         ProductMethod::OrgUnlink,
+        ProductMethod::EnterpriseStatus,
         ProductMethod::OrgLinkStatus,
         ProductMethod::GuestRefresh,
         ProductMethod::GuestKey,
@@ -12363,6 +12426,7 @@ impl ProductMethod {
             "org.link" => Some(ProductMethod::OrgLink),
             "org.gatewayProof" => Some(ProductMethod::OrgGatewayProof),
             "org.unlink" => Some(ProductMethod::OrgUnlink),
+            "enterprise.status" => Some(ProductMethod::EnterpriseStatus),
             "org.linkStatus" => Some(ProductMethod::OrgLinkStatus),
             "guest.refresh" => Some(ProductMethod::GuestRefresh),
             "guest.key" => Some(ProductMethod::GuestKey),
@@ -12698,6 +12762,7 @@ impl ProductMethod {
             ProductMethod::OrgLink => "org.link",
             ProductMethod::OrgGatewayProof => "org.gatewayProof",
             ProductMethod::OrgUnlink => "org.unlink",
+            ProductMethod::EnterpriseStatus => "enterprise.status",
             ProductMethod::OrgLinkStatus => "org.linkStatus",
             ProductMethod::GuestRefresh => "guest.refresh",
             ProductMethod::GuestKey => "guest.key",
@@ -13029,6 +13094,7 @@ impl ProductMethod {
             ProductMethod::OrgLink => Some("credential.manage"),
             ProductMethod::OrgGatewayProof => Some("credential.manage"),
             ProductMethod::OrgUnlink => Some("credential.manage"),
+            ProductMethod::EnterpriseStatus => Some("conversation.write"),
             ProductMethod::OrgLinkStatus => Some("conversation.write"),
             ProductMethod::GuestRefresh => Some("conversation.write"),
             ProductMethod::GuestKey => Some("credential.manage"),
@@ -13361,6 +13427,7 @@ impl ProductMethod {
             ProductMethod::OrgLink => false,
             ProductMethod::OrgGatewayProof => false,
             ProductMethod::OrgUnlink => false,
+            ProductMethod::EnterpriseStatus => false,
             ProductMethod::OrgLinkStatus => false,
             ProductMethod::GuestRefresh => true,
             ProductMethod::GuestKey => false,
@@ -13691,6 +13758,7 @@ impl ProductMethod {
             ProductMethod::OrgLink => ProductLane::Requests,
             ProductMethod::OrgGatewayProof => ProductLane::Requests,
             ProductMethod::OrgUnlink => ProductLane::Requests,
+            ProductMethod::EnterpriseStatus => ProductLane::Requests,
             ProductMethod::OrgLinkStatus => ProductLane::Requests,
             ProductMethod::GuestRefresh => ProductLane::Requests,
             ProductMethod::GuestKey => ProductLane::Requests,
@@ -14040,6 +14108,7 @@ impl ProductMethod {
             ProductMethod::OrgLink => Some(&["OrgLinkStatusResult"]),
             ProductMethod::OrgGatewayProof => Some(&["OrgGatewayProofResult"]),
             ProductMethod::OrgUnlink => Some(&["OrgUnlinkResult"]),
+            ProductMethod::EnterpriseStatus => Some(&["EnterpriseStatusResult"]),
             ProductMethod::OrgLinkStatus => Some(&["OrgLinkStatusResult"]),
             ProductMethod::GuestRefresh => Some(&["GuestRefreshResult"]),
             ProductMethod::GuestKey => Some(&["GuestKeyResult"]),
@@ -15017,6 +15086,10 @@ impl ProductMethod {
                 Value::Object(fields) if fields.is_empty() => ProductParams::OrgUnlink,
                 _ => return Err(ParamsRefused),
             },
+            ProductMethod::EnterpriseStatus => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::EnterpriseStatus,
+                _ => return Err(ParamsRefused),
+            },
             ProductMethod::OrgLinkStatus => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::OrgLinkStatus,
                 _ => return Err(ParamsRefused),
@@ -15436,6 +15509,7 @@ pub enum ProductParams {
     OrgLink(OrgLinkParams),
     OrgGatewayProof(OrgGatewayProofParams),
     OrgUnlink,
+    EnterpriseStatus,
     OrgLinkStatus,
     GuestRefresh(GuestRefreshParams),
     GuestKey,
@@ -15796,6 +15870,7 @@ impl ProductParams {
             ProductParams::OrgLink(_) => ProductMethod::OrgLink,
             ProductParams::OrgGatewayProof(_) => ProductMethod::OrgGatewayProof,
             ProductParams::OrgUnlink => ProductMethod::OrgUnlink,
+            ProductParams::EnterpriseStatus => ProductMethod::EnterpriseStatus,
             ProductParams::OrgLinkStatus => ProductMethod::OrgLinkStatus,
             ProductParams::GuestRefresh(_) => ProductMethod::GuestRefresh,
             ProductParams::GuestKey => ProductMethod::GuestKey,

@@ -66,6 +66,7 @@ import { probes as sshWeb } from "./probes/ssh-web.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
+import { probes as browserPageCover } from "./probes/browser-page-cover.mjs"
 import { probes as browserProfile } from "./probes/browser-profile.mjs"
 import { probes as browserBridgeGrant } from "./probes/browser-bridge-grant.mjs"
 import { probes as browserBridgeEffect } from "./probes/browser-bridge-effect.mjs"
@@ -217,6 +218,7 @@ const probes = [
   ...hostBundle,
   ...cloudBoxInstall,
   ...browserTabPreview,
+  ...browserPageCover,
   ...browserProfile,
   ...browserBridgeGrant,
   ...browserBridgeEffect,

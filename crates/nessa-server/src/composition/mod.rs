@@ -60,6 +60,7 @@ mod current_agent;
 #[cfg(unix)]
 mod github;
 mod github_app;
+mod github_issue_provider;
 mod github_relay;
 #[cfg(unix)]
 mod github_tools;
@@ -102,6 +103,7 @@ mod cell;
 mod deployment_command;
 mod deployment_restore;
 mod egress;
+mod enterprise_link;
 mod hosted;
 mod identity;
 #[cfg(unix)]

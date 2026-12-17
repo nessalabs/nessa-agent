@@ -50,6 +50,13 @@
       "pattern": "^\\S([\\s\\S]*\\S)?$",
       "description": "nessa_enterprise::domain::OrgName: 1 to 64 characters with no surrounding whitespace or control characters."
     },
+    "EnterpriseName": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 64,
+      "pattern": "^\\S([\\s\\S]*\\S)?$",
+      "description": "nessa_enterprise::domain::EnterpriseName: 1 to 64 characters with no surrounding whitespace or control characters."
+    },
     "TeamName": {
       "type": "string",
       "minLength": 1,
@@ -1146,6 +1153,13 @@
         "enterprise": {
           "$ref": "#/$defs/EnterpriseId"
         },
+        "name": {
+          "$ref": "#/$defs/EnterpriseName"
+        },
+        "ofOne": {
+          "type": "boolean",
+          "description": "True for an enterprise of one, derived from who administers the enterprise (the organization's own admins); never stored."
+        },
         "organization": {
           "$ref": "#/$defs/OrganizationId"
         },
@@ -1223,6 +1237,8 @@
         "issuedAtMs",
         "maxAgeMs",
         "memberships",
+        "name",
+        "ofOne",
         "offers",
         "organization",
         "orgs",

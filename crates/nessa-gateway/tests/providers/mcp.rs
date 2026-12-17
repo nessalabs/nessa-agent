@@ -1,3 +1,5 @@
+use super::super::slot_reads::{SlotJob, SlotKey};
+use super::super::slots::{SlotError, SlotName};
 use super::super::writes::{ProviderWrite, WriteJob, WriteOutcome, WriteRefusal};
 use super::*;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
@@ -146,7 +148,7 @@ impl World {
         intent: &str,
         permitted: bool,
     ) -> WriteOutcome {
-        self.send_within(node, act, intent, permitted, None, self.store.clone())
+        self.send_within(node, act, intent, &[permitted], None, self.store.clone())
             .await
             .expect("an uncut write finishes")
     }
@@ -156,7 +158,7 @@ impl World {
         node: &Path,
         act: WriteAct,
         intent: &str,
-        permitted: bool,
+        permits: &[bool],
         cut: Option<Duration>,
         journal: Arc<dyn ProviderWriteJournal>,
     ) -> Option<WriteOutcome> {
@@ -198,7 +200,10 @@ impl World {
             60,
         );
         let fence = |_| -> futures_util::future::BoxFuture<'_, _> { Box::pin(async { None }) };
-        let admitted = move || -> futures_util::future::BoxFuture<'_, bool> {
+        let asked = std::sync::atomic::AtomicUsize::new(0);
+        let admitted = || -> futures_util::future::BoxFuture<'_, bool> {
+            let at = asked.fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+            let permitted = permits[at.min(permits.len() - 1)];
             Box::pin(async move { permitted })
         };
         let exchanged = super::super::writes::exchange(
@@ -228,6 +233,32 @@ impl World {
             return None;
         }
         Some(job.finish(journal.as_ref(), "run-1", None, 70).await)
+    }
+
+    async fn slot(&self, node: &Path, mut job: SlotJob) -> SlotJob {
+        let mut process = crate::core::infrastructure::process::start(
+            node,
+            &[script().into_os_string()],
+            self.directory.path(),
+            Vec::new(),
+        )
+        .unwrap();
+        let input = std::mem::replace(&mut process.input, Box::new(tokio::io::sink()));
+        let output = std::mem::replace(&mut process.output, Box::new(tokio::io::empty()));
+        let client = Client::open(
+            input,
+            output,
+            Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        )
+        .await
+        .unwrap();
+        super::super::slot_reads::exchange(&client, &mut job).await;
+        client.close().await;
+        let _ = process
+            .control
+            .cleanup(Duration::from_millis(250), Duration::from_secs(1))
+            .await;
+        job
     }
 
     async fn receipt(&self, intent: &str) -> (String, Option<String>) {
@@ -458,7 +489,7 @@ async fn spec_provider_026_dropped_write_settles_unknown() {
                 &node,
                 react(true),
                 "r1",
-                true,
+                &[true],
                 Some(Duration::from_secs(2)),
                 world.store.clone(),
             )
@@ -549,7 +580,7 @@ async fn spec_provider_026_failed_settle_keeps_the_known_outcome() {
     };
     assert_eq!(
         world
-            .send_within(&node, react, "r1", true, None, journal)
+            .send_within(&node, react, "r1", &[true], None, journal)
             .await,
         Some(WriteOutcome::Unknown),
         "the caller is told unknown while the receipt is not yet settled"
@@ -674,4 +705,187 @@ async fn spec_provider_026_reaction_refused_when_stale() {
         WriteOutcome::Refused(WriteRefusal::Unsupported)
     );
     assert_eq!(world.read()["sent"]["provider_react"], 1);
+}
+
+fn key(version: &str) -> SlotKey {
+    SlotKey {
+        scope: "s1".to_owned(),
+        handle: "h1".to_owned(),
+        version: version.to_owned(),
+    }
+}
+
+fn offers_job() -> SlotJob {
+    SlotJob::Offers {
+        scope: "s1".to_owned(),
+        answer: None,
+    }
+}
+
+fn page_job(version: &str) -> SlotJob {
+    SlotJob::Page(Box::new(super::super::slot_reads::PageJob {
+        key: key(version),
+        slot: SlotName::IssueDetails,
+        answer: None,
+    }))
+}
+
+fn offered(job: SlotJob) -> Result<super::super::slot_reads::Offered, SlotError> {
+    match job {
+        SlotJob::Offers { answer, .. } => answer.expect("the offers were answered"),
+        SlotJob::Page(_) => panic!("an offers job stays an offers job"),
+    }
+}
+
+fn shown(job: SlotJob) -> Result<Option<super::super::slots::SlotPage>, SlotError> {
+    match job {
+        SlotJob::Page(job) => job.answer.expect("the page was answered"),
+        SlotJob::Offers { .. } => panic!("a page job stays a page job"),
+    }
+}
+
+fn with_page(world: &World) {
+    let mut pages = world.read();
+    pages["pages"] = json!({
+        "ui://scripted/details": { "slot": "issue.details", "html": "<p>extras</p>", "prefersBorder": true }
+    });
+    world.write(pages);
+}
+
+#[tokio::test]
+async fn a_slot_page_reads_the_issue_at_its_version_and_the_page_the_provider_lists() {
+    let Some(node) = node() else {
+        eprintln!("node is not installed; the scripted provider cannot run");
+        return;
+    };
+    let world = world(json!({ "h1": item("s1", "a#1", "v1", "First") }), &["s1"]).await;
+    with_page(&world);
+
+    let offers = offered(world.slot(&node, offers_job()).await).unwrap();
+    assert_eq!(
+        offers.uri(SlotName::IssueDetails),
+        Some("ui://scripted/details")
+    );
+    assert_eq!(
+        world.read()["calls"].get("provider_read"),
+        None,
+        "offers read no item"
+    );
+
+    let page = shown(world.slot(&node, page_job("v1")).await)
+        .unwrap()
+        .unwrap();
+    assert_eq!(page.uri, "ui://scripted/details");
+    assert_eq!(page.html, "<p>extras</p>");
+    assert_eq!(page.prefers_border, Some(true));
+    assert_eq!(page.content["title"], "First");
+    assert_eq!(page.native, json!({ "item": "a#1" }));
+
+    world.put("h1", item("s1", "a#1", "v2", "First"));
+    assert_eq!(
+        shown(world.slot(&node, page_job("v1")).await),
+        Ok(None),
+        "a version the provider has moved past shows the plain issue until the mirror follows"
+    );
+}
+
+#[tokio::test]
+async fn a_revoked_scope_ends_both_slot_reads() {
+    let Some(node) = node() else {
+        eprintln!("node is not installed; the scripted provider cannot run");
+        return;
+    };
+    let world = world(json!({ "h1": item("s1", "a#1", "v1", "First") }), &["s1"]).await;
+    with_page(&world);
+    let mut revoked = world.read();
+    revoked["revoked"] = json!(["s1"]);
+    world.write(revoked);
+    assert_eq!(
+        offered(world.slot(&node, offers_job()).await),
+        Err(SlotError::Revoked)
+    );
+    assert_eq!(
+        shown(world.slot(&node, page_job("v1")).await),
+        Err(SlotError::Revoked)
+    );
+}
+
+#[tokio::test]
+async fn a_slot_page_ends_for_a_local_only_or_gone_item() {
+    let Some(node) = node() else {
+        eprintln!("node is not installed; the scripted provider cannot run");
+        return;
+    };
+    let mut local = item("s1", "a#1", "v1", "First");
+    local["classification"] = json!("localOnly");
+    let world = world(json!({ "h1": local }), &["s1"]).await;
+    with_page(&world);
+    assert_eq!(
+        shown(world.slot(&node, page_job("v1")).await),
+        Err(SlotError::Revoked)
+    );
+    world.remove("h1");
+    assert_eq!(
+        shown(world.slot(&node, page_job("v1")).await),
+        Err(SlotError::Revoked)
+    );
+    assert_eq!(world.read()["sent"].get("resources/read"), None);
+}
+
+#[tokio::test]
+async fn a_slot_the_provider_does_not_list_reads_no_item_and_no_page() {
+    let Some(node) = node() else {
+        eprintln!("node is not installed; the scripted provider cannot run");
+        return;
+    };
+    let world = world(json!({ "h1": item("s1", "a#1", "v1", "First") }), &["s1"]).await;
+    assert_eq!(shown(world.slot(&node, page_job("v1")).await), Ok(None));
+    let world_now = world.read();
+    assert_eq!(world_now["calls"].get("provider_read"), None);
+    assert_eq!(world_now["calls"].get("provider_visible"), None);
+    assert_eq!(world_now["sent"].get("resources/read"), None);
+}
+
+#[tokio::test]
+async fn a_write_refused_after_its_receipt_is_journalled_is_not_sent() {
+    let Some(node) = node() else {
+        eprintln!("node is not installed; the scripted provider cannot run");
+        return;
+    };
+    let world = world(json!({ "h1": item("s1", "a#1", "v1", "First") }), &["s1"]).await;
+    world.sync(&node).await;
+    let outcome = world
+        .send_within(
+            &node,
+            comment("late"),
+            "i1",
+            &[true, false],
+            None,
+            world.store.clone(),
+        )
+        .await;
+    assert_eq!(outcome, Some(WriteOutcome::Denied));
+    assert_eq!(
+        world.receipt("i1").await,
+        ("failed".to_owned(), Some("withdrawn".to_owned())),
+        "the receipt says why nothing was sent"
+    );
+    assert_eq!(world.read()["calls"].get("provider_comment"), None);
+}
+
+#[tokio::test]
+async fn a_local_only_description_offers_no_page() {
+    let Some(node) = node() else {
+        eprintln!("node is not installed; the scripted provider cannot run");
+        return;
+    };
+    let world = world(json!({ "h1": item("s1", "a#1", "v1", "First") }), &["s1"]).await;
+    with_page(&world);
+    let mut local = world.read();
+    local["describeClassification"] = json!("localOnly");
+    world.write(local);
+    let offers = offered(world.slot(&node, offers_job()).await).unwrap();
+    assert_eq!(offers.uri(SlotName::IssueDetails), None);
+    assert_eq!(shown(world.slot(&node, page_job("v1")).await), Ok(None));
+    assert_eq!(world.read()["sent"].get("resources/read"), None);
 }

@@ -7,6 +7,14 @@ fn link() -> SlotLink {
         scope: "repository-1".to_owned(),
         handle: "I_1".to_owned(),
         version: "v1".to_owned(),
+    }
+}
+
+fn page() -> SlotPage {
+    SlotPage {
+        uri: "ui://github/issue-details".to_owned(),
+        html: "<p>extras</p>".to_owned(),
+        prefers_border: None,
         content: json!({
             "kind": "issue", "title": "T", "body": "", "workflow": {"state": "todo", "native": "open", "labels": []},
             "assignees": [], "comments": [], "reviewHandles": [], "url": null,
@@ -18,7 +26,7 @@ fn link() -> SlotLink {
 
 #[test]
 fn a_slot_input_names_only_its_own_issue() {
-    let input = slot_input(SlotName::IssueDetails, &link());
+    let input = slot_input(SlotName::IssueDetails, &link(), &page());
     assert!(input.is_some(), "{:?}", input);
     let input = input.unwrap_or_default();
     let mut keys: Vec<_> = input
@@ -35,12 +43,12 @@ fn a_slot_input_names_only_its_own_issue() {
 
 #[test]
 fn a_link_the_contract_does_not_allow_makes_no_input() {
-    let mut bad = link();
+    let mut bad = page();
     bad.native = json!("not an object");
-    assert_eq!(slot_input(SlotName::IssueDetails, &bad), None);
-    let mut bad = link();
+    assert_eq!(slot_input(SlotName::IssueDetails, &link(), &bad), None);
+    let mut bad = page();
     bad.content = json!({"kind": "issue"});
-    assert_eq!(slot_input(SlotName::IssueDetails, &bad), None);
+    assert_eq!(slot_input(SlotName::IssueDetails, &link(), &bad), None);
 }
 
 #[test]
@@ -63,6 +71,7 @@ fn an_ended_connection_opens_and_holds_no_page() {
         issue: IssueId::new("issue").unwrap(),
         slot: SlotName::IssueDetails,
         source_version: 1,
+        issue_version: 1,
         grant: "github:1".to_owned(),
         version: "v1".to_owned(),
     };

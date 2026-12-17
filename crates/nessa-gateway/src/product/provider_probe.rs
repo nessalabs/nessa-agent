@@ -37,6 +37,24 @@ pub(super) enum Purpose {
     Release(u64),
 }
 
+pub(super) fn admitted_actions(purpose: Purpose) -> Vec<&'static str> {
+    let mut actions = Vec::new();
+    if !matches!(purpose, Purpose::Release(_)) {
+        actions.push(product_method::PROVIDERS_PROBE);
+    }
+    actions.push(product_method::ISSUE_SET_SOURCE);
+    if let Purpose::Board(_, _, method) = purpose {
+        actions.push(method);
+        if matches!(
+            method,
+            product_method::CHANGES_READ | product_method::PROVIDERS_CLOSE_ISSUE
+        ) {
+            actions.push(product_method::ISSUE_LIST);
+        }
+    }
+    actions
+}
+
 pub(super) async fn project_admission(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -51,18 +69,8 @@ pub(super) async fn project_admission(
         return Err("forbidden");
     };
     let action = product_method::ISSUE_SET_SOURCE;
-    if !matches!(purpose, Purpose::Release(_)) {
-        admit_action(state, &current, product_method::PROVIDERS_PROBE).await?;
-    }
-    admit_action(state, &current, action).await?;
-    if let Purpose::Board(_, _, method) = purpose {
+    for method in admitted_actions(purpose) {
         admit_action(state, &current, method).await?;
-        if matches!(
-            method,
-            product_method::CHANGES_READ | product_method::PROVIDERS_CLOSE_ISSUE
-        ) {
-            admit_action(state, &current, product_method::ISSUE_LIST).await?;
-        }
     }
     let owner = requested_owner(&current, None).ok_or("forbidden")?;
     let service = state.issues.as_ref().ok_or("temporarily_unavailable")?;

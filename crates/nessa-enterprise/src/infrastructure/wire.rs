@@ -1,11 +1,12 @@
 use crate::application::SignedView;
 use crate::domain::{
-    Acceptance, AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseView, HeldMark,
-    IdentitySource, InviteId, Issuer, JoiningPeople, JoiningPerson, Membership, MembershipSource,
-    Milliseconds, OrgEntry, OrgKeys, OrgName, OrgPolicy, OrgPublication, OrgState, PersonId,
-    PersonRecord, PublicationParts, Recovery, Refusal, Revision, ShareSubject, Sharing, Standing,
-    Subject, TeamEntry, TeamMembers, VerifiedEmail, ViewOffer, ViewParts, MAX_ENTERPRISE_ADMINS,
-    MAX_KEPT_ROTATIONS, MAX_NEEDS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, SIGNATURE_BYTES,
+    Acceptance, AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseName,
+    EnterpriseView, HeldMark, IdentitySource, InviteId, Issuer, JoiningPeople, JoiningPerson,
+    Membership, MembershipSource, Milliseconds, OrgEntry, OrgKeys, OrgName, OrgPolicy,
+    OrgPublication, OrgState, PersonId, PersonRecord, PublicationParts, Recovery, Refusal,
+    Revision, ShareSubject, Sharing, Standing, Subject, TeamEntry, TeamMembers, VerifiedEmail,
+    ViewOffer, ViewParts, MAX_ENTERPRISE_ADMINS, MAX_KEPT_ROTATIONS, MAX_NEEDS,
+    MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, SIGNATURE_BYTES,
 };
 use crate::domain::{AuthorityRotation, SignedRotation};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -484,6 +485,8 @@ struct WireRecovery {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct WireView {
     enterprise: String,
+    name: String,
+    of_one: bool,
     organization: String,
     revision: u64,
     issued_at_ms: u64,
@@ -1109,6 +1112,8 @@ pub fn decode_request(text: &str) -> Result<Request, WireError> {
 fn wire_view(view: &EnterpriseView) -> WireView {
     WireView {
         enterprise: view.enterprise().as_str().to_owned(),
+        name: view.name().as_str().to_owned(),
+        of_one: view.of_one(),
         organization: view.organization().as_str().to_owned(),
         revision: view.revision().get(),
         issued_at_ms: view.issued_at_ms(),
@@ -1224,7 +1229,7 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
         |offer| (offer.resource_org.clone(), offer.subject.clone()),
         "offers",
     )?;
-    let orgs = wire
+    let orgs: Vec<OrgEntry> = wire
         .orgs
         .into_iter()
         .map(|entry| {
@@ -1318,8 +1323,16 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
             ))
         })
         .transpose()?;
+    let own = organization(wire.organization.clone())?;
+    if wire.of_one && !matches!(orgs.as_slice(), [only] if only.organization == own) {
+        return Err(malformed(
+            "ofOne: an enterprise of one lists only its own organization".to_owned(),
+        ));
+    }
     Ok(EnterpriseView::new(ViewParts {
         enterprise: domain(EnterpriseId::new(wire.enterprise))?,
+        name: domain(EnterpriseName::new(wire.name))?,
+        of_one: wire.of_one,
         organization: organization(wire.organization)?,
         revision: revision(wire.revision)?,
         issued_at_ms: milliseconds(wire.issued_at_ms)?,

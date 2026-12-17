@@ -76,7 +76,9 @@ OrgPublication      { organization, revision: u64, policy: Option<OrgPolicy>,
                     bounds: 10000 members, 1000 teams, 10000 needs; admins and team members
                     are members; a team member's team is a published team
 Membership          { person: PersonId, organization: OrganizationId }
-EnterpriseView      { enterprise, organization, revision, issued_at_ms, max_age_ms,
+EnterpriseView      { enterprise, name: EnterpriseName, of_one: bool (derived from
+                      who administers the enterprise, never stored), organization,
+                      revision, issued_at_ms, max_age_ms,
                       identity: IdentitySource, policy: OrgPolicy (default),
                       orgs: [OrgEntry], people: [PersonRecord], memberships: [Membership],
                       teams: [{ organization, group, name }],
@@ -166,7 +168,7 @@ Track G does today, and the new cross-organization permits add the
 | `EnterprisePolicyEvaluator` | authority | `evaluate(actor, change, record)` | allow or refuse, from Cedar |
 | `EnterpriseIdSource` | authority | `person_id()`, `enterprise_id()`, `invite_id()` | a fresh id |
 | `EnterpriseSigner` | authority | `sign(view)`, `current_key()`; signs the canonical bytes of the view (schema `Signing`, checked against the known Ed25519 answer in the vectors; a signed view is sent exactly as its canonical bytes, every list in the order the encoder writes it, and `decode_response` refuses a view that would decode to other bytes than were sent) under `SigningDomain` `nessa-enterprise-view/v1`, rotations over the canonical bytes of `{ from, to }` under `nessa-enterprise-rotation/v1`. `AuthoritySigner` sits on `nessa_secrets::RotatingSigner`, made with a fixed `RotationPolicy` (that domain, that body, `MAX_KEPT_ROTATIONS` kept): the private key and the kept rotations in one reserved deployment secret (`rotating-signer`, which no caller of the secret store can read, write or remove and a verify-only KMS grant cannot decrypt), written by compare-and-set under the deployment fence and opened again only when its revision moves. Rotation is not on the port: `AuthoritySigner::rotate(epoch, from)` answers no rotation when the keyring no longer holds `from` or moved before the write, and otherwise `KeyRotated { epoch, rotation, before, after }` (the keyring revisions), which `nessa enterprise rotate-key` (E1c) records with its initiator in the authority's audit | `SignedView { view, signature, rotations }`; `SignerFault::Unavailable` (the store or key service did not answer, or the leader was deposed) or `SignerFault::Damaged` (the keyring is missing or does not open) |
-| `ViewCache` | organization | `held()`, `offer(view)` | `Applied`, `Dropped(reason)` |
+| `ViewCache` | organization | `held()`, `offer(signed view)` (through `signer::receive`, keeping the pinned keys it answers) | `Applied`, `Dropped(reason)` |
 | `PersonDirectory` | organization | `resolve(binding)`, `person(id)`, `search(query, after)`, `teams(org)` | reads the held view only |
 | `SiblingTrust` | organization | `vouches(signer, person, now)` | `Keys(..)`, `NotSibling`, `NotMember`, `ViewTooOld` |
 
@@ -323,7 +325,7 @@ ENTORG-012). Section 3 states both.
 
 - **`domain`** holds the facts and the pure rules. Nothing there reads a clock, a store or the network: callers pass the time, the Cedar answer and where an organization is held, and get back a decision or a set of facts.
 - **`application`** holds the ports and the `Authority`. The authority asks the policy about a change at the revision it read, then hands the change and that answer to the store, which refuses an answer given at any other revision.
-- **`infrastructure`** holds the in-memory authority (store and feed under one lock, for tests and the embedded enterprise of one until E1's composition), the SQL store (`sql`, SQLite and Postgres, with its storage codec), the view signer on `nessa-secrets`' rotating signer and the organization side check of signed views (`signer::receive`), the Cedar policy for who may make each change, and the wire codec.
+- **`infrastructure`** holds the in-memory authority (store and feed under one lock, for tests and the embedded enterprise of one until E1's composition), the SQL store (`sql`, SQLite and Postgres, with its storage codec), the view signer on `nessa-secrets`' rotating signer (`AuthoritySigner::ephemeral` keeps its keyring in memory, for the embedded enterprise of one whose authority is in memory too: both start again with the gateway, so its view cache pins the fresh key) and the organization side check of signed views (`signer::receive`), the Cedar policy for who may make each change, and the wire codec.
 
 ```text
 caller ──▶ Authority ──▶ EnterprisePolicyEvaluator (Cedar, at revision r)

@@ -890,6 +890,7 @@ const covers: Record<string, string> = {
   "place-view": "place-view",
   connecting: "connecting-splash",
   "workspace-first-launch": "workspace-first-launch",
+  "browser-page": "workspace-browser-cover",
   "artifact-rail": "artifact-rail",
 }
 

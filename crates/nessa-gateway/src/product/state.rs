@@ -114,6 +114,7 @@ pub struct ProductRouteState {
     pub accounts: AccountRoutes,
     pub terminals: TerminalRoutes,
     pub(crate) provider_probe: Option<Arc<Probe>>,
+    #[cfg(test)]
     pub(crate) provider_slots: Option<Arc<dyn crate::providers::slots::ProviderSlots>>,
     pub(crate) slot_pages: Option<Arc<std::sync::Mutex<crate::providers::slot_pages::SlotPages>>>,
     /// Issues (`issue.*`, nessa-agent#1540). Without it every method answers
@@ -348,6 +349,7 @@ pub struct AccountRoutes {
     pub vault: Option<Arc<super::VaultRoutes>>,
     pub vault_lease: Option<nessa_vault::application::Lease>,
     pub org: Option<Arc<crate::org_attest::application::OrgAttest>>,
+    pub enterprise: Option<Arc<crate::enterprise::application::EnterpriseLink>>,
     pub guests: Option<Arc<GuestRoutes>>,
     pub bridges: Option<Arc<crate::guest_bridge::application::GuestBridges>>,
 }
@@ -491,6 +493,7 @@ impl ProductRouteState {
             terminals: TerminalRoutes::default(),
             issues: None,
             provider_probe: None,
+            #[cfg(test)]
             provider_slots: None,
             slot_pages: None,
             preview_connections: None,
@@ -515,7 +518,8 @@ impl ProductRouteState {
         self
     }
 
-    pub fn with_provider_slots(
+    #[cfg(test)]
+    pub(crate) fn with_provider_slots(
         mut self,
         slots: Arc<dyn crate::providers::slots::ProviderSlots>,
     ) -> Self {
@@ -815,6 +819,14 @@ impl ProductRouteState {
     /// Register the organization's `org.*` and `share.offer*` methods.
     pub fn with_org(mut self, org: Arc<crate::org_attest::application::OrgAttest>) -> Self {
         self.accounts.org = Some(org);
+        self
+    }
+
+    pub fn with_enterprise(
+        mut self,
+        link: Arc<crate::enterprise::application::EnterpriseLink>,
+    ) -> Self {
+        self.accounts.enterprise = Some(link);
         self
     }
 

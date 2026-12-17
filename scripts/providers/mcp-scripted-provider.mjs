@@ -73,6 +73,18 @@ function current({ handle, version }) {
 
 const HANG = Symbol("hang")
 
+function writable({ handle }) {
+  const entry = world().items[handle]
+  return !entry || entry.gone ? failure("gone") : null
+}
+
+function moved(state, handle) {
+  const entry = state.items[handle]
+  if (!state.bumpOnWrite || !entry) return
+  entry.version = `${entry.version}.w`
+  state.log.push({ ...entry, kind: "put", handle })
+}
+
 function sent(state, tool, answer) {
   state.sent ??= {}
   state.sent[tool] = (state.sent[tool] ?? 0) + 1
@@ -86,7 +98,14 @@ function sent(state, tool, answer) {
 
 const tools = {
   provider_describe: () =>
-    result({ protocol: "nessa.provider/1", classification: "shareable", slots: [] }),
+    result({
+      protocol: "nessa.provider/1",
+      classification: world().describeClassification ?? "shareable",
+      slots: Object.entries(world().pages ?? {}).map(([uri, page]) => ({
+        slot: page.slot,
+        uri,
+      })),
+    }),
   provider_open: ({ scope }) =>
     (world().revoked ?? []).includes(scope)
       ? failure("revoked")
@@ -123,25 +142,50 @@ const tools = {
     })
   },
   provider_comment: (input) => {
-    const [, refused] = current(input)
+    const refused = writable(input)
     if (refused) return refused
     const state = world()
     state.comments ??= {}
-    state.comments[input.intent] ??= `C_${Object.keys(state.comments).length + 1}`
+    if (!state.comments[input.intent]) {
+      state.comments[input.intent] = `C_${Object.keys(state.comments).length + 1}`
+      state.posted ??= []
+      state.posted.push({ handle: input.handle, body: input.body })
+      moved(state, input.handle)
+    }
     return sent(state, "provider_comment", {
       classification: "shareable",
       comment: state.comments[input.intent],
     })
   },
   provider_react: (input) => {
-    const [, refused] = current(input)
+    const refused = writable(input)
     if (refused) return refused
     const state = world()
     const target = input.target.kind === "issue" ? "issue" : input.target.comment
     state.reactions ??= {}
     state.reactions[`${input.handle}/${target}/${input.reaction}`] = input.on
+    moved(state, input.handle)
     return sent(state, "provider_react", { classification: "shareable", on: input.on })
   },
+}
+
+function page(uri) {
+  const state = world()
+  state.sent ??= {}
+  state.sent["resources/read"] = (state.sent["resources/read"] ?? 0) + 1
+  save(state)
+  const found = (state.pages ?? {})[uri]
+  if (!found) return { contents: [] }
+  return {
+    contents: [
+      {
+        uri,
+        mimeType: "text/html;profile=mcp-app",
+        text: found.html,
+        _meta: { ui: { prefersBorder: found.prefersBorder ?? false } },
+      },
+    ],
+  }
 }
 
 function answer(message) {
@@ -149,7 +193,7 @@ function answer(message) {
     case "initialize":
       return {
         protocolVersion: "2025-11-25",
-        capabilities: { tools: {} },
+        capabilities: { tools: {}, resources: {} },
         serverInfo: { name: "scripted-provider", version: "1" },
       }
     case "tools/list":
@@ -160,8 +204,17 @@ function answer(message) {
           outputSchema: { type: "object" },
         })),
       }
-    case "tools/call":
+    case "tools/call": {
+      const state = world()
+      state.calls ??= {}
+      state.calls[message.params.name] = (state.calls[message.params.name] ?? 0) + 1
+      save(state)
+      const delay = state.delay?.[message.params.name]
+      if (delay) Atomics.wait(new Int32Array(new SharedArrayBuffer(4)), 0, 0, delay)
       return tools[message.params.name](message.params.arguments ?? {})
+    }
+    case "resources/read":
+      return page(message.params.uri)
     default:
       return {}
   }

@@ -1,6 +1,6 @@
 KNOWN_SEED=bytes(range(32)).hex()
 KNOWN_PUBLIC="A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
-KNOWN_SIGNATURE="R5m_FRtvdC5u2gO5Rz7kXO8KWCewHQNcq5Vh7Bh6VTh-YRVQRXUzBA7amR67wtF1FW7b72K41O5OcG15DqeDCw"
+KNOWN_SIGNATURE="1X8M_OhcUBm8rTecPBjFjGkZ7AMvC-fYbcPbjg6WQLhGxGuUhhiT1AcOysEIboAKNzwK4mAMllgAo1WRQrBHDw"
 
 
 def build(codes):
@@ -18,7 +18,7 @@ def build(codes):
         return {"name":name,"def":"Request","value":{"id":rid,"method":method,"params":params},"schema":schema,"decoder":decoder}
     def A(name,change,schema=True,decoder=True):
         return R(name,"enterprise.admin",{"session":"s","expectedRevision":3,"change":change},schema,decoder)
-    view={"enterprise":"ent-e","organization":"o1","revision":4,"issuedAtMs":1000,"maxAgeMs":600000,"identity":identity,"policy":policy,
+    view={"enterprise":"ent-e","name":"Acme","ofOne":False,"organization":"o1","revision":4,"issuedAtMs":1000,"maxAgeMs":600000,"identity":identity,"policy":policy,
      "orgs":[{"organization":"o1","name":"One","keys":[k(1)],"origin":None,"state":"joined","effectivePolicy":policy},
              {"organization":"o2","name":"Two","keys":[k(2)],"origin":"https://o2.example","state":"leaving","effectivePolicy":policy}],
      "people":[{"id":pa,"bindings":[binding],"email":"a@example.com","displayName":"Ada","standing":"active","changedAt":2}],
@@ -99,6 +99,8 @@ def build(codes):
      S("not modified with an extra field is refused",{"id":"1","result":{"kind":"notModified","extra":1}},False,False),
      S("unchanged with an extra field is refused",{"id":"1","result":{"kind":"unchanged","extra":1}},False,False),
      S("a view without a recovery field is refused",{"id":"1","result":{"kind":"view","view":{k2:v for k2,v in view.items() if k2!="recovery"},"signature":sig,"rotations":[]}},False,False),
+     S("a view of one that lists another organization is refused (the schema cannot say)",{"id":"1","result":{"kind":"view","view":{**view,"ofOne":True},"signature":sig,"rotations":[]}},True,False),
+     S("a view of one listing only its own organization is read",{"id":"1","result":{"kind":"view","view":{**view,"ofOne":True,"orgs":view["orgs"][:1]},"signature":sig,"rotations":[]}}),
      S("a view issued past 2^53-1 is refused",{"id":"1","result":{"kind":"view","view":{**view,"issuedAtMs":9007199254740992},"signature":sig,"rotations":[]}},False,False),
      S("a view with a person bound seventeen times is refused",{"id":"1","result":{"kind":"view","view":{**view,"people":[{**view["people"][0],"bindings":[{**binding,"subject":f"sub-{i}"} for i in range(17)]}]},"signature":sig,"rotations":[]}},False,False),
      S("a view with a person bound twice the same way is refused",{"id":"1","result":{"kind":"view","view":{**view,"people":[{**view["people"][0],"bindings":[binding,binding]}]},"signature":sig,"rotations":[]}},False,False),

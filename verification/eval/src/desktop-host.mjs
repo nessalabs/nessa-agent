@@ -195,6 +195,11 @@ export function gatewayHost({
       if (command === "preview_pane" && typeof window.__fakeBrowser === "function")
         return window.__fakeBrowser(args.key, args.action)
       if (
+        command === "browser_everyday" &&
+        typeof window.__fakeBrowserEveryday === "function"
+      )
+        return window.__fakeBrowserEveryday(args.query)
+      if (
         command === "browser_profile" &&
         typeof window.__fakeBrowserProfile === "function"
       )
@@ -343,7 +348,8 @@ export function gatewayHost({
         DRAGGED_EVENTS.has(args?.event) ||
         args?.event === PILL_PICTURE ||
         args?.event === PILL_PRESS ||
-        args?.event === "ssh-forward-changed"
+        args?.event === "ssh-forward-changed" ||
+        args?.event === "nessa://browser-history"
       if ((started || dragged) && command === "plugin:event|listen") {
         window.__TAURI_EVENT_PLUGIN_INTERNALS__ ??= { unregisterListener() {} }
         listening.push({ event: args.event, id: args.handler })

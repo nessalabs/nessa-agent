@@ -69,7 +69,8 @@ nessa-agent#1884.
 - [x] `authority` view signer on the `nessa-secrets` rotating signer (DSEC-008) and key rotation, verified with `receive` on the organization side (E1b).
 - [ ] `authority` `nessa enterprise rotate-key` records each rotation (from, to, keyring revisions, initiator) in the authority's audit (E1c).
 - [ ] `authority` `nessa enterprise serve`, embedded composition (E1c).
-- [ ] `org-link` join and leave, the view cache with its maximum age, `enterprise.status` (E2).
+- [x] `org-link-cache` the view cache, the maximum-age gate, `SiblingTrust.vouches`, the link's refresh and `enterprise.status` from the gateway's embedded enterprise of one (E2, PR ENT-2b). A gateway without native enrollment has no organization key yet, so it answers `enterprise_not_configured`; scenario fresh-local-gateway stays open until the gateway key is restored outside native enrollment.
+- [ ] `org-link` join and leave from the organization side, publication, `org.policy.*`, the served-authority feed (E2, after ENT-1c's client).
 - [ ] `stress` eval stories `enterprise-of-one`, `enterprise-join`, `authority-down` in `verification/eval/enterprise/stories/` (placeholders from E0b; filled by E1 and E2).
 
 ## Adversarial review
@@ -109,6 +110,7 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   `docs/state/services/enterprise/authority-store-write.md`, controls in
   `scripts/state-docs/probes/authority-store-write.mjs`. The whole crate runs in
   the `conversation-checks` job of `local-auth.yml`, against its Postgres service.
+- ENTORG-009: `verification/eval/enterprise/stories/enterprise-of-one.ts` (status-of-one, a local gateway with native enrollment, capability `enterprise.status`); the gateway's `enterprise::tests` cover the cache, the maximum age and `status_of`.
 - ENTORG-011: `spec_entorg_011_*` in `crates/nessa-enterprise/tests/handoff.rs`
   run each scenario through the in-memory authority; `prop_entorg_003` also
   computes each change's carried set on its own (a bind adds the binder's

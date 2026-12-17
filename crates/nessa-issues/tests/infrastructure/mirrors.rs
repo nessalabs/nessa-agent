@@ -661,3 +661,58 @@ async fn only_a_status_change_the_provider_made_moves_the_mirror() {
     world.page("s1", "c6", false, vec![write]).await.unwrap();
     assert_eq!(world.status("h1").await, Status::Todo);
 }
+
+#[tokio::test]
+async fn a_new_provider_version_with_the_same_fields_renews_the_issue() {
+    let world = world().await;
+    world.scopes(&["s1"]).await;
+    let write = world.share("h1", "x", "One").await;
+    world.page("s1", "c1", false, vec![write]).await.unwrap();
+    let issue = world.link("h1").await.unwrap().issue.unwrap();
+    let before = world
+        .store
+        .read(owner(), issue.clone())
+        .await
+        .unwrap()
+        .unwrap();
+
+    let same = world.share("h1", "x", "One").await;
+    world.page("s1", "c2", false, vec![same]).await.unwrap();
+    let unchanged = world
+        .store
+        .read(owner(), issue.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        unchanged.version, before.version,
+        "the same version changes nothing"
+    );
+
+    let MirrorWrite::Share {
+        handle,
+        item,
+        extras,
+        issue: shared,
+        ..
+    } = world.share("h1", "x", "One").await
+    else {
+        panic!("a share stays a share");
+    };
+    let moved = MirrorWrite::Share {
+        handle,
+        item,
+        version: "v-One-commented".to_owned(),
+        extras,
+        issue: shared,
+    };
+    world.page("s1", "c3", false, vec![moved]).await.unwrap();
+    let renewed = world.store.read(owner(), issue).await.unwrap().unwrap();
+    assert_eq!(renewed.version, before.version + 1);
+    assert_eq!(renewed.title, before.title);
+    assert_eq!(
+        renewed.updated_at, before.updated_at,
+        "a renew is not an edit"
+    );
+    assert_eq!(world.link("h1").await.unwrap().version, "v-One-commented");
+}

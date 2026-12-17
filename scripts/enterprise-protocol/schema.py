@@ -16,6 +16,7 @@ def build(codes, transport):
      "GroupId":{"type":"string","minLength":1,"maxLength":256,"pattern":"^\\S([\\s\\S]*\\S)?$"},
      "PersonName":personname,
      "OrgName":orgname,
+     "EnterpriseName":{**orgname,"description":"nessa_enterprise::domain::EnterpriseName: 1 to 64 characters with no surrounding whitespace or control characters."},
      "TeamName":teamname,
      "Revision":{"type":"integer","minimum":1,"maximum":9007199254740991,"description":"One sequence per enterprise; every commit takes the next."},
      "Counter":{"type":"integer","minimum":1,"maximum":9007199254740991},
@@ -78,7 +79,7 @@ def build(codes, transport):
     defs["ViewTeamMembers"]=obj({"organization":ref("OrganizationId"),"group":ref("GroupId"),"members":arr(ref("PersonId"),10000,None,True)})
     defs["ViewOffer"]=obj({"resourceOrg":ref("OrganizationId"),"subject":ref("ShareSubject"),"offerRevision":ref("Counter")})
     defs["Recovery"]=obj({"organization":ref("OrganizationId"),"person":ref("PersonId"),"atRevision":ref("Revision"),"requestedBy":ref("PersonId")})
-    defs["EnterpriseView"]=obj({"enterprise":ref("EnterpriseId"),"organization":ref("OrganizationId"),"revision":ref("Revision"),"issuedAtMs":ref("Milliseconds"),"maxAgeMs":ref("Milliseconds"),
+    defs["EnterpriseView"]=obj({"enterprise":ref("EnterpriseId"),"name":ref("EnterpriseName"),"ofOne":{"type":"boolean","description":"True for an enterprise of one, derived from who administers the enterprise (the organization's own admins); never stored."},"organization":ref("OrganizationId"),"revision":ref("Revision"),"issuedAtMs":ref("Milliseconds"),"maxAgeMs":ref("Milliseconds"),
       "identity":ref("IdentitySource"),"policy":ref("OrgPolicy"),"orgs":arr(ref("OrgEntry"),None,None,True),"people":arr(ref("Person"),None,None,True),"memberships":arr(ref("Membership"),None,None,True),
       "teams":arr(ref("ViewTeam"),None,None,True),"teamMembers":arr(ref("ViewTeamMembers"),None,None,True),"offers":arr(ref("ViewOffer"),None,None,True),"recovery":{"oneOf":[ref("Recovery"),{"type":"null"}]}})
     refusals=list(codes)

@@ -44,6 +44,7 @@
   "org.link": { "readOnly": false, "destructive": false },
   "org.gatewayProof": { "readOnly": false, "destructive": false },
   "org.unlink": { "readOnly": false, "destructive": true },
+  "enterprise.status": { "readOnly": true, "destructive": false },
   "org.linkStatus": { "readOnly": true, "destructive": false },
   "guest.refresh": { "readOnly": false, "destructive": false },
   "guest.key": { "readOnly": false, "destructive": false },

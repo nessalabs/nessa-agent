@@ -46,6 +46,7 @@ export type Capability =
   | "artifact.agent"
   | "artifact.window"
   | "artifact.library"
+  | "enterprise.status"
   | "enterprise.link"
   | "enterprise.authority"
   | "enterprise.signer"

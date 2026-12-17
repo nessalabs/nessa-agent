@@ -32,5 +32,6 @@ pub use view::{
     ViewOffer, ViewParts, DEFAULT_MAX_AGE_MS, MAX_KEPT_ROTATIONS, SIGNATURE_BYTES,
 };
 pub use visitor::{
-    share_path, visitor_facts, vouch_facts, HeldStatements, VisitorClaim, VisitorFacts, VouchFacts,
+    share_path, sibling_facts, visitor_facts, vouch_facts, HeldStatements, SiblingFacts,
+    VisitorClaim, VisitorFacts, VouchFacts,
 };

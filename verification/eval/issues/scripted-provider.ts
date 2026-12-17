@@ -34,6 +34,14 @@ type WorldFile = {
   floor: number
   page: number
   revoked?: string[]
+  pages?: Record<string, { slot: string; html: string }>
+  posted?: { handle: string; body: string }[]
+  reactions?: Record<string, boolean>
+  sent?: Record<string, number>
+  calls?: Record<string, number>
+  bumpOnWrite?: boolean
+  delay?: Record<string, number>
+  lose?: string
 }
 
 export type ScriptedProvider = {
@@ -41,6 +49,14 @@ export type ScriptedProvider = {
   remove(handle: string): void
   vanishAndExpire(handle: string): void
   revoke(scopes: readonly string[]): void
+  offerPage(slot: string, uri: string, html: string): void
+  posted(): readonly { handle: string; body: string }[]
+  reactions(): Readonly<Record<string, boolean>>
+  sent(tool: string): number
+  calls(tool: string): number
+  bumpOnWrite(): void
+  delay(tool: string, ms: number): void
+  loseNext(tool: string): void
   lastOutcome(client: PersonClient): Promise<string | undefined>
   sync(client: PersonClient): Promise<void>
   board(
@@ -122,6 +138,38 @@ export async function withScriptedProvider<T>(
     revoke(scopes) {
       const state = read()
       state.revoked = [...scopes]
+      write(state)
+    },
+    offerPage(slot, uri, html) {
+      const state = read()
+      state.pages = { ...state.pages, [uri]: { slot, html } }
+      write(state)
+    },
+    posted() {
+      return read().posted ?? []
+    },
+    reactions() {
+      return read().reactions ?? {}
+    },
+    sent(tool) {
+      return read().sent?.[tool] ?? 0
+    },
+    calls(tool) {
+      return read().calls?.[tool] ?? 0
+    },
+    bumpOnWrite() {
+      const state = read()
+      state.bumpOnWrite = true
+      write(state)
+    },
+    delay(tool, ms) {
+      const state = read()
+      state.delay = { ...state.delay, [tool]: ms }
+      write(state)
+    },
+    loseNext(tool) {
+      const state = read()
+      state.lose = tool
       write(state)
     },
     async lastOutcome(client) {
