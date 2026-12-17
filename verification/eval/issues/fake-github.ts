@@ -9,6 +9,7 @@ import { asOwner } from "./client.ts"
 
 export const FAKE_REPO = { id: 7001, fullName: "nessalabs/nessa-agent" } as const
 export const FAKE_LOGIN = "eval-octo"
+const REPO_NODE = "R_evalrepo7001"
 
 const BASE_EPOCH_S = 1_796_000_000
 const HEAD_OPEN = "a".repeat(40)
@@ -70,9 +71,121 @@ export async function startFakeGithub(): Promise<FakeGithub> {
   ])
   const repoObj = {
     id: FAKE_REPO.id,
+    node_id: REPO_NODE,
     full_name: FAKE_REPO.fullName,
     private: false,
     archived: false,
+  }
+  const comments = new Map<number, { id: string; body: string }[]>()
+  const issueNode = (issue: SeedIssue) => ({
+    __typename: "Issue",
+    id: `I_${issue.number}`,
+    number: issue.number,
+    title: issue.title,
+    body: issue.body,
+    state: issue.state === "open" ? "OPEN" : "CLOSED",
+    stateReason:
+      issue.state === "open"
+        ? null
+        : issue.state_reason === "not_planned"
+          ? "NOT_PLANNED"
+          : "COMPLETED",
+    url: issue.html_url,
+    updatedAt: issue.updated_at,
+    locked: false,
+    author: { login: FAKE_LOGIN },
+    repository: { databaseId: FAKE_REPO.id, nameWithOwner: FAKE_REPO.fullName },
+    milestone: null,
+    labels: { nodes: [] },
+    assignees: { nodes: [] },
+    reactionGroups: [],
+    timelineItems: { nodes: [] },
+    comments: commentPage(issue.number, 0),
+  })
+  const commentPage = (number: number, from: number) => {
+    const all = comments.get(number) ?? []
+    const nodes = all.slice(from, from + 100).map((each) => ({
+      id: each.id,
+      body: each.body,
+      author: { login: FAKE_LOGIN },
+      reactionGroups: [],
+    }))
+    const end = from + nodes.length
+    return { pageInfo: { hasNextPage: end < all.length, endCursor: String(end) }, nodes }
+  }
+  const byNode = (id: unknown) =>
+    typeof id === "string" && id.startsWith("I_")
+      ? issues.get(Number(id.slice(2)))
+      : undefined
+  const missing = {
+    data: { node: null },
+    errors: [{ type: "NOT_FOUND", message: "Could not resolve to a node" }],
+  }
+  const graphql = (query: string, variables: Record<string, unknown>) => {
+    if (query.includes("addComment(")) {
+      const issue = byNode(variables.subject)
+      if (!issue) return missing
+      const list = comments.get(issue.number) ?? []
+      const id = `IC_${issue.number}_${list.length + 1}`
+      list.push({ id, body: String(variables.body ?? "") })
+      comments.set(issue.number, list)
+      issue.updated_at = stamp()
+      return { data: { addComment: { commentEdge: { node: { id } } } } }
+    }
+    if (query.includes("addReaction(") || query.includes("removeReaction(")) {
+      return byNode(variables.subject)
+        ? { data: { reaction: { reaction: { content: variables.content } } } }
+        : missing
+    }
+    if (query.includes("issues(first")) {
+      if (variables.repository !== REPO_NODE) return missing
+      const since = typeof variables.since === "string" ? variables.since : null
+      const after = Number(variables.after ?? 0) || 0
+      const size = Number(variables.size ?? 10) || 10
+      const listed = [...issues.values()]
+        .filter((each) => !since || each.updated_at >= since)
+        .sort((a, b) => a.number - b.number)
+      const page = listed.slice(after, after + size).map(issueNode)
+      const end = after + page.length
+      return {
+        data: {
+          node: {
+            issues: {
+              pageInfo: { hasNextPage: end < listed.length, endCursor: String(end) },
+              nodes: page,
+            },
+          },
+        },
+      }
+    }
+    if (query.includes("nodes(ids:")) {
+      const ids = Array.isArray(variables.ids) ? variables.ids : []
+      return {
+        data: {
+          nodes: ids.map((id) => {
+            const issue = byNode(id)
+            return issue ? { id, repository: { databaseId: FAKE_REPO.id } } : null
+          }),
+        },
+      }
+    }
+    if (query.includes("comments(first: 100, after")) {
+      const issue = byNode(variables.id)
+      return issue
+        ? {
+            data: {
+              node: {
+                comments: commentPage(issue.number, Number(variables.after ?? 0) || 0),
+              },
+            },
+          }
+        : missing
+    }
+    if (query.includes("__typename")) {
+      const issue = byNode(variables.id)
+      return issue ? { data: { node: issueNode(issue) } } : missing
+    }
+    return { errors: [{ type: "UNKNOWN_QUERY" }] }
   }
 
   const sendJson = (
@@ -139,6 +252,18 @@ export async function startFakeGithub(): Promise<FakeGithub> {
         })
       }
       if (!authed(req)) return sendJson(req, res, 401, { message: "Bad credentials" })
+      if (req.method === "POST" && url.pathname === "/graphql") {
+        const request = JSON.parse(body || "{}") as {
+          query?: string
+          variables?: Record<string, unknown>
+        }
+        return sendJson(
+          req,
+          res,
+          200,
+          graphql(request.query ?? "", request.variables ?? {}),
+        )
+      }
       if (req.method === "GET" && url.pathname === "/user")
         return sendJson(req, res, 200, { id: 4242, login: FAKE_LOGIN })
       if (req.method === "GET" && url.pathname === "/user/installations")

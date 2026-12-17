@@ -65,6 +65,41 @@ pub fn github_scope(repository: u64) -> String {
     format!("repository-{repository}")
 }
 
+pub fn github_number(registration: &str, native: Option<&str>) -> Option<u64> {
+    github_native(registration, native)?["number"]
+        .as_u64()
+        .filter(|number| *number > 0)
+}
+
+pub fn github_reference(
+    registration: &str,
+    native: Option<&str>,
+) -> Option<crate::domain::GithubIssueRef> {
+    let number = github_number(registration, native)?;
+    let native = github_native(registration, native)?;
+    crate::domain::GithubRepo::parse(native["repository"].as_str()?)
+        .ok()?
+        .issue(number)
+        .ok()
+}
+
+fn github_native(registration: &str, native: Option<&str>) -> Option<serde_json::Value> {
+    if registration != GITHUB_REGISTRATION {
+        return None;
+    }
+    serde_json::from_str(native?).ok()
+}
+
+impl NewIssue {
+    pub fn mirroring(mut self, reference: crate::domain::GithubIssueRef) -> Self {
+        use crate::domain::{EntryKind, ExternalIssue, IssueEvent};
+        self.issue.external = vec![ExternalIssue::Github(reference.clone())];
+        self.issue.mirror_of = Some(ExternalIssue::Github(reference));
+        self.opened.kind = EntryKind::Event(IssueEvent::Opened(Box::new(self.issue.opened())));
+        self
+    }
+}
+
 #[derive(Debug, Clone)]
 pub enum Shared {
     Open {

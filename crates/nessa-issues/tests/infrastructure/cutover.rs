@@ -3,8 +3,8 @@ use crate::application::{
     github_scope, new_mirror, GithubSource, IssueStore, MirrorExtras, SourceKind, SourceStore,
 };
 use crate::domain::{
-    provider_text, tracker_title, GithubRepo, Labels, ProjectId, ProviderFields, Status,
-    WITHDRAWN_TITLE,
+    provider_text, tracker_title, ExternalIssue, GithubIssueRef, GithubRepo, Labels, ProjectId,
+    ProviderFields, Status, WITHDRAWN_TITLE,
 };
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_local_database::rusqlite::Connection;
@@ -132,7 +132,9 @@ impl World {
             item: item.clone(),
             version: format!("v-{title}"),
             extras: MirrorExtras {
-                native: Some(format!("{{\"number\":{number}}}")),
+                native: Some(format!(
+                    "{{\"number\":{number},\"repository\":\"nessalabs/alpha\"}}"
+                )),
                 url: None,
                 state: Some("open".to_owned()),
                 status: Some(status),
@@ -247,9 +249,23 @@ async fn an_unclaimed_adoption_still_reads_as_the_mirror_it_was() {
     let kept = world.legacy(3, Status::Todo, Some("todo")).await;
     let issue = world.issue(&kept).await;
     assert_eq!(
-        issue.mirror_of.map(|item| item.reference()),
-        Some("nessalabs/alpha#3".to_owned())
+        issue
+            .mirror_of
+            .map(|item| (item.source(), item.reference())),
+        Some((ExternalSource::Github, "nessalabs/alpha#3".to_owned()))
     );
+}
+
+#[tokio::test]
+async fn a_github_mirror_names_its_github_issue_for_linked_work() {
+    let world = world().await;
+    world.scope_row().await;
+    let put = world.put("node-4", 4, "New on GitHub", Status::Todo).await;
+    let effect = world.page(false, vec![put]).await;
+    let issue = world.issue(&effect.opened[0]).await;
+    let github = ExternalIssue::Github(GithubIssueRef::parse("nessalabs/alpha#4").unwrap());
+    assert_eq!(issue.mirror_of, Some(github.clone()));
+    assert_eq!(issue.external, vec![github]);
 }
 
 #[tokio::test]

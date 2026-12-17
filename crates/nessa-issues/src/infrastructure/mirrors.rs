@@ -1,8 +1,8 @@
 use super::store::{begin, commit_in, failed, insert_issue, read_id, unreadable, LocalIssueStore};
 use crate::application::{
-    IssueFuture, MirrorBinding, MirrorCard, MirrorLinkRow, MirrorPage, MirrorRefusal, MirrorStore,
-    MirrorWrite, PageEffect, ScopeRow, ScopeSet, Shared, StoreError, SyncOutcome,
-    GITHUB_REGISTRATION,
+    github_number, github_reference, IssueFuture, MirrorBinding, MirrorCard, MirrorLinkRow,
+    MirrorPage, MirrorRefusal, MirrorStore, MirrorWrite, PageEffect, ScopeRow, ScopeSet, Shared,
+    StoreError, SyncOutcome, GITHUB_REGISTRATION,
 };
 use crate::domain::{
     Actor, Entry, EntryId, EntryKind, ExternalSource, IssueId, IssueRefusal, ProviderFields,
@@ -281,14 +281,8 @@ fn adoption(
     scope: &str,
     native: Option<&str>,
 ) -> Result<Option<Adoption>, StoreError> {
-    if binding.registration != GITHUB_REGISTRATION {
-        return Ok(None);
-    }
-    let Some(number) = native
-        .and_then(|native| serde_json::from_str::<serde_json::Value>(native).ok())
-        .and_then(|native| native["number"].as_u64())
-        .and_then(|number| i64::try_from(number).ok())
-        .filter(|number| *number > 0)
+    let Some(number) =
+        github_number(&binding.registration, native).and_then(|number| i64::try_from(number).ok())
     else {
         return Ok(None);
     };
@@ -634,7 +628,13 @@ fn apply(
                         effect.followed += 1;
                         adopted.issue
                     } else {
-                        match insert_issue(transaction, &binding.owner, (**new).clone())? {
+                        let new =
+                            match github_reference(&binding.registration, extras.native.as_deref())
+                            {
+                                Some(reference) => (**new).clone().mirroring(reference),
+                                None => (**new).clone(),
+                            };
+                        match insert_issue(transaction, &binding.owner, new)? {
                             Ok(opened) => {
                                 effect.opened.push(opened.id.clone());
                                 opened.id

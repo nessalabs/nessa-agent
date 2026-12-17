@@ -1,6 +1,6 @@
 use crate::application::{
-    Appender, CommitRefusal, Decided, DecisionRecord, IssueActivity, IssueCursor, IssueFilter,
-    IssueFuture, IssuePage, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer,
+    github_reference, Appender, CommitRefusal, Decided, DecisionRecord, IssueActivity, IssueCursor,
+    IssueFilter, IssueFuture, IssuePage, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer,
     PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts,
 };
 use crate::domain::{
@@ -445,13 +445,20 @@ fn issue(connection: &Connection, row: Stored) -> Result<Issue, StoreError> {
         Some(reference) => Some((ExternalSource::Github, reference)),
         None => connection
             .query_row(
-                "SELECT item FROM provider_links WHERE issue = ?1",
+                "SELECT registration, item, native FROM provider_links WHERE issue = ?1",
                 params![row.id],
-                |r| r.get(0),
+                |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
             )
             .optional()
             .map_err(failed)?
-            .map(|item: String| (ExternalSource::Provider, item)),
+            .map(
+                |(registration, item, native): (String, String, Option<String>)| {
+                    match github_reference(&registration, native.as_deref()) {
+                        Some(reference) => (ExternalSource::Github, reference.to_string()),
+                        None => (ExternalSource::Provider, item),
+                    }
+                },
+            ),
     };
     let mirror_of = match mirror_of {
         Some(found) => Some(found),
@@ -463,7 +470,7 @@ fn issue(connection: &Connection, row: Stored) -> Result<Issue, StoreError> {
             )
             .optional()
             .map_err(failed)?
-            .map(|item: String| (ExternalSource::Provider, item)),
+            .map(|item: String| (ExternalSource::Github, item)),
     };
     let mirror_of = mirror_of
         .map(|(source, reference)| {
