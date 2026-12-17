@@ -30,6 +30,7 @@ const PAGE_SCOPE: Readonly<Record<string, string>> = {
   People: "Teams",
   Teams: "Teams",
   "Usage & limits": "Teams",
+  Enterprise: "Teams",
 }
 
 const TAB_PAGE: Readonly<Record<string, string>> = {

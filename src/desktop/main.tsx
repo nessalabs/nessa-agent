@@ -577,6 +577,9 @@ function startWindow(
                                                                           usage={
                                                                             dependencies.usage
                                                                           }
+                                                                          enterprise={
+                                                                            dependencies.enterprise
+                                                                          }
                                                                         >
                                                                           <SharesProvider
                                                                             gateway={

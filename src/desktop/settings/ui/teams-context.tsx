@@ -3,6 +3,7 @@ import { useFeature } from "../../app-mode"
 import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../workspace"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
+import { EnterpriseProvider, type EnterpriseGateway } from "../enterprise"
 import { noLimits, useLimits, type LimitsRead } from "./use-limits"
 
 export const TeamsContext = createContext<TeamsGateway | undefined>(undefined)
@@ -12,10 +13,12 @@ export const LimitsContext = createContext<LimitsRead>(noLimits)
 export function TeamsProvider({
   gateway,
   usage,
+  enterprise,
   children,
 }: {
   gateway: TeamsGateway | undefined
   usage?: UsageGateway | undefined
+  enterprise?: EnterpriseGateway | undefined
   children: ReactNode
 }) {
   const activeWorkspace = useActiveWorkspace()
@@ -26,7 +29,9 @@ export function TeamsProvider({
   return (
     <TeamsContext.Provider value={gateway}>
       <UsageContext.Provider value={usage}>
-        <LimitsContext.Provider value={limits}>{children}</LimitsContext.Provider>
+        <LimitsContext.Provider value={limits}>
+          <EnterpriseProvider gateway={enterprise}>{children}</EnterpriseProvider>
+        </LimitsContext.Provider>
       </UsageContext.Provider>
     </TeamsContext.Provider>
   )
