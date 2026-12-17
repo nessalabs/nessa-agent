@@ -46,7 +46,7 @@ Sources:
   Required scenarios: published-dashboard-traces-a-number
 - **DASHBOARD-005**: Each source names the one script that pulls it, how often the file says it runs and when it last pulled; a run state (running, or failed with the error) shows only when the one that runs the script gives it, and the page never works out a next run on its own. A source with no script says it does not refresh. The Source toggle, at the end of the page, lists every source and the chat that edits the dashboard.
   Required scenarios: source-script, source-running, source-failed, source-static
-- **DASHBOARD-007**: A published dashboard is untrusted input, so reading it and working it out keep to one budget (`model/dashboard/budget.ts`), which the evaluator and the helpers the shown code calls read alike: a chart has at most 1,000 parts (weeks of a trend, groups unless it names a top of at most 1,000, columns of a rows grid, the rest named as cut), a metric is worked out through at most 32 others, blocks nest at most 32 splits deep, and every number is finite when read and below 10^15 when shown. The reader refuses what no budget can fix: a ratio of a metric that is not there, and a chart block over a metric it cannot draw. Past the budget the number shows a dash that opens a trace naming why, and its block keeps its place with the reason; the window never stalls, overflows the stack or shows ∞, NaN or a number the trace prints differently. A metric's value, or its reason when it has none, depends only on its own inputs, never on the order of the file: metrics that loop are named together, as one loop.
+- **DASHBOARD-007**: A published dashboard is untrusted input, so reading it and working it out keep to one budget (`model/dashboard/budget.ts`), which the evaluator and the helpers the shown code calls read alike: a chart has at most 1,000 parts (weeks of a trend, groups unless it names a top of at most 1,000, columns of a rows grid, the rest named as cut), a metric is worked out through at most 32 others, blocks nest at most 32 splits deep, and every number is finite when read and every ratio below 10^13, so a shown percent stays below 10^15. The reader refuses what no budget can fix: a ratio of a metric that is not there or that is not a number or rows, and any block, stat whole or stat trend over a metric that gives the wrong kind; a donut or a stats row holds at most 1,000 items. Work stays in proportion to the file: every metric reads its source once. Past the budget the number shows a dash that opens a trace naming why, and its block keeps its place with the reason; the window never stalls, overflows the stack or shows ∞, NaN or a number the trace prints differently. A metric's value, or its reason when it has none, depends only on its own inputs, never on the order of the file: metrics that loop are named together, as one loop.
   Required scenarios: week-budget, depth-budget, finite-only, every-metric-graph, dashboard-past-the-budget-explains-its-dash
 - **DASHBOARD-006**: A dashboard shows in one of three built-in themes (Ink, Blue, Color), starting from the file's own and switched from its header; a theme the file names that is not built in is refused.
   Required scenarios: theme-from-file, theme-switched, unknown-theme-refused
@@ -85,8 +85,14 @@ loop was named after whichever member the walk met first; metrics are now
 grouped into loops (strongly connected parts) before anything is worked
 out, and a loop is named by all its members. Review round 2 found the
 reader, the evaluator and the shown-code helpers each partly deciding what
-is valid or within budget; the reader now owns every reference and
-block-kind check, and the budget is one constant with no parameter.
+is valid or within budget; the budget became one constant with no
+parameter. Round 3 still found the evaluator and the blocks deciding which
+operations a ratio, a donut or a stat trend could take, so the review loop
+stopped patching and changed the structure: one table in the reader says
+what each operation gives (a number, groups, weeks or rows) and what each
+use takes (ratio inputs, every block, a stat's whole and trend), and the
+evaluator refuses only through the helpers the shown code calls, so the
+parity test now also checks that a refused formula's code gives nothing.
 
 ## Verification
 

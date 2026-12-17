@@ -426,6 +426,42 @@ export const DonutWithoutValues = view(
   },
 )
 
+const manyFields: Dashboard = (() => {
+  const fields = Object.fromEntries(
+    Array.from({ length: 1_001 }, (_, index) => [`field${index}`, index]),
+  )
+  return {
+    title: "A source with more fields than a grid shows",
+    sources: [
+      { id: "wide", name: "Wide rows", file: "wide.json", rows: [fields, fields] },
+    ],
+    metrics: [
+      {
+        id: "everything",
+        label: "Every row",
+        description: "Every row of the wide source.",
+        source: "wide",
+        format: "number",
+        formula: { rows: {} },
+      },
+    ],
+    blocks: [{ kind: "table", metric: "everything" }],
+  }
+})()
+
+export const ManyFields = view(
+  manyFields,
+  [{ metric: "everything" }],
+  async ({ canvas, check }) => {
+    const cut = await shown(canvas, "[data-rows-grid-cut]")
+    check(
+      "The grid names the fields it leaves out",
+      cut.textContent === "Showing the first 1,000 of 1,001 fields",
+    )
+  },
+  { initialFull: true },
+)
+
 const overBudget: Dashboard = (() => {
   const base = sampleDashboard()
   return {

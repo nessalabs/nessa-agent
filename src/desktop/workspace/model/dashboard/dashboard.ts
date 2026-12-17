@@ -303,6 +303,12 @@ function statOf(value: Json, where: string): StatItem {
   }
 }
 
+function parts(items: readonly Json[], where: string): readonly Json[] {
+  if (items.length > evaluationBudget.parts)
+    throw new Unreadable(`${where} holds more than ${evaluationBudget.parts} items`)
+  return items
+}
+
 function blockOf(value: Json, where: string, depth = 0): Block {
   if (depth > evaluationBudget.nesting)
     throw new Unreadable(
@@ -313,8 +319,8 @@ function blockOf(value: Json, where: string, depth = 0): Block {
     case "stats":
       return {
         kind: "stats",
-        items: list(fields.items, `${where}.items`).map((item, index) =>
-          statOf(item, `${where}.items[${index}]`),
+        items: parts(list(fields.items, `${where}.items`), `${where}.items`).map(
+          (item, index) => statOf(item, `${where}.items[${index}]`),
         ),
       }
     case "split":
@@ -330,8 +336,8 @@ function blockOf(value: Json, where: string, depth = 0): Block {
         kind: "donut",
         title: text(fields.title, `${where}.title`),
         ...(center === undefined ? {} : { center }),
-        metrics: list(fields.metrics, `${where}.metrics`).map((metric, index) =>
-          text(metric, `${where}.metrics[${index}]`),
+        metrics: parts(list(fields.metrics, `${where}.metrics`), `${where}.metrics`).map(
+          (metric, index) => text(metric, `${where}.metrics[${index}]`),
         ),
       }
     }
@@ -352,41 +358,65 @@ export function inputsOf(metric: Metric | undefined): readonly string[] {
     : []
 }
 
-type Chart = Extract<Block, { readonly metric: string }>
+export type Gives = "number" | "groups" | "series" | "rows"
 
-const chartFits: Readonly<Record<Chart["kind"], readonly string[]>> = {
-  trend: ["perWeek"],
-  bars: ["countBy", "perWeek"],
-  table: ["rows"],
+export function givesOf(formula: Formula): Gives {
+  if ("countBy" in formula) return "groups"
+  if ("perWeek" in formula) return "series"
+  if ("rows" in formula) return "rows"
+  return "number"
 }
 
-function charts(blocks: readonly Block[]): readonly Chart[] {
-  return blocks.flatMap((block): readonly Chart[] =>
-    block.kind === "split"
-      ? charts(block.items)
-      : block.kind === "trend" || block.kind === "bars" || block.kind === "table"
-        ? [block]
-        : [],
-  )
+const givesSaid: Readonly<Record<Gives, string>> = {
+  number: "a number",
+  groups: "groups",
+  series: "weeks",
+  rows: "rows",
 }
 
-function named(blocks: readonly Block[]): readonly string[] {
-  return blocks.flatMap((block): readonly string[] => {
+const anything: readonly Gives[] = ["number", "groups", "series", "rows"]
+const countable: readonly Gives[] = ["number", "rows"]
+
+interface Use {
+  readonly by: string
+  readonly metric: string
+  readonly takes: readonly Gives[]
+}
+
+function blockUses(blocks: readonly Block[]): readonly Use[] {
+  return blocks.flatMap((block): readonly Use[] => {
     switch (block.kind) {
       case "stats":
         return block.items.flatMap((item) => [
-          item.metric,
-          ...(item.of === undefined ? [] : [item.of]),
-          ...(item.trend === undefined ? [] : [item.trend]),
+          { by: "A stat", metric: item.metric, takes: anything },
+          ...(item.of === undefined
+            ? []
+            : [{ by: "A stat's whole", metric: item.of, takes: countable }]),
+          ...(item.trend === undefined
+            ? []
+            : [{ by: "A stat's trend", metric: item.trend, takes: ["series"] as const }]),
         ])
       case "split":
-        return named(block.items)
+        return blockUses(block.items)
       case "donut":
-        return [...block.metrics, ...(block.center === undefined ? [] : [block.center])]
-      default:
-        return [block.metric]
+        return [
+          ...block.metrics,
+          ...(block.center === undefined ? [] : [block.center]),
+        ].map((metric) => ({ by: "A donut", metric, takes: countable }))
+      case "trend":
+        return [{ by: "A trend block", metric: block.metric, takes: ["series"] }]
+      case "bars":
+        return [{ by: "A bars block", metric: block.metric, takes: ["groups", "series"] }]
+      case "table":
+        return [{ by: "A table block", metric: block.metric, takes: ["rows"] }]
     }
   })
+}
+
+function refuseUse(use: Use, gives: Gives, verb: string): never {
+  throw new Unreadable(
+    `${use.by} ${verb} ${use.metric}, which gives ${givesSaid[gives]}, not ${use.takes.map((each) => givesSaid[each]).join(" or ")}`,
+  )
 }
 
 function meters(blocks: readonly Block[]): readonly string[] {
@@ -425,20 +455,17 @@ function checkReferences(dashboard: Dashboard): void {
         throw new Unreadable(`${metric.id} divides a metric that is not here, ${input}`)
       if (read.source !== metric.source)
         throw new Unreadable(`${metric.id} divides ${input}, which reads another source`)
+      const gives = givesOf(read.formula)
+      if (!countable.includes(gives))
+        refuseUse({ by: metric.id, metric: input, takes: countable }, gives, "divides")
     }
-  for (const chart of charts(dashboard.blocks)) {
-    const formula = metrics.get(chart.metric)?.formula
-    if (
-      formula &&
-      !chartFits[chart.kind].some((operation) => Object.hasOwn(formula, operation))
-    )
-      throw new Unreadable(
-        `A ${chart.kind} block shows ${chart.metric}, which is not ${chartFits[chart.kind].join(" or ")}`,
-      )
+  for (const use of blockUses(dashboard.blocks)) {
+    const read = metrics.get(use.metric)
+    if (!read)
+      throw new Unreadable(`A block shows a metric that is not here, ${use.metric}`)
+    const gives = givesOf(read.formula)
+    if (!use.takes.includes(gives)) refuseUse(use, gives, "shows")
   }
-  for (const id of named(dashboard.blocks))
-    if (!metrics.has(id))
-      throw new Unreadable(`A block shows a metric that is not here, ${id}`)
   for (const id of meters(dashboard.blocks))
     if (metrics.get(id)?.format !== "percent")
       throw new Unreadable(`A meter shows ${id}, which is not a percent`)

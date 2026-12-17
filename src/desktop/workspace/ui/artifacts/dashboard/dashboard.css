@@ -926,19 +926,13 @@
 }
 
 .dashboard-number[data-empty] {
-  display: inline-block;
-  min-inline-size: 1.5em;
-  text-align: start;
+  margin-inline: -6px;
+  padding-inline: 6px;
 }
 
-.dashboard-summary .dashboard-number[data-empty],
-.dashboard-donut-center .dashboard-number[data-empty] {
-  text-align: center;
-}
-
-.dashboard-card-count[data-empty],
-.dashboard-legend .dashboard-number[data-empty] {
-  text-align: end;
+.dashboard-summary .dashboard-number[data-empty] {
+  margin-inline: -2px;
+  padding-inline: 2px;
 }
 
 .dashboard-donut-center .dashboard-number {

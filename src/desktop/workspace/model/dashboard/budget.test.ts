@@ -7,14 +7,7 @@ import {
   type Metric,
   type MetricFormat,
 } from "./dashboard"
-import {
-  countBy,
-  countByWeek,
-  evaluate,
-  formatValue,
-  weekOf,
-  type Value,
-} from "./evaluate"
+import { countBy, countByWeek, evaluate, divide, weekOf, type Value } from "./evaluate"
 import { resultOf, traceOf } from "./trace"
 
 const { parts, depth, nesting, largest } = evaluationBudget
@@ -236,7 +229,7 @@ describe("a metric worked out through others", () => {
     expect(readDashboard(file({ blocks: [{ kind: "table", metric: "total" }] }))).toEqual(
       {
         kind: "unreadable",
-        problem: "A table block shows total, which is not rows",
+        problem: "A table block shows total, which gives a number, not rows",
       },
     )
     expect(
@@ -257,40 +250,33 @@ describe("numbers that are not finite or too large to show", () => {
       )
   })
 
-  it("[DASHBOARD-007|test|finite-only] gives a ratio too large to show no value, and says why", () => {
-    const evaluations = evaluate(dashboardOf(squares("number")))
-    expect(resultOf(evaluations, { metric: "s4" })).toMatch(/^[\d,]+$/)
-    expect(traceOf(evaluations, { metric: "s5" })?.problem).toBe(
-      "s4 divided by i4 is too large to show",
-    )
-    expect(resultOf(evaluations, { metric: "s5" })).toBe("–")
-    expect(traceOf(evaluations, { metric: "s6" })?.problem).toBe(
-      "s5 has no value to divide",
-    )
-  })
-
-  it("[DASHBOARD-007|test|finite-only] gives a percent too large to show no value, and says why", () => {
-    const evaluations = evaluate(dashboardOf(squares("percent")))
-    expect(resultOf(evaluations, { metric: "s3" })).toMatch(/^[\d,]+%$/)
-    expect(traceOf(evaluations, { metric: "s4" })?.problem).toBe(
-      "s3 divided by i3 is too large to show",
-    )
-    expect(formatValue(largest, "number")).toBe("–")
-    expect(formatValue(largest / 100, "percent")).toBe("–")
-    expect(formatValue(Infinity, "number")).toBe("–")
-  })
+  for (const format of ["number", "percent"] as const)
+    it(`[DASHBOARD-007|test|finite-only] gives a ${format} ratio too large to show no value, and says why`, () => {
+      const evaluations = evaluate(dashboardOf(squares(format)))
+      expect(resultOf(evaluations, { metric: "s3" })).toMatch(
+        format === "percent" ? /^[\d,]+%$/ : /^[\d,]+$/,
+      )
+      expect(traceOf(evaluations, { metric: "s4" })?.problem).toBe(
+        "s3 divided by i3 is too large to show",
+      )
+      expect(resultOf(evaluations, { metric: "s4" })).toBe("–")
+      expect(traceOf(evaluations, { metric: "s5" })?.problem).toBe(
+        "s4 has no value to divide",
+      )
+      expect(divide(largest, 1)).toBeUndefined()
+      expect(divide(largest - 1, 1)).toBe(largest - 1)
+    })
 })
 
-type Shape = "count" | "deep" | readonly [number, number]
+type Shape = "count" | "rows" | "deep" | readonly [number, number]
 
 const names = ["a", "b", "c"] as const
-const missing = names.length
 const deepAt = depth - 1
 
 function shapes(): Shape[][] {
-  const one: Shape[] = ["count", "deep"]
-  for (let of = 0; of <= missing; of++)
-    for (let to = 0; to <= missing; to++) one.push([of, to])
+  const one: Shape[] = ["count", "rows", "deep"]
+  for (let of = 0; of < names.length; of++)
+    for (let to = 0; to < names.length; to++) one.push([of, to])
   let all: Shape[][] = [[]]
   for (const _ of names)
     all = all.flatMap((prefix) => one.map((shape) => [...prefix, shape]))
@@ -298,25 +284,27 @@ function shapes(): Shape[][] {
 }
 
 function idOf(index: number): string {
-  return names[index] ?? "nowhere"
+  return names[index] ?? "m0"
 }
 
 function metricsOf(graph: readonly Shape[]): Metric[] {
   return graph.map((shape, index) =>
     shape === "count"
       ? count(idOf(index))
-      : shape === "deep"
-        ? ratio(idOf(index), `m${deepAt}`, "m0")
-        : ratio(idOf(index), idOf(shape[0]), idOf(shape[1])),
+      : shape === "rows"
+        ? { ...count(idOf(index)), formula: { rows: {} } }
+        : shape === "deep"
+          ? ratio(idOf(index), `m${deepAt}`, "m0")
+          : ratio(idOf(index), idOf(shape[0]), idOf(shape[1])),
   )
 }
 
 function expected(graph: readonly Shape[]): ("problem" | number)[] {
   const height = (index: number, path: readonly number[]): number | "problem" => {
-    if (index === missing || path.includes(index)) return "problem"
+    if (path.includes(index)) return "problem"
     const shape = graph[index]
     if (shape === undefined) return "problem"
-    if (shape === "count") return 0
+    if (shape === "count" || shape === "rows") return 0
     if (shape === "deep") return deepAt + 1
     const below = shape.map((input) => height(input, [...path, index]))
     if (below.includes("problem")) return "problem"
@@ -346,7 +334,7 @@ function orders(length: number): number[][] {
 describe("every graph of three metrics", () => {
   it("[DASHBOARD-007|test|every-metric-graph] gives each metric the same value or reason by its own inputs, in every file order", () => {
     const all = shapes()
-    expect(all.length).toBe(18 ** 3)
+    expect(all.length).toBe(12 ** 3)
     const base = chain(deepAt)
     for (const graph of all) {
       const metrics = metricsOf(graph)

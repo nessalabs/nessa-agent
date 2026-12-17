@@ -62,6 +62,7 @@ function expectSame(
       expect(got, where).toEqual(value.parts.map((part) => [part.key, part.value]))
       return
     case "problem":
+      if (!("ratio" in evaluation.metric.formula)) expect(got, where).toBeUndefined()
       return
   }
 }
@@ -255,6 +256,13 @@ const edge = JSON.stringify({
       description: "d",
       source: "items",
       formula: { count: { where: { toString: { not: "x" } } } },
+    },
+    {
+      id: "noWeeks",
+      label: "No weeks",
+      description: "d",
+      source: "items",
+      formula: { perWeek: { field: "nothing" } },
     },
     {
       id: "someTeams",

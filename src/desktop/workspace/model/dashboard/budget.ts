@@ -9,5 +9,5 @@ export const evaluationBudget: EvaluationBudget = {
   parts: 1_000,
   depth: 32,
   nesting: 32,
-  largest: 1e15,
+  largest: 1e13,
 }

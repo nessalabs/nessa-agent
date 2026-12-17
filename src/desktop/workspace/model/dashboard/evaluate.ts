@@ -130,7 +130,7 @@ export function divide(
 ): number | undefined {
   if (top === undefined || bottom === undefined || bottom === 0) return undefined
   const quotient = top / bottom
-  return Number.isFinite(quotient) ? quotient : undefined
+  return Math.abs(quotient) < budget.largest ? quotient : undefined
 }
 
 export function median(values: readonly number[]): number | undefined {
@@ -220,7 +220,9 @@ export function countByWeek(
   weeks: readonly (string | undefined)[],
 ): [string, number][] | undefined {
   const filled = everyWeek(counted(weeks.filter((week) => week !== undefined)))
-  return Array.isArray(filled) ? filled.map((part) => [part.key, part.value]) : undefined
+  return Array.isArray(filled) && filled.length > 0
+    ? filled.map((part) => [part.key, part.value])
+    : undefined
 }
 
 export function keysOf(cell: Cell | undefined): readonly string[] {
@@ -232,7 +234,7 @@ export function keysOf(cell: Cell | undefined): readonly string[] {
 function evaluateOne(
   metric: Metric,
   source: DashboardSource,
-  input: (id: string) => Value | undefined,
+  input: (id: string) => Value,
 ): Value {
   const rows = source.rows
   const formula = metric.formula
@@ -247,32 +249,27 @@ function evaluateOne(
     for (const [id, value] of [
       [of, top],
       [to, bottom],
-    ] as const) {
-      if (value === undefined)
-        return { kind: "problem", problem: `There is no metric called ${id}` }
+    ] as const)
       if (value.kind === "problem")
         return {
           kind: "problem",
           problem: `${id} cannot be worked out, so neither can this`,
         }
-    }
-    if (top?.kind !== "number" || bottom?.kind !== "number")
-      return { kind: "problem", problem: "Divides metrics that are not numbers" }
-    const quotient = divide(top.value, bottom.value)
-    const value =
-      quotient !== undefined && showable(quotient, metric.format) ? quotient : undefined
+    const above = headlineOf(top)
+    const below = headlineOf(bottom)
+    const value = divide(above, below)
     const why =
       value !== undefined
         ? undefined
-        : top.value === undefined || bottom.value === undefined
-          ? `${top.value === undefined ? of : to} has no value to divide`
-          : bottom.value === 0
+        : above === undefined || below === undefined
+          ? `${above === undefined ? of : to} has no value to divide`
+          : below === 0
             ? `${to} is 0, so nothing can be divided by it`
             : `${of} divided by ${to} is too large to show`
     return {
       kind: "number",
       value,
-      rows: top.rows,
+      rows: top.kind === "problem" ? [] : top.rows,
       inputs: [of, to],
       ...(why === undefined ? {} : { why }),
     }
@@ -427,10 +424,7 @@ export function evaluate(dashboard: Dashboard): Evaluations {
     for (const id of group) {
       const metric = metrics.get(id)
       const source = metric ? sources.get(metric.source) : undefined
-      if (!metric || !source) {
-        done.set(id, { value: problem("Reads a source that is not here"), height: 0 })
-        continue
-      }
+      if (!metric || !source) throw new Error(`${id} was not read by readDashboard`)
       if (looped) {
         done.set(id, { value: problem(loopProblem(group)), height: 0 })
         continue
@@ -443,7 +437,11 @@ export function evaluate(dashboard: Dashboard): Evaluations {
       const value =
         height > budget.depth
           ? problem(`Worked out through more than ${budget.depth} other metrics`)
-          : evaluateOne(metric, source, (input) => done.get(input)?.value)
+          : evaluateOne(metric, source, (input) => {
+              const worked = done.get(input)
+              if (!worked) throw new Error(`${input} was not read by readDashboard`)
+              return worked.value
+            })
       done.set(id, { value, height })
     }
   }
@@ -459,18 +457,9 @@ export function evaluate(dashboard: Dashboard): Evaluations {
 
 export const noValue = "–"
 
-export function shownAs(value: number, format: MetricFormat): number {
-  return format === "percent" ? value * 100 : value
-}
-
-export function showable(value: number, format: MetricFormat): boolean {
-  const shown = shownAs(value, format)
-  return Number.isFinite(shown) && Math.abs(shown) < budget.largest
-}
-
 export function formatValue(value: number | undefined, format: MetricFormat): string {
-  if (value === undefined || !showable(value, format)) return noValue
-  if (format === "percent") return `${whole.format(Math.round(shownAs(value, format)))}%`
+  if (value === undefined) return noValue
+  if (format === "percent") return `${whole.format(Math.round(value * 100))}%`
   if (format === "days") return `${whole.format(value)} ${value === 1 ? "day" : "days"}`
   return whole.format(value)
 }
