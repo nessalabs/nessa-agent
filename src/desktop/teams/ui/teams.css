@@ -654,10 +654,6 @@ button.teams-item,
   align-items: center;
 }
 
-.teams-dialog .teams-picker {
-  min-height: 240px;
-}
-
 .teams-dialog .teams-picker-list {
   max-height: 420px;
   overflow-y: auto;

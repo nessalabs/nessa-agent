@@ -1,5 +1,6 @@
 import { createContext, useContext, useState, type ReactNode } from "react"
 import { Check, Copy, X } from "lucide-react"
+import { Button } from "@nessa-ui/react/button"
 
 const Clipboard = createContext<((text: string) => Promise<void>) | null>(null)
 
@@ -41,8 +42,6 @@ export function SendFailure({
   const [copied, setCopied] = useState<string | null>(null)
   const [copyFailed, setCopyFailed] = useState(false)
   const diagnostic = code ? `${code}\n${details}` : details
-  const icon =
-    "inline-flex shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-transparent text-muted-foreground transition-[color,background-color,opacity] hover:bg-accent/60 hover:text-foreground focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
   const copyLabel = copyFailed ? "Copy failed; try again" : "Copy error details"
   return (
     <div
@@ -54,9 +53,14 @@ export function SendFailure({
         <span className="flex items-center gap-1 nessa-text-1 text-muted-foreground">
           {heading}
           {write ? (
-            <button
-              type="button"
-              className={`${icon} size-5 ${copyFailed ? "" : "opacity-0 group-focus-within:opacity-100 group-hover:opacity-100"}`}
+            <Button
+              variant="plain"
+              size="icon-sm"
+              className={
+                copyFailed
+                  ? "-my-1 size-6"
+                  : "-my-1 size-6 opacity-0 transition-opacity group-focus-within:opacity-100 group-hover:opacity-100"
+              }
               aria-label={copyLabel}
               title={copyLabel}
               onClick={async () => {
@@ -69,12 +73,8 @@ export function SendFailure({
                 }
               }}
             >
-              {copied === diagnostic && !copyFailed ? (
-                <Check size={12} />
-              ) : (
-                <Copy size={12} />
-              )}
-            </button>
+              {copied === diagnostic && !copyFailed ? <Check /> : <Copy />}
+            </Button>
           ) : null}
         </span>
         {summary || code ? (
@@ -84,25 +84,27 @@ export function SendFailure({
       {onRetry || onDiscard ? (
         <span className="flex flex-[1_1_auto] items-center justify-end gap-1">
           {onRetry ? (
-            <button
-              type="button"
-              className="inline-flex min-h-7 flex-1 shrink-0 cursor-pointer items-center justify-center rounded-full border-0 bg-accent px-3 font-sans nessa-text-2 font-semibold whitespace-nowrap text-(--nessa-chat-accent-ink) transition-colors hover:bg-accent/70 disabled:cursor-default disabled:opacity-50 focus-visible:outline-2 focus-visible:outline-offset-2 focus-visible:outline-ring"
+            <Button
+              variant="inverse"
+              size="30"
+              shape="pill"
+              className="flex-1"
               disabled={pending}
               onClick={onRetry}
             >
               Send again
-            </button>
+            </Button>
           ) : null}
           {onDiscard ? (
-            <button
-              type="button"
-              className={`${icon} size-7`}
+            <Button
+              variant="plain"
+              size="icon-sm"
               aria-label="Discard"
               title="Discard"
               onClick={onDiscard}
             >
-              <X size={14} />
-            </button>
+              <X />
+            </Button>
           ) : null}
         </span>
       ) : null}

@@ -45,8 +45,8 @@ reinstalls what they already have. That case gets its own few words.
   (KIROSI-004); Close is an icon-only ✕ after them (KIROSI-006, Saurav
   2026-12-17: too many buttons), which keeps its size when the buttons wrap. "Use an API key instead"
   is a quiet link right under the title, not a row of its own. The
-  expired sign-in card keeps its quiet-then-strong order, because there the
-  quiet action is a second way forward (Try again), not Retry and Close. The old plain `AgentActionCard` is gone;
+  expired sign-in card uses the same strong-then-quiet order, Sign in then Try
+  again, so every card in the family reads alike. The old plain `AgentActionCard` is gone;
   `AgentActionButton` stays as the cards' button.
 - The card lays out with wrapping instead of fixed breakpoints: the mark sits
   beside a body of title and actions. The actions sit on the title's row,

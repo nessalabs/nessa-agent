@@ -177,7 +177,7 @@ describe("the screen left when the panel came up and nothing was written down", 
 
     // Handing over again would summon a panel already on screen, re-anchoring
     // and refitting a window somebody may have moved to.
-    expect(buttons(screen).map(label)).toEqual(["Save again", "Close this window"])
+    expect(buttons(screen).map(label)).toEqual(["Close this window", "Save again"])
     press(screen, "Save again")
     expect(onSaveAgain).toHaveBeenCalledTimes(1)
     expect(onRetry).not.toHaveBeenCalled()

@@ -104,11 +104,6 @@ export function ProviderSignInCard({
       }
       actions={
         <>
-          {onRetry ? (
-            <AgentActionButton quiet disabled={retryPending} onClick={() => void retry()}>
-              Try again
-            </AgentActionButton>
-          ) : null}
           <AgentActionButton
             data-action="sign-in"
             className="is-primary"
@@ -118,6 +113,11 @@ export function ProviderSignInCard({
           >
             Sign in
           </AgentActionButton>
+          {onRetry ? (
+            <AgentActionButton quiet disabled={retryPending} onClick={() => void retry()}>
+              Try again
+            </AgentActionButton>
+          ) : null}
         </>
       }
     />

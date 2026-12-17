@@ -72,6 +72,9 @@ export function HandoffFailed({
           description={recovery.detail}
           action={
             <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button variant="ghost" size="sm" onClick={onClose}>
+                Close this window
+              </Button>
               {recovery.offer === "hand-over-again" ? (
                 <Button variant="outline" size="sm" onClick={onRetry}>
                   Try again
@@ -82,9 +85,6 @@ export function HandoffFailed({
                   Save again
                 </Button>
               ) : null}
-              <Button variant="ghost" size="sm" onClick={onClose}>
-                Close this window
-              </Button>
             </div>
           }
         />

@@ -12,6 +12,7 @@ const card = (
   title: string,
   line: string | null,
   actions: readonly { label: string; primary?: boolean }[],
+  closable = false,
 ): State => ({
   render: () => (
     <div style={{ maxWidth: 680 }}>
@@ -20,6 +21,7 @@ const card = (
         name={name}
         title={title}
         line={line ? <p>{line}</p> : undefined}
+        onClose={closable ? () => {} : undefined}
         actions={actions.map((action) => (
           <AgentActionButton
             key={action.label}
@@ -34,23 +36,30 @@ const card = (
   ),
 })
 
-export const NotInstalled = card("claude", "Claude", "Claude isn’t installed", null, [
-  { label: "Retry", primary: true },
-  { label: "Close" },
-])
+export const NotInstalled = card(
+  "claude",
+  "Claude",
+  "Claude isn’t installed",
+  null,
+  [{ label: "Retry", primary: true }],
+  true,
+)
 
-export const NotSignedIn = card("codex", "Codex", "Codex isn’t signed in", null, [
-  { label: "Sign in", primary: true },
-  { label: "Retry" },
-  { label: "Close" },
-])
+export const NotSignedIn = card(
+  "codex",
+  "Codex",
+  "Codex isn’t signed in",
+  null,
+  [{ label: "Sign in", primary: true }, { label: "Retry" }],
+  true,
+)
 
 export const LoginExpired = card(
   "claude",
   "Claude",
   "Your Claude login expired",
   "Sign in again, then try your message once more.",
-  [{ label: "Try again" }, { label: "Sign in", primary: true }],
+  [{ label: "Sign in", primary: true }, { label: "Try again" }],
 )
 
 export const OpeningRefused = card(
