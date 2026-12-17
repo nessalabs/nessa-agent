@@ -145,6 +145,10 @@ async function checkProvider({
 }) {
   const problems = []
   const inconclusive = []
+  const verdict = () =>
+    inconclusive.length
+      ? { ok: false, problems, inconclusive }
+      : { ok: problems.length === 0, problems }
   const session = connect(command, args, timeoutMs, problems)
   async function call(name, input) {
     if (!schemaFor(`${name}.input`)(input) || !withinByteLimits(`${name}.input`, input))
@@ -200,12 +204,11 @@ async function checkProvider({
       )
         problems.push(`${name}: listed schema is not the contract's`)
     }
-    if (problems.length) return { ok: false, problems }
+    if (problems.length) return verdict()
 
     await owe("provider_describe", {})
     const opened = await owe("provider_open", { scope })
-    if (!opened?.value)
-      return { ok: false, problems: [...problems, "provider_open: scope not opened"] }
+    if (!opened?.value) return verdict()
     const capabilities = new Set(opened.value.capabilities)
 
     if (capabilities.has("push")) {
@@ -318,8 +321,7 @@ async function checkProvider({
   } finally {
     session.close()
   }
-  if (inconclusive.length) return { ok: false, problems, inconclusive }
-  return { ok: problems.length === 0, problems }
+  return verdict()
 }
 
 if (import.meta.url === `file://${process.argv[1]}`) {

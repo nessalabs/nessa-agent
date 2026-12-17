@@ -58,10 +58,13 @@ const tools = {
   provider_describe: () =>
     result({ protocol: "nessa.provider/1", classification: "shareable", slots: [] }),
   provider_open: () =>
-    result({
-      classification: "shareable",
-      capabilities: mode === "push-paged" ? ["read", "poll", "push"] : ["read", "poll"],
-    }),
+    mode === "throttles-open"
+      ? failure("rateLimited")
+      : result({
+          classification: "shareable",
+          capabilities:
+            mode === "push-paged" ? ["read", "poll", "push"] : ["read", "poll"],
+        }),
   provider_changed: ({ cursor }) => {
     if (mode === "scan-unsupported") return failure("unsupported")
     if (mode === "expires" && cursor === "page-1" && replays++ > 0)

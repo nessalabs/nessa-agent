@@ -80,6 +80,16 @@ test("a push provider whose changes resource is on a later list page passes", as
   assert.deepEqual(await check("push-paged"), { ok: true, problems: [] })
 })
 
+test("throttling while opening the scope is inconclusive, not a contract failure", async () => {
+  const result = await check("throttles-open")
+  assert.equal(result.ok, false)
+  assert.deepEqual(result.problems, [])
+  assert.match(
+    result.inconclusive.join(),
+    /provider_open: not exercised, the provider answered rateLimited/,
+  )
+})
+
 test("a provider that logs heavily to stderr still passes", async () => {
   assert.deepEqual(await check("noisy"), { ok: true, problems: [] })
 })
