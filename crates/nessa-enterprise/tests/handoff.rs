@@ -248,68 +248,19 @@ async fn spec_entorg_011_leave_hands_over() {
 }
 
 #[tokio::test]
-async fn spec_entorg_011_removed_org_hands_over() {
+async fn a_leaving_organization_cannot_publish() {
     let world = two_joined().await;
-    committed(world.bind_as(&world.e.clone(), &org("o2"), 6).await);
-    committed(
-        world
-            .apply(
-                &world.e,
-                &admin(),
-                Change::RemoveOrg {
-                    organization: org("o1"),
-                },
-            )
-            .await,
-    );
-    committed(
-        world
-            .apply(
-                &world.e,
-                &by(&org("o1")),
-                Change::Publish {
-                    publication: publication(&org("o1"), 1, &[6]),
-                },
-            )
-            .await,
-    );
-    let next = world.finish(&org("o1")).await;
-    assert!(world.holds(&next, 6).await);
-}
-
-#[tokio::test]
-async fn spec_entorg_011_later_publication_adds() {
-    let world = two_joined().await;
-    committed(world.bind_as(&world.e.clone(), &org("o2"), 6).await);
-    committed(
-        world
-            .apply(
-                &world.e,
-                &admin(),
-                Change::RemoveOrg {
-                    organization: org("o1"),
-                },
-            )
-            .await,
-    );
-    for (revision, members) in [(1, vec![6]), (2, vec![])] {
-        committed(
-            world
-                .apply(
-                    &world.e,
-                    &by(&org("o1")),
-                    Change::Publish {
-                        publication: publication(&org("o1"), revision, &members),
-                    },
-                )
-                .await,
-        );
-    }
-    let next = world.finish(&org("o1")).await;
-    assert!(
-        world.holds(&next, 6).await,
-        "a later publication never takes back a handed-over member"
-    );
+    committed(world.leave_after_publishing(&org("o1"), 1, &[]).await);
+    let answer = world
+        .apply(
+            &world.e,
+            &by(&org("o1")),
+            Change::Publish {
+                publication: publication(&org("o1"), 2, &[1]),
+            },
+        )
+        .await;
+    assert_eq!(answer, StoreAnswer::Refused(Refusal::NotJoined));
 }
 
 #[tokio::test]
@@ -362,25 +313,6 @@ async fn spec_entorg_011_join_listed_kept() {
     );
     let next = world.finish(&org("o1")).await;
     assert!(world.holds(&next, 2).await && world.holds(&next, 3).await);
-}
-
-#[tokio::test]
-async fn a_stale_publication_while_leaving_adds_nothing() {
-    let world = two_joined().await;
-    committed(world.bind_as(&world.e.clone(), &org("o2"), 6).await);
-    committed(world.leave_after_publishing(&org("o1"), 3, &[]).await);
-    let answer = world
-        .apply(
-            &world.e,
-            &by(&org("o1")),
-            Change::Publish {
-                publication: publication(&org("o1"), 2, &[6]),
-            },
-        )
-        .await;
-    assert_eq!(answer, StoreAnswer::Unchanged);
-    let record = world.store.read(&world.e).await.unwrap();
-    assert!(!record.carry_of(&org("o1")).contains(&person(6)));
 }
 
 async fn standing_world() -> World {

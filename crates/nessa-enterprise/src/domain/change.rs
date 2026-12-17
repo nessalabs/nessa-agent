@@ -601,20 +601,7 @@ fn start_leave(mut draft: EnterpriseRecord, organization: &OrganizationId) -> St
 
 fn keep_publication(draft: &mut EnterpriseRecord, publication: &OrgPublication) {
     let organization = &publication.organization;
-    let mut needs = accept_needs(draft, organization, &publication.needs);
-    if !draft.is_joined(organization) {
-        let held = draft
-            .publications
-            .get(organization)
-            .map(|kept| kept.needs.clone())
-            .unwrap_or_default();
-        needs.retain(|need| held.contains(need));
-        draft
-            .carry
-            .entry(organization.clone())
-            .or_default()
-            .extend(publication.members.iter().cloned());
-    }
+    let needs = accept_needs(draft, organization, &publication.needs);
     if let Some(row) = draft.orgs.get_mut(organization) {
         row.origin = publication.origin.clone();
     }
@@ -638,8 +625,7 @@ fn finish_leave(
     if *next_of_one == draft.id {
         return Err(Refusal::EnterpriseIdTaken);
     }
-    let carried = draft.carried_by(organization);
-    draft.carry.remove(organization);
+    let carried = draft.carry.remove(organization).unwrap_or_default();
     let publication = draft.publications.remove(organization);
     draft.recoveries.remove(organization);
     let ended: Vec<_> = draft
@@ -893,7 +879,7 @@ fn withdraw_offer(
 
 fn publish(mut draft: EnterpriseRecord, publication: &OrgPublication) -> Step {
     let organization = &publication.organization;
-    if !draft.holds(organization) {
+    if !draft.is_joined(organization) {
         return Err(Refusal::NotJoined);
     }
     if draft

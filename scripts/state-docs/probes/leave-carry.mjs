@@ -22,15 +22,9 @@ export const probes = [
   },
   {
     document,
-    name: "A leave does not fold the last publication into what is carried",
-    expectedRules: ["OwnLeaveKeepsMembers"],
+    name: "A leave does not fold the kept publication into what is carried",
+    expectedRules: ["KeepsLastPublication"],
     mutate: off("FoldOnLeave"),
-  },
-  {
-    document,
-    name: "A later publication while Leaving takes back an earlier one",
-    expectedRules: ["HandedOverKept"],
-    mutate: off("HandoverAddsOnly"),
   },
   {
     document,
@@ -52,9 +46,9 @@ export const probes = [
   },
   {
     document,
-    name: "Witness: a removed organization hands over its membership",
+    name: "Witness: a removed organization leaves a directory-added member behind",
     expectedRules: ["Witness"],
-    mutate: witness("NoRemovalHandover"),
+    mutate: witness("NoRemovalLoss"),
   },
   {
     document,

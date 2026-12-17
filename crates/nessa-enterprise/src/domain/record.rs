@@ -300,7 +300,6 @@ impl EnterpriseRecord {
             .filter_map(|person| served.people.get(person))
             .map(|found| (found.id.clone(), found.clone()))
             .collect();
-        let kept = people.keys().cloned().collect();
         Self {
             id: id.clone(),
             name: EnterpriseName::from(&row.name),
@@ -312,12 +311,12 @@ impl EnterpriseRecord {
             invites: BTreeMap::new(),
             people,
             publications: publication
-                .map(|kept| BTreeMap::from([(organization.clone(), kept)]))
+                .map(|kept| BTreeMap::from([(organization, kept)]))
                 .unwrap_or_default(),
             offers: BTreeMap::new(),
             withdrawn: BTreeMap::new(),
             recoveries: BTreeMap::new(),
-            carry: BTreeMap::from([(organization, kept)]),
+            carry: BTreeMap::new(),
         }
     }
 
@@ -456,11 +455,5 @@ impl EnterpriseRecord {
 
     pub fn carry_of(&self, organization: &OrganizationId) -> BTreeSet<PersonId> {
         self.carry.get(organization).cloned().unwrap_or_default()
-    }
-
-    pub fn carried_by(&self, organization: &OrganizationId) -> BTreeSet<PersonId> {
-        let mut carried = self.carry.get(organization).cloned().unwrap_or_default();
-        carried.extend(self.members_of(organization));
-        carried
     }
 }

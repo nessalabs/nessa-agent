@@ -791,7 +791,7 @@ fn oracle(
             }
         }
         Change::Publish { publication } => {
-            if !record.holds(publication.organization()) {
+            if !record.is_joined(publication.organization()) {
                 Expect::Refused(Refusal::NotJoined)
             } else if record
                 .publication(publication.organization())
@@ -931,8 +931,7 @@ fn holds_after_commit(
                 before.org(organization).unwrap().name().as_str()
             );
             assert_eq!(alone.offers().count(), 0);
-            let mut carried = before.carry_of(organization);
-            carried.extend(before.members_of(organization));
+            let carried = before.carry_of(organization);
             for member in &carried {
                 assert_eq!(
                     alone.person(member),
@@ -1065,26 +1064,10 @@ fn holds_its_own_effect(before: &EnterpriseRecord, after: &EnterpriseRecord, cha
                 .expect("the publication is kept");
             assert_eq!(kept.revision(), publication.revision());
             assert_eq!(kept.members(), publication.members());
-            if after.org_state(organization) == Some(OrgState::Leaving) {
-                assert!(
-                    publication
-                        .members()
-                        .iter()
-                        .all(|member| after.carry_of(organization).contains(member)),
-                    "a membership handed over while Leaving is carried"
-                );
-            }
-            let leaving = before.org_state(organization) == Some(OrgState::Leaving);
             let live: BTreeSet<ShareSubject> = publication
                 .needs()
                 .iter()
                 .filter(|need| before.offer(organization, need).is_some())
-                .filter(|need| {
-                    !leaving
-                        || before
-                            .publication(organization)
-                            .is_some_and(|kept| kept.needs().contains(need))
-                })
                 .cloned()
                 .collect();
             assert_eq!(kept.needs(), &live);
@@ -1113,6 +1096,14 @@ fn holds_what_a_record_may_keep(record: &EnterpriseRecord, change: &Change) {
             assert!(
                 record.recovery(organization).is_none(),
                 "a left organization's recovery is kept after {change:?}"
+            );
+        }
+        if row.state() == OrgState::Leaving {
+            assert!(
+                record
+                    .members_of(organization)
+                    .is_subset(&record.carry_of(organization)),
+                "a Leaving organization's published members are not all carried after {change:?}"
             );
         }
         if let Some(publication) = record.publication(organization) {
