@@ -20,8 +20,8 @@ model:
   steps:
     Init: "S and X's enterprise of one O are stored at revision 1 with their
       founding audit entries; the old replica holds the fence."
-    Begin: "A writer opens its transaction, takes the write row and checks the
-      fence; a deposed writer stops here."
+    Begin: "A writer opens its transaction, takes the write row and reads the fence,
+      holding the fence row until it commits; a deposed writer stops here."
     Read: "It reads the records its decision needs, inside the transaction."
     CommitJoin: "J commits S with the people it read in O and retires O."
     CommitBind: "B commits a new person into O."
@@ -31,13 +31,14 @@ model:
     Drop: "The connection drops before the commit; the transaction rolls back."
     WriteAudit: "Only when the audit is a second write: the entry is written."
     LoseAudit: "Only when the audit is a second write: the entry is lost."
-    Depose: "A newer replica raises the fence while J and B still run."
+    Depose: "A newer replica raises the fence; the raise waits for every write that
+      holds the fence row."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-17T09:02:58.645Z
+  date: 2026-12-17T09:16:43.134Z
   config: tla/services/enterprise/AuthorityStoreWrite.cfg
-  modelDigest: 5ad2975243b526c0a125e40e1943f9f5a7ab784318a3880e108db155a077123a
-  states: 531
+  modelDigest: 54c3f2118c4ab25350fcaef566c13215b862a91dd067b24ecc80ba0d25615890
+  states: 374
   held:
     - TypeOK
     - NoLostPerson
@@ -84,9 +85,13 @@ stateDiagram-v2
 
 Every write first updates the one write row, so writes run one at a time on
 both SQLite and Postgres, and the reads that follow see every earlier commit.
-The fence check is part of the same transaction, so a replica that loses the
-fence after it started cannot commit. The audit entries, the new version and
-the retire and create go in the same transaction as the record. An id that
+The fence is read at the start of the same transaction and its row stays
+locked until the commit (`FOR SHARE` on Postgres, `BEGIN IMMEDIATE` on
+SQLite, both in `nessa-sql`), so a newer replica's raise waits for every open
+write and a replica that lost the fence cannot start one. The audit entries, the new version and
+the retire and create go in the same transaction as the record. The retire
+also names the revision the join read and fails if O moved, a second guard
+the model leaves out so that the write row's job stays visible. An id that
 ever held a record or an entry stays taken.
 
 ## Rules
@@ -103,8 +108,8 @@ ever held a record or an entry stays taken.
   retires O without the new person.
 - **The audit must be in the transaction.** Written after the commit, the
   entry is lost when the connection drops between the two.
-- **The fence is checked at commit.** Checked only when the write starts, a
-  replica deposed mid-write still commits.
+- **The fence row is held to the commit.** Read without that lock, a newer
+  replica raises the fence mid-write and the old replica still commits.
 - **A retired id stays taken.** Otherwise a later founding reuses it and its
   audit log mixes two enterprises.
 
@@ -126,7 +131,7 @@ a time.
 | --- | --- |
 | Read without taking the write row | `NoLostPerson` |
 | Write the audit entry after the commit | `AuditComplete` |
-| Check the fence only when the write starts | `DeposedNeverCommits` |
+| Read the fence without holding it to the commit | `DeposedNeverCommits` |
 | Count a retired id as free | `NoIdReuse` |
 | Witness: a join carries a person bound just before it | `Witness` |
 | Witness: a founding under a retired id is refused | `Witness` |

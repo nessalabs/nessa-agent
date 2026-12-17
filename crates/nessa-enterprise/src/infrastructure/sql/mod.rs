@@ -3,18 +3,15 @@ mod codec;
 pub use codec::{decode_audit, decode_record, encode_audit, encode_record, CodecError};
 
 use crate::application::{
-    EnterpriseFeed, EnterpriseStore, StoreAnswer, StoreFacts, StoreRead, StoreUnavailable,
-    ViewAnswer,
+    apply_in, found_in, holder_of_in, view_in, EnterpriseFeed, EnterpriseStore, StoreAnswer,
+    StoreFacts, StoreRead, StoreTransaction, StoreUnavailable, ViewAnswer, Writes,
 };
 use crate::domain::{
-    decide, found, holder_among, not_modified, view_for, Actor, AuditEntry, AuditedRequest, Change,
-    ChangeFacts, Commit, Decision, EnterpriseId, EnterpriseRecord, HeldMark, OrgHolder, Permission,
-    Refusal, Revision,
+    Actor, AuditEntry, Change, EnterpriseId, EnterpriseRecord, HeldMark, Permission, Revision,
 };
 use async_trait::async_trait;
 use nessa_auth::domain::OrganizationId;
 use nessa_sql::{params, SqlError, SqlSchema, SqlStore, Tx};
-use std::cell::RefCell;
 
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "enterprise",
@@ -83,12 +80,188 @@ fn corrupt(error: CodecError) -> SqlError {
     SqlError::Conversion(error.0)
 }
 
+fn encode_checked(record: &EnterpriseRecord) -> Result<Vec<u8>, SqlError> {
+    let body = encode_record(record).map_err(corrupt)?;
+    if decode_record(&body).map_err(corrupt)? != *record {
+        return Err(SqlError::Invalid(format!(
+            "{} does not read back as written",
+            record.id().as_str()
+        )));
+    }
+    Ok(body)
+}
+
+fn decoded(rows: &[nessa_sql::Row]) -> Result<Vec<EnterpriseRecord>, SqlError> {
+    rows.iter()
+        .map(|row| decode_record(&row.get::<Vec<u8>>(0)?).map_err(corrupt))
+        .collect()
+}
+
+fn naming(
+    tx: &mut dyn Tx,
+    organization: &OrganizationId,
+) -> Result<Vec<EnterpriseRecord>, SqlError> {
+    let rows = tx.query(
+        "SELECT r.body FROM enterprise_orgs o JOIN enterprise_records r \
+         ON r.enterprise = o.enterprise WHERE o.organization = ?1",
+        params![organization.as_str()],
+    )?;
+    decoded(&rows)
+}
+
 fn take_write_row(tx: &mut dyn Tx) -> Result<(), SqlError> {
-    tx.execute(
+    let taken = tx.execute(
         "UPDATE enterprise_writes SET writes = writes + 1 WHERE singleton = 1",
         params![],
     )?;
+    if taken != 1 {
+        return Err(SqlError::Invalid(
+            "the enterprise write row is missing".into(),
+        ));
+    }
     Ok(())
+}
+
+struct Writer<'a>(&'a mut dyn Tx);
+
+impl Writer<'_> {
+    fn keep_version(&mut self, record: &EnterpriseRecord, body: &[u8]) -> Result<(), SqlError> {
+        self.0.execute(
+            "INSERT INTO enterprise_versions(enterprise, revision, body) VALUES(?1, ?2, ?3)",
+            params![record.id().as_str(), record.revision().get(), body.to_vec()],
+        )?;
+        Ok(())
+    }
+
+    fn index_orgs(&mut self, record: &EnterpriseRecord) -> Result<(), SqlError> {
+        self.0.execute(
+            "DELETE FROM enterprise_orgs WHERE enterprise = ?1",
+            params![record.id().as_str()],
+        )?;
+        for row in record.orgs() {
+            self.0.execute(
+                "INSERT INTO enterprise_orgs(organization, enterprise) VALUES(?1, ?2)",
+                params![row.organization().as_str(), record.id().as_str()],
+            )?;
+        }
+        Ok(())
+    }
+
+    fn insert_new(&mut self, record: &EnterpriseRecord) -> Result<(), SqlError> {
+        let body = encode_checked(record)?;
+        self.0.execute(
+            "INSERT INTO enterprise_ids(enterprise) VALUES(?1)",
+            params![record.id().as_str()],
+        )?;
+        self.0.execute(
+            "INSERT INTO enterprise_records(enterprise, revision, body) VALUES(?1, ?2, ?3)",
+            params![record.id().as_str(), record.revision().get(), body.clone()],
+        )?;
+        self.keep_version(record, &body)?;
+        self.index_orgs(record)
+    }
+
+    fn replace(&mut self, record: &EnterpriseRecord, before: Revision) -> Result<(), SqlError> {
+        let body = encode_checked(record)?;
+        let changed = self.0.execute(
+            "UPDATE enterprise_records SET revision = ?1, body = ?2 \
+             WHERE enterprise = ?3 AND revision = ?4",
+            params![
+                record.revision().get(),
+                body.clone(),
+                record.id().as_str(),
+                before.get()
+            ],
+        )?;
+        if changed != 1 {
+            return Err(SqlError::Invalid(format!(
+                "{} moved past revision {} under the write row",
+                record.id().as_str(),
+                before.get()
+            )));
+        }
+        self.keep_version(record, &body)?;
+        self.index_orgs(record)
+    }
+
+    fn retire(&mut self, enterprise: &EnterpriseId, read: Revision) -> Result<(), SqlError> {
+        self.0.execute(
+            "DELETE FROM enterprise_orgs WHERE enterprise = ?1",
+            params![enterprise.as_str()],
+        )?;
+        let removed = self.0.execute(
+            "DELETE FROM enterprise_records WHERE enterprise = ?1 AND revision = ?2",
+            params![enterprise.as_str(), read.get()],
+        )?;
+        if removed != 1 {
+            return Err(SqlError::Invalid(format!(
+                "{} moved past revision {} before it was retired",
+                enterprise.as_str(),
+                read.get()
+            )));
+        }
+        Ok(())
+    }
+}
+
+impl StoreTransaction for Writer<'_> {
+    type Error = SqlError;
+
+    fn current(&mut self, enterprise: &EnterpriseId) -> Result<Option<EnterpriseRecord>, SqlError> {
+        current(self.0, enterprise)
+    }
+
+    fn naming(&mut self, organization: &OrganizationId) -> Result<Vec<EnterpriseRecord>, SqlError> {
+        naming(self.0, organization)
+    }
+
+    fn used(&mut self, enterprise: &EnterpriseId) -> Result<bool, SqlError> {
+        Ok(self
+            .0
+            .query_opt(
+                "SELECT enterprise FROM enterprise_ids WHERE enterprise = ?1",
+                params![enterprise.as_str()],
+            )?
+            .is_some())
+    }
+
+    fn commit(&mut self, writes: Writes<'_>, entries: &[AuditEntry]) -> Result<(), SqlError> {
+        if let Some((retired, read)) = writes.retire {
+            self.retire(retired, read)?;
+        }
+        self.replace(writes.record, writes.before)?;
+        if let Some(created) = writes.create {
+            self.insert_new(created)?;
+        }
+        self.append(entries)
+    }
+
+    fn create(&mut self, record: &EnterpriseRecord, entry: &AuditEntry) -> Result<(), SqlError> {
+        self.insert_new(record)?;
+        self.append(std::slice::from_ref(entry))
+    }
+
+    fn append(&mut self, entries: &[AuditEntry]) -> Result<(), SqlError> {
+        for entry in entries {
+            let body = encode_audit(entry).map_err(corrupt)?;
+            self.0.execute(
+                "UPDATE enterprise_writes SET entries = entries + 1 WHERE singleton = 1",
+                params![],
+            )?;
+            let number: u64 = self
+                .0
+                .query_one(
+                    "SELECT entries FROM enterprise_writes WHERE singleton = 1",
+                    params![],
+                )?
+                .get(0)?;
+            self.0.execute(
+                "INSERT INTO enterprise_audit(entry, enterprise, body) VALUES(?1, ?2, ?3)",
+                params![number, entry.enterprise().as_str(), body],
+            )?;
+        }
+        Ok(())
+    }
 }
 
 fn current(
@@ -103,288 +276,10 @@ fn current(
     .transpose()
 }
 
-fn holder(tx: &mut dyn Tx, organization: &OrganizationId) -> Result<OrgHolder, SqlError> {
-    let records = tx
-        .query(
-            "SELECT r.body FROM enterprise_orgs o JOIN enterprise_records r \
-             ON r.enterprise = o.enterprise WHERE o.organization = ?1 ORDER BY r.enterprise",
-            params![organization.as_str()],
-        )?
-        .iter()
-        .map(|row| decode_record(&row.get::<Vec<u8>>(0)?).map_err(corrupt))
-        .collect::<Result<Vec<_>, _>>()?;
-    Ok(holder_among(organization, &records))
-}
-
-fn used(tx: &mut dyn Tx, enterprise: &EnterpriseId) -> Result<bool, SqlError> {
-    Ok(tx
-        .query_opt(
-            "SELECT enterprise FROM enterprise_ids WHERE enterprise = ?1",
-            params![enterprise.as_str()],
-        )?
-        .is_some())
-}
-
-fn keep_version(tx: &mut dyn Tx, record: &EnterpriseRecord, body: &[u8]) -> Result<(), SqlError> {
-    tx.execute(
-        "INSERT INTO enterprise_versions(enterprise, revision, body) VALUES(?1, ?2, ?3)",
-        params![record.id().as_str(), record.revision().get(), body.to_vec()],
-    )?;
-    Ok(())
-}
-
-fn index_orgs(tx: &mut dyn Tx, record: &EnterpriseRecord) -> Result<(), SqlError> {
-    tx.execute(
-        "DELETE FROM enterprise_orgs WHERE enterprise = ?1",
-        params![record.id().as_str()],
-    )?;
-    for row in record.orgs() {
-        tx.execute(
-            "INSERT INTO enterprise_orgs(organization, enterprise) VALUES(?1, ?2)",
-            params![row.organization().as_str(), record.id().as_str()],
-        )?;
-    }
-    Ok(())
-}
-
-fn insert_new(tx: &mut dyn Tx, record: &EnterpriseRecord) -> Result<(), SqlError> {
-    let body = encode_record(record).map_err(corrupt)?;
-    tx.execute(
-        "INSERT INTO enterprise_ids(enterprise) VALUES(?1)",
-        params![record.id().as_str()],
-    )?;
-    tx.execute(
-        "INSERT INTO enterprise_records(enterprise, revision, body) VALUES(?1, ?2, ?3)",
-        params![record.id().as_str(), record.revision().get(), body.clone()],
-    )?;
-    keep_version(tx, record, &body)?;
-    index_orgs(tx, record)
-}
-
-fn replace(tx: &mut dyn Tx, record: &EnterpriseRecord, before: Revision) -> Result<(), SqlError> {
-    let body = encode_record(record).map_err(corrupt)?;
-    let changed = tx.execute(
-        "UPDATE enterprise_records SET revision = ?1, body = ?2 \
-         WHERE enterprise = ?3 AND revision = ?4",
-        params![
-            record.revision().get(),
-            body.clone(),
-            record.id().as_str(),
-            before.get()
-        ],
-    )?;
-    if changed != 1 {
-        return Err(SqlError::Invalid(format!(
-            "{} moved past revision {} under the write row",
-            record.id().as_str(),
-            before.get()
-        )));
-    }
-    keep_version(tx, record, &body)?;
-    index_orgs(tx, record)
-}
-
-fn retire(tx: &mut dyn Tx, enterprise: &EnterpriseId) -> Result<(), SqlError> {
-    tx.execute(
-        "DELETE FROM enterprise_orgs WHERE enterprise = ?1",
-        params![enterprise.as_str()],
-    )?;
-    let removed = tx.execute(
-        "DELETE FROM enterprise_records WHERE enterprise = ?1",
-        params![enterprise.as_str()],
-    )?;
-    if removed != 1 {
-        return Err(SqlError::Invalid(format!(
-            "{} was not current when it was retired",
-            enterprise.as_str()
-        )));
-    }
-    Ok(())
-}
-
-fn append(tx: &mut dyn Tx, entries: &[AuditEntry]) -> Result<(), SqlError> {
-    for entry in entries {
-        let body = encode_audit(entry).map_err(corrupt)?;
-        tx.execute(
-            "UPDATE enterprise_writes SET entries = entries + 1 WHERE singleton = 1",
-            params![],
-        )?;
-        let number: u64 = tx
-            .query_one(
-                "SELECT entries FROM enterprise_writes WHERE singleton = 1",
-                params![],
-            )?
-            .get(0)?;
-        tx.execute(
-            "INSERT INTO enterprise_audit(entry, enterprise, body) VALUES(?1, ?2, ?3)",
-            params![number, entry.enterprise().as_str(), body],
-        )?;
-    }
-    Ok(())
-}
-
-fn persist(
-    tx: &mut dyn Tx,
-    commit: &Commit,
-    before: Revision,
-    entries: &[AuditEntry],
-) -> Result<Option<Refusal>, SqlError> {
-    if let Some(created) = &commit.create {
-        if used(tx, created.id())? {
-            return Ok(Some(Refusal::EnterpriseIdTaken));
-        }
-    }
-    if let Some(retired) = &commit.retire {
-        retire(tx, retired)?;
-    }
-    replace(tx, &commit.record, before)?;
-    if let Some(created) = &commit.create {
-        insert_new(tx, created)?;
-    }
-    append(tx, entries)?;
-    Ok(None)
-}
-
 struct Facts {
     actor: Actor,
     permission: Permission,
     now_ms: u64,
-}
-
-fn apply_in(
-    tx: &mut dyn Tx,
-    enterprise: &EnterpriseId,
-    expected: Revision,
-    change: &Change,
-    facts: &Facts,
-) -> Result<StoreAnswer, SqlError> {
-    take_write_row(tx)?;
-    let Some(record) = current(tx, enterprise)? else {
-        return Ok(StoreAnswer::UnknownEnterprise);
-    };
-    let cell = RefCell::new(tx);
-    let failure = RefCell::new(None);
-    let decision = {
-        let ask =
-            |organization: &OrganizationId| match holder(&mut **cell.borrow_mut(), organization) {
-                Ok(found) => found,
-                Err(error) => {
-                    failure.borrow_mut().get_or_insert(error);
-                    OrgHolder::Unknown
-                }
-            };
-        decide(
-            &record,
-            expected,
-            change,
-            &ChangeFacts {
-                actor: &facts.actor,
-                permission: facts.permission,
-                now_ms: facts.now_ms,
-                holder: &ask,
-            },
-        )
-    };
-    if let Some(error) = failure.into_inner() {
-        return Err(error);
-    }
-    let tx = cell.into_inner();
-    let request = AuditedRequest {
-        enterprise,
-        before: record.revision(),
-        actor: &facts.actor,
-        change,
-        permission: facts.permission,
-        at_ms: facts.now_ms,
-    };
-    let refusal = match decision {
-        Decision::Committed(commit) => {
-            let entries = request.committed(&commit);
-            match persist(tx, &commit, record.revision(), &entries)? {
-                None => return Ok(StoreAnswer::Committed(commit.record.revision())),
-                Some(refusal) => refusal,
-            }
-        }
-        Decision::Unchanged => return Ok(StoreAnswer::Unchanged),
-        Decision::Conflict => return Ok(StoreAnswer::Conflict),
-        Decision::Refused(refusal) => refusal,
-    };
-    append(tx, &[request.refused(refusal)])?;
-    Ok(StoreAnswer::Refused(refusal))
-}
-
-fn found_in(
-    tx: &mut dyn Tx,
-    record: &EnterpriseRecord,
-    actor: &Actor,
-    now_ms: u64,
-) -> Result<StoreAnswer, SqlError> {
-    take_write_row(tx)?;
-    if used(tx, record.id())? {
-        return Ok(StoreAnswer::Refused(Refusal::EnterpriseIdTaken));
-    }
-    let cell = RefCell::new(tx);
-    let failure = RefCell::new(None);
-    let checked = {
-        let ask =
-            |organization: &OrganizationId| match holder(&mut **cell.borrow_mut(), organization) {
-                Ok(found) => found,
-                Err(error) => {
-                    failure.borrow_mut().get_or_insert(error);
-                    OrgHolder::Unknown
-                }
-            };
-        found(record, &ask)
-    };
-    if let Some(error) = failure.into_inner() {
-        return Err(error);
-    }
-    if let Err(refusal) = checked {
-        return Ok(StoreAnswer::Refused(refusal));
-    }
-    let tx = cell.into_inner();
-    insert_new(tx, record)?;
-    append(
-        tx,
-        &[AuditEntry::founded(
-            record.id().clone(),
-            record.revision(),
-            actor.clone(),
-            now_ms,
-        )],
-    )?;
-    Ok(StoreAnswer::Committed(record.revision()))
-}
-
-fn view_in(
-    tx: &mut dyn Tx,
-    organization: &OrganizationId,
-    after: Option<&HeldMark>,
-    now_ms: u64,
-    max_age_ms: u64,
-) -> Result<ViewAnswer, SqlError> {
-    let records = tx
-        .query(
-            "SELECT r.body FROM enterprise_orgs o JOIN enterprise_records r \
-             ON r.enterprise = o.enterprise WHERE o.organization = ?1 ORDER BY r.enterprise",
-            params![organization.as_str()],
-        )?
-        .iter()
-        .map(|row| decode_record(&row.get::<Vec<u8>>(0)?).map_err(corrupt))
-        .collect::<Result<Vec<_>, _>>()?;
-    let Some(enterprise) = holder_among(organization, &records).enterprise().cloned() else {
-        return Ok(ViewAnswer::NotHeld);
-    };
-    let Some(record) = records.iter().find(|record| record.id() == &enterprise) else {
-        return Ok(ViewAnswer::NotHeld);
-    };
-    if not_modified(after, record, now_ms, max_age_ms) {
-        return Ok(ViewAnswer::NotModified);
-    }
-    Ok(match view_for(record, organization, now_ms, max_age_ms) {
-        Some(view) => ViewAnswer::View(Box::new(view)),
-        None => ViewAnswer::NotHeld,
-    })
 }
 
 impl SqlEnterpriseStore {
@@ -415,9 +310,14 @@ impl SqlEnterpriseStore {
 impl EnterpriseStore for SqlEnterpriseStore {
     async fn found(&self, record: EnterpriseRecord, actor: &Actor, now_ms: u64) -> StoreAnswer {
         let actor = actor.clone();
-        self.blocking(move |store| store.write(|tx| found_in(tx, &record, &actor, now_ms)))
-            .await
-            .unwrap_or(StoreAnswer::Unavailable)
+        self.blocking(move |store| {
+            store.write(|tx| {
+                take_write_row(tx)?;
+                found_in(&mut Writer(tx), &record, &actor, now_ms)
+            })
+        })
+        .await
+        .unwrap_or(StoreAnswer::Unavailable)
     }
 
     async fn read(&self, enterprise: &EnterpriseId) -> StoreRead<Option<EnterpriseRecord>> {
@@ -428,10 +328,8 @@ impl EnterpriseStore for SqlEnterpriseStore {
 
     async fn holder_of(&self, organization: &OrganizationId) -> StoreRead<Option<EnterpriseId>> {
         let organization = organization.clone();
-        self.blocking(move |store| {
-            store.read(|tx| Ok(holder(tx, &organization)?.enterprise().cloned()))
-        })
-        .await
+        self.blocking(move |store| store.read(|tx| holder_of_in(&mut Writer(tx), &organization)))
+            .await
     }
 
     async fn apply(
@@ -449,7 +347,20 @@ impl EnterpriseStore for SqlEnterpriseStore {
             now_ms: facts.now_ms,
         };
         self.blocking(move |store| {
-            store.write(|tx| apply_in(tx, &enterprise, expected, &change, &facts))
+            store.write(|tx| {
+                take_write_row(tx)?;
+                apply_in(
+                    &mut Writer(tx),
+                    &enterprise,
+                    expected,
+                    &change,
+                    &StoreFacts {
+                        actor: &facts.actor,
+                        permission: facts.permission,
+                        now_ms: facts.now_ms,
+                    },
+                )
+            })
         })
         .await
         .unwrap_or(StoreAnswer::Unavailable)
@@ -502,9 +413,73 @@ impl EnterpriseFeed for SqlEnterpriseStore {
         let organization = organization.clone();
         let max_age_ms = self.max_age_ms;
         self.blocking(move |store| {
-            store.read(|tx| view_in(tx, &organization, after.as_ref(), now_ms, max_age_ms))
+            store.read(|tx| {
+                view_in(
+                    &mut Writer(tx),
+                    &organization,
+                    after.as_ref(),
+                    now_ms,
+                    max_age_ms,
+                )
+            })
         })
         .await
         .unwrap_or(ViewAnswer::Unavailable)
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::{
+        EnterpriseName, EnterpriseOfOne, IdentitySource, MembershipSource, OrgKeys, OrgName,
+    };
+    use nessa_auth::domain::pairing::DeviceKey;
+
+    fn solo() -> EnterpriseRecord {
+        EnterpriseRecord::of_one(EnterpriseOfOne {
+            id: EnterpriseId::new("solo-o1").unwrap(),
+            name: EnterpriseName::new("o1").unwrap(),
+            identity: IdentitySource {
+                issuer: crate::domain::Issuer::new("https://sign-in.example").unwrap(),
+                client: crate::domain::ClientId::new("nessa").unwrap(),
+                membership: MembershipSource::TokenClaim,
+            },
+            organization: OrganizationId::new("o1").unwrap(),
+            organization_name: OrgName::new("o1").unwrap(),
+            keys: OrgKeys::new(vec![DeviceKey::new([1; DeviceKey::LENGTH])]).unwrap(),
+            origin: None,
+        })
+    }
+
+    #[test]
+    fn a_retire_at_a_revision_the_writer_did_not_read_commits_nothing() {
+        let directory = tempfile::tempdir().unwrap();
+        let path = directory.path().join("enterprise").join("authority.sqlite");
+        nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
+        let store = SqlStore::sqlite(&path, SCHEMA, nessa_sql::Epoch::FIRST).unwrap();
+        let record = solo();
+        let founded = store
+            .write(|tx| {
+                take_write_row(tx)?;
+                found_in(&mut Writer(tx), &record, &Actor::Authority, 0)
+            })
+            .unwrap();
+        assert_eq!(founded, StoreAnswer::Committed(Revision::FIRST));
+        let stale = Revision::new(2).unwrap();
+        let retired = store.write(|tx| Writer(tx).retire(record.id(), stale));
+        assert!(retired.is_err());
+        let held = store.read(|tx| current(tx, record.id())).unwrap();
+        assert_eq!(held, Some(record.clone()));
+        let orgs: u64 = store
+            .read(|tx| {
+                tx.query_one(
+                    "SELECT COUNT(*) FROM enterprise_orgs WHERE enterprise = ?1",
+                    params![record.id().as_str()],
+                )?
+                .get(0)
+            })
+            .unwrap();
+        assert_eq!(orgs, 1);
     }
 }

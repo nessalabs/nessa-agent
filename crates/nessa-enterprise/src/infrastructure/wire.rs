@@ -299,9 +299,9 @@ pub(crate) struct WirePublication {
     origin: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct WireJoiningPerson {
+pub(crate) struct WireJoiningPerson {
     person: String,
     binding: WireBinding,
 }
@@ -732,7 +732,11 @@ pub(crate) fn counter(value: u64) -> Result<u64, WireError> {
     revision(value).map(Revision::get)
 }
 
-fn people(texts: Vec<String>, max: usize, field: &str) -> Result<BTreeSet<PersonId>, WireError> {
+pub(crate) fn people(
+    texts: Vec<String>,
+    max: usize,
+    field: &str,
+) -> Result<BTreeSet<PersonId>, WireError> {
     unique(texts.into_iter().map(person_id), max, field)
 }
 
@@ -808,13 +812,22 @@ pub(crate) fn wire_publication(publication: &OrgPublication) -> WirePublication 
     }
 }
 
-fn acceptance(wire: WireAcceptance) -> Result<(Acceptance, [u8; SIGNATURE_BYTES]), WireError> {
-    let proof = decode_bytes::<SIGNATURE_BYTES>(&wire.proof, "proof")?;
-    if wire.people.len() > MAX_PUBLISHED_PEOPLE {
+pub(crate) struct AcceptanceParts {
+    pub(crate) invite: String,
+    pub(crate) enterprise: String,
+    pub(crate) organization: String,
+    pub(crate) current_enterprise: String,
+    pub(crate) keys: Vec<String>,
+    pub(crate) origin: Option<String>,
+    pub(crate) people: Vec<WireJoiningPerson>,
+}
+
+pub(crate) fn acceptance_of(parts: AcceptanceParts) -> Result<Acceptance, WireError> {
+    if parts.people.len() > MAX_PUBLISHED_PEOPLE {
         return Err(malformed("people: too many"));
     }
-    distinct(&wire.people, |joining| joining.person.clone(), "people")?;
-    let people = wire
+    distinct(&parts.people, |joining| joining.person.clone(), "people")?;
+    let people = parts
         .people
         .into_iter()
         .map(|joining| {
@@ -824,18 +837,40 @@ fn acceptance(wire: WireAcceptance) -> Result<(Acceptance, [u8; SIGNATURE_BYTES]
             })
         })
         .collect::<Result<_, WireError>>()?;
-    Ok((
-        Acceptance {
-            invite: domain(InviteId::new(wire.invite))?,
-            enterprise: domain(EnterpriseId::new(wire.enterprise))?,
-            organization: organization(wire.organization)?,
-            current_enterprise: domain(EnterpriseId::new(wire.current_enterprise))?,
-            keys: org_keys(wire.keys)?,
-            origin: origin(wire.origin)?,
-            people,
-        },
-        proof,
-    ))
+    Ok(Acceptance {
+        invite: domain(InviteId::new(parts.invite))?,
+        enterprise: domain(EnterpriseId::new(parts.enterprise))?,
+        organization: organization(parts.organization)?,
+        current_enterprise: domain(EnterpriseId::new(parts.current_enterprise))?,
+        keys: org_keys(parts.keys)?,
+        origin: origin(parts.origin)?,
+        people,
+    })
+}
+
+pub(crate) fn wire_joining(acceptance: &Acceptance) -> Vec<WireJoiningPerson> {
+    acceptance
+        .people
+        .iter()
+        .map(|joining| WireJoiningPerson {
+            person: joining.person.as_str().to_owned(),
+            binding: wire_binding(&joining.binding),
+        })
+        .collect()
+}
+
+fn acceptance(wire: WireAcceptance) -> Result<(Acceptance, [u8; SIGNATURE_BYTES]), WireError> {
+    let proof = decode_bytes::<SIGNATURE_BYTES>(&wire.proof, "proof")?;
+    let accepted = acceptance_of(AcceptanceParts {
+        invite: wire.invite,
+        enterprise: wire.enterprise,
+        organization: wire.organization,
+        current_enterprise: wire.current_enterprise,
+        keys: wire.keys,
+        origin: wire.origin,
+        people: wire.people,
+    })?;
+    Ok((accepted, proof))
 }
 
 fn admin_change(wire: WireAdminChange) -> Result<AdminChange, WireError> {

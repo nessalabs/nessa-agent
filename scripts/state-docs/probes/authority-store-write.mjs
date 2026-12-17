@@ -22,9 +22,9 @@ export const probes = [
   },
   {
     document,
-    name: "Check the fence only when the write starts",
+    name: "Read the fence without holding it to the commit",
     expectedRules: ["DeposedNeverCommits"],
-    mutate: off("FenceInTx"),
+    mutate: off("FenceHeld"),
   },
   {
     document,

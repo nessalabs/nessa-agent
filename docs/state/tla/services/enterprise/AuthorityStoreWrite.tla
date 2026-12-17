@@ -13,7 +13,7 @@ EXTENDS Integers, FiniteSets, TLC
 \* Design choices; a negative control is one edit.
 WriteLock == TRUE    \* FALSE: a write reads without taking the store's write row
 AuditInTx == TRUE    \* FALSE: the audit entry is written after the commit
-FenceInTx == TRUE    \* FALSE: the fence is checked when the write starts only
+FenceHeld == TRUE    \* FALSE: the fence row is read without holding it to the commit
 IdsKept == TRUE      \* FALSE: a retired id counts as free again
 
 Writers == {"J", "B", "F"}
@@ -53,7 +53,8 @@ Init ==
 
 Unlocked(w) == ~WriteLock \/ lock \in {"none", w}
 
-\* A writer opens its transaction, takes the write row and checks the fence.
+\* A writer opens its transaction, takes the write row and reads the fence,
+\* holding the fence row until it commits.
 Begin(w) ==
   /\ pc[w] = "idle"
   /\ WriteLock => lock = "none"
@@ -72,7 +73,7 @@ Read(w) ==
   /\ pc' = [pc EXCEPT ![w] = "commit"]
   /\ UNCHANGED <<rev, people, live, audit, lock, fence, started, retired, stale, refused>>
 
-Fenced(w) == IF FenceInTx THEN Epoch(w) >= fence ELSE started[w] = Epoch(w)
+Fenced(w) == started[w] = Epoch(w)
 Used(i) == i \in live \/ (IdsKept /\ i \in retired)
 
 Finish(w, auditNow) ==
@@ -143,9 +144,11 @@ LoseAudit(w) ==
   /\ pc' = [pc EXCEPT ![w] = "done"]
   /\ UNCHANGED <<rev, people, live, audit, lock, fence, seen, started, retired, stale, refused>>
 
-\* A newer replica raises the fence; J and B still run on the old one.
+\* A newer replica raises the fence. A writer holds the fence row from its
+\* start to its commit, so the raise waits for every open write.
 Depose ==
   /\ fence = 1
+  /\ FenceHeld => \A w \in Writers : pc[w] \notin {"read", "commit"}
   /\ fence' = 2
   /\ UNCHANGED <<rev, people, live, audit, lock, pc, seen, started, retired, stale, refused>>
 

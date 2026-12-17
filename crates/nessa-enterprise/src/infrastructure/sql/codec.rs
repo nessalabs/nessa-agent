@@ -1,13 +1,14 @@
 use crate::domain::{
     Acceptance, Actor, AdminSet, Admins, AuditCause, AuditEntry, AuditOutcome, Change,
-    EnterpriseId, EnterpriseName, EnterpriseRecord, Invite, InviteId, InviteState, JoiningPerson,
-    OrgName, OrgRow, OrgState, Permission, PersonId, PersonRecord, Recovery, Refusal, ShareSubject,
-    Standing, VerifiedEmail, MAX_ENTERPRISE_ADMINS,
+    EnterpriseId, EnterpriseName, EnterpriseRecord, Invite, InviteId, InviteState, OrgName, OrgRow,
+    OrgState, Permission, PersonId, PersonRecord, Recovery, Refusal, ShareSubject, Standing,
+    VerifiedEmail, MAX_ENTERPRISE_ADMINS,
 };
 use crate::infrastructure::wire::{
-    binding, counter, domain, identity, milliseconds, org_keys, organization, origin, parse_enum,
-    person_id, policy, publication, revision, subject, wire_binding, wire_identity, wire_keys,
-    wire_policy, wire_publication, wire_subject, WireBinding, WireError, WireIdentity, WirePolicy,
+    acceptance_of, binding, counter, domain, identity, milliseconds, org_keys, organization,
+    origin, parse_enum, people, person_id, policy, publication, revision, subject, wire_binding,
+    wire_identity, wire_joining, wire_keys, wire_policy, wire_publication, wire_subject,
+    AcceptanceParts, WireBinding, WireError, WireIdentity, WireJoiningPerson, WirePolicy,
     WirePublication, WireSubject,
 };
 use nessa_auth::domain::{OrganizationId, PersonName};
@@ -109,13 +110,6 @@ enum StoredActor {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct StoredJoiningPerson {
-    person: String,
-    binding: WireBinding,
-}
-
-#[derive(Deserialize, Serialize)]
-#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct StoredAcceptance {
     invite: String,
     enterprise: String,
@@ -123,7 +117,7 @@ struct StoredAcceptance {
     current_enterprise: String,
     keys: Vec<String>,
     origin: Option<String>,
-    people: Vec<StoredJoiningPerson>,
+    people: Vec<WireJoiningPerson>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -307,27 +301,27 @@ fn person_name(value: String) -> Decoded<PersonName> {
     Ok(domain(PersonName::new(value))?)
 }
 
-fn people(values: Vec<String>) -> Decoded<BTreeSet<PersonId>> {
-    values
-        .into_iter()
-        .map(|value| Ok(person_id(value)?))
-        .collect()
+fn admins(values: Vec<String>) -> Decoded<BTreeSet<PersonId>> {
+    Ok(people(values, MAX_ENTERPRISE_ADMINS, "admins")?)
+}
+
+fn keyed<K: Ord, V>(
+    items: impl Iterator<Item = Decoded<(K, V)>>,
+    field: &str,
+) -> Decoded<BTreeMap<K, V>> {
+    let mut map = BTreeMap::new();
+    for item in items {
+        let (key, value) = item?;
+        if map.insert(key, value).is_some() {
+            return Err(CodecError(format!("{field}: duplicate")));
+        }
+    }
+    Ok(map)
 }
 
 fn origin_text(value: Option<&HttpOrigin>) -> Option<String> {
     value.map(|origin| origin.as_str().to_owned())
 }
-
-fn invite_state_name(state: InviteState) -> &'static str {
-    match state {
-        InviteState::Open => "open",
-        InviteState::Used => "used",
-        InviteState::Withdrawn => "withdrawn",
-    }
-}
-
-const INVITE_STATES: [InviteState; 3] =
-    [InviteState::Open, InviteState::Used, InviteState::Withdrawn];
 
 fn stored_offers<'a>(
     offers: impl Iterator<Item = (&'a OrganizationId, &'a ShareSubject, u64)>,
@@ -341,16 +335,19 @@ fn stored_offers<'a>(
         .collect()
 }
 
-fn offers(stored: Vec<StoredOffer>) -> Decoded<BTreeMap<(OrganizationId, ShareSubject), u64>> {
-    stored
-        .into_iter()
-        .map(|offer| {
+fn offers(
+    stored: Vec<StoredOffer>,
+    field: &str,
+) -> Decoded<BTreeMap<(OrganizationId, ShareSubject), u64>> {
+    keyed(
+        stored.into_iter().map(|offer| {
             Ok((
                 (organization(offer.organization)?, subject(offer.subject)?),
                 counter(offer.revision)?,
             ))
-        })
-        .collect()
+        }),
+        field,
+    )
 }
 
 fn stored_person(person: &PersonRecord) -> StoredPerson {
@@ -413,7 +410,7 @@ fn stored_record(record: &EnterpriseRecord) -> StoredRecord {
                 organization_name: text(&invite.organization_name),
                 issued_by: text(&invite.issued_by),
                 expires_at_ms: invite.expires_at_ms,
-                state: invite_state_name(invite.state).to_owned(),
+                state: invite.state.as_str().to_owned(),
             })
             .collect(),
         people: record.people.values().map(stored_person).collect(),
@@ -434,10 +431,8 @@ fn stored_record(record: &EnterpriseRecord) -> StoredRecord {
 }
 
 fn record(stored: StoredRecord) -> Decoded<EnterpriseRecord> {
-    let orgs = stored
-        .orgs
-        .into_iter()
-        .map(|row| {
+    let orgs = keyed(
+        stored.orgs.into_iter().map(|row| {
             let organization = organization(row.organization)?;
             Ok((
                 organization.clone(),
@@ -449,12 +444,11 @@ fn record(stored: StoredRecord) -> Decoded<EnterpriseRecord> {
                     state: parse_enum(&OrgState::ALL, &row.state, OrgState::as_str)?,
                 },
             ))
-        })
-        .collect::<Decoded<_>>()?;
-    let invites = stored
-        .invites
-        .into_iter()
-        .map(|invite| {
+        }),
+        "orgs",
+    )?;
+    let invites = keyed(
+        stored.invites.into_iter().map(|invite| {
             let id = invite_id(invite.id)?;
             Ok((
                 id.clone(),
@@ -463,28 +457,28 @@ fn record(stored: StoredRecord) -> Decoded<EnterpriseRecord> {
                     organization_name: domain(OrgName::new(invite.organization_name))?,
                     issued_by: person_id(invite.issued_by)?,
                     expires_at_ms: milliseconds(invite.expires_at_ms)?,
-                    state: parse_enum(&INVITE_STATES, &invite.state, invite_state_name)?,
+                    state: parse_enum(&InviteState::ALL, &invite.state, InviteState::as_str)?,
                 },
             ))
-        })
-        .collect::<Decoded<_>>()?;
-    let persons = stored
-        .people
-        .into_iter()
-        .map(|stored| person(stored).map(|person| (person.id.clone(), person)))
-        .collect::<Decoded<_>>()?;
-    let publications = stored
-        .publications
-        .into_iter()
-        .map(|wire| {
+        }),
+        "invites",
+    )?;
+    let persons = keyed(
+        stored
+            .people
+            .into_iter()
+            .map(|stored| person(stored).map(|person| (person.id.clone(), person))),
+        "people",
+    )?;
+    let publications = keyed(
+        stored.publications.into_iter().map(|wire| {
             let kept = publication(wire)?;
             Ok((kept.organization().clone(), kept))
-        })
-        .collect::<Decoded<_>>()?;
-    let recoveries = stored
-        .recoveries
-        .into_iter()
-        .map(|recovery| {
+        }),
+        "publications",
+    )?;
+    let recoveries = keyed(
+        stored.recoveries.into_iter().map(|recovery| {
             let organization = organization(recovery.organization)?;
             Ok((
                 organization.clone(),
@@ -495,13 +489,14 @@ fn record(stored: StoredRecord) -> Decoded<EnterpriseRecord> {
                     person_id(recovery.requested_by)?,
                 ),
             ))
-        })
-        .collect::<Decoded<_>>()?;
+        }),
+        "recoveries",
+    )?;
     Ok(EnterpriseRecord {
         id: enterprise_id(stored.id)?,
         name: domain(EnterpriseName::new(stored.name))?,
         admins: match stored.admins {
-            StoredAdmins::Named { people: named } => Admins::Named(people(named)?),
+            StoredAdmins::Named { people: named } => Admins::Named(admins(named)?),
             StoredAdmins::OfOrganization { organization: org } => {
                 Admins::OfOrganization(organization(org)?)
             }
@@ -513,8 +508,8 @@ fn record(stored: StoredRecord) -> Decoded<EnterpriseRecord> {
         invites,
         people: persons,
         publications,
-        offers: offers(stored.offers)?,
-        withdrawn: offers(stored.withdrawn)?,
+        offers: offers(stored.offers, "offers")?,
+        withdrawn: offers(stored.withdrawn, "withdrawn")?,
         recoveries,
     })
 }
@@ -547,36 +542,20 @@ fn stored_acceptance(acceptance: &Acceptance) -> StoredAcceptance {
         current_enterprise: text(&acceptance.current_enterprise),
         keys: wire_keys(&acceptance.keys),
         origin: origin_text(acceptance.origin.as_ref()),
-        people: acceptance
-            .people
-            .iter()
-            .map(|joining| StoredJoiningPerson {
-                person: text(&joining.person),
-                binding: wire_binding(&joining.binding),
-            })
-            .collect(),
+        people: wire_joining(acceptance),
     }
 }
 
 fn acceptance(stored: StoredAcceptance) -> Decoded<Acceptance> {
-    Ok(Acceptance {
-        invite: invite_id(stored.invite)?,
-        enterprise: enterprise_id(stored.enterprise)?,
-        organization: organization(stored.organization)?,
-        current_enterprise: enterprise_id(stored.current_enterprise)?,
-        keys: org_keys(stored.keys)?,
-        origin: origin(stored.origin)?,
-        people: stored
-            .people
-            .into_iter()
-            .map(|joining| {
-                Ok(JoiningPerson {
-                    person: person_id(joining.person)?,
-                    binding: binding(joining.binding)?,
-                })
-            })
-            .collect::<Decoded<_>>()?,
-    })
+    Ok(acceptance_of(AcceptanceParts {
+        invite: stored.invite,
+        enterprise: stored.enterprise,
+        organization: stored.organization,
+        current_enterprise: stored.current_enterprise,
+        keys: stored.keys,
+        origin: stored.origin,
+        people: stored.people,
+    })?)
 }
 
 fn stored_change(change: &Change) -> StoredChange {
@@ -712,15 +691,9 @@ fn change(stored: StoredChange) -> Decoded<Change> {
         StoredChange::SetIdentity { identity: wire } => Change::SetIdentity {
             identity: identity(wire)?,
         },
-        StoredChange::SetAdmins { admins } => {
-            let admins = people(admins)?;
-            if admins.len() > MAX_ENTERPRISE_ADMINS {
-                return Err(CodecError("admins: too many".into()));
-            }
-            Change::SetAdmins {
-                admins: domain(AdminSet::new(admins))?,
-            }
-        }
+        StoredChange::SetAdmins { admins: named } => Change::SetAdmins {
+            admins: domain(AdminSet::new(admins(named)?))?,
+        },
         StoredChange::Bind {
             binding: wire,
             email: stored,
@@ -926,12 +899,12 @@ pub fn decode_audit(bytes: &[u8]) -> Decoded<AuditEntry> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use crate::domain::Revision;
     use crate::domain::{
         ClientId, Issuer, MembershipSource, OrgKeys, OrgPolicy, OrgPublication, PublicationParts,
         Subject,
     };
     use crate::domain::{Directory, IdentitySource, Sharing};
+    use crate::domain::{JoiningPerson, Revision};
     use nessa_auth::domain::pairing::DeviceKey;
     use nessa_auth::domain::{GroupId, GroupName};
 
@@ -1137,9 +1110,79 @@ mod tests {
         ]
     }
 
+    fn every_value() -> EnterpriseRecord {
+        let mut record = full();
+        for (name, state) in [
+            ("inv-open", InviteState::Open),
+            ("inv-used", InviteState::Used),
+        ] {
+            let id = InviteId::new(name).unwrap();
+            record.invites.insert(
+                id.clone(),
+                Invite {
+                    id,
+                    organization_name: OrgName::new("Org").unwrap(),
+                    issued_by: pid(1),
+                    expires_at_ms: 9,
+                    state,
+                },
+            );
+        }
+        record.orgs.insert(
+            org("o3"),
+            OrgRow {
+                organization: org("o3"),
+                name: OrgName::new("Org three").unwrap(),
+                keys: keys(6),
+                origin: None,
+                state: OrgState::Left,
+            },
+        );
+        record.people.insert(
+            pid(3),
+            PersonRecord::from_parts(
+                pid(3),
+                BTreeSet::from([bound("sub-3")]),
+                None,
+                PersonName::new("Three").unwrap(),
+                Standing::Active,
+                Revision::FIRST,
+            ),
+        );
+        record.publications.insert(
+            org("o2"),
+            OrgPublication::new(PublicationParts {
+                organization: org("o2"),
+                revision: 1,
+                policy: None,
+                members: BTreeSet::new(),
+                admins: BTreeSet::new(),
+                teams: BTreeMap::new(),
+                team_members: BTreeMap::new(),
+                needs: BTreeSet::new(),
+                keys: keys(5),
+                origin: None,
+            })
+            .unwrap(),
+        );
+        record
+    }
+
     #[test]
     fn a_record_with_every_field_set_reads_back_unchanged() {
-        let record = full();
+        let record = every_value();
+        for state in InviteState::ALL {
+            assert!(record.invites.values().any(|invite| invite.state == state));
+        }
+        for state in OrgState::ALL {
+            assert!(record.orgs.values().any(|row| row.state == state));
+        }
+        for standing in Standing::ALL {
+            assert!(record
+                .people
+                .values()
+                .any(|person| person.standing == standing));
+        }
         let bytes = encode_record(&record).unwrap();
         assert_eq!(decode_record(&bytes).unwrap(), record);
         let mut alone = full();
@@ -1233,6 +1276,32 @@ mod tests {
         let mut stored: serde_json::Value =
             serde_json::from_slice(&encode_record(&full()).unwrap()).unwrap();
         stored["people"][0]["standing"] = serde_json::json!("gone");
+        assert!(decode_record(&serde_json::to_vec(&stored).unwrap()).is_err());
+    }
+
+    #[test]
+    fn a_stored_body_naming_one_key_twice_is_refused() {
+        for (field, index) in [
+            ("orgs", 0),
+            ("invites", 0),
+            ("people", 0),
+            ("publications", 0),
+            ("offers", 0),
+            ("withdrawn", 0),
+            ("recoveries", 0),
+        ] {
+            let mut stored: serde_json::Value =
+                serde_json::from_slice(&encode_record(&every_value()).unwrap()).unwrap();
+            let item = stored[field][index].clone();
+            stored[field].as_array_mut().unwrap().push(item);
+            assert!(
+                decode_record(&serde_json::to_vec(&stored).unwrap()).is_err(),
+                "{field}"
+            );
+        }
+        let mut stored: serde_json::Value =
+            serde_json::from_slice(&encode_record(&full()).unwrap()).unwrap();
+        stored["admins"]["people"] = serde_json::json!([pid(1).as_str(), pid(1).as_str()]);
         assert!(decode_record(&serde_json::to_vec(&stored).unwrap()).is_err());
     }
 }

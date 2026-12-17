@@ -99,6 +99,18 @@ pub enum InviteState {
     Withdrawn,
 }
 
+impl InviteState {
+    pub const ALL: [Self; 3] = [Self::Open, Self::Used, Self::Withdrawn];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Open => "open",
+            Self::Used => "used",
+            Self::Withdrawn => "withdrawn",
+        }
+    }
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum InviteStatus {
     Open,

@@ -1081,7 +1081,7 @@ async fn records_versions_and_audit_survive_a_restart(world: World) {
     );
 }
 
-async fn racing_join_and_bind_lose_nobody(world: World) {
+async fn racing_join_and_bind_lose_nobody(world: World) -> bool {
     let invite = world.invite().await;
     let join = Change::Join {
         acceptance: acceptance(invite, &org("o1"), "solo-o1"),
@@ -1094,7 +1094,9 @@ async fn racing_join_and_bind_lose_nobody(world: World) {
     let joined = world.authority.apply_current(&world.e, &o1, &join, 0);
     let (bound, joined) = tokio::join!(bind, joined);
     let Ok(person) = bound else {
-        return;
+        assert_eq!(bound, Err(BindAnswer::UnknownEnterprise), "join {joined:?}");
+        assert!(matches!(joined, StoreAnswer::Committed(_)));
+        return false;
     };
     let home = match joined {
         StoreAnswer::Committed(_) => world.e.clone(),
@@ -1105,6 +1107,7 @@ async fn racing_join_and_bind_lose_nobody(world: World) {
         held.person(&person).is_some(),
         "{person:?} lost; join {joined:?}"
     );
+    true
 }
 
 on_sql_stores!(
@@ -1116,11 +1119,20 @@ on_sql_stores!(
 #[tokio::test(flavor = "multi_thread", worker_threads = 4)]
 async fn racing_join_and_bind_lose_nobody_on_every_store() {
     for kind in [Kind::Memory, Kind::Sqlite, Kind::Postgres] {
-        for _ in 0..6 {
-            on(kind, |world| {
-                Box::pin(racing_join_and_bind_lose_nobody(world))
-            })
-            .await;
+        let mut bound = 0;
+        for _ in 0..12 {
+            let Some(world) = world_on(kind).await else {
+                break;
+            };
+            if racing_join_and_bind_lose_nobody(world).await {
+                bound += 1;
+            }
+        }
+        if Place::new(kind).is_some() {
+            assert!(
+                bound > 0,
+                "{kind:?}: the bind never committed, so nothing was checked"
+            );
         }
     }
 }
