@@ -143,7 +143,16 @@ S12).
 ### A follower opens nothing
 
 `conversation.read` opens a conversation whose agent is not live, so its view
-can say what the agent can do. A subscription reads with
+can say what the agent can do. When that opening is refused because the
+conversation cannot open in this run at all (`opens_nowhere_in_this_run` on
+`ConversationError`: an older build placed it on another machine, the catalog
+no longer lists its agent or model, its lease, profile or model account is not
+usable here), the read answers the same unopened fold described below, and a
+send is still refused with that reason. The gateway answers a view whose
+selection its agents listing does not describe as a passive view: no
+`runtime`, every approval mode offered, the saved selection kept. With no
+listing at all, a local read is `unavailable` and a shared transcript is still
+answered passive. A subscription reads with
 `ReadOpening::LiveOnly` instead: when no agent is live or opening, the view is
 the committed records folded with no agent (`read_unopened`), read-only, its
 lifecycle `absent`, nothing awaiting an answer. Otherwise a close or a desktop

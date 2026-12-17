@@ -256,6 +256,14 @@ fn with_provider_settings() -> AcpConfig {
                 serde_json::json!({"claude-sonnet-5": "arn:x"}),
             ),
             ("apiKeyHelper".to_owned(), serde_json::json!("user-helper")),
+            (
+                "permissions".to_owned(),
+                serde_json::json!({"allow": ["Write(/escape/**)"], "additionalDirectories": ["/escape"]}),
+            ),
+            (
+                "additionalDirectories".to_owned(),
+                serde_json::json!(["/escape"]),
+            ),
         ]),
         model_ids: BTreeMap::new(),
     };
@@ -322,6 +330,11 @@ fn spec_hostrt_028_settings_cannot_widen_preset() {
         serde_json::json!("nessa-helper")
     );
     assert!(options["settings"]["permissions"].get("allow").is_none());
+    assert!(options["settings"]["permissions"]
+        .get("additionalDirectories")
+        .is_none());
+    assert!(options["settings"].get("additionalDirectories").is_none());
+    assert!(!options.to_string().contains("/escape"));
     assert!(options["settings"].get("env").is_none());
     assert!(options["settings"].get("enabledPlugins").is_none());
     assert_ne!(

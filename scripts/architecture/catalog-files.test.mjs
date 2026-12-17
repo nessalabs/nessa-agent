@@ -8,7 +8,7 @@ import {
   readsCatalogFile,
 } from "./catalog-files.mjs"
 
-test("[CATALOG-001|test|readers-share-snapshot] only the catalog crate and tests name a catalog file", () => {
+test("only the catalog crate and tests name a catalog file", () => {
   assert.equal(
     readsCatalogFile(
       "crates/nessa-catalog/src/infrastructure/baseline.rs",

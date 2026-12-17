@@ -159,12 +159,11 @@ export function setupAgents(): readonly AgentChoice[] {
   return described.filter((choice) => choice.offeredAtSetup)
 }
 
-export function teamProfileAgents(): readonly AgentId[] {
+/** The described agents that ask before every tool call, which team profiles
+ * and terminal programs run. */
+export function toolAskingAgents(): readonly AgentId[] {
   return described
-    .filter(
-      (choice) =>
-        choice.description.kind === "compiled" && choice.description.asksBeforeEveryTool,
-    )
+    .filter((choice) => choice.description.asksBeforeEveryTool)
     .map((choice) => choice.id)
 }
 

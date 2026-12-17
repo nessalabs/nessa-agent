@@ -5,7 +5,6 @@ import { gateway, mock, story } from "../../src/index.ts"
 import {
   OPENCODE_VERSION,
   foundProgramsFolder,
-  refuseWhenFoundElsewhere,
   removeFolder,
   settledOpencode,
 } from "../found-programs.ts"
@@ -43,16 +42,15 @@ export default story(
         whileStopped: () => place(join(world.controlDir, "login-shell"), loginShell),
       })
       const opencode = await settledOpencode(await people.owner.app(), abort)
-      refuseWhenFoundElsewhere(opencode.path, BASE)
-      assert.equal(
-        opencode.state,
-        "ready",
-        `a program on the login shell's PATH read ${opencode.state} (${opencode.invalidReason ?? "no reason"})`,
-      )
       assert.equal(
         opencode.path,
         join(BIN, "opencode"),
         "a gateway with no window finds the program on its own login shell's PATH",
+      )
+      assert.equal(
+        opencode.state,
+        "ready",
+        `a program on the login shell's PATH read ${opencode.state} (${opencode.invalidReason ?? "no reason"})`,
       )
       assert.equal(opencode.version, OPENCODE_VERSION)
       assert.equal(opencode.provisional, false)

@@ -1,5 +1,7 @@
 //! A confirmed model effect survives the real application-to-product boundary.
-use super::{switch_result, wire_view, ConversationModelChangeEffect, ProductRouteState};
+use super::{
+    switch_result, wire_view, ConversationModelChangeEffect, ProductRouteState, WithoutListing,
+};
 use crate::agents_test_support::StubAgentProbe;
 use crate::conversation::application::{
     ConversationError, ConversationFuture, PlanToken, PreferenceReading, RecordedPreference,
@@ -92,7 +94,7 @@ async fn an_unopened_view_carries_the_conversations_model() {
         model: "selected-model".into(),
         approval_mode: ConversationApprovalMode::Ask,
     });
-    let wire = wire_view(&state, projection.read())
+    let wire = wire_view(&state, projection.read(), WithoutListing::Unavailable)
         .await
         .expect("selection is enough for a wire view");
     let value = serde_json::to_value(wire).unwrap();
@@ -150,7 +152,7 @@ async fn confirmed_effect(effect: ConversationModelChangeEffect, expected: &str)
         ConversationApprovalMode::Ask,
         effect,
     );
-    let wire = wire_view(&state, projection.read())
+    let wire = wire_view(&state, projection.read(), WithoutListing::Unavailable)
         .await
         .expect("confirmed model must have a wire view");
     let value = serde_json::to_value(wire).unwrap();
@@ -240,7 +242,9 @@ async fn wire_control_budget(
     assert!(serde_json::to_vec(&view).unwrap().len() > MAX_VIEW_BYTES);
     let bounded = bound_view(view);
     assert!(serde_json::to_vec(&bounded).unwrap().len() <= MAX_VIEW_BYTES);
-    let wire = wire_view(state, bounded).await.unwrap();
+    let wire = wire_view(state, bounded, WithoutListing::Unavailable)
+        .await
+        .unwrap();
     let value = serde_json::to_value(&wire).unwrap();
     assert_eq!(value["permissions"], permissions);
     assert_eq!(value["questions"], questions);
@@ -307,7 +311,7 @@ async fn a_schedule_store_failure_fails_the_conversation_view() {
 
     let (unbound, _, _, _, _) = mode_fixture();
     state.conversation.service = Some(Arc::new(unbound));
-    let wire = wire_view(&state, projection.read())
+    let wire = wire_view(&state, projection.read(), WithoutListing::Unavailable)
         .await
         .expect("no schedule database is preference off");
     assert_eq!(
@@ -326,7 +330,7 @@ async fn a_schedule_store_failure_fails_the_conversation_view() {
     let (off, _, _, _, _) = mode_fixture();
     off.bind_scheduled_messages(Arc::new(ScheduleReads::new(false, false, false)));
     state.conversation.service = Some(Arc::new(off));
-    let wire = wire_view(&state, projection.read())
+    let wire = wire_view(&state, projection.read(), WithoutListing::Unavailable)
         .await
         .expect("a stored off preference is off");
     assert_eq!(
@@ -346,7 +350,9 @@ async fn a_schedule_store_failure_fails_the_conversation_view() {
     preference.bind_scheduled_messages(Arc::new(ScheduleReads::new(true, false, true)));
     state.conversation.service = Some(Arc::new(preference));
     assert!(
-        wire_view(&state, projection.read()).await.is_err(),
+        wire_view(&state, projection.read(), WithoutListing::Unavailable)
+            .await
+            .is_err(),
         "a preference read failure is not preference off"
     );
     state
@@ -362,7 +368,9 @@ async fn a_schedule_store_failure_fails_the_conversation_view() {
     open.bind_scheduled_messages(Arc::new(ScheduleReads::new(false, true, true)));
     state.conversation.service = Some(Arc::new(open));
     assert!(
-        wire_view(&state, projection.read()).await.is_err(),
+        wire_view(&state, projection.read(), WithoutListing::Unavailable)
+            .await
+            .is_err(),
         "an open-row read failure does not drop auto-resuming"
     );
     state
@@ -395,7 +403,7 @@ async fn view_snapshot(first: bool, expect_enabled: bool, expect_resuming: bool)
     reads.open_row = Some(open_row("turn-1"));
     service.bind_scheduled_messages(Arc::new(reads));
     state.conversation.service = Some(Arc::new(service));
-    let wire = wire_view(&state, view)
+    let wire = wire_view(&state, view, WithoutListing::Unavailable)
         .await
         .expect("one snapshot is readable");
     let json = serde_json::to_value(&wire).unwrap();
@@ -476,6 +484,69 @@ fn open_row(causal: &str) -> ScheduledMessage {
         tools_checked: false,
         retry_failures: 0,
     }
+}
+
+fn assert_passive(value: &serde_json::Value, model: &str) {
+    assert!(value.get("runtime").is_none(), "{value}");
+    assert_eq!(value["model"], model, "{value}");
+    let offered: Vec<&str> = value["approvalModes"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|mode| mode["id"].as_str().unwrap())
+        .collect();
+    assert_eq!(offered, ["ask", "auto", "full"], "{value}");
+}
+
+#[tokio::test]
+async fn a_selection_whose_model_is_not_listed_is_a_passive_view() {
+    let state = reading_state();
+    let mut projection = reading_projection();
+    projection.selection(ConversationSelectionView {
+        agent: AgentId::CLAUDE,
+        model: "withdrawn-model".into(),
+        approval_mode: ConversationApprovalMode::Ask,
+    });
+    let wire = wire_view(&state, projection.read(), WithoutListing::Unavailable)
+        .await
+        .unwrap();
+    assert_passive(&serde_json::to_value(wire).unwrap(), "withdrawn-model");
+}
+
+#[tokio::test]
+async fn a_selection_whose_approval_mode_is_not_listed_is_a_passive_view() {
+    let state = reading_state();
+    let mut projection = reading_projection();
+    projection.selection(ConversationSelectionView {
+        agent: AgentId::CLAUDE,
+        model: "selected-model".into(),
+        approval_mode: ConversationApprovalMode::Full,
+    });
+    let wire = wire_view(&state, projection.read(), WithoutListing::Unavailable)
+        .await
+        .unwrap();
+    let value = serde_json::to_value(wire).unwrap();
+    assert_passive(&value, "selected-model");
+    assert_eq!(value["approvalMode"], "full");
+}
+
+#[tokio::test]
+async fn no_listing_is_unavailable_for_a_local_read_and_passive_for_a_replica() {
+    let mut state = reading_state();
+    state.agents.catalog = None;
+    assert!(matches!(
+        wire_view(
+            &state,
+            reading_projection().read(),
+            WithoutListing::Unavailable
+        )
+        .await,
+        Err(ConversationError::Unavailable)
+    ));
+    let wire = wire_view(&state, reading_projection().read(), WithoutListing::Passive)
+        .await
+        .unwrap();
+    assert_passive(&serde_json::to_value(wire).unwrap(), "selected-model");
 }
 
 fn reading_state() -> ProductRouteState {

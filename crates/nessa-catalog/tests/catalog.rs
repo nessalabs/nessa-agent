@@ -211,6 +211,32 @@ fn publish_next(
 }
 
 #[test]
+fn spec_catalog_001_readers_share_snapshot() {
+    let catalog = baseline().unwrap();
+    let held = catalog.current();
+    let admitted = {
+        let admission = catalog.admission();
+        admission.snapshot().id()
+    };
+    assert!(std::sync::Arc::ptr_eq(&held, &catalog.current()));
+    assert_eq!(admitted, held.id());
+    let revision = held.revision();
+    let id = publish_next(
+        &catalog,
+        CatalogRevision::new(revision.get() + 1).unwrap(),
+        CatalogSource::Baseline,
+        members(),
+        OverrideState::None,
+    );
+    assert_eq!(held.id(), admitted);
+    assert_eq!(held.revision(), revision);
+    let after = catalog.current();
+    assert_eq!(after.id(), id);
+    assert_eq!(after.revision().get(), revision.get() + 1);
+    assert!(!std::sync::Arc::ptr_eq(&held, &after));
+}
+
+#[test]
 fn a_publish_under_a_stale_id_changes_nothing() {
     let catalog = baseline().unwrap();
     let stale = catalog.publish(
@@ -260,7 +286,7 @@ fn a_publish_waits_for_an_admission_and_completes_once_it_is_dropped() {
 }
 
 #[test]
-fn spec_hostrt_022_publish_while_agent_runs() {
+fn a_publish_completes_while_an_admitted_process_runs_after_its_admission_was_dropped() {
     let catalog = baseline().unwrap();
     let admission = catalog.admission();
     let admitted_on = admission.snapshot().id();

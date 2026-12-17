@@ -268,9 +268,15 @@ async fn settle(world: &World) -> AgentRuntimeStatus {
 }
 
 fn publish_blocking(catalog: &Catalog, version: &str) {
+    publish_rules(catalog, |band| {
+        band["blockedCliVersions"] = serde_json::json!([version]);
+    });
+}
+
+fn publish_rules(catalog: &Catalog, change: impl FnOnce(&mut serde_json::Value)) {
     let mut rules: serde_json::Value =
         serde_json::from_str(include_str!("../../../../catalog/runtimes.json")).unwrap();
-    rules["agents"]["opencode"]["bands"][0]["blockedCliVersions"] = serde_json::json!([version]);
+    change(&mut rules["agents"]["opencode"]["bands"][0]);
     catalog
         .publish(
             catalog.current().id().next(),
@@ -432,32 +438,16 @@ async fn spec_hostrt_021_blocked_never_runs() {
 }
 
 #[tokio::test]
-async fn spec_catalog_006_override_raises_minimum() {
+async fn spec_catalog_006_publish_raises_minimum() {
     let world = world(login(&[Path::new("/login")]), &[]);
     world.probe.install("/login/opencode", 1, IN_BAND);
     let ready = settle(&world).await;
     assert_eq!(ready.state, RuntimeState::Ready);
     let before = world.catalog.current().id();
-    let mut rules: serde_json::Value =
-        serde_json::from_str(include_str!("../../../../catalog/runtimes.json")).unwrap();
-    rules["agents"]["opencode"]["bands"][0]["minCliVersion"] = serde_json::json!("1.18.32");
-    rules["agents"]["opencode"]["bands"][0]["maxTestedCliVersion"] = serde_json::json!("1.18.32");
-    world
-        .catalog
-        .publish(
-            before.next(),
-            CatalogRevision::new(2).unwrap(),
-            CatalogSource::Baseline,
-            world.catalog.current().members().with_runtimes(
-                parse_runtime_rules(
-                    &serde_json::to_vec(&rules).unwrap(),
-                    &nessa_types::agents::AgentRegistry::compiled(),
-                )
-                .unwrap(),
-            ),
-            nessa_catalog::domain::OverrideState::None,
-        )
-        .unwrap();
+    publish_rules(&world.catalog, |band| {
+        band["minCliVersion"] = serde_json::json!("1.18.32");
+        band["maxTestedCliVersion"] = serde_json::json!("1.18.32");
+    });
     assert!(world.catalog.current().id() > before);
     assert_eq!(
         world

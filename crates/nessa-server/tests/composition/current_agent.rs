@@ -1294,9 +1294,10 @@ async fn spec_runupd_005_pin_applies_to_next_spawn() {
     );
     let resumed_pid = i32::try_from(resumed_launch["pid"].as_i64().unwrap()).unwrap();
     assert_ne!(resumed_pid, second_pid);
-    assert!(!std::fs::read_to_string(workspace.join("resumed"))
-        .unwrap()
-        .is_empty());
+    assert_eq!(
+        std::fs::read_to_string(workspace.join("resumed")).unwrap(),
+        format!("ses_opencode{first_pid}")
+    );
 
     service.close(first, caller("close-first")).await.unwrap();
     assert_process(resumed_pid, false);

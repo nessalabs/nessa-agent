@@ -1,12 +1,11 @@
 import assert from "node:assert/strict"
-import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { gateway, mock, nessaClient, story, waitFor } from "../../src/index.ts"
 import { QUOKKA, publishCatalogAgents, standInProgram } from "../catalog-agents.ts"
 import { replyText, seedConversation, waitForTurn } from "../turns.ts"
 
 const ACROSS = "a turn across the retirement"
 const AFTER = "a turn after the retirement"
 const BACK = "a turn after quokka is listed again"
-const PAUSE_MS = 8_000
 
 export default story(
   {
@@ -19,6 +18,7 @@ export default story(
     },
   },
   async ({ world, people, abort }) => {
+    const sdk = await nessaClient()
     const quokka = await standInProgram(world.controlDir, QUOKKA)
     const entry = { name: QUOKKA, program: QUOKKA, arguments: ["acp"] }
     publishCatalogAgents(world.controlDir, [entry])
@@ -51,21 +51,24 @@ export default story(
     await quokka.queueTurn({
       steps: [
         { do: "text", chunks: ["Started."] },
-        { do: "pause", ms: PAUSE_MS },
-        { do: "text", chunks: [" Finished."] },
-        { do: "end" },
+        {
+          do: "permission",
+          title: "finish_after_retirement",
+          kind: "execute",
+          rawInput: { command: "echo finish" },
+          allow: [{ do: "text", chunks: [" Finished."] }, { do: "end" }],
+          deny: [{ do: "text", chunks: [" Denied."] }, { do: "end" }],
+        },
       ],
     })
     await client.conversation.submit(client.conversation.prepare(conversationId, ACROSS))
-    await waitFor(
-      async () =>
-        (await client.conversation.read(conversationId)).messages.find(
-          (message) => message.userText === ACROSS,
-        ),
-      (turn) => turn !== undefined && replyText(turn).startsWith("Started."),
+    const review = await waitFor(
+      async () => (await client.conversation.read(conversationId)).permissions[0],
+      (entry) => entry !== undefined,
       abort,
-      "the turn to be running",
+      "the running turn to ask before it finishes",
     )
+    assert.ok(review)
 
     publishCatalogAgents(world.controlDir, [])
     await waitFor(
@@ -74,6 +77,28 @@ export default story(
       abort,
       "quokka to leave the catalog while its turn runs",
     )
+    const midTurn = await client.conversation.read(conversationId)
+    const running = midTurn.messages.find((message) => message.userText === ACROSS)
+    assert.ok(running !== undefined, "the running turn left the chat")
+    assert.equal(
+      replyText(running),
+      "Started.",
+      "the turn ended before quokka was retired",
+    )
+    assert.equal(
+      midTurn.permissions[0]?.review,
+      review.review,
+      "the running turn's question was dropped when quokka was retired",
+    )
+    const detail = await client.conversation.permissionReview(
+      conversationId,
+      review.review,
+    )
+    const allow = detail.options.find((each) => each.effect === "allow")
+    assert.ok(allow, "the question offers an allow option")
+    const [target] = sdk.permissionTargets({ conversationId, permissions: [detail] })
+    assert.ok(target)
+    await client.conversation.answer(target, allow.id)
     const across = await waitForTurn(
       client,
       conversationId,

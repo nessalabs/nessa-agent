@@ -200,6 +200,25 @@ pub enum ConversationError {
     /// An MCP App's call refused, or failed once sent.
     McpApp(super::mcp_apps::McpAppError),
 }
+impl ConversationError {
+    pub(crate) fn opens_nowhere_in_this_run(&self) -> bool {
+        matches!(
+            self,
+            Self::LeaseRefused(_)
+                | Self::LeaseUnreadable
+                | Self::PlacementUnreadable
+                | Self::AgentNotConfigured
+                | Self::AgentUnavailable
+                | Self::EnvironmentNotConfigured
+                | Self::ModelUnavailable
+                | Self::ModelNotOfferedByProvider
+                | Self::ApprovalModeUnavailable
+                | Self::ProfileRequired
+                | Self::ProfileNotUsable
+                | Self::ModelAccountMissing
+        )
+    }
+}
 impl fmt::Display for ConversationError {
     fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
         write!(f, "conversation service: {self:?}")

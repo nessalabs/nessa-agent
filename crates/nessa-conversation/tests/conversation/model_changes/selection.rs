@@ -1477,3 +1477,31 @@ async fn a_parked_chat_cannot_open_the_target_while_requested_audit_waits() {
     assert_eq!(c.provider.open_calls.load(Ordering::SeqCst), before + 1);
     c.service.shutdown().await.unwrap();
 }
+
+#[tokio::test]
+async fn a_closed_chat_whose_model_is_no_longer_offered_is_read_without_opening() {
+    let c = Case::ready().await;
+    c.service.close(c.id.clone(), caller()).await.unwrap();
+    c.provider.prior_unoffered.store(true, Ordering::SeqCst);
+    let view = c.service.read(c.id.clone(), caller()).await.unwrap();
+    assert_eq!(
+        view.lifecycle.phase,
+        nessa_protocol::conversation::view::ConversationLifecyclePhase::Absent
+    );
+    assert!(view
+        .messages
+        .iter()
+        .any(|message| serde_json::to_string(message).unwrap().contains("before")));
+    assert_eq!(
+        view.selection.map(|selection| selection.model),
+        Some("test".to_owned())
+    );
+    assert_eq!(
+        c.service
+            .active_execution(c.id.clone(), caller())
+            .await
+            .unwrap(),
+        None
+    );
+    c.service.shutdown().await.unwrap();
+}

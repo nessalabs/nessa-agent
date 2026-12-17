@@ -384,7 +384,7 @@ async fn spec_runupd_002_the_catalog_carries_the_published_statuses() {
 }
 
 #[tokio::test]
-async fn spec_runupd_002_status_starts_no_process() {
+async fn spec_runupd_002_status_starts_no_runtime_check() {
     let setup = setup(MembershipRole::Admin, Runtimes::new(false, None)).await;
     for _ in 0..3 {
         let (ok, status) = call(&setup, "agents.runtimeStatus", json!({})).await;

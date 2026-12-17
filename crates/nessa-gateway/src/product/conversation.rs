@@ -1702,7 +1702,7 @@ pub(super) async fn read_view(
         // renders; this gateway is not going to run that agent. A replica
         // with no selection is not given a passive view: there is no saved
         // agent to keep.
-        let mut view = wire_view(state, opened.view).await?;
+        let mut view = wire_view(state, opened.view, WithoutListing::Passive).await?;
         name_note_authors(state, session, &mut view).await;
         return Ok(ReadView {
             view,
@@ -1731,7 +1731,7 @@ pub(super) async fn read_view(
         publish_retry(&mut fields, None);
         serde_json::from_value(Value::Object(fields)).map_err(|_| ConversationError::Unavailable)?
     } else {
-        wire_view(state, view).await?
+        wire_view(state, view, WithoutListing::Unavailable).await?
     };
     name_note_authors(state, session, &mut view).await;
     Ok(ReadView {
@@ -2457,23 +2457,31 @@ fn point(
 /// view clock as the view is made: the timeline each deadline's `dueAtMs` was
 /// promised on, so a client measures the deadline against that rather than
 /// its own clock (`a_view_carries_the_gateways_time_from_its_clock`).
+#[derive(Clone, Copy)]
+enum WithoutListing {
+    Passive,
+    Unavailable,
+}
+
 async fn wire_view(
     state: &ProductRouteState,
     view: ApplicationConversationView,
+    without_listing: WithoutListing,
 ) -> Result<WireConversationView, ConversationError> {
     let selection = view
         .selection
         .clone()
         .ok_or(ConversationError::Unavailable)?;
-    let listing = state.agents_listing();
+    let Some(listing) = state.agents_listing() else {
+        return match without_listing {
+            WithoutListing::Passive => passive_view(state, view).await,
+            WithoutListing::Unavailable => Err(ConversationError::Unavailable),
+        };
+    };
     let model = listing
-        .as_ref()
-        .and_then(|catalog| {
-            catalog
-                .agents
-                .iter()
-                .find(|agent| agent.agent == selection.agent.name())
-        })
+        .agents
+        .iter()
+        .find(|agent| agent.agent == selection.agent.name())
         .and_then(|agent| {
             agent
                 .models
@@ -2582,11 +2590,6 @@ fn publish_retry(fields: &mut serde_json::Map<String, Value>, retry: Option<Fail
     }
 }
 
-/// A shared transcript whose agent or model is not in this gateway's catalog.
-/// The selection is kept as the grantor saved it. The runtime display facts
-/// that catalog would have supplied are left off, and every approval mode is
-/// offered so the saved one is still a choice the client accepts. Nothing
-/// here can be run.
 async fn passive_view(
     state: &ProductRouteState,
     view: ApplicationConversationView,
