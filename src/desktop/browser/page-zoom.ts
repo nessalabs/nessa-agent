@@ -36,9 +36,25 @@ export function zoomOf(url: string): number {
   return (site && siteZooms.get(site)) || 1
 }
 
+const followers = new Set<(site: string) => void>()
+
 export function rememberZoom(url: string, factor: number): void {
   const site = siteOf(url)
   if (!site) return
   if (factor === 1) siteZooms.delete(site)
   else siteZooms.set(site, factor)
+  for (const follow of [...followers]) follow(site)
+}
+
+/** Every open page of a site follows a zoom set on any of them. */
+export function followSiteZoom(follow: (site: string) => void): () => void {
+  followers.add(follow)
+  return () => {
+    followers.delete(follow)
+  }
+}
+
+export function sameSite(a: string, b: string): boolean {
+  const site = siteOf(a)
+  return site !== null && site === siteOf(b)
 }

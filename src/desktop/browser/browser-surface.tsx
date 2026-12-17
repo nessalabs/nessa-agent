@@ -60,7 +60,7 @@ import {
   type PageCoverEvent,
 } from "./page-cover"
 import { holdOverlays, listenOverlays } from "./overlay-hold"
-import { rememberZoom, zoomOf } from "./page-zoom"
+import { followSiteZoom, rememberZoom, sameSite, zoomOf } from "./page-zoom"
 import { browserFavicons } from "./favicon-cache"
 import type { BrowserLocation } from "./browser-view"
 import "./browser-view.css"
@@ -198,7 +198,12 @@ export function BrowserSurface({
   const [zoom, setZoom] = useState(1)
   // The factor the native page has now; it follows the site's (page-zoom.ts).
   const zoomRef = useRef(1)
+  const zoomedOn = useRef("")
   const followZoom = useCallback(async (key: string, url: string) => {
+    // A private tab's own zoom is never kept, so it lasts while it stays on the site.
+    const keep = privateRef.current && sameSite(zoomedOn.current, url)
+    zoomedOn.current = url
+    if (keep) return
     const factor = zoomOf(url)
     setZoom(factor)
     if (factor === zoomRef.current) return
@@ -368,6 +373,15 @@ export function BrowserSurface({
     overlayCheck(browserPlace(slot.current), navigation.current)
   }, [overlayCheck])
   useLayoutEffect(() => listenOverlays(checkOverlay), [checkOverlay])
+  useLayoutEffect(
+    () =>
+      followSiteZoom((site) => {
+        const key = owner.current
+        if (!key || !native.current || privateRef.current) return
+        if (sameSite(site, current.current)) void followZoom(key, current.current)
+      }),
+    [followZoom],
+  )
   const report = useCallback(
     (url: string) =>
       onLocationChange({
@@ -529,7 +543,10 @@ export function BrowserSurface({
         audible.current = false
         report(url)
         if (creating) onAttach(visible.current)
-        if (creating) zoomRef.current = 1
+        if (creating) {
+          zoomRef.current = 1
+          zoomedOn.current = ""
+        }
         await followZoom(key, url)
         if (!visible.current) await previewPane(key, { kind: "place", bounds: null })
         editing.current = false

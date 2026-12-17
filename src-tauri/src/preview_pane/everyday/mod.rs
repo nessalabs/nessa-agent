@@ -33,8 +33,11 @@ pub(in crate::preview_pane) fn answer_history(
             let Ok(id) = id.parse::<u64>() else {
                 return EverydayAnswer::refused("Unknown history row");
             };
-            stores.borrow_mut().forget_visit(id);
-            EverydayAnswer::Ok
+            if stores.borrow_mut().forget_visit(id) {
+                EverydayAnswer::Ok
+            } else {
+                EverydayAnswer::refused("Unknown history row")
+            }
         }
         EverydayQuery::ClearHistory => {
             stores.borrow_mut().clear_history();

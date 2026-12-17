@@ -60,8 +60,8 @@ pub(in crate::preview_pane) struct Listed {
 }
 
 impl Journal {
-    /// A page was opened. Opening the page already at the end again (a
-    /// reload, a read that sees the same page) moves its time, not adds a row.
+    /// A page was opened. The same page as the newest visit again (another
+    /// tab opening it, say) moves that visit's time instead of adding a row.
     pub(in crate::preview_pane) fn visit(&mut self, url: &str, title: &str, at: u64) {
         if let Some(last) = self.visits.last_mut() {
             if last.url == url {

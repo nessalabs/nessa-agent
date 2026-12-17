@@ -71,7 +71,8 @@ export function browserPlace(slot: HTMLElement): BrowserPlace {
       box.bottom > top &&
       getComputedStyle(overlay).visibility === "visible"
     )
-      over.push(overlay)
+      // A dialog is drawn on its dimmed backdrop: hold the backdrop with it.
+      over.push(overlay.closest('[data-slot="dialog-overlay"]') ?? overlay)
   }
   if (over.length > 0) return { kind: "overlay", over }
   if (document.elementFromPoint((left + right) / 2, (top + bottom) / 2) !== slot)

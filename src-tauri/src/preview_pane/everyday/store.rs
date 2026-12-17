@@ -126,8 +126,11 @@ impl EverydayStores {
             let _ = fs::remove_file(path);
         }
         let path = self.path.clone();
+        let tabs = present_pages(&self.tabs);
         *self = Self::new();
         self.path = path;
+        // The pages reopen signed out; their next read is not a new visit.
+        self.tabs = tabs;
     }
 
     pub(in crate::preview_pane) fn private_opened(&mut self) {
@@ -413,20 +416,8 @@ impl EverydayStores {
     }
 
     pub(in crate::preview_pane) fn clear_history(&mut self) {
-        // Each tab keeps only the page it is on, so its back and forward
-        // pages are gone too, and its next read of that page is not a new
-        // visit.
         self.journal.clear();
-        for history in self.tabs.values_mut() {
-            let stack = history.stack();
-            let current = stack
-                .index()
-                .and_then(|index| stack.entries().get(index as usize).cloned());
-            *history = match current {
-                Some(page) => History::restore(vec![page], Some(0), 0),
-                None => History::default(),
-            };
-        }
+        self.tabs = present_pages(&self.tabs);
         self.save();
     }
 
@@ -892,6 +883,25 @@ fn parse_tab(value: &Value) -> Option<(TabId, History)> {
             value.get("omitted").and_then(Value::as_u64).unwrap_or(0),
         ),
     ))
+}
+
+/// Forgetting history: each tab keeps only the page it is on, so its back
+/// and forward pages are gone too, and its next read of that page is the same
+/// entry, not a new visit.
+fn present_pages(tabs: &BTreeMap<TabId, History>) -> BTreeMap<TabId, History> {
+    tabs.iter()
+        .map(|(tab, history)| {
+            let stack = history.stack();
+            let current = stack
+                .index()
+                .and_then(|index| stack.entries().get(index as usize).cloned());
+            let kept = match current {
+                Some(page) => History::restore(vec![page], Some(0), 0),
+                None => History::default(),
+            };
+            (*tab, kept)
+        })
+        .collect()
 }
 
 fn history_from(entries: &Value, index: Option<u64>, omitted: u64) -> History {

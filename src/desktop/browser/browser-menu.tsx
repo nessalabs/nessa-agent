@@ -31,9 +31,9 @@ export type BrowserMenuActions = {
 /** The browser toolbar's ⋯ menu, the way a browser keeps its own options. */
 export function BrowserMenu(actions: BrowserMenuActions) {
   const [open, setOpen] = useState(false)
-  // A chosen item runs once the menu has closed and let focus go: while it
-  // closes, the menu still holds focus, and Settings or a sheet opened from
-  // it would have its focus pulled back into the closing menu.
+  // An item that opens a surface runs once the menu has closed and let focus
+  // go: while it closes, the menu still holds focus, and Settings or a sheet
+  // opened from it would have its focus pulled back into the closing menu.
   const chosen = useRef<(() => void) | null>(null)
   const choose = (action: () => void) => () => {
     chosen.current = action
@@ -92,7 +92,7 @@ export function BrowserMenu(actions: BrowserMenuActions) {
             />
           </span>
         </div>
-        <MenuItem disabled={!ready} onSelect={choose(actions.onPrint)}>
+        <MenuItem disabled={!ready} onSelect={actions.onPrint}>
           Print…
         </MenuItem>
         <MenuSeparator />
@@ -102,7 +102,7 @@ export function BrowserMenu(actions: BrowserMenuActions) {
         ) : null}
         <MenuItem onSelect={choose(actions.onClearData)}>Clear browsing data…</MenuItem>
         <MenuSeparator />
-        <MenuItem disabled={!ready} onSelect={choose(actions.onOpenInBrowser)}>
+        <MenuItem disabled={!ready} onSelect={actions.onOpenInBrowser}>
           Open in default browser
         </MenuItem>
         <MenuItem onSelect={choose(actions.onSettings)}>

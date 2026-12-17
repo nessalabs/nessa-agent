@@ -596,3 +596,16 @@ fn the_journal_keeps_the_newest_visits() {
         .iter()
         .all(|visit| visit.url != "https://example.com/0"));
 }
+
+#[test]
+fn signing_out_forgets_history_and_the_open_pages_do_not_come_back() {
+    let mut stores = EverydayStores::new();
+    let tab = TabId::from_number(1);
+    stores.note(Some(tab), "https://example.com/a", "A", false, 1);
+    stores.note(Some(tab), "https://example.com/b", "B", false, 2);
+    stores.wipe();
+    assert!(stores.history("", None).rows.is_empty());
+    assert_eq!(stores.stack(tab).entries().len(), 1);
+    assert!(!stores.note(Some(tab), "https://example.com/b", "B", false, 3));
+    assert!(stores.history("", None).rows.is_empty());
+}
