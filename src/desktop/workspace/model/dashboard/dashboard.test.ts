@@ -174,7 +174,9 @@ describe("a dashboard's numbers", () => {
         }),
       ),
     )
-    expect(traceOf(loop, { metric: "a" })?.problem).toMatch(/worked out from itself/)
+    expect(traceOf(loop, { metric: "a" })?.problem).toMatch(
+      /^Worked out from itself, in a loop of a and b$/,
+    )
   })
 
   it("[DASHBOARD-001|test|no-guessing] names why a ratio or a median has no value", () => {
@@ -254,7 +256,7 @@ describe("reading a dashboard file", () => {
     for (const metric of dashboard.metrics) {
       const trace = traceOf(evaluations, { metric: metric.id })
       expect(trace?.problem, metric.id).toBeUndefined()
-      expect(trace?.code.length, metric.id).toBeGreaterThan(0)
+      expect(trace?.code?.length, metric.id).toBeGreaterThan(0)
     }
   })
 })

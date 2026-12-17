@@ -151,7 +151,9 @@ export const EveryVariation = view(variations, [], async ({ canvas, check }) => 
   check("Every block draws", canvas.querySelectorAll(".dashboard-card").length === 4)
   check(
     "A number that cannot be worked out shows a dash, not a guess",
-    canvas.querySelector("[data-traced='loop']") === null,
+    [...canvas.querySelectorAll("[data-traced='loop']")].every(
+      (dash) => dash.textContent === "–",
+    ),
   )
 })
 
@@ -199,7 +201,7 @@ export const TracingAWeek = view(
 
 export const NoValue = view(variations, [{ metric: "loop" }], async (context) => {
   const problem = await shown(context.canvas, ".dashboard-trace-problem")
-  context.check("Says why", /worked out from itself/.test(problem.textContent ?? ""))
+  context.check("Says why", /^Worked out from itself/.test(problem.textContent ?? ""))
 })
 
 export const OpenedByClick = view(
@@ -352,6 +354,170 @@ export const StaticSource = view(
     check("Says it does not refresh", /Does not refresh/.test(note.textContent ?? ""))
   },
 )
+
+export const DashOpensItsTrace = view(variations, [], async ({ canvas, check }) => {
+  const dash = await shown(canvas, ".dashboard-summary [data-traced='loop']")
+  check("The dash is a button", dash.tagName === "BUTTON" && dash.textContent === "–")
+  dash.click()
+  const problem = await shown(canvas, ".dashboard-trace-problem")
+  check("Its trace says why", /^Worked out from itself/.test(problem.textContent ?? ""))
+})
+
+export const OpenedFromTheKeyboard = view(
+  sampleDashboard(),
+  [],
+  async ({ canvas, key, check }) => {
+    const open = await shown(canvas, "[data-traced='closedShare']")
+    open.focus()
+    await key("Enter", open)
+    open.click()
+    const panel = await shown(canvas, "[data-dashboard-trace] > *")
+    check(
+      "The trace appears without a fade",
+      getComputedStyle(panel).animationName === "none",
+    )
+    panel.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
+    check(
+      "A pointer press inside the open trace does not fade it in again",
+      getComputedStyle(panel).animationName === "none",
+    )
+  },
+)
+
+export const OpenedByPointer = view(
+  sampleDashboard(),
+  [],
+  async ({ canvas, click, check }) => {
+    await shown(canvas, "[data-traced='closedShare']")
+    await click("[data-traced='closedShare']")
+    const panel = await shown(canvas, "[data-dashboard-trace] > *")
+    check(
+      "A trace opened by a pointer fades in",
+      matchMedia("(prefers-reduced-motion: reduce)").matches ||
+        getComputedStyle(panel).animationName !== "none",
+    )
+  },
+)
+
+export const DonutWithoutValues = view(
+  {
+    ...variations,
+    title: "A donut with numbers that cannot be worked out",
+    summary: undefined,
+    blocks: [
+      {
+        kind: "donut",
+        title: "Closed and looped",
+        metrics: ["closed", "loop"],
+        center: "loop",
+      },
+    ],
+  },
+  [],
+  async ({ canvas, check }) => {
+    const dashes = await shown(canvas, ".dashboard-donut [data-traced='loop']")
+    const all = [...canvas.querySelectorAll(".dashboard-donut [data-traced='loop']")]
+    check(
+      "The centre and the legend each show the dash as a traced button",
+      dashes.tagName === "BUTTON" &&
+        all.length === 2 &&
+        all.every((dash) => dash.tagName === "BUTTON" && dash.textContent === "–"),
+    )
+  },
+)
+
+const manyFields: Dashboard = (() => {
+  const fields = Object.fromEntries(
+    Array.from({ length: 1_001 }, (_, index) => [`field${index}`, index]),
+  )
+  return {
+    title: "A source with more fields than a grid shows",
+    sources: [
+      { id: "wide", name: "Wide rows", file: "wide.json", rows: [fields, fields] },
+    ],
+    metrics: [
+      {
+        id: "everything",
+        label: "Every row",
+        description: "Every row of the wide source.",
+        source: "wide",
+        format: "number",
+        formula: { rows: {} },
+      },
+    ],
+    blocks: [{ kind: "table", metric: "everything" }],
+  }
+})()
+
+export const ManyFields = view(
+  manyFields,
+  [{ metric: "everything" }],
+  async ({ canvas, check }) => {
+    const cut = await shown(canvas, "[data-rows-grid-cut]")
+    check(
+      "The grid names the fields it leaves out",
+      cut.textContent === "Showing the first 50 of 1,001 fields",
+    )
+    const grid = await shown(canvas, "[data-rows-grid]")
+    grid.scrollLeft = grid.scrollWidth
+    const header = await shown(
+      canvas,
+      "[data-rows-grid] [data-slot='virtual-table-header']",
+    )
+    const last = [...header.children].at(-1)
+    check(
+      "The last field it shows can be scrolled to",
+      grid.scrollLeft > 0 &&
+        last?.textContent === "field49" &&
+        last.getBoundingClientRect().right <= grid.getBoundingClientRect().right + 1,
+    )
+  },
+  { initialFull: true },
+)
+
+const overBudget: Dashboard = (() => {
+  const base = sampleDashboard()
+  return {
+    ...base,
+    title: "Past the budget",
+    summary: "Issues per week since the year 1: {allTime}.",
+    sources: [
+      ...base.sources,
+      {
+        id: "spread",
+        name: "Two far-apart issues",
+        file: "spread.json",
+        rows: [{ created: "0001-01-01" }, { created: "9999-12-31" }],
+      },
+    ],
+    metrics: [
+      ...base.metrics,
+      {
+        id: "allTime",
+        label: "Opened per week, all time",
+        description: "Every week from the first issue to the last.",
+        source: "spread",
+        format: "number",
+        formula: { perWeek: { field: "created" } },
+      },
+    ],
+    blocks: [{ kind: "trend", metric: "allTime" }],
+  }
+})()
+
+export const PastTheBudget = view(overBudget, [], async ({ canvas, check }) => {
+  const card = await shown(canvas, ".dashboard-card-problem")
+  check(
+    "The trend says why it has no line",
+    /^Spans [\d,]+ weeks, more than the 1,000 a chart can show$/.test(
+      card.textContent ?? "",
+    ),
+  )
+  const dash = await shown(canvas, ".dashboard-summary [data-traced='allTime']")
+  dash.click()
+  const problem = await shown(canvas, ".dashboard-trace-problem")
+  check("Its trace says why", /^Spans [\d,]+ weeks/.test(problem.textContent ?? ""))
+})
 
 export const Unreadable: State = {
   render: () => (

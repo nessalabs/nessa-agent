@@ -1,5 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react"
-import type { Evaluations } from "../../../model/dashboard/evaluate"
+import { noValue, type Evaluations } from "../../../model/dashboard/evaluate"
 import { resultOf, sameTarget, type TraceTarget } from "../../../model/dashboard/trace"
 
 export interface TraceReach {
@@ -32,7 +32,7 @@ export function Traced({
 }) {
   const { evaluations, shown, open } = useTraceReach()
   const result = resultOf(evaluations, target)
-  if (result === undefined) return <span className={className}>–</span>
+  if (result === undefined) return <span className={className}>{noValue}</span>
   const pressed = shown !== undefined && sameTarget(shown, target)
   return (
     <button
@@ -42,6 +42,7 @@ export function Traced({
         target.part === undefined ? target.metric : `${target.metric}:${target.part}`
       }
       aria-pressed={pressed}
+      data-empty={children === undefined && result === noValue ? "" : undefined}
       aria-label={`${label}, ${result}. Show where it comes from`}
       onClick={() => open(target)}
     >

@@ -1,6 +1,7 @@
 import {
   ruleOf,
   type Cell,
+  inputsOf,
   type Dashboard,
   type DashboardSource,
   type Match,
@@ -9,6 +10,7 @@ import {
   type Row,
   type Where,
 } from "./dashboard"
+import { evaluationBudget as budget } from "./budget"
 
 export interface Part {
   readonly key: string
@@ -37,7 +39,11 @@ export type Value =
       readonly latest: string | undefined
     }
   | { readonly kind: "rows"; readonly rows: readonly number[] }
-  | { readonly kind: "problem"; readonly problem: string }
+  | {
+      readonly kind: "problem"
+      readonly problem: string
+      readonly stage: "formula" | "graph"
+    }
 
 export interface Evaluation {
   readonly metric: Metric
@@ -89,6 +95,8 @@ export function rowsWhere(
   return kept
 }
 
+const whole = new Intl.NumberFormat("en", { maximumFractionDigits: 1 })
+
 const day = 86_400_000
 
 function dateOf(cell: Cell | undefined): number | undefined {
@@ -105,7 +113,8 @@ export function weekOf(cell: Cell | undefined): string | undefined {
   const at = dateOf(cell)
   if (at === undefined) return undefined
   const weekday = (new Date(at).getUTCDay() + 6) % 7
-  return new Date(at - weekday * day).toISOString().slice(0, 10)
+  const monday = new Date(at - weekday * day).toISOString()
+  return /^\d{4}-/.test(monday) ? monday.slice(0, 10) : undefined
 }
 
 export function daysBetween(
@@ -123,9 +132,9 @@ export function divide(
   top: number | undefined,
   bottom: number | undefined,
 ): number | undefined {
-  return top === undefined || bottom === undefined || bottom === 0
-    ? undefined
-    : top / bottom
+  if (top === undefined || bottom === undefined || bottom === 0) return undefined
+  const quotient = top / bottom
+  return Math.abs(quotient) < budget.largest ? quotient : undefined
 }
 
 export function median(values: readonly number[]): number | undefined {
@@ -159,19 +168,18 @@ function partsBy(
   }))
 }
 
-function everyWeek(counted: readonly Part[]): Part[] {
+function everyWeek(counted: readonly Part[]): Part[] | { readonly weeks: number } {
   const byWeek = new Map(counted.map((part) => [part.key, part]))
   const weeks = [...byWeek.keys()].sort()
   const first = weeks[0]
   const last = weeks.at(-1)
   if (first === undefined || last === undefined) return []
+  const start = Date.parse(`${first}T00:00:00Z`)
+  const span = Math.round((Date.parse(`${last}T00:00:00Z`) - start) / (7 * day)) + 1
+  if (span > budget.parts) return { weeks: span }
   const filled: Part[] = []
-  for (
-    let at = Date.parse(`${first}T00:00:00Z`);
-    at <= Date.parse(`${last}T00:00:00Z`);
-    at += 7 * day
-  ) {
-    const key = new Date(at).toISOString().slice(0, 10)
+  for (let week = 0; week < span; week++) {
+    const key = new Date(start + week * 7 * day).toISOString().slice(0, 10)
     filled.push(byWeek.get(key) ?? { key, value: 0, rows: [] })
   }
   return filled
@@ -200,17 +208,25 @@ function counted(keys: readonly string[]): Part[] {
   )
 }
 
-export function countBy(keys: readonly string[]): [string, number][] {
-  return counted(keys)
-    .sort(byCount)
-    .map((part) => [part.key, part.value])
+function topOf(parts: Part[], top: number | undefined): Part[] | undefined {
+  if (top !== undefined) return parts.slice(0, top)
+  return parts.length > budget.parts ? undefined : parts
 }
 
-export function countByWeek(weeks: readonly (string | undefined)[]): [string, number][] {
-  return everyWeek(counted(weeks.filter((week) => week !== undefined))).map((part) => [
-    part.key,
-    part.value,
-  ])
+export function countBy(
+  keys: readonly string[],
+  top?: number,
+): [string, number][] | undefined {
+  return topOf(counted(keys).sort(byCount), top)?.map((part) => [part.key, part.value])
+}
+
+export function countByWeek(
+  weeks: readonly (string | undefined)[],
+): [string, number][] | undefined {
+  const filled = everyWeek(counted(weeks.filter((week) => week !== undefined)))
+  return Array.isArray(filled) && filled.length > 0
+    ? filled.map((part) => [part.key, part.value])
+    : undefined
 }
 
 export function keysOf(cell: Cell | undefined): readonly string[] {
@@ -222,8 +238,7 @@ export function keysOf(cell: Cell | undefined): readonly string[] {
 function evaluateOne(
   metric: Metric,
   source: DashboardSource,
-  lookup: (id: string, seen: ReadonlySet<string>) => Value,
-  seen: ReadonlySet<string>,
+  input: (id: string) => Value,
 ): Value {
   const rows = source.rows
   const formula = metric.formula
@@ -233,22 +248,26 @@ function evaluateOne(
   }
   if ("ratio" in formula) {
     const { of, to } = formula.ratio
-    const top = lookup(of, seen)
-    const bottom = lookup(to, seen)
-    if (top.kind === "problem") return top
-    if (bottom.kind === "problem") return bottom
-    if (top.kind !== "number" || bottom.kind !== "number")
-      return {
-        kind: "problem",
-        problem: `${metric.id} divides metrics that are not numbers`,
-      }
-    const value = divide(top.value, bottom.value)
+    const top = input(of)
+    const bottom = input(to)
+    const unworked = (id: string): Value => ({
+      kind: "problem",
+      problem: `${id} cannot be worked out, so neither can this`,
+      stage: "formula",
+    })
+    if (top.kind === "problem") return unworked(of)
+    if (bottom.kind === "problem") return unworked(to)
+    const above = headlineOf(top)
+    const below = headlineOf(bottom)
+    const value = divide(above, below)
     const why =
       value !== undefined
         ? undefined
-        : top.value === undefined || bottom.value === undefined
-          ? `${top.value === undefined ? of : to} has no value to divide`
-          : `${to} is 0, so nothing can be divided by it`
+        : above === undefined || below === undefined
+          ? `${above === undefined ? of : to} has no value to divide`
+          : below === 0
+            ? `${to} is 0, so nothing can be divided by it`
+            : `${of} divided by ${to} is too large to show`
     return {
       kind: "number",
       value,
@@ -281,12 +300,15 @@ function evaluateOne(
   if ("countBy" in formula) {
     const { field, where, top } = formula.countBy
     const kept = rowsWhere(rows, where)
-    const parts = partsBy(rows, kept, (row) => keysOf(row[field])).sort(byCount)
-    return {
-      kind: "groups",
-      parts: top === undefined ? parts : parts.slice(0, top),
-      rows: kept,
-    }
+    const all = partsBy(rows, kept, (row) => keysOf(row[field])).sort(byCount)
+    const parts = topOf(all, top)
+    if (parts === undefined)
+      return {
+        kind: "problem",
+        problem: `Has ${whole.format(all.length)} groups, more than the ${whole.format(budget.parts)} a chart can show; name a top`,
+        stage: "formula",
+      }
+    return { kind: "groups", parts, rows: kept }
   }
   if ("perWeek" in formula) {
     const { field, where } = formula.perWeek
@@ -296,6 +318,14 @@ function evaluateOne(
       return week === undefined ? [] : [week]
     })
     const parts = everyWeek(counted)
+    if (!Array.isArray(parts))
+      return {
+        kind: "problem",
+        problem: `Spans ${whole.format(parts.weeks)} weeks, more than the ${whole.format(budget.parts)} a chart can show`,
+        stage: "formula",
+      }
+    if (parts.length === 0)
+      return { kind: "problem", problem: `No row has a ${field} date`, stage: "formula" }
     const busiest = parts.reduce<Part | undefined>(
       (best, part) => (best === undefined || part.value > best.value ? part : best),
       undefined,
@@ -323,37 +353,122 @@ export const formulaHelpers = {
   divide,
 } as const
 
+interface Worked {
+  readonly value: Value
+  readonly height: number
+}
+
+const listed = new Intl.ListFormat("en", { type: "conjunction" })
+
+function loopProblem(members: readonly string[]): string {
+  if (members.length === 1) return "Worked out from itself"
+  const sorted = [...members].sort()
+  const named =
+    sorted.length <= 3
+      ? sorted
+      : [...sorted.slice(0, 2), `${whole.format(sorted.length - 2)} more`]
+  return `Worked out from itself, in a loop of ${listed.format(named)}`
+}
+
+function loopsOf(metrics: ReadonlyMap<string, Metric>): readonly (readonly string[])[] {
+  const index = new Map<string, number>()
+  const low = new Map<string, number>()
+  const held: string[] = []
+  const holding = new Set<string>()
+  const found: string[][] = []
+  for (const root of metrics.keys()) {
+    if (index.has(root)) continue
+    const stack: { readonly id: string; next: number }[] = [{ id: root, next: 0 }]
+    index.set(root, index.size)
+    low.set(root, index.get(root) ?? 0)
+    held.push(root)
+    holding.add(root)
+    for (let frame = stack.at(-1); frame; frame = stack.at(-1)) {
+      const inputs = inputsOf(metrics.get(frame.id)).filter((input) => metrics.has(input))
+      const input = inputs[frame.next]
+      if (input !== undefined) {
+        frame.next += 1
+        if (!index.has(input)) {
+          index.set(input, index.size)
+          low.set(input, index.get(input) ?? 0)
+          held.push(input)
+          holding.add(input)
+          stack.push({ id: input, next: 0 })
+        } else if (holding.has(input))
+          low.set(frame.id, Math.min(low.get(frame.id) ?? 0, index.get(input) ?? 0))
+        continue
+      }
+      stack.pop()
+      const parent = stack.at(-1)
+      if (parent)
+        low.set(parent.id, Math.min(low.get(parent.id) ?? 0, low.get(frame.id) ?? 0))
+      if (low.get(frame.id) !== index.get(frame.id)) continue
+      const group: string[] = []
+      for (let member = held.pop(); member !== undefined; member = held.pop()) {
+        holding.delete(member)
+        group.push(member)
+        if (member === frame.id) break
+      }
+      found.push(group)
+    }
+  }
+  return found
+}
+
 export function evaluate(dashboard: Dashboard): Evaluations {
   const metrics = new Map(dashboard.metrics.map((metric) => [metric.id, metric]))
   const sources = new Map(dashboard.sources.map((source) => [source.id, source]))
-  const done = new Map<string, Value>()
-  const lookup = (id: string, seen: ReadonlySet<string>): Value => {
-    const held = done.get(id)
-    if (held) return held
-    const metric = metrics.get(id)
-    const source = metric ? sources.get(metric.source) : undefined
-    if (!metric || !source)
-      return { kind: "problem", problem: `There is no metric called ${id}` }
-    if (seen.has(id))
-      return { kind: "problem", problem: `${id} is worked out from itself` }
-    const value = evaluateOne(metric, source, lookup, new Set([...seen, id]))
-    done.set(id, value)
-    return value
+  const done = new Map<string, Worked>()
+  const refused = (text: string): Value => ({
+    kind: "problem",
+    problem: text,
+    stage: "graph",
+  })
+  for (const group of loopsOf(metrics)) {
+    const [only] = group
+    const looped =
+      group.length > 1 ||
+      (only !== undefined && inputsOf(metrics.get(only)).includes(only))
+    const loop = looped ? refused(loopProblem(group)) : undefined
+    for (const id of group) {
+      const metric = metrics.get(id)
+      const source = metric ? sources.get(metric.source) : undefined
+      if (!metric || !source) throw new Error(`${id} was not read by readDashboard`)
+      if (loop) {
+        done.set(id, { value: loop, height: 0 })
+        continue
+      }
+      const inputs = inputsOf(metric).map((input) => done.get(input))
+      const height =
+        inputs.length === 0
+          ? 0
+          : 1 + Math.max(...inputs.map((input) => input?.height ?? 0))
+      const value =
+        height > budget.depth
+          ? refused(`Worked out through more than ${budget.depth} other metrics`)
+          : evaluateOne(metric, source, (input) => {
+              const worked = done.get(input)
+              if (!worked) throw new Error(`${input} was not read by readDashboard`)
+              return worked.value
+            })
+      done.set(id, { value, height })
+    }
   }
   const evaluations = new Map<string, Evaluation>()
   for (const metric of dashboard.metrics) {
     const source = sources.get(metric.source)
-    if (source)
-      evaluations.set(metric.id, { metric, source, value: lookup(metric.id, new Set()) })
+    const worked = done.get(metric.id)
+    if (source && worked)
+      evaluations.set(metric.id, { metric, source, value: worked.value })
   }
   return evaluations
 }
 
-const whole = new Intl.NumberFormat("en", { maximumFractionDigits: 1 })
+export const noValue = "–"
 
 export function formatValue(value: number | undefined, format: MetricFormat): string {
-  if (value === undefined) return "–"
-  if (format === "percent") return `${Math.round(value * 100)}%`
+  if (value === undefined) return noValue
+  if (format === "percent") return `${whole.format(Math.round(value * 100))}%`
   if (format === "days") return `${whole.format(value)} ${value === 1 ? "day" : "days"}`
   return whole.format(value)
 }

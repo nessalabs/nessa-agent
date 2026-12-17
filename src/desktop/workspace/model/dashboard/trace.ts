@@ -1,4 +1,5 @@
 import {
+  inputsOf,
   ruleOf,
   type DashboardSource,
   type Formula,
@@ -11,6 +12,7 @@ import {
   formatValue,
   formulaHelpers,
   headlineOf,
+  noValue,
   type Evaluations,
   type Part,
   type Value,
@@ -37,7 +39,7 @@ export interface Trace {
   readonly description: string
   readonly result: string
   readonly parts?: readonly { readonly key: string; readonly result: string }[]
-  readonly code: string
+  readonly code?: string
   readonly source: DashboardSource
   readonly rows: readonly number[]
   readonly inputs: readonly TraceInput[]
@@ -199,7 +201,8 @@ export function formulaCode(
       "countBy(",
       `  ${indented(filtered(source, tests), "  ")}`,
       `    .flatMap((${item}) => keysOf(${read(item, field)})),`,
-      `)${top === undefined ? "" : `\n  .slice(0, ${top})`}`,
+      ...(top === undefined ? [] : [`  ${top},`]),
+      ")",
     ].join("\n")
   }
   if ("perWeek" in formula) {
@@ -226,7 +229,7 @@ function wholeResult(value: Value, metric: Metric): string | undefined {
     return `${value.parts.length} ${value.parts.length === 1 ? "group" : "groups"}`
   if (value.kind === "series")
     return `${value.parts.length} ${value.parts.length === 1 ? "week" : "weeks"}`
-  if (value.kind === "problem") return undefined
+  if (value.kind === "problem") return formatValue(undefined, metric.format)
   return formatValue(headlineOf(value), metric.format)
 }
 
@@ -254,19 +257,29 @@ export function traceOf(
     source,
     label: metric.label,
     description: metric.description,
-    code: formulaCode(metric, source, target.part),
+    ...(value.kind === "problem" && value.stage === "graph"
+      ? {}
+      : { code: formulaCode(metric, source, target.part) }),
   }
-  if (value.kind === "problem")
-    return target.part === undefined
-      ? { ...base, result: "–", rows: [], inputs: [], problem: value.problem }
-      : undefined
-  const result = resultOf(evaluations, target)
-  if (result === undefined) return undefined
   const input = (id: string): TraceInput => ({
     target: { metric: id },
     label: evaluations.get(id)?.metric.label ?? id,
-    result: resultOf(evaluations, { metric: id }) ?? "–",
+    result: resultOf(evaluations, { metric: id }) ?? noValue,
   })
+  if (value.kind === "problem")
+    return target.part === undefined
+      ? {
+          ...base,
+          result: noValue,
+          rows: [],
+          inputs: inputsOf(metric)
+            .filter((id) => evaluations.has(id))
+            .map(input),
+          problem: value.problem,
+        }
+      : undefined
+  const result = resultOf(evaluations, target)
+  if (result === undefined) return undefined
   if (value.kind === "number")
     return {
       ...base,

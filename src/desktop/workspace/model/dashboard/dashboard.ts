@@ -1,3 +1,5 @@
+import { evaluationBudget } from "./budget"
+
 export const dashboardFormat = "nessa.dashboard/1"
 
 export type Cell = string | number | boolean | null | readonly string[]
@@ -135,11 +137,15 @@ function isScalar(value: Json): value is string | number | boolean | null {
   )
 }
 
+function finite(value: Json): boolean {
+  return typeof value !== "number" || Number.isFinite(value)
+}
+
 function cell(value: Json, where: string): Cell {
-  if (isScalar(value)) return value
+  if (isScalar(value) && finite(value)) return value
   if (Array.isArray(value) && value.every((item) => typeof item === "string"))
     return value as readonly string[]
-  throw new Unreadable(`${where} is not a text, number, flag or list of text`)
+  throw new Unreadable(`${where} is not a text, finite number, flag or list of text`)
 }
 
 function rowOf(value: Json, where: string): Row {
@@ -170,16 +176,24 @@ function sourceOf(value: Json, where: string): DashboardSource {
 }
 
 function matchOf(value: Json, where: string): Match {
-  if (isScalar(value)) return value
-  if (Array.isArray(value) && value.length > 0 && value.every(isScalar)) return value
+  if (isScalar(value) && finite(value)) return value
+  if (
+    Array.isArray(value) &&
+    value.length > 0 &&
+    value.every((item) => isScalar(item) && finite(item))
+  )
+    return value
   const fields = record(value, where)
-  if (Object.hasOwn(fields, "not") && isScalar(fields.not)) return { not: fields.not }
+  if (Object.hasOwn(fields, "not") && isScalar(fields.not) && finite(fields.not))
+    return { not: fields.not }
   if (Object.hasOwn(fields, "contains")) {
     const wanted = text(fields.contains, `${where}.contains`)
     if (wanted === "") throw new Unreadable(`${where}.contains is empty`)
     return { contains: wanted }
   }
-  throw new Unreadable(`${where} is not a value, a list, not or contains`)
+  throw new Unreadable(
+    `${where} is not a value (numbers finite), a list, not or contains`,
+  )
 }
 
 function whereOf(value: Json, where: string): Where | undefined {
@@ -233,9 +247,14 @@ function formulaOf(value: Json, where: string): Formula {
       const top = body.top
       if (
         top !== undefined &&
-        (typeof top !== "number" || !Number.isInteger(top) || top < 1)
+        (typeof top !== "number" ||
+          !Number.isInteger(top) ||
+          top < 1 ||
+          top > evaluationBudget.parts)
       )
-        throw new Unreadable(`${at}.top is not a whole number above 0`)
+        throw new Unreadable(
+          `${at}.top is not a whole number from 1 to ${evaluationBudget.parts}`,
+        )
       return {
         countBy: withWhere(
           {
@@ -284,21 +303,36 @@ function statOf(value: Json, where: string): StatItem {
   }
 }
 
-function blockOf(value: Json, where: string): Block {
+function parts(items: readonly Json[], where: string): readonly Json[] {
+  if (items.length > evaluationBudget.parts)
+    throw new Unreadable(`${where} holds more than ${evaluationBudget.parts} items`)
+  return items
+}
+
+function blockOf(value: Json, where: string, depth = 0): Block {
+  if (depth > evaluationBudget.nesting)
+    throw new Unreadable(
+      `${where} nests more than ${evaluationBudget.nesting} splits deep`,
+    )
   const fields = record(value, where)
+  if (fields.kind === "donut") {
+    const named = list(fields.metrics, `${where}.metrics`)
+    if (new Set(named).size !== named.length)
+      throw new Unreadable(`${where}.metrics names a metric twice`)
+  }
   switch (fields.kind) {
     case "stats":
       return {
         kind: "stats",
-        items: list(fields.items, `${where}.items`).map((item, index) =>
-          statOf(item, `${where}.items[${index}]`),
+        items: parts(list(fields.items, `${where}.items`), `${where}.items`).map(
+          (item, index) => statOf(item, `${where}.items[${index}]`),
         ),
       }
     case "split":
       return {
         kind: "split",
         items: list(fields.items, `${where}.items`).map((item, index) =>
-          blockOf(item, `${where}.items[${index}]`),
+          blockOf(item, `${where}.items[${index}]`, depth + 1),
         ),
       }
     case "donut": {
@@ -307,8 +341,8 @@ function blockOf(value: Json, where: string): Block {
         kind: "donut",
         title: text(fields.title, `${where}.title`),
         ...(center === undefined ? {} : { center }),
-        metrics: list(fields.metrics, `${where}.metrics`).map((metric, index) =>
-          text(metric, `${where}.metrics[${index}]`),
+        metrics: parts(list(fields.metrics, `${where}.metrics`), `${where}.metrics`).map(
+          (metric, index) => text(metric, `${where}.metrics[${index}]`),
         ),
       }
     }
@@ -323,23 +357,74 @@ function blockOf(value: Json, where: string): Block {
   }
 }
 
-function named(blocks: readonly Block[]): readonly string[] {
-  return blocks.flatMap((block): readonly string[] => {
+export function inputsOf(metric: Metric | undefined): readonly string[] {
+  return metric && "ratio" in metric.formula
+    ? [metric.formula.ratio.of, metric.formula.ratio.to]
+    : []
+}
+
+export type Gives = "number" | "groups" | "series" | "rows"
+
+export function givesOf(formula: Formula): Gives {
+  if ("countBy" in formula) return "groups"
+  if ("perWeek" in formula) return "series"
+  if ("rows" in formula) return "rows"
+  return "number"
+}
+
+const givesSaid: Readonly<Record<Gives, string>> = {
+  number: "a number",
+  groups: "groups",
+  series: "weeks",
+  rows: "rows",
+}
+
+const anything: readonly Gives[] = ["number", "groups", "series", "rows"]
+const countable: readonly Gives[] = ["number", "rows"]
+
+interface Use {
+  readonly by: string
+  readonly metric: string
+  readonly takes: readonly Gives[]
+}
+
+function blockUses(blocks: readonly Block[]): readonly Use[] {
+  return blocks.flatMap((block): readonly Use[] => {
     switch (block.kind) {
       case "stats":
         return block.items.flatMap((item) => [
-          item.metric,
-          ...(item.of === undefined ? [] : [item.of]),
-          ...(item.trend === undefined ? [] : [item.trend]),
+          { by: "A stat", metric: item.metric, takes: anything },
+          ...(item.meter
+            ? [{ by: "A meter", metric: item.metric, takes: ["number"] as const }]
+            : []),
+          ...(item.of === undefined
+            ? []
+            : [{ by: "A stat's whole", metric: item.of, takes: countable }]),
+          ...(item.trend === undefined
+            ? []
+            : [{ by: "A stat's trend", metric: item.trend, takes: ["series"] as const }]),
         ])
       case "split":
-        return named(block.items)
+        return blockUses(block.items)
       case "donut":
-        return [...block.metrics, ...(block.center === undefined ? [] : [block.center])]
-      default:
-        return [block.metric]
+        return [
+          ...block.metrics,
+          ...(block.center === undefined ? [] : [block.center]),
+        ].map((metric) => ({ by: "A donut", metric, takes: countable }))
+      case "trend":
+        return [{ by: "A trend block", metric: block.metric, takes: ["series"] }]
+      case "bars":
+        return [{ by: "A bars block", metric: block.metric, takes: ["groups", "series"] }]
+      case "table":
+        return [{ by: "A table block", metric: block.metric, takes: ["rows"] }]
     }
   })
+}
+
+function refuseUse(use: Use, gives: Gives, verb: string): never {
+  throw new Unreadable(
+    `${use.by} ${verb} ${use.metric}, which gives ${givesSaid[gives]}, not ${use.takes.map((each) => givesSaid[each]).join(" or ")}`,
+  )
 }
 
 function meters(blocks: readonly Block[]): readonly string[] {
@@ -371,17 +456,29 @@ function checkReferences(dashboard: Dashboard): void {
         `${metric.id} reads a source that is not here, ${metric.source}`,
       )
   }
-  for (const metric of dashboard.metrics) {
-    if (!("ratio" in metric.formula)) continue
-    for (const input of [metric.formula.ratio.of, metric.formula.ratio.to]) {
+  for (const metric of dashboard.metrics)
+    if (metric.format !== "number" && givesOf(metric.formula) !== "number")
+      throw new Unreadable(
+        `${metric.id} is shown as ${metric.format}, but it gives ${givesSaid[givesOf(metric.formula)]}, not a number`,
+      )
+  for (const metric of dashboard.metrics)
+    for (const input of inputsOf(metric)) {
       const read = metrics.get(input)
-      if (read && read.source !== metric.source)
+      if (!read)
+        throw new Unreadable(`${metric.id} divides a metric that is not here, ${input}`)
+      if (read.source !== metric.source)
         throw new Unreadable(`${metric.id} divides ${input}, which reads another source`)
+      const gives = givesOf(read.formula)
+      if (!countable.includes(gives))
+        refuseUse({ by: metric.id, metric: input, takes: countable }, gives, "divides")
     }
+  for (const use of blockUses(dashboard.blocks)) {
+    const read = metrics.get(use.metric)
+    if (!read)
+      throw new Unreadable(`A block shows a metric that is not here, ${use.metric}`)
+    const gives = givesOf(read.formula)
+    if (!use.takes.includes(gives)) refuseUse(use, gives, "shows")
   }
-  for (const id of named(dashboard.blocks))
-    if (!metrics.has(id))
-      throw new Unreadable(`A block shows a metric that is not here, ${id}`)
   for (const id of meters(dashboard.blocks))
     if (metrics.get(id)?.format !== "percent")
       throw new Unreadable(`A meter shows ${id}, which is not a percent`)

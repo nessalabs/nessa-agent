@@ -260,6 +260,12 @@
   font-size: var(--desktop-text-body);
 }
 
+.dashboard-card-problem {
+  margin: 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
 .dashboard-donut {
   display: grid;
   flex: 1;
@@ -289,6 +295,7 @@
   display: flex;
   flex-direction: column;
   align-items: center;
+  gap: 4px;
 }
 
 .dashboard-donut-figure {
@@ -626,8 +633,8 @@
 }
 
 @media (hover: hover) and (pointer: fine) and (prefers-reduced-motion: no-preference) {
-  .dashboard-bar:active:hover,
-  .dashboard-trace-row:active:hover {
+  .dashboard:not([data-input="keys"]) .dashboard-bar:active:hover,
+  .dashboard:not([data-input="keys"]) .dashboard-trace-row:active:hover {
     transform: scale(0.985);
   }
 }
@@ -912,4 +919,22 @@
 
 .dashboard-unreadable p {
   margin: 0 0 4px;
+}
+
+.artifact-rail[data-instant] > * {
+  animation: none;
+}
+
+.dashboard-number[data-empty] {
+  margin-inline: -6px;
+  padding-inline: 6px;
+}
+
+.dashboard-summary .dashboard-number[data-empty] {
+  margin-inline: -2px;
+  padding-inline: 2px;
+}
+
+.dashboard-donut-center .dashboard-number {
+  pointer-events: auto;
 }
