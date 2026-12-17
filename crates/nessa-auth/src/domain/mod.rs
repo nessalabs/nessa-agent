@@ -16,7 +16,6 @@
 //! - `models`: ownership, membership, lifetime, and revocation invariants.
 //! - `auth_context`: stable identity selectors after application verification.
 //! - `group`: an organization's group tree, its whole-tree rules and closure.
-//! - `org_rule`: the organization's own rule for being listed and for sharing in and out.
 //! - `transition`: evidence of one lifecycle change (before, after, cause, initiator).
 //! - `error`: validation failures without raw credential secrets.
 //!
