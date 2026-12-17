@@ -2,7 +2,7 @@ use super::graph_queries::{
     ADD_COMMENT, ADD_REACTION, COMMENTS, ISSUES, ISSUE_BY_ID, REMOVE_REACTION,
 };
 use crate::application::ports::{GithubIssues, IssuePage, Repository, Upstream};
-use crate::application::sign_in::SignInStore;
+use crate::application::sign_in::{Generation, SignInStore};
 use crate::domain::issue::{GithubIssue, IssueComment, IssueState, Label, ReactionCount};
 use crate::domain::reaction::Reaction;
 use async_trait::async_trait;
@@ -46,12 +46,16 @@ impl GraphGithub {
         }
     }
 
-    async fn authorized(&self, request: Request<'_>) -> Result<GithubResponse, Upstream> {
-        let sign_in = self
-            .sign_ins
-            .load()
-            .map_err(|_| Upstream::Unavailable)?
-            .ok_or(Upstream::Revoked)?;
+    async fn authorized(
+        &self,
+        at: Generation,
+        request: Request<'_>,
+    ) -> Result<GithubResponse, Upstream> {
+        let state = self.sign_ins.load().map_err(|_| Upstream::Unavailable)?;
+        if state.generation != at {
+            return Err(Upstream::Revoked);
+        }
+        let sign_in = state.sign_in.ok_or(Upstream::Revoked)?;
         let response = self.send(&sign_in.token, &request).await;
         if response.body != Err(GithubReadFailure::Unauthorized) {
             return Ok(response);
@@ -67,30 +71,27 @@ impl GraphGithub {
             }
         };
         let renewed = refreshed(&sign_in, tokens);
-        let current = if self
+        let current = self
             .sign_ins
-            .replace(&sign_in, &renewed)
+            .refresh(at, &sign_in, &renewed)
             .map_err(|_| Upstream::Unavailable)?
-        {
-            renewed
-        } else {
-            self.sign_ins
-                .load()
-                .map_err(|_| Upstream::Unavailable)?
-                .filter(|now| now.account.id == sign_in.account.id)
-                .ok_or(Upstream::Revoked)?
-        };
+            .ok_or(Upstream::Revoked)?;
         Ok(self.send(&current.token, &request).await)
     }
 
-    async fn graph(&self, document: &'static str, variables: Value) -> Result<Graph, Upstream> {
+    async fn graph(
+        &self,
+        at: Generation,
+        document: &'static str,
+        variables: Value,
+    ) -> Result<Graph, Upstream> {
         graph(
-            self.authorized(Request::Graph(document, &variables))
+            self.authorized(at, Request::Graph(document, &variables))
                 .await?,
         )
     }
 
-    async fn whole(&self, mut issue: Value) -> Result<GithubIssue, Upstream> {
+    async fn whole(&self, at: Generation, mut issue: Value) -> Result<GithubIssue, Upstream> {
         let mut info = issue["comments"]["pageInfo"].clone();
         for fetched in 0.. {
             if info["hasNextPage"] != true {
@@ -101,7 +102,7 @@ impl GraphGithub {
             }
             let after = info["endCursor"].as_str().ok_or(Upstream::Unavailable)?;
             let answer = self
-                .graph(COMMENTS, json!({"id": issue["id"], "after": after}))
+                .graph(at, COMMENTS, json!({"id": issue["id"], "after": after}))
                 .await?
                 .data(Upstream::Unavailable)?;
             let page = &answer["node"]["comments"];
@@ -118,14 +119,23 @@ impl GraphGithub {
 
 #[async_trait]
 impl GithubIssues for GraphGithub {
-    async fn repository(&self, id: u64) -> Result<Repository, Upstream> {
+    fn authority(&self) -> Result<Generation, Upstream> {
+        let state = self.sign_ins.load().map_err(|_| Upstream::Unavailable)?;
+        state
+            .sign_in
+            .map(|_| state.generation)
+            .ok_or(Upstream::Revoked)
+    }
+
+    async fn repository(&self, at: Generation, id: u64) -> Result<Repository, Upstream> {
         let address = GithubRepository::by_id(id).map_err(|_| Upstream::Revoked)?;
-        let response = self.authorized(Request::Repository(&address)).await?;
+        let response = self.authorized(at, Request::Repository(&address)).await?;
         repository(id, &fresh(response)?.0)
     }
 
     async fn issues(
         &self,
+        at: Generation,
         repository: &Repository,
         since: Option<i64>,
         after: Option<&str>,
@@ -136,7 +146,7 @@ impl GithubIssues for GraphGithub {
         let mut size = PAGE_SIZE;
         let graph = loop {
             let variables = json!({"repository": repository.node, "since": since, "after": after, "size": size});
-            match self.graph(ISSUES, variables).await {
+            match self.graph(at, ISSUES, variables).await {
                 Err(Upstream::Unavailable) if size > 1 => size = 1,
                 other => break other?,
             }
@@ -147,7 +157,7 @@ impl GithubIssues for GraphGithub {
         let nodes = listing["nodes"].as_array().ok_or(Upstream::Revoked)?;
         let mut issues = Vec::with_capacity(nodes.len());
         for node in nodes {
-            issues.push(self.whole(node.clone()).await?);
+            issues.push(self.whole(at, node.clone()).await?);
         }
         let info = &listing["pageInfo"];
         Ok(IssuePage {
@@ -158,9 +168,9 @@ impl GithubIssues for GraphGithub {
         })
     }
 
-    async fn issue(&self, handle: &str) -> Result<Option<GithubIssue>, Upstream> {
+    async fn issue(&self, at: Generation, handle: &str) -> Result<Option<GithubIssue>, Upstream> {
         let data = self
-            .graph(ISSUE_BY_ID, json!({"id": handle}))
+            .graph(at, ISSUE_BY_ID, json!({"id": handle}))
             .await?
             .found()?;
         let Some(node) = data else { return Ok(None) };
@@ -168,12 +178,17 @@ impl GithubIssues for GraphGithub {
         if node["__typename"] != "Issue" {
             return Ok(None);
         }
-        self.whole(node.clone()).await.map(Some)
+        self.whole(at, node.clone()).await.map(Some)
     }
 
-    async fn add_comment(&self, subject: &str, body: &str) -> Result<String, Upstream> {
+    async fn add_comment(
+        &self,
+        at: Generation,
+        subject: &str,
+        body: &str,
+    ) -> Result<String, Upstream> {
         let data = self
-            .graph(ADD_COMMENT, json!({"subject": subject, "body": body}))
+            .graph(at, ADD_COMMENT, json!({"subject": subject, "body": body}))
             .await?
             .data(Upstream::Gone)?;
         data["addComment"]["commentEdge"]["node"]["id"]
@@ -185,12 +200,14 @@ impl GithubIssues for GraphGithub {
 
     async fn set_reaction(
         &self,
+        at: Generation,
         subject: &str,
         reaction: Reaction,
         on: bool,
     ) -> Result<(), Upstream> {
         let document = if on { ADD_REACTION } else { REMOVE_REACTION };
         self.graph(
+            at,
             document,
             json!({"subject": subject, "content": reaction.content()}),
         )

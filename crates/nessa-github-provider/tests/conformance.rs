@@ -1,9 +1,7 @@
 mod support;
 
-use nessa_gateway::github::domain::{AccessToken, GithubAccount, GithubSignIn};
 use nessa_gateway::github::infrastructure::{GithubApp, GithubHttps};
 use nessa_github_provider::application::provider::GithubProvider;
-use nessa_github_provider::application::sign_in::{SignInStore, StoreFailed};
 use nessa_github_provider::infrastructure::contract::Contract;
 use nessa_github_provider::infrastructure::github::GraphGithub;
 use nessa_github_provider::infrastructure::intent_files::IntentFiles;
@@ -12,23 +10,7 @@ use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
 use std::sync::{Arc, Mutex};
 use support::fake_github::{self, World, TOKEN};
-
-struct Held(GithubSignIn);
-
-impl SignInStore for Held {
-    fn load(&self) -> Result<Option<GithubSignIn>, StoreFailed> {
-        Ok(Some(self.0.clone()))
-    }
-    fn save(&self, _: &GithubSignIn) -> Result<(), StoreFailed> {
-        Err(StoreFailed)
-    }
-    fn replace(&self, _: &GithubSignIn, _: &GithubSignIn) -> Result<bool, StoreFailed> {
-        Err(StoreFailed)
-    }
-    fn delete(&self) -> Result<(), StoreFailed> {
-        Err(StoreFailed)
-    }
-}
+use support::sign_ins::{account, SignIns};
 
 fn seeded() -> World {
     let mut world = World::new();
@@ -51,16 +33,9 @@ fn serve() -> ExitCode {
         let app = fake_github::start(Arc::new(Mutex::new(seeded()))).await;
         let data = tempfile::tempdir().unwrap();
         let api = Arc::new(GithubHttps::new(GithubApp::parse(app.as_bytes()).unwrap()).unwrap());
-        let sign_in = Held(GithubSignIn {
-            account: GithubAccount {
-                id: 7,
-                login: "octo".into(),
-            },
-            token: AccessToken::new(TOKEN.into()).unwrap(),
-            refresh_token: None,
-        });
+        let sign_in = SignIns::signed_in_as(&account(7, TOKEN, None));
         let provider = GithubProvider::new(
-            Arc::new(GraphGithub::new(api, Arc::new(sign_in))),
+            Arc::new(GraphGithub::new(api, sign_in)),
             Arc::new(IntentFiles::new(data.path().to_path_buf()).unwrap()),
         );
         let contract = Contract::load().unwrap();

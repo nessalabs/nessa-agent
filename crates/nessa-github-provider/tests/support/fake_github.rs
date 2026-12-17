@@ -52,6 +52,7 @@ pub struct World {
     pub down: bool,
     pub refreshes: u32,
     pub on_refresh: Option<Box<dyn Fn() + Send>>,
+    pub on_read: Option<Box<dyn Fn() + Send>>,
 }
 
 pub type Shared = Arc<Mutex<World>>;
@@ -305,6 +306,11 @@ async fn graphql(
     }
     let query = request["query"].as_str().unwrap_or("");
     let variables = &request["variables"];
+    if !query.contains("mutation") {
+        if let Some(hook) = world.on_read.as_ref() {
+            hook();
+        }
+    }
     let body = if query.contains("addComment(") {
         let subject = variables["subject"].as_str().unwrap_or("").to_owned();
         let text = variables["body"].as_str().unwrap_or("").to_owned();

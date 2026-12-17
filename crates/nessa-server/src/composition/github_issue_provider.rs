@@ -65,7 +65,7 @@ pub(super) async fn execute(command: IssueProviderCommand) -> Result<(), RunErro
         }
         IssueProviderCommand::SignOut => {
             sign_ins
-                .delete()
+                .sign_out()
                 .map_err(|_| failed("the OS credential store refused"))?;
             line(&json!({"signedOut": true}));
             Ok(())

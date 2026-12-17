@@ -1,10 +1,9 @@
 mod support;
 
-use nessa_gateway::github::domain::{AccessToken, GithubAccount, GithubSignIn};
 use nessa_gateway::github::infrastructure::{GithubApp, GithubHttps};
 use nessa_github_provider::application::ports::IntentRecords;
 use nessa_github_provider::application::provider::GithubProvider;
-use nessa_github_provider::application::sign_in::{SignInStore, StoreFailed};
+use nessa_github_provider::application::sign_in::SignInStore;
 use nessa_github_provider::domain::intent::IntentRecord;
 use nessa_github_provider::infrastructure::contract::Contract;
 use nessa_github_provider::infrastructure::github::GraphGithub;
@@ -14,43 +13,13 @@ use serde_json::{json, Value};
 use std::path::Path;
 use std::sync::{Arc, Mutex};
 use support::fake_github::{self, Shared, World, REFRESH, TOKEN};
+use support::sign_ins::{account, SignIns};
 
-struct Remembered(Mutex<Option<GithubSignIn>>);
-
-impl SignInStore for Remembered {
-    fn load(&self) -> Result<Option<GithubSignIn>, StoreFailed> {
-        Ok(self.0.lock().unwrap().clone())
-    }
-    fn save(&self, sign_in: &GithubSignIn) -> Result<(), StoreFailed> {
-        *self.0.lock().unwrap() = Some(sign_in.clone());
-        Ok(())
-    }
-    fn replace(&self, expected: &GithubSignIn, next: &GithubSignIn) -> Result<bool, StoreFailed> {
-        let mut held = self.0.lock().unwrap();
-        if held.as_ref() != Some(expected) {
-            return Ok(false);
-        }
-        *held = Some(next.clone());
-        Ok(true)
-    }
-    fn delete(&self) -> Result<(), StoreFailed> {
-        *self.0.lock().unwrap() = None;
-        Ok(())
-    }
+fn signed_in_with(token: &str, refresh: Option<&str>) -> Arc<SignIns> {
+    SignIns::signed_in_as(&account(7, token, refresh))
 }
 
-fn signed_in_with(token: &str, refresh: Option<&str>) -> Arc<Remembered> {
-    Arc::new(Remembered(Mutex::new(Some(GithubSignIn {
-        account: GithubAccount {
-            id: 7,
-            login: "octo".into(),
-        },
-        token: AccessToken::new(token.into()).unwrap(),
-        refresh_token: refresh.map(|refresh| AccessToken::new(refresh.into()).unwrap()),
-    }))))
-}
-
-fn signed_in(token: &str) -> Arc<Remembered> {
+fn signed_in(token: &str) -> Arc<SignIns> {
     signed_in_with(token, None)
 }
 
@@ -60,7 +29,7 @@ struct Session {
 }
 
 impl Session {
-    fn new(app: &str, data: &Path, sign_ins: Arc<Remembered>) -> Self {
+    fn new(app: &str, data: &Path, sign_ins: Arc<SignIns>) -> Self {
         let api = Arc::new(GithubHttps::new(GithubApp::parse(app.as_bytes()).unwrap()).unwrap());
         Self {
             provider: GithubProvider::new(
@@ -436,7 +405,7 @@ async fn losing_the_repository_or_the_token_revokes_and_an_outage_is_unavailable
 
     let stranger = Session::new(&app, data.path(), signed_in("someone-else"));
     assert_eq!(stranger.open(B).await, Err("revoked".into()));
-    let signed_out = Session::new(&app, data.path(), Arc::new(Remembered(Mutex::new(None))));
+    let signed_out = Session::new(&app, data.path(), SignIns::signed_out());
     assert_eq!(signed_out.open(B).await, Err("revoked".into()));
 }
 
@@ -485,7 +454,7 @@ async fn an_expired_token_is_refreshed_once_and_kept() {
     session.open(A).await.unwrap();
     session.open(B).await.unwrap();
     assert_eq!(world.lock().unwrap().refreshes, 1);
-    let kept = store.load().unwrap().unwrap();
+    let kept = store.current().unwrap();
     assert_eq!(kept.token.expose(), TOKEN);
     assert_eq!(kept.refresh_token.unwrap().expose(), REFRESH);
 
@@ -500,16 +469,14 @@ async fn signing_out_stops_a_running_provider_and_signing_in_again_resumes_it() 
     let store = signed_in(TOKEN);
     let session = Session::new(&app, data.path(), store.clone());
     session.open(A).await.unwrap();
-    store.delete().unwrap();
+    store.sign_out().unwrap();
     assert_eq!(
         session
             .call("provider_changed", json!({"scope": A, "cursor": null}))
             .await,
         Err("revoked".into())
     );
-    store
-        .save(&signed_in(TOKEN).load().unwrap().unwrap())
-        .unwrap();
+    store.sign_in(&account(7, TOKEN, None));
     assert_eq!(session.drain(A, Value::Null).await.0.len(), 1);
 }
 
@@ -518,10 +485,10 @@ async fn a_sign_out_during_a_refresh_stays_signed_out() {
     let (world, app, data) = world().await;
     let store = signed_in_with("expired", Some(REFRESH));
     let signing_out = store.clone();
-    world.lock().unwrap().on_refresh = Some(Box::new(move || signing_out.delete().unwrap()));
+    world.lock().unwrap().on_refresh = Some(Box::new(move || signing_out.sign_out().unwrap()));
     let session = Session::new(&app, data.path(), store.clone());
     assert_eq!(session.open(A).await, Err("revoked".into()));
-    assert_eq!(store.load().unwrap(), None);
+    assert_eq!(store.current(), None);
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -586,9 +553,7 @@ async fn a_refresh_that_finds_another_account_signed_in_does_not_act_for_it() {
     let store = signed_in_with("expired", Some(REFRESH));
     let switching = store.clone();
     world.lock().unwrap().on_refresh = Some(Box::new(move || {
-        let mut other = signed_in(TOKEN).load().unwrap().unwrap();
-        other.account.id = 8;
-        switching.save(&other).unwrap();
+        switching.sign_in(&account(8, TOKEN, None));
     }));
     let session = Session::new(&app, data.path(), store);
     assert_eq!(session.open(A).await, Err("revoked".into()));
@@ -602,4 +567,41 @@ async fn a_refresh_that_finds_another_account_signed_in_does_not_act_for_it() {
         Err("revoked".into())
     );
     assert!(world.lock().unwrap().posted.is_empty());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_write_never_acts_for_a_sign_in_that_replaced_the_one_it_started_with() {
+    let (world, app, data) = world().await;
+    let issue = world.lock().unwrap().add_issue(101, "Uploads fail");
+    let store = signed_in(TOKEN);
+    let session = Session::new(&app, data.path(), store.clone());
+    session.open(A).await.unwrap();
+    let (changes, _) = session.drain(A, Value::Null).await;
+    let version = version_of(&changes, &issue);
+    let switching = store.clone();
+    world.lock().unwrap().on_read = Some(Box::new(move || {
+        switching.sign_in(&account(8, TOKEN, None));
+    }));
+    assert_eq!(
+        session
+            .call(
+                "provider_comment",
+                json!({"scope": A, "handle": issue, "version": version, "intent": "i", "body": "hi"}),
+            )
+            .await,
+        Err("revoked".into())
+    );
+    assert_eq!(
+        session
+            .call(
+                "provider_react",
+                json!({"scope": A, "handle": issue, "version": version, "intent": "r",
+                       "target": {"kind": "issue"}, "reaction": "+1", "on": true}),
+            )
+            .await,
+        Err("revoked".into())
+    );
+    let world = world.lock().unwrap();
+    assert!(world.posted.is_empty());
+    assert_eq!(store.current().unwrap().account.id, 8);
 }

@@ -1,6 +1,7 @@
 use super::content::{content, native, version};
 use super::cursor_codec;
 use super::ports::{Claim, GithubIssues, IntentRecords, Upstream};
+use super::sign_in::Generation;
 use crate::domain::{
     intent::{CommentStep, IntentRecord},
     issue::GithubIssue,
@@ -88,7 +89,8 @@ impl GithubProvider {
 
     pub async fn open(&self, scope: &str) -> Answer {
         let scope = Scope::parse(scope).ok_or(Failure::Revoked)?;
-        self.github.repository(scope.repository()).await?;
+        let at = self.github.authority()?;
+        self.github.repository(at, scope.repository()).await?;
         self.opened
             .lock()
             .map_err(|_| Failure::Unavailable)?
@@ -107,7 +109,8 @@ impl GithubProvider {
 
     pub async fn changed(&self, scope: &str, cursor: Option<&str>) -> Answer {
         let scope = self.opened(scope)?;
-        let repository = self.github.repository(scope.repository()).await?;
+        let at = self.github.authority()?;
+        let repository = self.github.repository(at, scope.repository()).await?;
         let bookmark = match cursor {
             None => Bookmark::start(repository.id, &repository.name),
             Some(cursor) => cursor_codec::decode(cursor)
@@ -117,7 +120,7 @@ impl GithubProvider {
         };
         let page = self
             .github
-            .issues(&repository, bookmark.since(), bookmark.after())
+            .issues(at, &repository, bookmark.since(), bookmark.after())
             .await?;
         let mut changes = Vec::with_capacity(page.issues.len());
         for issue in &page.issues {
@@ -140,12 +143,17 @@ impl GithubProvider {
         Ok(json!({"page": {"cursor": cursor, "more": turned.more, "changes": changes}}))
     }
 
-    async fn current(&self, scope: Scope, handle: &str) -> Result<GithubIssue, Failure> {
-        match self.github.issue(handle).await? {
+    async fn current(
+        &self,
+        at: Generation,
+        scope: Scope,
+        handle: &str,
+    ) -> Result<GithubIssue, Failure> {
+        match self.github.issue(at, handle).await? {
             Some(issue) if issue.repository == scope.repository() => Ok(issue),
             Some(_) => Err(Failure::Gone),
             None => {
-                self.github.repository(scope.repository()).await?;
+                self.github.repository(at, scope.repository()).await?;
                 Err(Failure::Gone)
             }
         }
@@ -158,7 +166,8 @@ impl GithubProvider {
         wanted: &str,
     ) -> Result<GithubIssue, Failure> {
         let scope = self.opened(scope)?;
-        let issue = self.current(scope, handle).await?;
+        let at = self.github.authority()?;
+        let issue = self.current(at, scope, handle).await?;
         if version(&issue) != wanted {
             return Err(Failure::Conflict);
         }
@@ -190,7 +199,8 @@ impl GithubProvider {
             CommentStep::Uncertain => return Err(Failure::Uncertain),
             CommentStep::Post => {}
         }
-        self.current(scope, handle).await?;
+        let at = self.github.authority()?;
+        self.current(at, scope, handle).await?;
         match self.intents.claim(intent) {
             Ok(Claim::Mine) => {}
             Ok(Claim::Taken) => return Err(Failure::Uncertain),
@@ -198,7 +208,7 @@ impl GithubProvider {
         }
         let comment = self
             .github
-            .add_comment(handle, body)
+            .add_comment(at, handle, body)
             .await
             .map_err(written)?;
         let _ = self.intents.write(
@@ -220,14 +230,15 @@ impl GithubProvider {
     ) -> Answer {
         let scope = self.opened(scope)?;
         let reaction = Reaction::from_key(reaction).ok_or(Failure::Unsupported)?;
-        let issue = self.current(scope, handle).await?;
+        let at = self.github.authority()?;
+        let issue = self.current(at, scope, handle).await?;
         let subject = match comment {
             None => handle,
             Some(comment) if issue.has_comment(comment) => comment,
             Some(_) => return Err(Failure::Gone),
         };
         self.github
-            .set_reaction(subject, reaction, on)
+            .set_reaction(at, subject, reaction, on)
             .await
             .map_err(written)?;
         Ok(json!({"classification": SHAREABLE, "on": on}))

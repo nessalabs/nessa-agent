@@ -1,19 +1,23 @@
-use crate::application::sign_in::{SignInStore, StoreFailed};
+use crate::application::sign_in::{Generation, SignInState, SignInStore, StoreFailed};
 use fs2::FileExt;
 use nessa_gateway::github::domain::{AccessToken, GithubAccount, GithubSignIn};
 use nessa_gateway::secrets::{KeychainSecret, SecretStore};
-use nessa_local_storage::{open, OpenMode};
+use nessa_local_storage::{create_directory, open, sync_directory, OpenMode, PrivateTempFile};
 use serde::{Deserialize, Serialize};
 use std::fs::File;
+use std::io::{Read, Write};
 use std::path::{Path, PathBuf};
 use zeroize::Zeroizing;
 
 const PURPOSE: &str = "github-issue-provider";
 const LOCK: &str = "sign-in.lock";
+const GENERATIONS: &str = "sign-in";
+const GENERATION: &str = "generation";
+const GENERATION_LIMIT: u64 = 32;
 
 #[derive(Serialize, Deserialize)]
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
-struct Stored {
+struct Entry {
     account_id: u64,
     login: String,
     token: String,
@@ -24,6 +28,7 @@ struct Stored {
 pub struct KeychainSignIns {
     secret: Box<dyn SecretStore>,
     lock: PathBuf,
+    generations: PathBuf,
 }
 
 struct Held(File);
@@ -36,18 +41,18 @@ impl Drop for Held {
 
 impl KeychainSignIns {
     pub fn new(data: &Path) -> Result<Self, StoreFailed> {
-        Ok(Self {
-            secret: Box::new(KeychainSecret::new(data, PURPOSE).map_err(|_| StoreFailed)?),
-            lock: data.join(LOCK),
-        })
+        let secret = KeychainSecret::new(data, PURPOSE).map_err(|_| StoreFailed)?;
+        Self::over(Box::new(secret), data)
     }
 
-    #[cfg(test)]
-    pub(crate) fn with(secret: Box<dyn SecretStore>, data: &Path) -> Self {
-        Self {
+    pub fn over(secret: Box<dyn SecretStore>, data: &Path) -> Result<Self, StoreFailed> {
+        let generations = data.join(GENERATIONS);
+        create_directory(&generations).map_err(|_| StoreFailed)?;
+        Ok(Self {
             secret,
             lock: data.join(LOCK),
-        }
+            generations,
+        })
     }
 
     fn hold(&self) -> Result<Held, StoreFailed> {
@@ -56,18 +61,43 @@ impl KeychainSignIns {
         Ok(Held(file))
     }
 
+    fn generation(&self) -> Result<Generation, StoreFailed> {
+        let file = match open(&self.generations.join(GENERATION), OpenMode::Read) {
+            Ok(file) => file,
+            Err(error) if error.kind() == std::io::ErrorKind::NotFound => return Ok(Generation(0)),
+            Err(_) => return Err(StoreFailed),
+        };
+        let mut text = String::new();
+        file.take(GENERATION_LIMIT)
+            .read_to_string(&mut text)
+            .map_err(|_| StoreFailed)?;
+        text.trim().parse().map(Generation).map_err(|_| StoreFailed)
+    }
+
+    fn advance(&self, from: Generation) -> Result<(), StoreFailed> {
+        let next = from.0.checked_add(1).ok_or(StoreFailed)?;
+        let mut file = PrivateTempFile::new_in(&self.generations).map_err(|_| StoreFailed)?;
+        file.as_file_mut()
+            .write_all(next.to_string().as_bytes())
+            .map_err(|_| StoreFailed)?;
+        file.as_file().sync_all().map_err(|_| StoreFailed)?;
+        file.persist(&self.generations.join(GENERATION))
+            .map_err(|_| StoreFailed)?;
+        sync_directory(&self.generations).map_err(|_| StoreFailed)
+    }
+
     fn read(&self) -> Result<Option<GithubSignIn>, StoreFailed> {
         let Some(bytes) = self.secret.read().map_err(|_| StoreFailed)? else {
             return Ok(None);
         };
-        let stored: Stored = serde_json::from_slice(&bytes).map_err(|_| StoreFailed)?;
+        let entry: Entry = serde_json::from_slice(&bytes).map_err(|_| StoreFailed)?;
         Ok(Some(GithubSignIn {
             account: GithubAccount {
-                id: stored.account_id,
-                login: stored.login,
+                id: entry.account_id,
+                login: entry.login,
             },
-            token: AccessToken::new(stored.token).ok_or(StoreFailed)?,
-            refresh_token: match stored.refresh_token {
+            token: AccessToken::new(entry.token).ok_or(StoreFailed)?,
+            refresh_token: match entry.refresh_token {
                 Some(token) => Some(AccessToken::new(token).ok_or(StoreFailed)?),
                 None => None,
             },
@@ -76,7 +106,7 @@ impl KeychainSignIns {
 
     fn write(&self, sign_in: &GithubSignIn) -> Result<(), StoreFailed> {
         let bytes = Zeroizing::new(
-            serde_json::to_vec(&Stored {
+            serde_json::to_vec(&Entry {
                 account_id: sign_in.account.id,
                 login: sign_in.account.login.clone(),
                 token: sign_in.token.expose().to_owned(),
@@ -92,26 +122,43 @@ impl KeychainSignIns {
 }
 
 impl SignInStore for KeychainSignIns {
-    fn load(&self) -> Result<Option<GithubSignIn>, StoreFailed> {
+    fn load(&self) -> Result<SignInState, StoreFailed> {
         let _held = self.hold()?;
-        self.read()
+        Ok(SignInState {
+            generation: self.generation()?,
+            sign_in: self.read()?,
+        })
     }
 
-    fn save(&self, sign_in: &GithubSignIn) -> Result<(), StoreFailed> {
+    fn save(&self, expected: Generation, sign_in: &GithubSignIn) -> Result<bool, StoreFailed> {
         let _held = self.hold()?;
-        self.write(sign_in)
-    }
-
-    fn replace(&self, expected: &GithubSignIn, next: &GithubSignIn) -> Result<bool, StoreFailed> {
-        let _held = self.hold()?;
-        if self.read()?.as_ref() != Some(expected) {
+        if self.generation()? != expected {
             return Ok(false);
         }
-        self.write(next).map(|()| true)
+        self.advance(expected)?;
+        self.write(sign_in).map(|()| true)
     }
 
-    fn delete(&self) -> Result<(), StoreFailed> {
+    fn refresh(
+        &self,
+        generation: Generation,
+        expected: &GithubSignIn,
+        next: &GithubSignIn,
+    ) -> Result<Option<GithubSignIn>, StoreFailed> {
         let _held = self.hold()?;
+        if self.generation()? != generation {
+            return Ok(None);
+        }
+        match self.read()? {
+            None => Ok(None),
+            Some(stored) if &stored == expected => self.write(next).map(|()| Some(next.clone())),
+            Some(stored) => Ok(Some(stored)),
+        }
+    }
+
+    fn sign_out(&self) -> Result<(), StoreFailed> {
+        let _held = self.hold()?;
+        self.advance(self.generation()?)?;
         self.secret.delete().map_err(|_| StoreFailed)
     }
 }
@@ -139,30 +186,64 @@ mod tests {
         }
     }
 
-    #[test]
-    fn a_sign_in_round_trips_with_its_refresh_token_and_is_forgotten() {
-        let data = tempfile::tempdir().unwrap();
-        let store = KeychainSignIns::with(Box::<Kept>::default(), data.path());
-        assert_eq!(store.load(), Ok(None));
-        let sign_in = GithubSignIn {
+    fn signed(id: u64, token: &str) -> GithubSignIn {
+        GithubSignIn {
             account: GithubAccount {
-                id: 7,
-                login: "octo".into(),
+                id,
+                login: format!("user{id}"),
             },
-            token: AccessToken::new("token".into()).unwrap(),
+            token: AccessToken::new(token.into()).unwrap(),
             refresh_token: AccessToken::new("refresh".into()),
-        };
-        store.save(&sign_in).unwrap();
-        assert_eq!(store.load().unwrap(), Some(sign_in.clone()));
-        let mut next = sign_in.clone();
-        next.token = AccessToken::new("next".into()).unwrap();
-        assert_eq!(store.replace(&next, &sign_in), Ok(false));
-        assert_eq!(store.replace(&sign_in, &next), Ok(true));
-        assert_eq!(store.load().unwrap(), Some(next.clone()));
-        store.delete().unwrap();
-        assert_eq!(store.load(), Ok(None));
-        assert_eq!(store.replace(&next, &sign_in), Ok(false));
-        assert_eq!(store.load(), Ok(None));
+        }
+    }
+
+    #[test]
+    fn a_save_is_kept_only_under_the_generation_it_started_with() {
+        let data = tempfile::tempdir().unwrap();
+        let store = KeychainSignIns::over(Box::<Kept>::default(), data.path()).unwrap();
+        let start = store.load().unwrap();
+        assert_eq!(start.sign_in, None);
+        let a = signed(7, "a");
+        assert_eq!(store.save(start.generation, &a), Ok(true));
+        let now = store.load().unwrap();
+        assert_eq!(now.sign_in, Some(a.clone()));
+        assert_ne!(now.generation, start.generation);
+        assert_eq!(store.save(start.generation, &signed(8, "b")), Ok(false));
+        assert_eq!(store.load().unwrap(), now);
+    }
+
+    #[test]
+    fn a_sign_out_moves_the_generation_so_an_older_sign_in_never_lands() {
+        let data = tempfile::tempdir().unwrap();
+        let store = KeychainSignIns::over(Box::<Kept>::default(), data.path()).unwrap();
+        let start = store.load().unwrap().generation;
+        let b = store.load().unwrap().generation;
+        assert!(store.save(b, &signed(8, "b")).unwrap());
+        store.sign_out().unwrap();
+        let out = store.load().unwrap();
+        assert_eq!(out.sign_in, None);
+        assert_eq!(store.save(start, &signed(7, "a")), Ok(false));
+        assert_eq!(store.load().unwrap(), out);
+    }
+
+    #[test]
+    fn a_refresh_lands_only_under_its_generation_and_keeps_a_newer_token() {
+        let data = tempfile::tempdir().unwrap();
+        let store = KeychainSignIns::over(Box::<Kept>::default(), data.path()).unwrap();
+        let start = store.load().unwrap().generation;
+        let a = signed(7, "a");
+        store.save(start, &a).unwrap();
+        let at = store.load().unwrap().generation;
+        let renewed = signed(7, "a2");
+        assert_eq!(store.refresh(at, &a, &renewed), Ok(Some(renewed.clone())));
+        assert_eq!(
+            store.refresh(at, &a, &signed(7, "a3")),
+            Ok(Some(renewed.clone()))
+        );
+        assert_eq!(store.refresh(start, &renewed, &signed(7, "x")), Ok(None));
+        store.sign_out().unwrap();
+        assert_eq!(store.refresh(at, &renewed, &signed(7, "y")), Ok(None));
+        assert_eq!(store.load().unwrap().sign_in, None);
     }
 
     #[test]
@@ -171,7 +252,9 @@ mod tests {
         let kept = Kept::default();
         kept.write(b"{\"login\":1}").unwrap();
         assert_eq!(
-            KeychainSignIns::with(Box::new(kept), data.path()).load(),
+            KeychainSignIns::over(Box::new(kept), data.path())
+                .unwrap()
+                .load(),
             Err(StoreFailed)
         );
     }

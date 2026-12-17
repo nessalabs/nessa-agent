@@ -256,4 +256,34 @@ export const probes = [
         "{h \\in Handles \\ puts: mirrors[h].open}",
       ),
   },
+  {
+    document: "gateway-provider-sign-in",
+    name: "Save a device-flow sign-in whatever happened since it started",
+    expectedRules: ["NoStaleSave"],
+    mutate: (spec) => spec.replace("  /\\ IF store.gen = t.start\n", "  /\\ IF TRUE\n"),
+  },
+  {
+    document: "gateway-provider-sign-in",
+    name: "Forget the generation when signing out",
+    expectedRules: ["NoStaleSave"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ store' = [gen |-> store.gen + 1, who |-> None, tok |-> 0]",
+        "  /\\ store' = [gen |-> 0, who |-> None, tok |-> 0]",
+      ),
+  },
+  {
+    document: "gateway-provider-sign-in",
+    name: "Send a request with whatever sign-in is stored now",
+    expectedRules: ["WrittenAsInitiator"],
+    mutate: (spec) =>
+      spec.replace("  /\\ IF store.gen = op.auth /\\ store.who # None\n", "  /\\ IF store.who # None\n"),
+  },
+  {
+    document: "gateway-provider-sign-in",
+    name: "Refresh a token without checking the generation",
+    expectedRules: ["NoStaleSave"],
+    mutate: (spec) =>
+      spec.replace("  /\\ IF store.gen = op.auth\n       THEN LET", "  /\\ IF store.who # None\n       THEN LET"),
+  },
 ]

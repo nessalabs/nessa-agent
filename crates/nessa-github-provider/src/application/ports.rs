@@ -1,3 +1,4 @@
+use super::sign_in::Generation;
 use crate::domain::{intent::IntentRecord, issue::GithubIssue, reaction::Reaction};
 use async_trait::async_trait;
 
@@ -26,17 +27,25 @@ pub enum Upstream {
 
 #[async_trait]
 pub trait GithubIssues: Send + Sync {
-    async fn repository(&self, id: u64) -> Result<Repository, Upstream>;
+    fn authority(&self) -> Result<Generation, Upstream>;
+    async fn repository(&self, at: Generation, id: u64) -> Result<Repository, Upstream>;
     async fn issues(
         &self,
+        at: Generation,
         repository: &Repository,
         since: Option<i64>,
         after: Option<&str>,
     ) -> Result<IssuePage, Upstream>;
-    async fn issue(&self, handle: &str) -> Result<Option<GithubIssue>, Upstream>;
-    async fn add_comment(&self, subject: &str, body: &str) -> Result<String, Upstream>;
+    async fn issue(&self, at: Generation, handle: &str) -> Result<Option<GithubIssue>, Upstream>;
+    async fn add_comment(
+        &self,
+        at: Generation,
+        subject: &str,
+        body: &str,
+    ) -> Result<String, Upstream>;
     async fn set_reaction(
         &self,
+        at: Generation,
         subject: &str,
         reaction: Reaction,
         on: bool,
