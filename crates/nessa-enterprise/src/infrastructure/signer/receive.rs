@@ -1,16 +1,9 @@
 use super::keys::{signed_by_from, verifies, VIEW_DOMAIN};
-use crate::application::SignedView;
+use crate::application::{Received, SignedView, SignedViewCheck};
 use crate::domain::{
     apply_view, AuthorityRotation, CheckedChain, Dropped, EnterpriseView, PinnedKeys, ViewApplied,
 };
 use crate::infrastructure::wire::view_bytes;
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub struct Received {
-    pub pinned: PinnedKeys,
-    pub rotated: Vec<AuthorityRotation>,
-    pub view: ViewApplied,
-}
 
 pub fn receive(
     held: Option<&EnterpriseView>,
@@ -50,5 +43,19 @@ pub fn receive(
         pinned,
         rotated,
         view,
+    }
+}
+
+#[derive(Clone, Copy, Debug, Default, Eq, PartialEq)]
+pub struct Ed25519ViewCheck;
+
+impl SignedViewCheck for Ed25519ViewCheck {
+    fn receive(
+        &self,
+        held: Option<&EnterpriseView>,
+        signed: &SignedView,
+        pinned: &PinnedKeys,
+    ) -> Received {
+        receive(held, signed, pinned)
     }
 }

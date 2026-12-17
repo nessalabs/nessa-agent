@@ -1,6 +1,6 @@
 use async_trait::async_trait;
 use nessa_auth::domain::{pairing::DeviceKey, DomainError, OrganizationId};
-use nessa_enterprise::application::SignedView;
+use nessa_enterprise::application::{SignedView, SignedViewCheck};
 use nessa_enterprise::domain::{
     fresh, sibling_facts, ClientId, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne,
     EnterpriseView, HeldMark, IdentitySource, Issuer, MembershipSource, OrgKeys, OrgName, OrgState,
@@ -8,7 +8,6 @@ use nessa_enterprise::domain::{
 };
 
 pub const MAX_STATUS_ORGANIZATIONS: usize = 1_000;
-use nessa_enterprise::infrastructure::signer::receive;
 use std::sync::{Arc, Mutex, PoisonError};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -44,12 +43,14 @@ struct Held {
 
 pub struct ViewCache {
     held: Mutex<Held>,
+    check: Arc<dyn SignedViewCheck>,
 }
 
 impl ViewCache {
-    pub fn new(pinned: PinnedKeys) -> Self {
+    pub fn new(pinned: PinnedKeys, check: Arc<dyn SignedViewCheck>) -> Self {
         Self {
             held: Mutex::new(Held { pinned, view: None }),
+            check,
         }
     }
 
@@ -74,7 +75,7 @@ impl ViewCache {
 
     pub fn offer(&self, signed: &SignedView) -> Offered {
         self.with(|held| {
-            let received = receive(held.view.as_ref(), signed, &held.pinned);
+            let received = self.check.receive(held.view.as_ref(), signed, &held.pinned);
             held.pinned = received.pinned;
             for rotation in &received.rotated {
                 tracing::info!(

@@ -14,7 +14,7 @@ use nessa_enterprise::domain::{
     PinnedKeys, Revision, Standing, Subject, ViewParts,
 };
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
-use nessa_enterprise::infrastructure::signer::AuthoritySigner;
+use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
 use std::collections::{BTreeSet, VecDeque};
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, OnceLock};
@@ -127,22 +127,20 @@ fn signed(view: EnterpriseView, by: &AuthoritySigner) -> SignedView {
 }
 
 fn cache() -> Arc<ViewCache> {
-    Arc::new(ViewCache::new(PinnedKeys::new(
-        enterprise("ent-e"),
-        org("o1"),
-        [authority().key().unwrap()],
-    )))
+    Arc::new(ViewCache::new(
+        PinnedKeys::new(enterprise("ent-e"), org("o1"), [authority().key().unwrap()]),
+        Arc::new(Ed25519ViewCheck),
+    ))
 }
 
 #[test]
 fn the_cache_follows_a_rotation_even_from_a_view_it_drops() {
     let signer = AuthoritySigner::ephemeral("o1").unwrap();
     let first = signer.key().unwrap();
-    let cache = Arc::new(ViewCache::new(PinnedKeys::new(
-        enterprise("ent-e"),
-        org("o1"),
-        [first],
-    )));
+    let cache = Arc::new(ViewCache::new(
+        PinnedKeys::new(enterprise("ent-e"), org("o1"), [first]),
+        Arc::new(Ed25519ViewCheck),
+    ));
     assert_eq!(cache.offer(&signed(view(2, 20), &signer)), Offered::Applied);
     let old_key_view = signed(view(3, 30), &signer);
     let rotated = signer
@@ -373,11 +371,14 @@ async fn the_in_process_authority_serves_the_enterprise_of_one() {
         Arc::new(self::authority().clone()),
         clock.clone(),
     ));
-    let cache = Arc::new(ViewCache::new(PinnedKeys::new(
-        enterprise("solo-e"),
-        organization.clone(),
-        [self::authority().key().unwrap()],
-    )));
+    let cache = Arc::new(ViewCache::new(
+        PinnedKeys::new(
+            enterprise("solo-e"),
+            organization.clone(),
+            [self::authority().key().unwrap()],
+        ),
+        Arc::new(Ed25519ViewCheck),
+    ));
     let link = EnterpriseLink::new(organization, feed, cache);
     assert_eq!(link.refresh().await, Refreshed::Applied);
     let status = status_of(&link, true, 5_000).unwrap();

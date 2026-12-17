@@ -1,6 +1,7 @@
 use crate::domain::{
-    Actor, AuditEntry, Change, EnterpriseId, EnterpriseRecord, EnterpriseView, HeldMark, InviteId,
-    Permission, PersonId, Refusal, Revision, SignedRotation, SIGNATURE_BYTES,
+    Actor, AuditEntry, AuthorityRotation, Change, EnterpriseId, EnterpriseRecord, EnterpriseView,
+    HeldMark, InviteId, Permission, PersonId, PinnedKeys, Refusal, Revision, SignedRotation,
+    ViewApplied, SIGNATURE_BYTES,
 };
 use async_trait::async_trait;
 use nessa_auth::domain::pairing::DeviceKey;
@@ -97,4 +98,20 @@ pub enum SignerFault {
 pub trait EnterpriseSigner: Send + Sync {
     async fn sign(&self, view: EnterpriseView) -> Result<SignedView, SignerFault>;
     async fn current_key(&self) -> Result<DeviceKey, SignerFault>;
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Received {
+    pub pinned: PinnedKeys,
+    pub rotated: Vec<AuthorityRotation>,
+    pub view: ViewApplied,
+}
+
+pub trait SignedViewCheck: Send + Sync {
+    fn receive(
+        &self,
+        held: Option<&EnterpriseView>,
+        signed: &SignedView,
+        pinned: &PinnedKeys,
+    ) -> Received;
 }
