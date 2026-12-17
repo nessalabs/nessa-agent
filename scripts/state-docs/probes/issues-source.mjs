@@ -210,19 +210,25 @@ export const probes = [
   {
     document: "gateway-provider-writes",
     name: "Retry a comment after its reply was lost",
-    expectedRules: ["CommentPostedAtMostOnce"],
+    expectedRules: ["CommentPostedAtMostOnce", "AppliedIsTrue", "DeniedSentNothing"],
     mutate: (spec) =>
       spec.replace(`  /\\ receipt' = "unknown"\n`, `  /\\ receipt' = "intended"\n`),
   },
   {
     document: "gateway-provider-writes",
     name: "Resend a dispatched comment after a restart",
-    expectedRules: ["CommentPostedAtMostOnce"],
+    expectedRules: ["CommentPostedAtMostOnce", "AppliedIsTrue", "DeniedSentNothing"],
     mutate: (spec) =>
       spec.replace(
         `receipt' = IF receipt = "dispatched" THEN "unknown" ELSE receipt`,
         `receipt' = IF receipt = "dispatched" THEN "intended" ELSE receipt`,
       ),
+  },
+  {
+    document: "gateway-provider-writes",
+    name: "Post a comment for an intent the provider has already seen",
+    expectedRules: ["CommentPostedAtMostOnce", "AppliedIsTrue"],
+    mutate: (spec) => spec.replace(`  /\\ IF ledger = "none"\n`, `  /\\ IF ~posting\n`),
   },
   {
     document: "gateway-provider-writes",
@@ -283,5 +289,35 @@ export const probes = [
         "    /\\ known' = IF e.orphan THEN FALSE ELSE known\n    /\\ UNCHANGED <<desired, shown, owed, toggles, sends, restarts>>",
         "    /\\ UNCHANGED <<desired, shown, known, owed, toggles, sends, restarts>>",
       ),
+  },
+  {
+    document: "gateway-provider-sign-in",
+    name: "Save a device-flow sign-in whatever happened since it started",
+    expectedRules: ["NoStaleSave"],
+    mutate: (spec) => spec.replace("  /\\ IF store.gen = t.start\n", "  /\\ IF TRUE\n"),
+  },
+  {
+    document: "gateway-provider-sign-in",
+    name: "Forget the generation when signing out",
+    expectedRules: ["NoStaleSave"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ store' = [gen |-> store.gen + 1, who |-> None, tok |-> 0]",
+        "  /\\ store' = [gen |-> 0, who |-> None, tok |-> 0]",
+      ),
+  },
+  {
+    document: "gateway-provider-sign-in",
+    name: "Send a request with whatever sign-in is stored now",
+    expectedRules: ["WrittenAsInitiator"],
+    mutate: (spec) =>
+      spec.replace("  /\\ IF store.gen = op.auth /\\ store.who # None\n", "  /\\ IF store.who # None\n"),
+  },
+  {
+    document: "gateway-provider-sign-in",
+    name: "Refresh a token without checking the generation",
+    expectedRules: ["NoStaleSave"],
+    mutate: (spec) =>
+      spec.replace("  /\\ IF store.gen = op.auth\n       THEN LET", "  /\\ IF store.who # None\n       THEN LET"),
   },
 ]
