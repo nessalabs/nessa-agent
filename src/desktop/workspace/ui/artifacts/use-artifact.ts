@@ -79,6 +79,7 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
   const [unavailable, setUnavailable] = useState<ReadonlySet<Read>>(new Set())
   const [asked, ask] = useReducer((count: number) => count + 1, 0)
   const [commentsAsked, askComments] = useReducer((count: number) => count + 1, 0)
+  const [commentsRead, setCommentsRead] = useState(-1)
   const { sessionId, artifactId } = key
   useEffect(() => {
     if (!source) return
@@ -109,9 +110,12 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
         if (!live) return
         apply({ kind: "comments", change, comments })
         setUnavailable((before) => withoutRead(before, "comments"))
+        setCommentsRead(commentsAsked)
       })
       .catch(() => {
-        if (live) setUnavailable((before) => new Set([...before, "comments"]))
+        if (!live) return
+        setUnavailable((before) => new Set([...before, "comments"]))
+        setCommentsRead(commentsAsked)
       })
     return () => {
       live = false
@@ -140,6 +144,7 @@ export function useArtifact(key: ArtifactKey, fallback: FilePart | undefined) {
     commentsChange: shown.commentsChange,
     relistComments: askComments,
     commentsOffered: !unavailable.has("comments"),
+    commentsSettled: commentsRead === commentsAsked && !unavailable.has("comments"),
     gone: shown.gone,
     reread: ask,
   }

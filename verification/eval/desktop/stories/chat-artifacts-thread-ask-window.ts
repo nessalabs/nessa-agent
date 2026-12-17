@@ -13,7 +13,7 @@ import {
 export default story(
   {
     rule: "ARTIFACT-019",
-    scenario: "ask-from-thread-box",
+    scenario: "ask-from-reply-folds-in-chat",
     needs: [
       "world.local",
       "world.window.chromium",
@@ -69,13 +69,14 @@ export default story(
     await artifact.getByRole("button", { name: "Comments", exact: true }).click()
     const rail = artifact.getByRole("complementary", { name: "Comments" })
     const row = rail.locator(`[data-thread="${thread}"]`)
-    await row.getByRole("button", { name: "Ask agent to edit" }).click()
+    await row.getByRole("button", { name: "Reply", exact: true }).click()
+    await rail.getByRole("button", { name: "Ask agent", exact: true }).click()
     assert.equal(
       await rail
         .getByRole("button", { name: "Ask agent", exact: true })
         .getAttribute("aria-pressed"),
       "true",
-      "the thread's box turns Ask on",
+      "Ask stays on while replying",
     )
     await rail.getByRole("textbox", { name: "Comment" }).fill("expand the first line")
     await rail.getByRole("button", { name: "Send" }).click()
@@ -132,11 +133,11 @@ export default story(
       0,
       "the ask's words stay folded",
     )
-    await folded.getByRole("button", { name: "Show the ask" }).click()
+    await folded.getByRole("button", { name: "Comment on ‘Plan’" }).click()
     await folded.getByText("expand the first line").waitFor()
     await page.getByText("Said more in the plan.").first().waitFor()
 
-    await folded.getByRole("button", { name: "Comment on ‘Plan’" }).click()
+    await folded.getByRole("button", { name: "Open the thread" }).click()
     await rail.locator(`[data-thread="${thread}"][data-active]`).waitFor()
     assert.deepEqual(window.errors(), [])
   },

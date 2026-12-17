@@ -133,6 +133,7 @@ export function ArtifactDocument({
     commentsChange,
     relistComments,
     commentsOffered,
+    commentsSettled,
     gone,
     reread,
   } = useArtifact(key, file)
@@ -170,8 +171,14 @@ export function ArtifactDocument({
     (state) => selectTranscript(state, sessionId)?.messages,
   )
   const threadAsks = useMemo(
-    () => threadAsksShown(messages ?? noMessages, artifactId, comments ?? noComments),
-    [messages, artifactId, comments],
+    () =>
+      threadAsksShown(
+        messages ?? noMessages,
+        artifactId,
+        comments ?? noComments,
+        commentsSettled,
+      ),
+    [messages, artifactId, comments, commentsSettled],
   )
   const editing =
     kind === "document" && (choices.mode === "editing" || draft !== undefined)
@@ -327,8 +334,10 @@ export function ArtifactDocument({
 
   const openedThread = choices.thread
   useEffect(() => {
-    if (openedThread) setCommentDraft({ thread: openedThread })
-  }, [openedThread])
+    if (!openedThread) return
+    setCommentDraft({ thread: openedThread })
+    onChoices({ thread: undefined })
+  }, [openedThread, onChoices])
 
   const openComments = useCallback(
     (wanted: CommentDraft) => {

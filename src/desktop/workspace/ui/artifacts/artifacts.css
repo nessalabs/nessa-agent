@@ -453,33 +453,10 @@
 }
 
 .artifact-thread-note {
-  display: flex;
-  align-items: center;
-  gap: 8px;
   margin: 0;
+  padding-inline-start: 28px;
   color: var(--muted-foreground);
   font-size: var(--desktop-text-footnote);
-}
-
-.artifact-thread-note[data-working],
-.artifact-thread-note[data-quiet] {
-  padding-inline-start: 28px;
-}
-
-.artifact-thread-note[data-working] {
-  animation: artifact-thread-working 1.6s ease-in-out infinite;
-}
-
-@keyframes artifact-thread-working {
-  50% {
-    opacity: 0.45;
-  }
-}
-
-@media (prefers-reduced-motion: reduce) {
-  .artifact-thread-note[data-working] {
-    animation: none;
-  }
 }
 
 .artifact-thread-reply {

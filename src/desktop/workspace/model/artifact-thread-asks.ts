@@ -4,7 +4,9 @@ import type { Message } from "./transcript"
 /**
  * What a comment thread shows of the asks sent from it: the agent working
  * while any ask naming the thread has not ended, otherwise "no-reply" when
- * the newest ask ended without a reply the agent wrote for it. Worked out from
+ * the newest ask ended without a reply the agent wrote for it, judged only
+ * once the comments read after the latest change answered (`commentsSettled`),
+ * so a reply still being read never shows as none. Worked out from
  * the chat as read, never stored (docs/state/services/desktop/workspace/
  * artifact-thread-working.md).
  */
@@ -14,6 +16,7 @@ export function threadAsksShown(
   messages: readonly Message[],
   artifactId: string,
   comments: readonly ArtifactComment[],
+  commentsSettled: boolean,
 ): ReadonlyMap<string, ThreadAskShown> {
   const working = new Set<string>()
   const newestEnded = new Map<string, readonly string[]>()
@@ -32,7 +35,7 @@ export function threadAsksShown(
       continue
     }
     const executions = newestEnded.get(comment.commentId)
-    if (!executions) continue
+    if (!executions || !commentsSettled) continue
     const answered = comment.replies.some(
       (reply) =>
         reply.author.kind === "agent" &&

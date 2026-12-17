@@ -8,8 +8,12 @@ export interface ArtifactChoices {
   readonly mode: ArtifactMode
   readonly outline: boolean
   readonly comments: boolean
-  /** The comment thread to show, when the artifact was opened at one. */
-  readonly thread?: string
+  /**
+   * A request to show this comment thread, made by opening the artifact at
+   * it; the artifact view takes it and clears it, so the same thread can be
+   * asked for again and a remount does not reopen it.
+   */
+  readonly thread?: string | undefined
 }
 
 export const firstArtifactChoices: ArtifactChoices = {

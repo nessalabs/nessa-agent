@@ -1,9 +1,4 @@
 import type { ArtifactAsk } from "./artifacts"
-
-export interface ThreadAskTurn {
-  readonly executions: readonly string[]
-  readonly working: boolean
-}
 import type { RetryCaption } from "./retry"
 import type { AgentPlan } from "./agent-plan"
 import type { ModelControl, ModelAttempt, ModelSelection } from "./model-choice"
@@ -31,6 +26,16 @@ import type {
   UploadedFileReferencePart,
   UsageLimitNotice,
 } from "../../../conversation"
+
+/**
+ * An ask's turn as the source read it, for the comment thread it came from.
+ * `working` is the same turn status as the reply's `working`, from the same
+ * read; it has no other source.
+ */
+export interface ThreadAskTurn {
+  readonly executions: readonly string[]
+  readonly working: boolean
+}
 
 export type StepKind = "read" | "edit" | "run" | "search"
 export type StepStatus = "pending" | "running" | "completed" | "failed" | "stopped"

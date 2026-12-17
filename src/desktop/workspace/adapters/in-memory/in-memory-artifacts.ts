@@ -29,6 +29,9 @@ export interface SeededListing {
   readonly chatTitle?: string
 }
 
+/** The execution the sample agent's comments carry, so a sample ask can name it. */
+export const sampleAgentExecution = "sample-agent"
+
 export interface SeededArtifact {
   readonly sessionId: string
   readonly file: FilePart
@@ -40,6 +43,8 @@ export interface SeededArtifact {
     readonly by: "person" | "agent"
     readonly replies: readonly string[]
   }[]
+  /** Later versions the agent made, each for the comment at `forComment`. */
+  readonly edits?: readonly { readonly text: string; readonly forComment: number }[]
 }
 
 interface Held {
@@ -58,7 +63,12 @@ export interface InMemoryArtifacts extends ArtifactSource, ArtifactChanges {
 }
 
 const person: ArtifactAuthor = { kind: "person", person: "you", personName: "You" }
-const agent: ArtifactAuthor = { kind: "agent", person: "you", personName: "You" }
+const agent: ArtifactAuthor = {
+  kind: "agent",
+  person: "you",
+  personName: "You",
+  executionId: sampleAgentExecution,
+}
 const encoder = new TextEncoder()
 
 export function anchorIn(text: string, start: number, end: number): ArtifactAnchor {
@@ -127,9 +137,18 @@ export function inMemoryArtifacts({
     held.set(seed.file.artifactId, {
       sessionId: seed.sessionId,
       ...(seed.listed ? { listed: seed.listed } : {}),
-      versions: [{ version: versionOf(seed.file, 1, seed.text, agent), text: seed.text }],
+      versions: [
+        { version: versionOf(seed.file, 1, seed.text, agent), text: seed.text },
+        ...(seed.edits ?? []).map((edit, at) => ({
+          version: {
+            ...versionOf(seed.file, at + 2, edit.text, agent),
+            commentId: `${seed.file.artifactId}-c${edit.forComment}`,
+          },
+          text: edit.text,
+        })),
+      ],
       comments,
-      change: 1 + comments.length,
+      change: 1 + comments.length + (seed.edits?.length ?? 0),
       gone: false,
     })
   }

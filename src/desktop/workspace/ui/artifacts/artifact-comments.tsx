@@ -3,6 +3,7 @@ import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
 import { artifactBounds } from "@nessa/client"
 import { personName } from "../../../../conversation"
 import { ResizeEdge } from "../../../ui/resize-edge"
+import { WorkingWords } from "../chrome/working-words"
 import {
   artifactCommentsWidth,
   artifactCommentsWidths,
@@ -230,20 +231,17 @@ export function CommentsRail({
                     .filter((edit) => edit.commentId === thread.commentId)
                     .map((edit) => (
                       <p key={edit.version} className="artifact-thread-note">
-                        <span className="artifact-avatar" data-agent aria-hidden="true">
-                          <Sparkle />
-                        </span>
                         Edited · v{edit.version}
                       </p>
                     ))}
                   {asks.get(thread.commentId) === "working" ? (
-                    <p className="artifact-thread-note" data-working role="status">
-                      {agent} is working…
+                    <p className="artifact-thread-note" role="status">
+                      <WorkingWords working settled>
+                        {agent} is working…
+                      </WorkingWords>
                     </p>
                   ) : asks.get(thread.commentId) === "no-reply" ? (
-                    <p className="artifact-thread-note" data-quiet>
-                      No reply
-                    </p>
+                    <p className="artifact-thread-note">No reply</p>
                   ) : null}
                   <div className="artifact-thread-actions">
                     <button
@@ -257,18 +255,6 @@ export function CommentsRail({
                       }}
                     >
                       Reply
-                    </button>
-                    <button
-                      type="button"
-                      className="artifact-thread-reply"
-                      onClick={() => {
-                        setReplyTo(thread)
-                        setContext(undefined)
-                        setAsk(true)
-                        field.current?.focus()
-                      }}
-                    >
-                      Ask agent to edit
                     </button>
                     <button
                       type="button"
@@ -406,9 +392,10 @@ export function refusalWords(refusal: ArtifactRefusal): string {
  * one turns Ask on (the person's choice, 2026-12-13); it never turns it off.
  */
 export function namesAgent(text: string, agent: string): boolean {
-  const names = new Set(["agent", agent.toLowerCase().replace(/\s+/g, "")])
-  for (const [, name] of text.matchAll(/(?:^|\s)@([\p{L}\p{N}_-]+)/gu))
-    if (name && names.has(name.toLowerCase())) return true
+  const plain = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")
+  const names = new Set(["agent", plain(agent)])
+  for (const [, name] of text.matchAll(/(?:^|\s)@([^\s@]+)/gu))
+    if (name && names.has(plain(name))) return true
   return false
 }
 

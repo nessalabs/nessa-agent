@@ -1,6 +1,12 @@
 import { describe, expect, it } from "vitest"
 import type { ArtifactAuthor, ArtifactComment } from "./artifacts"
-import { threadAsksShown } from "./artifact-thread-asks"
+import { threadAsksShown as shownWhen } from "./artifact-thread-asks"
+
+const threadAsksShown = (
+  messages: readonly Message[],
+  artifactId: string,
+  comments: readonly ArtifactComment[],
+) => shownWhen(messages, artifactId, comments, true)
 import type { Message } from "./transcript"
 
 const person: ArtifactAuthor = { kind: "person", person: "p" }
@@ -86,5 +92,12 @@ describe("what a comment thread shows of its asks", () => {
       [thread("c1")],
     )
     expect(shown.size).toBe(0)
+  })
+
+  it("holds back no reply until the comments read after the latest change answered", () => {
+    const shown = shownWhen([ask("m1", "c1", ["e1"], false)], "a1", [thread("c1")], false)
+    expect(shown.has("c1")).toBe(false)
+    const working = shownWhen([ask("m1", "c1", ["e1"], true)], "a1", [thread("c1")], false)
+    expect(working.get("c1")).toBe("working")
   })
 })
