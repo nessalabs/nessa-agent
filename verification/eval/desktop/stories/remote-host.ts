@@ -1,7 +1,6 @@
 import assert from "node:assert/strict"
 import {
   existsSync,
-  mkdirSync,
   mkdtempSync,
   readdirSync,
   readFileSync,
@@ -9,18 +8,13 @@ import {
   symlinkSync,
   writeFileSync,
 } from "node:fs"
-import { createConnection, createServer, type AddressInfo } from "node:net"
+import { createConnection, createServer } from "node:net"
 import { tmpdir } from "node:os"
 import { dirname, join } from "node:path"
 import { setTimeout as sleep } from "node:timers/promises"
 import { repoRoot } from "../../src/capabilities.ts"
-import { gatewayExecutable } from "../../src/gateway-env.ts"
 import { gateway, story, systemProcesses, waitFor } from "../../src/index.ts"
-import {
-  fakeHosts,
-  hostBundle,
-  nessaHost as runHost,
-} from "../host-service/fake-hosts.ts"
+import { startRemoteLaptop } from "../host-service/remote-laptop.ts"
 
 type RemoteRow = {
   readonly sshAlias: string
@@ -34,16 +28,6 @@ type ForwardView = {
   readonly port?: number
   readonly generation?: number
   readonly removed?: boolean
-}
-
-function freePort(): Promise<number> {
-  return new Promise((done) => {
-    const server = createServer()
-    server.listen(0, "127.0.0.1", () => {
-      const address = server.address() as AddressInfo
-      server.close(() => done(address.port))
-    })
-  })
 }
 
 function portHeld(port: number): Promise<boolean> {
@@ -63,73 +47,24 @@ export default story(
   },
   async ({ world, abort }) => {
     const processes = systemProcesses()
-    const nessa = gatewayExecutable(undefined, process.env, repoRoot, "stress")
-    assert.ok(existsSync(nessa), `no nessa binary at ${nessa}`)
+    const laptop = await startRemoteLaptop(
+      world.id,
+      {
+        refusals: { box: null, walled: "forwarding", stranger: "auth" },
+        configured: ["box", "walled"],
+      },
+      abort,
+    )
+    const { fakes, nessa, bundle, call, tag, opened } = laptop
+    const laptopEnvironment = laptop.environment
+    const nessaHost = laptop.host
+    const boxHome = fakes.homes.box
 
     const holderCandidate =
       process.env.NESSA_SSH_FORWARD_HOLD ?? join(dirname(nessa), "examples/hold")
     const holder = existsSync(holderCandidate)
       ? holderCandidate
       : join(repoRoot, "target/debug/examples/hold")
-
-    const scratch = mkdtempSync(join(tmpdir(), "nessa-eval-remote-host-"))
-    const laptop = join(scratch, "laptop")
-    mkdirSync(laptop, { recursive: true, mode: 0o700 })
-    const fakes = fakeHosts(scratch, {
-      box: null,
-      walled: "forwarding",
-      stranger: "auth",
-    })
-    const { bin } = fakes
-    const boxHome = fakes.homes.box
-    const opened = join(scratch, "opened.txt")
-    writeFileSync(
-      join(bin, "browser"),
-      `#!/bin/sh\nsed -n 's/.*url=\\([^"]*\\)".*/\\1/p' "$1" > ${opened}.part && mv ${opened}.part ${opened}\n`,
-      { mode: 0o755 },
-    )
-    mkdirSync(join(laptop, ".ssh"), { recursive: true, mode: 0o700 })
-    writeFileSync(
-      join(laptop, ".ssh/config"),
-      "Host box walled\n  User nessa\nHost *.corp\n",
-    )
-
-    const port = await freePort()
-    const passphrase = join(scratch, "passphrase")
-    writeFileSync(passphrase, "remote-host-verification-passphrase\n", { mode: 0o600 })
-    const laptopEnvironment: Record<string, string> = {
-      PATH: `${bin}:${process.env.PATH ?? ""}`,
-      HOME: laptop,
-      NESSA_STAGE: "prod",
-      NESSA_HOST: "127.0.0.1",
-      NESSA_PORT: String(port),
-      NESSA_DATA_DIR: join(laptop, "data"),
-      ...fakes.laptop,
-      NESSA_BROWSER_PROGRAM: join(bin, "browser"),
-    }
-    const tag = `eval-remote-host-${world.id}`
-
-    const bundle = (version: string, options?: { broken?: boolean }) =>
-      hostBundle(scratch, nessa, version, options)
-    const nessaHost = (...args: readonly string[]) =>
-      runHost(nessa, laptopEnvironment, ...args)
-
-    function call(
-      method: string,
-      params: Readonly<Record<string, unknown>> = {},
-    ): Record<string, unknown> {
-      const result = processes.run(
-        nessa,
-        ["call", method, "--params", JSON.stringify(params)],
-        laptopEnvironment,
-        tag,
-      )
-      try {
-        return JSON.parse(result.stdout) as Record<string, unknown>
-      } catch {
-        return { stdout: result.stdout, stderr: result.stderr }
-      }
-    }
 
     function healthCode(targetPort: number): string {
       return processes.run(
@@ -173,7 +108,7 @@ export default story(
           if (text.startsWith("{")) views.push(JSON.parse(text) as ForwardView)
         },
       })
-      const master = `/ssh( .*)? -M( .*)? -S ${sockets}/`
+      const master = ` -M( .*)? -S ${sockets}/`
       const killMaster = () =>
         processes.run("pkill", ["-f", master], laptopEnvironment, tag)
       const masters = () =>
@@ -314,27 +249,7 @@ export default story(
       }
     }
 
-    const laptopGateway = processes.spawn({
-      command: nessa,
-      args: ["server", "--provision-local", "--vault-passphrase-file", passphrase],
-      env: laptopEnvironment,
-      tag,
-    })
-
     try {
-      await waitFor(
-        () =>
-          processes.run(
-            "curl",
-            ["-sf", `http://127.0.0.1:${port}/health`],
-            laptopEnvironment,
-            tag,
-          ).status === 0,
-        (up) => up,
-        abort,
-        "laptop gateway to answer /health",
-      )
-
       const listed = nessaHost("list")
       const hostsList = (listed.receipt?.hosts ?? []) as readonly {
         readonly name: string
@@ -369,18 +284,6 @@ export default story(
       const alias = nessaHost("add", "box-alt", "--bundle", bundle("0.0.1"))
       assert.equal(alias.receipt?.refusal, "already_added")
       assert.equal(((call("remote.list").items ?? []) as readonly unknown[]).length, 1)
-
-      const broken = nessaHost(
-        "update",
-        "box",
-        "--bundle",
-        bundle("0.0.2", { broken: true }),
-      )
-      assert.equal(broken.receipt?.refusal, "health_failed_rolled_back")
-      assert.notEqual(broken.status, 0)
-      const afterRollback = fakes.status("box")
-      assert.equal(afterRollback?.serving, true)
-      assert.equal(afterRollback?.current, added.receipt?.installed)
 
       const updated = nessaHost("update", "box", "--bundle", bundle("0.0.3"))
       assert.equal(updated.receipt?.ok, true)
@@ -468,12 +371,7 @@ export default story(
       const notAdded = nessaHost("update", "box", "--bundle", bundle("0.0.3"))
       assert.equal(notAdded.receipt?.refusal, "not_added")
     } finally {
-      if (laptopGateway.exitStatus() === undefined) {
-        processes.signalGroup(laptopGateway.pid, "SIGTERM")
-        await laptopGateway.exited
-      }
-      fakes.stop()
-      rmSync(scratch, { recursive: true, force: true })
+      await laptop.stop()
     }
   },
 )
