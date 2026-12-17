@@ -102,7 +102,7 @@ function PersonPicker({
         value={query}
         onValueChange={setQuery}
       />
-      {shown.length === 0 ? <p className="teams-empty">No one found</p> : null}
+      {shown.length === 0 ? <p className="teams-empty">No match.</p> : null}
       <RadioList
         label="People"
         items={shown.map((person) => ({

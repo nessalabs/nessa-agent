@@ -116,7 +116,7 @@ export const CreateOrganization = flow(at("admin"), {
   },
   "Picks who runs it": async ({ press }) => {
     await press("Next")
-    await press(/^Arjun Berg/)
+    await press(/^Arjun Rao/)
   },
   Created: async ({ press, find }) => {
     await press("Create")
@@ -204,53 +204,53 @@ export const HideOrganization = flow(at("admin", "org"), {
 })
 
 export const SuspendAndRemovePerson = flow(at("admin", "people"), {
-  "Person menu": ({ press }) => press("Actions for Arjun Berg"),
+  "Person menu": ({ press }) => press("Actions for Arjun Rao"),
   Suspended: async ({ press, find }) => {
     await press("Suspend")
     await find({ text: "Suspended" })
   },
   Asked: async ({ press }) => {
-    await press("Actions for Arjun Berg")
+    await press("Actions for Arjun Rao")
     await press("Remove from enterprise…")
   },
   Removed: async ({ press, gone }) => {
     await press("Remove")
-    await gone({ text: "Arjun Berg" })
+    await gone({ text: "Arjun Rao" })
   },
 })
 
 export const RenamePerson = flow(at("admin", "people"), {
   Renaming: async ({ press }) => {
-    await press("Actions for Mira Ruiz")
+    await press("Actions for Mira Klein")
     await press("Rename")
   },
   Renamed: async (context) => {
-    await retype(context, 'input[aria-label="Person’s name"]', "Mira Ruiz-Klein")
+    await retype(context, 'input[aria-label="Person’s name"]', "Mira Klein-Ruiz")
     await context.key("Enter")
-    await context.find({ text: "Mira Ruiz-Klein" })
+    await context.find({ text: "Mira Klein-Ruiz" })
   },
 })
 
 export const PeoplePages = flow(at("admin", "people"), {
   "First 32": () => {},
-  "Next 32": ({ press }) => press("Show more"),
+  "Next 32": ({ press }) => press(/^Show 32 more$/),
   Searched: ({ type }) => type('input[aria-label="Find someone"]', "kofi"),
 })
 
 export const AddEnterpriseAdmin = flow(at("admin"), {
   Picking: async ({ press }) => {
     await press("Add enterprise admin")
-    await press(/^Mira Ruiz/)
+    await press(/^Mira Klein/)
   },
   Added: async ({ press, find }) => {
     await press("Add")
-    await find('[aria-label="Admin actions for Mira Ruiz"]')
+    await find('[aria-label="Admin actions for Mira Klein"]')
   },
 })
 
 export const LastEnterpriseAdmin = flow(at("admin"), {
   "One admin left": async ({ press }) => {
-    await press("Admin actions for Kofi Mensah")
+    await press("Admin actions for Ravi Weiss")
     await press("Remove as admin")
   },
   Refused: async ({ press, find }) => {

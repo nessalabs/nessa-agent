@@ -78,8 +78,9 @@ const domains: Readonly<Record<string, string>> = {
 
 function peopleOf(org: Organization, offset: number): Person[] {
   return Array.from({ length: org.people }, (_, at) => {
-    const given = first[(at + offset) % first.length] as string
-    const family = last[(at * 3 + offset) % last.length] as string
+    const n = offset + at
+    const given = first[n % first.length] as string
+    const family = last[(Math.floor(n / first.length) + n) % last.length] as string
     const id = `pe-${org.id.slice(4)}-${at}`
     return {
       id,
@@ -94,7 +95,12 @@ function peopleOf(org: Organization, offset: number): Person[] {
   })
 }
 
-const people: readonly Person[] = orgs.flatMap((org, at) => peopleOf(org, at * 7))
+const people: readonly Person[] = orgs.flatMap((org, at) =>
+  peopleOf(
+    org,
+    orgs.slice(0, at).reduce((sum, each) => sum + each.people, 0),
+  ),
+)
 
 const teams: readonly Team[] = [
   { id: "t-design", name: "Design", org: "org-nessa", people: 7 },

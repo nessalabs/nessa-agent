@@ -93,3 +93,11 @@
   text-overflow: ellipsis;
   white-space: nowrap;
 }
+
+.enterprise-people-head {
+  margin-top: 22px;
+}
+
+.enterprise-page .teams-people-list {
+  margin-top: 12px;
+}

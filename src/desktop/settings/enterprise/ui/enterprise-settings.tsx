@@ -8,6 +8,7 @@ import { IconButton } from "../../../ui/icon-button"
 import {
   decide,
   findPeople,
+  PEOPLE_PAGE,
   fresh,
   isAdmin,
   orgOf,
@@ -169,7 +170,6 @@ export function EnterpriseSettings({
           {person.id === state.you ? <span className="teams-quiet"> (you)</span> : null}
         </span>
       )}
-      <span className="teams-row-detail">{person.email}</span>
     </>
   )
 
@@ -204,7 +204,7 @@ export function EnterpriseSettings({
             complete: true,
           },
         }}
-        empty="No one yet"
+        empty="Nobody yet"
         action={action}
         nameOf={(row) => {
           const person = byId.get(row.principalId)
@@ -232,11 +232,7 @@ export function EnterpriseSettings({
     moreLabel: string | null,
   ) => (
     <div className="teams-card">
-      {rows.length === 0 ? (
-        <p className="teams-empty">No one found</p>
-      ) : (
-        rows.map(personRow)
-      )}
+      {rows.length === 0 ? <p className="teams-empty">No match.</p> : rows.map(personRow)}
       {moreLabel ? (
         <button type="button" className="teams-more" onClick={more}>
           {moreLabel}
@@ -445,11 +441,7 @@ export function EnterpriseSettings({
         {header(
           org.name,
           actions,
-          [
-            mine ? "Yours" : null,
-            org.state === "leaving" ? "Leaving" : null,
-            peopleCount(org.people),
-          ]
+          [mine ? "Yours" : null, org.state === "leaving" ? "Leaving" : null]
             .filter(Boolean)
             .join(" · "),
           true,
@@ -518,15 +510,19 @@ export function EnterpriseSettings({
       <div className="teams-page enterprise-page">
         {header("People", [], null, true)}
         {refusalLine}
-        <div className="teams-list-head">
+        <div className="teams-list-head enterprise-people-head">
           {search}
           <span className="teams-quiet enterprise-count">{peopleCount(found.total)}</span>
         </div>
-        {peopleCard(
-          found.rows,
-          () => setPages((was) => was + 1),
-          found.more ? "Show more" : null,
-        )}
+        <div className="teams-section teams-people-list">
+          {peopleCard(
+            found.rows,
+            () => setPages((was) => was + 1),
+            found.more
+              ? `Show ${Math.min(PEOPLE_PAGE, found.total - found.rows.length)} more`
+              : null,
+          )}
+        </div>
         {dialogs}
       </div>
     )
