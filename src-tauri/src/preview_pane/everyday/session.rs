@@ -96,10 +96,11 @@ impl BrowserChild {
             .map_or(0, |since| {
                 u64::try_from(since.as_millis()).unwrap_or(u64::MAX)
             });
-        self.everyday
+        let changed = self
+            .everyday
             .borrow_mut()
             .note(self.tab, url, title, self.private, at);
-        if !self.private {
+        if changed && !self.private {
             let _ = self.window.emit(BROWSER_HISTORY, ());
         }
     }

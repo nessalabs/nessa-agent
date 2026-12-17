@@ -190,7 +190,10 @@ export function historyRow(value: unknown): VisitRow | null {
  * first, older than the row `before` when given. Null when the browser
  * cannot be asked (outside the app).
  */
-export async function listHistory(query: string, before?: string): Promise<VisitPage | null> {
+export async function listHistory(
+  query: string,
+  before?: string,
+): Promise<VisitPage | null> {
   const value = await ask({ kind: "historyList", query, ...(before ? { before } : {}) })
   if (!value || typeof value !== "object") return null
   const answer = value as Record<string, unknown>

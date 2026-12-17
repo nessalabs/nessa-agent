@@ -82,7 +82,7 @@ export const pageCover = {
   /** A picture taken ahead of an overlay stays usable this long. */
   readyMs: 1_500,
   /** An overlay waits at most this long for its picture. */
-  askMs: 800,
+  askMs: 1_500,
 } as const
 
 export const liveCover: PageCover = { kind: "live", ask: 0, ready: null }
@@ -114,7 +114,12 @@ export function stepCover(cover: PageCover, event: PageCoverEvent): PageCover {
       return cover
     case "prepare":
       return cover.kind === "live"
-        ? { kind: "asking", ask: cover.ask + 1, generation: event.generation, ahead: true }
+        ? {
+            kind: "asking",
+            ask: cover.ask + 1,
+            generation: event.generation,
+            ahead: true,
+          }
         : cover
     case "over":
       return event.over ? overlayCame(cover, event) : overlayWent(cover)
@@ -132,6 +137,9 @@ export function stepCover(cover: PageCover, event: PageCoverEvent): PageCover {
         : { kind: "painting", ask: cover.ask, picture }
     }
     case "failed":
+      // The picture could not be drawn: hide the page with nothing in its place.
+      if (cover.kind === "painting" && event.ask === cover.ask)
+        return { kind: "bare", ask: cover.ask, hidden: false }
       if (cover.kind !== "asking" || event.ask !== cover.ask) return cover
       return cover.ahead
         ? { kind: "live", ask: cover.ask, ready: null }
@@ -149,7 +157,12 @@ export function stepCover(cover: PageCover, event: PageCoverEvent): PageCover {
     case "shown":
       if (cover.kind !== "revealing" || event.ask !== cover.ask) return cover
       return cover.again
-        ? { kind: "asking", ask: cover.ask + 1, generation: event.generation, ahead: false }
+        ? {
+            kind: "asking",
+            ask: cover.ask + 1,
+            generation: event.generation,
+            ahead: false,
+          }
         : { kind: "live", ask: cover.ask, ready: null }
   }
 }
@@ -165,8 +178,19 @@ function overlayCame(
       ready.generation === event.generation &&
       event.now - ready.at < pageCover.readyMs
     )
-      return { kind: "painting", ask: cover.ask, picture: ready }
-    return { kind: "asking", ask: cover.ask + 1, generation: event.generation, ahead: false }
+      // A new request number: a paint report still coming from an earlier
+      // image of this same picture must not count for this one.
+      return {
+        kind: "painting",
+        ask: cover.ask + 1,
+        picture: { ...ready, ask: cover.ask + 1 },
+      }
+    return {
+      kind: "asking",
+      ask: cover.ask + 1,
+      generation: event.generation,
+      ahead: false,
+    }
   }
   if (cover.kind === "asking" && cover.ahead) return { ...cover, ahead: false }
   if (cover.kind === "revealing" && !cover.again) return { ...cover, again: true }

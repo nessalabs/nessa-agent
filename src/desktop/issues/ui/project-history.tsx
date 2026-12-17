@@ -12,7 +12,8 @@ import {
 } from "../../browser/browser-everyday"
 import { ClearBrowsingDialog } from "../../browser/clear-browsing"
 import { browserFavicons } from "../../browser/favicon-cache"
-import { historyGroups, visitTime } from "../../browser/history-groups"
+import { historyGroups } from "../../browser/history-groups"
+import { clockTime } from "../../model/day-label"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { IconButton } from "../../ui/icon-button"
 import { ListRow } from "../../ui/list-row"
@@ -27,22 +28,31 @@ export function ProjectHistory({ onOpen }: { onOpen: (url: string) => void }) {
   const [clearing, setClearing] = useState(false)
   const asked = useRef(0)
   const now = useNow(60_000)
-  const load = useCallback(async (search: string, before?: VisitRow) => {
+  const pages = useRef(1)
+  const load = useCallback(async (search: string, count: number) => {
     const ask = ++asked.current
-    const page = await listHistory(search, before?.id)
-    if (ask !== asked.current) return
-    if (page === null) {
-      setUnavailable(true)
-      setRows([])
-      setMore(false)
-      return
+    const found: VisitRow[] = []
+    let more = false
+    for (let at = 0; at < count; at++) {
+      const page = await listHistory(search, found.at(-1)?.id)
+      if (ask !== asked.current) return
+      if (page === null) {
+        setUnavailable(true)
+        setRows([])
+        setMore(false)
+        return
+      }
+      found.push(...page.rows)
+      more = page.more
+      if (!more) break
     }
     setUnavailable(false)
-    setRows((shown) => (before && shown ? [...shown, ...page.rows] : page.rows))
-    setMore(page.more)
+    setRows(found)
+    setMore(more)
   }, [])
   useEffect(() => {
-    void load(query)
+    pages.current = 1
+    void load(query, 1)
   }, [load, query])
   useEffect(() => {
     let live = true
@@ -51,7 +61,7 @@ export function ProjectHistory({ onOpen }: { onOpen: (url: string) => void }) {
     void listenHistory(() => {
       clearTimeout(timer)
       timer = setTimeout(() => {
-        if (live) void load(query)
+        if (live) void load(query, pages.current)
       }, 300)
     }).then((unlisten) => {
       if (live) stop = unlisten
@@ -66,7 +76,7 @@ export function ProjectHistory({ onOpen }: { onOpen: (url: string) => void }) {
   const groups = useMemo(() => historyGroups(rows ?? [], now), [rows, now])
   const forget = (row: VisitRow) => {
     setRows((shown) => shown?.filter((each) => each.id !== row.id) ?? shown)
-    void forgetVisit(row.id).then(() => load(query))
+    void forgetVisit(row.id)
   }
   const searched = query.trim()
   return (
@@ -127,18 +137,20 @@ export function ProjectHistory({ onOpen }: { onOpen: (url: string) => void }) {
         )}
         {more && rows && rows.length > 0 ? (
           <div className="project-history-more">
-            <Button variant="plain" size="30" onClick={() => void load(query, rows.at(-1))}>
+            <Button
+              variant="plain"
+              size="30"
+              onClick={() => {
+                pages.current += 1
+                void load(query, pages.current)
+              }}
+            >
               Show older
             </Button>
           </div>
         ) : null}
       </div>
-      {clearing ? (
-        <ClearBrowsingDialog
-          onClose={() => setClearing(false)}
-          onCleared={() => void load(query)}
-        />
-      ) : null}
+      {clearing ? <ClearBrowsingDialog onClose={() => setClearing(false)} /> : null}
     </div>
   )
 }
@@ -168,7 +180,7 @@ function HistoryRow({
         }
         title={row.title || host}
         description={row.url}
-        trailing={<span className="project-chats-time">{visitTime(row.at)}</span>}
+        trailing={<span className="project-chats-time">{clockTime(row.at)}</span>}
         onClick={() => onOpen(row.url)}
       />
       <IconButton

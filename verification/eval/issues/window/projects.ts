@@ -154,7 +154,6 @@ export async function checkChatTabGeometry(
   )
 }
 
-/** Opens `address` in a new browser tab with ⌘T, and answers the new tab id. */
 export async function openBrowserAddress(
   page: Page,
   address: string,

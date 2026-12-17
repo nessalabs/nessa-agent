@@ -47,7 +47,7 @@ import { registerBrowserSurface } from "./browser-session"
 import { templateOf, useSearchEngine } from "./search-engine"
 import { browserFailureMessage } from "./browser-failure"
 import { PasskeyFallback } from "./passkey-fallback"
-import { browserPlace, browserViewport } from "./browser-viewport"
+import { browserPlace, browserViewport, type BrowserPlace } from "./browser-viewport"
 import {
   coverImage,
   coverWork,
@@ -60,6 +60,7 @@ import {
   type PageCoverEvent,
 } from "./page-cover"
 import { holdOverlays, listenOverlays } from "./overlay-hold"
+import { rememberZoom, zoomOf } from "./page-zoom"
 import { browserFavicons } from "./favicon-cache"
 import type { BrowserLocation } from "./browser-view"
 import "./browser-view.css"
@@ -113,10 +114,12 @@ function PageCoverImage({
   cover,
   rect,
   onPainted,
+  onFailed,
 }: {
   cover: PageCover
   rect: CoverRect | null
   onPainted: (ask: number) => void
+  onFailed: (ask: number) => void
 }) {
   const image = coverImage(cover)
   if (!image) return null
@@ -125,12 +128,13 @@ function PageCoverImage({
     <img
       key={ask}
       alt=""
-      data-cover=""
+      data-cover="browser-page"
       data-page-hidden={pageHidden(cover) || undefined}
       className="workspace-browser-cover"
       src={image}
       draggable={false}
       style={rect ?? undefined}
+      onError={() => onFailed(ask)}
       onLoad={(event) => {
         if (cover.kind !== "painting") return
         // Decoded and drawn: two frames after decode the picture is on screen.
@@ -192,7 +196,15 @@ export function BrowserSurface({
   const [downloadsOpen, setDownloadsOpen] = useState(false)
   const [clearOpen, setClearOpen] = useState(false)
   const [zoom, setZoom] = useState(1)
+  // The factor the native page has now; it follows the site's (page-zoom.ts).
   const zoomRef = useRef(1)
+  const followZoom = useCallback(async (key: string, url: string) => {
+    const factor = zoomOf(url)
+    setZoom(factor)
+    if (factor === zoomRef.current) return
+    zoomRef.current = factor
+    await previewPane(key, { kind: "zoom", factor }).catch(() => undefined)
+  }, [])
   const [downloads, setDownloads] = useState<DownloadRow[]>([])
   const [permission, setPermission] = useState<PermissionAsk | null>(null)
   const [remembered, setRemembered] = useState<PermissionRow[]>([])
@@ -214,6 +226,7 @@ export function BrowserSurface({
   const audible = useRef(false)
   const asked = useRef(0)
   const coverRef = useRef<PageCover>(liveCover)
+  const overlaysOver = useRef<readonly Element[]>([])
   const [cover, setCover] = useState<PageCover>(liveCover)
   const [coverRect, setCoverRect] = useState<CoverRect | null>(null)
   const coverIssued = useRef(new Set<string>())
@@ -256,12 +269,14 @@ export function BrowserSurface({
       coverRef.current = next
       setCover(next)
       const key = owner.current
-      if (key) holdOverlays(key, holdsOverlay(next))
+      if (key) holdOverlays(key, holdsOverlay(next) ? overlaysOver.current : [])
       if (next.kind === "painting" && previous.kind !== "painting" && slot.current) {
         // The picture goes exactly where the page is drawn.
         const at = slot.current.getBoundingClientRect()
         const zoom = Number(document.documentElement.dataset.zoom ?? 1)
-        const bounds = placed.current ? (JSON.parse(placed.current) as CoverRect | null) : null
+        const bounds = placed.current
+          ? (JSON.parse(placed.current) as CoverRect | null)
+          : null
         setCoverRect(
           bounds
             ? {
@@ -272,6 +287,9 @@ export function BrowserSurface({
               }
             : null,
         )
+        // A picture that never draws falls back to hiding the page bare.
+        const ask = next.ask
+        setTimeout(() => coverStep({ kind: "failed", ask }), pageCover.askMs)
       }
       const work = coverWork(next)
       if (!key || work.kind === "none") return
@@ -313,7 +331,8 @@ export function BrowserSurface({
           })
         return
       }
-      const bounds = visible.current && slot.current ? browserViewport(slot.current) : null
+      const bounds =
+        visible.current && slot.current ? browserViewport(slot.current) : null
       placed.current = JSON.stringify(bounds)
       void previewPane(key, { kind: "place", bounds })
         .catch(() => undefined)
@@ -327,21 +346,27 @@ export function BrowserSurface({
   const resetCover = useCallback(() => {
     coverIssued.current.clear()
     const key = owner.current
-    if (key) holdOverlays(key, false)
+    if (key) holdOverlays(key, [])
+    overlaysOver.current = []
     coverRef.current = stepCover(coverRef.current, { kind: "reset" })
     setCover(coverRef.current)
   }, [])
-  // Whether an overlay is over the page now, and what the cover does about it.
+  // Which overlays are over the page now, and what the cover does about them:
+  // the ones found are the ones held unseen while the cover holds.
+  const overlayCheck = useCallback(
+    (place: BrowserPlace | null, generation: number) => {
+      overlaysOver.current = place?.kind === "overlay" ? place.over : []
+      coverStep({ kind: "over", over: place?.kind === "overlay", generation, now: now() })
+      const key = owner.current
+      if (key)
+        holdOverlays(key, holdsOverlay(coverRef.current) ? overlaysOver.current : [])
+    },
+    [coverStep, now],
+  )
   const checkOverlay = useCallback(() => {
     if (!slot.current || !native.current || !visible.current || opening.current) return
-    const place = browserPlace(slot.current)
-    coverStep({
-      kind: "over",
-      over: place.kind === "overlay",
-      generation: navigation.current,
-      now: now(),
-    })
-  }, [coverStep, now])
+    overlayCheck(browserPlace(slot.current), navigation.current)
+  }, [overlayCheck])
   useLayoutEffect(() => listenOverlays(checkOverlay), [checkOverlay])
   const report = useCallback(
     (url: string) =>
@@ -353,6 +378,10 @@ export function BrowserSurface({
       }),
     [onLocationChange],
   )
+  const prepareCover = useCallback(() => {
+    if (!native.current || !visible.current || opening.current) return
+    coverStep({ kind: "prepare", generation: navigation.current })
+  }, [coverStep])
   useImperativeHandle(
     controlRef,
     () => ({
@@ -363,18 +392,15 @@ export function BrowserSurface({
       takePicture() {
         void takePicture()
       },
-      prepareCover() {
-        if (!native.current || !visible.current || opening.current) return
-        coverStep({ kind: "prepare", generation: navigation.current })
-      },
+      prepareCover,
     }),
-    [coverStep, takePicture],
+    [prepareCover, takePicture],
   )
   useLayoutEffect(() => {
     const key = crypto.randomUUID()
     owner.current = key
     return () => {
-      holdOverlays(key, false)
+      holdOverlays(key, [])
       owner.current = null
       native.current = false
       onDetach()
@@ -503,8 +529,8 @@ export function BrowserSurface({
         audible.current = false
         report(url)
         if (creating) onAttach(visible.current)
-        if (creating && zoomRef.current !== 1)
-          await previewPane(key, { kind: "zoom", factor: zoomRef.current })
+        if (creating) zoomRef.current = 1
+        await followZoom(key, url)
         if (!visible.current) await previewPane(key, { kind: "place", bounds: null })
         editing.current = false
         setVisits([])
@@ -517,7 +543,7 @@ export function BrowserSurface({
         opening.current = false
       }
     },
-    [engine, fail, onAttach, report, resolveAddress, tabId],
+    [engine, fail, followZoom, onAttach, report, resolveAddress, tabId],
   )
   visitRef.current = visit
   const observe = useCallback(
@@ -553,13 +579,14 @@ export function BrowserSurface({
         if (originOf(current.current) !== originOf(observed.url)) setPermission(null)
         const key = owner.current
         if (key) void loadPermissions(key).then(setRemembered)
+        if (key) void followZoom(key, observed.url)
         setError("")
       }
       current.current = observed.url
       if (!editing.current) setDraft(observed.url)
       return moved
     },
-    [coverStep, report],
+    [coverStep, followZoom, report],
   )
   useLayoutEffect(() => {
     visible.current = active
@@ -627,12 +654,7 @@ export function BrowserSurface({
         try {
           const place = visible.current ? browserPlace(slot.current) : null
           const bounds = place?.kind === "shown" ? place.bounds : null
-          coverStep({
-            kind: "over",
-            over: place?.kind === "overlay",
-            generation,
-            now: now(),
-          })
+          overlayCheck(place, generation)
           // While the cover swaps the page for its picture, it alone places
           // the page; otherwise the page follows its slot.
           const following =
@@ -684,7 +706,18 @@ export function BrowserSurface({
       stopped = true
       clearTimeout(timer)
     }
-  }, [active, coverStep, fail, ready, now, observe, resetCover, takePicture, visit])
+  }, [
+    active,
+    coverStep,
+    fail,
+    ready,
+    now,
+    observe,
+    overlayCheck,
+    resetCover,
+    takePicture,
+    visit,
+  ])
   function command(kind: "back" | "forward" | "reload" | "openInBrowser") {
     const key = owner.current
     if (!key) return
@@ -768,10 +801,6 @@ export function BrowserSurface({
       native.current = false
       await visit(url)
     })()
-  }
-  function prepareCover() {
-    if (!native.current || !visible.current || opening.current) return
-    coverStep({ kind: "prepare", generation: navigation.current })
   }
   function openDownloads() {
     const key = owner.current
@@ -905,6 +934,7 @@ export function BrowserSurface({
           zoom={zoom}
           onPrepare={prepareCover}
           onZoom={(factor) => {
+            if (!privateRef.current) rememberZoom(current.current, factor)
             const key = owner.current
             zoomRef.current = factor
             setZoom(factor)
@@ -993,6 +1023,7 @@ export function BrowserSurface({
           cover={cover}
           rect={coverRect}
           onPainted={(ask) => coverStep({ kind: "painted", ask })}
+          onFailed={(ask) => coverStep({ kind: "failed", ask })}
         />
       </div>
     </section>

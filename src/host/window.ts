@@ -2123,7 +2123,6 @@ export async function previewPane(
     | {
         kind:
           | "read"
-          | "snapshot"
           | "print"
           | "back"
           | "forward"

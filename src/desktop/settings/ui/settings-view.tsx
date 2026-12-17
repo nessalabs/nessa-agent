@@ -74,8 +74,13 @@ export function useSettingsOpening(): {
       if ((event.metaKey || event.ctrlKey) && event.key === ",") {
         event.preventDefault()
         if (event.repeat) return
-        // ⌘, again goes back to where Settings was opened from.
+        // ⌘, again goes back to where Settings was opened from, unless a
+        // dialog open over Settings has the keyboard.
         if (openRef.current) {
+          const holder = document.activeElement?.closest(
+            '[role="dialog"],[role="alertdialog"]',
+          )
+          if (holder && !holder.matches(".settings")) return
           close()
           return
         }

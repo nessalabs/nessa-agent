@@ -359,10 +359,11 @@ fn history_keeps_the_newest_cap_and_restores_the_cursor() {
 fn back_onto_the_current_entry_does_not_push() {
     let mut stores = EverydayStores::new();
     let tab = TabId::from_number(1);
-    stores.push(tab, page("https://example.com/a"));
-    stores.push(tab, page("https://example.com/b"));
+    stores.note(Some(tab), "https://example.com/a", "", false, 0);
+    stores.note(Some(tab), "https://example.com/b", "", false, 0);
     assert!(stores.back(tab).is_some());
-    stores.note(Some(tab), "https://example.com/a", "A", false, 0);
+    assert!(stores.note(Some(tab), "https://example.com/a", "A", false, 0));
+    assert!(!stores.note(Some(tab), "https://example.com/a", "A", false, 0));
     assert_eq!(stores.stack(tab).entries().len(), 2);
     assert_eq!(stores.stack(tab).index(), Some(0));
     assert_eq!(stores.search("example.com", false).visits.len(), 2);
@@ -571,9 +572,12 @@ fn forgetting_and_clearing_history_are_saved_and_private_pages_are_never_listed(
     assert_eq!(restored.history("", None).rows.len(), 1);
     stores.clear_history();
     assert!(stores.history("", None).rows.is_empty());
-    assert!(stores.stack(tab).entries().is_empty());
+    // The tab keeps only the page it is on, and reading it again adds nothing.
+    assert_eq!(stores.stack(tab).entries().len(), 1);
+    assert!(!stores.note(Some(tab), "https://example.com/b", "B", false, 4));
+    assert!(stores.history("", None).rows.is_empty());
     let text = fs::read_to_string(&path).unwrap_or_default();
-    assert!(!text.contains("example.com"));
+    assert!(!text.contains("example.com/a"));
 }
 
 #[test]

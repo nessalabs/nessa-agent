@@ -16,13 +16,7 @@ type Part = "history" | "site-data"
  * also removes history, the downloads list and site permissions, which is
  * why its row says so.
  */
-export function ClearBrowsingDialog({
-  onClose,
-  onCleared,
-}: {
-  onClose: () => void
-  onCleared?: () => void
-}) {
+export function ClearBrowsingDialog({ onClose }: { onClose: () => void }) {
   const [parts, setParts] = useState<Part[]>(["history"])
   const [busy, setBusy] = useState(false)
   const [error, setError] = useState("")
@@ -38,7 +32,6 @@ export function ClearBrowsingDialog({
           return
         }
       } else if (parts.includes("history")) await clearHistory()
-      onCleared?.()
       onClose()
     } finally {
       setBusy(false)

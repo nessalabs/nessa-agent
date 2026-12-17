@@ -361,7 +361,7 @@ impl EverydayStores {
     /// A tab is on `url`. `at` is the wall-clock time in milliseconds since
     /// the Unix epoch. A new page goes in the journal; a move back or forward
     /// within the tab's own list, or a read of the same page, only updates
-    /// its title.
+    /// its title. Answers whether the journal changed.
     pub(in crate::preview_pane) fn note(
         &mut self,
         tab: Option<TabId>,
@@ -369,29 +369,28 @@ impl EverydayStores {
         title: &str,
         private: bool,
         at: u64,
-    ) {
+    ) -> bool {
         let Ok(page) = PageUrl::parse(url) else {
-            return;
+            return false;
         };
         let movement = match tab {
             Some(tab) => self.sync_tab(tab, page.clone(), private),
             None => StackMove::Pushed,
         };
         let title = clean_title(title);
-        let dirty = match movement {
+        let changed = match movement {
             StackMove::Pushed => {
                 self.journal_mut(private).visit(page.as_str(), &title, at);
                 true
             }
-            StackMove::Moved => {
-                self.journal_mut(private).retitle(page.as_str(), &title);
-                true
+            StackMove::Moved | StackMove::Same => {
+                self.journal_mut(private).retitle(page.as_str(), &title)
             }
-            StackMove::Same => self.journal_mut(private).retitle(page.as_str(), &title),
         };
-        if !private && dirty {
+        if !private && (changed || matches!(movement, StackMove::Moved)) {
             self.save();
         }
+        changed
     }
 
     /// The address field's suggestions.
@@ -414,9 +413,19 @@ impl EverydayStores {
     }
 
     pub(in crate::preview_pane) fn clear_history(&mut self) {
+        // Each tab keeps only the page it is on, so its back and forward
+        // pages are gone too, and its next read of that page is not a new
+        // visit.
         self.journal.clear();
         for history in self.tabs.values_mut() {
-            *history = History::default();
+            let stack = history.stack();
+            let current = stack
+                .index()
+                .and_then(|index| stack.entries().get(index as usize).cloned());
+            *history = match current {
+                Some(page) => History::restore(vec![page], Some(0), 0),
+                None => History::default(),
+            };
         }
         self.save();
     }
@@ -715,9 +724,11 @@ impl DownloadRegistry for EverydayStores {
 
 impl HistoryStore for EverydayStores {
     fn push(&mut self, tab: TabId, page: PageUrl) {
-        // The contract's push carries no time; the pane's own visits come
-        // through `note` with the wall clock.
-        self.note(Some(tab), page.as_str(), "", false, 0);
+        // The contract's push moves only the tab's own list; the journal
+        // learns visits through `note`, with the time they happened.
+        if !matches!(self.sync_tab(tab, page, false), StackMove::Same) {
+            self.save();
+        }
     }
 
     fn back(&mut self, tab: TabId) -> Option<PageUrl> {

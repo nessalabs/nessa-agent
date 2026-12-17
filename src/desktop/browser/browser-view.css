@@ -148,7 +148,7 @@
 
 /* A card or the browser menu over a native page stays unseen until the page
    has been swapped for its picture (page-cover.ts, overlay-hold.ts). */
-:root[data-browser-holding] :is([data-browser-card], [data-browser-menu]) {
+[data-browser-held] {
   opacity: 0 !important;
   transition: none !important;
 }

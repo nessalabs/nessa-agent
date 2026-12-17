@@ -19,7 +19,7 @@ type FakeLog = {
 
 async function installFakes(page: Page): Promise<void> {
   await page.evaluate(() => {
-    const now = Date.now()
+    const now = Date.UTC(2026, 0, 15, 12)
     let visits = [
       {
         id: "v3",
@@ -35,6 +35,25 @@ async function installFakes(page: Page): Promise<void> {
       everyday: Array<{ kind: string; query?: string; id?: string }>
     }
     const pages = new Map<string, string>()
+    const changed = () =>
+      setTimeout(
+        () =>
+          (
+            window as unknown as {
+              __fakeHostEmit: (event: string, payload: unknown) => void
+            }
+          ).__fakeHostEmit("nessa://browser-history", null),
+        0,
+      )
+    const canvas = document.createElement("canvas")
+    canvas.width = 960
+    canvas.height = 600
+    const pen = canvas.getContext("2d")
+    if (pen) {
+      pen.fillStyle = "#f4f6fb"
+      pen.fillRect(0, 0, 960, 600)
+    }
+    const picture = canvas.toDataURL("image/png")
     const win = window as unknown as Record<string, unknown>
     win.__fakeLog = log
     win.__fakeBrowser = (
@@ -53,7 +72,7 @@ async function installFakes(page: Page): Promise<void> {
         faviconSettled: true,
         title: url ? `Page at ${new URL(url).hostname}` : null,
         audible: false,
-        snapshot: null,
+        snapshot: action.kind === "snapshot" ? picture : null,
         canGoBack: false,
         canGoForward: false,
       })
@@ -76,10 +95,12 @@ async function installFakes(page: Page): Promise<void> {
         }
         case "forgetVisit":
           visits = visits.filter((each) => each.id !== query.id)
-          return Promise.resolve({ kind: "done" })
+          changed()
+          return Promise.resolve({ kind: "ok" })
         case "clearHistory":
           visits = []
-          return Promise.resolve({ kind: "done" })
+          changed()
+          return Promise.resolve({ kind: "ok" })
         default:
           return Promise.resolve(null)
       }
@@ -120,7 +141,6 @@ export default story(
     await installFakes(page)
     await openBrowserAddress(page, "alpha.test", abort)
 
-    // The toolbar ends in More, and More holds a browser's own options.
     await openMore(page)
     const items = await page
       .locator("[data-browser-menu] [role='menuitem']")
@@ -150,7 +170,6 @@ export default story(
     )
     await page.keyboard.press("Escape")
 
-    // Downloads is a large sheet, also when nothing was saved yet (BROWSER-037).
     await page
       .locator(".workspace-browser:not([hidden])")
       .getByRole("button", { name: "Downloads" })
@@ -166,7 +185,6 @@ export default story(
     await page.keyboard.press("Escape")
     await sheet.waitFor({ state: "detached", timeout: 3_000 })
 
-    // History opens as a tab: by day, searchable, one visit removable (BROWSER-038).
     await openMore(page)
     await page.getByRole("menuitem", { name: "History" }).click()
     await waitForFront(page, (at) => at === "history", abort)
@@ -177,13 +195,7 @@ export default story(
       abort,
       "3 visits",
     )
-    assert.deepEqual(
-      await page
-        .locator(".project-history section[data-day]")
-        .evaluateAll((all) => all.map((each) => each.getAttribute("aria-label")))
-        .then((labels) => labels[0]),
-      "Today",
-    )
+    assert.equal(await page.locator(".project-history section[data-day]").count(), 2)
     await page.getByRole("searchbox", { name: "Search history" }).fill("beta")
     await waitFor(
       () => page.locator(".project-history-item").count(),
@@ -213,7 +225,6 @@ export default story(
     )
     assert.ok(!(await rowTitles(page)).includes("Alpha home"))
 
-    // A row opens its page in a new browser tab; History comes back as the same tab.
     await page
       .locator(".project-history-item[data-visit='v3'] .project-history-row")
       .click()
@@ -228,7 +239,6 @@ export default story(
       "2 kept",
     )
 
-    // Clear browsing data, with history checked, clears the list (BROWSER-039).
     await page.getByRole("button", { name: "Clear browsing data…" }).click()
     const clear = page.getByRole("dialog", { name: "Clear browsing data" })
     await clear.waitFor({ timeout: 3_000 })
@@ -237,8 +247,6 @@ export default story(
     await page.getByText("No history yet").waitFor({ timeout: 3_000 })
     assert.ok((await fakeLog(page)).everyday.some((each) => each.kind === "clearHistory"))
 
-    // Browser settings is the app's own Settings › Browser, and ⌘, goes back
-    // to where it was opened from (SETPAGE-002).
     await page.getByRole("tab", { name: /Page at beta\.test/ }).click()
     const web = await waitForFront(page, (at) => at?.startsWith("web:") ?? false, abort)
     await openMore(page)

@@ -885,7 +885,15 @@ pub async fn browser_profile(
             let _ = commands.0.send(Request::Profile(query, reply));
         })
         .map_err(|err| err.to_string())?;
-    result.await.map_err(|_| "Desktop window closed".to_owned())
+    let answer = result
+        .await
+        .map_err(|_| "Desktop window closed".to_owned())?;
+    // A wipe removes the history with the rest of the profile.
+    if matches!(answer, ProfileAnswer::Wiped) {
+        use tauri::Emitter;
+        let _ = window.emit(crate::host::BROWSER_HISTORY, ());
+    }
+    Ok(answer)
 }
 
 #[tauri::command]
@@ -899,6 +907,10 @@ pub async fn browser_everyday(
             "Browser pane requires the desktop window",
         ));
     }
+    let changes_history = matches!(
+        query,
+        everyday::EverydayQuery::ForgetVisit { .. } | everyday::EverydayQuery::ClearHistory
+    );
     let (reply, result) = tokio::sync::oneshot::channel();
     let commands = deps.browser_commands.clone();
     window
@@ -906,7 +918,14 @@ pub async fn browser_everyday(
             let _ = commands.0.send(Request::Everyday(query, reply));
         })
         .map_err(|err| err.to_string())?;
-    result.await.map_err(|_| "Desktop window closed".to_owned())
+    let answer = result
+        .await
+        .map_err(|_| "Desktop window closed".to_owned())?;
+    if changes_history && matches!(answer, everyday::EverydayAnswer::Ok) {
+        use tauri::Emitter;
+        let _ = window.emit(crate::host::BROWSER_HISTORY, ());
+    }
+    Ok(answer)
 }
 
 pub fn take_browser_menu(app: &tauri::AppHandle, id: &str) -> bool {

@@ -3,12 +3,22 @@ const document = "desktop-workspace-browser-page-cover"
 export const probes = [
   {
     document,
-    name: "Hide the page before its picture is drawn",
+    name: "Hide the page on any decode report, drawn or not",
     expectedRules: ["NeverBlank"],
     mutate: (spec) =>
       spec.replace(
-        `painted' = TRUE\n  /\\ LET x == With("hiding", c)`,
-        `painted' = FALSE\n  /\\ LET x == With("hiding", c)`,
+        `  /\\ LET drawn == painted \\/ (d.m = mount /\\ Slot(c) # 0) IN`,
+        `  /\\ LET drawn == painted IN`,
+      ),
+  },
+  {
+    document,
+    name: "Reuse a picture taken ahead under its old request number",
+    expectedRules: ["NeverBlank"],
+    mutate: (spec) =>
+      spec.replace(
+        `[With("painting", c) EXCEPT !.ask = c.ask + 1, !.pic = c.ask + 1]`,
+        `With("painting", c)`,
       ),
   },
   {

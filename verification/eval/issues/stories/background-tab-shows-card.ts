@@ -141,8 +141,6 @@ export default story(
     assert.equal(shown.title, "Page at alpha.test")
     assert.ok(shown.host.includes("alpha.test"))
     assert.ok(shown.picture.startsWith("data:image/png"))
-    // The page under the card is covered by a full-size picture taken now,
-    // drawn before the native page is hidden, and the card shows only then.
     const cover = page.locator(
       ".workspace-browser:not([hidden]) .workspace-browser-cover[data-page-hidden]",
     )
@@ -179,7 +177,6 @@ export default story(
     )
     assert.equal(await card.evaluate((each) => getComputedStyle(each).opacity), "1")
 
-    // Leaving the tab shows the native page first, then drops the picture.
     const before = covered.calls
     await page.mouse.move(4, 400)
     await card.waitFor({ state: "detached", timeout: 3_000 })

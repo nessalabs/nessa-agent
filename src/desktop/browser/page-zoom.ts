@@ -20,3 +20,25 @@ export const pageZoom = {
 export function zoomLabel(factor: number): string {
   return `${Math.round(factor * 100)}%`
 }
+
+/**
+ * Per-site zoom, as browsers keep it: one factor per origin, for this run of
+ * the app. A private tab reads it and never writes it.
+ */
+const siteZooms = new Map<string, number>()
+
+function siteOf(url: string): string | null {
+  return URL.canParse(url) ? new URL(url).origin : null
+}
+
+export function zoomOf(url: string): number {
+  const site = siteOf(url)
+  return (site && siteZooms.get(site)) || 1
+}
+
+export function rememberZoom(url: string, factor: number): void {
+  const site = siteOf(url)
+  if (!site) return
+  if (factor === 1) siteZooms.delete(site)
+  else siteZooms.set(site, factor)
+}

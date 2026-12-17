@@ -9,11 +9,10 @@ import {
   SegmentedControlOption,
 } from "@nessa-ui/react/segmented-control"
 import { useNow } from "../../../../clock"
+import { clockTime, dayAndTime } from "../../../model/day-label"
 import {
   answerLabel,
   answeredHead,
-  clockTime,
-  dayAndTime,
   decisionsByDay,
   decisionsFiltered,
   decisionsInOrder,

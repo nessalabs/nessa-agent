@@ -2,29 +2,40 @@ import { useLayoutEffect } from "react"
 
 /**
  * The window's side of the page cover (page-cover.ts). An overlay drawn over a
- * native page would show only where it sticks out past the page, so a card or
- * the browser menu stays unseen (`data-browser-holding` on the root, styled in
- * browser-view.css) while any browser surface is still swapping its page for
- * a picture. Opening an overlay tells the surfaces at once, so the swap starts
- * in the same frame instead of at their next check.
+ * native page would show only where it sticks out past the page, so while a
+ * browser surface is still swapping its page for a picture, the overlays it
+ * found over that page (`browserPlace`, the one judge of what is an overlay)
+ * stay unseen: each carries `data-browser-held`, styled in browser-view.css.
+ * Opening an overlay tells the surfaces at once, so the swap starts in the
+ * same frame instead of at their next check.
  */
 
-const holders = new Set<string>()
+const held = new Map<string, readonly Element[]>()
+const marked = new Set<Element>()
 const listeners = new Set<() => void>()
 
 function publish() {
-  if (typeof document === "undefined") return
-  const root = document.documentElement
-  if (holders.size > 0) root.dataset.browserHolding = ""
-  else delete root.dataset.browserHolding
+  const now = new Set<Element>()
+  for (const each of held.values()) for (const overlay of each) now.add(overlay)
+  for (const overlay of marked)
+    if (!now.has(overlay)) {
+      overlay.removeAttribute("data-browser-held")
+      marked.delete(overlay)
+    }
+  for (const overlay of now)
+    if (!marked.has(overlay)) {
+      overlay.setAttribute("data-browser-held", "")
+      marked.add(overlay)
+    }
 }
 
-/** A surface says whether an overlay over its page must stay unseen. */
-export function holdOverlays(surface: string, holds: boolean): void {
-  const had = holders.has(surface)
-  if (holds === had) return
-  if (holds) holders.add(surface)
-  else holders.delete(surface)
+/** A surface names the overlays over its page that must stay unseen for now. */
+export function holdOverlays(surface: string, overlays: readonly Element[]): void {
+  const had = held.get(surface) ?? []
+  if (had.length === overlays.length && had.every((each, at) => each === overlays[at]))
+    return
+  if (overlays.length > 0) held.set(surface, overlays)
+  else held.delete(surface)
   publish()
 }
 

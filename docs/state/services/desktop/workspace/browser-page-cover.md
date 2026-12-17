@@ -26,10 +26,10 @@ model:
   config: tla/services/desktop/workspace/BrowserPageCover.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-17T10:40:54.213Z
+  date: 2026-12-17T11:03:24.681Z
   config: tla/services/desktop/workspace/BrowserPageCover.cfg
-  modelDigest: 3b87a1ca9729944608262cdbb299e7c1fafe97b36738b0fd4466dec45b92497b
-  states: 1045
+  modelDigest: 8aebcd25f17050ac979ae32500d32e4c6b8f5c516d3f35c538e18d3c4f4babf1
+  states: 974
   held:
     - TypeOK
     - NeverBlank
@@ -63,13 +63,15 @@ native page is shown first and the picture removed after.
 | --- | --- | --- |
 | Where the cover is in the swap | `stepCover` in `page-cover.ts`, one per browser surface | `over`, `prepare`, `pictured`, `failed`, `painted`, `hidden`, `shown`, `moved`, `reset` |
 | The native request each state needs | the browser surface (`coverStep`), once per request number | `snapshot {full: true}`, `place null`, `place bounds` |
-| Whether an overlay is over the page | the window's overlays, read by `browserPlace` | `[data-browser-card]`, `[data-browser-menu]`, dialogs, menus and lists that intersect the slot |
-| Whether an overlay may be seen yet | `holdOverlays` (`overlay-hold.ts`), on `<html data-browser-holding>` | set by a surface while its cover holds, cleared when it stops |
+| Which overlays are over the page | `browserPlace` in `browser-viewport.ts`, the one judge | every dialog, menu, list box and `[data-browser-card]` that intersects the slot, answered as the list of those elements |
+| Whether those overlays may be seen yet | `holdOverlays` (`overlay-hold.ts`) | a surface names the overlays `browserPlace` found while its cover holds; each carries `data-browser-held` (opacity 0) until no surface names it |
 | The page's picture | the native page | a full-size `snapshot`: PNG on Linux, JPEG on macOS and Windows |
 
-The overlays stay at opacity 0 while any surface holds. A card or menu tells
-the surfaces it opened or closed (`useBrowserOverlay`), so the swap starts on
-the same frame instead of on the next 100ms check.
+So a card, the More menu, the Downloads sheet and the Clear browsing data
+dialog are all held the same way, by the same list that decides the page must
+be swapped. Each of them tells the surfaces it opened or closed
+(`useBrowserOverlay`), so the swap starts on the same frame instead of on the
+next 100ms check.
 
 ## The swap
 
@@ -96,10 +98,13 @@ stateDiagram-v2
 - **Painting** draws the picture at the page's own bounds and zoom, with
   `object-fit: fill`. The image's `load`, then `decode()`, then two animation
   frames mark it painted.
-- **Bare** is the fallback when no picture arrives: the page is hidden
+- **Bare** is the fallback when no picture arrives in 1.5s, or the picture
+  cannot be drawn (an image error, or no paint in 1.5s): the page is hidden
   without a picture for that moment, as before.
 - A picture taken ahead, on pointer-enter of a tab, More or Downloads, serves
-  the next overlay for 1.5s if the page has not moved.
+  the next overlay for 1.5s if the page has not moved. It is painted under a
+  new request number, so a paint report still coming from an earlier image of
+  the same picture is dropped.
 
 `page-cover.test.ts` runs 600 seeded random worlds of 120 steps each, with
 answers arriving late and in order, the page moving and overlays coming and
@@ -107,9 +112,12 @@ going at any time, and checks the same rules as the model.
 
 ## Model
 
-`BrowserPageCover.tla` models one surface, three request numbers, two
-documents (one move), the native view, snapshot replies and up to three place
-replies in flight: 1,045 distinct states. Its invariants:
+`BrowserPageCover.tla` models one surface, two request numbers, two
+documents (one move), two images put in the slot, the native view, and the
+snapshot replies, place replies and decode reports in flight, each arriving
+late. A decode report makes the page painted only if it is from the image in
+the slot; the window acts on it when it names the request being painted.
+974 distinct states. Its invariants:
 
 - **NeverBlank**: once the page is hidden, outside the no-picture fallback,
   its picture has painted.
@@ -119,8 +127,11 @@ replies in flight: 1,045 distinct states. Its invariants:
   document.
 - **LatestPicture**: the picture drawn answers the latest request.
 
-Five negative controls (`scripts/state-docs/probes/browser-page-cover.mjs`)
-each remove one guard, and each breaks the invariant it protects.
+Six negative controls (`scripts/state-docs/probes/browser-page-cover.mjs`)
+each remove one guard, and each breaks the invariant it protects. Not
+modeled: `reset`, which happens when the tab leaves the front, where the page
+is hidden for that reason; it moves the request number on, so every late
+reply is dropped.
 
 ## Platforms
 

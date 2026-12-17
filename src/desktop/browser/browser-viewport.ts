@@ -5,7 +5,7 @@ import type { PreviewBounds } from "../../host/window"
  * (page-cover.ts) rather than simply hidden. */
 export type BrowserPlace =
   | { readonly kind: "shown"; readonly bounds: PreviewBounds }
-  | { readonly kind: "overlay" }
+  | { readonly kind: "overlay"; readonly over: readonly Element[] }
   | { readonly kind: "none" }
 
 const none: BrowserPlace = { kind: "none" }
@@ -56,6 +56,7 @@ export function browserPlace(slot: HTMLElement): BrowserPlace {
   const overlays = document.querySelectorAll(
     '[role="dialog"],[role="menu"],[role="listbox"],[data-browser-card]',
   )
+  const over: Element[] = []
   for (const overlay of overlays) {
     // The expanded panel covers inert workspace columns. Their listboxes
     // still have layout rectangles underneath the browser.
@@ -70,8 +71,9 @@ export function browserPlace(slot: HTMLElement): BrowserPlace {
       box.bottom > top &&
       getComputedStyle(overlay).visibility === "visible"
     )
-      return { kind: "overlay" }
+      over.push(overlay)
   }
+  if (over.length > 0) return { kind: "overlay", over }
   if (document.elementFromPoint((left + right) / 2, (top + bottom) / 2) !== slot)
     return none
   const zoom = Number(document.documentElement.dataset.zoom ?? 1)
