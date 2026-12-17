@@ -98,6 +98,14 @@ struct StoredRecord {
     offers: Vec<StoredOffer>,
     withdrawn: Vec<StoredOffer>,
     recoveries: Vec<StoredRecovery>,
+    carry: Vec<StoredCarry>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredCarry {
+    organization: String,
+    people: Vec<String>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -427,6 +435,14 @@ fn stored_record(record: &EnterpriseRecord) -> StoredRecord {
                 requested_by: text(&recovery.requested_by),
             })
             .collect(),
+        carry: record
+            .carry
+            .iter()
+            .map(|(organization, people)| StoredCarry {
+                organization: text(organization),
+                people: people.iter().map(text).collect(),
+            })
+            .collect(),
     }
 }
 
@@ -492,6 +508,22 @@ fn record(stored: StoredRecord) -> Decoded<EnterpriseRecord> {
         }),
         "recoveries",
     )?;
+    let carry = keyed(
+        stored.carry.into_iter().map(|carried| {
+            let people = keyed(
+                carried
+                    .people
+                    .into_iter()
+                    .map(|person| Ok((person_id(person)?, ()))),
+                "carry people",
+            )?;
+            Ok((
+                organization(carried.organization)?,
+                people.into_keys().collect(),
+            ))
+        }),
+        "carry",
+    )?;
     Ok(EnterpriseRecord {
         id: enterprise_id(stored.id)?,
         name: domain(EnterpriseName::new(stored.name))?,
@@ -511,6 +543,7 @@ fn record(stored: StoredRecord) -> Decoded<EnterpriseRecord> {
         offers: offers(stored.offers, "offers")?,
         withdrawn: offers(stored.withdrawn, "withdrawn")?,
         recoveries,
+        carry,
     })
 }
 
@@ -1028,6 +1061,10 @@ mod tests {
                 org("o2"),
                 Recovery::from_parts(org("o2"), pid(2), Revision::new(7).unwrap(), pid(1)),
             )]),
+            carry: BTreeMap::from([
+                (org("o1"), BTreeSet::from([pid(1), pid(2)])),
+                (org("o2"), BTreeSet::new()),
+            ]),
         }
     }
 
@@ -1402,6 +1439,7 @@ mod tests {
             ("offers", 0),
             ("withdrawn", 0),
             ("recoveries", 0),
+            ("carry", 0),
         ] {
             let mut stored: serde_json::Value =
                 serde_json::from_slice(&encode_record(&every_value()).unwrap()).unwrap();

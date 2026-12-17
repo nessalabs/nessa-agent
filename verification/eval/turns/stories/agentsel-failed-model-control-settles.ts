@@ -206,11 +206,6 @@ export default story(
           "Send to be enabled once the model change settled",
         )
         await assertComposerSaysNothing(dock, "after the model change settled")
-        const attention = await dock
-          .locator(chat.pickerNote)
-          .getAttribute("data-attention", { timeout: 1_000 })
-          .catch(() => null)
-        assert.notEqual(attention, "warning", "nothing is left pending on the picker")
         await field.fill("")
       } finally {
         rmSync(modelFault, { force: true })

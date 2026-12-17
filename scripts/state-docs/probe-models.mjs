@@ -147,6 +147,8 @@ import { probes as enterpriseVisitorSession } from "./probes/visitor-session.mjs
 import { probes as enterpriseVisitorConnection } from "./probes/visitor-connection.mjs"
 import { probes as enterpriseCrossOrgShare } from "./probes/cross-org-share.mjs"
 import { probes as enterpriseAuthorityStoreWrite } from "./probes/authority-store-write.mjs"
+import { probes as enterpriseLeaveCarry } from "./probes/leave-carry.mjs"
+import { probes as enterpriseJoinStanding } from "./probes/join-standing.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
@@ -296,6 +298,8 @@ const probes = [
   ...enterpriseVisitorConnection,
   ...enterpriseCrossOrgShare,
   ...enterpriseAuthorityStoreWrite,
+  ...enterpriseLeaveCarry,
+  ...enterpriseJoinStanding,
   ...agentRuntimes,
   ...desktopAgentRuntimes,
   ...desktopAgentEnable,

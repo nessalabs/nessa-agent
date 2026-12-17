@@ -24,6 +24,7 @@ REFUSALS = [
     "enterprise_last_admin",
     "enterprise_id_taken",
     "org_keys_not_rotated",
+    "standing_relaxed",
     "revision_exhausted",
 ]
 TRANSPORT = ["conflict", "unknown_enterprise", "busy", "unavailable", "malformed"]

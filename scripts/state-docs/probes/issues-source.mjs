@@ -114,4 +114,121 @@ export const probes = [
     mutate: (spec) =>
       spec.replace("    /\\ cursor' = snapVer\n", "    /\\ cursor' = ghVer\n"),
   },
+  {
+    document: "gateway-provider-mirror-sync",
+    name: "Commit a change page without the source version or cursor fence",
+    expectedRules: ["ActiveAddressesUnique"],
+    mutate: (spec) =>
+      spec.replace(
+        '  /\\ p.version = version\n  /\\ IF p.kind = "change" THEN ~scanning /\\ p.base = cursor ELSE',
+        '  /\\ IF p.kind = "change" THEN ~scanning ELSE',
+      ),
+  },
+  {
+    document: "gateway-provider-mirror-sync",
+    name: "Mint a new issue for every put of a handle",
+    expectedRules: ["IdsAreStable"],
+    mutate: (spec) =>
+      spec.replace(
+        "IF c.address # None /\\ ~mirrors[c.handle].known",
+        "IF c.address # None",
+      ),
+  },
+  {
+    document: "gateway-provider-mirror-sync",
+    name: "Replay history from the start on reselect instead of a full scan",
+    expectedRules: ["ActiveAddressesUnique"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ following' = TRUE\n  /\\ scanning' = TRUE\n  /\\ version' = version + 1\n  /\\ UNCHANGED <<upstream, log, cursor, mirrors, mints, inflight>>",
+        "  /\\ following' = TRUE\n  /\\ scanning' = FALSE\n  /\\ version' = version + 1\n  /\\ cursor' = 0\n  /\\ UNCHANGED <<upstream, log, mirrors, mints, inflight>>",
+      ),
+  },
+  {
+    document: "gateway-provider-mirror-sync",
+    name: "Close saved mirrors when the cursor expires, before the scan finishes",
+    expectedRules: ["RemovalOnlyFromEvidence"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ scanning' = TRUE\n  /\\ UNCHANGED <<upstream, log, cursor, mirrors, mints, inflight, following>>",
+        "  /\\ scanning' = TRUE\n  /\\ mirrors' = [h \\in Handles |-> [mirrors[h] EXCEPT !.address = None]]\n  /\\ UNCHANGED <<upstream, log, cursor, mints, inflight, following>>",
+      ),
+  },
+  {
+    document: "gateway-provider-writes",
+    name: "Retry a comment after its reply was lost",
+    expectedRules: ["CommentPostedAtMostOnce"],
+    mutate: (spec) =>
+      spec.replace(`  /\\ receipt' = "unknown"\n`, `  /\\ receipt' = "intended"\n`),
+  },
+  {
+    document: "gateway-provider-writes",
+    name: "Resend a dispatched comment after a restart",
+    expectedRules: ["CommentPostedAtMostOnce"],
+    mutate: (spec) =>
+      spec.replace(
+        `receipt' = IF receipt = "dispatched" THEN "unknown" ELSE receipt`,
+        `receipt' = IF receipt = "dispatched" THEN "intended" ELSE receipt`,
+      ),
+  },
+  {
+    document: "gateway-provider-writes",
+    name: "Say applied before the provider answered",
+    expectedRules: ["AppliedIsTrue"],
+    mutate: (spec) =>
+      spec.replace(
+        `  /\\ reply /\\ receipt = "dispatched"`,
+        `  /\\ receipt = "dispatched"`,
+      ),
+  },
+  {
+    document: "gateway-provider-writes",
+    name: "Send a denied comment anyway",
+    expectedRules: ["DeniedSentNothing"],
+    mutate: (spec) =>
+      spec.replace(
+        `ELSE /\\ receipt' = "denied"\n            /\\ UNCHANGED sent`,
+        `ELSE /\\ receipt' = "denied"\n            /\\ sent' = sent + 1`,
+      ),
+  },
+  {
+    document: "gateway-provider-reactions",
+    name: "Send a newer reaction while an older one is in flight",
+    expectedRules: ["OneWriteAtATime"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ known /\\ owed /\\ flight = {} /\\ sends <= MaxToggles\n  /\\ flight' = {[on |-> desired, landed |-> FALSE]}",
+        "/\\ known /\\ owed /\\ Cardinality(flight) < 2 /\\ sends <= MaxToggles\n  /\\ flight' = flight \\cup {[on |-> desired, landed |-> FALSE]}",
+      ),
+  },
+  {
+    document: "gateway-provider-reactions",
+    name: "Trust the reaction state from before a restart",
+    expectedRules: ["KnownIsTrue"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ effects' = Orphaned\n  /\\ known' = FALSE\n  /\\ UNCHANGED <<desired, shown, actual, owed, toggles, sends>>",
+        "  /\\ effects' = Orphaned\n  /\\ UNCHANGED <<desired, shown, actual, known, owed, toggles, sends>>",
+      ),
+  },
+  {
+    document: "gateway-provider-reactions",
+    name: "Resend a reaction by itself after its reply was lost",
+    expectedRules: ["NoAutoResend"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ known' = FALSE\n  /\\ UNCHANGED <<desired, shown, actual, owed, toggles, sends, restarts>>",
+        "  /\\ known' = FALSE\n  /\\ owed' = TRUE\n  /\\ UNCHANGED <<desired, shown, actual, toggles, sends, restarts>>",
+      ),
+  },
+  {
+    document: "gateway-provider-reactions",
+    name: "Ignore a late effect of a request whose reply was lost",
+    expectedRules: ["KnownIsTrue"],
+    mutate: (spec) =>
+      spec.replace(
+        "    /\\ known' = IF e.orphan THEN FALSE ELSE known\n    /\\ UNCHANGED <<desired, shown, owed, toggles, sends, restarts>>",
+        "    /\\ UNCHANGED <<desired, shown, known, owed, toggles, sends, restarts>>",
+      ),
+  },
 ]

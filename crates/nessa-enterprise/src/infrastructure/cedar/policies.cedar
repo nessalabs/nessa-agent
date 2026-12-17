@@ -51,7 +51,7 @@ permit (
     action == NessaEnterprise::Action::"bind",
     resource is NessaEnterprise::Enterprise
 )
-when { principal.state == "joined" };
+when { principal.state == "joined" || principal.state == "leaving" };
 
 @id("authority.finish_leave")
 permit (
