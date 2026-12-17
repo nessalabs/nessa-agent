@@ -417,6 +417,50 @@ fn spec_hostrt_014_recapture_kills_the_old() {
     let _ = fs::remove_dir_all(&directory);
 }
 
+const HOLDER: &str = "NESSA_LOGIN_SHELL_TEST_HOLDER";
+
+#[cfg(target_os = "linux")]
+#[test]
+fn spec_hostrt_045_capture_dies_with_gateway() {
+    if let Some(directory) = std::env::var_os(HOLDER) {
+        let directory = PathBuf::from(directory);
+        let _ = AccountLoginShell::probing(
+            directory.join("login-shell"),
+            vec![],
+            Duration::from_secs(600),
+        )
+        .capture(&claude(), &CaptureCancel::default());
+        return;
+    }
+    let directory = temporary_directory("gateway-gone");
+    shell_script(&directory, "sleep 600");
+    let mut holder = Command::new(std::env::current_exe().unwrap())
+        .args([
+            "spec_hostrt_045_capture_dies_with_gateway",
+            "--test-threads=1",
+        ])
+        .env(HOLDER, &directory)
+        .stdout(std::process::Stdio::null())
+        .stderr(std::process::Stdio::null())
+        .spawn()
+        .expect("the holder starts");
+    let started = nessa_timer::clock::os::now();
+    while !directory.join("pids").exists() {
+        assert!(started.elapsed() < PATIENT, "the shell never started");
+        nessa_timer::clock::os::sleep(Duration::from_millis(10));
+    }
+    let shell = shell_pid(&directory);
+    assert!(still_running(shell));
+    holder.kill().unwrap();
+    holder.wait().unwrap();
+    let killed = nessa_timer::clock::os::now();
+    while still_running(shell) {
+        assert!(killed.elapsed() < PATIENT, "the shell outlived its gateway");
+        nessa_timer::clock::os::sleep(Duration::from_millis(10));
+    }
+    let _ = fs::remove_dir_all(&directory);
+}
+
 fn real_shell(name: &str) -> Option<PathBuf> {
     let found = ["/bin", "/usr/bin", "/usr/local/bin", "/opt/homebrew/bin"]
         .into_iter()

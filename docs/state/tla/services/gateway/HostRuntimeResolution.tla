@@ -12,6 +12,10 @@
 \* comparing a stamped generation with the current one does in the product.
 \* Captures are single flight: a Re-check kills the running capture.
 \* Launch and Readiness are the two consumers of the launch environment.
+\* The gateway can stop at any moment, however it stops; a capture's shell
+\* runs in its own session, so it goes with the gateway only if the gateway
+\* takes it along. A stopped gateway keeps nothing it knew, so every stopped
+\* state is one state but for the captures still running and the history.
 EXTENDS Naturals, FiniteSets
 CONSTANTS MaxChanges
 Cand == {"P", "A", "B"}
@@ -23,11 +27,12 @@ Min(s) == IF s = 1 THEN 1 ELSE 2
 \* Implementation choices, mutated by the negative controls.
 Preference == <<"P", "A", "B">>
 KillOnRecheck == TRUE
+CapturesDieWithGateway == TRUE
 
 VARIABLES caps, capture, seenA, shellHasA, envCur, pinned, snap, ver,
-          known, probe, fdirty, pdirty, changes, usedNoEnv, admittedProv
+          known, probe, fdirty, pdirty, changes, usedNoEnv, admittedProv, gateway
 vars == <<caps, capture, seenA, shellHasA, envCur, pinned, snap, ver,
-          known, probe, fdirty, pdirty, changes, usedNoEnv, admittedProv>>
+          known, probe, fdirty, pdirty, changes, usedNoEnv, admittedProv, gateway>>
 
 Visible(c) == CASE c = "P" -> pinned
                [] c = "A" -> capture = "done" /\ seenA
@@ -62,8 +67,10 @@ Init ==
   /\ known = [c \in Cand |-> U] /\ probe = [c \in Cand |-> NoProbe]
   /\ fdirty = FALSE /\ pdirty = FALSE /\ changes = 0
   /\ usedNoEnv = FALSE /\ admittedProv = FALSE
+  /\ gateway = "up"
 
 Recheck ==
+  /\ gateway = "up"
   /\ fdirty \/ pdirty
   /\ caps' = IF KillOnRecheck
                THEN {[a |-> shellHasA, cur |-> TRUE]}
@@ -71,12 +78,14 @@ Recheck ==
   /\ capture' = "inflight" /\ seenA' = FALSE /\ envCur' = FALSE
   /\ known' = [c \in Cand |-> U] /\ Bump
   /\ fdirty' = FALSE /\ pdirty' = FALSE
-  /\ UNCHANGED <<shellHasA, pinned, snap, ver, changes, usedNoEnv, admittedProv>>
+  /\ UNCHANGED <<shellHasA, pinned, snap, ver, changes, usedNoEnv, admittedProv, gateway>>
 ExternalReprobe ==
+  /\ gateway = "up"
   /\ fdirty
   /\ known' = [c \in Cand |-> U] /\ Bump /\ fdirty' = FALSE
-  /\ UNCHANGED <<caps, capture, seenA, shellHasA, envCur, pinned, snap, ver, pdirty, changes, usedNoEnv, admittedProv>>
+  /\ UNCHANGED <<caps, capture, seenA, shellHasA, envCur, pinned, snap, ver, pdirty, changes, usedNoEnv, admittedProv, gateway>>
 CaptureFinish(k) ==
+  /\ gateway = "up"
   /\ k \in caps
   /\ caps' = caps \ {k}
   /\ IF k.cur
@@ -84,47 +93,66 @@ CaptureFinish(k) ==
                \/ capture' = "failed" /\ seenA' = FALSE
             /\ envCur' = TRUE /\ Bump
        ELSE UNCHANGED <<capture, seenA, envCur, probe>>
-  /\ UNCHANGED <<shellHasA, pinned, snap, ver, known, fdirty, pdirty, changes, usedNoEnv, admittedProv>>
+  /\ UNCHANGED <<shellHasA, pinned, snap, ver, known, fdirty, pdirty, changes, usedNoEnv, admittedProv, gateway>>
 Publish ==
+  /\ gateway = "up"
   /\ changes < MaxChanges /\ snap = 1
   /\ snap' = 2 /\ changes' = changes + 1 /\ Bump
-  /\ UNCHANGED <<caps, capture, seenA, shellHasA, envCur, pinned, ver, known, fdirty, pdirty, usedNoEnv, admittedProv>>
+  /\ UNCHANGED <<caps, capture, seenA, shellHasA, envCur, pinned, ver, known, fdirty, pdirty, usedNoEnv, admittedProv, gateway>>
 SetPin ==
+  /\ gateway = "up"
   /\ changes < MaxChanges /\ ~pinned
   /\ pinned' = TRUE /\ changes' = changes + 1 /\ Bump
   /\ known' = [known EXCEPT !["P"] = U]
-  /\ UNCHANGED <<caps, capture, seenA, shellHasA, envCur, snap, ver, fdirty, pdirty, usedNoEnv, admittedProv>>
+  /\ UNCHANGED <<caps, capture, seenA, shellHasA, envCur, snap, ver, fdirty, pdirty, usedNoEnv, admittedProv, gateway>>
 ProbeStart(c) ==
+  /\ gateway = "up"
   /\ Visible(c) /\ known[c] = U /\ probe[c] = NoProbe
   /\ probe' = [probe EXCEPT ![c] = ver[c]]
-  /\ UNCHANGED <<caps, capture, seenA, shellHasA, envCur, pinned, snap, ver, known, fdirty, pdirty, changes, usedNoEnv, admittedProv>>
+  /\ UNCHANGED <<caps, capture, seenA, shellHasA, envCur, pinned, snap, ver, known, fdirty, pdirty, changes, usedNoEnv, admittedProv, gateway>>
 ProbeFinish(c) ==
+  /\ gateway = "up"
   /\ probe[c] /= NoProbe
   /\ probe' = [probe EXCEPT ![c] = NoProbe]
   /\ known' = [known EXCEPT ![c] = probe[c]]
-  /\ UNCHANGED <<caps, capture, seenA, shellHasA, envCur, pinned, snap, ver, fdirty, pdirty, changes, usedNoEnv, admittedProv>>
+  /\ UNCHANGED <<caps, capture, seenA, shellHasA, envCur, pinned, snap, ver, fdirty, pdirty, changes, usedNoEnv, admittedProv, gateway>>
 FileChange(c) ==
+  /\ gateway = "up"
   /\ changes < MaxChanges /\ c /= "P"
   /\ \E v \in Versions \ {ver[c]} : (c = "B" => v /= 1) /\ ver' = [ver EXCEPT ![c] = v]
   /\ changes' = changes + 1 /\ fdirty' = TRUE
-  /\ UNCHANGED <<caps, capture, seenA, shellHasA, envCur, pinned, snap, known, probe, pdirty, usedNoEnv, admittedProv>>
+  /\ UNCHANGED <<caps, capture, seenA, shellHasA, envCur, pinned, snap, known, probe, pdirty, usedNoEnv, admittedProv, gateway>>
 ProfileEdit ==
+  /\ gateway = "up"
   /\ changes < MaxChanges
   /\ shellHasA' = ~shellHasA
   /\ changes' = changes + 1 /\ pdirty' = TRUE
-  /\ UNCHANGED <<caps, capture, seenA, envCur, pinned, snap, ver, known, probe, fdirty, usedNoEnv, admittedProv>>
+  /\ UNCHANGED <<caps, capture, seenA, envCur, pinned, snap, ver, known, probe, fdirty, usedNoEnv, admittedProv, gateway>>
 \* A conversation start admitted by HostRuntimes, and a readiness answer
 \* (auth status) run under the launch environment.
 Launch ==
+  /\ gateway = "up"
   /\ Status = "Ready" /\ ~Provisional /\ envCur
   /\ usedNoEnv' = (usedNoEnv \/ ~envCur) /\ admittedProv' = (admittedProv \/ Provisional)
-  /\ UNCHANGED <<caps, capture, seenA, shellHasA, envCur, pinned, snap, ver, known, probe, fdirty, pdirty, changes>>
+  /\ UNCHANGED <<caps, capture, seenA, shellHasA, envCur, pinned, snap, ver, known, probe, fdirty, pdirty, changes, gateway>>
 Readiness ==
+  /\ gateway = "up"
   /\ Active /= "none" /\ envCur
   /\ usedNoEnv' = (usedNoEnv \/ ~envCur)
-  /\ UNCHANGED <<caps, capture, seenA, shellHasA, envCur, pinned, snap, ver, known, probe, fdirty, pdirty, changes, admittedProv>>
+  /\ UNCHANGED <<caps, capture, seenA, shellHasA, envCur, pinned, snap, ver, known, probe, fdirty, pdirty, changes, admittedProv, gateway>>
+
+GatewayStops ==
+  /\ gateway = "up" /\ caps /= {}
+  /\ gateway' = "gone"
+  /\ caps' = IF CapturesDieWithGateway THEN {} ELSE caps
+  /\ capture' = "failed" /\ seenA' = FALSE /\ envCur' = FALSE
+  /\ shellHasA' = FALSE /\ pinned' = FALSE /\ snap' = 1
+  /\ ver' = [c \in Cand |-> 2] /\ known' = [c \in Cand |-> U] /\ probe' = [c \in Cand |-> NoProbe]
+  /\ fdirty' = FALSE /\ pdirty' = FALSE /\ changes' = MaxChanges
+  /\ UNCHANGED <<usedNoEnv, admittedProv>>
 
 Next ==
+  \/ GatewayStops
   \/ Recheck \/ ExternalReprobe \/ ProfileEdit \/ Publish \/ SetPin
   \/ \E k \in caps : CaptureFinish(k)
   \/ \E c \in Cand : ProbeStart(c) \/ ProbeFinish(c) \/ FileChange(c)
@@ -141,8 +169,10 @@ TypeOK ==
   /\ capture \in {"inflight", "done", "failed"}
   /\ known \in [Cand -> Versions \cup {U}]
   /\ snap \in 1..2
+  /\ gateway \in {"up", "gone"}
   /\ Status \in {"Resolving", "Ready", "Missing", "Unresolved", "Outdated", "Shadowed"}
 SingleFlight == Cardinality(caps) <= 1
+NoCaptureOutlivesGateway == gateway = "gone" => caps = {}
 NoMissingWhileCapturing ==
   Status \in {"Missing", "Unresolved"} =>
     /\ capture /= "inflight" /\ \A c \in VisibleSet : known[c] = 0
@@ -160,5 +190,5 @@ Settled ==
   /\ ~fdirty /\ ~pdirty /\ capture /= "inflight"
   /\ \A c \in Cand : probe[c] = NoProbe
   /\ \A c \in VisibleSet : known[c] = ver[c]
-Converges == <>[]Settled
+Converges == <>[](Settled \/ gateway = "gone")
 =============================================================================

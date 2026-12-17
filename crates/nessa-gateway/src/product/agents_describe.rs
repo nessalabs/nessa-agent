@@ -1,3 +1,4 @@
+use nessa_conversation::application::agent_profiles::team_agent;
 use nessa_protocol::product::generated::{
     AgentAccountKind, AgentDescription, AgentLaunch, AgentsDescribeResult,
 };
@@ -58,7 +59,7 @@ fn description(entry: &RegistryEntry) -> AgentDescription {
         offered_at_setup: agent.offered_at_setup,
         catalog_provider: agent.catalog_provider.into(),
         model_maker: agent.model_maker.into(),
-        asks_before_every_tool: agent.asks_before_every_tool,
+        runs_team_profiles: team_agent(entry.id()),
         mark: agent.mark.into(),
         figure: agent.figure.map(Into::into),
         sign_in_art: agent.sign_in_art.into(),
@@ -98,7 +99,9 @@ fn account_kind(kind: AccountKind) -> AgentAccountKind {
 
 #[cfg(test)]
 mod tests {
-    use nessa_types::agents::{AgentId, AgentRegistry};
+    use nessa_types::agents::{
+        AgentId, AgentRegistry, EnabledLaunch, StandardAcpEntry, StandardAcpFacts,
+    };
 
     #[test]
     fn spec_agent_030_one_snapshot() {
@@ -137,5 +140,50 @@ mod tests {
         ))
         .unwrap();
         assert_eq!(described_back(), fixture);
+    }
+
+    #[test]
+    fn spec_agent_039_only_sandboxed_compiled_agents_run_team_profiles() {
+        let entry = StandardAcpEntry {
+            name: AgentId::parse("quokka").unwrap(),
+            display_name: "Quokka".into(),
+            program: "quokka".into(),
+            arguments: vec!["acp".into()],
+            harness: "Quokka ACP".into(),
+            default_model: "quokka-one".into(),
+            context_tokens: 200_000,
+            output_tokens: 32_000,
+            terminal_sign_in: "quokka sign-in".into(),
+            offered_at_setup: false,
+            mark: None,
+            launch_digest: "digest".into(),
+        };
+        let enabled = EnabledLaunch {
+            launch_digest: "digest".into(),
+            model: "quokka-one".into(),
+            context_tokens: 200_000,
+            output_tokens: 32_000,
+        };
+        let registry = AgentRegistry::compiled()
+            .with_standard(vec![StandardAcpFacts::new(entry, Some(enabled)).unwrap()])
+            .unwrap();
+        let mut running: Vec<(String, bool)> = registry
+            .listed()
+            .map(|entry| {
+                let described = super::description(entry);
+                (described.name, described.runs_team_profiles)
+            })
+            .collect();
+        running.sort();
+        let expected = [
+            ("antigravity", false),
+            ("claude", true),
+            ("codex", true),
+            ("kiro", false),
+            ("opencode", false),
+            ("quokka", false),
+        ]
+        .map(|(name, runs)| (name.to_owned(), runs));
+        assert_eq!(running, expected);
     }
 }

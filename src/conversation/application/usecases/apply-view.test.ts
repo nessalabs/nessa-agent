@@ -706,3 +706,68 @@ it("carries each record the view could not read, and replaces them with the next
     applyView(first, { ...view, unreadableTruncated: true }).remote?.unreadableTruncated,
   ).toBe(true)
 })
+
+it("preserves unchanged turn references when streaming updates only the latest turn", () => {
+  const baseView: ConversationView = {
+    ...view,
+    pending: [],
+    messages: [
+      {
+        executionId: "exec-1",
+        userText: "First",
+        attachments: [],
+        files: [],
+        parts: [{ offset: 0, kind: "text", text: "Done", toolId: "", noticeId: "" }],
+        status: "completed",
+      },
+      {
+        executionId: "exec-2",
+        userText: "Second",
+        attachments: [],
+        files: [],
+        parts: [{ offset: 0, kind: "text", text: "Part 1", toolId: "", noticeId: "" }],
+        status: "running",
+      },
+    ],
+  }
+  const first = applyView(conversation("tab"), baseView)
+  const second = applyView(first, {
+    ...baseView,
+    revision: "rev-2",
+    messages: [
+      {
+        ...baseView.messages[0]!,
+        parts: baseView.messages[0]!.parts.map((part) => ({ ...part })),
+      },
+      {
+        ...baseView.messages[1]!,
+        parts: [
+          { offset: 0, kind: "text", text: "Part 1", toolId: "", noticeId: "" },
+          { offset: 1, kind: "text", text: " Part 2", toolId: "", noticeId: "" },
+        ],
+      },
+    ],
+  })
+  expect(second.turns[0]).toBe(first.turns[0])
+  expect(second.turns[1]).toBe(first.turns[1])
+  expect(second.turns[2]).toBe(first.turns[2])
+  expect(second.turns[3]).not.toBe(first.turns[3])
+  expect(second.turns[3]).toMatchObject({ from: "assistant", text: "Part 1 Part 2" })
+
+  const metadataOnly = applyView(second, {
+    ...baseView,
+    revision: "rev-3",
+    messages: [
+      baseView.messages[0]!,
+      {
+        ...baseView.messages[1]!,
+        parts: [
+          { offset: 0, kind: "text", text: "Part 1", toolId: "", noticeId: "" },
+          { offset: 1, kind: "text", text: " Part 2", toolId: "", noticeId: "" },
+        ],
+      },
+    ],
+    permissions: [],
+  })
+  expect(metadataOnly.turns).toBe(second.turns)
+})

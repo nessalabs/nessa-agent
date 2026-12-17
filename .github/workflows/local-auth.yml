@@ -427,8 +427,8 @@ jobs:
     # The browser install may use 45 minutes (run 42079903038 was still
     # fetching at 30); everything after it took at most 16 minutes in the
     # combined job, plus a cold gateway build, and the eval pr tier is
-    # bounded at 47. 45 + 16 + 47 is 108, so 110.
-    timeout-minutes: 110
+    # bounded at 67. 45 + 16 + 67 is 128, so 130.
+    timeout-minutes: 130
     services:
       postgres:
         image: postgres:16
@@ -494,7 +494,7 @@ jobs:
         env:
           EVENT: ${{ github.event_name }}
           NESSA_EVAL_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
-        timeout-minutes: 47
+        timeout-minutes: 67
       # AGENT-003 (a), (c): how each agent is started and what it is told,
       # against the recordings in verification/agents/golden.
       - name: Compare agent launches with the golden recordings
@@ -1117,7 +1117,7 @@ jobs:
         if: ${{ steps.scope.outputs.evidence == 'true' }}
         with:
           repository: nessalabs/nessa-docs
-          ref: 4046ef45c8e363303e497e73cbd8003f849b74fa
+          ref: 81825fe626f856c4b72ef42052e7b828c85ad079
           path: .nessa-docs
       - uses: actions/setup-node@v4
         if: ${{ steps.scope.outputs.evidence == 'true' }}

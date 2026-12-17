@@ -21,6 +21,7 @@ import {
   unfollowConversation,
   bindConversation,
   restoreConversations,
+  viewsEqual,
 } from "./slice"
 import {
   conversationTabSnapshot,
@@ -743,6 +744,92 @@ it("shows cancelling until close acknowledgement and does not claim cancellation
       succeeds ? "cancelled" : undefined,
     )
   }
+})
+
+it("viewsEqual distinguishes identical views from non-revision changes", async () => {
+  const base = view("server", "rev-1")
+  const clone = structuredClone(base)
+  expect(viewsEqual(base, base)).toBe(true)
+  expect(viewsEqual(base, clone)).toBe(true)
+  expect(viewsEqual(base, { ...clone, interactionViewError: undefined })).toBe(true)
+
+  const withPermission: ConversationView = {
+    ...structuredClone(base),
+    permissions: [
+      {
+        review: "0".repeat(32),
+        executionId: "exec-1",
+        permissionId: "perm-1",
+        toolId: "tool-1",
+        title: "Shell",
+        toolName: "Shell",
+        argumentsJson: "{}",
+        options: [{ id: "allow", label: "Allow" }],
+      },
+    ],
+  }
+  expect(viewsEqual(base, withPermission)).toBe(false)
+
+  const withLifecycleFailure: ConversationView = {
+    ...structuredClone(base),
+    lifecycle: {
+      phase: "failed",
+      failure: { code: "agent_exited", message: "exited" },
+    },
+  }
+  expect(viewsEqual(base, withLifecycleFailure)).toBe(false)
+
+  const withToolChange: ConversationView = {
+    ...structuredClone(base),
+    tools: [
+      {
+        executionId: "exec-1",
+        toolId: "tool-1",
+        title: "Shell",
+        kind: "execute",
+        status: "running",
+        input: "{}",
+        details: "",
+      },
+    ],
+  }
+  const withToolDone: ConversationView = {
+    ...structuredClone(withToolChange),
+    tools: [{ ...withToolChange.tools[0]!, status: "completed", details: "ok" }],
+  }
+  expect(viewsEqual(withToolChange, withToolDone)).toBe(false)
+
+  const effects = scenarioEffects("echo")
+  let follower: ConversationFollower | undefined
+  const store = makeStore(
+    createDependencies({
+      conversation: {
+        ...effects,
+        follow: (_id, told) => {
+          follower = told
+          return () => {
+            follower = undefined
+          }
+        },
+      },
+    }),
+  )
+  store.dispatch(bindConversation({ id: "c0", serverId: "server" }))
+  const following = store.dispatch(followConversation("c0"))
+  follower!.view(base)
+  await following
+  const first = store.getState().conversation.conversations[0]!
+  follower!.view(structuredClone(base))
+  expect(store.getState().conversation.conversations[0]).toBe(first)
+
+  follower!.view(withPermission)
+  const afterPermission = store.getState().conversation.conversations[0]!
+  expect(afterPermission).not.toBe(first)
+  expect(afterPermission.remote?.permissions).toHaveLength(1)
+
+  follower!.view(withLifecycleFailure)
+  const afterLifecycle = store.getState().conversation.conversations[0]!
+  expect(afterLifecycle.remote?.lifecycle.phase).toBe("failed")
 })
 
 function reviewTarget(conversationId: string) {

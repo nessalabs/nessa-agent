@@ -143,9 +143,10 @@ impl VendorWire for super::super::Claude {
         command: &mut Command,
         allowed: bool,
         _private_home: Option<&Path>,
-    ) {
+    ) -> Result<(), AgentError> {
         command.envs(forwarded_environment(binding.config()));
         command.envs(Self::launch_environment(binding, allowed));
+        Ok(())
     }
 
     /// Claude persists native context on its first prompt, not `session/new`,

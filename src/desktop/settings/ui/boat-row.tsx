@@ -8,6 +8,7 @@ import {
 } from "react"
 import { NessaBoatError, type BoatStatus } from "@nessa/client"
 import type { BoatGateway } from "../adapters/boat-gateway"
+import { useVisibilityPoll } from "../../../clock"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import { setting } from "../model/settings-catalogue"
 import { FoundSetting, ItemRow, RowAction } from "./settings-controls"
@@ -110,16 +111,13 @@ export function useBoatConnection(
       current = false
     }
   }, [gateway, round, seen, settled])
-  useEffect(() => {
-    if (!gateway || !waiting) return
-    const again = () => setRound((value) => value + 1)
-    const timer = window.setInterval(again, gateway.pollMs)
-    window.addEventListener("focus", again)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener("focus", again)
-    }
-  }, [gateway, waiting])
+  useVisibilityPoll({
+    enabled: Boolean(gateway && waiting),
+    intervalMs: gateway?.pollMs ?? 0,
+    onPoll: () => setRound((value) => value + 1),
+    refreshOnFocus: true,
+    refreshOnVisible: true,
+  })
   const answered = (value: BoatStatus) => {
     setStatus(value)
     onChange?.(value)
