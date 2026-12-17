@@ -187,14 +187,14 @@ pass of the link: read the registry snapshot, take each member's binding
 (issuer and client from the view's identity source, subject the external
 sign-in subject or else the principal id), look it up among the people the
 held view lists as this organization's members, bind each member it does not
-find, then publish at the snapshot's registry revision (a member signed in under another issuer than the enterprise's identity source is skipped, never bound), so the publication
+find, then publish at the snapshot's registry revision (a member signed in under another issuer than the enterprise's identity source is skipped, never bound, and so is a member with no sign-in unless the enterprise's issuer is this gateway's own local issuer; an organization past the publication bounds publishes nothing and binds nobody), so the publication
 revision is the registry revision and an older one is answered `Unchanged`.
 The enterprise record is the only map from a member to a person; the gateway
 keeps none. A pass whose content equals the last committed one sends nothing.
 The link keeps no lifecycle state: whether it is Joined, Leaving or Left is the held view's `OrgEntry.state`, refreshed after every write. While Leaving a pass only binds (a Leaving organization cannot publish, and a
-bind adds the person to its carried set). `enterprise.leave` holds the
+bind adds the person to its carried set). Before anything else `enterprise.leave` records in the registry who asked and when (`Registry.enterprise_leave_requests`, newest 512 kept), since the enterprise's own audit names only the organization. It then holds the
 registry fence from the snapshot through the publication's commit until the
-leave is answered (at most 10 s, then `enterprise_unavailable`), and sends
+leave is answered (at most 4 s, under the registry's 5 s write wait so a waiting registry write still lands; then the link reads its state again and answers `leaving` or `enterprise_unavailable`), and sends
 `Leave` only after the publication committed. The authority finishes a leave
 no sooner than the view's maximum age after the `Leave` (or `RemoveOrg`)
 commit, which the model `OrgLinkLeave` assumes; a second `enterprise.leave`
@@ -226,7 +226,7 @@ the vectors):
 |---|---|---|
 | `enterprise.status` | any member | new: id, name, your role, organizations you can see, view revision and age |
 | `enterprise.orgs`, `enterprise.invite`, `enterprise.withdrawInvite`, `enterprise.removeOrg`, `enterprise.setPolicy`, `enterprise.setIdentity`, `enterprise.admins.set` | enterprise admin | new |
-| `enterprise.leave` | organization admin (grant `credential.manage`, as `org.unlink`) | new (ENT-2c): publishes, then records the leave; answers `{ state: leaving | left }` as the held view shows it, or `enterprise_of_one`, `enterprise_refused { refusal }`, `enterprise_unavailable` |
+| `enterprise.leave` | organization admin (grant `credential.manage`, as `org.unlink`) | new (ENT-2c): records who asked, publishes, then records the leave; answers `{ state: leaving }`, or `enterprise_of_one`, `enterprise_refused { refusal }`, `enterprise_publication_too_large`, `enterprise_unavailable` |
 | `org.policy.get` | any member | new (ENT-2c): `{ revision, rule, chosen }`; while none is chosen, `rule` is the enterprise's own policy from the held view (`EnterpriseRecord::policy_of` applies it to an organization that publishes none) |
 | `org.policy.set { revision, rule? }` | organization admin (Cedar `org.policy.set`) | new (ENT-2c): the registry keeps the rule and who set it; `revision_conflict`, `org_policy_capacity`, `org_policy_unavailable`; the enterprise sees it at the next publication |
 | `enterprise.join` | organization admin | new (ENT-2d) |

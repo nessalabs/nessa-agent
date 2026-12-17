@@ -1896,7 +1896,7 @@
     {
       "name": "enterprise.leave",
       "params": null,
-      "grant": "org.policy.set",
+      "grant": "credential.manage",
       "readOnly": false,
       "destructive": true
     },

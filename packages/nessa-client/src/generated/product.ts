@@ -1,11 +1,12 @@
 /* eslint-disable */
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
-/** Why the gateway refused an enterprise method; nothing changed. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment). enterprise_unavailable: the organization link, its authority or the registry could not be reached, or the authority was busy; try again. enterprise_of_one: an enterprise of one cannot be left. enterprise_refused: the enterprise authority refused the change; details.refusal names why. */
+/** Why the gateway refused an enterprise method. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment); nothing changed. enterprise_unavailable: the organization link, its authority or the registry could not be reached in time, or the authority was busy; members may have been bound or published, and the leave may still land, so read enterprise.status or ask again. enterprise_of_one: an enterprise of one cannot be left; its members were published and nothing else changed. enterprise_refused: the enterprise authority refused the change; details.refusal names why. enterprise_publication_too_large: the organization has more members, teams or team members than one publication holds, so nothing was published and no leave was asked. */
 export const EnterpriseErrorCode = {
   EnterpriseNotConfigured: "enterprise_not_configured",
   EnterpriseUnavailable: "enterprise_unavailable",
   EnterpriseOfOne: "enterprise_of_one",
   EnterpriseRefused: "enterprise_refused",
+  EnterprisePublicationTooLarge: "enterprise_publication_too_large",
 } as const
 export type EnterpriseErrorCode =
   (typeof EnterpriseErrorCode)[keyof typeof EnterpriseErrorCode]
@@ -84,8 +85,10 @@ export interface OrgPolicySetResult {
   /** The registry revision holding the rule. Setting the rule it already has writes nothing and answers the current revision. */
   revision: number
 }
-/** Why the gateway refused an organization rule method; nothing changed. org_policy_unavailable: the registry could not be read or written. org_policy_capacity: the registry is full. */
+/** Why the gateway refused an organization rule method; nothing changed. invalid_request: the parameters are not a rule and a revision. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). org_policy_unavailable: the registry could not be read or written. org_policy_capacity: the registry is full. */
 export const OrgPolicyErrorCode = {
+  InvalidRequest: "invalid_request",
+  RevisionConflict: "revision_conflict",
   OrgPolicyUnavailable: "org_policy_unavailable",
   OrgPolicyCapacity: "org_policy_capacity",
 } as const
@@ -93,8 +96,8 @@ export type OrgPolicyErrorCode =
   (typeof OrgPolicyErrorCode)[keyof typeof OrgPolicyErrorCode]
 /** Result of enterprise.leave: the organization published who its members are and the enterprise recorded the leave. The authority finishes it, making the organization an enterprise of one with every member it published or bound, no sooner than the view's maximum age later. Asking again answers the state the held view shows. */
 export interface EnterpriseLeaveResult {
-  /** The organization's state in the enterprise: leaving until the authority finishes the leave, then left. */
-  state: "leaving" | "left"
+  /** The organization's state in the enterprise: leaving until the authority finishes the leave. */
+  state: "leaving"
 }
 /** Something a share is on: a channel (a project, with its lead, every chat in it and its issues), one conversation or one issue. */
 export interface SharedResourceRef {
@@ -10638,7 +10641,7 @@ export const productMethodGrants = {
   "org.gatewayProof": "credential.manage",
   "org.unlink": "credential.manage",
   "enterprise.status": "conversation.write",
-  "enterprise.leave": "org.policy.set",
+  "enterprise.leave": "credential.manage",
   "org.policy.get": "conversation.write",
   "org.policy.set": "org.policy.set",
   "org.linkStatus": "conversation.write",

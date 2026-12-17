@@ -50,6 +50,10 @@ pub(super) async fn of_one(start: OfOne<'_>) -> Option<Arc<EnterpriseLink>> {
             let own = OwnFacts {
                 keys: start.keys.clone(),
                 origin: start.origin.clone(),
+                local_issuer: settings
+                    .sign_in
+                    .is_none()
+                    .then(|| start.identity.issuer.clone()),
             };
             (EnterpriseRecord::of_one(start), own)
         }

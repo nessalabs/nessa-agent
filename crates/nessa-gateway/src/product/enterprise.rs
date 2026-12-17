@@ -1,8 +1,10 @@
 use super::socket::{failure, failure_with_details, success};
 use super::state::ProductRouteState;
-use crate::enterprise::application::{status_of, EnterpriseStatus, Left, MAX_STATUS_ORGANIZATIONS};
+use crate::enterprise::application::{
+    status_of, Asked, EnterpriseStatus, Left, Passed, MAX_STATUS_ORGANIZATIONS,
+};
 use crate::enterprise::publication::rule_of;
-use nessa_auth::application::org_publication::{RuleChangeError, RuleChangeRequest};
+use nessa_auth::application::org_publication::{LeaveRequest, RuleChangeError, RuleChangeRequest};
 use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::{DirectoryListing, MembershipRole, OrganizationRule};
@@ -107,28 +109,43 @@ fn result(request_id: &str, status: EnterpriseStatus) -> EnterpriseStatusResult 
     answer
 }
 
-pub(super) async fn leave(state: &ProductRouteState, frame: RequestFrame) -> OutgoingMessage {
+pub(super) async fn leave(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
     let Some(linked) = state.accounts.enterprise.clone() else {
         return failure(
             &frame.id,
             EnterpriseErrorCode::EnterpriseNotConfigured.as_str(),
         );
     };
-    left(&frame.id, linked.leave().await)
+    let request = LeaveRequest {
+        organization: session.context().organization_id().clone(),
+        initiator: session.context().principal_id().clone(),
+        at: state.clock.unix_seconds(),
+    };
+    match linked.leave(request).await {
+        Asked::Left(outcome) => left(&frame.id, outcome),
+        Asked::NotMember => failure(&frame.id, "forbidden"),
+        Asked::NotRecorded => failure(
+            &frame.id,
+            EnterpriseErrorCode::EnterpriseUnavailable.as_str(),
+        ),
+    }
 }
 
 fn left(request_id: &str, outcome: Left) -> OutgoingMessage {
     match outcome {
-        Left::Leaving | Left::Left => success(
+        Left::Leaving => success(
             request_id,
             &EnterpriseLeaveResult {
-                state: if outcome == Left::Left {
-                    "left"
-                } else {
-                    "leaving"
-                }
-                .to_owned(),
+                state: "leaving".to_owned(),
             },
+        ),
+        Left::NotPublished(Passed::TooLarge) => failure(
+            request_id,
+            EnterpriseErrorCode::EnterprisePublicationTooLarge.as_str(),
         ),
         Left::Refused(Refusal::EnterpriseOfOne) => {
             failure(request_id, EnterpriseErrorCode::EnterpriseOfOne.as_str())

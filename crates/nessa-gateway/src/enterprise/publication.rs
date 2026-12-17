@@ -4,7 +4,7 @@ use nessa_auth::domain::{
     PrincipalId, MAX_PERSON_NAME_CHARS,
 };
 use nessa_enterprise::domain::{
-    Binding, Directory, EnterpriseView, IdentitySource, OrgKeys, OrgPolicy, OrgPublication,
+    Binding, Directory, EnterpriseView, IdentitySource, Issuer, OrgKeys, OrgPolicy, OrgPublication,
     PersonId, PublicationParts, ShareSubject, Sharing, Subject,
 };
 use nessa_types::http_origin::HttpOrigin;
@@ -57,6 +57,7 @@ fn name_of(person: &RegistryPerson) -> Result<PersonName, DomainError> {
 
 pub fn member_binding(
     identity: &IdentitySource,
+    own: &OwnFacts,
     person: &RegistryPerson,
 ) -> Result<MemberBinding, DomainError> {
     let subject = match &person.sign_in {
@@ -67,7 +68,15 @@ pub fn member_binding(
                 reason: "signed in under another issuer than the enterprise's",
             })
         }
-        None => person.principal.as_str().to_owned(),
+        None if own.local_issuer.as_ref() == Some(&identity.issuer) => {
+            person.principal.as_str().to_owned()
+        }
+        None => {
+            return Err(DomainError::InvalidValue {
+                field: "member sign-in",
+                reason: "a member with no sign-in of the enterprise's issuer",
+            })
+        }
     };
     Ok(MemberBinding {
         principal: person.principal.clone(),
@@ -111,6 +120,7 @@ pub fn asked_teams(view: &EnterpriseView, organization: &OrganizationId) -> BTre
 pub struct OwnFacts {
     pub keys: OrgKeys,
     pub origin: Option<HttpOrigin>,
+    pub local_issuer: Option<Issuer>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

@@ -19,6 +19,8 @@ pub enum EnterpriseErrorCode {
     EnterpriseOfOne,
     #[serde(rename = "enterprise_refused")]
     EnterpriseRefused,
+    #[serde(rename = "enterprise_publication_too_large")]
+    EnterprisePublicationTooLarge,
 }
 impl EnterpriseErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -27,6 +29,7 @@ impl EnterpriseErrorCode {
             Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::EnterpriseOfOne => "enterprise_of_one",
             Self::EnterpriseRefused => "enterprise_refused",
+            Self::EnterprisePublicationTooLarge => "enterprise_publication_too_large",
         }
     }
 }
@@ -117,6 +120,10 @@ pub struct OrgPolicySetResult {
 }
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
 pub enum OrgPolicyErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "revision_conflict")]
+    RevisionConflict,
     #[serde(rename = "org_policy_unavailable")]
     OrgPolicyUnavailable,
     #[serde(rename = "org_policy_capacity")]
@@ -125,6 +132,8 @@ pub enum OrgPolicyErrorCode {
 impl OrgPolicyErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::RevisionConflict => "revision_conflict",
             Self::OrgPolicyUnavailable => "org_policy_unavailable",
             Self::OrgPolicyCapacity => "org_policy_capacity",
         }
@@ -13180,7 +13189,7 @@ impl ProductMethod {
             ProductMethod::OrgGatewayProof => Some("credential.manage"),
             ProductMethod::OrgUnlink => Some("credential.manage"),
             ProductMethod::EnterpriseStatus => Some("conversation.write"),
-            ProductMethod::EnterpriseLeave => Some("org.policy.set"),
+            ProductMethod::EnterpriseLeave => Some("credential.manage"),
             ProductMethod::OrgPolicyGet => Some("conversation.write"),
             ProductMethod::OrgPolicySet => Some("org.policy.set"),
             ProductMethod::OrgLinkStatus => Some("conversation.write"),

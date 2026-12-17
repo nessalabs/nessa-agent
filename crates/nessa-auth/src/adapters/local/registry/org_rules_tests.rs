@@ -76,7 +76,7 @@ fn a_rule_saves_with_its_evidence_and_a_second_from_the_same_revision_conflicts(
 }
 
 #[test]
-fn clearing_the_rule_follows_the_enterprise_default_and_survives_reopening() {
+fn a_cleared_rule_is_kept_as_none_with_its_history_across_reopening() {
     let directory = tempfile::tempdir().unwrap();
     let path = directory.path().join("auth/credentials.v1.json");
     let cleared = {
@@ -141,6 +141,95 @@ fn the_snapshot_lists_each_person_once_with_role_name_and_teams() {
     assert_eq!(read.people.len(), 2);
     assert_eq!(read.teams.len(), 1);
     assert_eq!(read.teams[0].members.len(), 2);
+}
+
+fn broken(registry: &Registry) -> bool {
+    validate_org_rules(registry)
+        == Err(CredentialRegistryFault::InvalidState(
+            RegistryInvariant::OrganizationRules,
+        ))
+}
+
+#[test]
+fn every_broken_rule_history_is_refused() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, base) = opened(&directory);
+    let saved = set(&store, "owner", base, Some(HIDDEN)).unwrap();
+    set(&store, "owner", saved, None).unwrap();
+    let held = store.registry().unwrap().clone().unwrap();
+    assert!(!broken(&held));
+    let mut swapped = held.clone();
+    swapped.org_rule_transitions.swap(0, 1);
+    assert!(broken(&swapped), "transitions out of order");
+    let mut same = held.clone();
+    same.org_rule_transitions[1].before = None;
+    assert!(broken(&same), "a transition that changes nothing");
+    let mut unchained = held.clone();
+    unchained.org_rule_transitions.remove(0);
+    unchained.org_rule_transitions[0].before = None;
+    unchained.org_rule_transitions[0].after = Some(StoredRule::of(HIDDEN));
+    assert!(broken(&unchained), "the history does not end at the rule");
+    let mut stranger = held.clone();
+    stranger.org_rule_transitions[0].organization_id = "org-gone".into();
+    assert!(
+        broken(&stranger),
+        "a transition for an organization that is not here"
+    );
+    let mut unrecorded = held.clone();
+    unrecorded.org_rule_transitions.clear();
+    unrecorded.org_rules.push(StoredOrgRule {
+        organization_id: "org-1".into(),
+        rule: StoredRule::of(HIDDEN),
+    });
+    assert!(broken(&unrecorded), "a rule nobody is recorded as setting");
+}
+
+#[test]
+fn trimming_keeps_who_set_each_live_rule() {
+    let mut transitions: Vec<StoredRuleTransition> = (0..=KEPT_RULE_TRANSITIONS as u64)
+        .map(|index| StoredRuleTransition {
+            sequence: index + 1,
+            revision: index + 1,
+            organization_id: if index == 0 { "org-a" } else { "org-b" }.into(),
+            before: None,
+            after: Some(StoredRule::of(HIDDEN)),
+            initiator: InitiatorDto::Principal { id: "owner".into() },
+            at: 1,
+        })
+        .collect();
+    trim_transitions(&mut transitions);
+    assert_eq!(transitions.len(), KEPT_RULE_TRANSITIONS);
+    assert_eq!(transitions[0].organization_id, "org-a");
+}
+
+#[test]
+fn a_leave_request_is_recorded_with_who_asked() {
+    let directory = tempfile::tempdir().unwrap();
+    let path = directory.path().join("auth/credentials.v1.json");
+    let noted = {
+        let (store, base) = opened(&directory);
+        let request = |initiator: &str| LeaveRequest {
+            organization: organization(),
+            initiator: PrincipalId::new(initiator).unwrap(),
+            at: 160,
+        };
+        assert_eq!(
+            ready(store.note_leave(request("stranger"))),
+            Err(RuleChangeError::NotMember)
+        );
+        let noted = ready(store.note_leave(request("owner"))).unwrap();
+        assert_eq!(noted, base + 1);
+        noted
+    };
+    let store = open_store(path).unwrap();
+    let registry = store.registry().unwrap();
+    let held = registry.as_ref().unwrap();
+    assert_eq!(held.revision, noted);
+    assert_eq!(held.enterprise_leave_requests.len(), 1);
+    assert_eq!(
+        held.enterprise_leave_requests[0].initiator,
+        InitiatorDto::Principal { id: "owner".into() }
+    );
 }
 
 #[test]

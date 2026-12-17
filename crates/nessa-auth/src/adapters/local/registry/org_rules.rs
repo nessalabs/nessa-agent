@@ -4,7 +4,7 @@ use crate::{
         credential_registry::{CredentialRegistryFault, RegistryInvariant},
         dto::{InitiatorDto, MembershipRoleDto, MembershipStateDto},
         org_publication::{
-            OrganizationRegistry, OrganizationSnapshot, RegistryPerson, RegistryTeam,
+            LeaveRequest, OrganizationRegistry, OrganizationSnapshot, RegistryPerson, RegistryTeam,
             RuleChangeError, RuleChangeRequest,
         },
         ports::{AccessError, PortFuture},
@@ -15,6 +15,17 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeSet;
 
 pub const KEPT_RULE_TRANSITIONS: usize = 512;
+pub const KEPT_LEAVE_REQUESTS: usize = 512;
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct StoredLeaveRequest {
+    sequence: u64,
+    revision: u64,
+    organization_id: String,
+    initiator: InitiatorDto,
+    at: u64,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -144,7 +155,18 @@ pub(super) fn validate_org_rules(registry: &Registry) -> Result<(), CredentialRe
     }
     if registry.org_rule_transitions.len() > KEPT_RULE_TRANSITIONS
         || registry.org_rule_transitions.windows(2).any(|pair| {
+            pair[1].sequence <= pair[0].sequence || pair[1].revision <= pair[0].revision
+        })
+    {
+        return Err(invalid());
+    }
+    if registry.enterprise_leave_requests.len() > KEPT_LEAVE_REQUESTS
+        || registry.enterprise_leave_requests.windows(2).any(|pair| {
             pair[1].sequence != pair[0].sequence + 1 || pair[1].revision <= pair[0].revision
+        })
+        || registry.enterprise_leave_requests.iter().any(|request| {
+            request.revision > registry.revision
+                || !organizations.contains(request.organization_id.as_str())
         })
     {
         return Err(invalid());
@@ -164,10 +186,17 @@ pub(super) fn validate_org_rules(registry: &Registry) -> Result<(), CredentialRe
             }
         }
     }
-    for (organization, after) in newest {
-        if rule_of(registry, organization) != after {
+    for (organization, after) in &newest {
+        if rule_of(registry, organization) != *after {
             return Err(invalid());
         }
+    }
+    if registry
+        .org_rules
+        .iter()
+        .any(|held| !newest.contains_key(held.organization_id.as_str()))
+    {
+        return Err(invalid());
     }
     Ok(())
 }
@@ -222,11 +251,74 @@ impl LocalCredentialStore {
             },
             at: request.at,
         });
+        trim_transitions(&mut registry.org_rule_transitions);
+        self.persist(&registry).map_err(|error| match error {
+            LocalStoreError::Capacity => RuleChangeError::Capacity,
+            _ => RuleChangeError::Unavailable,
+        })?;
+        let revision = registry.revision;
+        **slot = Some(registry.clone());
+        self.publish_snapshot(registry)
+            .map_err(|_| RuleChangeError::Unavailable)?;
+        self.publish_revision(revision);
+        Ok(revision)
+    }
+}
+
+fn trim_transitions(transitions: &mut Vec<StoredRuleTransition>) {
+    while transitions.len() > KEPT_RULE_TRANSITIONS {
+        let superseded = transitions.iter().position(|old| {
+            transitions
+                .iter()
+                .rev()
+                .find(|newer| newer.organization_id == old.organization_id)
+                .is_some_and(|newest| newest.sequence != old.sequence)
+        });
+        match superseded {
+            Some(index) => {
+                transitions.remove(index);
+            }
+            None => {
+                transitions.remove(0);
+            }
+        }
+    }
+}
+
+impl LocalCredentialStore {
+    fn note_leave_in_slot(
+        &self,
+        request: LeaveRequest,
+        slot: &mut RegistrySlot<'_>,
+    ) -> Result<u64, RuleChangeError> {
+        let current = slot.as_ref().ok_or(RuleChangeError::Unavailable)?;
+        let organization = request.organization.as_str();
+        if !super::people::in_organization(current, organization, request.initiator.as_str()) {
+            return Err(RuleChangeError::NotMember);
+        }
+        let mut registry = current.clone();
+        registry.revision = registry
+            .revision
+            .checked_add(1)
+            .ok_or(RuleChangeError::Capacity)?;
+        let sequence = registry
+            .enterprise_leave_requests
+            .last()
+            .map_or(1, |last| last.sequence + 1);
+        registry.enterprise_leave_requests.push(StoredLeaveRequest {
+            sequence,
+            revision: registry.revision,
+            organization_id: organization.to_owned(),
+            initiator: InitiatorDto::Principal {
+                id: request.initiator.as_str().to_owned(),
+            },
+            at: request.at,
+        });
         let overflow = registry
-            .org_rule_transitions
+            .enterprise_leave_requests
             .len()
-            .saturating_sub(KEPT_RULE_TRANSITIONS);
-        registry.org_rule_transitions.drain(..overflow);
+            .saturating_sub(KEPT_LEAVE_REQUESTS);
+        registry.enterprise_leave_requests.drain(..overflow);
         self.persist(&registry).map_err(|error| match error {
             LocalStoreError::Capacity => RuleChangeError::Capacity,
             _ => RuleChangeError::Unavailable,
@@ -257,6 +349,16 @@ impl OrganizationRegistry for LocalCredentialStore {
                 .await
                 .map_err(|_| RuleChangeError::Unavailable)?;
             self.set_rule_in_slot(request, &mut slot)
+        })
+    }
+
+    fn note_leave<'a>(&'a self, request: LeaveRequest) -> PortFuture<'a, u64, RuleChangeError> {
+        Box::pin(async move {
+            let mut slot = self
+                .waited_slot()
+                .await
+                .map_err(|_| RuleChangeError::Unavailable)?;
+            self.note_leave_in_slot(request, &mut slot)
         })
     }
 }

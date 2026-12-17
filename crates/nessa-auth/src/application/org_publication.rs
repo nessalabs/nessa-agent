@@ -41,6 +41,13 @@ pub struct RuleChangeRequest {
     pub at: u64,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct LeaveRequest {
+    pub organization: OrganizationId,
+    pub initiator: PrincipalId,
+    pub at: u64,
+}
+
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum RuleChangeError {
     NotMember,
@@ -56,4 +63,6 @@ pub trait OrganizationRegistry: Send + Sync {
     ) -> PortFuture<'a, OrganizationSnapshot>;
 
     fn set_rule<'a>(&'a self, request: RuleChangeRequest) -> PortFuture<'a, u64, RuleChangeError>;
+
+    fn note_leave<'a>(&'a self, request: LeaveRequest) -> PortFuture<'a, u64, RuleChangeError>;
 }

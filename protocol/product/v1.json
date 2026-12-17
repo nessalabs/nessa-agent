@@ -56,9 +56,10 @@
         "enterprise_not_configured",
         "enterprise_unavailable",
         "enterprise_of_one",
-        "enterprise_refused"
+        "enterprise_refused",
+        "enterprise_publication_too_large"
       ],
-      "description": "Why the gateway refused an enterprise method; nothing changed. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment). enterprise_unavailable: the organization link, its authority or the registry could not be reached, or the authority was busy; try again. enterprise_of_one: an enterprise of one cannot be left. enterprise_refused: the enterprise authority refused the change; details.refusal names why."
+      "description": "Why the gateway refused an enterprise method. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment); nothing changed. enterprise_unavailable: the organization link, its authority or the registry could not be reached in time, or the authority was busy; members may have been bound or published, and the leave may still land, so read enterprise.status or ask again. enterprise_of_one: an enterprise of one cannot be left; its members were published and nothing else changed. enterprise_refused: the enterprise authority refused the change; details.refusal names why. enterprise_publication_too_large: the organization has more members, teams or team members than one publication holds, so nothing was published and no leave was asked."
     },
     "EnterpriseRole": {
       "type": "string",
@@ -259,8 +260,13 @@
     },
     "OrgPolicyErrorCode": {
       "type": "string",
-      "enum": ["org_policy_unavailable", "org_policy_capacity"],
-      "description": "Why the gateway refused an organization rule method; nothing changed. org_policy_unavailable: the registry could not be read or written. org_policy_capacity: the registry is full."
+      "enum": [
+        "invalid_request",
+        "revision_conflict",
+        "org_policy_unavailable",
+        "org_policy_capacity"
+      ],
+      "description": "Why the gateway refused an organization rule method; nothing changed. invalid_request: the parameters are not a rule and a revision. revision_conflict: the registry moved past the revision the change named (details: GroupRevisionConflictDetails). org_policy_unavailable: the registry could not be read or written. org_policy_capacity: the registry is full."
     },
     "EnterpriseLeaveResult": {
       "type": "object",
@@ -270,8 +276,8 @@
       "properties": {
         "state": {
           "type": "string",
-          "enum": ["leaving", "left"],
-          "description": "The organization's state in the enterprise: leaving until the authority finishes the leave, then left."
+          "enum": ["leaving"],
+          "description": "The organization's state in the enterprise: leaving until the authority finishes the leave."
         }
       }
     },

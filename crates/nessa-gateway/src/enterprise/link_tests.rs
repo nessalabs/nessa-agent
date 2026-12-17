@@ -5,8 +5,8 @@ use super::infrastructure::{InProcessApply, InProcessFeed, RandomIds};
 use super::publication::OwnFacts;
 use async_trait::async_trait;
 use nessa_auth::application::org_publication::{
-    ExternalSignIn, OrganizationRegistry, OrganizationSnapshot, RegistryPerson, RegistryTeam,
-    RuleChangeError, RuleChangeRequest,
+    ExternalSignIn, LeaveRequest, OrganizationRegistry, OrganizationSnapshot, RegistryPerson,
+    RegistryTeam, RuleChangeError, RuleChangeRequest,
 };
 use nessa_auth::application::ports::{AccessError, Clock, PortFuture, RegistryFence};
 use nessa_auth::domain::pairing::DeviceKey;
@@ -21,6 +21,7 @@ use nessa_enterprise::domain::{
     EnterpriseOfOne, EnterpriseRecord, EnterpriseView, Founder, IdentitySource, InviteId, Issuer,
     JoiningPeople, MembershipSource, Milliseconds, OrgKeys, OrgName, OrgState, PersonId,
     PinnedKeys, Refusal, ServedEnterprise, Subject, VerifiedEmail, DEFAULT_MAX_AGE_MS,
+    MAX_PUBLISHED_PEOPLE,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -91,22 +92,48 @@ fn snapshot(revision: u64, people: &[u8]) -> OrganizationSnapshot {
     }
 }
 
-struct Registry(Mutex<OrganizationSnapshot>);
+struct Registry {
+    snapshot: Mutex<OrganizationSnapshot>,
+    down: AtomicBool,
+    leaves: Mutex<Vec<LeaveRequest>>,
+}
+
+impl Registry {
+    fn new(snapshot: OrganizationSnapshot) -> Self {
+        Self {
+            snapshot: Mutex::new(snapshot),
+            down: AtomicBool::new(false),
+            leaves: Mutex::new(Vec::new()),
+        }
+    }
+}
 
 impl Registry {
     fn set(&self, snapshot: OrganizationSnapshot) {
-        *self.0.lock().unwrap() = snapshot;
+        *self.snapshot.lock().unwrap() = snapshot;
     }
 }
 
 impl OrganizationRegistry for Registry {
     fn snapshot<'a>(&'a self, _: &'a OrganizationId) -> PortFuture<'a, OrganizationSnapshot> {
-        let snapshot = self.0.lock().unwrap().clone();
-        Box::pin(async move { Ok(snapshot) })
+        let snapshot = self.snapshot.lock().unwrap().clone();
+        let down = self.down.load(Ordering::SeqCst);
+        Box::pin(async move {
+            if down {
+                Err(AccessError::Unavailable)
+            } else {
+                Ok(snapshot)
+            }
+        })
     }
 
     fn set_rule<'a>(&'a self, _: RuleChangeRequest) -> PortFuture<'a, u64, RuleChangeError> {
         Box::pin(async { Err(RuleChangeError::Unavailable) })
+    }
+
+    fn note_leave<'a>(&'a self, request: LeaveRequest) -> PortFuture<'a, u64, RuleChangeError> {
+        self.leaves.lock().unwrap().push(request);
+        Box::pin(async { Ok(1) })
     }
 }
 
@@ -311,7 +338,7 @@ async fn served_world(organization: &OrganizationId) -> Arc<MemoryAuthority> {
 
 async fn world(store: Arc<MemoryAuthority>, held: &str, people: &[u8]) -> World {
     let mut world = linked(store, held).await;
-    world.registry = Registry(Mutex::new(snapshot(1, people)));
+    world.registry = Registry::new(snapshot(1, people));
     world
 }
 
@@ -348,12 +375,13 @@ async fn linked(store: Arc<MemoryAuthority>, held: &str) -> World {
         OwnFacts {
             keys: keys(OWN_SEED),
             origin: None,
+            local_issuer: None,
         },
     );
     World {
         authority: authority_over(&store),
         store,
-        registry: Registry(Mutex::new(snapshot(1, &[5]))),
+        registry: Registry::new(snapshot(1, &[5])),
         fence: Fence(fenced),
         apply,
         link,
@@ -598,4 +626,131 @@ async fn spec_entorg_016_member_of_another_issuer_not_bound() {
         ["bind sub-5", "publish 1"],
         "a member who signed in under another issuer is never bound under the enterprise's"
     );
+}
+
+struct Stuck;
+
+impl RegistryFence for Stuck {
+    fn steady(&self) -> PortFuture<'_, Box<dyn Send>> {
+        Box::pin(std::future::pending())
+    }
+}
+
+#[tokio::test]
+async fn spec_entorg_016_registry_down_publishes_nothing() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    world.registry.down.store(true, Ordering::SeqCst);
+    assert_eq!(world.publish().await, Passed::RegistryUnavailable);
+    assert_eq!(world.leave().await, Left::RegistryUnavailable);
+    assert!(world.apply.calls().is_empty());
+}
+
+#[tokio::test]
+async fn spec_entorg_016_too_large_binds_nobody() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    let mut large = snapshot(2, &[5]);
+    large.people = (0..=MAX_PUBLISHED_PEOPLE)
+        .map(|index| RegistryPerson {
+            principal: PrincipalId::new(format!("q{index}")).unwrap(),
+            admin: false,
+            sign_in: Some(ExternalSignIn {
+                issuer: ISSUER.to_owned(),
+                subject: format!("q-{index}"),
+            }),
+            name: None,
+        })
+        .collect();
+    world.registry.set(large);
+    assert_eq!(world.publish().await, Passed::TooLarge);
+    assert_eq!(world.leave().await, Left::NotPublished(Passed::TooLarge));
+    assert!(
+        world.apply.calls().is_empty(),
+        "the bounds are checked before any bind"
+    );
+}
+
+#[tokio::test]
+async fn spec_entorg_016_member_without_sign_in_bound_only_under_the_local_issuer() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
+    let mut local = snapshot(1, &[5, 6]);
+    local.people[1].sign_in = None;
+    world.registry.set(local);
+    assert_eq!(world.publish().await, Passed::Published);
+    assert_eq!(
+        world.apply.calls(),
+        ["bind sub-5", "publish 1"],
+        "a member the enterprise's issuer never signed in is not given a made-up binding"
+    );
+}
+
+#[tokio::test]
+async fn spec_entorg_016_removed_person_left_out() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
+    assert_eq!(world.publish().await, Passed::Published);
+    let removed = world.person_of(&world.held(), "sub-6").unwrap();
+    world.registry.set(snapshot(2, &[5]));
+    assert_eq!(world.publish().await, Passed::Published);
+    committed(
+        world
+            .authority
+            .apply_current(
+                &enterprise("ent-e"),
+                &founder(),
+                &Change::Remove { person: removed },
+                0,
+            )
+            .await,
+    );
+    world.link.refresh().await;
+    world.registry.set(snapshot(3, &[5, 6]));
+    world.apply.forget();
+    assert_eq!(
+        world.publish().await,
+        Passed::Unchanged,
+        "a member the enterprise removed is left out and the rest is as published"
+    );
+    assert_eq!(world.apply.calls(), ["bind sub-6"]);
+    assert!(world.member(&world.held(), "sub-5"));
+    assert!(!world.member(&world.held(), "sub-6"));
+}
+
+#[tokio::test]
+async fn spec_entorg_016_no_view_publishes_nothing() {
+    let world = world(of_one_world(&org("o1")).await, "ent-e", &[5]).await;
+    assert_eq!(world.publish().await, Passed::NoView);
+    assert!(world.apply.calls().is_empty());
+}
+
+#[tokio::test(start_paused = true)]
+async fn spec_entorg_018_leave_timeout_reads_the_state() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    assert_eq!(
+        world.link.leave(&world.registry, &Stuck).await,
+        Left::Unreachable
+    );
+    assert_eq!(world.link.state(), Some(OrgState::Joined));
+    assert!(world.apply.calls().is_empty());
+}
+
+#[tokio::test]
+async fn spec_entorg_018_leave_records_who_asked() {
+    let store = served_world(&org("o1")).await;
+    let world = world(store, "ent-e", &[5]).await;
+    let registry = Arc::new(Registry::new(snapshot(1, &[5])));
+    let linked = super::application::LinkedOrganization {
+        link: Arc::new(world.link),
+        registry: registry.clone(),
+        fence: Arc::new(Fence(Arc::new(AtomicBool::new(false)))),
+    };
+    let asked = linked
+        .leave(LeaveRequest {
+            organization: org("o1"),
+            initiator: principal(5),
+            at: 7,
+        })
+        .await;
+    assert_eq!(asked, super::application::Asked::Left(Left::Leaving));
+    let leaves = registry.leaves.lock().unwrap().clone();
+    assert_eq!(leaves.len(), 1);
+    assert_eq!(leaves[0].initiator, principal(5));
 }

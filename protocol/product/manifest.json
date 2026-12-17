@@ -1773,7 +1773,7 @@
     },
     "enterprise.leave": {
       "params": null,
-      "grant": "org.policy.set",
+      "grant": "credential.manage",
       "lane": "requests",
       "result": "EnterpriseLeaveResult"
     },

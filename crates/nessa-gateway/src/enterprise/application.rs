@@ -3,7 +3,9 @@ use super::publication::{
 };
 use async_trait::async_trait;
 use nessa_auth::application::credential_admin::AuthRevisionSource;
-use nessa_auth::application::org_publication::OrganizationRegistry;
+use nessa_auth::application::org_publication::{
+    LeaveRequest, OrganizationRegistry, RuleChangeError,
+};
 use nessa_auth::application::ports::RegistryFence;
 use nessa_auth::domain::{
     pairing::DeviceKey, DomainError, OrganizationId, PersonName, PrincipalId,
@@ -13,7 +15,7 @@ use nessa_enterprise::domain::{
     fresh, sibling_facts, Binding, Change, ClientId, Dropped, EnterpriseId, EnterpriseName,
     EnterpriseOfOne, EnterpriseView, HeldMark, IdentitySource, Issuer, MembershipSource, OrgKeys,
     OrgName, OrgState, PersonId, PinnedKeys, Refusal, VerifiedEmail, ViewApplied, MAX_ID_BYTES,
-    MAX_NAME_CHARS, MAX_SUBJECT_BYTES,
+    MAX_NAME_CHARS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_SUBJECT_BYTES,
 };
 use std::collections::BTreeMap;
 use std::time::Duration;
@@ -203,7 +205,8 @@ pub enum Refreshed {
     Unreachable,
 }
 
-pub const LEAVE_HOLD: Duration = Duration::from_secs(10);
+pub const LEAVE_HOLD: Duration = Duration::from_secs(4);
+pub const SETTLE_READ: Duration = Duration::from_secs(2);
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Passed {
@@ -215,12 +218,12 @@ pub enum Passed {
     Busy,
     Unreachable,
     RegistryUnavailable,
+    TooLarge,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Left {
     Leaving,
-    Left,
     Refused(Refusal),
     NotPublished(Passed),
     Busy,
@@ -310,13 +313,18 @@ impl EnterpriseLink {
             self.leave_held(&mut lane, registry).await
         })
         .await;
-        held.unwrap_or(Left::Unreachable)
+        match held {
+            Ok(left) => left,
+            Err(_) => {
+                let _ = nessa_timer::clock::timeout(SETTLE_READ, self.refresh()).await;
+                self.settled(Left::Unreachable)
+            }
+        }
     }
 
     fn settled(&self, otherwise: Left) -> Left {
         match self.state() {
-            Some(OrgState::Leaving) => Left::Leaving,
-            Some(OrgState::Left) => Left::Left,
+            Some(OrgState::Leaving | OrgState::Left) => Left::Leaving,
             Some(OrgState::Joined) | None => otherwise,
         }
     }
@@ -324,7 +332,7 @@ impl EnterpriseLink {
     async fn leave_held(&self, lane: &mut Lane, registry: &dyn OrganizationRegistry) -> Left {
         self.refresh().await;
         if let Some(OrgState::Leaving | OrgState::Left) = self.state() {
-            return self.settled(Left::Leaving);
+            return Left::Leaving;
         }
         match self.pass(lane, registry).await {
             Passed::Published | Passed::Unchanged => {}
@@ -333,7 +341,7 @@ impl EnterpriseLink {
             Passed::Busy => return Left::Busy,
             Passed::Unreachable => return Left::Unreachable,
             Passed::RegistryUnavailable => return Left::RegistryUnavailable,
-            other @ Passed::NoView => return Left::NotPublished(other),
+            other @ (Passed::NoView | Passed::TooLarge) => return Left::NotPublished(other),
         }
         let change = Change::Leave {
             organization: self.organization.clone(),
@@ -352,6 +360,11 @@ impl EnterpriseLink {
         let Ok(snapshot) = registry.snapshot(&self.organization).await else {
             return Passed::RegistryUnavailable;
         };
+        if snapshot.people.len() > MAX_PUBLISHED_PEOPLE
+            || snapshot.teams.len() > MAX_PUBLISHED_TEAMS
+        {
+            return Passed::TooLarge;
+        }
         if self.cache.held().is_none() {
             self.refresh().await;
         }
@@ -364,7 +377,7 @@ impl EnterpriseLink {
         let ours = listed_as_ours(&view, &self.organization);
         let mut people: BTreeMap<PrincipalId, PersonId> = BTreeMap::new();
         for member in &snapshot.people {
-            let Ok(member) = member_binding(view.identity(), member) else {
+            let Ok(member) = member_binding(view.identity(), &self.own, member) else {
                 tracing::warn!("a member's sign-in does not make an enterprise binding");
                 continue;
             };
@@ -401,8 +414,7 @@ impl EnterpriseLink {
         let Ok(publication) =
             publication_of(&self.organization, snapshot.revision, &content, &self.own)
         else {
-            tracing::warn!("the organization's registry does not make a publication");
-            return Passed::Refused(Refusal::NotPermitted);
+            return Passed::TooLarge;
         };
         let answer = self
             .apply
@@ -488,11 +500,25 @@ pub struct LinkedOrganization {
     pub fence: Arc<dyn RegistryFence>,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Asked {
+    Left(Left),
+    NotMember,
+    NotRecorded,
+}
+
 impl LinkedOrganization {
-    pub async fn leave(&self) -> Left {
-        self.link
-            .leave(self.registry.as_ref(), self.fence.as_ref())
-            .await
+    pub async fn leave(&self, request: LeaveRequest) -> Asked {
+        match self.registry.note_leave(request).await {
+            Ok(_) => {}
+            Err(RuleChangeError::NotMember) => return Asked::NotMember,
+            Err(_) => return Asked::NotRecorded,
+        }
+        Asked::Left(
+            self.link
+                .leave(self.registry.as_ref(), self.fence.as_ref())
+                .await,
+        )
     }
 }
 
@@ -572,6 +598,10 @@ pub async fn keep_fresh(
             match link.publish(registry.registry.as_ref()).await {
                 Passed::Published | Passed::Unchanged | Passed::Bound => {
                     passed = Some((inputs.0, held_revision(&link)));
+                }
+                Passed::TooLarge => {
+                    tracing::warn!("the organization is too large for one publication");
+                    passed = Some(inputs);
                 }
                 other => {
                     tracing::warn!(outcome = ?other, "the organization's publication did not land");

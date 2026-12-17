@@ -347,6 +347,8 @@ struct Registry {
     org_rules: Vec<org_rules::StoredOrgRule>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     org_rule_transitions: Vec<org_rules::StoredRuleTransition>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    enterprise_leave_requests: Vec<org_rules::StoredLeaveRequest>,
 }
 
 /// One-process owner of a local registry. Opening never bootstraps credentials.
@@ -757,6 +759,7 @@ impl LocalCredentialStore {
             person_renames: vec![],
             org_rules: vec![],
             org_rule_transitions: vec![],
+            enterprise_leave_requests: vec![],
             gateway_registrations: vec![],
             share_offers: vec![],
             offer_transitions: vec![],
@@ -847,6 +850,7 @@ impl LocalCredentialStore {
             person_renames: vec![],
             org_rules: vec![],
             org_rule_transitions: vec![],
+            enterprise_leave_requests: vec![],
             gateway_registrations: vec![],
             share_offers: vec![],
             offer_transitions: vec![],

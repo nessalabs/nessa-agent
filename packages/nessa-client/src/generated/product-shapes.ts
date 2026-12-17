@@ -2153,9 +2153,9 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   EmptyResult:
     '{"type":["object"],"additionalProperties":false,"properties":{},"required":[]}',
   EnterpriseErrorCode:
-    '{"type":["string"],"enum":["enterprise_not_configured","enterprise_unavailable","enterprise_of_one","enterprise_refused"]}',
+    '{"type":["string"],"enum":["enterprise_not_configured","enterprise_unavailable","enterprise_of_one","enterprise_refused","enterprise_publication_too_large"]}',
   EnterpriseLeaveResult:
-    '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["leaving","left"]}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["leaving"]}}}',
   EnterpriseOrganization:
     '{"type":["object"],"additionalProperties":false,"required":["organizationId","name","state","yours"],"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":64},"state":{"type":["string"],"enum":["joined","leaving","left"]},"yours":{"type":["boolean"]}}}',
   EnterpriseRole: '{"type":["string"],"enum":["admin","member"]}',
@@ -2614,7 +2614,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   OrgLinkView:
     '{"type":["object"],"additionalProperties":false,"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"organizationName":{"type":["string"],"minLength":1,"maxLength":120,"x-utf8MaxBytes":480},"keys":{"type":["array"],"minItems":1,"maxItems":4,"items":{"type":["string"],"pattern":"^[0-9a-f]{64}$","minLength":64,"maxLength":64,"x-utf8MaxBytes":64}},"registeredUntilMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"renewFromMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"relay":{"type":["string"],"minLength":1,"maxLength":512,"x-utf8MaxBytes":512}},"required":["organizationId","organizationName","keys","registeredUntilMs","renewFromMs"]}',
   OrgPolicyErrorCode:
-    '{"type":["string"],"enum":["org_policy_unavailable","org_policy_capacity"]}',
+    '{"type":["string"],"enum":["invalid_request","revision_conflict","org_policy_unavailable","org_policy_capacity"]}',
   OrgPolicyGetResult:
     '{"type":["object"],"additionalProperties":false,"required":["revision","rule","chosen"],"properties":{"revision":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"rule":{"$ref":"OrgRule"},"chosen":{"type":["boolean"]}}}',
   OrgPolicySetParams:
