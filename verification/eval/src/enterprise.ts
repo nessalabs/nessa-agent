@@ -56,7 +56,7 @@ export type Answer =
 
 export type AnswerRow = {
   readonly seq: number
-  readonly epoch: number
+  readonly boot: string | null
   readonly method: string
   readonly race?: number
   readonly answer: Answer
@@ -76,7 +76,10 @@ export type EnterpriseRow = {
   readonly audit: readonly AuditRow[]
 }
 
-export type AuthorityRow = EnterpriseRow & { readonly epoch: number }
+export type AuthorityRow = EnterpriseRow & {
+  readonly boot: string
+  readonly refusals: readonly string[]
+}
 
 export type FixtureOrg = {
   readonly organization: string
@@ -102,6 +105,7 @@ export type EnterpriseOptions = {
 type Health = {
   readonly enterprise: string
   readonly founder: string
+  readonly refusals: readonly string[]
   readonly maxAgeMs: number
   readonly orgs: readonly { readonly organization: string; readonly ofOne: string }[]
 }
@@ -114,7 +118,6 @@ type Authority = {
   readonly answers: AnswerRow[]
   readonly secondOrg: SecondOrg | undefined
   health: Health | undefined
-  epoch: number
   seq: number
   races: number
   paused: boolean
@@ -191,6 +194,10 @@ async function control(
   return response.json()
 }
 
+const BOOT_HEADER = "x-nessa-eval-boot"
+
+class FrameRefused extends Error {}
+
 async function send(
   authority: Authority,
   organization: string,
@@ -200,27 +207,33 @@ async function send(
 ): Promise<Answer> {
   authority.seq += 1
   const seq = authority.seq
-  const epoch = authority.epoch
   const timeout = authority.paused ? PAUSED_CALL_TIMEOUT_MS : CALL_TIMEOUT_MS
-  const signal = AbortSignal.timeout(timeout)
-  const answer = await fetch(`${authority.callUrl}/call`, {
-    method: "POST",
-    headers: { "content-type": "application/json", [ACTOR_HEADER]: `organization:${organization}` },
-    body: JSON.stringify({ id: String(seq), method, params }),
-    signal,
-  }).then(
-    async (response): Promise<Answer> => {
-      const body = await response.text()
-      if (!response.ok)
-        throw new Error(`the authority refused the frame (${response.status}): ${body}`)
-      return readAnswer(JSON.parse(body))
-    },
-    (error: unknown): Answer => ({
+  let boot: string | null = null
+  let answer: Answer
+  let failure: unknown
+  try {
+    const response = await fetch(`${authority.callUrl}/call`, {
+      method: "POST",
+      headers: { "content-type": "application/json", [ACTOR_HEADER]: `organization:${organization}` },
+      body: JSON.stringify({ id: String(seq), method, params }),
+      signal: AbortSignal.timeout(timeout),
+    })
+    const body = await response.text()
+    if (response.status === 400 || response.status === 401)
+      throw new FrameRefused(`the authority refused the frame (${response.status}): ${body}`)
+    if (!response.ok) throw new Error(`the authority answered ${response.status}: ${body}`)
+    answer = readAnswer(JSON.parse(body))
+    boot = response.headers.get(BOOT_HEADER)
+  } catch (error) {
+    failure = error
+    answer = {
       kind: "unreachable",
       reason: error instanceof Error ? error.message : String(error),
-    }),
-  )
-  authority.answers.push({ seq, epoch, method, ...(race === undefined ? {} : { race }), answer })
+    }
+  }
+  authority.answers.push({ seq, boot, method, ...(race === undefined ? {} : { race }), answer })
+  if (failure instanceof FrameRefused || failure instanceof SyntaxError) throw failure
+  if (failure instanceof Error && failure.message.startsWith("the authority sent")) throw failure
   return answer
 }
 
@@ -228,11 +241,15 @@ async function readHealth(authority: Authority): Promise<Health> {
   const health = await control(authority, "/eval/health")
   const orgs = field(health, "orgs")
   if (!Array.isArray(orgs)) throw new Error("the authority listed no organizations")
+  const refusals = field(health, "refusals")
+  if (!Array.isArray(refusals) || !refusals.every((code) => typeof code === "string"))
+    throw new Error("the authority listed no refusal codes")
   const maxAgeMs = field(health, "maxAgeMs")
   if (typeof maxAgeMs !== "number") throw new Error("the authority sent no maxAgeMs")
   return {
     enterprise: text(health, "enterprise"),
     founder: text(health, "founder"),
+    refusals: refusals as string[],
     maxAgeMs,
     orgs: orgs.map((org: unknown) => ({
       organization: text(org, "organization"),
@@ -241,10 +258,17 @@ async function readHealth(authority: Authority): Promise<Health> {
   }
 }
 
-async function authorityRows(authority: Authority): Promise<readonly EnterpriseRow[]> {
-  const listed = field(await control(authority, "/eval/records"), "enterprises")
+async function authorityRecords(
+  authority: Authority,
+): Promise<{ readonly boot: string; readonly enterprises: readonly EnterpriseRow[] }> {
+  const records = await control(authority, "/eval/records")
+  const listed = field(records, "enterprises")
   if (!Array.isArray(listed)) throw new Error("the authority sent no enterprises")
-  return listed as readonly EnterpriseRow[]
+  return { boot: text(records, "boot"), enterprises: listed as readonly EnterpriseRow[] }
+}
+
+async function authorityRows(authority: Authority): Promise<readonly EnterpriseRow[]> {
+  return (await authorityRecords(authority)).enterprises
 }
 
 function servedRow(rows: readonly EnterpriseRow[], enterprise: string): EnterpriseRow {
@@ -254,9 +278,12 @@ function servedRow(rows: readonly EnterpriseRow[], enterprise: string): Enterpri
   return row
 }
 
-function lastInvite(row: EnterpriseRow): string {
-  const invite = row.audit.findLast((entry) => typeof entry.invite === "string")?.invite
-  if (typeof invite !== "string") throw new Error("the invite left no audit entry")
+function inviteAt(row: EnterpriseRow, revision: number): string {
+  const invite = row.audit.find(
+    (entry) => entry.outcome === "committed" && entry.revision === revision,
+  )?.invite
+  if (typeof invite !== "string")
+    throw new Error(`the invite committed at revision ${revision} left no audit entry`)
   return invite
 }
 
@@ -268,7 +295,7 @@ function committed(answer: Answer, what: string): number {
 
 async function invite(authority: Authority, health: Health, via: string, name: string) {
   const row = servedRow(await authorityRows(authority), health.enterprise)
-  committed(
+  const revision = committed(
     await send(authority, via, "enterprise.admin", {
       session: health.founder,
       expectedRevision: row.revision,
@@ -280,7 +307,7 @@ async function invite(authority: Authority, health: Health, via: string, name: s
     }),
     `invite ${name}`,
   )
-  return lastInvite(servedRow(await authorityRows(authority), health.enterprise))
+  return inviteAt(servedRow(await authorityRows(authority), health.enterprise), revision)
 }
 
 async function joinAll(authority: Authority, health: Health): Promise<void> {
@@ -320,7 +347,6 @@ function authoritySpec(
     async ready(_child, abort) {
       await waitHealthy(`${authority.controlUrl}/eval`, abort)
       if (abort.aborted) return
-      authority.epoch += 1
       authority.paused = false
       const health = await readHealth(authority)
       authority.health = health
@@ -336,11 +362,12 @@ function recordSource(authority: Authority): RecordSource {
       if (record === ANSWER_RECORDS)
         return authority.answers.map((row) => ({ record, key: [row.seq], value: row }))
       if (record !== AUTHORITY_RECORDS) return []
-      const epoch = authority.epoch
-      return (await authorityRows(authority)).map((row) => ({
+      const refusals = authority.health?.refusals ?? []
+      const { boot, enterprises } = await authorityRecords(authority)
+      return enterprises.map((row) => ({
         record,
         key: [row.enterprise],
-        value: { ...row, epoch } satisfies AuthorityRow,
+        value: { ...row, boot, refusals } satisfies AuthorityRow,
       }))
     },
   }
@@ -402,7 +429,6 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
           answers: [],
           secondOrg: second === undefined ? undefined : secondOrgHandle(second),
           health: undefined,
-          epoch: 0,
           seq: 0,
           races: 0,
           paused: false,
@@ -457,8 +483,8 @@ export type EnterpriseHarness = {
   authorityDown(): Promise<void>
   authorityUp(): Promise<void>
   storeUnavailable(on: boolean): Promise<void>
-  clockSkew(ms: number): Promise<void>
-  holdViewPastMaxAge(): Promise<void>
+  issueStaleViews(): Promise<void>
+  issueFreshViews(): Promise<void>
   rotateSigner(): Promise<never>
   race(via: string, writers: number, change: () => unknown): Promise<readonly Answer[]>
   calm(): Promise<void>
@@ -519,11 +545,11 @@ export function enterpriseOf(world: World): EnterpriseHarness {
     async storeUnavailable(on) {
       await control(authority, "/eval/faults", { unavailable: on })
     },
-    async clockSkew(ms) {
-      await control(authority, "/eval/faults", { clockSkewMs: ms })
+    async issueStaleViews() {
+      await control(authority, "/eval/faults", { viewAgeMs: current().maxAgeMs + 1_000 })
     },
-    async holdViewPastMaxAge() {
-      await control(authority, "/eval/faults", { clockSkewMs: -(current().maxAgeMs + 1_000) })
+    async issueFreshViews() {
+      await control(authority, "/eval/faults", { viewAgeMs: 0 })
     },
     async rotateSigner() {
       throw new NotReachedError(
@@ -549,7 +575,7 @@ export function enterpriseOf(world: World): EnterpriseHarness {
     },
     async calm() {
       if (authority.paused) await harness.authorityUp()
-      await control(authority, "/eval/faults", { unavailable: false, clockSkewMs: 0 })
+      await control(authority, "/eval/faults", { unavailable: false, viewAgeMs: 0 })
     },
   }
   return harness
@@ -576,35 +602,35 @@ export type AnswerTally = {
   readonly refusedAudit: number
 }
 
-const REFUSAL_FREE = new Set(["conflict", "unknown_enterprise", "busy", "unavailable", "malformed"])
-
 export function tally(snapshot: RecordSnapshot): AnswerTally {
   const enterprises = rowsOf<AuthorityRow>(snapshot, AUTHORITY_RECORDS)
-  const epoch = enterprises.reduce((most, row) => Math.max(most, row.epoch), 0)
-  const answers = rowsOf<AnswerRow>(snapshot, ANSWER_RECORDS).filter(
-    (row) => row.epoch === epoch,
-  )
-  const audit = enterprises.filter((row) => row.epoch === epoch).flatMap((row) => row.audit)
+  const boot = enterprises[0]?.boot
+  const refusals = new Set(enterprises[0]?.refusals ?? [])
+  const audit = enterprises.filter((row) => row.boot === boot).flatMap((row) => row.audit)
+  const answers = rowsOf<AnswerRow>(snapshot, ANSWER_RECORDS)
+  const answered = answers.filter((row) => row.boot !== null && row.boot === boot)
   return {
-    committedSeen: answers.filter((row) => row.answer.kind === "committed").length,
-    refusedSeen: answers.filter(
+    committedSeen: answered.filter((row) => row.answer.kind === "committed").length,
+    refusedSeen: answered.filter(
       (row) =>
         row.method !== "enterprise.view" &&
         row.answer.kind === "error" &&
-        !REFUSAL_FREE.has(row.answer.code),
+        refusals.has(row.answer.code),
     ).length,
-    unknown: answers.filter(
-      (row) => row.answer.kind === "unreachable" || row.answer.kind === "bound",
-    ).length,
+    unknown:
+      answers.filter((row) => row.boot === null).length +
+      answered.filter((row) => row.answer.kind === "bound").length,
     committedAudit: audit.filter((entry) => entry.outcome === "committed").length,
     refusedAudit: audit.filter((entry) => entry.outcome === "refused").length,
   }
 }
 
+const PLANTED_BOOT = "planted"
+
 const plantedAnswer = (seq: number, answer: Answer): RecordRow => ({
   record: ANSWER_RECORDS,
   key: [seq],
-  value: { seq, epoch: Number.MAX_SAFE_INTEGER, method: "planted", answer } satisfies AnswerRow,
+  value: { seq, boot: PLANTED_BOOT, method: "planted", answer } satisfies AnswerRow,
 })
 
 const plantedEnterprise = (row: AuthorityRow): RecordRow => ({
@@ -618,7 +644,8 @@ const EMPTY_PLANT: AuthorityRow = {
   revision: 1,
   orgs: [],
   audit: [{ outcome: "founded", revision: 1 }],
-  epoch: Number.MAX_SAFE_INTEGER,
+  boot: PLANTED_BOOT,
+  refusals: ["forbidden"],
 }
 
 export const answersMatchAudit: Invariant = {
@@ -673,7 +700,7 @@ export const oneWinnerPerRevision: Invariant = {
     const winners = new Map<string, number>()
     for (const row of rowsOf<AnswerRow>(snapshot, ANSWER_RECORDS)) {
       if (row.race === undefined || row.answer.kind !== "committed") continue
-      const key = `${row.epoch}/${row.race}`
+      const key = `${row.boot ?? "unanswered"}/${row.race}`
       const count = (winners.get(key) ?? 0) + 1
       if (count > 1)
         return { holds: false, why: `race ${row.race} had ${count} writers commit one revision` }
@@ -707,11 +734,12 @@ export const revisionIsCommitCount: Invariant = {
   },
 }
 
-export const authorityInvariants: readonly Invariant[] = [
+export const authorityStepInvariants: readonly Invariant[] = [
   answersMatchAudit,
-  oneWinnerPerRevision,
   revisionIsCommitCount,
 ]
+
+export const authorityEndInvariants: readonly Invariant[] = [oneWinnerPerRevision]
 
 const publications = new WeakMap<World, Map<string, number>>()
 
@@ -760,11 +788,14 @@ const AUTHORITY_FAULTS: readonly AuthorityFault[] = [
     }
   },
   async (harness, _world, random) => {
-    await harness.holdViewPastMaxAge()
+    await harness.issueStaleViews()
     try {
-      await harness.view(random.pick(harness.orgs).organization)
+      const answer = await harness.view(random.pick(harness.orgs).organization)
+      const issued = answer.kind === "view" ? answer.view.issuedAtMs : undefined
+      if (typeof issued === "number" && wallMs() - issued <= harness.maxAgeMs)
+        throw new Error(`a stale view was issued only ${wallMs() - issued} ms ago`)
     } finally {
-      await harness.clockSkew(0)
+      await harness.issueFreshViews()
     }
   },
 ]

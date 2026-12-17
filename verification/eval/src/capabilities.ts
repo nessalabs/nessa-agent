@@ -791,7 +791,7 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   "enterprise.authority": {
     phase: "enterprise-E8",
     means:
-      "an enterprise authority the world serves over the enterprise wire, with two organizations joined and its fault hooks (the in-memory stand-in until E1's nessa enterprise serve)",
+      "an enterprise authority the world serves over the enterprise wire, with two organizations of its own joined and its fault hooks (the in-memory stand-in until E1's nessa enterprise serve)",
     absence: (env) => {
       const local = localWorld(env)
       if (local !== undefined) return local

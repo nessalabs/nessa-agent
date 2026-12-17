@@ -2,7 +2,8 @@ import type { ConversationView } from "@nessa/client"
 import type { Action, CheckContext, Invariant, RecordSnapshot } from "../../src/api.ts"
 import {
   authorityActions,
-  authorityInvariants,
+  authorityEndInvariants,
+  authorityStepInvariants,
   enterprise,
   mock,
   modelRun,
@@ -304,7 +305,7 @@ export default modelRun({
     records: [conversationRecords],
   },
   actions: [sendEnterpriseTurn, restartLeader, createTeamGroup, ...authorityActions],
-  invariants: [],
+  invariants: [...authorityStepInvariants],
   settle: async (context) => {
     await settleAuthority(context)
     await settleAtRest(context)
@@ -313,7 +314,7 @@ export default modelRun({
     noChatWorkingAtRest,
     everyTurnTerminalAndUnique,
     transcriptsCompleteAtRest,
-    ...authorityInvariants,
+    ...authorityEndInvariants,
   ],
   envelope: { faults: ["restart"] },
   steps: 24,

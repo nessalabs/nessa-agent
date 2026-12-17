@@ -66,13 +66,13 @@ export default story(
       assert.equal((await harness.publish(a.organization, 1)).kind, "committed")
 
       const fresh = issuedAt(await harness.view(a.organization))
-      await harness.holdViewPastMaxAge()
+      await harness.issueStaleViews()
       const old = issuedAt(await harness.view(a.organization))
       assert.ok(
         fresh - old > harness.maxAgeMs,
         `a view held past its maximum age was issued ${fresh - old} ms earlier`,
       )
-      await harness.clockSkew(0)
+      await harness.issueFreshViews()
 
       await harness.authorityDown()
       const silent = await harness.publish(b.organization, 1)

@@ -16,7 +16,7 @@ use nessa_enterprise::application::{
 use nessa_enterprise::domain::{
     Actor, AuditCause, AuditEntry, AuditOutcome, Binding, Change, ClientId, EnterpriseId, EnterpriseName,
     EnterpriseOfOne, EnterpriseRecord, Founder, HeldMark, IdentitySource, InviteId, Issuer,
-    MembershipSource, OrgKeys, OrgName, OrgState, PersonId, Refusal, Revision, ServedEnterprise,
+    MembershipSource, OrgKeys, OrgName, PersonId, Refusal, Revision, ServedEnterprise,
     Subject, DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
@@ -36,6 +36,7 @@ use std::time::UNIX_EPOCH;
 
 const ACTOR_HEADER: &str = "x-nessa-eval-actor";
 const ORGANIZATION_PREFIX: &str = "organization:";
+const BOOT_HEADER: &str = "x-nessa-eval-boot";
 
 struct Options {
     call_port: u16,
@@ -140,7 +141,7 @@ impl EnterpriseIdSource for SeededIds {
 #[derive(Default)]
 struct Faults {
     unavailable: AtomicBool,
-    skew_ms: AtomicI64,
+    view_age_ms: AtomicI64,
 }
 
 struct FaultyStore {
@@ -194,17 +195,25 @@ struct Host {
     founder: PersonId,
     orgs: Vec<(OrganizationId, EnterpriseId)>,
     max_age_ms: u64,
+    boot: String,
+}
+
+fn wall_ms() -> u64 {
+    let wall = clock::wall_now()
+        .duration_since(UNIX_EPOCH)
+        .map(|since| since.as_millis())
+        .unwrap_or_default();
+    u64::try_from(wall).unwrap_or(u64::MAX)
 }
 
 impl Host {
     fn now_ms(&self) -> u64 {
-        let wall = clock::wall_now()
-            .duration_since(UNIX_EPOCH)
-            .map(|since| since.as_millis())
-            .unwrap_or_default();
-        let wall = i128::try_from(wall).unwrap_or(i128::MAX);
-        let skewed = wall + i128::from(self.faults.skew_ms.load(Ordering::SeqCst));
-        u64::try_from(skewed.max(0)).unwrap_or(u64::MAX)
+        wall_ms()
+    }
+
+    fn issued_at_ms(&self) -> u64 {
+        let age = u64::try_from(self.faults.view_age_ms.load(Ordering::SeqCst)).unwrap_or(0);
+        wall_ms().saturating_sub(age)
     }
 }
 
@@ -288,7 +297,7 @@ async fn answer(host: &Host, caller: OrganizationId, call: Call) -> Answer {
             if organization != caller {
                 return refused(Refusal::NotPermitted);
             }
-            view(host, &organization, after, now_ms).await
+            view(host, &organization, after, host.issued_at_ms()).await
         }
         Call::Publish { publication } => {
             let enterprise = match holder(host, publication.organization()).await {
@@ -442,22 +451,31 @@ fn caller(headers: &HeaderMap) -> Option<OrganizationId> {
     OrganizationId::new(value.strip_prefix(ORGANIZATION_PREFIX)?).ok()
 }
 
-async fn call(State(host): State<Arc<Host>>, headers: HeaderMap, body: String) -> (StatusCode, String) {
+async fn call(
+    State(host): State<Arc<Host>>,
+    headers: HeaderMap,
+    body: String,
+) -> (StatusCode, [(&'static str, String); 1], String) {
+    let boot = [(BOOT_HEADER, host.boot.clone())];
     let request = match decode_request(&body) {
         Ok(request) => request,
-        Err(problem) => return (StatusCode::BAD_REQUEST, problem.0),
+        Err(problem) => return (StatusCode::BAD_REQUEST, boot, problem.0),
     };
     let Request { id, call } = request;
     let Some(organization) = caller(&headers) else {
-        return (StatusCode::UNAUTHORIZED, format!("send {ACTOR_HEADER}: organization:<id>"));
+        return (
+            StatusCode::UNAUTHORIZED,
+            boot,
+            format!("send {ACTOR_HEADER}: organization:<id>"),
+        );
     };
     let response = Response {
         id,
         answer: answer(&host, organization, call).await,
     };
     match encode_response(&response) {
-        Ok(frame) => (StatusCode::OK, frame.to_string()),
-        Err(problem) => (StatusCode::INTERNAL_SERVER_ERROR, problem.0),
+        Ok(frame) => (StatusCode::OK, boot, frame.to_string()),
+        Err(problem) => (StatusCode::INTERNAL_SERVER_ERROR, boot, problem.0),
     }
 }
 
@@ -465,6 +483,8 @@ async fn health(State(host): State<Arc<Host>>) -> Json<Value> {
     Json(json!({
         "enterprise": host.enterprise.as_str(),
         "founder": host.founder.as_str(),
+        "boot": host.boot,
+        "refusals": Refusal::ALL.iter().map(|refusal| refusal.as_str()).collect::<Vec<_>>(),
         "maxAgeMs": host.max_age_ms,
         "orgs": host.orgs.iter().map(|(organization, of_one)| json!({
             "organization": organization.as_str(),
@@ -477,29 +497,22 @@ async fn health(State(host): State<Arc<Host>>) -> Json<Value> {
 #[serde(deny_unknown_fields, rename_all = "camelCase")]
 struct FaultChange {
     unavailable: Option<bool>,
-    clock_skew_ms: Option<i64>,
+    view_age_ms: Option<u64>,
 }
 
 async fn faults(State(host): State<Arc<Host>>, Json(change): Json<FaultChange>) -> Json<Value> {
     if let Some(unavailable) = change.unavailable {
         host.faults.unavailable.store(unavailable, Ordering::SeqCst);
     }
-    if let Some(skew) = change.clock_skew_ms {
-        host.faults.skew_ms.store(skew, Ordering::SeqCst);
+    if let Some(age) = change.view_age_ms {
+        host.faults
+            .view_age_ms
+            .store(i64::try_from(age).unwrap_or(i64::MAX), Ordering::SeqCst);
     }
     Json(json!({
         "unavailable": host.faults.unavailable.load(Ordering::SeqCst),
-        "clockSkewMs": host.faults.skew_ms.load(Ordering::SeqCst),
-        "nowMs": host.now_ms(),
+        "viewAgeMs": host.faults.view_age_ms.load(Ordering::SeqCst),
     }))
-}
-
-fn state_name(state: OrgState) -> &'static str {
-    match state {
-        OrgState::Joined => "joined",
-        OrgState::Leaving => "leaving",
-        OrgState::Left => "left",
-    }
 }
 
 fn invited(entry: &AuditEntry) -> Option<&str> {
@@ -558,7 +571,7 @@ async fn records(State(host): State<Arc<Host>>) -> Json<Value> {
         if !seen.insert(enterprise.clone()) {
             continue;
         }
-        let audit = host.store.audit(&enterprise).await;
+        let (record, audit) = settled(&host, &enterprise).await;
         for entry in &audit {
             if let AuditOutcome::Committed {
                 retired, created, ..
@@ -567,18 +580,32 @@ async fn records(State(host): State<Arc<Host>>) -> Json<Value> {
                 waiting.extend(retired.iter().chain(created.iter()).cloned());
             }
         }
-        let record = host.store.read(&enterprise).await;
         rows.push(json!({
             "enterprise": enterprise.as_str(),
             "revision": record.as_ref().map(|kept| kept.revision().get()),
             "orgs": record.as_ref().map(|kept| kept.orgs().map(|row| json!({
                 "organization": row.organization().as_str(),
-                "state": state_name(row.state()),
+                "state": row.state().as_str(),
             })).collect::<Vec<_>>()).unwrap_or_default(),
             "audit": audit.iter().map(outcome).collect::<Vec<_>>(),
         }));
     }
-    Json(json!({ "enterprises": rows }))
+    Json(json!({ "boot": host.boot, "enterprises": rows }))
+}
+
+async fn settled(
+    host: &Host,
+    enterprise: &EnterpriseId,
+) -> (Option<EnterpriseRecord>, Vec<AuditEntry>) {
+    loop {
+        let before = host.store.read(enterprise).await;
+        let audit = host.store.audit(enterprise).await;
+        let after = host.store.read(enterprise).await;
+        let revision = |record: &Option<EnterpriseRecord>| record.as_ref().map(EnterpriseRecord::revision);
+        if revision(&before) == revision(&after) {
+            return (after, audit);
+        }
+    }
 }
 
 async fn found(options: &Options, faults: Arc<Faults>) -> Result<Host, String> {
@@ -651,6 +678,7 @@ async fn found(options: &Options, faults: Arc<Faults>) -> Result<Host, String> {
         founder,
         orgs,
         max_age_ms: options.max_age_ms,
+        boot: format!("{}-{}", std::process::id(), wall_ms()),
     })
 }
 

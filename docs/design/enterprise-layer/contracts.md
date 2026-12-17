@@ -282,12 +282,19 @@ section 6 wire on loopback for the eval suite: binary `nessa-enterprise-eval`
 (`crates/nessa-enterprise/src/bin/eval_authority.rs`, feature `eval`),
 started by the `enterprise` fixture in `verification/eval/src/enterprise.ts`.
 It stands in only for what E1 owns: the calling organization comes from the
-`x-nessa-eval-actor` header instead of mutual TLS, an admin's `session` is read
-as their person id and acts on the one served enterprise, join proofs are not
-checked, and views carry an all-zero signature. Its eval-only control port
-pauses nothing itself (the world pauses the process), makes the store answer
-`unavailable`, skews the authority's clock and lists each enterprise's
-revision and audit outcomes. E1's pull request that adds `nessa enterprise
+`x-nessa-eval-actor` header instead of mutual TLS, so a view of another
+organization is refused by that caller binding, not by Cedar; an admin's
+`session` is read as their person id and acts on the one served enterprise;
+join proofs are not checked; views carry an all-zero signature; a frame that
+does not decode answers HTTP 400. The organizations it founds (`org-a`,
+`org-b`, ...) are its own, not the world's gateways; E2 replaces them with the
+gateways' ids and keys. Every answer carries an `x-nessa-eval-boot` header
+naming the process run, so a restarted authority's empty audit is never
+compared with answers from the run before. Its eval-only control port pauses
+nothing itself (the world pauses the process), makes the store answer
+`unavailable`, issues views dated older than max age (the holder's freshness
+check stays E2's), and lists each enterprise's revision and audit outcomes
+with the refusal codes it knows. E1's pull request that adds `nessa enterprise
 serve` points the fixture at it and deletes the stand-in.
 
 Two handoff rules E0b's rules do not yet hold, both owned by E2 with a model

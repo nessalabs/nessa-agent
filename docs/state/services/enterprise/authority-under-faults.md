@@ -50,8 +50,8 @@ modelCheck:
 
 The enterprise stress harness (ENT-8) runs an authority as a world process and
 calls it the way an organization gateway does. Its chaos hooks pause the
-process, make the store answer `unavailable`, move the authority's clock and
-fire several writers at one revision. Afterwards it checks that every answer
+process, make the store answer `unavailable`, issue views dated past their
+max age and fire several writers at one revision. Afterwards it checks that every answer
 the authority gave is true of its audit log.
 
 The hard part is the answer nobody saw. A paused authority keeps a request on
@@ -64,7 +64,8 @@ answer" is not "nothing changed".
 - **The store** owns the revision and the audit log, and writes both in one
   step.
 - **The writer** owns the revision it expects and the answer it saw.
-- **The harness** owns the pause and the store fault, and only reads the rest.
+- **The world** owns the pause (`world.faults`); **the harness** owns the
+  store fault, and both only read the rest.
 
 ## A writer's answer
 
@@ -103,8 +104,8 @@ Two writers, each sending one change, and at most two commits. The
 authority may pause, resume, lose its store and get it back at any time.
 
 The model does not cover an authority restart. The in-memory stand-in forgets
-everything when it restarts, so the harness starts a new epoch and checks
-answers only against the log of the incarnation that gave them. E1's durable
+everything when it restarts, so every answer carries the boot id of the run
+that gave it, and the harness checks answers only against that run's log. E1's durable
 stores make a restart keep the log.
 
 ## Negative controls and witnesses

@@ -12,7 +12,7 @@ export default story(
   async ({ world }) => {
     const harness = enterpriseOf(world)
     try {
-      await harness.holdViewPastMaxAge()
+      await harness.issueStaleViews()
       await harness.authorityDown()
       throw new Error(placeholder)
     } finally {
