@@ -19,21 +19,8 @@ export async function openHostPage(
     credential: options.credential,
     notices: true,
     zoomSteps: zoom.steps,
+    firstLaunch: options.firstLaunch === true,
   })
-  if (options.firstLaunch !== true) {
-    await page.addInitScript(() => {
-      try {
-        if (window.localStorage.getItem("nessa.desktop.activeWorkspace.v1") === null) {
-          window.localStorage.setItem(
-            "nessa.desktop.activeWorkspace.v1",
-            JSON.stringify({ activeWorkspaceId: "local", chosen: true }),
-          )
-        }
-      } catch (error) {
-        void error
-      }
-    })
-  }
   if (options.engine === "webkit") {
     await page.route(`${options.url}${HOST_PAGE}`, async (route) => {
       const response = await route.fetch()
