@@ -524,7 +524,7 @@
         "crates/nessa-server/src/composition/enterprise_command.rs"
       ],
       "stubs": [],
-      "consumes": ["ENT-0"],
+      "consumes": ["ENT-0", "P2-3", "P3-1"],
       "provides": ["EnterpriseSigner"],
       "stress": ["enterprise-join"],
       "done": false
@@ -535,7 +535,7 @@
       "owns": [],
       "creates": ["crates/nessa-gateway/src/enterprise/"],
       "stubs": [],
-      "consumes": ["ENT-0"],
+      "consumes": ["ENT-0", "P2-0", "P2-2", "P3-1"],
       "provides": ["SiblingTrust", "EnterpriseViewCache"],
       "stress": ["enterprise-of-one", "authority-down"],
       "done": false

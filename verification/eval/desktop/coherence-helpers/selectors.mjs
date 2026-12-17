@@ -520,7 +520,7 @@ export const keys = {
   zoomIn: "Meta+Equal",
   zoomOut: "Meta+Minus",
   zoomReset: "Meta+Digit0",
-  settings: "Meta+Comma",
+  settings: "ControlOrMeta+Comma",
   allow: "Meta+Enter",
   command: "Meta",
   deny: "Meta+Backspace",

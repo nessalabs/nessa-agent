@@ -52,6 +52,34 @@ The [review mapper](../crates/nessa-server/src/composition/issues/provider/revie
 projects [captured GitHub review data](../crates/nessa-server/tests/composition/github-review.json)
 into the same read-only review model as other providers.
 
+### GitHub as an MCP issue provider
+
+`crates/nessa-github-provider/` is GitHub as the built-in issue provider of
+[the MCP provider contract](../protocol/providers/mcp/README.md) (#2283), served
+as `nessa issue-provider github` on stdio and composed in
+[github_issue_provider.rs](../crates/nessa-server/src/composition/github_issue_provider.rs)
+from the one directory the gateway gives it (`NESSA_PROVIDER_DATA`). It replaces
+the opt-in adapter above, and the in-gateway GitHub mirror's scan (`nessa-issues` `Scan` and its five-minute look-back), which both go when the gateway switches over (#2283 P6). An issue with more than 1,100 comments cannot be read whole and makes its listing page unavailable. Every tool reply is measured whole, as the serialized JSON-RPC message, against the 1 MiB bound; a reply over it answers `unavailable`. Labels are read up to 100 and assignees up to 20 (GitHub allows 10 assignees); more labels than that are cut.
+
+| Path | Owns |
+| --- | --- |
+| `domain/scope.rs` | A scope is one repository by numeric id, `repository-<id>`, so a rename or transfer of the repository keeps it. |
+| `domain/sync/cursor.rs` | Where a scope's sync stands: a full listing from a null cursor, then passes of the issues updated since the last pass began less five minutes; a new repository name restarts as a full listing; after 96 passes the cursor expires so the gateway runs the full scan that is its only evidence of a deleted or transferred issue ([provider-scopes](state/services/gateway/provider-scopes.md)). |
+| `domain/intent.rs` | The record that makes a repeated comment intent the same action: none posts, `sending` is uncertain and never posts again, `posted` answers the same comment ([provider-writes](state/services/gateway/provider-writes.md#on-the-providers-side)). |
+| `domain/issue.rs`, `domain/reaction.rs` | An issue as GitHub shows it, and the eight GitHub reactions under their contract keys. |
+| `application/provider.rs` | The seven `provider_*` tools over the ports: every item shareable, `gone` for one issue deleted or moved out while the repository still reads, `revoked` when the repository does not, `conflict` for a read at another version. |
+| `application/content.rs`, `application/cursor_codec.rs` | The contract issue, `native`, and the version (a digest of everything returned, reactions included); the bookmark as an opaque base64url cursor, anything undecodable expired. |
+| `application/sign_in.rs` | The device-flow sign-in through the gateway crate's GitHub client, saved with its refresh token before it returns, and only if no sign-in or sign-out finished since it started (else it ends `Cancelled`). What each poll and account answer means is the gateway's (`github/application/device_flow.rs`), shared with the gateway's own sign-in. |
+| `infrastructure/github.rs`, `graph_queries.rs` | GraphQL reads and writes (node-id handles, cursor paging, `reactionGroups`), REST `/repositories/{id}` for the scope; GraphQL errors by type: only `NOT_FOUND`/`FORBIDDEN` is missing (revoked for the listing, gone for a write, re-checked against the repository for a read), `RATE_LIMITED` rate limited. Each provider operation reads the store's sign-in generation once when it starts and every request of it, token refresh included, goes ahead only under that generation, so a write is made as the account that started it or not at all, and a sign-out stops a running provider; a refused token is refreshed once when a refresh token is held. |
+| `infrastructure/intent_files.rs` | One file per intent under `intents/`: claimed with create-new before the post, so two processes on one directory cannot both post, then replaced by the posted record; an empty claim reads as sending. |
+| `infrastructure/sign_in_store.rs` | The token in the OS credential store, one entry per data directory; nothing in plain text. Every read and write holds `sign-in.lock` in the data directory. The store owns a generation (`sign-in/generation`, beside the lock and outside the secret, so a sign-out cannot reset it) that every sign-in and sign-out bumps; a device-flow save is a compare-and-set on it and a refresh is saved only under it, so a sign-out or new sign-in in another process is never overwritten. This is the provider's own sign-in identity, not the gateway vault's unlock generation (`GithubAccess`). A refresh that GitHub refuses is revoked; one that gets no answer is unavailable. Model: [provider sign-in](state/services/gateway/provider-sign-in.md). |
+| `infrastructure/mcp.rs`, `contract.rs`, `issue_details.html` | Newline JSON-RPC within the 1 MiB bound, every tool input and result checked against the built-in contract, and the `issue.details` slot page (no network, host styles). |
+
+[tests/synthetic.rs](../crates/nessa-github-provider/tests/synthetic.rs) runs the
+provider through the real GitHub client against a synthetic GitHub on loopback;
+[tests/conformance.rs](../crates/nessa-github-provider/tests/conformance.rs) runs the
+contract's conformance kit against it.
+
 ## Today
 
 Nessa has a Rust desktop host (window, tray, settings, OS integration), a React

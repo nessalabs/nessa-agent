@@ -11,7 +11,7 @@ use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_enterprise::application::{
     Authority, BindAnswer, EnterpriseFeed, EnterpriseIdSource, EnterpriseStore, StoreAnswer,
-    StoreFacts, ViewAnswer,
+    StoreFacts, StoreRead, ViewAnswer,
 };
 use nessa_enterprise::domain::{
     Actor, AuditCause, AuditEntry, AuditOutcome, Binding, Change, ClientId, EnterpriseId,
@@ -152,11 +152,15 @@ struct FaultyStore {
 
 #[async_trait]
 impl EnterpriseStore for FaultyStore {
-    async fn read(&self, enterprise: &EnterpriseId) -> Option<EnterpriseRecord> {
+    async fn found(&self, record: EnterpriseRecord, actor: &Actor, now_ms: u64) -> StoreAnswer {
+        self.inner.found(record, actor, now_ms).await
+    }
+
+    async fn read(&self, enterprise: &EnterpriseId) -> StoreRead<Option<EnterpriseRecord>> {
         self.inner.read(enterprise).await
     }
 
-    async fn holder_of(&self, organization: &OrganizationId) -> Option<EnterpriseId> {
+    async fn holder_of(&self, organization: &OrganizationId) -> StoreRead<Option<EnterpriseId>> {
         self.inner.holder_of(organization).await
     }
 
@@ -173,7 +177,7 @@ impl EnterpriseStore for FaultyStore {
         self.inner.apply(enterprise, expected, change, facts).await
     }
 
-    async fn audit(&self, enterprise: &EnterpriseId) -> Vec<AuditEntry> {
+    async fn audit(&self, enterprise: &EnterpriseId) -> StoreRead<Vec<AuditEntry>> {
         self.inner.audit(enterprise).await
     }
 
@@ -181,7 +185,7 @@ impl EnterpriseStore for FaultyStore {
         &self,
         enterprise: &EnterpriseId,
         revision: Revision,
-    ) -> Option<EnterpriseRecord> {
+    ) -> StoreRead<Option<EnterpriseRecord>> {
         self.inner.record_at(enterprise, revision).await
     }
 }
@@ -279,10 +283,17 @@ fn admin_change(host: &Host, change: AdminChange) -> Change {
 }
 
 async fn holder(host: &Host, organization: &OrganizationId) -> Result<EnterpriseId, Answer> {
-    host.store
-        .holder_of(organization)
-        .await
-        .ok_or_else(|| error(ErrorCode::UnknownEnterprise, "the organization is not held"))
+    match host.store.holder_of(organization).await {
+        Ok(Some(enterprise)) => Ok(enterprise),
+        Ok(None) => Err(error(
+            ErrorCode::UnknownEnterprise,
+            "the organization is not held",
+        )),
+        Err(_) => Err(error(
+            ErrorCode::Unavailable,
+            "the authority's store could not be read",
+        )),
+    }
 }
 
 async fn answer(host: &Host, caller: OrganizationId, call: Call) -> Answer {
@@ -415,6 +426,10 @@ async fn view(
         },
         ViewAnswer::NotModified => Answer::NotModified,
         ViewAnswer::NotHeld => error(ErrorCode::UnknownEnterprise, "the organization is not held"),
+        ViewAnswer::Unavailable => error(
+            ErrorCode::Unavailable,
+            "the authority's store could not be read",
+        ),
     }
 }
 
@@ -609,8 +624,8 @@ async fn pass(host: &Host) -> Pass {
         if !seen.insert(enterprise.clone()) {
             continue;
         }
-        let audit = host.store.audit(&enterprise).await;
-        let record = host.store.read(&enterprise).await;
+        let audit = host.store.audit(&enterprise).await.unwrap_or_default();
+        let record = host.store.read(&enterprise).await.ok().flatten();
         for entry in &audit {
             if let AuditOutcome::Committed {
                 retired, created, ..
@@ -643,7 +658,7 @@ async fn found(options: &Options, faults: Arc<Faults>) -> Result<Host, String> {
     let founder = ids.person_id();
     let named = |text: &str| PersonName::new(text).map_err(|error| error.to_string());
     memory
-        .create(
+        .found(
             EnterpriseRecord::served(ServedEnterprise {
                 id: options.enterprise.clone(),
                 name: EnterpriseName::new("Eval enterprise").map_err(|error| error.to_string())?,
@@ -659,18 +674,18 @@ async fn found(options: &Options, faults: Arc<Faults>) -> Result<Host, String> {
                     display_name: named("Founder")?,
                 },
             }),
-            Actor::Authority,
+            &Actor::Authority,
             0,
         )
         .await
-        .map_err(|refusal| refusal.as_str().to_owned())?;
+        .committed()?;
     let mut founded = vec![options.enterprise.clone()];
     let mut orgs = Vec::new();
     for (organization, keys) in &options.orgs {
         let of_one = ids.enterprise_id();
         let name = OrgName::new(organization.as_str()).map_err(|error| error.to_string())?;
         memory
-            .create(
+            .found(
                 EnterpriseRecord::of_one(EnterpriseOfOne {
                     id: of_one.clone(),
                     name: EnterpriseName::from(&name),
@@ -680,11 +695,11 @@ async fn found(options: &Options, faults: Arc<Faults>) -> Result<Host, String> {
                     keys: keys.clone(),
                     origin: None,
                 }),
-                Actor::Authority,
+                &Actor::Authority,
                 0,
             )
             .await
-            .map_err(|refusal| refusal.as_str().to_owned())?;
+            .committed()?;
         founded.push(of_one.clone());
         orgs.push((organization.clone(), of_one));
     }
@@ -744,6 +759,20 @@ async fn main() -> std::process::ExitCode {
         Err(problem) => {
             eprintln!("nessa-enterprise-eval: {problem}");
             std::process::ExitCode::FAILURE
+        }
+    }
+}
+
+trait Committed {
+    fn committed(self) -> Result<(), String>;
+}
+
+impl Committed for StoreAnswer {
+    fn committed(self) -> Result<(), String> {
+        match self {
+            StoreAnswer::Committed(_) => Ok(()),
+            StoreAnswer::Refused(refusal) => Err(refusal.as_str().to_owned()),
+            other => Err(format!("{other:?}")),
         }
     }
 }

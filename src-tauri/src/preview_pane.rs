@@ -492,7 +492,7 @@ impl BrowserLoop {
     fn start_shot(&mut self, app: &tauri::AppHandle, key: &str, ticket: u64) {
         let receiver = self
             .children
-            .with_view(key, |view| snapshot::take(&view.view))
+            .with_view(key, |view| snapshot::take(&view.view, false))
             .flatten();
         let Some(mut receiver) = receiver else {
             let current = self.agent.shot_site(ticket);
@@ -566,7 +566,9 @@ impl BrowserLoop {
     }
 
     fn everyday(&mut self, query: everyday::EverydayQuery) -> everyday::EverydayAnswer {
-        let key = query.key().to_owned();
+        let Some(key) = query.key().map(str::to_owned) else {
+            return everyday::answer_history(&self.children.backend().everyday, query);
+        };
         let Some(child) = self.children.child_mut(&key) else {
             return everyday::EverydayAnswer::refused("Browser pane closed");
         };
@@ -661,7 +663,14 @@ pub enum Action {
         bounds: Option<Bounds>,
     },
     Read,
-    Snapshot,
+    Snapshot {
+        #[serde(default)]
+        full: bool,
+    },
+    Zoom {
+        factor: f64,
+    },
+    Print,
     Back,
     Forward,
     Reload,
@@ -874,7 +883,14 @@ pub async fn browser_profile(
             let _ = commands.0.send(Request::Profile(query, reply));
         })
         .map_err(|err| err.to_string())?;
-    result.await.map_err(|_| "Desktop window closed".to_owned())
+    let answer = result
+        .await
+        .map_err(|_| "Desktop window closed".to_owned())?;
+    if matches!(answer, ProfileAnswer::Wiped) {
+        use tauri::Emitter;
+        let _ = window.emit(crate::host::BROWSER_HISTORY, ());
+    }
+    Ok(answer)
 }
 
 #[tauri::command]
@@ -888,6 +904,10 @@ pub async fn browser_everyday(
             "Browser pane requires the desktop window",
         ));
     }
+    let changes_history = matches!(
+        query,
+        everyday::EverydayQuery::ForgetVisit { .. } | everyday::EverydayQuery::ClearHistory
+    );
     let (reply, result) = tokio::sync::oneshot::channel();
     let commands = deps.browser_commands.clone();
     window
@@ -895,7 +915,14 @@ pub async fn browser_everyday(
             let _ = commands.0.send(Request::Everyday(query, reply));
         })
         .map_err(|err| err.to_string())?;
-    result.await.map_err(|_| "Desktop window closed".to_owned())
+    let answer = result
+        .await
+        .map_err(|_| "Desktop window closed".to_owned())?;
+    if changes_history && matches!(answer, everyday::EverydayAnswer::Ok) {
+        use tauri::Emitter;
+        let _ = window.emit(crate::host::BROWSER_HISTORY, ());
+    }
+    Ok(answer)
 }
 
 pub fn take_browser_menu(app: &tauri::AppHandle, id: &str) -> bool {
@@ -1551,6 +1578,13 @@ impl NativeBrowser for WryBrowser {
                 return Ok((None, None));
             }
             Action::Reload => view.reload(),
+            Action::Zoom { factor } => {
+                if !factor.is_finite() || !(0.25..=5.0).contains(&factor) {
+                    return Err("Invalid page zoom".into());
+                }
+                view.zoom(factor)
+            }
+            Action::Print => view.print(),
             Action::OpenInBrowser => {
                 let live = current_url(view)?;
                 if live == nessa_browser_policy::blocked_page_url() {
@@ -1577,7 +1611,7 @@ impl NativeBrowser for WryBrowser {
                 };
                 return Ok((Some(page), pending));
             }
-            Action::Snapshot => {
+            Action::Snapshot { full } => {
                 let (store_back, store_forward) = child.travel_flags();
                 let mut page = Page::at(
                     current_url(view)?,
@@ -1586,7 +1620,7 @@ impl NativeBrowser for WryBrowser {
                 );
                 page.store_back = store_back;
                 page.store_forward = store_forward;
-                return Ok((Some(page), snapshot::take(view).map(Pending::Picture)));
+                return Ok((Some(page), snapshot::take(view, full).map(Pending::Picture)));
             }
             Action::Navigate { .. }
             | Action::Show { .. }

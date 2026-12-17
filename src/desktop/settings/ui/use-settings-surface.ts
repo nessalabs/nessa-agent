@@ -62,6 +62,7 @@ import {
   type SettingsTab,
   type SettingsTabId,
 } from "../model/settings-catalogue"
+import { isSettingsKey } from "../model/settings-keys"
 
 /** ⌘B shows and hides Settings' sidebar, as it does the window's. */
 const sidebarChord: Chord = { code: "KeyB", command: true }
@@ -300,6 +301,7 @@ export function useSettingsSurface({
       if (!commandKey(event, isMac) && !event.ctrlKey) return
       // The zoom is the window's, not the workspace's: it works here too.
       if (zoomShortcuts.some(({ chord }) => matchesChord(event, chord, isMac))) return
+      if (isSettingsKey(event)) return
       event.stopPropagation()
       if (matchesChord(event, searchChord, isMac)) {
         event.preventDefault()

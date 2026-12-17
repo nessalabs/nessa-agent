@@ -1,6 +1,7 @@
 use serde::{Deserialize, Serialize};
 
-use super::store::{DownloadWire, PermissionWire, VisitWire};
+use super::journal::{VisitRowWire, VisitWire};
+use super::store::{DownloadWire, PermissionWire};
 
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase")]
@@ -45,6 +46,16 @@ pub enum EverydayQuery {
     ShowMenu {
         key: String,
     },
+    HistoryList {
+        #[serde(default)]
+        query: String,
+        #[serde(default)]
+        before: Option<String>,
+    },
+    ForgetVisit {
+        id: String,
+    },
+    ClearHistory,
 }
 
 #[derive(Serialize)]
@@ -63,6 +74,10 @@ pub enum EverydayAnswer {
     Travel {
         url: Option<String>,
     },
+    Visits {
+        rows: Vec<VisitRowWire>,
+        more: bool,
+    },
     Ok,
     Refused {
         message: String,
@@ -70,8 +85,8 @@ pub enum EverydayAnswer {
 }
 
 impl EverydayQuery {
-    pub fn key(&self) -> &str {
-        match self {
+    pub fn key(&self) -> Option<&str> {
+        Some(match self {
             Self::Downloads { key }
             | Self::OpenDownload { key, .. }
             | Self::RevealDownload { key, .. }
@@ -82,7 +97,10 @@ impl EverydayQuery {
             | Self::Search { key, .. }
             | Self::Travel { key, .. }
             | Self::ShowMenu { key } => key,
-        }
+            Self::HistoryList { .. } | Self::ForgetVisit { .. } | Self::ClearHistory => {
+                return None
+            }
+        })
     }
 }
 

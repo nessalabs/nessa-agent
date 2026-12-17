@@ -49,33 +49,37 @@ export default story(
         const w = window as unknown as { __clockCounts?: ClockCounts }
         const counts: ClockCounts = { starts: 0, stops: 0, ticks: 0, intervals: [] }
         w.__clockCounts = counts
-        const origSet = window.setInterval.bind(window)
-        const origClear = window.clearInterval.bind(window)
+        const origSet = window.setTimeout.bind(window)
+        const origClear = window.clearTimeout.bind(window)
         const tracked = new Set<number>()
-        window.setInterval = ((cb: TimerHandler, delay?: number, ...args: unknown[]) => {
-          const isClock = delay === 1000 || delay === 30_000 || delay === 60_000
+        const clockDelay = (delay: number | undefined) =>
+          delay === 1000 || delay === 30_000 || delay === 60_000
+        window.setTimeout = ((cb: TimerHandler, delay?: number, ...args: unknown[]) => {
+          const isClock = clockDelay(delay) && typeof cb === "function"
+          let handle = 0
           const wrapped: TimerHandler =
             isClock && typeof cb === "function"
               ? (...cbArgs: unknown[]) => {
+                  tracked.delete(handle)
                   counts.ticks += 1
                   cb(...cbArgs)
                 }
               : cb
-          const handle = origSet(wrapped, delay, ...args)
+          handle = origSet(wrapped, delay, ...args)
           if (isClock && delay !== undefined) {
             counts.starts += 1
             counts.intervals.push(delay)
             tracked.add(handle)
           }
           return handle
-        }) as typeof window.setInterval
-        window.clearInterval = ((handle?: number) => {
+        }) as typeof window.setTimeout
+        window.clearTimeout = ((handle?: number) => {
           if (handle !== undefined && tracked.has(handle)) {
             counts.stops += 1
             tracked.delete(handle)
           }
           origClear(handle)
-        }) as typeof window.clearInterval
+        }) as typeof window.clearTimeout
       })
 
       await page.goto(sampleUrl)
@@ -89,7 +93,7 @@ export default story(
       const initial = await readCounts()
       assert.ok(
         initial !== null && initial.starts > 0,
-        "ClockProvider must start interval timers",
+        "ClockProvider must start its clock timers",
       )
       assert.equal(initial.ticks, 0, "no tick should publish before interval elapses")
 
@@ -145,7 +149,7 @@ export default story(
       )
       assert.ok(
         afterLeave.stops >= beforeLeave.stops,
-        "unmounting overview consumers must not leak active intervals",
+        "unmounting overview consumers must not leak active clock timers",
       )
 
       await page.goto("about:blank")

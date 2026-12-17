@@ -1,6 +1,7 @@
-import { Suspense, useCallback, useEffect, useState } from "react"
+import { Suspense, useCallback, useEffect, useRef, useState } from "react"
 import type { HostKind } from "../../../host/features"
 import { isSettingsTab, type SettingsTabId } from "../model/settings-catalogue"
+import { isSettingsKey } from "../model/settings-keys"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 
 /**
@@ -52,6 +53,14 @@ export function useSettingsOpening(): {
 } {
   const [open, setOpen] = useState(false)
   const [tab, setTab] = useState<SettingsTabId | undefined>(undefined)
+  const close = useCallback(() => {
+    setOpen(false)
+    window.dispatchEvent(new CustomEvent(settingsClosedEvent))
+  }, [])
+  const openRef = useRef(open)
+  useEffect(() => {
+    openRef.current = open
+  }, [open])
   useEffect(() => {
     const show = (event: Event) => {
       // Only a tab Settings has: anything else — a click's event handed on
@@ -62,8 +71,17 @@ export function useSettingsOpening(): {
       setOpen(true)
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key === ",") {
+      if (isSettingsKey(event)) {
         event.preventDefault()
+        if (event.repeat) return
+        if (openRef.current) {
+          const holder = document.activeElement?.closest(
+            '[role="dialog"],[role="alertdialog"]',
+          )
+          if (holder && !holder.matches(".settings")) return
+          close()
+          return
+        }
         setTab(undefined)
         setOpen(true)
       }
@@ -74,11 +92,7 @@ export function useSettingsOpening(): {
       window.removeEventListener(openEvent, show)
       window.removeEventListener("keydown", onKeyDown)
     }
-  }, [])
-  const close = useCallback(() => {
-    setOpen(false)
-    window.dispatchEvent(new CustomEvent(settingsClosedEvent))
-  }, [])
+  }, [close])
   return { open, tab, close }
 }
 

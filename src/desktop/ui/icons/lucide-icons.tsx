@@ -103,6 +103,7 @@ import {
   type LucideIcon,
   Download,
   VenetianMask,
+  History,
 } from "lucide-react"
 import type { DesktopIconComponent, DesktopIconFamily } from "./icon-contract"
 
@@ -195,6 +196,7 @@ export const lucideIcons: DesktopIconFamily = {
   privacy: lucide(ShieldCheck),
   downloads: lucide(Download),
   privateBrowsing: lucide(VenetianMask),
+  history: lucide(History),
   teams: lucide(Users),
   advanced: lucide(FlaskConical),
   about: lucide(Info),

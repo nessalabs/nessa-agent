@@ -60,9 +60,9 @@ export default story(
       "Forward",
       "Reload",
       "Web address",
-      "Open in browser",
       "Downloads",
       "Private browsing",
+      "More",
     ])
 
     assert.deepEqual(window.errors(), [])

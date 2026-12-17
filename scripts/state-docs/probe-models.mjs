@@ -66,6 +66,7 @@ import { probes as sshWeb } from "./probes/ssh-web.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
+import { probes as browserPageCover } from "./probes/browser-page-cover.mjs"
 import { probes as browserProfile } from "./probes/browser-profile.mjs"
 import { probes as browserBridgeGrant } from "./probes/browser-bridge-grant.mjs"
 import { probes as browserBridgeEffect } from "./probes/browser-bridge-effect.mjs"
@@ -147,6 +148,7 @@ import { probes as enterprisePersonLifecycle } from "./probes/person-lifecycle.m
 import { probes as enterpriseVisitorSession } from "./probes/visitor-session.mjs"
 import { probes as enterpriseVisitorConnection } from "./probes/visitor-connection.mjs"
 import { probes as enterpriseCrossOrgShare } from "./probes/cross-org-share.mjs"
+import { probes as enterpriseAuthorityStoreWrite } from "./probes/authority-store-write.mjs"
 import { probes as enterpriseLeaveCarry } from "./probes/leave-carry.mjs"
 import { probes as enterpriseJoinStanding } from "./probes/join-standing.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
@@ -215,6 +217,7 @@ const probes = [
   ...hostBundle,
   ...cloudBoxInstall,
   ...browserTabPreview,
+  ...browserPageCover,
   ...browserProfile,
   ...browserBridgeGrant,
   ...browserBridgeEffect,
@@ -298,6 +301,7 @@ const probes = [
   ...enterpriseVisitorSession,
   ...enterpriseVisitorConnection,
   ...enterpriseCrossOrgShare,
+  ...enterpriseAuthorityStoreWrite,
   ...enterpriseLeaveCarry,
   ...enterpriseJoinStanding,
   ...agentRuntimes,
