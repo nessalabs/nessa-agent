@@ -314,7 +314,7 @@ impl McpRun<'_> {
         };
         let (audit, discussion) = self.run(listing, discuss, operation).await?;
         if !listing || audit.outcome == MirrorOutcome::Revoked {
-            self.record(audit.outcome).await;
+            self.record(audit.outcome).await?;
         }
         if listing {
             let revoked = audit.outcome == MirrorOutcome::Revoked;
@@ -413,27 +413,29 @@ impl McpRun<'_> {
         Ok(ResultView::Synced(super::issue_source::sync_status(&view)))
     }
 
-    async fn record(&self, outcome: MirrorOutcome) {
+    async fn record(&self, outcome: MirrorOutcome) -> Result<(), &'static str> {
         let outcome = match outcome {
             MirrorOutcome::Complete => SyncOutcome::Complete,
             MirrorOutcome::Paging => SyncOutcome::Paging,
             MirrorOutcome::Revoked => SyncOutcome::Unauthorized,
             MirrorOutcome::Unavailable => SyncOutcome::Unreachable,
-            MirrorOutcome::SourceMoved => return,
+            MirrorOutcome::SourceMoved => return Ok(()),
         };
-        let Some(issues) = self.state.issues.as_ref() else {
-            return;
-        };
-        let recorded = self
+        let issues = self.state.issues.as_ref().ok_or(UNAVAILABLE)?;
+        match self
             .source
             .mirrors
             .mirror_synced(self.mirror_binding(), outcome, issues.now_millis())
-            .await;
-        if matches!(recorded, Ok(Ok(()))) {
-            if let Some(sources) = issues.sources() {
-                sources.mirrors_changed(&self.binding.owner, &self.binding.project);
-            }
+            .await
+        {
+            Ok(Ok(())) => {}
+            Ok(Err(_)) => return Err("issue_source_stale"),
+            Err(_) => return Err(UNAVAILABLE),
         }
+        if let Some(sources) = issues.sources() {
+            sources.mirrors_changed(&self.binding.owner, &self.binding.project);
+        }
+        Ok(())
     }
 
     async fn run(
