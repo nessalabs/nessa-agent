@@ -6,7 +6,6 @@ import { chatRow } from "../pages/rows.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 
 const CHATS = 120
-const PARALLEL = 8
 const CHANGE_BYTES = 4_096
 
 type ListedFrame = {
@@ -62,26 +61,22 @@ export default story(
       title: `Wide chat ${index}`,
     }))
 
-    for (let start = 0; start < chats.length; start += PARALLEL) {
-      const batch = chats.slice(start, start + PARALLEL)
-      await Promise.all(
-        batch.map(async ({ conversationId, text, title }) => {
-          await client.conversation.create({ conversationId, agent: agent.kind })
-          await client.conversation.submit(
-            client.conversation.prepare(conversationId, text),
-          )
-          await waitFor(
-            async () => {
-              const view = await client.conversation.read(conversationId)
-              return view.messages.some((message) => message.status === "completed")
-            },
-            (done) => done,
-            abort,
-            `wide chat ${title} to settle`,
-          )
-          await client.conversation.rename(conversationId, title)
-        }),
+    for (const { conversationId, text, title } of chats) {
+      await client.conversation.create({ conversationId, agent: agent.kind })
+      await agent.queueTurn({
+        steps: [{ do: "text", chunks: [text] }, { do: "end" }],
+      })
+      await client.conversation.submit(client.conversation.prepare(conversationId, text))
+      await waitFor(
+        async () => {
+          const view = await client.conversation.read(conversationId)
+          return view.messages.some((message) => message.status === "completed")
+        },
+        (done) => done,
+        abort,
+        `wide chat ${title} to settle`,
       )
+      await client.conversation.rename(conversationId, title)
     }
 
     const sockets: PlaywrightWebSocket[] = []
