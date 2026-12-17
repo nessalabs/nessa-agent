@@ -157,19 +157,25 @@ export const probes = [
   {
     document: "gateway-provider-writes",
     name: "Retry a comment after its reply was lost",
-    expectedRules: ["CommentPostedAtMostOnce"],
+    expectedRules: ["CommentPostedAtMostOnce", "AppliedIsTrue", "DeniedSentNothing"],
     mutate: (spec) =>
       spec.replace(`  /\\ receipt' = "unknown"\n`, `  /\\ receipt' = "intended"\n`),
   },
   {
     document: "gateway-provider-writes",
     name: "Resend a dispatched comment after a restart",
-    expectedRules: ["CommentPostedAtMostOnce"],
+    expectedRules: ["CommentPostedAtMostOnce", "AppliedIsTrue", "DeniedSentNothing"],
     mutate: (spec) =>
       spec.replace(
         `receipt' = IF receipt = "dispatched" THEN "unknown" ELSE receipt`,
         `receipt' = IF receipt = "dispatched" THEN "intended" ELSE receipt`,
       ),
+  },
+  {
+    document: "gateway-provider-writes",
+    name: "Post a comment for an intent the provider has already seen",
+    expectedRules: ["CommentPostedAtMostOnce", "AppliedIsTrue"],
+    mutate: (spec) => spec.replace(`  /\\ IF ledger = "none"\n`, `  /\\ IF ~posting\n`),
   },
   {
     document: "gateway-provider-writes",
@@ -229,6 +235,25 @@ export const probes = [
       spec.replace(
         "    /\\ known' = IF e.orphan THEN FALSE ELSE known\n    /\\ UNCHANGED <<desired, shown, owed, toggles, sends, restarts>>",
         "    /\\ UNCHANGED <<desired, shown, known, owed, toggles, sends, restarts>>",
+      ),
+  },
+  {
+    document: "gateway-provider-scopes",
+    name: "Leave the scope a moved issue came from as it was",
+    expectedRules: ["CaughtUpMatchesUpstream"],
+    mutate: (spec) =>
+      spec
+        .replace("scanning[t] \\/ t \\in left", "scanning[t]")
+        .replace("IF t \\in left THEN epoch[t] + 1", "IF FALSE THEN epoch[t] + 1"),
+  },
+  {
+    document: "gateway-provider-scopes",
+    name: "Close every mirror a full scan did not list, in any scope",
+    expectedRules: ["CaughtUpMatchesUpstream"],
+    mutate: (spec) =>
+      spec.replace(
+        "{h \\in Handles \\ puts: OpenIn(h, s)}",
+        "{h \\in Handles \\ puts: mirrors[h].open}",
       ),
   },
 ]
