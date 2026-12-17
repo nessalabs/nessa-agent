@@ -288,8 +288,9 @@ It stands in only for what E1 owns: the calling organization comes from the
 organization fails that caller binding with HTTP 403, outside the wire's
 refusal codes and the audit log, as a missing header fails with 401; an
 admin's `session` is read as their person id and acts on the one served
-enterprise; join proofs are not checked; views carry an all-zero signature; a
-frame that does not decode answers HTTP 400. The step from a wire call to an
+enterprise; join proofs are not checked; views carry an all-zero signature and no
+rotations, so `receive` drops them as `UnknownKey` and no real gateway is
+pointed at the stand-in; a frame that does not decode answers HTTP 400. The step from a wire call to an
 authority call (which enterprise holds the caller, `busy` after retries,
 `conflict` for an admin's stale revision) follows sections 4 and 6 and lives
 in the stand-in until E1's `serve` owns it. The organizations it founds

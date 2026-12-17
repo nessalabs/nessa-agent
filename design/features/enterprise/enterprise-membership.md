@@ -62,7 +62,6 @@ nessa-agent#1884.
 - [x] `contracts` domain types, `decide`, `view_for`, `apply_view`, wire schema and vectors, in-memory authority with Cedar (E0b).
 - [x] `model` AuthorityStoreWrite with negative controls: one write row, fence and audit inside the transaction, retired ids kept (E1a).
 - [x] `authority` SQL stores on SQLite and Postgres with the shared store suite (E1a).
-- [ ] `authority` signer and key rotation, `nessa enterprise serve`, embedded composition (E1b, E1c).
 - [x] `model` OrgLeaveCarry and JoinStanding with negative controls (E2, the two handoff rules).
 - [x] `handoff` a finished leave carries exactly the carried set; a join keeps standings (E2, PR ENT-2a).
 - [ ] `handoff-link` the organization's link publishes before it asks to leave (model rule enterprise-leave-carry#OwnLeaveKeepsMembers, E2, PR ENT-2b).
