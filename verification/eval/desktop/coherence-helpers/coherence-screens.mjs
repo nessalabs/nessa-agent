@@ -2135,7 +2135,12 @@ async function answerBrowserPane(page) {
             ? []
             : [
                 { id: "3", url: "https://example.com/", title: "Example Domain", at },
-                { id: "2", url: "https://docs.example.org/guide", title: "Guide", at: at - 3e6 },
+                {
+                  id: "2",
+                  url: "https://docs.example.org/guide",
+                  title: "Guide",
+                  at: at - 3e6,
+                },
                 { id: "1", url: "https://news.example.net/", title: "", at: at - 9e7 },
               ]
           return Promise.resolve({ kind: "visits", rows, more: false })

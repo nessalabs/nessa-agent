@@ -42,13 +42,17 @@ export const probes = [
     document,
     name: "Take a picture that answers an older request",
     expectedRules: ["LatestPicture"],
-    mutate: (spec) => spec.replace(`/\\ f.ask = c.ask /\\ f.g = c.g IN`, `/\\ f.g = c.g IN`),
+    mutate: (spec) =>
+      spec.replace(`/\\ f.ask = c.ask /\\ f.g = c.g IN`, `/\\ f.g = c.g IN`),
   },
   {
     document,
     name: "Let the overlay show while the page is still being hidden",
     expectedRules: ["OverlaySeenOverHiddenPage"],
     mutate: (spec) =>
-      spec.replace(`  \\/ x.k \\in {"painting", "hiding"}\n`, `  \\/ x.k \\in {"painting"}\n`),
+      spec.replace(
+        `  \\/ x.k \\in {"painting", "hiding"}\n`,
+        `  \\/ x.k \\in {"painting"}\n`,
+      ),
   },
 ]
