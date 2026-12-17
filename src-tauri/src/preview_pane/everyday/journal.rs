@@ -1,18 +1,8 @@
-//! The profile's browsing history: every page it opened, newest last, with
-//! the time it was opened. The History tab lists and searches it, and the
-//! address field searches it as the person types. A tab's back and forward
-//! list is a separate thing, kept per tab in the store.
-//!
-//! The journal is the only owner of history. The time of a visit is given by
-//! the caller, read from the one wall clock, so the journal itself is pure.
-
 use serde::Serialize;
 use serde_json::{json, Value};
 
-/// The newest visits kept. Older ones are dropped as new ones come.
 pub(in crate::preview_pane) const MAX_VISITS: usize = 2_000;
 
-/// The most visits one list answer carries; the History tab asks for more.
 pub(in crate::preview_pane) const PAGE: usize = 200;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -42,7 +32,6 @@ pub struct VisitRowWire {
     pub id: String,
     pub url: String,
     pub title: String,
-    /// Milliseconds since the Unix epoch.
     pub at: u64,
 }
 
@@ -55,13 +44,10 @@ pub(in crate::preview_pane) struct Found {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub(in crate::preview_pane) struct Listed {
     pub rows: Vec<VisitRowWire>,
-    /// Older matching visits remain past the last row.
     pub more: bool,
 }
 
 impl Journal {
-    /// A page was opened. The same page as the newest visit again (another
-    /// tab opening it, say) moves that visit's time instead of adding a row.
     pub(in crate::preview_pane) fn visit(&mut self, url: &str, title: &str, at: u64) {
         if let Some(last) = self.visits.last_mut() {
             if last.url == url {
@@ -85,7 +71,6 @@ impl Journal {
         }
     }
 
-    /// A page learnt its title after it was opened. Returns whether a row changed.
     pub(in crate::preview_pane) fn retitle(&mut self, url: &str, title: &str) -> bool {
         if title.is_empty() {
             return false;
@@ -99,8 +84,6 @@ impl Journal {
         }
     }
 
-    /// The address field's suggestions: the newest pages matching `query`,
-    /// each page once, at most `limit`, and how many more pages matched.
     pub(in crate::preview_pane) fn search(&self, query: &str, limit: usize) -> Found {
         let needle = query.trim().to_lowercase();
         let mut seen: Vec<&str> = Vec::new();
@@ -126,8 +109,6 @@ impl Journal {
         Found { visits, omitted }
     }
 
-    /// The History tab's rows: visits matching `query` (every visit when it is
-    /// empty), newest first, older than the visit `before` when given.
     pub(in crate::preview_pane) fn list(&self, query: &str, before: Option<u64>) -> Listed {
         let needle = query.trim().to_lowercase();
         let mut rows = Vec::new();
@@ -153,7 +134,6 @@ impl Journal {
         Listed { rows, more }
     }
 
-    /// Removes one visit. Returns whether it was there.
     pub(in crate::preview_pane) fn forget(&mut self, id: u64) -> bool {
         let before = self.visits.len();
         self.visits.retain(|visit| visit.id != id);
@@ -176,8 +156,6 @@ impl Journal {
         })
     }
 
-    /// Reads a saved journal; rows that do not parse, repeat an id, or break
-    /// the oldest-first order are dropped.
     pub(in crate::preview_pane) fn restore(
         value: &Value,
         valid_url: impl Fn(&str) -> bool,

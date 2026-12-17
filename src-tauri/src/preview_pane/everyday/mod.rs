@@ -11,7 +11,6 @@ pub(in crate::preview_pane) use message::{page_channel, page_script};
 pub(in crate::preview_pane) use session::{begin_download, end_download};
 pub(in crate::preview_pane) use store::EverydayStores;
 
-/// Answers a History tab query from the profile's journal.
 pub(in crate::preview_pane) fn answer_history(
     stores: &std::rc::Rc<std::cell::RefCell<EverydayStores>>,
     query: EverydayQuery,

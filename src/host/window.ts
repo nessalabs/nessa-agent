@@ -2116,9 +2116,7 @@ export async function previewPane(
       }
     | { kind: "navigate"; url: string }
     | { kind: "place"; bounds: PreviewBounds | null }
-    /** `full`: the page's own size, drawn in its place under an overlay. */
     | { kind: "snapshot"; full?: boolean }
-    /** The page's zoom, 1 for actual size. */
     | { kind: "zoom"; factor: number }
     | {
         kind:

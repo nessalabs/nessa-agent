@@ -7,11 +7,6 @@ export type HistoryGroup = {
   readonly rows: readonly VisitRow[]
 }
 
-/**
- * Visits, newest first, in one group per local day, headed as every list in
- * the app heads its days. Rows keep the order they came in; a row out of
- * order starts no second group for a day already seen.
- */
 export function historyGroups(rows: readonly VisitRow[], now: number): HistoryGroup[] {
   const groups: { id: string; label: string; rows: VisitRow[] }[] = []
   const byDay = new Map<number, { id: string; label: string; rows: VisitRow[] }>()

@@ -46,7 +46,6 @@ pub enum EverydayQuery {
     ShowMenu {
         key: String,
     },
-    /// The History tab's rows; it has no page of its own, so no key.
     HistoryList {
         #[serde(default)]
         query: String,
@@ -86,7 +85,6 @@ pub enum EverydayAnswer {
 }
 
 impl EverydayQuery {
-    /// The page a query is about, or none for the profile's history.
     pub fn key(&self) -> Option<&str> {
         Some(match self {
             Self::Downloads { key }

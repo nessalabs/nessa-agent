@@ -7,12 +7,10 @@ export function startOfDay(at: number): number {
   return new Date(date.getFullYear(), date.getMonth(), date.getDate()).getTime()
 }
 
-/** The time of day, as the clock says it: 07:48. */
 export function clockTime(atMs: number): string {
   return clock.format(atMs)
 }
 
-/** The day a time falls on, as a list heads it: Today, Yesterday, Monday, Nov 3. */
 export function dayLabel(atMs: number, now: number): string {
   const days = Math.round((startOfDay(now) - startOfDay(atMs)) / 86_400_000)
   if (days <= 0) return "Today"
@@ -21,7 +19,6 @@ export function dayLabel(atMs: number, now: number): string {
   return monthDay.format(atMs)
 }
 
-/** "Today 07:48": a day and the time on it. */
 export function dayAndTime(atMs: number, now: number): string {
   return `${dayLabel(atMs, now)} ${clockTime(atMs)}`
 }

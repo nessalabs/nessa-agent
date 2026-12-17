@@ -8,14 +8,6 @@ import { useBrowserOverlay } from "./overlay-hold"
 
 type Part = "history" | "site-data"
 
-/**
- * What a browser's Clear browsing data does here. Cookies, cache and site
- * data live in the one kept browser profile, so clearing them is the same
- * wipe as Settings › Browser › Sign out of all: every open page is closed,
- * the profile's store is removed, and the pages reopen signed out. That wipe
- * also removes history, the downloads list and site permissions, which is
- * why its row says so.
- */
 export function ClearBrowsingDialog({ onClose }: { onClose: () => void }) {
   const [parts, setParts] = useState<Part[]>(["history"])
   const [busy, setBusy] = useState(false)

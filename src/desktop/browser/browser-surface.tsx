@@ -87,9 +87,7 @@ async function closeSurface(key: string) {
 export interface BrowserControls {
   /** Puts the caret in the address bar with the address selected, as ⌘L does in a browser. */
   focusAddress(): void
-  /** Takes a card-sized picture of the page now. */
   takePicture?(): void
-  /** Takes a full-size picture of the page ahead of an overlay likely to come. */
   prepareCover?(): void
 }
 
@@ -109,7 +107,6 @@ function originOf(url: string): string {
 
 type CoverRect = { left: number; top: number; width: number; height: number }
 
-/** The page's own picture, drawn where the page is while it stands in for it. */
 function PageCoverImage({
   cover,
   rect,
@@ -137,7 +134,6 @@ function PageCoverImage({
       onError={() => onFailed(ask)}
       onLoad={(event) => {
         if (cover.kind !== "painting") return
-        // Decoded and drawn: two frames after decode the picture is on screen.
         void event.currentTarget
           .decode()
           .catch(() => undefined)
@@ -196,11 +192,9 @@ export function BrowserSurface({
   const [downloadsOpen, setDownloadsOpen] = useState(false)
   const [clearOpen, setClearOpen] = useState(false)
   const [zoom, setZoom] = useState(1)
-  // The factor the native page has now; it follows the site's (page-zoom.ts).
   const zoomRef = useRef(1)
   const zoomedOn = useRef("")
   const followZoom = useCallback(async (key: string, url: string) => {
-    // A private tab's own zoom is never kept, so it lasts while it stays on the site.
     const keep = privateRef.current && sameSite(zoomedOn.current, url)
     zoomedOn.current = url
     if (keep) return
@@ -264,8 +258,6 @@ export function BrowserSurface({
       return
     pictureListener.current?.({ url: page.url, image: page.snapshot })
   }, [])
-  // The page cover (page-cover.ts): one reducer, and the one native request
-  // each of its states needs, issued once per request number.
   const coverStep = useCallback(
     (event: PageCoverEvent) => {
       const previous = coverRef.current
@@ -276,7 +268,6 @@ export function BrowserSurface({
       const key = owner.current
       if (key) holdOverlays(key, holdsOverlay(next) ? overlaysOver.current : [])
       if (next.kind === "painting" && previous.kind !== "painting" && slot.current) {
-        // The picture goes exactly where the page is drawn.
         const at = slot.current.getBoundingClientRect()
         const zoom = Number(document.documentElement.dataset.zoom ?? 1)
         const bounds = placed.current
@@ -292,7 +283,6 @@ export function BrowserSurface({
               }
             : null,
         )
-        // A picture that never draws falls back to hiding the page bare.
         const ask = next.ask
         setTimeout(() => coverStep({ kind: "failed", ask }), pageCover.askMs)
       }
@@ -356,8 +346,6 @@ export function BrowserSurface({
     coverRef.current = stepCover(coverRef.current, { kind: "reset" })
     setCover(coverRef.current)
   }, [])
-  // Which overlays are over the page now, and what the cover does about them:
-  // the ones found are the ones held unseen while the cover holds.
   const overlayCheck = useCallback(
     (place: BrowserPlace | null, generation: number) => {
       overlaysOver.current = place?.kind === "overlay" ? place.over : []
@@ -672,8 +660,6 @@ export function BrowserSurface({
           const place = visible.current ? browserPlace(slot.current) : null
           const bounds = place?.kind === "shown" ? place.bounds : null
           overlayCheck(place, generation)
-          // While the cover swaps the page for its picture, it alone places
-          // the page; otherwise the page follows its slot.
           const following =
             coverRef.current.kind === "live" || coverRef.current.kind === "asking"
           if (following && place?.kind !== "overlay") {

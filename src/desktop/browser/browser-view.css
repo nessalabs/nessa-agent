@@ -146,8 +146,6 @@
   pointer-events: none;
 }
 
-/* A card or the browser menu over a native page stays unseen until the page
-   has been swapped for its picture (page-cover.ts, overlay-hold.ts). */
 [data-browser-held] {
   opacity: 0 !important;
   transition: none !important;
@@ -197,8 +195,6 @@
   margin-top: 12px;
 }
 
-/* Downloads is a sheet of its own size, empty or not, so it does not jump
-   as rows come and go. */
 .workspace-browser-downloads .workspace-browser-download-list {
   min-height: 0;
   max-height: min(56vh, 30rem);
@@ -214,7 +210,6 @@
   justify-content: center;
 }
 
-/* The ⋯ menu: a browser's own options, words only, Zoom as an inline row. */
 .workspace-browser-menu {
   min-width: 236px;
 }
@@ -241,7 +236,7 @@
   padding: 0 6px;
   border: 0;
   border-radius: var(--desktop-radius-sm);
-  transition: background-color 120ms ease-out;
+  transition: background-color var(--desktop-fast) ease-out;
   background: none;
   color: var(--foreground);
   font: inherit;

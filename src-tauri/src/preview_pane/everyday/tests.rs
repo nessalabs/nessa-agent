@@ -572,7 +572,6 @@ fn forgetting_and_clearing_history_are_saved_and_private_pages_are_never_listed(
     assert_eq!(restored.history("", None).rows.len(), 1);
     stores.clear_history();
     assert!(stores.history("", None).rows.is_empty());
-    // The tab keeps only the page it is on, and reading it again adds nothing.
     assert_eq!(stores.stack(tab).entries().len(), 1);
     assert!(!stores.note(Some(tab), "https://example.com/b", "B", false, 4));
     assert!(stores.history("", None).rows.is_empty());

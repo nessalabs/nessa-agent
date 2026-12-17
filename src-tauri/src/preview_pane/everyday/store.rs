@@ -129,7 +129,6 @@ impl EverydayStores {
         let tabs = present_pages(&self.tabs);
         *self = Self::new();
         self.path = path;
-        // The pages reopen signed out; their next read is not a new visit.
         self.tabs = tabs;
     }
 
@@ -361,10 +360,6 @@ impl EverydayStores {
         changed
     }
 
-    /// A tab is on `url`. `at` is the wall-clock time in milliseconds since
-    /// the Unix epoch. A new page goes in the journal; a move back or forward
-    /// within the tab's own list, or a read of the same page, only updates
-    /// its title. Answers whether the journal changed.
     pub(in crate::preview_pane) fn note(
         &mut self,
         tab: Option<TabId>,
@@ -396,13 +391,10 @@ impl EverydayStores {
         changed
     }
 
-    /// The address field's suggestions.
     pub(in crate::preview_pane) fn search(&self, query: &str, private: bool) -> Found {
         self.journal_ref(private).search(query, 8)
     }
 
-    /// The History tab's rows. The tab lists the profile's own history; a
-    /// private tab's pages are never in it.
     pub(in crate::preview_pane) fn history(&self, query: &str, before: Option<u64>) -> Listed {
         self.journal.list(query, before)
     }
@@ -715,8 +707,6 @@ impl DownloadRegistry for EverydayStores {
 
 impl HistoryStore for EverydayStores {
     fn push(&mut self, tab: TabId, page: PageUrl) {
-        // The contract's push moves only the tab's own list; the journal
-        // learns visits through `note`, with the time they happened.
         if !matches!(self.sync_tab(tab, page, false), StackMove::Same) {
             self.save();
         }
@@ -885,9 +875,6 @@ fn parse_tab(value: &Value) -> Option<(TabId, History)> {
     ))
 }
 
-/// Forgetting history: each tab keeps only the page it is on, so its back
-/// and forward pages are gone too, and its next read of that page is the same
-/// entry, not a new visit.
 fn present_pages(tabs: &BTreeMap<TabId, History>) -> BTreeMap<TabId, History> {
     tabs.iter()
         .map(|(tab, history)| {

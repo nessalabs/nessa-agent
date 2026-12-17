@@ -16,23 +16,16 @@ export type BrowserMenuActions = {
   onZoom: (factor: number) => void
   onPrint: () => void
   onDownloads: () => void
-  /** Absent where the browser has no History to open, such as a side panel. */
   onHistory?: () => void
   onClearData: () => void
   onOpenInBrowser: () => void
   onSettings: () => void
-  /** The page is ready for the page actions (zoom, print, open in browser). */
   ready: boolean
-  /** Called as the pointer comes to the button, before the menu opens. */
   onPrepare: () => void
 }
 
-/** The browser toolbar's ⋯ menu, the way a browser keeps its own options. */
 export function BrowserMenu(actions: BrowserMenuActions) {
   const [open, setOpen] = useState(false)
-  // An item that opens a surface runs once the menu has closed and let focus
-  // go: while it closes, the menu still holds focus, and Settings or a sheet
-  // opened from it would have its focus pulled back into the closing menu.
   const chosen = useRef<(() => void) | null>(null)
   const choose = (action: () => void) => () => {
     chosen.current = action

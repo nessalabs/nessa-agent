@@ -13,8 +13,7 @@ import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
  * `settings-tabs.tsx`; the pieces they are built from, over the UI kit's, in
  * `settings-controls.tsx`.
  *
- * Opened from "nessa Studio" at the foot of the app's sidebar (or ⌘,, which
- * closes it again); in
+ * Opened from "nessa Studio" at the foot of the app's sidebar (or ⌘,); in
  * Settings that same place reads "nessa Studio" with a back chevron, and
  * returns to the app. The sidebar toggle sits where the app's does and ⌘B
  * works the same; with the sidebar hidden, a back chevron beside the toggle
@@ -75,8 +74,6 @@ export function useSettingsOpening(): {
       if (isSettingsKey(event)) {
         event.preventDefault()
         if (event.repeat) return
-        // ⌘, again goes back to where Settings was opened from, unless a
-        // dialog open over Settings has the keyboard.
         if (openRef.current) {
           const holder = document.activeElement?.closest(
             '[role="dialog"],[role="alertdialog"]',

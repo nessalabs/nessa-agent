@@ -664,11 +664,9 @@ pub enum Action {
     },
     Read,
     Snapshot {
-        /// The view's own size, for the window to draw in the page's place.
         #[serde(default)]
         full: bool,
     },
-    /// The page's zoom, 1 for actual size.
     Zoom {
         factor: f64,
     },
@@ -888,7 +886,6 @@ pub async fn browser_profile(
     let answer = result
         .await
         .map_err(|_| "Desktop window closed".to_owned())?;
-    // A wipe removes the history with the rest of the profile.
     if matches!(answer, ProfileAnswer::Wiped) {
         use tauri::Emitter;
         let _ = window.emit(crate::host::BROWSER_HISTORY, ());

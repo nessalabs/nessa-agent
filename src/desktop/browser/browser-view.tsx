@@ -37,7 +37,6 @@ export type BrowserProps = HTMLAttributes<HTMLElement> & {
   privateTab?: boolean
   onOpenTab?: (url: string, priv?: boolean) => void
   onPrivateChange?: (priv: boolean) => void
-  /** Opens the browser's History; the menu leaves the item out without it. */
   onOpenHistory?: () => void
 }
 

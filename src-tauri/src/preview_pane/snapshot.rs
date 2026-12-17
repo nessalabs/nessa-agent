@@ -45,9 +45,6 @@ pub(super) fn playing_audio(_: &WebView) -> bool {
     false
 }
 
-/// A picture of the page as it is on screen. `full` keeps the view's own size
-/// (the window draws it in the page's place while an overlay is over the
-/// page); otherwise it is scaled to a card-sized thumbnail.
 #[cfg(target_os = "linux")]
 pub(super) fn take(view: &WebView, full: bool) -> Option<Receiver<String>> {
     use webkit2gtk::{SnapshotOptions, SnapshotRegion, WebViewExt};
@@ -135,7 +132,6 @@ fn jpeg(image: &objc2_app_kit::NSImage) -> Option<String> {
     data_url("jpeg", &bytes.to_vec())
 }
 
-/// WebView2's preview is always the view's own size.
 #[cfg(windows)]
 pub(super) fn take(view: &WebView, _full: bool) -> Option<Receiver<String>> {
     use webview2_com::{

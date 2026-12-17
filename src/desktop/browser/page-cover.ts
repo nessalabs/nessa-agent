@@ -1,15 +1,3 @@
-/**
- * The native page is drawn above the window's HTML, so a card, menu or dialog
- * over it would be hidden underneath. Before such an overlay can be seen, the
- * page is swapped for a full-size picture of itself and only then hidden, so
- * nothing on screen moves. When the overlay goes, the page is shown again
- * first and the picture is taken away after, so the slot is never empty.
- *
- * One reducer owns the swap for one browser surface. Each picture request is
- * numbered (`ask`) and stamped with the page's navigation generation; a reply
- * that is not the latest, or of an older generation, is dropped.
- */
-
 export type CoverPicture = {
   readonly ask: number
   readonly generation: number
@@ -18,30 +6,17 @@ export type CoverPicture = {
 }
 
 export type PageCover =
-  /** The page is on screen and nothing is over it. `ready` was taken ahead. */
   | { readonly kind: "live"; readonly ask: number; readonly ready: CoverPicture | null }
-  /**
-   * A picture is being taken: for an overlay over the page, or ahead of one
-   * (`ahead`), such as while the pointer rests on a tab.
-   */
   | {
       readonly kind: "asking"
       readonly ask: number
       readonly generation: number
       readonly ahead: boolean
     }
-  /** The picture is drawn under the page and is decoding. */
   | { readonly kind: "painting"; readonly ask: number; readonly picture: CoverPicture }
-  /** The picture is painted; the page is being hidden. */
   | { readonly kind: "hiding"; readonly ask: number; readonly picture: CoverPicture }
-  /** The page is hidden behind its own picture; overlays can be seen. */
   | { readonly kind: "covered"; readonly ask: number; readonly picture: CoverPicture }
-  /** No picture could be taken; the page is hidden with nothing in its place. */
   | { readonly kind: "bare"; readonly ask: number; readonly hidden: boolean }
-  /**
-   * The overlay went; the page is being shown again over its picture.
-   * `again`: an overlay came back meanwhile, so a new picture follows.
-   */
   | {
       readonly kind: "revealing"
       readonly ask: number
@@ -50,14 +25,12 @@ export type PageCover =
     }
 
 export type PageCoverEvent =
-  /** An overlay intersects the page (true) or none does (false). */
   | {
       readonly kind: "over"
       readonly over: boolean
       readonly generation: number
       readonly now: number
     }
-  /** Take a picture ahead of an overlay that is likely to come. */
   | { readonly kind: "prepare"; readonly generation: number }
   | {
       readonly kind: "pictured"
@@ -67,27 +40,19 @@ export type PageCoverEvent =
       readonly now: number
     }
   | { readonly kind: "failed"; readonly ask: number }
-  /** The picture with this number is decoded and on screen. */
   | { readonly kind: "painted"; readonly ask: number }
-  /** The native page was hidden (`place` with no bounds answered). */
   | { readonly kind: "hidden"; readonly ask: number }
-  /** The native page was placed back on screen. */
   | { readonly kind: "shown"; readonly ask: number; readonly generation: number }
-  /** The page moved to a new document. */
   | { readonly kind: "moved"; readonly generation: number }
-  /** The surface left the front or its native page went away. */
   | { readonly kind: "reset" }
 
 export const pageCover = {
-  /** A picture taken ahead of an overlay stays usable this long. */
   readyMs: 1_500,
-  /** An overlay waits at most this long for its picture. */
   askMs: 1_500,
 } as const
 
 export const liveCover: PageCover = { kind: "live", ask: 0, ready: null }
 
-/** What the surface must do for the cover's state. */
 export type CoverWork =
   | { readonly kind: "snapshot"; readonly ask: number }
   | { readonly kind: "hide"; readonly ask: number }
@@ -104,7 +69,6 @@ export function stepCover(cover: PageCover, event: PageCoverEvent): PageCover {
           ? { ...cover, ready: null }
           : cover
       if (cover.kind === "asking" || cover.kind === "painting")
-        // The page changed before it was hidden: picture the new document.
         return {
           kind: "asking",
           ask: cover.ask + 1,
@@ -137,7 +101,6 @@ export function stepCover(cover: PageCover, event: PageCoverEvent): PageCover {
         : { kind: "painting", ask: cover.ask, picture }
     }
     case "failed":
-      // The picture could not be drawn: hide the page with nothing in its place.
       if (cover.kind === "painting" && event.ask === cover.ask)
         return { kind: "bare", ask: cover.ask, hidden: false }
       if (cover.kind !== "asking" || event.ask !== cover.ask) return cover
@@ -178,8 +141,6 @@ function overlayCame(
       ready.generation === event.generation &&
       event.now - ready.at < pageCover.readyMs
     )
-      // A new request number: a paint report still coming from an earlier
-      // image of this same picture must not count for this one.
       return {
         kind: "painting",
         ask: cover.ask + 1,
@@ -200,7 +161,6 @@ function overlayCame(
 function overlayWent(cover: PageCover): PageCover {
   switch (cover.kind) {
     case "asking":
-      // A picture already on its way is kept as one taken ahead.
       return cover.ahead ? cover : { ...cover, ahead: true }
     case "painting":
       return { kind: "live", ask: cover.ask, ready: cover.picture }
@@ -208,7 +168,6 @@ function overlayWent(cover: PageCover): PageCover {
     case "covered":
       return { kind: "revealing", ask: cover.ask, picture: cover.picture, again: false }
     case "bare":
-      // A hide may already be on its way: show the page again after it.
       return { kind: "revealing", ask: cover.ask, picture: null, again: false }
     case "revealing":
       return cover.again ? { ...cover, again: false } : cover
@@ -232,7 +191,6 @@ export function coverWork(cover: PageCover): CoverWork {
   }
 }
 
-/** The picture drawn in the page's slot, under or in place of the page. */
 export function coverImage(cover: PageCover): string | null {
   switch (cover.kind) {
     case "painting":
@@ -246,12 +204,10 @@ export function coverImage(cover: PageCover): string | null {
   }
 }
 
-/** Whether the native page is meant to be off screen. */
 export function pageHidden(cover: PageCover): boolean {
   return cover.kind === "covered" || (cover.kind === "bare" && cover.hidden)
 }
 
-/** An overlay over the page stays unseen while the page is still above it. */
 export function holdsOverlay(cover: PageCover): boolean {
   return (
     (cover.kind === "asking" && !cover.ahead) ||

@@ -1,4 +1,3 @@
-/** A browser's zoom steps, as Safari and Chrome step them. */
 const steps = [0.5, 0.67, 0.75, 0.8, 0.9, 1, 1.1, 1.25, 1.5, 1.75, 2, 2.5, 3] as const
 
 function nearest(factor: number): number {
@@ -21,10 +20,6 @@ export function zoomLabel(factor: number): string {
   return `${Math.round(factor * 100)}%`
 }
 
-/**
- * Per-site zoom, as browsers keep it: one factor per origin, for this run of
- * the app. A private tab reads it and never writes it.
- */
 const siteZooms = new Map<string, number>()
 
 function siteOf(url: string): string | null {
@@ -46,7 +41,6 @@ export function rememberZoom(url: string, factor: number): void {
   for (const follow of [...followers]) follow(site)
 }
 
-/** Every open page of a site follows a zoom set on any of them. */
 export function followSiteZoom(follow: (site: string) => void): () => void {
   followers.add(follow)
   return () => {

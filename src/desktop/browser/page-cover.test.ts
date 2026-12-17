@@ -21,12 +21,6 @@ function mulberry32(seed: number) {
   }
 }
 
-/**
- * A fake native page and window around the reducer: the page's generation,
- * whether the native view is on screen, the requests in flight, and whether
- * the picture in the slot has painted. The surface runs `coverWork` the way
- * browser-surface.tsx does: one request per state, answered later.
- */
 type World = {
   cover: PageCover
   generation: number
@@ -94,7 +88,6 @@ function act(world: World, random: () => number): void {
       })
       return
     case 2:
-      // The page moves by itself; the window reads it later.
       world.generation++
       step(world, { kind: "moved", generation: world.generation })
       return
@@ -173,8 +166,6 @@ describe("the page under an overlay", () => {
       const world = start()
       for (let at = 0; at < 120; at++) {
         act(world, random)
-        // `live` and an `ahead` request are states the window has not yet
-        // told an overlay about; the surface's next over check moves them.
         const told = !(
           world.cover.kind === "live" ||
           (world.cover.kind === "asking" && world.cover.ahead)
@@ -192,7 +183,6 @@ describe("the page under an overlay", () => {
       for (let at = 0; at < 120; at++) {
         act(world, random)
         const cover = world.cover
-        // Once hiding has started, a move is the same as one under the cover.
         if (cover.kind === "painting") {
           expect(cover.picture.generation).toBe(world.generation)
           expect(world.pictures.get(cover.picture.image)).toBe(world.generation)

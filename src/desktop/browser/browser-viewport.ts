@@ -1,8 +1,5 @@
 import type { PreviewBounds } from "../../host/window"
 
-/** Where the native page goes, or why it has no place. `overlay`: a card,
- * menu or dialog is over the slot, so the page is swapped for its picture
- * (page-cover.ts) rather than simply hidden. */
 export type BrowserPlace =
   | { readonly kind: "shown"; readonly bounds: PreviewBounds }
   | { readonly kind: "overlay"; readonly over: readonly Element[] }
@@ -71,7 +68,6 @@ export function browserPlace(slot: HTMLElement): BrowserPlace {
       box.bottom > top &&
       getComputedStyle(overlay).visibility === "visible"
     )
-      // A dialog is drawn on its dimmed backdrop: hold the backdrop with it.
       over.push(overlay.closest('[data-slot="dialog-overlay"]') ?? overlay)
   }
   if (over.length > 0) return { kind: "overlay", over }

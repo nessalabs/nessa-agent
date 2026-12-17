@@ -20,7 +20,6 @@ export type Visit = { url: string; title: string }
 
 export type HistoryAnswer = { visits: Visit[]; omitted: number }
 
-/** One page the profile opened, for the History tab. `at` is ms since the epoch. */
 export type VisitRow = { id: string; url: string; title: string; at: number }
 
 export type VisitPage = { rows: VisitRow[]; more: boolean }
@@ -185,11 +184,6 @@ export function historyRow(value: unknown): VisitRow | null {
   return { id, url, title: row.title, at: row.at }
 }
 
-/**
- * The History tab's rows: the profile's visits matching `query`, newest
- * first, older than the row `before` when given. Null when the browser
- * cannot be asked (outside the app).
- */
 export async function listHistory(
   query: string,
   before?: string,
@@ -215,7 +209,6 @@ export async function clearHistory(): Promise<void> {
   await ask({ kind: "clearHistory" })
 }
 
-/** The profile's history gained or changed a visit. */
 export function listenHistory(handler: () => void): Promise<() => void> {
   return listen(historyEvent, () => handler())
 }
