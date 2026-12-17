@@ -66,6 +66,20 @@ test("throttling on the stale-version probe is inconclusive, not a contract fail
   )
 })
 
+test("a cursor that expires during qualification is inconclusive, not a contract failure", async () => {
+  const result = await check("expires")
+  assert.equal(result.ok, false)
+  assert.deepEqual(result.problems, [])
+  assert.match(
+    result.inconclusive.join(),
+    /provider_changed: not exercised, the provider answered cursorExpired/,
+  )
+})
+
+test("a push provider whose changes resource is on a later list page passes", async () => {
+  assert.deepEqual(await check("push-paged"), { ok: true, problems: [] })
+})
+
 test("a provider that logs heavily to stderr still passes", async () => {
   assert.deepEqual(await check("noisy"), { ok: true, problems: [] })
 })

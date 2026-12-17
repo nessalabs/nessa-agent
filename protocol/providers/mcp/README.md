@@ -177,4 +177,5 @@ fails, is a failed check, not a skipped one. The kit reads at most 64 scan
 pages by default (`--max-scan-pages` raises it); a scope larger than that is
 reported as inconclusive, not as a contract failure. So is a check the
 provider could not answer because an item changed or vanished meanwhile
-(`conflict`, `gone`) or because it was throttled (`rateLimited`).
+(`conflict`, `gone`), because a returned cursor expired (`cursorExpired`), or
+because it was throttled (`rateLimited`).

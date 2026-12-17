@@ -124,16 +124,16 @@ function connect(command, args, timeoutMs, problems) {
 
 const STRICTNESS = { shareable: 0, localOnly: 1 }
 
-async function listTools(session) {
-  const tools = []
+async function listAll(session, method, field) {
+  const entries = []
   let cursor
   for (let count = 0; count < MAX_PAGES; count++) {
-    const answer = await session.request("tools/list", cursor ? { cursor } : {})
-    tools.push(...(answer.result?.tools ?? []))
+    const answer = await session.request(method, cursor ? { cursor } : {})
+    entries.push(...(answer.result?.[field] ?? []))
     cursor = answer.result?.nextCursor
     if (!cursor) break
   }
-  return tools
+  return entries
 }
 
 async function checkProvider({
@@ -187,7 +187,9 @@ async function checkProvider({
     })
     session.notify("notifications/initialized", {})
     const server = started.result?.capabilities ?? {}
-    const byName = new Map((await listTools(session)).map((tool) => [tool.name, tool]))
+    const byName = new Map(
+      (await listAll(session, "tools/list", "tools")).map((tool) => [tool.name, tool]),
+    )
     for (const name of REQUIRED_TOOLS) {
       const tool = byName.get(name)
       if (!tool) problems.push(`${name}: not listed`)
@@ -209,7 +211,7 @@ async function checkProvider({
     if (capabilities.has("push")) {
       if (!server.resources?.subscribe)
         problems.push("push: no resources.subscribe capability")
-      const listed = (await session.request("resources/list", {})).result?.resources ?? []
+      const listed = await listAll(session, "resources/list", "resources")
       if (!listed.some((resource) => resource.uri === CHANGES))
         problems.push(`push: ${CHANGES} not listed`)
     }
@@ -249,7 +251,11 @@ async function checkProvider({
       )
     let finished = !scans
     for (let count = 0; scans && count < maxScanPages; count++) {
-      const answer = await owe("provider_changed", { scope, cursor })
+      const answer = await owe(
+        "provider_changed",
+        { scope, cursor },
+        cursor ? ["cursorExpired"] : [],
+      )
       if (!answer?.value) break
       const { page } = answer.value
       pages.push({ cursor, answer: answer.value })
@@ -274,7 +280,9 @@ async function checkProvider({
       )
     for (const { cursor: from, answer } of pages) {
       if (from === null) continue
-      const replay = await owe("provider_changed", { scope, cursor: from })
+      const replay = await owe("provider_changed", { scope, cursor: from }, [
+        "cursorExpired",
+      ])
       if (!replay?.value) break
       if (!isDeepStrictEqual(replay.value, answer)) {
         problems.push("provider_changed: replaying a cursor gave a different page")
