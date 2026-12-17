@@ -96,13 +96,14 @@ export default story(
       )
       await putOffLaunchUnlock(page, abort)
       await openSettings(page, abort, "Security")
+      await page.getByRole("button", { name: "Change passphrase", exact: true }).click()
 
       const unlockDialog = page.locator(UNLOCK_DIALOG)
       await waitFor(
         () => unlockDialog.count(),
         (count) => count === 1,
         abort,
-        "vault unlock dialog to appear when vault starts locked",
+        "vault unlock dialog to appear when Change passphrase meets a locked vault",
       )
       const insideSettings = await unlockDialog.evaluate((node) =>
         Boolean(node.closest("[data-settings-layers]")),
@@ -123,7 +124,6 @@ export default story(
       )
       assert.equal(vaultState, "unlocked")
 
-      await page.getByRole("button", { name: "Change passphrase", exact: true }).click()
       const changeDialog = page.locator(CHANGE_DIALOG)
       await waitFor(
         () => changeDialog.count(),

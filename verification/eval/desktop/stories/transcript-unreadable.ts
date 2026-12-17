@@ -101,19 +101,19 @@ export default story(
           archived: false,
         },
       ],
-      handle: (method) => {
+      handle: (method, _params, _socket, emitEvent) => {
         if (method === "conversation.read") {
           return { ok: true, payload: wireView }
         }
         if (method === "conversation.subscribe") {
-          return {
-            ok: true,
-            payload: {
+          queueMicrotask(() =>
+            emitEvent("conversation.view", {
               subscriptionId: "42",
               view: wireView,
-              cursor: { incarnation: "inc-1", position: 1 },
-            },
-          }
+              cursor: { incarnation: "inc-1", position: "1" },
+            }),
+          )
+          return { ok: true, payload: { subscriptionId: "42" } }
         }
         return undefined
       },

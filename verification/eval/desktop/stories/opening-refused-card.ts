@@ -135,7 +135,6 @@ export default story(
         "conversation.unsubscribe",
         "conversation.read",
         "conversation.subscribe",
-        "conversation.submit",
         "conversation.send",
         "conversation.startFresh",
         "channel.list",
@@ -174,7 +173,7 @@ export default story(
             payload: { requestId: String(params.requestId ?? ""), applied: true },
           }
         }
-        if (method === "conversation.submit" || method === "conversation.send") {
+        if (method === "conversation.send") {
           calls.push(method)
           return refused
             ? {
