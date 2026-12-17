@@ -162,6 +162,17 @@
           }
         }
       },
+      "org.policy.set": {
+        "appliesTo": {
+          "principalTypes": ["Actor"],
+          "resourceTypes": ["Resource"],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
       "group.manage": {
         "appliesTo": {
           "principalTypes": ["Actor"],

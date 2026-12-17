@@ -1,11 +1,20 @@
+use super::publication::{
+    asked_teams, content_of, listed_as_ours, member_binding, publication_of, Content, OwnFacts,
+};
 use async_trait::async_trait;
-use nessa_auth::domain::{pairing::DeviceKey, DomainError, OrganizationId};
+use nessa_auth::application::credential_admin::AuthRevisionSource;
+use nessa_auth::application::org_publication::OrganizationRegistry;
+use nessa_auth::application::ports::RegistryFence;
+use nessa_auth::domain::{pairing::DeviceKey, DomainError, OrganizationId, PersonName, PrincipalId};
 use nessa_enterprise::application::{SignedView, SignedViewCheck};
 use nessa_enterprise::domain::{
-    fresh, sibling_facts, ClientId, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne,
-    EnterpriseView, HeldMark, IdentitySource, Issuer, MembershipSource, OrgKeys, OrgName, OrgState,
-    PersonId, PinnedKeys, ViewApplied, MAX_ID_BYTES, MAX_NAME_CHARS, MAX_SUBJECT_BYTES,
+    fresh, sibling_facts, Binding, Change, ClientId, Dropped, EnterpriseId, EnterpriseName,
+    EnterpriseOfOne, EnterpriseView, HeldMark, IdentitySource, Issuer, MembershipSource, OrgKeys,
+    OrgName, OrgState, PersonId, PinnedKeys, Refusal, VerifiedEmail, ViewApplied, MAX_ID_BYTES,
+    MAX_NAME_CHARS, MAX_SUBJECT_BYTES,
 };
+use std::collections::BTreeMap;
+use std::time::Duration;
 
 pub const MAX_STATUS_ORGANIZATIONS: usize = 1_000;
 use std::sync::{Arc, Mutex, PoisonError};
@@ -21,6 +30,36 @@ pub enum FeedAnswer {
 #[async_trait]
 pub trait AuthorityFeed: Send + Sync {
     async fn view(&self, organization: &OrganizationId, after: Option<HeldMark>) -> FeedAnswer;
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ApplyAnswer {
+    Committed,
+    Unchanged,
+    Refused(Refusal),
+    Busy,
+    Unreachable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum BindAnswer {
+    Bound(PersonId),
+    Refused(Refusal),
+    Busy,
+    Unreachable,
+}
+
+#[async_trait]
+pub trait AuthorityApply: Send + Sync {
+    async fn apply(&self, organization: &OrganizationId, change: Change) -> ApplyAnswer;
+
+    async fn bind(
+        &self,
+        organization: &OrganizationId,
+        binding: Binding,
+        email: Option<VerifiedEmail>,
+        display_name: PersonName,
+    ) -> BindAnswer;
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -162,23 +201,77 @@ pub enum Refreshed {
     Unreachable,
 }
 
+pub const LEAVE_HOLD: Duration = Duration::from_secs(10);
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Passed {
+    Published,
+    Unchanged,
+    Bound,
+    NoView,
+    Refused(Refusal),
+    Busy,
+    Unreachable,
+    RegistryUnavailable,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum Left {
+    Leaving,
+    Refused(Refusal),
+    NotPublished(Passed),
+    Busy,
+    Unreachable,
+    RegistryUnavailable,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum LinkPhase {
+    Joined,
+    Leaving,
+}
+
+struct Lane {
+    phase: LinkPhase,
+    published: Option<Content>,
+}
+
+pub struct LinkPorts {
+    pub feed: Arc<dyn AuthorityFeed>,
+    pub apply: Arc<dyn AuthorityApply>,
+}
+
 pub struct EnterpriseLink {
     organization: OrganizationId,
     feed: Arc<dyn AuthorityFeed>,
+    apply: Arc<dyn AuthorityApply>,
     cache: Arc<ViewCache>,
+    own: OwnFacts,
+    lane: tokio::sync::Mutex<Lane>,
 }
 
 impl EnterpriseLink {
     pub fn new(
         organization: OrganizationId,
-        feed: Arc<dyn AuthorityFeed>,
+        ports: LinkPorts,
         cache: Arc<ViewCache>,
+        own: OwnFacts,
     ) -> Self {
         Self {
             organization,
-            feed,
+            feed: ports.feed,
+            apply: ports.apply,
             cache,
+            own,
+            lane: tokio::sync::Mutex::new(Lane {
+                phase: LinkPhase::Joined,
+                published: None,
+            }),
         }
+    }
+
+    pub fn organization(&self) -> &OrganizationId {
+        &self.organization
     }
 
     pub fn cache(&self) -> &Arc<ViewCache> {
@@ -187,6 +280,10 @@ impl EnterpriseLink {
 
     pub fn trust(&self) -> SiblingTrust {
         SiblingTrust::new(self.cache.clone())
+    }
+
+    pub async fn phase(&self) -> LinkPhase {
+        self.lane.lock().await.phase
     }
 
     pub async fn refresh(&self) -> Refreshed {
@@ -198,6 +295,135 @@ impl EnterpriseLink {
             FeedAnswer::NotModified => Refreshed::Kept,
             FeedAnswer::NotHeld => Refreshed::NotHeld,
             FeedAnswer::Unreachable => Refreshed::Unreachable,
+        }
+    }
+
+    pub async fn publish(&self, registry: &dyn OrganizationRegistry) -> Passed {
+        let mut lane = self.lane.lock().await;
+        self.pass(&mut lane, registry).await
+    }
+
+    pub async fn leave(
+        &self,
+        registry: &dyn OrganizationRegistry,
+        fence: &dyn RegistryFence,
+    ) -> Left {
+        let mut lane = self.lane.lock().await;
+        let held = nessa_timer::clock::timeout(LEAVE_HOLD, async {
+            let Ok(_steady) = fence.steady().await else {
+                return Left::RegistryUnavailable;
+            };
+            self.leave_held(&mut lane, registry).await
+        })
+        .await;
+        held.unwrap_or(Left::Unreachable)
+    }
+
+    async fn leave_held(&self, lane: &mut Lane, registry: &dyn OrganizationRegistry) -> Left {
+        if lane.phase == LinkPhase::Leaving {
+            return Left::Leaving;
+        }
+        match self.pass(lane, registry).await {
+            Passed::Published | Passed::Unchanged => {}
+            Passed::Bound => return Left::Leaving,
+            Passed::Refused(refusal) => return Left::Refused(refusal),
+            Passed::Busy => return Left::Busy,
+            Passed::Unreachable => return Left::Unreachable,
+            Passed::RegistryUnavailable => return Left::RegistryUnavailable,
+            other @ Passed::NoView => return Left::NotPublished(other),
+        }
+        let change = Change::Leave {
+            organization: self.organization.clone(),
+        };
+        match self.apply.apply(&self.organization, change).await {
+            ApplyAnswer::Committed | ApplyAnswer::Unchanged => {
+                lane.phase = LinkPhase::Leaving;
+                Left::Leaving
+            }
+            ApplyAnswer::Refused(Refusal::NotJoined) => {
+                lane.phase = LinkPhase::Leaving;
+                Left::Leaving
+            }
+            ApplyAnswer::Refused(refusal) => Left::Refused(refusal),
+            ApplyAnswer::Busy => Left::Busy,
+            ApplyAnswer::Unreachable => Left::Unreachable,
+        }
+    }
+
+    async fn pass(&self, lane: &mut Lane, registry: &dyn OrganizationRegistry) -> Passed {
+        let Ok(snapshot) = registry.snapshot(&self.organization).await else {
+            return Passed::RegistryUnavailable;
+        };
+        if self.cache.held().is_none() {
+            self.refresh().await;
+        }
+        let Some(view) = self.cache.held() else {
+            return Passed::NoView;
+        };
+        let ours = listed_as_ours(&view, &self.organization);
+        let mut people: BTreeMap<PrincipalId, PersonId> = BTreeMap::new();
+        for member in &snapshot.people {
+            let Ok(member) = member_binding(view.identity(), member) else {
+                tracing::warn!("a member's sign-in subject does not make an enterprise binding");
+                continue;
+            };
+            if let Some(person) = ours.get(&member.binding) {
+                people.insert(member.principal, person.clone());
+                continue;
+            }
+            match self
+                .apply
+                .bind(&self.organization, member.binding, None, member.name)
+                .await
+            {
+                BindAnswer::Bound(person) => {
+                    people.insert(member.principal, person);
+                }
+                BindAnswer::Refused(Refusal::PersonRemoved) => {}
+                BindAnswer::Refused(Refusal::NotJoined | Refusal::NotPermitted)
+                    if lane.phase == LinkPhase::Leaving =>
+                {
+                    return Passed::Refused(Refusal::NotJoined);
+                }
+                BindAnswer::Refused(refusal) => return Passed::Refused(refusal),
+                BindAnswer::Busy => return Passed::Busy,
+                BindAnswer::Unreachable => return Passed::Unreachable,
+            }
+        }
+        if lane.phase == LinkPhase::Leaving {
+            return Passed::Bound;
+        }
+        let content = content_of(&snapshot, &people, &asked_teams(&view, &self.organization));
+        if lane.published.as_ref() == Some(&content) {
+            return Passed::Unchanged;
+        }
+        let Ok(publication) =
+            publication_of(&self.organization, snapshot.revision, &content, &self.own)
+        else {
+            tracing::warn!("the organization's registry does not make a publication");
+            return Passed::Refused(Refusal::NotPermitted);
+        };
+        let answer = self
+            .apply
+            .apply(&self.organization, Change::Publish { publication })
+            .await;
+        match answer {
+            ApplyAnswer::Committed | ApplyAnswer::Unchanged => {
+                lane.published = Some(content);
+                self.refresh().await;
+                if answer == ApplyAnswer::Committed {
+                    Passed::Published
+                } else {
+                    Passed::Unchanged
+                }
+            }
+            ApplyAnswer::Refused(Refusal::NotJoined) => {
+                lane.phase = LinkPhase::Leaving;
+                Passed::Refused(Refusal::NotJoined)
+            }
+            ApplyAnswer::Refused(refusal) => Passed::Refused(refusal),
+            ApplyAnswer::Busy => Passed::Busy,
+            ApplyAnswer::Unreachable => Passed::Unreachable,
         }
     }
 }
@@ -256,24 +482,46 @@ pub fn status_of(
     })
 }
 
-pub async fn keep_fresh(link: Arc<EnterpriseLink>, fallback_max_age_ms: u64) {
-    loop {
-        match link.refresh().await {
-            Refreshed::Applied | Refreshed::Kept => {}
-            Refreshed::Dropped(reason) => {
-                tracing::warn!(reason = reason.as_str(), "enterprise view dropped");
-            }
-            Refreshed::NotHeld => tracing::warn!("the authority does not hold this organization"),
-            Refreshed::Unreachable => tracing::warn!("the enterprise authority is unreachable"),
+pub const REGISTRY_POLL: Duration = Duration::from_secs(2);
+
+pub struct LinkRegistry {
+    pub registry: Arc<dyn OrganizationRegistry>,
+    pub revisions: Arc<dyn AuthRevisionSource>,
+}
+
+fn noted(refreshed: Refreshed) {
+    match refreshed {
+        Refreshed::Applied | Refreshed::Kept => {}
+        Refreshed::Dropped(reason) => {
+            tracing::warn!(reason = reason.as_str(), "enterprise view dropped");
         }
+        Refreshed::NotHeld => tracing::warn!("the authority does not hold this organization"),
+        Refreshed::Unreachable => tracing::warn!("the enterprise authority is unreachable"),
+    }
+}
+
+pub async fn keep_fresh(link: Arc<EnterpriseLink>, registry: LinkRegistry, fallback_max_age_ms: u64) {
+    let mut refreshed_at = None;
+    let mut passed_at = None;
+    loop {
         let max_age_ms = link
             .cache
             .held()
             .map_or(fallback_max_age_ms, |view| view.max_age_ms());
-        nessa_timer::clock::sleep(std::time::Duration::from_millis(
-            (max_age_ms / 4).max(1_000),
-        ))
-        .await;
+        let every = Duration::from_millis((max_age_ms / 4).max(1_000));
+        let now = nessa_timer::clock::now();
+        if refreshed_at.is_none_or(|at| now - at >= every) {
+            noted(link.refresh().await);
+            refreshed_at = Some(now);
+        }
+        let revision = registry.revisions.revision().ok();
+        if revision.is_none() || revision != passed_at {
+            match link.publish(registry.registry.as_ref()).await {
+                Passed::Published | Passed::Unchanged | Passed::Bound => passed_at = revision,
+                other => tracing::warn!(outcome = ?other, "the organization's publication did not land"),
+            }
+        }
+        nessa_timer::clock::sleep(REGISTRY_POLL.min(every)).await;
     }
 }
 

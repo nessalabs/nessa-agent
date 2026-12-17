@@ -71,6 +71,7 @@ mod app_credentials;
 mod external;
 mod groups;
 mod offers;
+mod org_rules;
 mod people;
 mod windows;
 use windows::{catalogue_membership, check_window, window_credential_ids, WindowCommit};
@@ -342,6 +343,10 @@ struct Registry {
     guest_admissions: Vec<offers::StoredGuestAdmission>,
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     person_renames: Vec<people::StoredPersonRename>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    org_rules: Vec<org_rules::StoredOrgRule>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    org_rule_transitions: Vec<org_rules::StoredRuleTransition>,
 }
 
 /// One-process owner of a local registry. Opening never bootstraps credentials.
@@ -750,6 +755,8 @@ impl LocalCredentialStore {
             group_transitions: vec![],
             external: external::ExternalState::default(),
             person_renames: vec![],
+            org_rules: vec![],
+            org_rule_transitions: vec![],
             gateway_registrations: vec![],
             share_offers: vec![],
             offer_transitions: vec![],
@@ -838,6 +845,8 @@ impl LocalCredentialStore {
             group_transitions: vec![],
             external: external::ExternalState::default(),
             person_renames: vec![],
+            org_rules: vec![],
+            org_rule_transitions: vec![],
             gateway_registrations: vec![],
             share_offers: vec![],
             offer_transitions: vec![],
@@ -2282,6 +2291,7 @@ fn validate_registry(
     validate_transitions(registry, config, &principals)?;
     groups::validate_groups(registry)?;
     people::validate_people(registry)?;
+    org_rules::validate_org_rules(registry)?;
     let original_issuance: HashMap<_, _> = registry
         .transitions
         .iter()

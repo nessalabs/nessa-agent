@@ -28,6 +28,7 @@ diagramLinks:
   Standing: "enterprise-join-standing"
   Faults: "enterprise-authority-under-faults"
   KeyRotation: "enterprise-authority-key-rotation"
+  LinkLeave: "enterprise-org-link-leave"
 ---
 
 # Enterprises above organizations
@@ -65,6 +66,7 @@ flowchart TB
     Carry["Keep everyone an organization bound when it leaves"]
     Standing["Keep standing decisions when an organization joins"]
     Faults["Judge an authority's answers while it is paused, refusing writes or raced"]
+    LinkLeave["Publish an organization's members and leave without losing anyone"]
     KeyRotation --> View
     OrgSet --> View
     Publication --> View
@@ -77,6 +79,8 @@ flowchart TB
     OrgSet --> Standing
     People --> Standing
     Faults --> OrgSet
+    LinkLeave --> Publication
+    LinkLeave --> Carry
 ```
 
 ## Browse this area
@@ -94,6 +98,7 @@ flowchart TB
 - [Keep standing decisions when an organization joins](join-standing.md) (proposed)
 - [Judge an authority's answers while it is paused, refusing writes or raced](authority-under-faults.md) (proposed)
 - [Rotate the key the enterprise authority signs views with](authority-key-rotation.md) (proposed)
+- [Publish an organization's members and leave without losing anyone](org-link-leave.md) (proposed)
 
 ## Model coverage
 

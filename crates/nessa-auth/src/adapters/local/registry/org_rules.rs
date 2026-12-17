@@ -1,0 +1,276 @@
+use super::{external, groups, LocalCredentialStore, LocalStoreError, Registry, RegistrySlot};
+use crate::{
+    application::{
+        credential_registry::{CredentialRegistryFault, RegistryInvariant},
+        dto::{InitiatorDto, MembershipRoleDto, MembershipStateDto},
+        org_publication::{
+            OrganizationRegistry, OrganizationSnapshot, RegistryPerson, RegistryTeam,
+            RuleChangeError, RuleChangeRequest,
+        },
+        ports::{AccessError, PortFuture},
+    },
+    domain::{
+        DirectoryListing, GroupStatus, OrganizationId, OrganizationRule,
+    },
+};
+use serde::{Deserialize, Serialize};
+use std::collections::BTreeSet;
+
+pub const KEPT_RULE_TRANSITIONS: usize = 512;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+enum StoredListing {
+    Listed,
+    Hidden,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct StoredRule {
+    directory: StoredListing,
+    sharing_out: bool,
+    sharing_in: bool,
+}
+
+impl StoredRule {
+    fn of(rule: OrganizationRule) -> Self {
+        Self {
+            directory: match rule.directory {
+                DirectoryListing::Listed => StoredListing::Listed,
+                DirectoryListing::Hidden => StoredListing::Hidden,
+            },
+            sharing_out: rule.sharing_out,
+            sharing_in: rule.sharing_in,
+        }
+    }
+
+    fn rule(self) -> OrganizationRule {
+        OrganizationRule {
+            directory: match self.directory {
+                StoredListing::Listed => DirectoryListing::Listed,
+                StoredListing::Hidden => DirectoryListing::Hidden,
+            },
+            sharing_out: self.sharing_out,
+            sharing_in: self.sharing_in,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct StoredOrgRule {
+    organization_id: String,
+    rule: StoredRule,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq, Serialize, Deserialize)]
+#[serde(deny_unknown_fields, rename_all = "camelCase")]
+pub(super) struct StoredRuleTransition {
+    sequence: u64,
+    revision: u64,
+    organization_id: String,
+    before: Option<StoredRule>,
+    after: Option<StoredRule>,
+    initiator: InitiatorDto,
+    at: u64,
+}
+
+fn rule_of(registry: &Registry, organization: &str) -> Option<StoredRule> {
+    registry
+        .org_rules
+        .iter()
+        .find(|held| held.organization_id == organization)
+        .map(|held| held.rule)
+}
+
+fn active_member(registry: &Registry, organization: &str, principal: &str) -> bool {
+    registry.memberships.iter().any(|membership| {
+        membership.organization_id == organization
+            && membership.principal_id == principal
+            && membership.state == MembershipStateDto::Active
+    })
+}
+
+pub(super) fn snapshot_of(
+    registry: &Registry,
+    organization: &OrganizationId,
+) -> Result<OrganizationSnapshot, AccessError> {
+    let tree = groups::tree(registry, organization).map_err(|_| AccessError::Unavailable)?;
+    let people = groups::people_of(registry, organization, &tree)
+        .map_err(|_| AccessError::Unavailable)?;
+    let subjects = external::external_subjects(registry);
+    let admin = |membership: &str| {
+        registry.memberships.iter().any(|each| {
+            each.id == membership
+                && each.state == MembershipStateDto::Active
+                && each.role == MembershipRoleDto::Admin
+        })
+    };
+    let teams = tree
+        .groups()
+        .iter()
+        .filter(|group| group.status == GroupStatus::Active)
+        .map(|group| RegistryTeam {
+            group: group.id.clone(),
+            name: group.name.clone(),
+            members: people
+                .iter()
+                .filter(|person| person.reached.contains(&group.id))
+                .map(|person| person.principal.clone())
+                .collect(),
+        })
+        .collect();
+    Ok(OrganizationSnapshot {
+        revision: registry.revision,
+        people: people
+            .iter()
+            .map(|person| RegistryPerson {
+                principal: person.principal.clone(),
+                admin: admin(person.membership.as_str()),
+                external_subject: subjects.get(person.principal.as_str()).cloned(),
+                name: super::people::name_of(registry, person.principal.as_str()),
+            })
+            .collect(),
+        teams,
+        rule: rule_of(registry, organization.as_str()).map(StoredRule::rule),
+    })
+}
+
+pub(super) fn validate_org_rules(registry: &Registry) -> Result<(), CredentialRegistryFault> {
+    let invalid = || CredentialRegistryFault::InvalidState(RegistryInvariant::OrganizationRules);
+    let organizations: BTreeSet<&str> = registry
+        .organizations
+        .iter()
+        .map(|organization| organization.id.as_str())
+        .collect();
+    let mut held = BTreeSet::new();
+    for rule in &registry.org_rules {
+        if !organizations.contains(rule.organization_id.as_str())
+            || !held.insert(rule.organization_id.as_str())
+        {
+            return Err(invalid());
+        }
+    }
+    if registry.org_rule_transitions.len() > KEPT_RULE_TRANSITIONS
+        || registry.org_rule_transitions.windows(2).any(|pair| {
+            pair[1].sequence != pair[0].sequence + 1 || pair[1].revision <= pair[0].revision
+        })
+    {
+        return Err(invalid());
+    }
+    let mut newest = std::collections::BTreeMap::new();
+    for transition in &registry.org_rule_transitions {
+        if transition.revision > registry.revision
+            || !organizations.contains(transition.organization_id.as_str())
+            || transition.before == transition.after
+        {
+            return Err(invalid());
+        }
+        if let Some(previous) = newest.insert(transition.organization_id.as_str(), transition.after)
+        {
+            if previous != transition.before {
+                return Err(invalid());
+            }
+        }
+    }
+    for (organization, after) in newest {
+        if rule_of(registry, organization) != after {
+            return Err(invalid());
+        }
+    }
+    Ok(())
+}
+
+impl LocalCredentialStore {
+    fn set_rule_in_slot(
+        &self,
+        request: RuleChangeRequest,
+        slot: &mut RegistrySlot<'_>,
+    ) -> Result<u64, RuleChangeError> {
+        let current = slot.as_ref().ok_or(RuleChangeError::Unavailable)?;
+        if current.revision != request.base_revision {
+            return Err(RuleChangeError::RevisionConflict {
+                revision: current.revision,
+            });
+        }
+        let organization = request.organization.as_str();
+        if !active_member(current, organization, request.initiator.as_str()) {
+            return Err(RuleChangeError::NotMember);
+        }
+        let before = rule_of(current, organization);
+        let after = request.rule.map(StoredRule::of);
+        if before == after {
+            return Ok(current.revision);
+        }
+        let mut registry = current.clone();
+        registry.revision = registry
+            .revision
+            .checked_add(1)
+            .ok_or(RuleChangeError::Capacity)?;
+        registry
+            .org_rules
+            .retain(|held| held.organization_id != organization);
+        if let Some(rule) = after {
+            registry.org_rules.push(StoredOrgRule {
+                organization_id: organization.to_owned(),
+                rule,
+            });
+        }
+        let sequence = registry
+            .org_rule_transitions
+            .last()
+            .map_or(1, |last| last.sequence + 1);
+        registry.org_rule_transitions.push(StoredRuleTransition {
+            sequence,
+            revision: registry.revision,
+            organization_id: organization.to_owned(),
+            before,
+            after,
+            initiator: InitiatorDto::Principal {
+                id: request.initiator.as_str().to_owned(),
+            },
+            at: request.at,
+        });
+        let overflow = registry
+            .org_rule_transitions
+            .len()
+            .saturating_sub(KEPT_RULE_TRANSITIONS);
+        registry.org_rule_transitions.drain(..overflow);
+        self.persist(&registry).map_err(|error| match error {
+            LocalStoreError::Capacity => RuleChangeError::Capacity,
+            _ => RuleChangeError::Unavailable,
+        })?;
+        let revision = registry.revision;
+        **slot = Some(registry.clone());
+        self.publish_snapshot(registry)
+            .map_err(|_| RuleChangeError::Unavailable)?;
+        self.publish_revision(revision);
+        Ok(revision)
+    }
+}
+
+impl OrganizationRegistry for LocalCredentialStore {
+    fn snapshot<'a>(
+        &'a self,
+        organization: &'a OrganizationId,
+    ) -> PortFuture<'a, OrganizationSnapshot> {
+        Box::pin(async move {
+            self.with_published_registry(|registry| snapshot_of(registry, organization))
+        })
+    }
+
+    fn set_rule<'a>(&'a self, request: RuleChangeRequest) -> PortFuture<'a, u64, RuleChangeError> {
+        Box::pin(async move {
+            let mut slot = self
+                .waited_slot()
+                .await
+                .map_err(|_| RuleChangeError::Unavailable)?;
+            self.set_rule_in_slot(request, &mut slot)
+        })
+    }
+}
+
+#[cfg(test)]
+#[path = "org_rules_tests.rs"]
+mod tests;

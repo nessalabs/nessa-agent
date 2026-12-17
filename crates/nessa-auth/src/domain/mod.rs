@@ -16,6 +16,7 @@
 //! - `models`: ownership, membership, lifetime, and revocation invariants.
 //! - `auth_context`: stable identity selectors after application verification.
 //! - `group`: an organization's group tree, its whole-tree rules and closure.
+//! - `org_rule`: the organization's own rule for being listed and for sharing in and out.
 //! - `transition`: evidence of one lifecycle change (before, after, cause, initiator).
 //! - `error`: validation failures without raw credential secrets.
 //!
@@ -29,6 +30,7 @@ mod identifiers;
 mod models;
 mod namespace;
 pub mod org_statement;
+mod org_rule;
 mod owner;
 /// One-use native device enrollment rules and replayed causal evidence.
 pub mod pairing;
@@ -52,6 +54,7 @@ pub use models::{
     PrincipalKind, Resource,
 };
 pub use namespace::AppNamespace;
+pub use org_rule::{DirectoryListing, OrganizationRule};
 pub use owner::{Owner, OwnerRef};
 pub use person_name::{PersonName, MAX_PERSON_NAME_CHARS};
 pub use transition::{
