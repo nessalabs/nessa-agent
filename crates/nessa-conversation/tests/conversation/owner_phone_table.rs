@@ -138,7 +138,7 @@ const TASK_METHODS: [&str; 9] = [
     "issue.comment",
 ];
 
-const TASK_ADMINISTRATION: [&str; 8] = [
+const TASK_ADMINISTRATION: [&str; 11] = [
     "issue.list",
     "issue.readText",
     "issue.setHelper",
@@ -147,6 +147,9 @@ const TASK_ADMINISTRATION: [&str; 8] = [
     "issue.setSource",
     "issue.sync",
     "issue.readGithub",
+    "issue.slot",
+    "issue.slotCall",
+    "issue.slotClose",
 ];
 
 const SESSION_AND_AGENTS: [&str; 6] = [
