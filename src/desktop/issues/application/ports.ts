@@ -113,11 +113,8 @@ export interface IssuesGateway {
   repositories(): Promise<GithubRepositoriesResult>
   readGithub(issueId: string, refresh: IssueGithubRefresh): Promise<IssueReadGithubResult>
   slot?(issueId: string): Promise<IssueSlotRead>
-  slotCall?(params: {
-    issue: string
-    sourceVersion: number
-    call: IssueSlotCall
-  }): Promise<IssueSlotCallResult>
+  slotCall?(params: { page: string; call: IssueSlotCall }): Promise<IssueSlotCallResult>
+  slotClose?(pageId: string): Promise<void>
 }
 
 export type ProviderOpen = { reviews: string } | { discussion: string }

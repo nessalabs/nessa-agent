@@ -32,22 +32,27 @@ afterEach(async () => {
 
 function waitingGateway() {
   const reads: { resolve: (answer: IssueSlotRead) => void; reject: (e: Error) => void }[] = []
+  const closed: string[] = []
   const gateway = {
     slot: () =>
       new Promise<IssueSlotRead>((resolve, reject) => void reads.push({ resolve, reject })),
     slotCall: async () => ({ outcome: "applied" as const }),
+    slotClose: async (pageId: string) => void closed.push(pageId),
   } as unknown as IssuesGateway
-  return { gateway, reads }
+  return { gateway, reads, closed }
 }
 
-function page(version: number, fence: number, html = `<p>v${version}</p>`): IssueSlotRead {
+function page(version: number, fence: number, id = `page-${version}-${fence}`): IssueSlotRead {
   return {
     issueVersion: version,
     sourceVersion: fence,
-    page: {
-      uri: "ui://provider/issue-details",
-      html,
-      inputJson: JSON.stringify({ version: `v${version}` }),
+    opened: {
+      pageId: id,
+      page: {
+        uri: "ui://provider/issue-details",
+        html: `<p>v${version}</p>`,
+        inputJson: JSON.stringify({ version: `v${version}` }),
+      },
     },
   }
 }
@@ -114,32 +119,56 @@ describe("a provider issue's slot", () => {
   })
 
   it("paints only the newest read, keeping the old page while a newer version reads", async () => {
-    const { gateway, reads } = waitingGateway()
+    const { gateway, reads, closed } = waitingGateway()
     await draw(gateway, { version: 1, fence: 1 })
     await answer(reads, 0, page(1, 1))
     const first = frame()
     await draw(gateway, { version: 2, fence: 1 })
     expect(reads).toHaveLength(2)
     expect(frame()).toBe(first)
+    expect(closed).toEqual([])
     await answer(reads, 1, page(2, 1))
     expect(frame()).not.toBeNull()
     expect(frame()).not.toBe(first)
+    expect(closed).toEqual(["page-1-1"])
   })
 
-  it("drops a read answered from past a fence it was not told of", async () => {
-    const { gateway, reads } = waitingGateway()
+  it("drops a read answered from past a fence it was not told of, ending its page", async () => {
+    const { gateway, reads, closed } = waitingGateway()
     await draw(gateway, { version: 1, fence: 1 })
     await answer(reads, 0, page(1, 2))
     expect(frame()).toBeNull()
+    expect(closed).toEqual(["page-1-2"])
+  })
+
+  it("ends a page read for a request it no longer waits on", async () => {
+    const { gateway, reads, closed } = waitingGateway()
+    await draw(gateway, { version: 1, fence: 1 })
+    await draw(gateway, { version: 2, fence: 1 })
+    expect(reads).toHaveLength(2)
+    await answer(reads, 0, page(1, 1))
+    expect(frame()).toBeNull()
+    expect(closed).toEqual(["page-1-1"])
+    await answer(reads, 1, page(2, 1))
+    expect(frame()).not.toBeNull()
+  })
+
+  it("ends the page it shows when the issue closes", async () => {
+    const { gateway, reads, closed } = waitingGateway()
+    await draw(gateway, { version: 1, fence: 1 })
+    await answer(reads, 0, page(1, 1))
+    await act(async () => root.render(<></>))
+    expect(closed).toEqual(["page-1-1"])
   })
 
   it("closes the page on a new fence and reads again behind it", async () => {
-    const { gateway, reads } = waitingGateway()
+    const { gateway, reads, closed } = waitingGateway()
     await draw(gateway, { version: 1, fence: 1 })
     await answer(reads, 0, page(1, 1))
     expect(frame()).not.toBeNull()
     await draw(gateway, { version: 1, fence: 2 })
     expect(frame()).toBeNull()
+    expect(closed).toEqual(["page-1-1"])
     expect(reads).toHaveLength(2)
     await answer(reads, 1, page(1, 2))
     expect(frame()).not.toBeNull()

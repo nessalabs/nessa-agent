@@ -44,6 +44,10 @@ impl SlotName {
 #[derive(Clone, Debug, PartialEq)]
 pub struct SlotLink {
     pub registration: String,
+    /// The grant the link is read under: the registration and the epoch of
+    /// the owner's provider session. A page opened under one takes no call
+    /// under another, so a grant that ended and came back does not revive it.
+    pub grant: String,
     pub scope: String,
     pub handle: String,
     /// The provider's version of the item: the one a write says it acted on.

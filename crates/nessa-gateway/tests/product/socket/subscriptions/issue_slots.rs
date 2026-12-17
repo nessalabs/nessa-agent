@@ -1,5 +1,5 @@
-//! `issue.slot` and `issue.slotCall` over a real socket and a real issue
-//! store, with the provider behind a fake `ProviderSlots`
+//! `issue.slot`, `issue.slotCall` and `issue.slotClose` over a real socket
+//! and a real issue store, with the provider behind a fake `ProviderSlots`
 //! (crates/nessa-gateway/src/product/issue_slots.rs).
 use super::*;
 use crate::providers::slots::{
@@ -36,6 +36,7 @@ impl FakeSlots {
 fn link() -> SlotLink {
     SlotLink {
         registration: "github".to_owned(),
+        grant: "github:1".to_owned(),
         scope: "repository-1".to_owned(),
         handle: "I_1".to_owned(),
         version: "v7".to_owned(),
@@ -162,6 +163,7 @@ async fn a_provider_issue_answers_its_page_and_the_one_input_it_may_see() {
     assert_eq!(input["version"], "v7");
     assert_eq!(input["native"], json!({"milestone": "alpha"}));
     assert_eq!(reply["payload"]["issueVersion"], issue.version);
+    assert_eq!(reply["payload"]["pageId"].as_str().map(str::len), Some(36), "{reply}");
     client.close().await;
 }
 
@@ -221,23 +223,32 @@ async fn a_page_past_one_frame_comes_back_as_a_transfer() {
     client.close().await;
 }
 
+async fn open_page(client: &mut Client, issue: &str) -> String {
+    let reply = ask(client, "issue.slot", json!({"issue": issue, "slot": "issue.details"})).await;
+    reply["payload"]["pageId"].as_str().expect("a page instance").to_owned()
+}
+
+async fn comment(client: &mut Client, page: &str) -> Value {
+    ask(
+        client,
+        "issue.slotCall",
+        json!({"page": page, "call": {"tool": "provider_comment", "body": "hi"}}),
+    )
+    .await
+}
+
 #[tokio::test]
 async fn a_page_comments_and_reacts_only_on_its_own_issue_as_the_person() {
     let (fixture, slots) = with_slots().await;
     let issue = fixture.open("mirrored").await;
     let mut client = fixture.connect();
-    let comment = ask(
-        &mut client,
-        "issue.slotCall",
-        json!({"issue": issue.id.as_str(), "slot": "issue.details", "sourceVersion": 0,
-               "call": {"tool": "provider_comment", "body": "hi"}}),
-    )
-    .await;
+    let page = open_page(&mut client, issue.id.as_str()).await;
+    let comment = comment(&mut client, &page).await;
     assert_eq!(comment["payload"], json!({"outcome": "applied", "comment": "C_9"}), "{comment}");
     let react = ask(
         &mut client,
         "issue.slotCall",
-        json!({"issue": issue.id.as_str(), "slot": "issue.details", "sourceVersion": 0,
+        json!({"page": page,
                "call": {"tool": "provider_react", "target": {"kind": "comment", "comment": "C_9"},
                         "reaction": "+1", "on": true}}),
     )
@@ -260,43 +271,87 @@ async fn a_page_comments_and_reacts_only_on_its_own_issue_as_the_person() {
 }
 
 #[tokio::test]
-async fn a_call_out_of_shape_stale_or_for_a_closed_slot_writes_nothing() {
+async fn a_call_out_of_shape_writes_nothing() {
     let (fixture, slots) = with_slots().await;
     let issue = fixture.open("mirrored").await;
     let mut client = fixture.connect();
-    let id = issue.id.as_str();
-    let cases = [
-        (json!({"tool": "provider_comment", "body": "hi", "on": true}), 0, "invalid_request"),
-        (json!({"tool": "provider_react", "reaction": "+1", "on": true}), 0, "invalid_request"),
-        (json!({"tool": "provider_react", "target": {"kind": "issue", "comment": "C"}, "reaction": "+1", "on": true}), 0, "invalid_request"),
-        (json!({"tool": "provider_comment", "body": "hi"}), 3, "issue_source_stale"),
-    ];
-    for (call, source, code) in cases {
-        let reply = ask(
-            &mut client,
-            "issue.slotCall",
-            json!({"issue": id, "slot": "issue.details", "sourceVersion": source, "call": call}),
-        )
-        .await;
-        assert_eq!(reply["error"]["code"], code, "{reply}");
+    let page = open_page(&mut client, issue.id.as_str()).await;
+    for call in [
+        json!({"tool": "provider_comment", "body": "hi", "on": true}),
+        json!({"tool": "provider_react", "reaction": "+1", "on": true}),
+        json!({"tool": "provider_react", "target": {"kind": "issue", "comment": "C"}, "reaction": "+1", "on": true}),
+    ] {
+        let reply = ask(&mut client, "issue.slotCall", json!({"page": page, "call": call})).await;
+        assert_eq!(reply["error"]["code"], "invalid_request", "{reply}");
     }
+    let named = ask(
+        &mut client,
+        "issue.slotCall",
+        json!({"page": page, "issue": issue.id.as_str(), "call": {"tool": "provider_comment", "body": "hi"}}),
+    )
+    .await;
+    assert_eq!(named["error"]["code"], "invalid_request", "{named}");
+    assert!(slots.written.lock().unwrap().is_empty());
+    client.close().await;
+}
+
+#[tokio::test]
+async fn only_a_page_instance_still_open_on_this_connection_is_admitted() {
+    let (fixture, slots) = with_slots().await;
+    let issue = fixture.open("mirrored").await;
+    let id = issue.id.as_str();
+    let mut client = fixture.connect();
+    let never = comment(&mut client, "00000000-0000-4000-8000-000000000000").await;
+    assert_eq!(never["error"]["code"], "issue_slot_closed", "{never}");
+
+    let closed = open_page(&mut client, id).await;
+    let done = ask(&mut client, "issue.slotClose", json!({"page": closed})).await;
+    assert_eq!(done["payload"], json!({}), "{done}");
+    let reply = comment(&mut client, &closed).await;
+    assert_eq!(reply["error"]["code"], "issue_slot_closed", "{reply}");
+
+    let elsewhere = open_page(&mut client, id).await;
+    let mut other = fixture.connect();
+    let reply = comment(&mut other, &elsewhere).await;
+    assert_eq!(reply["error"]["code"], "issue_slot_closed", "{reply}");
+    other.close().await;
+
+    let oldest = open_page(&mut client, id).await;
+    for _ in 0..crate::providers::slot_pages::MAX_CONNECTION_PAGES {
+        open_page(&mut client, id).await;
+    }
+    let reply = comment(&mut client, &oldest).await;
+    assert_eq!(reply["error"]["code"], "issue_slot_closed", "{reply}");
+    assert!(slots.written.lock().unwrap().is_empty());
+    client.close().await;
+}
+
+#[tokio::test]
+async fn an_ended_grant_ends_the_page_for_good_and_an_unlisted_page_takes_no_call() {
+    let (fixture, slots) = with_slots().await;
+    let issue = fixture.open("mirrored").await;
+    let id = issue.id.as_str();
+    let mut client = fixture.connect();
+
+    let page = open_page(&mut client, id).await;
     *slots.offers.lock().unwrap() = false;
-    let closed = ask(
-        &mut client,
-        "issue.slotCall",
-        json!({"issue": id, "slot": "issue.details", "sourceVersion": 0, "call": {"tool": "provider_comment", "body": "hi"}}),
-    )
-    .await;
-    assert_eq!(closed["error"]["code"], "issue_slot_closed", "{closed}");
+    let reply = comment(&mut client, &page).await;
+    assert_eq!(reply["error"]["code"], "issue_slot_closed", "{reply}");
     *slots.offers.lock().unwrap() = true;
+
     *slots.link.lock().unwrap() = Err(SlotError::Revoked);
-    let gone = ask(
-        &mut client,
-        "issue.slotCall",
-        json!({"issue": id, "slot": "issue.details", "sourceVersion": 0, "call": {"tool": "provider_comment", "body": "hi"}}),
-    )
-    .await;
-    assert_eq!(gone["error"]["code"], "issue_not_found", "{gone}");
+    let reply = comment(&mut client, &page).await;
+    assert_eq!(reply["error"]["code"], "issue_not_found", "{reply}");
+    *slots.link.lock().unwrap() = Ok(Some(link()));
+    let reply = comment(&mut client, &page).await;
+    assert_eq!(reply["error"]["code"], "issue_slot_closed", "{reply}");
+
+    let page = open_page(&mut client, id).await;
+    let mut regranted = link();
+    regranted.grant = "github:2".to_owned();
+    *slots.link.lock().unwrap() = Ok(Some(regranted));
+    let reply = comment(&mut client, &page).await;
+    assert_eq!(reply["error"]["code"], "issue_slot_closed", "{reply}");
     assert!(slots.written.lock().unwrap().is_empty());
     client.close().await;
 }

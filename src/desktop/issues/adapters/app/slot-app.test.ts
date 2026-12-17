@@ -10,7 +10,7 @@ import {
 const read: SlotPageRead = {
   issueId: "issue-1",
   issueVersion: 4,
-  sourceVersion: 2,
+  pageId: "6f1c2a7e-0000-4000-8000-000000000001",
   page: {
     uri: "ui://provider/issue-details",
     html: "<p>extras</p>",
@@ -26,7 +26,7 @@ const address = {
 }
 
 function recording(answer: () => Promise<{ outcome: string; comment?: string }>) {
-  const sent: { issue: string; sourceVersion: number; call: IssueSlotCall }[] = []
+  const sent: { page: string; call: IssueSlotCall }[] = []
   const server = slotAppServer(read, {
     slotCall: (params) => {
       sent.push(params)
@@ -105,13 +105,12 @@ describe("the page's server", () => {
     expect(other.kind).toBe("refused")
   })
 
-  it("sends a comment as issue.slotCall under the version it was read at", async () => {
+  it("sends a comment as issue.slotCall from its own page instance", async () => {
     const { server, sent } = recording(async () => ({ outcome: "applied", comment: "c9" }))
     const answer = await server.callTool(address, "provider_comment", { body: "looks good" })
     expect(sent).toEqual([
       {
-        issue: "issue-1",
-        sourceVersion: 2,
+        page: "6f1c2a7e-0000-4000-8000-000000000001",
         call: { tool: "provider_comment", body: "looks good" },
       },
     ])

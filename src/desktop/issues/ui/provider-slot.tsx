@@ -1,4 +1,4 @@
-import { useEffect, useMemo, useReducer, useRef } from "react"
+import { useCallback, useEffect, useMemo, useReducer, useRef } from "react"
 import { AppView, appPlugin, useHostContext, type WidgetHost } from "../../widgets"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { selectProjectSource, type IssuesState } from "../adapters/store/issues-store"
@@ -9,8 +9,10 @@ import {
   paintedOf,
   stepSlot,
   waitingOn,
+  type SlotEvent,
   type SlotMachine,
   type SlotTold,
+  type SlotView,
 } from "../model/provider-slot"
 import {
   slotAppCalls,
@@ -55,6 +57,31 @@ export function ProviderSlotHere({
   return <ProviderSlot issueId={issueId} told={told} gateway={gateway} ports={pages} />
 }
 
+function shownPage(view: SlotView<SlotPageRead>): string | undefined {
+  const painted = paintedOf(view)
+  return painted?.state === "shown" ? painted.page.pageId : undefined
+}
+
+function useSlotMachine(close: (pageId: string) => void) {
+  const machine = useRef<Machine>(closedSlot)
+  const [, render] = useReducer((drawn: number) => drawn + 1, 0)
+  const step = useCallback(
+    (event: SlotEvent<SlotPageRead>) => {
+      const before = machine.current
+      const next = stepSlot(before, event)
+      machine.current = next
+      const shown = shownPage(next.view)
+      const was = shownPage(before.view)
+      if (was !== undefined && was !== shown) close(was)
+      const answered = event.kind === "answer" ? event.answer.page?.pageId : undefined
+      if (answered !== undefined && answered !== shown) close(answered)
+      if (next !== before) render()
+    },
+    [close],
+  )
+  return { machine: machine.current, step }
+}
+
 export function ProviderSlot({
   issueId,
   told,
@@ -66,37 +93,41 @@ export function ProviderSlot({
   gateway: IssuesGateway
   ports: SlotPagePorts
 }) {
-  const [machine, step] = useReducer(
-    stepSlot<SlotPageRead>,
-    closedSlot as Machine,
+  const { slot, slotClose } = gateway
+  const close = useCallback(
+    (pageId: string) => void slotClose?.(pageId).catch(() => undefined),
+    [slotClose],
   )
+  const { machine, step } = useSlotMachine(close)
   useEffect(() => {
     step({ kind: "told", told })
     step({ kind: "open", told })
-  }, [told])
-  useEffect(() => () => step({ kind: "close" }), [])
+  }, [step, told])
+  useEffect(() => () => step({ kind: "close" }), [step])
 
   const request = waitingOn(machine.view)
-  const { slot } = gateway
   useEffect(() => {
     if (request === undefined || !slot) return
     let live = true
     slot(issueId).then(
       (answer) => {
-        if (!live) return
+        if (!live) {
+          if (answer.opened) close(answer.opened.pageId)
+          return
+        }
         step({
           kind: "answer",
           request,
           answer: {
             issueVersion: answer.issueVersion,
             sourceVersion: answer.sourceVersion,
-            ...(answer.page
+            ...(answer.opened
               ? {
                   page: {
                     issueId,
                     issueVersion: answer.issueVersion,
-                    sourceVersion: answer.sourceVersion,
-                    page: answer.page,
+                    pageId: answer.opened.pageId,
+                    page: answer.opened.page,
                   },
                 }
               : {}),
@@ -110,7 +141,7 @@ export function ProviderSlot({
     return () => {
       live = false
     }
-  }, [request, slot, issueId])
+  }, [request, slot, issueId, step, close])
 
   const painted = paintedOf(machine.view)
   const read = painted?.state === "shown" ? painted.page : undefined

@@ -65,11 +65,9 @@ export function issueGateway(
       : {
           slot: async (issueId: string) =>
             (await issues()).slot({ issue: issueId, slot: "issue.details" }),
-          slotCall: async (params: {
-            issue: string
-            sourceVersion: number
-            call: IssueSlotCall
-          }) => (await issues()).slotCall({ ...params, slot: "issue.details" }),
+          slotCall: async (params: { page: string; call: IssueSlotCall }) =>
+            (await issues()).slotCall(params),
+          slotClose: async (pageId: string) => (await issues()).slotClose({ page: pageId }),
           providerBoard: async (
             project: string,
             version: number,

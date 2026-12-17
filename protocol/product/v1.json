@@ -615,7 +615,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 323,
+          "maxItems": 324,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -18422,7 +18422,7 @@
         "issue_thread_not_started",
         "issue_slot_closed"
       ],
-      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the issue has no page in that slot now (not a provider's, or its provider no longer lists one); read the slot again."
+      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the slot page instance named is not open on this connection (ended, its source moved, its grant ended), or the issue has no page in that slot now; read the slot again."
     },
     "IssueCreateParams": {
       "type": "object",
@@ -19037,6 +19037,13 @@
           "maximum": 9007199254740991,
           "description": "The project's source version this answer was read under. A window that was told of another drops the answer."
         },
+        "pageId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "This page's instance, opened on this connection by this read, with the page or its transfer: name it in issue.slotCall, and end it with issue.slotClose once the page is no longer shown. It also ends with the connection, when the project's source moves, when the provider's grant ends, and when the connection opens more than 16."
+        },
         "page": {
           "$ref": "#/$defs/IssueSlotPage",
           "description": "The page, when it fits one frame."
@@ -19085,32 +19092,41 @@
     "IssueSlotCallParams": {
       "type": "object",
       "additionalProperties": false,
-      "required": ["issue", "slot", "sourceVersion", "call"],
+      "required": ["page", "call"],
       "properties": {
         "owner": {
           "$ref": "#/$defs/WorkOwner",
           "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
         },
-        "issue": {
+        "page": {
           "type": "string",
-          "minLength": 1,
+          "minLength": 36,
           "maxLength": 36,
-          "pattern": "^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$",
-          "description": "The issue: its identity, or its number as digits (12 for #12)."
-        },
-        "slot": {
-          "$ref": "#/$defs/IssueSlotName",
-          "description": "The slot whose page asks."
-        },
-        "sourceVersion": {
-          "type": "integer",
-          "minimum": 0,
-          "maximum": 9007199254740991,
-          "description": "The source version the page was read under; another is refused issue_source_stale."
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The page instance asking, as issue.slot named it. The gateway calls the provider about that page's issue only while the instance is open on this connection; otherwise issue_slot_closed."
         },
         "call": { "$ref": "#/$defs/IssueSlotCall", "description": "What the page asks." }
       },
-      "description": "A slot page's call (issue.slotCall): only a comment or a reaction, on its own issue. The gateway names the issue's scope, handle and version and mints the intent; the page names none of them. Only the board's owner may, under the issue policy; a share does not reach it."
+      "description": "A slot page's call (issue.slotCall): only a comment or a reaction, on its own issue, from a page instance still open on this connection. The gateway names the issue's scope, handle and version and mints the intent; the page names none of them. Only the board's owner may, under the issue policy asked again now; a share does not reach it."
+    },
+    "IssueSlotCloseParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["page"],
+      "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+        },
+        "page": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The page instance to end, as issue.slot named it. Ending one already ended, or never opened here, changes nothing."
+        }
+      },
+      "description": "End a slot page instance on this connection (issue.slotClose): the window no longer shows it, and no call names it any more."
     },
     "IssueSlotCall": {
       "type": "object",

@@ -64,6 +64,12 @@ yet is dropped, not painted: the feed's news of that fence arrives after it
 and closes the slot. While it loads again, the slot keeps painting what it
 had, so a new version does not flash the plain card.
 
+Each answer with a page opens a page instance at the gateway
+([Show a provider's slot page on an issue](provider-slot.md)). The window ends
+every instance it does not paint: the one it stops painting when a newer page
+or a close replaces it, and an answer it drops or no longer waits on
+(`src/desktop/issues/ui/provider-slot.tsx`).
+
 ## Model coverage
 
 The [model](../../../tla/services/desktop/workspace/ProviderSlotView.tla)

@@ -25,6 +25,7 @@ use serde::de::DeserializeOwned;
 
 #[path = "issue_slots.rs"]
 mod slots;
+pub(super) use slots::attach_slot_pages;
 
 pub const BUDGET: usize = wire::MAX_PAYLOAD_BYTES as usize - 2048;
 pub const PREVIEW_BYTES: usize = 512;
@@ -72,6 +73,7 @@ pub(super) async fn dispatch(
             | "issue.readGithub"
             | "issue.slot"
             | "issue.slotRead"
+            | "issue.slotClose"
     );
     use nessa_auth::application::ports::AccessError;
     let held: Result<Option<Box<dyn Send>>, wire::IssueErrorCode> = if reads {
@@ -132,6 +134,7 @@ pub(super) async fn dispatch(
         "issue.slot" => call.slot().await,
         "issue.slotCall" => call.slot_call().await,
         "issue.slotRead" => call.slot_read(),
+        "issue.slotClose" => call.slot_close(),
         "issue.readGithub" => {
             return match call.read_github().await {
                 Ok(value) => success(&frame.id, &value),

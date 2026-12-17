@@ -1247,6 +1247,7 @@ async fn serve_authenticated<S>(
     // This guard belongs to the connection loop, never a cloned request state.
     let mut vault_session = super::vault::ConnectionVault::attach(&mut state, &session);
     super::installed_apps::attach_transfers(&mut state);
+    super::issues::attach_slot_pages(&mut state);
     let (sink, mut incoming) = socket.split();
     // The socket's one event numbering, continued by its subscription frames
     // and its review notices in the order the writer sends them.
@@ -3495,6 +3496,7 @@ async fn dispatch_authorized(
         | ProductMethod::IssueSlot
         | ProductMethod::IssueSlotCall
         | ProductMethod::IssueSlotRead
+        | ProductMethod::IssueSlotClose
         | ProductMethod::IssueUpdate
         | ProductMethod::IssueSetStatus
         | ProductMethod::IssueHandOff

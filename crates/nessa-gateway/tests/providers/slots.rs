@@ -3,6 +3,7 @@ use super::*;
 fn link() -> SlotLink {
     SlotLink {
         registration: "github".to_owned(),
+        grant: "github:1".to_owned(),
         scope: "repository-1".to_owned(),
         handle: "I_1".to_owned(),
         version: "v1".to_owned(),

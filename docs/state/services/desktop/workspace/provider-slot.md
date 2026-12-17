@@ -13,6 +13,8 @@ summary: An opened provider issue shows the provider's ui:// page for the
 sources:
   - docs/state/tla/services/desktop/workspace/ProviderSlot.tla
   - src/desktop/widgets/app/ui/app-view.tsx
+  - crates/nessa-gateway/src/product/issue_slots.rs
+  - crates/nessa-gateway/src/providers/slot_pages.rs
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ProviderSlot.tla
@@ -74,3 +76,25 @@ shown page is for the current version and source and only while access holds,
 and that every call sent was a write, came from the page instance shown at
 admission, was aimed at that page's issue, and was admitted for the current
 source while access held.
+
+## As built
+
+The gateway holds each page instance, one per `issue.slot` answer that
+carries a page, on the connection that asked
+(`crates/nessa-gateway/src/providers/slot_pages.rs`). The model's steps map
+onto it so:
+
+| Model step | Where |
+| --- | --- |
+| Open | `issue.slot` mints a fresh `pageId` with the issue, its source version and the provider grant it was read under |
+| Close | `issue.slotClose`, the 17th instance on a connection (the oldest ends), or the connection ending |
+| Ask | the page's `tools/call`, which the window sends as `issue.slotCall` naming only its `pageId` (`src/desktop/issues/adapters/app/slot-app.ts`) |
+| Admission | `issue.slotCall`: the instance is open here for this owner, the issue policy admits the owner now, the source version and the grant are the ones it opened under, and the provider still lists the slot |
+| SwitchSource, Revoke | a call that finds another source version, a revoked link or another grant ends the instance before it refuses, so a grant that comes back revives nothing |
+
+A call names an instance and never an issue, so the target is always the
+instance's own issue (`SentToItsOwnIssue`), and only an open instance is
+admitted (`SentFromLivePage`). The socket tests in
+`crates/nessa-gateway/tests/product/socket/subscriptions/issue_slots.rs` hold
+each refusal.
+

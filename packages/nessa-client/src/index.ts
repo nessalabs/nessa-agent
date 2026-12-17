@@ -48,6 +48,7 @@ export {
   type ViewSubscriptionHandlers,
   type EventSubscriptionHandlers,
   type IssueApi,
+  type IssueSlotOpened,
   type IssueSlotRead,
   type IssueChangesFrame,
   type IssueFeedHandlers,

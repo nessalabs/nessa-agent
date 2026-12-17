@@ -8412,6 +8412,8 @@ pub struct IssueSlotResult {
     pub issue_version: u64,
     pub source_version: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub page_id: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub page: Option<IssueSlotPage>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub transfer: Option<AppTransfer>,
@@ -8430,10 +8432,15 @@ pub struct IssueSlotPage {
 pub struct IssueSlotCallParams {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub owner: Option<WorkOwner>,
-    pub issue: String,
-    pub slot: IssueSlotName,
-    pub source_version: u64,
+    pub page: String,
     pub call: IssueSlotCall,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct IssueSlotCloseParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub owner: Option<WorkOwner>,
+    pub page: String,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -10706,6 +10713,7 @@ pub mod product_method {
     pub const ISSUE_SLOT: &str = "issue.slot";
     pub const ISSUE_SLOT_CALL: &str = "issue.slotCall";
     pub const ISSUE_SLOT_READ: &str = "issue.slotRead";
+    pub const ISSUE_SLOT_CLOSE: &str = "issue.slotClose";
     pub const ISSUE_READ_TEXT: &str = "issue.readText";
     pub const ISSUE_UPDATE: &str = "issue.update";
     pub const ISSUE_SET_STATUS: &str = "issue.setStatus";
@@ -10985,7 +10993,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 323
+                items.len() <= 324
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -11266,6 +11274,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "issue.slot",
     "issue.slotCall",
     "issue.slotRead",
+    "issue.slotClose",
     "issue.readText",
     "issue.update",
     "issue.setStatus",
@@ -11657,6 +11666,7 @@ pub enum ProductMethod {
     IssueSlot,
     IssueSlotCall,
     IssueSlotRead,
+    IssueSlotClose,
     IssueReadText,
     IssueUpdate,
     IssueSetStatus,
@@ -11986,6 +11996,7 @@ impl ProductMethod {
         ProductMethod::IssueSlot,
         ProductMethod::IssueSlotCall,
         ProductMethod::IssueSlotRead,
+        ProductMethod::IssueSlotClose,
         ProductMethod::IssueReadText,
         ProductMethod::IssueUpdate,
         ProductMethod::IssueSetStatus,
@@ -12322,6 +12333,7 @@ impl ProductMethod {
             "issue.slot" => Some(ProductMethod::IssueSlot),
             "issue.slotCall" => Some(ProductMethod::IssueSlotCall),
             "issue.slotRead" => Some(ProductMethod::IssueSlotRead),
+            "issue.slotClose" => Some(ProductMethod::IssueSlotClose),
             "issue.readText" => Some(ProductMethod::IssueReadText),
             "issue.update" => Some(ProductMethod::IssueUpdate),
             "issue.setStatus" => Some(ProductMethod::IssueSetStatus),
@@ -12657,6 +12669,7 @@ impl ProductMethod {
             ProductMethod::IssueSlot => "issue.slot",
             ProductMethod::IssueSlotCall => "issue.slotCall",
             ProductMethod::IssueSlotRead => "issue.slotRead",
+            ProductMethod::IssueSlotClose => "issue.slotClose",
             ProductMethod::IssueReadText => "issue.readText",
             ProductMethod::IssueUpdate => "issue.update",
             ProductMethod::IssueSetStatus => "issue.setStatus",
@@ -12988,6 +13001,7 @@ impl ProductMethod {
             ProductMethod::IssueSlot => Some("conversation.write"),
             ProductMethod::IssueSlotCall => Some("conversation.write"),
             ProductMethod::IssueSlotRead => Some("conversation.write"),
+            ProductMethod::IssueSlotClose => Some("conversation.write"),
             ProductMethod::IssueReadText => Some("conversation.write"),
             ProductMethod::IssueUpdate => Some("conversation.write"),
             ProductMethod::IssueSetStatus => Some("conversation.write"),
@@ -13320,6 +13334,7 @@ impl ProductMethod {
             ProductMethod::IssueSlot => false,
             ProductMethod::IssueSlotCall => false,
             ProductMethod::IssueSlotRead => false,
+            ProductMethod::IssueSlotClose => false,
             ProductMethod::IssueReadText => true,
             ProductMethod::IssueUpdate => false,
             ProductMethod::IssueSetStatus => false,
@@ -13650,6 +13665,7 @@ impl ProductMethod {
             ProductMethod::IssueSlot => ProductLane::Requests,
             ProductMethod::IssueSlotCall => ProductLane::Requests,
             ProductMethod::IssueSlotRead => ProductLane::Requests,
+            ProductMethod::IssueSlotClose => ProductLane::Requests,
             ProductMethod::IssueReadText => ProductLane::Requests,
             ProductMethod::IssueUpdate => ProductLane::Requests,
             ProductMethod::IssueSetStatus => ProductLane::Requests,
@@ -13999,6 +14015,7 @@ impl ProductMethod {
             ProductMethod::IssueSlot => Some(&["IssueSlotResult"]),
             ProductMethod::IssueSlotCall => Some(&["IssueSlotCallResult"]),
             ProductMethod::IssueSlotRead => Some(&["AppsTransferReadResult"]),
+            ProductMethod::IssueSlotClose => Some(&["EmptyResult"]),
             ProductMethod::IssueReadText => Some(&["IssueReadTextResult"]),
             ProductMethod::IssueUpdate => Some(&["IssueUpdateResult"]),
             ProductMethod::IssueSetStatus => Some(&["IssueSetStatusResult"]),
@@ -14908,6 +14925,9 @@ impl ProductMethod {
             ProductMethod::IssueSlotRead => ProductParams::IssueSlotRead(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::IssueSlotClose => ProductParams::IssueSlotClose(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::IssueReadText => ProductParams::IssueReadText(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -15395,6 +15415,7 @@ pub enum ProductParams {
     IssueSlot(IssueSlotParams),
     IssueSlotCall(IssueSlotCallParams),
     IssueSlotRead(IssueSlotReadParams),
+    IssueSlotClose(IssueSlotCloseParams),
     IssueReadText(IssueReadTextParams),
     IssueUpdate(IssueUpdateParams),
     IssueSetStatus(IssueSetStatusParams),
@@ -15755,6 +15776,7 @@ impl ProductParams {
             ProductParams::IssueSlot(_) => ProductMethod::IssueSlot,
             ProductParams::IssueSlotCall(_) => ProductMethod::IssueSlotCall,
             ProductParams::IssueSlotRead(_) => ProductMethod::IssueSlotRead,
+            ProductParams::IssueSlotClose(_) => ProductMethod::IssueSlotClose,
             ProductParams::IssueReadText(_) => ProductMethod::IssueReadText,
             ProductParams::IssueUpdate(_) => ProductMethod::IssueUpdate,
             ProductParams::IssueSetStatus(_) => ProductMethod::IssueSetStatus,

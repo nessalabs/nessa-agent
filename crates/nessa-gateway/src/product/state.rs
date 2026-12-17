@@ -117,6 +117,9 @@ pub struct ProductRouteState {
     /// Provider slot pages (`issue.slot`, `issue.slotCall`, #2283). Without
     /// it no issue has a slot page.
     pub(crate) provider_slots: Option<Arc<dyn crate::providers::slots::ProviderSlots>>,
+    /// This socket's open slot page instances, attached when the connection
+    /// opens beside `provider_slots` and ended with it.
+    pub(crate) slot_pages: Option<Arc<std::sync::Mutex<crate::providers::slot_pages::SlotPages>>>,
     /// Issues (`issue.*`, nessa-agent#1540). Without it every method answers
     /// `issues_unavailable`.
     pub issues: Option<Arc<nessa_issues::application::IssuesService>>,
@@ -493,6 +496,7 @@ impl ProductRouteState {
             issues: None,
             provider_probe: None,
             provider_slots: None,
+            slot_pages: None,
             preview_connections: None,
             previews: Default::default(),
             uptime_clock: dependencies.uptime_clock,

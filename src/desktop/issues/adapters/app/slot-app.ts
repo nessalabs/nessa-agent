@@ -16,14 +16,13 @@ export const slotTool = "issue.details"
 export interface SlotPageRead {
   readonly issueId: string
   readonly issueVersion: number
-  readonly sourceVersion: number
+  readonly pageId: string
   readonly page: IssueSlotPage
 }
 
 export interface SlotAppDeps {
   readonly slotCall: (params: {
-    issue: string
-    sourceVersion: number
+    page: string
     call: IssueSlotCall
   }) => Promise<{ outcome: string; comment?: string }>
 }
@@ -114,11 +113,7 @@ export function slotAppServer(read: SlotPageRead, deps: SlotAppDeps): McpAppServ
       if (!call)
         return { kind: "refused", reason: "Only a comment or a reaction on this issue." }
       try {
-        const done = await deps.slotCall({
-          issue: read.issueId,
-          sourceVersion: read.sourceVersion,
-          call,
-        })
+        const done = await deps.slotCall({ page: read.pageId, call })
         const structured: JsonObject = {
           outcome: done.outcome,
           ...(done.comment === undefined ? {} : { comment: done.comment }),

@@ -1560,6 +1560,12 @@
       "lane": "requests",
       "result": "AppsTransferReadResult"
     },
+    "issue.slotClose": {
+      "params": "IssueSlotCloseParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
     "issue.readText": {
       "guest": true,
       "params": "IssueReadTextParams",
