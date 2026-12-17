@@ -159,10 +159,7 @@ export const probes = [
     name: "Retry a comment after its reply was lost",
     expectedRules: ["CommentPostedAtMostOnce"],
     mutate: (spec) =>
-      spec.replace(
-        `receipt' = [receipt EXCEPT ![o] = IF Kinds[o] = "reaction" THEN "intended" ELSE "unknown"]`,
-        `receipt' = [receipt EXCEPT ![o] = "intended"]`,
-      ),
+      spec.replace(`  /\\ receipt' = "unknown"\n`, `  /\\ receipt' = "intended"\n`),
   },
   {
     document: "gateway-provider-writes",
@@ -170,8 +167,8 @@ export const probes = [
     expectedRules: ["CommentPostedAtMostOnce"],
     mutate: (spec) =>
       spec.replace(
-        `THEN IF Kinds[o] = "reaction" THEN "intended" ELSE "unknown"`,
-        `THEN "intended"`,
+        `receipt' = IF receipt = "dispatched" THEN "unknown" ELSE receipt`,
+        `receipt' = IF receipt = "dispatched" THEN "intended" ELSE receipt`,
       ),
   },
   {
@@ -180,8 +177,38 @@ export const probes = [
     expectedRules: ["AppliedIsTrue"],
     mutate: (spec) =>
       spec.replace(
-        '  /\\ o \\in reply\n  /\\ receipt[o] = "dispatched"',
-        '  /\\ receipt[o] = "dispatched"',
+        `  /\\ reply /\\ receipt = "dispatched"`,
+        `  /\\ receipt = "dispatched"`,
+      ),
+  },
+  {
+    document: "gateway-provider-writes",
+    name: "Send a denied comment anyway",
+    expectedRules: ["DeniedSentNothing"],
+    mutate: (spec) =>
+      spec.replace(
+        `ELSE /\\ receipt' = "denied"\n            /\\ UNCHANGED sent`,
+        `ELSE /\\ receipt' = "denied"\n            /\\ sent' = sent + 1`,
+      ),
+  },
+  {
+    document: "gateway-provider-writes",
+    name: "Send a newer reaction while an older one is in flight",
+    expectedRules: ["OneReactionWriteAtATime"],
+    mutate: (spec) =>
+      spec.replace(
+        "/\\ permitted /\\ known /\\ flight = {}\n",
+        "/\\ permitted /\\ known /\\ Cardinality(flight) < 2\n",
+      ),
+  },
+  {
+    document: "gateway-provider-writes",
+    name: "Trust the reaction state from before a restart",
+    expectedRules: ["KnownIsTrue"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ flight' = {}\n  /\\ known' = FALSE\n  /\\ UNCHANGED <<sent, posted, permitted, desired, believed, actual, toggles>>",
+        "  /\\ flight' = {}\n  /\\ UNCHANGED <<sent, posted, permitted, desired, believed, actual, known, toggles>>",
       ),
   },
 ]

@@ -1,68 +1,80 @@
 ---- MODULE ProviderSlot ----
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS MaxVersion, MaxSource
+CONSTANTS MaxVersion, MaxSource, Tools, Targets
 
-VARIABLES version, source, access, slot, calls, landed
-vars == <<version, source, access, slot, calls, landed>>
+VARIABLES version, source, access, slot, asks, sent
+vars == <<version, source, access, slot, asks, sent>>
 
 Closed == [state |-> "Closed", ver |-> 0, src |-> 0]
+Writes == {"comment", "react"}
 
 Init ==
   /\ version = 1 /\ source = 1 /\ access = TRUE
   /\ slot = Closed
-  /\ calls = {}
-  /\ landed = {}
+  /\ asks = {}
+  /\ sent = {}
 
 Open ==
   /\ access
   /\ slot.state = "Closed"
   /\ slot' = [state |-> "Shown", ver |-> version, src |-> source]
-  /\ UNCHANGED <<version, source, access, calls, landed>>
+  /\ UNCHANGED <<version, source, access, asks, sent>>
 
 Close ==
   /\ slot.state = "Shown"
   /\ slot' = Closed
-  /\ UNCHANGED <<version, source, access, calls, landed>>
+  /\ UNCHANGED <<version, source, access, asks, sent>>
 
-Act ==
+Ask ==
   /\ slot.state = "Shown"
-  /\ Cardinality(calls) < 2
-  /\ calls' = calls \cup {[ver |-> slot.ver, src |-> slot.src]}
-  /\ UNCHANGED <<version, source, access, slot, landed>>
+  /\ asks = {} /\ sent = {}
+  /\ \E tool \in Tools, target \in Targets:
+       asks' = {[tool |-> tool, target |-> target, src |-> slot.src, ver |-> slot.ver]}
+  /\ UNCHANGED <<version, source, access, slot, sent>>
 
-Admit(c) == c.ver = version /\ c.src = source /\ access
+Admit(a) == a.tool \in Writes /\ a.src = source /\ slot.state = "Shown" /\ access
 
-Dispatch ==
-  \E c \in calls:
-    /\ calls' = calls \ {c}
-    /\ landed' = IF Admit(c)
-                  THEN landed \cup {[stale |-> ~(c.ver = version /\ c.src = source), ok |-> access]}
-                  ELSE landed
+Admission ==
+  \E a \in asks:
+    /\ asks' = asks \ {a}
+    /\ sent' = IF Admit(a)
+                 THEN sent \cup {[tool |-> a.tool, target |-> "own", src |-> a.src,
+                                  atSource |-> source, granted |-> access]}
+                 ELSE sent
     /\ UNCHANGED <<version, source, access, slot>>
+
+ProviderApply ==
+  \E s \in sent:
+    /\ sent' = sent \ {s}
+    /\ version < MaxVersion
+    /\ version' = version + 1
+    /\ slot' = IF slot.state = "Shown" THEN [slot EXCEPT !.ver = version + 1] ELSE slot
+    /\ UNCHANGED <<source, access, asks>>
 
 ProviderChange ==
   /\ version < MaxVersion
   /\ version' = version + 1
-  /\ slot' = IF slot.state = "Shown" THEN Closed ELSE slot
-  /\ UNCHANGED <<source, access, calls, landed>>
+  /\ slot' = IF slot.state = "Shown" THEN [slot EXCEPT !.ver = version + 1] ELSE slot
+  /\ UNCHANGED <<source, access, asks, sent>>
 
 SwitchSource ==
   /\ source < MaxSource
   /\ source' = source + 1
   /\ slot' = Closed
-  /\ UNCHANGED <<version, access, calls, landed>>
+  /\ UNCHANGED <<version, access, asks, sent>>
 
 Revoke ==
   /\ access /\ access' = FALSE
   /\ slot' = Closed
-  /\ UNCHANGED <<version, source, calls, landed>>
+  /\ UNCHANGED <<version, source, asks, sent>>
 
 Regrant ==
   /\ ~access /\ access' = TRUE
-  /\ UNCHANGED <<version, source, slot, calls, landed>>
+  /\ UNCHANGED <<version, source, slot, asks, sent>>
 
-Next == Open \/ Close \/ Act \/ Dispatch \/ ProviderChange \/ SwitchSource \/ Revoke \/ Regrant
+Next == Open \/ Close \/ Ask \/ Admission \/ ProviderApply \/ ProviderChange
+        \/ SwitchSource \/ Revoke \/ Regrant
 
 Spec == Init /\ [][Next]_vars
 
@@ -70,7 +82,9 @@ ShownIsCurrent == slot.state = "Shown" => slot.ver = version /\ slot.src = sourc
 
 ShownOnlyWithAccess == slot.state = "Shown" => access
 
-LandedWasPermitted == \A l \in landed: l.ok
+SentOnlyWrites == \A s \in sent: s.tool \in Writes
 
-LandedWasCurrent == \A l \in landed: ~l.stale
+SentToItsOwnIssue == \A s \in sent: s.target = "own"
+
+SentWithinGrant == \A s \in sent: s.granted /\ s.src = s.atSource
 ====

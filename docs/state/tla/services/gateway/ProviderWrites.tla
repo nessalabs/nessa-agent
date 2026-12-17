@@ -1,97 +1,147 @@
 ---- MODULE ProviderWrites ----
 EXTENDS Naturals, FiniteSets
 
-CONSTANTS Ops, MaxRetries
+CONSTANTS MaxRetries, MaxToggles
 
-Kinds == [o \in Ops |-> IF o = CHOOSE x \in Ops: TRUE THEN "comment" ELSE "reaction"]
+VARIABLES receipt, sent, posted, reply, permitted, retries,
+          desired, believed, actual, flight, known, toggles
+vars == <<receipt, sent, posted, reply, permitted, retries,
+          desired, believed, actual, flight, known, toggles>>
 
-VARIABLES receipt, sent, posted, reacted, reply, permitted, retries
-vars == <<receipt, sent, posted, reacted, reply, permitted, retries>>
+Reaction == <<desired, believed, actual, flight, known, toggles>>
+CommentSide == <<receipt, sent, posted, reply, retries>>
 
 Init ==
-  /\ receipt = [o \in Ops |-> "none"]
-  /\ sent = [o \in Ops |-> 0]
-  /\ posted = [o \in Ops |-> 0]
-  /\ reacted = FALSE
-  /\ reply = {}
+  /\ receipt = "none"
+  /\ sent = 0
+  /\ posted = 0
+  /\ reply = FALSE
   /\ permitted = TRUE
   /\ retries = 0
+  /\ desired = FALSE
+  /\ believed = FALSE
+  /\ actual = FALSE
+  /\ flight = {}
+  /\ known = TRUE
+  /\ toggles = 0
 
-Intend(o) ==
-  /\ receipt[o] = "none"
-  /\ receipt' = [receipt EXCEPT ![o] = "intended"]
-  /\ UNCHANGED <<sent, posted, reacted, reply, permitted, retries>>
+Intend ==
+  /\ receipt = "none"
+  /\ receipt' = "intended"
+  /\ UNCHANGED <<sent, posted, reply, permitted, retries>>
+  /\ UNCHANGED Reaction
 
-Dispatch(o) ==
-  /\ receipt[o] = "intended"
+Dispatch ==
+  /\ receipt = "intended" /\ sent < 2
   /\ IF permitted
-       THEN /\ receipt' = [receipt EXCEPT ![o] = "dispatched"]
-            /\ sent' = [sent EXCEPT ![o] = @ + 1]
-       ELSE /\ receipt' = [receipt EXCEPT ![o] = "denied"]
+       THEN /\ receipt' = "dispatched"
+            /\ sent' = sent + 1
+       ELSE /\ receipt' = "denied"
             /\ UNCHANGED sent
-  /\ UNCHANGED <<posted, reacted, reply, permitted, retries>>
+  /\ UNCHANGED <<posted, reply, permitted, retries>>
+  /\ UNCHANGED Reaction
 
-Land(o) ==
-  /\ receipt[o] = "dispatched"
-  /\ sent[o] > 0
-  /\ IF Kinds[o] = "comment"
-       THEN /\ posted' = [posted EXCEPT ![o] = @ + 1]
-            /\ UNCHANGED reacted
-       ELSE /\ reacted' = TRUE
-            /\ UNCHANGED posted
-  /\ sent' = [sent EXCEPT ![o] = @ - 1]
-  /\ reply' = reply \cup {o}
+Land ==
+  /\ sent > 0
+  /\ posted' = posted + 1
+  /\ sent' = sent - 1
+  /\ reply' = (receipt = "dispatched")
   /\ UNCHANGED <<receipt, permitted, retries>>
+  /\ UNCHANGED Reaction
 
-Drop(o) ==
-  /\ sent[o] > 0
-  /\ sent' = [sent EXCEPT ![o] = @ - 1]
-  /\ UNCHANGED <<receipt, posted, reacted, reply, permitted, retries>>
+Lose ==
+  /\ sent > 0
+  /\ sent' = sent - 1
+  /\ UNCHANGED <<receipt, posted, reply, permitted, retries>>
+  /\ UNCHANGED Reaction
 
-Answer(o) ==
-  /\ o \in reply
-  /\ receipt[o] = "dispatched"
-  /\ receipt' = [receipt EXCEPT ![o] = "applied"]
-  /\ reply' = reply \ {o}
-  /\ UNCHANGED <<sent, posted, reacted, permitted, retries>>
+Answer ==
+  /\ reply /\ receipt = "dispatched"
+  /\ receipt' = "applied"
+  /\ reply' = FALSE
+  /\ UNCHANGED <<sent, posted, permitted, retries>>
+  /\ UNCHANGED Reaction
 
-TimeOut(o) ==
-  /\ receipt[o] = "dispatched"
-  /\ o \notin reply
-  /\ receipt' = [receipt EXCEPT ![o] = IF Kinds[o] = "reaction" THEN "intended" ELSE "unknown"]
+TimeOut ==
+  /\ receipt = "dispatched" /\ ~reply /\ retries < MaxRetries
+  /\ receipt' = "unknown"
   /\ retries' = retries + 1
-  /\ retries < MaxRetries
-  /\ UNCHANGED <<sent, posted, reacted, reply, permitted>>
+  /\ UNCHANGED <<sent, posted, reply, permitted>>
+  /\ UNCHANGED Reaction
+
+Toggle ==
+  /\ toggles < MaxToggles
+  /\ desired' = ~desired
+  /\ toggles' = toggles + 1
+  /\ UNCHANGED <<believed, actual, flight, known>>
+  /\ UNCHANGED <<receipt, sent, posted, reply, permitted, retries>>
+
+Send ==
+  /\ permitted /\ known /\ flight = {}
+  /\ desired # believed
+  /\ flight' = flight \cup {[on |-> desired, landed |-> FALSE]}
+  /\ UNCHANGED <<desired, believed, actual, known, toggles>>
+  /\ UNCHANGED <<receipt, sent, posted, reply, permitted, retries>>
+
+Apply ==
+  \E m \in flight:
+    /\ ~m.landed
+    /\ actual' = m.on
+    /\ flight' = (flight \ {m}) \cup {[m EXCEPT !.landed = TRUE]}
+    /\ UNCHANGED <<desired, believed, known, toggles>>
+    /\ UNCHANGED <<receipt, sent, posted, reply, permitted, retries>>
+
+Reply ==
+  \E m \in flight:
+    /\ m.landed
+    /\ believed' = m.on
+    /\ flight' = flight \ {m}
+    /\ UNCHANGED <<desired, actual, known, toggles>>
+    /\ UNCHANGED <<receipt, sent, posted, reply, permitted, retries>>
+
+Vanish ==
+  \E m \in flight:
+    /\ flight' = flight \ {m}
+    /\ known' = FALSE
+    /\ UNCHANGED <<desired, believed, actual, toggles>>
+    /\ UNCHANGED <<receipt, sent, posted, reply, permitted, retries>>
 
 Restart ==
-  /\ receipt' = [o \in Ops |->
-                   IF receipt[o] = "dispatched"
-                     THEN IF Kinds[o] = "reaction" THEN "intended" ELSE "unknown"
-                     ELSE receipt[o]]
-  /\ reply' = {}
-  /\ receipt' # receipt
   /\ retries < MaxRetries
   /\ retries' = retries + 1
-  /\ UNCHANGED <<sent, posted, reacted, permitted>>
+  /\ receipt' = IF receipt = "dispatched" THEN "unknown" ELSE receipt
+  /\ reply' = FALSE
+  /\ flight' = {}
+  /\ known' = FALSE
+  /\ UNCHANGED <<sent, posted, permitted, desired, believed, actual, toggles>>
+
+Read ==
+  /\ ~known /\ flight = {}
+  /\ known' = TRUE
+  /\ believed' = actual
+  /\ UNCHANGED <<desired, actual, flight, toggles>>
+  /\ UNCHANGED <<receipt, sent, posted, reply, permitted, retries>>
 
 Revoke ==
   /\ permitted /\ permitted' = FALSE
-  /\ UNCHANGED <<receipt, sent, posted, reacted, reply, retries>>
+  /\ UNCHANGED <<receipt, sent, posted, reply, retries>>
+  /\ UNCHANGED Reaction
 
-Next ==
-  \/ \E o \in Ops: Intend(o) \/ Dispatch(o) \/ Land(o) \/ Drop(o) \/ Answer(o) \/ TimeOut(o)
-  \/ Restart \/ Revoke
+Next == Intend \/ Dispatch \/ Land \/ Lose \/ Answer \/ TimeOut
+        \/ Toggle \/ Send \/ Apply \/ Reply \/ Vanish \/ Restart \/ Read \/ Revoke
 
 Spec == Init /\ [][Next]_vars
 
-CommentPostedAtMostOnce == \A o \in Ops: Kinds[o] = "comment" => posted[o] + sent[o] <= 1
+CommentPostedAtMostOnce == posted + sent <= 1
 
-AppliedIsTrue ==
-  \A o \in Ops: receipt[o] = "applied" =>
-    IF Kinds[o] = "comment" THEN posted[o] = 1 ELSE reacted
+AppliedIsTrue == receipt = "applied" => posted = 1
 
-DeniedSentNothing ==
-  \A o \in Ops: (receipt[o] = "denied" /\ Kinds[o] = "comment") => posted[o] = 0 /\ sent[o] = 0
+DeniedSentNothing == receipt = "denied" => posted = 0 /\ sent = 0
 
-UnknownIsFinal == \A o \in Ops: receipt[o] = "unknown" => Kinds[o] = "comment"
+UnknownIsFinal == receipt = "unknown" => sent + posted <= 1
+
+OneReactionWriteAtATime == Cardinality(flight) <= 1
+
+KnownIsTrue == (known /\ flight = {}) => believed = actual
+
 ====
