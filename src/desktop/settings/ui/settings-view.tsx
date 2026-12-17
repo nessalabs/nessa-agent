@@ -1,6 +1,9 @@
 import { Suspense, useCallback, useEffect, useRef, useState } from "react"
 import type { HostKind } from "../../../host/features"
+import { isMac } from "../../adapters/platform"
+import { matchesChord } from "../../model/keyboard"
 import { isSettingsTab, type SettingsTabId } from "../model/settings-catalogue"
+import { settingsChord } from "../model/settings-keys"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 
 /**
@@ -71,7 +74,7 @@ export function useSettingsOpening(): {
       setOpen(true)
     }
     const onKeyDown = (event: KeyboardEvent) => {
-      if ((event.metaKey || event.ctrlKey) && event.key === ",") {
+      if (matchesChord(event, settingsChord, isMac)) {
         event.preventDefault()
         if (event.repeat) return
         // ⌘, again goes back to where Settings was opened from, unless a

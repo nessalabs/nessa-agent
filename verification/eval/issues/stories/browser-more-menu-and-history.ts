@@ -112,6 +112,20 @@ function fakeLog(page: Page): Promise<FakeLog> {
   return page.evaluate(() => (window as unknown as { __fakeLog: FakeLog }).__fakeLog)
 }
 
+function logShows(
+  page: Page,
+  sent: (log: FakeLog) => boolean,
+  what: string,
+  abort: AbortSignal,
+): Promise<FakeLog> {
+  return waitFor(
+    () => fakeLog(page),
+    sent,
+    AbortSignal.any([abort, AbortSignal.timeout(3_000)]),
+    what,
+  )
+}
+
 async function openMore(page: Page): Promise<void> {
   await page.locator(".workspace-browser:not([hidden]) .workspace-browser-more").click()
   await page.locator("[data-browser-menu]").waitFor({ timeout: 3_000 })
@@ -163,10 +177,11 @@ export default story(
       abort,
       "the zoom to read 110%",
     )
-    assert.ok(
-      (await fakeLog(page)).actions.some(
-        (each) => each.kind === "zoom" && each.factor === 1.1,
-      ),
+    await waitFor(
+      () => fakeLog(page),
+      (log) => log.actions.some((each) => each.kind === "zoom" && each.factor === 1.1),
+      AbortSignal.any([abort, AbortSignal.timeout(3_000)]),
+      "the page to be zoomed to 110%",
     )
     await page.keyboard.press("Escape")
 
@@ -218,10 +233,12 @@ export default story(
       abort,
       "2 left",
     )
-    assert.ok(
-      (await fakeLog(page)).everyday.some(
-        (each) => each.kind === "forgetVisit" && each.id === "v2",
-      ),
+    await logShows(
+      page,
+      (log) =>
+        log.everyday.some((each) => each.kind === "forgetVisit" && each.id === "v2"),
+      "the app to send everyday",
+      abort,
     )
     assert.ok(!(await rowTitles(page)).includes("Alpha home"))
 
@@ -245,7 +262,12 @@ export default story(
     await clear.getByRole("button", { name: "Clear" }).click()
     await clear.waitFor({ state: "detached", timeout: 3_000 })
     await page.getByText("No history yet").waitFor({ timeout: 3_000 })
-    assert.ok((await fakeLog(page)).everyday.some((each) => each.kind === "clearHistory"))
+    await logShows(
+      page,
+      (log) => log.everyday.some((each) => each.kind === "clearHistory"),
+      "the app to send everyday",
+      abort,
+    )
 
     await page.getByRole("tab", { name: /Page at beta\.test/ }).click()
     const web = await waitForFront(page, (at) => at?.startsWith("web:") ?? false, abort)
@@ -254,14 +276,14 @@ export default story(
     await waitFor(
       () => page.locator("#settings-heading").textContent(),
       (text) => text?.trim() === "Browser",
-      abort,
+      AbortSignal.any([abort, AbortSignal.timeout(5_000)]),
       "Settings to open on Browser",
     )
     await page.keyboard.press("ControlOrMeta+Comma")
     await waitFor(
       () => page.locator("#settings-panel").count(),
       (n) => n === 0,
-      abort,
+      AbortSignal.any([abort, AbortSignal.timeout(5_000)]),
       "Settings to close",
     )
     await waitForFront(page, (at) => at === web, abort)

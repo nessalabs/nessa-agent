@@ -62,6 +62,7 @@ import {
   type SettingsTab,
   type SettingsTabId,
 } from "../model/settings-catalogue"
+import { settingsChord } from "../model/settings-keys"
 
 /** ⌘B shows and hides Settings' sidebar, as it does the window's. */
 const sidebarChord: Chord = { code: "KeyB", command: true }
@@ -293,13 +294,14 @@ export function useSettingsSurface({
   // ⌘B toggles this sidebar, and only this one: caught before the app's own
   // listeners, so the sidebar under Settings stays as it was. Settings is
   // modal, so the workspace's shortcuts wait too — ⌘W must not close a
-  // pane nobody can see — and only the window's own zoom goes by. Only their listeners are stopped: text editing in
+  // pane nobody can see — and only the window's own zoom and ⌘, (which closes Settings) go by. Only their listeners are stopped: text editing in
   // Settings' own fields is the browser's default, and still happens.
   useEffect(() => {
     const onKeyDown = (event: KeyboardEvent) => {
       if (!commandKey(event, isMac) && !event.ctrlKey) return
       // The zoom is the window's, not the workspace's: it works here too.
       if (zoomShortcuts.some(({ chord }) => matchesChord(event, chord, isMac))) return
+      if (matchesChord(event, settingsChord, isMac)) return
       event.stopPropagation()
       if (matchesChord(event, searchChord, isMac)) {
         event.preventDefault()

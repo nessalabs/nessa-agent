@@ -1,4 +1,4 @@
-import { useState } from "react"
+import { useRef, useState } from "react"
 import { Minus, Plus } from "lucide-react"
 import { DesktopIcon } from "../ui/icons"
 import { IconButton } from "../ui/icon-button"
@@ -31,6 +31,13 @@ export type BrowserMenuActions = {
 /** The browser toolbar's ⋯ menu, the way a browser keeps its own options. */
 export function BrowserMenu(actions: BrowserMenuActions) {
   const [open, setOpen] = useState(false)
+  // A chosen item runs once the menu has closed and let focus go: while it
+  // closes, the menu still holds focus, and Settings or a sheet opened from
+  // it would have its focus pulled back into the closing menu.
+  const chosen = useRef<(() => void) | null>(null)
+  const choose = (action: () => void) => () => {
+    chosen.current = action
+  }
   useBrowserOverlay(open)
   const { zoom, ready } = actions
   return (
@@ -49,6 +56,13 @@ export function BrowserMenu(actions: BrowserMenuActions) {
         sideOffset={6}
         className="workspace-browser-menu"
         data-browser-menu=""
+        onCloseAutoFocus={(event) => {
+          const action = chosen.current
+          chosen.current = null
+          if (!action) return
+          event.preventDefault()
+          action()
+        }}
       >
         <div className="workspace-browser-menu-zoom" role="group" aria-label="Zoom">
           <span>Zoom</span>
@@ -78,20 +92,20 @@ export function BrowserMenu(actions: BrowserMenuActions) {
             />
           </span>
         </div>
-        <MenuItem disabled={!ready} onSelect={actions.onPrint}>
+        <MenuItem disabled={!ready} onSelect={choose(actions.onPrint)}>
           Print…
         </MenuItem>
         <MenuSeparator />
-        <MenuItem onSelect={actions.onDownloads}>Downloads</MenuItem>
+        <MenuItem onSelect={choose(actions.onDownloads)}>Downloads</MenuItem>
         {actions.onHistory ? (
-          <MenuItem onSelect={actions.onHistory}>History</MenuItem>
+          <MenuItem onSelect={choose(actions.onHistory)}>History</MenuItem>
         ) : null}
-        <MenuItem onSelect={actions.onClearData}>Clear browsing data…</MenuItem>
+        <MenuItem onSelect={choose(actions.onClearData)}>Clear browsing data…</MenuItem>
         <MenuSeparator />
-        <MenuItem disabled={!ready} onSelect={actions.onOpenInBrowser}>
+        <MenuItem disabled={!ready} onSelect={choose(actions.onOpenInBrowser)}>
           Open in default browser
         </MenuItem>
-        <MenuItem onSelect={actions.onSettings}>
+        <MenuItem onSelect={choose(actions.onSettings)}>
           Browser settings
           <DesktopIcon name="chevronRight" className="workspace-browser-menu-go" />
         </MenuItem>
