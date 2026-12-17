@@ -465,7 +465,7 @@ budget, so the board saves what the GitHub mirror saves. Saurav chose this on
 | Page read under an older source version or cursor | Dropped |
 | Restart with a page in flight | Cursor unchanged, the page is read again |
 | Release, then select the same registration again, or `cursorExpired` | Full scan while saved mirrors keep serving. Each scan page saves its puts and stages their handles; the final page closes the scope's mirrors the scan did not put and saves the scan's cursor: same ids, the scan's addresses |
-| List | One scope check, then saved mirrors. Revoked serves none and records the outcome |
+| List | One scope check, release of mirrors in scopes no longer configured, then saved mirrors. Revoked serves none and records the outcome |
 | A scope answers `revoked` to a list or a sync | Its mirrors are withdrawn in one commit, keeping their ids, with no provider title, body or labels left in the issue row; the source records `unauthorized`. Access back scans the scope in full and shares the same ids again |
 | Opening a mirror's discussion | One scope check, then `provider_read` of the mirror's saved handle and version and a final `provider_visible`, served on that card, which is added to the answer when it lies past the board's first 100 cards. Revoked, gone or local-only answers `forbidden`; a changed version or a failed read answers unavailable |
 | A list or sync ends | Its outcome (`complete`, `paging`, `unauthorized`, `unreachable`) is saved on the source under the source version |

@@ -313,13 +313,13 @@ impl MirrorRun<'_, '_> {
         if !readable {
             return;
         }
+        let Some(mut rows) = self.rows(audit).await else {
+            return;
+        };
         if self.check_only {
             audit.outcome = MirrorOutcome::Complete;
             return;
         }
-        let Some(mut rows) = self.rows(audit).await else {
-            return;
-        };
         let mut paging = false;
         for scope in self.scopes {
             let mut pages = 0;

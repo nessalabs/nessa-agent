@@ -174,7 +174,8 @@ the final commit, and the store tests check the early puts
 ## A list
 
 The board asks the provider once whether its scopes are still readable
-(`provider_open` for each), then serves the saved mirrors. A scope that
+(`provider_open` for each), releases the mirrors of any scope it is no longer
+configured with (as a sync does), then serves the saved mirrors. A scope that
 answers `revoked`, to a list or to a sync, is fenced: every mirror in it is
 withdrawn in one commit (keeping its issue id), its cursor and scan rows are
 dropped, and what is in flight for it is dropped by epoch. The list serves

@@ -100,6 +100,10 @@ impl World {
     }
 
     async fn sync(&self, node: &Path) -> MirrorAudit {
+        self.run(node, &self.scopes, false).await
+    }
+
+    async fn run(&self, node: &Path, scopes: &[String], check_only: bool) -> MirrorAudit {
         let mut process = crate::core::infrastructure::process::start(
             node,
             &[script().into_os_string()],
@@ -120,10 +124,10 @@ impl World {
         MirrorRun {
             store: self.store.as_ref(),
             binding: self.binding.clone(),
-            scopes: &self.scopes,
+            scopes,
             at: 50,
             admitted: None,
-            check_only: false,
+            check_only,
         }
         .run_into(&client, &mut audit)
         .await;
@@ -322,6 +326,33 @@ async fn spec_provider_024_moved_and_reused() {
     let audit = world.sync(&node).await;
     assert!(audit.expired >= 1, "{audit:?}");
     assert!(!world.link("h3").await.unwrap().shared);
+}
+
+#[tokio::test]
+async fn a_list_releases_a_scope_no_longer_configured() {
+    let Some(node) = node() else {
+        return;
+    };
+    let world = world(
+        json!({
+            "h1": item("s1", "a#1", "v1", "First"),
+            "h2": item("s2", "b#1", "v1", "Second"),
+        }),
+        &["s1", "s2"],
+    )
+    .await;
+    assert_eq!(world.sync(&node).await.opened, 2);
+    let audit = world.run(&node, &["s1".to_owned()], true).await;
+    assert_eq!(
+        (audit.outcome, audit.withdrawn),
+        (MirrorOutcome::Complete, 1),
+        "{audit:?}"
+    );
+    assert!(world.link("h1").await.unwrap().shared);
+    assert!(
+        !world.link("h2").await.unwrap().shared,
+        "a list never serves a scope it did not open"
+    );
 }
 
 #[tokio::test]
