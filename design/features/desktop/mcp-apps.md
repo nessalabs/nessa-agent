@@ -17,6 +17,8 @@ Sources:
 
 - **MCPHOST-001**: Opening the MCP App sandbox session mounts `[data-app-view]` with either cross-origin `[data-app-frame]` isolation or an explicit status notice when no sandbox proxy is attached, with zero page or console errors.
   Required scenarios: mcp-app-sandbox-view-and-origin-isolation
+- **MCPHOST-002**: An app view loads with the app's first use, not with the window: while its code loads the place shows the app's name, a failed load shows the window's failure card with Try again, and Try again opens a fresh window where the app view loads, in Chromium and WebKit.
+  Required scenarios: mcp-app-view-cold-load, mcp-app-view-cold-load-webkit
 
 ## Plan
 
@@ -25,3 +27,4 @@ Sources:
 ## Verification
 
 - `verification/eval/desktop/stories/mcp-apps.ts`
+- MCPHOST-002: `verification/eval/desktop/stories/mcp-app-view-cold-load.ts` (Chromium) and `mcp-app-view-cold-load-webkit.ts` (WebKit, full tier), flow in `verification/eval/desktop/cold-load.ts`: the app view's chunk is held, then refused, then let through, and Try again's fresh window loads it.

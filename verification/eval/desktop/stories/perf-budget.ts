@@ -1,59 +1,12 @@
 import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { FRAME_BUDGET_MS, measureFrames } from "../pages/frame-budget.ts"
 
 const WORKSPACE = "[data-workspace]"
 const PANE = "[data-pane-key]"
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
 const FIELD = 'textarea[aria-label="Message"]'
-const FRAME_BUDGET_MS = 50
-
-async function measureFrames(
-  page: Page,
-  action: () => Promise<void>,
-): Promise<{ readonly frames: number; readonly maxDeltaMs: number }> {
-  await page.evaluate(() => {
-    const w = window as unknown as {
-      __perfMonitor?: { active: boolean; stamps: number[] }
-    }
-    const monitor = { active: true, stamps: [] as number[] }
-    w.__perfMonitor = monitor
-    const tick = (ts: number) => {
-      if (!monitor.active) return
-      monitor.stamps.push(ts)
-      requestAnimationFrame(tick)
-    }
-    requestAnimationFrame(tick)
-  })
-  try {
-    await action()
-    await page.evaluate(
-      () =>
-        new Promise<void>((resolve) =>
-          requestAnimationFrame(() => requestAnimationFrame(() => resolve())),
-        ),
-    )
-  } finally {
-    await page.evaluate(() => {
-      const w = window as unknown as {
-        __perfMonitor?: { active: boolean; stamps: number[] }
-      }
-      if (w.__perfMonitor) w.__perfMonitor.active = false
-    })
-  }
-  return page.evaluate(() => {
-    const w = window as unknown as {
-      __perfMonitor?: { active: boolean; stamps: number[] }
-    }
-    const stamps = w.__perfMonitor?.stamps ?? []
-    let maxDeltaMs = 0
-    for (let i = 1; i < stamps.length; i++) {
-      const delta = stamps[i] - stamps[i - 1]
-      if (delta > maxDeltaMs) maxDeltaMs = delta
-    }
-    return { frames: stamps.length, maxDeltaMs }
-  })
-}
 
 async function busyLoop(page: Page): Promise<void> {
   await page.evaluate(() => {

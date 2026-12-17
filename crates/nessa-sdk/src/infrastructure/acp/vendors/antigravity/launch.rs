@@ -88,7 +88,8 @@ impl VendorWire for Antigravity {
         _command: &mut Command,
         _allowed: bool,
         _private_home: Option<&Path>,
-    ) {
+    ) -> Result<(), AgentError> {
+        Ok(())
     }
 
     fn restores_saved_context(_has_invocations: bool) -> bool {

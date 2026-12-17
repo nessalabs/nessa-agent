@@ -8,6 +8,7 @@ import {
   type ArtifactComment,
   type ArtifactKey,
   type ArtifactVersion,
+  threadEditsOf,
 } from "../../model/artifacts"
 import type { FilePart } from "../../model/transcript"
 import type {
@@ -28,6 +29,8 @@ export interface SeededListing {
   readonly chatTitle?: string
 }
 
+export const sampleAgentExecution = "sample-agent"
+
 export interface SeededArtifact {
   readonly sessionId: string
   readonly file: FilePart
@@ -39,6 +42,7 @@ export interface SeededArtifact {
     readonly by: "person" | "agent"
     readonly replies: readonly string[]
   }[]
+  readonly edits?: readonly { readonly text: string; readonly forComment: number }[]
 }
 
 interface Held {
@@ -57,7 +61,12 @@ export interface InMemoryArtifacts extends ArtifactSource, ArtifactChanges {
 }
 
 const person: ArtifactAuthor = { kind: "person", person: "you", personName: "You" }
-const agent: ArtifactAuthor = { kind: "agent", person: "you", personName: "You" }
+const agent: ArtifactAuthor = {
+  kind: "agent",
+  person: "you",
+  personName: "You",
+  executionId: sampleAgentExecution,
+}
 const encoder = new TextEncoder()
 
 export function anchorIn(text: string, start: number, end: number): ArtifactAnchor {
@@ -126,9 +135,18 @@ export function inMemoryArtifacts({
     held.set(seed.file.artifactId, {
       sessionId: seed.sessionId,
       ...(seed.listed ? { listed: seed.listed } : {}),
-      versions: [{ version: versionOf(seed.file, 1, seed.text, agent), text: seed.text }],
+      versions: [
+        { version: versionOf(seed.file, 1, seed.text, agent), text: seed.text },
+        ...(seed.edits ?? []).map((edit, at) => ({
+          version: {
+            ...versionOf(seed.file, at + 2, edit.text, agent),
+            commentId: `${seed.file.artifactId}-c${edit.forComment}`,
+          },
+          text: edit.text,
+        })),
+      ],
       comments,
-      change: 1 + comments.length,
+      change: 1 + comments.length + (seed.edits?.length ?? 0),
       gone: false,
     })
   }
@@ -211,7 +229,11 @@ export function inMemoryArtifacts({
     },
     async newest(key) {
       const found = find(key)
-      return { version: newestOf(found).version, change: found.change }
+      return {
+        version: newestOf(found).version,
+        edits: threadEditsOf(found.versions.map((entry) => entry.version)),
+        change: found.change,
+      }
     },
     async comments(key) {
       const found = find(key)

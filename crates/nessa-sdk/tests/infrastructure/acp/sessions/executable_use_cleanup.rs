@@ -180,7 +180,7 @@ fn cancelling_the_final_cleanup_supervisor_does_not_release_durable_use_evidence
     runtime.block_on(async {
         let (_root, config) = cleanup_config();
         let mut failure = match ProcessScope::spawn_with_private_directory(|_| {
-            tokio::process::Command::new("/nessa-test/no-such-runtime")
+            Ok(tokio::process::Command::new("/nessa-test/no-such-runtime"))
         }) {
             Ok(_) => panic!("the missing runtime unexpectedly started"),
             Err(failure) => failure,

@@ -116,7 +116,7 @@ const TerminalRow = memo(function TerminalRow({ terminalId }: { terminalId: stri
         event.preventDefault()
         activate(event)
       }}
-      leading={<TerminalIcon agent={agent} size={18} />}
+      leading={<TerminalIcon agent={agent} size={22} />}
       title={
         renaming ? (
           <RenameField

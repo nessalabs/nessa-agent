@@ -171,22 +171,28 @@ export default story(
         rmSync(modelFault, { force: true })
         assert.notEqual(answer, "applied")
 
-        const stuck = await waitFor(
+        const settled = await waitFor(
           async () => {
             const view = await client.conversation.read(conversationId).catch(() => null)
-            return view?.modelChange?.status === "recovery_required" &&
-              view.messages.every((each) => isEnded(each.status))
+            return view !== null &&
+              view.modelChange === undefined &&
+              view.messages.every((each) => isEnded(each.status)) &&
+              view.messages.at(-1)?.status === "completed"
               ? view
               : undefined
           },
           (view) => view !== undefined,
           abort,
-          "failed model change to enter recovery_required",
+          "refused model change to settle and its turn to be answered again on its own",
         )
-        assert.ok(stuck)
+        assert.equal(
+          settled?.runtime?.model,
+          current.modelId,
+          "the chat stays on the model it ran before the refused change",
+        )
 
         const field = dock.getByRole("textbox", { name: "Message" })
-        await field.fill("draft while model change is unconfirmed")
+        await field.fill("draft after model change settled")
         await waitFor(
           async () =>
             (await dock.getByRole("button", { name: "Send", exact: true }).count()) > 0
@@ -197,22 +203,9 @@ export default story(
               : false,
           (enabled) => enabled,
           abort,
-          "Send to stay enabled while model change awaits send to settle",
+          "Send to be enabled once the model change settled",
         )
-        await assertComposerSaysNothing(dock, "while model change is unconfirmed")
-
-        const pickerNote = dock.locator(chat.pickerNote)
-        await waitFor(
-          async () =>
-            (await pickerNote.count()) > 0
-              ? await pickerNote
-                  .getAttribute("data-attention", { timeout: 1_000 })
-                  .catch(() => null)
-              : null,
-          (attention) => attention === "warning",
-          abort,
-          "picker note to mark unconfirmed model change as warning",
-        )
+        await assertComposerSaysNothing(dock, "after the model change settled")
         await field.fill("")
       } finally {
         rmSync(modelFault, { force: true })

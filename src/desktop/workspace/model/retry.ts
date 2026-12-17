@@ -108,6 +108,40 @@ export function retryCaption(
   }
 }
 
+export interface AnsweringTurns {
+  readonly executions: readonly string[]
+  readonly ended: boolean
+}
+
+export function answeringTurns<
+  T extends RetryAttempt & { readonly steeringTarget?: string },
+>(chains: readonly (readonly T[])[], chain: readonly T[]): AnsweringTurns | undefined {
+  const executions: string[] = []
+  const seen = new Set<readonly T[]>()
+  let current = chain
+  for (;;) {
+    if (seen.has(current)) return undefined
+    seen.add(current)
+    executions.push(...current.map((attempt) => attempt.executionId))
+    const newest = current[current.length - 1]
+    if (!newest) return undefined
+    if (newest.status !== "injected" || !newest.steeringTarget)
+      return {
+        executions,
+        ended:
+          newest.status !== "running" &&
+          newest.status !== "queued" &&
+          showsTerminal(current),
+      }
+    const target = newest.steeringTarget
+    const next = chains.find((other) =>
+      other.some((attempt) => attempt.executionId === target),
+    )
+    if (!next) return undefined
+    current = next
+  }
+}
+
 /** Whether a chain's newest attempt shows how it ended: only once no retry waits. */
 export function showsTerminal(chain: readonly RetryAttempt[]): boolean {
   return chain[chain.length - 1]?.retryOwed !== true

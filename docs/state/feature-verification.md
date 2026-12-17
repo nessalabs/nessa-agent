@@ -67,7 +67,7 @@ results for the other models. [Gateway model evidence](../reviews/gateway-covera
 | Reference guide | 16 | Accounted for; this is not a TLC pass. |
 | Shared owner; partial scope | 33 | Open the owner link for the modeled part; inspect the feature for exclusions. |
 
-A coverage run of this tree reports 303 direct models and 388 documents. The 108 and 189 figures above are the November snapshot. The four browser rows below are part of the 303. Three older pages are still unmodeled: the composer tray plan, gateway pairing, and the introduced phone.
+A coverage run of this tree reports 305 direct models and 389 documents. The 108 and 189 figures above are the November snapshot. The four browser rows below are part of the 305. Two older pages are still unmodeled: the composer tray plan and gateway pairing.
 
 ## Auth features
 
@@ -107,7 +107,7 @@ A coverage run of this tree reports 303 direct models and 388 documents. The 108
 | [find, archive, or delete a conversation](services/desktop/chat/find-archive-or-delete-a-conversation.md) | Shared owner; partial scope | [load, browse, and resynchronize the workspace](services/desktop/workspace/load-browse-and-resynchronize-the-workspace.md); [Conversation identity and deletion](services/gateway/conversation.md) |
 | [read a conversation and watch the response](services/desktop/chat/read-a-conversation-and-watch-the-response.md) | Shared owner; partial scope | [Managed connection](services/client/connection.md); [Draw only the turns near the screen and keep the reader's place](services/desktop/workspace/transcript-scroll.md); [Committed history and restoration](services/sdk/history.md) |
 | [recover a refused or unconfirmed send](services/desktop/chat/recover-a-refused-or-unconfirmed-send.md) | Direct model | 2 rules held; 9 states |
-| [rename a tab and inspect conversation details](services/desktop/chat/rename-a-tab-and-inspect-conversation-details.md) | Direct model | 3 rules held; 55 states |
+| [rename a tab and inspect conversation details](services/desktop/chat/rename-a-tab-and-inspect-conversation-details.md) | Direct model | 6 rules held; 1167 states |
 | [send and manage follow-ups](services/desktop/chat/send-and-manage-follow-ups.md) | Shared owner; partial scope | [recover a refused or unconfirmed send](services/desktop/chat/recover-a-refused-or-unconfirmed-send.md); [Submission scheduling and recovery](services/sdk/scheduling.md) |
 | [stop active and queued work](services/desktop/chat/stop-active-and-queued-work.md) | Shared owner; partial scope | [Stop the captured parent turn and descendants](services/gateway/parent-stop.md); [Work admission and provider cleanup](services/sdk/cleanup.md); [Submission scheduling and recovery](services/sdk/scheduling.md) |
 | [Desktop workspace](services/desktop/workspace/README.md) | Component/feature index | Not a checked lifecycle |
@@ -215,6 +215,8 @@ A coverage run of this tree reports 303 direct models and 388 documents. The 108
 | [Put a persistent cloud gateway to sleep](services/gateway/cloud-box-sleep.md) | Direct model | 5 rules held; 43 states |
 | [Conversation identity and deletion](services/gateway/conversation.md) | Direct model | 3 rules held; 22 states |
 | [Approve and activate a linked device](services/gateway/device-pairing.md) | Direct model | 4 rules held; 82 states |
+| [Pair a phone introduced by its Nessa Cloud account](services/gateway/account-introduced-phone.md) | Direct model | 6 rules held; 344 states |
+| [Tell the owner which phones are waiting](services/gateway/pairing-waiting.md) | Direct model | 3 rules held; 114 states |
 | [Let a remote agent use one folder on this computer](services/gateway/directory-grants.md) | Direct model | 7 rules held; 652 states |
 | [Admit a Drive turn and its tool calls](services/gateway/drive-tool-admission.md) | Direct model | 3 rules held; 80 states |
 | [External event admission](services/gateway/external-events.md) | Direct model | 2 rules held; 12 states |

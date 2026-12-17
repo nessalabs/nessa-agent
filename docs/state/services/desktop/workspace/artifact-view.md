@@ -13,6 +13,8 @@ sources:
   - src/desktop/workspace/ui/artifacts/use-artifact.ts
   - src/desktop/workspace/adapters/gateway/artifact-comment-pages.ts
   - src/desktop/workspace/model/artifact-comment-pending.ts
+  - src/desktop/workspace/adapters/gateway/artifacts-gateway.ts
+sourceRevision: "99b17d3764bbdfda4753ce4e3553c28a8bd570e6"
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ArtifactView.tla
@@ -39,7 +41,7 @@ commit and owns no request number. Commits belong to the draft owner
 
 ```mermaid
 stateDiagram-v2
-    [*] --> Reading: open / artifact.get, artifact.comments
+    [*] --> Reading: open / artifact.versions, artifact.comments
     Reading --> Showing: an answer with a newer change number
     Showing --> Showing: a newer version or comment list applies
     Showing --> Showing: an older or equal change number is dropped
@@ -50,10 +52,16 @@ stateDiagram-v2
     Showing --> [*]: close
 ```
 
-- **What it reads.** On open it asks `artifact.get` and `artifact.comments`;
-  each answer carries the artifact's change number. The `artifact.changed`
+- **What it reads.** On open it asks `artifact.versions` and
+  `artifact.comments`; each answer carries the artifact's change number. The
+  versions answer gives the newest version and, from the same read, every
+  version an agent made for a comment thread (the thread's "Edited · vN"), so
+  both apply or drop together under the version's change number. The `artifact.changed`
   stream event says a newer version or comment change exists and is only a
-  reason to read again; after a person's commit the draft owner's answer
+  reason to read again. One change number counts every version and comment
+  change of an artifact, and the gateway names a change that carried both a
+  new version and comments as a version; so a version announcement past the
+  comments shown reads the comments too. After a person's commit the draft owner's answer
   causes the same read.
 - **Newer only, per part.** The view keeps one change number for the
   version it shows and another for the comment list it shows. An answer

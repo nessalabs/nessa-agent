@@ -353,3 +353,62 @@ it("merges text across an omitted tool only when messageId is defined", () => {
     { type: "assistant_text", text: "second.", block: null },
   ])
 })
+
+it("handles 200+ turns with tools and steering inputs accurately", () => {
+  const count = 220
+  const largeTurns: Turn[] = []
+  const largeTools: ConversationView["tools"] = []
+  for (let i = 0; i < count; i++) {
+    const executionId = `exec-${i}`
+    largeTurns.push(
+      {
+        id: `user-${i}`,
+        from: "user",
+        executionId,
+        content: textContent(`Question ${i}`),
+        receipt: "delivered",
+      },
+      {
+        id: `assistant-${i}`,
+        from: "assistant",
+        executionId,
+        text: `Answer ${i}`,
+        status: "completed",
+        parts: [
+          { offset: 0, kind: "thought", text: `Thinking ${i}`, toolId: "", noticeId: "" },
+          { offset: 1, kind: "tool", text: "", toolId: `tool-${i}`, noticeId: "" },
+          { offset: 2, kind: "text", text: `Answer ${i}`, toolId: "", noticeId: "" },
+        ],
+      },
+    )
+    largeTools.push({
+      executionId,
+      toolId: `tool-${i}`,
+      title: `Tool ${i}`,
+      kind: "execute",
+      status: "completed",
+      input: JSON.stringify({ index: i }),
+      details: `Result ${i}`,
+    })
+    if (i % 50 === 0) {
+      largeTurns.push({
+        id: `steer-${i}`,
+        from: "user",
+        executionId: `steer-exec-${i}`,
+        steeringTarget: executionId,
+        steeringOffset: 1,
+        content: textContent(`Steer ${i}`),
+        receipt: "delivered",
+      })
+    }
+  }
+  const transcript = agentTranscript("large-chat", largeTurns, largeTools)
+  const steeredCount = Math.ceil(count / 50)
+  expect(transcript.turns).toHaveLength(count + steeredCount)
+  expect(transcript.resultByCallId.size).toBe(count)
+  expect(transcript.turns[0]?.prompt?.id).toBe("user-0")
+  expect(transcript.turns[1]?.prompt?.id).toBe("steer-0")
+  expect(transcript.turns[1]?.finalText).toBe("Answer 0")
+  expect(transcript.turns.at(-1)?.prompt?.id).toBe(`user-${count - 1}`)
+  expect(transcript.turns.at(-1)?.finalText).toBe(`Answer ${count - 1}`)
+})

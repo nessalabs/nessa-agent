@@ -1,0 +1,1243 @@
+use crate::domain::{
+    Acceptance, AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseView, HeldMark,
+    IdentitySource, InviteId, Issuer, JoiningPerson, Membership, MembershipSource, OrgEntry,
+    OrgKeys, OrgName, OrgPolicy, OrgPublication, OrgState, PersonId, PersonRecord,
+    PublicationParts, Recovery, Refusal, Revision, ShareSubject, Sharing, Standing, Subject,
+    TeamEntry, TeamMembers, VerifiedEmail, ViewOffer, ViewParts, MAX_ENTERPRISE_ADMINS, MAX_NEEDS,
+    MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_REVISION,
+};
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
+use nessa_auth::domain::pairing::DeviceKey;
+use nessa_auth::domain::{GroupId, GroupName, OrganizationId, PersonName};
+use nessa_types::http_origin::HttpOrigin;
+use serde::de::DeserializeOwned;
+use serde::{Deserialize, Serialize};
+use serde_json::{Map, Value};
+use std::collections::{BTreeMap, BTreeSet};
+use std::sync::LazyLock;
+
+const SCHEMA_JSON: &str = include_str!("../../../../protocol/enterprise/v1.json");
+
+struct Shapes {
+    request: jsonschema::Validator,
+    response: jsonschema::Validator,
+}
+
+fn shape(schema: &Value, def: &str) -> jsonschema::Validator {
+    let root = serde_json::json!({
+        "$ref": format!("#/$defs/{def}"),
+        "$defs": schema["$defs"].clone(),
+    });
+    jsonschema::options()
+        .offline()
+        .build(&root)
+        .expect("the enterprise schema compiles")
+}
+
+static SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
+    let schema: Value = serde_json::from_str(SCHEMA_JSON).expect("the enterprise schema is JSON");
+    Shapes {
+        request: shape(&schema, "Request"),
+        response: shape(&schema, "Response"),
+    }
+});
+
+pub const SIGNATURE_BYTES: usize = 64;
+pub const MAX_REQUEST_ID_BYTES: usize = 64;
+pub const MAX_SESSION_BYTES: usize = 4096;
+pub const MAX_ORIGIN_BYTES: usize = 2048;
+pub const MAX_PERSON_BINDINGS: usize = 16;
+pub const MAX_MESSAGE_CHARS: usize = 1024;
+
+fn nullable<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    Option::<T>::deserialize(deserializer)
+}
+
+fn omittable<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct WireError(pub String);
+
+fn malformed(what: impl std::fmt::Display) -> WireError {
+    WireError(what.to_string())
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ErrorCode {
+    Refused(Refusal),
+    Conflict,
+    UnknownEnterprise,
+    Busy,
+    Unavailable,
+    Malformed,
+}
+
+impl ErrorCode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Refused(refusal) => refusal.as_str(),
+            Self::Conflict => "conflict",
+            Self::UnknownEnterprise => "unknown_enterprise",
+            Self::Busy => "busy",
+            Self::Unavailable => "unavailable",
+            Self::Malformed => "malformed",
+        }
+    }
+
+    pub fn all() -> Vec<Self> {
+        Refusal::ALL
+            .into_iter()
+            .map(Self::Refused)
+            .chain([
+                Self::Conflict,
+                Self::UnknownEnterprise,
+                Self::Busy,
+                Self::Unavailable,
+                Self::Malformed,
+            ])
+            .collect()
+    }
+
+    fn parse(text: &str) -> Option<Self> {
+        Self::all().into_iter().find(|code| code.as_str() == text)
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AdminChange {
+    Invite {
+        organization_name: OrgName,
+        expires_at_ms: u64,
+    },
+    WithdrawInvite {
+        invite: InviteId,
+    },
+    RemoveOrg {
+        organization: OrganizationId,
+    },
+    SetPolicy {
+        policy: OrgPolicy,
+    },
+    SetIdentity {
+        identity: IdentitySource,
+    },
+    SetAdmins {
+        admins: AdminSet,
+    },
+    Rename {
+        person: PersonId,
+        display_name: PersonName,
+    },
+    Suspend {
+        person: PersonId,
+    },
+    Restore {
+        person: PersonId,
+    },
+    Remove {
+        person: PersonId,
+    },
+    RecoverAdmin {
+        organization: OrganizationId,
+        person: PersonId,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Call {
+    View {
+        organization: OrganizationId,
+        after: Option<HeldMark>,
+    },
+    Publish {
+        publication: OrgPublication,
+    },
+    Join {
+        acceptance: Acceptance,
+        proof: [u8; SIGNATURE_BYTES],
+    },
+    Leave {
+        organization: OrganizationId,
+    },
+    Bind {
+        binding: Binding,
+        email: Option<VerifiedEmail>,
+        display_name: PersonName,
+    },
+    Offer {
+        subject: ShareSubject,
+        offer_revision: u64,
+    },
+    WithdrawOffer {
+        subject: ShareSubject,
+        offer_revision: u64,
+    },
+    Admin {
+        session: String,
+        expected: Revision,
+        change: AdminChange,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Request {
+    pub id: String,
+    pub call: Call,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Answer {
+    View {
+        view: Box<EnterpriseView>,
+        signature: [u8; SIGNATURE_BYTES],
+    },
+    NotModified,
+    Committed(Revision),
+    Unchanged,
+    Bound(PersonId),
+    Error {
+        code: ErrorCode,
+        message: String,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Response {
+    pub id: String,
+    pub answer: Answer,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct WireBinding {
+    issuer: String,
+    client: String,
+    subject: String,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum WireDirectory {
+    Listed,
+    Hidden,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum WireSharing {
+    On,
+    Off,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WirePolicy {
+    directory: WireDirectory,
+    sharing_out: WireSharing,
+    sharing_in: WireSharing,
+}
+
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "camelCase")]
+enum WireMembershipSource {
+    TokenClaim,
+    Roster,
+    Feed,
+    Listing,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct WireIdentity {
+    issuer: String,
+    client: String,
+    membership: WireMembershipSource,
+}
+
+#[derive(Clone, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum WireSubject {
+    Person { person: String },
+    Team { organization: String, group: String },
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct WireTeam {
+    group: String,
+    name: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct WireTeamMembers {
+    group: String,
+    members: Vec<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WirePublication {
+    organization: String,
+    revision: u64,
+    #[serde(deserialize_with = "nullable")]
+    policy: Option<WirePolicy>,
+    members: Vec<String>,
+    admins: Vec<String>,
+    teams: Vec<WireTeam>,
+    team_members: Vec<WireTeamMembers>,
+    needs: Vec<WireSubject>,
+    keys: Vec<String>,
+    #[serde(deserialize_with = "nullable")]
+    origin: Option<String>,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireJoiningPerson {
+    person: String,
+    binding: WireBinding,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WireAcceptance {
+    invite: String,
+    enterprise: String,
+    organization: String,
+    current_enterprise: String,
+    keys: Vec<String>,
+    #[serde(deserialize_with = "nullable")]
+    origin: Option<String>,
+    people: Vec<WireJoiningPerson>,
+    proof: String,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum WireAdminChange {
+    #[serde(rename_all = "camelCase")]
+    Invite {
+        organization_name: String,
+        expires_at_ms: u64,
+    },
+    WithdrawInvite {
+        invite: String,
+    },
+    RemoveOrg {
+        organization: String,
+    },
+    SetPolicy {
+        policy: WirePolicy,
+    },
+    SetIdentity {
+        identity: WireIdentity,
+    },
+    SetAdmins {
+        admins: Vec<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    Rename {
+        person: String,
+        display_name: String,
+    },
+    Suspend {
+        person: String,
+    },
+    Restore {
+        person: String,
+    },
+    Remove {
+        person: String,
+    },
+    RecoverAdmin {
+        organization: String,
+        person: String,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct ViewParams {
+    organization: String,
+    #[serde(default, deserialize_with = "omittable")]
+    after: Option<WireHeldMark>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WireHeldMark {
+    enterprise: String,
+    revision: u64,
+    issued_at_ms: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct PublishParams {
+    publication: WirePublication,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct JoinParams {
+    acceptance: WireAcceptance,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct LeaveParams {
+    organization: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct BindParams {
+    binding: WireBinding,
+    #[serde(default, deserialize_with = "omittable")]
+    email: Option<String>,
+    display_name: String,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct OfferParams {
+    subject: WireSubject,
+    offer_revision: u64,
+}
+
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct AdminParams {
+    session: String,
+    expected_revision: u64,
+    change: WireAdminChange,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WirePerson {
+    id: String,
+    bindings: Vec<WireBinding>,
+    #[serde(deserialize_with = "nullable")]
+    email: Option<String>,
+    display_name: String,
+    standing: String,
+    changed_at: u64,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WireOrgEntry {
+    organization: String,
+    name: String,
+    keys: Vec<String>,
+    #[serde(deserialize_with = "nullable")]
+    origin: Option<String>,
+    state: String,
+    effective_policy: WirePolicy,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct WireMembership {
+    person: String,
+    organization: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct WireViewTeam {
+    organization: String,
+    group: String,
+    name: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct WireViewTeamMembers {
+    organization: String,
+    group: String,
+    members: Vec<String>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WireViewOffer {
+    resource_org: String,
+    subject: WireSubject,
+    offer_revision: u64,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WireRecovery {
+    organization: String,
+    person: String,
+    at_revision: u64,
+    requested_by: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WireView {
+    enterprise: String,
+    organization: String,
+    revision: u64,
+    issued_at_ms: u64,
+    max_age_ms: u64,
+    identity: WireIdentity,
+    policy: WirePolicy,
+    orgs: Vec<WireOrgEntry>,
+    people: Vec<WirePerson>,
+    memberships: Vec<WireMembership>,
+    teams: Vec<WireViewTeam>,
+    team_members: Vec<WireViewTeamMembers>,
+    offers: Vec<WireViewOffer>,
+    #[serde(deserialize_with = "nullable")]
+    recovery: Option<WireRecovery>,
+}
+
+#[derive(Deserialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum WireResult {
+    View {
+        view: Box<WireView>,
+        signature: String,
+    },
+    NotModified {},
+    Committed {
+        revision: u64,
+    },
+    Unchanged {},
+    Bound {
+        person: String,
+    },
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireErrorBody {
+    code: String,
+    message: String,
+}
+
+fn value<T: DeserializeOwned>(value: Value) -> Result<T, WireError> {
+    serde_json::from_value(value).map_err(malformed)
+}
+
+fn domain<T, E: std::fmt::Debug>(result: Result<T, E>) -> Result<T, WireError> {
+    result.map_err(|error| malformed(format!("{error:?}")))
+}
+
+fn binding(wire: WireBinding) -> Result<Binding, WireError> {
+    Ok(Binding {
+        issuer: domain(Issuer::new(wire.issuer))?,
+        client: domain(ClientId::new(wire.client))?,
+        subject: domain(Subject::new(wire.subject))?,
+    })
+}
+
+fn wire_binding(binding: &Binding) -> WireBinding {
+    WireBinding {
+        issuer: binding.issuer.as_str().to_owned(),
+        client: binding.client.as_str().to_owned(),
+        subject: binding.subject.as_str().to_owned(),
+    }
+}
+
+fn policy(wire: &WirePolicy) -> OrgPolicy {
+    let sharing = |value: WireSharing| match value {
+        WireSharing::On => Sharing::On,
+        WireSharing::Off => Sharing::Off,
+    };
+    OrgPolicy {
+        directory: match wire.directory {
+            WireDirectory::Listed => Directory::Listed,
+            WireDirectory::Hidden => Directory::Hidden,
+        },
+        sharing_out: sharing(wire.sharing_out),
+        sharing_in: sharing(wire.sharing_in),
+    }
+}
+
+fn wire_policy(policy: OrgPolicy) -> WirePolicy {
+    let sharing = |value: Sharing| match value {
+        Sharing::On => WireSharing::On,
+        Sharing::Off => WireSharing::Off,
+    };
+    WirePolicy {
+        directory: match policy.directory {
+            Directory::Listed => WireDirectory::Listed,
+            Directory::Hidden => WireDirectory::Hidden,
+        },
+        sharing_out: sharing(policy.sharing_out),
+        sharing_in: sharing(policy.sharing_in),
+    }
+}
+
+fn identity(wire: WireIdentity) -> Result<IdentitySource, WireError> {
+    Ok(IdentitySource {
+        issuer: domain(Issuer::new(wire.issuer))?,
+        client: domain(ClientId::new(wire.client))?,
+        membership: match wire.membership {
+            WireMembershipSource::TokenClaim => MembershipSource::TokenClaim,
+            WireMembershipSource::Roster => MembershipSource::Roster,
+            WireMembershipSource::Feed => MembershipSource::Feed,
+            WireMembershipSource::Listing => MembershipSource::Listing,
+        },
+    })
+}
+
+fn wire_identity(identity: &IdentitySource) -> WireIdentity {
+    WireIdentity {
+        issuer: identity.issuer.as_str().to_owned(),
+        client: identity.client.as_str().to_owned(),
+        membership: match identity.membership {
+            MembershipSource::TokenClaim => WireMembershipSource::TokenClaim,
+            MembershipSource::Roster => WireMembershipSource::Roster,
+            MembershipSource::Feed => WireMembershipSource::Feed,
+            MembershipSource::Listing => WireMembershipSource::Listing,
+        },
+    }
+}
+
+fn person_id(text: String) -> Result<PersonId, WireError> {
+    domain(PersonId::new(text))
+}
+
+fn organization(text: String) -> Result<OrganizationId, WireError> {
+    domain(OrganizationId::new(text))
+}
+
+fn subject(wire: WireSubject) -> Result<ShareSubject, WireError> {
+    Ok(match wire {
+        WireSubject::Person { person } => ShareSubject::Person(person_id(person)?),
+        WireSubject::Team {
+            organization: team_org,
+            group,
+        } => ShareSubject::Team {
+            organization: organization(team_org)?,
+            group: domain(GroupId::new(group))?,
+        },
+    })
+}
+
+fn wire_subject(subject: &ShareSubject) -> WireSubject {
+    match subject {
+        ShareSubject::Person(person) => WireSubject::Person {
+            person: person.as_str().to_owned(),
+        },
+        ShareSubject::Team {
+            organization,
+            group,
+        } => WireSubject::Team {
+            organization: organization.as_str().to_owned(),
+            group: group.as_str().to_owned(),
+        },
+    }
+}
+
+fn decode_bytes<const N: usize>(text: &str, what: &str) -> Result<[u8; N], WireError> {
+    let bytes = URL_SAFE_NO_PAD
+        .decode(text)
+        .map_err(|error| malformed(format!("{what}: {error}")))?;
+    bytes
+        .try_into()
+        .map_err(|_| malformed(format!("{what}: must be {N} bytes")))
+}
+
+fn encode_bytes(bytes: &[u8]) -> String {
+    URL_SAFE_NO_PAD.encode(bytes)
+}
+
+fn org_keys(keys: Vec<String>) -> Result<OrgKeys, WireError> {
+    let keys = keys
+        .iter()
+        .map(|text| decode_bytes::<{ DeviceKey::LENGTH }>(text, "key").map(DeviceKey::new))
+        .collect::<Result<Vec<_>, _>>()?;
+    domain(OrgKeys::new(keys))
+}
+
+fn wire_keys(keys: &OrgKeys) -> Vec<String> {
+    keys.keys()
+        .iter()
+        .map(|key| encode_bytes(key.bytes()))
+        .collect()
+}
+
+fn origin(text: Option<String>) -> Result<Option<HttpOrigin>, WireError> {
+    text.map(|text| {
+        if text.len() > MAX_ORIGIN_BYTES {
+            return Err(malformed("origin"));
+        }
+        HttpOrigin::parse(&text).ok_or_else(|| malformed("origin"))
+    })
+    .transpose()
+}
+
+fn milliseconds(value: u64) -> Result<u64, WireError> {
+    if value > MAX_REVISION {
+        return Err(malformed("milliseconds"));
+    }
+    Ok(value)
+}
+
+fn unique<T: Ord>(
+    items: impl ExactSizeIterator<Item = Result<T, WireError>>,
+    max: usize,
+    field: &str,
+) -> Result<BTreeSet<T>, WireError> {
+    if items.len() > max {
+        return Err(malformed(format!("{field}: too many")));
+    }
+    let mut seen = BTreeSet::new();
+    for item in items {
+        if !seen.insert(item?) {
+            return Err(malformed(format!("{field}: duplicate")));
+        }
+    }
+    Ok(seen)
+}
+
+fn distinct<T, K: Ord>(items: &[T], key: impl Fn(&T) -> K, field: &str) -> Result<(), WireError> {
+    let mut seen = BTreeSet::new();
+    if items.iter().all(|item| seen.insert(key(item))) {
+        Ok(())
+    } else {
+        Err(malformed(format!("{field}: duplicate")))
+    }
+}
+
+fn held_mark(wire: WireHeldMark) -> Result<HeldMark, WireError> {
+    Ok(HeldMark {
+        enterprise: domain(EnterpriseId::new(wire.enterprise))?,
+        revision: revision(wire.revision)?,
+        issued_at_ms: milliseconds(wire.issued_at_ms)?,
+    })
+}
+
+fn revision(value: u64) -> Result<Revision, WireError> {
+    domain(Revision::new(value))
+}
+
+fn counter(value: u64) -> Result<u64, WireError> {
+    revision(value).map(Revision::get)
+}
+
+fn people(texts: Vec<String>, max: usize, field: &str) -> Result<BTreeSet<PersonId>, WireError> {
+    unique(texts.into_iter().map(person_id), max, field)
+}
+
+fn publication(wire: WirePublication) -> Result<OrgPublication, WireError> {
+    if wire.teams.len() > MAX_PUBLISHED_TEAMS || wire.team_members.len() > MAX_PUBLISHED_TEAMS {
+        return Err(malformed("teams: too many"));
+    }
+    let mut teams = BTreeMap::new();
+    for team in wire.teams {
+        let group = domain(GroupId::new(team.group))?;
+        if teams
+            .insert(group, domain(GroupName::new(team.name))?)
+            .is_some()
+        {
+            return Err(malformed("teams: duplicate"));
+        }
+    }
+    let mut team_members = BTreeMap::new();
+    for team in wire.team_members {
+        let group = domain(GroupId::new(team.group))?;
+        let members = people(team.members, MAX_PUBLISHED_PEOPLE, "teamMembers")?;
+        if team_members.insert(group, members).is_some() {
+            return Err(malformed("teamMembers: duplicate"));
+        }
+    }
+    domain(OrgPublication::new(PublicationParts {
+        organization: organization(wire.organization)?,
+        revision: counter(wire.revision)?,
+        policy: wire.policy.as_ref().map(policy),
+        members: people(wire.members, MAX_PUBLISHED_PEOPLE, "members")?,
+        admins: people(wire.admins, MAX_PUBLISHED_PEOPLE, "admins")?,
+        teams,
+        team_members,
+        needs: unique(wire.needs.into_iter().map(subject), MAX_NEEDS, "needs")?,
+        keys: org_keys(wire.keys)?,
+        origin: origin(wire.origin)?,
+    }))
+}
+
+fn acceptance(wire: WireAcceptance) -> Result<(Acceptance, [u8; SIGNATURE_BYTES]), WireError> {
+    let proof = decode_bytes::<SIGNATURE_BYTES>(&wire.proof, "proof")?;
+    if wire.people.len() > MAX_PUBLISHED_PEOPLE {
+        return Err(malformed("people: too many"));
+    }
+    distinct(&wire.people, |joining| joining.person.clone(), "people")?;
+    let people = wire
+        .people
+        .into_iter()
+        .map(|joining| {
+            Ok(JoiningPerson {
+                person: person_id(joining.person)?,
+                binding: binding(joining.binding)?,
+            })
+        })
+        .collect::<Result<_, WireError>>()?;
+    Ok((
+        Acceptance {
+            invite: domain(InviteId::new(wire.invite))?,
+            enterprise: domain(EnterpriseId::new(wire.enterprise))?,
+            organization: organization(wire.organization)?,
+            current_enterprise: domain(EnterpriseId::new(wire.current_enterprise))?,
+            keys: org_keys(wire.keys)?,
+            origin: origin(wire.origin)?,
+            people,
+        },
+        proof,
+    ))
+}
+
+fn admin_change(wire: WireAdminChange) -> Result<AdminChange, WireError> {
+    Ok(match wire {
+        WireAdminChange::Invite {
+            organization_name,
+            expires_at_ms,
+        } => AdminChange::Invite {
+            organization_name: domain(OrgName::new(organization_name))?,
+            expires_at_ms: milliseconds(expires_at_ms)?,
+        },
+        WireAdminChange::WithdrawInvite { invite } => AdminChange::WithdrawInvite {
+            invite: domain(InviteId::new(invite))?,
+        },
+        WireAdminChange::RemoveOrg { organization: org } => AdminChange::RemoveOrg {
+            organization: organization(org)?,
+        },
+        WireAdminChange::SetPolicy { policy: wire } => AdminChange::SetPolicy {
+            policy: policy(&wire),
+        },
+        WireAdminChange::SetIdentity { identity: wire } => AdminChange::SetIdentity {
+            identity: identity(wire)?,
+        },
+        WireAdminChange::SetAdmins { admins } => AdminChange::SetAdmins {
+            admins: domain(AdminSet::new(people(
+                admins,
+                MAX_ENTERPRISE_ADMINS,
+                "admins",
+            )?))?,
+        },
+        WireAdminChange::Rename {
+            person,
+            display_name,
+        } => AdminChange::Rename {
+            person: person_id(person)?,
+            display_name: domain(PersonName::new(display_name))?,
+        },
+        WireAdminChange::Suspend { person } => AdminChange::Suspend {
+            person: person_id(person)?,
+        },
+        WireAdminChange::Restore { person } => AdminChange::Restore {
+            person: person_id(person)?,
+        },
+        WireAdminChange::Remove { person } => AdminChange::Remove {
+            person: person_id(person)?,
+        },
+        WireAdminChange::RecoverAdmin {
+            organization: org,
+            person,
+        } => AdminChange::RecoverAdmin {
+            organization: organization(org)?,
+            person: person_id(person)?,
+        },
+    })
+}
+
+fn envelope(
+    text: &str,
+    fields: [&str; 2],
+    shape: &jsonschema::Validator,
+) -> Result<(String, Map<String, Value>), WireError> {
+    let frame = super::strict_json::parse(text).map_err(malformed)?;
+    if let Some(error) = shape.iter_errors(&frame).next() {
+        return Err(malformed(format!("{} at {}", error, error.instance_path())));
+    }
+    let Value::Object(mut object) = frame else {
+        return Err(malformed("a frame is an object"));
+    };
+    let Some(Value::String(id)) = object.remove("id") else {
+        return Err(malformed("id"));
+    };
+    if id.is_empty() || id.len() > MAX_REQUEST_ID_BYTES {
+        return Err(malformed("id must be 1 to 64 bytes"));
+    }
+    if object.keys().any(|key| !fields.contains(&key.as_str())) {
+        return Err(malformed("unknown field"));
+    }
+    Ok((id, object))
+}
+
+pub fn decode_request(text: &str) -> Result<Request, WireError> {
+    let (id, mut object) = envelope(text, ["method", "params"], &SHAPES.request)?;
+    let Some(Value::String(method)) = object.remove("method") else {
+        return Err(malformed("method"));
+    };
+    let params = object.remove("params").ok_or_else(|| malformed("params"))?;
+    let call = match method.as_str() {
+        "enterprise.view" => {
+            let params: ViewParams = value(params)?;
+            Call::View {
+                organization: organization(params.organization)?,
+                after: params.after.map(held_mark).transpose()?,
+            }
+        }
+        "enterprise.publish" => Call::Publish {
+            publication: publication(value::<PublishParams>(params)?.publication)?,
+        },
+        "enterprise.join" => {
+            let (acceptance, proof) = acceptance(value::<JoinParams>(params)?.acceptance)?;
+            Call::Join { acceptance, proof }
+        }
+        "enterprise.leave" => Call::Leave {
+            organization: organization(value::<LeaveParams>(params)?.organization)?,
+        },
+        "enterprise.person.bind" => {
+            let params: BindParams = value(params)?;
+            Call::Bind {
+                binding: binding(params.binding)?,
+                email: params
+                    .email
+                    .map(|email| domain(VerifiedEmail::parse(&email)))
+                    .transpose()?,
+                display_name: domain(PersonName::new(params.display_name))?,
+            }
+        }
+        "enterprise.offer" | "enterprise.withdrawOffer" => {
+            let params: OfferParams = value(params)?;
+            let subject = subject(params.subject)?;
+            let offer_revision = counter(params.offer_revision)?;
+            if method == "enterprise.offer" {
+                Call::Offer {
+                    subject,
+                    offer_revision,
+                }
+            } else {
+                Call::WithdrawOffer {
+                    subject,
+                    offer_revision,
+                }
+            }
+        }
+        "enterprise.admin" => {
+            let params: AdminParams = value(params)?;
+            if params.session.is_empty() || params.session.len() > MAX_SESSION_BYTES {
+                return Err(malformed("session"));
+            }
+            Call::Admin {
+                session: params.session,
+                expected: revision(params.expected_revision)?,
+                change: admin_change(params.change)?,
+            }
+        }
+        other => return Err(malformed(format!("unknown method {other}"))),
+    };
+    Ok(Request { id, call })
+}
+
+fn wire_view(view: &EnterpriseView) -> WireView {
+    WireView {
+        enterprise: view.enterprise().as_str().to_owned(),
+        organization: view.organization().as_str().to_owned(),
+        revision: view.revision().get(),
+        issued_at_ms: view.issued_at_ms(),
+        max_age_ms: view.max_age_ms(),
+        identity: wire_identity(view.identity()),
+        policy: wire_policy(view.policy()),
+        orgs: view
+            .orgs()
+            .iter()
+            .map(|entry| WireOrgEntry {
+                organization: entry.organization.as_str().to_owned(),
+                name: entry.name.as_str().to_owned(),
+                keys: wire_keys(&entry.keys),
+                origin: entry
+                    .origin
+                    .as_ref()
+                    .map(|origin| origin.as_str().to_owned()),
+                state: entry.state.as_str().to_owned(),
+                effective_policy: wire_policy(entry.effective_policy),
+            })
+            .collect(),
+        people: view
+            .people()
+            .iter()
+            .map(|person| WirePerson {
+                id: person.id().as_str().to_owned(),
+                bindings: person.bindings().map(wire_binding).collect(),
+                email: person.email().map(|email| email.as_str().to_owned()),
+                display_name: person.display_name().as_str().to_owned(),
+                standing: person.standing().as_str().to_owned(),
+                changed_at: person.changed_at().get(),
+            })
+            .collect(),
+        memberships: view
+            .memberships()
+            .iter()
+            .map(|membership| WireMembership {
+                person: membership.person.as_str().to_owned(),
+                organization: membership.organization.as_str().to_owned(),
+            })
+            .collect(),
+        teams: view
+            .teams()
+            .iter()
+            .map(|team| WireViewTeam {
+                organization: team.organization.as_str().to_owned(),
+                group: team.group.as_str().to_owned(),
+                name: team.name.as_str().to_owned(),
+            })
+            .collect(),
+        team_members: view
+            .team_members()
+            .iter()
+            .map(|team| WireViewTeamMembers {
+                organization: team.organization.as_str().to_owned(),
+                group: team.group.as_str().to_owned(),
+                members: team
+                    .members
+                    .iter()
+                    .map(|person| person.as_str().to_owned())
+                    .collect(),
+            })
+            .collect(),
+        offers: view
+            .offers()
+            .iter()
+            .map(|offer| WireViewOffer {
+                resource_org: offer.resource_org.as_str().to_owned(),
+                subject: wire_subject(&offer.subject),
+                offer_revision: offer.offer_revision,
+            })
+            .collect(),
+        recovery: view.recovery().as_ref().map(|recovery| WireRecovery {
+            organization: recovery.organization().as_str().to_owned(),
+            person: recovery.person().as_str().to_owned(),
+            at_revision: recovery.at_revision().get(),
+            requested_by: recovery.requested_by().as_str().to_owned(),
+        }),
+    }
+}
+
+fn parse_enum<T: Copy>(all: &[T], text: &str, name: fn(T) -> &'static str) -> Result<T, WireError> {
+    all.iter()
+        .copied()
+        .find(|item| name(*item) == text)
+        .ok_or_else(|| malformed(format!("unknown value {text}")))
+}
+
+fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
+    distinct(&wire.orgs, |entry| entry.organization.clone(), "orgs")?;
+    distinct(&wire.people, |person| person.id.clone(), "people")?;
+    distinct(
+        &wire.memberships,
+        |row| (row.person.clone(), row.organization.clone()),
+        "memberships",
+    )?;
+    distinct(
+        &wire.teams,
+        |team| (team.organization.clone(), team.group.clone()),
+        "teams",
+    )?;
+    distinct(
+        &wire.team_members,
+        |team| (team.organization.clone(), team.group.clone()),
+        "teamMembers",
+    )?;
+    distinct(
+        &wire.offers,
+        |offer| (offer.resource_org.clone(), offer.subject.clone()),
+        "offers",
+    )?;
+    let orgs = wire
+        .orgs
+        .into_iter()
+        .map(|entry| {
+            Ok(OrgEntry {
+                organization: organization(entry.organization)?,
+                name: domain(OrgName::new(entry.name))?,
+                keys: org_keys(entry.keys)?,
+                origin: origin(entry.origin)?,
+                state: parse_enum(&OrgState::ALL, &entry.state, OrgState::as_str)?,
+                effective_policy: policy(&entry.effective_policy),
+            })
+        })
+        .collect::<Result<_, WireError>>()?;
+    let records = wire
+        .people
+        .into_iter()
+        .map(|person| {
+            Ok(PersonRecord::from_parts(
+                person_id(person.id)?,
+                {
+                    if person.bindings.is_empty() {
+                        return Err(malformed("bindings"));
+                    }
+                    unique(
+                        person.bindings.into_iter().map(binding),
+                        MAX_PERSON_BINDINGS,
+                        "bindings",
+                    )?
+                },
+                person
+                    .email
+                    .map(|email| domain(VerifiedEmail::parse(&email)))
+                    .transpose()?,
+                domain(PersonName::new(person.display_name))?,
+                parse_enum(&Standing::ALL, &person.standing, Standing::as_str)?,
+                revision(person.changed_at)?,
+            ))
+        })
+        .collect::<Result<_, WireError>>()?;
+    let memberships = wire
+        .memberships
+        .into_iter()
+        .map(|membership| {
+            Ok(Membership {
+                person: person_id(membership.person)?,
+                organization: organization(membership.organization)?,
+            })
+        })
+        .collect::<Result<_, WireError>>()?;
+    let teams = wire
+        .teams
+        .into_iter()
+        .map(|team| {
+            Ok(TeamEntry {
+                organization: organization(team.organization)?,
+                group: domain(GroupId::new(team.group))?,
+                name: domain(GroupName::new(team.name))?,
+            })
+        })
+        .collect::<Result<_, WireError>>()?;
+    let team_members = wire
+        .team_members
+        .into_iter()
+        .map(|team| {
+            Ok(TeamMembers {
+                organization: organization(team.organization)?,
+                group: domain(GroupId::new(team.group))?,
+                members: people(team.members, MAX_PUBLISHED_PEOPLE, "teamMembers")?,
+            })
+        })
+        .collect::<Result<_, WireError>>()?;
+    let offers = wire
+        .offers
+        .into_iter()
+        .map(|offer| {
+            Ok(ViewOffer {
+                resource_org: organization(offer.resource_org)?,
+                subject: subject(offer.subject)?,
+                offer_revision: counter(offer.offer_revision)?,
+            })
+        })
+        .collect::<Result<_, WireError>>()?;
+    let recovery = wire
+        .recovery
+        .map(|recovery| {
+            Ok::<_, WireError>(Recovery::from_parts(
+                organization(recovery.organization)?,
+                person_id(recovery.person)?,
+                revision(recovery.at_revision)?,
+                person_id(recovery.requested_by)?,
+            ))
+        })
+        .transpose()?;
+    Ok(EnterpriseView::new(ViewParts {
+        enterprise: domain(EnterpriseId::new(wire.enterprise))?,
+        organization: organization(wire.organization)?,
+        revision: revision(wire.revision)?,
+        issued_at_ms: milliseconds(wire.issued_at_ms)?,
+        max_age_ms: milliseconds(wire.max_age_ms)?,
+        identity: identity(wire.identity)?,
+        policy: policy(&wire.policy),
+        orgs,
+        people: records,
+        memberships,
+        teams,
+        team_members,
+        offers,
+        recovery,
+    }))
+}
+
+pub fn encode_response(response: &Response) -> Result<Value, WireError> {
+    let frame = frame_of(response);
+    decode_response(&frame.to_string())?;
+    Ok(frame)
+}
+
+fn frame_of(response: &Response) -> Value {
+    let mut object = Map::new();
+    object.insert("id".to_owned(), Value::String(response.id.clone()));
+    let result = |fields: Value| ("result", fields);
+    let (key, body) = match &response.answer {
+        Answer::View { view, signature } => result(serde_json::json!({
+            "kind": "view",
+            "view": wire_view(view),
+            "signature": encode_bytes(signature),
+        })),
+        Answer::NotModified => result(serde_json::json!({"kind": "notModified"})),
+        Answer::Committed(revision) => {
+            result(serde_json::json!({"kind": "committed", "revision": revision.get()}))
+        }
+        Answer::Unchanged => result(serde_json::json!({"kind": "unchanged"})),
+        Answer::Bound(person) => {
+            result(serde_json::json!({"kind": "bound", "person": person.as_str()}))
+        }
+        Answer::Error { code, message } => (
+            "error",
+            serde_json::json!({"code": code.as_str(), "message": message}),
+        ),
+    };
+    object.insert(key.to_owned(), body);
+    Value::Object(object)
+}
+
+pub fn decode_response(text: &str) -> Result<Response, WireError> {
+    let (id, mut object) = envelope(text, ["result", "error"], &SHAPES.response)?;
+    let answer = match (object.remove("result"), object.remove("error")) {
+        (Some(result), None) => match value::<WireResult>(result)? {
+            WireResult::View {
+                view: wire,
+                signature,
+            } => Answer::View {
+                view: Box::new(view(*wire)?),
+                signature: decode_bytes::<SIGNATURE_BYTES>(&signature, "signature")?,
+            },
+            WireResult::NotModified {} => Answer::NotModified,
+            WireResult::Committed { revision: value } => Answer::Committed(revision(value)?),
+            WireResult::Unchanged {} => Answer::Unchanged,
+            WireResult::Bound { person } => Answer::Bound(person_id(person)?),
+        },
+        (None, Some(error)) => {
+            let body: WireErrorBody = value(error)?;
+            if body.message.chars().count() > MAX_MESSAGE_CHARS {
+                return Err(malformed("message"));
+            }
+            Answer::Error {
+                code: ErrorCode::parse(&body.code)
+                    .ok_or_else(|| malformed(format!("unknown code {}", body.code)))?,
+                message: body.message,
+            }
+        }
+        _ => {
+            return Err(malformed(
+                "a response holds exactly one of result and error",
+            ))
+        }
+    };
+    Ok(Response { id, answer })
+}

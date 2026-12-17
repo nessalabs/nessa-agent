@@ -104,12 +104,25 @@ impl ConversationService {
         let _ = self.inner.artifact_comments.set(store);
     }
 
-    fn comment_store(&self) -> Result<Arc<dyn ArtifactCommentStore>, ConversationError> {
+    pub(super) fn comment_store(&self) -> Result<Arc<dyn ArtifactCommentStore>, ConversationError> {
         self.inner
             .artifact_comments
             .get()
             .cloned()
             .ok_or(ConversationError::MethodUnavailable)
+    }
+
+    pub(super) async fn thread_held(
+        &self,
+        id: &ConversationId,
+        artifact: &ArtifactId,
+        thread: &str,
+    ) -> Result<bool, ConversationError> {
+        let thread = CommentId::parse(thread).map_err(|_| ConversationError::InvalidInput)?;
+        self.comment_store()?
+            .holds_thread(id, artifact, thread)
+            .await
+            .map_err(|_| ConversationError::Unavailable)
     }
 
     pub async fn artifact_comments(

@@ -1,12 +1,13 @@
 {
   "area": "turns",
   "budgetMinutes": {
-    "pr": 8,
+    "pr": 12,
     "merge": 20,
     "full": 40,
     "chaos": 60,
     "nightly": 60
   },
+  "checkMinutes": { "pr": 2, "merge": 5, "full": 5, "chaos": 20, "nightly": 20 },
   "tiers": {
     "pr": {
       "profile": "quiet",

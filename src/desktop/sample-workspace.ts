@@ -14,6 +14,7 @@ import {
   inMemoryChannels,
   inMemorySharing,
   inMemoryArtifacts,
+  inMemoryTerminals,
   inMemorySource,
   learnFixtureAgents,
   sampleAppSession,
@@ -25,7 +26,7 @@ import {
   type InMemoryArtifacts,
   type InMemorySource,
 } from "./workspace/sample"
-import type { ChangesSource, DecisionSource } from "./workspace"
+import type { ChangesSource, DecisionSource, TerminalSource } from "./workspace"
 
 export interface SampleTimers {
   readonly now: () => number
@@ -48,6 +49,7 @@ export interface SampleParts {
   readonly decisions: DecisionSource
   readonly changes: ChangesSource
   readonly artifacts: InMemoryArtifacts
+  readonly terminals: TerminalSource
 }
 
 export type SampleWorkspace = (timers: SampleTimers) => SampleParts
@@ -81,5 +83,6 @@ export const sampleWorkspace: SampleWorkspace = ({ now, after }) => {
       now,
       digestOf: sampleArtifactDigest,
     }),
+    terminals: inMemoryTerminals({ now }),
   }
 }

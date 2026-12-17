@@ -48,7 +48,7 @@ import {
   AgentRuntimesContext,
   type AgentRuntimesHost,
   type AgentRuntimesSource,
-} from "./agent-runtimes-tab"
+} from "./agent-runtimes-context"
 
 export function useAgentRuntimesSource(options: {
   readonly gateway: AgentRuntimesGateway | undefined

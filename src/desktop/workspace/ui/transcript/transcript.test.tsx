@@ -333,6 +333,34 @@ describe("a transcript", () => {
     ).toEqual(["Copy error details", "Send again", "Discard"])
   })
 
+  it("[ARTIFACT-019] keeps the unsent row on a folded thread ask", async () => {
+    const source = fakeSource()
+    source.refuse("send", "unavailable")
+    const { store } = await shown(source)
+    await act(async () => {
+      await store.dispatch(
+        sendMessage({
+          initiator: "person",
+          sessionId: "b",
+          text: "Shorten this",
+          artifact: {
+            artifactId: "a".repeat(32),
+            version: 1,
+            commentId: "c".repeat(32),
+          },
+        }),
+      )
+    })
+    const ask = host.querySelector(`[data-thread-ask="${"c".repeat(32)}"]`)
+    expect(ask?.querySelector(".workspace-thread-ask")).not.toBeNull()
+    expect(ask?.getAttribute("data-unsent")).toBe("true")
+    expect(
+      [...(ask?.querySelectorAll(".workspace-unsent button") ?? [])]
+        .filter((b) => b.textContent)
+        .map((b) => b.textContent),
+    ).toEqual(["Send again", "Dismiss"])
+  })
+
   it("shows a failed turn's status and diagnostic apart from a message that was not sent", async () => {
     await shown(fakeSource(), {
       ...conversation,

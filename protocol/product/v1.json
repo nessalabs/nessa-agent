@@ -5116,6 +5116,10 @@
           "minimum": 1,
           "maximum": 67108864,
           "description": "Its length in bytes, at most 64 MiB."
+        },
+        "commentId": {
+          "$ref": "#/$defs/ArtifactCommentId",
+          "description": "The comment thread the agent made this version for, when its edit named one (edit_artifact's commentId); the thread's Edited rows are read from it. Absent for every other version."
         }
       },
       "required": [
@@ -10562,9 +10566,9 @@
           "x-utf8MaxBytes": 64,
           "description": "The name people know the maker of its models by, which a model picker groups its models under."
         },
-        "asksBeforeEveryTool": {
+        "runsTeamProfiles": {
           "type": "boolean",
-          "description": "Whether it asks before every tool call it makes, so a tool policy can judge each one: only such an agent runs team profiles and terminal programs."
+          "description": "Whether team profiles may run it: a compiled agent that reaches its provider through sandbox egress, the same rule profile.save refuses by. A standard-acp agent never does."
         },
         "mark": {
           "type": "string",
@@ -10659,7 +10663,7 @@
         "offeredAtSetup",
         "catalogProvider",
         "modelMaker",
-        "asksBeforeEveryTool",
+        "runsTeamProfiles",
         "mark",
         "signInArt",
         "terminalApps"

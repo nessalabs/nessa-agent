@@ -1,12 +1,20 @@
 {
   "area": "desktop",
   "budgetMinutes": {
-    "pr": 10,
+    "pr": 25,
     "merge": 25,
     "full": 40,
     "chaos": 60,
     "nightly": 60,
     "perf": 20
+  },
+  "checkMinutes": {
+    "pr": 2,
+    "merge": 5,
+    "full": 5,
+    "chaos": 20,
+    "nightly": 20,
+    "perf": 5
   },
   "tiers": {
     "pr": {

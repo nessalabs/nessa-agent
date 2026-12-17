@@ -163,3 +163,11 @@
   align-items: center;
   gap: inherit;
 }
+
+.browser-tab-slot {
+  display: contents;
+}
+
+.browser-tab-slot[hidden] {
+  display: none;
+}

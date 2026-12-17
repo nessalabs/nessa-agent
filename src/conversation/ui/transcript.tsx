@@ -33,29 +33,19 @@ import { TranscriptDivider } from "@nessa-ui/react/transcript-divider"
 import {
   placeNotes,
   placePublished,
+  type AssistantTurn,
   type Conversation,
   type Note,
   type PublishedFile,
   type Receipt,
   type Turn,
+  type UserTurn,
 } from "../model"
 import { EmptyState } from "./empty-state"
 import { Starting, Thinking } from "./thinking"
 import { selectedWork } from "./work-selection"
 
-export function Transcript({
-  conversation,
-  ground,
-  animateMount,
-  streamText,
-  emptyState,
-  statusLabel,
-  gatewayAvailable,
-  onOpenPaste,
-  onProviderSignIn,
-  canSignInToProvider,
-  onUsageLimitAutoContinue,
-}: {
+type TranscriptProps = {
   conversation: Conversation
   ground: "paper" | "ink"
   animateMount: boolean
@@ -68,7 +58,57 @@ export function Transcript({
   canSignInToProvider?: (provider: SignInAgent) => Promise<boolean>
   /** Turns this gateway's usage-limit continuation preference on or off. */
   onUsageLimitAutoContinue?: (enabled: boolean) => Promise<void>
-}) {
+}
+
+function sameConversationForTranscript(a: Conversation, b: Conversation): boolean {
+  if (a === b) return true
+  return (
+    a.id === b.id &&
+    a.title === b.title &&
+    a.turns === b.turns &&
+    a.serverConversationId === b.serverConversationId &&
+    a.serverReady === b.serverReady &&
+    a.phase === b.phase &&
+    a.error === b.error &&
+    a.failure === b.failure &&
+    a.errorTurn === b.errorTurn &&
+    a.readError === b.readError &&
+    a.revision === b.revision &&
+    a.cancellationStatus === b.cancellationStatus &&
+    a.controlPending === b.controlPending &&
+    a.remote === b.remote
+  )
+}
+
+function transcriptPropsEqual(prev: TranscriptProps, next: TranscriptProps): boolean {
+  return (
+    prev.ground === next.ground &&
+    prev.animateMount === next.animateMount &&
+    prev.streamText === next.streamText &&
+    prev.emptyState === next.emptyState &&
+    prev.statusLabel === next.statusLabel &&
+    prev.gatewayAvailable === next.gatewayAvailable &&
+    prev.onOpenPaste === next.onOpenPaste &&
+    prev.onProviderSignIn === next.onProviderSignIn &&
+    prev.canSignInToProvider === next.canSignInToProvider &&
+    prev.onUsageLimitAutoContinue === next.onUsageLimitAutoContinue &&
+    sameConversationForTranscript(prev.conversation, next.conversation)
+  )
+}
+
+export const Transcript = React.memo(function Transcript({
+  conversation,
+  ground,
+  animateMount,
+  streamText,
+  emptyState,
+  statusLabel,
+  gatewayAvailable,
+  onOpenPaste,
+  onProviderSignIn,
+  canSignInToProvider,
+  onUsageLimitAutoContinue,
+}: TranscriptProps) {
   // Scoped to the conversation, so a key that happens to recur in the next
   // tab does not open that tab's sheet.
   const [workFor, setWorkFor] = React.useState<{
@@ -86,7 +126,7 @@ export function Transcript({
     [conversation.id, conversation.turns, conversation.remote?.tools],
   )
   const rows = React.useMemo(
-    () => normalized.turns.map((turn) => agentTurnView(turn, normalized)),
+    () => normalized.turns.map((turn, index) => agentTurnView(turn, normalized, index)),
     [normalized],
   )
   const segments = rows.flatMap((row) => row.content)
@@ -97,11 +137,15 @@ export function Transcript({
   React.useEffect(() => {
     if (workFor !== null && !openWork) setWorkFor(null)
   }, [openWork, workFor])
-  const users = new Map(
-    conversation.turns
-      .filter((turn) => turn.from === "user")
-      .map((turn) => [turn.id, turn]),
-  )
+  const { users, assistants } = React.useMemo(() => {
+    const users = new Map<string, UserTurn>()
+    const assistants = new Map<string, AssistantTurn>()
+    for (const turn of conversation.turns) {
+      if (turn.from === "user") users.set(turn.id, turn)
+      else assistants.set(turn.id, turn)
+    }
+    return { users, assistants }
+  }, [conversation.turns])
   const linkedUserIds = new Set(
     rows.flatMap((row) => (row.promptId ? [row.promptId] : [])),
   )
@@ -115,7 +159,7 @@ export function Transcript({
       : [],
   )
   const provider = signInProvider(conversation.remote?.runtime?.agent)
-  const sentTurns = conversation.turns.filter((turn) => turn.from === "user").length
+  const sentTurns = users.size
   const published = publishedByRow(conversation, rows)
   const notes = notesByRow(conversation, rows, waitingUsers)
   const unreadable = unreadableByRow(conversation, rows, waitingUsers)
@@ -153,18 +197,13 @@ export function Transcript({
             />
             {rows.map((row) => {
               const user = row.promptId ? users.get(row.promptId) : undefined
-              const sourceTurn = conversation.turns.find(
-                (turn) => turn.id === row.sourceTurnId && turn.from === "assistant",
-              )
+              const sourceTurn = row.sourceTurnId
+                ? assistants.get(row.sourceTurnId)
+                : undefined
               const latest = conversation.turns.at(-1)
-              const recovery =
-                sourceTurn?.from === "assistant" && sourceTurn.authenticationRequired
-                  ? sourceTurn
-                  : undefined
+              const recovery = sourceTurn?.authenticationRequired ? sourceTurn : undefined
               const usageLimit =
-                latest?.from === "assistant" &&
-                sourceTurn?.from === "assistant" &&
-                sourceTurn.id === latest.id
+                latest?.from === "assistant" && sourceTurn && sourceTurn.id === latest.id
                   ? sourceTurn.usageLimit
                   : undefined
               return (
@@ -196,18 +235,10 @@ export function Transcript({
                         />
                       )}
                       {part.text && (
-                        <TurnRow
-                          turn={{
-                            id: part.key,
-                            from: "assistant",
-                            parts: [],
-                            text: part.text,
-                            status: row.status,
-                          }}
-                          conversationId={conversation.serverConversationId}
+                        <AssistantPartRow
+                          text={part.text}
                           streaming={row.status === "running" && streamText}
                           animateMount={animateMount}
-                          onOpenPaste={onOpenPaste}
                         />
                       )}
                       {"notice" in part && (
@@ -248,11 +279,7 @@ export function Transcript({
                         <TurnStatus status={row.status} />
                       ) : null}
                     </React.Fragment>
-                  ) : usageLimit &&
-                    !(
-                      sourceTurn?.from === "assistant" &&
-                      sourceTurn.requiredWorkFailed === true
-                    ) ? null : (
+                  ) : usageLimit && sourceTurn?.requiredWorkFailed !== true ? null : (
                     <TurnStatus key={`${row.key}:status`} status={row.status} />
                   )}
                   <UnreadableParts parts={unreadable.byRow.get(row.key) ?? []} />
@@ -316,7 +343,25 @@ export function Transcript({
       )}
     </>
   )
-}
+}, transcriptPropsEqual)
+
+const AssistantPartRow = React.memo(function AssistantPartRow({
+  text,
+  streaming,
+  animateMount,
+}: {
+  text: string
+  streaming: boolean
+  animateMount: boolean
+}) {
+  return (
+    <ChatMessage tone="received" animateIn={animateMount}>
+      <ChatBubble>
+        <ReplyMarkdown streaming={streaming}>{text}</ReplyMarkdown>
+      </ChatBubble>
+    </ChatMessage>
+  )
+})
 
 const TurnRow = React.memo(function TurnRow({
   onOpenPaste,

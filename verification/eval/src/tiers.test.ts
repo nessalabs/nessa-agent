@@ -30,6 +30,7 @@ describe("tier matrix", () => {
       JSON.stringify({
         area: "desktop",
         budgetMinutes: { full: 40 },
+        checkMinutes: { full: 5 },
         tiers: {
           full: { profile: "default", engines: ["chromium", "webkit"], shards: 2 },
         },
@@ -54,6 +55,7 @@ describe("tier matrix", () => {
       JSON.stringify({
         area: "issues",
         budgetMinutes: { pr: 8 },
+        checkMinutes: { pr: 2 },
         tiers: { pr: { profile: "quiet" } },
       }),
       "inline",
@@ -88,13 +90,31 @@ describe("tier matrix", () => {
 
   test("a tier without a budget, an unknown engine or a bad shard count is refused", () => {
     const tier =
-      (plan: object, budgetMinutes: object = { pr: 8 }) =>
+      (
+        plan: object,
+        budgetMinutes: object = { pr: 8 },
+        checkMinutes: object = { pr: 2 },
+      ) =>
       () =>
         parseAreaPlan(
-          JSON.stringify({ area: "turns", budgetMinutes, tiers: { pr: plan } }),
+          JSON.stringify({
+            area: "turns",
+            budgetMinutes,
+            checkMinutes,
+            tiers: { pr: plan },
+          }),
           "inline",
         )
     assert.throws(tier({ profile: "quiet" }, {}), /needs budgetMinutes\.pr/)
+    assert.throws(tier({ profile: "quiet" }, { pr: 8 }, {}), /needs checkMinutes\.pr/)
+    assert.throws(
+      tier({ profile: "quiet" }, { pr: 8 }, { pr: 0 }),
+      /checkMinutes\.pr must be/,
+    )
+    assert.throws(
+      tier({ profile: "quiet" }, { pr: 8 }, { pr: 9 }),
+      /checkMinutes\.pr is longer than budgetMinutes\.pr/,
+    )
     assert.throws(tier({ profile: "quiet", engines: ["firefox"] }), /engines/)
     assert.throws(tier({ profile: "quiet", shards: 0 }), /shards/)
     assert.throws(tier({ profile: "quiet", only: ["perf"] }), /only takes/)
@@ -105,7 +125,12 @@ describe("tier matrix", () => {
   test("a tier's requires names registry capabilities, defaults to none, and rides in the matrix", () => {
     const tier = (plan: object) =>
       parseAreaPlan(
-        JSON.stringify({ area: "turns", budgetMinutes: { pr: 8 }, tiers: { pr: plan } }),
+        JSON.stringify({
+          area: "turns",
+          budgetMinutes: { pr: 8 },
+          checkMinutes: { pr: 2 },
+          tiers: { pr: plan },
+        }),
         "inline",
       )
     assert.deepEqual(tier({ profile: "quiet" }).tiers.pr?.requires, [])

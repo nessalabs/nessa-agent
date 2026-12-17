@@ -22,6 +22,7 @@ import { probes as projectChats } from "./probes/project-chats.mjs"
 import { probes as projectTabsSplit } from "./probes/project-tabs-split.mjs"
 import { probes as turnProgress } from "./probes/turn-progress.mjs"
 import { probes as agentStartStderr } from "./probes/agent-start-stderr.mjs"
+import { probes as sdkPrivateStart } from "./probes/sdk-private-start.mjs"
 import { probes as midTurnInput } from "./probes/mid-turn-input.mjs"
 import { probes as publishFile } from "./probes/publish-file.mjs"
 import { probes as outputUnpublish } from "./probes/output-unpublish.mjs"
@@ -109,6 +110,7 @@ import { probes as conversationAccount } from "./probes/conversation-account.mjs
 import { probes as modelChangeSettle } from "./probes/model-change-settle.mjs"
 import { probes as agentAccountSignIn } from "./probes/agent-account-sign-in.mjs"
 import { probes as agentAccountKeys } from "./probes/agent-account-keys.mjs"
+import { probes as accountIntroducedPhone } from "./probes/account-introduced-phone.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
 import { probes as githubAppRegistration } from "./probes/github-app-registration.mjs"
 import { probes as deploymentSecrets } from "./probes/deployment-secrets.mjs"
@@ -138,10 +140,14 @@ import { probes as saveTakeover } from "./probes/save-takeover.mjs"
 import { probes as enterpriseOrgSet } from "./probes/org-set.mjs"
 import { probes as enterpriseView } from "./probes/view.mjs"
 import { probes as enterpriseOrgPublication } from "./probes/org-publication.mjs"
+import { probes as enterpriseOfferDelivery } from "./probes/offer-delivery.mjs"
+import { probes as enterpriseAuthorityUnderFaults } from "./probes/authority-under-faults.mjs"
 import { probes as enterprisePersonLifecycle } from "./probes/person-lifecycle.mjs"
 import { probes as enterpriseVisitorSession } from "./probes/visitor-session.mjs"
 import { probes as enterpriseVisitorConnection } from "./probes/visitor-connection.mjs"
 import { probes as enterpriseCrossOrgShare } from "./probes/cross-org-share.mjs"
+import { probes as enterpriseLeaveCarry } from "./probes/leave-carry.mjs"
+import { probes as enterpriseJoinStanding } from "./probes/join-standing.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
@@ -166,6 +172,7 @@ const probes = [
   ...projectTabsSplit,
   ...turnProgress,
   ...agentStartStderr,
+  ...sdkPrivateStart,
   ...midTurnInput,
   ...publishFile,
   ...outputUnpublish,
@@ -251,6 +258,7 @@ const probes = [
   ...modelChangeSettle,
   ...agentAccountSignIn,
   ...agentAccountKeys,
+  ...accountIntroducedPhone,
   ...githubInstallationTokens,
   ...githubAppRegistration,
   ...deploymentSecrets,
@@ -282,10 +290,14 @@ const probes = [
   ...enterpriseOrgSet,
   ...enterpriseView,
   ...enterpriseOrgPublication,
+  ...enterpriseOfferDelivery,
+  ...enterpriseAuthorityUnderFaults,
   ...enterprisePersonLifecycle,
   ...enterpriseVisitorSession,
   ...enterpriseVisitorConnection,
   ...enterpriseCrossOrgShare,
+  ...enterpriseLeaveCarry,
+  ...enterpriseJoinStanding,
   ...agentRuntimes,
   ...desktopAgentRuntimes,
   ...desktopAgentEnable,

@@ -128,6 +128,7 @@ every listed crate and path to the tree.
 {
   "area": "turns",
   "budgetMinutes": { "pr": 8, "merge": 15, "full": 40, "chaos": 60, "nightly": 60, "perf": 20 },
+  "checkMinutes": { "pr": 2, "merge": 5, "full": 5, "chaos": 20, "nightly": 20, "perf": 5 },
   "tiers": {
     "pr": { "profile": "quiet", "only": ["stories"], "requires": ["world.local", "records.read"] },
     "merge": { "profile": "default" },
@@ -180,7 +181,11 @@ the sum of the areas' `pr` budgets plus `EVAL_HEADROOM_MINUTES`, held by
 fail as over budget, and a check still running when the area's budget runs out
 is stopped and fails as over budget: its `CheckContext.abort` signal fires, a
 model run takes no further step, a story passes the signal to what it waits on,
-and its world is torn down. `junit.xml` and
+and its world is torn down. A check also stops at its own limit,
+`checkMinutes` for the tier (required for each tier, no longer than the
+budget), and fails as over its time. So one check that waits forever fails
+alone, and the area's next check still runs, instead of spending the whole
+budget and leaving every check after it over budget. `junit.xml` and
 `results.json` are rewritten after every check, so a step stopped by its
 timeout keeps the receipts of what finished. `eval.yml` passes each leg's `--engine` and `--profile`,
 and bounds the step at the budget plus the same headroom.
@@ -310,6 +315,22 @@ const world = await World.start({
   active memberships and poll counts). Non-owner people (`admin` or `member`)
   are added to the provider's directory, synced by the gateway, and signed in
   through `@nessa/client`'s `HostedSignIn` PKCE flow before the check starts.
+- **Enterprise authority.** `enterprise({ secondOrg, maxAgeMs })` from
+  `src/enterprise.ts` is a local gateway plus the enterprise authority
+  stand-in (process `enterprise-authority`, binary `nessa-enterprise-eval`,
+  built by `cargo build -p nessa-enterprise --features eval --bins` or named by
+  `NESSA_ENTERPRISE_EVAL`), and with `secondOrg` a second local gateway with
+  its own owner (process `second-org`). The authority is ready once its
+  control port answers and its two organizations have joined the served
+  enterprise. It serves `enterprise.authority` (each enterprise's revision,
+  organizations and audit outcomes, with the authority's boot id and refusal
+  codes) and `enterprise.answers` (every call the check made and what came
+  back, `unreachable` when nothing did). `enterpriseOf(world)` is the handle:
+  calls, `authorityDown`/`authorityUp` (the world's pause and resume),
+  `storeUnavailable`, `issueStaleViews`, `race(writers)` and `calm()`. The
+  organizations it founds are its own until E2 links the world's gateways
+  ([contracts §10](enterprise-layer/contracts.md)). It needs
+  `enterprise.authority`.
 - **People.** `person({ role })` names a person: `owner`, `admin` or
   `member`. E4 changed this signature from E0's `person({ admin })`, because
   a world needs to name its one owner; `Person` carries `role` only. A world has exactly one owner, signed in with the gateway's owner
@@ -538,6 +559,9 @@ alone leaves them absent.
 | `artifact.agent` | artifacts-C | Ask agent on send and steer, and the agent's artifact tools |
 | `artifact.window` | artifacts-D | the desktop artifact view, drafts, merge and comments |
 | `artifact.library` | library-3a | the Library listing of every chat's artifacts, `artifact.library` and `artifact.opened` |
+| `enterprise.link` | enterprise-E2 | an organization gateway linked to an enterprise authority: join, leave, its held view and `enterprise.status` |
+| `enterprise.authority` | enterprise-E8 | an enterprise authority the world serves over the enterprise wire, with two organizations of its own joined and its fault hooks (the in-memory stand-in until E1's `nessa enterprise serve`) |
+| `enterprise.signer` | enterprise-E1 | views signed by the authority's key, and a rotation of that key mid-run |
 | `legacy.stress`, `legacy.pair`, `legacy.chaos`, `legacy.checks` | E0 | the bridge to old runners |
 | `legacy.junit` | S1 | rule tags on stress results |
 

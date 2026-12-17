@@ -35,7 +35,7 @@ Today's link between a personal gateway and one organization is unchanged.
 
 ## Plan
 
-- [ ] `model` VisitorSession and VisitorConnection with negative controls (E0).
+- [x] `model` VisitorSession and VisitorConnection with negative controls (E0a).
 - [ ] `trust` sibling trust from the view, the statement fields, B's admission rule (E4 PR 1).
 - [ ] `connection` window key, direct dial, offers (E4 PR 1).
 - [ ] `stress` steps `crossOrgShare`, `orgSharingOff`, `orgLeaves`; `VISIT-008` is covered by `verification/eval/enterprise/stories/guest-share-bridge-lifecycle.ts` (E4).

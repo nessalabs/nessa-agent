@@ -2063,6 +2063,8 @@ pub struct ConversationArtifact {
     pub digest: String,
     pub mime_type: String,
     pub size: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub comment_id: Option<ArtifactCommentId>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -4242,7 +4244,7 @@ pub struct AgentDescription {
     pub offered_at_setup: bool,
     pub catalog_provider: String,
     pub model_maker: String,
-    pub asks_before_every_tool: bool,
+    pub runs_team_profiles: bool,
     pub mark: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub figure: Option<String>,

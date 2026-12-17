@@ -129,6 +129,13 @@ const expectedContent = content.find(({ name }) => name === assembly.content)
 if (!isDeepStrictEqual(assembled, expectedContent.value))
   fail(providerVectors, "assembled content")
 
+ajv.addSchema(readJson(join(protocolDir, "providers/mcp/v1.json")))
+const mcpProviderVectors = join(protocolDir, "providers/mcp/vectors.json")
+for (const { name, def, valid, value } of readJson(mcpProviderVectors).vectors) {
+  const validate = ajv.getSchema(`nessa://protocol/providers/mcp/v1#/$defs/${def}`)
+  if (!validate || validate(value) !== valid) fail(mcpProviderVectors, name)
+}
+
 const generatedFiles = Object.values(protocolOutputs)
 
 const tempDir = mkdtempSync(join(tmpdir(), "nessa-protocol-check-"))

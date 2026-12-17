@@ -22,6 +22,7 @@ import type {
   ArtifactCommitOutcome,
   ArtifactKey,
   ArtifactRevision,
+  ArtifactThreadEdit,
   ArtifactVersion,
 } from "../model/artifacts"
 import type { DraftState, SentCommit, StoredDraft } from "../model/artifact-draft"
@@ -728,10 +729,6 @@ export interface WorkspaceDependencies {
   readonly cloudPlaces?: CloudPlaces
   /** The system's pickers for a channel's paths; absent where there are none. */
   readonly paths?: PathPicker
-  /**
-   * The person's terminals (`terminal.*`). Absent beside no gateway, or a
-   * gateway built without terminals; ⌘J and the + menu then offer none.
-   */
   readonly terminals?: TerminalSource
   /**
    * Multi-gateway connection registry (ADR 1417, #1419). Absent in sample /
@@ -836,9 +833,11 @@ export type WorkspaceHeldFiles = (
 ) => Promise<Blob>
 
 export interface ArtifactSource {
-  newest(
-    key: ArtifactKey,
-  ): Promise<{ readonly version: ArtifactVersion; readonly change: number }>
+  newest(key: ArtifactKey): Promise<{
+    readonly version: ArtifactVersion
+    readonly edits: readonly ArtifactThreadEdit[]
+    readonly change: number
+  }>
   comments(
     key: ArtifactKey,
   ): Promise<{ readonly comments: readonly ArtifactComment[]; readonly change: number }>

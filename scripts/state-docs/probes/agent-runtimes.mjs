@@ -33,6 +33,13 @@ const controls = [
   },
   {
     document: "gateway-host-agent-runtimes",
+    name: "R-capture-outlives-gateway",
+    expectedRules: ["NoCaptureOutlivesGateway"],
+    mutate: (spec) =>
+      swap(spec, [["CapturesDieWithGateway == TRUE", "CapturesDieWithGateway == FALSE"]]),
+  },
+  {
+    document: "gateway-host-agent-runtimes",
     name: "R-stale-probe-kept",
     expectedRules: ["KnownTruthful"],
     mutate: (spec) => swap(spec, [["DropStale == TRUE", "DropStale == FALSE"]]),

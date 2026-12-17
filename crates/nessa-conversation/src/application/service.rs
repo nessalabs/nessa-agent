@@ -37,7 +37,7 @@ mod publish_file;
 pub use principals::{PrincipalActivity, PrincipalAdmission, PrincipalUsage};
 mod artifact_comments;
 mod artifact_reads;
-pub use artifact_reads::{ArtifactText, ReadArtifactError};
+pub use artifact_reads::{ArtifactRow, ArtifactText, ArtifactsPage, ReadArtifactError};
 mod artifact_library;
 mod artifact_opened;
 pub use artifact_library::{
@@ -117,9 +117,9 @@ use crate::domain::{
 };
 pub use agent_tools::{
     AccessRequestOutcome, ACCESS_ABOVE_CALLER, ASK_OWNER_TOOL, EDIT_ARTIFACT_TOOL,
-    LIST_ARTIFACT_COMMENTS_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL, READ_CHANGES_TOOL,
-    READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL, SET_CHANGE_GUIDE_TOOL,
-    UPDATE_PLAN_TOOL,
+    LIST_ARTIFACTS_TOOL, LIST_ARTIFACT_COMMENTS_TOOL, PUBLISH_FILE_TOOL, READ_ARTIFACT_TOOL,
+    READ_CHANGES_TOOL, READ_TURN_TOOL, REPLY_TO_ARTIFACT_COMMENT_TOOL, REQUEST_ACCESS_TOOL,
+    SET_CHANGE_GUIDE_TOOL, UPDATE_PLAN_TOOL,
 };
 pub use changes::{ChangesFailure, ConversationChanges};
 pub use channels::{
@@ -4977,6 +4977,15 @@ impl ConversationService {
             // opens an agent. A missing source refuses the send, and does not
             // start a fresh session over the history that was not fetched.
             service.prepare_restored_history(&id).await?;
+            if let Some(ask) = message.artifact() {
+                if let Some(thread) = ask.comment() {
+                    if !service.thread_held(&id, &ask.artifact(), &thread).await?
+                        && !service.has_submission(&id, &execution).await?
+                    {
+                        return Err(ConversationError::CommentTargetGone.into());
+                    }
+                }
+            }
             let team_turn = match service.inner.metadata.load(&id).await? {
                 Some(record) if service.profile_governs(&record) => {
                     match service.turn_profile(&record).await {

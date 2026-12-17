@@ -391,6 +391,13 @@ export function App({
     `${chat.active.id}:${chat.active.phase}:${chat.active.turns.length}`,
   )
 
+  const setUsageLimitAutoContinueRef = React.useRef(chat.setUsageLimitAutoContinue)
+  setUsageLimitAutoContinueRef.current = chat.setUsageLimitAutoContinue
+  const handleUsageLimitAutoContinue = React.useCallback(
+    (enabled: boolean) => setUsageLimitAutoContinueRef.current(enabled),
+    [],
+  )
+
   const generating = chat.active.phase !== "idle"
 
   const conversationTabs: ChatTabItem[] = chat.conversations.map((item) => ({
@@ -592,9 +599,7 @@ export function App({
                   onOpenPaste={openPaste}
                   onProviderSignIn={onProviderSignIn}
                   canSignInToProvider={canSignInToProvider}
-                  onUsageLimitAutoContinue={(enabled) =>
-                    chat.setUsageLimitAutoContinue(enabled)
-                  }
+                  onUsageLimitAutoContinue={handleUsageLimitAutoContinue}
                 />
 
                 {attachments.viewed && (
