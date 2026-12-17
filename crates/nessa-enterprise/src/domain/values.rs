@@ -172,6 +172,22 @@ impl Revision {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct Milliseconds(u64);
+
+impl Milliseconds {
+    pub fn new(value: u64) -> Result<Self, DomainError> {
+        if value > MAX_REVISION {
+            return invalid("milliseconds", "must be 0 to 2^53-1");
+        }
+        Ok(Self(value))
+    }
+
+    pub const fn get(self) -> u64 {
+        self.0
+    }
+}
+
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 pub struct Binding {
     pub issuer: Issuer,

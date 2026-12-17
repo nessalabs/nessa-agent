@@ -1,12 +1,14 @@
-use super::publication::{accept_needs, OrgKeys, OrgPublication, ShareSubject};
+use super::publication::{
+    accept_needs, OrgKeys, OrgPublication, ShareSubject, MAX_PUBLISHED_PEOPLE,
+};
 use super::record::{
     Admins, EnterpriseRecord, Invite, InviteState, InviteStatus, OrgRow, PersonRecord, Recovery,
 };
 use super::values::{
-    AdminSet, Binding, EnterpriseId, IdentitySource, InviteId, OrgName, OrgPolicy, OrgState,
-    PersonId, Revision, Standing, VerifiedEmail,
+    AdminSet, Binding, EnterpriseId, IdentitySource, InviteId, Milliseconds, OrgName, OrgPolicy,
+    OrgState, PersonId, Revision, Standing, VerifiedEmail,
 };
-use nessa_auth::domain::{OrganizationId, PersonName};
+use nessa_auth::domain::{DomainError, OrganizationId, PersonName};
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
 
@@ -14,6 +16,41 @@ use std::collections::{BTreeMap, BTreeSet};
 pub struct JoiningPerson {
     pub person: PersonId,
     pub binding: Binding,
+}
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct JoiningPeople(Vec<JoiningPerson>);
+
+impl JoiningPeople {
+    pub fn new(people: Vec<JoiningPerson>) -> Result<Self, DomainError> {
+        let invalid = |reason| {
+            Err(DomainError::InvalidValue {
+                field: "joining people",
+                reason,
+            })
+        };
+        if people.len() > MAX_PUBLISHED_PEOPLE {
+            return invalid("too many people");
+        }
+        let distinct: BTreeSet<&PersonId> = people.iter().map(|joining| &joining.person).collect();
+        if distinct.len() != people.len() {
+            return invalid("each person joins once");
+        }
+        Ok(Self(people))
+    }
+
+    pub fn iter(&self) -> std::slice::Iter<'_, JoiningPerson> {
+        self.0.iter()
+    }
+}
+
+impl<'a> IntoIterator for &'a JoiningPeople {
+    type Item = &'a JoiningPerson;
+    type IntoIter = std::slice::Iter<'a, JoiningPerson>;
+
+    fn into_iter(self) -> Self::IntoIter {
+        self.0.iter()
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -24,7 +61,7 @@ pub struct Acceptance {
     pub current_enterprise: EnterpriseId,
     pub keys: OrgKeys,
     pub origin: Option<HttpOrigin>,
-    pub people: Vec<JoiningPerson>,
+    pub people: JoiningPeople,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -44,7 +81,7 @@ pub enum Change {
     Invite {
         invite: InviteId,
         organization_name: OrgName,
-        expires_at_ms: u64,
+        expires_at_ms: Milliseconds,
     },
     WithdrawInvite {
         invite: InviteId,
@@ -97,12 +134,12 @@ pub enum Change {
     Offer {
         resource_org: OrganizationId,
         subject: ShareSubject,
-        offer_revision: u64,
+        offer_revision: Revision,
     },
     WithdrawOffer {
         resource_org: OrganizationId,
         subject: ShareSubject,
-        offer_revision: u64,
+        offer_revision: Revision,
     },
     Publish {
         publication: OrgPublication,
@@ -351,6 +388,41 @@ fn write(record: EnterpriseRecord) -> Step {
     }))
 }
 
+pub fn holder_among<'a>(
+    organization: &OrganizationId,
+    records: impl IntoIterator<Item = &'a EnterpriseRecord>,
+) -> OrgHolder {
+    let mut alone = None;
+    for record in records {
+        if !record.holds(organization) {
+            continue;
+        }
+        if !record.is_of_one() {
+            return OrgHolder::Held {
+                by: record.id().clone(),
+            };
+        }
+        alone = Some(OrgHolder::Alone {
+            of_one: record.id().clone(),
+            people: record
+                .people()
+                .map(|person| (person.id().clone(), person.standing()))
+                .collect(),
+        });
+    }
+    alone.unwrap_or(OrgHolder::Unknown)
+}
+
+impl OrgHolder {
+    pub fn enterprise(&self) -> Option<&EnterpriseId> {
+        match self {
+            Self::Held { by } => Some(by),
+            Self::Alone { of_one, .. } => Some(of_one),
+            Self::Unknown => None,
+        }
+    }
+}
+
 pub fn found(
     record: &EnterpriseRecord,
     holder: &dyn Fn(&OrganizationId) -> OrgHolder,
@@ -385,7 +457,7 @@ pub fn decide(
             invite,
             organization_name,
             expires_at_ms,
-        } => invite_org(draft, invite, organization_name, *expires_at_ms, facts),
+        } => invite_org(draft, invite, organization_name, expires_at_ms.get(), facts),
         Change::WithdrawInvite { invite } => withdraw_invite(draft, invite, facts.now_ms),
         Change::Join { acceptance } => join(draft, acceptance, facts),
         Change::Leave { organization } | Change::RemoveOrg { organization } => {
@@ -419,12 +491,12 @@ pub fn decide(
             resource_org,
             subject,
             offer_revision,
-        } => offer(draft, resource_org, subject, *offer_revision),
+        } => offer(draft, resource_org, subject, offer_revision.get()),
         Change::WithdrawOffer {
             resource_org,
             subject,
             offer_revision,
-        } => withdraw_offer(draft, resource_org, subject, *offer_revision),
+        } => withdraw_offer(draft, resource_org, subject, offer_revision.get()),
         Change::Publish { publication } => publish(draft, publication),
     };
     match step {

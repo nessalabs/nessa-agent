@@ -4,8 +4,8 @@ use common::*;
 use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::application::{Authority, EnterpriseIdSource, EnterpriseStore, StoreAnswer};
 use nessa_enterprise::domain::{
-    Acceptance, Actor, Change, EnterpriseId, InviteId, JoiningPerson, OrgName, OrgPublication,
-    PersonId, Refusal, Standing, DEFAULT_MAX_AGE_MS,
+    Acceptance, Actor, Change, EnterpriseId, InviteId, JoiningPeople, JoiningPerson, Milliseconds,
+    OrgName, OrgPublication, PersonId, Refusal, Standing, DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -58,18 +58,29 @@ fn committed(answer: StoreAnswer) {
 
 async fn world() -> World {
     let store = Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS));
-    store
-        .create(served("ent-e", person(1), "sub-1"), Actor::Authority, 0)
-        .await
-        .unwrap();
-    store
-        .create(of_one("solo-o1", &org("o1"), SEED_ONE), Actor::Authority, 0)
-        .await
-        .unwrap();
-    store
-        .create(of_one("solo-o2", &org("o2"), SEED_TWO), Actor::Authority, 0)
-        .await
-        .unwrap();
+    committed(
+        store
+            .found(served("ent-e", person(1), "sub-1"), &Actor::Authority, 0)
+            .await,
+    );
+    committed(
+        store
+            .found(
+                of_one("solo-o1", &org("o1"), SEED_ONE),
+                &Actor::Authority,
+                0,
+            )
+            .await,
+    );
+    committed(
+        store
+            .found(
+                of_one("solo-o2", &org("o2"), SEED_TWO),
+                &Actor::Authority,
+                0,
+            )
+            .await,
+    );
     let authority = Authority::new(
         store.clone(),
         Arc::new(CedarEnterprisePolicy::new().unwrap()),
@@ -119,7 +130,7 @@ impl World {
                 Change::Invite {
                     invite: invite.clone(),
                     organization_name: OrgName::new("Org").unwrap(),
-                    expires_at_ms: 1_000,
+                    expires_at_ms: Milliseconds::new(1_000).unwrap(),
                 },
             )
             .await,
@@ -131,13 +142,16 @@ impl World {
             current_enterprise: enterprise(current),
             keys: keys(seed),
             origin: None,
-            people: people
-                .iter()
-                .map(|seed| JoiningPerson {
-                    person: person(*seed),
-                    binding: binding(&subject_of(*seed)),
-                })
-                .collect(),
+            people: JoiningPeople::new(
+                people
+                    .iter()
+                    .map(|seed| JoiningPerson {
+                        person: person(*seed),
+                        binding: binding(&subject_of(*seed)),
+                    })
+                    .collect(),
+            )
+            .unwrap(),
         };
         self.apply(&self.e, &by(organization), Change::Join { acceptance })
             .await
@@ -186,8 +200,8 @@ impl World {
     }
 
     async fn holds(&self, enterprise: &EnterpriseId, seed: u8) -> bool {
-        let record = self.store.read(enterprise).await.unwrap();
-        let ours = self.store.read(&self.e).await.unwrap();
+        let record = self.store.read(enterprise).await.unwrap().unwrap();
+        let ours = self.store.read(&self.e).await.unwrap().unwrap();
         record.person(&person(seed)).is_some()
             && record.person(&person(seed)).map(|found| found.id())
                 == ours.person(&person(seed)).map(|found| found.id())
@@ -243,7 +257,7 @@ async fn spec_entorg_011_leave_hands_over() {
         world.holds(&next, 6).await,
         "a member added from the directory is carried by the leave"
     );
-    let alone = world.store.read(&next).await.unwrap();
+    let alone = world.store.read(&next).await.unwrap().unwrap();
     assert!(alone.admins().contains(&person(6)));
 }
 
@@ -264,7 +278,7 @@ async fn spec_entorg_011_dropped_member_left_behind() {
     );
     committed(world.leave_after_publishing(&org("o1"), 2, &[]).await);
     let next = world.finish(&org("o1")).await;
-    let alone = world.store.read(&next).await.unwrap();
+    let alone = world.store.read(&next).await.unwrap().unwrap();
     assert!(
         alone.person(&person(6)).is_none(),
         "a member dropped before the last publication is not carried"
@@ -278,7 +292,7 @@ async fn spec_entorg_011_other_binds_left_behind() {
     committed(world.bind_as(&world.e.clone(), &org("o1"), 8).await);
     committed(world.leave_after_publishing(&org("o1"), 1, &[8]).await);
     let next = world.finish(&org("o1")).await;
-    let alone = world.store.read(&next).await.unwrap();
+    let alone = world.store.read(&next).await.unwrap().unwrap();
     assert!(
         alone.person(&person(7)).is_none(),
         "a person another organization bound is not carried"
@@ -406,7 +420,7 @@ async fn spec_entorg_012_suspended_after_acceptance() {
             .await,
     );
     committed(world.join(&org("o1"), "solo-o1", SEED_ONE, &[2, 3]).await);
-    let record = world.store.read(&world.e).await.unwrap();
+    let record = world.store.read(&world.e).await.unwrap().unwrap();
     assert_eq!(record.standing(&person(2)), Some(Standing::Suspended));
 }
 
@@ -441,7 +455,7 @@ async fn spec_entorg_012_stricter_destination_joins() {
             .await,
     );
     committed(world.join(&org("o1"), "solo-o1", SEED_ONE, &[2, 3]).await);
-    let record = world.store.read(&world.e).await.unwrap();
+    let record = world.store.read(&world.e).await.unwrap().unwrap();
     assert_eq!(record.standing(&person(2)), Some(Standing::Suspended));
     assert!(record.carry_of(&org("o1")).contains(&person(2)));
 }
