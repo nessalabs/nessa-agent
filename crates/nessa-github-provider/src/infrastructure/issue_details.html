@@ -119,7 +119,38 @@
     busy = true;
     render();
     ask("tools/call", { name: "provider_react", arguments: { target: target, reaction: reaction, on: on } })
-      .then(function () { busy = false; render(); });
+      .then(function (answer) {
+        var done = answer.result && !answer.result.isError && answer.result.structuredContent;
+        if (done && done.outcome === "applied") input = withReaction(input, target, reaction, on);
+        busy = false;
+        render();
+      });
+  }
+
+  function toggled(counts, reaction, on) {
+    var found = false;
+    var next = (counts || []).map(function (c) {
+      if (c.reaction !== reaction) return c;
+      found = true;
+      if (c.mine === on) return c;
+      return { reaction: c.reaction, count: Math.max(0, c.count + (on ? 1 : -1)), mine: on };
+    });
+    if (!found && on) next.push({ reaction: reaction, count: 1, mine: true });
+    return next;
+  }
+
+  function withReaction(current, target, reaction, on) {
+    var content = current.content || {};
+    var next = Object.assign({}, content);
+    if (target.kind === "issue") {
+      next.reactions = toggled(content.reactions, reaction, on);
+    } else {
+      next.comments = (content.comments || []).map(function (comment) {
+        if (comment.comment !== target.comment) return comment;
+        return Object.assign({}, comment, { reactions: toggled(comment.reactions, reaction, on) });
+      });
+    }
+    return Object.assign({}, current, { content: next });
   }
 
   function render() {
