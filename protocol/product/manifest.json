@@ -1542,6 +1542,24 @@
       "lane": "requests",
       "result": "IssueReadResult"
     },
+    "issue.slot": {
+      "params": "IssueSlotParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "IssueSlotResult"
+    },
+    "issue.slotCall": {
+      "params": "IssueSlotCallParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "IssueSlotCallResult"
+    },
+    "issue.slotRead": {
+      "params": "IssueSlotReadParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "AppsTransferReadResult"
+    },
     "issue.readText": {
       "guest": true,
       "params": "IssueReadTextParams",

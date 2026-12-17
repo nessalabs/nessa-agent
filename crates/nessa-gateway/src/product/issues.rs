@@ -23,11 +23,16 @@ use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_sdk::application::agent_execution::commands::CreationFailure;
 use serde::de::DeserializeOwned;
 
+#[path = "issue_slots.rs"]
+mod slots;
+
 pub const BUDGET: usize = wire::MAX_PAYLOAD_BYTES as usize - 2048;
 pub const PREVIEW_BYTES: usize = 512;
 
 enum Refused {
     Invalid,
+    /// A refusal the slot methods name themselves.
+    Code(wire::IssueErrorCode),
     ThreadNotFound,
     ThreadNotStarted,
     Project,
@@ -62,7 +67,12 @@ pub(super) async fn dispatch(
     };
     let reads = matches!(
         frame.method.as_str(),
-        "issue.list" | "issue.read" | "issue.readText" | "issue.readGithub"
+        "issue.list"
+            | "issue.read"
+            | "issue.readText"
+            | "issue.readGithub"
+            | "issue.slot"
+            | "issue.slotRead"
     );
     use nessa_auth::application::ports::AccessError;
     let held: Result<Option<Box<dyn Send>>, wire::IssueErrorCode> = if reads {
@@ -120,6 +130,9 @@ pub(super) async fn dispatch(
         "issue.setHelper" => call.set_helper().await,
         "issue.comment" => call.comment().await,
         "issue.linkExternal" => call.link_external().await,
+        "issue.slot" => call.slot().await,
+        "issue.slotCall" => call.slot_call().await,
+        "issue.slotRead" => call.slot_read(),
         "issue.readGithub" => {
             return match call.read_github().await {
                 Ok(value) => success(&frame.id, &value),
@@ -719,6 +732,7 @@ fn code(refused: &Refused) -> wire::IssueErrorCode {
     use wire::IssueErrorCode as Code;
     match refused {
         Refused::Invalid => Code::InvalidRequest,
+        Refused::Code(code) => *code,
         Refused::ThreadNotFound => Code::IssueThreadNotFound,
         Refused::ThreadNotStarted => Code::IssueThreadNotStarted,
         Refused::Project => Code::IssueNotPermitted,

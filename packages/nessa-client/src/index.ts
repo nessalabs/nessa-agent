@@ -48,6 +48,7 @@ export {
   type ViewSubscriptionHandlers,
   type EventSubscriptionHandlers,
   type IssueApi,
+  type IssueSlotRead,
   type IssueChangesFrame,
   type IssueFeedHandlers,
   type IssueSourceFrame,
@@ -87,6 +88,10 @@ export {
   type ProviderBoard,
   type ProviderBoardCard,
   type ProviderIssueDiscussion,
+  type IssueSlotCall,
+  type IssueSlotCallResult,
+  type IssueSlotPage,
+  type IssueSlotResult,
 } from "./generated/product.js"
 export type {
   NessaClientConnectOptions,

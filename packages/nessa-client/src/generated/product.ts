@@ -7268,7 +7268,7 @@ export interface IssueEntry {
   /** For an event: what changed. */
   event?: IssueEvent
 }
-/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. */
+/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the issue has no page in that slot now (not a provider's, or its provider no longer lists one); read the slot again. */
 export const IssueErrorCode = {
   InvalidRequest: "invalid_request",
   IssueNotFound: "issue_not_found",
@@ -7301,6 +7301,7 @@ export const IssueErrorCode = {
   IssueSourcePending: "issue_source_pending",
   IssueSourceRateLimited: "issue_source_rate_limited",
   IssueThreadNotStarted: "issue_thread_not_started",
+  IssueSlotClosed: "issue_slot_closed",
 } as const
 export type IssueErrorCode = (typeof IssueErrorCode)[keyof typeof IssueErrorCode]
 /** Open an issue (issue.create). */
@@ -7539,6 +7540,89 @@ export interface IssueSetHelperParams {
 export interface IssueSetHelperResult {
   /** The issue as it now stands. */
   issue: Issue
+}
+/** A named place a provider fills with its own page. issue.details: the extras under an opened issue. */
+export const IssueSlotName = { IssueDetails: "issue.details" } as const
+export type IssueSlotName = (typeof IssueSlotName)[keyof typeof IssueSlotName]
+/** Read an opened provider issue's slot page (issue.slot): the ui:// page its provider lists for the slot, and the one input it may see. Only the board's owner reads it, under the issue policy as issue.read: a slot page writes to the provider as its owner, so a share does not reach it. */
+export interface IssueSlotParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** Which slot. */
+  slot: IssueSlotName
+}
+/** An issue's slot page, inline or as a transfer. With neither, the provider offers no page for the slot (or the issue is no provider's), and the plain issue is shown. */
+export interface IssueSlotResult {
+  /** The issue's version this answer was read at, as its card names it. A window paints it only while it was told of no newer one. */
+  issueVersion: number
+  /** The project's source version this answer was read under. A window that was told of another drops the answer. */
+  sourceVersion: number
+  /** The page, when it fits one frame. */
+  page?: IssueSlotPage
+  /** The page's JSON (an IssueSlotPage), held for this connection when it is too large for one frame: read it with issue.slotRead. */
+  transfer?: AppTransfer
+}
+/** A provider's slot page and its input. */
+export interface IssueSlotPage {
+  /** The ui:// resource the provider listed for the slot. */
+  uri: string
+  /** The page's HTML (text/html;profile=mcp-app). The host renders it in the sandboxed MCP Apps host with no network access, whatever CSP the provider declared. */
+  html: string
+  /** The one input the page sees, as one JSON object: the provider contract's slotInput for this issue (scope, handle, version, shared fields, native), checked by the gateway against its own copy of that contract. */
+  inputJson: string
+  /** Whether the page asked for a border, when it said. */
+  prefersBorder?: boolean
+}
+/** A slot page's call (issue.slotCall): only a comment or a reaction, on its own issue. The gateway names the issue's scope, handle and version and mints the intent; the page names none of them. Only the board's owner may, under the issue policy; a share does not reach it. */
+export interface IssueSlotCallParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** The slot whose page asks. */
+  slot: IssueSlotName
+  /** The source version the page was read under; another is refused issue_source_stale. */
+  sourceVersion: number
+  /** What the page asks. */
+  call: IssueSlotCall
+}
+/** A slot page's call: provider_comment or provider_react with only what the page may name. */
+export interface IssueSlotCall {
+  /** provider_comment: post a comment, with body and nothing else. provider_react: set a reaction on or off, with target, reaction and on and nothing else. Anything else is refused invalid_request. */
+  tool: "provider_comment" | "provider_react"
+  /** For provider_comment: what the comment says. */
+  body?: string
+  /** For provider_react: the issue, or one of its comments. */
+  target?: IssueSlotReactionTarget
+  /** For provider_react: the reaction's name. */
+  reaction?: string
+  /** For provider_react: set it on, or off. */
+  on?: boolean
+}
+/** What a reaction is on. */
+export interface IssueSlotReactionTarget {
+  /** issue: the issue itself. comment: one of its comments. */
+  kind: "issue" | "comment"
+  /** For comment: the provider's key for it. */
+  comment?: string
+}
+/** What came of a slot page's call. */
+export interface IssueSlotCallResult {
+  /** applied: the provider took it. pending: a reaction waits behind another write to the same target and is sent after it. unknown: the reply was lost; a comment is never sent again, so look for it before writing it again. */
+  outcome: "applied" | "pending" | "unknown"
+  /** For an applied comment: the provider's key for it. */
+  comment?: string
+}
+/** Read one range of a slot page held as a transfer (issue.slotRead), as an issue.slot answer names it: the same held bytes apps.transferRead reads, for the connection that asked. Read the whole range by range and check its size and digest. The range that reaches its end ends the transfer. */
+export interface IssueSlotReadParams {
+  /** The transfer an issue.slot answer named. */
+  transferId: string
+  /** First byte to read. */
+  offset: number
+  /** The most bytes to answer. */
+  maxBytes: number
 }
 /** Comment on an issue as its owner (issue.comment). A comment does not move the version. */
 export interface IssueCommentParams {
@@ -9246,7 +9330,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 320,
+  maxReadyMethods: 323,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -9738,6 +9822,9 @@ export const ProductMethod = {
   IssueCreate: "issue.create",
   IssueList: "issue.list",
   IssueRead: "issue.read",
+  IssueSlot: "issue.slot",
+  IssueSlotCall: "issue.slotCall",
+  IssueSlotRead: "issue.slotRead",
   IssueReadText: "issue.readText",
   IssueUpdate: "issue.update",
   IssueSetStatus: "issue.setStatus",
@@ -10083,6 +10170,9 @@ export const productReadyMethods = [
   "issue.create",
   "issue.list",
   "issue.read",
+  "issue.slot",
+  "issue.slotCall",
+  "issue.slotRead",
   "issue.readText",
   "issue.update",
   "issue.setStatus",
@@ -10407,6 +10497,9 @@ export const productMethodGrants = {
   "issue.create": "conversation.write",
   "issue.list": "conversation.write",
   "issue.read": "conversation.write",
+  "issue.slot": "conversation.write",
+  "issue.slotCall": "conversation.write",
+  "issue.slotRead": "conversation.write",
   "issue.readText": "conversation.write",
   "issue.update": "conversation.write",
   "issue.setStatus": "conversation.write",

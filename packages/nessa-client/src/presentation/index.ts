@@ -88,7 +88,7 @@ export type {
   IssueGithubFrame,
   IssueFeedSubscription,
 } from "./subscription-api.js"
-export type { IssueApi } from "./issue-api.js"
+export type { IssueApi, IssueSlotRead } from "./issue-api.js"
 export { issueBounds } from "./issue-api.js"
 export { credentialBounds } from "./credential-api.js"
 

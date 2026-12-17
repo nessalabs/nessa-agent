@@ -1,4 +1,7 @@
 {
+  "issue.slotRead": "Reads back a slot page too large for one frame, for the window that asked issue.slot on the same connection.",
+  "issue.slot": "A provider slot page and its input are for the window's sandboxed MCP Apps host, which renders the page; a person or an agent reads the issue with issue.read.",
+  "issue.slotCall": "Only a slot page shown in the window's sandboxed host makes these calls, for its own issue; a person or an agent comments with issue.comment.",
   "providers.closeIssue": "A conditional provider write requires a freshly authorized board card and an explicit policy grant.",
   "providers.probe": "A gateway administrator checks the configured issue provider through Product. This operation is omitted from the general tool catalog.",
   "session.authenticate": "Opens the session. A signed-in call cannot send it; the gateway answers already_authenticated.",

@@ -20,6 +20,11 @@ import {
   type IssueSetHelperParams,
   type IssueSetSourceParams,
   type IssueSetStatusParams,
+  type IssueSlotCallParams,
+  type IssueSlotCallResult,
+  type IssueSlotParams,
+  type IssueSlotPage,
+  type IssueSlotResult,
   type IssueSourceResult,
   type IssueSyncResult,
   type IssueUpdateParams,
@@ -35,7 +40,16 @@ import {
   issueReadText,
   issueSourceChangedFrame,
 } from "../protocol/issue-validate.js"
+import { checkedShape } from "../protocol/product-shape.js"
 import { checkedRequests } from "./checked-requests.js"
+import { readTransfer } from "./transfers.js"
+
+/** An `issue.slot` answer with its page in hand, wherever it came. */
+export interface IssueSlotRead {
+  readonly issueVersion: number
+  readonly sourceVersion: number
+  readonly page?: IssueSlotPage
+}
 
 export const issueBounds = {
   titleBytes: bounds.maxIssueTitleBytes,
@@ -64,6 +78,14 @@ export interface IssueApi {
   setSource(params: IssueSetSourceParams): Promise<IssueSourceResult>
   sync(projectId: string, providerSourceVersion?: number): Promise<IssueSyncResult>
   readGithub(issue: string, refresh: IssueGithubRefresh): Promise<IssueReadGithubResult>
+  /**
+   * A provider issue's slot page (`issue.slot`), read back from its transfer
+   * (`issue.slotRead`) when it came as one; no page when the provider offers
+   * none.
+   */
+  slot(params: IssueSlotParams): Promise<IssueSlotRead>
+  /** A slot page's comment or reaction on its own issue (`issue.slotCall`). */
+  slotCall(params: IssueSlotCallParams): Promise<IssueSlotCallResult>
 }
 
 function sourceResult(value: unknown): IssueSourceResult {
@@ -125,5 +147,26 @@ export function createIssueApi(port: RpcRequester): IssueApi {
       issueReadGithub(
         await session.request(ProductMethod.IssueReadGithub, { issue, refresh }),
       ),
+    // Each answer's keys are checked against its schema by `checkedRequests`.
+    slot: async (params) => {
+      const answer = (await session.request(ProductMethod.IssueSlot, params)) as IssueSlotResult
+      const { issueVersion, sourceVersion, page, transfer } = answer
+      if (page && transfer) throw new Error("Invalid issue slot response")
+      if (!transfer) return { issueVersion, sourceVersion, ...(page ? { page } : {}) }
+      const bytes = await readTransfer(session, transfer, ProductMethod.IssueSlotRead)
+      let parsed: unknown
+      try {
+        parsed = JSON.parse(new TextDecoder("utf-8", { fatal: true }).decode(bytes))
+      } catch {
+        throw new Error("Invalid issue slot response")
+      }
+      return {
+        issueVersion,
+        sourceVersion,
+        page: checkedShape(ProductMethod.IssueSlotRead, parsed, "IssueSlotPage") as IssueSlotPage,
+      }
+    },
+    slotCall: async (params) =>
+      (await session.request(ProductMethod.IssueSlotCall, params)) as IssueSlotCallResult,
   }
 }

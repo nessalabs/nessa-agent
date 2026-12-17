@@ -1,5 +1,6 @@
 pub(crate) mod board;
 mod infrastructure;
+pub mod slots;
 
 use self::infrastructure::Local;
 use crate::conversation::domain::ChannelId;

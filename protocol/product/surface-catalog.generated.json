@@ -1,6 +1,18 @@
 {
   "excluded": [
     {
+      "method": "issue.slotRead",
+      "reason": "Reads back a slot page too large for one frame, for the window that asked issue.slot on the same connection."
+    },
+    {
+      "method": "issue.slot",
+      "reason": "A provider slot page and its input are for the window's sandboxed MCP Apps host, which renders the page; a person or an agent reads the issue with issue.read."
+    },
+    {
+      "method": "issue.slotCall",
+      "reason": "Only a slot page shown in the window's sandboxed host makes these calls, for its own issue; a person or an agent comments with issue.comment."
+    },
+    {
       "method": "providers.closeIssue",
       "reason": "A conditional provider write requires a freshly authorized board card and an explicit policy grant."
     },

@@ -3498,6 +3498,9 @@ async fn dispatch_authorized(
         | ProductMethod::IssueList
         | ProductMethod::IssueRead
         | ProductMethod::IssueReadText
+        | ProductMethod::IssueSlot
+        | ProductMethod::IssueSlotCall
+        | ProductMethod::IssueSlotRead
         | ProductMethod::IssueUpdate
         | ProductMethod::IssueSetStatus
         | ProductMethod::IssueHandOff

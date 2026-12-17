@@ -69,8 +69,10 @@ had, so a new version does not flash the plain card.
 The [model](../../../tla/services/desktop/workspace/ProviderSlotView.tla)
 lets the gateway answer each read at any later moment with what is true then,
 lets answers arrive in any order, and lets the version and the fence move
-between every step. It checks that what is painted is never older than what
-the window was told, is from behind the fence it was told of, is never ahead
-of the gateway, and is a page exactly when the provider offered one for that
-version. The reducer in `src/desktop/issues/model/provider-slot.ts` replays the
+between every step. It checks that what a settled slot (Shown or Plain) paints
+is never older than what the window was told, is from behind the fence it was
+told of, is never ahead of the gateway, and is a page exactly when the
+provider offered one for that version. A slot asking again keeps its older
+paint behind the same fence until the answer comes; the model leaves that
+paint out, and the reducer's test checks it stays behind the fence. The reducer in `src/desktop/issues/model/provider-slot.ts` replays the
 same steps in a random-order property test.

@@ -615,7 +615,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 320,
+          "maxItems": 323,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -18419,9 +18419,10 @@
         "issue_link_from_source",
         "issue_source_pending",
         "issue_source_rate_limited",
-        "issue_thread_not_started"
+        "issue_thread_not_started",
+        "issue_slot_closed"
       ],
-      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed."
+      "description": "Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the issue has no page in that slot now (not a provider's, or its provider no longer lists one); read the slot again."
     },
     "IssueCreateParams": {
       "type": "object",
@@ -18993,6 +18994,226 @@
         "issue": { "$ref": "#/$defs/Issue", "description": "The issue as it now stands." }
       },
       "description": "The issue as changed."
+    },
+    "IssueSlotName": {
+      "type": "string",
+      "enum": ["issue.details"],
+      "description": "A named place a provider fills with its own page. issue.details: the extras under an opened issue."
+    },
+    "IssueSlotParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue", "slot"],
+      "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+        },
+        "issue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$",
+          "description": "The issue: its identity, or its number as digits (12 for #12)."
+        },
+        "slot": { "$ref": "#/$defs/IssueSlotName", "description": "Which slot." }
+      },
+      "description": "Read an opened provider issue's slot page (issue.slot): the ui:// page its provider lists for the slot, and the one input it may see. Only the board's owner reads it, under the issue policy as issue.read: a slot page writes to the provider as its owner, so a share does not reach it."
+    },
+    "IssueSlotResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issueVersion", "sourceVersion"],
+      "properties": {
+        "issueVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The issue's version this answer was read at, as its card names it. A window paints it only while it was told of no newer one."
+        },
+        "sourceVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The project's source version this answer was read under. A window that was told of another drops the answer."
+        },
+        "page": {
+          "$ref": "#/$defs/IssueSlotPage",
+          "description": "The page, when it fits one frame."
+        },
+        "transfer": {
+          "$ref": "#/$defs/AppTransfer",
+          "description": "The page's JSON (an IssueSlotPage), held for this connection when it is too large for one frame: read it with issue.slotRead."
+        }
+      },
+      "description": "An issue's slot page, inline or as a transfer. With neither, the provider offers no page for the slot (or the issue is no provider's), and the plain issue is shown."
+    },
+    "IssueSlotPage": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["uri", "html", "inputJson"],
+      "properties": {
+        "uri": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 2048,
+          "x-utf8MaxBytes": 2048,
+          "pattern": "^ui://[^\\s]+$",
+          "description": "The ui:// resource the provider listed for the slot."
+        },
+        "html": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 1048576,
+          "x-utf8MaxBytes": 1048576,
+          "description": "The page's HTML (text/html;profile=mcp-app). The host renders it in the sandboxed MCP Apps host with no network access, whatever CSP the provider declared."
+        },
+        "inputJson": {
+          "type": "string",
+          "minLength": 2,
+          "maxLength": 1048576,
+          "x-utf8MaxBytes": 1048576,
+          "description": "The one input the page sees, as one JSON object: the provider contract's slotInput for this issue (scope, handle, version, shared fields, native), checked by the gateway against its own copy of that contract."
+        },
+        "prefersBorder": {
+          "type": "boolean",
+          "description": "Whether the page asked for a border, when it said."
+        }
+      },
+      "description": "A provider's slot page and its input."
+    },
+    "IssueSlotCallParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issue", "slot", "sourceVersion", "call"],
+      "properties": {
+        "owner": {
+          "$ref": "#/$defs/WorkOwner",
+          "description": "Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now."
+        },
+        "issue": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 36,
+          "pattern": "^(iss_[0-9a-f]{32}|[1-9][0-9]{0,8})$",
+          "description": "The issue: its identity, or its number as digits (12 for #12)."
+        },
+        "slot": {
+          "$ref": "#/$defs/IssueSlotName",
+          "description": "The slot whose page asks."
+        },
+        "sourceVersion": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "The source version the page was read under; another is refused issue_source_stale."
+        },
+        "call": { "$ref": "#/$defs/IssueSlotCall", "description": "What the page asks." }
+      },
+      "description": "A slot page's call (issue.slotCall): only a comment or a reaction, on its own issue. The gateway names the issue's scope, handle and version and mints the intent; the page names none of them. Only the board's owner may, under the issue policy; a share does not reach it."
+    },
+    "IssueSlotCall": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["tool"],
+      "properties": {
+        "tool": {
+          "type": "string",
+          "enum": ["provider_comment", "provider_react"],
+          "description": "provider_comment: post a comment, with body and nothing else. provider_react: set a reaction on or off, with target, reaction and on and nothing else. Anything else is refused invalid_request."
+        },
+        "body": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384,
+          "x-utf8MaxBytes": 16384,
+          "description": "For provider_comment: what the comment says."
+        },
+        "target": {
+          "$ref": "#/$defs/IssueSlotReactionTarget",
+          "description": "For provider_react: the issue, or one of its comments."
+        },
+        "reaction": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 32,
+          "x-utf8MaxBytes": 32,
+          "pattern": "^[a-z0-9_+-]{1,32}$",
+          "description": "For provider_react: the reaction's name."
+        },
+        "on": {
+          "type": "boolean",
+          "description": "For provider_react: set it on, or off."
+        }
+      },
+      "description": "A slot page's call: provider_comment or provider_react with only what the page may name."
+    },
+    "IssueSlotReactionTarget": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind"],
+      "properties": {
+        "kind": {
+          "type": "string",
+          "enum": ["issue", "comment"],
+          "description": "issue: the issue itself. comment: one of its comments."
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "For comment: the provider's key for it."
+        }
+      },
+      "description": "What a reaction is on."
+    },
+    "IssueSlotCallResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["outcome"],
+      "properties": {
+        "outcome": {
+          "type": "string",
+          "enum": ["applied", "pending", "unknown"],
+          "description": "applied: the provider took it. pending: a reaction waits behind another write to the same target and is sent after it. unknown: the reply was lost; a comment is never sent again, so look for it before writing it again."
+        },
+        "comment": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 512,
+          "x-utf8MaxBytes": 512,
+          "description": "For an applied comment: the provider's key for it."
+        }
+      },
+      "description": "What came of a slot page's call."
+    },
+    "IssueSlotReadParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["transferId", "offset", "maxBytes"],
+      "properties": {
+        "transferId": {
+          "type": "string",
+          "minLength": 36,
+          "maxLength": 36,
+          "pattern": "^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$",
+          "description": "The transfer an issue.slot answer named."
+        },
+        "offset": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 3145728,
+          "description": "First byte to read."
+        },
+        "maxBytes": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 32768,
+          "description": "The most bytes to answer."
+        }
+      },
+      "description": "Read one range of a slot page held as a transfer (issue.slotRead), as an issue.slot answer names it: the same held bytes apps.transferRead reads, for the connection that asked. Read the whole range by range and check its size and digest. The range that reaches its end ends the transfer."
     },
     "IssueCommentParams": {
       "type": "object",
