@@ -50,6 +50,137 @@
   },
   "x-frameBytes": { "maxPayloadBytes": 65536 },
   "$defs": {
+    "EnterpriseErrorCode": {
+      "type": "string",
+      "enum": ["enterprise_not_configured", "enterprise_unavailable"],
+      "description": "Why the gateway refused an enterprise method; nothing changed. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment). enterprise_unavailable: the organization link could not be read."
+    },
+    "EnterpriseRole": {
+      "type": "string",
+      "enum": ["admin", "member"],
+      "description": "A person's role in an enterprise."
+    },
+    "EnterpriseOrganization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["organizationId", "name", "state", "yours"],
+      "description": "An organization of the enterprise, as the held view lists it.",
+      "properties": {
+        "organizationId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "x-whole": "crates/nessa-auth/src/domain/identifiers.rs#MAX_IDENTIFIER_BYTES",
+          "description": "The organization's id."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_NAME_CHARS",
+          "description": "What the organization is called, 1 to 64 characters."
+        },
+        "state": {
+          "type": "string",
+          "enum": ["joined", "leaving", "left"],
+          "description": "Joined, Leaving while it leaves, Left once its leave finished."
+        },
+        "yours": {
+          "type": "boolean",
+          "description": "True for this gateway's own organization."
+        }
+      }
+    },
+    "EnterpriseViewAge": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "issuedAtMs", "ageMs", "maxAgeMs", "fresh"],
+      "description": "The signed view of the enterprise this gateway holds.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The enterprise revision the view shows."
+        },
+        "issuedAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the authority signed it, Unix milliseconds."
+        },
+        "ageMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "How old it is now, by this gateway's clock."
+        },
+        "maxAgeMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "Past this age the gateway refuses all work across organizations (enterprise_view_too_old); its own members keep working."
+        },
+        "fresh": {
+          "type": "boolean",
+          "description": "True while ageMs is at most maxAgeMs."
+        }
+      }
+    },
+    "EnterpriseStatusResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enterpriseId",
+        "name",
+        "ofOne",
+        "role",
+        "organizations",
+        "complete",
+        "view"
+      ],
+      "description": "Result of enterprise.status: the enterprise this gateway's organization is in, from the view it holds. Before the first view arrives the method answers enterprise_unavailable.",
+      "properties": {
+        "enterpriseId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES",
+          "description": "The enterprise's id."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_NAME_CHARS",
+          "description": "What the enterprise is called."
+        },
+        "ofOne": {
+          "type": "boolean",
+          "description": "True when the organization is alone in its enterprise of one, which behaves as a solo organization always has."
+        },
+        "role": {
+          "anyOf": [{ "$ref": "#/$defs/EnterpriseRole" }, { "type": "null" }],
+          "description": "The caller's role in an enterprise of one, whose admins are its organization's admins. Null in a served enterprise: the view does not name enterprise admins yet (E3)."
+        },
+        "organizations": {
+          "type": "array",
+          "maxItems": 1000,
+          "x-whole": "crates/nessa-gateway/src/enterprise/application.rs#MAX_STATUS_ORGANIZATIONS",
+          "items": { "$ref": "#/$defs/EnterpriseOrganization" },
+          "description": "The organizations the view lists, this one first, at most 1000."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when the view lists more organizations than organizations holds."
+        },
+        "view": {
+          "$ref": "#/$defs/EnterpriseViewAge"
+        }
+      }
+    },
     "SharedResourceRef": {
       "type": "object",
       "additionalProperties": false,
@@ -615,7 +746,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 320,
+          "maxItems": 321,
           "description": "Registered product methods; permission is checked for every command."
         }
       },

@@ -72,6 +72,7 @@ fs2 = "0.4"
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
 nessa-auth = { path = "../nessa-auth" }
+nessa-enterprise = { path = "../nessa-enterprise" }
 nessa-agent-credentials = { path = "../nessa-agent-credentials" }
 axum = { version = "0.8", features = ["ws"] }
 # Name the bounded HTTP-body rejection separately from transport read failures.

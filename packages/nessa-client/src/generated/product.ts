@@ -1,5 +1,55 @@
 /* eslint-disable */
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
+/** Why the gateway refused an enterprise method; nothing changed. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment). enterprise_unavailable: the organization link could not be read. */
+export const EnterpriseErrorCode = {
+  EnterpriseNotConfigured: "enterprise_not_configured",
+  EnterpriseUnavailable: "enterprise_unavailable",
+} as const
+export type EnterpriseErrorCode =
+  (typeof EnterpriseErrorCode)[keyof typeof EnterpriseErrorCode]
+/** A person's role in an enterprise. */
+export const EnterpriseRole = { Admin: "admin", Member: "member" } as const
+export type EnterpriseRole = (typeof EnterpriseRole)[keyof typeof EnterpriseRole]
+/** An organization of the enterprise, as the held view lists it. */
+export interface EnterpriseOrganization {
+  /** The organization's id. */
+  organizationId: string
+  /** What the organization is called, 1 to 64 characters. */
+  name: string
+  /** Joined, Leaving while it leaves, Left once its leave finished. */
+  state: "joined" | "leaving" | "left"
+  /** True for this gateway's own organization. */
+  yours: boolean
+}
+/** The signed view of the enterprise this gateway holds. */
+export interface EnterpriseViewAge {
+  /** The enterprise revision the view shows. */
+  revision: number
+  /** When the authority signed it, Unix milliseconds. */
+  issuedAtMs: number
+  /** How old it is now, by this gateway's clock. */
+  ageMs: number
+  /** Past this age the gateway refuses all work across organizations (enterprise_view_too_old); its own members keep working. */
+  maxAgeMs: number
+  /** True while ageMs is at most maxAgeMs. */
+  fresh: boolean
+}
+/** Result of enterprise.status: the enterprise this gateway's organization is in, from the view it holds. Before the first view arrives the method answers enterprise_unavailable. */
+export interface EnterpriseStatusResult {
+  /** The enterprise's id. */
+  enterpriseId: string
+  /** What the enterprise is called. */
+  name: string
+  /** True when the organization is alone in its enterprise of one, which behaves as a solo organization always has. */
+  ofOne: boolean
+  /** The caller's role in an enterprise of one, whose admins are its organization's admins. Null in a served enterprise: the view does not name enterprise admins yet (E3). */
+  role: EnterpriseRole | null
+  /** The organizations the view lists, this one first, at most 1000. */
+  organizations: EnterpriseOrganization[]
+  /** False when the view lists more organizations than organizations holds. */
+  complete: boolean
+  view: EnterpriseViewAge
+}
 /** Something a share is on: a channel (a project, with its lead, every chat in it and its issues), one conversation or one issue. */
 export interface SharedResourceRef {
   /** What kind of work it is. */
@@ -9248,7 +9298,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 320,
+  maxReadyMethods: 321,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -9773,6 +9823,7 @@ export const ProductMethod = {
   OrgLink: "org.link",
   OrgGatewayProof: "org.gatewayProof",
   OrgUnlink: "org.unlink",
+  EnterpriseStatus: "enterprise.status",
   OrgLinkStatus: "org.linkStatus",
   GuestRefresh: "guest.refresh",
   GuestKey: "guest.key",
@@ -10118,6 +10169,7 @@ export const productReadyMethods = [
   "org.link",
   "org.gatewayProof",
   "org.unlink",
+  "enterprise.status",
   "org.linkStatus",
   "guest.refresh",
   "guest.key",
@@ -10442,6 +10494,7 @@ export const productMethodGrants = {
   "org.link": "credential.manage",
   "org.gatewayProof": "credential.manage",
   "org.unlink": "credential.manage",
+  "enterprise.status": "conversation.write",
   "org.linkStatus": "conversation.write",
   "guest.refresh": "conversation.write",
   "guest.key": "credential.manage",

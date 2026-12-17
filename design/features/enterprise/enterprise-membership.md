@@ -58,7 +58,8 @@ nessa-agent#1884.
 - [x] `model` OrgLeaveCarry and JoinStanding with negative controls (E2, the two handoff rules).
 - [x] `handoff` a finished leave carries exactly the carried set; a join keeps standings (E2, PR ENT-2a).
 - [ ] `handoff-link` the organization's link publishes before it asks to leave (model rule enterprise-leave-carry#OwnLeaveKeepsMembers, E2, PR ENT-2b).
-- [ ] `org-link` join and leave, the view cache with its maximum age, `enterprise.status` (E2).
+- [x] `org-link-cache` the view cache, the maximum-age gate, `SiblingTrust.vouches`, the link's refresh and `enterprise.status` from the gateway's embedded enterprise of one (E2, PR ENT-2b). A gateway without native enrollment has no organization key yet, so it answers `enterprise_not_configured`; scenario fresh-local-gateway stays open until the gateway key is restored outside native enrollment.
+- [ ] `org-link` join and leave from the organization side, publication, `org.policy.*`, the served-authority feed (E2, after ENT-1c's client).
 - [ ] `stress` eval stories `enterprise-of-one`, `enterprise-join`, `authority-down` in `verification/eval/enterprise/stories/` (placeholders from E0b; filled by E1 and E2).
 
 ## Adversarial review
@@ -88,6 +89,7 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   revision from four threads: one commits, the rest conflict) in
   `crates/nessa-enterprise/tests/authority.rs`. SQLite and Postgres come with
   E1.
+- ENTORG-009: `verification/eval/enterprise/stories/enterprise-of-one.ts` (status-of-one, a local gateway with native enrollment, capability `enterprise.status`); the gateway's `enterprise::tests` cover the cache, the maximum age and `status_of`.
 - ENTORG-011: `spec_entorg_011_*` in `crates/nessa-enterprise/tests/handoff.rs`
   run each scenario through the in-memory authority; `prop_entorg_003` also
   computes each change's carried set on its own (a bind adds the binder's

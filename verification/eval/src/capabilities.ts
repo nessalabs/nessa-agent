@@ -784,10 +784,16 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
       "the Library listing of every chat's artifacts, artifact.library and artifact.opened",
     absence: localWorld,
   },
+  "enterprise.status": {
+    phase: "enterprise-E2",
+    means:
+      "a gateway with native enrollment holds an enterprise of one and answers enterprise.status from its view (a gateway without it has no organization key yet and answers enterprise_not_configured)",
+    absence: localWorld,
+  },
   "enterprise.link": {
     phase: "enterprise-E2",
     means:
-      "an organization gateway linked to an enterprise authority: join, leave, the held view and enterprise.status",
+      "an organization gateway linked to a served enterprise authority: join, leave and the view it holds from that authority",
     absence: notShipped,
   },
   "enterprise.authority": {

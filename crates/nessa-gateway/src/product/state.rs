@@ -346,6 +346,7 @@ pub struct AccountRoutes {
     pub vault: Option<Arc<super::VaultRoutes>>,
     pub vault_lease: Option<nessa_vault::application::Lease>,
     pub org: Option<Arc<crate::org_attest::application::OrgAttest>>,
+    pub enterprise: Option<Arc<crate::enterprise::application::EnterpriseLink>>,
     pub guests: Option<Arc<GuestRoutes>>,
     pub bridges: Option<Arc<crate::guest_bridge::application::GuestBridges>>,
 }
@@ -803,6 +804,14 @@ impl ProductRouteState {
     /// Register the organization's `org.*` and `share.offer*` methods.
     pub fn with_org(mut self, org: Arc<crate::org_attest::application::OrgAttest>) -> Self {
         self.accounts.org = Some(org);
+        self
+    }
+
+    pub fn with_enterprise(
+        mut self,
+        link: Arc<crate::enterprise::application::EnterpriseLink>,
+    ) -> Self {
+        self.accounts.enterprise = Some(link);
         self
     }
 

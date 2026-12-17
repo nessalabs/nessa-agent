@@ -15,6 +15,7 @@ sources:
   - docs/state/tla/services/enterprise/EnterpriseView.tla
   - docs/design/enterprise-layer/contracts.md
   - design/features/enterprise/enterprise-membership.md
+  - crates/nessa-gateway/src/enterprise/application.rs
 diagramLinks: {}
 model:
   spec: tla/services/enterprise/EnterpriseView.tla
