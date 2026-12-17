@@ -1,0 +1,146 @@
+import { describe, expect, it } from "vitest"
+import {
+  decide,
+  findPeople,
+  shareBlock,
+  PEOPLE_PAGE,
+  type EnterpriseChange,
+  type EnterpriseMock,
+} from "./enterprise-mock"
+import { fixture, scenarios } from "./enterprise-fixture"
+
+function changes(state: EnterpriseMock): EnterpriseChange[] {
+  const other = state.orgs.find((org) => org.id !== state.yourOrg)
+  const leaving = state.orgs.find((org) => org.state === "leaving")
+  const admin = state.admins[0] ?? state.you
+  const someone = state.people.find((person) => !state.admins.includes(person.id))
+  const invite = state.invites[0]
+  return [
+    { kind: "createEnterprise", name: "Acme", invites: ["Orbit", " "] },
+    { kind: "createEnterprise", name: " ", invites: [] },
+    { kind: "joinEnterprise", code: "match" },
+    { kind: "joinEnterprise", code: "mismatch" },
+    { kind: "renameEnterprise", name: "Acme Holdings" },
+    { kind: "renameEnterprise", name: "" },
+    { kind: "deleteEnterprise" },
+    { kind: "createOrg", name: "Fieldwork", admin },
+    { kind: "createOrg", name: "Ghost", admin: "pe-nobody" },
+    { kind: "renameOrg", org: state.yourOrg, name: "Nessa" },
+    ...(other ? [{ kind: "renameOrg", org: other.id, name: "Renamed" } as const] : []),
+    ...(other ? [{ kind: "removeOrg", org: other.id } as const] : []),
+    ...(leaving ? [{ kind: "renameOrg", org: leaving.id, name: "Back" } as const] : []),
+    { kind: "removeOrg", org: state.yourOrg },
+    { kind: "leaveEnterprise" },
+    { kind: "inviteOrg", name: "Fieldwork" },
+    ...(invite
+      ? [
+          { kind: "renameInvite", invite: invite.id, name: "Field" } as const,
+          { kind: "withdrawInvite", invite: invite.id } as const,
+        ]
+      : []),
+    { kind: "withdrawInvite", invite: "inv-none" },
+    { kind: "setRule", key: "listed", on: false },
+    { kind: "setRule", key: "sharingIn", on: false },
+    { kind: "renamePerson", person: admin, name: "Saurav P." },
+    { kind: "suspendPerson", person: admin },
+    { kind: "removePerson", person: admin },
+    { kind: "removeAdmin", person: admin },
+    ...(someone
+      ? [
+          { kind: "addAdmin", person: someone.id } as const,
+          { kind: "suspendPerson", person: someone.id } as const,
+          { kind: "restorePerson", person: someone.id } as const,
+          { kind: "removePerson", person: someone.id } as const,
+        ]
+      : []),
+  ]
+}
+
+function invariants(before: EnterpriseMock, after: EnterpriseMock) {
+  const fail = (why: string) => {
+    throw new Error(why)
+  }
+  if (after !== before && after.revision !== before.revision + 1) fail("revision skipped")
+  if (!after.orgs.some((org) => org.id === after.yourOrg)) fail("your organization went")
+  if (after.kind === "alone" && (after.orgs.length !== 1 || after.invites.length > 0))
+    fail("an enterprise of one holds others")
+  if (after.kind === "enterprise" && after.admins.length === 0)
+    fail("no enterprise admin")
+  if (!after.admins.every((id) => after.people.some((person) => person.id === id)))
+    fail("an admin who is not a person")
+  for (const org of before.orgs)
+    if (
+      org.state === "leaving" &&
+      after.orgs.find((each) => each.id === org.id)?.state === "joined"
+    )
+      fail("a leaving organization came back")
+}
+
+function explore(start: EnterpriseMock, depth: number): number {
+  let reached = 0
+  const walk = (state: EnterpriseMock, left: number) => {
+    reached += 1
+    if (left === 0) return
+    for (const change of changes(state)) {
+      const outcome = decide(state, change)
+      if (outcome.kind === "refused") continue
+      invariants(state, outcome.state)
+      walk(outcome.state, left - 1)
+    }
+  }
+  walk(start, depth)
+  return reached
+}
+
+describe("enterprise mock state machine", () => {
+  it.each(scenarios.filter((each) => each !== "member"))(
+    "holds every invariant on every path of three changes from %s",
+    (scenario) => {
+      expect(explore(fixture(scenario), 3)).toBeGreaterThan(1)
+    },
+  )
+
+  it("refuses every change a member makes", () => {
+    const member = fixture("member")
+    for (const change of changes(member))
+      expect(decide(member, change).kind).toBe("refused")
+  })
+
+  it("keeps the last enterprise admin", () => {
+    let state = fixture("admin")
+    const [first, second] = state.admins as [string, string]
+    const removed = decide(state, { kind: "removeAdmin", person: second })
+    if (removed.kind !== "committed") throw new Error("second admin stayed")
+    state = removed.state
+    expect(decide(state, { kind: "removeAdmin", person: first })).toEqual({
+      kind: "refused",
+      refusal: "enterprise_last_admin",
+    })
+  })
+
+  it("refuses adding organizations past the view's maximum age", () => {
+    expect(decide(fixture("stale"), { kind: "inviteOrg", name: "Fieldwork" })).toEqual({
+      kind: "refused",
+      refusal: "enterprise_view_too_old",
+    })
+  })
+
+  it("leaves a hidden organization's people out of search and pages by 32", () => {
+    const state = fixture("admin")
+    const first = findPeople(state, "", 1)
+    expect(first.rows).toHaveLength(PEOPLE_PAGE)
+    expect(first.more).toBe(true)
+    const all = findPeople(state, "", 10)
+    expect(all.rows.some((person) => person.org === "org-northwind")).toBe(false)
+    expect(all.more).toBe(false)
+  })
+
+  it("says why an organization cannot be shared with", () => {
+    expect(shareBlock(fixture("admin"), "org-halden")).toBe("sharing_in_off")
+    expect(shareBlock(fixture("admin"), "org-quarry")).toBe("leaving")
+    expect(shareBlock(fixture("admin"), "org-orbit")).toBeUndefined()
+    expect(shareBlock(fixture("stale"), "org-orbit")).toBe("view_too_old")
+    expect(shareBlock(fixture("sharingOff"), "org-orbit")).toBe("sharing_out_off")
+    expect(shareBlock(fixture("sharingOff"), "org-nessa")).toBeUndefined()
+  })
+})

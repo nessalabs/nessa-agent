@@ -1,0 +1,51 @@
+html,
+body,
+#root {
+  height: 100%;
+  margin: 0;
+}
+
+.enterprise-preview {
+  height: 100%;
+  overflow-y: auto;
+  background: var(--background);
+  color: var(--foreground);
+}
+
+.enterprise-preview-column {
+  max-width: 640px;
+  margin: 0 auto;
+  padding: 56px 28px 40px;
+}
+
+.enterprise-preview-tour {
+  position: sticky;
+  top: 0;
+  z-index: 1;
+  display: flex;
+  flex-wrap: wrap;
+  gap: 4px;
+  padding: 10px 16px;
+  border-bottom: 0.5px solid color-mix(in oklab, var(--foreground) 9%, transparent);
+  background: var(--background);
+}
+
+.enterprise-preview-tour button {
+  padding: 4px 9px;
+  border: 0;
+  border-radius: var(--desktop-radius-sm);
+  background: none;
+  color: var(--desktop-muted);
+  font: inherit;
+  font-size: var(--desktop-text-footnote);
+  cursor: pointer;
+}
+
+.enterprise-preview-tour button[data-here] {
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+  color: var(--foreground);
+}
+
+.enterprise-preview-theme {
+  margin-left: auto;
+}
