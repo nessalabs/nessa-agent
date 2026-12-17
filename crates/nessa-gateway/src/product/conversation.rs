@@ -2528,13 +2528,18 @@ async fn wire_view(
         );
         runtime.insert("reasoning".into(), Value::Bool(model.reasoning));
     }
+    publish_service_facts(state, &conversation_id, fields).await?;
+    serde_json::from_value(value).map_err(|_| ConversationError::Unavailable)
+}
+
+async fn publish_service_facts(
+    state: &ProductRouteState,
+    conversation_id: &str,
+    fields: &mut serde_json::Map<String, Value>,
+) -> Result<(), ConversationError> {
     if let Some(service) = state.conversation.service.as_ref() {
-        // One snapshot. Unbound storage is off and has no row. A read that
-        // fails is not that: the view would otherwise show the preference off
-        // and drop auto-resuming while the durable row is still open, or
-        // show them from two moments.
         let id =
-            ConversationId::new(&conversation_id).map_err(|_| ConversationError::InvalidInput)?;
+            ConversationId::new(conversation_id).map_err(|_| ConversationError::InvalidInput)?;
         let snapshot = service.usage_limit_snapshot(&id).await?;
         fields.insert("usageLimitAutoContinue".into(), json!(snapshot.enabled));
         publish_retry(fields, service.failure_retry(&id));
@@ -2559,7 +2564,7 @@ async fn wire_view(
     } else {
         publish_retry(fields, None);
     }
-    serde_json::from_value(value).map_err(|_| ConversationError::Unavailable)
+    Ok(())
 }
 
 /// Says a failure waits for a retry only while the retry loop will send it
@@ -2596,15 +2601,7 @@ async fn passive_view(
 ) -> Result<WireConversationView, ConversationError> {
     let conversation_id = view.conversation_id.clone();
     let mut fields = passive_view_fields(state, view)?;
-    if let Some(service) = state.conversation.service.as_ref() {
-        let id =
-            ConversationId::new(&conversation_id).map_err(|_| ConversationError::InvalidInput)?;
-        let snapshot = service.usage_limit_snapshot(&id).await?;
-        fields.insert("usageLimitAutoContinue".into(), json!(snapshot.enabled));
-        publish_retry(&mut fields, service.failure_retry(&id));
-    } else {
-        publish_retry(&mut fields, None);
-    }
+    publish_service_facts(state, &conversation_id, &mut fields).await?;
     serde_json::from_value(Value::Object(fields)).map_err(|_| ConversationError::Unavailable)
 }
 

@@ -386,16 +386,27 @@ async fn a_schedule_store_failure_fails_the_conversation_view() {
 /// Two separate reads would disagree. The first preference read is `first`.
 /// The next preference read is the opposite, and an open row is waiting.
 /// The view follows the one snapshot: off publishes no auto-resuming row,
-/// and on publishes the row from that same read.
+/// and on publishes the row from that same read. A passive view, whose
+/// model is no longer listed, publishes the same two facts.
 #[tokio::test]
 async fn a_conversation_view_reads_the_preference_and_the_schedule_from_one_snapshot() {
-    view_snapshot(false, false, false).await;
-    view_snapshot(true, true, true).await;
+    for withdrawn in [false, true] {
+        view_snapshot(withdrawn, false, false, false).await;
+        view_snapshot(withdrawn, true, true, true).await;
+    }
 }
 
-async fn view_snapshot(first: bool, expect_enabled: bool, expect_resuming: bool) {
+async fn view_snapshot(withdrawn: bool, first: bool, expect_enabled: bool, expect_resuming: bool) {
     let mut state = reading_state();
-    let mut view = reading_projection().read();
+    let mut projection = reading_projection();
+    if withdrawn {
+        projection.selection(ConversationSelectionView {
+            agent: AgentId::CLAUDE,
+            model: "withdrawn-model".into(),
+            approval_mode: ConversationApprovalMode::Ask,
+        });
+    }
+    let mut view = projection.read();
     view.messages.push(limit_message("turn-1"));
     let (service, _, _, _, _) = mode_fixture();
     let mut reads = ScheduleReads::new(false, false, !first);
@@ -407,6 +418,9 @@ async fn view_snapshot(first: bool, expect_enabled: bool, expect_resuming: bool)
         .await
         .expect("one snapshot is readable");
     let json = serde_json::to_value(&wire).unwrap();
+    if withdrawn {
+        assert_passive(&json, "withdrawn-model");
+    }
     assert_eq!(json["usageLimitAutoContinue"], expect_enabled);
     let resuming = json["messages"][0]["usageLimit"].get("autoResuming");
     if expect_resuming {
