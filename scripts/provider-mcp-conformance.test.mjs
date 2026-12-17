@@ -27,6 +27,10 @@ test("a scan larger than the page budget is inconclusive, not a contract failure
   assert.match(result.inconclusive, /more than 1 pages/)
 })
 
+test("a provider whose versions are at the schema's maximum length passes", async () => {
+  assert.deepEqual(await check("longest-version"), { ok: true, problems: [] })
+})
+
 test("a provider that logs heavily to stderr still passes", async () => {
   assert.deepEqual(await check("noisy"), { ok: true, problems: [] })
 })

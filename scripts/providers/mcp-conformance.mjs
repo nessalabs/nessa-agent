@@ -138,6 +138,8 @@ async function checkProvider({
   let inconclusive = null
   const session = connect(command, args, timeoutMs, problems)
   async function call(name, input) {
+    if (!schemaFor(`${name}.input`)(input))
+      throw new Error(`kit defect: ${name} input is outside the contract`)
     const answer = await session.request("tools/call", { name, arguments: input })
     if (answer.error) return { failure: { code: "unavailable" } }
     const value = answer.result?.structuredContent
@@ -273,7 +275,7 @@ async function checkProvider({
         problems.push(`provider_read: ${change.handle} native is over 64 KiB`)
       const stale = await call("provider_read", {
         ...target,
-        version: `${change.version}-unknown`,
+        version: change.version === "unknown" ? "unknown-2" : "unknown",
       })
       if (stale && !["conflict", "gone"].includes(stale.failure?.code))
         problems.push(`provider_read: ${change.handle} answered an unknown version`)

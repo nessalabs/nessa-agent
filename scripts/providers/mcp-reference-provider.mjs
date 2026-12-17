@@ -15,10 +15,11 @@ const issue = (title, handle) => ({
   reactions: [],
   url: `https://example.invalid/${handle}`,
 })
+const longest = "v".repeat(2048)
 const items = [
   {
     handle: "I_1",
-    version: "v1",
+    version: mode === "longest-version" ? longest : "v1",
     address: { scope: "fixture", item: "demo#1" },
     title: "First",
   },
@@ -125,6 +126,17 @@ const lines = createInterface({ input: process.stdin })
 lines.on("line", (line) => {
   const message = JSON.parse(line)
   if (message.id === undefined) return
+  const version = message.params?.arguments?.version
+  if (typeof version === "string" && version.length > 2048) {
+    process.stdout.write(
+      JSON.stringify({
+        jsonrpc: "2.0",
+        id: message.id,
+        error: { code: -32602, message: "invalid params" },
+      }) + "\n",
+    )
+    return
+  }
   if (mode === "garbage" && message.method === "tools/list")
     process.stdout.write("not json\n")
   process.stdout.write(
