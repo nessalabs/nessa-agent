@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
+import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
@@ -84,4 +85,60 @@ test("the enterprise schema and vectors are what their generator writes", () => 
     new URL("./enterprise-protocol/generate.py", import.meta.url),
   )
   execFileSync("python3", [generator, "--check"], { stdio: "pipe" })
+})
+
+const canonical = (value) =>
+  Array.isArray(value)
+    ? `[${value.map(canonical).join(",")}]`
+    : value !== null && typeof value === "object"
+      ? `{${Object.keys(value)
+          .sort()
+          .map((key) => `${JSON.stringify(key)}:${canonical(value[key])}`)
+          .join(",")}}`
+      : JSON.stringify(value)
+
+test("a signature covers the canonical bytes the signing cases name", () => {
+  assert.ok(vectors.signing.length > 0)
+  for (const { name, value, canonical: expected } of vectors.signing)
+    assert.equal(canonical(value), expected, name)
+})
+
+const framed = (domain, body) => {
+  const length = (bytes) => {
+    const out = Buffer.alloc(8)
+    out.writeBigUInt64BE(BigInt(bytes.length))
+    return out
+  }
+  const head = Buffer.from(domain, "utf8")
+  const tail = Buffer.from(body, "utf8")
+  return Buffer.concat([length(head), head, length(tail), tail])
+}
+
+test("node signs the rich view to the known Ed25519 answer and checks it", () => {
+  const { case: name, seed, domain, public: publicKey, signature } = vectors.knownAnswer
+  const { canonical: body, value } = vectors.signing.find((entry) => entry.name === name)
+  assert.equal(canonical(value), body)
+  const key = createPrivateKey({
+    key: Buffer.concat([
+      Buffer.from("302e020100300506032b657004220420", "hex"),
+      Buffer.from(seed, "hex"),
+    ]),
+    format: "der",
+    type: "pkcs8",
+  })
+  const message = framed(domain, body)
+  assert.equal(sign(null, message, key).toString("base64url"), signature)
+  const exported = createPublicKey(key).export({ format: "jwk" })
+  assert.equal(exported.x, publicKey)
+  assert.ok(
+    verify(null, message, createPublicKey(key), Buffer.from(signature, "base64url")),
+  )
+  assert.ok(
+    !verify(
+      null,
+      framed("nessa-enterprise-rotation/v1", body),
+      createPublicKey(key),
+      Buffer.from(signature, "base64url"),
+    ),
+  )
 })

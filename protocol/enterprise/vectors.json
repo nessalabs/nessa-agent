@@ -1916,11 +1916,792 @@
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             }
           },
-          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
         }
       },
       "schema": true,
       "decoder": true
+    },
+    {
+      "name": "a signed rich view",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "active",
+                "changedAt": 2
+              },
+              {
+                "id": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-2"
+                  }
+                ],
+                "email": null,
+                "displayName": "Zo\u00eb \u65e5\u672c",
+                "standing": "removed",
+                "changedAt": 3
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              },
+              {
+                "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb",
+                "organization": "o1"
+              }
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": null
+          },
+          "signature": "1X8M_OhcUBm8rTecPBjFjGkZ7AMvC-fYbcPbjg6WQLhGxGuUhhiT1AcOysEIboAKNzwK4mAMllgAo1WRQrBHDw",
+          "rotations": []
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a signed view carrying a rotation",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "active",
+                "changedAt": 2
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": [
+            {
+              "from": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "to": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+              "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            }
+          ]
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a view without its rotations is refused",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "active",
+                "changedAt": 2
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a view carrying nine rotations is refused",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "active",
+                "changedAt": 2
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": [
+            {
+              "from": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "to": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+              "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            },
+            {
+              "from": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "to": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+              "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            },
+            {
+              "from": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "to": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+              "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            },
+            {
+              "from": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "to": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+              "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            },
+            {
+              "from": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "to": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+              "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            },
+            {
+              "from": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "to": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+              "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            },
+            {
+              "from": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "to": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+              "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            },
+            {
+              "from": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "to": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+              "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            },
+            {
+              "from": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "to": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+              "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            }
+          ]
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a rotation naming several new keys is refused",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "active",
+                "changedAt": 2
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": [
+            {
+              "from": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+              "to": [
+                "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+                "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ"
+              ],
+              "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            }
+          ]
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a rotation without the key it replaces is refused",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "active",
+                "changedAt": 2
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": [
+            {
+              "to": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM",
+              "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            }
+          ]
+        }
+      },
+      "schema": false,
+      "decoder": false
     },
     {
       "name": "not modified",
@@ -2064,7 +2845,8 @@
               }
             ]
           },
-          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
         }
       },
       "schema": false,
@@ -2180,7 +2962,8 @@
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             }
           },
-          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
         }
       },
       "schema": true,
@@ -2282,7 +3065,8 @@
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             }
           },
-          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
         }
       },
       "schema": true,
@@ -2398,7 +3182,8 @@
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             }
           },
-          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
         }
       },
       "schema": false,
@@ -2594,7 +3379,8 @@
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             }
           },
-          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
         }
       },
       "schema": false,
@@ -2715,7 +3501,8 @@
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             }
           },
-          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
         }
       },
       "schema": false,
@@ -2845,7 +3632,8 @@
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             }
           },
-          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
         }
       },
       "schema": true,
@@ -2965,7 +3753,8 @@
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             }
           },
-          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
         }
       },
       "schema": false,
@@ -3081,7 +3870,8 @@
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             }
           },
-          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
         }
       },
       "schema": true,
@@ -3289,7 +4079,8 @@
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             }
           },
-          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
         }
       },
       "schema": false,
@@ -3607,5 +4398,272 @@
       "schema": true,
       "decoder": true
     }
-  ]
+  ],
+  "signing": [
+    {
+      "name": "a view",
+      "value": {
+        "enterprise": "ent-e",
+        "name": "Acme",
+        "ofOne": false,
+        "organization": "o1",
+        "revision": 4,
+        "issuedAtMs": 1000,
+        "maxAgeMs": 600000,
+        "identity": {
+          "issuer": "https://sign-in.example",
+          "client": "nessa",
+          "membership": "tokenClaim"
+        },
+        "policy": {
+          "directory": "listed",
+          "sharingOut": "on",
+          "sharingIn": "off"
+        },
+        "orgs": [
+          {
+            "organization": "o1",
+            "name": "One",
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
+            "origin": null,
+            "state": "joined",
+            "effectivePolicy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            }
+          },
+          {
+            "organization": "o2",
+            "name": "Two",
+            "keys": [
+              "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            ],
+            "origin": "https://o2.example",
+            "state": "leaving",
+            "effectivePolicy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            }
+          }
+        ],
+        "people": [
+          {
+            "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bindings": [
+              {
+                "issuer": "https://sign-in.example",
+                "client": "nessa",
+                "subject": "sub-1"
+              }
+            ],
+            "email": "a@example.com",
+            "displayName": "Ada",
+            "standing": "active",
+            "changedAt": 2
+          }
+        ],
+        "memberships": [
+          {
+            "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "organization": "o1"
+          }
+        ],
+        "teams": [
+          {
+            "organization": "o1",
+            "group": "t1",
+            "name": "Design"
+          }
+        ],
+        "teamMembers": [
+          {
+            "organization": "o2",
+            "group": "t2",
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        ],
+        "offers": [
+          {
+            "resourceOrg": "o2",
+            "subject": {
+              "kind": "person",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "offerRevision": 1
+          }
+        ],
+        "recovery": {
+          "organization": "o1",
+          "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "atRevision": 3,
+          "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+        }
+      },
+      "canonical": "{\"enterprise\":\"ent-e\",\"identity\":{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"membership\":\"tokenClaim\"},\"issuedAtMs\":1000,\"maxAgeMs\":600000,\"memberships\":[{\"organization\":\"o1\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"name\":\"Acme\",\"ofOne\":false,\"offers\":[{\"offerRevision\":1,\"resourceOrg\":\"o2\",\"subject\":{\"kind\":\"person\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"}}],\"organization\":\"o1\",\"orgs\":[{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\"],\"name\":\"One\",\"organization\":\"o1\",\"origin\":null,\"state\":\"joined\"},{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\"],\"name\":\"Two\",\"organization\":\"o2\",\"origin\":\"https://o2.example\",\"state\":\"leaving\"}],\"people\":[{\"bindings\":[{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"subject\":\"sub-1\"}],\"changedAt\":2,\"displayName\":\"Ada\",\"email\":\"a@example.com\",\"id\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"standing\":\"active\"}],\"policy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"recovery\":{\"atRevision\":3,\"organization\":\"o1\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"requestedBy\":\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"revision\":4,\"teamMembers\":[{\"group\":\"t2\",\"members\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"organization\":\"o2\"}],\"teams\":[{\"group\":\"t1\",\"name\":\"Design\",\"organization\":\"o1\"}]}"
+    },
+    {
+      "name": "a rich view",
+      "value": {
+        "enterprise": "ent-e",
+        "name": "Acme",
+        "ofOne": false,
+        "organization": "o1",
+        "revision": 4,
+        "issuedAtMs": 1000,
+        "maxAgeMs": 600000,
+        "identity": {
+          "issuer": "https://sign-in.example",
+          "client": "nessa",
+          "membership": "tokenClaim"
+        },
+        "policy": {
+          "directory": "listed",
+          "sharingOut": "on",
+          "sharingIn": "off"
+        },
+        "orgs": [
+          {
+            "organization": "o1",
+            "name": "One",
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
+            "origin": null,
+            "state": "joined",
+            "effectivePolicy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            }
+          },
+          {
+            "organization": "o2",
+            "name": "Two",
+            "keys": [
+              "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+            ],
+            "origin": "https://o2.example",
+            "state": "leaving",
+            "effectivePolicy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            }
+          }
+        ],
+        "people": [
+          {
+            "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "bindings": [
+              {
+                "issuer": "https://sign-in.example",
+                "client": "nessa",
+                "subject": "sub-1"
+              }
+            ],
+            "email": "a@example.com",
+            "displayName": "Ada",
+            "standing": "active",
+            "changedAt": 2
+          },
+          {
+            "id": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "bindings": [
+              {
+                "issuer": "https://sign-in.example",
+                "client": "nessa",
+                "subject": "sub-2"
+              }
+            ],
+            "email": null,
+            "displayName": "Zo\u00eb \u65e5\u672c",
+            "standing": "removed",
+            "changedAt": 3
+          }
+        ],
+        "memberships": [
+          {
+            "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "organization": "o1"
+          },
+          {
+            "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb",
+            "organization": "o1"
+          }
+        ],
+        "teams": [
+          {
+            "organization": "o1",
+            "group": "t1",
+            "name": "Design"
+          }
+        ],
+        "teamMembers": [
+          {
+            "organization": "o2",
+            "group": "t2",
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ]
+          }
+        ],
+        "offers": [
+          {
+            "resourceOrg": "o2",
+            "subject": {
+              "kind": "person",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            },
+            "offerRevision": 1
+          }
+        ],
+        "recovery": null
+      },
+      "canonical": "{\"enterprise\":\"ent-e\",\"identity\":{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"membership\":\"tokenClaim\"},\"issuedAtMs\":1000,\"maxAgeMs\":600000,\"memberships\":[{\"organization\":\"o1\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"organization\":\"o1\",\"person\":\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"name\":\"Acme\",\"ofOne\":false,\"offers\":[{\"offerRevision\":1,\"resourceOrg\":\"o2\",\"subject\":{\"kind\":\"person\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"}}],\"organization\":\"o1\",\"orgs\":[{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\"],\"name\":\"One\",\"organization\":\"o1\",\"origin\":null,\"state\":\"joined\"},{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\"],\"name\":\"Two\",\"organization\":\"o2\",\"origin\":\"https://o2.example\",\"state\":\"leaving\"}],\"people\":[{\"bindings\":[{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"subject\":\"sub-1\"}],\"changedAt\":2,\"displayName\":\"Ada\",\"email\":\"a@example.com\",\"id\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"standing\":\"active\"},{\"bindings\":[{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"subject\":\"sub-2\"}],\"changedAt\":3,\"displayName\":\"Zo\u00eb \u65e5\u672c\",\"email\":null,\"id\":\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\",\"standing\":\"removed\"}],\"policy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"recovery\":null,\"revision\":4,\"teamMembers\":[{\"group\":\"t2\",\"members\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"organization\":\"o2\"}],\"teams\":[{\"group\":\"t1\",\"name\":\"Design\",\"organization\":\"o1\"}]}"
+    },
+    {
+      "name": "a rotation",
+      "value": {
+        "from": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+        "to": "AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM"
+      },
+      "canonical": "{\"from\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\",\"to\":\"AwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwMDAwM\"}"
+    },
+    {
+      "name": "names, escapes and non-ASCII text",
+      "value": {
+        "b": "line\nbreak \"quoted\" \\ tab\t",
+        "a": "\u00e9t\u00e9 \u65e5\u672c",
+        "c": [
+          3,
+          {
+            "z": null,
+            "y": true
+          }
+        ]
+      },
+      "canonical": "{\"a\":\"\u00e9t\u00e9 \u65e5\u672c\",\"b\":\"line\\nbreak \\\"quoted\\\" \\\\ tab\\t\",\"c\":[3,{\"y\":true,\"z\":null}]}"
+    },
+    {
+      "name": "control, separator and astral characters",
+      "value": {
+        "d": "\u0001\u001f\u007f\u2028\u2029 \ud83d\ude00",
+        "e": "/"
+      },
+      "canonical": "{\"d\":\"\\u0001\\u001f\u007f\u2028\u2029 \ud83d\ude00\",\"e\":\"/\"}"
+    }
+  ],
+  "knownAnswer": {
+    "case": "a rich view",
+    "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
+    "domain": "nessa-enterprise-view/v1",
+    "public": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
+    "signature": "1X8M_OhcUBm8rTecPBjFjGkZ7AMvC-fYbcPbjg6WQLhGxGuUhhiT1AcOysEIboAKNzwK4mAMllgAo1WRQrBHDw"
+  }
 }

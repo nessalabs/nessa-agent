@@ -1,5 +1,6 @@
 pub mod cedar;
 pub mod memory;
+pub mod signer;
 pub mod sql;
 mod strict_json;
 pub mod wire;

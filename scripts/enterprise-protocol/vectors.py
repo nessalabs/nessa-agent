@@ -1,3 +1,8 @@
+KNOWN_SEED=bytes(range(32)).hex()
+KNOWN_PUBLIC="A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
+KNOWN_SIGNATURE="1X8M_OhcUBm8rTecPBjFjGkZ7AMvC-fYbcPbjg6WQLhGxGuUhhiT1AcOysEIboAKNzwK4mAMllgAo1WRQrBHDw"
+
+
 def build(codes):
     import base64
     k=lambda b: base64.urlsafe_b64encode(bytes([b])*32).decode().rstrip("=")
@@ -21,6 +26,8 @@ def build(codes):
      "teamMembers":[{"organization":"o2","group":"t2","members":[pa]}],
      "offers":[{"resourceOrg":"o2","subject":{"kind":"person","person":pa},"offerRevision":1}],
      "recovery":{"organization":"o1","person":pa,"atRevision":3,"requestedBy":pb}}
+    rich={**view,"people":[view["people"][0],{"id":pb,"bindings":[{**binding,"subject":"sub-2"}],"email":None,"displayName":"Zo\u00eb \u65e5\u672c","standing":"removed","changedAt":3}],
+     "memberships":[{"person":pa,"organization":"o1"},{"person":pb,"organization":"o1"}],"recovery":None}
     def S(name,value,schema=True,decoder=True):
         return {"name":name,"def":"Response","value":value,"schema":schema,"decoder":decoder}
     cases=[
@@ -81,19 +88,25 @@ def build(codes):
      A("admin removes a person",{"kind":"remove","person":pa}),
      A("admin recovers an organization's admin",{"kind":"recoverAdmin","organization":"o1","person":pb}),
      A("admin with sixty-five admins is refused",{"kind":"setAdmins","admins":["pe_"+"a"*24+"abcdefghijklmnopqrstuvwxyz234567"[i//32]+"abcdefghijklmnopqrstuvwxyz234567"[i%32] for i in range(65)]},False,False),
-     S("a signed view",{"id":"1","result":{"kind":"view","view":view,"signature":sig}}),
+     S("a signed view",{"id":"1","result":{"kind":"view","view":view,"signature":sig,"rotations":[]}}),
+     S("a signed rich view",{"id":"1","result":{"kind":"view","view":rich,"signature":KNOWN_SIGNATURE,"rotations":[]}}),
+     S("a signed view carrying a rotation",{"id":"1","result":{"kind":"view","view":view,"signature":sig,"rotations":[{"from":k(1),"to":k(3),"signature":sig}]}}),
+     S("a view without its rotations is refused",{"id":"1","result":{"kind":"view","view":view,"signature":sig}},False,False),
+     S("a view carrying nine rotations is refused",{"id":"1","result":{"kind":"view","view":view,"signature":sig,"rotations":[{"from":k(1),"to":k(3),"signature":sig}]*9}},False,False),
+     S("a rotation naming several new keys is refused",{"id":"1","result":{"kind":"view","view":view,"signature":sig,"rotations":[{"from":k(1),"to":[k(3),k(4)],"signature":sig}]}},False,False),
+     S("a rotation without the key it replaces is refused",{"id":"1","result":{"kind":"view","view":view,"signature":sig,"rotations":[{"to":k(3),"signature":sig}]}},False,False),
      S("not modified",{"id":"1","result":{"kind":"notModified"}}),
      S("not modified with an extra field is refused",{"id":"1","result":{"kind":"notModified","extra":1}},False,False),
      S("unchanged with an extra field is refused",{"id":"1","result":{"kind":"unchanged","extra":1}},False,False),
-     S("a view without a recovery field is refused",{"id":"1","result":{"kind":"view","view":{k2:v for k2,v in view.items() if k2!="recovery"},"signature":sig}},False,False),
-     S("a view of one that lists another organization is refused (the schema cannot say)",{"id":"1","result":{"kind":"view","view":{**view,"ofOne":True},"signature":sig}},True,False),
-     S("a view of one listing only its own organization is read",{"id":"1","result":{"kind":"view","view":{**view,"ofOne":True,"orgs":view["orgs"][:1]},"signature":sig}}),
-     S("a view issued past 2^53-1 is refused",{"id":"1","result":{"kind":"view","view":{**view,"issuedAtMs":9007199254740992},"signature":sig}},False,False),
-     S("a view with a person bound seventeen times is refused",{"id":"1","result":{"kind":"view","view":{**view,"people":[{**view["people"][0],"bindings":[{**binding,"subject":f"sub-{i}"} for i in range(17)]}]},"signature":sig}},False,False),
-     S("a view with a person bound twice the same way is refused",{"id":"1","result":{"kind":"view","view":{**view,"people":[{**view["people"][0],"bindings":[binding,binding]}]},"signature":sig}},False,False),
-     S("a view listing one person twice with two standings (the schema cannot say)",{"id":"1","result":{"kind":"view","view":{**view,"people":[view["people"][0],{**view["people"][0],"standing":"removed"}]},"signature":sig}},True,False),
-     S("a view repeating a membership row is refused",{"id":"1","result":{"kind":"view","view":{**view,"memberships":view["memberships"]*2},"signature":sig}},False,False),
-     S("a view naming one organization twice (the schema cannot say)",{"id":"1","result":{"kind":"view","view":{**view,"orgs":[view["orgs"][0],{**view["orgs"][0],"name":"Other"}]},"signature":sig}},True,False),
+     S("a view without a recovery field is refused",{"id":"1","result":{"kind":"view","view":{k2:v for k2,v in view.items() if k2!="recovery"},"signature":sig,"rotations":[]}},False,False),
+     S("a view of one that lists another organization is refused (the schema cannot say)",{"id":"1","result":{"kind":"view","view":{**view,"ofOne":True},"signature":sig,"rotations":[]}},True,False),
+     S("a view of one listing only its own organization is read",{"id":"1","result":{"kind":"view","view":{**view,"ofOne":True,"orgs":view["orgs"][:1]},"signature":sig,"rotations":[]}}),
+     S("a view issued past 2^53-1 is refused",{"id":"1","result":{"kind":"view","view":{**view,"issuedAtMs":9007199254740992},"signature":sig,"rotations":[]}},False,False),
+     S("a view with a person bound seventeen times is refused",{"id":"1","result":{"kind":"view","view":{**view,"people":[{**view["people"][0],"bindings":[{**binding,"subject":f"sub-{i}"} for i in range(17)]}]},"signature":sig,"rotations":[]}},False,False),
+     S("a view with a person bound twice the same way is refused",{"id":"1","result":{"kind":"view","view":{**view,"people":[{**view["people"][0],"bindings":[binding,binding]}]},"signature":sig,"rotations":[]}},False,False),
+     S("a view listing one person twice with two standings (the schema cannot say)",{"id":"1","result":{"kind":"view","view":{**view,"people":[view["people"][0],{**view["people"][0],"standing":"removed"}]},"signature":sig,"rotations":[]}},True,False),
+     S("a view repeating a membership row is refused",{"id":"1","result":{"kind":"view","view":{**view,"memberships":view["memberships"]*2},"signature":sig,"rotations":[]}},False,False),
+     S("a view naming one organization twice (the schema cannot say)",{"id":"1","result":{"kind":"view","view":{**view,"orgs":[view["orgs"][0],{**view["orgs"][0],"name":"Other"}]},"signature":sig,"rotations":[]}},True,False),
      S("an error message over 1024 characters is refused",{"id":"1","error":{"code":"conflict","message":"x"*1025}},False,False),
      S("committed",{"id":"1","result":{"kind":"committed","revision":5}}),
      S("unchanged",{"id":"1","result":{"kind":"unchanged"}}),
@@ -101,8 +114,19 @@ def build(codes):
      S("an unknown result kind is refused",{"id":"1","result":{"kind":"maybe"}},False,False),
      S("a response with both result and error is refused",{"id":"1","result":{"kind":"unchanged"},"error":{"code":"conflict","message":""}},False,False),
      S("an unknown error code is refused",{"id":"1","error":{"code":"teapot","message":"no"}},False,False),
-     S("a view with an unknown standing is refused",{"id":"1","result":{"kind":"view","view":{**view,"people":[{**view["people"][0],"standing":"gone"}]},"signature":sig}},False,False),
+     S("a view with an unknown standing is refused",{"id":"1","result":{"kind":"view","view":{**view,"people":[{**view["people"][0],"standing":"gone"}]},"signature":sig,"rotations":[]}},False,False),
     ]
     for code in codes:
         cases.append(S(f"error {code}",{"id":"1","error":{"code":code,"message":"refused"}}))
-    return {"version":1,"wire":cases}
+    import json
+    def C(name,value):
+        return {"name":name,"value":value,"canonical":json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False)}
+    signing=[
+     C("a view",view),
+     C("a rich view",rich),
+     C("a rotation",{"from":k(1),"to":k(3)}),
+     C("names, escapes and non-ASCII text",{"b":"line\nbreak \"quoted\" \\ tab\t","a":"\u00e9t\u00e9 \u65e5\u672c","c":[3,{"z":None,"y":True}]}),
+     C("control, separator and astral characters",{"d":"\u0001\u001f\u007f\u2028\u2029 \U0001F600","e":"/"}),
+    ]
+    known={"case":"a rich view","seed":KNOWN_SEED,"domain":"nessa-enterprise-view/v1","public":KNOWN_PUBLIC,"signature":KNOWN_SIGNATURE}
+    return {"version":1,"wire":cases,"signing":signing,"knownAnswer":known}

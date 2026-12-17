@@ -10,6 +10,8 @@ use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const DEFAULT_MAX_AGE_MS: u64 = 10 * 60 * 1000;
+pub const SIGNATURE_BYTES: usize = 64;
+pub const MAX_KEPT_ROTATIONS: usize = 8;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OrgEntry {
@@ -357,6 +359,7 @@ pub struct PinnedKeys {
     enterprise: EnterpriseId,
     organization: OrganizationId,
     keys: BTreeMap<[u8; DeviceKey::LENGTH], DeviceKey>,
+    dropped: BTreeMap<[u8; DeviceKey::LENGTH], DeviceKey>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -366,6 +369,7 @@ pub enum Dropped {
     OtherOrganization,
     Older,
     NotNewer,
+    BehindRotations,
 }
 
 impl Dropped {
@@ -376,8 +380,21 @@ impl Dropped {
             Self::OtherOrganization => "view_other_organization",
             Self::Older => "view_older",
             Self::NotNewer => "view_not_newer",
+            Self::BehindRotations => "view_behind_rotations",
         }
     }
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct AuthorityRotation {
+    pub from: DeviceKey,
+    pub to: DeviceKey,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SignedRotation {
+    pub rotation: AuthorityRotation,
+    pub signature: [u8; SIGNATURE_BYTES],
 }
 
 impl PinnedKeys {
@@ -386,16 +403,81 @@ impl PinnedKeys {
         organization: OrganizationId,
         keys: impl IntoIterator<Item = DeviceKey>,
     ) -> Self {
+        Self::restored(enterprise, organization, keys, [])
+    }
+
+    pub fn restored(
+        enterprise: EnterpriseId,
+        organization: OrganizationId,
+        keys: impl IntoIterator<Item = DeviceKey>,
+        dropped: impl IntoIterator<Item = DeviceKey>,
+    ) -> Self {
+        let dropped: BTreeMap<_, _> = dropped.into_iter().map(|key| (*key.bytes(), key)).collect();
         Self {
             enterprise,
             organization,
-            keys: keys.into_iter().map(|key| (*key.bytes(), key)).collect(),
+            keys: keys
+                .into_iter()
+                .filter(|key| !dropped.contains_key(key.bytes()))
+                .map(|key| (*key.bytes(), key))
+                .collect(),
+            dropped,
         }
     }
 
     pub fn contains(&self, key: &DeviceKey) -> bool {
         self.keys.contains_key(key.bytes())
     }
+
+    pub fn dropped(&self) -> impl Iterator<Item = &DeviceKey> {
+        self.dropped.values()
+    }
+
+    fn known(&self, key: &DeviceKey) -> bool {
+        self.contains(key) || self.dropped.contains_key(key.bytes())
+    }
+
+    pub fn keys(&self) -> impl Iterator<Item = &DeviceKey> {
+        self.keys.values()
+    }
+
+    pub const fn enterprise(&self) -> &EnterpriseId {
+        &self.enterprise
+    }
+
+    pub const fn organization(&self) -> &OrganizationId {
+        &self.organization
+    }
+
+    pub(crate) fn rotated(&self, rotation: &AuthorityRotation) -> Option<Self> {
+        (self.contains(&rotation.from) && !self.known(&rotation.to)).then(|| {
+            Self::restored(
+                self.enterprise.clone(),
+                self.organization.clone(),
+                [rotation.to],
+                self.dropped.values().chain(self.keys.values()).copied(),
+            )
+        })
+    }
+
+    pub(crate) fn behind(&self, chain: &CheckedChain<'_>) -> bool {
+        !chain.rotations.is_empty()
+            && chain.last_signed_view
+            && chain.rotations.iter().all(|(_, checks)| *checks)
+            && chain
+                .rotations
+                .windows(2)
+                .all(|pair| pair[0].0.to == pair[1].0.from)
+            && chain
+                .rotations
+                .iter()
+                .all(|(rotation, _)| !self.known(&rotation.from) && !self.known(&rotation.to))
+    }
+}
+
+pub(crate) struct CheckedChain<'a> {
+    pub rotations: &'a [(AuthorityRotation, bool)],
+    pub last_signed_view: bool,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -404,7 +486,7 @@ pub enum ViewApplied {
     Dropped(Dropped),
 }
 
-pub fn apply_view(
+pub(crate) fn apply_view(
     held: Option<&EnterpriseView>,
     incoming: &EnterpriseView,
     signed_by: &DeviceKey,
@@ -430,6 +512,10 @@ pub fn apply_view(
     }
     ViewApplied::Applied(Box::new(incoming.clone()))
 }
+
+#[cfg(test)]
+#[path = "view_tests.rs"]
+mod tests;
 
 pub fn fresh(held: &EnterpriseView, now_ms: u64) -> bool {
     now_ms.saturating_sub(held.issued_at_ms()) <= held.max_age_ms()

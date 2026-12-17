@@ -30,6 +30,8 @@ impl DataKey {
     }
 }
 
+const LENGTH_BYTES: usize = 8;
+
 pub(crate) fn bound(fields: &[&[u8]]) -> Vec<u8> {
     let mut bytes = Vec::new();
     for field in fields {
@@ -37,6 +39,18 @@ pub(crate) fn bound(fields: &[&[u8]]) -> Vec<u8> {
         bytes.extend_from_slice(field);
     }
     bytes
+}
+
+pub(crate) fn unbound(mut bytes: &[u8]) -> Option<Vec<&[u8]>> {
+    let mut fields = Vec::new();
+    while !bytes.is_empty() {
+        let (length, rest) = bytes.split_first_chunk::<LENGTH_BYTES>()?;
+        let length = usize::try_from(u64::from_be_bytes(*length)).ok()?;
+        let (field, rest) = rest.split_at_checked(length)?;
+        fields.push(field);
+        bytes = rest;
+    }
+    Some(fields)
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]

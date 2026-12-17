@@ -1,12 +1,14 @@
+use crate::application::SignedView;
 use crate::domain::{
     Acceptance, AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseName,
     EnterpriseView, HeldMark, IdentitySource, InviteId, Issuer, JoiningPeople, JoiningPerson,
     Membership, MembershipSource, Milliseconds, OrgEntry, OrgKeys, OrgName, OrgPolicy,
     OrgPublication, OrgState, PersonId, PersonRecord, PublicationParts, Recovery, Refusal,
     Revision, ShareSubject, Sharing, Standing, Subject, TeamEntry, TeamMembers, VerifiedEmail,
-    ViewOffer, ViewParts, MAX_ENTERPRISE_ADMINS, MAX_NEEDS, MAX_PUBLISHED_PEOPLE,
-    MAX_PUBLISHED_TEAMS,
+    ViewOffer, ViewParts, MAX_ENTERPRISE_ADMINS, MAX_KEPT_ROTATIONS, MAX_NEEDS,
+    MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, SIGNATURE_BYTES,
 };
+use crate::domain::{AuthorityRotation, SignedRotation};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
 use nessa_auth::domain::pairing::DeviceKey;
@@ -44,7 +46,6 @@ static SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
     }
 });
 
-pub const SIGNATURE_BYTES: usize = 64;
 pub const MAX_REQUEST_ID_BYTES: usize = 64;
 pub const MAX_SESSION_BYTES: usize = 4096;
 pub const MAX_ORIGIN_BYTES: usize = 2048;
@@ -195,18 +196,12 @@ pub struct Request {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Answer {
-    View {
-        view: Box<EnterpriseView>,
-        signature: [u8; SIGNATURE_BYTES],
-    },
+    View(SignedView),
     NotModified,
     Committed(Revision),
     Unchanged,
     Bound(PersonId),
-    Error {
-        code: ErrorCode,
-        message: String,
-    },
+    Error { code: ErrorCode, message: String },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -508,12 +503,21 @@ struct WireView {
     recovery: Option<WireRecovery>,
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct WireRotation {
+    from: String,
+    to: String,
+    signature: String,
+}
+
 #[derive(Deserialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum WireResult {
     View {
         view: Box<WireView>,
         signature: String,
+        rotations: Vec<WireRotation>,
     },
     NotModified {},
     Committed {
@@ -667,6 +671,91 @@ pub(crate) fn org_keys(keys: Vec<String>) -> Result<OrgKeys, WireError> {
         .map(|text| decode_bytes::<{ DeviceKey::LENGTH }>(text, "key").map(DeviceKey::new))
         .collect::<Result<Vec<_>, _>>()?;
     domain(OrgKeys::new(keys))
+}
+
+fn wire_rotation(signed: &SignedRotation) -> WireRotation {
+    WireRotation {
+        from: encode_bytes(signed.rotation.from.bytes()),
+        to: encode_bytes(signed.rotation.to.bytes()),
+        signature: encode_bytes(&signed.signature),
+    }
+}
+
+fn device_key(text: &str, what: &str) -> Result<DeviceKey, WireError> {
+    decode_bytes::<{ DeviceKey::LENGTH }>(text, what).map(DeviceKey::new)
+}
+
+fn signed_rotations(rotations: Vec<WireRotation>) -> Result<Vec<SignedRotation>, WireError> {
+    if rotations.len() > MAX_KEPT_ROTATIONS {
+        return Err(malformed(format!(
+            "rotations: at most {MAX_KEPT_ROTATIONS}"
+        )));
+    }
+    rotations
+        .into_iter()
+        .map(|wire| {
+            Ok(SignedRotation {
+                rotation: AuthorityRotation {
+                    from: device_key(&wire.from, "from")?,
+                    to: device_key(&wire.to, "to")?,
+                },
+                signature: decode_bytes::<SIGNATURE_BYTES>(&wire.signature, "signature")?,
+            })
+        })
+        .collect()
+}
+
+pub fn canonical(value: &Value) -> Vec<u8> {
+    let mut bytes = Vec::new();
+    write_canonical(value, &mut bytes);
+    bytes
+}
+
+fn write_canonical(value: &Value, bytes: &mut Vec<u8>) {
+    match value {
+        Value::Object(object) => {
+            let mut keys: Vec<&String> = object.keys().collect();
+            keys.sort();
+            bytes.push(b'{');
+            for (index, key) in keys.into_iter().enumerate() {
+                if index > 0 {
+                    bytes.push(b',');
+                }
+                write_canonical(&Value::String(key.clone()), bytes);
+                bytes.push(b':');
+                write_canonical(&object[key], bytes);
+            }
+            bytes.push(b'}');
+        }
+        Value::Array(items) => {
+            bytes.push(b'[');
+            for (index, item) in items.iter().enumerate() {
+                if index > 0 {
+                    bytes.push(b',');
+                }
+                write_canonical(item, bytes);
+            }
+            bytes.push(b']');
+        }
+        scalar => bytes.extend(
+            serde_json::to_vec(scalar)
+                .unwrap_or_else(|error| unreachable!("a JSON scalar encodes: {error}")),
+        ),
+    }
+}
+
+pub fn view_bytes(view: &EnterpriseView) -> Vec<u8> {
+    canonical(
+        &serde_json::to_value(wire_view(view))
+            .unwrap_or_else(|error| unreachable!("a view always encodes: {error}")),
+    )
+}
+
+pub fn rotation_bytes(from: &DeviceKey, to: &DeviceKey) -> Vec<u8> {
+    canonical(&serde_json::json!({
+        "from": encode_bytes(from.bytes()),
+        "to": encode_bytes(to.bytes()),
+    }))
 }
 
 pub(crate) fn wire_keys(keys: &OrgKeys) -> Vec<String> {
@@ -1271,10 +1360,15 @@ fn frame_of(response: &Response) -> Value {
     object.insert("id".to_owned(), Value::String(response.id.clone()));
     let result = |fields: Value| ("result", fields);
     let (key, body) = match &response.answer {
-        Answer::View { view, signature } => result(serde_json::json!({
+        Answer::View(SignedView {
+            view,
+            signature,
+            rotations,
+        }) => result(serde_json::json!({
             "kind": "view",
             "view": wire_view(view),
             "signature": encode_bytes(signature),
+            "rotations": rotations.iter().map(wire_rotation).collect::<Vec<_>>(),
         })),
         Answer::NotModified => result(serde_json::json!({"kind": "notModified"})),
         Answer::Committed(revision) => {
@@ -1293,17 +1387,29 @@ fn frame_of(response: &Response) -> Value {
     Value::Object(object)
 }
 
+fn signed_view_as_sent(sent: &Value, wire: WireView) -> Result<EnterpriseView, WireError> {
+    let decoded = view(wire)?;
+    if canonical(sent) != view_bytes(&decoded) {
+        return Err(malformed(
+            "view: a signed view is sent in its canonical form, every list in order",
+        ));
+    }
+    Ok(decoded)
+}
+
 pub fn decode_response(text: &str) -> Result<Response, WireError> {
     let (id, mut object) = envelope(text, ["result", "error"], &SHAPES.response)?;
     let answer = match (object.remove("result"), object.remove("error")) {
-        (Some(result), None) => match value::<WireResult>(result)? {
+        (Some(result), None) => match value::<WireResult>(result.clone())? {
             WireResult::View {
                 view: wire,
                 signature,
-            } => Answer::View {
-                view: Box::new(view(*wire)?),
+                rotations,
+            } => Answer::View(SignedView {
+                view: Box::new(signed_view_as_sent(&result["view"], *wire)?),
                 signature: decode_bytes::<SIGNATURE_BYTES>(&signature, "signature")?,
-            },
+                rotations: signed_rotations(rotations)?,
+            }),
             WireResult::NotModified {} => Answer::NotModified,
             WireResult::Committed { revision: value } => Answer::Committed(revision(value)?),
             WireResult::Unchanged {} => Answer::Unchanged,
