@@ -20,7 +20,7 @@ const SKIPPED_FOLDERS = new Set([
   "in-memory",
 ])
 const TEST_FILES =
-  /(^|\/)(tests\.rs|generated\.(rs|ts)|testing\.ts|preview\.tsx|[^/]+\.test\.(ts|tsx|mjs|js))$/
+  /(^|\/)(tests\.rs|generated\.(rs|ts)|testing\.ts|preview\.tsx|[^/]+\.states\.tsx|[^/]+\.test\.(ts|tsx|mjs|js))$/
 const MODEL_PROVIDERS = new Set(["anthropic", "openai"])
 const PROVIDER_NAMESPACES = new Set(["aws"])
 

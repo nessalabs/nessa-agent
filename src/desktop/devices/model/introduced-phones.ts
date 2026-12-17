@@ -81,7 +81,7 @@ export function declineAnswer(outcome: Outcome<Enrollment>): AllowAnswer {
 
 export const allowPhoneText = {
   title: (deviceName: string) => `Allow “${deviceName}” to use this Mac?`,
-  body: "It’s signed in to Nessa Cloud as you. Once allowed, it can read and send in your chats on this Mac. Only allow it if you’re setting up this iPhone now.",
+  body: "Once allowed, it can read and send in your chats on this Mac. Allow it only if you’re setting up this iPhone now.",
   check: "Check that your iPhone shows:",
   allow: "Allow",
   decline: "Decline",

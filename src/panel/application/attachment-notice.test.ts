@@ -118,7 +118,7 @@ describe("what the composer says about a draft's files", () => {
         kind: "draft-files",
         title: "File can't be sent",
         description:
-          "Pasted bytes have no location, and the agent needs one. Drop the file on Nessa, or choose it with +.",
+          "Pasted files have no path. Drop the file on Nessa, or pick it with +.",
         // Offered, because in the Nessa app it genuinely is the way out: the
         // same file chosen rather than dropped is sendable.
         action: { kind: "choose-files" },

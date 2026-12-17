@@ -542,7 +542,7 @@ a slot page, shows what the provider says on its next read.
 ## Provider pages on an issue
 
 - **PROVIDER-027**: An issue whose provider offers an `issue.details` page shows it after the description, in the window's MCP Apps sandbox with no network whatever the page declares, as a page instance on the person's connection. The page may only comment or react on its own issue, as the person; the gateway names the target. Another source version, lost board access, a revoked or different grant, or the provider no longer listing the slot ends the instance, and leaving the issue closes it. With no page offered, the plain issue shows.
-  Required scenarios: slot-page-sandboxed-and-closed, slot-page-sandboxed-and-closed-webkit
+  Required scenarios: slot-page-sandboxed-and-closed, slot-page-sandboxed-and-closed-webkit, provider-page-writes-once
 
 The [window model](../../../docs/state/services/desktop/workspace/provider-slot-view.md)
 checks that only the latest told page paints and every unpainted instance is
@@ -550,6 +550,30 @@ ended; the [slot model](../../../docs/state/services/desktop/workspace/provider-
 checks admission from the live instance only. Gateway socket tests in
 `crates/nessa-gateway/tests/product/socket/subscriptions/issue_slots.rs` cover
 each way an instance ends, revocation at every provider step included.
+
+With an MCP provider, the saved mirror says which provider item an issue is
+and at which version; the provider supplies the rest. `provider_describe`
+lists the page, and opening it reads the item (`provider_visible`, then
+`provider_read`) and serves `resources/read`. A page's comment or reaction
+goes through the PROVIDER-026 writer, so it is journalled and sent at most
+once. A new provider version renews the issue's version, so the window opens a
+new page instance with the new input. The renew keeps the issue's update time,
+but a local write based on the older issue version answers `issue_stale`, as
+it would after any other change.
+
+| Input | Expected |
+| --- | --- |
+| Shared mirror, provider lists an `issue.details` page | Page shown with that issue's scope, handle, version and `native` |
+| Provider lists no page, or has moved past the mirror's version | Plain issue, no item or page read |
+| Comment or reaction from the page | Sent once through the writer, aimed at the page's own issue |
+| The page's own comment moved the item | Next call `issue_stale`, page kept; after the sync the old page ends and a reopened one shows the new version |
+| Page closed while its call waits on the provider | `issue_slot_closed`, receipt denied with `refused:issue_slot_closed`, nothing sent |
+| Page closed while the receipt is being journalled | `issue_slot_closed`, receipt failed `withdrawn`, nothing sent |
+| Provider description classified local-only | No page offered |
+| Policy refuses the owner's provider or slot actions | `issue_not_permitted` on open and on calls |
+| Second reaction while one is in flight | Refused, nothing sent; the MCP path never answers `pending` |
+| Scope revoked, item gone or now local-only | Call refused and the page instance ended |
+| Reaction reply lost | `unknown`, nothing resent |
 
 ## Shared Product conformance
 

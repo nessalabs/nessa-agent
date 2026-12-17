@@ -239,8 +239,7 @@ it("still explains a configuration change when the gateway sends a sentence, not
   expect(tab.readError).toBe("configuration-changed")
   expect(conversationNotice(tab)).toEqual({
     title: "Conversation setup changed",
-    description:
-      "This chat uses a different agent configuration. Start a new conversation with the current setup.",
+    description: "This chat uses an older setup. Start a new chat.",
     retry: null,
   })
 })
@@ -280,9 +279,7 @@ it("does not reinterpret a code this build has never heard of, or claim a cause 
     title: "Conversation not refreshed",
     retry: { kind: "refresh" },
   })
-  expect(notice?.description).toBe(
-    "Nessa could not read this conversation from the gateway, so what is shown may be out of date. It keeps trying.",
-  )
+  expect(notice?.description).toBe("This chat may be out of date. Retrying.")
   expect(JSON.stringify(notice)).not.toContain("conversation_")
 })
 
@@ -365,8 +362,7 @@ it("never offers a refresh for a conversation the gateway has stopped serving", 
   expect(tab.readError).toBe("configuration-changed")
   expect(conversationNotice(tab)).toEqual({
     title: "Conversation setup changed",
-    description:
-      "This chat uses a different agent configuration. Start a new conversation with the current setup.",
+    description: "This chat uses an older setup. Start a new chat.",
     retry: null,
   })
 })

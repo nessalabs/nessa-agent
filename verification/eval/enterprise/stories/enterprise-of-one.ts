@@ -1,16 +1,38 @@
-import { gateway, story } from "../../src/index.ts"
-
-export const placeholder =
-  "E2 fills this: a fresh local gateway answers enterprise.status as an enterprise of one, and its people, shares and settings are as before"
+import assert from "node:assert/strict"
+import { gateway, person, story } from "../../src/index.ts"
 
 export default story(
   {
     rule: "ENTORG-009",
     scenario: "status-of-one",
-    needs: ["world.local", "enterprise.link"],
-    world: { gateway: gateway.local() },
+    needs: ["world.local", "enterprise.status"],
+    world: {
+      gateway: gateway.local({ native: true }),
+      people: { owner: person({ role: "owner" }), ada: person() },
+    },
   },
-  async () => {
-    throw new Error(placeholder)
+  async ({ people }) => {
+    const owner = await people.owner.client()
+    const ada = await people.ada.client()
+    const status = await owner.enterprise.status()
+    assert.equal(status.ofOne, true, "a fresh gateway is alone in its enterprise of one")
+    assert.equal(
+      status.role,
+      "admin",
+      "the organization's admin administers its enterprise of one",
+    )
+    assert.equal(status.organizations.length, 1)
+    const own = status.organizations[0]
+    assert.ok(
+      own?.yours && own.state === "joined",
+      "the one organization is this one, joined",
+    )
+    assert.equal(status.view.fresh, true, "the embedded authority keeps the view fresh")
+    assert.ok(status.view.ageMs <= status.view.maxAgeMs)
+    const seen = await ada.enterprise.status()
+    assert.equal(seen.enterpriseId, status.enterpriseId)
+    assert.equal(seen.role, "member", "a member is a member of the enterprise of one")
+    const choices = await ada.channels.ownerChoices()
+    assert.ok(choices.owners.length > 0, "a member's work is offered as before")
   },
 )

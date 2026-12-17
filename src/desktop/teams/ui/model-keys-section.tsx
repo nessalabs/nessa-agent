@@ -191,7 +191,7 @@ function KeySheet({
   return (
     <Dialog
       open
-      size="sm"
+      size="md"
       title={`${name} key`}
       className="teams-dialog teams-profile-sheet"
       onOpenChange={(open) => {
@@ -199,12 +199,19 @@ function KeySheet({
       }}
       footer={
         <>
-          <Button variant="tinted" size="30" disabled={sending} onClick={onCancel}>
+          <Button
+            variant="tinted"
+            size="30"
+            shape="pill"
+            disabled={sending}
+            onClick={onCancel}
+          >
             Cancel
           </Button>
           <Button
             variant="inverse"
             size="30"
+            shape="pill"
             disabled={sending || !keyReady(value)}
             onClick={onSave}
           >
@@ -234,8 +241,7 @@ function KeySheet({
           onChange={(event) => onKey(event.target.value)}
         />
         <p className="teams-quiet">
-          {chatsOf(provider).words} use it. {name} checks it before it’s saved, and it
-          isn’t shown again.
+          {chatsOf(provider).words} use it. It’s checked, then hidden.
         </p>
         {refusal ? (
           <p className="teams-refusal" role="status">

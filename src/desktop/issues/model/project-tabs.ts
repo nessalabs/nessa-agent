@@ -5,6 +5,7 @@ export type ProjectTab =
   | { readonly kind: "task"; readonly id: string; readonly issueId: string }
   | { readonly kind: "chats"; readonly id: "chats"; readonly peek: string | null }
   | { readonly kind: "artifacts"; readonly id: "artifacts" }
+  | { readonly kind: "history"; readonly id: "history" }
   | { readonly kind: "chat"; readonly id: string; readonly sessionId: string }
   | { readonly kind: "terminal"; readonly id: string; readonly terminalId: string }
   | {
@@ -204,6 +205,10 @@ export function openBrowser(
     ],
     front: id,
   }
+}
+
+export function openHistory(state: ProjectTabs): ProjectTabs {
+  return select(ensure(state, { kind: "history", id: "history" }), "history")
 }
 
 export function browserMoved(

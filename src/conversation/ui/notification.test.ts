@@ -244,8 +244,7 @@ describe("conversation notification", () => {
     value.readError = "configuration-changed"
     expect(conversationNotice(value)).toEqual({
       title: "Conversation setup changed",
-      description:
-        "This chat uses a different agent configuration. Start a new conversation with the current setup.",
+      description: "This chat uses an older setup. Start a new chat.",
       retry: null,
     })
   })
@@ -257,7 +256,7 @@ describe("conversation notification", () => {
     value.readError = "unavailable"
     const notice = conversationNotice(value)
     expect(notice?.description).not.toMatch(/catch(es)? up|in a moment|shortly|soon/)
-    expect(notice?.description).toContain("It keeps trying.")
+    expect(notice?.description).toContain("Retrying.")
   })
   it("says only that the view is stale when the read failed for a reason it cannot name", () => {
     const value = conversation("tab")
@@ -269,9 +268,7 @@ describe("conversation notification", () => {
       title: "Conversation not refreshed",
       retry: { kind: "refresh" },
     })
-    expect(notice?.description).toBe(
-      "Nessa could not read this conversation from the gateway, so what is shown may be out of date. It keeps trying.",
-    )
+    expect(notice?.description).toBe("This chat may be out of date. Retrying.")
   })
   it("lets a command somebody asked for outrank a read that failed behind it", () => {
     const value = conversation("tab")
@@ -312,8 +309,7 @@ describe("conversation notification", () => {
     for (const value of [alone, beside, withAnUnsentDraft])
       expect(conversationNotice(value)).toEqual({
         title: "Conversation cannot be read",
-        description:
-          "Nessa cannot read this conversation's saved state, so it cannot be opened again. Start a new conversation to carry on.",
+        description: "This chat can't be opened. Start a new chat.",
         retry: null,
       })
   })
@@ -324,8 +320,7 @@ describe("conversation notification", () => {
     beside.failure = "conversation-deleted"
     expect(conversationNotice(beside)).toEqual({
       title: "Conversation deleted",
-      description:
-        "This conversation was deleted, so it cannot be continued. Close this tab; anything in the draft is still here to copy.",
+      description: "This chat was deleted. Your draft is still here to copy.",
       retry: null,
     })
   })
@@ -340,7 +335,7 @@ describe("conversation notification", () => {
       value.error = "something else also failed"
       const notice = conversationNotice(value)
       expect(notice?.retry, reason).toBeNull()
-      expect(notice?.description, reason).toMatch(/[Ss]tart a new conversation/)
+      expect(notice?.description, reason).toMatch(/[Ss]tart a new chat/)
     }
   })
   it("lets a conversation the gateway will not serve again outrank every other notice", () => {
@@ -372,8 +367,7 @@ describe("conversation notification", () => {
     for (const value of [lostAcknowledgement, unsentDraft, unknownDelivery])
       expect(conversationNotice(value)).toEqual({
         title: "Conversation setup changed",
-        description:
-          "This chat uses a different agent configuration. Start a new conversation with the current setup.",
+        description: "This chat uses an older setup. Start a new chat.",
         retry: null,
       })
     // What became of each message is not lost with the notice slot: the turn

@@ -43,6 +43,7 @@ mod artifact_library;
 mod artifact_opened;
 mod attachment;
 pub mod catalogue_read;
+mod enterprise;
 mod event_sequence;
 mod operational_limits;
 mod owner_phone;
@@ -98,6 +99,7 @@ pub use model_accounts::ModelAccountRoutes;
 mod people;
 mod provider_board;
 mod provider_probe;
+mod provider_slots;
 mod remote;
 mod team_profiles;
 pub use issues::{

@@ -658,7 +658,7 @@ describe("a chat shared with the person opens in the same view, offering only wh
     )
     expect(
       [...host.querySelectorAll("button")].find((b) =>
-        b.textContent?.includes("Send Again"),
+        b.textContent?.includes("Send again"),
       ),
     ).toBeUndefined()
   })

@@ -12,6 +12,7 @@ pub struct OpenedPage {
     pub issue: IssueId,
     pub slot: SlotName,
     pub source_version: u64,
+    pub issue_version: u64,
     pub grant: String,
     pub version: String,
 }

@@ -33,7 +33,11 @@ export default story(
       )
       const actions = card.locator(".agent-mark-card-actions button")
       assert.deepEqual(
-        (await actions.allTextContents()).map((each) => each.trim()),
+        await actions.evaluateAll((buttons) =>
+          buttons.map(
+            (button) => button.textContent?.trim() || button.getAttribute("aria-label"),
+          ),
+        ),
         ["Retry", "Close"],
         "a host that cannot open the sign-in offers no Sign in button",
       )

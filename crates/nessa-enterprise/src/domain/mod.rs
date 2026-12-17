@@ -31,5 +31,6 @@ pub use view::{
     DEFAULT_MAX_AGE_MS,
 };
 pub use visitor::{
-    share_path, visitor_facts, vouch_facts, HeldStatements, VisitorClaim, VisitorFacts, VouchFacts,
+    share_path, sibling_facts, visitor_facts, vouch_facts, HeldStatements, SiblingFacts,
+    VisitorClaim, VisitorFacts, VouchFacts,
 };

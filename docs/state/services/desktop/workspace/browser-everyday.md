@@ -7,6 +7,7 @@ summary: After a restart each tab gets its own back and forward stack back. A
   finished download is listed once, and a failed one is not listed as saved. A
   permission answer is stored for the site that was asked, and that site is not
   asked again.
+sourceRevision: "876fa6ab4f7606539193681bed0b3ba4634575cd"
 parent: desktop-workspace
 sources:
   - design/features/desktop/browser.md
@@ -16,6 +17,8 @@ sources:
   - src/desktop/browser/browser-address.ts
   - src-tauri/src/preview_pane.rs
   - src-tauri/src/preview_pane/everyday/store.rs
+  - src-tauri/src/preview_pane/everyday/journal.rs
+  - src/desktop/issues/ui/project-history.tsx
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/BrowserEveryday.tla
@@ -69,6 +72,17 @@ stateDiagram-v2
 
 **HistoryRestored.** A restored window shows each tab's own saved length and
 cursor.
+
+A tab's stack is not the profile's history. The history is one journal in
+the preview pane (`everyday/journal.rs`): each page the profile opened, with
+the wall-clock time it was opened, the newest 2,000 kept and saved with the
+profile. Opening the page already at the end again moves its time instead of
+adding a row. The address field searches it; the History tab lists it newest
+first in pages of 200, searches it, forgets one visit by id, or clears it
+(which also empties every tab's stack). Each new visit raises
+`nessa://browser-history`, and the History tab reloads on it. A private tab
+keeps a journal of its own in memory, never saved and never listed. The
+journal is outside this chart: it has one owner and no step that waits.
 
 ## Downloads
 

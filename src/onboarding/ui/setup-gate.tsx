@@ -1,5 +1,7 @@
 import * as React from "react"
 import { BloomField } from "@nessa-ui/react/bloom-field"
+import { Button } from "@nessa-ui/react/button"
+import { FailureState } from "@nessa-ui/react/failure-art"
 import { AgentShowcase, Onboarding, SETUP_HEADING_ID, showsPicker } from "./onboarding"
 import { SetupChrome } from "./setup-chrome"
 import { useIntroSound } from "./use-intro-sound"
@@ -12,11 +14,6 @@ import type { AgentApiKeySink, AgentReadinessSource } from "../application/ports
 import type { SetupRecovery } from "../application/setup-recovery"
 import { isOnboardingCompleted, type OnboardingState } from "../model/onboarding"
 import { FIELD_COLORS, FIELD_GROUND, setupField } from "../model/opening"
-
-/** The buttons on the handoff-failure screen, which are the whole point of it:
- * a window with nothing in it but a sentence is a window someone has to kill. */
-const RECOVERY_BUTTON =
-  "h-10 rounded-full border border-border bg-card px-5 nessa-text-3 font-medium text-foreground transition-colors outline-none hover:bg-accent hover:text-accent-foreground focus-visible:border-ring focus-visible:ring-[3px] focus-visible:ring-ring/40"
 
 /**
  * What is on screen when setup is over and this window is still here.
@@ -64,39 +61,44 @@ export function HandoffFailed({
         ref={ref}
         role="alertdialog"
         aria-modal="true"
-        aria-labelledby={SETUP_HEADING_ID}
+        aria-label={recovery.heading}
         // Focusable only as the container of this alert, not as a stop on the
         // way through it.
         tabIndex={-1}
-        className="nessa-setup-alert dark flex flex-col items-center justify-center gap-4 overflow-y-auto bg-background p-8 text-center text-foreground outline-none"
+        className="nessa-setup-alert flex flex-col items-center justify-center overflow-y-auto bg-background text-foreground outline-none"
       >
-        <h1 id={SETUP_HEADING_ID} className="nessa-text-6 font-semibold">
-          {recovery.heading}
-        </h1>
-        <p className="nessa-text-3 text-muted-foreground">{recovery.detail}</p>
-        <div className="flex flex-wrap items-center justify-center gap-3">
-          {recovery.offer === "hand-over-again" ? (
-            <button type="button" className={RECOVERY_BUTTON} onClick={onRetry}>
-              Try again
-            </button>
-          ) : null}
-          {recovery.offer === "save-again" ? (
-            <button type="button" className={RECOVERY_BUTTON} onClick={onSaveAgain}>
-              Save again
-            </button>
-          ) : null}
-          <button type="button" className={RECOVERY_BUTTON} onClick={onClose}>
-            Close this window
-          </button>
-        </div>
+        <FailureState
+          title={recovery.heading}
+          description={recovery.detail}
+          action={
+            <div className="flex flex-wrap items-center justify-center gap-2">
+              <Button
+                variant={recovery.offer ? "ghost" : "outline"}
+                size="sm"
+                onClick={onClose}
+              >
+                Close this window
+              </Button>
+              {recovery.offer === "hand-over-again" ? (
+                <Button variant="outline" size="sm" onClick={onRetry}>
+                  Try again
+                </Button>
+              ) : null}
+              {recovery.offer === "save-again" ? (
+                <Button variant="outline" size="sm" onClick={onSaveAgain}>
+                  Save again
+                </Button>
+              ) : null}
+            </div>
+          }
+        />
         {closeFailed ? (
           <p
             role="status"
             aria-live="polite"
-            className="nessa-text-2 text-muted-foreground"
+            className="-mt-6 pb-6 nessa-text-2 text-muted-foreground"
           >
-            This window still would not close. If it stays in the way, quit Nessa from the
-            menu bar icon and start it again.
+            Still open? Quit Nessa from the menu bar.
           </p>
         ) : null}
       </div>

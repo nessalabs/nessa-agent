@@ -1815,6 +1815,8 @@
           "kind": "view",
           "view": {
             "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
             "organization": "o1",
             "revision": 4,
             "issuedAtMs": 1000,
@@ -1967,6 +1969,8 @@
           "kind": "view",
           "view": {
             "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
             "organization": "o1",
             "revision": 4,
             "issuedAtMs": 1000,
@@ -2067,6 +2071,224 @@
       "decoder": false
     },
     {
+      "name": "a view of one that lists another organization is refused (the schema cannot say)",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": true,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "active",
+                "changedAt": 2
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+        }
+      },
+      "schema": true,
+      "decoder": false
+    },
+    {
+      "name": "a view of one listing only its own organization is read",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": true,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "active",
+                "changedAt": 2
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            }
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
       "name": "a view issued past 2^53-1 is refused",
       "def": "Response",
       "value": {
@@ -2075,6 +2297,8 @@
           "kind": "view",
           "view": {
             "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
             "organization": "o1",
             "revision": 4,
             "issuedAtMs": 9007199254740992,
@@ -2189,6 +2413,8 @@
           "kind": "view",
           "view": {
             "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
             "organization": "o1",
             "revision": 4,
             "issuedAtMs": 1000,
@@ -2383,6 +2609,8 @@
           "kind": "view",
           "view": {
             "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
             "organization": "o1",
             "revision": 4,
             "issuedAtMs": 1000,
@@ -2502,6 +2730,8 @@
           "kind": "view",
           "view": {
             "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
             "organization": "o1",
             "revision": 4,
             "issuedAtMs": 1000,
@@ -2630,6 +2860,8 @@
           "kind": "view",
           "view": {
             "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
             "organization": "o1",
             "revision": 4,
             "issuedAtMs": 1000,
@@ -2748,6 +2980,8 @@
           "kind": "view",
           "view": {
             "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
             "organization": "o1",
             "revision": 4,
             "issuedAtMs": 1000,
@@ -2954,6 +3188,8 @@
           "kind": "view",
           "view": {
             "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
             "organization": "o1",
             "revision": 4,
             "issuedAtMs": 1000,

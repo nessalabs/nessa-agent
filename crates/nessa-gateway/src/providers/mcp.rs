@@ -7,6 +7,7 @@ use nessa_issues::application::{
 };
 use nessa_issues::domain::ProviderFields;
 use nessa_protocol::product::generated::ProviderIssueDiscussion;
+use nessa_sdk::domain::mcp_apps::UiResourceUri;
 use nessa_sdk::infrastructure::clock::Clock as McpClock;
 use nessa_sdk::infrastructure::mcp::{McpError, McpServers, McpSession};
 use serde::Serialize;
@@ -161,6 +162,18 @@ impl Client {
         Ok(content.clone())
     }
 
+    pub(crate) async fn read_page(&self, uri: &str) -> Option<super::slots::SlotPage> {
+        let uri = UiResourceUri::new(uri).ok()?;
+        let resource = self.session.read_ui_resource(&uri).await.ok()?;
+        Some(super::slots::SlotPage {
+            uri: resource.uri().as_str().to_owned(),
+            html: resource.html().to_owned(),
+            prefers_border: resource.prefers_border(),
+            content: Value::Null,
+            native: Value::Null,
+        })
+    }
+
     pub(crate) async fn open_scope(&self, scope: &str) -> Result<Vec<String>, Failure> {
         let opened = self
             .call("provider_open", json!({ "scope": scope }))
@@ -229,6 +242,10 @@ pub(super) async fn exchange(
         }
         Job::Write(write) => {
             super::writes::exchange(&client, write, source, scope).await;
+            Ok(())
+        }
+        Job::Slot(slot) => {
+            super::slot_reads::exchange(&client, slot).await;
             Ok(())
         }
         Job::Mirror(mirror) => {

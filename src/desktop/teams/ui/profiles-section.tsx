@@ -192,7 +192,7 @@ function ProfileSheet({
   return (
     <Dialog
       open
-      size="sm"
+      size="md"
       title={draft.id ? "Edit profile" : "New profile"}
       className="teams-dialog teams-profile-sheet"
       onOpenChange={(open) => {
@@ -200,12 +200,19 @@ function ProfileSheet({
       }}
       footer={
         <>
-          <Button variant="tinted" size="30" disabled={sending} onClick={onCancel}>
+          <Button
+            variant="tinted"
+            size="30"
+            shape="pill"
+            disabled={sending}
+            onClick={onCancel}
+          >
             Cancel
           </Button>
           <Button
             variant="inverse"
             size="30"
+            shape="pill"
             disabled={sending || !draftReady(draft)}
             onClick={onSave}
           >

@@ -109,6 +109,12 @@ export const TENANT_GLOBALS = {
       "the tool server's skill text, compiled in",
     ),
   },
+  "crates/nessa-enterprise/src/infrastructure/wire.rs": {
+    SHAPES: fixed(
+      "LazyLock<Shapes>",
+      "the enterprise wire schema validators, compiled in from protocol/enterprise/v1.json",
+    ),
+  },
   "crates/nessa-eval-control/src/control.rs": {
     LIVE: fixed(
       "Mutex<Option<Arc<Live>>>",

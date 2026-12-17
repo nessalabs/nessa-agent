@@ -27,8 +27,7 @@ function readNotice(reason: ReadFailure): ConversationNotice {
     case "configuration-changed":
       return {
         title: "Conversation setup changed",
-        description:
-          "This chat uses a different agent configuration. Start a new conversation with the current setup.",
+        description: "This chat uses an older setup. Start a new chat.",
         retry: null,
       }
     // The gateway could not read what it saved for this conversation, and it
@@ -38,8 +37,7 @@ function readNotice(reason: ReadFailure): ConversationNotice {
     case "state-unreadable":
       return {
         title: "Conversation cannot be read",
-        description:
-          "Nessa cannot read this conversation's saved state, so it cannot be opened again. Start a new conversation to carry on.",
+        description: "This chat can't be opened. Start a new chat.",
         retry: null,
       }
     // Deleted, here or elsewhere. The tab is kept rather than taken away, so a
@@ -47,22 +45,19 @@ function readNotice(reason: ReadFailure): ConversationNotice {
     case "deleted":
       return {
         title: "Conversation deleted",
-        description:
-          "This conversation was deleted, so it cannot be continued. Close this tab; anything in the draft is still here to copy.",
+        description: "This chat was deleted. Your draft is still here to copy.",
         retry: null,
       }
     case "source-gone":
       return {
         title: "Recorded version unavailable",
-        description:
-          "This conversation’s recorded version is no longer at its source. Other conversations are unchanged.",
+        description: "This chat’s version is gone from its source.",
         retry: { kind: "refresh" },
       }
     case "source-changed":
       return {
         title: "Recorded version changed",
-        description:
-          "This conversation’s recorded version changed at its source, so it was not restored. Other conversations are unchanged.",
+        description: "This chat’s version changed at its source, so it wasn’t restored.",
         retry: null,
       }
     // Everything else, including a cause this build has no name for. It claims
@@ -71,8 +66,7 @@ function readNotice(reason: ReadFailure): ConversationNotice {
     case "unavailable":
       return {
         title: "Conversation not refreshed",
-        description:
-          "Nessa could not read this conversation from the gateway, so what is shown may be out of date. It keeps trying.",
+        description: "This chat may be out of date. Retrying.",
         retry: { kind: "refresh" },
       }
   }
@@ -137,7 +131,7 @@ export function conversationNotice(
     return {
       title: "Delivery unknown",
       description:
-        "The gateway may have received your message. Retry checks the same submission; reconnecting does not resend it.",
+        "Your message may have arrived. Retry checks without sending it again.",
       retry: { kind: "submission", executionId: unknown.executionId },
     }
   // The refusal that set the conversation's error is current and comes first.

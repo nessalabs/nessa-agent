@@ -153,7 +153,7 @@ it("disconnects, and says that this does not revoke the app on GitHub", async ()
   const github = fake(connected)
   await show(github.gateway)
   expect(host.querySelector('[popover="auto"]')?.textContent).toContain(
-    "To revoke GitHub access",
+    "Revoke access in GitHub Settings",
   )
   await act(async () => button("Disconnect")?.click())
   expect(github.calls).toContain("disconnect")

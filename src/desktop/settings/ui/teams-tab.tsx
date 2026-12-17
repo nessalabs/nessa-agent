@@ -321,10 +321,7 @@ function Teams({
     <div className="settings-teams" data-settings-teams="">
       {isLocalUnmanaged ? (
         <div className="settings-local-workspace" data-local-workspace-teams="">
-          <p>
-            {activeLabel} is a local workspace with no one else to add. Join an
-            organization to create shared teams and invite teammates.
-          </p>
+          <p>{activeLabel} is just for you. Join an organization to share teams.</p>
           <Button
             variant="inverse"
             size="30"

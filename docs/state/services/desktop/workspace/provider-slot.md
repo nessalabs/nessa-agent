@@ -15,6 +15,8 @@ sources:
   - src/desktop/widgets/app/ui/app-view.tsx
   - crates/nessa-gateway/src/product/issue_slots.rs
   - crates/nessa-gateway/src/providers/slot_pages.rs
+  - crates/nessa-gateway/src/providers/slot_reads.rs
+  - crates/nessa-gateway/src/product/provider_slots.rs
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/ProviderSlot.tla
@@ -54,7 +56,7 @@ stateDiagram-v2
 
 | Fact | Owner | The slot page |
 | --- | --- | --- |
-| The issue's shared fields and `native` | saved mirror (PROVIDER-024) | gets a copy of the current version |
+| The issue's shared fields and `native` | the provider, read at the saved mirror's version (PROVIDER-024) | gets a copy of the current version |
 | Which tools a page may call | the contract: `provider_comment` and `provider_react` only | asks |
 | Which issue a call is for, and its intent | the gateway, from the slot's current input | never names one |
 | Whether a call may run | the gateway at admission: the asking page instance is the one shown, Cedar | never decides |
@@ -99,6 +101,56 @@ provider lists, and how a write is sent once. The gateway owns only what a
 slot is given, the one `slotInput` built from that link and checked against
 its own copy of the provider contract, and the two writes, aimed at the slot's
 own issue whatever the page said.
+
+With an MCP provider (`crates/nessa-gateway/src/product/provider_slots.rs`),
+the link is the saved mirror's shared row for the issue
+(`ProviderWriteJournal::mirror_link`) under the source version the handler
+checked, for the session's own owner; the grant is the registration and the
+mirror's scope. Every link opens that scope and reads which pages the
+provider lists (`provider_describe`); a revoked scope ends the instance there.
+Only opening a page reads the item: `provider_visible` then `provider_read`
+at the mirror's version, then `resources/read`
+(`crates/nessa-gateway/src/providers/slot_reads.rs`). A version the provider
+has moved past shows the plain issue.
+
+The model's `version` is the issue's version. The mirror store bumps it
+whenever the provider's item version moves, even when no shared field changed
+(`renewed` in `crates/nessa-issues/src/infrastructure/mirrors.rs`; it keeps
+`updatedAt`, so the issue does not sort as edited), and a withdrawal of a
+mirror that was not already canceled, and a reshare, bump it too. A
+withdrawal that changes nothing on the issue is still caught: its link is no
+longer shared, so the next call or open finds no link. So the window, which asks again on
+every newer issue version, gets a new instance with new input
+(`ProviderChange`), and the gateway ends any call from an instance opened
+under an older issue version. That is also what ends an instance across a
+revoke and a regrant the gateway's own sync observed.
+
+Every provider step is admitted as the board's provider calls are: the
+`providers.probe` and `issue.setSource` grants and the slot method's own, for
+the owner of the project. A policy refusal answers `issue_not_permitted`, a
+moved source closes the instance, and only an unreachable provider answers
+`issue_source_unreachable`.
+
+A comment or reaction is a `Probe::write`, with the writes model's guarantees
+(link shared in that scope, capability, visibility at the shown version,
+receipt before sending). Its decision at dispatch also asks the page store
+whether the asking instance is still the one open, before and after
+admission, so a call left waiting behind the provider session by a page that
+has since closed is refused `issue_slot_closed`, journalled `denied` with
+`refused:issue_slot_closed`, and nothing is sent (`SentFromLivePage`). The
+writer asks that decision again once the receipt is journalled, right before
+the request, with no await between the last check and the send; a page that
+closed during the journal write settles the receipt failed `withdrawn` and the
+call answers `issue_slot_closed`. A provider description classified
+local-only offers no page. A write
+refused because the provider moved past the shown version answers
+`issue_stale` and keeps the instance: the new version reaches the window after
+the next sync. A revoked scope, a gone item or a local-only answer at any step
+ends it. A revoke the gateway has not yet observed is found at the instance's
+next call, which ends the instance before anything is sent. A second reaction
+while one is in flight is refused, not queued, so the MCP path never answers
+`pending`; each call is a new action with a new intent, and the window never
+retries one.
 
 A call names an instance and never an issue, so the target is always the
 instance's own issue (`SentToItsOwnIssue`), and only an open instance is

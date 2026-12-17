@@ -78,6 +78,7 @@ const HOST_EVENTS = {
   installedAppsChanged: "nessa://installed-apps-changed",
   browserPopup: "nessa://browser-popup",
   browserDownloads: "nessa://browser-downloads",
+  browserHistory: "nessa://browser-history",
   browserPermission: "nessa://browser-permission",
   browserOpenTab: "nessa://browser-open-tab",
   browserBlocked: "nessa://browser-blocked",
@@ -2115,10 +2116,12 @@ export async function previewPane(
       }
     | { kind: "navigate"; url: string }
     | { kind: "place"; bounds: PreviewBounds | null }
+    | { kind: "snapshot"; full?: boolean }
+    | { kind: "zoom"; factor: number }
     | {
         kind:
           | "read"
-          | "snapshot"
+          | "print"
           | "back"
           | "forward"
           | "reload"

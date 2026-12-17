@@ -264,7 +264,7 @@ describe("Settings This device vs Workspace split", () => {
 
       expect(teamsGateway.invited).toHaveBeenCalled()
       expect(document.querySelector("[data-local-workspace-people]")).not.toBeNull()
-      expect(document.body.textContent).toContain("This Mac is a local workspace")
+      expect(document.body.textContent).toContain("This Mac is just for you")
       expect(
         [...document.querySelectorAll<HTMLButtonElement>("button")].filter((btn) =>
           btn.textContent?.includes("Invite"),
@@ -294,7 +294,7 @@ describe("Settings This device vs Workspace split", () => {
       await flush()
 
       expect(document.querySelector("[data-local-workspace-teams]")).not.toBeNull()
-      expect(document.body.textContent).toContain("This Mac is a local workspace")
+      expect(document.body.textContent).toContain("This Mac is just for you")
       expect(
         [...document.querySelectorAll<HTMLButtonElement>("button")].filter((btn) =>
           btn.textContent?.includes("Invite"),

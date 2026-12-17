@@ -504,7 +504,7 @@ function InviteDialog({
   return (
     <Dialog
       open
-      size="sm"
+      size="md"
       title="Invite someone"
       className="teams-dialog teams-invite-dialog"
       onOpenChange={(open) => {
@@ -512,12 +512,19 @@ function InviteDialog({
       }}
       footer={
         <>
-          <Button variant="tinted" size="30" disabled={sending} onClick={onCancel}>
+          <Button
+            variant="tinted"
+            size="30"
+            shape="pill"
+            disabled={sending}
+            onClick={onCancel}
+          >
             Cancel
           </Button>
           <Button
             variant="inverse"
             size="30"
+            shape="pill"
             disabled={sending || fault !== undefined}
             onClick={onSend}
           >

@@ -998,10 +998,7 @@ export default function GithubIssuesView({
             !initialData &&
             loadState.data.repositories.length === 0 ? (
             <div className="gh-empty">
-              <span>
-                No repositories are enabled for the Nessa GitHub App yet. Choose
-                repositories on GitHub to view your issues and pull requests.
-              </span>
+              <span>No repositories enabled yet. Choose them on GitHub.</span>
               <button
                 type="button"
                 className="gh-pill"

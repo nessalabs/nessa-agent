@@ -179,9 +179,8 @@ export function VaultDialog({
             <li>Nessa cannot recover a forgotten passphrase.</li>
             {biometric?.available ? (
               <li>
-                With Touch ID on, your passphrase is kept in your login keychain and only
-                used after your fingerprint. Adding or removing a fingerprint turns it
-                off.
+                Touch ID keeps your passphrase in the keychain. Changing fingerprints
+                turns it off.
               </li>
             ) : null}
           </ul>

@@ -7,15 +7,17 @@ import { agentWorld } from "../world.ts"
 import { WITH_HOST_WINDOW, ownerWindow } from "../window/issues-view.ts"
 import {
   PROJECT_TAB,
+  openBrowserAddress,
   openProject,
   openProjectTab,
-  waitForFront,
 } from "../window/projects.ts"
 
 async function installFakeBrowser(page: Page): Promise<void> {
   await page.evaluate(() => {
     const pages = new Map<string, { url: string; audible: boolean }>()
     const shots: string[] = []
+    const calls: Array<{ key: string; kind: string; full?: boolean; shown?: boolean }> =
+      []
     const hostOf = (url: string) => {
       try {
         return new URL(url).hostname
@@ -51,13 +53,21 @@ async function installFakeBrowser(page: Page): Promise<void> {
     })
     const win = window as unknown as Record<string, unknown>
     win.__fakeBrowserShots = shots
+    win.__fakeBrowserCalls = calls
     win.__fakeBrowserSet = (host: string, patch: { url?: string; audible?: boolean }) => {
       for (const each of pages.values())
         if (hostOf(each.url) === host) Object.assign(each, patch)
     }
-    win.__fakeBrowser = (key: string, action: { kind: string; url?: string }) => {
+    win.__fakeBrowser = (
+      key: string,
+      action: { kind: string; url?: string; full?: boolean; bounds?: unknown },
+    ) => {
       const each = pages.get(key) ?? { url: "", audible: false }
       pages.set(key, each)
+      if (action.kind === "snapshot")
+        calls.push({ key, kind: "snapshot", full: action.full === true })
+      if (action.kind === "place")
+        calls.push({ key, kind: "place", shown: action.bounds != null })
       switch (action.kind) {
         case "show":
         case "navigate":
@@ -76,23 +86,6 @@ async function installFakeBrowser(page: Page): Promise<void> {
       }
     }
   })
-}
-
-async function openBrowserAddress(
-  page: Page,
-  address: string,
-  abort: AbortSignal,
-): Promise<string> {
-  await page.keyboard.press("ControlOrMeta+t")
-  await waitForFront(page, (at) => at?.startsWith("new:") ?? false, abort)
-  const field = page.locator(".project-new-tab-field input")
-  await field.waitFor({ timeout: 5_000 })
-  await field.fill(address)
-  await page.getByRole("option", { name: new RegExp(`Open ${address}`) }).waitFor({
-    timeout: 5_000,
-  })
-  await page.keyboard.press("Enter")
-  return waitForFront(page, (at) => at?.startsWith("web:") ?? false, abort)
 }
 
 export default story(
@@ -148,9 +141,61 @@ export default story(
     assert.equal(shown.title, "Page at alpha.test")
     assert.ok(shown.host.includes("alpha.test"))
     assert.ok(shown.picture.startsWith("data:image/png"))
+    const cover = page.locator(
+      ".workspace-browser:not([hidden]) .workspace-browser-cover[data-page-hidden]",
+    )
+    await cover.waitFor({ timeout: 3_000 })
+    await page.waitForFunction(
+      () => !document.documentElement.dataset.browserHolding,
+      null,
+      {
+        timeout: 3_000,
+      },
+    )
+    const covered = await page.evaluate(() => {
+      const calls = (
+        window as unknown as {
+          __fakeBrowserCalls: Array<{
+            key: string
+            kind: string
+            full?: boolean
+            shown?: boolean
+          }>
+        }
+      ).__fakeBrowserCalls
+      const full = calls.findLastIndex((each) => each.kind === "snapshot" && each.full)
+      const key = full >= 0 ? calls[full].key : ""
+      const hide = calls.findLastIndex(
+        (each) => each.key === key && each.kind === "place" && each.shown === false,
+      )
+      return { full, hide, calls: calls.length }
+    })
+    assert.ok(covered.full >= 0, "a full-size picture was asked for")
+    assert.ok(
+      covered.hide > covered.full,
+      "the page was hidden only after its picture was taken",
+    )
+    assert.equal(await card.evaluate((each) => getComputedStyle(each).opacity), "1")
+
+    const before = covered.calls
+    await page.mouse.move(4, 400)
+    await card.waitFor({ state: "detached", timeout: 3_000 })
     await page
       .locator(".workspace-browser:not([hidden]) .workspace-browser-cover")
-      .waitFor({ timeout: 3_000 })
+      .waitFor({ state: "detached", timeout: 3_000 })
+    const shownAgain = await page.evaluate((from) => {
+      const calls = (
+        window as unknown as {
+          __fakeBrowserCalls: Array<{ kind: string; shown?: boolean }>
+        }
+      ).__fakeBrowserCalls
+      return calls
+        .slice(from)
+        .some((each) => each.kind === "place" && each.shown === true)
+    }, before)
+    assert.ok(shownAgain, "the native page was placed again when the card went")
+    await alphaTab.hover()
+    await card.waitFor({ timeout: 3_000 })
 
     await alphaTab.locator(".project-tab-close").click()
     await card.waitFor({ state: "detached", timeout: 3_000 })

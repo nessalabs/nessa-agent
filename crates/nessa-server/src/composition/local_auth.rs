@@ -1107,6 +1107,9 @@ pub(super) async fn product_state(
                 product.clock.clone(),
                 product.uptime_clock.clone(),
             ));
+            let organization_name = std::env::var("NESSA_ORGANIZATION_NAME")
+                .ok()
+                .filter(|name| !name.is_empty());
             product = product.with_org(Arc::new(
                 nessa_gateway::org_attest::application::OrgAttest::new(
                     Arc::new(nessa_gateway::org_attest::infrastructure::SignerSeal(
@@ -1118,14 +1121,31 @@ pub(super) async fn product_state(
                             .map_err(setup_error)?,
                     ),
                     Arc::new(SystemClock),
-                    std::env::var("NESSA_ORGANIZATION_NAME")
-                        .ok()
-                        .filter(|name| !name.is_empty()),
+                    organization_name.clone(),
                     std::env::var("NESSA_ORGANIZATION_RELAY")
                         .ok()
                         .filter(|relay| !relay.is_empty()),
                 ),
             ));
+            let enterprise = super::enterprise_link::of_one(super::enterprise_link::OfOne {
+                organization: &organization,
+                organization_name: organization_name.as_deref(),
+                key: prepared.statement_signer().public_key(),
+                hosted: config.hosted_identity(),
+                gateway: product.gateway.id().as_str(),
+                clock: product.clock.clone(),
+            })
+            .await;
+            if let Some(enterprise) = enterprise {
+                leader.scheduler().spawn(
+                    "enterprise_view",
+                    Box::pin(nessa_gateway::enterprise::application::keep_fresh(
+                        enterprise.clone(),
+                        nessa_enterprise::domain::DEFAULT_MAX_AGE_MS,
+                    )),
+                );
+                product = product.with_enterprise(enterprise);
+            }
             product = product
                 .with_pairing(Arc::new(commands))
                 .with_peers(peers)
