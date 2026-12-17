@@ -351,6 +351,21 @@ impl McpRun<'_> {
                 (Some(_), Some(Err(Withheld::Forbidden))) => return Err("forbidden"),
                 (Some(_), _) => return Err(UNAVAILABLE),
             };
+            let mut cards = cards;
+            if let Some(issue) = &opened {
+                if !cards.iter().any(|card| card.issue.id.as_str() == issue) {
+                    let issue =
+                        nessa_issues::domain::IssueId::new(issue).map_err(|_| UNAVAILABLE)?;
+                    let card = self
+                        .source
+                        .mirrors
+                        .mirror_card(self.mirror_binding(), issue)
+                        .await
+                        .map_err(|_| UNAVAILABLE)?
+                        .ok_or("forbidden")?;
+                    cards.push(card);
+                }
+            }
             let issues: Vec<ProviderBoardCard> = cards
                 .into_iter()
                 .map(|card| ProviderBoardCard {
@@ -376,9 +391,6 @@ impl McpRun<'_> {
                         .collect(),
                 })
                 .collect();
-            if discussion.is_some() {
-                return Err(UNAVAILABLE);
-            }
             return Ok(ResultView::Read(
                 ProviderBoard {
                     source_version: self.binding.version,

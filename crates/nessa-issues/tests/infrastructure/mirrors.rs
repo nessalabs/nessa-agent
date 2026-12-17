@@ -407,6 +407,41 @@ async fn a_scope_no_longer_attested_is_released_and_its_mirrors_withdrawn() {
 }
 
 #[tokio::test]
+async fn one_mirror_card_is_read_by_its_issue_while_shared() {
+    let world = world().await;
+    world.scopes(&["s1"]).await;
+    let write = world.share("h1", "i1", "First").await;
+    world.page("s1", "c1", false, vec![write]).await.unwrap();
+    let id = world.link("h1").await.unwrap().issue.unwrap();
+    let card = world
+        .store
+        .mirror_card(world.binding.clone(), id.clone())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(card.issue.title.as_str(), "First");
+    world
+        .page(
+            "s1",
+            "c2",
+            false,
+            vec![MirrorWrite::Withdraw {
+                handle: "h1".to_owned(),
+                item: "i1".to_owned(),
+                version: "v-local".to_owned(),
+            }],
+        )
+        .await
+        .unwrap();
+    assert!(world
+        .store
+        .mirror_card(world.binding.clone(), id)
+        .await
+        .unwrap()
+        .is_none());
+}
+
+#[tokio::test]
 async fn a_mirror_sync_outcome_is_saved_on_its_source_version_only() {
     let world = world().await;
     world

@@ -861,6 +861,31 @@ impl MirrorStore for LocalIssueStore {
         })
     }
 
+    fn mirror_card(
+        &self,
+        binding: MirrorBinding,
+        issue: IssueId,
+    ) -> IssueFuture<'_, Option<MirrorCard>> {
+        self.run(move |connection| {
+            let [org, kind, id, project, registration] = key(&binding);
+            let state: Option<Option<String>> = connection
+                .query_row(
+                    "SELECT state FROM provider_links \
+                     WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 \
+                     AND project = ?4 AND registration = ?5 AND shared = 1 AND issue = ?6",
+                    params![org, kind, id, project, registration, issue.as_str()],
+                    |row| row.get(0),
+                )
+                .optional()
+                .map_err(failed)?;
+            let Some(state) = state else {
+                return Ok(None);
+            };
+            Ok(read_id(connection, &binding.owner, &issue)?
+                .map(|issue| MirrorCard { issue, state }))
+        })
+    }
+
     fn restart_scan(
         &self,
         binding: MirrorBinding,

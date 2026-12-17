@@ -156,6 +156,12 @@ pub trait MirrorStore: Send + Sync {
         limit: usize,
     ) -> IssueFuture<'_, (Vec<MirrorCard>, bool)>;
 
+    fn mirror_card(
+        &self,
+        binding: MirrorBinding,
+        issue: IssueId,
+    ) -> IssueFuture<'_, Option<MirrorCard>>;
+
     fn mirror_synced(
         &self,
         binding: MirrorBinding,
