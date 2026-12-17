@@ -246,15 +246,12 @@ function evaluateOne(
     const { of, to } = formula.ratio
     const top = input(of)
     const bottom = input(to)
-    for (const [id, value] of [
-      [of, top],
-      [to, bottom],
-    ] as const)
-      if (value.kind === "problem")
-        return {
-          kind: "problem",
-          problem: `${id} cannot be worked out, so neither can this`,
-        }
+    const unworked = (id: string): Value => ({
+      kind: "problem",
+      problem: `${id} cannot be worked out, so neither can this`,
+    })
+    if (top.kind === "problem") return unworked(of)
+    if (bottom.kind === "problem") return unworked(to)
     const above = headlineOf(top)
     const below = headlineOf(bottom)
     const value = divide(above, below)
@@ -269,7 +266,7 @@ function evaluateOne(
     return {
       kind: "number",
       value,
-      rows: top.kind === "problem" ? [] : top.rows,
+      rows: top.rows,
       inputs: [of, to],
       ...(why === undefined ? {} : { why }),
     }

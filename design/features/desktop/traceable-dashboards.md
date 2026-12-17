@@ -58,7 +58,7 @@ Sources:
 - [x] `view` Dashboard page from nessa_ui parts (stat tiles, meters, sparkline, pie, chart tooltip, virtual table), trace rail sharing the comments rail's chrome, full-size trace, drill-down, hover details, Source toggle.
 - [x] `gallery` Lightbox feature "Artifacts/Dashboard": every variation, themes, drill, hover, 10,000 rows, every source state.
 - [x] `eval` Story `dashboard-trace-published.ts`.
-- [x] `budget` One evaluation budget (parts, depth, nesting, largest shown number) read by the reader, the evaluator and the shown-code helpers; the evaluator works metrics out without recursion; a dash for a problem is a button that opens its trace; a trace opened from the keyboard and a held Space have no motion (#2314).
+- [x] `budget` One evaluation budget (parts, depth, nesting, largest ratio, grid columns) read by the reader, the evaluator and the shown-code helpers; the evaluator works metrics out without recursion; a dash for a problem is a button that opens its trace; a trace opened from the keyboard and a held Space have no motion (#2314).
 - [ ] `runner` Scripts that run on their schedule, owned by the dashboard, with a state model and stale results dropped by version. Not in this change.
 
 ## Adversarial review
