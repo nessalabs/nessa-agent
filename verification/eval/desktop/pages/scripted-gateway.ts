@@ -27,6 +27,41 @@ export type ScriptedGatewayOptions = {
   readonly remotes?: readonly { readonly url: RegExp; readonly gatewayId: string }[]
 }
 
+const AGENTS_LIST = {
+  defaultAgent: "claude",
+  nativeHooks: { claude: "off", codex: "off" },
+  launchSources: [],
+  runtimes: [],
+  catalog: { revision: 1, source: "baseline", overrideState: "none" },
+  snapshotId: 1,
+  gatewayEpoch: "0".repeat(32),
+  agents: [
+    {
+      agent: "claude",
+      launchSource: "default",
+      defaultModel: "claude-sonnet-5",
+      models: [
+        {
+          modelId: "claude-sonnet-5",
+          displayName: "Claude Sonnet 5",
+          maxContextWindowTokens: 200000,
+          reasoning: true,
+          imageInput: true,
+          effortLevels: [],
+          fastMode: false,
+          approvalModes: [
+            {
+              id: "ask",
+              name: "Provider asks",
+              description: "The provider requests approval where required.",
+            },
+          ],
+        },
+      ],
+    },
+  ],
+}
+
 const DEFAULT_METHODS = [
   "server.health",
   "auth.session",
@@ -36,6 +71,8 @@ const DEFAULT_METHODS = [
   "conversation.read",
   "conversation.subscribe",
   "conversation.answer",
+  "agents.subscribe",
+  "agents.unsubscribe",
   "credential.list",
   "credential.revoke",
   "channel.list",
@@ -274,42 +311,17 @@ export async function openScriptedGatewayPage(
         } else if (frame.method === "agents.describe") {
           result = { ok: true, payload: agentsDescribed }
         } else if (frame.method === "agents.list") {
+          result = { ok: true, payload: AGENTS_LIST }
+        } else if (frame.method === "agents.subscribe") {
+          subscriptions += 1
+          const subscriptionId = String(subscriptions)
+          answer(id, method, { ok: true, payload: { subscriptionId } })
+          emitEvent("agents.listed", { subscriptionId, catalog: AGENTS_LIST })
+          return
+        } else if (frame.method === "agents.unsubscribe") {
           result = {
             ok: true,
-            payload: {
-              defaultAgent: "claude",
-              nativeHooks: { claude: "off", codex: "off" },
-              launchSources: [],
-              runtimes: [],
-              catalog: { revision: 1, source: "baseline", overrideState: "none" },
-              snapshotId: 1,
-              gatewayEpoch: "0".repeat(32),
-              agents: [
-                {
-                  agent: "claude",
-                  launchSource: "default",
-                  defaultModel: "claude-sonnet-5",
-                  models: [
-                    {
-                      modelId: "claude-sonnet-5",
-                      displayName: "Claude Sonnet 5",
-                      maxContextWindowTokens: 200000,
-                      reasoning: true,
-                      imageInput: true,
-                      effortLevels: [],
-                      fastMode: false,
-                      approvalModes: [
-                        {
-                          id: "ask",
-                          name: "Provider asks",
-                          description: "The provider requests approval where required.",
-                        },
-                      ],
-                    },
-                  ],
-                },
-              ],
-            },
+            payload: { subscriptionId: String(params.subscriptionId ?? "") },
           }
         } else if (frame.method === "voice.status") {
           result = { ok: true, payload: { keySaved: false, model: "gpt-realtime" } }
