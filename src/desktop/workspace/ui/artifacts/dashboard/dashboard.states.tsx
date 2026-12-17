@@ -86,10 +86,12 @@ function Frame({ children }: { children: ReactNode }) {
   )
 }
 
-async function controlled(trigger: HTMLElement): Promise<string> {
+async function openedMenu(trigger: HTMLElement): Promise<string> {
   for (let tries = 0; tries < 150; tries++) {
     const id = trigger.getAttribute("aria-controls")
     if (id && trigger.getAttribute("aria-expanded") === "true") return id
+    if (tries % 15 === 0)
+      trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
     await new Promise((resolve) => setTimeout(resolve, 20))
   }
   throw new Error("the theme menu never opened")
@@ -237,8 +239,7 @@ export const ColorTheme = view(
 export const SwitchedTheme = view(sampleDashboard(), [], async ({ canvas, check }) => {
   const root = await shown(canvas, "[data-dashboard]")
   const trigger = await shown(canvas, "[data-dashboard-theme-choice]")
-  trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
-  const menu = await shown(document.body, `[id="${await controlled(trigger)}"]`)
+  const menu = await shown(document.body, `[id="${await openedMenu(trigger)}"]`)
   const color = await shown(menu, "[data-value='color']")
   color.click()
   for (let tries = 0; tries < 50 && root.dataset.dashboardTheme !== "color"; tries++)
