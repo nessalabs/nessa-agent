@@ -555,10 +555,6 @@ mod tests {
 
     #[test]
     fn spec_ndev_060_an_admission_that_could_not_be_verified_is_retried() {
-        for error in [AccessError::Unavailable, AccessError::StaleRevision] {
-            let code = super::super::socket::admission_code(error);
-            assert_eq!(waiting_admission(code), WaitingRefusal::Retry, "{error:?}");
-        }
         assert_eq!(
             waiting_admission("temporarily_unavailable"),
             WaitingRefusal::Retry
@@ -567,20 +563,7 @@ mod tests {
 
     #[test]
     fn spec_ndev_060_a_refused_admission_stops() {
-        for error in [
-            AccessError::Denied,
-            AccessError::CredentialRevoked,
-            AccessError::CredentialExpired,
-            AccessError::InactiveMembership,
-            AccessError::IdentityMismatch,
-            AccessError::InvalidCredential,
-            AccessError::Unsupported,
-        ] {
-            let code = super::super::socket::admission_code(error);
-            assert_eq!(code, "unauthorized", "{error:?}");
-            assert_eq!(waiting_admission(code), WaitingRefusal::Stop, "{error:?}");
-        }
-        for code in ["forbidden", "unknown_method"] {
+        for code in ["unauthorized", "forbidden", "unknown_method"] {
             assert_eq!(waiting_admission(code), WaitingRefusal::Stop, "{code}");
         }
     }

@@ -5,8 +5,8 @@
 \*
 \* Owners, one fact each:
 \*  - the snapshot read answers with the records or with an error, and the
-\*    error's kind says whether it can pass (`waiting_refusal`, one
-\*    classifier for the registry and the policy check);
+\*    error's kind says whether it can pass: the admission code through
+\*    `waiting_admission`, the read's own error through `waiting_refusal`;
 \*  - the forwarder owns only its wait: how many reads in a row failed and
 \*    how long it sleeps before the next.
 \* A change on the signal wakes the forwarder at once even while it waits
@@ -17,7 +17,8 @@ VARIABLES fw, last, fails, delay, reads, closed
 vars == <<fw, last, fails, delay, reads, closed>>
 
 \* Read outcomes. Busy and a stale revision are the registry's;
-\* policyUnavailable is a policy or session store that could not answer now;
+\* policyUnavailable is an owner authorization that could not be evaluated, or
+\* an admission answered temporarily_unavailable;
 \* denied and revoked are standing refusals of the session.
 Outcomes == {"ok", "busy", "policyUnavailable", "denied", "revoked"}
 Passing == {"busy", "policyUnavailable"}

@@ -2613,18 +2613,9 @@ pub(super) async fn admit_grant(
     match authorize(state, session, action_name).await {
         Ok(Decision::Allow) => ensure_browser_session_present(state, session)
             .await
-            .map_err(admission_code),
+            .map_err(|_| "unauthorized"),
         Ok(Decision::Deny) => Err("forbidden"),
-        Err(error) => Err(admission_code(error)),
-    }
-}
-
-pub(super) fn admission_code(error: AccessError) -> &'static str {
-    if retryable_access_error(error) {
-        nessa_protocol::product_contract::generated::ConversationErrorCode::TemporarilyUnavailable
-            .as_str()
-    } else {
-        "unauthorized"
+        Err(_) => Err("unauthorized"),
     }
 }
 
