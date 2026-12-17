@@ -735,6 +735,16 @@ export const probes = [
   },
   {
     document: "desktop-terminal-helper",
+    name: "Apply an old link's clear after the current one was acknowledged",
+    expectedRules: ["AckedSaveStays"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ resume.committed # 0\n  /\\ UNCHANGED resume\n",
+        "  /\\ resume.committed # 0\n  /\\ resume' = [resume EXCEPT !.disk = FALSE]\n",
+      ),
+  },
+  {
+    document: "desktop-terminal-helper",
     name: "Hand the next helper the shell Guardian still owns",
     expectedRules: ["ShellOwned"],
     mutate: (spec) =>

@@ -20,7 +20,8 @@ Init ==
   /\ kept = FALSE
   /\ link = "none"
   /\ resume = [current |-> 0, pending |-> 0, committed |-> 0,
-                 disk |-> FALSE, staged |-> FALSE, released |-> FALSE, inspected |-> 0, fenced |-> FALSE]
+                 disk |-> FALSE, staged |-> FALSE, released |-> FALSE, inspected |-> 0, fenced |-> FALSE,
+                 afterAck |-> FALSE]
 
 \* The server process comes up when no helper is waiting to be adopted.
 Boot ==
@@ -153,7 +154,7 @@ ClearReport ==
   /\ helper \in {"ready", "detached"}
   /\ resume.current < 2
   /\ resume' = [resume EXCEPT !.current = @ + 1, !.pending = resume.current + 1,
-                             !.staged = FALSE, !.released = FALSE]
+                             !.staged = FALSE, !.released = FALSE, !.afterAck = FALSE]
   /\ UNCHANGED <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
   /\ UNCHANGED link
 
@@ -162,7 +163,7 @@ SaveReport ==
   /\ IF resume.pending # 0
         THEN resume' = [resume EXCEPT !.staged = TRUE]
         ELSE /\ helper = "ready"
-             /\ resume' = [resume EXCEPT !.disk = TRUE]
+             /\ resume' = [resume EXCEPT !.disk = TRUE, !.afterAck = TRUE]
   /\ UNCHANGED <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
   /\ UNCHANGED link
 
@@ -186,7 +187,17 @@ DeliverSave ==
   /\ session = "running"
   /\ helper = "ready"
   /\ resume.released
-  /\ resume' = [resume EXCEPT !.released = FALSE, !.disk = TRUE]
+  /\ resume' = [resume EXCEPT !.released = FALSE, !.disk = TRUE, !.afterAck = TRUE]
+  /\ UNCHANGED <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
+  /\ UNCHANGED link
+
+\* A clear from a link the gateway already replaced arrives after the clear
+\* on the current link was acknowledged. The gateway drops a frame that is
+\* not from the current link, so nothing changes.
+StaleClear ==
+  /\ resume.pending = 0
+  /\ resume.committed # 0
+  /\ UNCHANGED resume
   /\ UNCHANGED <<gateway, helper, session, shell, owed, viewTold, model, reply, epoch, kept>>
   /\ UNCHANGED link
 
@@ -204,6 +215,7 @@ Next ==
   \/ Boot \/ Start \/ Ready \/ Open \/ Opened \/ Finish
   \/ Leave \/ StewardEnds \/ Adopt \/ Crash \/ Sweep \/ Restart
   \/ ClearReport \/ SaveReport \/ CommitClear \/ AckClear \/ DeliverSave
+  \/ StaleClear
 Spec == Init /\ [][Next]_vars
 
 TypeOK ==
@@ -260,6 +272,10 @@ CommittedClearHasNoFile ==
 LaterSaveWaitsForAck ==
   /\ resume.staged => resume.pending # 0
   /\ resume.released => resume.pending = 0
+\* A program forget removes only the saves before it. A save accepted once
+\* that forget's clear was acknowledged stays until the program forgets again.
+AckedSaveStays == resume.afterAck => resume.disk
+
 \* A server that left holds no open link to the helper.
 LeftLinkClosed == gateway = "down" => link # "open"
 
