@@ -184,7 +184,11 @@ export default story(
       const code = (
         await dialog.locator('[data-slot="pairing-code-value"]').innerText()
       ).replace(/\s+/g, "")
-      assert.equal(code, "WXYZ6789", "the code shows the symbols a person types, in groups")
+      assert.equal(
+        code,
+        "WXYZ6789",
+        "the code shows the symbols a person types, in groups",
+      )
 
       await page.keyboard.press("Escape")
       await waitFor(
