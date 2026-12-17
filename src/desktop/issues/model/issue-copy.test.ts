@@ -14,6 +14,7 @@ import {
   moveSent,
   moveSettled,
   pageArrived,
+  providerOnly,
   shownStatus,
   subscribed,
   subscribing,
@@ -249,5 +250,15 @@ describe("issue copy rules", () => {
     expect(copy.details["1"]?.requested).toBe(4)
     copy = detailReadFailed(copy, { feed: 1, issueId: "1" })
     expect(copy.details["1"]?.requested).toBe(0)
+  })
+})
+
+describe("providerOnly", () => {
+  it("drops a provider card whose saved mirror the issue feed already shows", () => {
+    expect(
+      providerOnly([{ issueId: "2" }, { issueId: "remote" }], live()).map(
+        (each) => each.issueId,
+      ),
+    ).toEqual(["remote"])
   })
 })

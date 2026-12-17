@@ -1,10 +1,11 @@
 use crate::domain::{
     Acceptance, AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseName,
-    EnterpriseView, HeldMark, IdentitySource, InviteId, Issuer, JoiningPerson, Membership,
-    MembershipSource, OrgEntry, OrgKeys, OrgName, OrgPolicy, OrgPublication, OrgState, PersonId,
-    PersonRecord, PublicationParts, Recovery, Refusal, Revision, ShareSubject, Sharing, Standing,
-    Subject, TeamEntry, TeamMembers, VerifiedEmail, ViewOffer, ViewParts, MAX_ENTERPRISE_ADMINS,
-    MAX_NEEDS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_REVISION,
+    EnterpriseView, HeldMark, IdentitySource, InviteId, Issuer, JoiningPeople, JoiningPerson,
+    Membership, MembershipSource, Milliseconds, OrgEntry, OrgKeys, OrgName, OrgPolicy,
+    OrgPublication, OrgState, PersonId, PersonRecord, PublicationParts, Recovery, Refusal,
+    Revision, ShareSubject, Sharing, Standing, Subject, TeamEntry, TeamMembers, VerifiedEmail,
+    ViewOffer, ViewParts, MAX_ENTERPRISE_ADMINS, MAX_NEEDS, MAX_PUBLISHED_PEOPLE,
+    MAX_PUBLISHED_TEAMS,
 };
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -114,7 +115,7 @@ impl ErrorCode {
 pub enum AdminChange {
     Invite {
         organization_name: OrgName,
-        expires_at_ms: u64,
+        expires_at_ms: Milliseconds,
     },
     WithdrawInvite {
         invite: InviteId,
@@ -173,11 +174,11 @@ pub enum Call {
     },
     Offer {
         subject: ShareSubject,
-        offer_revision: u64,
+        offer_revision: Revision,
     },
     WithdrawOffer {
         subject: ShareSubject,
-        offer_revision: u64,
+        offer_revision: Revision,
     },
     Admin {
         session: String,
@@ -216,7 +217,7 @@ pub struct Response {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct WireBinding {
+pub(crate) struct WireBinding {
     issuer: String,
     client: String,
     subject: String,
@@ -238,7 +239,7 @@ enum WireSharing {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct WirePolicy {
+pub(crate) struct WirePolicy {
     directory: WireDirectory,
     sharing_out: WireSharing,
     sharing_in: WireSharing,
@@ -255,7 +256,7 @@ enum WireMembershipSource {
 
 #[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct WireIdentity {
+pub(crate) struct WireIdentity {
     issuer: String,
     client: String,
     membership: WireMembershipSource,
@@ -263,7 +264,7 @@ struct WireIdentity {
 
 #[derive(Clone, Deserialize, Eq, Ord, PartialEq, PartialOrd, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
-enum WireSubject {
+pub(crate) enum WireSubject {
     Person { person: String },
     Team { organization: String, group: String },
 }
@@ -282,9 +283,9 @@ struct WireTeamMembers {
     members: Vec<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
-struct WirePublication {
+pub(crate) struct WirePublication {
     organization: String,
     revision: u64,
     #[serde(deserialize_with = "nullable")]
@@ -299,9 +300,9 @@ struct WirePublication {
     origin: Option<String>,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
-struct WireJoiningPerson {
+pub(crate) struct WireJoiningPerson {
     person: String,
     binding: WireBinding,
 }
@@ -535,11 +536,11 @@ fn value<T: DeserializeOwned>(value: Value) -> Result<T, WireError> {
     serde_json::from_value(value).map_err(malformed)
 }
 
-fn domain<T, E: std::fmt::Debug>(result: Result<T, E>) -> Result<T, WireError> {
+pub(crate) fn domain<T, E: std::fmt::Debug>(result: Result<T, E>) -> Result<T, WireError> {
     result.map_err(|error| malformed(format!("{error:?}")))
 }
 
-fn binding(wire: WireBinding) -> Result<Binding, WireError> {
+pub(crate) fn binding(wire: WireBinding) -> Result<Binding, WireError> {
     Ok(Binding {
         issuer: domain(Issuer::new(wire.issuer))?,
         client: domain(ClientId::new(wire.client))?,
@@ -547,7 +548,7 @@ fn binding(wire: WireBinding) -> Result<Binding, WireError> {
     })
 }
 
-fn wire_binding(binding: &Binding) -> WireBinding {
+pub(crate) fn wire_binding(binding: &Binding) -> WireBinding {
     WireBinding {
         issuer: binding.issuer.as_str().to_owned(),
         client: binding.client.as_str().to_owned(),
@@ -555,7 +556,7 @@ fn wire_binding(binding: &Binding) -> WireBinding {
     }
 }
 
-fn policy(wire: &WirePolicy) -> OrgPolicy {
+pub(crate) fn policy(wire: &WirePolicy) -> OrgPolicy {
     let sharing = |value: WireSharing| match value {
         WireSharing::On => Sharing::On,
         WireSharing::Off => Sharing::Off,
@@ -570,7 +571,7 @@ fn policy(wire: &WirePolicy) -> OrgPolicy {
     }
 }
 
-fn wire_policy(policy: OrgPolicy) -> WirePolicy {
+pub(crate) fn wire_policy(policy: OrgPolicy) -> WirePolicy {
     let sharing = |value: Sharing| match value {
         Sharing::On => WireSharing::On,
         Sharing::Off => WireSharing::Off,
@@ -585,7 +586,7 @@ fn wire_policy(policy: OrgPolicy) -> WirePolicy {
     }
 }
 
-fn identity(wire: WireIdentity) -> Result<IdentitySource, WireError> {
+pub(crate) fn identity(wire: WireIdentity) -> Result<IdentitySource, WireError> {
     Ok(IdentitySource {
         issuer: domain(Issuer::new(wire.issuer))?,
         client: domain(ClientId::new(wire.client))?,
@@ -598,7 +599,7 @@ fn identity(wire: WireIdentity) -> Result<IdentitySource, WireError> {
     })
 }
 
-fn wire_identity(identity: &IdentitySource) -> WireIdentity {
+pub(crate) fn wire_identity(identity: &IdentitySource) -> WireIdentity {
     WireIdentity {
         issuer: identity.issuer.as_str().to_owned(),
         client: identity.client.as_str().to_owned(),
@@ -611,15 +612,15 @@ fn wire_identity(identity: &IdentitySource) -> WireIdentity {
     }
 }
 
-fn person_id(text: String) -> Result<PersonId, WireError> {
+pub(crate) fn person_id(text: String) -> Result<PersonId, WireError> {
     domain(PersonId::new(text))
 }
 
-fn organization(text: String) -> Result<OrganizationId, WireError> {
+pub(crate) fn organization(text: String) -> Result<OrganizationId, WireError> {
     domain(OrganizationId::new(text))
 }
 
-fn subject(wire: WireSubject) -> Result<ShareSubject, WireError> {
+pub(crate) fn subject(wire: WireSubject) -> Result<ShareSubject, WireError> {
     Ok(match wire {
         WireSubject::Person { person } => ShareSubject::Person(person_id(person)?),
         WireSubject::Team {
@@ -632,7 +633,7 @@ fn subject(wire: WireSubject) -> Result<ShareSubject, WireError> {
     })
 }
 
-fn wire_subject(subject: &ShareSubject) -> WireSubject {
+pub(crate) fn wire_subject(subject: &ShareSubject) -> WireSubject {
     match subject {
         ShareSubject::Person(person) => WireSubject::Person {
             person: person.as_str().to_owned(),
@@ -660,7 +661,7 @@ fn encode_bytes(bytes: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
-fn org_keys(keys: Vec<String>) -> Result<OrgKeys, WireError> {
+pub(crate) fn org_keys(keys: Vec<String>) -> Result<OrgKeys, WireError> {
     let keys = keys
         .iter()
         .map(|text| decode_bytes::<{ DeviceKey::LENGTH }>(text, "key").map(DeviceKey::new))
@@ -668,14 +669,14 @@ fn org_keys(keys: Vec<String>) -> Result<OrgKeys, WireError> {
     domain(OrgKeys::new(keys))
 }
 
-fn wire_keys(keys: &OrgKeys) -> Vec<String> {
+pub(crate) fn wire_keys(keys: &OrgKeys) -> Vec<String> {
     keys.keys()
         .iter()
         .map(|key| encode_bytes(key.bytes()))
         .collect()
 }
 
-fn origin(text: Option<String>) -> Result<Option<HttpOrigin>, WireError> {
+pub(crate) fn origin(text: Option<String>) -> Result<Option<HttpOrigin>, WireError> {
     text.map(|text| {
         if text.len() > MAX_ORIGIN_BYTES {
             return Err(malformed("origin"));
@@ -685,11 +686,12 @@ fn origin(text: Option<String>) -> Result<Option<HttpOrigin>, WireError> {
     .transpose()
 }
 
-fn milliseconds(value: u64) -> Result<u64, WireError> {
-    if value > MAX_REVISION {
-        return Err(malformed("milliseconds"));
-    }
-    Ok(value)
+pub(crate) fn instant(value: u64) -> Result<Milliseconds, WireError> {
+    Milliseconds::new(value).map_err(|_| malformed("milliseconds"))
+}
+
+pub(crate) fn milliseconds(value: u64) -> Result<u64, WireError> {
+    instant(value).map(Milliseconds::get)
 }
 
 fn unique<T: Ord>(
@@ -726,19 +728,23 @@ fn held_mark(wire: WireHeldMark) -> Result<HeldMark, WireError> {
     })
 }
 
-fn revision(value: u64) -> Result<Revision, WireError> {
+pub(crate) fn revision(value: u64) -> Result<Revision, WireError> {
     domain(Revision::new(value))
 }
 
-fn counter(value: u64) -> Result<u64, WireError> {
+pub(crate) fn counter(value: u64) -> Result<u64, WireError> {
     revision(value).map(Revision::get)
 }
 
-fn people(texts: Vec<String>, max: usize, field: &str) -> Result<BTreeSet<PersonId>, WireError> {
+pub(crate) fn people(
+    texts: Vec<String>,
+    max: usize,
+    field: &str,
+) -> Result<BTreeSet<PersonId>, WireError> {
     unique(texts.into_iter().map(person_id), max, field)
 }
 
-fn publication(wire: WirePublication) -> Result<OrgPublication, WireError> {
+pub(crate) fn publication(wire: WirePublication) -> Result<OrgPublication, WireError> {
     if wire.teams.len() > MAX_PUBLISHED_TEAMS || wire.team_members.len() > MAX_PUBLISHED_TEAMS {
         return Err(malformed("teams: too many"));
     }
@@ -774,34 +780,99 @@ fn publication(wire: WirePublication) -> Result<OrgPublication, WireError> {
     }))
 }
 
+pub(crate) fn wire_publication(publication: &OrgPublication) -> WirePublication {
+    let people = |set: &BTreeSet<PersonId>| {
+        set.iter()
+            .map(|person| person.as_str().to_owned())
+            .collect()
+    };
+    WirePublication {
+        organization: publication.organization().as_str().to_owned(),
+        revision: publication.revision(),
+        policy: publication.policy().map(wire_policy),
+        members: people(publication.members()),
+        admins: people(publication.admins()),
+        teams: publication
+            .teams()
+            .iter()
+            .map(|(group, name)| WireTeam {
+                group: group.as_str().to_owned(),
+                name: name.as_str().to_owned(),
+            })
+            .collect(),
+        team_members: publication
+            .team_members()
+            .iter()
+            .map(|(group, members)| WireTeamMembers {
+                group: group.as_str().to_owned(),
+                members: people(members),
+            })
+            .collect(),
+        needs: publication.needs().iter().map(wire_subject).collect(),
+        keys: wire_keys(publication.keys()),
+        origin: publication
+            .origin()
+            .map(|origin| origin.as_str().to_owned()),
+    }
+}
+
+pub(crate) struct AcceptanceParts {
+    pub(crate) invite: String,
+    pub(crate) enterprise: String,
+    pub(crate) organization: String,
+    pub(crate) current_enterprise: String,
+    pub(crate) keys: Vec<String>,
+    pub(crate) origin: Option<String>,
+    pub(crate) people: Vec<WireJoiningPerson>,
+}
+
+pub(crate) fn acceptance_of(parts: AcceptanceParts) -> Result<Acceptance, WireError> {
+    let people = domain(JoiningPeople::new(
+        parts
+            .people
+            .into_iter()
+            .map(|joining| {
+                Ok(JoiningPerson {
+                    person: person_id(joining.person)?,
+                    binding: binding(joining.binding)?,
+                })
+            })
+            .collect::<Result<_, WireError>>()?,
+    ))?;
+    Ok(Acceptance {
+        invite: domain(InviteId::new(parts.invite))?,
+        enterprise: domain(EnterpriseId::new(parts.enterprise))?,
+        organization: organization(parts.organization)?,
+        current_enterprise: domain(EnterpriseId::new(parts.current_enterprise))?,
+        keys: org_keys(parts.keys)?,
+        origin: origin(parts.origin)?,
+        people,
+    })
+}
+
+pub(crate) fn wire_joining(acceptance: &Acceptance) -> Vec<WireJoiningPerson> {
+    acceptance
+        .people
+        .iter()
+        .map(|joining| WireJoiningPerson {
+            person: joining.person.as_str().to_owned(),
+            binding: wire_binding(&joining.binding),
+        })
+        .collect()
+}
+
 fn acceptance(wire: WireAcceptance) -> Result<(Acceptance, [u8; SIGNATURE_BYTES]), WireError> {
     let proof = decode_bytes::<SIGNATURE_BYTES>(&wire.proof, "proof")?;
-    if wire.people.len() > MAX_PUBLISHED_PEOPLE {
-        return Err(malformed("people: too many"));
-    }
-    distinct(&wire.people, |joining| joining.person.clone(), "people")?;
-    let people = wire
-        .people
-        .into_iter()
-        .map(|joining| {
-            Ok(JoiningPerson {
-                person: person_id(joining.person)?,
-                binding: binding(joining.binding)?,
-            })
-        })
-        .collect::<Result<_, WireError>>()?;
-    Ok((
-        Acceptance {
-            invite: domain(InviteId::new(wire.invite))?,
-            enterprise: domain(EnterpriseId::new(wire.enterprise))?,
-            organization: organization(wire.organization)?,
-            current_enterprise: domain(EnterpriseId::new(wire.current_enterprise))?,
-            keys: org_keys(wire.keys)?,
-            origin: origin(wire.origin)?,
-            people,
-        },
-        proof,
-    ))
+    let accepted = acceptance_of(AcceptanceParts {
+        invite: wire.invite,
+        enterprise: wire.enterprise,
+        organization: wire.organization,
+        current_enterprise: wire.current_enterprise,
+        keys: wire.keys,
+        origin: wire.origin,
+        people: wire.people,
+    })?;
+    Ok((accepted, proof))
 }
 
 fn admin_change(wire: WireAdminChange) -> Result<AdminChange, WireError> {
@@ -811,7 +882,7 @@ fn admin_change(wire: WireAdminChange) -> Result<AdminChange, WireError> {
             expires_at_ms,
         } => AdminChange::Invite {
             organization_name: domain(OrgName::new(organization_name))?,
-            expires_at_ms: milliseconds(expires_at_ms)?,
+            expires_at_ms: instant(expires_at_ms)?,
         },
         WireAdminChange::WithdrawInvite { invite } => AdminChange::WithdrawInvite {
             invite: domain(InviteId::new(invite))?,
@@ -920,7 +991,7 @@ pub fn decode_request(text: &str) -> Result<Request, WireError> {
         "enterprise.offer" | "enterprise.withdrawOffer" => {
             let params: OfferParams = value(params)?;
             let subject = subject(params.subject)?;
-            let offer_revision = counter(params.offer_revision)?;
+            let offer_revision = revision(params.offer_revision)?;
             if method == "enterprise.offer" {
                 Call::Offer {
                     subject,
@@ -1035,7 +1106,11 @@ fn wire_view(view: &EnterpriseView) -> WireView {
     }
 }
 
-fn parse_enum<T: Copy>(all: &[T], text: &str, name: fn(T) -> &'static str) -> Result<T, WireError> {
+pub(crate) fn parse_enum<T: Copy>(
+    all: &[T],
+    text: &str,
+    name: fn(T) -> &'static str,
+) -> Result<T, WireError> {
     all.iter()
         .copied()
         .find(|item| name(*item) == text)

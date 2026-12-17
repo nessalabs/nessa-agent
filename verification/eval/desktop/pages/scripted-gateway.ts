@@ -143,7 +143,7 @@ export async function openScriptedGatewayPage(
       consoleErrors.push(msg.text())
   })
 
-  let subscriptions = 0
+  let subscriptions = 1_000_000
   const { checkedAnswer, checkedEvent, productMethodResults } = await loadProductShapes()
   const unknown = (options.methods ?? []).filter(
     (method) => !Object.hasOwn(productMethodResults, method),
@@ -323,6 +323,8 @@ export async function openScriptedGatewayPage(
             ok: true,
             payload: { subscriptionId: String(params.subscriptionId ?? "") },
           }
+        } else if (frame.method === "remote.list") {
+          result = { ok: true, payload: { items: [] } }
         } else if (frame.method === "voice.status") {
           result = { ok: true, payload: { keySaved: false, model: "gpt-realtime" } }
         } else if (frame.method === "share.received") {

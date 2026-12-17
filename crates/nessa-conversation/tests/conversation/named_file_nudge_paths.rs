@@ -47,6 +47,20 @@ fn spec_nudge_005_a_document_or_page_the_turn_created_is_a_candidate() {
             Some("# old\n"),
         ),
         write("d", ToolKind::Edit, ToolStatus::Completed, "main.rs", None),
+        write(
+            "h",
+            ToolKind::Edit,
+            ToolStatus::Completed,
+            "issues.dashboard.json",
+            None,
+        ),
+        write(
+            "i",
+            ToolKind::Edit,
+            ToolStatus::Completed,
+            "issues.json",
+            None,
+        ),
         write("e", ToolKind::Edit, ToolStatus::Failed, "draft.md", None),
         write("f", ToolKind::Read, ToolStatus::Completed, "notes.md", None),
         write(
@@ -61,8 +75,12 @@ fn spec_nudge_005_a_document_or_page_the_turn_created_is_a_candidate() {
     assert_eq!(
         first,
         FirstSeen {
-            created: vec![(1, "/w/brief.md".to_owned()), (2, "site.html".to_owned())],
-            seen: Vec::new(),
+            created: vec![
+                (1, "/w/brief.md".to_owned()),
+                (2, "site.html".to_owned()),
+                (5, "issues.dashboard.json".to_owned()),
+            ],
+            seen: vec![(3, "README.md".to_owned()), (4, "main.rs".to_owned())],
         }
     );
 }

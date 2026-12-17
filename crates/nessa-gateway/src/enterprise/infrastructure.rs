@@ -37,6 +37,7 @@ impl AuthorityFeed for InProcessFeed {
             })),
             ViewAnswer::NotModified => FeedAnswer::NotModified,
             ViewAnswer::NotHeld => FeedAnswer::NotHeld,
+            ViewAnswer::Unavailable => FeedAnswer::Unreachable,
         }
     }
 }

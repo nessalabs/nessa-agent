@@ -1039,7 +1039,13 @@ pub(super) async fn product_state(
     if let Some((hub, host)) = prepare_terminal_runtime(namespace, helper) {
         product = product.with_terminals(hub, host);
     }
-    if let Some(probe) = issue_provider(namespace) {
+    let mirrors = issues.as_ref().map(|issues| {
+        (
+            issues.store.clone() as Arc<dyn nessa_issues::application::MirrorStore>,
+            issues.store.clone() as Arc<dyn nessa_issues::application::ProviderWriteJournal>,
+        )
+    });
+    if let Some(probe) = issue_provider(namespace, mirrors) {
         product = product.with_provider_probe(probe);
     }
     if let Some(issues) = issues {
@@ -1274,15 +1280,38 @@ pub(super) async fn product_state(
     })
 }
 
-fn issue_provider(namespace: &Path) -> Option<Probe> {
+fn issue_provider(
+    namespace: &Path,
+    mirrors: Option<(
+        Arc<dyn nessa_issues::application::MirrorStore>,
+        Arc<dyn nessa_issues::application::ProviderWriteJournal>,
+    )>,
+) -> Option<Probe> {
     let program = std::path::PathBuf::from(std::env::var_os("NESSA_ISSUE_PROVIDER_PROGRAM")?);
+    let scope = std::env::var("NESSA_ISSUE_PROVIDER_SCOPE").ok()?;
+    let mcp = match std::env::var("NESSA_ISSUE_PROVIDER_PROTOCOL")
+        .ok()
+        .as_deref()
+    {
+        None => false,
+        Some("mcp") => true,
+        Some(_) => return None,
+    };
+    let mut scopes: Vec<String> = scope.split_whitespace().map(str::to_owned).collect();
+    scopes.sort();
     let probe = Probe::local(
         program,
-        std::env::var("NESSA_ISSUE_PROVIDER_SCOPE").ok()?,
+        if mcp { scopes.first()?.clone() } else { scope },
         std::env::var("NESSA_ISSUE_PROVIDER_ORGANIZATION").ok()?,
         std::env::var("NESSA_ISSUE_PROVIDER_PRINCIPAL").ok()?,
         namespace.join("provider-probe-audit"),
     )?;
+    let probe = if mcp {
+        let (mirrors, journal) = mirrors?;
+        probe.over_mcp(scopes, mirrors, journal, Arc::new(RuntimeClock::new()))?
+    } else {
+        probe
+    };
     match (
         std::env::var_os("NESSA_ISSUE_PROVIDER_ID"),
         std::env::var_os("NESSA_ISSUE_PROVIDER_PROJECT"),

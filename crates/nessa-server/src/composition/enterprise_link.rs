@@ -1,5 +1,6 @@
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{pairing::DeviceKey, OrganizationId};
+use nessa_enterprise::application::{EnterpriseStore, StoreAnswer};
 use nessa_enterprise::domain::{
     Actor, EnterpriseRecord, MembershipSource, PinnedKeys, DEFAULT_MAX_AGE_MS,
 };
@@ -50,15 +51,22 @@ pub(super) async fn of_one(start: OfOne<'_>) -> Option<Arc<EnterpriseLink>> {
     };
     let enterprise = record.id().clone();
     let authority = Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS));
-    if let Err(refusal) = authority
-        .create(record, Actor::Authority, start.clock.unix_milliseconds())
+    match authority
+        .found(record, &Actor::Authority, start.clock.unix_milliseconds())
         .await
     {
-        tracing::warn!(
-            refusal = refusal.as_str(),
-            "no enterprise of one: founding refused"
-        );
-        return None;
+        StoreAnswer::Committed(_) => {}
+        StoreAnswer::Refused(refusal) => {
+            tracing::warn!(
+                refusal = refusal.as_str(),
+                "no enterprise of one: founding refused"
+            );
+            return None;
+        }
+        other => {
+            tracing::warn!(answer = ?other, "no enterprise of one: founding did not commit");
+            return None;
+        }
     }
     let feed = Arc::new(InProcessFeed::new(
         authority,

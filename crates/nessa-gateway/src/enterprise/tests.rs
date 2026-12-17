@@ -6,6 +6,7 @@ use super::infrastructure::InProcessFeed;
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PersonName};
+use nessa_enterprise::application::{EnterpriseStore, StoreAnswer};
 use nessa_enterprise::domain::{
     Actor, Binding, ClientId, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne,
     EnterpriseRecord, EnterpriseView, HeldMark, IdentitySource, Issuer, Membership,
@@ -315,8 +316,8 @@ async fn an_unreachable_authority_keeps_the_held_view_until_it_ages() {
 async fn the_in_process_authority_serves_the_enterprise_of_one() {
     let authority = Arc::new(MemoryAuthority::new(MAX_AGE_MS));
     let organization = org("solo");
-    authority
-        .create(
+    let founded = authority
+        .found(
             EnterpriseRecord::of_one(EnterpriseOfOne {
                 id: enterprise("solo-e"),
                 name: EnterpriseName::new("solo").unwrap(),
@@ -326,11 +327,11 @@ async fn the_in_process_authority_serves_the_enterprise_of_one() {
                 keys: OrgKeys::new(vec![key(1)]).unwrap(),
                 origin: None,
             }),
-            Actor::Authority,
+            &Actor::Authority,
             0,
         )
-        .await
-        .unwrap();
+        .await;
+    assert!(matches!(founded, StoreAnswer::Committed(_)));
     let clock = Arc::new(ManualClock(AtomicU64::new(5_000)));
     let feed = Arc::new(InProcessFeed::new(
         authority,

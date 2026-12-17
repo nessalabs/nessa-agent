@@ -4,8 +4,8 @@ use common::*;
 use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::domain::{
     decide, Acceptance, Actor, AdminSet, Admins, Change, ChangeFacts, Commit, Decision,
-    EnterpriseRecord, InviteStatus, JoiningPerson, OrgHolder, OrgName, OrgPolicy, OrgState,
-    Permission, PersonId, Refusal, Revision, ShareSubject, Standing,
+    EnterpriseRecord, InviteStatus, JoiningPeople, JoiningPerson, Milliseconds, OrgHolder, OrgName,
+    OrgPolicy, OrgState, Permission, PersonId, Refusal, Revision, ShareSubject, Standing,
 };
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 
@@ -46,7 +46,7 @@ fn acceptance(
         current_enterprise: solo(organization),
         keys: keys(9),
         origin: None,
-        people,
+        people: JoiningPeople::new(people).unwrap(),
     }
 }
 
@@ -59,7 +59,7 @@ fn alphabet() -> Vec<(Actor, Change)> {
             Change::Invite {
                 invite: invite("i1"),
                 organization_name: OrgName::new("Org One").unwrap(),
-                expires_at_ms: EXPIRES,
+                expires_at_ms: Milliseconds::new(EXPIRES).unwrap(),
             },
         ),
         (
@@ -67,7 +67,7 @@ fn alphabet() -> Vec<(Actor, Change)> {
             Change::Invite {
                 invite: invite("i2"),
                 organization_name: OrgName::new("Org Two").unwrap(),
-                expires_at_ms: EXPIRES,
+                expires_at_ms: Milliseconds::new(EXPIRES).unwrap(),
             },
         ),
         (
@@ -283,7 +283,7 @@ fn alphabet() -> Vec<(Actor, Change)> {
             Change::Offer {
                 resource_org: o1(),
                 subject: ShareSubject::Person(pc()),
-                offer_revision: 1,
+                offer_revision: Revision::new(1).unwrap(),
             },
         ),
         (
@@ -291,7 +291,7 @@ fn alphabet() -> Vec<(Actor, Change)> {
             Change::WithdrawOffer {
                 resource_org: o1(),
                 subject: ShareSubject::Person(pc()),
-                offer_revision: 1,
+                offer_revision: Revision::new(1).unwrap(),
             },
         ),
         (
@@ -299,7 +299,7 @@ fn alphabet() -> Vec<(Actor, Change)> {
             Change::WithdrawOffer {
                 resource_org: o1(),
                 subject: ShareSubject::Person(pc()),
-                offer_revision: 2,
+                offer_revision: Revision::new(2).unwrap(),
             },
         ),
         (
@@ -307,7 +307,7 @@ fn alphabet() -> Vec<(Actor, Change)> {
             Change::Offer {
                 resource_org: o1(),
                 subject: ShareSubject::Person(pc()),
-                offer_revision: 3,
+                offer_revision: Revision::new(3).unwrap(),
             },
         ),
         (
@@ -318,7 +318,7 @@ fn alphabet() -> Vec<(Actor, Change)> {
                     organization: o1(),
                     group: group("t1"),
                 },
-                offer_revision: 1,
+                offer_revision: Revision::new(1).unwrap(),
             },
         ),
         (
@@ -329,7 +329,7 @@ fn alphabet() -> Vec<(Actor, Change)> {
                     organization: o1(),
                     group: group("t1"),
                 },
-                offer_revision: 1,
+                offer_revision: Revision::new(1).unwrap(),
             },
         ),
     ];
@@ -411,7 +411,7 @@ fn two_joined() -> EnterpriseRecord {
             Change::Invite {
                 invite: invite(name),
                 organization_name: OrgName::new("Org").unwrap(),
-                expires_at_ms: EXPIRES,
+                expires_at_ms: Milliseconds::new(EXPIRES).unwrap(),
             },
         )
     };
@@ -576,7 +576,7 @@ fn oracle(
                 (not_person, Refusal::NotPermitted),
                 (record.is_of_one(), Refusal::EnterpriseOfOne),
                 (record.invite(name).is_some(), Refusal::InviteSpent),
-                (*expires_at_ms <= now_ms, Refusal::InviteExpired),
+                (expires_at_ms.get() <= now_ms, Refusal::InviteExpired),
             ]),
             Expect::Commit,
         ),
@@ -761,7 +761,7 @@ fn oracle(
                 None if record
                     .offer(resource_org, subject)
                     .max(record.withdrawn(resource_org, subject))
-                    .is_some_and(|held| held >= *offer_revision) =>
+                    .is_some_and(|held| held >= offer_revision.get()) =>
                 {
                     Expect::Unchanged
                 }
@@ -775,11 +775,11 @@ fn oracle(
         } => {
             let ends_live = record
                 .offer(resource_org, subject)
-                .is_some_and(|live| live <= *offer_revision);
+                .is_some_and(|live| live <= offer_revision.get());
             let raises_mark = record.offer(resource_org, subject).is_none()
                 && record
                     .withdrawn(resource_org, subject)
-                    .is_none_or(|mark| mark < *offer_revision)
+                    .is_none_or(|mark| mark < offer_revision.get())
                 && record.holds(resource_org)
                 && subject_refusal(record, subject).is_none();
             if ends_live || raises_mark {
@@ -961,7 +961,7 @@ fn holds_its_own_effect(before: &EnterpriseRecord, after: &EnterpriseRecord, cha
             let made = after.invite(name).expect("the invite is kept");
             assert_eq!(made.status(BEFORE), InviteStatus::Open);
             assert_eq!(made.organization_name(), organization_name);
-            assert_eq!(made.expires_at_ms(), *expires_at_ms);
+            assert_eq!(made.expires_at_ms(), expires_at_ms.get());
         }
         Change::WithdrawInvite { invite: name } => assert_eq!(
             after.invite(name).map(|found| found.status(BEFORE)),
@@ -1040,7 +1040,10 @@ fn holds_its_own_effect(before: &EnterpriseRecord, after: &EnterpriseRecord, cha
             resource_org,
             subject,
             offer_revision,
-        } => assert_eq!(after.offer(resource_org, subject), Some(*offer_revision)),
+        } => assert_eq!(
+            after.offer(resource_org, subject),
+            Some(offer_revision.get())
+        ),
         Change::WithdrawOffer {
             resource_org,
             subject,
@@ -1049,7 +1052,7 @@ fn holds_its_own_effect(before: &EnterpriseRecord, after: &EnterpriseRecord, cha
             assert_eq!(after.offer(resource_org, subject), None);
             assert_eq!(
                 after.withdrawn(resource_org, subject),
-                Some(*offer_revision)
+                Some(offer_revision.get())
             );
             assert!(after
                 .publication(resource_org)
@@ -1354,7 +1357,7 @@ fn an_org_joins_only_while_no_other_enterprise_holds_it() {
             Change::Invite {
                 invite: invite("i1"),
                 organization_name: OrgName::new("One").unwrap(),
-                expires_at_ms: EXPIRES,
+                expires_at_ms: Milliseconds::new(EXPIRES).unwrap(),
             },
         ),
         (
@@ -1362,7 +1365,7 @@ fn an_org_joins_only_while_no_other_enterprise_holds_it() {
             Change::Invite {
                 invite: invite("i2"),
                 organization_name: OrgName::new("Two").unwrap(),
-                expires_at_ms: EXPIRES,
+                expires_at_ms: Milliseconds::new(EXPIRES).unwrap(),
             },
         ),
         (

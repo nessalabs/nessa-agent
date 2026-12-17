@@ -83,6 +83,14 @@ const openArtifactChat = async (page) => {
   await page.locator("[data-artifact-chip]").first().waitFor()
 }
 
+const openDashboardChat = async (page) => {
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.keyboard.type("Dashboard of open and closed issues")
+  await page.keyboard.press("Enter")
+  await page.locator('[data-artifact-chip$=".dashboard.json"]').first().click()
+  await page.locator("[data-dashboard]").waitFor()
+}
+
 const artifactSources = [
   ARTIFACTS,
   "src/desktop/workspace/ui/chat-views/",
@@ -321,6 +329,34 @@ export const screens = [
       await page.waitForTimeout(600)
     },
     sources: artifactSources,
+  },
+  {
+    name: "artifact-dashboard",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openDashboardChat(page)
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      `${ARTIFACTS}dashboard/`,
+      `${ARTIFACTS}artifact-chip.tsx`,
+      `${ARTIFACTS}artifact-glyph.tsx`,
+    ],
+  },
+  {
+    name: "artifact-dashboard-trace",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openDashboardChat(page)
+      await page.locator("[data-dashboard-tile] [data-traced]").first().click()
+      await page.locator("[data-dashboard-trace]").waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: [`${ARTIFACTS}dashboard/`],
   },
   {
     name: "artifact-outputs",
@@ -1493,6 +1529,23 @@ export const screens = [
     sources: [
       "src/desktop/ui/change-review.tsx",
       "src/desktop/issues/ui/provider-cards.tsx",
+    ],
+  },
+  {
+    name: "issue-provider-mirrored",
+    page: "/issue-provider-preview.html?view=mirrored",
+    ready: ".issues-list-row",
+    size: { width: 1440, height: 840 },
+    open: async (page) => {
+      const rows = page.locator("[data-showing=list] .issues-list-row")
+      await rows.nth(1).waitFor()
+      if ((await rows.count()) !== 2) throw new Error("a saved provider task shows once")
+      await page.getByText("Board", { exact: true }).first().click()
+      await page.locator(".issue-card").nth(1).waitFor()
+    },
+    sources: [
+      "src/desktop/issues/ui/issues-view.tsx",
+      "src/desktop/issues/model/issue-copy.ts",
     ],
   },
   {

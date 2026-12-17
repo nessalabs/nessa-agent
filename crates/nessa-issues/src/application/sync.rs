@@ -197,6 +197,10 @@ impl IssueSources {
     ) -> super::ports::IssueFuture<'_, super::provider::Checkpoint> {
         self.store.checkpoint(binding)
     }
+    pub fn mirrors_changed(&self, owner: &Owner, project: &ProjectId) {
+        self.notifier.source_changed(owner, project);
+    }
+
     pub async fn apply_page(
         &self,
         binding: super::provider::Binding,
@@ -845,7 +849,7 @@ impl Run<'_> {
             {
                 change = Some(match change {
                     None => edited,
-                    Some(first) => merge(first, edited),
+                    Some(first) => first.then(edited),
                 });
             }
         }
@@ -1018,19 +1022,6 @@ impl Run<'_> {
             )
             .await;
         self.fenced(report, swept)
-    }
-}
-
-fn merge(first: Change, mut second: Change) -> Change {
-    second.issue.version = first.issue.version;
-    let mut events = first.events;
-    events.append(&mut second.events);
-    let mut ended = first.ended;
-    ended.append(&mut second.ended);
-    Change {
-        issue: second.issue,
-        events,
-        ended,
     }
 }
 
