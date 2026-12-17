@@ -26,7 +26,12 @@ export const probes = [
     expectedRules: ["HandedOverKept"],
     mutate: off("HandoverAddsOnly"),
   },
-  { document, name: "Witness: a leave finishes", expectedRules: ["Witness"], mutate: witness("NoFinish") },
+  {
+    document,
+    name: "Witness: a leave finishes",
+    expectedRules: ["Witness"],
+    mutate: witness("NoFinish"),
+  },
   {
     document,
     name: "Witness: a bind is in flight while Leaving",

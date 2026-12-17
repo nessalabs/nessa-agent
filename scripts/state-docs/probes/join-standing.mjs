@@ -20,7 +20,12 @@ export const probes = [
     expectedRules: ["JoinKeepsStanding"],
     mutate: off("CheckAtCommit"),
   },
-  { document, name: "Witness: an organization joins", expectedRules: ["Witness"], mutate: witness("NoJoin") },
+  {
+    document,
+    name: "Witness: an organization joins",
+    expectedRules: ["Witness"],
+    mutate: witness("NoJoin"),
+  },
   {
     document,
     name: "Witness: a person suspended in the enterprise of one joins",
