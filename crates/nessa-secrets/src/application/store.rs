@@ -4,7 +4,7 @@ use nessa_deployment::Epoch;
 
 use super::{
     seal::{open, seal, SealedRow},
-    signer::{reserved, signer_key},
+    signer::{private, reserved},
     wrap::{KeyWraps, WrapError},
 };
 use crate::domain::{SecretApplied, SecretBody, SecretRef, SecretRevision, Stored};
@@ -66,7 +66,7 @@ impl SecretReader {
     }
 
     pub fn load(&self, at: &SecretRef) -> Result<Option<Stored>, SecretError> {
-        if *at == signer_key() {
+        if private(at) {
             return Err(SecretError::Reserved(at.clone()));
         }
         self.sealed(at)
@@ -81,6 +81,12 @@ impl SecretReader {
             body: open(&self.wraps, at, &row)?,
         }))
     }
+}
+
+pub(crate) enum Sealed {
+    Absent,
+    Unchanged,
+    Changed(Stored),
 }
 
 #[derive(Clone)]
@@ -127,8 +133,23 @@ impl SecretStore {
         self.rows.apply(epoch, at, expected, Some(&row))
     }
 
-    pub(crate) fn signing_key(&self) -> Result<Option<Stored>, SecretError> {
-        self.reader.sealed(&signer_key())
+    pub(crate) fn sealed(&self, at: &SecretRef) -> Result<Option<Stored>, SecretError> {
+        self.reader.sealed(at)
+    }
+
+    pub(crate) fn sealed_unless(
+        &self,
+        at: &SecretRef,
+        known: SecretRevision,
+    ) -> Result<Sealed, SecretError> {
+        Ok(match self.rows.load(at)? {
+            None => Sealed::Absent,
+            Some((revision, _)) if revision == known => Sealed::Unchanged,
+            Some((revision, row)) => Sealed::Changed(Stored {
+                revision,
+                body: open(&self.reader.wraps, at, &row)?,
+            }),
+        })
     }
 
     pub fn revision(&self, at: &SecretRef) -> Result<SecretRevision, SecretError> {

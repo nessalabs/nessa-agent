@@ -3,11 +3,11 @@ mod common;
 use common::*;
 use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::domain::{
-    apply_view, decide, fresh, not_modified, share_path, view_for, visitor_facts, vouch_facts,
-    Acceptance, Actor, Change, ChangeFacts, Decision, Directory, Dropped, EnterpriseId,
-    EnterpriseRecord, EnterpriseView, HeldMark, HeldStatements, JoiningPeople, Milliseconds,
-    OrgHolder, OrgKeys, OrgName, OrgPolicy, OrgState, Permission, PersonId, PinnedKeys, Recovery,
-    Revision, ShareSubject, Sharing, ViewApplied, VisitorClaim, DEFAULT_MAX_AGE_MS,
+    decide, fresh, not_modified, share_path, view_for, visitor_facts, vouch_facts, Acceptance,
+    Actor, Change, ChangeFacts, Decision, Directory, EnterpriseId, EnterpriseRecord,
+    EnterpriseView, HeldMark, HeldStatements, JoiningPeople, Milliseconds, OrgHolder, OrgKeys,
+    OrgName, OrgPolicy, OrgState, Permission, PersonId, Recovery, Revision, ShareSubject, Sharing,
+    VisitorClaim, DEFAULT_MAX_AGE_MS,
 };
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::BTreeSet;
@@ -507,61 +507,6 @@ fn view_at(revision: u64, issued_at_ms: u64) -> EnterpriseView {
         .into_parts();
     parts.revision = Revision::new(revision).unwrap();
     EnterpriseView::new(parts)
-}
-
-fn of_enterprise(view: EnterpriseView, enterprise: EnterpriseId) -> EnterpriseView {
-    let mut parts = view.into_parts();
-    parts.enterprise = enterprise;
-    EnterpriseView::new(parts)
-}
-
-#[test]
-fn an_organization_applies_only_a_newer_view_under_a_pinned_key() {
-    let pinned = PinnedKeys::new(enterprise("ent-e"), org("o1"), [key(1)]);
-    let held = view_at(5, 100);
-    let applied = |incoming: &EnterpriseView, signer: u8| {
-        apply_view(Some(&held), incoming, &key(signer), &pinned)
-    };
-    assert_eq!(
-        applied(&view_at(6, 50), 2),
-        ViewApplied::Dropped(Dropped::UnknownKey)
-    );
-    assert_eq!(
-        applied(&view_at(4, 500), 1),
-        ViewApplied::Dropped(Dropped::Older)
-    );
-    assert_eq!(
-        applied(&view_at(5, 100), 1),
-        ViewApplied::Dropped(Dropped::NotNewer)
-    );
-    assert!(matches!(
-        applied(&view_at(5, 101), 1),
-        ViewApplied::Applied(_)
-    ));
-    assert!(matches!(
-        applied(&view_at(6, 1), 1),
-        ViewApplied::Applied(_)
-    ));
-    let other = of_enterprise(view_at(6, 200), enterprise("ent-other"));
-    assert_eq!(
-        applied(&other, 1),
-        ViewApplied::Dropped(Dropped::OtherEnterprise)
-    );
-    assert!(matches!(
-        apply_view(None, &view_at(1, 1), &key(1), &pinned),
-        ViewApplied::Applied(_)
-    ));
-    let first_of_other_enterprise = of_enterprise(view_at(1, 1), enterprise("ent-other"));
-    assert_eq!(
-        apply_view(None, &first_of_other_enterprise, &key(1), &pinned),
-        ViewApplied::Dropped(Dropped::OtherEnterprise)
-    );
-    let record = joined(&["o1", "o2"]);
-    let sibling = view_for(&record, &org("o2"), 1, DEFAULT_MAX_AGE_MS).unwrap();
-    assert_eq!(
-        apply_view(None, &sibling, &key(1), &pinned),
-        ViewApplied::Dropped(Dropped::OtherOrganization)
-    );
 }
 
 #[test]

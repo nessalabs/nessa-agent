@@ -25,10 +25,11 @@ pub use values::{
     Sharing, Standing, Subject, VerifiedEmail, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES, MAX_NAME_CHARS,
     MAX_REVISION, MAX_SUBJECT_BYTES,
 };
+pub(crate) use view::{apply_view, CheckedChain};
 pub use view::{
-    apply_view, fresh, not_modified, view_for, Dropped, EnterpriseView, HeldMark, Membership,
-    OrgEntry, PinnedKeys, TeamEntry, TeamMembers, ViewApplied, ViewOffer, ViewParts,
-    DEFAULT_MAX_AGE_MS,
+    fresh, not_modified, view_for, AuthorityRotation, Dropped, EnterpriseView, HeldMark,
+    Membership, OrgEntry, PinnedKeys, SignedRotation, TeamEntry, TeamMembers, ViewApplied,
+    ViewOffer, ViewParts, DEFAULT_MAX_AGE_MS, MAX_KEPT_ROTATIONS, SIGNATURE_BYTES,
 };
 pub use visitor::{
     share_path, visitor_facts, vouch_facts, HeldStatements, VisitorClaim, VisitorFacts, VouchFacts,

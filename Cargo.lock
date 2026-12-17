@@ -4250,6 +4250,7 @@ dependencies = [
  "nessa-deployment",
  "nessa-local-storage",
  "nessa-postgres",
+ "nessa-secrets",
  "nessa-sql",
  "nessa-timer",
  "nessa-types",

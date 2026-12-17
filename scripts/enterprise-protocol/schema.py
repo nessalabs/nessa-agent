@@ -25,6 +25,7 @@ def build(codes, transport):
      "Signature":{"type":"string","pattern":"^[A-Za-z0-9_-]{86}$","description":"A 64-byte Ed25519 signature, base64url without padding."},
      "Origin":{"type":"string","minLength":8,"maxLength":2048,"pattern":"^[Hh][Tt][Tt][Pp][Ss]?://","description":"An http or https origin with no path, as nessa_types::http_origin::HttpOrigin parses it."},
      "Keys":arr(ref("DeviceKey"),4,1,True),
+     "Rotation":{**obj({"from":ref("DeviceKey"),"to":ref("DeviceKey"),"signature":ref("Signature")}),"description":"The authority's view signing key replaced: from the key it replaces to one new key, signed by `from` over the canonical bytes of {from, to} under the domain nessa-enterprise-rotation/v1 (nessa_enterprise::infrastructure::signer)."},
      "Binding":obj({"issuer":text255,"client":text255,"subject":text255}),
      "Directory":{"enum":["listed","hidden"]},
      "Sharing":{"enum":["on","off"]},
@@ -83,7 +84,7 @@ def build(codes, transport):
     refusals=list(codes)
     defs["ErrorCode"]={"enum":refusals+transport,"description":"A refusal of nessa_enterprise::domain::Refusal by its code, or conflict (the expected revision is not the stored one: read again), unknown_enterprise, busy (still conflicting after the authority's own retries), unavailable (the store could not write the change and its audit together, so nothing was committed), malformed."}
     defs["Result"]={"oneOf":[
-     obj({"kind":{"const":"view"},"view":ref("EnterpriseView"),"signature":ref("Signature")}),
+     obj({"kind":{"const":"view"},"view":ref("EnterpriseView"),"signature":{**ref("Signature"),"description":"Signed by the authority's current key over the canonical bytes of `view` (see Signing) under the domain nessa-enterprise-view/v1."},"rotations":{**arr(ref("Rotation"),8),"description":"The rotations the authority keeps, oldest first (nessa_enterprise::domain::MAX_KEPT_ROTATIONS)."}}),
      obj({"kind":{"const":"notModified"}}),
      obj({"kind":{"const":"committed"},"revision":ref("Revision")}),
      obj({"kind":{"const":"unchanged"}}),
@@ -92,7 +93,10 @@ def build(codes, transport):
      obj({"id":ref("RequestId"),"result":ref("Result")}),
      obj({"id":ref("RequestId"),"error":obj({"code":ref("ErrorCode"),"message":{"type":"string","maxLength":1024}})})]}
     defs["WireCase"]=obj({"name":{"type":"string","minLength":1},"def":{"enum":["Request","Response"]},"value":{},"schema":{"type":"boolean"},"decoder":{"type":"boolean"}})
-    defs["Vectors"]=obj({"version":{"const":1},"wire":arr(ref("WireCase"))})
+    defs["SigningCase"]=obj({"name":{"type":"string","minLength":1},"value":{},"canonical":{"type":"string"}})
+    defs["Signing"]={"description":"What a signature covers: the value's canonical bytes, UTF-8 JSON with no whitespace, object keys sorted (every key here is ASCII, so byte order is UTF-16 order as in RFC 8785), strings escaped as JSON.stringify escapes them, integers only. The message signed is the signing domain and these bytes, each after its length as 8 bytes big-endian (nessa_secrets SigningDomain), and the signature is Ed25519.","type":"array","items":ref("SigningCase")}
+    defs["KnownAnswer"]={**obj({"case":{"type":"string","minLength":1},"seed":{"type":"string","pattern":"^[0-9a-f]{64}$"},"domain":{"type":"string","minLength":1},"public":ref("DeviceKey"),"signature":ref("Signature")}),"description":"An Ed25519 signature made from a fixed test seed over the named signing case under the domain, so any implementation can check its framing and canonical bytes against an independent signer."}
+    defs["Vectors"]=obj({"version":{"const":1},"wire":arr(ref("WireCase")),"signing":ref("Signing"),"knownAnswer":ref("KnownAnswer")})
     schema={"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"nessa:enterprise/v1",
      "title":"Enterprise above organizations: what an organization gateway and a served enterprise authority send each other",
      "$comment":"File protocol/enterprise/v1.json, owned by E0 (docs/design/enterprise-layer/contracts.md section 6), written with protocol/enterprise/vectors.json by scripts/enterprise-protocol/generate.py; edit the generator, never this file. Every bound here is checked against the Rust constant that owns it in crates/nessa-enterprise/tests/wire.rs. Rust authority: crate nessa-enterprise, module infrastructure::wire (serde, deny_unknown_fields); crates/nessa-enterprise/tests/wire.rs runs protocol/enterprise/vectors.json through that decoder and this schema, and scripts/enterprise-vectors.test.mjs checks the vectors against this schema. The caller is an organization gateway over mutual TLS with its workload identity; calls that act for the organization carry an organization statement, so offer and publish name no caller.",

@@ -106,6 +106,27 @@
       "minItems": 1,
       "uniqueItems": true
     },
+    "Rotation": {
+      "type": "object",
+      "properties": {
+        "from": {
+          "$ref": "#/$defs/DeviceKey"
+        },
+        "to": {
+          "$ref": "#/$defs/DeviceKey"
+        },
+        "signature": {
+          "$ref": "#/$defs/Signature"
+        }
+      },
+      "required": [
+        "from",
+        "signature",
+        "to"
+      ],
+      "additionalProperties": false,
+      "description": "The authority's view signing key replaced: from the key it replaces to one new key, signed by `from` over the canonical bytes of {from, to} under the domain nessa-enterprise-rotation/v1 (nessa_enterprise::infrastructure::signer)."
+    },
     "Binding": {
       "type": "object",
       "properties": {
@@ -1255,11 +1276,21 @@
               "$ref": "#/$defs/EnterpriseView"
             },
             "signature": {
-              "$ref": "#/$defs/Signature"
+              "$ref": "#/$defs/Signature",
+              "description": "Signed by the authority's current key over the canonical bytes of `view` (see Signing) under the domain nessa-enterprise-view/v1."
+            },
+            "rotations": {
+              "type": "array",
+              "items": {
+                "$ref": "#/$defs/Rotation"
+              },
+              "maxItems": 8,
+              "description": "The rotations the authority keeps, oldest first (nessa_enterprise::domain::MAX_KEPT_ROTATIONS)."
             }
           },
           "required": [
             "kind",
+            "rotations",
             "signature",
             "view"
           ],
@@ -1403,6 +1434,64 @@
       ],
       "additionalProperties": false
     },
+    "SigningCase": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {},
+        "canonical": {
+          "type": "string"
+        }
+      },
+      "required": [
+        "canonical",
+        "name",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "Signing": {
+      "description": "What a signature covers: the value's canonical bytes, UTF-8 JSON with no whitespace, object keys sorted (every key here is ASCII, so byte order is UTF-16 order as in RFC 8785), strings escaped as JSON.stringify escapes them, integers only. The message signed is the signing domain and these bytes, each after its length as 8 bytes big-endian (nessa_secrets SigningDomain), and the signature is Ed25519.",
+      "type": "array",
+      "items": {
+        "$ref": "#/$defs/SigningCase"
+      }
+    },
+    "KnownAnswer": {
+      "type": "object",
+      "properties": {
+        "case": {
+          "type": "string",
+          "minLength": 1
+        },
+        "seed": {
+          "type": "string",
+          "pattern": "^[0-9a-f]{64}$"
+        },
+        "domain": {
+          "type": "string",
+          "minLength": 1
+        },
+        "public": {
+          "$ref": "#/$defs/DeviceKey"
+        },
+        "signature": {
+          "$ref": "#/$defs/Signature"
+        }
+      },
+      "required": [
+        "case",
+        "domain",
+        "public",
+        "seed",
+        "signature"
+      ],
+      "additionalProperties": false,
+      "description": "An Ed25519 signature made from a fixed test seed over the named signing case under the domain, so any implementation can check its framing and canonical bytes against an independent signer."
+    },
     "Vectors": {
       "type": "object",
       "properties": {
@@ -1414,9 +1503,17 @@
           "items": {
             "$ref": "#/$defs/WireCase"
           }
+        },
+        "signing": {
+          "$ref": "#/$defs/Signing"
+        },
+        "knownAnswer": {
+          "$ref": "#/$defs/KnownAnswer"
         }
       },
       "required": [
+        "knownAnswer",
+        "signing",
         "version",
         "wire"
       ],
