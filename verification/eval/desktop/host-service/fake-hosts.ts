@@ -112,8 +112,7 @@ export function hostBundle(
   const processes = systemProcesses()
   const tree = join(scratch, `runtime-${version}`)
   mkdirSync(tree, { recursive: true })
-  if (broken) writeFileSync(join(tree, "nessa"), "#!/bin/sh\nexit 3\n", { mode: 0o755 })
-  else copyFileSync(nessa, join(tree, "nessa"))
+  copyFileSync(broken ? "/bin/false" : nessa, join(tree, "nessa"))
   chmodSync(join(tree, "nessa"), 0o755)
   writeFileSync(join(tree, "version.txt"), version)
   for (const name of ["nessa-mcp", "node"]) {

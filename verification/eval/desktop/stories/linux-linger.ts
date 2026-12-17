@@ -7,8 +7,14 @@ export default story(
   {
     rule: "LINGER-001",
     scenario: "linux-linger-offer-enable-and-unsupported-states",
-    needs: ["world.local", "world.window.chromium", "world.window.host", "agent.mock"],
-    world: { gateway: gateway.local(), agents: { codex: mock.codex() } },
+    needs: [
+      "world.local",
+      "world.window.chromium",
+      "world.window.host",
+      "agent.mock",
+      "agent.mock.claude",
+    ],
+    world: { gateway: gateway.local(), agents: { claude: mock.claude() } },
   },
   async ({ world, people, abort }) => {
     const served = world.gateway
@@ -73,6 +79,16 @@ export default story(
         )
         await getStarted.click()
 
+        const claude = page
+          .getByRole("group", { name: "Agent" })
+          .getByRole("button", { name: "Claude", exact: true })
+        await waitFor(
+          () => claude.count(),
+          (count) => count === 1,
+          abort,
+          "Claude to be offered as ready on the agent step",
+        )
+        await claude.click()
         const continueBtn = page.getByRole("button", { name: "Continue", exact: true })
         await waitFor(
           () => continueBtn.count(),
