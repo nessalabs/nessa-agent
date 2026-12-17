@@ -3,8 +3,8 @@ use super::record::{
     Admins, EnterpriseRecord, Invite, InviteState, InviteStatus, OrgRow, PersonRecord, Recovery,
 };
 use super::values::{
-    Binding, EnterpriseId, IdentitySource, InviteId, OrgName, OrgPolicy, OrgState, PersonId,
-    Revision, Standing, VerifiedEmail,
+    AdminSet, Binding, EnterpriseId, IdentitySource, InviteId, OrgName, OrgPolicy, OrgState,
+    PersonId, Revision, Standing, VerifiedEmail,
 };
 use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_types::http_origin::HttpOrigin;
@@ -64,7 +64,7 @@ pub enum Change {
         identity: IdentitySource,
     },
     SetAdmins {
-        admins: BTreeSet<PersonId>,
+        admins: AdminSet,
     },
     Bind {
         binding: Binding,
@@ -267,11 +267,13 @@ pub enum Refusal {
     PersonIdTaken,
     NotMember,
     LastEnterpriseAdmin,
+    EnterpriseIdTaken,
+    OrgKeysNotRotated,
     RevisionExhausted,
 }
 
 impl Refusal {
-    pub const ALL: [Self; 16] = [
+    pub const ALL: [Self; 18] = [
         Self::NotPermitted,
         Self::EnterpriseOfOne,
         Self::OrganizationNotFree,
@@ -287,6 +289,8 @@ impl Refusal {
         Self::PersonIdTaken,
         Self::NotMember,
         Self::LastEnterpriseAdmin,
+        Self::EnterpriseIdTaken,
+        Self::OrgKeysNotRotated,
         Self::RevisionExhausted,
     ];
 
@@ -307,20 +311,52 @@ impl Refusal {
             Self::PersonIdTaken => "person_id_taken",
             Self::NotMember => "person_not_member",
             Self::LastEnterpriseAdmin => "enterprise_last_admin",
+            Self::EnterpriseIdTaken => "enterprise_id_taken",
+            Self::OrgKeysNotRotated => "org_keys_not_rotated",
             Self::RevisionExhausted => "revision_exhausted",
         }
     }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Commit {
+    pub record: EnterpriseRecord,
+    pub retire: Option<EnterpriseId>,
+    pub create: Option<EnterpriseRecord>,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Decision {
-    Committed(Box<EnterpriseRecord>),
+    Committed(Box<Commit>),
     Unchanged,
     Conflict,
     Refused(Refusal),
 }
 
-type Step = Result<Option<EnterpriseRecord>, Refusal>;
+type Step = Result<Option<Commit>, Refusal>;
+
+fn write(record: EnterpriseRecord) -> Step {
+    Ok(Some(Commit {
+        record,
+        retire: None,
+        create: None,
+    }))
+}
+
+pub fn found(
+    record: &EnterpriseRecord,
+    holder: &dyn Fn(&OrganizationId) -> OrgHolder,
+) -> Result<(), Refusal> {
+    let held = record
+        .orgs
+        .values()
+        .filter(|row| row.state != OrgState::Left)
+        .any(|row| holder(&row.organization) != OrgHolder::Unknown);
+    if held {
+        return Err(Refusal::OrganizationNotFree);
+    }
+    Ok(())
+}
 
 pub fn decide(
     record: &EnterpriseRecord,
@@ -334,11 +370,8 @@ pub fn decide(
     if !facts.permission.allowed {
         return Decision::Refused(Refusal::NotPermitted);
     }
-    let Some(next) = record.revision.next() else {
-        return Decision::Refused(Refusal::RevisionExhausted);
-    };
     let mut draft = record.clone();
-    draft.revision = next;
+    draft.revision = record.revision.next().unwrap_or(record.revision);
     let step = match change {
         Change::Invite {
             invite,
@@ -349,16 +382,13 @@ pub fn decide(
         Change::Join { acceptance } => join(draft, acceptance, facts),
         Change::Leave { organization } => start_leave(draft, organization),
         Change::RemoveOrg { organization } => remove_org(draft, organization),
-        Change::FinishLeave { organization, .. } => finish_leave(draft, organization),
-        Change::SetPolicy { policy } => {
-            draft.policy = *policy;
-            Ok(Some(draft))
-        }
-        Change::SetIdentity { identity } => {
-            draft.identity = identity.clone();
-            Ok(Some(draft))
-        }
-        Change::SetAdmins { admins } => set_admins(draft, admins),
+        Change::FinishLeave {
+            organization,
+            next_of_one,
+        } => finish_leave(draft, organization, next_of_one),
+        Change::SetPolicy { policy } => set_policy(draft, *policy),
+        Change::SetIdentity { identity } => set_identity(draft, identity),
+        Change::SetAdmins { admins } => set_admins(draft, admins.people()),
         Change::Bind {
             binding,
             email,
@@ -389,6 +419,9 @@ pub fn decide(
         Change::Publish { publication } => publish(draft, publication),
     };
     match step {
+        Ok(Some(_)) if record.revision.next().is_none() => {
+            Decision::Refused(Refusal::RevisionExhausted)
+        }
         Ok(Some(committed)) => Decision::Committed(Box::new(committed)),
         Ok(None) => Decision::Unchanged,
         Err(refusal) => Decision::Refused(refusal),
@@ -431,15 +464,40 @@ fn invite_org(
             state: InviteState::Open,
         },
     );
-    Ok(Some(draft))
+    write(draft)
+}
+
+fn set_policy(mut draft: EnterpriseRecord, policy: OrgPolicy) -> Step {
+    if draft.is_of_one() {
+        return Err(Refusal::EnterpriseOfOne);
+    }
+    if draft.policy == policy {
+        return Ok(None);
+    }
+    draft.policy = policy;
+    write(draft)
+}
+
+fn set_identity(mut draft: EnterpriseRecord, identity: &IdentitySource) -> Step {
+    if draft.is_of_one() {
+        return Err(Refusal::EnterpriseOfOne);
+    }
+    if draft.identity == *identity {
+        return Ok(None);
+    }
+    draft.identity = identity.clone();
+    write(draft)
 }
 
 fn withdraw_invite(mut draft: EnterpriseRecord, invite: &InviteId, now_ms: u64) -> Step {
+    if draft.is_of_one() {
+        return Err(Refusal::EnterpriseOfOne);
+    }
     open_invite(draft.invites.get(invite), now_ms)?;
     if let Some(found) = draft.invites.get_mut(invite) {
         found.state = InviteState::Withdrawn;
     }
-    Ok(Some(draft))
+    write(draft)
 }
 
 fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFacts<'_>) -> Step {
@@ -480,7 +538,11 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
             state: OrgState::Joined,
         },
     );
-    Ok(Some(draft))
+    Ok(Some(Commit {
+        record: draft,
+        retire: of_one,
+        create: None,
+    }))
 }
 
 fn joined_row<'a>(
@@ -498,23 +560,33 @@ fn start_leave(mut draft: EnterpriseRecord, organization: &OrganizationId) -> St
         return Err(Refusal::EnterpriseOfOne);
     }
     joined_row(&mut draft, organization)?.state = OrgState::Leaving;
-    Ok(Some(draft))
+    write(draft)
 }
 
 fn remove_org(draft: EnterpriseRecord, organization: &OrganizationId) -> Step {
     start_leave(draft, organization)
 }
 
-fn finish_leave(mut draft: EnterpriseRecord, organization: &OrganizationId) -> Step {
-    match draft.orgs.get_mut(organization) {
-        Some(row) if row.state == OrgState::Leaving => row.state = OrgState::Left,
+fn finish_leave(
+    mut draft: EnterpriseRecord,
+    organization: &OrganizationId,
+    next_of_one: &EnterpriseId,
+) -> Step {
+    let row = match draft.orgs.get_mut(organization) {
+        Some(row) if row.state == OrgState::Leaving => {
+            row.state = OrgState::Left;
+            row.clone()
+        }
         _ => return Err(Refusal::NotLeaving),
+    };
+    if *next_of_one == draft.id {
+        return Err(Refusal::EnterpriseIdTaken);
     }
-    draft.publications.remove(organization);
+    let publication = draft.publications.remove(organization);
     draft.recoveries.remove(organization);
-    draft
-        .offers
-        .retain(|(resource_org, _), _| resource_org != organization);
+    draft.offers.retain(|(resource_org, subject), _| {
+        resource_org != organization && !subject.is_team_of(organization)
+    });
     let publications = std::mem::take(&mut draft.publications);
     draft.publications = publications
         .into_iter()
@@ -523,7 +595,12 @@ fn finish_leave(mut draft: EnterpriseRecord, organization: &OrganizationId) -> S
             (holder, publication.with_needs(needs))
         })
         .collect();
-    Ok(Some(draft))
+    let alone = EnterpriseRecord::left_alone(&draft, next_of_one, row, publication);
+    Ok(Some(Commit {
+        record: draft,
+        retire: None,
+        create: Some(alone),
+    }))
 }
 
 fn remaining_admins(draft: &EnterpriseRecord) -> Result<(), Refusal> {
@@ -552,7 +629,7 @@ fn set_admins(mut draft: EnterpriseRecord, admins: &BTreeSet<PersonId>) -> Step 
     }
     draft.admins = Admins::Named(admins.clone());
     remaining_admins(&draft)?;
-    Ok(Some(draft))
+    write(draft)
 }
 
 fn bind(
@@ -586,7 +663,7 @@ fn bind(
             changed_at,
         },
     );
-    Ok(Some(draft))
+    write(draft)
 }
 
 fn living_person<'a>(
@@ -608,7 +685,7 @@ fn rename(mut draft: EnterpriseRecord, person: &PersonId, display_name: &PersonN
     }
     found.display_name = display_name.clone();
     found.changed_at = changed_at;
-    Ok(Some(draft))
+    write(draft)
 }
 
 fn set_standing(mut draft: EnterpriseRecord, person: &PersonId, standing: Standing) -> Step {
@@ -628,7 +705,7 @@ fn set_standing(mut draft: EnterpriseRecord, person: &PersonId, standing: Standi
         found.changed_at = changed_at;
     }
     remaining_admins(&draft)?;
-    Ok(Some(draft))
+    write(draft)
 }
 
 fn recover_admin(
@@ -639,6 +716,9 @@ fn recover_admin(
     facts: &ChangeFacts<'_>,
 ) -> Step {
     let requested_by = facts.actor.person()?.clone();
+    if draft.is_of_one() {
+        return Err(Refusal::EnterpriseOfOne);
+    }
     if !draft.is_joined(organization) {
         return Err(Refusal::NotJoined);
     }
@@ -660,7 +740,7 @@ fn recover_admin(
             requested_by,
         },
     );
-    Ok(Some(draft))
+    write(draft)
 }
 
 fn subject_open(draft: &EnterpriseRecord, subject: &ShareSubject) -> Result<(), Refusal> {
@@ -694,7 +774,7 @@ fn offer(
         return Ok(None);
     }
     draft.offers.insert(key, offer_revision);
-    Ok(Some(draft))
+    write(draft)
 }
 
 fn withdraw_offer(
@@ -715,7 +795,7 @@ fn withdraw_offer(
         let trimmed = publication.with_needs(needs);
         draft.publications.insert(resource_org.clone(), trimmed);
     }
-    Ok(Some(draft))
+    write(draft)
 }
 
 fn publish(mut draft: EnterpriseRecord, publication: &OrgPublication) -> Step {
@@ -730,13 +810,18 @@ fn publish(mut draft: EnterpriseRecord, publication: &OrgPublication) -> Step {
     {
         return Ok(None);
     }
+    if draft
+        .org(organization)
+        .is_some_and(|row| row.keys != publication.keys)
+    {
+        return Err(Refusal::OrgKeysNotRotated);
+    }
     let needs = accept_needs(&draft, organization, &publication.needs);
     if let Some(row) = draft.orgs.get_mut(organization) {
-        row.keys = publication.keys.clone();
         row.origin = publication.origin.clone();
     }
     draft
         .publications
         .insert(organization.clone(), publication.with_needs(needs));
-    Ok(Some(draft))
+    write(draft)
 }

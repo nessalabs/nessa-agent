@@ -106,7 +106,8 @@ needs, and the membership rows of those members for the team's organization,
 whether that organization is Listed or Hidden. A team need for a team whose
 organization publishes no `team_members` entry grants nothing. `view_revision` in a statement is for the journal only;
 no admission check reads it. B keeps the newest statement it accepted per
-(signer, person), by `registry_revision`, and drops an older one, so a
+(signer, person), by (`registry_revision`, `issued_at`) as Track G orders
+statements (`org_statement::statement_newer`), and drops an older one, so a
 replayed statement cannot bring back a team the home organization removed.
 
 A visitor's principal is `org:<home>/<person-id>`, qualified by the signer, as
@@ -119,10 +120,10 @@ Active member of the signer. A share to a person matches on that attribute.
 Each is one pure function in `nessa-enterprise::domain`, called by every
 adapter inside its transaction.
 
-- `decide(record, expected_revision, change, facts) -> Committed(record') | Unchanged | Conflict | Refused(reason)`. `facts` carries the actor, the Cedar answer with the revision it was checked at, the time, and who holds an organization now (the store answers that: alone in its enterprise of one, held by a served enterprise, or unknown). Order: conflict (expected is not the record's revision, or the Cedar answer was checked at another revision), forbidden (Cedar said no), then per change: enterprise of one (admin changes and leaving have no meaning there), organization not free, invite unknown, spent or expired, acceptance stale, identity source mismatch, not joined, person unknown or removed, last enterprise admin, then `Unchanged` when the change would write nothing, else committed with the next revision (`revision_exhausted` past 2^53-1). An acceptance is void once its invite is used, withdrawn or expired, or once it no longer names the organization's current enterprise. An organization that leaves or is removed goes through Leaving, and becomes an enterprise of one in the commit that finishes the leave.
-- `view_for(record, org) -> EnterpriseView`. Sends a person record to X if the person is a member of X, or of a Joined Listed organization, or is in X's accepted needs as a person or as a member of a needed team. Sends a membership row for X, for Listed organizations, and for Hidden organizations only for those needed people. Never sends a Hidden organization's team names to another organization. A Hidden organization's own entry (name, keys, state) is always sent.
+- `decide(record, expected_revision, change, facts) -> Committed { record', retire, create } | Unchanged | Conflict | Refused(reason)`. `facts` carries the actor, the Cedar answer with the revision it was checked at, the time, and who holds an organization now (the store answers that: alone in its enterprise of one, held by a served enterprise, or unknown). Order: conflict (expected is not the record's revision, or the Cedar answer was checked at another revision), forbidden (Cedar said no), then per change: enterprise of one (invite, withdraw invite, leave, remove organization, set the default rule, set the sign-in source, set admins and recover an admin have no meaning there; renaming, suspending, restoring and removing a person do), organization not free, invite unknown, spent or expired, acceptance stale, identity source mismatch, not joined or not leaving, person unknown or removed, enterprise id taken, last enterprise admin, `Unchanged` when the change would write nothing (a publication no newer than the kept one included), organization keys not rotated (a publication whose keys differ from the organization's row: keys change only through a signed rotation, E2), and only then `revision_exhausted` past 2^53-1, else committed with the next revision. The commit holds every write, so a store only persists it: `retire` is the enterprise of one a joining organization leaves; `create` is the enterprise of one a finished leave makes. That new enterprise of one has the organization's name, the old enterprise's sign-in source, the organization's last publication (with no needs) and the unchanged records of every member it published, so person ids are never remapped; the leaving organization's publication, recovery, its offers and offers to its teams leave the old record in the same commit, and the other organizations' needs are trimmed to the offers left. An acceptance is void once its invite is used, withdrawn or expired, or once it no longer names the organization's current enterprise. An organization that leaves or is removed goes through Leaving, and becomes an enterprise of one in the commit that finishes the leave.
+- `view_for(record, org) -> EnterpriseView`. Sends a person record to X if the person is a member of X, or of a Joined Listed organization, or is in X's accepted needs (as a person, or as a member of a needed team of a Joined organization) and a member of a Joined organization. Sends a membership row for X, for Joined Listed organizations, and for Joined Hidden organizations only for those needed people. Sends `team_members` only for X's accepted team needs on Joined organizations. Never sends a Hidden organization's team names to another organization. Every Joined or Leaving organization's own entry (name, keys, state, rule) is sent, Listed or Hidden. Offers to X are person offers to X's members and team offers to X's teams; `recovery` is X's own.
 - `accept_needs(record, org, needs)` keeps a need only while the record holds a live offer from that organization to that person or team.
-- `apply_view(held, incoming, pinned_keys, now) -> Applied | Dropped(reason)`. Applies only a view signed by a pinned key, or a key rotated in by a statement the pinned key signed, with a higher revision, or the same revision and a later `issued_at`.
+- `apply_view(held, incoming, signed_by, pinned) -> Applied | Dropped(reason)`. `pinned` holds the enterprise and organization the view must name and the authority keys the organization pinned when it joined. Applies only a view signed by a pinned key, naming that enterprise and that organization (a first view too), with a higher revision than the held one, or the same revision and a later `issued_at`. Rotating the authority's key arrives with `EnterpriseSigner` (E1) and reuses the Track G `KeyRotation` rule (`org_statement::accept_rotation`); E0b has no rotation.
 - `fresh(held, now) = now - held.issued_at <= held.max_age`.
 - `visitor_facts(view, held_statements, statement, now) -> VisitorFacts` computes, and decides nothing: signer Joined, person an Active member of the signer, statement toward this organization, statement current, statement newest for (signer, person), view fresh, signer's sharing in. Cedar decides from them (section 4).
 - `vouch_facts(view, person, toward, now)`: target Joined, person an Active member here, view fresh. Cedar decides from them with the organization's own rule.
@@ -152,10 +153,10 @@ Track G does today, and the new cross-organization permits add the
 
 | Port | Side | Calls | Answers |
 |---|---|---|---|
-| `EnterpriseStore` | authority | `read(enterprise)`, `holder_of(org)`, `apply(enterprise, expected_revision, change, facts)`; a publication is the change `Publish` | `Committed(revision)`, `Unchanged`, `Conflict`, `Refused(reason)`, `UnknownEnterprise` |
-| `EnterpriseFeed` | authority | `view(org, after, now)`; `watch(org)` in E1 | `View`, `NotModified` (only when `after` is the current revision), `NotHeld` |
+| `EnterpriseStore` | authority | `read(enterprise)`, `holder_of(org)`, `apply(enterprise, expected_revision, change, facts)`; a publication is the change `Publish`. It persists the commit `decide` returns (record, retired and created enterprise of one) in one transaction, and refuses a created id that is taken (`enterprise_id_taken`); creating an enterprise uses the domain's `found` check | `Committed(revision)`, `Unchanged`, `Conflict`, `Refused(reason)`, `UnknownEnterprise` |
+| `EnterpriseFeed` | authority | `view(org, after: { revision, issued_at_ms }?, now)`; `watch(org)` in E1 | `View`, `NotModified` (only when `after` names the current revision and was issued less than half the maximum age ago, so a quiet enterprise re-signs before a view ages out: `not_modified` in `view.rs`), `NotHeld` |
 | `EnterprisePolicyEvaluator` | authority | `evaluate(actor, change, record)` | allow or refuse, from Cedar |
-| `IdSource` | authority | `person_id()`, `enterprise_id()`, `invite_id()` | a fresh id |
+| `EnterpriseIdSource` | authority | `person_id()`, `enterprise_id()`, `invite_id()` | a fresh id |
 | `EnterpriseSigner` | authority | `sign(view)`; new `SigningDomain` `nessa-enterprise-view/v1` | signature |
 | `ViewCache` | organization | `held()`, `offer(view)` | `Applied`, `Dropped(reason)` |
 | `PersonDirectory` | organization | `resolve(binding)`, `person(id)`, `search(query, after)`, `teams(org)` | reads the held view only |
@@ -174,13 +175,14 @@ As built in E0b (`nessa-enterprise::infrastructure::wire`, schema and vectors
 agree with the Rust decoder; a case the schema cannot express is named so in
 the vectors):
 
-- `enterprise.view { organization, after? }` answers `{ kind: view, view, signature }` or `{ kind: notModified }`
+- `enterprise.view { organization, after?: { revision, issuedAtMs } }` answers `{ kind: view, view, signature }` or `{ kind: notModified }`
 - `enterprise.publish { publication }`
 - `enterprise.join { acceptance }` (the acceptance carries its `proof`), `enterprise.leave { organization }`
 - `enterprise.person.bind { binding, email?, displayName }` (first sign-in) answers `{ kind: bound, person }`
 - `enterprise.offer { subject, offerRevision }`, `enterprise.withdrawOffer { subject, offerRevision }`, where `subject` is a `ShareSubject`
 - `enterprise.admin { session, expectedRevision, change }`: an enterprise admin's change, relayed by their own organization gateway with their session. There is no separate admin sign-in.
 - Writes answer `{ kind: committed, revision }` or `{ kind: unchanged }`. Errors carry one code: a refusal below, `conflict`, `unknown_enterprise`, `busy` (retries ran out under contention) or `malformed`.
+- Shape rules both readers hold: an optional request field is left out, never null; an optional field of a record (origin, policy, email, recovery) is always present and null when absent; no list holds the same item twice (a team twice by group is refused by the decoder alone); every millisecond and counter is at most 2^53-1; bounds (keys 4, admins 64, bindings 16, members and needs 10000, teams 1000, origin 2048 bytes, error message 1024 characters) are Rust constants the schema repeats, and the vectors test one past each.
 
 ## 7. Product methods
 
@@ -206,7 +208,8 @@ New refusals: `enterprise_not_joined`, `enterprise_view_too_old`,
 built in E0b: `forbidden`, `enterprise_of_one`, `invite_unknown`,
 `invite_expired`, `org_not_leaving`, `person_unknown`, `person_removed`,
 `person_id_taken`, `person_not_member` (recovery names someone who is not an
-active member of that organization), `revision_exhausted`.
+active member of that organization), `enterprise_id_taken`,
+`org_keys_not_rotated`, `revision_exhausted`.
 
 ## 8. Rules
 
@@ -248,9 +251,10 @@ key (rotation races are not modelled).
 E0 is split in two pull requests: E0a (decision record, these contracts,
 feature files, models; merged) and E0b (domain types, pure rules with their
 property tests, wire schema and vectors, in-memory authority, phase-table rows
-and `E-n:` titles, stress placeholders; done). The phase table
-(`docs/design/logical-gateway/phases.json`) holds rows E0 to E8; a pull request
-titled `E2:` (or `E6a:`) is checked against its stream's lane. After E0b:
+and `ENT-n:` titles, stress placeholders; done). The phase table
+(`docs/design/logical-gateway/phases.json`) holds rows `ENT-0` to `ENT-8` (not
+`E-n`, which the eval suite's engine phases already use); a pull request titled
+`ENT-2:` (or `ENT-6a:`) is checked against its stream's lane. After E0b:
 
 | Stream | Builds | After |
 |---|---|---|

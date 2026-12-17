@@ -5,7 +5,7 @@ use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::domain::{
     apply_view, decide, fresh, share_path, view_for, visitor_facts, vouch_facts, Acceptance, Actor,
     Change, ChangeFacts, Decision, Directory, Dropped, EnterpriseRecord, EnterpriseView,
-    HeldStatements, Membership, OrgHolder, OrgName, OrgPolicy, Permission, PersonId, PinnedKeys,
+    HeldStatements, OrgHolder, OrgName, OrgPolicy, OrgState, Permission, PersonId, PinnedKeys,
     Revision, ShareSubject, Sharing, ViewApplied, VisitorClaim, DEFAULT_MAX_AGE_MS,
 };
 use std::collections::BTreeSet;
@@ -31,7 +31,7 @@ fn commit(record: EnterpriseRecord, actor: Actor, change: Change) -> EnterpriseR
         holder: &solo,
     };
     match decide(&record, record.revision(), &change, &facts) {
-        Decision::Committed(next) => *next,
+        Decision::Committed(next) => next.record,
         other => panic!("{change:?} answered {other:?}"),
     }
 }
@@ -39,7 +39,7 @@ fn commit(record: EnterpriseRecord, actor: Actor, change: Change) -> EnterpriseR
 fn joined(names: &[&str]) -> EnterpriseRecord {
     let mut record = served("ent-e", p(1), "sub-1");
     let admin = Actor::Person(p(1));
-    for (index, name) in names.iter().enumerate() {
+    for name in names {
         let invite_name = format!("i-{name}");
         record = commit(
             record,
@@ -59,7 +59,7 @@ fn joined(names: &[&str]) -> EnterpriseRecord {
                     enterprise: enterprise("ent-e"),
                     organization: org(name),
                     current_enterprise: enterprise(&format!("solo-{name}")),
-                    keys: keys(index as u8 + 10),
+                    keys: keys(20),
                     origin: None,
                     people: vec![],
                 },
@@ -103,6 +103,10 @@ fn subjects() -> Vec<ShareSubject> {
         ShareSubject::Team {
             organization: org("o2"),
             group: group("t2"),
+        },
+        ShareSubject::Team {
+            organization: org("o3"),
+            group: group("t3"),
         },
     ]
 }
@@ -184,75 +188,151 @@ fn build(case: &Case) -> EnterpriseRecord {
     record
 }
 
-fn expected_view(
-    record: &EnterpriseRecord,
-    x: &OrganizationId,
-) -> (
-    BTreeSet<PersonId>,
-    BTreeSet<Membership>,
-    BTreeSet<(OrganizationId, String)>,
-) {
+#[derive(Debug, Eq, PartialEq)]
+struct Sent {
+    people: BTreeSet<PersonId>,
+    memberships: BTreeSet<(PersonId, OrganizationId)>,
+    teams: BTreeSet<(OrganizationId, String)>,
+    team_members: BTreeSet<(OrganizationId, String, BTreeSet<PersonId>)>,
+    offers: BTreeSet<(OrganizationId, ShareSubject)>,
+    orgs: BTreeSet<(OrganizationId, OrgState, Directory)>,
+    recovery: bool,
+}
+
+fn contract_view(record: &EnterpriseRecord, x: &OrganizationId) -> Sent {
     let orgs: Vec<OrganizationId> = ["o1", "o2", "o3"].iter().map(|name| org(name)).collect();
-    let joined: Vec<&OrganizationId> = orgs.iter().filter(|o| record.is_joined(o)).collect();
+    let people: Vec<PersonId> = (1..=4).map(p).collect();
+    let joined = |o: &OrganizationId| record.org_state(o) == Some(OrgState::Joined);
     let listed = |o: &OrganizationId| record.policy_of(o).directory == Directory::Listed;
-    let accepted: Vec<ShareSubject> = record
+    let member = |o: &OrganizationId, person: &PersonId| record.members_of(o).contains(person);
+    let needs: Vec<ShareSubject> = record
         .publication(x)
         .map(|kept| kept.needs().iter().cloned().collect())
         .unwrap_or_default();
-    let mut needed = BTreeSet::new();
-    for need in &accepted {
-        match need {
-            ShareSubject::Person(person) => {
-                needed.insert(person.clone());
-            }
+    let team_of = |o: &OrganizationId, team: &nessa_auth::domain::GroupId| {
+        record
+            .publication(o)
+            .and_then(|kept| kept.team_members().get(team).cloned())
+    };
+    let needed = |person: &PersonId| {
+        needs.iter().any(|need| match need {
+            ShareSubject::Person(named) => named == person,
             ShareSubject::Team {
                 organization,
                 group: team,
             } => {
-                if let Some(members) = record
-                    .publication(organization)
-                    .and_then(|kept| kept.team_members().get(team))
-                {
-                    needed.extend(members.iter().cloned());
-                }
+                joined(organization)
+                    && team_of(organization, team).is_some_and(|members| members.contains(person))
+            }
+        })
+    };
+    let sibling = |o: &OrganizationId| o != x && joined(o);
+    let row_sent = |person: &PersonId, o: &OrganizationId| {
+        (o == x && member(o, person))
+            || (sibling(o) && member(o, person) && (listed(o) || needed(person)))
+    };
+    let mut sent = Sent {
+        people: BTreeSet::new(),
+        memberships: BTreeSet::new(),
+        teams: BTreeSet::new(),
+        team_members: BTreeSet::new(),
+        offers: BTreeSet::new(),
+        orgs: BTreeSet::new(),
+        recovery: record.recovery(x).is_some(),
+    };
+    for person in &people {
+        for o in &orgs {
+            if row_sent(person, o) {
+                sent.memberships.insert((person.clone(), o.clone()));
+                sent.people.insert(person.clone());
             }
         }
     }
-    let mut memberships = BTreeSet::new();
-    for person in record.members_of(x) {
-        memberships.insert(Membership {
-            person,
-            organization: x.clone(),
-        });
-    }
-    for o in &joined {
-        if *o == x {
-            continue;
-        }
-        for person in record.members_of(o) {
-            if listed(o) || needed.contains(&person) {
-                memberships.insert(Membership {
-                    person,
-                    organization: (*o).clone(),
-                });
-            }
-        }
-    }
-    let people = memberships
-        .iter()
-        .map(|membership| membership.person.clone())
-        .collect();
-    let mut teams = BTreeSet::new();
     for o in &orgs {
-        if o == x || (joined.contains(&o) && listed(o)) {
-            if let Some(kept) = record.publication(o) {
-                for team in kept.teams().keys() {
-                    teams.insert((o.clone(), team.as_str().to_owned()));
-                }
+        if let Some(state) = record.org_state(o).filter(|state| *state != OrgState::Left) {
+            sent.orgs
+                .insert((o.clone(), state, record.policy_of(o).directory));
+        }
+        if o == x || (joined(o) && listed(o)) {
+            for team in record
+                .publication(o)
+                .iter()
+                .flat_map(|kept| kept.teams().keys())
+            {
+                sent.teams.insert((o.clone(), team.as_str().to_owned()));
             }
         }
     }
-    (people, memberships, teams)
+    for need in &needs {
+        if let ShareSubject::Team {
+            organization,
+            group: team,
+        } = need
+        {
+            if let Some(members) = team_of(organization, team).filter(|_| joined(organization)) {
+                sent.team_members
+                    .insert((organization.clone(), team.as_str().to_owned(), members));
+            }
+        }
+    }
+    for (resource_org, subject, _) in record.offers() {
+        let to_x = match subject {
+            ShareSubject::Person(person) => member(x, person),
+            ShareSubject::Team { organization, .. } => organization == x,
+        };
+        if to_x {
+            sent.offers.insert((resource_org.clone(), subject.clone()));
+        }
+    }
+    sent
+}
+
+fn sent_by(view: &EnterpriseView) -> Sent {
+    Sent {
+        people: view
+            .people
+            .iter()
+            .map(|record| record.id().clone())
+            .collect(),
+        memberships: view
+            .memberships
+            .iter()
+            .map(|row| (row.person.clone(), row.organization.clone()))
+            .collect(),
+        teams: view
+            .teams
+            .iter()
+            .map(|team| (team.organization.clone(), team.group.as_str().to_owned()))
+            .collect(),
+        team_members: view
+            .team_members
+            .iter()
+            .map(|team| {
+                (
+                    team.organization.clone(),
+                    team.group.as_str().to_owned(),
+                    team.members.clone(),
+                )
+            })
+            .collect(),
+        offers: view
+            .offers
+            .iter()
+            .map(|offer| (offer.resource_org.clone(), offer.subject.clone()))
+            .collect(),
+        orgs: view
+            .orgs
+            .iter()
+            .map(|entry| {
+                (
+                    entry.organization.clone(),
+                    entry.state,
+                    entry.effective_policy.directory,
+                )
+            })
+            .collect(),
+        recovery: view.recovery.is_some(),
+    }
 }
 
 #[test]
@@ -282,52 +362,13 @@ fn prop_entorg_006() {
                         for x in ["o1", "o2", "o3"] {
                             let x = org(x);
                             let view = view_for(&record, &x, NOW, DEFAULT_MAX_AGE_MS).unwrap();
-                            let (people, memberships, teams) = expected_view(&record, &x);
-                            let got_people: BTreeSet<_> = view
-                                .people
-                                .iter()
-                                .map(|record| record.id().clone())
-                                .collect();
-                            let got_teams: BTreeSet<_> = view
-                                .teams
-                                .iter()
-                                .map(|team| {
-                                    (team.organization.clone(), team.group.as_str().to_owned())
-                                })
-                                .collect();
-                            assert_eq!(got_people, people);
-                            assert_eq!(view.memberships, memberships);
-                            assert_eq!(got_teams, teams);
-                            for membership in &view.memberships {
-                                let hidden = record.policy_of(&membership.organization).directory
-                                    == Directory::Hidden;
-                                if hidden && membership.organization != x {
-                                    assert!(
-                                        kept.iter().any(|need| match need {
-                                            ShareSubject::Person(person) =>
-                                                *person == membership.person,
-                                            ShareSubject::Team {
-                                                organization,
-                                                group: team,
-                                            } => record
-                                                .publication(organization)
-                                                .and_then(|published| published
-                                                    .team_members()
-                                                    .get(team))
-                                                .is_some_and(
-                                                    |members| members.contains(&membership.person)
-                                                ),
-                                        }) || x != org("o1"),
-                                        "a Hidden organization's row reached {x:?} without a need"
-                                    );
-                                }
-                            }
-                            for team in &view.teams {
-                                assert!(
-                                    team.organization == x
-                                        || record.policy_of(&team.organization).directory
-                                            == Directory::Listed
-                                );
+                            assert_eq!(
+                                sent_by(&view),
+                                contract_view(&record, &x),
+                                "view for {x:?}"
+                            );
+                            for person in &view.people {
+                                assert_eq!(Some(person), record.person(person.id()));
                             }
                             checked += 1;
                         }
@@ -336,7 +377,7 @@ fn prop_entorg_006() {
             }
         }
     }
-    assert_eq!(checked, 2 * 2 * 2 * 8 * 8 * 3);
+    assert_eq!(checked, 2 * 2 * 2 * 16 * 16 * 3);
 }
 
 #[test]
@@ -395,7 +436,7 @@ fn view_at(revision: u64, issued_at_ms: u64) -> EnterpriseView {
 
 #[test]
 fn an_organization_applies_only_a_newer_view_under_a_pinned_key() {
-    let pinned = PinnedKeys::new([key(1)]);
+    let pinned = PinnedKeys::new(enterprise("ent-e"), org("o1"), [key(1)]);
     let held = view_at(5, 100);
     let applied = |incoming: &EnterpriseView, signer: u8| {
         apply_view(Some(&held), incoming, &key(signer), &pinned)
@@ -430,18 +471,18 @@ fn an_organization_applies_only_a_newer_view_under_a_pinned_key() {
         apply_view(None, &view_at(1, 1), &key(1), &pinned),
         ViewApplied::Applied(_)
     ));
-}
-
-#[test]
-fn a_key_is_pinned_only_from_a_rotation_the_pinned_key_signed() {
-    let pinned = PinnedKeys::new([key(1)]);
-    assert_eq!(pinned.rotated(&key(9), &[key(9)]), Err(Dropped::UnknownKey));
-    let rotated = pinned.rotated(&key(1), &[key(2)]).unwrap();
-    assert!(rotated.contains(&key(2)) && !rotated.contains(&key(1)));
-    assert!(matches!(
-        apply_view(None, &view_at(2, 1), &key(2), &rotated),
-        ViewApplied::Applied(_)
-    ));
+    let mut first_of_other_enterprise = view_at(1, 1);
+    first_of_other_enterprise.enterprise = enterprise("ent-other");
+    assert_eq!(
+        apply_view(None, &first_of_other_enterprise, &key(1), &pinned),
+        ViewApplied::Dropped(Dropped::OtherEnterprise)
+    );
+    let record = joined(&["o1", "o2"]);
+    let sibling = view_for(&record, &org("o2"), 1, DEFAULT_MAX_AGE_MS).unwrap();
+    assert_eq!(
+        apply_view(None, &sibling, &key(1), &pinned),
+        ViewApplied::Dropped(Dropped::OtherOrganization)
+    );
 }
 
 #[test]

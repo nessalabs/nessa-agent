@@ -3,11 +3,12 @@ mod common;
 use common::*;
 use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::application::{
-    Authority, BindAnswer, EnterpriseFeed, EnterpriseStore, IdSource, StoreAnswer, ViewAnswer,
+    Authority, BindAnswer, EnterpriseFeed, EnterpriseIdSource, EnterpriseStore, StoreAnswer,
+    ViewAnswer,
 };
 use nessa_enterprise::domain::{
-    Acceptance, Actor, Change, EnterpriseId, InviteId, OrgName, OrgState, PersonId, Refusal,
-    Revision, DEFAULT_MAX_AGE_MS,
+    Acceptance, Actor, AdminSet, Change, EnterpriseId, HeldMark, InviteId, OrgName, OrgState,
+    PersonId, Refusal, Revision, DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -16,7 +17,7 @@ use std::sync::Arc;
 
 struct Counter(AtomicU8);
 
-impl IdSource for Counter {
+impl EnterpriseIdSource for Counter {
     fn person_id(&self) -> PersonId {
         person(100 + self.0.fetch_add(1, Ordering::SeqCst))
     }
@@ -167,6 +168,17 @@ async fn a_finished_leave_makes_a_new_enterprise_of_one() {
             .await,
         StoreAnswer::Refused(Refusal::NotPermitted)
     );
+    let onto_another = Change::FinishLeave {
+        organization: org("o1"),
+        next_of_one: enterprise("solo-o2"),
+    };
+    assert_eq!(
+        world
+            .authority
+            .apply_current(&world.e, &Actor::Authority, &onto_another, 0)
+            .await,
+        StoreAnswer::Refused(Refusal::EnterpriseIdTaken)
+    );
     assert!(matches!(
         world
             .authority
@@ -307,30 +319,35 @@ async fn spec_entorg_007_contract_memory() {
     );
 }
 
-#[tokio::test]
-async fn one_of_several_changes_on_one_revision_commits() {
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_007_racing_changes_memory() {
     let world = world().await;
     let actor = admin();
-    let changes: Vec<Change> = (0..4)
-        .map(|index| Change::Invite {
-            invite: invite(&format!("race-{index}")),
-            organization_name: OrgName::new("Org").unwrap(),
-            expires_at_ms: 1_000,
-        })
-        .collect();
-    let mut committed = 0;
-    for change in &changes {
-        match world
+    let change = |index: usize| Change::Invite {
+        invite: invite(&format!("race-{index}")),
+        organization_name: OrgName::new("Org").unwrap(),
+        expires_at_ms: 1_000,
+    };
+    let (one, two, three, four) = (change(0), change(1), change(2), change(3));
+    let race = |change| {
+        world
             .authority
             .apply(&world.e, Revision::FIRST, &actor, change, 0)
-            .await
-        {
-            StoreAnswer::Committed(_) => committed += 1,
-            StoreAnswer::Conflict => {}
-            other => panic!("{other:?}"),
-        }
-    }
-    assert_eq!(committed, 1);
+    };
+    let answers = tokio::join!(race(&one), race(&two), race(&three), race(&four));
+    let answers = [answers.0, answers.1, answers.2, answers.3];
+    let committed = answers
+        .iter()
+        .filter(|answer| matches!(answer, StoreAnswer::Committed(_)))
+        .count();
+    assert_eq!(committed, 1, "{answers:?}");
+    assert!(answers
+        .iter()
+        .all(|answer| matches!(answer, StoreAnswer::Committed(_) | StoreAnswer::Conflict)));
+    assert_eq!(
+        world.store.read(&world.e).await.unwrap().revision().get(),
+        2
+    );
 }
 
 #[tokio::test]
@@ -401,7 +418,7 @@ async fn a_suspended_admin_manages_nothing_and_an_org_publishes_only_its_own() {
         .await
         .unwrap();
     let admins = Change::SetAdmins {
-        admins: [person(1), second.clone()].into(),
+        admins: AdminSet::new([person(1), second.clone()].into()).unwrap(),
     };
     assert!(matches!(
         world
@@ -442,7 +459,7 @@ async fn a_suspended_admin_manages_nothing_and_an_org_publishes_only_its_own() {
 }
 
 #[tokio::test]
-async fn the_feed_answers_not_modified_only_for_the_held_revision() {
+async fn the_feed_answers_not_modified_only_for_a_recent_view_of_the_current_revision() {
     let world = world().await;
     assert_eq!(
         world.store.view(&org("o9"), None, 0).await,
@@ -452,16 +469,28 @@ async fn the_feed_answers_not_modified_only_for_the_held_revision() {
         panic!("no view")
     };
     assert_eq!(view.enterprise, enterprise("solo-o1"));
+    let held = HeldMark {
+        revision: view.revision,
+        issued_at_ms: view.issued_at_ms,
+    };
     assert_eq!(
-        world.store.view(&org("o1"), Some(view.revision), 6).await,
+        world.store.view(&org("o1"), Some(held), 6).await,
         ViewAnswer::NotModified
     );
+    let ViewAnswer::View(resigned) = world
+        .store
+        .view(&org("o1"), Some(held), 5 + DEFAULT_MAX_AGE_MS / 2)
+        .await
+    else {
+        panic!("a quiet enterprise re-signs its view by half its maximum age")
+    };
+    assert_eq!(resigned.revision, view.revision);
+    assert_eq!(resigned.issued_at_ms, 5 + DEFAULT_MAX_AGE_MS / 2);
     assert!(matches!(
         world.join(&org("o1"), "solo-o1").await,
         StoreAnswer::Committed(_)
     ));
-    let ViewAnswer::View(joined) = world.store.view(&org("o1"), Some(view.revision), 7).await
-    else {
+    let ViewAnswer::View(joined) = world.store.view(&org("o1"), Some(held), 7).await else {
         panic!("no view")
     };
     assert_eq!(joined.enterprise, world.e);

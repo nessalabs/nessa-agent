@@ -279,6 +279,39 @@ impl EnterpriseRecord {
         }
     }
 
+    pub(crate) fn left_alone(
+        served: &EnterpriseRecord,
+        id: &EnterpriseId,
+        mut row: OrgRow,
+        publication: Option<OrgPublication>,
+    ) -> Self {
+        let organization = row.organization.clone();
+        row.state = OrgState::Joined;
+        let publication = publication.map(|kept| kept.with_needs(BTreeSet::new()));
+        let people = publication
+            .iter()
+            .flat_map(|kept| kept.members.iter())
+            .filter_map(|person| served.people.get(person))
+            .map(|found| (found.id.clone(), found.clone()))
+            .collect();
+        Self {
+            id: id.clone(),
+            name: EnterpriseName::from(&row.name),
+            admins: Admins::OfOrganization(organization.clone()),
+            revision: Revision::FIRST,
+            identity: served.identity.clone(),
+            policy: OrgPolicy::OPEN,
+            orgs: BTreeMap::from([(organization.clone(), row)]),
+            invites: BTreeMap::new(),
+            people,
+            publications: publication
+                .map(|kept| BTreeMap::from([(organization, kept)]))
+                .unwrap_or_default(),
+            offers: BTreeMap::new(),
+            recoveries: BTreeMap::new(),
+        }
+    }
+
     pub fn id(&self) -> &EnterpriseId {
         &self.id
     }

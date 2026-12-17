@@ -1,6 +1,6 @@
 use crate::domain::{
-    Actor, Change, EnterpriseId, EnterpriseRecord, EnterpriseView, InviteId, Permission, PersonId,
-    Refusal, Revision,
+    Actor, Change, EnterpriseId, EnterpriseRecord, EnterpriseView, HeldMark, InviteId, Permission,
+    PersonId, Refusal, Revision,
 };
 use async_trait::async_trait;
 use nessa_auth::domain::OrganizationId;
@@ -9,7 +9,7 @@ pub trait EnterprisePolicyEvaluator: Send + Sync {
     fn evaluate(&self, actor: &Actor, change: &Change, record: &EnterpriseRecord) -> bool;
 }
 
-pub trait IdSource: Send + Sync {
+pub trait EnterpriseIdSource: Send + Sync {
     fn person_id(&self) -> PersonId;
     fn enterprise_id(&self) -> EnterpriseId;
     fn invite_id(&self) -> InviteId;
@@ -57,7 +57,7 @@ pub trait EnterpriseFeed: Send + Sync {
     async fn view(
         &self,
         organization: &OrganizationId,
-        after: Option<Revision>,
+        after: Option<HeldMark>,
         now_ms: u64,
     ) -> ViewAnswer;
 }

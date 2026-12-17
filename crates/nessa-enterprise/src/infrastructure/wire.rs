@@ -1,9 +1,10 @@
 use crate::domain::{
-    Acceptance, Binding, ClientId, Directory, EnterpriseId, EnterpriseView, IdentitySource,
-    InviteId, Issuer, JoiningPerson, Membership, MembershipSource, OrgEntry, OrgKeys, OrgName,
-    OrgPolicy, OrgPublication, OrgState, PersonId, PersonRecord, PublicationParts, Recovery,
-    Refusal, Revision, ShareSubject, Sharing, Standing, Subject, TeamEntry, TeamMembers,
-    VerifiedEmail, ViewOffer,
+    Acceptance, AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseView, HeldMark,
+    IdentitySource, InviteId, Issuer, JoiningPerson, Membership, MembershipSource, OrgEntry,
+    OrgKeys, OrgName, OrgPolicy, OrgPublication, OrgState, PersonId, PersonRecord,
+    PublicationParts, Recovery, Refusal, Revision, ShareSubject, Sharing, Standing, Subject,
+    TeamEntry, TeamMembers, VerifiedEmail, ViewOffer, MAX_ENTERPRISE_ADMINS, MAX_NEEDS,
+    MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_REVISION,
 };
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
@@ -18,7 +19,21 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const SIGNATURE_BYTES: usize = 64;
 pub const MAX_REQUEST_ID_BYTES: usize = 64;
 pub const MAX_SESSION_BYTES: usize = 4096;
-pub const MAX_ADMINS: usize = 64;
+pub const MAX_ORIGIN_BYTES: usize = 2048;
+pub const MAX_PERSON_BINDINGS: usize = 16;
+pub const MAX_MESSAGE_CHARS: usize = 1024;
+
+fn nullable<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    Option::<T>::deserialize(deserializer)
+}
+
+fn omittable<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
+    deserializer: D,
+) -> Result<Option<T>, D::Error> {
+    T::deserialize(deserializer).map(Some)
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct WireError(pub String);
@@ -84,7 +99,7 @@ pub enum AdminChange {
         identity: IdentitySource,
     },
     SetAdmins {
-        admins: BTreeSet<PersonId>,
+        admins: AdminSet,
     },
     Rename {
         person: PersonId,
@@ -109,7 +124,7 @@ pub enum AdminChange {
 pub enum Call {
     View {
         organization: OrganizationId,
-        after: Option<Revision>,
+        after: Option<HeldMark>,
     },
     Publish {
         publication: OrgPublication,
@@ -242,6 +257,7 @@ struct WireTeamMembers {
 struct WirePublication {
     organization: String,
     revision: u64,
+    #[serde(deserialize_with = "nullable")]
     policy: Option<WirePolicy>,
     members: Vec<String>,
     admins: Vec<String>,
@@ -249,6 +265,7 @@ struct WirePublication {
     team_members: Vec<WireTeamMembers>,
     needs: Vec<WireSubject>,
     keys: Vec<String>,
+    #[serde(deserialize_with = "nullable")]
     origin: Option<String>,
 }
 
@@ -267,6 +284,7 @@ struct WireAcceptance {
     organization: String,
     current_enterprise: String,
     keys: Vec<String>,
+    #[serde(deserialize_with = "nullable")]
     origin: Option<String>,
     people: Vec<WireJoiningPerson>,
     proof: String,
@@ -319,7 +337,15 @@ enum WireAdminChange {
 #[serde(deny_unknown_fields)]
 struct ViewParams {
     organization: String,
-    after: Option<u64>,
+    #[serde(default, deserialize_with = "omittable")]
+    after: Option<WireHeldMark>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WireHeldMark {
+    revision: u64,
+    issued_at_ms: u64,
 }
 
 #[derive(Deserialize)]
@@ -344,6 +370,7 @@ struct LeaveParams {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct BindParams {
     binding: WireBinding,
+    #[serde(default, deserialize_with = "omittable")]
     email: Option<String>,
     display_name: String,
 }
@@ -368,6 +395,7 @@ struct AdminParams {
 struct WirePerson {
     id: String,
     bindings: Vec<WireBinding>,
+    #[serde(deserialize_with = "nullable")]
     email: Option<String>,
     display_name: String,
     standing: String,
@@ -380,6 +408,7 @@ struct WireOrgEntry {
     organization: String,
     name: String,
     keys: Vec<String>,
+    #[serde(deserialize_with = "nullable")]
     origin: Option<String>,
     state: String,
     effective_policy: WirePolicy,
@@ -441,6 +470,7 @@ struct WireView {
     teams: Vec<WireViewTeam>,
     team_members: Vec<WireViewTeamMembers>,
     offers: Vec<WireViewOffer>,
+    #[serde(deserialize_with = "nullable")]
     recovery: Option<WireRecovery>,
 }
 
@@ -451,11 +481,11 @@ enum WireResult {
         view: Box<WireView>,
         signature: String,
     },
-    NotModified,
+    NotModified {},
     Committed {
         revision: u64,
     },
-    Unchanged,
+    Unchanged {},
     Bound {
         person: String,
     },
@@ -613,8 +643,44 @@ fn wire_keys(keys: &OrgKeys) -> Vec<String> {
 }
 
 fn origin(text: Option<String>) -> Result<Option<HttpOrigin>, WireError> {
-    text.map(|text| HttpOrigin::parse(&text).ok_or_else(|| malformed("origin")))
-        .transpose()
+    text.map(|text| {
+        if text.len() > MAX_ORIGIN_BYTES {
+            return Err(malformed("origin"));
+        }
+        HttpOrigin::parse(&text).ok_or_else(|| malformed("origin"))
+    })
+    .transpose()
+}
+
+fn milliseconds(value: u64) -> Result<u64, WireError> {
+    if value > MAX_REVISION {
+        return Err(malformed("milliseconds"));
+    }
+    Ok(value)
+}
+
+fn unique<T: Ord>(
+    items: impl ExactSizeIterator<Item = Result<T, WireError>>,
+    max: usize,
+    field: &str,
+) -> Result<BTreeSet<T>, WireError> {
+    if items.len() > max {
+        return Err(malformed(format!("{field}: too many")));
+    }
+    let mut seen = BTreeSet::new();
+    for item in items {
+        if !seen.insert(item?) {
+            return Err(malformed(format!("{field}: duplicate")));
+        }
+    }
+    Ok(seen)
+}
+
+fn held_mark(wire: WireHeldMark) -> Result<HeldMark, WireError> {
+    Ok(HeldMark {
+        revision: revision(wire.revision)?,
+        issued_at_ms: milliseconds(wire.issued_at_ms)?,
+    })
 }
 
 fn revision(value: u64) -> Result<Revision, WireError> {
@@ -625,35 +691,41 @@ fn counter(value: u64) -> Result<u64, WireError> {
     revision(value).map(Revision::get)
 }
 
-fn people(texts: Vec<String>) -> Result<BTreeSet<PersonId>, WireError> {
-    texts.into_iter().map(person_id).collect()
+fn people(texts: Vec<String>, max: usize, field: &str) -> Result<BTreeSet<PersonId>, WireError> {
+    unique(texts.into_iter().map(person_id), max, field)
 }
 
 fn publication(wire: WirePublication) -> Result<OrgPublication, WireError> {
+    if wire.teams.len() > MAX_PUBLISHED_TEAMS || wire.team_members.len() > MAX_PUBLISHED_TEAMS {
+        return Err(malformed("teams: too many"));
+    }
     let mut teams = BTreeMap::new();
     for team in wire.teams {
-        teams.insert(
-            domain(GroupId::new(team.group))?,
-            domain(GroupName::new(team.name))?,
-        );
+        let group = domain(GroupId::new(team.group))?;
+        if teams
+            .insert(group, domain(GroupName::new(team.name))?)
+            .is_some()
+        {
+            return Err(malformed("teams: duplicate"));
+        }
     }
     let mut team_members = BTreeMap::new();
     for team in wire.team_members {
-        team_members.insert(domain(GroupId::new(team.group))?, people(team.members)?);
+        let group = domain(GroupId::new(team.group))?;
+        let members = people(team.members, MAX_PUBLISHED_PEOPLE, "teamMembers")?;
+        if team_members.insert(group, members).is_some() {
+            return Err(malformed("teamMembers: duplicate"));
+        }
     }
     domain(OrgPublication::new(PublicationParts {
         organization: organization(wire.organization)?,
         revision: counter(wire.revision)?,
         policy: wire.policy.as_ref().map(policy),
-        members: people(wire.members)?,
-        admins: people(wire.admins)?,
+        members: people(wire.members, MAX_PUBLISHED_PEOPLE, "members")?,
+        admins: people(wire.admins, MAX_PUBLISHED_PEOPLE, "admins")?,
         teams,
         team_members,
-        needs: wire
-            .needs
-            .into_iter()
-            .map(subject)
-            .collect::<Result<_, _>>()?,
+        needs: unique(wire.needs.into_iter().map(subject), MAX_NEEDS, "needs")?,
         keys: org_keys(wire.keys)?,
         origin: origin(wire.origin)?,
     }))
@@ -692,7 +764,7 @@ fn admin_change(wire: WireAdminChange) -> Result<AdminChange, WireError> {
             expires_at_ms,
         } => AdminChange::Invite {
             organization_name: domain(OrgName::new(organization_name))?,
-            expires_at_ms,
+            expires_at_ms: milliseconds(expires_at_ms)?,
         },
         WireAdminChange::WithdrawInvite { invite } => AdminChange::WithdrawInvite {
             invite: domain(InviteId::new(invite))?,
@@ -706,14 +778,13 @@ fn admin_change(wire: WireAdminChange) -> Result<AdminChange, WireError> {
         WireAdminChange::SetIdentity { identity: wire } => AdminChange::SetIdentity {
             identity: identity(wire)?,
         },
-        WireAdminChange::SetAdmins { admins } => {
-            if admins.len() > MAX_ADMINS {
-                return Err(malformed("at most 64 admins"));
-            }
-            AdminChange::SetAdmins {
-                admins: people(admins)?,
-            }
-        }
+        WireAdminChange::SetAdmins { admins } => AdminChange::SetAdmins {
+            admins: domain(AdminSet::new(people(
+                admins,
+                MAX_ENTERPRISE_ADMINS,
+                "admins",
+            )?))?,
+        },
         WireAdminChange::Rename {
             person,
             display_name,
@@ -767,7 +838,7 @@ pub fn decode_request(text: &str) -> Result<Request, WireError> {
             let params: ViewParams = value(params)?;
             Call::View {
                 organization: organization(params.organization)?,
-                after: params.after.map(revision).transpose()?,
+                after: params.after.map(held_mark).transpose()?,
             }
         }
         "enterprise.publish" => Call::Publish {
@@ -935,11 +1006,16 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
         .map(|person| {
             Ok(PersonRecord::from_parts(
                 person_id(person.id)?,
-                person
-                    .bindings
-                    .into_iter()
-                    .map(binding)
-                    .collect::<Result<_, _>>()?,
+                {
+                    if person.bindings.is_empty() {
+                        return Err(malformed("bindings"));
+                    }
+                    unique(
+                        person.bindings.into_iter().map(binding),
+                        MAX_PERSON_BINDINGS,
+                        "bindings",
+                    )?
+                },
                 person
                     .email
                     .map(|email| domain(VerifiedEmail::parse(&email)))
@@ -978,7 +1054,7 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
             Ok(TeamMembers {
                 organization: organization(team.organization)?,
                 group: domain(GroupId::new(team.group))?,
-                members: people(team.members)?,
+                members: people(team.members, MAX_PUBLISHED_PEOPLE, "teamMembers")?,
             })
         })
         .collect::<Result<_, WireError>>()?;
@@ -1008,8 +1084,8 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
         enterprise: domain(EnterpriseId::new(wire.enterprise))?,
         organization: organization(wire.organization)?,
         revision: revision(wire.revision)?,
-        issued_at_ms: wire.issued_at_ms,
-        max_age_ms: wire.max_age_ms,
+        issued_at_ms: milliseconds(wire.issued_at_ms)?,
+        max_age_ms: milliseconds(wire.max_age_ms)?,
         identity: identity(wire.identity)?,
         policy: policy(&wire.policy),
         orgs,
@@ -1060,13 +1136,16 @@ pub fn decode_response(text: &str) -> Result<Response, WireError> {
                 view: Box::new(view(*wire)?),
                 signature: decode_bytes::<SIGNATURE_BYTES>(&signature, "signature")?,
             },
-            WireResult::NotModified => Answer::NotModified,
+            WireResult::NotModified {} => Answer::NotModified,
             WireResult::Committed { revision: value } => Answer::Committed(revision(value)?),
-            WireResult::Unchanged => Answer::Unchanged,
+            WireResult::Unchanged {} => Answer::Unchanged,
             WireResult::Bound { person } => Answer::Bound(person_id(person)?),
         },
         (None, Some(error)) => {
             let body: WireErrorBody = value(error)?;
+            if body.message.chars().count() > MAX_MESSAGE_CHARS {
+                return Err(malformed("message"));
+            }
             Answer::Error {
                 code: ErrorCode::parse(&body.code)
                     .ok_or_else(|| malformed(format!("unknown code {}", body.code)))?,

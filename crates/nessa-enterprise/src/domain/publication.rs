@@ -19,6 +19,12 @@ pub enum ShareSubject {
     },
 }
 
+impl ShareSubject {
+    pub fn is_team_of(&self, organization: &OrganizationId) -> bool {
+        matches!(self, Self::Team { organization: owner, .. } if owner == organization)
+    }
+}
+
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OrgKeys(Vec<DeviceKey>);
 

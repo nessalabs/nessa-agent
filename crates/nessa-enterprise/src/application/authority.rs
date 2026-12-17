@@ -1,4 +1,6 @@
-use super::ports::{EnterprisePolicyEvaluator, EnterpriseStore, IdSource, StoreAnswer, StoreFacts};
+use super::ports::{
+    EnterpriseIdSource, EnterprisePolicyEvaluator, EnterpriseStore, StoreAnswer, StoreFacts,
+};
 use crate::domain::{
     Actor, Binding, Change, EnterpriseId, Permission, PersonId, Refusal, Revision, VerifiedEmail,
 };
@@ -17,19 +19,19 @@ pub enum BindAnswer {
 pub struct Authority {
     store: Arc<dyn EnterpriseStore>,
     policy: Arc<dyn EnterprisePolicyEvaluator>,
-    ids: Arc<dyn IdSource>,
+    ids: Arc<dyn EnterpriseIdSource>,
 }
 
 impl Authority {
     pub fn new(
         store: Arc<dyn EnterpriseStore>,
         policy: Arc<dyn EnterprisePolicyEvaluator>,
-        ids: Arc<dyn IdSource>,
+        ids: Arc<dyn EnterpriseIdSource>,
     ) -> Self {
         Self { store, policy, ids }
     }
 
-    pub fn ids(&self) -> &dyn IdSource {
+    pub fn ids(&self) -> &dyn EnterpriseIdSource {
         self.ids.as_ref()
     }
 

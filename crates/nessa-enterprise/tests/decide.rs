@@ -3,16 +3,16 @@ mod common;
 use common::*;
 use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::domain::{
-    decide, Acceptance, Actor, Admins, Change, ChangeFacts, Decision, EnterpriseRecord,
-    InviteStatus, JoiningPerson, OrgHolder, OrgName, OrgPolicy, OrgState, Permission, PersonId,
-    Refusal, Revision, ShareSubject, Standing,
+    decide, Acceptance, Actor, AdminSet, Admins, Change, ChangeFacts, Commit, Decision,
+    EnterpriseRecord, InviteStatus, JoiningPerson, OrgHolder, OrgName, OrgPolicy, OrgState,
+    Permission, PersonId, Refusal, Revision, ShareSubject, Standing,
 };
 use std::collections::{BTreeSet, HashSet, VecDeque};
 
 const EXPIRES: u64 = 1_000;
 const BEFORE: u64 = 0;
 const AFTER: u64 = 2_000;
-const MAX_RECORDS: usize = 8_000;
+const MAX_DEPTH: usize = 5;
 
 fn pa() -> PersonId {
     person(1)
@@ -80,19 +80,19 @@ fn alphabet() -> Vec<(Actor, Change)> {
         (
             admin.clone(),
             Change::SetAdmins {
-                admins: BTreeSet::from([pa(), pb()]),
+                admins: AdminSet::new(BTreeSet::from([pa(), pb()])).unwrap(),
             },
         ),
         (
             admin.clone(),
             Change::SetAdmins {
-                admins: BTreeSet::from([pb()]),
+                admins: AdminSet::new(BTreeSet::from([pb()])).unwrap(),
             },
         ),
         (
             admin.clone(),
             Change::SetAdmins {
-                admins: BTreeSet::new(),
+                admins: AdminSet::default(),
             },
         ),
         (admin.clone(), Change::Suspend { person: pa() }),
@@ -234,6 +234,31 @@ fn alphabet() -> Vec<(Actor, Change)> {
         ),
         (
             by(o1()),
+            Change::Publish {
+                publication: Published::new(3).build(&o1(), 8),
+            },
+        ),
+        (
+            Actor::Authority,
+            Change::FinishLeave {
+                organization: o1(),
+                next_of_one: enterprise("ent-e"),
+            },
+        ),
+        (
+            admin.clone(),
+            Change::SetIdentity {
+                identity: identity(),
+            },
+        ),
+        (
+            admin.clone(),
+            Change::SetPolicy {
+                policy: OrgPolicy::OPEN,
+            },
+        ),
+        (
+            by(o1()),
             Change::Offer {
                 resource_org: o1(),
                 subject: ShareSubject::Person(pc()),
@@ -265,7 +290,11 @@ fn alphabet() -> Vec<(Actor, Change)> {
 }
 
 fn true_holder(record: &EnterpriseRecord, organization: &OrganizationId) -> OrgHolder {
-    if record.holds(organization) {
+    if record.holds(organization) && record.is_of_one() {
+        OrgHolder::Alone {
+            of_one: record.id().clone(),
+        }
+    } else if record.holds(organization) {
         OrgHolder::Held {
             by: record.id().clone(),
         }
@@ -298,20 +327,92 @@ fn run(
     )
 }
 
+fn after_steps(mut record: EnterpriseRecord, steps: Vec<(Actor, Change)>) -> EnterpriseRecord {
+    for (actor, change) in steps {
+        let permission = Permission {
+            allowed: true,
+            checked_at: record.revision(),
+        };
+        let holder = |organization: &OrganizationId| true_holder(&record, organization);
+        match run(
+            &record,
+            record.revision(),
+            &actor,
+            &change,
+            permission,
+            BEFORE,
+            &holder,
+        ) {
+            Decision::Committed(commit) => record = commit.record,
+            other => panic!("{change:?} answered {other:?}"),
+        }
+    }
+    record
+}
+
+fn two_joined() -> EnterpriseRecord {
+    let admin = Actor::Person(pa());
+    let invite_one = |name: &str| {
+        (
+            admin.clone(),
+            Change::Invite {
+                invite: invite(name),
+                organization_name: OrgName::new("Org").unwrap(),
+                expires_at_ms: EXPIRES,
+            },
+        )
+    };
+    let bind = |subject: &str, minted: PersonId| {
+        (
+            Actor::Organization(o1()),
+            Change::Bind {
+                binding: binding(subject),
+                email: None,
+                display_name: named("Someone"),
+                minted,
+            },
+        )
+    };
+    after_steps(
+        served("ent-e", pa(), "sub-a"),
+        vec![
+            invite_one("i1"),
+            invite_one("i2"),
+            (
+                Actor::Organization(o1()),
+                Change::Join {
+                    acceptance: acceptance("i1", &o1(), vec![]),
+                },
+            ),
+            (
+                Actor::Organization(o2()),
+                Change::Join {
+                    acceptance: acceptance("i2", &o2(), vec![]),
+                },
+            ),
+            bind("sub-b", pb()),
+            bind("sub-c", pc()),
+        ],
+    )
+}
+
 fn reachable() -> Vec<EnterpriseRecord> {
-    let start = served("ent-e", pa(), "sub-a");
-    let mut seen = HashSet::from([format!("{start:?}")]);
-    let mut queue = VecDeque::from([start.clone()]);
-    let mut found = vec![start];
+    let starts = [served("ent-e", pa(), "sub-a"), two_joined()];
+    let mut seen: HashSet<String> = starts.iter().map(|start| format!("{start:?}")).collect();
+    let mut queue: VecDeque<_> = starts.iter().map(|start| (start.clone(), 0)).collect();
+    let mut found = starts.to_vec();
     let changes = alphabet();
-    while let Some(record) = queue.pop_front() {
+    while let Some((record, depth)) = queue.pop_front() {
+        if depth == MAX_DEPTH {
+            continue;
+        }
         for (actor, change) in &changes {
             let permission = Permission {
                 allowed: true,
                 checked_at: record.revision(),
             };
             let holder = |organization: &OrganizationId| true_holder(&record, organization);
-            if let Decision::Committed(next) = run(
+            if let Decision::Committed(commit) = run(
                 &record,
                 record.revision(),
                 actor,
@@ -320,9 +421,16 @@ fn reachable() -> Vec<EnterpriseRecord> {
                 BEFORE,
                 &holder,
             ) {
-                if found.len() < MAX_RECORDS && seen.insert(format!("{next:?}")) {
-                    queue.push_back((*next).clone());
-                    found.push(*next);
+                let Commit {
+                    record: next,
+                    create,
+                    ..
+                } = *commit;
+                for next in [Some(next), create].into_iter().flatten() {
+                    if seen.insert(format!("{next:?}")) {
+                        queue.push_back((next.clone(), depth + 1));
+                        found.push(next);
+                    }
                 }
             }
         }
@@ -403,9 +511,11 @@ fn oracle(
             ]),
             Expect::Commit,
         ),
-        Change::WithdrawInvite { invite: name } => {
-            refused(invite_refusal(record, name, now_ms), Expect::Commit)
-        }
+        Change::WithdrawInvite { invite: name } => refused(
+            first(&[(record.is_of_one(), Refusal::EnterpriseOfOne)])
+                .or(invite_refusal(record, name, now_ms)),
+            Expect::Commit,
+        ),
         Change::Join { acceptance } => {
             let organization = &acceptance.organization;
             let of_one = match holder {
@@ -443,15 +553,37 @@ fn oracle(
             ]),
             Expect::Commit,
         ),
-        Change::FinishLeave { organization, .. } => refused(
-            first(&[(
-                record.org_state(organization) != Some(OrgState::Leaving),
-                Refusal::NotLeaving,
-            )]),
+        Change::FinishLeave {
+            organization,
+            next_of_one,
+        } => refused(
+            first(&[
+                (
+                    record.org_state(organization) != Some(OrgState::Leaving),
+                    Refusal::NotLeaving,
+                ),
+                (next_of_one == record.id(), Refusal::EnterpriseIdTaken),
+            ]),
             Expect::Commit,
         ),
-        Change::SetPolicy { .. } | Change::SetIdentity { .. } => Expect::Commit,
+        Change::SetPolicy { policy } => refused(
+            first(&[(record.is_of_one(), Refusal::EnterpriseOfOne)]),
+            if record.default_policy() == *policy {
+                Expect::Unchanged
+            } else {
+                Expect::Commit
+            },
+        ),
+        Change::SetIdentity { identity } => refused(
+            first(&[(record.is_of_one(), Refusal::EnterpriseOfOne)]),
+            if record.identity() == identity {
+                Expect::Unchanged
+            } else {
+                Expect::Commit
+            },
+        ),
         Change::SetAdmins { admins } => {
+            let admins = admins.people();
             let unknown = admins.iter().any(|admin| record.standing(admin).is_none());
             let removed = admins
                 .iter()
@@ -466,7 +598,7 @@ fn oracle(
                 (removed, Refusal::PersonRemoved),
             ]) {
                 Expect::Refused(refusal)
-            } else if record.admins() == *admins {
+            } else if Admins::Named(record.admins()) == Admins::Named(admins.clone()) {
                 Expect::Unchanged
             } else if none_active {
                 Expect::Refused(Refusal::LastEnterpriseAdmin)
@@ -511,6 +643,7 @@ fn oracle(
         } => refused(
             first(&[
                 (not_person, Refusal::NotPermitted),
+                (record.is_of_one(), Refusal::EnterpriseOfOne),
                 (!record.is_joined(organization), Refusal::NotJoined),
                 (record.standing(person).is_none(), Refusal::UnknownPerson),
                 (
@@ -575,6 +708,11 @@ fn oracle(
                 .is_some_and(|kept| kept.revision() >= publication.revision())
             {
                 Expect::Unchanged
+            } else if record
+                .org(publication.organization())
+                .is_some_and(|row| row.keys() != publication.keys())
+            {
+                Expect::Refused(Refusal::OrgKeysNotRotated)
             } else {
                 Expect::Commit
             }
@@ -590,7 +728,13 @@ fn bindings_unique(record: &EnterpriseRecord) -> bool {
         .all(|binding| seen.insert(format!("{binding:?}")))
 }
 
-fn holds_after_commit(before: &EnterpriseRecord, after: &EnterpriseRecord, change: &Change) {
+fn holds_after_commit(
+    before: &EnterpriseRecord,
+    commit: &Commit,
+    change: &Change,
+    holder: &OrgHolder,
+) {
+    let after = &commit.record;
     assert_eq!(
         after.revision().get(),
         before.revision().get() + 1,
@@ -636,6 +780,94 @@ fn holds_after_commit(before: &EnterpriseRecord, after: &EnterpriseRecord, chang
                     Some(InviteStatus::Used)
                 );
             }
+        }
+    }
+    holds_what_a_record_may_keep(after, change);
+    match change {
+        Change::Join { acceptance } => {
+            assert_eq!(
+                after
+                    .invite(&acceptance.invite)
+                    .map(|found| found.status(BEFORE)),
+                Some(InviteStatus::Used),
+                "an acceptance is never reused"
+            );
+            let retired = match holder {
+                OrgHolder::Alone { of_one } => Some(of_one.clone()),
+                _ => None,
+            };
+            assert_eq!(commit.retire, retired, "the enterprise of one it left ends");
+            assert!(commit.create.is_none());
+        }
+        Change::FinishLeave {
+            organization,
+            next_of_one,
+        } => {
+            assert!(commit.retire.is_none());
+            let alone = commit
+                .create
+                .as_ref()
+                .expect("a finished leave makes an enterprise of one in the same commit");
+            assert!(alone.is_of_one() && alone.is_joined(organization));
+            assert_eq!(alone.id(), next_of_one);
+            assert_eq!(alone.revision(), Revision::FIRST);
+            assert_eq!(alone.identity(), before.identity());
+            assert_eq!(
+                alone.name().as_str(),
+                before.org(organization).unwrap().name().as_str()
+            );
+            assert_eq!(alone.offers().count(), 0);
+            for member in before.members_of(organization) {
+                assert_eq!(
+                    alone.person(&member),
+                    before.person(&member),
+                    "person ids are never remapped"
+                );
+            }
+            holds_what_a_record_may_keep(alone, change);
+        }
+        _ => assert!(commit.retire.is_none() && commit.create.is_none()),
+    }
+}
+
+fn holds_what_a_record_may_keep(record: &EnterpriseRecord, change: &Change) {
+    let present = |organization: &OrganizationId| {
+        matches!(
+            record.org_state(organization),
+            Some(OrgState::Joined | OrgState::Leaving)
+        )
+    };
+    for row in record.orgs() {
+        let organization = row.organization();
+        if !present(organization) {
+            assert!(
+                record.publication(organization).is_none(),
+                "a left organization's publication is kept after {change:?}"
+            );
+            assert!(
+                record.recovery(organization).is_none(),
+                "a left organization's recovery is kept after {change:?}"
+            );
+        }
+        if let Some(publication) = record.publication(organization) {
+            for need in publication.needs() {
+                assert!(
+                    record.offer(organization, need).is_some(),
+                    "a need without a live offer is kept after {change:?}"
+                );
+            }
+        }
+    }
+    for (resource_org, subject, _) in record.offers() {
+        assert!(
+            present(resource_org),
+            "an offer from a left organization is kept after {change:?}"
+        );
+        if let ShareSubject::Team { organization, .. } = subject {
+            assert!(
+                present(organization),
+                "an offer to a left organization's team is kept after {change:?}"
+            );
         }
     }
 }
@@ -716,7 +948,7 @@ fn check_all(records: &[EnterpriseRecord], person_rule: bool) -> usize {
                             continue;
                         }
                         match (oracle(record, &actor, &change, &holder, now_ms), &decision) {
-                            (Expect::Commit, Decision::Committed(after)) => holds_after_commit(record, after, &change),
+                            (Expect::Commit, Decision::Committed(after)) => holds_after_commit(record, after, &change, &holder),
                             (Expect::Unchanged, Decision::Unchanged) => {}
                             (Expect::Refused(want), Decision::Refused(got)) => assert_eq!(want, *got, "{change:?} on {record:?}"),
                             (_, got) => panic!("decide answered {got:?} for {change:?} with holder {holder:?} at {now_ms} on {record:?}"),
@@ -745,6 +977,7 @@ fn prop_entorg_003() {
         .filter(|row| row.state() == OrgState::Joined)
         .count()
         == 2));
+    assert!(records.iter().any(EnterpriseRecord::is_of_one));
     assert!(check_all(&records, false) > 10_000);
 }
 
@@ -809,7 +1042,7 @@ fn an_org_joins_only_while_no_other_enterprise_holds_it() {
             BEFORE,
             &holder,
         ) {
-            Decision::Committed(next) => current = *next,
+            Decision::Committed(next) => current = next.record,
             other => panic!("{change:?} answered {other:?}"),
         }
     }

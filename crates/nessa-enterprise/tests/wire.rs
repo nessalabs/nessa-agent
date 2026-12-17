@@ -93,3 +93,52 @@ fn the_wire_names_every_refusal_the_rule_has() {
         .iter()
         .all(|refusal| codes.contains(&refusal.as_str().to_owned())));
 }
+
+fn oversized_publication(field: &str, count: usize) -> Value {
+    let vectors: Vectors = serde_json::from_str(VECTORS).unwrap();
+    let mut request = vectors
+        .wire
+        .into_iter()
+        .find(|case| case.name == "publish")
+        .unwrap()
+        .value;
+    let person = |index: usize| {
+        let letters: String = (0..26)
+            .rev()
+            .map(|place| {
+                char::from(
+                    b"abcdefghijklmnopqrstuvwxyz234567"
+                        [index.checked_shr(5 * place).unwrap_or(0) & 31],
+                )
+            })
+            .collect();
+        format!("pe_{letters}")
+    };
+    let items: Vec<Value> = (0..count)
+        .map(|index| match field {
+            "teams" => serde_json::json!({"group": format!("g{index}"), "name": "Team"}),
+            "needs" => serde_json::json!({"kind": "person", "person": person(index)}),
+            _ => Value::String(person(index)),
+        })
+        .collect();
+    request["params"]["publication"][field] = Value::Array(items);
+    request
+}
+
+#[test]
+fn the_decoder_and_the_schema_refuse_one_past_each_publication_bound() {
+    let schema = schema();
+    let request = validator(&schema, "Request");
+    for (field, bound) in [("members", 10_000), ("needs", 10_000), ("teams", 1_000)] {
+        assert!(
+            request.is_valid(&oversized_publication(field, bound)),
+            "{field}: the schema accepts the bound"
+        );
+        let value = oversized_publication(field, bound + 1);
+        assert!(!request.is_valid(&value), "{field}: the schema refuses");
+        assert!(
+            decode_request(&value.to_string()).is_err(),
+            "{field}: the decoder refuses"
+        );
+    }
+}

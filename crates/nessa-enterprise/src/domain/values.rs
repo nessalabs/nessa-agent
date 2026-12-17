@@ -1,4 +1,5 @@
 use nessa_auth::domain::{DomainError, NormalizedEmail};
+use std::collections::BTreeSet;
 
 pub const MAX_REVISION: u64 = (1 << 53) - 1;
 pub const MAX_ID_BYTES: usize = 128;
@@ -95,6 +96,12 @@ value!(Subject, "subject", |value, field| text(
 ));
 value!(EnterpriseName, "enterprise name", name);
 value!(OrgName, "organization name", name);
+
+impl From<&OrgName> for EnterpriseName {
+    fn from(organization: &OrgName) -> Self {
+        Self(organization.0.clone())
+    }
+}
 value!(PersonId, "person id", person_id);
 
 fn person_id(value: String, field: &'static str) -> Result<Box<str>, DomainError> {
@@ -106,6 +113,24 @@ fn person_id(value: String, field: &'static str) -> Result<Box<str>, DomainError
         return invalid(field, "must be pe_ and 26 lowercase base32 characters");
     }
     Ok(value.into_boxed_str())
+}
+
+pub const MAX_ENTERPRISE_ADMINS: usize = 64;
+
+#[derive(Clone, Debug, Default, Eq, PartialEq)]
+pub struct AdminSet(BTreeSet<PersonId>);
+
+impl AdminSet {
+    pub fn new(admins: BTreeSet<PersonId>) -> Result<Self, DomainError> {
+        if admins.len() > MAX_ENTERPRISE_ADMINS {
+            return invalid("admins", "at most 64 enterprise admins");
+        }
+        Ok(Self(admins))
+    }
+
+    pub fn people(&self) -> &BTreeSet<PersonId> {
+        &self.0
+    }
 }
 
 impl PersonId {

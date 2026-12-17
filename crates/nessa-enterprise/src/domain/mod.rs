@@ -20,8 +20,8 @@ mod view;
 mod visitor;
 
 pub use change::{
-    decide, Acceptance, Action, Actor, Change, ChangeFacts, Decision, JoiningPerson, OrgHolder,
-    Permission, Refusal,
+    decide, found, Acceptance, Action, Actor, Change, ChangeFacts, Commit, Decision, JoiningPerson,
+    OrgHolder, Permission, Refusal,
 };
 pub use publication::{
     accept_needs, OrgKeys, OrgPublication, PublicationParts, ShareSubject, MAX_NEEDS,
@@ -32,13 +32,13 @@ pub use record::{
     PersonRecord, Recovery, ServedEnterprise,
 };
 pub use values::{
-    Binding, ClientId, Directory, EnterpriseId, EnterpriseName, IdentitySource, InviteId, Issuer,
-    MembershipSource, OrgName, OrgPolicy, OrgState, PersonId, Revision, Sharing, Standing, Subject,
-    VerifiedEmail, MAX_REVISION,
+    AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseName, IdentitySource, InviteId,
+    Issuer, MembershipSource, OrgName, OrgPolicy, OrgState, PersonId, Revision, Sharing, Standing,
+    Subject, VerifiedEmail, MAX_ENTERPRISE_ADMINS, MAX_REVISION,
 };
 pub use view::{
-    apply_view, fresh, view_for, Dropped, EnterpriseView, Membership, OrgEntry, PinnedKeys,
-    TeamEntry, TeamMembers, ViewApplied, ViewOffer, DEFAULT_MAX_AGE_MS,
+    apply_view, fresh, not_modified, view_for, Dropped, EnterpriseView, HeldMark, Membership,
+    OrgEntry, PinnedKeys, TeamEntry, TeamMembers, ViewApplied, ViewOffer, DEFAULT_MAX_AGE_MS,
 };
 pub use visitor::{
     share_path, visitor_facts, vouch_facts, HeldStatements, VisitorClaim, VisitorFacts, VouchFacts,

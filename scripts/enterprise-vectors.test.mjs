@@ -5,7 +5,9 @@ import test from "node:test"
 import Ajv2020 from "ajv/dist/2020.js"
 
 const read = (name) =>
-  JSON.parse(readFileSync(new URL(`../protocol/enterprise/${name}`, import.meta.url), "utf8"))
+  JSON.parse(
+    readFileSync(new URL(`../protocol/enterprise/${name}`, import.meta.url), "utf8"),
+  )
 
 const schema = read("v1.json")
 const vectors = read("vectors.json")
@@ -21,7 +23,10 @@ test("the shared enterprise vectors match the enterprise schema", () => {
 test("the enterprise schema accepts exactly what the wire cases say", () => {
   for (const { name, def, value, schema: accepted, decoder } of vectors.wire) {
     assert.equal(validator(def)(value), accepted, name)
-    assert.ok(accepted || !decoder, `${name}: the decoder accepts nothing the schema refuses`)
+    assert.ok(
+      accepted || !decoder,
+      `${name}: the decoder accepts nothing the schema refuses`,
+    )
     if (accepted && !decoder) assert.match(name, /the schema cannot say\)$/, name)
   }
 })
@@ -31,7 +36,43 @@ test("every request method and every error code has a case", () => {
   const codes = schema.$defs.ErrorCode.enum
   const accepted = vectors.wire.filter((entry) => entry.schema && entry.decoder)
   for (const method of methods)
-    assert.ok(accepted.some((entry) => entry.value.method === method), method)
+    assert.ok(
+      accepted.some((entry) => entry.value.method === method),
+      method,
+    )
   for (const code of codes)
-    assert.ok(accepted.some((entry) => entry.value.error?.code === code), code)
+    assert.ok(
+      accepted.some((entry) => entry.value.error?.code === code),
+      code,
+    )
+})
+
+test("the enterprise schema takes each publication bound and refuses one past it", () => {
+  const publish = vectors.wire.find((entry) => entry.name === "publish").value
+  const alphabet = "abcdefghijklmnopqrstuvwxyz234567"
+  const person = (index) =>
+    `pe_${Array.from({ length: 26 }, (_, place) => alphabet[Math.floor(index / 32 ** (25 - place)) % 32]).join("")}`
+  const item = {
+    members: person,
+    needs: (index) => ({ kind: "person", person: person(index) }),
+    teams: (index) => ({ group: `g${index}`, name: "Team" }),
+  }
+  const validate = validator("Request")
+  for (const [field, bound] of [
+    ["members", 10000],
+    ["needs", 10000],
+    ["teams", 1000],
+  ]) {
+    const sized = (count) => ({
+      ...publish,
+      params: {
+        publication: {
+          ...publish.params.publication,
+          [field]: Array.from({ length: count }, (_, index) => item[field](index)),
+        },
+      },
+    })
+    assert.equal(validate(sized(bound)), true, `${field} at the bound`)
+    assert.equal(validate(sized(bound + 1)), false, `${field} past the bound`)
+  }
 })

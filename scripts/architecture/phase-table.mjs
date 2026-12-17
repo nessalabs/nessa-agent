@@ -122,7 +122,7 @@ export function laneViolations(table, phase, changed, added = new Set()) {
 }
 
 export function titlePhase(title) {
-  const found = /^\s*(?:(P2-[0-6H]|P3-[1-6])|(E[0-8])[ab]?)\s*:/.exec(title ?? "")
+  const found = /^\s*(?:(P2-[0-6H]|P3-[1-6])|(ENT-[0-8])[ab]?)\s*:/.exec(title ?? "")
   return found?.[1] ?? found?.[2] ?? null
 }
 

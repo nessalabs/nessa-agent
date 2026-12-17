@@ -115,6 +115,23 @@ fn needed_people(record: &EnterpriseRecord, organization: &OrganizationId) -> BT
     people
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct HeldMark {
+    pub revision: Revision,
+    pub issued_at_ms: u64,
+}
+
+pub fn not_modified(
+    after: Option<HeldMark>,
+    current: Revision,
+    now_ms: u64,
+    max_age_ms: u64,
+) -> bool {
+    after.is_some_and(|held| {
+        held.revision == current && now_ms.saturating_sub(held.issued_at_ms) < max_age_ms / 2
+    })
+}
+
 pub fn view_for(
     record: &EnterpriseRecord,
     organization: &OrganizationId,
@@ -249,7 +266,11 @@ pub fn view_for(
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-pub struct PinnedKeys(BTreeMap<[u8; DeviceKey::LENGTH], DeviceKey>);
+pub struct PinnedKeys {
+    enterprise: EnterpriseId,
+    organization: OrganizationId,
+    keys: BTreeMap<[u8; DeviceKey::LENGTH], DeviceKey>,
+}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Dropped {
@@ -273,19 +294,20 @@ impl Dropped {
 }
 
 impl PinnedKeys {
-    pub fn new(keys: impl IntoIterator<Item = DeviceKey>) -> Self {
-        Self(keys.into_iter().map(|key| (*key.bytes(), key)).collect())
+    pub fn new(
+        enterprise: EnterpriseId,
+        organization: OrganizationId,
+        keys: impl IntoIterator<Item = DeviceKey>,
+    ) -> Self {
+        Self {
+            enterprise,
+            organization,
+            keys: keys.into_iter().map(|key| (*key.bytes(), key)).collect(),
+        }
     }
 
     pub fn contains(&self, key: &DeviceKey) -> bool {
-        self.0.contains_key(key.bytes())
-    }
-
-    pub fn rotated(&self, signed_by: &DeviceKey, next: &[DeviceKey]) -> Result<Self, Dropped> {
-        if !self.contains(signed_by) || next.is_empty() {
-            return Err(Dropped::UnknownKey);
-        }
-        Ok(Self::new(next.iter().copied()))
+        self.keys.contains_key(key.bytes())
     }
 }
 
@@ -304,13 +326,13 @@ pub fn apply_view(
     if !pinned.contains(signed_by) {
         return ViewApplied::Dropped(Dropped::UnknownKey);
     }
+    if incoming.enterprise != pinned.enterprise {
+        return ViewApplied::Dropped(Dropped::OtherEnterprise);
+    }
+    if incoming.organization != pinned.organization {
+        return ViewApplied::Dropped(Dropped::OtherOrganization);
+    }
     if let Some(held) = held {
-        if held.enterprise != incoming.enterprise {
-            return ViewApplied::Dropped(Dropped::OtherEnterprise);
-        }
-        if held.organization != incoming.organization {
-            return ViewApplied::Dropped(Dropped::OtherOrganization);
-        }
         if incoming.revision < held.revision {
             return ViewApplied::Dropped(Dropped::Older);
         }

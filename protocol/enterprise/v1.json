@@ -89,7 +89,8 @@
         "$ref": "#/$defs/DeviceKey"
       },
       "maxItems": 4,
-      "minItems": 1
+      "minItems": 1,
+      "uniqueItems": true
     },
     "Binding": {
       "type": "object",
@@ -267,7 +268,8 @@
           "items": {
             "$ref": "#/$defs/PersonId"
           },
-          "maxItems": 10000
+          "maxItems": 10000,
+          "uniqueItems": true
         }
       },
       "required": [
@@ -300,35 +302,40 @@
           "items": {
             "$ref": "#/$defs/PersonId"
           },
-          "maxItems": 10000
+          "maxItems": 10000,
+          "uniqueItems": true
         },
         "admins": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/PersonId"
           },
-          "maxItems": 10000
+          "maxItems": 10000,
+          "uniqueItems": true
         },
         "teams": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/Team"
           },
-          "maxItems": 1000
+          "maxItems": 1000,
+          "uniqueItems": true
         },
         "teamMembers": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/TeamMembers"
           },
-          "maxItems": 1000
+          "maxItems": 1000,
+          "uniqueItems": true
         },
         "needs": {
           "type": "array",
           "items": {
             "$ref": "#/$defs/ShareSubject"
           },
-          "maxItems": 10000
+          "maxItems": 10000,
+          "uniqueItems": true
         },
         "keys": {
           "$ref": "#/$defs/Keys"
@@ -522,7 +529,8 @@
               "items": {
                 "$ref": "#/$defs/PersonId"
               },
-              "maxItems": 64
+              "maxItems": 64,
+              "uniqueItems": true
             }
           },
           "required": [
@@ -644,7 +652,20 @@
                   "$ref": "#/$defs/OrganizationId"
                 },
                 "after": {
-                  "$ref": "#/$defs/Revision"
+                  "type": "object",
+                  "properties": {
+                    "revision": {
+                      "$ref": "#/$defs/Revision"
+                    },
+                    "issuedAtMs": {
+                      "$ref": "#/$defs/Milliseconds"
+                    }
+                  },
+                  "required": [
+                    "issuedAtMs",
+                    "revision"
+                  ],
+                  "additionalProperties": false
                 }
               },
               "required": [
@@ -902,7 +923,8 @@
             "$ref": "#/$defs/Binding"
           },
           "maxItems": 16,
-          "minItems": 1
+          "minItems": 1,
+          "uniqueItems": true
         },
         "email": {
           "oneOf": [
@@ -1023,7 +1045,8 @@
           "items": {
             "$ref": "#/$defs/PersonId"
           },
-          "maxItems": 10000
+          "maxItems": 10000,
+          "uniqueItems": true
         }
       },
       "required": [
@@ -1183,6 +1206,8 @@
         "person_id_taken",
         "person_not_member",
         "enterprise_last_admin",
+        "enterprise_id_taken",
+        "org_keys_not_rotated",
         "revision_exhausted",
         "conflict",
         "unknown_enterprise",

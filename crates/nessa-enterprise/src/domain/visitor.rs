@@ -1,7 +1,7 @@
 use super::publication::ShareSubject;
 use super::values::{EnterpriseId, PersonId, Revision, Sharing, Standing};
 use super::view::{fresh, EnterpriseView};
-use nessa_auth::domain::org_statement::CLOCK_SKEW_MS;
+use nessa_auth::domain::org_statement::{statement_current, statement_newer};
 use nessa_auth::domain::OrganizationId;
 use std::collections::BTreeMap;
 
@@ -18,10 +18,16 @@ pub struct VisitorClaim {
 }
 
 #[derive(Clone, Debug, Default, Eq, PartialEq)]
-pub struct HeldStatements(BTreeMap<(OrganizationId, PersonId), u64>);
+pub struct HeldStatements(BTreeMap<(OrganizationId, PersonId), (u64, u64)>);
+
+impl VisitorClaim {
+    fn order(&self) -> (u64, u64) {
+        (self.registry_revision, self.issued_at_ms)
+    }
+}
 
 impl HeldStatements {
-    pub fn newest(&self, signer: &OrganizationId, person: &PersonId) -> Option<u64> {
+    pub fn newest(&self, signer: &OrganizationId, person: &PersonId) -> Option<(u64, u64)> {
         self.0.get(&(signer.clone(), person.clone())).copied()
     }
 
@@ -30,9 +36,9 @@ impl HeldStatements {
         let key = (claim.signer.clone(), claim.person.clone());
         if next
             .get(&key)
-            .is_none_or(|held| *held < claim.registry_revision)
+            .is_none_or(|held| statement_newer(claim.order(), *held))
         {
-            next.insert(key, claim.registry_revision);
+            next.insert(key, claim.order());
         }
         Self(next)
     }
@@ -65,11 +71,10 @@ pub fn visitor_facts(
                 .person(&claim.person)
                 .is_some_and(|person| person.standing == Standing::Active),
         toward_here: claim.toward == view.organization,
-        current: claim.issued_at_ms <= now_ms.saturating_add(CLOCK_SKEW_MS)
-            && now_ms < claim.until_ms,
+        current: statement_current(claim.issued_at_ms, claim.until_ms, now_ms).is_ok(),
         newest: held
             .newest(&claim.signer, &claim.person)
-            .is_none_or(|kept| kept <= claim.registry_revision),
+            .is_none_or(|kept| !statement_newer(kept, claim.order())),
         view_fresh: fresh(view, now_ms),
         signer_sharing_in: signer
             .is_some_and(|entry| entry.effective_policy.sharing_in == Sharing::On),

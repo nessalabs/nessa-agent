@@ -1,7 +1,7 @@
 use crate::application::{EnterpriseFeed, EnterpriseStore, StoreAnswer, StoreFacts, ViewAnswer};
 use crate::domain::{
-    decide, view_for, Change, ChangeFacts, Decision, EnterpriseId, EnterpriseOfOne,
-    EnterpriseRecord, OrgHolder, OrgState, Revision,
+    decide, found, not_modified, view_for, Change, ChangeFacts, Commit, Decision, EnterpriseId,
+    EnterpriseRecord, HeldMark, OrgHolder, Refusal, Revision,
 };
 use async_trait::async_trait;
 use nessa_auth::domain::OrganizationId;
@@ -42,45 +42,28 @@ impl State {
         }
     }
 
-    fn commit(&mut self, before: &EnterpriseRecord, change: &Change, after: EnterpriseRecord) {
-        match change {
-            Change::Join { acceptance } => {
-                if let OrgHolder::Alone { of_one } = self.holder(&acceptance.organization) {
-                    self.enterprises.remove(&of_one);
-                }
+    fn commit(&mut self, commit: Commit) -> Result<Revision, Refusal> {
+        if let Some(created) = &commit.create {
+            if self.enterprises.contains_key(created.id()) {
+                return Err(Refusal::EnterpriseIdTaken);
             }
-            Change::FinishLeave {
-                organization,
-                next_of_one,
-            } => {
-                if let Some(row) = before.org(organization) {
-                    let alone = EnterpriseRecord::of_one(EnterpriseOfOne {
-                        id: next_of_one.clone(),
-                        name: before.name().clone(),
-                        identity: before.identity().clone(),
-                        organization: organization.clone(),
-                        organization_name: row.name().clone(),
-                        keys: row.keys().clone(),
-                        origin: row.origin().cloned(),
-                    });
-                    self.enterprises.insert(next_of_one.clone(), alone);
-                }
-            }
-            _ => {}
         }
-        self.enterprises.insert(after.id().clone(), after);
+        let revision = commit.record.revision();
+        if let Some(retired) = &commit.retire {
+            self.enterprises.remove(retired);
+        }
+        if let Some(created) = commit.create {
+            self.enterprises.insert(created.id().clone(), created);
+        }
+        self.enterprises
+            .insert(commit.record.id().clone(), commit.record);
+        Ok(revision)
     }
 }
 
 pub struct MemoryAuthority {
     state: Mutex<State>,
     max_age_ms: u64,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum CreateRefusal {
-    EnterpriseExists,
-    OrganizationHeld,
 }
 
 impl MemoryAuthority {
@@ -91,18 +74,14 @@ impl MemoryAuthority {
         }
     }
 
-    pub async fn create(&self, record: EnterpriseRecord) -> Result<(), CreateRefusal> {
+    pub async fn create(&self, record: EnterpriseRecord) -> Result<(), Refusal> {
         let mut state = self.state.lock().await;
         if state.enterprises.contains_key(record.id()) {
-            return Err(CreateRefusal::EnterpriseExists);
+            return Err(Refusal::EnterpriseIdTaken);
         }
-        let held = record
-            .orgs()
-            .filter(|row| row.state() != OrgState::Left)
-            .any(|row| state.holder(row.organization()) != OrgHolder::Unknown);
-        if held {
-            return Err(CreateRefusal::OrganizationHeld);
-        }
+        found(&record, &|organization: &OrganizationId| {
+            state.holder(organization)
+        })?;
         state.enterprises.insert(record.id().clone(), record);
         Ok(())
     }
@@ -144,11 +123,10 @@ impl EnterpriseStore for MemoryAuthority {
             )
         };
         match decision {
-            Decision::Committed(after) => {
-                let revision = after.revision();
-                state.commit(&record, change, *after);
-                StoreAnswer::Committed(revision)
-            }
+            Decision::Committed(commit) => match state.commit(*commit) {
+                Ok(revision) => StoreAnswer::Committed(revision),
+                Err(refusal) => StoreAnswer::Refused(refusal),
+            },
             Decision::Unchanged => StoreAnswer::Unchanged,
             Decision::Conflict => StoreAnswer::Conflict,
             Decision::Refused(refusal) => StoreAnswer::Refused(refusal),
@@ -161,7 +139,7 @@ impl EnterpriseFeed for MemoryAuthority {
     async fn view(
         &self,
         organization: &OrganizationId,
-        after: Option<Revision>,
+        after: Option<HeldMark>,
         now_ms: u64,
     ) -> ViewAnswer {
         let state = self.state.lock().await;
@@ -171,7 +149,7 @@ impl EnterpriseFeed for MemoryAuthority {
         let Some(record) = state.enterprises.get(&enterprise) else {
             return ViewAnswer::NotHeld;
         };
-        if after == Some(record.revision()) {
+        if not_modified(after, record.revision(), now_ms, self.max_age_ms) {
             return ViewAnswer::NotModified;
         }
         match view_for(record, organization, now_ms, self.max_age_ms) {

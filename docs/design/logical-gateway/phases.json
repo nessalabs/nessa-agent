@@ -488,7 +488,7 @@
       "stress": ["two-replica"],
       "done": false
     },
-    "E0": {
+    "ENT-0": {
       "title": "Enterprise contracts, domain rules and in-memory authority",
       "repository": "nessalabs/nessa-agent",
       "owns": [
@@ -512,7 +512,7 @@
       "stress": ["models"],
       "done": true
     },
-    "E1": {
+    "ENT-1": {
       "title": "Enterprise authority: stores, signer, serve and embedded composition",
       "repository": "nessalabs/nessa-agent",
       "owns": [],
@@ -522,84 +522,84 @@
         "crates/nessa-server/src/composition/enterprise_command.rs"
       ],
       "stubs": [],
-      "consumes": ["E0"],
+      "consumes": ["ENT-0"],
       "provides": ["EnterpriseSigner"],
       "stress": ["enterprise-join"],
       "done": false
     },
-    "E2": {
+    "ENT-2": {
       "title": "Organization link: join, leave, view cache, publication and organization rule",
       "repository": "nessalabs/nessa-agent",
       "owns": [],
       "creates": ["crates/nessa-gateway/src/enterprise/"],
       "stubs": [],
-      "consumes": ["E0"],
+      "consumes": ["ENT-0"],
       "provides": ["SiblingTrust", "EnterpriseViewCache"],
       "stress": ["enterprise-of-one", "authority-down"],
       "done": false
     },
-    "E8": {
+    "ENT-8": {
       "title": "Enterprise stress harness: fixtures and chaos hooks",
       "repository": "nessalabs/nessa-agent",
       "owns": [],
       "creates": ["verification/eval/src/enterprise.ts"],
       "stubs": [],
-      "consumes": ["E0"],
+      "consumes": ["ENT-0"],
       "provides": [],
       "stress": ["enterprise-chaos"],
       "done": false
     },
-    "E6": {
+    "ENT-6": {
       "title": "Enterprise desktop: Settings › Enterprise, organization rule, people search, share across organizations",
       "repository": "nessalabs/nessa-agent",
       "owns": [],
       "creates": ["src/desktop/settings/enterprise/"],
       "stubs": [],
-      "consumes": ["E0"],
+      "consumes": ["ENT-0"],
       "provides": [],
       "stress": ["enterprise-of-one"],
       "done": false
     },
-    "E3": {
+    "ENT-3": {
       "title": "Identity lift: person facts from the enterprise, standing split from role",
       "repository": "nessalabs/nessa-agent",
       "owns": [],
       "creates": [],
       "stubs": [],
-      "consumes": ["E1", "E2"],
+      "consumes": ["ENT-1", "ENT-2"],
       "provides": [],
       "stress": ["enterprise-join"],
       "done": false
     },
-    "E4": {
+    "ENT-4": {
       "title": "Visitors and shares across organizations",
       "repository": "nessalabs/nessa-agent",
       "owns": [],
       "creates": [],
       "stubs": [],
-      "consumes": ["E2", "E3"],
+      "consumes": ["ENT-2", "ENT-3"],
       "provides": [],
       "stress": ["enterprise-join", "authority-down"],
       "done": false
     },
-    "E5": {
+    "ENT-5": {
       "title": "Enterprise directory",
       "repository": "nessalabs/nessa-agent",
       "owns": [],
       "creates": [],
       "stubs": [],
-      "consumes": ["E2"],
+      "consumes": ["ENT-2"],
       "provides": [],
       "stress": ["enterprise-join"],
       "done": false
     },
-    "E7": {
+    "ENT-7": {
       "title": "Enterprise deploy: authority and shared user pool on the first AWS stack",
       "repository": "nessalabs/nessa-agent",
       "owns": [],
       "creates": [],
       "stubs": [],
-      "consumes": ["E1", "E3"],
+      "consumes": ["ENT-1", "ENT-3"],
       "provides": [],
       "stress": ["enterprise-join"],
       "done": false
