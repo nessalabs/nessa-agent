@@ -190,12 +190,12 @@ export default story(
         )
       })
       return caps.map((cap) => {
-        const box = cap.getBoundingClientRect()
         const style = getComputedStyle(cap)
+        const size = cap as HTMLElement
         return {
           slot: cap.getAttribute("data-slot") ?? "",
-          height: box.height,
-          width: box.width,
+          height: size.offsetHeight,
+          width: size.offsetWidth,
           fontSize: style.fontSize,
           fontWeight: style.fontWeight,
         }
@@ -264,6 +264,7 @@ export default story(
     }
 
     await page.keyboard.press("ControlOrMeta+Shift+KeyA")
+    await page.getByRole("button", { name: "Show All", exact: true }).click()
     await waitFor(
       () => page.locator(OVERVIEW_COUNT).count(),
       (count) => count >= 1,

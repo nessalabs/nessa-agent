@@ -46,7 +46,7 @@ export const CrashedOverWindow = state(
 )
 
 export const DidNotLoad = state(
-  new SurfaceLoadFailure("Artifact", new TypeError("Failed to fetch"), () => {}),
+  new SurfaceLoadFailure("Artifact", new TypeError("Failed to fetch")),
   async ({ canvas, check }) => {
     await shown(canvas, '[data-surface-load="failed"]')
     check(

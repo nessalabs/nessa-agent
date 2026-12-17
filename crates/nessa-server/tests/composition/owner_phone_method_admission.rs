@@ -36,6 +36,24 @@ impl OwnerPhonePolicyEvaluator for CountPolicy {
         self.real.evaluate(facts)
     }
 }
+impl CountPolicy {
+    fn session_started(&self) {
+        let deadline = std::time::Instant::now() + WAIT;
+        while !self
+            .methods
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|method| method == "pairing.pending")
+        {
+            assert!(
+                std::time::Instant::now() < deadline,
+                "the session's pairing.waiting feed asks its policy once at start"
+            );
+            std::thread::sleep(std::time::Duration::from_millis(10));
+        }
+    }
+}
 struct HealthEffect(AtomicUsize);
 impl nessa_protocol::clock::Clock for HealthEffect {
     fn elapsed_ms(&self) -> u64 {
@@ -154,6 +172,7 @@ async fn ordinary_native_request_asks_method_once_and_denial_has_zero_handler_ef
     let effects = super::refusals::receiver_effects(&namespace);
     tokio::task::block_in_place(|| {
         let mut probe = Probe::open(&original, active["credentialId"].as_str().unwrap());
+        policy.session_started();
         policy.methods.lock().unwrap().clear();
         health.0.store(0, Ordering::SeqCst);
         let allowed = probe.call("server.health", json!({}));

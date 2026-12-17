@@ -44,10 +44,11 @@ impl Drop for ReleasePublication {
 async fn recorded_end_refuses_admission_while_watch_publication_is_held() {
     let (input, _server_output) = duplex(1024);
     let (output, _server_input) = duplex(1024);
-    let connection = Arc::new(Connection::open(
+    let connection = Arc::new(Connection::open_within(
         input,
         output,
         Arc::new(RuntimeClock::new()),
+        crate::infrastructure::mcp::framing::MAX_FRAME_BYTES,
     ));
     let watched = connection.shared.ended.subscribe();
     let (held, holding) = oneshot::channel();

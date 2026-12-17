@@ -341,7 +341,7 @@
 
 .issues-list-row {
   display: grid;
-  grid-template-columns: 16px 36px minmax(0, 1fr) auto auto fit-content(180px) 14px 64px;
+  grid-template-columns: 16px 36px minmax(0, 1fr) auto 48px 160px 14px 64px;
   align-items: center;
   column-gap: 12px;
   height: 100%;
@@ -397,13 +397,12 @@
 }
 
 .issues-list-row .issue-who {
-  justify-self: end;
-  max-width: min(180px, 100%);
+  justify-self: stretch;
 }
 
 @container (width < 640px) {
   .issues-list-row {
-    grid-template-columns: 16px 36px minmax(0, 1fr) auto auto 64px;
+    grid-template-columns: 16px 36px minmax(0, 1fr) auto 48px 64px;
   }
 
   .issues-list-row .issue-who,
@@ -933,6 +932,35 @@
   flex-direction: column;
   align-items: flex-start;
   gap: 4px;
+}
+
+.issue-provider-slot {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+}
+
+.issue-provider-slot:has(.widget-app-frame:not([data-hidden])) {
+  margin-top: 26px;
+}
+
+.issue-provider-slot .widget-app-waiting {
+  display: none;
+}
+
+.issue-provider-slot[data-prefers-border] {
+  position: relative;
+  border-radius: var(--desktop-radius-sm);
+  overflow: hidden;
+}
+
+.issue-provider-slot[data-prefers-border]::after {
+  position: absolute;
+  inset: 0;
+  border-radius: inherit;
+  box-shadow: var(--desktop-card-rim);
+  content: "";
+  pointer-events: none;
 }
 
 .issue-detail-description {

@@ -109,6 +109,7 @@ const desktopRoles = [
   "site",
   "downloads",
   "privateBrowsing",
+  "history",
   // Settings categories
   "preferences",
   "appearance",

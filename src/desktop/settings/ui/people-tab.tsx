@@ -27,10 +27,7 @@ function dispatchJoinOrganization() {
 function LocalWorkspacePeople({ label }: { label: string }) {
   return (
     <div className="settings-local-workspace" data-local-workspace-people="">
-      <p>
-        {label} is a local workspace with no one else to add. Join an organization to work
-        with teammates and invite people.
-      </p>
+      <p>{label} is just for you. Join an organization to invite people.</p>
       <Button
         variant="inverse"
         size="30"

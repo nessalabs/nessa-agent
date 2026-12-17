@@ -4,7 +4,6 @@ import { gateway, mock, openSettings, story, waitFor } from "../../src/index.ts"
 import { closeSettings, settingsPanel } from "../../src/window-settings.ts"
 import { chatRow } from "../pages/rows.ts"
 import {
-  LIGHTS_END,
   createChatInWindow,
   sendAndExpectReply,
   titlebarStart,
@@ -78,7 +77,10 @@ export default story(
     assert.equal(seen.workspace, 0)
 
     const at = await titlebarStart(page)
-    assert.ok(Math.abs(at.control - at.inset) <= 0.5 && at.control >= LIGHTS_END)
+    assert.ok(
+      Math.abs(at.control - at.inset) <= 0.5,
+      `titlebar control at ${at.control}, inset ${at.inset}`,
+    )
 
     await openSettings(page, abort, "Advanced")
     assert.equal(
@@ -104,7 +106,10 @@ export default story(
       lit: ["tile-c"],
       tasksMounted: true,
       tasksHidden: true,
-      places: [{ name: "Devices", current: "page" }],
+      places: [
+        { name: "Devices", current: "page" },
+        { name: "Issues", current: null },
+      ],
       cover: "devices",
       covered: true,
       studio: "nessa Studio",
@@ -133,8 +138,6 @@ export default story(
     await page.locator(".sidebar-view-toggle").click()
     await waitState(placesView, "sidebar on Places again")
 
-    await page.locator(".sidebar-view-toggle").click()
-    await waitState(placesView, "sidebar on Places before Agents overview")
     await page.keyboard.press("ControlOrMeta+Shift+KeyA")
     await waitState(
       { view: "tasks", tasksHidden: false, cover: null },

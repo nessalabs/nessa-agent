@@ -3,6 +3,7 @@ import { ArrowUp, MessageSquare, Sparkle, X } from "lucide-react"
 import { artifactBounds } from "@nessa/client"
 import { personName } from "../../../../conversation"
 import { ResizeEdge } from "../../../ui/resize-edge"
+import { WorkingWords } from "../chrome/working-words"
 import {
   artifactCommentsWidth,
   artifactCommentsWidths,
@@ -13,7 +14,9 @@ import {
   type ArtifactAuthor,
   type ArtifactComment,
   type ArtifactRefusal,
+  type ArtifactThreadEdit,
 } from "../../model/artifacts"
+import type { ThreadAskShown } from "../../model/artifact-thread-asks"
 import type { PendingComment } from "../../model/artifact-comment-pending"
 
 export interface CommentDraft {
@@ -35,6 +38,8 @@ export function CommentsRail({
   comments,
   agent,
   draft,
+  edits,
+  asks,
   active,
   onHover,
   onQuote,
@@ -52,6 +57,8 @@ export function CommentsRail({
   resolveRefusal?: ArtifactRefusal | undefined
   agent: string
   draft: CommentDraft | undefined
+  edits: readonly ArtifactThreadEdit[]
+  asks: ReadonlyMap<string, ThreadAskShown>
   active: string | undefined
   onHover: (thread?: string) => void
   onQuote: (quote?: string) => void
@@ -78,12 +85,14 @@ export function CommentsRail({
     onQuote(quote)
   }, [quote, onQuote])
   useEffect(() => () => onQuote(undefined), [onQuote])
+  const activeListed =
+    active !== undefined && comments.some((thread) => thread.commentId === active)
   useEffect(() => {
-    if (!active) return
+    if (!active || !activeListed) return
     list.current
       ?.querySelector(`[data-thread="${CSS.escape(active)}"]`)
       ?.scrollIntoView({ block: "nearest", behavior: "smooth" })
-  }, [active])
+  }, [active, activeListed])
   useEffect(() => {
     if (!draft || draft.thread) return
     setContext(draft)
@@ -96,7 +105,7 @@ export function CommentsRail({
     onUnsent(unsent)
   }, [unsent, onUnsent])
   useEffect(() => () => onUnsent(false), [onUnsent])
-  const shown = comments.filter((thread) => !thread.resolved)
+  const shown = threadsShown(comments, draft?.thread)
   const newThreads = pending.filter((row) => row.replyTo === undefined)
   const repliesTo = (commentId: string) =>
     pending.filter((row) => row.replyTo === commentId)
@@ -113,7 +122,7 @@ export function CommentsRail({
     setText("")
     const refusal = await onPost({
       text: checked.text,
-      ask: ask && !replyTo,
+      ask,
       ...(replyTo ? { replyTo: replyTo.commentId } : {}),
       ...(context?.anchor && !replyTo ? { anchor: context.anchor } : {}),
       ...(context?.quote && !replyTo ? { quote: context.quote } : {}),
@@ -155,11 +164,12 @@ export function CommentsRail({
       />
       <aside
         ref={rail}
-        className="artifact-comments"
+        className="artifact-rail artifact-comments"
+        data-cover="artifact-rail"
         aria-label="Comments"
-        style={{ "--artifact-comments-width": `${width}px` } as CSSProperties}
+        style={{ "--artifact-rail-width": `${width}px` } as CSSProperties}
       >
-        <header className="artifact-comments-header">
+        <header className="artifact-rail-header">
           <span>Comments</span>
           <button
             type="button"
@@ -220,6 +230,22 @@ export function CommentsRail({
                   {repliesTo(thread.commentId).map((row) => (
                     <PendingBody key={row.requestId} text={row.text} agent={agent} />
                   ))}
+                  {edits
+                    .filter((edit) => edit.commentId === thread.commentId)
+                    .map((edit) => (
+                      <p key={edit.version} className="artifact-thread-note">
+                        Edited · v{edit.version}
+                      </p>
+                    ))}
+                  {asks.get(thread.commentId) === "working" ? (
+                    <p className="artifact-thread-note" role="status">
+                      <WorkingWords working settled>
+                        {agent} is working…
+                      </WorkingWords>
+                    </p>
+                  ) : asks.get(thread.commentId) === "no-reply" ? (
+                    <p className="artifact-thread-note">No reply</p>
+                  ) : null}
                   <div className="artifact-thread-actions">
                     <button
                       type="button"
@@ -227,6 +253,7 @@ export function CommentsRail({
                       onClick={() => {
                         setReplyTo(thread)
                         setContext(undefined)
+                        setAsk(false)
                         field.current?.focus()
                       }}
                     >
@@ -235,9 +262,9 @@ export function CommentsRail({
                     <button
                       type="button"
                       className="artifact-thread-reply"
-                      onClick={() => onResolve(thread.commentId, true)}
+                      onClick={() => onResolve(thread.commentId, !thread.resolved)}
                     >
-                      Resolve
+                      {thread.resolved ? "Reopen" : "Resolve"}
                     </button>
                   </div>
                 </article>
@@ -287,14 +314,19 @@ export function CommentsRail({
               rows={2}
               aria-label="Comment"
               placeholder={
-                replyTo
-                  ? "Reply…"
-                  : ask
-                    ? "Ask the agent to change this…"
+                ask
+                  ? "Ask the agent to change this…"
+                  : replyTo
+                    ? "Reply…"
                     : "Add a comment…"
               }
               value={text}
-              onChange={(event) => setText(event.target.value)}
+              onChange={(event) => {
+                const typed = event.target.value
+                if (!ask && namesAgent(typed, agent) && !namesAgent(text, agent))
+                  setAsk(true)
+                setText(typed)
+              }}
               onKeyDown={(event) => {
                 if (event.key === "Enter" && (event.metaKey || event.ctrlKey)) {
                   event.preventDefault()
@@ -303,17 +335,15 @@ export function CommentsRail({
               }}
             />
             <div className="artifact-composer-row">
-              {replyTo ? null : (
-                <button
-                  type="button"
-                  className="artifact-ask-chip"
-                  aria-pressed={ask}
-                  onClick={() => setAsk(!ask)}
-                >
-                  <Sparkle />
-                  Ask agent
-                </button>
-              )}
+              <button
+                type="button"
+                className="artifact-ask-chip"
+                aria-pressed={ask}
+                onClick={() => setAsk(!ask)}
+              >
+                <Sparkle />
+                Ask agent
+              </button>
               <button
                 type="submit"
                 className="artifact-send"
@@ -358,6 +388,21 @@ export function refusalWords(refusal: ArtifactRefusal): string {
     default:
       return "Not sent. Try again."
   }
+}
+
+export function threadsShown(
+  comments: readonly ArtifactComment[],
+  opened: string | undefined,
+): readonly ArtifactComment[] {
+  return comments.filter((thread) => !thread.resolved || thread.commentId === opened)
+}
+
+export function namesAgent(text: string, agent: string): boolean {
+  const plain = (name: string) => name.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")
+  const names = new Set(["agent", plain(agent)])
+  for (const [, name] of text.matchAll(/(?:^|\s)@([^\s@]+)/gu))
+    if (name && names.has(plain(name))) return true
+  return false
 }
 
 function authorName(author: ArtifactAuthor, agent: string): string {

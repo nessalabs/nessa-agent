@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { gateway, mock, story } from "../../src/index.ts"
+import { routeSourceModules } from "../pages/source-modules.ts"
 
 const CASES: ReadonlyArray<readonly [string, Readonly<Record<string, unknown>>]> = [
   [
@@ -78,17 +79,18 @@ const CASES: ReadonlyArray<readonly [string, Readonly<Record<string, unknown>>]>
   ],
 ]
 
+const TALK_SOURCES = [
+  "src/desktop/capture/application/capture-lease.ts",
+  "src/desktop/voice/adapters/webrtc-transport.ts",
+  "src/desktop/voice/application/ports.ts",
+] as const
+
 async function exerciseInBrowser(name: string): Promise<Record<string, unknown>> {
   const loadBrowserModule = (specifier: string) => import(specifier)
-  const { createCaptureArbiter } = await loadBrowserModule(
-    "/src/desktop/capture/application/capture-lease.ts",
-  )
-  const { webrtcTransport } = await loadBrowserModule(
-    "/src/desktop/voice/adapters/webrtc-transport.ts",
-  )
-  const { TransportRefused } = await loadBrowserModule(
-    "/src/desktop/voice/application/ports.ts",
-  )
+  const modules = await loadBrowserModule("/__eval-source-modules.js")
+  const { createCaptureArbiter } = modules.m0
+  const { webrtcTransport } = modules.m1
+  const { TransportRefused } = modules.m2
 
   const deferred = <T>() => {
     let resolve!: (value: T) => void
@@ -354,6 +356,7 @@ export default story(
             body: "<!doctype html><html></html>",
           }),
         )
+        await routeSourceModules(page, origin, TALK_SOURCES)
         await page.goto(blankUrl)
         const detail = await page.evaluate(exerciseInBrowser, name)
         for (const [key, value] of Object.entries(expected)) {

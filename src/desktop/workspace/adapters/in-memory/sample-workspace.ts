@@ -15,10 +15,10 @@ import type { ChatProfile } from "../../model/team-chat-profile"
 import { labsSamples } from "./sample-labs"
 import { starredSamples } from "./sample-starred"
 import { sampleAsks, sampleQuestions } from "./sample-asks"
-import { artifactsSample } from "./sample-artifacts"
+import { artifactsSample, dashboardSample } from "./sample-artifacts"
 
 const minute = 60_000
-const samples = [artifactsSample, ...starredSamples, ...labsSamples]
+const samples = [artifactsSample, dashboardSample, ...starredSamples, ...labsSamples]
 
 const sections: Section[] = [
   { id: "starred", name: "Starred" },
@@ -95,23 +95,30 @@ export function sampleWorkspace(now: number): {
   }))
   const transcripts = new Map(
     samples.map((sample): [string, Transcript] => {
-      const messages: Message[] = sample.messages.map(([role, minutes, parts], index) =>
-        role === "note"
-          ? {
-              id: `${sample.id}-${index + 1}`,
-              role,
-              at: ago(minutes),
-              parts: [],
-              note: {
-                id: `${sample.id}-note-${index + 1}`,
-                text: parts
-                  .map((part) => (part.kind === "text" ? part.text : ""))
-                  .join(""),
-                author: { kind: "owner", surface: "desktop" },
-                deliveryState: "recorded",
+      const messages: Message[] = sample.messages.map(
+        ([role, minutes, parts, asked], index) =>
+          role === "note"
+            ? {
+                id: `${sample.id}-${index + 1}`,
+                role,
+                at: ago(minutes),
+                parts: [],
+                note: {
+                  id: `${sample.id}-note-${index + 1}`,
+                  text: parts
+                    .map((part) => (part.kind === "text" ? part.text : ""))
+                    .join(""),
+                  author: { kind: "owner", surface: "desktop" },
+                  deliveryState: "recorded",
+                },
+              }
+            : {
+                id: `${sample.id}-${index + 1}`,
+                role,
+                at: ago(minutes),
+                parts,
+                ...asked,
               },
-            }
-          : { id: `${sample.id}-${index + 1}`, role, at: ago(minutes), parts },
       )
       const activity: Activity | null = sample.activity
         ? { label: sample.activity[0], since: now - sample.activity[1] * 1000 }

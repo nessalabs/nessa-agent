@@ -62,8 +62,7 @@ export function WorkspaceFirstLaunch({
                 How would you like to work?
               </h1>
               <p className="workspace-first-launch-subtitle">
-                Choose a workspace to start in. You can switch between workspaces or join
-                an organization anytime.
+                Pick a workspace. You can switch or join an organization later.
               </p>
             </header>
             <div className="workspace-first-launch-choices">
@@ -80,8 +79,7 @@ export function WorkspaceFirstLaunch({
                   Join my organization
                 </span>
                 <span className="workspace-first-launch-card-detail">
-                  Enter your organization&apos;s address or invite link and sign in with
-                  its identity provider.
+                  Enter your organization&apos;s address or invite link.
                 </span>
               </button>
               <button
@@ -97,8 +95,7 @@ export function WorkspaceFirstLaunch({
                   Work on this Mac
                 </span>
                 <span className="workspace-first-launch-card-detail">
-                  Start a local workspace just for you — no people or invites. You can
-                  join an organization later.
+                  A workspace just for you. Join an organization later.
                 </span>
               </button>
             </div>
@@ -119,8 +116,7 @@ export function WorkspaceFirstLaunch({
             <header className="workspace-first-launch-head">
               <h1 className="workspace-first-launch-title">Join your organization</h1>
               <p className="workspace-first-launch-subtitle">
-                Enter your organization&apos;s address or invite link, then sign in with
-                its identity provider.
+                Enter your organization&apos;s address or invite link.
               </p>
             </header>
             <div className="workspace-first-launch-join">

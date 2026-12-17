@@ -1039,7 +1039,13 @@ pub(super) async fn product_state(
     if let Some((hub, host)) = prepare_terminal_runtime(namespace, helper) {
         product = product.with_terminals(hub, host);
     }
-    if let Some(probe) = issue_provider(namespace) {
+    let mirrors = issues.as_ref().map(|issues| {
+        (
+            issues.store.clone() as Arc<dyn nessa_issues::application::MirrorStore>,
+            issues.store.clone() as Arc<dyn nessa_issues::application::ProviderWriteJournal>,
+        )
+    });
+    if let Some(probe) = issue_provider(namespace, mirrors) {
         product = product.with_provider_probe(probe);
     }
     if let Some(issues) = issues {
@@ -1101,6 +1107,9 @@ pub(super) async fn product_state(
                 product.clock.clone(),
                 product.uptime_clock.clone(),
             ));
+            let organization_name = std::env::var("NESSA_ORGANIZATION_NAME")
+                .ok()
+                .filter(|name| !name.is_empty());
             product = product.with_org(Arc::new(
                 nessa_gateway::org_attest::application::OrgAttest::new(
                     Arc::new(nessa_gateway::org_attest::infrastructure::SignerSeal(
@@ -1112,14 +1121,31 @@ pub(super) async fn product_state(
                             .map_err(setup_error)?,
                     ),
                     Arc::new(SystemClock),
-                    std::env::var("NESSA_ORGANIZATION_NAME")
-                        .ok()
-                        .filter(|name| !name.is_empty()),
+                    organization_name.clone(),
                     std::env::var("NESSA_ORGANIZATION_RELAY")
                         .ok()
                         .filter(|relay| !relay.is_empty()),
                 ),
             ));
+            let enterprise = super::enterprise_link::of_one(super::enterprise_link::OfOne {
+                organization: &organization,
+                organization_name: organization_name.as_deref(),
+                key: prepared.statement_signer().public_key(),
+                hosted: config.hosted_identity(),
+                gateway: product.gateway.id().as_str(),
+                clock: product.clock.clone(),
+            })
+            .await;
+            if let Some(enterprise) = enterprise {
+                leader.scheduler().spawn(
+                    "enterprise_view",
+                    Box::pin(nessa_gateway::enterprise::application::keep_fresh(
+                        enterprise.clone(),
+                        nessa_enterprise::domain::DEFAULT_MAX_AGE_MS,
+                    )),
+                );
+                product = product.with_enterprise(enterprise);
+            }
             product = product
                 .with_pairing(Arc::new(commands))
                 .with_peers(peers)
@@ -1254,15 +1280,38 @@ pub(super) async fn product_state(
     })
 }
 
-fn issue_provider(namespace: &Path) -> Option<Probe> {
+fn issue_provider(
+    namespace: &Path,
+    mirrors: Option<(
+        Arc<dyn nessa_issues::application::MirrorStore>,
+        Arc<dyn nessa_issues::application::ProviderWriteJournal>,
+    )>,
+) -> Option<Probe> {
     let program = std::path::PathBuf::from(std::env::var_os("NESSA_ISSUE_PROVIDER_PROGRAM")?);
+    let scope = std::env::var("NESSA_ISSUE_PROVIDER_SCOPE").ok()?;
+    let mcp = match std::env::var("NESSA_ISSUE_PROVIDER_PROTOCOL")
+        .ok()
+        .as_deref()
+    {
+        None => false,
+        Some("mcp") => true,
+        Some(_) => return None,
+    };
+    let mut scopes: Vec<String> = scope.split_whitespace().map(str::to_owned).collect();
+    scopes.sort();
     let probe = Probe::local(
         program,
-        std::env::var("NESSA_ISSUE_PROVIDER_SCOPE").ok()?,
+        if mcp { scopes.first()?.clone() } else { scope },
         std::env::var("NESSA_ISSUE_PROVIDER_ORGANIZATION").ok()?,
         std::env::var("NESSA_ISSUE_PROVIDER_PRINCIPAL").ok()?,
         namespace.join("provider-probe-audit"),
     )?;
+    let probe = if mcp {
+        let (mirrors, journal) = mirrors?;
+        probe.over_mcp(scopes, mirrors, journal, Arc::new(RuntimeClock::new()))?
+    } else {
+        probe
+    };
     match (
         std::env::var_os("NESSA_ISSUE_PROVIDER_ID"),
         std::env::var_os("NESSA_ISSUE_PROVIDER_PROJECT"),

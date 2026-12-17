@@ -1,5 +1,7 @@
-import type { AgentsListResult } from "@nessa/client"
+import type { AgentsDescribeResult, AgentsListResult } from "@nessa/client"
+import described from "../../../protocol/defaults/agents-described.json"
 import listed from "../../../protocol/defaults/agents-listed-fixture.json"
+import { learnAgents } from "../../onboarding/model/onboarding"
 import { catalogModels } from "../model/model-catalog"
 import { modelCatalog } from "../workspace/adapters/listed-catalog"
 import { useCallback, useRef, useState } from "react"
@@ -27,6 +29,8 @@ import {
   type TeamProfile,
   type WaitingInvite,
 } from "./index"
+
+learnAgents(described as AgentsDescribeResult)
 
 const groups: GroupView[] = [
   { id: "org", parentId: null, name: "Nessa Labs", memberCount: 14 },

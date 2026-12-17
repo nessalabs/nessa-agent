@@ -35,11 +35,11 @@ pub enum AuditCause {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AuditEntry {
-    enterprise: EnterpriseId,
-    actor: Actor,
-    at_ms: u64,
-    cause: AuditCause,
-    outcome: AuditOutcome,
+    pub(crate) enterprise: EnterpriseId,
+    pub(crate) actor: Actor,
+    pub(crate) at_ms: u64,
+    pub(crate) cause: AuditCause,
+    pub(crate) outcome: AuditOutcome,
 }
 
 pub struct AuditedRequest<'a> {
@@ -103,7 +103,94 @@ impl AuditedRequest<'_> {
     }
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct ImpossibleAudit(pub &'static str);
+
 impl AuditEntry {
+    pub fn restored(
+        enterprise: EnterpriseId,
+        actor: Actor,
+        at_ms: u64,
+        cause: AuditCause,
+        outcome: AuditOutcome,
+    ) -> Result<Self, ImpossibleAudit> {
+        let entry = Self {
+            enterprise,
+            actor,
+            at_ms,
+            cause,
+            outcome,
+        };
+        entry.possible()?;
+        Ok(entry)
+    }
+
+    pub(crate) fn possible(&self) -> Result<(), ImpossibleAudit> {
+        let refuse = |why| Err(ImpossibleAudit(why));
+        let AuditCause::Request {
+            enterprise: asked,
+            before,
+            permission,
+            ..
+        } = &self.cause
+        else {
+            return match self.outcome {
+                AuditOutcome::Founded { .. } => Ok(()),
+                _ => refuse("only a founding founds, and a founding only founds"),
+            };
+        };
+        if permission.checked_at != *before {
+            return refuse("a request is decided on the revision its permission was checked at");
+        }
+        let next = before.next();
+        match &self.outcome {
+            AuditOutcome::Founded { .. } => refuse("a request never founds an enterprise"),
+            AuditOutcome::Refused(refusal) => {
+                if self.enterprise != *asked {
+                    refuse("a refusal is recorded on the enterprise asked")
+                } else if !permission.allowed && *refusal != Refusal::NotPermitted {
+                    refuse("a request policy denied is refused as not permitted")
+                } else {
+                    Ok(())
+                }
+            }
+            _ if !permission.allowed => refuse("a request policy denied changes nothing"),
+            AuditOutcome::Committed {
+                revision,
+                retired,
+                created,
+            } => {
+                if self.enterprise != *asked || Some(*revision) != next {
+                    refuse("a commit is the next revision of the enterprise asked")
+                } else if retired.as_ref() == Some(asked)
+                    || created.as_ref() == Some(asked)
+                    || (retired.is_some() && retired == created)
+                {
+                    refuse("a commit retires and creates enterprises other than its own")
+                } else {
+                    Ok(())
+                }
+            }
+            AuditOutcome::RetiredInto {
+                enterprise,
+                revision,
+            } => {
+                if enterprise != asked || self.enterprise == *asked || Some(*revision) != next {
+                    refuse("a retirement names the next revision of the enterprise asked")
+                } else {
+                    Ok(())
+                }
+            }
+            AuditOutcome::SplitFrom { enterprise, .. } => {
+                if enterprise != asked || self.enterprise == *asked {
+                    refuse("a split names the enterprise asked as its source")
+                } else {
+                    Ok(())
+                }
+            }
+        }
+    }
+
     pub fn founded(enterprise: EnterpriseId, revision: Revision, actor: Actor, at_ms: u64) -> Self {
         Self {
             enterprise,

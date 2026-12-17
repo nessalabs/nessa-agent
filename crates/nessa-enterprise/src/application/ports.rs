@@ -1,8 +1,10 @@
 use crate::domain::{
-    Actor, AuditEntry, Change, EnterpriseId, EnterpriseRecord, EnterpriseView, HeldMark, InviteId,
-    Permission, PersonId, Refusal, Revision,
+    Actor, AuditEntry, AuthorityRotation, Change, EnterpriseId, EnterpriseRecord, EnterpriseView,
+    HeldMark, InviteId, Permission, PersonId, PinnedKeys, Refusal, Revision, SignedRotation,
+    ViewApplied, SIGNATURE_BYTES,
 };
 use async_trait::async_trait;
+use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::OrganizationId;
 
 pub trait EnterprisePolicyEvaluator: Send + Sync {
@@ -25,6 +27,11 @@ pub enum StoreAnswer {
     Unavailable,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct StoreUnavailable;
+
+pub type StoreRead<T> = Result<T, StoreUnavailable>;
+
 pub struct StoreFacts<'a> {
     pub actor: &'a Actor,
     pub permission: Permission,
@@ -33,9 +40,11 @@ pub struct StoreFacts<'a> {
 
 #[async_trait]
 pub trait EnterpriseStore: Send + Sync {
-    async fn read(&self, enterprise: &EnterpriseId) -> Option<EnterpriseRecord>;
+    async fn found(&self, record: EnterpriseRecord, actor: &Actor, now_ms: u64) -> StoreAnswer;
 
-    async fn holder_of(&self, organization: &OrganizationId) -> Option<EnterpriseId>;
+    async fn read(&self, enterprise: &EnterpriseId) -> StoreRead<Option<EnterpriseRecord>>;
+
+    async fn holder_of(&self, organization: &OrganizationId) -> StoreRead<Option<EnterpriseId>>;
 
     async fn apply(
         &self,
@@ -45,13 +54,13 @@ pub trait EnterpriseStore: Send + Sync {
         facts: StoreFacts<'_>,
     ) -> StoreAnswer;
 
-    async fn audit(&self, enterprise: &EnterpriseId) -> Vec<AuditEntry>;
+    async fn audit(&self, enterprise: &EnterpriseId) -> StoreRead<Vec<AuditEntry>>;
 
     async fn record_at(
         &self,
         enterprise: &EnterpriseId,
         revision: Revision,
-    ) -> Option<EnterpriseRecord>;
+    ) -> StoreRead<Option<EnterpriseRecord>>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -59,6 +68,7 @@ pub enum ViewAnswer {
     View(Box<EnterpriseView>),
     NotModified,
     NotHeld,
+    Unavailable,
 }
 
 #[async_trait]
@@ -69,4 +79,39 @@ pub trait EnterpriseFeed: Send + Sync {
         after: Option<HeldMark>,
         now_ms: u64,
     ) -> ViewAnswer;
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct SignedView {
+    pub view: Box<EnterpriseView>,
+    pub signature: [u8; SIGNATURE_BYTES],
+    pub rotations: Vec<SignedRotation>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum SignerFault {
+    Unavailable,
+    Damaged,
+}
+
+#[async_trait]
+pub trait EnterpriseSigner: Send + Sync {
+    async fn sign(&self, view: EnterpriseView) -> Result<SignedView, SignerFault>;
+    async fn current_key(&self) -> Result<DeviceKey, SignerFault>;
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Received {
+    pub pinned: PinnedKeys,
+    pub rotated: Vec<AuthorityRotation>,
+    pub view: ViewApplied,
+}
+
+pub trait SignedViewCheck: Send + Sync {
+    fn receive(
+        &self,
+        held: Option<&EnterpriseView>,
+        signed: &SignedView,
+        pinned: &PinnedKeys,
+    ) -> Received;
 }

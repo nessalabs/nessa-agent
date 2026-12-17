@@ -62,6 +62,7 @@ nessa-conversation = { path = "../nessa-conversation" }
 nessa-changes = { path = "../nessa-changes" }
 # Issues (nessa-agent#1540), composed in composition/issues.rs.
 nessa-issues = { path = "../nessa-issues" }
+nessa-github-provider = { path = "../nessa-github-provider" }
 # Turn and decision spans, sent only where config.json turns a sink on.
 nessa-telemetry = { path = "../nessa-telemetry", features = ["otel"] }
 base64 = "0.22"
@@ -80,6 +81,7 @@ zeroize = "=1.9.0"
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-gateway-endpoint = { path = "../nessa-gateway-endpoint" }
 nessa-auth = { path = "../nessa-auth" }
+nessa-enterprise = { path = "../nessa-enterprise" }
 nessa-model-egress = { path = "../nessa-model-egress" }
 nessa-types = { path = "../nessa-types" }
 nessa-agent-credentials = { path = "../nessa-agent-credentials" }

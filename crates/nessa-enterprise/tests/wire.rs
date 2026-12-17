@@ -1,16 +1,22 @@
+use base64::engine::general_purpose::URL_SAFE_NO_PAD;
+use base64::Engine;
 use nessa_auth::domain::org_statement::MAX_ORG_KEYS;
+use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{
     MAX_EMAIL_BYTES, MAX_GROUP_NAME_CHARS, MAX_IDENTIFIER_BYTES, MAX_PERSON_NAME_CHARS,
 };
+use nessa_enterprise::domain::{PinnedKeys, ViewApplied};
 use nessa_enterprise::domain::{
-    Refusal, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES, MAX_NAME_CHARS, MAX_NEEDS, MAX_PUBLISHED_PEOPLE,
-    MAX_PUBLISHED_TEAMS, MAX_REVISION, MAX_SUBJECT_BYTES,
+    Refusal, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES, MAX_KEPT_ROTATIONS, MAX_NAME_CHARS, MAX_NEEDS,
+    MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_REVISION, MAX_SUBJECT_BYTES, SIGNATURE_BYTES,
 };
+use nessa_enterprise::infrastructure::signer::{receive, ROTATION_DOMAIN, VIEW_DOMAIN};
 use nessa_enterprise::infrastructure::wire::{
-    decode_request, decode_response, encode_response, Answer, ErrorCode, Response,
-    MAX_MESSAGE_CHARS, MAX_ORIGIN_BYTES, MAX_PERSON_BINDINGS, MAX_REQUEST_ID_BYTES,
-    MAX_SESSION_BYTES,
+    canonical, decode_request, decode_response, encode_response, rotation_bytes, view_bytes,
+    Answer, ErrorCode, Response, MAX_MESSAGE_CHARS, MAX_ORIGIN_BYTES, MAX_PERSON_BINDINGS,
+    MAX_REQUEST_ID_BYTES, MAX_SESSION_BYTES,
 };
+use nessa_secrets::application::SignerPublic;
 use serde::Deserialize;
 use serde_json::Value;
 use std::collections::BTreeMap;
@@ -23,6 +29,27 @@ const VECTORS: &str = include_str!("../../../protocol/enterprise/vectors.json");
 struct Vectors {
     version: u8,
     wire: Vec<WireCase>,
+    signing: Vec<SigningCase>,
+    #[serde(rename = "knownAnswer")]
+    known_answer: KnownAnswer,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct KnownAnswer {
+    case: String,
+    seed: String,
+    domain: String,
+    public: String,
+    signature: String,
+}
+
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct SigningCase {
+    name: String,
+    value: Value,
+    canonical: String,
 }
 
 #[derive(Deserialize)]
@@ -228,6 +255,7 @@ fn every_schema_bound_is_the_rust_constant_that_owns_it() {
         ("/$defs/GroupId/maxLength", count(MAX_IDENTIFIER_BYTES)),
         ("/$defs/PersonName/maxLength", count(MAX_PERSON_NAME_CHARS)),
         ("/$defs/OrgName/maxLength", count(MAX_NAME_CHARS)),
+        ("/$defs/EnterpriseName/maxLength", count(MAX_NAME_CHARS)),
         ("/$defs/TeamName/maxLength", count(MAX_GROUP_NAME_CHARS)),
         ("/$defs/Revision/maximum", MAX_REVISION),
         ("/$defs/Counter/maximum", MAX_REVISION),
@@ -303,6 +331,10 @@ fn every_schema_bound_is_the_rust_constant_that_owns_it() {
         (
             "/$defs/Response/oneOf/1/properties/error/properties/message/maxLength",
             count(MAX_MESSAGE_CHARS),
+        ),
+        (
+            "/$defs/Result/oneOf/0/properties/rotations/maxItems",
+            count(MAX_KEPT_ROTATIONS),
         ),
     ]
     .into_iter()
@@ -383,4 +415,151 @@ fn a_response_the_reader_would_refuse_is_never_encoded() {
         answer: Answer::Unchanged,
     };
     assert!(encode_response(&unnamed).is_err());
+}
+
+#[test]
+fn signed_bytes_are_the_canonical_bytes_the_vectors_name() {
+    let vectors: Vectors = serde_json::from_str(VECTORS).unwrap();
+    assert!(!vectors.signing.is_empty());
+    for case in &vectors.signing {
+        assert_eq!(
+            String::from_utf8(canonical(&case.value)).unwrap(),
+            case.canonical,
+            "{}",
+            case.name
+        );
+    }
+    let view_case = vectors
+        .signing
+        .iter()
+        .find(|case| case.name == "a view")
+        .unwrap();
+    let signed = vectors
+        .wire
+        .iter()
+        .find(|case| case.name == "a signed view")
+        .unwrap();
+    let Answer::View(signed_view) = decode_response(&signed.value.to_string()).unwrap().answer
+    else {
+        panic!("a view answer");
+    };
+    assert_eq!(signed.value["result"]["view"], view_case.value);
+    assert_eq!(
+        String::from_utf8(view_bytes(&signed_view.view)).unwrap(),
+        view_case.canonical
+    );
+    let rotation_case = vectors
+        .signing
+        .iter()
+        .find(|case| case.name == "a rotation")
+        .unwrap();
+    let key = |field: &str| {
+        let text = rotation_case.value[field].as_str().unwrap();
+        let bytes: [u8; 32] = URL_SAFE_NO_PAD.decode(text).unwrap().try_into().unwrap();
+        DeviceKey::new(bytes)
+    };
+    assert_eq!(
+        String::from_utf8(rotation_bytes(&key("from"), &key("to"))).unwrap(),
+        rotation_case.canonical
+    );
+}
+
+#[test]
+fn the_schema_sizes_keys_and_signatures_by_their_rust_lengths() {
+    let schema = schema();
+    let pattern = |def: &str, bytes: usize| {
+        assert_eq!(
+            schema["$defs"][def]["pattern"],
+            format!(
+                "^[A-Za-z0-9_-]{{{}}}$",
+                URL_SAFE_NO_PAD.encode(vec![0u8; bytes]).len()
+            )
+        );
+    };
+    pattern("Signature", SIGNATURE_BYTES);
+    pattern("DeviceKey", DeviceKey::LENGTH);
+}
+
+#[test]
+fn a_known_ed25519_signature_over_the_rich_view_checks_and_decodes() {
+    let vectors: Vectors = serde_json::from_str(VECTORS).unwrap();
+    let known = &vectors.known_answer;
+    assert_eq!(known.domain.as_bytes(), VIEW_DOMAIN.as_bytes());
+    assert_eq!(known.seed.len(), 64);
+    let case = vectors
+        .signing
+        .iter()
+        .find(|case| case.name == known.case)
+        .unwrap();
+    let wire = vectors
+        .wire
+        .iter()
+        .find(|case| case.name == "a signed rich view")
+        .unwrap();
+    let Answer::View(signed) = decode_response(&wire.value.to_string()).unwrap().answer else {
+        panic!("a view answer");
+    };
+    assert_eq!(wire.value["result"]["view"], case.value);
+    assert_eq!(
+        String::from_utf8(view_bytes(&signed.view)).unwrap(),
+        case.canonical
+    );
+    let public = SignerPublic::from_bytes(&URL_SAFE_NO_PAD.decode(&known.public).unwrap()).unwrap();
+    let signature = URL_SAFE_NO_PAD.decode(&known.signature).unwrap();
+    assert_eq!(signature, signed.signature);
+    assert!(public.verify(VIEW_DOMAIN, case.canonical.as_bytes(), &signature));
+    assert!(public.verify(VIEW_DOMAIN, &view_bytes(&signed.view), &signed.signature));
+    assert!(!public.verify(ROTATION_DOMAIN, case.canonical.as_bytes(), &signature));
+    let key = DeviceKey::new(public.bytes().try_into().unwrap());
+    let pinned = PinnedKeys::new(
+        signed.view.enterprise().clone(),
+        signed.view.organization().clone(),
+        [key],
+    );
+    assert!(matches!(
+        receive(None, &signed, &pinned).view,
+        ViewApplied::Applied(_)
+    ));
+}
+
+#[test]
+fn a_signed_view_decodes_only_to_the_bytes_that_were_signed() {
+    let vectors: Vectors = serde_json::from_str(VECTORS).unwrap();
+    let wire = vectors
+        .wire
+        .iter()
+        .find(|case| case.name == "a signed rich view")
+        .unwrap();
+    assert!(decode_response(&wire.value.to_string()).is_ok());
+    let mut reordered = 0;
+    for list in [
+        "orgs",
+        "people",
+        "memberships",
+        "teams",
+        "teamMembers",
+        "offers",
+    ] {
+        let mut sent = wire.value.clone();
+        let Some(items) = sent["result"]["view"][list].as_array_mut() else {
+            continue;
+        };
+        if items.len() < 2 {
+            continue;
+        }
+        items.reverse();
+        match decode_response(&sent.to_string()) {
+            Ok(Response {
+                answer: Answer::View(signed),
+                ..
+            }) => assert_eq!(
+                view_bytes(&signed.view),
+                canonical(&sent["result"]["view"]),
+                "{list} reversed decodes to other bytes than were signed"
+            ),
+            Ok(_) => panic!("a view answer"),
+            Err(_) => reordered += 1,
+        }
+    }
+    assert!(reordered > 0);
 }

@@ -745,7 +745,7 @@
     },
     "apps.transferRead": {
       "params": "AppsTransferReadParams",
-      "grant": "credential.manage",
+      "grant": "conversation.read",
       "lane": "requests",
       "result": "AppsTransferReadResult"
     },
@@ -1542,6 +1542,24 @@
       "lane": "requests",
       "result": "IssueReadResult"
     },
+    "issue.slot": {
+      "params": "IssueSlotParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "IssueSlotResult"
+    },
+    "issue.slotCall": {
+      "params": "IssueSlotCallParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "IssueSlotCallResult"
+    },
+    "issue.slotClose": {
+      "params": "IssueSlotCloseParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EmptyResult"
+    },
     "issue.readText": {
       "guest": true,
       "params": "IssueReadTextParams",
@@ -1746,6 +1764,12 @@
       "grant": "credential.manage",
       "lane": "requests",
       "result": "OrgUnlinkResult"
+    },
+    "enterprise.status": {
+      "params": null,
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EnterpriseStatusResult"
     },
     "org.linkStatus": {
       "params": null,

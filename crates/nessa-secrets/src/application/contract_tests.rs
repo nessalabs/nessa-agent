@@ -1,11 +1,12 @@
-use std::sync::Arc;
+use std::{num::NonZeroUsize, sync::Arc};
 
 use nessa_deployment::Epoch;
 
 use super::{
-    signer_key, signer_public_key, DataKey, DeploymentSigner, KeyWrap, KeyWraps, SealedRows,
-    SecretError, SecretReader, SecretStore, SignerError, SignerPublic, SigningDomain, WrapContext,
-    WrapError,
+    rotating_signer_key, signer, signer_key, signer_public_key, wrap::bound, DataKey,
+    DeploymentSigner, KeyWrap, KeyWraps, Rotated, RotatingSigner, RotationEvidence, RotationPolicy,
+    SealedRows, SecretError, SecretReader, SecretStore, SignerError, SignerPublic, SigningDomain,
+    WrapContext, WrapError,
 };
 use crate::domain::{
     ScopeClass, SecretApplied, SecretBody, SecretRef, SecretRevision, SecretScope,
@@ -411,5 +412,186 @@ pub fn writer_race_contract(harness: &dyn StoreHarness) {
         }
         assert!(landed[0] > expected);
         expected = landed[0];
+    }
+}
+
+const ROTATION_DOMAIN: SigningDomain = SigningDomain::new(b"nessa-contract-rotation/v1");
+const POLICY: RotationPolicy = RotationPolicy {
+    domain: ROTATION_DOMAIN,
+    body: rotation_body,
+    kept: NonZeroUsize::new(2).expect("two rotations are kept"),
+};
+
+fn rotation_body(from: &SignerPublic, to: &SignerPublic) -> Vec<u8> {
+    [from.bytes(), to.bytes()].concat()
+}
+
+fn rotated(signer: &RotatingSigner, epoch: Epoch) -> RotationEvidence {
+    let from = signer.keyring().expect("a keyring").public();
+    match signer.rotate(epoch, &from).expect("the store answers") {
+        Rotated::Rotated(evidence) => evidence,
+        Rotated::Moved => panic!("nobody else rotated"),
+    }
+}
+
+pub fn rotating_signer_contract(harness: &dyn StoreHarness) {
+    let epoch = Epoch::new(5).expect("an epoch");
+    let (store, _) = harness.open(epoch);
+    let place = rotating_signer_key();
+    let signers: Vec<_> = std::thread::scope(|scope| {
+        let handles: Vec<_> = (0..8)
+            .map(|_| {
+                let store = store.clone();
+                scope.spawn(move || RotatingSigner::ensure(store, epoch, POLICY).expect("a signer"))
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().expect("the thread ends"))
+            .collect()
+    });
+    let first = signers[0].keyring().expect("a keyring").public();
+    for signer in &signers {
+        assert_eq!(signer.keyring().expect("a keyring").public(), first);
+    }
+    assert!(matches!(
+        harness.reader().load(&place),
+        Err(SecretError::Reserved(_))
+    ));
+    assert!(matches!(store.load(&place), Err(SecretError::Reserved(_))));
+    assert!(matches!(
+        store.apply(
+            epoch,
+            &place,
+            SecretRevision::ABSENT,
+            &SecretBody::new(b"key")
+        ),
+        Err(SecretError::Reserved(_))
+    ));
+    assert!(matches!(
+        store.remove(epoch, &place, SecretRevision::ABSENT),
+        Err(SecretError::Reserved(_))
+    ));
+
+    let signer = &signers[0];
+    let evidence = rotated(signer, epoch);
+    assert_eq!((evidence.epoch, &evidence.from), (epoch, &first));
+    assert!(evidence.before.get() < evidence.after.get());
+    let keyring = signers[1].keyring().expect("a keyring");
+    assert_eq!(keyring.public(), evidence.to);
+    let [rotation] = keyring.rotations() else {
+        panic!("one rotation is kept");
+    };
+    assert_eq!((&rotation.from, &rotation.to), (&first, &evidence.to));
+    assert!(first.verify(
+        ROTATION_DOMAIN,
+        &rotation_body(&first, &evidence.to),
+        &rotation.signature
+    ));
+    assert!(!first.verify(
+        DOMAIN,
+        &rotation_body(&first, &evidence.to),
+        &rotation.signature
+    ));
+    let signature = keyring.sign(DOMAIN, b"body");
+    assert!(evidence.to.verify(DOMAIN, b"body", &signature));
+    assert!(!first.verify(DOMAIN, b"body", &signature));
+
+    assert_eq!(
+        signer.rotate(epoch, &first).expect("the store answers"),
+        Rotated::Moved
+    );
+
+    let second = rotated(signer, epoch);
+    let third = rotated(signer, epoch);
+    let keyring = signer.keyring().expect("a keyring");
+    let kept: Vec<_> = keyring
+        .rotations()
+        .iter()
+        .map(|rotation| (rotation.from.clone(), rotation.to.clone()))
+        .collect();
+    assert_eq!(
+        kept,
+        [
+            (second.from, second.to.clone()),
+            (second.to, third.to.clone())
+        ]
+    );
+    assert_eq!(keyring.public(), third.to);
+
+    let racing: Vec<_> = std::thread::scope(|scope| {
+        let handles: Vec<_> = signers
+            .iter()
+            .map(|signer| {
+                let from = &third.to;
+                scope.spawn(move || signer.rotate(epoch, from).expect("the store answers"))
+            })
+            .collect();
+        handles
+            .into_iter()
+            .map(|handle| handle.join().expect("the thread ends"))
+            .collect()
+    });
+    assert_eq!(
+        racing
+            .iter()
+            .filter(|answer| matches!(answer, Rotated::Rotated(_)))
+            .count(),
+        1
+    );
+
+    let newest = signer.keyring().expect("a keyring").public();
+    let later = epoch.next().expect("a newer epoch");
+    let (store, _) = harness.open(later);
+    assert_eq!(signer.rotate(epoch, &newest), Err(SignerError::Deposed));
+    assert_eq!(signer.keyring().expect("a keyring").public(), newest);
+
+    let pkcs8 = signer::made().expect("a key");
+    let held = SignerPublic::from_bytes(
+        ring::signature::KeyPair::public_key(
+            &ring::signature::Ed25519KeyPair::from_pkcs8(pkcs8.expose()).expect("a key"),
+        )
+        .as_ref(),
+    )
+    .expect("a public key");
+    let zero = [0u8; 64];
+    let (a, b, c) = (first.bytes(), newest.bytes(), held.bytes());
+    let cases: [(Vec<&[u8]>, &str); 5] = [
+        (
+            vec![a, c, &zero],
+            "a kept rotation's signature does not check",
+        ),
+        (
+            vec![a, b, &zero],
+            "the kept rotations do not end at the current key",
+        ),
+        (
+            vec![a, c, &zero[..63]],
+            "a kept rotation's signature has the wrong length",
+        ),
+        (
+            vec![a, b, &zero, b, a, &zero, a, c, &zero],
+            "the keyring keeps more rotations than its policy",
+        ),
+        (
+            vec![a, b, &zero, a, c, &zero],
+            "the kept rotations are not one chain",
+        ),
+    ];
+    for (rotations, why) in cases {
+        let mut fields = vec![pkcs8.expose()];
+        fields.extend(rotations);
+        let revision = store.revision(&place).expect("the store answers");
+        applied(store.create_or_replace(
+            later,
+            &place,
+            revision,
+            &SecretBody::new(&bound(&fields)),
+        ));
+        assert_eq!(
+            signer.keyring().err(),
+            Some(SignerError::Damaged(why.into())),
+            "{why}"
+        );
     }
 }

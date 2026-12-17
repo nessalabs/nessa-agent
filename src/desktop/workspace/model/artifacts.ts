@@ -3,7 +3,7 @@ export interface ArtifactKey {
   readonly artifactId: string
 }
 
-export type ArtifactKind = "document" | "page" | "file"
+export type ArtifactKind = "document" | "page" | "dashboard" | "file"
 
 export interface ArtifactAuthor {
   readonly kind: "person" | "agent"
@@ -21,6 +21,20 @@ export interface ArtifactVersion {
   readonly size: number
   readonly author: ArtifactAuthor
   readonly recordedAt: number
+  readonly commentId?: string
+}
+
+export interface ArtifactThreadEdit {
+  readonly commentId: string
+  readonly version: number
+}
+
+export function threadEditsOf(
+  versions: readonly ArtifactVersion[],
+): readonly ArtifactThreadEdit[] {
+  return versions.flatMap((entry) =>
+    entry.commentId ? [{ commentId: entry.commentId, version: entry.version }] : [],
+  )
 }
 
 export interface ArtifactAnchor {
@@ -124,6 +138,7 @@ export function artifactKindOf(file: {
   const type = file.mimeType.split(";")[0]?.trim().toLowerCase()
   if (type === "text/markdown") return "document"
   if (type === "text/html" || type === "application/xhtml+xml") return "page"
+  if (type === "application/vnd.nessa.dashboard+json") return "dashboard"
   return "file"
 }
 
@@ -140,7 +155,7 @@ export interface ArtifactAsk {
 
 export function artifactTitleOf(name: string): string {
   return name
-    .replace(/\.[^.]+$/, "")
+    .replace(/(\.dashboard\.json|\.[^.]+)$/i, "")
     .replace(/[-_]+/g, " ")
     .replace(/^./, (first) => first.toUpperCase())
 }

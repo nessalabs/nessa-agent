@@ -206,6 +206,7 @@ jobs:
       - run: cargo test -p nessa-agent-credentials
       - run: cargo clippy --locked -p nessa-app-package --all-features --all-targets -- -D warnings
       - run: cargo test --locked -p nessa-app-package --all-features
+      - run: cargo clippy --locked -p nessa-enterprise --features eval --bins -- -D warnings
       # The sim clock, the control folder reader and the slow store only build
       # with their eval features, which no workspace run turns on. These three
       # crates are small, so their eval tests run here on every PR.
@@ -460,6 +461,8 @@ jobs:
           cargo build -p nessa-aws-setup --features fake --bins
           # The Postgres tenancy race helper (TENANCY-003).
           cargo build -p nessa-postgres --example tenancy_chaos
+          # The enterprise authority the eval enterprise tier talks to.
+          cargo build -p nessa-enterprise --features eval --bins
       # The peer step enrolls through this example. It is not the gateway
       # build chaos waits on.
       - name: Build the peer example
@@ -471,6 +474,14 @@ jobs:
         run: cargo build -p nessa-device-client --example hosted_phone
       - name: Build the account launch tests
         run: cargo test -p nessa-server --lib --no-run
+      # The enterprise authority store suite runs on memory, SQLite and the
+      # job's Postgres service.
+      - name: Enterprise authority on the memory, SQLite and Postgres stores
+        env:
+          NESSA_POSTGRES_URL: postgres://postgres:postgres@localhost:5432/postgres
+        run: |
+          cargo clippy -p nessa-enterprise --all-targets -- -D warnings
+          cargo test -p nessa-enterprise
       # The eval pr tier runs the areas a pull request reaches (each area's
       # reach.json) and reports the rest as not reached; a push runs them all.
       # Its bound is the areas' pr budgets plus the headroom in

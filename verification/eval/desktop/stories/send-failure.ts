@@ -58,7 +58,7 @@ export default story(
           if (
             refusedCount < 2 &&
             isRequest(frame) &&
-            frame.method === "conversation.submit"
+            frame.method === "conversation.send"
           ) {
             refusedCount += 1
             socket.send(
@@ -147,7 +147,7 @@ export default story(
       () => refusedCount,
       (count) => count === 2,
       abort,
-      "retry click to re-attempt conversation.submit",
+      "retry click to re-attempt conversation.send",
     )
     await waitFor(
       () => page.locator(UNSENT_ROW).count(),

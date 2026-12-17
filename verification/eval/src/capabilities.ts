@@ -5,6 +5,8 @@ import { fileURLToPath } from "node:url"
 import { AGENT_HANDLES, REAL_CLI_BINARIES } from "./agents.ts"
 import type { Build, Capability, Phase, WindowEngine } from "./api.ts"
 import {
+  AUTHORITY_BUILD,
+  authorityExecutable,
   EVAL_BUILD_COMMAND,
   fakeKmsExecutable,
   gatewayExecutable,
@@ -37,6 +39,7 @@ export type CapabilityTool =
   | "ip"
   | "nft"
   | "setpriv"
+  | "enterprise-authority"
 
 export type CapabilityEnv = {
   readonly repoRoot: string
@@ -181,6 +184,14 @@ export function systemCapabilityEnv(): CapabilityEnv {
           ? { found: path }
           : {
               error: `no fake KMS at ${path} (cargo build -p nessa-kms-aws --features fake --bin nessa-fake-kms)`,
+            }
+      }
+      if (name === "enterprise-authority") {
+        const path = authorityExecutable(process.env, repoRoot)
+        return existsSync(path)
+          ? { found: path }
+          : {
+              error: `no enterprise authority at ${path} (${AUTHORITY_BUILD}, or set NESSA_ENTERPRISE_EVAL)`,
             }
       }
       if (name === "sandbox-runner") {
@@ -773,10 +784,32 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
       "the Library listing of every chat's artifacts, artifact.library and artifact.opened",
     absence: localWorld,
   },
+  "enterprise.status": {
+    phase: "enterprise-E2",
+    means:
+      "a gateway with native enrollment holds an enterprise of one and answers enterprise.status from its view (a gateway without it has no organization key yet and answers enterprise_not_configured)",
+    absence: localWorld,
+  },
   "enterprise.link": {
     phase: "enterprise-E2",
     means:
-      "an organization gateway linked to an enterprise authority: join, leave, the held view and enterprise.status",
+      "an organization gateway linked to a served enterprise authority: join, leave and the view it holds from that authority",
+    absence: notShipped,
+  },
+  "enterprise.authority": {
+    phase: "enterprise-E8",
+    means:
+      "an enterprise authority the world serves over the enterprise wire, with two organizations of its own joined and its fault hooks (the in-memory stand-in until E1's nessa enterprise serve)",
+    absence: (env) => {
+      const local = localWorld(env)
+      if (local !== undefined) return local
+      const found = env.tool("enterprise-authority")
+      return "error" in found ? found.error : undefined
+    },
+  },
+  "enterprise.signer": {
+    phase: "enterprise-E1",
+    means: "views signed by the authority's key, and a rotation of that key mid-run",
     absence: notShipped,
   },
   ...legacyEntries,

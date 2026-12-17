@@ -6,10 +6,10 @@ mod values;
 mod view;
 mod visitor;
 
-pub use audit::{AuditCause, AuditEntry, AuditOutcome, AuditedRequest};
+pub use audit::{AuditCause, AuditEntry, AuditOutcome, AuditedRequest, ImpossibleAudit};
 pub use change::{
-    decide, found, Acceptance, Action, Actor, Change, ChangeFacts, Commit, Decision, JoiningPerson,
-    OrgHolder, Permission, Refusal,
+    decide, found, holder_among, Acceptance, Action, Actor, Change, ChangeFacts, Commit, Decision,
+    JoiningPeople, JoiningPerson, OrgHolder, Permission, Refusal,
 };
 pub use publication::{
     accept_needs, OrgKeys, OrgPublication, PublicationParts, ShareSubject, MAX_NEEDS,
@@ -21,15 +21,17 @@ pub use record::{
 };
 pub use values::{
     AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseName, IdentitySource, InviteId,
-    Issuer, MembershipSource, OrgName, OrgPolicy, OrgState, PersonId, Revision, Sharing, Standing,
-    Subject, VerifiedEmail, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES, MAX_NAME_CHARS, MAX_REVISION,
-    MAX_SUBJECT_BYTES,
+    Issuer, MembershipSource, Milliseconds, OrgName, OrgPolicy, OrgState, PersonId, Revision,
+    Sharing, Standing, Subject, VerifiedEmail, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES, MAX_NAME_CHARS,
+    MAX_REVISION, MAX_SUBJECT_BYTES,
 };
+pub(crate) use view::{apply_view, CheckedChain};
 pub use view::{
-    apply_view, fresh, not_modified, view_for, Dropped, EnterpriseView, HeldMark, Membership,
-    OrgEntry, PinnedKeys, TeamEntry, TeamMembers, ViewApplied, ViewOffer, ViewParts,
-    DEFAULT_MAX_AGE_MS,
+    fresh, not_modified, view_for, AuthorityRotation, Dropped, EnterpriseView, HeldMark,
+    Membership, OrgEntry, PinnedKeys, SignedRotation, TeamEntry, TeamMembers, ViewApplied,
+    ViewOffer, ViewParts, DEFAULT_MAX_AGE_MS, MAX_KEPT_ROTATIONS, SIGNATURE_BYTES,
 };
 pub use visitor::{
-    share_path, visitor_facts, vouch_facts, HeldStatements, VisitorClaim, VisitorFacts, VouchFacts,
+    share_path, sibling_facts, visitor_facts, vouch_facts, HeldStatements, SiblingFacts,
+    VisitorClaim, VisitorFacts, VouchFacts,
 };

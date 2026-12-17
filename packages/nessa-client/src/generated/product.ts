@@ -1,5 +1,55 @@
 /* eslint-disable */
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
+/** Why the gateway refused an enterprise method; nothing changed. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment). enterprise_unavailable: the organization link could not be read. */
+export const EnterpriseErrorCode = {
+  EnterpriseNotConfigured: "enterprise_not_configured",
+  EnterpriseUnavailable: "enterprise_unavailable",
+} as const
+export type EnterpriseErrorCode =
+  (typeof EnterpriseErrorCode)[keyof typeof EnterpriseErrorCode]
+/** A person's role in an enterprise. */
+export const EnterpriseRole = { Admin: "admin", Member: "member" } as const
+export type EnterpriseRole = (typeof EnterpriseRole)[keyof typeof EnterpriseRole]
+/** An organization of the enterprise, as the held view lists it. */
+export interface EnterpriseOrganization {
+  /** The organization's id. */
+  organizationId: string
+  /** What the organization is called, 1 to 64 characters. */
+  name: string
+  /** Joined, Leaving while it leaves, Left once its leave finished. */
+  state: "joined" | "leaving" | "left"
+  /** True for this gateway's own organization. */
+  yours: boolean
+}
+/** The signed view of the enterprise this gateway holds. */
+export interface EnterpriseViewAge {
+  /** The enterprise revision the view shows. */
+  revision: number
+  /** When the authority signed it, Unix milliseconds. */
+  issuedAtMs: number
+  /** How old it is now, by this gateway's clock. */
+  ageMs: number
+  /** Past this age the gateway refuses all work across organizations (enterprise_view_too_old); its own members keep working. */
+  maxAgeMs: number
+  /** True while ageMs is at most maxAgeMs. */
+  fresh: boolean
+}
+/** Result of enterprise.status: the enterprise this gateway's organization is in, from the view it holds. Before the first view arrives the method answers enterprise_unavailable. */
+export interface EnterpriseStatusResult {
+  /** The enterprise's id. */
+  enterpriseId: string
+  /** What the enterprise is called. */
+  name: string
+  /** True when the organization is alone in its enterprise of one, which behaves as a solo organization always has. */
+  ofOne: boolean
+  /** The caller's role in an enterprise of one, whose admins are its organization's admins. Null in a served enterprise: the view does not name enterprise admins yet (E3). */
+  role: EnterpriseRole | null
+  /** The organizations the view lists, this one first, at most 1000. */
+  organizations: EnterpriseOrganization[]
+  /** False when the view lists more organizations than organizations holds. */
+  complete: boolean
+  view: EnterpriseViewAge
+}
 /** Something a share is on: a channel (a project, with its lead, every chat in it and its issues), one conversation or one issue. */
 export interface SharedResourceRef {
   /** What kind of work it is. */
@@ -920,10 +970,11 @@ export interface ArtifactGetResult {
   /** The artifact's change number when this was read: the gateway counts every version, comment change and removal of one artifact. A client applies an answer or event only when its change number is higher than the one it shows; a removal is final. */
   change: number
 }
-/** What kind of file an artifact is, as the Library groups them, derived by the gateway from its media type (publish_file.rs artifact_kind) and never stored. document is Markdown and page is HTML, as the chat's artifact chip means them; a type the table does not name is other. */
+/** What kind of file an artifact is, as the Library groups them, derived by the gateway from its media type (publish_file.rs artifact_kind) and never stored. document is Markdown, page is HTML and dashboard is a Nessa dashboard (application/vnd.nessa.dashboard+json, a .dashboard.json file), as the chat's artifact chip means them; a type the table does not name is other. */
 export const ArtifactKind = {
   Document: "document",
   Page: "page",
+  Dashboard: "dashboard",
   Text: "text",
   Word: "word",
   Spreadsheet: "spreadsheet",
@@ -1958,6 +2009,8 @@ export interface ConversationArtifact {
   mimeType: string
   /** Its length in bytes, at most 64 MiB. */
   size: number
+  /** The comment thread the agent made this version for, when its edit named one (edit_artifact's commentId); the thread's Edited rows are read from it. Absent for every other version. */
+  commentId?: ArtifactCommentId
 }
 /** Idempotently create or reopen one named conversation. */
 export interface ConversationCreateParams {
@@ -7128,9 +7181,9 @@ export interface IssueActor {
 }
 /** An issue in another tracker, linked to this one. Nessa keeps only the link. */
 export interface IssueExternal {
-  /** The tracker the outside issue is in. */
-  source: "github"
-  /** The tracker's own reference: owner/repository#number for GitHub. */
+  /** The tracker the outside issue is in. provider: the project's MCP issue provider, whose sync alone makes such a link; a person cannot link to one. */
+  source: "github" | "provider"
+  /** The tracker's own reference: owner/repository#number for GitHub; for a provider, the item's address, cut to 256 bytes. */
   reference: string
 }
 /** A thread on the issue now. Whether it is running or waiting is the thread's own fact, read from the conversation. */
@@ -7228,7 +7281,7 @@ export interface IssueEvent {
   /** A conversation working on the issue, by its conversation id. */
   threadId?: string
   /** For linked and unlinked: the tracker. */
-  source?: "github"
+  source?: "github" | "provider"
   /** For linked and unlinked: the tracker's reference. */
   reference?: string
   /** For subIssueOpened: the issue opened under this one. */
@@ -7268,7 +7321,7 @@ export interface IssueEntry {
   /** For an event: what changed. */
   event?: IssueEvent
 }
-/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. */
+/** Why the gateway refused an issue method. invalid_request: a value an issue cannot hold. issue_not_found: no such issue for this caller (or none this thread is on). issue_stale: the issue moved on since the version named; read it again. issue_closed: a closed issue takes no work until reopened. issue_status_move: that move does not exist from where the issue stands. issue_already_there / issue_not_there: the thread already holds, or does not hold, that place. issue_unchanged: the write would change nothing. issue_own_parent: an issue cannot be its own parent. issue_too_many_links: at most 16 outside issues. issue_thread_not_found: no conversation by that id that this caller can see. issue_project_external: the project takes its issues from an outside tracker, where they are opened. issue_project_not_external: the project takes its issues from Nessa, so there is nothing to read. issue_source_not_connected: no sign-in to that tracker. issue_source_not_found: the tracker has no such project for this sign-in. issue_source_unauthorized: the tracker refused the sign-in. issue_source_unreachable: the tracker did not answer. issue_not_permitted: policy refused this thread's write, or the caller may not use this project. issues_unavailable: the issue store could not answer; nothing was written. issue_parent_cycle: the issue would end up under itself. issue_parent_too_deep: the issue, with everything under it, would sit deeper than 8 levels. issue_parent_other_project: a parent is in the same project. issue_too_many_helpers: at most 16 helpers. issue_mirror_field: a mirror's title and description are its tracker's. issue_source_stale: the sourceVersion named is no longer the project's; read the source again. issue_source_changed: the project now takes its issues from elsewhere. issue_link_taken: another issue already mirrors that outside issue. issue_link_from_source: that link is the mirror's own, kept by its tracker. issue_source_pending: the project is still being made with this source; nothing syncs it yet. issue_source_rate_limited: GitHub's rate limit holds reads back and nothing is held; try again in a minute. issue_thread_not_started: a new lead thread could not be started (an agent this gateway does not run, or a refused creation); nothing changed. issue_slot_closed: the slot page instance named is not open on this connection (ended, its source moved, its grant ended), or the issue has no page in that slot now; read the slot again. issue_slot_capacity: this connection already holds 16 open slot pages; end one with issue.slotClose. */
 export const IssueErrorCode = {
   InvalidRequest: "invalid_request",
   IssueNotFound: "issue_not_found",
@@ -7301,6 +7354,8 @@ export const IssueErrorCode = {
   IssueSourcePending: "issue_source_pending",
   IssueSourceRateLimited: "issue_source_rate_limited",
   IssueThreadNotStarted: "issue_thread_not_started",
+  IssueSlotClosed: "issue_slot_closed",
+  IssueSlotCapacity: "issue_slot_capacity",
 } as const
 export type IssueErrorCode = (typeof IssueErrorCode)[keyof typeof IssueErrorCode]
 /** Open an issue (issue.create). */
@@ -7539,6 +7594,85 @@ export interface IssueSetHelperParams {
 export interface IssueSetHelperResult {
   /** The issue as it now stands. */
   issue: Issue
+}
+/** A named place a provider fills with its own page. issue.details: the extras under an opened issue. */
+export const IssueSlotName = { IssueDetails: "issue.details" } as const
+export type IssueSlotName = (typeof IssueSlotName)[keyof typeof IssueSlotName]
+/** Read an opened provider issue's slot page (issue.slot): the ui:// page its provider lists for the slot, and the one input it may see. Only the board's owner reads it, under the issue policy as issue.read: a slot page writes to the provider as its owner, so a share does not reach it. */
+export interface IssueSlotParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
+  /** The issue: its identity, or its number as digits (12 for #12). */
+  issue: string
+  /** Which slot. */
+  slot: IssueSlotName
+}
+/** An issue's slot page, inline or as a transfer. With neither, the provider offers no page for the slot (or the issue is no provider's), and the plain issue is shown. */
+export interface IssueSlotResult {
+  /** The issue's version this answer was read at, as its card names it. A window paints it only while it was told of no newer one. */
+  issueVersion: number
+  /** The project's source version this answer was read under. A window that was told of another drops the answer. */
+  sourceVersion: number
+  /** This page's instance, opened on this connection by this read, with the page or its transfer: name it in issue.slotCall, and end it with issue.slotClose once the page is no longer shown. It also ends with the connection, and when a call finds the project's source moved, the provider's grant ended or the board out of reach. A connection holds at most 16 open; issue.slot past them is refused issue_slot_capacity. */
+  pageId?: string
+  /** The page, when it fits one frame. */
+  page?: IssueSlotPage
+  /** The page's JSON (an IssueSlotPage), held for this connection when it is too large for one frame: read it with apps.transferRead. */
+  transfer?: AppTransfer
+}
+/** A provider's slot page and its input. */
+export interface IssueSlotPage {
+  /** The ui:// resource the provider listed for the slot. */
+  uri: string
+  /** The page's HTML (text/html;profile=mcp-app). The host renders it in the sandboxed MCP Apps host with no network access, whatever CSP the provider declared. */
+  html: string
+  /** The one input the page sees, as one JSON object: the provider contract's slotInput for this issue (scope, handle, version, shared fields, native), checked by the gateway against its own copy of that contract. */
+  inputJson: string
+  /** Whether the page asked for a border, when it said. */
+  prefersBorder?: boolean
+}
+/** A slot page's call (issue.slotCall): only a comment or a reaction, on its own issue, from a page instance still open on this connection. The gateway names the issue's scope, handle and version and mints the intent; the page names none of them. Only the board's owner may, under the issue policy asked again now; a share does not reach it. */
+export interface IssueSlotCallParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
+  /** The page instance asking, as issue.slot named it. The gateway calls the provider about that page's issue only while the instance is open on this connection; otherwise issue_slot_closed. */
+  page: string
+  /** What the page asks. */
+  call: IssueSlotCall
+}
+/** End a slot page instance on this connection (issue.slotClose): the window no longer shows it, and no call names it any more. */
+export interface IssueSlotCloseParams {
+  /** Whose issues: the caller or a group they are in, asked of the access policy on the caller's closure now. Omitted is the caller; a guest from another gateway must name it and is never its owner. Someone outside the owner reaches only what is shared with them: an issue (read, readText, comment) or a project (list and subscribe with its projectId), each asked of the policy with the shares that reach it now. */
+  owner?: WorkOwner
+  /** The page instance to end, as issue.slot named it. Ending one already ended, or never opened here, changes nothing. */
+  page: string
+}
+/** A slot page's call: provider_comment or provider_react with only what the page may name. */
+export interface IssueSlotCall {
+  /** provider_comment: post a comment, with body and nothing else. provider_react: set a reaction on or off, with target, reaction and on and nothing else. Anything else is refused invalid_request. */
+  tool: "provider_comment" | "provider_react"
+  /** For provider_comment: what the comment says. */
+  body?: string
+  /** For provider_react: the issue, or one of its comments. */
+  target?: IssueSlotReactionTarget
+  /** For provider_react: the reaction's name. */
+  reaction?: string
+  /** For provider_react: set it on, or off. */
+  on?: boolean
+}
+/** What a reaction is on. */
+export interface IssueSlotReactionTarget {
+  /** issue: the issue itself. comment: one of its comments. */
+  kind: "issue" | "comment"
+  /** For comment: the provider's key for it. */
+  comment?: string
+}
+/** What came of a slot page's call. */
+export interface IssueSlotCallResult {
+  /** applied: the provider took it. pending: a reaction waits behind another write to the same target and is sent after it. unknown: the reply was lost; a comment is never sent again, so look for it before writing it again. */
+  outcome: "applied" | "pending" | "unknown"
+  /** For an applied comment: the provider's key for it. */
+  comment?: string
 }
 /** Comment on an issue as its owner (issue.comment). A comment does not move the version. */
 export interface IssueCommentParams {
@@ -9246,7 +9380,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 320,
+  maxReadyMethods: 324,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -9738,6 +9872,9 @@ export const ProductMethod = {
   IssueCreate: "issue.create",
   IssueList: "issue.list",
   IssueRead: "issue.read",
+  IssueSlot: "issue.slot",
+  IssueSlotCall: "issue.slotCall",
+  IssueSlotClose: "issue.slotClose",
   IssueReadText: "issue.readText",
   IssueUpdate: "issue.update",
   IssueSetStatus: "issue.setStatus",
@@ -9771,6 +9908,7 @@ export const ProductMethod = {
   OrgLink: "org.link",
   OrgGatewayProof: "org.gatewayProof",
   OrgUnlink: "org.unlink",
+  EnterpriseStatus: "enterprise.status",
   OrgLinkStatus: "org.linkStatus",
   GuestRefresh: "guest.refresh",
   GuestKey: "guest.key",
@@ -10083,6 +10221,9 @@ export const productReadyMethods = [
   "issue.create",
   "issue.list",
   "issue.read",
+  "issue.slot",
+  "issue.slotCall",
+  "issue.slotClose",
   "issue.readText",
   "issue.update",
   "issue.setStatus",
@@ -10116,6 +10257,7 @@ export const productReadyMethods = [
   "org.link",
   "org.gatewayProof",
   "org.unlink",
+  "enterprise.status",
   "org.linkStatus",
   "guest.refresh",
   "guest.key",
@@ -10275,7 +10417,7 @@ export const productMethodGrants = {
   "apps.stop": "credential.manage",
   "apps.transferBegin": "credential.manage",
   "apps.transferWrite": "credential.manage",
-  "apps.transferRead": "credential.manage",
+  "apps.transferRead": "conversation.read",
   "phone.endpoint": "server.read",
   "phone.authorize": "credential.manage",
   "phone.status": "credential.manage",
@@ -10407,6 +10549,9 @@ export const productMethodGrants = {
   "issue.create": "conversation.write",
   "issue.list": "conversation.write",
   "issue.read": "conversation.write",
+  "issue.slot": "conversation.write",
+  "issue.slotCall": "conversation.write",
+  "issue.slotClose": "conversation.write",
   "issue.readText": "conversation.write",
   "issue.update": "conversation.write",
   "issue.setStatus": "conversation.write",
@@ -10440,6 +10585,7 @@ export const productMethodGrants = {
   "org.link": "credential.manage",
   "org.gatewayProof": "credential.manage",
   "org.unlink": "credential.manage",
+  "enterprise.status": "conversation.write",
   "org.linkStatus": "conversation.write",
   "guest.refresh": "conversation.write",
   "guest.key": "credential.manage",

@@ -26,7 +26,7 @@ export default story(
     let revision = 1
     const untrustedRequests: string[] = []
 
-    const reviewKey = "review-huddle-1"
+    const reviewKey = "4f1c0d2e9a8b7c6d5e4f3a2b1c0d9e8f"
     const initialTurn = {
       executionId: "run-1",
       turn: 0,
@@ -54,7 +54,12 @@ export default story(
               attachments: [],
               files: [],
               status: "completed",
-              app: { server: SERVER_NAME, tool: APP_TOOL },
+              app: {
+                executionId: "run-1",
+                toolId: "call-1",
+                server: SERVER_NAME,
+                tool: APP_TOOL,
+              },
               parts: [
                 {
                   offset: 0,
@@ -157,17 +162,16 @@ export default story(
           conversationId: CONVERSATION_ID,
           title: "Talk board huddle",
           preview: "Talk board ready.",
-          status: "completed",
-          agent: "claude",
           updatedAtMs: now(),
           createdAtMs: now() - 10_000,
-          waitingOnUser: true,
+          running: false,
+          archived: false,
         },
       ],
       handle: (method, params, _socket, emitEvent) => {
         if (method === "conversation.read") return { ok: true, payload: buildView() }
         if (method === "conversation.subscribe") {
-          const subscriptionId = "sub-huddle"
+          const subscriptionId = "41"
           queueMicrotask(() => {
             emitEvent("conversation.view", {
               subscriptionId,
@@ -220,7 +224,7 @@ export default story(
           const next = buildView()
           queueMicrotask(() => {
             emitEvent("conversation.view", {
-              subscriptionId: "sub-huddle",
+              subscriptionId: "41",
               view: next,
               cursor: { incarnation: "inc-1", position: String(revision) },
             })
@@ -295,7 +299,7 @@ export default story(
 
       await trustedRow
         .first()
-        .getByRole("button", { name: "Revoke", exact: true })
+        .getByRole("button", { name: `Revoke ${SERVER_NAME}`, exact: true })
         .click()
       await waitFor(
         () => untrustedRequests.length,

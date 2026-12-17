@@ -193,6 +193,8 @@ export default story(
       abort,
       "Agents overview to open for header check",
     )
+    await page.locator(OVERVIEW_HEADER).waitFor()
+    await page.getByRole("button", { name: "Show All", exact: true }).click()
     const headerCheck = await page.evaluate(
       ([headerSel, scrollSel]) => {
         const header = document.querySelector(headerSel)?.getBoundingClientRect()

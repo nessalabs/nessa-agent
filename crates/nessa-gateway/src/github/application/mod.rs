@@ -2,6 +2,7 @@
 mod app_registration;
 mod budget;
 mod connections;
+mod device_flow;
 mod ports;
 mod team_app;
 
@@ -11,6 +12,7 @@ pub use app_registration::{
 };
 pub use budget::GithubRead;
 pub use connections::{GithubConnections, GithubError, GithubReadError, GithubWriteOutcome};
+pub use device_flow::{account_step, poll_step, refreshed, AccountStep, PollStep};
 pub use ports::{
     ApiFailure, AuditUnavailable, DeviceAuthorization, DeviceCode, EndCause, GithubAccess,
     GithubAnswerMeta, GithubApi, GithubAudit, GithubAuditEvent, GithubAuditRecord, GithubBody,

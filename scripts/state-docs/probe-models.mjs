@@ -38,6 +38,7 @@ import { probes as artifactIndex } from "./probes/artifact-index.mjs"
 import { probes as artifactRecents } from "./probes/artifact-recents.mjs"
 import { probes as chatDetails } from "./probes/chat-details.mjs"
 import { probes as chatImageView } from "./probes/chat-image-view.mjs"
+import { probes as dashboardTrace } from "./probes/dashboard-trace.mjs"
 import { probes as changesService } from "./probes/changes-service.mjs"
 import { probes as projectPlace } from "./probes/project-place.mjs"
 import { probes as harnessAgentChoice } from "./probes/harness-agent-choice.mjs"
@@ -65,6 +66,7 @@ import { probes as sshWeb } from "./probes/ssh-web.mjs"
 import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
+import { probes as browserPageCover } from "./probes/browser-page-cover.mjs"
 import { probes as browserProfile } from "./probes/browser-profile.mjs"
 import { probes as browserBridgeGrant } from "./probes/browser-bridge-grant.mjs"
 import { probes as browserBridgeEffect } from "./probes/browser-bridge-effect.mjs"
@@ -141,10 +143,15 @@ import { probes as enterpriseOrgSet } from "./probes/org-set.mjs"
 import { probes as enterpriseView } from "./probes/view.mjs"
 import { probes as enterpriseOrgPublication } from "./probes/org-publication.mjs"
 import { probes as enterpriseOfferDelivery } from "./probes/offer-delivery.mjs"
+import { probes as enterpriseAuthorityUnderFaults } from "./probes/authority-under-faults.mjs"
 import { probes as enterprisePersonLifecycle } from "./probes/person-lifecycle.mjs"
 import { probes as enterpriseVisitorSession } from "./probes/visitor-session.mjs"
 import { probes as enterpriseVisitorConnection } from "./probes/visitor-connection.mjs"
 import { probes as enterpriseCrossOrgShare } from "./probes/cross-org-share.mjs"
+import { probes as enterpriseAuthorityStoreWrite } from "./probes/authority-store-write.mjs"
+import { probes as enterpriseLeaveCarry } from "./probes/leave-carry.mjs"
+import { probes as enterpriseJoinStanding } from "./probes/join-standing.mjs"
+import { probes as enterpriseAuthorityKeyRotation } from "./probes/authority-key-rotation.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
@@ -185,6 +192,7 @@ const probes = [
   ...artifactRecents,
   ...chatDetails,
   ...chatImageView,
+  ...dashboardTrace,
   ...changesService,
   ...projectPlace,
   ...harnessAgentChoice,
@@ -210,6 +218,7 @@ const probes = [
   ...hostBundle,
   ...cloudBoxInstall,
   ...browserTabPreview,
+  ...browserPageCover,
   ...browserProfile,
   ...browserBridgeGrant,
   ...browserBridgeEffect,
@@ -288,10 +297,15 @@ const probes = [
   ...enterpriseView,
   ...enterpriseOrgPublication,
   ...enterpriseOfferDelivery,
+  ...enterpriseAuthorityUnderFaults,
   ...enterprisePersonLifecycle,
   ...enterpriseVisitorSession,
   ...enterpriseVisitorConnection,
   ...enterpriseCrossOrgShare,
+  ...enterpriseAuthorityStoreWrite,
+  ...enterpriseLeaveCarry,
+  ...enterpriseJoinStanding,
+  ...enterpriseAuthorityKeyRotation,
   ...agentRuntimes,
   ...desktopAgentRuntimes,
   ...desktopAgentEnable,

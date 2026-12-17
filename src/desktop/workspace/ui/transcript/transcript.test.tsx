@@ -327,10 +327,38 @@ describe("a transcript", () => {
     const failed = host.querySelector("[data-send-failure]")
     expect(failed?.querySelector("span > span")?.textContent).toBe("Error sending")
     expect(
-      [...(failed?.querySelectorAll("button") ?? [])]
+      [...(failed?.querySelectorAll("button") ?? [])].map(
+        (b) => b.textContent || b.getAttribute("aria-label"),
+      ),
+    ).toEqual(["Copy error details", "Send again", "Discard"])
+  })
+
+  it("[ARTIFACT-019] keeps the unsent row on a folded thread ask", async () => {
+    const source = fakeSource()
+    source.refuse("send", "unavailable")
+    const { store } = await shown(source)
+    await act(async () => {
+      await store.dispatch(
+        sendMessage({
+          initiator: "person",
+          sessionId: "b",
+          text: "Shorten this",
+          artifact: {
+            artifactId: "a".repeat(32),
+            version: 1,
+            commentId: "c".repeat(32),
+          },
+        }),
+      )
+    })
+    const ask = host.querySelector(`[data-thread-ask="${"c".repeat(32)}"]`)
+    expect(ask?.querySelector(".workspace-thread-ask")).not.toBeNull()
+    expect(ask?.getAttribute("data-unsent")).toBe("true")
+    expect(
+      [...(ask?.querySelectorAll(".workspace-unsent button") ?? [])]
         .filter((b) => b.textContent)
         .map((b) => b.textContent),
-    ).toEqual(["Discard", "Send Again"])
+    ).toEqual(["Send again", "Dismiss"])
   })
 
   it("shows a failed turn's status and diagnostic apart from a message that was not sent", async () => {
@@ -978,10 +1006,11 @@ describe("a transcript", () => {
     })
     const unsent = (label: string) =>
       [...host.querySelectorAll<HTMLButtonElement>("[data-send-failure] button")].find(
-        (button) => button.textContent === label,
+        (button) =>
+          button.textContent === label || button.getAttribute("aria-label") === label,
       )
     await act(async () => {
-      unsent("Send Again")?.click()
+      unsent("Send again")?.click()
       await settle()
     })
     expect(source.calls.filter((call) => call[0] === "send")).toHaveLength(2)
@@ -1617,9 +1646,9 @@ describe("provider recovery ownership", () => {
 
   it("offers Claude this computer's sign-in wherever its refused run was", async () => {
     for (const [environment, label] of [
-      ["boat", "Sign in to Claude"],
-      ["here", "Sign in to Claude"],
-      ["ssh", "Sign in to Claude"],
+      ["boat", "Sign in"],
+      ["here", "Sign in"],
+      ["ssh", "Sign in"],
     ] as const) {
       await shown(fakeSource(), {
         ...emptyTranscript("b"),
@@ -1646,7 +1675,7 @@ describe("provider recovery ownership", () => {
       messages: [conversation.messages[0]],
     })
     expect(host.querySelector(".provider-sign-in")).not.toBeNull()
-    expect(host.querySelector(".provider-sign-in button")?.textContent).toContain("Codex")
+    expect(host.querySelector(".provider-sign-in")?.textContent).toContain("Codex")
     let sent: Promise<unknown> | undefined
     await act(async () => {
       sent = store.dispatch(

@@ -300,7 +300,7 @@ it("keeps Active with owed attribution retryable and closes after the exact retr
     "fingerprint",
   )
   expect(container.querySelector("[data-gateway-code]")).toBeNull()
-  expect(container.textContent).toContain("Activation needs another attempt")
+  expect(container.textContent).toContain("Activation needs another try")
   expect(scope.close).not.toHaveBeenCalled()
   vi.mocked(scope.pairing.approve).mockResolvedValueOnce({
     status: { ...claimed, phase: "active" },
@@ -317,7 +317,7 @@ it("keeps Active with owed attribution retryable and closes after the exact retr
     claimed.claimedDeviceKey,
   )
   expect(scope.close).toHaveBeenCalledOnce()
-  expect(container.textContent).toContain("Reads still need a separate share")
+  expect(container.textContent).toContain("Reads still need a share")
 })
 
 it("withholds approval if the fingerprint cannot be computed", async () => {
@@ -419,9 +419,7 @@ it.each([false, true])(
     expect(container.querySelector("[data-gateway-phase]")?.textContent).toContain(
       "Ended",
     )
-    expect(container.textContent.includes("Cleanup is still pending")).toBe(
-      cleanupPending,
-    )
+    expect(container.textContent.includes("Cleanup is pending")).toBe(cleanupPending)
     await act(async () => vi.advanceTimersByTimeAsync(6_000))
     expect(scope.pairing.status).toHaveBeenCalledTimes(1)
   },
@@ -508,9 +506,9 @@ it.each(["retryable", "permanent"] as const)(
     expect(container.querySelector("[data-gateway-phase]")?.textContent).toContain(
       "Ended",
     )
-    expect(container.textContent).not.toContain("Activation needs another attempt")
-    expect(container.textContent).not.toContain("Activation cannot complete")
-    expect(container.textContent).toContain("Cleanup is still pending")
+    expect(container.textContent).not.toContain("Activation needs another try")
+    expect(container.textContent).not.toContain("Activation can’t finish")
+    expect(container.textContent).toContain("Cleanup is pending")
     expect(container.textContent).not.toContain("Finish removal")
   },
 )
@@ -548,9 +546,9 @@ it.each(["approved", "active"] as const)(
     expect(document.activeElement).toBe(
       container.querySelector('[aria-label="Pair a gateway"]'),
     )
-    expect(container.textContent).toContain("Activation cannot complete")
-    expect(container.textContent).toContain("Cancel this invitation and pair again")
-    expect(container.textContent).not.toContain("Activation needs another attempt")
+    expect(container.textContent).toContain("Activation can’t finish")
+    expect(container.textContent).toContain("Cancel and pair again")
+    expect(container.textContent).not.toContain("Activation needs another try")
     expect(
       [...container.querySelectorAll("button")].some(
         (each) => each.textContent === "Retry activation",
@@ -558,7 +556,7 @@ it.each(["approved", "active"] as const)(
     ).toBe(false)
     await act(async () => vi.advanceTimersByTimeAsync(2_000))
     expect(scope.pairing.status).toHaveBeenCalledOnce()
-    expect(container.textContent).toContain("Activation cannot complete")
+    expect(container.textContent).toContain("Activation can’t finish")
     expect(
       [...container.querySelectorAll("button")].some(
         (each) => each.textContent === "Retry activation",
@@ -568,7 +566,7 @@ it.each(["approved", "active"] as const)(
     expect(scope.pairing.approve).toHaveBeenCalledOnce()
     expect(scope.pairing.cancel).toHaveBeenCalledExactlyOnceWith(claimed.invitationId)
     expect(scope.close).toHaveBeenCalledOnce()
-    expect(container.textContent).not.toContain("Activation cannot complete")
+    expect(container.textContent).not.toContain("Activation can’t finish")
   },
 )
 
@@ -617,7 +615,7 @@ it.each(["explicit end", "deadline", "pagehide"])(
     await click("Continue")
     await click("Create invitation")
     await click("Approve matching fingerprint")
-    expect(container.textContent).toContain("Activation cannot complete")
+    expect(container.textContent).toContain("Activation can’t finish")
     if (ending === "explicit end") await click("End pairing sign-in")
     else if (ending === "deadline")
       await act(async () => vi.advanceTimersByTimeAsync(10 * 60 * 1000))
@@ -628,7 +626,7 @@ it.each(["explicit end", "deadline", "pagehide"])(
     })
     await click("Continue")
     await click("Create invitation")
-    expect(container.textContent).not.toContain("Activation cannot complete")
+    expect(container.textContent).not.toContain("Activation can’t finish")
     const approve = [...container.querySelectorAll("button")].find(
       (each) => each.textContent === "Approve matching fingerprint",
     )

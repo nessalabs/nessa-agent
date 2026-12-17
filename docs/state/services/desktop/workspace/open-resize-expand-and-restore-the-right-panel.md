@@ -6,7 +6,7 @@ status: "implemented"
 summary: "The right panel belongs to the chat in front and docks when another
   view opens."
 parent: "desktop-workspace"
-sourceRevision: "e840c5eaa0343b70d65d535ecf5d712e00c46295"
+sourceRevision: "876fa6ab4f7606539193681bed0b3ba4634575cd"
 sources:
   - "src/desktop/browser/browser-forwards.ts"
   - "src/desktop/workspace/ui/chrome/cloud-browser-source.ts"
@@ -81,7 +81,7 @@ remembered. A side rail item's full view hides the panel.
 
 ## Browser tabs
 
-Choose **+** in the panel’s tab strip or **Pane Actions → Open Browser Tab** in a conversation. The browser page reaches the panel edges in docked and expanded views. Expanding brings its tab beside the window controls and keeps the page visible above the covered conversation. The tab shows the current website’s host and favicon. While an icon loads, the tab can reuse one from the same origin. The window retains up to 128 KiB of icon and origin strings across at most 64 origins. Recent visits take priority. Back, Forward and Reload precede the address field. Enter an HTTP or HTTPS address, including localhost, and press Return. **Open in browser** opens the current URL in the default browser.
+Choose **+** in the panel’s tab strip or **Pane Actions → Open Browser Tab** in a conversation. The browser page reaches the panel edges in docked and expanded views. Expanding brings its tab beside the window controls and keeps the page visible above the covered conversation. The tab shows the current website’s host and favicon. While an icon loads, the tab can reuse one from the same origin. The window retains up to 128 KiB of icon and origin strings across at most 64 origins. Recent visits take priority. Back, Forward and Reload precede the address field. Enter an HTTP or HTTPS address, including localhost, and press Return. **More → Open in default browser** opens the current URL in the default browser.
 
 ```mermaid
 stateDiagram-v2
@@ -105,7 +105,7 @@ A hidden tab retains its page and history until parked. Ten live webviews share 
 
 ### Preview a cloud dev server
 
-In a conversation on a connected Linux gateway, enter the service’s HTTP address, such as `http://localhost:3000/report?q=1#chart`. The tab’s address bar shows the resulting laptop URL. **Open in browser** opens that same address in the system browser. If another app occupies the requested laptop port, Nessa assigns a free loopback port. A standalone browser tab or a tab in a local conversation opens laptop addresses directly.
+In a conversation on a connected Linux gateway, enter the service’s HTTP address, such as `http://localhost:3000/report?q=1#chart`. The tab’s address bar shows the resulting laptop URL. **More → Open in default browser** opens that same address in the system browser. If another app occupies the requested laptop port, Nessa assigns a free loopback port. A standalone browser tab or a tab in a local conversation opens laptop addresses directly.
 
 ```mermaid
 stateDiagram-v2

@@ -48,6 +48,8 @@ export {
   type ViewSubscriptionHandlers,
   type EventSubscriptionHandlers,
   type IssueApi,
+  type IssueSlotOpened,
+  type IssueSlotRead,
   type IssueChangesFrame,
   type IssueFeedHandlers,
   type IssueSourceFrame,
@@ -87,6 +89,10 @@ export {
   type ProviderBoard,
   type ProviderBoardCard,
   type ProviderIssueDiscussion,
+  type IssueSlotCall,
+  type IssueSlotCallResult,
+  type IssueSlotPage,
+  type IssueSlotResult,
 } from "./generated/product.js"
 export type {
   NessaClientConnectOptions,
@@ -204,6 +210,12 @@ export type {
 } from "./generated/product.js"
 
 export type { ArtifactChanged, SessionTermination } from "./generated/product.js"
+export type {
+  EnterpriseOrganization,
+  EnterpriseRole,
+  EnterpriseStatusResult,
+  EnterpriseViewAge,
+} from "./generated/product.js"
 export { RecordReadErrorCode } from "./generated/product.js"
 export { PairingEnrollee } from "./generated/product.js"
 export {
@@ -710,6 +722,7 @@ export {
 } from "./presentation/people-api.js"
 export { type ShareApi, shareRefusal } from "./presentation/share-api.js"
 export { type OrgApi, orgRefusal, orgLinkRefusal } from "./presentation/org-api.js"
+export { type EnterpriseApi, enterpriseRefusal } from "./presentation/enterprise-api.js"
 export { type GuestApi, guestDialRefusal } from "./presentation/guest-api.js"
 export {
   guestReaches,
@@ -728,7 +741,12 @@ export {
   type GuestReachShown,
   type GuestReachView,
 } from "./application/guest-reach.js"
-export { OrgErrorCode, OrgLinkErrorCode, ShareErrorCode } from "./generated/product.js"
+export {
+  EnterpriseErrorCode,
+  OrgErrorCode,
+  OrgLinkErrorCode,
+  ShareErrorCode,
+} from "./generated/product.js"
 export { bounds as productBounds } from "./generated/product.js"
 export type {
   ShareAccessLevel,

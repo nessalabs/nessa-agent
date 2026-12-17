@@ -23,6 +23,11 @@ diagramLinks:
   Visitor: "enterprise-visitor-session"
   Connection: "enterprise-visitor-connection"
   Shares: "enterprise-cross-org-share"
+  StoreWrite: "enterprise-authority-store-write"
+  Carry: "enterprise-leave-carry"
+  Standing: "enterprise-join-standing"
+  Faults: "enterprise-authority-under-faults"
+  KeyRotation: "enterprise-authority-key-rotation"
 ---
 
 # Enterprises above organizations
@@ -53,6 +58,14 @@ flowchart TB
     Visitor["Admit a sibling organization's person as a visitor"]
     Connection["Connect a visitor's window to a sibling organization"]
     Shares["Share work with a sibling organization's people and teams"]
+    StoreWrite["Write an enterprise change to the authority's SQL store"]
+    KeyRotation["Rotate the key the enterprise authority signs views with"]
+    StoreWrite --> OrgSet
+    StoreWrite --> People
+    Carry["Keep everyone an organization bound when it leaves"]
+    Standing["Keep standing decisions when an organization joins"]
+    Faults["Judge an authority's answers while it is paused, refusing writes or raced"]
+    KeyRotation --> View
     OrgSet --> View
     Publication --> View
     Offers --> Publication
@@ -60,6 +73,10 @@ flowchart TB
     View --> Visitor
     Connection --> Visitor
     Visitor --> Shares
+    OrgSet --> Carry
+    OrgSet --> Standing
+    People --> Standing
+    Faults --> OrgSet
 ```
 
 ## Browse this area
@@ -72,6 +89,11 @@ flowchart TB
 - [Admit a sibling organization's person as a visitor](visitor-session.md) (proposed)
 - [Connect a visitor's window to a sibling organization](visitor-connection.md) (proposed)
 - [Share work with a sibling organization's people and teams](cross-org-share.md) (proposed)
+- [Write an enterprise change to the authority's SQL store](authority-store-write.md) (proposed)
+- [Keep everyone an organization bound when it leaves](leave-carry.md) (proposed)
+- [Keep standing decisions when an organization joins](join-standing.md) (proposed)
+- [Judge an authority's answers while it is paused, refusing writes or raced](authority-under-faults.md) (proposed)
+- [Rotate the key the enterprise authority signs views with](authority-key-rotation.md) (proposed)
 
 ## Model coverage
 

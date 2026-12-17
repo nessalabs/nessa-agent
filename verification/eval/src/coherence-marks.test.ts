@@ -3,6 +3,7 @@ import { test } from "node:test"
 import {
   actionFindings,
   markFindings,
+  screenFindings,
   type MeasuredRow,
 } from "../desktop/coherence-measure.ts"
 
@@ -85,4 +86,25 @@ test("a list row with two icon tools is found", () => {
 test("a dialog row with two text actions or three icons is found", () => {
   assert.equal(actionFindings([tools(true, ["Rename", "Remove"], false)]).length, 1)
   assert.equal(actionFindings([tools(true, ["a", "b", "c"])]).length, 1)
+})
+
+test("a card's tile is held to its title and subtext like a row's", () => {
+  const card: MeasuredRow = {
+    key: 0,
+    box: { left: 0, top: 0, right: 700, bottom: 56 },
+    text: "Your Claude login expired",
+    label: { left: 58, top: 3.5, right: 240, bottom: 20.5, lines: 2, blockBottom: 39.5 },
+    mark: { left: 12, top: 0, right: 46, bottom: 34 },
+    markIsTile: true,
+    actions: [],
+    inDialog: false,
+  }
+  const found = screenFindings({ rest: [], tiles: [card] })
+  assert.equal(found.length, 1)
+  assert.match(found[0] ?? "", /centre the tile/)
+  const fixed = {
+    ...card,
+    label: { ...card.label, top: 0.5, bottom: 17.5, blockBottom: 33.5 },
+  }
+  assert.deepEqual(screenFindings({ rest: [], tiles: [fixed] }), [])
 })

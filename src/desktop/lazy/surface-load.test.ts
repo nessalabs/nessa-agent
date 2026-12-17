@@ -6,16 +6,16 @@ import {
   type SurfaceLoadEvent,
 } from "./surface-load"
 
-const attempts = [1, 2, 3]
 const events: SurfaceLoadEvent[] = [
   { type: "request" },
-  ...attempts.map((attempt) => ({ type: "resolved" as const, attempt })),
-  ...attempts.map((attempt) => ({ type: "rejected" as const, attempt })),
+  { type: "resolved" },
+  { type: "rejected" },
 ]
 
 interface Walk {
   readonly state: SurfaceLoad
-  readonly started: readonly number[]
+  readonly starts: number
+  readonly answered: boolean
 }
 
 function* walks(
@@ -28,34 +28,29 @@ function* walks(
     const step = surfaceLoadStep(walk.state, event)
     yield* walks(depth - 1, {
       state: step.state,
-      started: step.start === undefined ? walk.started : [...walk.started, step.start],
+      starts: walk.starts + (step.start ? 1 : 0),
+      answered:
+        walk.answered || (event.type !== "request" && walk.state.kind === "loading"),
     })
   }
 }
 
-const everyStep = [...walks(6, { state: idleSurface, started: [] })]
+const everyStep = [...walks(8, { state: idleSurface, starts: 0, answered: false })]
 
-describe("surfaceLoadStep, over every sequence of six events", () => {
+describe("surfaceLoadStep, over every sequence of eight events", () => {
   it("covers every state", () => {
     const kinds = new Set(everyStep.map(({ walk }) => walk.state.kind))
     expect([...kinds].sort()).toEqual(["failed", "idle", "loading", "ready"])
   })
 
-  it("starts a load only from idle or failed, numbered after every earlier one", () => {
+  it("starts one load per window, and only from idle", () => {
     for (const { walk, event } of everyStep) {
+      expect(walk.starts).toBeLessThanOrEqual(1)
       const step = surfaceLoadStep(walk.state, event)
-      if (step.start === undefined) continue
+      if (!step.start) continue
       expect(event.type).toBe("request")
-      expect(["idle", "failed"]).toContain(walk.state.kind)
-      expect(step.start).toBe(walk.started.length + 1)
-      expect(step.state).toEqual({ kind: "loading", attempt: step.start })
-    }
-  })
-
-  it("holds only the newest load: every answer to an older one is stale", () => {
-    for (const { walk } of everyStep) {
-      if (walk.state.kind === "idle") expect(walk.started).toEqual([])
-      else expect(walk.state.attempt).toBe(walk.started.length)
+      expect(walk.state.kind).toBe("idle")
+      expect(step.state).toEqual({ kind: "loading" })
     }
   })
 
@@ -63,34 +58,24 @@ describe("surfaceLoadStep, over every sequence of six events", () => {
     for (const { walk, event } of everyStep) {
       if (event.type === "request") continue
       const step = surfaceLoadStep(walk.state, event)
-      const current =
-        walk.state.kind === "loading" && walk.state.attempt === event.attempt
-      if (!current) {
+      if (walk.state.kind !== "loading") {
         expect(step.state).toBe(walk.state)
         continue
       }
       expect(step.state).toEqual({
         kind: event.type === "resolved" ? "ready" : "failed",
-        attempt: event.attempt,
       })
     }
   })
 
-  it("never leaves ready", () => {
+  it("never leaves ready or failed: a failed load is tried again only by a fresh window", () => {
     for (const { walk, event } of everyStep) {
-      if (walk.state.kind !== "ready") continue
+      if (walk.state.kind !== "ready" && walk.state.kind !== "failed") continue
+      expect(walk.answered).toBe(true)
       expect(surfaceLoadStep(walk.state, event)).toEqual({
         state: walk.state,
-        start: undefined,
+        start: false,
       })
-    }
-  })
-
-  it("lets a request after a failure try again", () => {
-    for (const { walk } of everyStep) {
-      if (walk.state.kind !== "failed") continue
-      const step = surfaceLoadStep(walk.state, { type: "request" })
-      expect(step.start).toBe(walk.state.attempt + 1)
     }
   })
 })

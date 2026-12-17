@@ -30,7 +30,7 @@ nessa-agent#1884.
 - **ENTORG-002** [model]: Every enterprise change commits only against the revision its writer read, and the revision never goes down.
   Model rules: enterprise-org-set#NoLostUpdate, enterprise-org-set#RevisionNeverLowered
 - **ENTORG-003** [property]: The authority's one write rule, `decide`, answers by the order contracts section 3 states, and every commit writes exactly what that section says (including the enterprise of one a join retires and a finished leave creates), for every change over a small domain of orgs, invites, people and revisions, from every record reachable within five changes of a new served enterprise or of one holding two joined organizations.
-- **ENTORG-004** [model]: An organization applies only a view signed by its pinned enterprise key (or a key that key rotated in), and only a newer one: a higher revision, or the same revision signed later. Its held revision never goes down, and nothing a view it applied removed is ever treated as present again.
+- **ENTORG-004** [model]: An organization applies only a view signed by its pinned enterprise key (which key it pins is ENTORG-013), and only a newer one: a higher revision, or the same revision signed later. Its held revision never goes down, and nothing a view it applied removed is ever treated as present again.
   Model rules: enterprise-view#OnlyPinnedKeyAccepted, enterprise-view#ViewNeverGoesBack, enterprise-view#RemovalAppliedSticks, enterprise-view#QuietEnterpriseStaysFresh
 - **ENTORG-005** [model]: While the held view is past its maximum age, the organization admits no visitor, vouches for no one, grants no cross-organization share and ends every visitor session, and age alone never refuses its own members.
   Model rules: enterprise-view#CrossOrgNeedsFreshView, enterprise-view#OldViewEndsVisitors, enterprise-view#OwnMembersNotCutByAge, enterprise-visitor-session#VouchNeedsFreshView, enterprise-cross-org-share#GrantNeedsFreshView
@@ -43,13 +43,39 @@ nessa-agent#1884.
   Required scenarios: fresh-local-gateway, fresh-hosted-gateway, status-of-one
 - **ENTORG-010**: With the authority unreachable past the view's maximum age, an organization keeps serving its own members, refuses cross-organization work with `enterprise_view_too_old`, and recovers on the next signed view.
   Required scenarios: authority-down, authority-back
+- **ENTORG-011** [model]: A finished leave keeps every person the organization bound, with the same id and record. The store keeps one carried set per organization: a bind by the organization adds the person (while Joined or Leaving), a join sets it to the people the join listed, and a leave or removal adds every member of the kept publication in the same commit. The enterprise of one a finished leave makes holds exactly that set. A Leaving organization cannot publish. A person added from the directory is kept only if a publication listed them before the leave started; the organization's link publishes before it asks to leave (held by ENT-2b), so its own leave keeps all its members. Nobody else is carried: not a member dropped before the last publication, not a person another organization bound.
+  Model rules: enterprise-leave-carry#KeepsEveryoneBound, enterprise-leave-carry#KeepsLastPublication, enterprise-leave-carry#KeepsNobodyElse
+  Required scenarios: bound-while-leaving, leave-hands-over, last-publication-kept, join-listed-kept, dropped-member-left-behind, other-binds-left-behind
+- **ENTORG-012** [model]: A join never undoes a standing decision. The store reads who holds the organization inside the join, with each person's standing in the enterprise of one, and refuses the join with `standing_relaxed` while any listed person is less restricted in the destination (Active, then Suspended, then Removed).
+  Model rules: enterprise-join-standing#JoinKeepsStanding
+  Required scenarios: suspended-after-acceptance, removed-after-acceptance, stricter-destination-joins
+
+- **ENTORG-013** [model]: The authority signs every view with its keyring's current key and sends the newest rotations it keeps, one unbroken chain to that key; two replicas rotating from one keyring make one rotation and a deposed replica makes none; an organization follows the kept chain to the newest key, and one further behind than the chain reaches is told so rather than reading the view as a forgery; it only ever pins a key the authority made, never one it dropped, whatever a forger, a late view or a dropped key sends.
+  Model rules: enterprise-authority-key-rotation#PinnedOnlyHonest, enterprise-authority-key-rotation#OneKeyPerGeneration, enterprise-authority-key-rotation#DeposedNeverRotates, enterprise-authority-key-rotation#ChainLinked, enterprise-authority-key-rotation#CurrentViewNeverUnknown, enterprise-authority-key-rotation#GapOnlyPastTheChain, enterprise-authority-key-rotation#OldViewNeverBehind
+
+- **ENTORG-014**: An organization drops a view or rotation changed after signing, or signed by a key it does not pin, never again accepts a key a rotation replaced, and signer and verifier agree on the canonical bytes the protocol vectors name.
+  Required scenarios: signed-view-applies, altered-view-dropped, altered-rotation-dropped, unpinned-key-dropped, rotation-followed, dropped-key-refused, replayed-rotation-changes-nothing, stale-view-after-rotation, rotation-race-once, deposed-rotation-refused, kept-rotations-bounded, behind-rotations-reported, behind-rotations-need-every-check, forged-chain-pins-nothing
+
+- **ENTORG-015**: Settings › Enterprise shows what the active gateway's `enterprise.status` answers: an organization alone shows its name and "Just this organization"; a served enterprise shows its name, the role where the gateway names one, the view's age in whole minutes, "Sharing paused" only when the gateway says the view is too old, and its organizations in the gateway's order; a gateway with no organization link yet (no native enrollment) says it is not set up for an enterprise. It reads when opened and again a minute after each read settles while open, one read at a time, shows only the newest answer for the gateway asked about now, keeps the last answer when a later read fails and says so, and decides nothing itself.
+  Required scenarios: newest-read-shown, other-gateway-never-shown, view-age, of-one-page, served-page, view-too-old, reads-again, refusals, stale-kept, settings-window-of-one
 
 ## Plan
 
 - [x] `model` EnterpriseOrgSet and EnterpriseView with negative controls (E0a).
 - [x] `contracts` domain types, `decide`, `view_for`, `apply_view`, wire schema and vectors, in-memory authority with Cedar (E0b).
-- [ ] `authority` stores, signer and key rotation, `nessa enterprise serve`, embedded composition (E1).
-- [ ] `org-link` join and leave, the view cache with its maximum age, `enterprise.status` (E2).
+- [x] `model` AuthorityStoreWrite with negative controls: one write row, fence and audit inside the transaction, retired ids kept (E1a).
+- [x] `authority` SQL stores on SQLite and Postgres with the shared store suite (E1a).
+- [x] `model` OrgLeaveCarry and JoinStanding with negative controls (E2, the two handoff rules).
+- [x] `handoff` a finished leave carries exactly the carried set; a join keeps standings (E2, PR ENT-2a).
+- [ ] `handoff-link` the organization's link publishes before it asks to leave (model rule enterprise-leave-carry#OwnLeaveKeepsMembers, E2, PR ENT-2b).
+- [x] `model` AuthorityKeyRotation with negative controls: the keyring written by compare-and-set under the fence, an unbroken kept chain, falling behind reported (E1b).
+- [x] `authority` view signer on the `nessa-secrets` rotating signer (DSEC-008) and key rotation, verified with `receive` on the organization side (E1b).
+- [ ] `authority` `nessa enterprise rotate-key` records each rotation (from, to, keyring revisions, initiator) in the authority's audit (E1c).
+- [ ] `authority` `nessa enterprise serve`, embedded composition (E1c).
+- [ ] `org-link` the organization's journal records each authority key rotation its view cache follows (from, to); until then the gateway logs it (E1c).
+- [x] `org-link-cache` the view cache, the maximum-age gate, `SiblingTrust.vouches`, the link's refresh and `enterprise.status` from the gateway's embedded enterprise of one (E2, PR ENT-2b). A gateway without native enrollment has no organization key yet, so it answers `enterprise_not_configured`; scenario fresh-local-gateway stays open until the gateway key is restored outside native enrollment.
+- [ ] `org-link` join and leave from the organization side, publication, `org.policy.*`, the served-authority feed (E2, after ENT-1c's client).
+- [x] `desktop` Settings › Enterprise reads `enterprise.status` (E6b, ENTORG-015); its changes come with the methods of ENT-2c, ENT-3, ENT-4 and ENT-5.
 - [ ] `stress` eval stories `enterprise-of-one`, `enterprise-join`, `authority-down` in `verification/eval/enterprise/stories/` (placeholders from E0b; filled by E1 and E2).
 
 ## Adversarial review
@@ -74,11 +100,59 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   checks every field of `view_for` (people, rows, teams, team members, offers,
   entries, recovery) against the filter written from section 3, over every
   combination of the small domain.
-- ENTORG-007: `spec_entorg_007_contract_memory` (the memory store answers as
-  `decide`) and `spec_entorg_007_racing_changes_memory` (four changes on one
-  revision from four threads: one commits, the rest conflict) in
-  `crates/nessa-enterprise/tests/authority.rs`. SQLite and Postgres come with
-  E1.
+- ENTORG-007: `spec_entorg_007_contract_{memory,sqlite,postgres}` (each store
+  answers as `decide`) and `spec_entorg_007_racing_changes_{memory,sqlite,postgres}`
+  (four changes on one revision from four threads: one commits, the rest
+  conflict) in `crates/nessa-enterprise/tests/authority.rs`, where every other
+  authority test also runs on all three stores (`memory::`, `sqlite::`,
+  `postgres::`). `prop_entorg_007_sql_answers_as_memory_{sqlite,postgres}`
+  runs 24 seeded programs of 60 changes each against the memory store and a
+  SQL store and requires the same answers, records, versions, audit logs,
+  holders and views, and that the programs commit joins, leaves, finished
+  leaves, binds, publications and offers. SQL only: a deposed replica commits
+  nothing, a failed audit insert rolls the whole change back, everything
+  survives a restart, and a bind racing a join loses nobody. A stored audit body that no transition makes (a founding that commits, a denied request that changes something, a commit that is not the next revision of the enterprise asked, a retirement or split naming another source) is refused on read by `AuditEntry::restored`, the one constructor the codec uses (`a_stored_audit_entry_that_no_transition_makes_is_refused`). A request can hold only values the audit reads back: revisions, times, a publication's revision and the people joining are domain types with the codec's ranges (`a_request_value_the_audit_could_not_read_back_cannot_be_built`), and the store writes no audit entry that does not read back as written, answering unavailable instead (`an_audit_entry_that_would_not_read_back_is_never_written`). Model:
+  `docs/state/services/enterprise/authority-store-write.md`, controls in
+  `scripts/state-docs/probes/authority-store-write.mjs`. The whole crate runs in
+  the `conversation-checks` job of `local-auth.yml`, against its Postgres service.
+- ENTORG-009: `verification/eval/enterprise/stories/enterprise-of-one.ts` (status-of-one, a local gateway with native enrollment, capability `enterprise.status`); the gateway's `enterprise::tests` cover the cache, the maximum age and `status_of`.
+- ENTORG-015: `src/desktop/settings/enterprise/model/enterprise-page.test.ts`
+  (every order of asks, answers and failures for two gateways up to six
+  steps against an oracle), `src/desktop/settings/enterprise/ui/enterprise-tab.test.tsx`,
+  and the eval story `verification/eval/enterprise/stories/enterprise-settings-window.ts`
+  (settings-window-of-one). Model: `docs/state/services/desktop/workspace/enterprise-settings.md`.
+- ENTORG-011: `spec_entorg_011_*` in `crates/nessa-enterprise/tests/handoff.rs`
+  run each scenario through the in-memory authority; `prop_entorg_003` also
+  computes each change's carried set on its own (a bind adds the binder's
+  person outside an enterprise of one, a join sets the listed people, a
+  leave or removal adds the kept publication's members, a finished leave
+  clears it, nothing else changes it) and checks every finished leave holds
+  exactly that set. Model: `leave-carry.md`, controls in
+  `scripts/state-docs/probes/leave-carry.mjs`.
+- ENTORG-012: `spec_entorg_012_*` in `crates/nessa-enterprise/tests/handoff.rs`;
+  `prop_entorg_003` compares each join with holders whose standings are Active,
+  Suspended and Removed. Model: `join-standing.md`, controls in
+  `scripts/state-docs/probes/join-standing.mjs`.
+- ENTORG-013: model `docs/state/services/enterprise/authority-key-rotation.md`,
+  controls in `scripts/state-docs/probes/authority-key-rotation.mjs`; the
+  keyring itself is DSEC-008's contract.
+- ENTORG-014: `spec_entorg_014_<scenario>` in
+  `crates/nessa-enterprise/tests/signer.rs`, on a real keyring in the memory
+  secret store: a view, a rotation or a signature changed by one field or
+  byte is dropped, a key a rotation replaced signs neither a view nor a
+  rotation that counts, and the race scenario lets a second replica rotate
+  between the first one's read and its write, which must then write nothing.
+  Each check `receive` makes has an input that fails only that check
+  (`behind_rotations_need_every_check`: one rotation's signature flipped, two
+  rotations swapped, the view signed by a key that is not the chain's last),
+  and `an_organization_is_behind_only_past_a_checked_linked_chain_that_names_no_key_it_knows`
+  in `src/domain/view_tests.rs` breaks each condition of `PinnedKeys::behind`
+  alone. `a_known_ed25519_signature_over_the_rich_view_checks_and_decodes`
+  checks the framing against a signature made by an independent signer from
+  a fixed seed, which the Node test makes again.
+  `signed_bytes_are_the_canonical_bytes_the_vectors_name` in `tests/wire.rs`
+  and `scripts/enterprise-vectors.test.mjs` hold both sides to the `signing`
+  vectors.
 - Wire: `crates/nessa-enterprise/tests/wire.rs` and
   `scripts/enterprise-vectors.test.mjs` hold the Rust decoder and the schema
   `protocol/enterprise/v1.json` to the same vectors.

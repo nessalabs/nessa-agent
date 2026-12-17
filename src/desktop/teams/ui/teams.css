@@ -264,6 +264,11 @@ button.teams-item,
   color: var(--desktop-muted);
 }
 
+.teams-empty[data-flush] {
+  margin-top: 6px;
+  padding: 0;
+}
+
 .teams-more {
   min-height: var(--teams-row-height);
   padding: 8px var(--teams-row-inset);
@@ -414,7 +419,7 @@ button.teams-item,
 }
 
 .teams-dialog .teams-choices {
-  max-height: 320px;
+  max-height: 420px;
   overflow-y: auto;
 }
 
@@ -652,4 +657,9 @@ button.teams-item,
 
 .teams-item:has(> .mark-tile) {
   align-items: center;
+}
+
+.teams-dialog .teams-picker-list {
+  max-height: 420px;
+  overflow-y: auto;
 }

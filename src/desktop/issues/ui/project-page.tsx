@@ -22,6 +22,7 @@ import {
 } from "../../browser/browser-view"
 import { agentTabActive, subscribeAgentTabs } from "../../browser/agent-activity"
 import { browserFavicons } from "../../browser/favicon-cache"
+import { useBrowserOverlay } from "../../browser/overlay-hold"
 import { publishBrowserTabs } from "../../../host/window"
 import { isMac } from "../../adapters/platform"
 import { shortcutOf, useKeyBindings } from "../../adapters/key-bindings"
@@ -54,6 +55,7 @@ import { IssuesView, type OpenIssue } from "./issues-view"
 import { useFollowProject } from "./issues-context"
 import { ThreadAvatar } from "./thread-avatar"
 import { ProjectChats } from "./project-chats"
+import { ProjectHistory } from "./project-history"
 import { fitWidth, heldAfterClose, shownWidth, tabWidth } from "../model/tab-width"
 import { NewTab } from "./new-tab"
 import {
@@ -201,7 +203,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         front={state.front}
         favicons={favicons}
         pages={pages}
-        pictureFront={() => addresses.current.get(state.front)?.takePicture?.()}
+        prepareFront={() => addresses.current.get(state.front)?.prepareCover?.()}
         closeChord={chordLabel(closeKeys[tabSurface][0].chord, isMac)}
       />
       <div
@@ -245,6 +247,10 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
             onOpenPage={openTask}
             onClosePage={toList}
             onOpenThread={openThread}
+          />
+        ) : front.kind === "history" ? (
+          <ProjectHistory
+            onOpen={(url) => dispatch(issuesActions.browserOpened({ project, url }))}
           />
         ) : null}
         {state.tabs.map((tab) =>
@@ -346,6 +352,7 @@ function BrowserTab({
       onPrivateChange={(priv) =>
         dispatch(issuesActions.browserPrivacy({ project, tab: tab.id, private: priv }))
       }
+      onOpenHistory={() => dispatch(issuesActions.historyOpened({ project }))}
       aria-label={tab.title ?? "Browser"}
     />
   )
@@ -371,7 +378,7 @@ function TabStrip({
   front,
   favicons,
   pages,
-  pictureFront,
+  prepareFront,
   closeChord,
 }: {
   project: string
@@ -379,7 +386,7 @@ function TabStrip({
   front: string
   favicons: ReadonlyMap<string, string | null>
   pages: TabPages
-  pictureFront: () => void
+  prepareFront: () => void
   closeChord: string
 }) {
   const dispatch = useWorkspaceDispatch()
@@ -417,7 +424,7 @@ function TabStrip({
   }, [card])
   const frontIsBrowser = tabs.some((tab) => tab.id === front && tab.kind === "browser")
   const hover = (tab: string) => {
-    if (card.kind === "idle" && frontIsBrowser) pictureFront()
+    if (card.kind === "idle" && frontIsBrowser) prepareFront()
     step({ kind: "enter", tab, front })
   }
   const carded = shownTab(card, front, open)
@@ -710,6 +717,7 @@ function BrowserTabCard({
       top: at.bottom + 6,
     })
   }, [id, strip])
+  useBrowserOverlay(place !== null, place ? `${place.left},${place.top}` : "")
   if (tab?.kind !== "browser") return null
   const host = hostOf(tab.url) ?? tab.url
   const picture =
@@ -794,6 +802,8 @@ function useTabLabel(
   if (tab.kind === "tasks" || tab.kind === "chats" || tab.kind === "artifacts")
     return placeTabLabel(tab.kind)
   if (tab.kind === "new") return { text: "New tab", icon: <DesktopIcon name="newTab" /> }
+  if (tab.kind === "history")
+    return { text: "History", icon: <DesktopIcon name="history" /> }
   if (tab.kind === "task") {
     const card: IssueCard | undefined = Object.hasOwn(copy.held, tab.issueId)
       ? copy.held[tab.issueId]

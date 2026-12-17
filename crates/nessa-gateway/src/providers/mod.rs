@@ -1,5 +1,10 @@
 pub(crate) mod board;
 mod infrastructure;
+pub(crate) mod mcp;
+pub mod slot_pages;
+pub(crate) mod slot_reads;
+pub mod slots;
+pub mod writes;
 
 use self::infrastructure::Local;
 use crate::conversation::domain::ChannelId;
@@ -17,6 +22,7 @@ use tokio::sync::Mutex;
 use uuid::Uuid;
 
 const EXCHANGE_TIMEOUT: Duration = Duration::from_secs(3);
+const MCP_EXCHANGE_TIMEOUT: Duration = Duration::from_secs(60);
 pub const FRAME_LIMIT: u64 = 1 << 20;
 
 pub(crate) struct Binding {
@@ -34,6 +40,15 @@ pub struct Probe {
     slot: Arc<Mutex<Slot>>,
     replies: &'static Validator,
     host: Arc<dyn Host>,
+    pub(crate) mcp: Option<McpSource>,
+}
+
+pub(crate) struct McpSource {
+    pub(crate) scopes: Vec<String>,
+    pub(crate) mirrors: Arc<dyn nessa_issues::application::MirrorStore>,
+    pub(crate) journal: Arc<dyn nessa_issues::application::ProviderWriteJournal>,
+    pub(crate) clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+    pub(crate) run: String,
 }
 
 #[derive(Clone, Copy, Debug)]
@@ -70,12 +85,14 @@ pub(crate) enum ClosePhase {
 pub(crate) enum Note {
     Sync(SyncPhase),
     Close(ClosePhase),
+    Mirrors(mcp::MirrorAudit),
 }
 
 #[derive(Serialize, Clone, Debug, PartialEq)]
 enum Phase {
     Sync(SyncPhase),
     Close(ClosePhase),
+    Mirrors(mcp::MirrorAudit),
     Started,
     NotLaunched,
     StartFailed,
@@ -180,7 +197,34 @@ impl Probe {
             slot: Arc::new(Mutex::new(Slot::Idle)),
             replies: validator("#/$defs/reply")?,
             host: Arc::new(Local { executable, audit }),
+            mcp: None,
         })
+    }
+
+    pub fn over_mcp(
+        mut self,
+        scopes: Vec<String>,
+        mirrors: Arc<dyn nessa_issues::application::MirrorStore>,
+        journal: Arc<dyn nessa_issues::application::ProviderWriteJournal>,
+        clock: Arc<dyn nessa_sdk::infrastructure::clock::Clock>,
+    ) -> Option<Self> {
+        let unique: std::collections::BTreeSet<&String> = scopes.iter().collect();
+        if scopes.is_empty()
+            || unique.len() != scopes.len()
+            || scopes
+                .iter()
+                .any(|scope| scope.is_empty() || scope.len() > 2048)
+        {
+            return None;
+        }
+        self.mcp = Some(McpSource {
+            scopes,
+            mirrors,
+            journal,
+            clock,
+            run: Uuid::new_v4().to_string(),
+        });
+        Some(self)
     }
 
     pub fn for_project(mut self, provider_id: String, project: &str) -> Option<Self> {
@@ -256,7 +300,10 @@ impl Probe {
         job: &mut board::Job,
         scope: Option<board::Scope<'_>>,
     ) -> Result<Option<Permit>, ProbeError> {
-        let mut slot = if matches!(job, board::Job::Read(..)) {
+        let mut slot = if matches!(
+            job,
+            board::Job::Read(..) | board::Job::Write(..) | board::Job::Slot(..)
+        ) {
             timeout(EXCHANGE_TIMEOUT, self.slot.clone().lock_owned())
                 .await
                 .map_err(|_| ProbeError::Busy)?
@@ -300,6 +347,7 @@ impl Probe {
         let phase = match note {
             Note::Sync(phase) => Phase::Sync(phase),
             Note::Close(phase) => Phase::Close(phase),
+            Note::Mirrors(audit) => Phase::Mirrors(audit),
         };
         self.record(operation, session, phase, clock.unix_milliseconds())
             .await
@@ -353,12 +401,21 @@ impl Probe {
             return Phase::StartFailed;
         };
         *slot = Slot::Running(operation, control);
-        let exchange =
-            match timeout(EXCHANGE_TIMEOUT, job.exchange(input, output, self, scope)).await {
-                Ok(Ok(())) => Exchange::Readable,
-                Ok(Err(_)) => Exchange::Unavailable,
-                Err(_) => Exchange::TimedOut,
-            };
+        let answered = match &self.mcp {
+            Some(source) => {
+                timeout(
+                    MCP_EXCHANGE_TIMEOUT,
+                    mcp::exchange(input, output, job, source, scope),
+                )
+                .await
+            }
+            None => timeout(EXCHANGE_TIMEOUT, job.exchange(input, output, self, scope)).await,
+        };
+        let exchange = match answered {
+            Ok(Ok(())) => Exchange::Readable,
+            Ok(Err(_)) => Exchange::Unavailable,
+            Err(_) => Exchange::TimedOut,
+        };
         Phase::Ran {
             exchange,
             cleanup: slot.release().await,

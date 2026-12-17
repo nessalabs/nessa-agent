@@ -56,6 +56,29 @@ pub struct VisitorFacts {
     pub signer_sharing_in: bool,
 }
 
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub struct SiblingFacts {
+    pub signer_joined: bool,
+    pub active_member_of_signer: bool,
+    pub view_fresh: bool,
+}
+
+pub fn sibling_facts(
+    view: &EnterpriseView,
+    signer: &OrganizationId,
+    person: &PersonId,
+    now_ms: u64,
+) -> SiblingFacts {
+    SiblingFacts {
+        signer_joined: *signer != *view.organization() && view.is_joined(signer),
+        active_member_of_signer: view.is_member(person, signer)
+            && view
+                .person(person)
+                .is_some_and(|record| record.standing == Standing::Active),
+        view_fresh: fresh(view, now_ms),
+    }
+}
+
 pub fn visitor_facts(
     view: &EnterpriseView,
     held: &HeldStatements,
@@ -63,19 +86,17 @@ pub fn visitor_facts(
     now_ms: u64,
 ) -> VisitorFacts {
     let signer = view.org(&claim.signer);
+    let sibling = sibling_facts(view, &claim.signer, &claim.person, now_ms);
     VisitorFacts {
         same_enterprise: claim.enterprise == *view.enterprise(),
-        signer_joined: claim.signer != *view.organization() && view.is_joined(&claim.signer),
-        active_member_of_signer: view.is_member(&claim.person, &claim.signer)
-            && view
-                .person(&claim.person)
-                .is_some_and(|person| person.standing == Standing::Active),
+        signer_joined: sibling.signer_joined,
+        active_member_of_signer: sibling.active_member_of_signer,
         toward_here: claim.toward == *view.organization(),
         current: statement_current(claim.issued_at_ms, claim.until_ms, now_ms).is_ok(),
         newest: held
             .newest(&claim.signer, &claim.person)
             .is_none_or(|kept| !statement_newer(kept, claim.order())),
-        view_fresh: fresh(view, now_ms),
+        view_fresh: sibling.view_fresh,
         signer_sharing_in: signer
             .is_some_and(|entry| entry.effective_policy.sharing_in == Sharing::On),
     }

@@ -1,3 +1,7 @@
-export { EnterpriseSettings, type Place } from "./ui/enterprise-settings"
-export { SharedWork } from "./ui/share-across"
-export { fixture, scenarios, type Scenario } from "./model/enterprise-fixture"
+export {
+  enterpriseGateway,
+  type EnterpriseClient,
+  type EnterpriseGateway,
+} from "./adapters/enterprise-gateway"
+export { EnterpriseProvider } from "./ui/enterprise-context"
+export { EnterpriseTab } from "./ui/enterprise-tab"

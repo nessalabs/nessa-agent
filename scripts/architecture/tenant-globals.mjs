@@ -109,6 +109,12 @@ export const TENANT_GLOBALS = {
       "the tool server's skill text, compiled in",
     ),
   },
+  "crates/nessa-enterprise/src/infrastructure/wire.rs": {
+    SHAPES: fixed(
+      "LazyLock<Shapes>",
+      "the enterprise wire schema validators, compiled in from protocol/enterprise/v1.json",
+    ),
+  },
   "crates/nessa-eval-control/src/control.rs": {
     LIVE: fixed(
       "Mutex<Option<Arc<Live>>>",
@@ -144,10 +150,30 @@ export const TENANT_GLOBALS = {
   "crates/nessa-gateway/src/env/stage_port.rs": {
     PORTS: fixed("LazyLock<GatewayPorts>", "the stage port table, compiled in"),
   },
+  "crates/nessa-gateway/src/providers/mcp.rs": {
+    VALIDATORS: fixed(
+      "std::sync::LazyLock<Option<Vec<(String, Validator)>>>",
+      "the MCP provider contract's result schemas, compiled once from the protocol files built into the binary",
+    ),
+  },
   "crates/nessa-gateway/src/providers/mod.rs": {
     VALIDATORS: fixed(
       "std::sync::LazyLock<Option<Vec<(&str, Validator)>>>",
       "the provider wire schemas, compiled once from the protocol files built into the binary",
+    ),
+  },
+  "crates/nessa-gateway/src/providers/slots.rs": {
+    VALIDATOR: fixed(
+      "std::sync::LazyLock<Option<Validator>>",
+      "the provider contract's slotInput schema, compiled once from the protocol files built into the binary",
+    ),
+    PAGE: fixed(
+      "std::sync::LazyLock<Option<Validator>>",
+      "the product IssueSlotPage schema, compiled once from the protocol file built into the binary",
+    ),
+    CALL: fixed(
+      "std::sync::LazyLock<Option<Validator>>",
+      "the product IssueSlotCallParams schema, compiled once from the protocol file built into the binary",
     ),
   },
   "crates/nessa-gateway/src/product/passive_read/grants.rs": {

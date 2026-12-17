@@ -1,8 +1,10 @@
+import type { ArtifactKind } from "../../model/artifacts"
+
 export function ArtifactGlyph({
   kind,
   className,
 }: {
-  kind: "markdown" | "html" | "file"
+  kind: ArtifactKind
   className?: string
 }) {
   return (
@@ -19,13 +21,20 @@ export function ArtifactGlyph({
         strokeWidth="1.3"
         strokeLinejoin="round"
       />
-      {kind === "html" ? (
+      {kind === "page" ? (
         <path
           d="m8.4 10.2-1.6 1.55 1.6 1.55M11.6 10.2l1.6 1.55-1.6 1.55"
           stroke="currentColor"
           strokeWidth="1.3"
           strokeLinecap="round"
           strokeLinejoin="round"
+        />
+      ) : kind === "dashboard" ? (
+        <path
+          d="M7.5 14.5v-2.25M10 14.5V9.5M12.5 14.5v-3.5"
+          stroke="currentColor"
+          strokeWidth="1.3"
+          strokeLinecap="round"
         />
       ) : kind === "file" ? null : (
         <path

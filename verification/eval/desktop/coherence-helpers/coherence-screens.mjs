@@ -83,6 +83,14 @@ const openArtifactChat = async (page) => {
   await page.locator("[data-artifact-chip]").first().waitFor()
 }
 
+const openDashboardChat = async (page) => {
+  await page.keyboard.press("ControlOrMeta+k")
+  await page.keyboard.type("Dashboard of open and closed issues")
+  await page.keyboard.press("Enter")
+  await page.locator('[data-artifact-chip$=".dashboard.json"]').first().click()
+  await page.locator("[data-dashboard]").waitFor()
+}
+
 const artifactSources = [
   ARTIFACTS,
   "src/desktop/workspace/ui/chat-views/",
@@ -249,6 +257,44 @@ export const screens = [
     sources: artifactSources,
   },
   {
+    name: "artifact-thread-asks",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      await page.locator("[data-artifact-chip]").first().click()
+      await page.locator(".nessa-document-content").first().waitFor()
+      await page
+        .locator("[data-artifact-view]")
+        .getByRole("button", { name: "Comments", exact: true })
+        .click()
+      const thread = page.locator(".artifact-thread").first()
+      await thread.getByText("Edited · v2").waitFor()
+      await thread.hover()
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      "src/desktop/workspace/ui/artifacts/artifact-comments.tsx",
+      "src/desktop/workspace/model/artifact-thread-asks.ts",
+    ],
+  },
+  {
+    name: "chat-thread-ask",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openArtifactChat(page)
+      const folded = page.locator("[data-thread-ask]").first()
+      await folded.scrollIntoViewIfNeeded()
+      await folded.getByRole("button", { name: /Comment on/ }).click()
+      await folded.getByRole("button", { name: "Open the thread" }).waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: ["src/desktop/workspace/ui/transcript/thread-ask-row.tsx"],
+  },
+  {
     name: "artifact-title-selection",
     page: "/desktop.html",
     ready: css.workspace,
@@ -283,6 +329,34 @@ export const screens = [
       await page.waitForTimeout(600)
     },
     sources: artifactSources,
+  },
+  {
+    name: "artifact-dashboard",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openDashboardChat(page)
+      await page.waitForTimeout(600)
+    },
+    sources: [
+      `${ARTIFACTS}dashboard/`,
+      `${ARTIFACTS}artifact-chip.tsx`,
+      `${ARTIFACTS}artifact-glyph.tsx`,
+    ],
+  },
+  {
+    name: "artifact-dashboard-trace",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openDashboardChat(page)
+      await page.locator("[data-dashboard-tile] [data-traced]").first().click()
+      await page.locator("[data-dashboard-trace]").waitFor()
+      await page.waitForTimeout(600)
+    },
+    sources: [`${ARTIFACTS}dashboard/`],
   },
   {
     name: "artifact-outputs",
@@ -1178,62 +1252,62 @@ export const screens = [
     ],
   },
   {
-    name: "settings-enterprise",
-    page: "/enterprise-preview.html?bare=1&scenario=admin&view=home",
+    name: "settings-enterprise-mock",
+    page: "/enterprise-mock-preview.html?bare=1&scenario=admin&view=home",
     ready: ".enterprise-page",
     size: { width: 1000, height: 900 },
     sources: [
-      "src/desktop/settings/enterprise/ui/enterprise-settings.tsx",
-      "src/desktop/settings/enterprise/ui/parts.tsx",
-      "src/desktop/settings/enterprise/ui/enterprise.css",
-      "src/desktop/settings/enterprise/model/enterprise-mock.ts",
-      "src/desktop/settings/enterprise/model/enterprise-fixture.ts",
-      "src/desktop/settings/enterprise/fixture/preview.tsx",
-      "src/desktop/settings/enterprise/fixture/preview.css",
-      "src/desktop/settings/enterprise/enterprise.states.tsx",
-      "enterprise-preview.html",
+      "src/desktop/settings/enterprise/mock/ui/enterprise-settings.tsx",
+      "src/desktop/settings/enterprise/mock/ui/parts.tsx",
+      "src/desktop/settings/enterprise/mock/ui/enterprise-mock.css",
+      "src/desktop/settings/enterprise/mock/model/enterprise-mock.ts",
+      "src/desktop/settings/enterprise/mock/model/enterprise-fixture.ts",
+      "src/desktop/settings/enterprise/mock/fixture/preview.tsx",
+      "src/desktop/settings/enterprise/mock/fixture/preview.css",
+      "src/desktop/settings/enterprise/mock/enterprise-mock.states.tsx",
+      "enterprise-mock-preview.html",
     ],
   },
   {
-    name: "settings-enterprise-org",
-    page: "/enterprise-preview.html?bare=1&scenario=admin&view=org",
+    name: "settings-enterprise-mock-org",
+    page: "/enterprise-mock-preview.html?bare=1&scenario=admin&view=org",
     ready: ".enterprise-page",
     size: { width: 1000, height: 900 },
     sources: [
-      "src/desktop/settings/enterprise/ui/enterprise-settings.tsx",
-      "src/desktop/settings/enterprise/ui/parts.tsx",
-      "src/desktop/settings/enterprise/ui/enterprise.css",
-      "src/desktop/settings/enterprise/model/enterprise-mock.ts",
-      "src/desktop/settings/enterprise/model/enterprise-fixture.ts",
-      "src/desktop/settings/enterprise/fixture/preview.tsx",
-      "src/desktop/settings/enterprise/fixture/preview.css",
-      "src/desktop/settings/enterprise/enterprise.states.tsx",
-      "enterprise-preview.html",
+      "src/desktop/settings/enterprise/mock/ui/enterprise-settings.tsx",
+      "src/desktop/settings/enterprise/mock/ui/parts.tsx",
+      "src/desktop/settings/enterprise/mock/ui/enterprise-mock.css",
+      "src/desktop/settings/enterprise/mock/model/enterprise-mock.ts",
+      "src/desktop/settings/enterprise/mock/model/enterprise-fixture.ts",
+      "src/desktop/settings/enterprise/mock/fixture/preview.tsx",
+      "src/desktop/settings/enterprise/mock/fixture/preview.css",
+      "src/desktop/settings/enterprise/mock/enterprise-mock.states.tsx",
+      "enterprise-mock-preview.html",
     ],
   },
   {
-    name: "settings-enterprise-share",
-    page: "/enterprise-preview.html?bare=1&scenario=admin&view=share",
+    name: "settings-enterprise-mock-share",
+    page: "/enterprise-mock-preview.html?bare=1&scenario=admin&view=share",
     ready: ".shares-dialog",
     size: { width: 1000, height: 900 },
     sources: [
-      "src/desktop/settings/enterprise/ui/share-across.tsx",
-      "src/desktop/settings/enterprise/ui/enterprise.css",
-      "src/desktop/settings/enterprise/model/enterprise-mock.ts",
-      "src/desktop/settings/enterprise/enterprise.states.tsx",
-      "src/desktop/settings/enterprise/ui/dialogs.tsx",
+      "src/desktop/settings/enterprise/mock/ui/share-across.tsx",
+      "src/desktop/settings/enterprise/mock/ui/enterprise-mock.css",
+      "src/desktop/settings/enterprise/mock/model/enterprise-mock.ts",
+      "src/desktop/settings/enterprise/mock/enterprise-mock.states.tsx",
+      "src/desktop/settings/enterprise/mock/ui/dialogs.tsx",
     ],
   },
   {
-    name: "settings-enterprise-share-paused",
-    page: "/enterprise-preview.html?bare=1&scenario=stale&view=share",
+    name: "settings-enterprise-mock-share-paused",
+    page: "/enterprise-mock-preview.html?bare=1&scenario=stale&view=share",
     ready: ".shares-dialog",
     size: { width: 1000, height: 900 },
     sources: [
-      "src/desktop/settings/enterprise/ui/share-across.tsx",
-      "src/desktop/settings/enterprise/ui/enterprise.css",
-      "src/desktop/settings/enterprise/model/enterprise-mock.ts",
-      "src/desktop/settings/enterprise/enterprise.states.tsx",
+      "src/desktop/settings/enterprise/mock/ui/share-across.tsx",
+      "src/desktop/settings/enterprise/mock/ui/enterprise-mock.css",
+      "src/desktop/settings/enterprise/mock/model/enterprise-mock.ts",
+      "src/desktop/settings/enterprise/mock/enterprise-mock.states.tsx",
     ],
   },
   {
@@ -1283,6 +1357,27 @@ export const screens = [
       "issue-provider-preview.html",
       "src/desktop/issues/fixture/preview.tsx",
       "src/desktop/issues/ui/issue-source.tsx",
+    ],
+  },
+  {
+    name: "issue-provider-slot",
+    page: "/issue-provider-preview.html?view=slot",
+    ready: ".issue-detail-title",
+    size: { width: 960, height: 720 },
+    open: async (page) => {
+      const frame = page.locator(".issue-provider-slot iframe")
+      await frame.waitFor()
+      await page
+        .frameLocator(".issue-provider-slot iframe")
+        .frameLocator("iframe")
+        .locator('body[data-slot-state="shown"]')
+        .waitFor()
+    },
+    sources: [
+      "src/desktop/issues/fixture/preview.tsx",
+      "src/desktop/issues/fixture/slot-page.ts",
+      "src/desktop/issues/ui/provider-slot.tsx",
+      "src/desktop/issues/ui/issues.css",
     ],
   },
   {
@@ -1493,6 +1588,23 @@ export const screens = [
     sources: [
       "src/desktop/ui/change-review.tsx",
       "src/desktop/issues/ui/provider-cards.tsx",
+    ],
+  },
+  {
+    name: "issue-provider-mirrored",
+    page: "/issue-provider-preview.html?view=mirrored",
+    ready: ".issues-list-row",
+    size: { width: 1440, height: 840 },
+    open: async (page) => {
+      const rows = page.locator("[data-showing=list] .issues-list-row")
+      await rows.nth(1).waitFor()
+      if ((await rows.count()) !== 2) throw new Error("a saved provider task shows once")
+      await page.getByText("Board", { exact: true }).first().click()
+      await page.locator(".issue-card").nth(1).waitFor()
+    },
+    sources: [
+      "src/desktop/issues/ui/issues-view.tsx",
+      "src/desktop/issues/model/issue-copy.ts",
     ],
   },
   {
@@ -1738,6 +1850,70 @@ export const screens = [
     ],
   },
   {
+    name: "project-browser-menu",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.getByRole("button", { name: "More" }).click()
+      await page.locator("[data-browser-menu]").waitFor()
+    },
+    sources: [
+      "src/desktop/browser/browser-menu.tsx",
+      "src/desktop/browser/browser-view.css",
+    ],
+  },
+  {
+    name: "project-browser-clear",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.getByRole("button", { name: "More" }).click()
+      await page.getByRole("menuitem", { name: "Clear browsing data…" }).click()
+      await page.getByRole("dialog", { name: "Clear browsing data" }).waitFor()
+    },
+    sources: ["src/desktop/browser/clear-browsing.tsx"],
+  },
+  {
+    name: "project-browser-history",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.getByRole("button", { name: "More" }).click()
+      await page.getByRole("menuitem", { name: "History" }).click()
+      await page.locator(".project-history-item").first().waitFor()
+      await page.locator(".project-history-item").first().hover()
+    },
+    sources: [
+      "src/desktop/issues/ui/project-history.tsx",
+      "src/desktop/issues/ui/project-history.css",
+    ],
+  },
+  {
+    name: "project-browser-history-empty",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.evaluate(() => {
+        window.__coherenceNoHistory = true
+      })
+      await page.getByRole("button", { name: "More" }).click()
+      await page.getByRole("menuitem", { name: "History" }).click()
+      await page.getByText("No history yet").waitFor()
+    },
+    sources: [
+      "src/desktop/issues/ui/project-history.tsx",
+      "src/desktop/issues/ui/project-history.css",
+    ],
+  },
+  {
     name: "project-browser-private",
     page: "/desktop.html",
     ready: css.workspace,
@@ -1751,6 +1927,52 @@ export const screens = [
       "src/desktop/browser/browser-surface.tsx",
       "src/desktop/issues/ui/project-page.css",
       "src/desktop/issues/ui/project-page.tsx",
+    ],
+  },
+  {
+    name: "setup-handoff-not-saved",
+    page: "/__lightbox/?state=onboarding-setup-gate--handoff-failed-screens--setup-not-saved-true",
+    ready: '.nessa-setup-sheet [data-slot="empty-state"]',
+    size: { width: 1800, height: 1000 },
+    scope: ".nessa-setup-sheet",
+    sources: [
+      "src/onboarding/fixture/preview.states.tsx",
+      "src/onboarding/ui/setup-gate.tsx",
+      "src/onboarding/application/setup-recovery.ts",
+    ],
+  },
+  {
+    name: "setup-handoff-close-failed",
+    page: "/__lightbox/?state=onboarding-setup-gate--handoff-failed-screens--window-would-not-close-false",
+    ready: '.nessa-setup-sheet [data-slot="empty-state"]',
+    size: { width: 1800, height: 1000 },
+    scope: ".nessa-setup-sheet",
+    sources: [
+      "src/onboarding/fixture/preview.states.tsx",
+      "src/onboarding/ui/setup-gate.tsx",
+      "src/onboarding/application/setup-recovery.ts",
+    ],
+  },
+  {
+    name: "agent-card-login-expired",
+    page: "/__lightbox/?state=agents-setup-and-recovery-cards--login-expired",
+    ready: ".agent-mark-card-mark",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/provider-authentication/ui/agent-mark-card.tsx",
+      "src/provider-authentication/ui/agent-mark-card.css",
+      "src/provider-authentication/ui/agent-mark-card.states.tsx",
+    ],
+  },
+  {
+    name: "agent-card-opening-refused",
+    page: "/__lightbox/?state=agents-setup-and-recovery-cards--opening-refused",
+    ready: ".agent-mark-card-mark",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/provider-authentication/ui/agent-mark-card.tsx",
+      "src/provider-authentication/ui/agent-mark-card.css",
+      "src/provider-authentication/ui/agent-mark-card.states.tsx",
     ],
   },
   {
@@ -1842,6 +2064,34 @@ export const screens = [
       "src/desktop/workspace/ui/transcript/approval-card.css",
     ],
   },
+  ...[
+    "served",
+    "admin",
+    "stale",
+    "ofOneStale",
+    "ofOne",
+    "old",
+    "partial",
+    "noView",
+    "notConfigured",
+    "failed",
+  ].map((state) => ({
+    name: `enterprise-${state}`,
+    page: `/enterprise-preview.html?state=${state}`,
+    ready: "[data-settings-enterprise] > *",
+    size: { width: 760, height: 900 },
+    sources: [
+      "enterprise-preview.html",
+      "src/desktop/settings/enterprise/ui/enterprise-page.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise-tab.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise-context.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise.css",
+      "src/desktop/settings/enterprise/fixture/preview.tsx",
+      "src/desktop/settings/enterprise/fixture/states.ts",
+      "src/desktop/teams/ui/read-failure.tsx",
+      "src/desktop/settings/enterprise/model/enterprise-page.ts",
+    ],
+  })),
   teams("list", ["teams-list.tsx"]),
   teams(
     "team",
@@ -2086,6 +2336,22 @@ async function answerBrowserPane(page) {
               { id: "d3", name: "installer.dmg", state: "failed", canOpen: false },
             ],
           })
+        if (command === "browser_everyday" && args.query.kind === "historyList") {
+          const at = new Date(2026, 0, 15, 11).getTime()
+          const rows = window.__coherenceNoHistory
+            ? []
+            : [
+                { id: "3", url: "https://example.com/", title: "Example Domain", at },
+                {
+                  id: "2",
+                  url: "https://docs.example.org/guide",
+                  title: "Guide",
+                  at: at - 3e6,
+                },
+                { id: "1", url: "https://news.example.net/", title: "", at: at - 9e7 },
+              ]
+          return Promise.resolve({ kind: "visits", rows, more: false })
+        }
         if (command !== "preview_pane")
           return Promise.reject(new Error(`no host for ${command}`))
         if (args.action.kind === "close" || args.action.kind === "place")

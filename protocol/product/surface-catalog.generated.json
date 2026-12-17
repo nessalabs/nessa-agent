@@ -1,6 +1,18 @@
 {
   "excluded": [
     {
+      "method": "issue.slot",
+      "reason": "A provider slot page and its input are for the window's sandboxed MCP Apps host, which renders the page; a person or an agent reads the issue with issue.read."
+    },
+    {
+      "method": "issue.slotCall",
+      "reason": "Only a slot page shown in the window's sandboxed host makes these calls, for its own issue; a person or an agent comments with issue.comment."
+    },
+    {
+      "method": "issue.slotClose",
+      "reason": "Ends a slot page instance the window opened with issue.slot on the same connection, once it no longer shows it."
+    },
+    {
       "method": "providers.closeIssue",
       "reason": "A conditional provider write requires a freshly authorized board card and an explicit policy grant."
     },
@@ -1873,6 +1885,13 @@
       "grant": "credential.manage",
       "readOnly": false,
       "destructive": true
+    },
+    {
+      "name": "enterprise.status",
+      "params": null,
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
     },
     {
       "name": "org.linkStatus",

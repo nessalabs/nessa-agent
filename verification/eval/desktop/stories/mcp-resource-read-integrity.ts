@@ -3,6 +3,7 @@ import { createHash } from "node:crypto"
 import { createServer } from "node:http"
 import type { AddressInfo } from "node:net"
 import { gateway, mock, story } from "../../src/index.ts"
+import { routeSourceModules } from "../pages/source-modules.ts"
 
 const CONTROLS = [
   "complete",
@@ -21,6 +22,14 @@ const CONTROLS = [
 
 type Control = (typeof CONTROLS)[number]
 
+const MCP_SOURCES = [
+  "src/desktop/widgets/app/application/bridge.ts",
+  "packages/nessa-client/src/transport/mcp-resource-fetch.ts",
+  "packages/nessa-client/src/presentation/mcp-apps-api.ts",
+  "src/desktop/widgets/app/fixture/fixture-plugin.ts",
+  "src/desktop/widgets/app/model/sandbox-methods.ts",
+] as const
+
 async function readFixtureInBrowser(input: {
   readonly control: Control
   readonly ticket: string
@@ -28,19 +37,12 @@ async function readFixtureInBrowser(input: {
   readonly url: string
 }) {
   const loadBrowserModule = (specifier: string) => import(specifier)
-  const [
-    { createAppBridge },
-    { fetchMcpResource },
-    { createMcpAppsApi },
-    { fixtureCall },
-    { sandboxMethods },
-  ] = await Promise.all([
-    loadBrowserModule("/src/desktop/widgets/app/application/bridge.ts"),
-    loadBrowserModule("/packages/nessa-client/src/transport/mcp-resource-fetch.ts"),
-    loadBrowserModule("/packages/nessa-client/src/presentation/mcp-apps-api.ts"),
-    loadBrowserModule("/src/desktop/widgets/app/fixture/fixture-plugin.ts"),
-    loadBrowserModule("/src/desktop/widgets/app/model/sandbox-methods.ts"),
-  ])
+  const modules = await loadBrowserModule("/__eval-source-modules.js")
+  const { createAppBridge } = modules.m0
+  const { fetchMcpResource } = modules.m1
+  const { createMcpAppsApi } = modules.m2
+  const { fixtureCall } = modules.m3
+  const { sandboxMethods } = modules.m4
   let bridge: {
     remove(): void
     view(): { lifecycle: { kind: string } }
@@ -235,6 +237,7 @@ export default story(
     const baseWindow = await people.owner.window("chromium")
     const origin = new URL(baseWindow.page.url()).origin
     const blankUrl = `${origin}/mcp-resource-read-integrity-eval`
+    await baseWindow.page.context().grantPermissions(["local-network-access"], { origin })
 
     for (const control of CONTROLS) {
       const body = Buffer.from(`<html><body>${"synthetic ".repeat(64)}</body></html>`)
@@ -287,6 +290,7 @@ export default story(
             body: "<!doctype html><html></html>",
           }),
         )
+        await routeSourceModules(page, origin, MCP_SOURCES)
         await page.goto(blankUrl)
         const outcome = await page.evaluate(readFixtureInBrowser, {
           control,

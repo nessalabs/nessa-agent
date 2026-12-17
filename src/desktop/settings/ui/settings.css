@@ -69,7 +69,14 @@
 
 /* A kit dialog's panel and body draw their own rings: the panel only after a keyboard open. */
 :where(.settings)
-  :focus-visible:not(:where([data-slot="dialog"], [data-slot="dialog-body"])) {
+  :focus-visible:not(
+    :where(
+      [data-slot="dialog"],
+      [data-slot="dialog-body"],
+      input:not([type="checkbox"], [type="radio"], [type="range"]),
+      textarea
+    )
+  ) {
   outline: var(--settings-focus-outline);
   outline-offset: var(--settings-focus-offset);
 }
@@ -452,7 +459,7 @@
 .settings-footer {
   border-top: 1px solid var(--settings-hairline);
   margin-inline: calc(-1 * var(--desktop-gutter)) 0;
-  padding-inline-start: var(--desktop-gutter);
+  padding-inline-start: calc(var(--desktop-gutter) + var(--desktop-identity-inset));
   padding-top: 6px;
 }
 

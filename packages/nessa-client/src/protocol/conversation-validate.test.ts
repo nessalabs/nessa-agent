@@ -1945,6 +1945,7 @@ describe("the view's artifacts", () => {
     digest: `sha256:${"0f".repeat(32)}`,
     mimeType: "application/pdf",
     size: 2048,
+    commentId: "0e".repeat(16),
   }
   const withArtifacts = (artifacts: unknown, artifactsTotal?: number) => ({
     ...view(),
@@ -2039,6 +2040,8 @@ describe("the view's artifacts", () => {
       [{ ...artifact, size: 0 }, /artifact size/],
       [{ ...artifact, size: 64 * 1024 * 1024 + 1 }, /artifact size/],
       [{ ...artifact, size: 1.5 }, /artifact size/],
+      [{ ...artifact, commentId: "not-a-thread" }, /artifact commentId/],
+      [{ ...artifact, commentId: "0E".repeat(16) }, /artifact commentId/],
     ]
     for (const [item, error] of refused)
       expect(

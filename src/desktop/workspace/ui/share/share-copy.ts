@@ -89,8 +89,7 @@ export const roleCopy: Record<ShareRole, { label: string; description: string }>
   },
   drive: {
     label: "Drive",
-    description:
-      "Can also start, steer and stop turns and answer the agent’s requests, under the tool policy below.",
+    description: "Can also run, steer and stop turns, and answer requests.",
   },
 }
 
@@ -106,7 +105,7 @@ export const presetCopy: Record<
   },
   all: {
     label: "All tools",
-    description: "Every tool, asked about as the conversation’s approval mode asks.",
+    description: "Every tool asks, as the chat’s approval mode does.",
   },
   custom: { label: "Custom", description: "Tools you allow and deny by name." },
 }

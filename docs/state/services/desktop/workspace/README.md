@@ -150,6 +150,7 @@ flowchart TB
 - [Open the chat details card and a focus view](chat-details-card-and-focus-view.md)
 - [Show an artifact in the focus view](artifact-view.md)
 - [Open a chat image in the focus view](chat-image-view.md)
+- [Trace a dashboard number](dashboard-trace.md)
 - [Edit a document as a draft](artifact-draft.md)
 - [Save a draft](artifact-draft-save.md)
 - [Follow a change and its files](change-versions.md)

@@ -65,7 +65,7 @@ describe("the settings catalogue", () => {
       settingsCategories
         .filter((category) => category.scope === "teams")
         .map((category) => category.id),
-    ).toEqual(["people", "teams", "usage"])
+    ).toEqual(["people", "teams", "enterprise", "usage"])
     expect(categoryGroup("accounts")).toBe("Account")
     expect(categoryGroup("security")).toBe("Account")
     expect(categoryGroup("devices")).toBe("Account")
@@ -218,6 +218,7 @@ describe("the settings catalogue", () => {
       "webhooks",
       "people",
       "teams",
+      "enterprise",
       "usage",
     ])
     expect(settingsKindLabel("device", "Acme")).toBe("This device")

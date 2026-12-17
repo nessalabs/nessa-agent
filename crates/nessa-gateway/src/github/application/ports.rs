@@ -163,6 +163,17 @@ pub trait GithubApi: Send + Sync {
             body: Err(GithubReadFailure::InvalidAnswer),
         }
     }
+    async fn graphql(
+        &self,
+        _token: &AccessToken,
+        _document: &'static str,
+        _variables: Value,
+    ) -> GithubResponse {
+        GithubResponse {
+            meta: GithubAnswerMeta::default(),
+            body: Err(GithubReadFailure::InvalidAnswer),
+        }
+    }
 }
 
 /// The store could not be read or written.

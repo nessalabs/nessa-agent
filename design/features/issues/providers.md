@@ -177,7 +177,8 @@ Version 6 stores the shareable cursor, descriptors, host IDs and revision
 together. The issue backup includes those fields and operation receipts.
 The host journal records sync intent and committed or unconfirmed outcome
 under the same operation as the child phases. Only a receipt
-for the matching operation proves commit. No issue text is cached.
+for the matching operation proves commit. [PROVIDER-024](#save-provider-issues-as-mirrors)
+replaces the descriptor list and the per-card reads below with saved mirrors.
 The first implementation handles one scope, at most 32 distinct handles
 including tombstones, a 1 MiB checkpoint and single-chunk issues and reviews up to
 1 MiB combined decoded content. Every active issue must pass visibility
@@ -428,7 +429,7 @@ Run it with `pnpm eval:coherence --screens issue-provider-structured --engine ch
 | --- | --- |
 | Open a task whose provider issue has comments | Description, then comments oldest first, rendered as inert Markdown |
 | Issue with no comments | The description and a "Comments 0" heading with nothing under it, as on the issue page |
-| Provider answers revoked for that issue, or Cedar refuses | "This discussion is no longer available to you." with nothing else |
+| Provider answers gone or revoked for that issue, or Cedar refuses | "This discussion is no longer available to you." with nothing else |
 | Provider unavailable, rate limited, oversized or malformed | "Discussion unavailable." with Try again. Never a partial list |
 | An earlier read answers after a newer one started | Dropped |
 | Comment added upstream while open | The recheck sees a changed snapshot, clears the list, syncs the checkpoint and reads again. Try again also syncs first |
@@ -439,6 +440,140 @@ Run it with `pnpm eval:coherence --screens issue-provider-structured --engine ch
 Board admission is the grant for the discussion: the description and comments are part of the issue the board already shows. Linked reviews keep their own Cedar action.
 
 The [discussion model](../../../docs/state/services/desktop/workspace/provider-discussion.md) checks these transitions.
+
+## Save provider issues as mirrors
+
+- **PROVIDER-024**: A committed provider page saves each shareable issue as a Nessa mirror, one per registration and handle, in the same transaction as the cursor and under the source version. The board lists saved mirrors after one scope check. A moved issue keeps its mirror, a reused address gets a new one, and only an explicit removal closes one.
+  Required scenarios: saved-page, moved-and-reused, local-only-skipped, reclassified-withdrawn, superseded-read, reselect-full-scan, cursor-expired-scan, removal-evidence, stale-page, restart-resume, revoked-list, live-discussion
+
+The small board read every card from the provider twice per list and capped a
+board at 32 handles. A real tracker has hundreds of issues under a request
+budget, so the board saves what the GitHub mirror saves. Saurav chose this on
+2026-12-17 to let GitHub move onto the provider path (#2283).
+
+| Input | Expected |
+| --- | --- |
+| Page with puts at the current version and cursor | Read each put's content once, then save mirrors, links and cursor together |
+| Put of a known handle at a new address | Same mirror, new address |
+| Put of a new handle at an address another handle left | New mirror |
+| Removal change | Close the mirror and mark its link gone |
+| Local-only put | Skipped and counted in the audit record, frees its address from any other mirror, the cursor advances |
+| Local-only put of an item that has a mirror | The mirror is withdrawn in the same commit, keeping its id |
+| Put whose content read answers `conflict` (changed since the page) | Identity and address applied, cursor advances, last saved content kept (a new item stays out of lists) until the later put for the newer version |
+| Put whose content read answers `gone` (deleted or no longer readable) | The mirror is withdrawn as for a local-only put, the cursor advances |
+| Missing row, partial page, failed read (`unavailable`, `rateLimited`) | No removal, no cursor move |
+| Page read under an older source version or cursor | Dropped |
+| Restart with a page in flight | Cursor unchanged, the page is read again |
+| Release, then select the same registration again, or `cursorExpired` | Full scan while saved mirrors keep serving. Each scan page saves its puts and stages their handles; the final page closes the scope's mirrors the scan did not put and saves the scan's cursor: same ids, the scan's addresses |
+| List | One scope check, release of mirrors in scopes no longer configured, then saved mirrors. Revoked serves none and records the outcome |
+| A scope answers `revoked` to a list or a sync | Its mirrors are withdrawn in one commit, keeping their ids, with no provider title, body or labels left in the issue row; the source records `unauthorized`. Access back scans the scope in full and shares the same ids again |
+| Opening a mirror's discussion | One scope check, then `provider_read` of the mirror's saved handle and version and a final `provider_visible`, served on that card, which is added to the answer when it lies past the board's first 100 cards. Revoked, gone or local-only answers `forbidden`; a changed version or a failed read answers unavailable |
+| A list or sync ends | Its outcome (`complete`, `paging`, `unauthorized`, `unreachable`) is saved on the source under the source version |
+| Provider-specific fields | Saved as the provider sent them in `native` and rendered by provider kind. Never interpreted by the gateway |
+| Nessa closes or reopens a mirror | Stands until the provider changes the item's status; the provider's change moves the issue through the person moves, never into `working` or `review` |
+
+Shared fields (title, body, normalized status, labels) land in the mirror's
+issue row. Comments stay a live read of the opened issue (PROVIDER-023), so a
+list never reads a discussion. Each put carries its own classification: a
+local-only put is skipped and counted in the sync's audit record, and the
+cursor still advances, so one restricted issue never stops a scope.
+
+The [mirror sync model](../../../docs/state/services/gateway/provider-mirror-sync.md)
+checks that once caught up the saved mirrors equal the provider's items, that a
+handle keeps one id, that active addresses stay unique through a full scan, and
+that a closed mirror has a logged removal behind it.
+
+## Providers are MCP servers
+
+- **PROVIDER-025**: A provider is an MCP server that lists the seven `provider_*` tools of the [MCP provider contract](../../../protocol/providers/mcp/README.md) with the contract's own input and output schemas, honours the capabilities its scope opened with, and answers every call with structured content that matches or a typed failure. Its pages advance, replay the same from every cursor it returned, never loosen a put's classification afterwards, and an unknown version answers conflict or revoked.
+  Required scenarios: conforming-provider, missing-output-schema, loose-schema, garbage-line, ignored-capability, stuck-cursor, replay-differs, loosened-classification, stale-version-answered
+
+Saurav chose on 2026-12-17 that providers are MCP servers, local over stdio or
+hosted, with `ui://` slot pages for provider-specific views, and that GitHub is
+the built-in default. The contract stands alone, so the v1 pipe can be deleted
+at the switch, after GitHub runs on it. Writes are comments, sent once, as the [writes model](../../../docs/state/services/gateway/provider-writes.md)
+checks, and reactions, one write per toggle with a read-back after a lost
+reply, as the [reactions model](../../../docs/state/services/gateway/provider-reactions.md)
+checks. Slot pages can only comment and react on their own issue, as the
+[slot model](../../../docs/state/services/desktop/workspace/provider-slot.md)
+checks.
+
+| Input | Expected |
+| --- | --- |
+| A provider meeting the contract | The conformance kit reports no problems |
+| A required tool without an output schema | Refused before any call |
+| A listed schema that is not the contract's | Refused before any call |
+| A line that is not JSON | Reported, the kit keeps going |
+| A write tool answering without its capability | Refused |
+| `more` true with the same cursor | Refused |
+| Replaying any returned cursor gives another page | Refused |
+| `provider_visible` less strict than the put | Refused |
+| `provider_read` answers an unknown version | Refused |
+
+The [conformance kit](../../../scripts/providers/mcp-conformance.mjs) runs
+these checks against any stdio provider; its tests run it against a reference
+provider in each breaking mode. [vectors.json](../../../protocol/providers/mcp/vectors.json)
+pins each tool's input and output schema.
+
+## Send comments and reactions to a provider
+
+- **PROVIDER-026**: A comment or reaction for a saved mirror goes to the provider at most once. The gateway checks the link is shared in that scope, the scope's capabilities, the item's visibility at the shown version and the caller's permission, then journals a receipt before the request leaves. A lost reply, an `uncertain` answer or a restart leaves the receipt unknown and nothing is resent; a denied write sends nothing; one reaction per target is in flight.
+  Required scenarios: comment-applied, comment-sent-once, lost-to-restart, denied-sends-nothing, one-reaction-per-target, reaction-refused-when-stale, changed-source, settle-only-its-own-receipt, dropped-write-settles-unknown, failed-settle-keeps-the-known-outcome
+
+The [writes model](../../../docs/state/services/gateway/provider-writes.md) and
+[reactions model](../../../docs/state/services/gateway/provider-reactions.md)
+own these rules. The receipt names the gateway process that sent it, so a
+receipt still sent under an earlier process is read as unknown. The caller,
+a slot page, shows what the provider says on its next read.
+
+| Input | Expected |
+| --- | --- |
+| Comment on a shared mirror, provider answers | Receipt applied with the comment's key |
+| Reply lost, `uncertain`, or the gateway restarts mid-call | Receipt unknown, the comment is not sent again |
+| Caller not permitted at dispatch | Receipt denied, nothing sent |
+| Empty comment, or over 64 KiB of UTF-8 | Refused before any provider call |
+| A second reaction on a target while one is in flight | Busy, nothing sent |
+| Item changed since the shown version | `conflict` answered by `provider_visible`, no receipt |
+| Scope opened without the `comment` or `react` capability | Refused as unsupported, nothing sent |
+| Project source changed | No link, no receipt |
+| Caller drops the write while the provider holds the call | Receipt settled unknown by its guard; the next toggle of that target is not blocked |
+| The settle itself fails to save | Caller told unknown; the guard keeps the provider's answer and saves it once the store answers |
+
+## Provider pages on an issue
+
+- **PROVIDER-027**: An issue whose provider offers an `issue.details` page shows it after the description, in the window's MCP Apps sandbox with no network whatever the page declares, as a page instance on the person's connection. The page may only comment or react on its own issue, as the person; the gateway names the target. Another source version, lost board access, a revoked or different grant, or the provider no longer listing the slot ends the instance, and leaving the issue closes it. With no page offered, the plain issue shows.
+  Required scenarios: slot-page-sandboxed-and-closed, slot-page-sandboxed-and-closed-webkit, provider-page-writes-once
+
+The [window model](../../../docs/state/services/desktop/workspace/provider-slot-view.md)
+checks that only the latest told page paints and every unpainted instance is
+ended; the [slot model](../../../docs/state/services/desktop/workspace/provider-slot.md)
+checks admission from the live instance only. Gateway socket tests in
+`crates/nessa-gateway/tests/product/socket/subscriptions/issue_slots.rs` cover
+each way an instance ends, revocation at every provider step included.
+
+With an MCP provider, the saved mirror says which provider item an issue is
+and at which version; the provider supplies the rest. `provider_describe`
+lists the page, and opening it reads the item (`provider_visible`, then
+`provider_read`) and serves `resources/read`. A page's comment or reaction
+goes through the PROVIDER-026 writer, so it is journalled and sent at most
+once. A new provider version renews the issue's version, so the window opens a
+new page instance with the new input. The renew keeps the issue's update time,
+but a local write based on the older issue version answers `issue_stale`, as
+it would after any other change.
+
+| Input | Expected |
+| --- | --- |
+| Shared mirror, provider lists an `issue.details` page | Page shown with that issue's scope, handle, version and `native` |
+| Provider lists no page, or has moved past the mirror's version | Plain issue, no item or page read |
+| Comment or reaction from the page | Sent once through the writer, aimed at the page's own issue |
+| The page's own comment moved the item | Next call `issue_stale`, page kept; after the sync the old page ends and a reopened one shows the new version |
+| Page closed while its call waits on the provider | `issue_slot_closed`, receipt denied with `refused:issue_slot_closed`, nothing sent |
+| Page closed while the receipt is being journalled | `issue_slot_closed`, receipt failed `withdrawn`, nothing sent |
+| Provider description classified local-only | No page offered |
+| Policy refuses the owner's provider or slot actions | `issue_not_permitted` on open and on calls |
+| Second reaction while one is in flight | Refused, nothing sent; the MCP path never answers `pending` |
+| Scope revoked, item gone or now local-only | Call refused and the page instance ended |
+| Reaction reply lost | `unknown`, nothing resent |
 
 ## Shared Product conformance
 

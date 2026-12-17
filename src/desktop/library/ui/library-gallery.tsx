@@ -367,6 +367,7 @@ const thumbs: Readonly<Record<LibraryKind, ThumbKind>> = {
   word: "doc",
   pdf: "doc",
   page: "page",
+  dashboard: "sheet",
   spreadsheet: "sheet",
   data: "sheet",
   slides: "page",

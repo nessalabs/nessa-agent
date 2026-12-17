@@ -1,6 +1,11 @@
 import type { FilePart } from "../../model/transcript"
 import { models, read, text, type SampleSession } from "./sample-content"
-import type { SeededArtifact, SeededListing } from "./in-memory-artifacts"
+import {
+  sampleAgentExecution,
+  type SeededArtifact,
+  type SeededListing,
+} from "./in-memory-artifacts"
+import issuesDashboardJson from "./sample-issues.dashboard.json?raw"
 
 const planMarkdown = `# Nessa secrets without a passphrase
 
@@ -34,6 +39,11 @@ The vault key is derived from the passphrase, so the passphrase is the only thin
 - [x] Keep Touch ID as the gate for opening the keychain item
 - [ ] How long does the broker keep a used secret warm?
 `
+
+const planEdited = planMarkdown.replace(
+  "On those machines the passphrase protects nothing that file permissions don't.",
+  "On those machines the passphrase protects nothing that file permissions don't; where the host has a TPM, the broker reads a TPM-sealed key instead.",
+)
 
 const prototypeHtml = `<!doctype html>
 <html lang="en">
@@ -127,6 +137,13 @@ const sketch = artifact(
   "unlock-sketch.svg",
   "image/svg+xml",
   sketchSvg,
+)
+
+const issuesDashboard = artifact(
+  "da5b0a7da1b2c3d4e5f60718293a4b5c",
+  "nessa-agent-issues.dashboard.json",
+  "application/vnd.nessa.dashboard+json",
+  issuesDashboardJson,
 )
 
 const hour = 3_600_000
@@ -271,6 +288,18 @@ const sampleLibrarySeeds: readonly SeededArtifact[] = [
 export const sampleArtifactSeeds: readonly SeededArtifact[] = [
   ...sampleLibrarySeeds,
   {
+    sessionId: "issues-dashboard",
+    file: issuesDashboard,
+    text: issuesDashboardJson,
+    listed: own(
+      "dashboard",
+      "desktop-app",
+      "Dashboard of open and closed issues",
+      9 * 60_000,
+    ),
+    comments: [],
+  },
+  {
     sessionId: "vault-passphrase",
     file: plan,
     text: planMarkdown,
@@ -289,7 +318,14 @@ export const sampleArtifactSeeds: readonly SeededArtifact[] = [
           "Yes, where the host has a TPM. Without one it stays a file key, and the plan says so under Open questions.",
         ],
       },
+      {
+        quote: "How long does the broker keep a used secret warm?",
+        text: "Pick a number here so phase 2 can start.",
+        by: "person",
+        replies: [],
+      },
     ],
+    edits: [{ text: planEdited, forComment: 0 }],
   },
   {
     sessionId: "vault-passphrase",
@@ -310,6 +346,46 @@ export const sampleArtifactSeeds: readonly SeededArtifact[] = [
     comments: [],
   },
 ]
+
+export const dashboardSample: SampleSession = {
+  id: "issues-dashboard",
+  channelId: "desktop-app",
+  title: "Dashboard of open and closed issues",
+  model: models.opus,
+  status: "idle",
+  updated: 1,
+  started: 12,
+  preview: "Every number on it opens where it came from.",
+  runtime: {
+    workspace: "/Users/sam/code/nessa-agent",
+    modelName: "Claude Opus 5",
+    contextWindowTokens: 1_000_000,
+  },
+  lease: { state: "live", environment: "here" },
+  published: [issuesDashboard],
+  messages: [
+    [
+      "user",
+      12,
+      [
+        text(
+          "Make me a dashboard of our issues: how many are closed, how fast we close them, and which labels pile up. I want to check every number.",
+        ),
+      ],
+    ],
+    [
+      "agent",
+      9,
+      [
+        read("issues.json"),
+        text(
+          "Here it is. Every tile, chart and table is worked out from the one issues file, so they can never disagree. Click any number to see its formula, the file it read and the rows it counted:",
+        ),
+        issuesDashboard,
+      ],
+    ],
+  ],
+}
 
 export const artifactsSample: SampleSession = {
   id: "vault-passphrase",
@@ -354,6 +430,24 @@ export const artifactsSample: SampleSession = {
         sketch,
       ],
     ],
+    [
+      "user",
+      20,
+      [text("Could the broker read a TPM-sealed key here instead of the file?")],
+      {
+        artifact: {
+          artifactId: plan.artifactId,
+          version: 1,
+          commentId: `${plan.artifactId}-c0`,
+        },
+        threadAsk: { executions: [sampleAgentExecution], working: false },
+      },
+    ],
+    [
+      "agent",
+      18,
+      [text("Added the TPM-sealed key to Headless hosts and answered in the thread.")],
+    ],
     ["user", 6, [text("Sounds good, let's plan the sandbox in too.")]],
     [
       "agent",
@@ -364,6 +458,19 @@ export const artifactsSample: SampleSession = {
         ),
         plan,
       ],
+    ],
+    [
+      "user",
+      1,
+      [text("Pick a number here so phase 2 can start.")],
+      {
+        artifact: {
+          artifactId: plan.artifactId,
+          version: 2,
+          commentId: `${plan.artifactId}-c1`,
+        },
+        threadAsk: { executions: ["sample-agent-working"], working: true },
+      },
     ],
   ],
 }

@@ -163,14 +163,17 @@ export function actionFindings(
 export function screenFindings({
   rest,
   hovered = [],
+  tiles = [],
 }: {
   readonly rest: readonly MeasuredRow[]
   readonly hovered?: readonly MeasuredRow[]
+  readonly tiles?: readonly MeasuredRow[]
 }): readonly string[] {
   return [
     ...new Set([
       ...alignmentFindings(rest),
       ...markFindings(rest),
+      ...markFindings(tiles),
       ...actionFindings(rest),
       ...actionFindings(
         hovered.filter(
@@ -400,4 +403,75 @@ export function collectRows({
       },
     ]
   })
+}
+
+export function collectTiles({
+  scope = null,
+}: { readonly scope?: string | null } = {}): MeasuredRow[] {
+  const root = scope ? document.querySelector(scope) : document.body
+  if (!root) return []
+  const shown = (element: Element): boolean => {
+    for (let at: Element | null = element; at; at = at.parentElement) {
+      const style = getComputedStyle(at)
+      if (style.visibility === "hidden" || style.display === "none") return false
+      if (Number(style.opacity) < 0.05) return false
+    }
+    return true
+  }
+  const box = (rect: DOMRect) => ({
+    left: +rect.left.toFixed(1),
+    top: +rect.top.toFixed(1),
+    right: +rect.right.toFixed(1),
+    bottom: +rect.bottom.toFixed(1),
+  })
+  const framedTile = (element: Element): boolean => {
+    const rect = element.getBoundingClientRect()
+    if (rect.width < 24 || rect.width > 48 || Math.abs(rect.width - rect.height) > 4)
+      return false
+    if ((element.textContent ?? "").trim().length > 2) return false
+    const style = getComputedStyle(element)
+    return (
+      style.borderTopWidth !== "0px" ||
+      style.backgroundColor !== "rgba(0, 0, 0, 0)" ||
+      style.backgroundImage !== "none"
+    )
+  }
+  const found: MeasuredRow[] = []
+  for (const tile of Array.from(root.querySelectorAll("*"))) {
+    const text = tile.nextElementSibling
+    if (!text || tile.closest("[data-coherence-row]")) continue
+    if (!framedTile(tile) || !shown(tile)) continue
+    const mark = tile.getBoundingClientRect()
+    const rects: DOMRect[] = []
+    let title = ""
+    const walker = document.createTreeWalker(text, NodeFilter.SHOW_TEXT)
+    for (let node = walker.nextNode(); node; node = walker.nextNode()) {
+      const parent = node.parentElement
+      if (!parent || parent.closest("button, a[href], [role=button]")) continue
+      if ((node.textContent ?? "").trim().length < 2 || !shown(parent)) continue
+      const range = document.createRange()
+      range.selectNodeContents(node)
+      rects.push(...Array.from(range.getClientRects()).filter((rect) => rect.width > 0))
+      title ||= (node.textContent ?? "").trim()
+    }
+    const label = rects[0]
+    if (!label || label.left < mark.right - 1) continue
+    const column = rects.filter((rect) => Math.abs(rect.left - label.left) <= 2)
+    const container = tile.parentElement?.getBoundingClientRect() ?? mark
+    found.push({
+      key: found.length,
+      box: box(container),
+      text: title.slice(0, 40),
+      label: {
+        ...box(label),
+        lines: new Set(column.map((rect) => Math.round(rect.top))).size,
+        blockBottom: Math.max(...column.map((rect) => rect.bottom)),
+      },
+      mark: box(mark),
+      markIsTile: true,
+      actions: [],
+      inDialog: tile.closest("[role=dialog]") !== null,
+    })
+  }
+  return found
 }

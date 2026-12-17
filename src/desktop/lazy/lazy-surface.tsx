@@ -7,7 +7,7 @@ import {
   type ReactNode,
 } from "react"
 import { Button } from "@nessa-ui/react/button"
-import { EmptyState } from "@nessa-ui/react/empty-state"
+import { FailureState } from "@nessa-ui/react/failure-art"
 import { CopyErrorDetails } from "../ui/copy-error-details"
 import {
   idleSurface,
@@ -15,6 +15,7 @@ import {
   type SurfaceLoad,
   type SurfaceLoadEvent,
 } from "./surface-load"
+import { reloadWindow } from "../../host/window"
 import { registerSurface } from "./surface-registry"
 import "./lazy-surface.css"
 
@@ -36,36 +37,32 @@ export function lazySurface<P extends object>(
     new Error(`${name} was never asked for`),
   )
   pending.catch(() => {})
-  let waiting: ComponentType<P> = lazy(() =>
-    pending.then((component) => ({ default: component })),
-  )
   const apply = (event: SurfaceLoadEvent) => {
     const step = surfaceLoadStep(state, event)
     state = step.state
     return step.start
   }
   const request = () => {
-    const attempt = apply({ type: "request" })
-    if (attempt === undefined) return pending
+    if (!apply({ type: "request" })) return pending
     pending = importModule().then(
       (module) => {
-        apply({ type: "resolved", attempt })
+        apply({ type: "resolved" })
         loaded = module.default
         return module.default
       },
       (cause: unknown) => {
-        apply({ type: "rejected", attempt })
-        throw new SurfaceLoadFailure(name, cause, () => void request())
+        apply({ type: "rejected" })
+        throw new SurfaceLoadFailure(name, cause)
       },
     )
     pending.catch(() => {})
-    const attemptPending = pending
-    waiting = lazy(() => attemptPending.then((component) => ({ default: component })))
     return pending
   }
+  const Waiting: ComponentType<P> = lazy(() =>
+    request().then((component) => ({ default: component })),
+  )
   function Surface(props: P) {
-    if (state.kind === "idle") request()
-    const Drawn = state.kind === "ready" && loaded ? loaded : waiting
+    const Drawn = state.kind === "ready" && loaded ? loaded : Waiting
     return <Drawn {...props} />
   }
   Surface.displayName = `LazySurface(${name})`
@@ -86,11 +83,12 @@ export class SurfaceLoadFailure extends Error {
   constructor(
     readonly surface: string,
     cause: unknown,
-    readonly retry: () => void,
   ) {
     super(`${surface} did not load`, { cause })
   }
 }
+
+export const WindowReload = createContext<() => void>(reloadWindow)
 
 export type SurfaceBoundaryProps = { readonly children: ReactNode } & (
   | { readonly place: "overlay"; readonly onClose: () => void }
@@ -209,7 +207,7 @@ export class SurfaceBoundary extends Component<
   render() {
     const { failure } = this.state
     if (!failure) return this.props.children
-    const loading = failure.error instanceof SurfaceLoadFailure ? failure.error : null
+    const loading = failure.error instanceof SurfaceLoadFailure
     const { onClose } = this.props
     return (
       <div
@@ -222,35 +220,30 @@ export class SurfaceBoundary extends Component<
         data-surface-load={loading ? "failed" : "crashed"}
         role="alert"
       >
-        <EmptyState
-          title={
-            loading
-              ? "This part of Nessa didn't load"
-              : "This part of Nessa stopped working"
-          }
-          description={
-            loading
-              ? "Check the connection to the gateway, then try again."
-              : "The rest of the window still works."
-          }
+        <FailureState
+          title={loading ? "Couldn’t load this part" : "This part stopped working"}
+          description={loading ? "Check the gateway connection." : undefined}
+          copy={<CopyErrorDetails details={failure.details} />}
           action={
             <div className="desktop-surface-failure-actions">
-              <CopyErrorDetails details={failure.details} />
               {onClose ? (
                 <Button variant="ghost" size="sm" onClick={() => this.close()}>
                   Close
                 </Button>
               ) : null}
-              <Button
-                variant="outline"
-                size="sm"
-                onClick={() => {
-                  loading?.retry()
-                  this.setState({ failure: null })
-                }}
-              >
-                Try again
-              </Button>
+              <WindowReload.Consumer>
+                {(reload) => (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() =>
+                      loading ? reload() : this.setState({ failure: null })
+                    }
+                  >
+                    Try again
+                  </Button>
+                )}
+              </WindowReload.Consumer>
             </div>
           }
         />

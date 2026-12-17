@@ -14,7 +14,8 @@
      in, the pill's foot 13px above the edge, the row 52px tall with it. */
   /* The mark's slot is a corner control wide. */
   --desktop-identity-mark: var(--desktop-control-size);
-  padding: 11px 10px 13px 6px;
+  --desktop-identity-inset: 6px;
+  padding: 11px 10px 13px var(--desktop-identity-inset);
   font-size: var(--desktop-row-text);
   letter-spacing: -0.01em;
 }
