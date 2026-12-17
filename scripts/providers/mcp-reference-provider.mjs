@@ -1,7 +1,9 @@
+import { writeSync } from "node:fs"
 import { createInterface } from "node:readline"
 import { REQUIRED_TOOLS, bundled } from "./mcp-conformance.mjs"
 
 const mode = process.argv[2] ?? "conforming"
+if (mode === "noisy") writeSync(2, "diagnostic\n".repeat(400_000))
 const issue = (title, handle) => ({
   kind: "issue",
   title,
@@ -74,6 +76,7 @@ const tools = {
     return result({ classification: "shareable" })
   },
   provider_read: ({ handle, version }) => {
+    if (mode === "read-unsupported") return failure("unsupported")
     const item = items.find((entry) => entry.handle === handle)
     if (!item) return failure("revoked")
     if (item.version !== version && mode !== "answers-stale") return failure("conflict")

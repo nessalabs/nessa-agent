@@ -444,7 +444,7 @@ The [discussion model](../../../docs/state/services/desktop/workspace/provider-d
 ## Save provider issues as mirrors
 
 - **PROVIDER-024**: A committed provider page saves each shareable issue as a Nessa mirror, one per registration and handle, in the same transaction as the cursor and under the source version. The board lists saved mirrors after one scope check. A moved issue keeps its mirror, a reused address gets a new one, and only an explicit removal closes one.
-  Required scenarios: saved-page, moved-and-reused, local-only-skipped, reclassified-withdrawn, reselect-full-scan, cursor-expired-scan, removal-evidence, stale-page, restart-resume, revoked-list
+  Required scenarios: saved-page, moved-and-reused, local-only-skipped, reclassified-withdrawn, superseded-read, reselect-full-scan, cursor-expired-scan, removal-evidence, stale-page, restart-resume, revoked-list
 
 The small board read every card from the provider twice per list and capped a
 board at 32 handles. A real tracker has hundreds of issues under a request
@@ -459,7 +459,9 @@ budget, so the board saves what the GitHub mirror saves. Saurav chose this on
 | Removal change | Close the mirror and mark its link gone |
 | Local-only put | Skipped and counted in the audit record, the cursor advances |
 | Local-only put of an item that has a mirror | The mirror is withdrawn in the same commit, keeping its id |
-| Missing row, partial page, failed read | No removal, no cursor move |
+| Put whose content read answers `conflict` (changed since the page) | Identity and address applied, cursor advances, last saved content kept (a new item stays out of lists) until the later put for the newer version |
+| Put whose content read answers `revoked` (deleted or no longer readable) | The mirror is withdrawn as for a local-only put, the cursor advances |
+| Missing row, partial page, failed read (`unavailable`, `rateLimited`) | No removal, no cursor move |
 | Page read under an older source version or cursor | Dropped |
 | Restart with a page in flight | Cursor unchanged, the page is read again |
 | Release, then select the same registration again, or `cursorExpired` | Full scan into staging while saved mirrors keep serving. The final commit swaps it in: same ids, the scan's addresses, mirrors the scan did not put closed, the scan's cursor saved |

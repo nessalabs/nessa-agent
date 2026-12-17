@@ -73,7 +73,8 @@ its scopes again before the next call.
 A null cursor starts a consistent full scan of the scope as it is now: it
 returns the current items, not their history. A non-null cursor resumes
 exactly, and the provider must replay the same changes from any cursor it
-returned. A page with `more` true must return a new cursor. An item's
+returned. Any change made to an item after a page was returned appears in a
+later page. A page with `more` true must return a new cursor. An item's
 version changes whenever anything the provider returns for it changes,
 reactions included. The gateway runs
 one sync per scope at a time, and saves the page's mirrors, links, audit and
@@ -87,6 +88,12 @@ them in the sync's audit record, and the cursor still advances. One restricted
 issue never stops a scope. A local-only put of an item that already has a
 mirror withdraws that mirror, as a removal does, in the same commit; the
 mirror keeps its id in case the item becomes shareable again.
+
+**A superseded put does not stall the scope.** If a put's content read
+answers `conflict`, the gateway still applies the put's identity and address
+and advances the cursor, keeping the mirror's last saved content until the
+later put for the newer version. If it answers `revoked`, the mirror is
+withdrawn as for a local-only put. A cursor never waits on one item.
 
 **Removal needs evidence.** A mirror closes only on an explicit `remove`, or
 at the final commit of a full scan that did not put it. Until that commit,

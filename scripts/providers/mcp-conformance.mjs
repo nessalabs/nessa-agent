@@ -62,6 +62,7 @@ function connect(command, args, timeoutMs, problems) {
     }
     waiting.clear()
   }
+  child.stderr.resume()
   child.on("error", (error) => abandon(`provider did not start: ${error.code}`))
   child.on("exit", () => abandon("provider exited"))
   child.stdin.on("error", () => abandon("provider closed its input"))
@@ -142,6 +143,15 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
       problems.push(`${name}: output does not match its schema`)
     return { value }
   }
+  async function owe(name, input) {
+    const answer = await call(name, input)
+    if (!answer?.value)
+      problems.push(
+        `${name}: a required check could not run (${answer?.failure?.code ?? "no answer"})`,
+      )
+    return answer
+  }
+
   try {
     const started = await session.request("initialize", {
       protocolVersion: "2025-11-25",
@@ -163,8 +173,8 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
     }
     if (problems.length) return { ok: false, problems }
 
-    await call("provider_describe", {})
-    const opened = await call("provider_open", { scope })
+    await owe("provider_describe", {})
+    const opened = await owe("provider_open", { scope })
     if (!opened?.value)
       return { ok: false, problems: [...problems, "provider_open: scope not opened"] }
     const capabilities = new Set(opened.value.capabilities)
@@ -206,13 +216,8 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
         problems.push("provider_changed: answered without the read capability")
     }
     for (let count = 0; scans && count < MAX_PAGES; count++) {
-      const answer = await call("provider_changed", { scope, cursor })
-      if (!answer?.value) {
-        problems.push(
-          `provider_changed: the scan could not finish (${answer?.failure?.code ?? "no answer"})`,
-        )
-        break
-      }
+      const answer = await owe("provider_changed", { scope, cursor })
+      if (!answer?.value) break
       const { page } = answer.value
       pages.push({ cursor, answer: answer.value })
       for (const change of page.changes) {
@@ -230,13 +235,8 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
 
     for (const { cursor: from, answer } of pages) {
       if (from === null) continue
-      const replay = await call("provider_changed", { scope, cursor: from })
-      if (!replay?.value) {
-        problems.push(
-          `provider_changed: replaying a cursor failed (${replay?.failure?.code ?? "no answer"})`,
-        )
-        break
-      }
+      const replay = await owe("provider_changed", { scope, cursor: from })
+      if (!replay?.value) break
       if (!isDeepStrictEqual(replay.value, answer)) {
         problems.push("provider_changed: replaying a cursor gave a different page")
         break
@@ -245,11 +245,11 @@ async function checkProvider({ command, args = [], scope, timeoutMs = 5000 }) {
 
     for (const change of latest.values()) {
       const target = { scope, handle: change.handle, version: change.version }
-      const visible = await call("provider_visible", target)
+      const visible = await owe("provider_visible", target)
       if (!visible?.value) continue
       if (STRICTNESS[visible.value.classification] < STRICTNESS[change.classification])
         problems.push(`provider_visible: ${change.handle} loosened its classification`)
-      const read = await call("provider_read", target)
+      const read = await owe("provider_read", target)
       if (!read?.value) continue
       if (read.value.content.kind !== change.contentKind)
         problems.push(`provider_read: ${change.handle} is not the kind its change named`)
