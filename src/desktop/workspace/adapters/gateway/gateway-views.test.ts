@@ -534,6 +534,35 @@ describe("a conversation view as a transcript", () => {
     expect(ask("failed", false)).toEqual({ executions: ["e1"], working: false })
   })
 
+  it("[ARTIFACT-020] follows a thread ask steered into a running turn", () => {
+    const transcript = transcriptFrom(
+      view("c", {
+        messages: [
+          turn({ executionId: "run", userText: "Write the plan", status: "running" }),
+          turn({
+            executionId: "ask",
+            turn: 1,
+            userText: "Shorten this",
+            status: "injected",
+            steeringTarget: "run",
+            artifact: {
+              artifactId: "a".repeat(32),
+              version: 1,
+              commentId: "c".repeat(32),
+            },
+          }),
+        ],
+      }),
+      1,
+      at,
+      7_000,
+    )
+    const ask = (transcript.messages as TurnMessage[]).find(
+      (message) => message.threadAsk,
+    )?.threadAsk
+    expect(ask).toEqual({ executions: ["ask", "run"], working: true })
+  })
+
   it("draws a retry waiting in the queue as the same message, not a second input", () => {
     // The gateway keeps a queued retry in its queue, so a reorder names it too.
     const transcript = transcriptFrom(
