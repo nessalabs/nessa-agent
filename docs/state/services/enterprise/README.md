@@ -23,6 +23,7 @@ diagramLinks:
   Visitor: "enterprise-visitor-session"
   Connection: "enterprise-visitor-connection"
   Shares: "enterprise-cross-org-share"
+  StoreWrite: "enterprise-authority-store-write"
 ---
 
 # Enterprises above organizations
@@ -53,6 +54,9 @@ flowchart TB
     Visitor["Admit a sibling organization's person as a visitor"]
     Connection["Connect a visitor's window to a sibling organization"]
     Shares["Share work with a sibling organization's people and teams"]
+    StoreWrite["Write an enterprise change to the authority's SQL store"]
+    StoreWrite --> OrgSet
+    StoreWrite --> People
     OrgSet --> View
     Publication --> View
     Offers --> Publication
@@ -72,6 +76,7 @@ flowchart TB
 - [Admit a sibling organization's person as a visitor](visitor-session.md) (proposed)
 - [Connect a visitor's window to a sibling organization](visitor-connection.md) (proposed)
 - [Share work with a sibling organization's people and teams](cross-org-share.md) (proposed)
+- [Write an enterprise change to the authority's SQL store](authority-store-write.md) (proposed)
 
 ## Model coverage
 

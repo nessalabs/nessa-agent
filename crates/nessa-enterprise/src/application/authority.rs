@@ -1,5 +1,6 @@
 use super::ports::{
     EnterpriseIdSource, EnterprisePolicyEvaluator, EnterpriseStore, StoreAnswer, StoreFacts,
+    StoreUnavailable,
 };
 use crate::domain::{
     Actor, Binding, Change, EnterpriseId, Permission, PersonId, Refusal, Revision, VerifiedEmail,
@@ -44,8 +45,10 @@ impl Authority {
         change: &Change,
         now_ms: u64,
     ) -> StoreAnswer {
-        let Some(record) = self.store.read(enterprise).await else {
-            return StoreAnswer::UnknownEnterprise;
+        let record = match self.store.read(enterprise).await {
+            Ok(Some(record)) => record,
+            Ok(None) => return StoreAnswer::UnknownEnterprise,
+            Err(StoreUnavailable) => return StoreAnswer::Unavailable,
         };
         let permission = Permission {
             allowed: self.policy.evaluate(actor, change, &record),
@@ -74,8 +77,10 @@ impl Authority {
     ) -> StoreAnswer {
         let mut answer = StoreAnswer::Conflict;
         for _ in 0..MAX_ATTEMPTS {
-            let Some(record) = self.store.read(enterprise).await else {
-                return StoreAnswer::UnknownEnterprise;
+            let record = match self.store.read(enterprise).await {
+                Ok(Some(record)) => record,
+                Ok(None) => return StoreAnswer::UnknownEnterprise,
+                Err(StoreUnavailable) => return StoreAnswer::Unavailable,
             };
             answer = self
                 .apply(enterprise, record.revision(), actor, change, now_ms)
@@ -109,10 +114,11 @@ impl Authority {
             StoreAnswer::UnknownEnterprise => return Err(BindAnswer::UnknownEnterprise),
             StoreAnswer::Unavailable => return Err(BindAnswer::Unavailable),
         }
-        self.store
-            .read(enterprise)
-            .await
-            .and_then(|record| record.resolve(&binding).map(|person| person.id().clone()))
-            .ok_or(BindAnswer::UnknownEnterprise)
+        match self.store.read(enterprise).await {
+            Ok(record) => record
+                .and_then(|record| record.resolve(&binding).map(|person| person.id().clone()))
+                .ok_or(BindAnswer::UnknownEnterprise),
+            Err(StoreUnavailable) => Err(BindAnswer::Unavailable),
+        }
     }
 }

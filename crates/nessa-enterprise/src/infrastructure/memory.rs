@@ -1,7 +1,10 @@
-use crate::application::{EnterpriseFeed, EnterpriseStore, StoreAnswer, StoreFacts, ViewAnswer};
+use crate::application::{
+    EnterpriseFeed, EnterpriseStore, StoreAnswer, StoreFacts, StoreRead, ViewAnswer,
+};
 use crate::domain::{
-    decide, found, not_modified, view_for, Actor, AuditEntry, AuditedRequest, Change, ChangeFacts,
-    Commit, Decision, EnterpriseId, EnterpriseRecord, HeldMark, OrgHolder, Refusal, Revision,
+    decide, found, holder_among, not_modified, view_for, Actor, AuditEntry, AuditedRequest, Change,
+    ChangeFacts, Commit, Decision, EnterpriseId, EnterpriseRecord, HeldMark, OrgHolder, Refusal,
+    Revision,
 };
 use async_trait::async_trait;
 use nessa_auth::domain::OrganizationId;
@@ -17,34 +20,7 @@ struct State {
 
 impl State {
     fn holder(&self, organization: &OrganizationId) -> OrgHolder {
-        let mut alone = None;
-        for record in self.enterprises.values() {
-            if !record.holds(organization) {
-                continue;
-            }
-            if record.is_of_one() {
-                alone = Some((
-                    record.id().clone(),
-                    record.people().map(|person| person.id().clone()).collect(),
-                ));
-            } else {
-                return OrgHolder::Held {
-                    by: record.id().clone(),
-                };
-            }
-        }
-        match alone {
-            Some((of_one, people)) => OrgHolder::Alone { of_one, people },
-            None => OrgHolder::Unknown,
-        }
-    }
-
-    fn holder_of(&self, organization: &OrganizationId) -> Option<EnterpriseId> {
-        match self.holder(organization) {
-            OrgHolder::Held { by } => Some(by),
-            OrgHolder::Alone { of_one, .. } => Some(of_one),
-            OrgHolder::Unknown => None,
-        }
+        holder_among(organization, self.enterprises.values())
     }
 
     fn record_audit(&mut self, entry: AuditEntry) {
@@ -97,35 +73,39 @@ impl MemoryAuthority {
             max_age_ms,
         }
     }
-
-    pub async fn create(
-        &self,
-        record: EnterpriseRecord,
-        actor: Actor,
-        now_ms: u64,
-    ) -> Result<(), Refusal> {
-        let mut state = self.state.lock().await;
-        if state.used(record.id()) {
-            return Err(Refusal::EnterpriseIdTaken);
-        }
-        found(&record, &|organization: &OrganizationId| {
-            state.holder(organization)
-        })?;
-        let entry = AuditEntry::founded(record.id().clone(), record.revision(), actor, now_ms);
-        state.keep(record);
-        state.record_audit(entry);
-        Ok(())
-    }
 }
 
 #[async_trait]
 impl EnterpriseStore for MemoryAuthority {
-    async fn read(&self, enterprise: &EnterpriseId) -> Option<EnterpriseRecord> {
-        self.state.lock().await.enterprises.get(enterprise).cloned()
+    async fn found(&self, record: EnterpriseRecord, actor: &Actor, now_ms: u64) -> StoreAnswer {
+        let mut state = self.state.lock().await;
+        if state.used(record.id()) {
+            return StoreAnswer::Refused(Refusal::EnterpriseIdTaken);
+        }
+        if let Err(refusal) = found(&record, &|organization: &OrganizationId| {
+            state.holder(organization)
+        }) {
+            return StoreAnswer::Refused(refusal);
+        }
+        let revision = record.revision();
+        let entry = AuditEntry::founded(record.id().clone(), revision, actor.clone(), now_ms);
+        state.keep(record);
+        state.record_audit(entry);
+        StoreAnswer::Committed(revision)
     }
 
-    async fn holder_of(&self, organization: &OrganizationId) -> Option<EnterpriseId> {
-        self.state.lock().await.holder_of(organization)
+    async fn read(&self, enterprise: &EnterpriseId) -> StoreRead<Option<EnterpriseRecord>> {
+        Ok(self.state.lock().await.enterprises.get(enterprise).cloned())
+    }
+
+    async fn holder_of(&self, organization: &OrganizationId) -> StoreRead<Option<EnterpriseId>> {
+        Ok(self
+            .state
+            .lock()
+            .await
+            .holder(organization)
+            .enterprise()
+            .cloned())
     }
 
     async fn apply(
@@ -177,27 +157,29 @@ impl EnterpriseStore for MemoryAuthority {
         StoreAnswer::Refused(refusal)
     }
 
-    async fn audit(&self, enterprise: &EnterpriseId) -> Vec<AuditEntry> {
-        self.state
+    async fn audit(&self, enterprise: &EnterpriseId) -> StoreRead<Vec<AuditEntry>> {
+        Ok(self
+            .state
             .lock()
             .await
             .audit
             .get(enterprise)
             .cloned()
-            .unwrap_or_default()
+            .unwrap_or_default())
     }
 
     async fn record_at(
         &self,
         enterprise: &EnterpriseId,
         revision: Revision,
-    ) -> Option<EnterpriseRecord> {
-        self.state
+    ) -> StoreRead<Option<EnterpriseRecord>> {
+        Ok(self
+            .state
             .lock()
             .await
             .versions
             .get(&(enterprise.clone(), revision))
-            .cloned()
+            .cloned())
     }
 }
 
@@ -210,7 +192,7 @@ impl EnterpriseFeed for MemoryAuthority {
         now_ms: u64,
     ) -> ViewAnswer {
         let state = self.state.lock().await;
-        let Some(enterprise) = state.holder_of(organization) else {
+        let Some(enterprise) = state.holder(organization).enterprise().cloned() else {
             return ViewAnswer::NotHeld;
         };
         let Some(record) = state.enterprises.get(&enterprise) else {

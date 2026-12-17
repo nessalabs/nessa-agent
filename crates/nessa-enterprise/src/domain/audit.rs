@@ -35,11 +35,11 @@ pub enum AuditCause {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct AuditEntry {
-    enterprise: EnterpriseId,
-    actor: Actor,
-    at_ms: u64,
-    cause: AuditCause,
-    outcome: AuditOutcome,
+    pub(crate) enterprise: EnterpriseId,
+    pub(crate) actor: Actor,
+    pub(crate) at_ms: u64,
+    pub(crate) cause: AuditCause,
+    pub(crate) outcome: AuditOutcome,
 }
 
 pub struct AuditedRequest<'a> {

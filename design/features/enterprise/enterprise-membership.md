@@ -48,7 +48,9 @@ nessa-agent#1884.
 
 - [x] `model` EnterpriseOrgSet and EnterpriseView with negative controls (E0a).
 - [x] `contracts` domain types, `decide`, `view_for`, `apply_view`, wire schema and vectors, in-memory authority with Cedar (E0b).
-- [ ] `authority` stores, signer and key rotation, `nessa enterprise serve`, embedded composition (E1).
+- [x] `model` AuthorityStoreWrite with negative controls: one write row, fence and audit inside the transaction, retired ids kept (E1a).
+- [x] `authority` SQL stores on SQLite and Postgres with the shared store suite (E1a).
+- [ ] `authority` signer and key rotation, `nessa enterprise serve`, embedded composition (E1b, E1c).
 - [ ] `org-link` join and leave, the view cache with its maximum age, `enterprise.status` (E2).
 - [ ] `stress` eval stories `enterprise-of-one`, `enterprise-join`, `authority-down` in `verification/eval/enterprise/stories/` (placeholders from E0b; filled by E1 and E2).
 
@@ -74,11 +76,21 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   checks every field of `view_for` (people, rows, teams, team members, offers,
   entries, recovery) against the filter written from section 3, over every
   combination of the small domain.
-- ENTORG-007: `spec_entorg_007_contract_memory` (the memory store answers as
-  `decide`) and `spec_entorg_007_racing_changes_memory` (four changes on one
-  revision from four threads: one commits, the rest conflict) in
-  `crates/nessa-enterprise/tests/authority.rs`. SQLite and Postgres come with
-  E1.
+- ENTORG-007: `spec_entorg_007_contract_{memory,sqlite,postgres}` (each store
+  answers as `decide`) and `spec_entorg_007_racing_changes_{memory,sqlite,postgres}`
+  (four changes on one revision from four threads: one commits, the rest
+  conflict) in `crates/nessa-enterprise/tests/authority.rs`, where every other
+  authority test also runs on all three stores (`memory::`, `sqlite::`,
+  `postgres::`). `prop_entorg_007_sql_answers_as_memory_{sqlite,postgres}`
+  runs 24 seeded programs of 60 changes each against the memory store and a
+  SQL store and requires the same answers, records, versions, audit logs,
+  holders and views, and that the programs commit joins, leaves, finished
+  leaves, binds, publications and offers. SQL only: a deposed replica commits
+  nothing, a failed audit insert rolls the whole change back, everything
+  survives a restart, and a bind racing a join loses nobody. Model:
+  `docs/state/services/enterprise/authority-store-write.md`, controls in
+  `scripts/state-docs/probes/authority-store-write.mjs`. The whole crate runs in
+  the `conversation-checks` job of `local-auth.yml`, against its Postgres service.
 - Wire: `crates/nessa-enterprise/tests/wire.rs` and
   `scripts/enterprise-vectors.test.mjs` hold the Rust decoder and the schema
   `protocol/enterprise/v1.json` to the same vectors.

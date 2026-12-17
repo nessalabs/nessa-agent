@@ -348,6 +348,38 @@ fn write(record: EnterpriseRecord) -> Step {
     }))
 }
 
+pub fn holder_among<'a>(
+    organization: &OrganizationId,
+    records: impl IntoIterator<Item = &'a EnterpriseRecord>,
+) -> OrgHolder {
+    let mut alone = None;
+    for record in records {
+        if !record.holds(organization) {
+            continue;
+        }
+        if !record.is_of_one() {
+            return OrgHolder::Held {
+                by: record.id().clone(),
+            };
+        }
+        alone = Some(OrgHolder::Alone {
+            of_one: record.id().clone(),
+            people: record.people().map(|person| person.id().clone()).collect(),
+        });
+    }
+    alone.unwrap_or(OrgHolder::Unknown)
+}
+
+impl OrgHolder {
+    pub fn enterprise(&self) -> Option<&EnterpriseId> {
+        match self {
+            Self::Held { by } => Some(by),
+            Self::Alone { of_one, .. } => Some(of_one),
+            Self::Unknown => None,
+        }
+    }
+}
+
 pub fn found(
     record: &EnterpriseRecord,
     holder: &dyn Fn(&OrganizationId) -> OrgHolder,

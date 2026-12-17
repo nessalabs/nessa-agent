@@ -1,0 +1,1238 @@
+use crate::domain::{
+    Acceptance, Actor, AdminSet, Admins, AuditCause, AuditEntry, AuditOutcome, Change,
+    EnterpriseId, EnterpriseName, EnterpriseRecord, Invite, InviteId, InviteState, JoiningPerson,
+    OrgName, OrgRow, OrgState, Permission, PersonId, PersonRecord, Recovery, Refusal, ShareSubject,
+    Standing, VerifiedEmail, MAX_ENTERPRISE_ADMINS,
+};
+use crate::infrastructure::wire::{
+    binding, counter, domain, identity, milliseconds, org_keys, organization, origin, parse_enum,
+    person_id, policy, publication, revision, subject, wire_binding, wire_identity, wire_keys,
+    wire_policy, wire_publication, wire_subject, WireBinding, WireError, WireIdentity, WirePolicy,
+    WirePublication, WireSubject,
+};
+use nessa_auth::domain::{OrganizationId, PersonName};
+use nessa_types::http_origin::HttpOrigin;
+use serde::{Deserialize, Serialize};
+use std::collections::{BTreeMap, BTreeSet};
+
+#[derive(Debug)]
+pub struct CodecError(pub String);
+
+impl From<WireError> for CodecError {
+    fn from(error: WireError) -> Self {
+        Self(error.0)
+    }
+}
+
+type Decoded<T> = Result<T, CodecError>;
+
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum StoredAdmins {
+    Named { people: Vec<String> },
+    OfOrganization { organization: String },
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredOrg {
+    organization: String,
+    name: String,
+    keys: Vec<String>,
+    origin: Option<String>,
+    state: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredInvite {
+    id: String,
+    organization_name: String,
+    issued_by: String,
+    expires_at_ms: u64,
+    state: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredPerson {
+    id: String,
+    bindings: Vec<WireBinding>,
+    email: Option<String>,
+    display_name: String,
+    standing: String,
+    changed_at: u64,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredOffer {
+    organization: String,
+    subject: WireSubject,
+    revision: u64,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredRecovery {
+    organization: String,
+    person: String,
+    at_revision: u64,
+    requested_by: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredRecord {
+    id: String,
+    name: String,
+    admins: StoredAdmins,
+    revision: u64,
+    identity: WireIdentity,
+    policy: WirePolicy,
+    orgs: Vec<StoredOrg>,
+    invites: Vec<StoredInvite>,
+    people: Vec<StoredPerson>,
+    publications: Vec<WirePublication>,
+    offers: Vec<StoredOffer>,
+    withdrawn: Vec<StoredOffer>,
+    recoveries: Vec<StoredRecovery>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum StoredActor {
+    Person { person: String },
+    Organization { organization: String },
+    Authority,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredJoiningPerson {
+    person: String,
+    binding: WireBinding,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredAcceptance {
+    invite: String,
+    enterprise: String,
+    organization: String,
+    current_enterprise: String,
+    keys: Vec<String>,
+    origin: Option<String>,
+    people: Vec<StoredJoiningPerson>,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum StoredChange {
+    #[serde(rename_all = "camelCase")]
+    Invite {
+        invite: String,
+        organization_name: String,
+        expires_at_ms: u64,
+    },
+    WithdrawInvite {
+        invite: String,
+    },
+    Join {
+        acceptance: StoredAcceptance,
+    },
+    Leave {
+        organization: String,
+    },
+    RemoveOrg {
+        organization: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    FinishLeave {
+        organization: String,
+        next_of_one: String,
+    },
+    SetPolicy {
+        policy: WirePolicy,
+    },
+    SetIdentity {
+        identity: WireIdentity,
+    },
+    SetAdmins {
+        admins: Vec<String>,
+    },
+    #[serde(rename_all = "camelCase")]
+    Bind {
+        binding: WireBinding,
+        email: Option<String>,
+        display_name: String,
+        minted: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Rename {
+        person: String,
+        display_name: String,
+    },
+    Suspend {
+        person: String,
+    },
+    Restore {
+        person: String,
+    },
+    Remove {
+        person: String,
+    },
+    RecoverAdmin {
+        organization: String,
+        person: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Offer {
+        resource_org: String,
+        subject: WireSubject,
+        offer_revision: u64,
+    },
+    #[serde(rename_all = "camelCase")]
+    WithdrawOffer {
+        resource_org: String,
+        subject: WireSubject,
+        offer_revision: u64,
+    },
+    Publish {
+        publication: WirePublication,
+    },
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredPermission {
+    allowed: bool,
+    checked_at: u64,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum StoredCause {
+    Founding,
+    Request {
+        enterprise: String,
+        before: u64,
+        change: Box<StoredChange>,
+        permission: StoredPermission,
+    },
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
+enum StoredOutcome {
+    Founded {
+        revision: u64,
+    },
+    Committed {
+        revision: u64,
+        retired: Option<String>,
+        created: Option<String>,
+    },
+    SplitFrom {
+        enterprise: String,
+        revision: u64,
+    },
+    RetiredInto {
+        enterprise: String,
+        revision: u64,
+    },
+    Refused {
+        refusal: String,
+    },
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredAudit {
+    enterprise: String,
+    actor: StoredActor,
+    at_ms: u64,
+    cause: StoredCause,
+    outcome: StoredOutcome,
+}
+
+trait Text {
+    fn text(&self) -> String;
+}
+
+macro_rules! text {
+    ($($kind:ty),*) => {$(
+        impl Text for $kind {
+            fn text(&self) -> String {
+                self.as_str().to_owned()
+            }
+        }
+    )*};
+}
+
+text!(
+    EnterpriseId,
+    EnterpriseName,
+    InviteId,
+    OrgName,
+    OrganizationId,
+    PersonId,
+    PersonName,
+    VerifiedEmail
+);
+
+fn text<T: Text>(value: &T) -> String {
+    value.text()
+}
+
+fn ids<'a, T: Text + 'a>(items: impl IntoIterator<Item = &'a T>) -> Vec<String> {
+    items.into_iter().map(text).collect()
+}
+
+fn enterprise_id(value: String) -> Decoded<EnterpriseId> {
+    Ok(domain(EnterpriseId::new(value))?)
+}
+
+fn invite_id(value: String) -> Decoded<InviteId> {
+    Ok(domain(InviteId::new(value))?)
+}
+
+fn email(value: Option<String>) -> Decoded<Option<VerifiedEmail>> {
+    Ok(value
+        .map(|value| domain(VerifiedEmail::parse(&value)))
+        .transpose()?)
+}
+
+fn person_name(value: String) -> Decoded<PersonName> {
+    Ok(domain(PersonName::new(value))?)
+}
+
+fn people(values: Vec<String>) -> Decoded<BTreeSet<PersonId>> {
+    values
+        .into_iter()
+        .map(|value| Ok(person_id(value)?))
+        .collect()
+}
+
+fn origin_text(value: Option<&HttpOrigin>) -> Option<String> {
+    value.map(|origin| origin.as_str().to_owned())
+}
+
+fn invite_state_name(state: InviteState) -> &'static str {
+    match state {
+        InviteState::Open => "open",
+        InviteState::Used => "used",
+        InviteState::Withdrawn => "withdrawn",
+    }
+}
+
+const INVITE_STATES: [InviteState; 3] =
+    [InviteState::Open, InviteState::Used, InviteState::Withdrawn];
+
+fn stored_offers<'a>(
+    offers: impl Iterator<Item = (&'a OrganizationId, &'a ShareSubject, u64)>,
+) -> Vec<StoredOffer> {
+    offers
+        .map(|(organization, subject, revision)| StoredOffer {
+            organization: text(organization),
+            subject: wire_subject(subject),
+            revision,
+        })
+        .collect()
+}
+
+fn offers(stored: Vec<StoredOffer>) -> Decoded<BTreeMap<(OrganizationId, ShareSubject), u64>> {
+    stored
+        .into_iter()
+        .map(|offer| {
+            Ok((
+                (organization(offer.organization)?, subject(offer.subject)?),
+                counter(offer.revision)?,
+            ))
+        })
+        .collect()
+}
+
+fn stored_person(person: &PersonRecord) -> StoredPerson {
+    StoredPerson {
+        id: text(&person.id),
+        bindings: person.bindings.iter().map(wire_binding).collect(),
+        email: person.email.as_ref().map(text),
+        display_name: text(&person.display_name),
+        standing: person.standing.as_str().to_owned(),
+        changed_at: person.changed_at.get(),
+    }
+}
+
+fn person(stored: StoredPerson) -> Decoded<PersonRecord> {
+    Ok(PersonRecord {
+        id: person_id(stored.id)?,
+        bindings: stored
+            .bindings
+            .into_iter()
+            .map(binding)
+            .collect::<Result<_, _>>()?,
+        email: email(stored.email)?,
+        display_name: person_name(stored.display_name)?,
+        standing: parse_enum(&Standing::ALL, &stored.standing, Standing::as_str)?,
+        changed_at: revision(stored.changed_at)?,
+    })
+}
+
+fn stored_record(record: &EnterpriseRecord) -> StoredRecord {
+    StoredRecord {
+        id: text(&record.id),
+        name: text(&record.name),
+        admins: match &record.admins {
+            Admins::Named(people) => StoredAdmins::Named {
+                people: ids(people),
+            },
+            Admins::OfOrganization(organization) => StoredAdmins::OfOrganization {
+                organization: text(organization),
+            },
+        },
+        revision: record.revision.get(),
+        identity: wire_identity(&record.identity),
+        policy: wire_policy(record.policy),
+        orgs: record
+            .orgs
+            .values()
+            .map(|row| StoredOrg {
+                organization: text(&row.organization),
+                name: text(&row.name),
+                keys: wire_keys(&row.keys),
+                origin: origin_text(row.origin.as_ref()),
+                state: row.state.as_str().to_owned(),
+            })
+            .collect(),
+        invites: record
+            .invites
+            .values()
+            .map(|invite| StoredInvite {
+                id: text(&invite.id),
+                organization_name: text(&invite.organization_name),
+                issued_by: text(&invite.issued_by),
+                expires_at_ms: invite.expires_at_ms,
+                state: invite_state_name(invite.state).to_owned(),
+            })
+            .collect(),
+        people: record.people.values().map(stored_person).collect(),
+        publications: record.publications.values().map(wire_publication).collect(),
+        offers: stored_offers(record.offers()),
+        withdrawn: stored_offers(record.withdrawals()),
+        recoveries: record
+            .recoveries
+            .values()
+            .map(|recovery| StoredRecovery {
+                organization: text(&recovery.organization),
+                person: text(&recovery.person),
+                at_revision: recovery.at_revision.get(),
+                requested_by: text(&recovery.requested_by),
+            })
+            .collect(),
+    }
+}
+
+fn record(stored: StoredRecord) -> Decoded<EnterpriseRecord> {
+    let orgs = stored
+        .orgs
+        .into_iter()
+        .map(|row| {
+            let organization = organization(row.organization)?;
+            Ok((
+                organization.clone(),
+                OrgRow {
+                    organization,
+                    name: domain(OrgName::new(row.name))?,
+                    keys: org_keys(row.keys)?,
+                    origin: origin(row.origin)?,
+                    state: parse_enum(&OrgState::ALL, &row.state, OrgState::as_str)?,
+                },
+            ))
+        })
+        .collect::<Decoded<_>>()?;
+    let invites = stored
+        .invites
+        .into_iter()
+        .map(|invite| {
+            let id = invite_id(invite.id)?;
+            Ok((
+                id.clone(),
+                Invite {
+                    id,
+                    organization_name: domain(OrgName::new(invite.organization_name))?,
+                    issued_by: person_id(invite.issued_by)?,
+                    expires_at_ms: milliseconds(invite.expires_at_ms)?,
+                    state: parse_enum(&INVITE_STATES, &invite.state, invite_state_name)?,
+                },
+            ))
+        })
+        .collect::<Decoded<_>>()?;
+    let persons = stored
+        .people
+        .into_iter()
+        .map(|stored| person(stored).map(|person| (person.id.clone(), person)))
+        .collect::<Decoded<_>>()?;
+    let publications = stored
+        .publications
+        .into_iter()
+        .map(|wire| {
+            let kept = publication(wire)?;
+            Ok((kept.organization().clone(), kept))
+        })
+        .collect::<Decoded<_>>()?;
+    let recoveries = stored
+        .recoveries
+        .into_iter()
+        .map(|recovery| {
+            let organization = organization(recovery.organization)?;
+            Ok((
+                organization.clone(),
+                Recovery::from_parts(
+                    organization,
+                    person_id(recovery.person)?,
+                    revision(recovery.at_revision)?,
+                    person_id(recovery.requested_by)?,
+                ),
+            ))
+        })
+        .collect::<Decoded<_>>()?;
+    Ok(EnterpriseRecord {
+        id: enterprise_id(stored.id)?,
+        name: domain(EnterpriseName::new(stored.name))?,
+        admins: match stored.admins {
+            StoredAdmins::Named { people: named } => Admins::Named(people(named)?),
+            StoredAdmins::OfOrganization { organization: org } => {
+                Admins::OfOrganization(organization(org)?)
+            }
+        },
+        revision: revision(stored.revision)?,
+        identity: identity(stored.identity)?,
+        policy: policy(&stored.policy),
+        orgs,
+        invites,
+        people: persons,
+        publications,
+        offers: offers(stored.offers)?,
+        withdrawn: offers(stored.withdrawn)?,
+        recoveries,
+    })
+}
+
+fn stored_actor(actor: &Actor) -> StoredActor {
+    match actor {
+        Actor::Person(person) => StoredActor::Person {
+            person: text(person),
+        },
+        Actor::Organization(organization) => StoredActor::Organization {
+            organization: text(organization),
+        },
+        Actor::Authority => StoredActor::Authority,
+    }
+}
+
+fn actor(stored: StoredActor) -> Decoded<Actor> {
+    Ok(match stored {
+        StoredActor::Person { person } => Actor::Person(person_id(person)?),
+        StoredActor::Organization { organization: org } => Actor::Organization(organization(org)?),
+        StoredActor::Authority => Actor::Authority,
+    })
+}
+
+fn stored_acceptance(acceptance: &Acceptance) -> StoredAcceptance {
+    StoredAcceptance {
+        invite: text(&acceptance.invite),
+        enterprise: text(&acceptance.enterprise),
+        organization: text(&acceptance.organization),
+        current_enterprise: text(&acceptance.current_enterprise),
+        keys: wire_keys(&acceptance.keys),
+        origin: origin_text(acceptance.origin.as_ref()),
+        people: acceptance
+            .people
+            .iter()
+            .map(|joining| StoredJoiningPerson {
+                person: text(&joining.person),
+                binding: wire_binding(&joining.binding),
+            })
+            .collect(),
+    }
+}
+
+fn acceptance(stored: StoredAcceptance) -> Decoded<Acceptance> {
+    Ok(Acceptance {
+        invite: invite_id(stored.invite)?,
+        enterprise: enterprise_id(stored.enterprise)?,
+        organization: organization(stored.organization)?,
+        current_enterprise: enterprise_id(stored.current_enterprise)?,
+        keys: org_keys(stored.keys)?,
+        origin: origin(stored.origin)?,
+        people: stored
+            .people
+            .into_iter()
+            .map(|joining| {
+                Ok(JoiningPerson {
+                    person: person_id(joining.person)?,
+                    binding: binding(joining.binding)?,
+                })
+            })
+            .collect::<Decoded<_>>()?,
+    })
+}
+
+fn stored_change(change: &Change) -> StoredChange {
+    match change {
+        Change::Invite {
+            invite,
+            organization_name,
+            expires_at_ms,
+        } => StoredChange::Invite {
+            invite: text(invite),
+            organization_name: text(organization_name),
+            expires_at_ms: *expires_at_ms,
+        },
+        Change::WithdrawInvite { invite } => StoredChange::WithdrawInvite {
+            invite: text(invite),
+        },
+        Change::Join { acceptance } => StoredChange::Join {
+            acceptance: stored_acceptance(acceptance),
+        },
+        Change::Leave { organization } => StoredChange::Leave {
+            organization: text(organization),
+        },
+        Change::RemoveOrg { organization } => StoredChange::RemoveOrg {
+            organization: text(organization),
+        },
+        Change::FinishLeave {
+            organization,
+            next_of_one,
+        } => StoredChange::FinishLeave {
+            organization: text(organization),
+            next_of_one: text(next_of_one),
+        },
+        Change::SetPolicy { policy } => StoredChange::SetPolicy {
+            policy: wire_policy(*policy),
+        },
+        Change::SetIdentity { identity } => StoredChange::SetIdentity {
+            identity: wire_identity(identity),
+        },
+        Change::SetAdmins { admins } => StoredChange::SetAdmins {
+            admins: ids(admins.people()),
+        },
+        Change::Bind {
+            binding,
+            email,
+            display_name,
+            minted,
+        } => StoredChange::Bind {
+            binding: wire_binding(binding),
+            email: email.as_ref().map(text),
+            display_name: text(display_name),
+            minted: text(minted),
+        },
+        Change::Rename {
+            person,
+            display_name,
+        } => StoredChange::Rename {
+            person: text(person),
+            display_name: text(display_name),
+        },
+        Change::Suspend { person } => StoredChange::Suspend {
+            person: text(person),
+        },
+        Change::Restore { person } => StoredChange::Restore {
+            person: text(person),
+        },
+        Change::Remove { person } => StoredChange::Remove {
+            person: text(person),
+        },
+        Change::RecoverAdmin {
+            organization,
+            person,
+        } => StoredChange::RecoverAdmin {
+            organization: text(organization),
+            person: text(person),
+        },
+        Change::Offer {
+            resource_org,
+            subject,
+            offer_revision,
+        } => StoredChange::Offer {
+            resource_org: text(resource_org),
+            subject: wire_subject(subject),
+            offer_revision: *offer_revision,
+        },
+        Change::WithdrawOffer {
+            resource_org,
+            subject,
+            offer_revision,
+        } => StoredChange::WithdrawOffer {
+            resource_org: text(resource_org),
+            subject: wire_subject(subject),
+            offer_revision: *offer_revision,
+        },
+        Change::Publish { publication } => StoredChange::Publish {
+            publication: wire_publication(publication),
+        },
+    }
+}
+
+fn change(stored: StoredChange) -> Decoded<Change> {
+    Ok(match stored {
+        StoredChange::Invite {
+            invite,
+            organization_name,
+            expires_at_ms,
+        } => Change::Invite {
+            invite: invite_id(invite)?,
+            organization_name: domain(OrgName::new(organization_name))?,
+            expires_at_ms: milliseconds(expires_at_ms)?,
+        },
+        StoredChange::WithdrawInvite { invite } => Change::WithdrawInvite {
+            invite: invite_id(invite)?,
+        },
+        StoredChange::Join { acceptance: stored } => Change::Join {
+            acceptance: acceptance(stored)?,
+        },
+        StoredChange::Leave { organization: org } => Change::Leave {
+            organization: organization(org)?,
+        },
+        StoredChange::RemoveOrg { organization: org } => Change::RemoveOrg {
+            organization: organization(org)?,
+        },
+        StoredChange::FinishLeave {
+            organization: org,
+            next_of_one,
+        } => Change::FinishLeave {
+            organization: organization(org)?,
+            next_of_one: enterprise_id(next_of_one)?,
+        },
+        StoredChange::SetPolicy { policy: wire } => Change::SetPolicy {
+            policy: policy(&wire),
+        },
+        StoredChange::SetIdentity { identity: wire } => Change::SetIdentity {
+            identity: identity(wire)?,
+        },
+        StoredChange::SetAdmins { admins } => {
+            let admins = people(admins)?;
+            if admins.len() > MAX_ENTERPRISE_ADMINS {
+                return Err(CodecError("admins: too many".into()));
+            }
+            Change::SetAdmins {
+                admins: domain(AdminSet::new(admins))?,
+            }
+        }
+        StoredChange::Bind {
+            binding: wire,
+            email: stored,
+            display_name,
+            minted,
+        } => Change::Bind {
+            binding: binding(wire)?,
+            email: email(stored)?,
+            display_name: person_name(display_name)?,
+            minted: person_id(minted)?,
+        },
+        StoredChange::Rename {
+            person,
+            display_name,
+        } => Change::Rename {
+            person: person_id(person)?,
+            display_name: person_name(display_name)?,
+        },
+        StoredChange::Suspend { person } => Change::Suspend {
+            person: person_id(person)?,
+        },
+        StoredChange::Restore { person } => Change::Restore {
+            person: person_id(person)?,
+        },
+        StoredChange::Remove { person } => Change::Remove {
+            person: person_id(person)?,
+        },
+        StoredChange::RecoverAdmin {
+            organization: org,
+            person,
+        } => Change::RecoverAdmin {
+            organization: organization(org)?,
+            person: person_id(person)?,
+        },
+        StoredChange::Offer {
+            resource_org,
+            subject: wire,
+            offer_revision,
+        } => Change::Offer {
+            resource_org: organization(resource_org)?,
+            subject: subject(wire)?,
+            offer_revision: counter(offer_revision)?,
+        },
+        StoredChange::WithdrawOffer {
+            resource_org,
+            subject: wire,
+            offer_revision,
+        } => Change::WithdrawOffer {
+            resource_org: organization(resource_org)?,
+            subject: subject(wire)?,
+            offer_revision: counter(offer_revision)?,
+        },
+        StoredChange::Publish { publication: wire } => Change::Publish {
+            publication: publication(wire)?,
+        },
+    })
+}
+
+fn stored_outcome(outcome: &AuditOutcome) -> StoredOutcome {
+    match outcome {
+        AuditOutcome::Founded { revision } => StoredOutcome::Founded {
+            revision: revision.get(),
+        },
+        AuditOutcome::Committed {
+            revision,
+            retired,
+            created,
+        } => StoredOutcome::Committed {
+            revision: revision.get(),
+            retired: retired.as_ref().map(text),
+            created: created.as_ref().map(text),
+        },
+        AuditOutcome::SplitFrom {
+            enterprise,
+            revision,
+        } => StoredOutcome::SplitFrom {
+            enterprise: text(enterprise),
+            revision: revision.get(),
+        },
+        AuditOutcome::RetiredInto {
+            enterprise,
+            revision,
+        } => StoredOutcome::RetiredInto {
+            enterprise: text(enterprise),
+            revision: revision.get(),
+        },
+        AuditOutcome::Refused(refusal) => StoredOutcome::Refused {
+            refusal: refusal.as_str().to_owned(),
+        },
+    }
+}
+
+fn outcome(stored: StoredOutcome) -> Decoded<AuditOutcome> {
+    Ok(match stored {
+        StoredOutcome::Founded { revision: at } => AuditOutcome::Founded {
+            revision: revision(at)?,
+        },
+        StoredOutcome::Committed {
+            revision: at,
+            retired,
+            created,
+        } => AuditOutcome::Committed {
+            revision: revision(at)?,
+            retired: retired.map(enterprise_id).transpose()?,
+            created: created.map(enterprise_id).transpose()?,
+        },
+        StoredOutcome::SplitFrom {
+            enterprise,
+            revision: at,
+        } => AuditOutcome::SplitFrom {
+            enterprise: enterprise_id(enterprise)?,
+            revision: revision(at)?,
+        },
+        StoredOutcome::RetiredInto {
+            enterprise,
+            revision: at,
+        } => AuditOutcome::RetiredInto {
+            enterprise: enterprise_id(enterprise)?,
+            revision: revision(at)?,
+        },
+        StoredOutcome::Refused { refusal } => {
+            AuditOutcome::Refused(parse_enum(&Refusal::ALL, &refusal, Refusal::as_str)?)
+        }
+    })
+}
+
+fn stored_audit(entry: &AuditEntry) -> StoredAudit {
+    StoredAudit {
+        enterprise: text(entry.enterprise()),
+        actor: stored_actor(entry.actor()),
+        at_ms: entry.at_ms(),
+        cause: match entry.cause() {
+            AuditCause::Founding => StoredCause::Founding,
+            AuditCause::Request {
+                enterprise,
+                before,
+                change,
+                permission,
+            } => StoredCause::Request {
+                enterprise: text(enterprise),
+                before: before.get(),
+                change: Box::new(stored_change(change)),
+                permission: StoredPermission {
+                    allowed: permission.allowed,
+                    checked_at: permission.checked_at.get(),
+                },
+            },
+        },
+        outcome: stored_outcome(entry.outcome()),
+    }
+}
+
+fn audit(stored: StoredAudit) -> Decoded<AuditEntry> {
+    Ok(AuditEntry {
+        enterprise: enterprise_id(stored.enterprise)?,
+        actor: actor(stored.actor)?,
+        at_ms: milliseconds(stored.at_ms)?,
+        cause: match stored.cause {
+            StoredCause::Founding => AuditCause::Founding,
+            StoredCause::Request {
+                enterprise,
+                before,
+                change: stored,
+                permission,
+            } => AuditCause::Request {
+                enterprise: enterprise_id(enterprise)?,
+                before: revision(before)?,
+                change: Box::new(change(*stored)?),
+                permission: Permission {
+                    allowed: permission.allowed,
+                    checked_at: revision(permission.checked_at)?,
+                },
+            },
+        },
+        outcome: outcome(stored.outcome)?,
+    })
+}
+
+fn encode<T: Serialize>(value: &T) -> Decoded<Vec<u8>> {
+    serde_json::to_vec(value).map_err(|error| CodecError(error.to_string()))
+}
+
+fn parse<T: serde::de::DeserializeOwned>(bytes: &[u8]) -> Decoded<T> {
+    serde_json::from_slice(bytes).map_err(|error| CodecError(error.to_string()))
+}
+
+pub fn encode_record(value: &EnterpriseRecord) -> Decoded<Vec<u8>> {
+    encode(&stored_record(value))
+}
+
+pub fn decode_record(bytes: &[u8]) -> Decoded<EnterpriseRecord> {
+    record(parse(bytes)?)
+}
+
+pub fn encode_audit(entry: &AuditEntry) -> Decoded<Vec<u8>> {
+    encode(&stored_audit(entry))
+}
+
+pub fn decode_audit(bytes: &[u8]) -> Decoded<AuditEntry> {
+    audit(parse(bytes)?)
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use crate::domain::Revision;
+    use crate::domain::{
+        ClientId, Issuer, MembershipSource, OrgKeys, OrgPolicy, OrgPublication, PublicationParts,
+        Subject,
+    };
+    use crate::domain::{Directory, IdentitySource, Sharing};
+    use nessa_auth::domain::pairing::DeviceKey;
+    use nessa_auth::domain::{GroupId, GroupName};
+
+    fn org(name: &str) -> OrganizationId {
+        OrganizationId::new(name).unwrap()
+    }
+
+    fn pid(seed: u8) -> PersonId {
+        PersonId::from_random([seed; 17])
+    }
+
+    fn keys(seed: u8) -> OrgKeys {
+        OrgKeys::new(vec![DeviceKey::new([seed; DeviceKey::LENGTH])]).unwrap()
+    }
+
+    fn bound(subject: &str) -> crate::domain::Binding {
+        crate::domain::Binding {
+            issuer: Issuer::new("https://sign-in.example").unwrap(),
+            client: ClientId::new("nessa").unwrap(),
+            subject: Subject::new(subject).unwrap(),
+        }
+    }
+
+    fn team() -> ShareSubject {
+        ShareSubject::Team {
+            organization: org("o2"),
+            group: GroupId::new("g1").unwrap(),
+        }
+    }
+
+    fn published() -> OrgPublication {
+        OrgPublication::new(PublicationParts {
+            organization: org("o1"),
+            revision: 3,
+            policy: Some(OrgPolicy {
+                directory: Directory::Hidden,
+                sharing_out: Sharing::Off,
+                sharing_in: Sharing::On,
+            }),
+            members: BTreeSet::from([pid(1), pid(2)]),
+            admins: BTreeSet::from([pid(1)]),
+            teams: BTreeMap::from([(GroupId::new("g1").unwrap(), GroupName::new("Team").unwrap())]),
+            team_members: BTreeMap::from([(GroupId::new("g1").unwrap(), BTreeSet::from([pid(2)]))]),
+            needs: BTreeSet::from([ShareSubject::Person(pid(3))]),
+            keys: keys(4),
+            origin: HttpOrigin::parse("https://o1.example"),
+        })
+        .unwrap()
+    }
+
+    fn full() -> EnterpriseRecord {
+        let person = PersonRecord::from_parts(
+            pid(1),
+            BTreeSet::from([bound("sub-1"), bound("sub-1b")]),
+            Some(VerifiedEmail::parse("one@example.com").unwrap()),
+            PersonName::new("One").unwrap(),
+            Standing::Suspended,
+            Revision::new(4).unwrap(),
+        );
+        let quiet = PersonRecord::from_parts(
+            pid(2),
+            BTreeSet::from([bound("sub-2")]),
+            None,
+            PersonName::new("Two").unwrap(),
+            Standing::Removed,
+            Revision::FIRST,
+        );
+        EnterpriseRecord {
+            id: EnterpriseId::new("ent-e").unwrap(),
+            name: EnterpriseName::new("Example").unwrap(),
+            admins: Admins::Named(BTreeSet::from([pid(1)])),
+            revision: Revision::new(9).unwrap(),
+            identity: IdentitySource {
+                issuer: Issuer::new("https://sign-in.example").unwrap(),
+                client: ClientId::new("nessa").unwrap(),
+                membership: MembershipSource::Feed,
+            },
+            policy: OrgPolicy {
+                directory: Directory::Hidden,
+                sharing_out: Sharing::On,
+                sharing_in: Sharing::Off,
+            },
+            orgs: BTreeMap::from([
+                (
+                    org("o1"),
+                    OrgRow {
+                        organization: org("o1"),
+                        name: OrgName::new("Org one").unwrap(),
+                        keys: keys(4),
+                        origin: HttpOrigin::parse("https://o1.example"),
+                        state: OrgState::Leaving,
+                    },
+                ),
+                (
+                    org("o2"),
+                    OrgRow {
+                        organization: org("o2"),
+                        name: OrgName::new("Org two").unwrap(),
+                        keys: keys(5),
+                        origin: None,
+                        state: OrgState::Joined,
+                    },
+                ),
+            ]),
+            invites: BTreeMap::from([(
+                InviteId::new("inv-1").unwrap(),
+                Invite {
+                    id: InviteId::new("inv-1").unwrap(),
+                    organization_name: OrgName::new("Org three").unwrap(),
+                    issued_by: pid(1),
+                    expires_at_ms: 1_000,
+                    state: InviteState::Withdrawn,
+                },
+            )]),
+            people: BTreeMap::from([(pid(1), person), (pid(2), quiet)]),
+            publications: BTreeMap::from([(org("o1"), published())]),
+            offers: BTreeMap::from([((org("o1"), team()), 2)]),
+            withdrawn: BTreeMap::from([((org("o2"), ShareSubject::Person(pid(1))), 5)]),
+            recoveries: BTreeMap::from([(
+                org("o2"),
+                Recovery::from_parts(org("o2"), pid(2), Revision::new(7).unwrap(), pid(1)),
+            )]),
+        }
+    }
+
+    fn every_change() -> Vec<Change> {
+        vec![
+            Change::Invite {
+                invite: InviteId::new("inv-2").unwrap(),
+                organization_name: OrgName::new("Org").unwrap(),
+                expires_at_ms: 7,
+            },
+            Change::WithdrawInvite {
+                invite: InviteId::new("inv-2").unwrap(),
+            },
+            Change::Join {
+                acceptance: Acceptance {
+                    invite: InviteId::new("inv-2").unwrap(),
+                    enterprise: EnterpriseId::new("ent-e").unwrap(),
+                    organization: org("o3"),
+                    current_enterprise: EnterpriseId::new("solo-o3").unwrap(),
+                    keys: keys(6),
+                    origin: HttpOrigin::parse("https://o3.example"),
+                    people: vec![JoiningPerson {
+                        person: pid(3),
+                        binding: bound("sub-3"),
+                    }],
+                },
+            },
+            Change::Leave {
+                organization: org("o1"),
+            },
+            Change::RemoveOrg {
+                organization: org("o2"),
+            },
+            Change::FinishLeave {
+                organization: org("o1"),
+                next_of_one: EnterpriseId::new("solo-next").unwrap(),
+            },
+            Change::SetPolicy {
+                policy: OrgPolicy::OPEN,
+            },
+            Change::SetIdentity {
+                identity: IdentitySource {
+                    issuer: Issuer::new("https://other.example").unwrap(),
+                    client: ClientId::new("nessa").unwrap(),
+                    membership: MembershipSource::Roster,
+                },
+            },
+            Change::SetAdmins {
+                admins: AdminSet::new(BTreeSet::from([pid(1), pid(2)])).unwrap(),
+            },
+            Change::Bind {
+                binding: bound("sub-4"),
+                email: Some(VerifiedEmail::parse("four@example.com").unwrap()),
+                display_name: PersonName::new("Four").unwrap(),
+                minted: pid(4),
+            },
+            Change::Rename {
+                person: pid(1),
+                display_name: PersonName::new("Uno").unwrap(),
+            },
+            Change::Suspend { person: pid(1) },
+            Change::Restore { person: pid(1) },
+            Change::Remove { person: pid(2) },
+            Change::RecoverAdmin {
+                organization: org("o2"),
+                person: pid(2),
+            },
+            Change::Offer {
+                resource_org: org("o1"),
+                subject: team(),
+                offer_revision: 3,
+            },
+            Change::WithdrawOffer {
+                resource_org: org("o1"),
+                subject: ShareSubject::Person(pid(2)),
+                offer_revision: 4,
+            },
+            Change::Publish {
+                publication: published(),
+            },
+        ]
+    }
+
+    #[test]
+    fn a_record_with_every_field_set_reads_back_unchanged() {
+        let record = full();
+        let bytes = encode_record(&record).unwrap();
+        assert_eq!(decode_record(&bytes).unwrap(), record);
+        let mut alone = full();
+        alone.admins = Admins::OfOrganization(org("o2"));
+        let bytes = encode_record(&alone).unwrap();
+        assert_eq!(decode_record(&bytes).unwrap(), alone);
+    }
+
+    #[test]
+    fn every_change_and_outcome_reads_back_unchanged_in_its_audit_entry() {
+        let changes = every_change();
+        assert_eq!(
+            changes
+                .iter()
+                .map(Change::action)
+                .collect::<BTreeSet<_>>()
+                .len(),
+            crate::domain::Action::ALL.len()
+        );
+        let outcomes = [
+            AuditOutcome::Committed {
+                revision: Revision::new(2).unwrap(),
+                retired: Some(EnterpriseId::new("solo-o3").unwrap()),
+                created: None,
+            },
+            AuditOutcome::Committed {
+                revision: Revision::new(2).unwrap(),
+                retired: None,
+                created: Some(EnterpriseId::new("solo-next").unwrap()),
+            },
+            AuditOutcome::SplitFrom {
+                enterprise: EnterpriseId::new("ent-e").unwrap(),
+                revision: Revision::FIRST,
+            },
+            AuditOutcome::RetiredInto {
+                enterprise: EnterpriseId::new("ent-e").unwrap(),
+                revision: Revision::new(3).unwrap(),
+            },
+        ];
+        let actors = [
+            Actor::Person(pid(1)),
+            Actor::Organization(org("o1")),
+            Actor::Authority,
+        ];
+        let mut entries = vec![AuditEntry::founded(
+            EnterpriseId::new("ent-e").unwrap(),
+            Revision::FIRST,
+            Actor::Authority,
+            3,
+        )];
+        for (index, change) in changes.iter().enumerate() {
+            let outcome = if index < outcomes.len() {
+                outcomes[index].clone()
+            } else {
+                AuditOutcome::Refused(Refusal::ALL[index % Refusal::ALL.len()])
+            };
+            entries.push(AuditEntry {
+                enterprise: EnterpriseId::new("ent-e").unwrap(),
+                actor: actors[index % actors.len()].clone(),
+                at_ms: index as u64,
+                cause: AuditCause::Request {
+                    enterprise: EnterpriseId::new("ent-e").unwrap(),
+                    before: Revision::new(index as u64 + 1).unwrap(),
+                    change: Box::new(change.clone()),
+                    permission: Permission {
+                        allowed: index % 2 == 0,
+                        checked_at: Revision::FIRST,
+                    },
+                },
+                outcome,
+            });
+        }
+        for refusal in Refusal::ALL {
+            entries.push(AuditEntry {
+                outcome: AuditOutcome::Refused(refusal),
+                ..entries[1].clone()
+            });
+        }
+        for entry in entries {
+            let bytes = encode_audit(&entry).unwrap();
+            assert_eq!(decode_audit(&bytes).unwrap(), entry);
+        }
+    }
+
+    #[test]
+    fn a_stored_body_with_an_unknown_field_or_value_is_refused() {
+        let mut stored: serde_json::Value =
+            serde_json::from_slice(&encode_record(&full()).unwrap()).unwrap();
+        stored["extra"] = serde_json::json!(1);
+        assert!(decode_record(&serde_json::to_vec(&stored).unwrap()).is_err());
+        let mut stored: serde_json::Value =
+            serde_json::from_slice(&encode_record(&full()).unwrap()).unwrap();
+        stored["people"][0]["standing"] = serde_json::json!("gone");
+        assert!(decode_record(&serde_json::to_vec(&stored).unwrap()).is_err());
+    }
+}

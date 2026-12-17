@@ -145,6 +145,7 @@ import { probes as enterprisePersonLifecycle } from "./probes/person-lifecycle.m
 import { probes as enterpriseVisitorSession } from "./probes/visitor-session.mjs"
 import { probes as enterpriseVisitorConnection } from "./probes/visitor-connection.mjs"
 import { probes as enterpriseCrossOrgShare } from "./probes/cross-org-share.mjs"
+import { probes as enterpriseAuthorityStoreWrite } from "./probes/authority-store-write.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
@@ -292,6 +293,7 @@ const probes = [
   ...enterpriseVisitorSession,
   ...enterpriseVisitorConnection,
   ...enterpriseCrossOrgShare,
+  ...enterpriseAuthorityStoreWrite,
   ...agentRuntimes,
   ...desktopAgentRuntimes,
   ...desktopAgentEnable,

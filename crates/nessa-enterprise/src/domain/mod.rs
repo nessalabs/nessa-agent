@@ -8,8 +8,8 @@ mod visitor;
 
 pub use audit::{AuditCause, AuditEntry, AuditOutcome, AuditedRequest};
 pub use change::{
-    decide, found, Acceptance, Action, Actor, Change, ChangeFacts, Commit, Decision, JoiningPerson,
-    OrgHolder, Permission, Refusal,
+    decide, found, holder_among, Acceptance, Action, Actor, Change, ChangeFacts, Commit, Decision,
+    JoiningPerson, OrgHolder, Permission, Refusal,
 };
 pub use publication::{
     accept_needs, OrgKeys, OrgPublication, PublicationParts, ShareSubject, MAX_NEEDS,
