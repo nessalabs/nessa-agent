@@ -73,7 +73,8 @@
     :where(
       [data-slot="dialog"],
       [data-slot="dialog-body"],
-      [data-slot="dialog"] :is(input, textarea)
+      input:not([type="checkbox"], [type="radio"], [type="range"]),
+      textarea
     )
   ) {
   outline: var(--settings-focus-outline);
