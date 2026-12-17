@@ -55,7 +55,7 @@ export default story(
       )
 
       const backButton = page.getByRole("button", { name: "Back", exact: true })
-      const closeButton = page.getByRole("button", { name: "Close", exact: true })
+      const closeButton = page.getByRole("button", { name: "Close setup", exact: true })
       const getStartedButton = page.getByRole("button", {
         name: "Get started",
         exact: true,

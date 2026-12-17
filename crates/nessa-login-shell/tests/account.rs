@@ -417,11 +417,10 @@ fn spec_hostrt_014_recapture_kills_the_old() {
     let _ = fs::remove_dir_all(&directory);
 }
 
-const HOLDER: &str = "NESSA_LOGIN_SHELL_TEST_HOLDER";
-
 #[cfg(target_os = "linux")]
 #[test]
 fn spec_hostrt_045_capture_dies_with_gateway() {
+    const HOLDER: &str = "NESSA_LOGIN_SHELL_TEST_HOLDER";
     if let Some(directory) = std::env::var_os(HOLDER) {
         let directory = PathBuf::from(directory);
         let _ = AccountLoginShell::probing(
