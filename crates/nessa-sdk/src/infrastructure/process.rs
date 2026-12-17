@@ -490,8 +490,10 @@ impl ProcessScope {
     ///
     /// The builder receives the directory only while constructing the command;
     /// callers cannot attach an arbitrary path to this process's cleanup authority.
+    /// A builder that refuses spawns nothing: its refusal comes back with the
+    /// directory, for the failure's recovery to release.
     pub(crate) fn spawn_with_private_directory(
-        build: impl FnOnce(&Path) -> Command,
+        build: impl FnOnce(&Path) -> Result<Command, AgentError>,
     ) -> Result<(Self, PathBuf), ProcessStartFailure> {
         Self::spawn_with_private_directory_using(build, None, Arc::new(FilesystemDirectoryReleaser))
     }
@@ -499,7 +501,7 @@ impl ProcessScope {
     /// [`Self::spawn_with_private_directory`] under `lease`, as
     /// [`Self::spawn_admitted`] holds its child.
     pub(crate) fn spawn_admitted_with_private_directory(
-        build: impl FnOnce(&Path) -> Command,
+        build: impl FnOnce(&Path) -> Result<Command, AgentError>,
         lease: Box<dyn OpeningLease>,
     ) -> Result<(Self, PathBuf), ProcessStartFailure> {
         Self::spawn_with_private_directory_using(
@@ -510,7 +512,7 @@ impl ProcessScope {
     }
 
     fn spawn_with_private_directory_using(
-        build: impl FnOnce(&Path) -> Command,
+        build: impl FnOnce(&Path) -> Result<Command, AgentError>,
         lease: Option<Box<dyn OpeningLease>>,
         releaser: Arc<dyn DirectoryReleaser>,
     ) -> Result<(Self, PathBuf), ProcessStartFailure> {
@@ -520,7 +522,11 @@ impl ProcessScope {
             .map_err(|error| AgentError::Transport(error.to_string()))?;
         let path = directory.path().to_path_buf();
         let retained = RetainedDirectory::with_releaser(directory.keep(), releaser);
-        match Self::spawn_leased(build(&path), lease) {
+        let command = match build(&path) {
+            Ok(command) => command,
+            Err(cause) => return Err(ProcessStartFailure::with_recovery(cause, retained)),
+        };
+        match Self::spawn_leased(command, lease) {
             Ok(mut scope) => {
                 scope.retained_directory = Some(retained);
                 Ok((scope, path))

@@ -377,7 +377,29 @@ export const probes = [
     name: "LocalTabTitle safety weakening",
     expectedRules: ["EditedTitleRetained"],
     mutate: (spec) =>
-      spec.replace('IF tab \\in edited THEN @ ELSE "new-gateway"', '"new-gateway"'),
+      spec.replace('IF tab \\in edited \\/ gw[tab] = "none"', 'IF gw[tab] = "none"'),
+  },
+  {
+    document: "desktop-chat-rename-a-tab-and-inspect-conversation-details",
+    name: "A later message titles the conversation again",
+    expectedRules: ["MessageKeepsTitle"],
+    mutate: (spec) => spec.replace('IF @ = "none" THEN "first" ELSE @', '"first"'),
+  },
+  {
+    document: "desktop-chat-rename-a-tab-and-inspect-conversation-details",
+    name: "The panel's rename renames the gateway conversation",
+    expectedRules: ["LocalRenameStaysLocal"],
+    mutate: (spec) =>
+      spec.replace(
+        '/\\ edited\' = edited \\cup {tab}\n  /\\ UNCHANGED <<gw, listed>>',
+        '/\\ edited\' = edited \\cup {tab}\n  /\\ gw\' = [gw EXCEPT ![tab] = "renamed"]\n  /\\ UNCHANGED listed',
+      ),
+  },
+  {
+    document: "desktop-chat-rename-a-tab-and-inspect-conversation-details",
+    name: "An unedited tab keeps its first title after a rename elsewhere",
+    expectedRules: ["DerivedFollowsGateway"],
+    mutate: (spec) => spec.replace("ELSE gw[tab]]", 'ELSE "first"]'),
   },
   {
     document: "desktop-mcp-integration-management",
@@ -731,6 +753,16 @@ export const probes = [
       spec.replace(
         "/\\ resume.pending = resume.committed\n  /\\ resume' = [resume EXCEPT !.pending = 0, !.released = resume.staged, !.staged = FALSE]",
         "/\\ resume' = [resume EXCEPT !.released = resume.staged, !.staged = FALSE]",
+      ),
+  },
+  {
+    document: "desktop-terminal-helper",
+    name: "Apply an old link's clear after the current one was acknowledged",
+    expectedRules: ["AckedSaveStays"],
+    mutate: (spec) =>
+      spec.replace(
+        "  /\\ resume.committed # 0\n  /\\ UNCHANGED resume\n",
+        "  /\\ resume.committed # 0\n  /\\ resume' = [resume EXCEPT !.disk = FALSE]\n",
       ),
   },
   {

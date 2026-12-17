@@ -159,11 +159,9 @@ export function setupAgents(): readonly AgentChoice[] {
   return described.filter((choice) => choice.offeredAtSetup)
 }
 
-/** The described agents that ask before every tool call, which team profiles
- * and terminal programs run. */
-export function toolAskingAgents(): readonly AgentId[] {
+export function teamProfileAgents(): readonly AgentId[] {
   return described
-    .filter((choice) => choice.description.asksBeforeEveryTool)
+    .filter((choice) => choice.description.runsTeamProfiles)
     .map((choice) => choice.id)
 }
 

@@ -61,7 +61,7 @@ impl DirectoryReleaser for ScriptedReleaser {
 #[tokio::test]
 async fn private_directory_is_removed_only_after_process_cleanup_is_confirmed() {
     let (mut scope, directory) =
-        ProcessScope::spawn_with_private_directory(|_| waiting_command()).unwrap();
+        ProcessScope::spawn_with_private_directory(|_| Ok(waiting_command())).unwrap();
     assert!(directory.is_dir());
     scope
         .cleanup(Duration::from_millis(50), Duration::from_secs(2))
@@ -79,7 +79,7 @@ async fn cancelled_directory_release_keeps_the_same_owned_task_for_retry() {
         release: Mutex::new(Some(release_rx)),
     });
     let (mut scope, directory) =
-        ProcessScope::spawn_with_private_directory_using(|_| waiting_command(), None, releaser)
+        ProcessScope::spawn_with_private_directory_using(|_| Ok(waiting_command()), None, releaser)
             .unwrap();
 
     {
@@ -110,7 +110,7 @@ async fn timed_out_directory_release_is_awaited_again_without_starting_another()
         release: Mutex::new(Some(release_rx)),
     });
     let (mut scope, directory) =
-        ProcessScope::spawn_with_private_directory_using(|_| exiting_command(), None, releaser)
+        ProcessScope::spawn_with_private_directory_using(|_| Ok(exiting_command()), None, releaser)
             .unwrap();
 
     assert_eq!(
@@ -133,7 +133,7 @@ async fn failed_directory_release_is_retried_after_process_cleanup() {
         steps: Mutex::new(VecDeque::from([ReleaseStep::Fail, ReleaseStep::Remove])),
     });
     let (mut scope, directory) =
-        ProcessScope::spawn_with_private_directory_using(|_| waiting_command(), None, releaser)
+        ProcessScope::spawn_with_private_directory_using(|_| Ok(waiting_command()), None, releaser)
             .unwrap();
 
     assert_eq!(
@@ -164,7 +164,7 @@ async fn spawn_failure_retains_directory_until_failed_release_is_retried() {
     let failure = match ProcessScope::spawn_with_private_directory_using(
         |directory| {
             *observed.lock().unwrap() = Some(directory.to_path_buf());
-            Command::new("/definitely/not/a/real/nessa-agent-provider")
+            Ok(Command::new("/definitely/not/a/real/nessa-agent-provider"))
         },
         None,
         releaser,
@@ -188,9 +188,35 @@ async fn spawn_failure_retains_directory_until_failed_release_is_retried() {
 }
 
 #[tokio::test]
+async fn a_refused_build_spawns_nothing_and_releases_its_home() {
+    let observed = Mutex::new(None);
+    let failure = match ProcessScope::spawn_with_private_directory(|directory| {
+        *observed.lock().unwrap() = Some(directory.to_path_buf());
+        std::fs::write(directory.join("spawned"), b"").unwrap();
+        Err(AgentError::Configuration("refused before the spawn".into()))
+    }) {
+        Ok(_) => panic!("a refused build spawned a process"),
+        Err(failure) => failure,
+    };
+    let (cause, recovery) = failure.into_parts();
+    assert_eq!(
+        cause,
+        AgentError::Configuration("refused before the spawn".into())
+    );
+    let directory = observed.lock().unwrap().clone().unwrap();
+    assert!(directory.is_dir(), "the home waits for the recovery");
+    recovery
+        .expect("a refused build hands its home to the recovery")
+        .release(Duration::from_secs(2))
+        .await
+        .unwrap();
+    assert!(!directory.exists());
+}
+
+#[tokio::test]
 async fn dropping_an_unconfirmed_process_retains_its_private_directory() {
     let (scope, directory) =
-        ProcessScope::spawn_with_private_directory(|_| waiting_command()).unwrap();
+        ProcessScope::spawn_with_private_directory(|_| Ok(waiting_command())).unwrap();
     let group = scope.group();
     drop(scope);
     assert!(directory.is_dir());
@@ -203,7 +229,7 @@ async fn dropping_an_unconfirmed_process_retains_its_private_directory() {
     .unwrap();
 
     let (mut replacement, replacement_directory) =
-        ProcessScope::spawn_with_private_directory(|_| waiting_command()).unwrap();
+        ProcessScope::spawn_with_private_directory(|_| Ok(waiting_command())).unwrap();
     assert_ne!(replacement_directory, directory);
     assert!(
         directory.is_dir(),

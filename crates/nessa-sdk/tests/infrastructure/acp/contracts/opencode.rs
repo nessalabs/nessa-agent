@@ -51,7 +51,7 @@ impl HarnessSupervisor {
                 .arg("--supervised-root")
                 .arg(root)
                 .args(&arguments);
-            command
+            Ok(command)
         });
         let (mut scope, root) = match started {
             Ok(started) => started,

@@ -49,15 +49,19 @@ model:
     ProfileEdit: The person changed their shell profile; nothing notices yet.
     Launch: A conversation start is admitted.
     Readiness: A readiness answer (auth status) runs under the launch environment.
+    GatewayStops: The gateway stops, however it stops, while a capture runs; the
+      capture's shell goes with it.
 modelCheck:
+  sourceRevision: "5f9b6d46f9d6eef603e2c8973c83344d7689377a"
   checker: tlc-1.7.4
-  date: 2026-12-10T05:17:54.099Z
+  date: 2026-12-17T05:40:10.561Z
   config: tla/services/gateway/HostRuntimeResolution.cfg
-  modelDigest: d6d7d59dfc4d7d9e08c0a684d95fd09816c091a86d643c5b7b025445636bc5a6
-  states: 1320
+  modelDigest: 3600051f808dbb1f74f976554f09dff1a3549a782decadd1a30ea489fe15fefe
+  states: 1321
   held:
     - TypeOK
     - SingleFlight
+    - NoCaptureOutlivesGateway
     - NoMissingWhileCapturing
     - KnownTruthful
     - CaptureTruthful
@@ -276,7 +280,12 @@ Per agent, one `generation` (C7). It goes up on every input: a capture that
 lands, a snapshot publish, a pin change, a Re-check, an external re-probe. An
 answer stamped with an older generation is dropped when it lands. Captures
 are single flight: a Re-check kills the running capture before starting the
-next, so there is never more than one.
+next, so there is never more than one. The capture's shell runs in its own
+session, so a signal to the gateway's process group does not reach it; on
+Linux the kernel kills it when the gateway goes (parent-death signal, set
+before the shell starts and checked against a parent already gone). On other
+systems a gateway that stops without dropping its environment can leave the
+shell to finish on its own.
 
 ## Rules (checked by HostRuntimeResolution)
 
@@ -287,6 +296,7 @@ next, so there is never more than one.
 | HOSTRT-004 Shadowed only when a later candidate is verified newer and in band | `ShadowedOnlyWithNewer` |
 | HOSTRT-005 After the last change and a Re-check, the status settles on what disk and profile say (needs a Re-check or an external re-probe: nothing watches files) | `Converges` (liveness) |
 | HOSTRT-014 At most one capture is in flight; Re-check supersedes it | `SingleFlight` |
+| HOSTRT-045 No capture's shell outlives the gateway that started it, however the gateway stops | `NoCaptureOutlivesGateway` |
 | HOSTRT-015 Ready is never reported below the minimum of the current snapshot, provisional included | `ReadyInBand` |
 | HOSTRT-016 The candidate that wins is the first present one in C1 order | `OrderFollowsContract` |
 | HOSTRT-017 No launch and no readiness answer without the launch environment of the current capture | `LaunchHasCapturedEnv` |

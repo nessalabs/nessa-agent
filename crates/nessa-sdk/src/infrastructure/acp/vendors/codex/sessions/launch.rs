@@ -156,8 +156,9 @@ impl VendorWire for super::super::Codex {
         command: &mut Command,
         allowed: bool,
         _private_home: Option<&Path>,
-    ) {
+    ) -> Result<(), AgentError> {
         command.envs(Self::launch_environment(binding, allowed));
+        Ok(())
     }
 
     fn restores_saved_context(_has_invocations: bool) -> bool {

@@ -202,6 +202,7 @@ export function inShard<T>(
 export type Planned = LoadedCheck & {
   readonly profile: ProfileName
   readonly budgetMinutes?: number
+  readonly checkMinutes?: number
   readonly unreached?: string
 }
 
@@ -217,6 +218,7 @@ export function plan(
     if (!runsOnEngine(entry.check, options.engine)) continue
     let profile: ProfileName = options.profile ?? "quiet"
     let budgetMinutes: number | undefined
+    let checkMinutes: number | undefined
     if (options.tier !== undefined) {
       const area = readAreaPlan(join(root, entry.area, "ci.json"))
       const tier = area?.tiers[options.tier]
@@ -225,6 +227,7 @@ export function plan(
       if (tier.only && !tier.only.includes(kind)) continue
       profile = options.profile ?? tier.profile
       budgetMinutes = area?.budgetMinutes[options.tier]
+      checkMinutes = area?.checkMinutes[options.tier]
     } else if (options.profile === undefined && entry.check.kind === "modelRun") {
       profile = "default"
     }
@@ -234,6 +237,7 @@ export function plan(
       ...entry,
       profile,
       ...(budgetMinutes === undefined ? {} : { budgetMinutes }),
+      ...(checkMinutes === undefined ? {} : { checkMinutes }),
       ...(unreached === undefined ? {} : { unreached }),
     })
   }
@@ -341,13 +345,16 @@ function deadline(
 ): { readonly signal?: AbortSignal; clear(): void } {
   const budget = entry.budgetMinutes
   if (budget === undefined) return { clear: () => {} }
+  const left = budget * 60 - spentSeconds
+  const own = entry.checkMinutes === undefined ? left : entry.checkMinutes * 60
+  const reason =
+    own < left
+      ? `over its time: this check ran past the ${entry.checkMinutes} minutes one ${entry.area} check may take`
+      : `over budget: ${entry.area} ran out of its ${budget} minutes while this check ran`
   const reached = new AbortController()
   const cleared = new AbortController()
-  void sleep((budget * 60 - spentSeconds) * 1000, cleared.signal).then(() => {
-    if (!cleared.signal.aborted)
-      reached.abort(
-        `over budget: ${entry.area} ran out of its ${budget} minutes while this check ran`,
-      )
+  void sleep(Math.min(own, left) * 1000, cleared.signal).then(() => {
+    if (!cleared.signal.aborted) reached.abort(reason)
   })
   return { signal: reached.signal, clear: () => cleared.abort() }
 }
@@ -684,6 +691,8 @@ export async function main(argv: readonly string[]): Promise<number> {
     const floor = floorCases(tierFloors(planned, options, evalRoot, selected), absence)
     writeReceipts(options.out, options.seed, floor)
     const late = lateStops()
+    const spans = new Map<string, { from: number; to: number; checks: number }>()
+    let lastRecorded = timer.now()
     const checked = await runChecks(planned, options, {
       absence,
       start: (worldOptions) =>
@@ -691,8 +700,21 @@ export async function main(argv: readonly string[]): Promise<number> {
       late,
       seconds: () => timer.now() / 1000,
       sleep: timer.sleep,
-      record: (sofar) => writeReceipts(options.out, options.seed, [...floor, ...sofar]),
+      record: (sofar) => {
+        writeReceipts(options.out, options.seed, [...floor, ...sofar])
+        const now = timer.now()
+        const suite = sofar.at(-1)?.suite
+        if (suite !== undefined) {
+          const span = spans.get(suite) ?? { from: lastRecorded, to: now, checks: 0 }
+          spans.set(suite, { from: span.from, to: now, checks: span.checks + 1 })
+        }
+        lastRecorded = now
+      },
     })
+    for (const [suite, span] of spans)
+      process.stderr.write(
+        `${suite}: ${span.checks} checks in ${((span.to - span.from) / 60_000).toFixed(1)} minutes\n`,
+      )
     const cases: readonly ReceiptCase[] = [
       ...floor,
       ...checked,
