@@ -58,6 +58,7 @@ const settingsParts = {
   people: {} as import("@nessa/client").PeopleApi,
   shares: {} as import("@nessa/client").ShareApi,
   org: {} as import("@nessa/client").OrgApi,
+  enterprise: {} as import("@nessa/client").EnterpriseApi,
   issues: {} as import("@nessa/client").IssueApi,
   agentAccounts: {} as import("@nessa/client").AgentAccountsApi,
 }

@@ -264,6 +264,11 @@ button.teams-item,
   color: var(--desktop-muted);
 }
 
+.teams-empty[data-flush] {
+  margin-top: 6px;
+  padding: 0;
+}
+
 .teams-more {
   min-height: var(--teams-row-height);
   padding: 8px var(--teams-row-inset);

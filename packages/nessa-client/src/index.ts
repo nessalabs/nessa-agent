@@ -210,6 +210,12 @@ export type {
 } from "./generated/product.js"
 
 export type { ArtifactChanged, SessionTermination } from "./generated/product.js"
+export type {
+  EnterpriseOrganization,
+  EnterpriseRole,
+  EnterpriseStatusResult,
+  EnterpriseViewAge,
+} from "./generated/product.js"
 export { RecordReadErrorCode } from "./generated/product.js"
 export { PairingEnrollee } from "./generated/product.js"
 export {
@@ -716,7 +722,7 @@ export {
 } from "./presentation/people-api.js"
 export { type ShareApi, shareRefusal } from "./presentation/share-api.js"
 export { type OrgApi, orgRefusal, orgLinkRefusal } from "./presentation/org-api.js"
-export { type EnterpriseApi } from "./presentation/enterprise-api.js"
+export { type EnterpriseApi, enterpriseRefusal } from "./presentation/enterprise-api.js"
 export { type GuestApi, guestDialRefusal } from "./presentation/guest-api.js"
 export {
   guestReaches,

@@ -5,6 +5,7 @@ import { BoatRow } from "./boat-row"
 import { NessaCloudRow } from "./nessa-cloud-row"
 import { PeopleTab } from "./people-tab"
 import { TeamsTab } from "./teams-tab"
+import { EnterpriseTab } from "../enterprise"
 import { UsageTab } from "./usage-tab"
 import { DefaultCloudRow } from "../../clouds/ui/default-cloud-row"
 import { VaultPassphraseControl, useVaultTouchId } from "../../../vault"
@@ -117,6 +118,7 @@ export const settingsCategoryPages: Record<SettingsCategoryId, ComponentType> = 
   webhooks: WebhooksTab,
   people: PeopleTab,
   teams: TeamsTab,
+  enterprise: EnterpriseTab,
   usage: UsageTab,
 }
 
