@@ -56,6 +56,15 @@ nessa-agent#1884.
 - **ENTORG-014**: An organization drops a view or rotation changed after signing, or signed by a key it does not pin, never again accepts a key a rotation replaced, and signer and verifier agree on the canonical bytes the protocol vectors name.
   Required scenarios: signed-view-applies, altered-view-dropped, altered-rotation-dropped, unpinned-key-dropped, rotation-followed, dropped-key-refused, replayed-rotation-changes-nothing, stale-view-after-rotation, rotation-race-once, deposed-rotation-refused, kept-rotations-bounded, behind-rotations-reported, behind-rotations-need-every-check, forged-chain-pins-nothing
 
+- **ENTORG-015** [model]: An organization's own leave keeps every member its registry had when the leave was asked. The link holds the registry still from the snapshot it publishes until the leave is answered, publishes that snapshot first and asks to leave only once the publication committed; while Leaving it binds each new member and publishes nothing. This holds with answers that arrive late, after the link gave up, or never, assuming the authority finishes a leave no sooner than the view's maximum age after the leave commits.
+  Model rules: enterprise-org-link-leave#AnsweredLeaveKeepsMembers, enterprise-org-link-leave#LeaveKeepsEveryMember
+- **ENTORG-016**: The organization publishes its members, admins, teams with their members and rule at its registry revision, at start and whenever the registry changes. Each member's enterprise person is the one the held view lists as the organization's member with that member's sign-in binding; a member it does not list is bound first, so the enterprise record stays the one place that maps a member to a person and the gateway keeps no map of its own. A registry write that changes nothing the enterprise sees publishes nothing.
+  Required scenarios: publish-at-start, listed-not-rebound, unchanged-not-republished, dropped-member-leaves-the-publication
+- **ENTORG-017**: The organization's rule (listed or hidden in the directory, sharing out, sharing in) lives in its registry, is set only by an active organization admin who manages credentials (Cedar `org.policy.set`) at the revision they read, keeps who set it, and reaches the enterprise only through the organization's next publication.
+  Required scenarios: rule-set-by-admin, rule-reaches-the-enterprise-by-publication
+- **ENTORG-018**: `enterprise.leave`, by an organization admin, publishes first and records the leave, answering `leaving`; asking again answers the same and changes nothing; a publication that did not commit sends no leave; an enterprise of one cannot be left.
+  Required scenarios: leave-publishes-first, binds-while-leaving, leave-again-unchanged, no-leave-without-publication, of-one-cannot-leave
+
 ## Plan
 
 - [x] `model` EnterpriseOrgSet and EnterpriseView with negative controls (E0a).
@@ -64,14 +73,17 @@ nessa-agent#1884.
 - [x] `authority` SQL stores on SQLite and Postgres with the shared store suite (E1a).
 - [x] `model` OrgLeaveCarry and JoinStanding with negative controls (E2, the two handoff rules).
 - [x] `handoff` a finished leave carries exactly the carried set; a join keeps standings (E2, PR ENT-2a).
-- [ ] `handoff-link` the organization's link publishes before it asks to leave (model rule enterprise-leave-carry#OwnLeaveKeepsMembers, E2, PR ENT-2b).
+- [x] `model` OrgLinkLeave with negative controls: publish before leave, the registry held still, binds while Leaving, late and lost answers (ENT-2c).
+- [x] `handoff-link` the organization's link publishes before it asks to leave (model rules enterprise-leave-carry#OwnLeaveKeepsMembers and enterprise-org-link-leave#*, ENT-2c).
 - [x] `model` AuthorityKeyRotation with negative controls: the keyring written by compare-and-set under the fence, an unbroken kept chain, falling behind reported (E1b).
 - [x] `authority` view signer on the `nessa-secrets` rotating signer (DSEC-008) and key rotation, verified with `receive` on the organization side (E1b).
 - [ ] `authority` `nessa enterprise rotate-key` records each rotation (from, to, keyring revisions, initiator) in the authority's audit (E1c).
 - [ ] `authority` `nessa enterprise serve`, embedded composition (E1c).
 - [ ] `org-link` the organization's journal records each authority key rotation its view cache follows (from, to); until then the gateway logs it (E1c).
 - [x] `org-link-cache` the view cache, the maximum-age gate, `SiblingTrust.vouches`, the link's refresh and `enterprise.status` from the gateway's embedded enterprise of one (E2, PR ENT-2b). A gateway without native enrollment has no organization key yet, so it answers `enterprise_not_configured`; scenario fresh-local-gateway stays open until the gateway key is restored outside native enrollment.
-- [ ] `org-link` join and leave from the organization side, publication, `org.policy.*`, the served-authority feed (E2, after ENT-1c's client).
+- [x] `org-link` publication, `org.policy.*` and `enterprise.leave` from the organization side over the in-process authority (ENT-2c).
+- [ ] `org-link` join from the organization side and the served-authority feed and apply port (ENT-2d, after ENT-1c's client and invite token).
+- [ ] `org-link` `enterprise.status` reads the caller's role from the enterprise record once the view names enterprise admins (E3); until then an enterprise of one's role is the organization role.
 - [ ] `stress` eval stories `enterprise-of-one`, `enterprise-join`, `authority-down` in `verification/eval/enterprise/stories/` (placeholders from E0b; filled by E1 and E2).
 
 ## Adversarial review
@@ -144,6 +156,25 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   `signed_bytes_are_the_canonical_bytes_the_vectors_name` in `tests/wire.rs`
   and `scripts/enterprise-vectors.test.mjs` hold both sides to the `signing`
   vectors.
+- ENTORG-015: model `docs/state/services/enterprise/org-link-leave.md`, controls
+  in `scripts/state-docs/probes/org-link-leave.mjs` (publishing members
+  without binding them, asking to leave without a committed publication, not
+  holding the registry, not binding while Leaving, finishing the leave at
+  once: each breaks a rule; five witnesses show the late and in-flight cases
+  are reached).
+- ENTORG-016: `spec_entorg_016_*` in `crates/nessa-gateway/src/enterprise/link_tests.rs`,
+  a link over the in-process authority on the memory store, joined to a
+  served enterprise, recording every call it makes.
+- ENTORG-017: `verification/eval/enterprise/stories/enterprise-of-one-rule.ts`
+  (rule-set-by-admin); `spec_entorg_017_rule_reaches_the_enterprise_by_publication`
+  in `link_tests.rs`; the registry's own checks in
+  `crates/nessa-auth/src/adapters/local/registry/org_rules_tests.rs` and the
+  Cedar table in `policy_table_tests.rs`.
+- ENTORG-018: `spec_entorg_018_*` in `link_tests.rs` (a fake registry fence
+  records that every call of a leave ran while it was held; the finished leave
+  is read from the enterprise of one it made);
+  `verification/eval/enterprise/stories/enterprise-of-one-leave.ts`
+  (of-one-cannot-leave).
 - Wire: `crates/nessa-enterprise/tests/wire.rs` and
   `scripts/enterprise-vectors.test.mjs` hold the Rust decoder and the schema
   `protocol/enterprise/v1.json` to the same vectors.

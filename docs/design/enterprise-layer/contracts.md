@@ -26,7 +26,7 @@ decides anything.
 | Membership of a person in an organization, and role (admin, member) | Organization registry, the only writer. The enterprise never writes a role: `person.recoverAdmin` is a signed request the organization applies itself | `Registry.memberships` (stays) |
 | Teams and team closure | Organization registry | `registry/groups.rs` (stays) |
 | Content, shares, credentials, keys, budgets, ledger, audit | Organization | unchanged |
-| Organization rule: directory Listed or Hidden, sharing out On or Off, sharing in On or Off | Organization admin, in the organization's registry | does not exist |
+| Organization rule: directory Listed or Hidden, sharing out On or Off, sharing in On or Off | Organization admin, in the organization's registry | `Registry.org_rules` and its transitions (ENT-2c) |
 | What an organization publishes: members, admins, team names, members of teams it is asked for, rule, needs, keys, address | Organization, by its publication revision | does not exist |
 | Publication kept per organization | Enterprise authority keeps the newest | does not exist |
 | An organization's view (signed copy of enterprise facts for that organization) | Enterprise authority signs it; the organization's view cache holds it and decides from it | does not exist |
@@ -171,9 +171,34 @@ Track G does today, and the new cross-organization permits add the
 | `ViewCache` | organization | `held()`, `offer(signed view)` (through the `SignedViewCheck` port, whose `Ed25519ViewCheck` adapter is `signer::receive`, keeping the pinned keys it answers) | `Applied`, `Dropped(reason)` |
 | `PersonDirectory` | organization | `resolve(binding)`, `person(id)`, `search(query, after)`, `teams(org)` | reads the held view only |
 | `SiblingTrust` | organization | `vouches(signer, person, now)` | `Keys(..)`, `NotSibling`, `NotMember`, `ViewTooOld` |
+| `AuthorityFeed` | organization | `view(org, after?)`: the gateway's side of `EnterpriseFeed`, signed | `View(signed)`, `NotModified`, `NotHeld`, `Unreachable` |
+| `AuthorityApply` | organization | `apply(org, change)` with the organization as actor (`Publish`, `Leave`, later `Join`), `bind(org, binding, email?, displayName)` | `Committed`, `Unchanged`, `Refused(reason)`, `Busy` (contention outlasted the retries), `Unreachable` (store or transport down); `bind` answers `Bound(person)` in place of `Committed`/`Unchanged` |
+| `OrganizationRegistry` | organization (`nessa-auth`) | `snapshot(org)`: registry revision, active people (admin or not, external subject, name), active teams with their closure members, rule; `set_rule(org, initiator, base revision, rule?)` | a snapshot, or the new revision; `NotMember`, `RevisionConflict { revision }`, `Capacity`, `Unavailable` |
 
 The embedded authority (enterprise of one) implements the authority ports in
 the gateway process and has no wire.
+
+The organization's link (`nessa-gateway` `enterprise::application::EnterpriseLink`,
+as built in ENT-2c) reaches its authority only through `AuthorityFeed` and
+`AuthorityApply`. Over the embedded enterprise of one these are
+`InProcessFeed` and `InProcessApply`; a served authority's one client
+adapter implements both (ENT-1c), and the composition root picks which. One
+pass of the link: read the registry snapshot, take each member's binding
+(issuer and client from the view's identity source, subject the external
+sign-in subject or else the principal id), look it up among the people the
+held view lists as this organization's members, bind each member it does not
+find, then publish at the snapshot's registry revision, so the publication
+revision is the registry revision and an older one is answered `Unchanged`.
+The enterprise record is the only map from a member to a person; the gateway
+keeps none. A pass whose content equals the last committed one sends nothing.
+While Leaving a pass only binds (a Leaving organization cannot publish, and a
+bind adds the person to its carried set). `enterprise.leave` holds the
+registry fence from the snapshot through the publication's commit until the
+leave is answered (at most 10 s, then `enterprise_unavailable`), and sends
+`Leave` only after the publication committed. The authority finishes a leave
+no sooner than the view's maximum age after the `Leave` (or `RemoveOrg`)
+commit, which the model `OrgLinkLeave` assumes; a second `enterprise.leave`
+while Leaving answers the same.
 
 ## 6. Wire between an organization gateway and a served authority
 
@@ -201,7 +226,10 @@ the vectors):
 |---|---|---|
 | `enterprise.status` | any member | new: id, name, your role, organizations you can see, view revision and age |
 | `enterprise.orgs`, `enterprise.invite`, `enterprise.withdrawInvite`, `enterprise.removeOrg`, `enterprise.setPolicy`, `enterprise.setIdentity`, `enterprise.admins.set` | enterprise admin | new |
-| `enterprise.join`, `enterprise.leave`, `org.policy.get`, `org.policy.set` | organization admin | new |
+| `enterprise.leave` | organization admin (Cedar `org.policy.set`) | new (ENT-2c): publishes, then records the leave; answers `{ state: leaving }`, or `enterprise_of_one`, `enterprise_refused { refusal }`, `enterprise_unavailable` |
+| `org.policy.get` | any member | new (ENT-2c): `{ revision, rule, chosen }`, the default (listed, sharing both ways) while none is chosen |
+| `org.policy.set { revision, rule? }` | organization admin (Cedar `org.policy.set`) | new (ENT-2c): the registry keeps the rule and who set it; `revision_conflict`, `org_policy_capacity`, `org_policy_unavailable`; the enterprise sees it at the next publication |
+| `enterprise.join` | organization admin | new (ENT-2d) |
 | `directory.search { query, after }` | any member | new; pages of 32 |
 | `directory.teams { organization }` | any member | new |
 | `visitor.statement { toward, windowKey }` | any member | new |
