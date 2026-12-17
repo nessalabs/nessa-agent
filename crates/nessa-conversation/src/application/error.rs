@@ -3,7 +3,6 @@ use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::{
     agents::AgentError, permissions::PermissionSelectionState, sessions::StorageError,
 };
-use nessa_sdk::domain::agent_execution::leases::LeaseRefusal;
 use std::{error::Error, fmt};
 
 /// Service errors retain internal SDK evidence. Each is answered by one safe
@@ -202,26 +201,14 @@ pub enum ConversationError {
     McpApp(super::mcp_apps::McpAppError),
 }
 impl ConversationError {
-    pub(crate) fn opens_nowhere_in_this_run(&self) -> bool {
+    pub(crate) fn refuses_selection_here(&self) -> bool {
         matches!(
             self,
-            Self::LeaseRefused(
-                LeaseRefusal::SandboxUnavailable
-                    | LeaseRefusal::AgentUnavailable
-                    | LeaseRefusal::EnvironmentNotGranted
-                    | LeaseRefusal::EnvironmentVersionMismatch
-                    | LeaseRefusal::EnvironmentPlatformUnsupported
-            ) | Self::LeaseUnreadable
-                | Self::PlacementUnreadable
-                | Self::AgentNotConfigured
+            Self::EnvironmentNotConfigured
                 | Self::AgentUnavailable
-                | Self::EnvironmentNotConfigured
                 | Self::ModelUnavailable
                 | Self::ModelNotOfferedByProvider
                 | Self::ApprovalModeUnavailable
-                | Self::ProfileRequired
-                | Self::ProfileNotUsable
-                | Self::ModelAccountMissing
         )
     }
 }

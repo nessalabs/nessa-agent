@@ -1061,7 +1061,20 @@ impl ConversationService {
                         tracing::warn!(%parent, %error, "a thread report was refused by its parent; it is let go");
                         break;
                     }
-                    Err(error) if error.opens_nowhere_in_this_run() => {
+                    Err(
+                        error @ (ConversationError::LeaseRefused(_)
+                        | ConversationError::LeaseUnreadable
+                        | ConversationError::PlacementUnreadable
+                        | ConversationError::AgentNotConfigured
+                        | ConversationError::AgentUnavailable
+                        | ConversationError::EnvironmentNotConfigured
+                        | ConversationError::ModelUnavailable
+                        | ConversationError::ModelNotOfferedByProvider
+                        | ConversationError::ApprovalModeUnavailable
+                        | ConversationError::ProfileRequired
+                        | ConversationError::ProfileNotUsable
+                        | ConversationError::ModelAccountMissing),
+                    ) => {
                         let parent = &report.parent;
                         tracing::warn!(%parent, %error, "a thread report's parent cannot open in this run; it stays saved for the next start");
                         return;

@@ -3952,7 +3952,7 @@ impl ConversationService {
         let live = match opening {
             ReadOpening::Open => match self.resolve(&id, &caller).await {
                 Ok(live) => live,
-                Err(error) if error.opens_nowhere_in_this_run() => {
+                Err(error) if error.refuses_selection_here() => {
                     return self.read_unopened(&id, &caller).await;
                 }
                 Err(error) => return Err(error),
