@@ -512,6 +512,18 @@ these checks against any stdio provider; its tests run it against a reference
 provider in each breaking mode. [vectors.json](../../../protocol/providers/mcp/vectors.json)
 pins each tool's input and output schema.
 
+## Provider pages on an issue
+
+- **PROVIDER-027**: An issue whose provider offers an `issue.details` page shows it after the description, in the window's MCP Apps sandbox with no network whatever the page declares, as a page instance on the person's connection. The page may only comment or react on its own issue, as the person; the gateway names the target. Another source version, lost board access, a revoked or different grant, or the provider no longer listing the slot ends the instance, and leaving the issue closes it. With no page offered, the plain issue shows.
+  Required scenarios: slot-page-sandboxed-and-closed, slot-page-sandboxed-and-closed-webkit
+
+The [window model](../../../docs/state/services/desktop/workspace/provider-slot-view.md)
+checks that only the latest told page paints and every unpainted instance is
+ended; the [slot model](../../../docs/state/services/desktop/workspace/provider-slot.md)
+checks admission from the live instance only. Gateway socket tests in
+`crates/nessa-gateway/tests/product/socket/subscriptions/issue_slots.rs` cover
+each way an instance ends, revocation at every provider step included.
+
 ## Shared Product conformance
 
 These supplemental checks exercise PROVIDER-013, PROVIDER-018, PROVIDER-019

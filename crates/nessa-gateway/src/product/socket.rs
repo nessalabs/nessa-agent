@@ -1247,6 +1247,7 @@ async fn serve_authenticated<S>(
     // This guard belongs to the connection loop, never a cloned request state.
     let mut vault_session = super::vault::ConnectionVault::attach(&mut state, &session);
     super::installed_apps::attach_transfers(&mut state);
+    super::issues::attach_slot_pages(&mut state);
     let (sink, mut incoming) = socket.split();
     // The socket's one event numbering, continued by its subscription frames
     // and its review notices in the order the writer sends them.
@@ -1849,6 +1850,7 @@ async fn serve_authenticated<S>(
     if let Some(owner) = vault_session.as_mut() {
         owner.close();
     }
+    super::issues::end_slot_pages(&state);
     // Dropping the slot unsent lets the writer finish once the lanes drain.
     match close {
         Some(reason) => {
@@ -3492,6 +3494,9 @@ async fn dispatch_authorized(
         | ProductMethod::IssueList
         | ProductMethod::IssueRead
         | ProductMethod::IssueReadText
+        | ProductMethod::IssueSlot
+        | ProductMethod::IssueSlotCall
+        | ProductMethod::IssueSlotClose
         | ProductMethod::IssueUpdate
         | ProductMethod::IssueSetStatus
         | ProductMethod::IssueHandOff
