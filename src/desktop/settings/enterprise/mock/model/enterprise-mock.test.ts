@@ -6,6 +6,7 @@ import {
   isAdmin,
   membersOf,
   runsOrg,
+  seenIn,
   shareBlock,
   PEOPLE_PAGE,
   type EnterpriseChange,
@@ -73,8 +74,25 @@ function invariants(before: EnterpriseMock, after: EnterpriseMock) {
     after.orgs.find((org) => org.id === after.yourOrg)?.name !== after.name
   )
     fail("an organization on its own shows another name")
-  if (findPeople(after, "", 100).rows.some((person) => !discoverable(after, person.org)))
+  const found = findPeople(after, "", 1000).rows
+  if (found.some((person) => seenIn(after, person) === undefined))
     fail("search shows someone from an organization it may not")
+  for (const org of after.orgs)
+    if (
+      discoverable(after, org.id) &&
+      membersOf(after, org.id).some((person) => !found.includes(person))
+    )
+      fail("search misses someone an organization it may show holds")
+  if (
+    after.kind === "alone" &&
+    [...after.admins].sort().join() !==
+      after.people
+        .filter((person) => runsOrg(after, after.yourOrg, person.id))
+        .map((person) => person.id)
+        .sort()
+        .join()
+  )
+    fail("an organization on its own is run by someone other than its admins")
   if (after.kind === "enterprise" && after.admins.length === 0)
     fail("no enterprise admin")
   if (!after.admins.every((id) => after.people.some((person) => person.id === id)))
@@ -163,6 +181,33 @@ describe("enterprise mock state machine", () => {
     const all = findPeople(removed.state, "", 100)
     expect(all.rows.some((person) => person.org === "org-orbit")).toBe(false)
     expect(all.rows.some((person) => person.org === removed.state.yourOrg)).toBe(true)
+  })
+
+  it("finds someone from a hidden organization who runs a new one", () => {
+    const created = decide(fixture("admin"), {
+      kind: "createOrg",
+      name: "Fieldwork",
+      admin: "pe-northwind-0",
+    })
+    if (created.kind !== "committed") throw new Error("not created")
+    const found = findPeople(created.state, "", 100).rows
+    expect(found.some((person) => person.id === "pe-northwind-0")).toBe(true)
+  })
+
+  it("leaves your organization's admins running it after you leave", () => {
+    let state = fixture("admin")
+    for (const change of [
+      { kind: "removeAdmin", person: state.you },
+      { kind: "leaveEnterprise" },
+    ] as const) {
+      const outcome = decide(state, change)
+      if (outcome.kind !== "committed") throw new Error(change.kind)
+      state = outcome.state
+    }
+    expect(isAdmin(state)).toBe(true)
+    expect(decide(state, { kind: "renameEnterprise", name: "Nessa Labs" }).kind).toBe(
+      "committed",
+    )
   })
 
   it("counts the person who runs a new organization among its people", () => {

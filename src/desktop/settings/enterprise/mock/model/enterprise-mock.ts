@@ -123,10 +123,18 @@ export const discoverable = (state: EnterpriseMock, id: string) => {
   return org !== undefined && org.state === "joined" && org.rule.listed
 }
 
-export const membersOf = (state: EnterpriseMock, id: string): readonly Person[] => {
-  const runBy = orgOf(state, id)?.admin
-  return state.people.filter((person) => person.org === id || person.id === runBy)
-}
+export const orgsOf = (state: EnterpriseMock, person: Person): readonly string[] => [
+  person.org,
+  ...state.orgs
+    .filter((org) => org.admin === person.id && org.id !== person.org)
+    .map((org) => org.id),
+]
+
+export const membersOf = (state: EnterpriseMock, id: string): readonly Person[] =>
+  state.people.filter((person) => orgsOf(state, person).includes(id))
+
+export const seenIn = (state: EnterpriseMock, person: Person): string | undefined =>
+  orgsOf(state, person).find((org) => discoverable(state, org))
 
 const ENTERPRISE_ONLY: ReadonlySet<EnterpriseChange["kind"]> = new Set([
   "deleteEnterprise",
@@ -159,9 +167,9 @@ const named = (name: string) => name.trim()
 
 function aloneFrom(state: EnterpriseMock, people: readonly Person[]): EnterpriseMock {
   const own = yourOrg(state)
-  const ownAdmins = state.admins.filter((id) =>
-    people.some((person) => person.id === id && person.org === state.yourOrg),
-  )
+  const ownAdmins = people
+    .filter((person) => runsOrg(state, state.yourOrg, person.id))
+    .map((person) => person.id)
   return {
     ...state,
     kind: "alone",
@@ -170,7 +178,7 @@ function aloneFrom(state: EnterpriseMock, people: readonly Person[]): Enterprise
     invites: [],
     people,
     teams: state.teams.filter((team) => team.org === state.yourOrg),
-    admins: ownAdmins.length > 0 ? ownAdmins : [state.you],
+    admins: ownAdmins,
   }
 }
 
@@ -311,10 +319,7 @@ function apply(state: EnterpriseMock, change: EnterpriseChange): EnterpriseMock 
         : { ...next, name: named(change.name) }
     case "deleteEnterprise":
     case "leaveEnterprise":
-      return aloneFrom(
-        next,
-        state.people.filter((person) => person.org === state.yourOrg),
-      )
+      return aloneFrom(next, membersOf(state, state.yourOrg))
     case "createOrg":
       return {
         ...next,
@@ -419,7 +424,7 @@ export function findPeople(
 ): { readonly rows: readonly Person[]; readonly more: boolean; readonly total: number } {
   const needle = query.trim().toLocaleLowerCase()
   const visible = state.people.filter((person) => {
-    if (!discoverable(state, person.org)) return false
+    if (seenIn(state, person) === undefined) return false
     return (
       needle === "" ||
       person.name.toLocaleLowerCase().includes(needle) ||

@@ -12,6 +12,7 @@ import {
 import { PersonMark, TeamMark, peopleCount } from "../../../../teams"
 import {
   discoverable,
+  seenIn,
   orgOf,
   outwardBlock,
   shareBlock,
@@ -57,21 +58,15 @@ function byTurns(offers: readonly Offer[]): readonly Offer[] {
 }
 
 function offersOf(state: EnterpriseMock): readonly Offer[] {
-  const seen = (org: string) => discoverable(state, org)
   return byTurns([
-    ...state.people
-      .filter(
-        (person) =>
-          person.id !== state.you && person.standing === "active" && seen(person.org),
-      )
-      .map((person) => ({
-        key: person.id,
-        kind: "person" as const,
-        name: person.name,
-        org: person.org,
-      })),
+    ...state.people.flatMap((person) => {
+      const org = seenIn(state, person)
+      return person.id !== state.you && person.standing === "active" && org
+        ? [{ key: person.id, kind: "person" as const, name: person.name, org }]
+        : []
+    }),
     ...state.teams
-      .filter((team) => seen(team.org))
+      .filter((team) => discoverable(state, team.org))
       .map((team) => ({
         key: team.id,
         kind: "team" as const,

@@ -20,6 +20,7 @@ import {
   isOrgAdmin,
   membersOf,
   discoverable,
+  seenIn,
   runsOrg,
   orgOf,
   yourOrg,
@@ -189,7 +190,9 @@ export function EnterpriseSettings({
       {runs && runsOrg(state, runs, person.id) ? <span>Admin</span> : null}
       {person.standing === "suspended" ? <span>Suspended</span> : null}
       {showOrg ? (
-        <span className="enterprise-org-tag">{orgOf(state, person.org)?.name}</span>
+        <span className="enterprise-org-tag">
+          {orgOf(state, seenIn(state, person) ?? person.org)?.name}
+        </span>
       ) : null}
       <Actions label={`Actions for ${person.name}`} actions={personActions(person)} />
     </>
