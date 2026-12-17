@@ -17,8 +17,18 @@ const view = new URLSearchParams(location.search).get("view")
 const store = configureStore({
   reducer: { workspace: workspaceReducer, issues: issuesReducer },
 })
+const saved = inMemoryIssues()
+if (view === "mirrored") {
+  saved.seed({
+    projectId: project,
+    issueId: "task-a",
+    title: "Verify the publishing checklist",
+    status: "review",
+  })
+  saved.seed({ projectId: project, title: "Local only task", status: "todo" })
+}
 const gateway: IssuesGateway = {
-  ...inMemoryIssues(),
+  ...saved,
   readSource: async () => ({
     projectId: project,
     availableProvider: "Atlas",
