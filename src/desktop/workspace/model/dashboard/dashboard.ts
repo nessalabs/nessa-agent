@@ -30,7 +30,7 @@ export type Match =
   | null
   | readonly (string | number | boolean | null)[]
   | { readonly not: string | number | boolean | null }
-  | { readonly matches: string }
+  | { readonly contains: string }
 
 export type Where = Readonly<Record<string, Match>>
 
@@ -174,16 +174,12 @@ function matchOf(value: Json, where: string): Match {
   if (Array.isArray(value) && value.length > 0 && value.every(isScalar)) return value
   const fields = record(value, where)
   if (Object.hasOwn(fields, "not") && isScalar(fields.not)) return { not: fields.not }
-  if (Object.hasOwn(fields, "matches")) {
-    const pattern = text(fields.matches, `${where}.matches`)
-    try {
-      new RegExp(pattern, "i")
-    } catch {
-      throw new Unreadable(`${where}.matches is not a pattern`)
-    }
-    return { matches: pattern }
+  if (Object.hasOwn(fields, "contains")) {
+    const wanted = text(fields.contains, `${where}.contains`)
+    if (wanted === "") throw new Unreadable(`${where}.contains is empty`)
+    return { contains: wanted }
   }
-  throw new Unreadable(`${where} is not a value, a list, not or matches`)
+  throw new Unreadable(`${where} is not a value, a list, not or contains`)
 }
 
 function whereOf(value: Json, where: string): Where | undefined {
@@ -448,13 +444,13 @@ export type MatchRule =
   | { readonly kind: "is"; readonly value: Scalar }
   | { readonly kind: "any"; readonly values: readonly Scalar[] }
   | { readonly kind: "not"; readonly value: Scalar }
-  | { readonly kind: "matches"; readonly pattern: string }
+  | { readonly kind: "contains"; readonly text: string }
 
 export function ruleOf(match: Match): MatchRule {
   if (isScalar(match)) return { kind: "is", value: match }
   if (Array.isArray(match)) return { kind: "any", values: match as readonly Scalar[] }
-  const rule = match as { readonly not: Scalar } | { readonly matches: string }
+  const rule = match as { readonly not: Scalar } | { readonly contains: string }
   return "not" in rule
     ? { kind: "not", value: rule.not }
-    : { kind: "matches", pattern: rule.matches }
+    : { kind: "contains", text: rule.contains }
 }

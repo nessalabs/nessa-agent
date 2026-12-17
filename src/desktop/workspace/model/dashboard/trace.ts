@@ -11,7 +11,6 @@ import {
   formatValue,
   formulaHelpers,
   headlineOf,
-  patternOf,
   type Evaluations,
   type Part,
   type Value,
@@ -146,8 +145,8 @@ function test(item: string, name: string, match: Match): string {
       return `(${rule.values.map((value) => isTest(cell, value)).join(" || ")})`
     case "not":
       return `!${isTest(cell, rule.value)}`
-    case "matches":
-      return `matches(${cell}, ${patternOf(rule.pattern).toString()})`
+    case "contains":
+      return `contains(${cell}, ${JSON.stringify(rule.text)})`
   }
 }
 

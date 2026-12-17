@@ -193,6 +193,27 @@ describe("reading a dashboard file", () => {
     expect(readDashboard(small({ format: "other" })).kind).toBe("unreadable")
   })
 
+  it("[DASHBOARD-001|test|bounded-filters] filters by plain text only, so a filter cannot stall the window", () => {
+    const filtered = (where: unknown) =>
+      readDashboard(
+        small({
+          metrics: [
+            {
+              id: "total",
+              label: "Issues",
+              description: "All",
+              source: "issues",
+              formula: { count: { where: { title: where } } },
+            },
+          ],
+          blocks: [],
+        }),
+      ).kind
+    expect(filtered({ matches: "^(a+)+$" })).toBe("unreadable")
+    expect(filtered({ contains: "" })).toBe("unreadable")
+    expect(filtered({ contains: "(a+)+" })).toBe("read")
+  })
+
   it("reads the sample and every number its blocks show can be traced", () => {
     const dashboard = read(sample)
     const evaluations = evaluate(dashboard)

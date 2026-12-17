@@ -147,7 +147,7 @@ const edge = JSON.stringify({
       label: "Slash",
       description: "d",
       source: "items",
-      formula: { count: { where: { note: { matches: "y /" } } } },
+      formula: { count: { where: { note: { contains: "Y /" } } } },
     },
     {
       id: "noTeam",
@@ -178,11 +178,11 @@ const edge = JSON.stringify({
       formula: { countBy: { field: "mixed" } },
     },
     {
-      id: "exactB",
-      label: "Exactly b",
+      id: "hasB",
+      label: "Has b",
       description: "d",
       source: "items",
-      formula: { count: { where: { mixed: { matches: "^b$" } } } },
+      formula: { count: { where: { mixed: { contains: "b" } } } },
     },
     {
       id: "bugs",

@@ -382,4 +382,16 @@ export const InTheWindow = flow(desktop(), {
     await press(/^Show full size$/)
     await find("[data-trace-full]")
   },
+  "Kept an unsent comment": async ({ press, find, type, has, check }) => {
+    await press(/^Comments$/)
+    await type("textarea[aria-label='Comment']", "Check the closed count")
+    await press(/^Closed share, 78%/)
+    check("No trace replaced the comment", !has("[data-dashboard-trace]"))
+    const field = await find("textarea[aria-label='Comment']")
+    check(
+      "The comment is still there",
+      field.getAttribute("aria-label") === "Comment" &&
+        (field as HTMLTextAreaElement).value === "Check the closed count",
+    )
+  },
 })

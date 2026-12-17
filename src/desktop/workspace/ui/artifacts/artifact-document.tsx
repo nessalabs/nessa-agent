@@ -457,6 +457,11 @@ export function ArtifactDocument({
     unsent.current = now
   }, [])
   const closeRail = useCallback(() => onChoices({ comments: false }), [onChoices])
+  const releaseRail = useCallback(() => {
+    if (unsent.current) return false
+    closeRail()
+    return true
+  }, [closeRail])
   const dashboardEscape = useRef<() => boolean>(undefined)
   const onEscape = useCallback(
     (event: KeyboardEvent) => {
@@ -466,9 +471,9 @@ export function ArtifactDocument({
       }
       if (!railShown) return
       event.preventDefault()
-      if (!unsent.current) closeRail()
+      releaseRail()
     },
-    [railShown, closeRail],
+    [railShown, releaseRail],
   )
   const pane = useRef<HTMLDivElement>(null)
   const threadHit = useRef<(x: number, y: number) => boolean>(undefined)
@@ -478,17 +483,17 @@ export function ArtifactDocument({
     const view = pane.current?.closest("[role='dialog']")
     const outside = (event: MouseEvent) => {
       const target = event.target
-      if (unsent.current || !(target instanceof Element)) return
+      if (!(target instanceof Element)) return
       if (target === own.documentElement || target.closest(RAIL_KEEPS)) return
       const dialog = target.closest("[role='dialog'], [role='alertdialog']")
       if (dialog && dialog !== view) return
       if (own.getSelection()?.isCollapsed === false) return
       if (threadHit.current?.(event.clientX, event.clientY)) return
-      closeRail()
+      releaseRail()
     }
     own.addEventListener("click", outside, true)
     return () => own.removeEventListener("click", outside, true)
-  }, [railShown, closeRail])
+  }, [railShown, releaseRail])
   const body = (
     <div
       ref={pane}
@@ -538,7 +543,7 @@ export function ArtifactDocument({
           version={heldVersion?.digest ?? ""}
           escapeFirst={dashboardEscape}
           railOpen={railShown}
-          onTraceOpened={railShown ? closeRail : undefined}
+          mayOpenTrace={railShown ? releaseRail : undefined}
           editedBy={chatTitle}
         />
       ) : kind === "page" ? (

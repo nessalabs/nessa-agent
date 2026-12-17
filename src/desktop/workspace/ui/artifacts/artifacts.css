@@ -332,6 +332,9 @@
   overflow: hidden;
   border-radius: var(--desktop-radius);
   background: color-mix(in oklab, var(--foreground) 2.5%, transparent);
+}
+
+.artifact-rail > * {
   animation: artifact-fade-in var(--desktop-fast) ease;
 }
 

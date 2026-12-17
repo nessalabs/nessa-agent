@@ -59,7 +59,7 @@ export function DashboardView({
   initial,
   escapeFirst,
   railOpen = false,
-  onTraceOpened,
+  mayOpenTrace,
   editedBy,
   scriptStates,
   initialFull = false,
@@ -69,7 +69,7 @@ export function DashboardView({
   initial?: readonly TraceTarget[]
   escapeFirst?: MutableRefObject<(() => boolean) | undefined>
   railOpen?: boolean
-  onTraceOpened?: () => void
+  mayOpenTrace?: () => boolean
   editedBy?: string
   scriptStates?: ScriptStates
   initialFull?: boolean
@@ -113,15 +113,15 @@ export function DashboardView({
       evaluations,
       shown: trace ? shown : undefined,
       open: (target: TraceTarget) => {
+        if (mayOpenTrace && !mayOpenTrace()) return
         dispatch({ kind: "open", target })
-        onTraceOpened?.()
       },
       drill: (target: TraceTarget) => {
+        if (mayOpenTrace && !mayOpenTrace()) return
         dispatch({ kind: "drill", target })
-        onTraceOpened?.()
       },
     }),
-    [evaluations, shown, trace, onTraceOpened],
+    [evaluations, shown, trace, mayOpenTrace],
   )
   return (
     <TraceProvider value={reach}>
@@ -183,14 +183,14 @@ export function DashboardArtifact({
   version,
   escapeFirst,
   railOpen,
-  onTraceOpened,
+  mayOpenTrace,
   editedBy,
 }: {
   text: string
   version: string
   escapeFirst?: MutableRefObject<(() => boolean) | undefined>
   railOpen?: boolean
-  onTraceOpened?: () => void
+  mayOpenTrace?: () => boolean
   editedBy?: string
 }) {
   const read = useMemo(() => readDashboard(text), [text])
@@ -207,7 +207,7 @@ export function DashboardArtifact({
       version={version}
       escapeFirst={escapeFirst}
       railOpen={railOpen}
-      onTraceOpened={onTraceOpened}
+      mayOpenTrace={mayOpenTrace}
       editedBy={editedBy}
     />
   )

@@ -32,6 +32,7 @@ export function TracePanel({
   return (
     <aside
       className="artifact-rail dashboard-trace"
+      data-cover="artifact-rail"
       aria-label={`Where ${trace.label} comes from`}
       data-dashboard-trace=""
     >

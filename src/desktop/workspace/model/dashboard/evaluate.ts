@@ -54,14 +54,12 @@ export function is(
   return (cell ?? null) === wanted
 }
 
-export function matchesPattern(cell: Cell | undefined, pattern: RegExp): boolean {
+export function contains(cell: Cell | undefined, wanted: string): boolean {
+  const needle = wanted.toLowerCase()
+  const holds = (value: string) => value.toLowerCase().includes(needle)
   return Array.isArray(cell)
-    ? cell.some((item) => pattern.test(item))
-    : pattern.test(cell === null || cell === undefined ? "" : String(cell))
-}
-
-export function patternOf(source: string): RegExp {
-  return new RegExp(source, "i")
+    ? cell.some(holds)
+    : holds(cell === null || cell === undefined ? "" : String(cell))
 }
 
 function matches(cell: Cell | undefined, match: Match): boolean {
@@ -73,8 +71,8 @@ function matches(cell: Cell | undefined, match: Match): boolean {
       return rule.values.some((wanted) => is(cell, wanted))
     case "not":
       return !is(cell, rule.value)
-    case "matches":
-      return matchesPattern(cell, patternOf(rule.pattern))
+    case "contains":
+      return contains(cell, rule.text)
   }
 }
 
@@ -293,7 +291,7 @@ function evaluateOne(
 
 export const formulaHelpers = {
   is,
-  matches: matchesPattern,
+  contains,
   keysOf,
   weekOf,
   daysBetween,

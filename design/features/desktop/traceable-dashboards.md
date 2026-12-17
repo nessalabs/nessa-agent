@@ -35,8 +35,8 @@ Sources:
 
 ## Requirements
 
-- **DASHBOARD-001**: Every number a dashboard shows is worked out by the one evaluator from its source's rows; a number that cannot be worked out shows a dash and names why, never a guess.
-  Required scenarios: numbers-from-rows, no-guessing
+- **DASHBOARD-001**: Every number a dashboard shows is worked out by the one evaluator from its source's rows; a number that cannot be worked out shows a dash and names why, never a guess. Filters compare plain values or plain text only, so working out a number takes time in proportion to the rows and cannot stall the window.
+  Required scenarios: numbers-from-rows, no-guessing, bounded-filters
 - **DASHBOARD-002**: The formula a trace shows is code that, run over the same rows with the evaluator's own helpers, gives the very number shown.
   Required scenarios: shown-code-gives-shown-number
 - **DASHBOARD-003** [model]: In every run of five panel events (open, follow, drill, back, close, maximize, restore, file replaced), the same trace never sits twice in a row, the panel is never full size with nothing in it, drill fills it with only its target, and a replaced file keeps only traces that still exist.
@@ -73,4 +73,5 @@ code; one naming owner in `trace.ts` decides every name.
 - `src/desktop/workspace/model/dashboard/formula-code.test.ts` (DASHBOARD-002, DASHBOARD-006).
 - `docs/state/tla/services/desktop/workspace/DashboardTrace.tla`, `scripts/state-docs/probes/dashboard-trace.mjs`, `src/desktop/workspace/model/dashboard/trace-selection.test.ts` (DASHBOARD-003).
 - `verification/eval/desktop/stories/dashboard-trace-published.ts` (DASHBOARD-004).
+- Lightbox `Artifacts/Dashboard` flow "In the window", step "Kept an unsent comment": clicking a number while a comment is unsent leaves the comment and opens no trace.
 - Lightbox `Artifacts/Dashboard` states SourceScript, SourceRefreshing, SourceFailed, StaticSource, BlueTheme, ColorTheme, SwitchedTheme (DASHBOARD-005, DASHBOARD-006).

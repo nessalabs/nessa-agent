@@ -165,6 +165,7 @@ export function CommentsRail({
       <aside
         ref={rail}
         className="artifact-rail artifact-comments"
+        data-cover="artifact-rail"
         aria-label="Comments"
         style={{ "--artifact-rail-width": `${width}px` } as CSSProperties}
       >
