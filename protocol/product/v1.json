@@ -17990,15 +17990,15 @@
       "properties": {
         "source": {
           "type": "string",
-          "enum": ["github"],
-          "description": "The tracker the outside issue is in."
+          "enum": ["github", "provider"],
+          "description": "The tracker the outside issue is in. provider: the project's MCP issue provider, whose sync alone makes such a link; a person cannot link to one."
         },
         "reference": {
           "type": "string",
           "minLength": 1,
           "maxLength": 256,
           "x-utf8MaxBytes": 256,
-          "description": "The tracker's own reference: owner/repository#number for GitHub."
+          "description": "The tracker's own reference: owner/repository#number for GitHub; for a provider, the item's address, cut to 256 bytes."
         }
       },
       "description": "An issue in another tracker, linked to this one. Nessa keeps only the link."
@@ -18282,7 +18282,7 @@
         },
         "source": {
           "type": "string",
-          "enum": ["github"],
+          "enum": ["github", "provider"],
           "description": "For linked and unlinked: the tracker."
         },
         "reference": {

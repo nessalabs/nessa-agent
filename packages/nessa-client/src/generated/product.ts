@@ -7131,9 +7131,9 @@ export interface IssueActor {
 }
 /** An issue in another tracker, linked to this one. Nessa keeps only the link. */
 export interface IssueExternal {
-  /** The tracker the outside issue is in. */
-  source: "github"
-  /** The tracker's own reference: owner/repository#number for GitHub. */
+  /** The tracker the outside issue is in. provider: the project's MCP issue provider, whose sync alone makes such a link; a person cannot link to one. */
+  source: "github" | "provider"
+  /** The tracker's own reference: owner/repository#number for GitHub; for a provider, the item's address, cut to 256 bytes. */
   reference: string
 }
 /** A thread on the issue now. Whether it is running or waiting is the thread's own fact, read from the conversation. */
@@ -7231,7 +7231,7 @@ export interface IssueEvent {
   /** A conversation working on the issue, by its conversation id. */
   threadId?: string
   /** For linked and unlinked: the tracker. */
-  source?: "github"
+  source?: "github" | "provider"
   /** For linked and unlinked: the tracker's reference. */
   reference?: string
   /** For subIssueOpened: the issue opened under this one. */

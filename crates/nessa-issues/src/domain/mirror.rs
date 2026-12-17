@@ -1,4 +1,4 @@
-use super::{Description, Title};
+use super::{Description, Labels, Status, Title};
 use sha2::{Digest, Sha256};
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
@@ -73,6 +73,120 @@ impl super::Issue {
     }
 }
 
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct ProviderFields {
+    pub title: Title,
+    pub text: TrackerText,
+    pub status: Status,
+    pub labels: Labels,
+}
+
+impl ProviderFields {
+    pub fn from_item(
+        title: &str,
+        body: &str,
+        url: Option<&str>,
+        state: &str,
+        labels: &[String],
+    ) -> Option<Self> {
+        let labels = labels
+            .iter()
+            .filter_map(|label| super::Label::new(label).ok())
+            .take(Labels::MAX)
+            .collect();
+        Some(Self {
+            title: tracker_title(title),
+            text: provider_text(body, url),
+            status: Status::parse(state)?,
+            labels: Labels::new(labels).ok()?,
+        })
+    }
+
+    pub fn withdrawn() -> Self {
+        Self {
+            title: tracker_title(WITHDRAWN_TITLE),
+            text: provider_text("", None),
+            status: Status::Canceled,
+            labels: Labels::default(),
+        }
+    }
+}
+
+pub const WITHDRAWN_TITLE: &str = "No longer shared by its provider";
+
+impl super::Issue {
+    pub fn take_from_provider(
+        &self,
+        base: u64,
+        fields: ProviderFields,
+        seen: Option<super::Status>,
+        now: i64,
+    ) -> Result<super::Change, super::IssueRefusal> {
+        let edited = self.edit(
+            base,
+            super::IssueEdit {
+                title: Some(fields.title),
+                description: Some(fields.text.description.clone()),
+                labels: Some(fields.labels),
+                ..super::IssueEdit::default()
+            },
+            now,
+        );
+        let mut change = match edited {
+            Ok(mut change) => {
+                change.issue.description_source_bytes = fields.text.cut_from;
+                Some(change)
+            }
+            Err(super::IssueRefusal::Unchanged) => None,
+            Err(refused) => return Err(refused),
+        };
+        if seen != Some(fields.status) {
+            for to in provider_moves(
+                change.as_ref().map_or(self, |change| &change.issue).status,
+                fields.status,
+            ) {
+                let from = change.as_ref().map_or(self, |change| &change.issue);
+                let Ok(moved) = from.person_move(from.version, to, now) else {
+                    break;
+                };
+                change = Some(match change {
+                    None => moved,
+                    Some(first) => first.then(moved),
+                });
+            }
+        }
+        change.ok_or(super::IssueRefusal::Unchanged)
+    }
+}
+
+fn provider_moves(local: super::Status, provider: super::Status) -> Vec<super::PersonMove> {
+    use super::{PersonMove, Status};
+    match (local.is_closed(), provider) {
+        (false, Status::Done) => vec![PersonMove::Close],
+        (false, Status::Canceled) => vec![PersonMove::Cancel],
+        (true, Status::Done) if local == Status::Canceled => {
+            vec![PersonMove::Reopen, PersonMove::Close]
+        }
+        (true, Status::Canceled) if local == Status::Done => {
+            vec![PersonMove::Reopen, PersonMove::Cancel]
+        }
+        (true, Status::Backlog) => vec![PersonMove::Reopen, PersonMove::Park],
+        (true, status) if !status.is_closed() => vec![PersonMove::Reopen],
+        (false, Status::Backlog) if local == Status::Todo => vec![PersonMove::Park],
+        (false, Status::Todo | Status::Working | Status::Review) if local == Status::Backlog => {
+            vec![PersonMove::Unpark]
+        }
+        _ => Vec::new(),
+    }
+}
+
+pub fn provider_opening_status(provider: super::Status) -> super::Status {
+    match provider {
+        super::Status::Working | super::Status::Review => super::Status::Todo,
+        status => status,
+    }
+}
+
 fn clean(raw: &str) -> String {
     raw.replace("\r\n", "\n")
         .replace('\r', "\n")
@@ -109,6 +223,20 @@ pub fn tracker_title(raw: &str) -> Title {
 }
 
 pub fn tracker_text(raw: &str, whole_at: &str) -> TrackerText {
+    cut_text(raw, &format!("on GitHub: {whole_at}"))
+}
+
+pub fn provider_text(raw: &str, whole_at: Option<&str>) -> TrackerText {
+    cut_text(
+        raw,
+        &whole_at.map_or_else(
+            || "with the provider.".to_owned(),
+            |url| format!("at {url}"),
+        ),
+    )
+}
+
+fn cut_text(raw: &str, whole_at: &str) -> TrackerText {
     let cleaned = clean(raw);
     let cleaned = cleaned.trim();
     let hash = text_hash(raw);
@@ -119,7 +247,7 @@ pub fn tracker_text(raw: &str, whole_at: &str) -> TrackerText {
             hash,
         };
     }
-    let mark = format!("\n\n… cut here. The whole text is on GitHub: {whole_at}");
+    let mark = format!("\n\n… cut here. The whole text is {whole_at}");
     let keep = cut(cleaned, Description::MAX_BYTES.saturating_sub(mark.len()));
     TrackerText {
         description: Description::new(&format!("{}{mark}", keep.trim_end()))

@@ -186,6 +186,21 @@ pub struct Change {
     pub ended: Vec<(Assignment, EndReason)>,
 }
 
+impl Change {
+    pub fn then(self, mut second: Change) -> Change {
+        second.issue.version = self.issue.version;
+        let mut events = self.events;
+        events.append(&mut second.events);
+        let mut ended = self.ended;
+        ended.append(&mut second.ended);
+        Change {
+            issue: second.issue,
+            events,
+            ended,
+        }
+    }
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum AgentMove {
     Submit,

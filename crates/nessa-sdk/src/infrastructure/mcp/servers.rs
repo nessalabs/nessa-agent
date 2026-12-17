@@ -1,6 +1,7 @@
 use super::authorization::{NoAuthorization, RemoteAuthorization};
 use super::connection::Connection;
 use super::events::{ExperimentalEventsError, ExperimentalEventsPoll};
+use super::framing::MAX_FRAME_BYTES;
 use super::http::{HttpSession, SessionClaims};
 use super::http_exchange::HttpExchange;
 use super::process::{Launched, Launcher, ProcessLauncher, ServerProcess};
@@ -605,7 +606,7 @@ impl McpServers {
     pub async fn open(&self, server: &str, owner: McpOwner) -> Result<McpSession, McpError> {
         let launches = self.launches();
         if let Some(launch) = launches.get(server) {
-            return self.open_launch(launch, Some(owner)).await;
+            return self.open_launch(launch, Some(owner), MAX_FRAME_BYTES).await;
         }
         let remote = self
             .configured_remotes()
@@ -638,7 +639,7 @@ impl McpServers {
         if launch != admitted {
             return Err(McpError::ConfigurationChanged);
         }
-        self.open_launch(launch, Some(owner)).await
+        self.open_launch(launch, Some(owner), MAX_FRAME_BYTES).await
     }
 
     /// Open a session on `launch` once, for no SDK session: a host's look at
@@ -663,7 +664,41 @@ impl McpServers {
         if let Some(problem) = launch.problem() {
             return Err(McpError::InvalidConfiguration(problem));
         }
-        self.open_launch(launch, None).await
+        self.open_launch(launch, None, MAX_FRAME_BYTES).await
+    }
+
+    /// Open a session, outside a conversation, on a server the caller
+    /// already started: `output` is its stdout, `input` its stdin. The
+    /// caller owns the process and its cleanup; a frame past `frame_limit`
+    /// bytes ends the session with [`McpError::TooLarge`].
+    ///
+    /// # Errors
+    ///
+    /// [`McpError::Stopped`], [`McpError::Handshake`], [`McpError::Timeout`]
+    /// and [`McpError::ServerGone`] as for [`Self::open`].
+    pub async fn open_over(
+        &self,
+        server: &str,
+        output: impl tokio::io::AsyncRead + Unpin + Send + 'static,
+        input: impl tokio::io::AsyncWrite + Unpin + Send + 'static,
+        frame_limit: usize,
+    ) -> Result<McpSession, McpError> {
+        let inner = &self.inner;
+        if *inner.stopping.borrow() {
+            return Err(McpError::Stopped);
+        }
+        let deadline = inner.clock.now() + INITIALIZE_TIMEOUT;
+        let connection = Arc::new(Connection::open_within(
+            output,
+            input,
+            inner.clock.clone(),
+            frame_limit,
+        ));
+        contain_caller_wake(
+            format!("MCP open of {server}"),
+            self.finish_open(connection, None, server.to_owned(), None, deadline, false),
+        )
+        .await
     }
 
     /// Open a remote session once, outside a conversation.
@@ -885,10 +920,11 @@ impl McpServers {
         &self,
         launch: &McpServerLaunch,
         owner: Option<McpOwner>,
+        frame_limit: usize,
     ) -> Result<McpSession, McpError> {
         contain_caller_wake(
             format!("MCP open of {}", launch.server.name),
-            self.open_session(launch, owner),
+            self.open_session(launch, owner, frame_limit),
         )
         .await
     }
@@ -897,6 +933,7 @@ impl McpServers {
         &self,
         launch: &McpServerLaunch,
         owner: Option<McpOwner>,
+        frame_limit: usize,
     ) -> Result<McpSession, McpError> {
         let inner = &self.inner;
         let server = launch.server.name.as_str();
@@ -918,7 +955,12 @@ impl McpServers {
             input,
             process,
         } = inner.launcher.launch(given.as_ref().unwrap_or(launch))?;
-        let connection = Arc::new(Connection::open(output, input, inner.clock.clone()));
+        let connection = Arc::new(Connection::open_within(
+            output,
+            input,
+            inner.clock.clone(),
+            frame_limit,
+        ));
         self.finish_open(
             connection,
             process,
@@ -1120,20 +1162,7 @@ impl McpServers {
         timeout: Duration,
     ) -> Result<Value, McpError> {
         let own = self.newest(session, server).ok_or(McpError::NoSession)?;
-        let mut params = json!({ "name": name });
-        if let Some(arguments) = arguments {
-            params["arguments"] = arguments;
-        }
-        let result = own
-            .connection
-            .request("tools/call", Some(params), timeout)
-            .await?;
-        if !result.is_object() {
-            return Err(McpError::Malformed(
-                "a tools/call result that is not an object".into(),
-            ));
-        }
-        Ok(result)
+        tools_call(&own.connection, name, arguments, timeout).await
     }
 
     /// Read the MCP App resource `uri` over `session`'s own newest open
@@ -1403,6 +1432,29 @@ impl McpSession {
         contain_caller_wake(
             format!("MCP UI resource read of {}", self.server()),
             self.read_ui_resource_now(uri),
+        )
+        .await
+    }
+
+    /// Call the tool `name` on this session's server within `timeout`, for a
+    /// session opened outside a conversation ([`McpServers::open_once`] or
+    /// [`McpServers::open_over`]).
+    ///
+    /// # Errors
+    ///
+    /// [`McpError::Timeout`] (the call is cancelled upstream),
+    /// [`McpError::Remote`] for the server's JSON-RPC error,
+    /// [`McpError::Malformed`] for an answer that is not an object,
+    /// [`McpError::Busy`], and the session's end cause once it has ended.
+    pub async fn call_tool(
+        &self,
+        name: &str,
+        arguments: Option<Value>,
+        timeout: Duration,
+    ) -> Result<Value, McpError> {
+        contain_caller_wake(
+            format!("MCP tool call on {}", self.server()),
+            tools_call(&self.owner.0.connection, name, arguments, timeout),
         )
         .await
     }
@@ -1867,4 +1919,25 @@ fn listed_as(first: &ListedTool, visibility: UiVisibility) -> ListedTool {
         ToolUi::new(first.ui().resource_uri().cloned(), visibility),
     )
     .with_hints(first.hints())
+}
+
+async fn tools_call(
+    connection: &Connection,
+    name: &str,
+    arguments: Option<Value>,
+    timeout: Duration,
+) -> Result<Value, McpError> {
+    let mut params = json!({ "name": name });
+    if let Some(arguments) = arguments {
+        params["arguments"] = arguments;
+    }
+    let result = connection
+        .request("tools/call", Some(params), timeout)
+        .await?;
+    if !result.is_object() {
+        return Err(McpError::Malformed(
+            "a tools/call result that is not an object".into(),
+        ));
+    }
+    Ok(result)
 }

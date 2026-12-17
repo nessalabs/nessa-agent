@@ -781,7 +781,7 @@ fn status(value: wire::IssueStatus) -> Status {
     }
 }
 
-fn wire_status(value: Status) -> wire::IssueStatus {
+pub(super) fn wire_status(value: Status) -> wire::IssueStatus {
     match value {
         Status::Backlog => wire::IssueStatus::Backlog,
         Status::Todo => wire::IssueStatus::Todo,

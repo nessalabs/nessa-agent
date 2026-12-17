@@ -256,11 +256,14 @@ impl Drop for Connection {
     }
 }
 impl Connection {
-    /// Start reading `input` and writing `output`, the server's stdout and stdin.
-    pub(crate) fn open(
+    /// Start reading `input` and writing `output`, the server's stdout and
+    /// stdin, ending the connection with [`McpError::TooLarge`] on a frame
+    /// from the server past `frame_limit` bytes (at most [`MAX_FRAME_BYTES`]).
+    pub(crate) fn open_within(
         input: impl AsyncRead + Unpin + Send + 'static,
         mut output: impl AsyncWrite + Unpin + Send + 'static,
         clock: Arc<dyn Clock>,
+        frame_limit: usize,
     ) -> Self {
         let shared = Arc::new(Shared {
             state: Mutex::new(State {
@@ -287,7 +290,7 @@ impl Connection {
             }
         });
         let reader = tokio::spawn(read(
-            Frames::new(input, MAX_FRAME_BYTES),
+            Frames::new(input, frame_limit.min(MAX_FRAME_BYTES)),
             shared.clone(),
             outgoing.clone(),
         ));

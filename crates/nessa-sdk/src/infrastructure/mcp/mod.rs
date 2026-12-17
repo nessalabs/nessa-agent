@@ -60,7 +60,7 @@ mod authorization;
 mod connection;
 mod error;
 mod events;
-mod framing;
+pub(crate) mod framing;
 mod http;
 mod http_exchange;
 mod process;
