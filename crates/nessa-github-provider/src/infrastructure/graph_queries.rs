@@ -16,6 +16,7 @@ macro_rules! issue_fields {
             "fragment IssueFields on Issue { id number title body state stateReason url locked ",
             "author { login } repository { databaseId nameWithOwner } milestone { title } ",
             "labels(first: 100) { nodes { name color } } assignees(first: 20) { nodes { login } } ",
+            "timelineItems(itemTypes: [TRANSFERRED_EVENT], last: 1) { nodes { ... on TransferredEvent { fromRepository { databaseId } } } } ",
             "...Reacted comments(first: 100) { ",
             comment_fields!(),
             " } }"
@@ -52,3 +53,6 @@ pub const ADD_COMMENT: &str = "mutation($subject: ID!, $body: String!) { addComm
 pub const ADD_REACTION: &str = "mutation($subject: ID!, $content: ReactionContent!) { addReaction(input: {subjectId: $subject, content: $content}) { reaction { content } } }";
 
 pub const REMOVE_REACTION: &str = "mutation($subject: ID!, $content: ReactionContent!) { removeReaction(input: {subjectId: $subject, content: $content}) { reaction { content } } }";
+
+pub const REPOSITORIES_OF: &str =
+    "query($ids: [ID!]!) { nodes(ids: $ids) { ... on Issue { id repository { databaseId } } } }";

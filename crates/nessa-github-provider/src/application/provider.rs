@@ -1,6 +1,6 @@
 use super::content::{content, native, version};
 use super::cursor_codec;
-use super::ports::{Claim, GithubIssues, IntentRecords, Upstream};
+use super::ports::{Claim, GithubIssues, IntentRecords, Lineage, Placed, Upstream, Whereabouts};
 use super::sign_in::Generation;
 use crate::domain::{
     intent::{CommentStep, IntentRecord},
@@ -67,16 +67,71 @@ pub type Answer = Result<Value, Failure>;
 pub struct GithubProvider {
     github: Arc<dyn GithubIssues>,
     intents: Arc<dyn IntentRecords>,
+    lineage: Arc<dyn Lineage>,
     opened: Mutex<HashSet<Scope>>,
 }
 
 impl GithubProvider {
-    pub fn new(github: Arc<dyn GithubIssues>, intents: Arc<dyn IntentRecords>) -> Self {
+    pub fn new(
+        github: Arc<dyn GithubIssues>,
+        intents: Arc<dyn IntentRecords>,
+        lineage: Arc<dyn Lineage>,
+    ) -> Self {
         Self {
             github,
             intents,
+            lineage,
             opened: Mutex::new(HashSet::new()),
         }
+    }
+
+    async fn handle_for(&self, at: Generation, issue: &GithubIssue) -> Result<String, Failure> {
+        if let Some(handle) = self
+            .lineage
+            .handle_of(&issue.node)
+            .map_err(|_| Failure::Unavailable)?
+        {
+            return Ok(handle);
+        }
+        let Some(from) = issue
+            .transferred_from
+            .filter(|from| *from != issue.repository)
+        else {
+            return Ok(issue.node.clone());
+        };
+        let placed: Vec<Placed> = self
+            .lineage
+            .placed(from)
+            .map_err(|_| Failure::Unavailable)?
+            .into_iter()
+            .filter(|placed| placed.node != issue.node)
+            .collect();
+        for batch in placed.chunks(super::ports::NODES_PER_ASK) {
+            let nodes: Vec<String> = batch.iter().map(|placed| placed.node.clone()).collect();
+            let found = self.github.repositories_of(at, &nodes).await?;
+            for (placed, repository) in batch.iter().zip(found) {
+                if repository == Some(from) {
+                    continue;
+                }
+                match self.github.whereabouts(at, from, placed.number).await? {
+                    Whereabouts::MovedTo { repository, number }
+                        if repository == issue.repository && number == issue.number =>
+                    {
+                        self.lineage
+                            .follow(&issue.node, &placed.handle)
+                            .and_then(|()| self.lineage.unplace(from, placed.number))
+                            .map_err(|_| Failure::Unavailable)?;
+                        return Ok(placed.handle.clone());
+                    }
+                    Whereabouts::Gone => self
+                        .lineage
+                        .unplace(from, placed.number)
+                        .map_err(|_| Failure::Unavailable)?,
+                    Whereabouts::Here | Whereabouts::MovedTo { .. } => {}
+                }
+            }
+        }
+        Ok(issue.node.clone())
     }
 
     pub fn describe(&self) -> Answer {
@@ -118,15 +173,26 @@ impl GithubProvider {
                 .resume(repository.id, &repository.name)
                 .map_err(|_| Failure::CursorExpired)?,
         };
-        let page = self
+        let mut page = self
             .github
             .issues(at, &repository, bookmark.since(), bookmark.after())
             .await?;
         let mut changes = Vec::with_capacity(page.issues.len());
-        for issue in &page.issues {
+        for issue in &mut page.issues {
             if issue.repository != repository.id {
                 return Err(Failure::Unavailable);
             }
+            issue.handle = self.handle_for(at, issue).await?;
+            self.lineage
+                .place(
+                    issue.repository,
+                    &Placed {
+                        number: issue.number,
+                        handle: issue.handle.clone(),
+                        node: issue.node.clone(),
+                    },
+                )
+                .map_err(|_| Failure::Unavailable)?;
             changes.push(json!({
                 "kind": "put",
                 "handle": issue.handle,
@@ -149,8 +215,16 @@ impl GithubProvider {
         scope: Scope,
         handle: &str,
     ) -> Result<GithubIssue, Failure> {
-        match self.github.issue(at, handle).await? {
-            Some(issue) if issue.repository == scope.repository() => Ok(issue),
+        let node = self
+            .lineage
+            .node_of(handle)
+            .map_err(|_| Failure::Unavailable)?
+            .unwrap_or_else(|| handle.to_owned());
+        match self.github.issue(at, &node).await? {
+            Some(mut issue) if issue.repository == scope.repository() => {
+                issue.handle = handle.to_owned();
+                Ok(issue)
+            }
             Some(_) => Err(Failure::Gone),
             None => {
                 self.github.repository(at, scope.repository()).await?;
@@ -200,7 +274,7 @@ impl GithubProvider {
             CommentStep::Post => {}
         }
         let at = self.github.authority()?;
-        self.current(at, scope, handle).await?;
+        let issue = self.current(at, scope, handle).await?;
         match self.intents.claim(intent) {
             Ok(Claim::Mine) => {}
             Ok(Claim::Taken) => return Err(Failure::Uncertain),
@@ -208,7 +282,7 @@ impl GithubProvider {
         }
         let comment = self
             .github
-            .add_comment(at, handle, body)
+            .add_comment(at, &issue.node, body)
             .await
             .map_err(written)?;
         let _ = self.intents.write(
@@ -233,7 +307,7 @@ impl GithubProvider {
         let at = self.github.authority()?;
         let issue = self.current(at, scope, handle).await?;
         let subject = match comment {
-            None => handle,
+            None => issue.node.as_str(),
             Some(comment) if issue.has_comment(comment) => comment,
             Some(_) => return Err(Failure::Gone),
         };

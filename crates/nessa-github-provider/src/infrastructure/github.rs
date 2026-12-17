@@ -1,7 +1,9 @@
 use super::graph_queries::{
-    ADD_COMMENT, ADD_REACTION, COMMENTS, ISSUES, ISSUE_BY_ID, REMOVE_REACTION,
+    ADD_COMMENT, ADD_REACTION, COMMENTS, ISSUES, ISSUE_BY_ID, REMOVE_REACTION, REPOSITORIES_OF,
 };
-use crate::application::ports::{GithubIssues, IssuePage, Repository, Upstream};
+use crate::application::ports::{
+    GithubIssues, IssuePage, Repository, Upstream, Whereabouts, NODES_PER_ASK,
+};
 use crate::application::sign_in::{Generation, SignInStore};
 use crate::domain::issue::{GithubIssue, IssueComment, IssueState, Label, ReactionCount};
 use crate::domain::reaction::Reaction;
@@ -23,7 +25,7 @@ pub struct GraphGithub {
 
 enum Request<'a> {
     Graph(&'static str, &'a Value),
-    Repository(&'a GithubRepository),
+    Repository(&'a GithubRepository, GithubReadKind),
 }
 
 impl GraphGithub {
@@ -38,10 +40,8 @@ impl GraphGithub {
                     .graphql(token, document, (*variables).clone())
                     .await
             }
-            Request::Repository(address) => {
-                self.api
-                    .read_repository(token, address, GithubReadKind::Repository, None)
-                    .await
+            Request::Repository(address, kind) => {
+                self.api.read_repository(token, address, *kind, None).await
             }
         }
     }
@@ -129,7 +129,12 @@ impl GithubIssues for GraphGithub {
 
     async fn repository(&self, at: Generation, id: u64) -> Result<Repository, Upstream> {
         let address = GithubRepository::by_id(id).map_err(|_| Upstream::Revoked)?;
-        let response = self.authorized(at, Request::Repository(&address)).await?;
+        let response = self
+            .authorized(
+                at,
+                Request::Repository(&address, GithubReadKind::Repository),
+            )
+            .await?;
         repository(id, &fresh(response)?.0)
     }
 
@@ -168,9 +173,9 @@ impl GithubIssues for GraphGithub {
         })
     }
 
-    async fn issue(&self, at: Generation, handle: &str) -> Result<Option<GithubIssue>, Upstream> {
+    async fn issue(&self, at: Generation, node: &str) -> Result<Option<GithubIssue>, Upstream> {
         let data = self
-            .graph(at, ISSUE_BY_ID, json!({"id": handle}))
+            .graph(at, ISSUE_BY_ID, json!({"id": node}))
             .await?
             .found()?;
         let Some(node) = data else { return Ok(None) };
@@ -179,6 +184,51 @@ impl GithubIssues for GraphGithub {
             return Ok(None);
         }
         self.whole(at, node.clone()).await.map(Some)
+    }
+
+    async fn repositories_of(
+        &self,
+        at: Generation,
+        nodes: &[String],
+    ) -> Result<Vec<Option<u64>>, Upstream> {
+        if nodes.is_empty() || nodes.len() > NODES_PER_ASK {
+            return Err(Upstream::Unavailable);
+        }
+        let data = self
+            .graph(at, REPOSITORIES_OF, json!({"ids": nodes}))
+            .await?
+            .found()?;
+        let Some(data) = data else {
+            return Ok(vec![None; nodes.len()]);
+        };
+        let found = data["nodes"].as_array().ok_or(Upstream::Unavailable)?;
+        if found.len() != nodes.len() {
+            return Err(Upstream::Unavailable);
+        }
+        Ok(found
+            .iter()
+            .map(|node| {
+                node["repository"]["databaseId"]
+                    .as_u64()
+                    .filter(|id| *id > 0)
+            })
+            .collect())
+    }
+
+    async fn whereabouts(
+        &self,
+        at: Generation,
+        repository: u64,
+        number: u64,
+    ) -> Result<Whereabouts, Upstream> {
+        let address = GithubRepository::by_id(repository).map_err(|_| Upstream::Unavailable)?;
+        let response = self
+            .authorized(
+                at,
+                Request::Repository(&address, GithubReadKind::Issue(number)),
+            )
+            .await?;
+        whereabouts(response)
     }
 
     async fn add_comment(
@@ -275,6 +325,46 @@ pub(super) fn graph(response: GithubResponse) -> Result<Graph, Upstream> {
     Ok(Graph { envelope, date })
 }
 
+pub(super) fn whereabouts(response: GithubResponse) -> Result<Whereabouts, Upstream> {
+    match response.body {
+        Ok(GithubBody::Fresh { .. }) => Ok(Whereabouts::Here),
+        Err(GithubReadFailure::Moved) => response
+            .meta
+            .location
+            .as_deref()
+            .and_then(moved_to)
+            .ok_or(Upstream::Unavailable),
+        Err(
+            GithubReadFailure::NotFound
+            | GithubReadFailure::Forbidden
+            | GithubReadFailure::Unauthorized,
+        ) => Ok(Whereabouts::Gone),
+        Err(GithubReadFailure::RateLimited) => Err(Upstream::RateLimited),
+        Ok(GithubBody::NotModified) | Err(_) => Err(Upstream::Unavailable),
+    }
+}
+
+fn moved_to(location: &str) -> Option<Whereabouts> {
+    let path = location.split(['?', '#']).next()?;
+    let mut parts = path.trim_end_matches('/').rsplit('/');
+    let number = decimal(parts.next()?)?;
+    if parts.next()? != "issues" {
+        return None;
+    }
+    let repository = decimal(parts.next()?)?;
+    if parts.next()? != "repositories" {
+        return None;
+    }
+    Some(Whereabouts::MovedTo { repository, number })
+}
+
+fn decimal(text: &str) -> Option<u64> {
+    if text.is_empty() || text.starts_with('0') || !text.bytes().all(|b| b.is_ascii_digit()) {
+        return None;
+    }
+    text.parse().ok()
+}
+
 pub(super) fn repository(id: u64, value: &Value) -> Result<Repository, Upstream> {
     let node = value["node_id"].as_str().filter(|n| !n.is_empty());
     let name = value["full_name"].as_str().filter(|n| n.contains('/'));
@@ -348,6 +438,12 @@ pub(super) fn parse_issue(value: &Value) -> Option<GithubIssue> {
         .collect::<Option<Vec<_>>>()?;
     Some(GithubIssue {
         handle: text(&value["id"]).filter(|id| !id.is_empty())?,
+        node: text(&value["id"]).filter(|id| !id.is_empty())?,
+        transferred_from: value["timelineItems"]["nodes"]
+            .as_array()
+            .and_then(|events| events.last())
+            .and_then(|event| event["fromRepository"]["databaseId"].as_u64())
+            .filter(|id| *id > 0),
         repository: value["repository"]["databaseId"]
             .as_u64()
             .filter(|id| *id > 0)?,
@@ -434,6 +530,47 @@ mod tests {
         assert_eq!(
             fresh(answer(Err(GithubReadFailure::InvalidAnswer))).err(),
             Some(Upstream::Unavailable)
+        );
+    }
+
+    fn moved(location: Option<&str>) -> GithubResponse {
+        let mut response = answer(Err(GithubReadFailure::Moved));
+        response.meta.location = location.map(str::to_owned);
+        response
+    }
+
+    #[test]
+    fn a_moved_issue_names_where_it_went() {
+        assert_eq!(
+            whereabouts(moved(Some(
+                "https://api.github.com/repositories/42/issues/7"
+            ))),
+            Ok(Whereabouts::MovedTo {
+                repository: 42,
+                number: 7
+            })
+        );
+        for location in [
+            None,
+            Some("https://api.github.com/repos/acme/api/issues/7"),
+            Some("https://api.github.com/repositories/42/pulls/7"),
+            Some("https://api.github.com/repositories/042/issues/7"),
+            Some("https://api.github.com/repositories/42/issues/"),
+        ] {
+            assert_eq!(
+                whereabouts(moved(location)),
+                Err(Upstream::Unavailable),
+                "{location:?}"
+            );
+        }
+        assert_eq!(whereabouts(answer(Ok(json!({})))), Ok(Whereabouts::Here));
+        assert_eq!(
+            whereabouts(answer(Err(GithubReadFailure::NotFound))),
+            Ok(Whereabouts::Gone)
+        );
+        assert_eq!(
+            whereabouts(answer(Err(GithubReadFailure::RateLimited))),
+            Err(Upstream::RateLimited)
         );
     }
 

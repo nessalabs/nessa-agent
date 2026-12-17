@@ -9,6 +9,7 @@ use nessa_github_provider::application::sign_in::{sign_in, SignInStore};
 use nessa_github_provider::infrastructure::contract::Contract;
 use nessa_github_provider::infrastructure::github::GraphGithub;
 use nessa_github_provider::infrastructure::intent_files::IntentFiles;
+use nessa_github_provider::infrastructure::lineage_files::LineageFiles;
 use nessa_github_provider::infrastructure::mcp::{self, Stopped};
 use nessa_github_provider::infrastructure::sign_in_store::KeychainSignIns;
 use serde_json::json;
@@ -85,10 +86,16 @@ async fn serve(
     api: Arc<dyn GithubApi>,
     sign_ins: Arc<dyn SignInStore>,
 ) -> Result<(), RunError> {
+    let lineage =
+        LineageFiles::new(&data).map_err(|_| failed("the lineage record is unreadable"))?;
     let intents = IntentFiles::new(data).map_err(|_| failed("the intent record is unreadable"))?;
     let contract = Contract::load().ok_or_else(|| failed("the built-in contract is invalid"))?;
     let provider =
-        GithubProvider::new(Arc::new(GraphGithub::new(api, sign_ins)), Arc::new(intents));
+        GithubProvider::new(
+            Arc::new(GraphGithub::new(api, sign_ins)),
+            Arc::new(intents),
+            Arc::new(lineage),
+        );
     let mut output = tokio::io::stdout();
     let stopped = mcp::serve(
         &provider,

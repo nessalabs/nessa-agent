@@ -8,6 +8,7 @@ use nessa_github_provider::domain::intent::IntentRecord;
 use nessa_github_provider::infrastructure::contract::Contract;
 use nessa_github_provider::infrastructure::github::GraphGithub;
 use nessa_github_provider::infrastructure::intent_files::IntentFiles;
+use nessa_github_provider::infrastructure::lineage_files::LineageFiles;
 use nessa_github_provider::infrastructure::mcp;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -35,6 +36,7 @@ impl Session {
             provider: GithubProvider::new(
                 Arc::new(GraphGithub::new(api, sign_ins)),
                 Arc::new(IntentFiles::new(data.to_path_buf()).unwrap()),
+                Arc::new(LineageFiles::new(data).unwrap()),
             ),
             contract: Contract::load().unwrap(),
         }
@@ -360,6 +362,31 @@ async fn a_deleted_issue_is_gone_and_a_transferred_one_keeps_its_handle() {
     );
     let (in_a, _) = session.drain(A, Value::Null).await;
     assert!(in_a.is_empty(), "{in_a:?}");
+
+    let moved_on = in_b[0]["version"].as_str().unwrap().to_owned();
+    let read = session.read(B, &moved, &moved_on).await.unwrap();
+    assert_eq!(read["content"]["title"], "Move me");
+    session
+        .call(
+            "provider_comment",
+            json!({"scope": B, "handle": moved, "version": moved_on, "intent": "after-move", "body": "still here"}),
+        )
+        .await
+        .unwrap();
+    let posted = world.lock().unwrap().posted.clone();
+    assert_ne!(
+        posted.last().unwrap().0,
+        moved,
+        "the comment went to the new issue"
+    );
+    let fresh = Session::new(&app, data.path(), signed_in(TOKEN));
+    fresh.open(B).await.unwrap();
+    let (again, _) = fresh.drain(B, Value::Null).await;
+    assert_eq!(
+        again[0]["handle"],
+        moved.as_str(),
+        "a restart keeps the followed handle"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
