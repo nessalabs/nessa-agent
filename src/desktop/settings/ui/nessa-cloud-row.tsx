@@ -4,6 +4,7 @@ import {
   type NessaCloudProvider,
   type NessaCloudStatus,
 } from "@nessa/client"
+import { useVisibilityPoll } from "../../../clock"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import {
   nessaCloudDetail,
@@ -123,21 +124,13 @@ export function useNessaCloudConnection(
     }
   }, [gateway, settled])
 
-  useEffect(() => {
-    if (!gateway || !waiting) return
-    const again = () => readNow.current()
-    const onVisible = () => {
-      if (document.visibilityState === "visible") again()
-    }
-    const timer = window.setInterval(again, gateway.pollMs)
-    window.addEventListener("focus", again)
-    document.addEventListener("visibilitychange", onVisible)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener("focus", again)
-      document.removeEventListener("visibilitychange", onVisible)
-    }
-  }, [gateway, waiting])
+  useVisibilityPoll({
+    enabled: Boolean(gateway && waiting),
+    intervalMs: gateway?.pollMs ?? 0,
+    onPoll: () => readNow.current(),
+    refreshOnFocus: true,
+    refreshOnVisible: true,
+  })
 
   const answered = (owner: NessaCloudGateway, value: NessaCloudStatus): boolean => {
     if (!mounted.current || activeGatewayRef.current !== owner) return false

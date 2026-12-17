@@ -846,10 +846,12 @@ export function keepShownFailures(state: WorkspaceState): WorkspaceState {
  */
 export function withTranscript(
   state: WorkspaceState,
-  transcript: Transcript,
+  incoming: Transcript,
 ): WorkspaceState {
-  const id = transcript.sessionId
-  if (entry(state.transcripts, id) === transcript) return state
+  const id = incoming.sessionId
+  const previous = entry(state.transcripts, id)
+  if (previous === incoming) return state
+  const transcript = preserveTranscriptMetadata(previous, incoming)
   const sent = entry(state.outbox, id) ?? []
   const waiting = unconfirmed(sent, transcript)
   const answer = entry(state.answers, id)
@@ -890,6 +892,85 @@ export function withTranscript(
           ? { ...state.accessChoices, [id]: access }
           : without(state.accessChoices, id),
   }
+}
+
+function preserveTranscriptMetadata(
+  previous: Transcript | undefined,
+  next: Transcript,
+): Transcript {
+  if (!previous) return next
+  const model =
+    previous.model &&
+    next.model &&
+    previous.model.provider === next.model.provider &&
+    previous.model.modelId === next.model.modelId
+      ? previous.model
+      : next.model
+  const modelControl =
+    previous.modelControl &&
+    next.modelControl &&
+    sameModelControl(previous.modelControl, next.modelControl)
+      ? previous.modelControl
+      : next.modelControl
+  const runtime =
+    previous.runtime &&
+    next.runtime &&
+    previous.runtime.workspace === next.runtime.workspace &&
+    previous.runtime.modelName === next.runtime.modelName &&
+    previous.runtime.contextWindowTokens === next.runtime.contextWindowTokens
+      ? previous.runtime
+      : next.runtime
+  const access =
+    previous.access &&
+    next.access &&
+    previous.access.mode === next.access.mode &&
+    previous.access.changing === next.access.changing &&
+    previous.access.modes.length === next.access.modes.length &&
+    previous.access.modes.every((mode, index) => mode === next.access?.modes[index])
+      ? previous.access
+      : next.access
+  const lease =
+    previous.lease &&
+    next.lease &&
+    previous.lease.state === next.lease.state &&
+    previous.lease.environment === next.lease.environment &&
+    previous.lease.host === next.lease.host &&
+    previous.lease.cause === next.lease.cause &&
+    previous.lease.refusal === next.lease.refusal
+      ? previous.lease
+      : next.lease
+  if (
+    model === next.model &&
+    modelControl === next.modelControl &&
+    runtime === next.runtime &&
+    access === next.access &&
+    lease === next.lease
+  ) {
+    return next
+  }
+  return {
+    ...next,
+    ...(model !== undefined ? { model } : {}),
+    ...(modelControl !== undefined ? { modelControl } : {}),
+    ...(runtime !== undefined ? { runtime } : {}),
+    ...(access !== undefined ? { access } : {}),
+    ...(lease !== undefined ? { lease } : {}),
+  }
+}
+
+function sameModelControl(
+  a: NonNullable<Transcript["modelControl"]>,
+  b: NonNullable<Transcript["modelControl"]>,
+): boolean {
+  if (a === b) return true
+  if (a.effect !== b.effect) return false
+  if (a.pending === b.pending) return true
+  if (!a.pending || !b.pending) return false
+  return (
+    a.pending.requestId === b.pending.requestId &&
+    a.pending.requestedModel === b.pending.requestedModel &&
+    a.pending.status === b.pending.status
+  )
 }
 
 function shownRecently(

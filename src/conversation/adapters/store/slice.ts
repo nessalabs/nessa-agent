@@ -459,6 +459,92 @@ type FollowApi = Pick<
   "dispatch" | "getState" | "extra" | "requestId"
 >
 
+function deepEqual(left: unknown, right: unknown): boolean {
+  if (Object.is(left, right)) return true
+  if (
+    left === null ||
+    right === null ||
+    typeof left !== "object" ||
+    typeof right !== "object"
+  )
+    return false
+  if (Array.isArray(left) || Array.isArray(right)) {
+    if (!Array.isArray(left) || !Array.isArray(right) || left.length !== right.length)
+      return false
+    for (let i = 0; i < left.length; i++) {
+      if (!deepEqual(left[i], right[i])) return false
+    }
+    return true
+  }
+  const a = left as Record<string, unknown>
+  const b = right as Record<string, unknown>
+  for (const key of Object.keys(a)) {
+    const value = a[key]
+    if (value === undefined) continue
+    if (!Object.hasOwn(b, key) || !deepEqual(value, b[key])) return false
+  }
+  for (const key of Object.keys(b)) {
+    if (b[key] === undefined) continue
+    if (!Object.hasOwn(a, key) || a[key] === undefined) return false
+  }
+  return true
+}
+
+export function viewsEqual(left: ConversationView, right: ConversationView): boolean {
+  if (left === right) return true
+  if (
+    left.revision !== right.revision ||
+    left.messages.length !== right.messages.length ||
+    left.conversationId !== right.conversationId ||
+    left.lifecycle.phase !== right.lifecycle.phase ||
+    left.tools.length !== right.tools.length ||
+    left.pending.length !== right.pending.length ||
+    left.permissions.length !== right.permissions.length ||
+    left.questions.length !== right.questions.length ||
+    left.reviewsWaiting.length !== right.reviewsWaiting.length ||
+    left.questionsWaiting.length !== right.questionsWaiting.length ||
+    left.artifacts.length !== right.artifacts.length ||
+    left.notes.length !== right.notes.length ||
+    left.unreadable.length !== right.unreadable.length ||
+    left.approvalModes.length !== right.approvalModes.length ||
+    left.title !== right.title ||
+    left.approvalMode !== right.approvalMode ||
+    left.usageLimitAutoContinue !== right.usageLimitAutoContinue ||
+    left.queueComplete !== right.queueComplete ||
+    left.transcriptState !== right.transcriptState ||
+    left.truncated !== right.truncated ||
+    left.unreadableTruncated !== right.unreadableTruncated ||
+    left.interactionViewError !== right.interactionViewError
+  )
+    return false
+  if (left.messages.length > 0) {
+    const lastLeft = left.messages[left.messages.length - 1]
+    const lastRight = right.messages[right.messages.length - 1]
+    if (
+      !lastLeft ||
+      !lastRight ||
+      lastLeft.executionId !== lastRight.executionId ||
+      lastLeft.status !== lastRight.status ||
+      lastLeft.error !== lastRight.error ||
+      lastLeft.parts.length !== lastRight.parts.length
+    )
+      return false
+    if (lastLeft.parts.length > 0) {
+      const lastPartLeft = lastLeft.parts[lastLeft.parts.length - 1]
+      const lastPartRight = lastRight.parts[lastRight.parts.length - 1]
+      if (
+        !lastPartLeft ||
+        !lastPartRight ||
+        lastPartLeft.offset !== lastPartRight.offset ||
+        lastPartLeft.kind !== lastPartRight.kind ||
+        lastPartLeft.text !== lastPartRight.text
+      )
+        return false
+    }
+  }
+  return deepEqual(left, right)
+}
+
 /**
  * Follows a tab's conversation under `requestId`: every view the gateway
  * sends while that is the tab's `readRequest` applies. Settles once the first
@@ -479,7 +565,7 @@ async function followTab(id: string, once: boolean, api: FollowApi): Promise<voi
     let stopping = () => {}
     // The last view this follow applied, whole: one that says nothing new is
     // not applied again, so what is on screen keeps its references.
-    let applied: string | undefined
+    let applied: ConversationView | undefined
     const told = () => {
       settled()
       if (once) stopping()
@@ -497,9 +583,9 @@ async function followTab(id: string, once: boolean, api: FollowApi): Promise<voi
           dispatch(readFailed({ id, requestId, reason: "unavailable" }))
           applied = undefined
         } else {
-          const key = JSON.stringify(view)
-          if (key !== applied) dispatch(viewReceived({ id, requestId, serverId, view }))
-          applied = key
+          if (!applied || !viewsEqual(applied, view))
+            dispatch(viewReceived({ id, requestId, serverId, view }))
+          applied = view
         }
         told()
       },

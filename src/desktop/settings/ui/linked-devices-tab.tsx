@@ -23,7 +23,7 @@ import { PairingCode } from "@nessa-ui/react/pairing-code"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { SignalOrb } from "@nessa-ui/react/signal-orb"
 import { Switch } from "@nessa-ui/react/switch"
-import { useNow } from "../../../clock"
+import { useNow, useVisibilityPoll } from "../../../clock"
 import {
   allowPhoneText,
   type IntroducedPhone,
@@ -147,12 +147,12 @@ function usePoll(
   state: LinkedDevicesState,
   dispatch: Dispatch,
 ) {
-  const quiet = gateway.pollMs > 0 && canPoll(state)
-  useEffect(() => {
-    if (!quiet) return
-    const timer = window.setTimeout(() => dispatch({ type: "poll" }), gateway.pollMs)
-    return () => window.clearTimeout(timer)
-  }, [quiet, gateway, dispatch])
+  useVisibilityPoll({
+    enabled: gateway.pollMs > 0 && canPoll(state),
+    intervalMs: gateway.pollMs,
+    onPoll: () => dispatch({ type: "poll" }),
+    mode: "after-settle",
+  })
 }
 
 /**

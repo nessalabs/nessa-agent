@@ -9,6 +9,7 @@ import {
   useSyncExternalStore,
   type ReactNode,
 } from "react"
+import { useVisibilityPoll } from "../../../clock"
 import { useFeature } from "../../app-mode"
 import type { Shown } from "../../teams"
 import { useTeamRead } from "../../teams/ui/use-team-read"
@@ -178,13 +179,14 @@ export function SharesProvider({
     if (!gateway) return
     reread()
     rereadCandidates()
-    const timer = window.setInterval(reread, RECEIVED_EVERY_MS)
-    window.addEventListener("focus", reread)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener("focus", reread)
-    }
   }, [gateway, reread, rereadCandidates])
+  useVisibilityPoll({
+    enabled: Boolean(gateway),
+    intervalMs: RECEIVED_EVERY_MS,
+    onPoll: reread,
+    refreshOnFocus: true,
+    refreshOnVisible: true,
+  })
   useEffect(() => {
     if (!reached) return
     return () => void reached.stop()
@@ -200,17 +202,16 @@ export function SharesProvider({
   )
   useEffect(() => {
     if (!reached) return
-    const read = rereadReached
-    read()
-    const timer = window.setInterval(read, RECEIVED_EVERY_MS)
-    window.addEventListener("focus", read)
-    const offOrganizations = reached.onOrganizations(read)
-    return () => {
-      window.clearInterval(timer)
-      window.removeEventListener("focus", read)
-      offOrganizations()
-    }
+    rereadReached()
+    return reached.onOrganizations(rereadReached)
   }, [reached, rereadReached])
+  useVisibilityPoll({
+    enabled: Boolean(reached),
+    intervalMs: RECEIVED_EVERY_MS,
+    onPoll: rereadReached,
+    refreshOnFocus: true,
+    refreshOnVisible: true,
+  })
   return (
     <SharesContext.Provider value={gateway}>
       <ReceivedContext.Provider

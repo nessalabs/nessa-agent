@@ -1,23 +1,114 @@
 import {
   referencedContent,
+  type AgentSource,
+  type AssistantTurn,
   type Conversation,
   type Receipt,
   type Turn,
+  type UsageLimitNotice,
   type UserTurn,
 } from "../../model"
+import type { AgentPart } from "../../model/types"
 import type { ConversationView } from "../view"
+
+function sameAgentSource(
+  a: AgentSource | undefined,
+  b: AgentSource | undefined,
+): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return a.conversationId === b.conversationId && a.executionId === b.executionId
+}
+
+function sameUsageLimit(
+  a: UsageLimitNotice | undefined,
+  b: UsageLimitNotice | undefined,
+): boolean {
+  if (a === b) return true
+  if (!a || !b) return false
+  return (
+    a.provider === b.provider &&
+    a.recovery === b.recovery &&
+    a.resetsAtMs === b.resetsAtMs &&
+    a.resetsAtClientMs === b.resetsAtClientMs &&
+    a.autoResuming === b.autoResuming &&
+    a.planName === b.planName &&
+    a.upgradeUrl === b.upgradeUrl
+  )
+}
+
+function sameAgentParts(a: readonly AgentPart[], b: readonly AgentPart[]): boolean {
+  if (a === b) return true
+  if (a.length !== b.length) return false
+  for (let i = 0; i < a.length; i++) {
+    const left = a[i]
+    const right = b[i]
+    if (
+      !left ||
+      !right ||
+      left.offset !== right.offset ||
+      left.kind !== right.kind ||
+      left.text !== right.text ||
+      left.toolId !== right.toolId ||
+      left.noticeId !== right.noticeId ||
+      left.messageId !== right.messageId ||
+      left.noticeKind !== right.noticeKind
+    )
+      return false
+  }
+  return true
+}
+
+function sameUserTurn(a: UserTurn, b: UserTurn): boolean {
+  return (
+    a.id === b.id &&
+    a.content === b.content &&
+    a.receipt === b.receipt &&
+    a.executionId === b.executionId &&
+    a.actionId === b.actionId &&
+    a.observedInput === b.observedInput &&
+    a.mode === b.mode &&
+    a.steeringTarget === b.steeringTarget &&
+    a.steeringOffset === b.steeringOffset &&
+    a.error === b.error &&
+    a.diagnostic === b.diagnostic &&
+    a.failure === b.failure &&
+    a.restored === b.restored &&
+    sameAgentSource(a.agent, b.agent)
+  )
+}
+
+function sameAssistantTurn(a: AssistantTurn, b: AssistantTurn): boolean {
+  return (
+    a.id === b.id &&
+    a.executionId === b.executionId &&
+    a.text === b.text &&
+    a.thought === b.thought &&
+    a.status === b.status &&
+    a.authenticationRequired === b.authenticationRequired &&
+    a.requiredWorkFailed === b.requiredWorkFailed &&
+    sameUsageLimit(a.usageLimit, b.usageLimit) &&
+    sameAgentParts(a.parts, b.parts)
+  )
+}
 
 /** Replace server facts while preserving unsent drafts and unacknowledged local submissions. */
 export function applyView(current: Conversation, view: ConversationView): Conversation {
-  const known = new Map<string, UserTurn>()
-  for (const turn of current.turns)
-    if (turn.from === "user" && turn.executionId) known.set(turn.executionId, turn)
+  const knownUsers = new Map<string, UserTurn>()
+  const knownAssistants = new Map<string, AssistantTurn>()
+  for (const turn of current.turns) {
+    if (!turn.executionId) continue
+    if (turn.from === "user") knownUsers.set(turn.executionId, turn)
+    else knownAssistants.set(turn.executionId, turn)
+  }
   const waiting = new Set(view.pending.map((item) => item.executionId))
+  const toolExecutions = new Set(view.tools.map((tool) => tool.executionId))
   const projected: Turn[] = []
   const seen = new Set<string>()
+  let hasRunningText = false
   for (const message of view.messages) {
     seen.add(message.executionId)
-    const local = known.get(message.executionId)
+    const local = knownUsers.get(message.executionId)
     // Internal continuations have model input but no person-facing content.
     // An attachment-only message still has content and keeps its user row.
     const content =
@@ -28,8 +119,8 @@ export function applyView(current: Conversation, view: ConversationView): Conver
         message.files,
         message.uploads,
       )
-    if (content.length > 0)
-      projected.push({
+    if (content.length > 0) {
+      const nextUser: UserTurn = {
         id: local?.id ?? `${message.executionId}:user`,
         from: "user",
         agent: message.agent,
@@ -48,51 +139,55 @@ export function applyView(current: Conversation, view: ConversationView): Conver
         mode: local?.mode,
         steeringTarget: message.steeringTarget,
         steeringOffset: message.steeringOffset,
-      })
+      }
+      projected.push(local && sameUserTurn(local, nextUser) ? local : nextUser)
+    }
+    let text = ""
+    let thought = ""
+    let hasLocalNotice = false
+    for (const part of message.parts) {
+      if (part.kind === "text") text += part.text
+      else if (part.kind === "thought") thought += part.text
+      else if (part.kind === "local_notice") hasLocalNotice = true
+    }
+    if (message.status === "running" && text) hasRunningText = true
     if (
-      (message.status !== "queued" &&
-        view.tools.some((tool) => tool.executionId === message.executionId)) ||
-      message.parts
-        .filter((part) => part.kind === "text")
-        .map((part) => part.text)
-        .join("") ||
-      message.parts
-        .filter((part) => part.kind === "thought")
-        .map((part) => part.text)
-        .join("") ||
-      message.parts.some((part) => part.kind === "local_notice") ||
+      (message.status !== "queued" && toolExecutions.has(message.executionId)) ||
+      text ||
+      thought ||
+      hasLocalNotice ||
       message.error ||
       !["queued", "running"].includes(message.status)
     ) {
-      projected.push({
+      const nextAssistant: AssistantTurn = {
         id: `${message.executionId}:assistant`,
         from: "assistant",
         parts: message.parts,
         executionId: message.executionId,
-        text: message.parts
-          .filter((part) => part.kind === "text")
-          .map((part) => part.text)
-          .join(""),
-        thought: message.parts
-          .filter((part) => part.kind === "thought")
-          .map((part) => part.text)
-          .join(""),
+        text,
+        thought,
         authenticationRequired: message.authenticationRequired,
         ...(message.requiredWorkFailed === true ? { requiredWorkFailed: true } : {}),
         ...(message.usageLimit === undefined ? {} : { usageLimit: message.usageLimit }),
         status: message.error ?? message.status,
-      })
+      }
+      const prevAssistant = knownAssistants.get(message.executionId)
+      projected.push(
+        prevAssistant && sameAssistantTurn(prevAssistant, nextAssistant)
+          ? prevAssistant
+          : nextAssistant,
+      )
     }
   }
   for (const pending of view.pending) {
     if (seen.has(pending.executionId)) continue
     seen.add(pending.executionId)
-    const local = known.get(pending.executionId)
+    const local = knownUsers.get(pending.executionId)
     const content =
       local?.content ??
       referencedContent(pending.text, pending.attachments, pending.files, pending.uploads)
-    if (content.length > 0)
-      projected.push({
+    if (content.length > 0) {
+      const nextPending: UserTurn = {
         id: local?.id ?? `${pending.executionId}:user`,
         from: "user",
         content,
@@ -101,7 +196,9 @@ export function applyView(current: Conversation, view: ConversationView): Conver
         actionId: local?.actionId,
         observedInput: local?.observedInput,
         mode: local?.mode,
-      })
+      }
+      projected.push(local && sameUserTurn(local, nextPending) ? local : nextPending)
+    }
   }
   // A view can race an admitted send. Keep local intent the server has not
   // acknowledged yet; never resend as a side effect of read. A queued receipt is
@@ -130,27 +227,23 @@ export function applyView(current: Conversation, view: ConversationView): Conver
   const busy =
     view.pending.length > 0 ||
     view.messages.some((message) => ["queued", "running"].includes(message.status))
+  const turnsUnchanged =
+    projected.length === current.turns.length &&
+    projected.every((turn, index) => turn === current.turns[index])
   return {
     ...current,
     // The gateway names a conversation; a person may rename their tab, and
     // that name is theirs to keep. Before the gateway has a name, the tab keeps
     // the one it has.
     title: current.titleEdited ? current.title : (view.title ?? current.title),
-    turns: projected,
+    turns: turnsUnchanged ? current.turns : projected,
     revision: view.revision,
     readRequest: undefined,
     phase:
       view.lifecycle.phase === "starting"
         ? "starting"
         : view.lifecycle.phase === "attached" && busy
-          ? view.messages.some(
-              (message) =>
-                message.status === "running" &&
-                message.parts
-                  .filter((part) => part.kind === "text")
-                  .map((part) => part.text)
-                  .join(""),
-            )
+          ? hasRunningText
             ? "streaming"
             : "thinking"
           : "idle",

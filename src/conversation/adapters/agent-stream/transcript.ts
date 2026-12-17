@@ -5,7 +5,7 @@ import type {
   ToolKind,
 } from "@nessalabs/agent-stream"
 import { TranscriptBuilder, type Transcript } from "@nessalabs/agent-stream/transcript"
-import { contentText, type Turn } from "../../model"
+import { contentText, type Turn, type UserTurn } from "../../model"
 import type { ConversationView } from "../../application/view"
 
 /**
@@ -68,11 +68,42 @@ export function agentTranscript(
       raw,
     })
   }
-  const answers = new Set(
-    turns
-      .filter((turn) => turn.from === "assistant" && turn.status !== "injected")
-      .map((turn) => turn.executionId),
-  )
+  const answers = new Set<string>()
+  for (const turn of turns) {
+    if (
+      turn.from === "assistant" &&
+      turn.status !== "injected" &&
+      turn.executionId !== undefined
+    ) {
+      answers.add(turn.executionId)
+    }
+  }
+  const steeringByTarget = new Map<string, (UserTurn & { steeringOffset: number })[]>()
+  for (const turn of turns) {
+    if (turn.from !== "user" || !turn.steeringTarget || !answers.has(turn.steeringTarget))
+      continue
+    if (turn.steeringOffset === undefined)
+      throw new Error("Injected input has no observation offset")
+    const entry = { ...turn, steeringOffset: turn.steeringOffset }
+    const list = steeringByTarget.get(turn.steeringTarget)
+    if (list) list.push(entry)
+    else steeringByTarget.set(turn.steeringTarget, [entry])
+  }
+  for (const list of steeringByTarget.values()) {
+    if (list.length > 1) list.sort((a, b) => a.steeringOffset - b.steeringOffset)
+  }
+  const toolsByExecution = new Map<
+    string,
+    Map<string, ConversationView["tools"][number]>
+  >()
+  for (const tool of tools) {
+    let byToolId = toolsByExecution.get(tool.executionId)
+    if (!byToolId) {
+      byToolId = new Map()
+      toolsByExecution.set(tool.executionId, byToolId)
+    }
+    if (!byToolId.has(tool.toolId)) byToolId.set(tool.toolId, tool)
+  }
   for (const turn of turns) {
     if (turn.from === "user") {
       if (turn.steeringTarget && answers.has(turn.steeringTarget)) continue
@@ -85,19 +116,10 @@ export function agentTranscript(
       continue
     }
     if (turn.status === "injected") continue
-    const inputs = turns
-      .flatMap((input) => {
-        if (
-          input.from !== "user" ||
-          !input.steeringTarget ||
-          input.steeringTarget !== turn.executionId
-        )
-          return []
-        if (input.steeringOffset === undefined)
-          throw new Error("Injected input has no observation offset")
-        return [{ ...input, steeringOffset: input.steeringOffset }]
-      })
-      .sort((a, b) => a.steeringOffset - b.steeringOffset)
+    const inputs =
+      turn.executionId !== undefined ? (steeringByTarget.get(turn.executionId) ?? []) : []
+    const turnTools =
+      turn.executionId !== undefined ? toolsByExecution.get(turn.executionId) : undefined
     let inputIndex = 0
     let buffered = ""
     let bufferKind: "text" | "thought" = "text"
@@ -172,9 +194,7 @@ export function agentTranscript(
         buffered += part.text
         continue
       }
-      const tool = tools.find(
-        (tool) => tool.executionId === turn.executionId && tool.toolId === part.toolId,
-      )
+      const tool = turnTools?.get(part.toolId)
       if (!tool) {
         if (bufferMessageId === undefined) flush()
         continue
