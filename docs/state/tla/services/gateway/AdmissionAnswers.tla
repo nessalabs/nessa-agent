@@ -38,7 +38,8 @@ ErrorNow ==
 
 \* The one classifier: an error passes when the authority could not answer now.
 Momentary(e) == e \in {"Unavailable", "StaleRevision"}
-\* A second copy that disagrees, as the webhook admitter's did.
+\* A second copy on one surface that disagrees, as the Nessa Cloud webhook
+\* turn admitter, external events and the browser login page did.
 SecondCopy(e) == e = "Unavailable"
 MomentaryFor(s, e) ==
     IF OneClassifier \/ s = "request" THEN Momentary(e) ELSE SecondCopy(e)

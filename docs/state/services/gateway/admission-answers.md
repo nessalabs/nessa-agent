@@ -56,10 +56,14 @@ Either can fail in two different ways:
 The first passes when asked again; the second stands until something about
 the caller changes. `AccessError::refusal` is the one place that says which:
 it answers `None` for the first and an `AccessRefusal` for the second. Every
-reader that splits them (admission, the close reason of a live connection,
-passive reads, browser-session removal, the session journal, the pairing
-refusal table, phone recurrence, webhook admission and registration, Nessa
-Cloud webhook turns and external events) asks it. A reader that needs finer
+reader that splits them asks it: admission, the close reason of a live
+connection, passive and live record reads, browser-session removal and the
+browser login and check pages, the session journal, the pairing refusal
+table, phone recurrence, project, provider, budget and share admission,
+webhook admission and registration, Nessa Cloud webhook turns and external
+events. Readers that pick out one refusal for its own meaning (a policy
+denial that means "no reach", say) still match that variant, and pass every
+other error on. A reader that needs finer
 answers matches on `AccessRefusal`, so it cannot put a passing failure on the
 refused side by itself.
 
@@ -106,16 +110,28 @@ really was refused (`NoFalseSignOut`), that two surfaces that met the same
 error did the same thing (`SurfacesAgree`), and that a surface waits only
 after an authority that could not answer (`WaitsOnlyForTheStore`). Two
 negative controls break them: answering a store outage `unauthorized`, as
-before #2295, and a second classifier that counts only `Unavailable` as
-passing, as the webhook turn admitter and external events did.
+before #2295, and a second classifier on one surface that counts only
+`Unavailable` as passing, as the Nessa Cloud webhook turn admitter, external
+events and the browser login page did.
+
+A waiting surface asks again without limit in the model; the code backs off
+and gives up after a bounded number of tries, which changes none of the
+three rules.
 
 The model does not carry request versions: admission is answered on the
 request it admits, so no answer can arrive for an older ask.
 
 ## Evidence
 
-`access_error_refusal_is_the_one_classifier` (nessa-auth),
-`request_admission_answers_store_outages_as_a_wait` and
-`request_admission_answers_refusals_unauthorized` (gateway socket), in
+`spec_ndev_063_the_classifier_splits_every_access_error` (nessa-auth
+`ports.rs`); `spec_ndev_062_a_store_outage_is_answered_as_a_wait`,
+`spec_ndev_062_a_policy_outage_is_answered_as_a_wait`,
+`spec_ndev_062_a_browser_session_store_outage_is_answered_as_a_wait`,
+`spec_ndev_062_a_refused_credential_is_answered_unauthorized` and
+`spec_ndev_063_every_admission_code_comes_from_the_one_classifier` (gateway
+`socket.rs`); and the eval story
+`verification/eval/desktop/stories/admission-store-outage.ts`, which turns
+the eval binary's `policy-unavailable` and `access-unavailable` flags on
+and off and fails when a Cedar outage is answered `unauthorized`. All in
 [the feature file](../../../../design/features/gateway/nessa-cloud-devices.md)
 as NDEV-062.

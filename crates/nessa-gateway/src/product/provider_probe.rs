@@ -295,7 +295,13 @@ pub(super) async fn guarded(
     let access = state
         .admission_hold(session.context().credential_id())
         .await
-        .map_err(|_| "forbidden")?
+        .map_err(|error| {
+            if error.is_momentary() {
+                "temporarily_unavailable"
+            } else {
+                "forbidden"
+            }
+        })?
         .ok_or("temporarily_unavailable")?;
     if launch.is_some() && !unchanged(launch, &access.snapshot) {
         return Err("forbidden");

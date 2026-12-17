@@ -1577,7 +1577,7 @@ async fn authenticated_rule_principal(
     }
     .execute(session)
     .await
-    .map_err(|_| "temporarily_unavailable")?;
+    .map_err(super::socket::admission_code)?;
     Ok(match snapshot.membership.role() {
         MembershipRole::Admin => RulePrincipal::Owner,
         MembershipRole::Member => RulePrincipal::Grant,

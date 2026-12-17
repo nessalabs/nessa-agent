@@ -200,7 +200,9 @@ where
     let result = operation_result(state.settings.handshake_timeout(), result).await;
     let lifetime = match result {
         Ok(lifetime) => lifetime,
-        Err(AccessError::Unavailable) => return response(StatusCode::SERVICE_UNAVAILABLE, None),
+        Err(error) if error.is_momentary() => {
+            return response(StatusCode::SERVICE_UNAVAILABLE, None)
+        }
         _ => return response(StatusCode::UNAUTHORIZED, None),
     };
     response(StatusCode::NO_CONTENT, Some(page.set_cookie(&id, lifetime)))
@@ -290,7 +292,7 @@ pub async fn check(State(state): State<ProductRouteState>, headers: HeaderMap) -
             )
         }
         Ok(None) => response(StatusCode::UNAUTHORIZED, None),
-        Err(AccessError::Unavailable) => response(StatusCode::SERVICE_UNAVAILABLE, None),
+        Err(error) if error.is_momentary() => response(StatusCode::SERVICE_UNAVAILABLE, None),
         Err(_) => response(StatusCode::UNAUTHORIZED, None),
     }
 }
