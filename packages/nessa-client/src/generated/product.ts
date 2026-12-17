@@ -1,15 +1,20 @@
 /* eslint-disable */
 /* Generated from protocol/product/v1.json and manifest.json. Do not edit. */
-/** Why the gateway refused an enterprise method. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment); nothing changed. enterprise_unavailable: the organization link, its authority or the registry could not be reached in time, or the authority was busy; members may have been bound or published, and the leave may still land, so read enterprise.status or ask again. enterprise_of_one: an enterprise of one cannot be left; its members were published and the request was recorded with this answer. enterprise_refused: the enterprise authority refused the change; details.refusal names why. enterprise_publication_too_large: the organization has more people or teams than one publication holds, so nothing was published and no leave was asked. */
+/** Why the gateway refused an enterprise method. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment); nothing changed. enterprise_unavailable: the organization link, its authority or the registry could not be reached in time, the authority was busy, or the leave's outcome could not be recorded; members may have been bound or published, and a leave may still land, so read enterprise.status or ask again. */
 export const EnterpriseErrorCode = {
   EnterpriseNotConfigured: "enterprise_not_configured",
   EnterpriseUnavailable: "enterprise_unavailable",
+} as const
+export type EnterpriseErrorCode =
+  (typeof EnterpriseErrorCode)[keyof typeof EnterpriseErrorCode]
+/** Why enterprise.leave was refused, beside the EnterpriseErrorCode codes. enterprise_of_one: an enterprise of one cannot be left; its members were published and the request was recorded with this answer. enterprise_refused: the enterprise authority refused the change; details.refusal names why. enterprise_publication_too_large: the organization has more people or teams than one publication holds, so nothing was published and no leave was asked. */
+export const EnterpriseLeaveErrorCode = {
   EnterpriseOfOne: "enterprise_of_one",
   EnterpriseRefused: "enterprise_refused",
   EnterprisePublicationTooLarge: "enterprise_publication_too_large",
 } as const
-export type EnterpriseErrorCode =
-  (typeof EnterpriseErrorCode)[keyof typeof EnterpriseErrorCode]
+export type EnterpriseLeaveErrorCode =
+  (typeof EnterpriseLeaveErrorCode)[keyof typeof EnterpriseLeaveErrorCode]
 /** A person's role in an enterprise. */
 export const EnterpriseRole = { Admin: "admin", Member: "member" } as const
 export type EnterpriseRole = (typeof EnterpriseRole)[keyof typeof EnterpriseRole]

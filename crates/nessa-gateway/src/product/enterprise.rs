@@ -10,9 +10,9 @@ use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession}
 use nessa_auth::domain::{DirectoryListing, MembershipRole, OrganizationRule};
 use nessa_enterprise::domain::{OrgPolicy, OrgState, Refusal};
 use nessa_protocol::product::generated::{
-    EnterpriseErrorCode, EnterpriseLeaveResult, EnterpriseOrganization, EnterpriseRole,
-    EnterpriseStatusResult, EnterpriseViewAge, OrgDirectoryListing, OrgPolicyErrorCode,
-    OrgPolicyGetResult, OrgPolicySetParams, OrgPolicySetResult, OrgRule,
+    EnterpriseErrorCode, EnterpriseLeaveErrorCode, EnterpriseLeaveResult, EnterpriseOrganization,
+    EnterpriseRole, EnterpriseStatusResult, EnterpriseViewAge, OrgDirectoryListing,
+    OrgPolicyErrorCode, OrgPolicyGetResult, OrgPolicySetParams, OrgPolicySetResult, OrgRule,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use serde_json::json;
@@ -145,14 +145,15 @@ fn left(request_id: &str, outcome: Left) -> OutgoingMessage {
         ),
         Left::NotPublished(Passed::TooLarge) => failure(
             request_id,
-            EnterpriseErrorCode::EnterprisePublicationTooLarge.as_str(),
+            EnterpriseLeaveErrorCode::EnterprisePublicationTooLarge.as_str(),
         ),
-        Left::Refused(Refusal::EnterpriseOfOne) => {
-            failure(request_id, EnterpriseErrorCode::EnterpriseOfOne.as_str())
-        }
+        Left::Refused(Refusal::EnterpriseOfOne) => failure(
+            request_id,
+            EnterpriseLeaveErrorCode::EnterpriseOfOne.as_str(),
+        ),
         Left::Refused(refusal) => failure_with_details(
             request_id,
-            EnterpriseErrorCode::EnterpriseRefused.as_str(),
+            EnterpriseLeaveErrorCode::EnterpriseRefused.as_str(),
             json!({ "refusal": refusal.as_str() }),
         ),
         Left::NotPublished(_) | Left::Busy | Left::Unreachable | Left::RegistryUnavailable => {

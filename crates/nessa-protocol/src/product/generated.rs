@@ -15,6 +15,17 @@ pub enum EnterpriseErrorCode {
     EnterpriseNotConfigured,
     #[serde(rename = "enterprise_unavailable")]
     EnterpriseUnavailable,
+}
+impl EnterpriseErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum EnterpriseLeaveErrorCode {
     #[serde(rename = "enterprise_of_one")]
     EnterpriseOfOne,
     #[serde(rename = "enterprise_refused")]
@@ -22,11 +33,9 @@ pub enum EnterpriseErrorCode {
     #[serde(rename = "enterprise_publication_too_large")]
     EnterprisePublicationTooLarge,
 }
-impl EnterpriseErrorCode {
+impl EnterpriseLeaveErrorCode {
     pub fn as_str(self) -> &'static str {
         match self {
-            Self::EnterpriseNotConfigured => "enterprise_not_configured",
-            Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::EnterpriseOfOne => "enterprise_of_one",
             Self::EnterpriseRefused => "enterprise_refused",
             Self::EnterprisePublicationTooLarge => "enterprise_publication_too_large",

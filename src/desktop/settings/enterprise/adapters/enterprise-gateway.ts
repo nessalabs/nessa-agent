@@ -17,15 +17,14 @@ export interface EnterpriseGateway {
   status(): Promise<EnterpriseStatus>
 }
 
-const refusals: Readonly<Partial<Record<EnterpriseErrorCode, EnterpriseRefusal>>> = {
+const refusals: Readonly<Record<EnterpriseErrorCode, EnterpriseRefusal>> = {
   enterprise_not_configured: "notConfigured",
   enterprise_unavailable: "noView",
 }
 
 export function enterpriseFailure(error: unknown): EnterpriseReadFailure {
   const code = enterpriseRefusal(error)
-  const refusal = code === undefined ? undefined : refusals[code]
-  return refusal ? { kind: "refused", refusal } : { kind: "failed" }
+  return code ? { kind: "refused", refusal: refusals[code] } : { kind: "failed" }
 }
 
 export function enterpriseGateway({

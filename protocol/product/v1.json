@@ -52,14 +52,17 @@
   "$defs": {
     "EnterpriseErrorCode": {
       "type": "string",
+      "enum": ["enterprise_not_configured", "enterprise_unavailable"],
+      "description": "Why the gateway refused an enterprise method. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment); nothing changed. enterprise_unavailable: the organization link, its authority or the registry could not be reached in time, the authority was busy, or the leave's outcome could not be recorded; members may have been bound or published, and a leave may still land, so read enterprise.status or ask again."
+    },
+    "EnterpriseLeaveErrorCode": {
+      "type": "string",
       "enum": [
-        "enterprise_not_configured",
-        "enterprise_unavailable",
         "enterprise_of_one",
         "enterprise_refused",
         "enterprise_publication_too_large"
       ],
-      "description": "Why the gateway refused an enterprise method. enterprise_not_configured: this gateway runs no organization link (a gateway without native enrollment); nothing changed. enterprise_unavailable: the organization link, its authority or the registry could not be reached in time, or the authority was busy; members may have been bound or published, and the leave may still land, so read enterprise.status or ask again. enterprise_of_one: an enterprise of one cannot be left; its members were published and the request was recorded with this answer. enterprise_refused: the enterprise authority refused the change; details.refusal names why. enterprise_publication_too_large: the organization has more people or teams than one publication holds, so nothing was published and no leave was asked."
+      "description": "Why enterprise.leave was refused, beside the EnterpriseErrorCode codes. enterprise_of_one: an enterprise of one cannot be left; its members were published and the request was recorded with this answer. enterprise_refused: the enterprise authority refused the change; details.refusal names why. enterprise_publication_too_large: the organization has more people or teams than one publication holds, so nothing was published and no leave was asked."
     },
     "EnterpriseRole": {
       "type": "string",

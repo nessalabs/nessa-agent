@@ -438,6 +438,7 @@ export type ProductShapeName =
   | "ElicitationForwardingSupport"
   | "EmptyResult"
   | "EnterpriseErrorCode"
+  | "EnterpriseLeaveErrorCode"
   | "EnterpriseLeaveResult"
   | "EnterpriseOrganization"
   | "EnterpriseRole"
@@ -2153,7 +2154,9 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   EmptyResult:
     '{"type":["object"],"additionalProperties":false,"properties":{},"required":[]}',
   EnterpriseErrorCode:
-    '{"type":["string"],"enum":["enterprise_not_configured","enterprise_unavailable","enterprise_of_one","enterprise_refused","enterprise_publication_too_large"]}',
+    '{"type":["string"],"enum":["enterprise_not_configured","enterprise_unavailable"]}',
+  EnterpriseLeaveErrorCode:
+    '{"type":["string"],"enum":["enterprise_of_one","enterprise_refused","enterprise_publication_too_large"]}',
   EnterpriseLeaveResult:
     '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["leaving"]}}}',
   EnterpriseOrganization:
