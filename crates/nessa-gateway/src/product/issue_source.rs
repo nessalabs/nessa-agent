@@ -347,7 +347,6 @@ pub(super) fn sync_status(view: &SourceView) -> wire::IssueSyncStatus {
             .and_then(|row| row.outcome)
             .map(|outcome| outcome.as_str().to_owned()),
         last_attempt_at: row.and_then(|row| row.attempted_at).map(millis),
-        read_so_far: row.filter(|row| row.read > 0).map(|row| row.read),
     }
 }
 

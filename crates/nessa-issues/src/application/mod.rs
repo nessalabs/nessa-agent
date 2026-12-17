@@ -34,12 +34,10 @@ pub use service::{
     PersonChange, TextField, MAX_ENTRIES, MAX_LIST,
 };
 pub use source_ports::{
-    ChangedPage, ExternalIssues, Fenced, GithubSource, Look, MirrorLink, OutsideIssue,
-    OutsideState, RepoIdentity, Scan, Seeing, SourceError, SourceFuture, SourceKind, SourceRow,
+    GithubRepos, GithubSource, RepoIdentity, SourceError, SourceFuture, SourceKind, SourceRow,
     SourceStale, SourceState, SourceStore, SyncOutcome,
 };
 pub use sync::{
-    due, IssueSources, Making, Quiet, RunEnd, RunnerState, SourceNotifier, SourceRefused,
-    SourceView, SyncReport, FIRST_WITHIN_MINUTES, MAX_SCAN_ENTRIES, PAGES_PER_RUN,
-    SCAN_MARGIN_SECONDS, SWEEP_PAGE, TIMER_MINUTES,
+    due, GithubMirrors, IssueSources, Making, MirrorsFuture, Quiet, RunEnd, RunnerState,
+    SourceNotifier, SourceRefused, SourceView, SyncReport, FIRST_WITHIN_MINUTES, TIMER_MINUTES,
 };

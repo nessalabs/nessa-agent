@@ -8,14 +8,9 @@ fn row(kind: SourceKind, state: SourceState) -> SourceRow {
         kind,
         state,
         version: 3,
-        watermark: Some(1_795_990_289),
-        scan: None,
-        read: 120,
         synced_at: None,
         outcome: Some(SyncOutcome::Paging),
         attempted_at: Some(1_795_990_289_000),
-        swept_at: None,
-        sweep_after: 0,
         pending_since: None,
     }
 }
@@ -69,8 +64,7 @@ fn a_github_source_paging_its_first_read_names_its_repo_id_and_how_far_it_read()
                 "state": "syncing",
                 "sourceVersion": 3,
                 "lastOutcome": "paging",
-                "lastAttemptAt": 1_795_990_289_000u64,
-                "readSoFar": 120
+                "lastAttemptAt": 1_795_990_289_000u64
             }
         })
     );

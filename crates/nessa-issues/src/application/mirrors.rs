@@ -59,7 +59,7 @@ pub struct MirrorCard {
     pub state: Option<String>,
 }
 
-pub const GITHUB_REGISTRATION: &str = "github";
+pub const GITHUB_REGISTRATION: &str = "00000000-0000-4000-8000-676974687562";
 
 pub fn github_scope(repository: u64) -> String {
     format!("repository-{repository}")

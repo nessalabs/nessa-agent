@@ -1,7 +1,8 @@
 -- The switch of GitHub sources to the built-in GitHub provider
 -- (docs/state/services/gateway/provider-cutover.md, ProviderCutover.tla).
 -- A project whose source is GitHub is synced by the provider under the
--- registration `github`, one scope per repository (`repository-<id>`).
+-- registration `00000000-0000-4000-8000-676974687562` ("github" in its last
+-- twelve digits), one scope per repository (`repository-<id>`).
 --
 -- Every legacy mirror becomes a pending adoption at its address: its
 -- repository's scope and its number, which GitHub never gives to another
@@ -29,7 +30,7 @@ CREATE TABLE provider_adoptions (
 ) STRICT;
 INSERT INTO provider_adoptions (organization_id, owner_kind, owner_id, project, registration,
     scope, number, issue, item, seen)
-    SELECT organization_id, owner_kind, owner_id, project, 'github',
+    SELECT organization_id, owner_kind, owner_id, project, '00000000-0000-4000-8000-676974687562',
         'repository-' || repo_id, number, issue, reference,
         CASE seen WHEN 'open' THEN 'todo' WHEN 'closed' THEN 'done' END
     FROM issue_links WHERE role = 'mirror';

@@ -73,8 +73,6 @@ describe("what the board says about GitHub syncs", () => {
     expect(syncText({ state: "off" })).toBeUndefined()
     expect(syncText({ state: "idle", lastOutcome: "unauthorized" })).toMatch(/refused/)
     expect(syncText({ state: "idle", lastOutcome: "too_many_changes" })).toMatch(/again/)
-    expect(
-      syncText({ state: "syncing", lastOutcome: "paging", readSoFar: 1200 }),
-    ).toMatch(/1,200 so far/)
+    expect(syncText({ state: "syncing", lastOutcome: "paging" })).toMatch(/Reading/)
   })
 })

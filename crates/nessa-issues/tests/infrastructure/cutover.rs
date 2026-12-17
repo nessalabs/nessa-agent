@@ -93,13 +93,14 @@ impl World {
             .execute(
                 "INSERT INTO provider_adoptions (organization_id, owner_kind, owner_id, project, \
                  registration, scope, number, issue, item, seen) \
-                 VALUES ('org', 'person', 'p', 'ch_a', 'github', ?1, ?2, ?3, ?4, ?5)",
+                 VALUES ('org', 'person', 'p', 'ch_a', ?6, ?1, ?2, ?3, ?4, ?5)",
                 nessa_local_database::rusqlite::params![
                     scope(),
                     i64::try_from(number).unwrap(),
                     opened.id.as_str(),
                     item,
-                    seen
+                    seen,
+                    GITHUB_REGISTRATION
                 ],
             )
             .unwrap();

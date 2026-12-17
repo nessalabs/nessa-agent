@@ -1,0 +1,167 @@
+use super::*;
+use nessa_auth::domain::{OrganizationId, PrincipalId};
+use nessa_issues::application::{
+    GithubSource, IssueStore, SourceKind, SourceStore, GITHUB_REGISTRATION,
+};
+use nessa_issues::domain::{GithubRepo, ProjectId, Status};
+use nessa_issues::infrastructure::LocalIssueStore;
+use serde_json::{json, Value};
+use std::sync::atomic::{AtomicUsize, Ordering};
+
+struct Scripted {
+    world: PathBuf,
+    node: PathBuf,
+    started: AtomicUsize,
+}
+
+impl ProviderProcesses for Scripted {
+    fn start(&self, data: &Path) -> Option<HarnessProcess> {
+        assert!(data.is_dir(), "each owner's provider has its own directory");
+        self.started.fetch_add(1, Ordering::SeqCst);
+        crate::core::infrastructure::process::start(
+            &self.node,
+            &[Path::new(env!("CARGO_MANIFEST_DIR"))
+                .join("../../scripts/providers/mcp-scripted-provider.mjs")
+                .into_os_string()],
+            &self.world,
+            Vec::new(),
+        )
+        .ok()
+    }
+}
+
+struct Wall;
+
+impl WallClock for Wall {
+    fn now_millis(&self) -> i64 {
+        50
+    }
+}
+
+fn node() -> Option<PathBuf> {
+    std::env::var_os("PATH").and_then(|paths| {
+        std::env::split_paths(&paths)
+            .map(|dir| dir.join("node"))
+            .find(|path| path.is_file())
+    })
+}
+
+fn owner() -> Owner {
+    Owner::person(
+        OrganizationId::new("org").unwrap(),
+        PrincipalId::new("p").unwrap(),
+    )
+}
+
+fn item(number: u64, title: &str) -> Value {
+    json!({
+        "scope": github_scope(7),
+        "item": format!("nessalabs/alpha#{number}"),
+        "version": format!("v-{title}"),
+        "title": title,
+        "state": "todo",
+        "native": { "number": number },
+    })
+}
+
+#[tokio::test]
+async fn spec_provider_028_the_built_in_provider_adopts_a_legacy_mirror_and_records_its_sync() {
+    let Some(node) = node() else {
+        return;
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let private = directory.path().join("private");
+    nessa_local_storage::create_directory(&private).unwrap();
+    let path = private.join("issues.sqlite3");
+    let store = Arc::new(LocalIssueStore::open(&path).unwrap());
+    let project = ProjectId::new("ch_a").unwrap();
+    let row = store
+        .put_source(
+            owner(),
+            project.clone(),
+            SourceKind::Github(GithubSource {
+                repo_id: 7,
+                name: GithubRepo::parse("nessalabs/alpha").unwrap(),
+            }),
+            Some(0),
+            1,
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    let legacy = store
+        .create(
+            owner(),
+            nessa_issues::application::new_mirror(
+                &project,
+                "nessalabs/alpha#3",
+                nessa_issues::domain::ProviderFields {
+                    title: nessa_issues::domain::tracker_title("Old title"),
+                    text: nessa_issues::domain::provider_text("body", None),
+                    status: Status::Todo,
+                    labels: Default::default(),
+                },
+                5,
+            )
+            .unwrap(),
+        )
+        .await
+        .unwrap()
+        .unwrap();
+    nessa_local_database::rusqlite::Connection::open(&path)
+        .unwrap()
+        .execute(
+            "INSERT INTO provider_adoptions (organization_id, owner_kind, owner_id, project, \
+             registration, scope, number, issue, item, seen) \
+             VALUES ('org', 'person', 'p', 'ch_a', ?1, ?2, 3, ?3, 'nessalabs/alpha#3', 'todo')",
+            nessa_local_database::rusqlite::params![
+                GITHUB_REGISTRATION,
+                github_scope(7),
+                legacy.id.as_str()
+            ],
+        )
+        .unwrap();
+    let world = directory.path().join("world");
+    nessa_local_storage::create_directory(&world).unwrap();
+    std::fs::write(
+        world.join("world.json"),
+        json!({
+            "items": { "node-3": item(3, "New title"), "node-4": item(4, "Fresh") },
+            "log": [],
+            "floor": 0,
+            "page": 100,
+        })
+        .to_string(),
+    )
+    .unwrap();
+    let processes = Arc::new(Scripted {
+        world,
+        node,
+        started: AtomicUsize::new(0),
+    });
+    let host = BuiltInGithub::new(
+        processes.clone(),
+        directory.path().join("providers/github"),
+        store.clone(),
+        Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        Arc::new(Wall),
+    );
+    let binding = MirrorBinding {
+        owner: owner(),
+        project: project.clone(),
+        registration: GITHUB_REGISTRATION.to_owned(),
+        version: row.version,
+    };
+    let report = host.sync(binding.clone(), 7).await;
+    assert_eq!((report.opened, report.ended), (1, None), "{report:?}");
+    assert_eq!(processes.started.load(Ordering::SeqCst), 1);
+    let adopted = store.read(owner(), legacy.id.clone()).await.unwrap().unwrap();
+    assert_eq!(adopted.title.as_str(), "New title");
+    let saved = store.source(owner(), project).await.unwrap().unwrap();
+    assert_eq!(saved.outcome, Some(SyncOutcome::Complete));
+    let moved = MirrorBinding {
+        version: row.version + 1,
+        ..binding
+    };
+    assert_eq!(host.sync(moved, 7).await.ended, Some(RunEnd::SourceMoved));
+}
