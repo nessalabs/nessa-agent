@@ -294,3 +294,23 @@ fn a_rule_history_that_does_not_end_at_the_rule_is_refused() {
         ))
     );
 }
+
+#[test]
+fn an_evicted_leave_request_cannot_be_settled() {
+    let directory = tempfile::tempdir().unwrap();
+    let (store, _) = opened(&directory);
+    let request = || LeaveRequest {
+        organization: organization(),
+        initiator: PrincipalId::new("owner").unwrap(),
+        at: 160,
+    };
+    let first = ready(store.note_leave(request())).unwrap();
+    for _ in 0..KEPT_LEAVE_REQUESTS {
+        ready(store.note_leave(request())).unwrap();
+    }
+    assert_eq!(
+        ready(store.settle_leave(&organization(), first, LeaveOutcome::Leaving)),
+        Err(RuleChangeError::Capacity),
+        "an outcome whose request was trimmed away is a recording failure"
+    );
+}

@@ -374,7 +374,7 @@ impl LocalCredentialStore {
                 request.revision == noted && request.organization_id == organization.as_str()
             })
         else {
-            return Ok(current.revision);
+            return Err(RuleChangeError::Capacity);
         };
         if request.outcome.is_some() {
             return Ok(current.revision);
