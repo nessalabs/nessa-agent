@@ -1,7 +1,7 @@
 import assert from "node:assert/strict"
 import test from "node:test"
 import { fileURLToPath } from "node:url"
-import { checkProvider } from "./providers/mcp-conformance.mjs"
+import { checkProvider, withinByteLimits } from "./providers/mcp-conformance.mjs"
 
 const provider = fileURLToPath(
   new URL("./providers/mcp-reference-provider.mjs", import.meta.url),
@@ -38,6 +38,31 @@ test("an item that changes during qualification is inconclusive, not a contract 
   assert.match(
     result.inconclusive.join(),
     /provider_read: not exercised, the provider answered conflict/,
+  )
+})
+
+test("a comment body is limited by its UTF-8 bytes, not its characters", () => {
+  assert.equal(
+    withinByteLimits("provider_comment.input", { body: "é".repeat(32_768) }),
+    true,
+  )
+  assert.equal(
+    withinByteLimits("provider_comment.input", { body: "é".repeat(32_769) }),
+    false,
+  )
+  assert.equal(
+    withinByteLimits("provider_comment.input", { body: "a".repeat(65_536) }),
+    true,
+  )
+})
+
+test("throttling on the stale-version probe is inconclusive, not a contract failure", async () => {
+  const result = await check("throttles-stale")
+  assert.equal(result.ok, false)
+  assert.deepEqual(result.problems, [])
+  assert.match(
+    result.inconclusive.join(),
+    /provider_read: not exercised, the provider answered rateLimited/,
   )
 })
 

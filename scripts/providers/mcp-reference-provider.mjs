@@ -79,6 +79,7 @@ const tools = {
   provider_read: ({ handle, version }) => {
     if (mode === "read-unsupported") return failure("unsupported")
     if (mode === "races" && handle === "I_1") return failure("conflict")
+    if (mode === "throttles-stale" && version !== "v1") return failure("rateLimited")
     const item = items.find((entry) => entry.handle === handle)
     if (!item) return failure("gone")
     if (item.version !== version && mode !== "answers-stale") return failure("conflict")

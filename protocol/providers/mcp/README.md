@@ -39,7 +39,10 @@ for the gateway to fetch, or a destination machine.
 
 **Limits.** The gateway refuses any message over 1 MiB while reading it. A
 page holds at most 100 changes. `native` holds at most 64 properties and
-64 KiB once serialized. A comment body is at most 64 KiB.
+64 KiB once serialized. A comment body is at most 64 KiB of UTF-8. The
+schema's `maxLength` counts characters, so it is only a first filter: the
+gateway, and the conformance kit for what it sends, check these byte limits
+themselves before a request leaves.
 
 **Validation.** The gateway validates each result against its own copy of
 this schema, never against the schema the provider lists. A provider lists

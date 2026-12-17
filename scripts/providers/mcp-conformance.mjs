@@ -15,6 +15,15 @@ const REQUIRED_TOOLS = [
 const MAX_PAGES = 64
 const MAX_MESSAGE = 1024 * 1024
 const MAX_NATIVE = 64 * 1024
+const BYTE_LIMITS = { "provider_comment.input": { body: 64 * 1024 } }
+
+function withinByteLimits(def, input) {
+  const limits = BYTE_LIMITS[def] ?? {}
+  return Object.entries(limits).every(
+    ([field, bytes]) =>
+      typeof input[field] !== "string" || Buffer.byteLength(input[field]) <= bytes,
+  )
+}
 const CHANGES = "nessa://provider/changes"
 
 function load(path) {
@@ -138,7 +147,7 @@ async function checkProvider({
   const inconclusive = []
   const session = connect(command, args, timeoutMs, problems)
   async function call(name, input) {
-    if (!schemaFor(`${name}.input`)(input))
+    if (!schemaFor(`${name}.input`)(input) || !withinByteLimits(`${name}.input`, input))
       throw new Error(`kit defect: ${name} input is outside the contract`)
     const answer = await session.request("tools/call", { name, arguments: input })
     if (answer.error) return { failure: { code: "unavailable" } }
@@ -160,6 +169,14 @@ async function checkProvider({
       inconclusive.push(`${name}: not exercised, the provider answered ${code}`)
     else problems.push(`${name}: a required check could not run (${code ?? "no answer"})`)
     return answer
+  }
+  async function expect(name, input, codes, message) {
+    const answer = await call(name, input)
+    const code = answer?.failure?.code
+    if (codes.includes(code)) return
+    if (code === "rateLimited")
+      inconclusive.push(`${name}: not exercised, the provider answered ${code}`)
+    else problems.push(message)
   }
 
   try {
@@ -205,26 +222,31 @@ async function checkProvider({
       ],
     ]) {
       if (capabilities.has(capability)) continue
-      const answer = await call(tool, {
-        scope,
-        handle: "conformance",
-        version: "conformance",
-        intent: "conformance",
-        ...input,
-      })
-      if (answer.failure?.code !== "unsupported")
-        problems.push(`${tool}: answered without the ${capability} capability`)
+      await expect(
+        tool,
+        {
+          scope,
+          handle: "conformance",
+          version: "conformance",
+          intent: "conformance",
+          ...input,
+        },
+        ["unsupported"],
+        `${tool}: answered without the ${capability} capability`,
+      )
     }
 
     const pages = []
     const latest = new Map()
     let cursor = null
     const scans = capabilities.has("read")
-    if (!scans) {
-      const answer = await call("provider_changed", { scope, cursor })
-      if (answer.failure?.code !== "unsupported")
-        problems.push("provider_changed: answered without the read capability")
-    }
+    if (!scans)
+      await expect(
+        "provider_changed",
+        { scope, cursor },
+        ["unsupported"],
+        "provider_changed: answered without the read capability",
+      )
     let finished = !scans
     for (let count = 0; scans && count < maxScanPages; count++) {
       const answer = await owe("provider_changed", { scope, cursor })
@@ -276,12 +298,12 @@ async function checkProvider({
         problems.push(`provider_read: ${change.handle} loosened its classification`)
       if (Buffer.byteLength(JSON.stringify(read.value.native)) > MAX_NATIVE)
         problems.push(`provider_read: ${change.handle} native is over 64 KiB`)
-      const stale = await call("provider_read", {
-        ...target,
-        version: change.version === "unknown" ? "unknown-2" : "unknown",
-      })
-      if (stale && !["conflict", "gone"].includes(stale.failure?.code))
-        problems.push(`provider_read: ${change.handle} answered an unknown version`)
+      await expect(
+        "provider_read",
+        { ...target, version: change.version === "unknown" ? "unknown-2" : "unknown" },
+        ["conflict", "gone"],
+        `provider_read: ${change.handle} answered an unknown version`,
+      )
     }
   } catch (error) {
     problems.push(error.message)
@@ -311,4 +333,4 @@ if (import.meta.url === `file://${process.argv[1]}`) {
   process.exit(result.ok ? 0 : 1)
 }
 
-export { REQUIRED_TOOLS, bundled, checkProvider }
+export { REQUIRED_TOOLS, bundled, checkProvider, withinByteLimits }
