@@ -93,6 +93,7 @@ pub struct SyncReport {
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum RunEnd {
     SourceMoved,
+    SignedOut,
     Revoked,
     Unavailable,
 }

@@ -1,7 +1,7 @@
 pub(crate) mod board;
+pub mod github_host;
 mod infrastructure;
 pub(crate) mod mcp;
-pub mod github_host;
 pub mod slot_pages;
 pub(crate) mod slot_reads;
 pub mod slots;

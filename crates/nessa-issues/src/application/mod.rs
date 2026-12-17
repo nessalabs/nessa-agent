@@ -16,8 +16,9 @@ pub use linked_work::{
     RATE_LIMIT_PAUSE_MS, REFRESH_FLOOR_MS,
 };
 pub use mirrors::{
-    github_scope, new_mirror, MirrorBinding, MirrorCard, MirrorExtras, MirrorLinkRow, MirrorPage, MirrorRefusal,
-    MirrorStore, MirrorWrite, PageEffect, ScopeRow, ScopeSet, Shared, GITHUB_REGISTRATION,
+    github_scope, new_mirror, MirrorBinding, MirrorCard, MirrorExtras, MirrorLinkRow, MirrorPage,
+    MirrorRefusal, MirrorStore, MirrorWrite, PageEffect, ScopeRow, ScopeSet, Shared,
+    GITHUB_REGISTRATION,
 };
 pub use outbox::{NoteOutbox, OpenLead, OutboxRow, OutboxState, Reowed};
 pub use ports::{

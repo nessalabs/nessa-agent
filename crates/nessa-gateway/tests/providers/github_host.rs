@@ -15,7 +15,7 @@ struct Scripted {
 }
 
 impl ProviderProcesses for Scripted {
-    fn start(&self, data: &Path) -> Option<HarnessProcess> {
+    fn start(&self, data: &Path) -> Result<HarnessProcess, NotStarted> {
         assert!(data.is_dir(), "each owner's provider has its own directory");
         self.started.fetch_add(1, Ordering::SeqCst);
         crate::core::infrastructure::process::start(
@@ -26,7 +26,7 @@ impl ProviderProcesses for Scripted {
             &self.world,
             Vec::new(),
         )
-        .ok()
+        .map_err(|_| NotStarted::Failed)
     }
 }
 
@@ -155,7 +155,11 @@ async fn spec_provider_028_the_built_in_provider_adopts_a_legacy_mirror_and_reco
     let report = host.sync(binding.clone(), 7).await;
     assert_eq!((report.opened, report.ended), (1, None), "{report:?}");
     assert_eq!(processes.started.load(Ordering::SeqCst), 1);
-    let adopted = store.read(owner(), legacy.id.clone()).await.unwrap().unwrap();
+    let adopted = store
+        .read(owner(), legacy.id.clone())
+        .await
+        .unwrap()
+        .unwrap();
     assert_eq!(adopted.title.as_str(), "New title");
     let saved = store.source(owner(), project).await.unwrap().unwrap();
     assert_eq!(saved.outcome, Some(SyncOutcome::Complete));

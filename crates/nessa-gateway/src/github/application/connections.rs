@@ -22,8 +22,8 @@ use super::ports::{
     GithubAuditEvent, GithubAuditRecord, GithubCaller, GithubReadFailure, GithubTokenStore,
 };
 use crate::github::domain::{
-    AccessToken, ConnectEnd, GithubReadKind, GithubRepository, GithubSignIn, GithubStatus,
-    GithubUserRead, GithubWriteKind,
+    AccessToken, ConnectEnd, GithubAccount, GithubReadKind, GithubRepository, GithubSignIn,
+    GithubStatus, GithubUserRead, GithubWriteKind,
 };
 use crate::timer::{within, Moment, Timer};
 
@@ -215,6 +215,10 @@ impl GithubConnections {
     /// Project a token only from the current unlock generation. Like `status`,
     /// this can perform one blocking stale-attempt cleanup audit.
     pub fn token(&self) -> Option<AccessToken> {
+        self.account_token().map(|(_, token)| token)
+    }
+
+    pub fn account_token(&self) -> Option<(GithubAccount, AccessToken)> {
         if self.inner.retire_stale().is_err() {
             tracing::error!("GitHub vault cleanup audit failed");
         }
@@ -223,7 +227,9 @@ impl GithubConnections {
             return None;
         }
         match &*state {
-            State::Connected { sign_in, .. } => Some(sign_in.token.clone()),
+            State::Connected { sign_in, .. } => {
+                Some((sign_in.account.clone(), sign_in.token.clone()))
+            }
             _ => None,
         }
     }

@@ -8,6 +8,9 @@ use nessa_github_provider::application::provider::GithubProvider;
 use nessa_github_provider::application::sign_in::{sign_in, SignInStore};
 use nessa_github_provider::infrastructure::contract::Contract;
 use nessa_github_provider::infrastructure::github::GraphGithub;
+use nessa_github_provider::infrastructure::handed_sign_in::{
+    HandedSignIn, HANDED_ACCOUNT, HANDED_LOGIN, HANDED_TOKEN,
+};
 use nessa_github_provider::infrastructure::intent_files::IntentFiles;
 use nessa_github_provider::infrastructure::lineage_files::LineageFiles;
 use nessa_github_provider::infrastructure::mcp::{self, Stopped};
@@ -43,6 +46,9 @@ fn github() -> Result<Arc<dyn GithubApi>, RunError> {
 
 pub(super) async fn execute(command: IssueProviderCommand) -> Result<(), RunError> {
     let data = data_directory()?;
+    if let (IssueProviderCommand::Serve, Some(handed)) = (&command, handed()) {
+        return serve(data, github()?, Arc::new(handed)).await;
+    }
     let sign_ins: Arc<dyn SignInStore> = Arc::new(
         KeychainSignIns::new(&data)
             .map_err(|_| failed("the OS credential store is unavailable"))?,
@@ -74,6 +80,14 @@ pub(super) async fn execute(command: IssueProviderCommand) -> Result<(), RunErro
     }
 }
 
+fn handed() -> Option<HandedSignIn> {
+    HandedSignIn::new(
+        std::env::var(HANDED_TOKEN).ok()?,
+        &std::env::var(HANDED_ACCOUNT).ok()?,
+        std::env::var(HANDED_LOGIN).ok()?,
+    )
+}
+
 fn line(value: &serde_json::Value) {
     use std::io::Write;
     let mut out = std::io::stdout().lock();
@@ -90,12 +104,11 @@ async fn serve(
         LineageFiles::new(&data).map_err(|_| failed("the lineage record is unreadable"))?;
     let intents = IntentFiles::new(data).map_err(|_| failed("the intent record is unreadable"))?;
     let contract = Contract::load().ok_or_else(|| failed("the built-in contract is invalid"))?;
-    let provider =
-        GithubProvider::new(
-            Arc::new(GraphGithub::new(api, sign_ins)),
-            Arc::new(intents),
-            Arc::new(lineage),
-        );
+    let provider = GithubProvider::new(
+        Arc::new(GraphGithub::new(api, sign_ins)),
+        Arc::new(intents),
+        Arc::new(lineage),
+    );
     let mut output = tokio::io::stdout();
     let stopped = mcp::serve(
         &provider,

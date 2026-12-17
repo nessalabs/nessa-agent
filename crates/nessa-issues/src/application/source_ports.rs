@@ -142,7 +142,6 @@ pub trait SourceStore: Send + Sync {
     fn sweep_pending(&self, before: i64) -> IssueFuture<'_, usize>;
 
     fn armed_github(&self) -> IssueFuture<'_, Vec<(Owner, ProjectId, u64)>>;
-
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]

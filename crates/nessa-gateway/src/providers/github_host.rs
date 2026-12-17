@@ -14,44 +14,70 @@ use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 pub const PROVIDER_DATA: &str = "NESSA_PROVIDER_DATA";
+pub const HANDED_TOKEN: &str = "NESSA_PROVIDER_GITHUB_TOKEN";
+pub const HANDED_ACCOUNT: &str = "NESSA_PROVIDER_GITHUB_ACCOUNT";
+pub const HANDED_LOGIN: &str = "NESSA_PROVIDER_GITHUB_LOGIN";
+const HANDED: [&str; 4] = [PROVIDER_DATA, HANDED_TOKEN, HANDED_ACCOUNT, HANDED_LOGIN];
 const RUN_TIMEOUT: Duration = Duration::from_secs(120);
 const CLEANUP_GRACE: Duration = Duration::from_millis(250);
 const CLEANUP_KILL: Duration = Duration::from_secs(1);
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum NotStarted {
+    SignedOut,
+    Failed,
+}
+
 pub trait ProviderProcesses: Send + Sync {
-    fn start(&self, data: &Path) -> Option<HarnessProcess>;
+    fn start(&self, data: &Path) -> Result<HarnessProcess, NotStarted>;
 }
 
 pub struct ServeGithub {
     executable: PathBuf,
     environment: Vec<(String, String)>,
+    connections: Arc<crate::github::application::GithubConnections>,
 }
 
 impl ServeGithub {
-    pub fn new(executable: PathBuf, environment: Vec<(String, String)>) -> Option<Self> {
+    pub fn new(
+        executable: PathBuf,
+        environment: Vec<(String, String)>,
+        connections: Arc<crate::github::application::GithubConnections>,
+    ) -> Option<Self> {
         executable.is_absolute().then_some(Self {
             executable,
             environment,
+            connections,
         })
     }
 }
 
 impl ProviderProcesses for ServeGithub {
-    fn start(&self, data: &Path) -> Option<HarnessProcess> {
+    fn start(&self, data: &Path) -> Result<HarnessProcess, NotStarted> {
+        let (account, token) = self
+            .connections
+            .account_token()
+            .ok_or(NotStarted::SignedOut)?;
+        let data = data.to_str().ok_or(NotStarted::Failed)?;
         let mut environment: Vec<(String, String)> = self
             .environment
             .iter()
-            .filter(|(name, _)| name != PROVIDER_DATA)
+            .filter(|(name, _)| !HANDED.contains(&name.as_str()))
             .cloned()
             .collect();
-        environment.push((PROVIDER_DATA.to_owned(), data.to_str()?.to_owned()));
+        environment.extend([
+            (PROVIDER_DATA.to_owned(), data.to_owned()),
+            (HANDED_TOKEN.to_owned(), token.expose().to_owned()),
+            (HANDED_ACCOUNT.to_owned(), account.id.to_string()),
+            (HANDED_LOGIN.to_owned(), account.login),
+        ]);
         crate::core::infrastructure::process::start(
             &self.executable,
             &[OsString::from("issue-provider"), OsString::from("github")],
-            data,
+            Path::new(data),
             environment,
         )
-        .ok()
+        .map_err(|_| NotStarted::Failed)
     }
 }
 
@@ -106,9 +132,9 @@ impl BuiltInGithub {
             .clone()
     }
 
-    pub(crate) async fn open(&self, owner: &Owner) -> Option<Opened> {
+    pub(crate) async fn open(&self, owner: &Owner) -> Result<Opened, NotStarted> {
         let directory = self.directory(owner);
-        nessa_local_storage::create_directory(&directory).ok()?;
+        nessa_local_storage::create_directory(&directory).map_err(|_| NotStarted::Failed)?;
         let held = self.turn(&directory).lock_owned().await;
         let HarnessProcess {
             input,
@@ -116,14 +142,14 @@ impl BuiltInGithub {
             mut control,
         } = self.processes.start(&directory)?;
         match Client::open(input, output, self.clock.clone()).await {
-            Ok(client) => Some(Opened {
+            Ok(client) => Ok(Opened {
                 client,
                 control,
                 _held: held,
             }),
             Err(_) => {
                 let _ = control.cleanup(CLEANUP_GRACE, CLEANUP_KILL).await;
-                None
+                Err(NotStarted::Failed)
             }
         }
     }
@@ -135,25 +161,31 @@ impl BuiltInGithub {
             outcome: MirrorOutcome::Unavailable,
             ..MirrorAudit::default()
         };
-        if let Some(opened) = self.open(&binding.owner).await {
-            let run = MirrorRun {
-                store: self.mirrors.as_ref(),
-                binding: binding.clone(),
-                scopes: &scopes,
-                at,
-                admitted: None,
-                check_only: false,
-            };
-            let mut ran = MirrorAudit::default();
-            if timeout(RUN_TIMEOUT, run.run_into(&opened.client, &mut ran))
-                .await
-                .is_ok()
-            {
-                audit = ran;
+        let mut signed_out = false;
+        match self.open(&binding.owner).await {
+            Err(NotStarted::SignedOut) => signed_out = true,
+            Err(NotStarted::Failed) => {}
+            Ok(opened) => {
+                let run = MirrorRun {
+                    store: self.mirrors.as_ref(),
+                    binding: binding.clone(),
+                    scopes: &scopes,
+                    at,
+                    admitted: None,
+                    check_only: false,
+                };
+                let mut ran = MirrorAudit::default();
+                if timeout(RUN_TIMEOUT, run.run_into(&opened.client, &mut ran))
+                    .await
+                    .is_ok()
+                {
+                    audit = ran;
+                }
+                opened.finish().await;
             }
-            opened.finish().await;
         }
         let (outcome, ended) = match audit.outcome {
+            _ if signed_out => (Some(SyncOutcome::NotConnected), Some(RunEnd::SignedOut)),
             MirrorOutcome::Complete => (Some(SyncOutcome::Complete), None),
             MirrorOutcome::Paging => (Some(SyncOutcome::Paging), None),
             MirrorOutcome::Revoked => (Some(SyncOutcome::Unauthorized), Some(RunEnd::Revoked)),

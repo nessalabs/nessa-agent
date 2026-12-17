@@ -4,8 +4,8 @@ use crate::application::{
     MirrorPage, MirrorStore, MirrorWrite, PersonChange, RepoIdentity, Shared, SourceFuture,
 };
 use crate::domain::{
-    provider_text, tracker_title, Actor, CommentBody, Description, Intent, Issue, Labels,
-    Priority, ProviderFields, Status, ThreadId, Title,
+    provider_text, tracker_title, Actor, CommentBody, Description, Intent, Issue, Labels, Priority,
+    ProviderFields, Status, ThreadId, Title,
 };
 use crate::infrastructure::{cedar::CedarIssuePolicyEvaluator, LocalIssueStore};
 use nessa_auth::application::owner_moves::OwnerMoves;
@@ -129,7 +129,9 @@ impl Hub {
         }
         let more = github
             .paging
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| left.checked_sub(1))
+            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
+                left.checked_sub(1)
+            })
             .is_ok();
         let issues = github.issues.lock().unwrap().clone();
         let handles = issues.keys().map(|number| github.handle(*number)).collect();
@@ -398,10 +400,20 @@ async fn a_github_source_is_read_by_the_built_in_provider_under_its_own_version(
     assert_eq!(repository, 101);
     assert_eq!(binding.registration, GITHUB_REGISTRATION);
     assert_eq!(binding.version, tracked.row.unwrap().version);
-    let before: Vec<_> = world.all().await.into_iter().map(|issue| issue.id).collect();
+    let before: Vec<_> = world
+        .all()
+        .await
+        .into_iter()
+        .map(|issue| issue.id)
+        .collect();
     let again = world.run().await;
     assert_eq!((again.opened, again.withdrawn), (0, 0));
-    let after: Vec<_> = world.all().await.into_iter().map(|issue| issue.id).collect();
+    let after: Vec<_> = world
+        .all()
+        .await
+        .into_iter()
+        .map(|issue| issue.id)
+        .collect();
     assert_eq!(after, before);
 }
 

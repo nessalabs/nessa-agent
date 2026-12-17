@@ -305,4 +305,3 @@ impl crate::conversation::application::IssueShareAdmission for IssueShares {
         })
     }
 }
-

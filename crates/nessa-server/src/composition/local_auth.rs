@@ -646,6 +646,13 @@ pub(super) async fn product_state(
         super::issue_linked_work::GithubLinkedWork::new(github.connections.clone())
             as Arc<dyn nessa_issues::application::LinkedWorkSource>
     });
+    #[cfg(unix)]
+    let github_provider_for = github_provider(
+        namespace,
+        github.as_ref().map(|github| github.connections.clone()),
+    );
+    #[cfg(not(unix))]
+    let github_provider_for = None;
     #[cfg(not(unix))]
     let issue_source = None;
     #[cfg(not(unix))]
@@ -653,7 +660,7 @@ pub(super) async fn product_state(
     let issues = super::issues::compose(
         namespace,
         issue_source,
-        github_provider(namespace),
+        github_provider_for,
         linked_work,
         closures.clone(),
         share_rows.clone(),
@@ -1293,6 +1300,7 @@ pub(super) async fn product_state(
     })
 }
 
+#[cfg(unix)]
 const PROVIDER_ENVIRONMENT: [&str; 8] = [
     "HOME",
     "PATH",
@@ -1304,13 +1312,21 @@ const PROVIDER_ENVIRONMENT: [&str; 8] = [
     "NESSA_GITHUB_APP",
 ];
 
-fn github_provider(namespace: &Path) -> Option<super::issues::GithubProvider> {
+#[cfg(unix)]
+fn github_provider(
+    namespace: &Path,
+    connections: Option<Arc<crate::github::application::GithubConnections>>,
+) -> Option<super::issues::GithubProvider> {
     let executable = std::env::current_exe().ok()?;
     let environment = PROVIDER_ENVIRONMENT
         .iter()
         .filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?)))
         .collect();
-    let processes = nessa_gateway::providers::github_host::ServeGithub::new(executable, environment)?;
+    let processes = nessa_gateway::providers::github_host::ServeGithub::new(
+        executable,
+        environment,
+        connections?,
+    )?;
     Some(super::issues::GithubProvider {
         processes: Arc::new(processes),
         data: namespace.join("providers").join("github"),

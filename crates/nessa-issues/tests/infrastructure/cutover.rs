@@ -182,9 +182,14 @@ async fn spec_provider_028_first_put_at_its_address_keeps_the_issue() {
     let world = world().await;
     let kept = world.legacy(3, Status::Todo, Some("todo")).await;
     world.scope_row().await;
-    let put = world.put("node-3", 3, "Renamed on GitHub", Status::Todo).await;
+    let put = world
+        .put("node-3", 3, "Renamed on GitHub", Status::Todo)
+        .await;
     let effect = world.page(false, vec![put]).await;
-    assert!(effect.opened.is_empty(), "an adopted issue is not opened again");
+    assert!(
+        effect.opened.is_empty(),
+        "an adopted issue is not opened again"
+    );
     assert_eq!(world.linked("node-3").await, Some(kept.clone()));
     assert_eq!(world.issue(&kept).await.title.as_str(), "Renamed on GitHub");
 }
@@ -209,7 +214,10 @@ async fn spec_provider_028_scan_end_closes_only_unclaimed_adoptions() {
     world.scope_row().await;
     let put = world.put("node-3", 3, "Still here", Status::Todo).await;
     let effect = world.page(true, vec![put]).await;
-    assert!(effect.withdrawn.is_empty(), "nothing closes before the scan ends");
+    assert!(
+        effect.withdrawn.is_empty(),
+        "nothing closes before the scan ends"
+    );
     assert_eq!(world.issue(&unclaimed).await.title.as_str(), "Legacy");
     let effect = world.page(false, Vec::new()).await;
     assert_eq!(effect.withdrawn, vec![unclaimed.clone()]);
@@ -251,15 +259,23 @@ async fn spec_provider_028_an_upgraded_store_turns_legacy_mirrors_into_adoptions
         .store
         .create(
             owner(),
-            new_mirror(&project(), "nessalabs/alpha#3", fields("Legacy", Status::Done), 5)
-                .unwrap(),
+            new_mirror(
+                &project(),
+                "nessalabs/alpha#3",
+                fields("Legacy", Status::Done),
+                5,
+            )
+            .unwrap(),
         )
         .await
         .unwrap()
         .unwrap();
     let before = world.binding.version;
     let World {
-        _directory, path, store, ..
+        _directory,
+        path,
+        store,
+        ..
     } = world;
     drop(store);
     let connection = Connection::open(&path).unwrap();
@@ -281,7 +297,15 @@ async fn spec_provider_028_an_upgraded_store_turns_legacy_mirrors_into_adoptions
         .query_row(
             "SELECT registration, scope, number, issue, seen FROM provider_adoptions",
             [],
-            |row| Ok((row.get(0)?, row.get(1)?, row.get(2)?, row.get(3)?, row.get(4)?)),
+            |row| {
+                Ok((
+                    row.get(0)?,
+                    row.get(1)?,
+                    row.get(2)?,
+                    row.get(3)?,
+                    row.get(4)?,
+                ))
+            },
         )
         .unwrap();
     assert_eq!(
