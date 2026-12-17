@@ -8,6 +8,7 @@ import {
   type AnswerRow,
   type AuthorityRow,
   answersMatchAudit,
+  committedRevisionsInAudit,
   MalformedAnswer,
   oneWinnerPerRevision,
   readAnswer,
@@ -134,6 +135,25 @@ describe("enterprise authority records", () => {
     const seen = snapshot([served([])], [answered(1, commit(2), { boot: "boot-old" })])
     assert.equal(tally(seen).committedSeen, 0)
     assert.deepEqual(answersMatchAudit.check(seen, []), { holds: true })
+  })
+
+  test("a commit answered at a revision the audit never reached fails", () => {
+    const audit = [{ outcome: "committed" as const, revision: 2 }]
+    assert.deepEqual(
+      committedRevisionsInAudit.check(
+        snapshot([served(audit)], [answered(1, commit(2))]),
+        [],
+      ),
+      { holds: true },
+    )
+    const wrong = snapshot([served(audit)], [answered(1, commit(999))])
+    assert.equal(committedRevisionsInAudit.check(wrong, []).holds, false)
+    assert.deepEqual(answersMatchAudit.check(wrong, []), { holds: true })
+  })
+
+  test("audit commits out of revision order fail", () => {
+    const seen = snapshot([served([{ outcome: "committed", revision: 5 }])], [])
+    assert.equal(revisionIsCommitCount.check(seen, []).holds, false)
   })
 
   test("a revision ahead of its audit commits fails", () => {

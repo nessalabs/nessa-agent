@@ -793,7 +793,14 @@ export const revisionIsCommitCount: Invariant = {
   check(snapshot) {
     for (const row of rowsOf<AuthorityRow>(snapshot, AUTHORITY_RECORDS)) {
       if (row.revision === null) continue
-      const commits = row.audit.filter((entry) => entry.outcome === "committed").length
+      const committed = row.audit.filter((entry) => entry.outcome === "committed")
+      const commits = committed.length
+      const skipped = committed.findIndex((entry, index) => entry.revision !== index + 2)
+      if (skipped !== -1)
+        return {
+          holds: false,
+          why: `${row.enterprise}'s commit ${skipped + 1} is at revision ${committed[skipped]?.revision}, not ${skipped + 2}`,
+        }
       if (row.revision !== 1 + commits)
         return {
           holds: false,
@@ -804,8 +811,52 @@ export const revisionIsCommitCount: Invariant = {
   },
 }
 
+export const committedRevisionsInAudit: Invariant = {
+  name: "committed-revisions-in-audit",
+  rule: "ENTCHAOS-002",
+  records: [AUTHORITY_RECORDS, ANSWER_RECORDS],
+  faults: ["restart"],
+  control: {
+    name: "the authority answered a commit at a revision its audit never reached",
+    plant: (snapshot) =>
+      withRows(
+        withRows(snapshot, AUTHORITY_RECORDS, [
+          plantedEnterprise({
+            ...EMPTY_PLANT,
+            revision: 2,
+            audit: [...EMPTY_PLANT.audit, { outcome: "committed", revision: 2 }],
+          }),
+        ]),
+        ANSWER_RECORDS,
+        [plantedAnswer(1, { kind: "committed", revision: 999 })],
+      ),
+  },
+  check(snapshot) {
+    const enterprises = rowsOf<AuthorityRow>(snapshot, AUTHORITY_RECORDS)
+    const boot = enterprises[0]?.boot
+    const audited = new Set(
+      enterprises
+        .filter((row) => row.boot === boot)
+        .flatMap((row) => row.audit)
+        .filter((entry) => entry.outcome === "committed")
+        .map((entry) => entry.revision),
+    )
+    for (const row of rowsOf<AnswerRow>(snapshot, ANSWER_RECORDS)) {
+      if (row.boot === null || row.boot !== boot || row.answer.kind !== "committed")
+        continue
+      if (!audited.has(row.answer.revision))
+        return {
+          holds: false,
+          why: `call ${row.seq} was answered committed at revision ${row.answer.revision}, which no audit commit holds`,
+        }
+    }
+    return { holds: true }
+  },
+}
+
 export const authorityStepInvariants: readonly Invariant[] = [
   answersMatchAudit,
+  committedRevisionsInAudit,
   revisionIsCommitCount,
 ]
 
