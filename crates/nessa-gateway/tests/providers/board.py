@@ -59,6 +59,14 @@ if mode.startswith("close-"):
 if mode == "close-refresh":
     item["version"] = Path("upstream").read_text()
     card = json.loads(Path("updated-card").read_text())
+if mode.startswith("talk"):
+    card["body"] = "Steps to **reproduce**"
+    card["comments"] = [
+        {"comment": "c-1", "author": "maya", "body": "First"},
+        {"comment": "c-2", "author": "omar", "body": "`second`"},
+    ]
+    if mode == "talk-duplicate":
+        card["comments"].append(card["comments"][0])
 if linked:
     card["reviewHandles"] = [] if mode == "links-empty" else [review["handle"]]
 contract = mode.startswith("contract-")
@@ -140,6 +148,10 @@ for line in sys.stdin:
             failure = {"v":1, "direction":"failure", "id":request["id"], "code":"conflict"}
             if mode != "close-private":
                 failure["classification"] = "shareable"
+            print(json.dumps(failure), flush=True)
+            continue
+        if mode == "talk-revoked":
+            failure = {"v":1, "direction":"failure", "id":request["id"], "code":"revoked", "classification":"shareable"}
             print(json.dumps(failure), flush=True)
             continue
         handle = body["handle"]

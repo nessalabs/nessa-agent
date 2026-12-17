@@ -332,6 +332,37 @@ describe("issue API", () => {
     await expect(api.list(params)).rejects.toThrow(TypeError)
   })
 
+  it("returns the discussion only on the opened provider issue", async () => {
+    const params = {
+      projectId: "default",
+      providerSourceVersion: 1,
+      providerDiscussionFor: "iss_a",
+    }
+    const issue = {
+      issueId: "iss_a",
+      title: "Example",
+      status: "review",
+      native: "Reading",
+      labels: [],
+      discussion: { body: "Steps", comments: [{ author: "reader", body: "**Seen**" }] },
+    } as Record<string, unknown>
+    const other = { ...issue, issueId: "iss_b", discussion: undefined }
+    const providerBoard = { sourceVersion: 1, more: false, issues: [issue, other] }
+    const api = createIssueApi(
+      port(() => ({ head, more: false, issues: [], providerBoard })).session,
+    )
+    expect((await api.list(params)).providerBoard).toEqual(providerBoard)
+    await expect(api.list({ ...params, providerDiscussionFor: "iss_b" })).rejects.toThrow(
+      TypeError,
+    )
+    issue.discussion = { body: "Steps", comments: [] }
+    expect(
+      (await api.list(params)).providerBoard?.issues[0]?.discussion?.comments,
+    ).toEqual([])
+    delete issue.discussion
+    await expect(api.list(params)).rejects.toThrow(TypeError)
+  })
+
   it("pages on the subscription and never retries a write", async () => {
     const calls: string[] = []
     const wire = port((method) => {

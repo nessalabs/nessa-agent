@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from "react"
+import { useCallback, useEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
@@ -11,7 +11,7 @@ import {
 import { fingerprint, macLinkView, type OrganizationFacts } from "../model/mac-link"
 import { sentences } from "../../settings/model/linked-devices"
 import { linkRefusalText } from "./refusal-text"
-import { useOrgLink } from "./org-link-context"
+import { useMacLinkStatus, useOrgLink } from "./org-link-context"
 import "./org-link.css"
 
 /** The organizations the window is signed in to, each named by its own gateway. */
@@ -72,15 +72,13 @@ export function MacOrganization() {
 
 function MacOrganizationRows({ ports, kept }: { ports: OrgLinkPorts; kept: () => void }) {
   const organizations = useOrganizations(ports)
-  const loadStatus = useCallback(
-    async () => (await ports.mac()).org.linkStatus(),
-    [ports],
-  )
-  const [status, reread] = useTeamRead(loadStatus, "mac link")
-  const view = macLinkView(
-    status.kind === "read" ? status.value : undefined,
-    organizations,
-  )
+  const { status, reread } = useMacLinkStatus()
+  const statusRef = useRef(status)
+  statusRef.current = status
+  useEffect(() => {
+    if (statusRef.current === undefined) reread()
+  }, [reread])
+  const view = macLinkView(status, organizations)
   const [asking, setAsking] = useState<Asking>()
   const [sending, setSending] = useState(false)
   const [why, setWhy] = useState<string | null>(null)

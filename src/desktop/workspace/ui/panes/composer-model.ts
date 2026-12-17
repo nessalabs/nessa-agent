@@ -58,6 +58,8 @@ function refusalNote(code: string | undefined, agent: string): string {
       return `${agentName(agent)} isn’t signed in where this chat runs. Sign it in there, then choose it again.`
     case "model_unavailable":
       return "This model isn’t available. Choose another model."
+    case "model_not_offered_by_provider":
+      return `${agentName(agent)}’s account doesn’t offer this model. Choose another model.`
     case "approval_mode_unavailable":
       return "This model doesn’t support the chat’s access. Choose another model."
     case "agent_unsupported":

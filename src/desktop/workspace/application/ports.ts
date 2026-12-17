@@ -738,6 +738,7 @@ export interface WorkspaceDependencies {
    * single-source test fixtures.
    */
   readonly gatewayRegistry?: import("./gateway-registry").GatewayRegistryPort
+  readonly activeWorkspace?: import("./active-workspace").ActiveWorkspacePort
 }
 
 /** What a new terminal is asked for: a shell in a channel, or a Run in a conversation. */

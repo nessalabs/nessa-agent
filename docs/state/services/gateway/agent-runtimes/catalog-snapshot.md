@@ -128,6 +128,47 @@ image limits. The binding supplies admission ceilings for new choices.
 Discovery supplies no price, training cutoff, effort levels, fast mode or
 additional approval presets. A team turn still requires a price stamp.
 
+Codex's choices are its own model IDs and the whole list its account offers.
+A compiled OpenAI model missing from a non-empty Codex list is marked
+unoffered in the snapshot (`CatalogSnapshot::offered`), and `agents.list`
+leaves it out unless it is the agent's configured default or an override
+added it. It stays in `models()`, so a conversation already on it still
+builds. Claude's aliases name no catalog IDs and mark nothing. A list with
+a row discovery rejected marks nothing either.
+
+On a custom model provider (a non-OpenAI `model_provider` in Codex's
+`config.toml`, such as Amazon Bedrock), Codex lists the provider's own IDs,
+for example `global.openai.gpt-6-astra`, and no compiled ID. The account's
+sign-in version is then a mark of that `config.toml`, so discovery runs on it,
+when the provider is usable (its `env_key`, if it names one, is set). A key
+Nessa keeps or an `auth.json` credential comes first and gives the version
+instead. With neither, a custom provider whose `env_key` is unset gets no
+version, and discovery does not run.
+A compiled model whose `providerIds` (in `models.json`) name a listed ID stays
+offered under its catalog ID and name, and that alias is not added as a model
+of its own; `CatalogSnapshot::served_ids` maps the catalog ID to the alias
+that comes first in `providerIds` among those the account lists, whatever
+order the account lists them in. This mapping holds even when discovery
+rejected a row and the list is not whole; only hiding needs a whole list. The default account's launch copies that map into
+`ProviderSettings::model_ids`, so Codex is configured with the alias, for new
+and existing conversations alike, while records, prices and approval modes keep
+the catalog ID. Every other compiled OpenAI model is unoffered and the
+provider's other IDs are added. The model option's current value is the model
+the account's own configuration opens on; `CatalogSnapshot::account_default`
+keeps it (as the catalog ID when it is an alias), and `agents.list` uses it as
+Codex's default when the configured default is unoffered. A new model it names
+is admitted ahead of the 256-model cap, so the default is always in the list.
+
+A gateway-hosted or fixed agent's turn on its default account, on a compiled model the
+snapshot marks unoffered, is refused before the agent is asked with
+`model_not_offered_by_provider` (`model_offer_audit.rs` in the server's
+composition), and a record naming the agent, provider, model and snapshot is
+written under `audit/model-offer`, with the principal, surface and request of
+the command that opened the agent when one did (`AgentBrief::initiator`) and the
+chat it was opened for (`AgentBrief::conversation`). A
+record that cannot be written fails the turn as `audit_unavailable`. A model served under a provider ID is not
+unoffered and launches on that ID.
+
 ## Readers
 
 | Reader | Takes one `Arc<CatalogSnapshot>` | Keeps it for |
@@ -282,7 +323,9 @@ the worker with controlled model replies and an in-memory catalog. It checks
 that a late result for a replaced executable never publishes, a failure removes
 the extra choices and a later refresh restores them.
 `crates/nessa-catalog/tests/override/discovery.rs` checks replacement, fallback,
-alias identities, image evidence and the unpriced turn refusal.
+alias identities, image evidence, the unpriced turn refusal and the models a
+Codex list leaves unoffered (`spec_catalog_018_*`) and a custom provider's
+own IDs and default (`spec_catalog_034_*`).
 `crates/nessa-catalog/tests/override.rs` (`spec_catalog_002` to `_012`),
 `crates/nessa-server/tests/composition/local_auth.rs`
 (`spec_catalog_004_a_model_the_override_adds_is_listed_ask_only`),

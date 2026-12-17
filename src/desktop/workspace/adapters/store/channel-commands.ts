@@ -60,9 +60,19 @@ const openingOf = (state: {
  */
 export function openChannelCreation(gatewayId?: string): WorkspaceCommand {
   return (dispatch, getState, { newId, paths }) => {
-    const model = gatewayStartsOn(getState().workspace, gatewayId ?? LOCAL_GATEWAY_ID)
+    const activeGatewayId = getState().workspace.activeGatewayId
+    const targetGatewayId = gatewayId ?? activeGatewayId
+    const model = gatewayStartsOn(getState().workspace, targetGatewayId)
     if (!model) return
-    dispatch(channelCreationOpened({ opening: newId(), model, gatewayId }))
+    dispatch(
+      channelCreationOpened({
+        opening: newId(),
+        model,
+        gatewayId:
+          gatewayId ??
+          (targetGatewayId !== LOCAL_GATEWAY_ID ? targetGatewayId : undefined),
+      }),
+    )
     if (!paths || getState().workspace.channelMaking.home !== null) return
     void paths.home().then(
       (home) => {
@@ -85,7 +95,9 @@ export function readChannelOwners(): WorkspaceCommand<Promise<void>> {
     if (!flow || !channels?.ownerChoices) return
     const { opening } = flow
     try {
-      const owners = await channels.ownerChoices(flow.draft.gatewayId ?? LOCAL_GATEWAY_ID)
+      const owners = await channels.ownerChoices(
+        flow.draft.gatewayId ?? getState().workspace.activeGatewayId,
+      )
       dispatch(channelOwnersRead({ opening, owners }))
     } catch (error) {
       console.warn("Who may own a new project was not read", error)

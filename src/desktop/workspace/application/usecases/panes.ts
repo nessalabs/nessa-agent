@@ -9,6 +9,7 @@
  */
 import { homeGateway } from "../../model/project-join"
 import { fitted as fittedColumn } from "../../../model/side-column"
+import { belongsToActiveWorkspace } from "../../model/active-workspace"
 import {
   parseQualifiedId,
   parseRemoteQualifiedId,
@@ -392,13 +393,33 @@ export function createDraft(
   return placed === drafted ? state : placed
 }
 
-/** The channel a new session starts in: the one being looked at, else the focused session's. */
 function draftChannel(state: WorkspaceState): string | undefined {
-  if (channelOf(state, state.view.channelId)) return state.view.channelId
+  const orgIds = new Set(state.organizationGatewayIds)
+  const gatewayKeys = Object.keys(state.gateways)
+  const knownGatewayIds = gatewayKeys.length > 0 ? new Set(gatewayKeys) : undefined
+  const inActive = (id: string) => {
+    const channel = channelOf(state, id)
+    return (
+      channel !== undefined &&
+      belongsToActiveWorkspace(
+        channel.gatewayId,
+        state.activeGatewayId,
+        orgIds,
+        knownGatewayIds,
+      )
+    )
+  }
+  if (inActive(state.view.channelId)) return state.view.channelId
   const focused = focusedChannel(state)
-  return (
-    (focused && channelOf(state, focused) ? focused : undefined) ?? state.channels[0]?.id
-  )
+  if (focused && inActive(focused)) return focused
+  return state.channels.find((channel) =>
+    belongsToActiveWorkspace(
+      channel.gatewayId,
+      state.activeGatewayId,
+      orgIds,
+      knownGatewayIds,
+    ),
+  )?.id
 }
 
 /**

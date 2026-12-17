@@ -23,7 +23,7 @@ import {
 import { useClipboardWrite } from "../../../conversation"
 import { useVaultSettled, useVaultUnlock } from "../../../vault"
 import type { DesktopStore } from "../../store"
-import { LOCAL_GATEWAY_ID, parseQualifiedId } from "../../workspace"
+import { LOCAL_GATEWAY_ID, parseQualifiedId, useActiveWorkspace } from "../../workspace"
 import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons"
 import {
@@ -60,7 +60,9 @@ function keepEscape(event: KeyboardEvent) {
   if (event.key === "Escape") event.stopPropagation()
 }
 
-function useOptionalLocalConversations(): readonly WebhookConversationChoice[] {
+function useOptionalWorkspaceConversations(
+  activeWorkspaceId: string,
+): readonly WebhookConversationChoice[] {
   const store = (useContext(ReactReduxContext)?.store as DesktopStore | undefined) ?? null
   const sessions = useSyncExternalStore(store ? store.subscribe : noopUnsubscribe, () =>
     store ? store.getState().workspace.sessions : emptySessions,
@@ -69,20 +71,22 @@ function useOptionalLocalConversations(): readonly WebhookConversationChoice[] {
     const items: WebhookConversationChoice[] = []
     for (const [qualifiedId, session] of Object.entries(sessions)) {
       const { gatewayId, rawId } = parseQualifiedId(qualifiedId)
-      if (gatewayId !== LOCAL_GATEWAY_ID) continue
+      if (gatewayId !== activeWorkspaceId) continue
       const title = session.title.trim() || `Conversation ${rawId.slice(0, 8)}`
       items.push({ id: rawId, title })
     }
     return items
-  }, [sessions])
+  }, [sessions, activeWorkspaceId])
 }
 
 export function WebhooksTab() {
   const gateway = useContext(NessaCloudWebhooksContext)
+  const activeWorkspace = useActiveWorkspace()
+  const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
   const writeClipboard = useClipboardWrite()
   const ensure = useVaultUnlock()
   const settled = useVaultSettled()
-  const conversations = useOptionalLocalConversations()
+  const conversations = useOptionalWorkspaceConversations(activeWorkspaceId)
 
   const reads = useRef(0)
   const actions = useRef(0)
@@ -120,9 +124,16 @@ export function WebhooksTab() {
     }
   }, [])
 
+  const prevWorkspaceRef = useRef(activeWorkspaceId)
+
   useEffect(() => {
-    if (prevGatewayRef.current === gateway) return
+    if (
+      prevGatewayRef.current === gateway &&
+      prevWorkspaceRef.current === activeWorkspaceId
+    )
+      return
     prevGatewayRef.current = gateway
+    prevWorkspaceRef.current = activeWorkspaceId
     actions.current += 1
     openAttempts.current += 1
     copyAttempts.current += 1
@@ -138,7 +149,7 @@ export function WebhooksTab() {
     setCreatedResult(undefined)
     setConfirmRevoke(undefined)
     setCopiedHookId("")
-  }, [gateway])
+  }, [gateway, activeWorkspaceId])
 
   useEffect(() => {
     if (!gateway) {
@@ -185,7 +196,7 @@ export function WebhooksTab() {
       reading.current = false
       refreshRef.current = () => undefined
     }
-  }, [gateway, settled])
+  }, [gateway, settled, activeWorkspaceId])
 
   useEffect(() => {
     if (cloud.status?.state === "connected" && listResult?.state !== "connected") {

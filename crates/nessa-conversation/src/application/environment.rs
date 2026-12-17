@@ -500,6 +500,9 @@ impl AgentProvider for LeaseFence {
             .model_change_context()
             .map(|context| format!("lease:{}:{context}", self.lease.as_str()))
     }
+    fn served_model_id(&self) -> Option<&str> {
+        self.inner.served_model_id()
+    }
     fn with_model_configuration(
         &self,
         mode: Option<ApprovalMode>,

@@ -32,6 +32,7 @@ use crate::domain::{
 use nessa_auth::application::owner_moves::OwnerMoving;
 use nessa_auth::domain::{OrganizationId, Owner, PrincipalId};
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
+use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use sha2::{Digest, Sha256};
 use std::{collections::HashMap, path::PathBuf, sync::Arc};
 
@@ -277,6 +278,15 @@ pub struct AgentBrief {
     /// The account it runs on (`None`: the agent's `default`). Whether the
     /// conversation may run on it is decided before the brief is made.
     pub account: Option<nessa_types::agents::accounts::AgentAccountId>,
+    pub initiator: Option<ActionContext>,
+    pub conversation: Option<ConversationId>,
+}
+
+impl AgentBrief {
+    pub fn by(mut self, caller: &ConversationCaller) -> Self {
+        self.initiator = caller.actor().ok();
+        self
+    }
 }
 
 impl AgentPlace {
@@ -1194,6 +1204,8 @@ impl ConversationService {
             job,
             style,
             account: None,
+            initiator: None,
+            conversation: Some(id.clone()),
         })
     }
 

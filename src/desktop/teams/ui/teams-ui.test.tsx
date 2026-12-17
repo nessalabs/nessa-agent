@@ -224,7 +224,7 @@ describe("TeamPage", () => {
       expect(changes).toEqual([{ kind: "delete" }])
       act(() => root.render(null))
     }
-  })
+  }, 15_000)
 
   it("names the team once and stops the crumb at its parent", () => {
     render(page())

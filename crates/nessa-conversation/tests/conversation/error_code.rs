@@ -151,6 +151,7 @@ fn every_refusal_this_gateway_states_is_understood_by_the_client() {
         ConversationError::AgentNotConfigured,
         ConversationError::AgentUnsupported,
         ConversationError::Deleted,
+        ConversationError::ModelNotOfferedByProvider,
     ] {
         let code = error_code(&error).as_str();
         assert!(

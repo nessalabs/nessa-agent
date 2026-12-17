@@ -36,6 +36,7 @@ export type Capability =
   | "fault.slowStore"
   | "fault.flags"
   | "fault.loginShell"
+  | "catalog.modelChoices"
   | "fault.partition"
   | "fault.agent"
   | "effects.canary"
@@ -181,6 +182,7 @@ export type WindowEngine = "chromium" | "webkit"
 export type WindowOptions = {
   readonly host?: "desktop"
   readonly userAgent?: string
+  readonly firstLaunch?: boolean
 }
 
 export type HostAppConfirm = {

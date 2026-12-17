@@ -191,4 +191,20 @@ describe("AddPeopleDialog invite states", () => {
     expect(inviteButtons()).toHaveLength(0)
     expect(document.querySelector(".teams-picker-note")).toBeNull()
   })
+
+  it("offers Join an organization on a local unmanaged gateway when callback is provided", () => {
+    const onJoinOrganization = vi.fn()
+    renderDialog({
+      everyone: everyoneAlreadyInTeam,
+      invite: { status: "unmanaged", reason: "local", onJoinOrganization },
+    })
+
+    expect(inviteButtons()).toHaveLength(0)
+    const joinBtn = [...document.querySelectorAll<HTMLButtonElement>("button")].find(
+      (button) => button.textContent?.trim() === "Join an organization",
+    )
+    expect(joinBtn).toBeDefined()
+    act(() => joinBtn?.click())
+    expect(onJoinOrganization).toHaveBeenCalledTimes(1)
+  })
 })

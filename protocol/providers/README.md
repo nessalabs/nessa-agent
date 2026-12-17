@@ -215,18 +215,8 @@ failed handshake, unsolicited hint or missing registration yields the same
 `temporarily_unavailable` error. A provider cannot supply a Product error.
 The result grants no access to items.
 
-The local `provider-probe-audit` directory holds host-generated start and
-handshake outcome records linked by operation ID. A started operation without
-an outcome indicates an interrupted or uncertain attempt. The outcome
-separates the exchange from cleanup and from authorization to deliver it.
-Disconnecting the waiter leaves the attempt running through cleanup and audit.
-If cleanup is uncertain the registration retains the handle. The next
-authorized probe only retries release and records the original operation ID.
-A failed audit write blocks new launches and positive answers. It still
-allows necessary cleanup. Only confirmed release permits a subsequent launch. This protection lasts
-for the lifetime of the registration. Restart does not prove prior cleanup.
-This slice exercises discovery only. Sync and item reads require their own
-admission, storage and delivery boundaries.
+The local `provider-probe-audit` directory holds the start and outcome records
+described in [Probe ordering](../../design/features/issues/providers.md#probe-ordering).
 
 ## GitHub issue adapter
 
@@ -251,10 +241,14 @@ Repeat while paging. Request `issue.list` with that same version.
 Only read and poll are offered. The adapter checks the repository ID and
 public visibility on open and around reads. It uses GitHub's node ID for
 lineage, counts pull requests in the page boundary and folds the server Date
-and overlap into the cursor. A changed repository name expires the cursor.
-A fresh full scan is required. Automatic rescan, transfer reconciliation,
-live deletions, multi-chunk reads and write-back are outside this slice. The
-adapter resolves an item by scanning the repository listing under the
+and overlap into the cursor. If the repository ID and owner login match but
+the repository name changes, the adapter scans from the start within its
+usual bound. Failed or malformed pages leave the checkpoint unchanged. The host
+applies returned changes atomically and infers no deletions from
+absence. A changed owner login or repository ID invalidates the old cursor.
+Transfer reconciliation, live deletions, multi-chunk reads and write-back
+are outside this slice.
+The adapter resolves an item by scanning the repository listing under the
 existing scan budget. A truncated search or an oversized read is unavailable.
 Use small fixtures within the host's exchange deadline and descriptor budget.
 The board can fail closed when any requested item cannot be read.
@@ -482,6 +476,28 @@ operation. Resolving a conflict still requires a new decision on the
 refreshed card. No production policy changes, third-party write grants or
 GitHub writes are involved.
 
+### GitHub issue discussions
+
+The synthetic GitHub adapter reads issue comments through the existing
+repository client. For a positive count it requires increasing numeric IDs,
+unique comment node IDs, an issue URL matching the fixture's numeric
+repository and issue path, and a short final page within the client's ten-page
+budget. A full tenth page cannot prove termination. A missing count, a count
+mismatch, a changed issue listing around the fetch, or issue content too
+large for one v1 chunk fails the operation. Absence of comments requires
+an explicit zero count. GitHub does not provide an atomic snapshot across
+these requests.
+
+The issue version covers the ordered comment node IDs, author logins and
+Markdown bodies. A stale version blocks delivery. The adapter relies on the
+issue changes feed for rediscovery. A live service must still qualify edits
+that do not advance the issue timestamp.
+
+Product's provider card excludes issue bodies, comments and reactions.
+Its ID cannot be used for `issue.read`. Keep using the legacy GitHub feed
+for discussions and likes until Product has a bounded provider detail read
+and the contract defines reaction semantics.
+
 ## Run the shared Product fixtures
 
 On Linux with the same Python dependencies as above, `/usr/bin/python3` for the
@@ -505,6 +521,9 @@ at adapter open. Product deliberately reports both as unavailable.
 | Interrupted input | Truncated changed frame | Malformed second HTTP page |
 | Complete response with failed commit | Abort the receipt transaction | Same |
 | Address reuse | Stable handle, new occupant | Stable node ID, new occupant |
+| Repository rename | Outside this fixture | Full rescan across restart, rollback on truncation, stable card IDs |
+| Issue comments | Outside this fixture | Ordered two-comment read and 101-comment pagination. Reject incomplete, rate-limited and stale reads. |
+| Restricted read | Reject a local-only issue reply, then recover on a fresh shareable read | Reject a private repository and an outdated body version |
 | Conditional workflow close | Separate write-capable fake configuration with test-only Cedar permit | Unsupported |
 
 Both polling runs compare board IDs, stored addresses, cursors and receipts
@@ -512,5 +531,5 @@ across restarts and correlate committed syncs with the host journal. The runner
 also invokes the existing gateway socket tests for concurrent edits, denial
 and recovery by receipt after a dropped write reply. The commit fault is a
 SQLite abort, not a machine crash. These fixture checks do not certify third-party
-adapters, push, restricted display, comments, assignments, review mutations
+adapters, push, restricted display, comment writes, assignments, review mutations
 or a live GitHub installation.

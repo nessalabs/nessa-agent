@@ -3070,6 +3070,7 @@ function reasonFor(
     case ConversationErrorCode.ModelChangeNotApplied:
     case ConversationErrorCode.SelectionChanged:
     case ConversationErrorCode.ModelUnavailable:
+    case ConversationErrorCode.ModelNotOfferedByProvider:
     case ConversationErrorCode.ImageInputUnsupported:
     case ConversationErrorCode.ApprovalModeUnavailable:
     case ConversationErrorCode.AgentSignInRequired: // no retry differs until someone signs it in where it runs

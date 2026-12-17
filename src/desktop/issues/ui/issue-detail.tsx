@@ -3,9 +3,8 @@ import { QuietNote } from "../../ui/quiet-note"
 import { useThread, useThreadOf, type ThreadOf } from "./threads"
 import { boardGateway } from "../model/board-key"
 import { Button } from "@nessa-ui/react/button"
-import { DescriptionCut, WholeComment } from "./issue-texts"
+import { DescriptionCut, IssueComment, WholeComment } from "./issue-texts"
 import { Meter } from "@nessa-ui/react/meter"
-import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import {
   SegmentedControl,
   SegmentedControlOption,
@@ -803,11 +802,12 @@ function TimelineEntry({
   }
   const intent = entry.intent && entry.intent !== "note" ? entry.intent : undefined
   return (
-    <div className="issue-comment">
-      <RandomAvatar className="issue-comment-avatar" seed={who.seed} name={who.name} />
-      <div className="issue-comment-box-body" data-intent={intent}>
-        <header className="issue-comment-head">
-          <strong>{who.name}</strong>
+    <IssueComment
+      seed={who.seed}
+      name={who.name}
+      intent={intent}
+      head={
+        <>
           {who.thread ? (
             <span className="issue-comment-in">
               in{" "}
@@ -826,19 +826,10 @@ function TimelineEntry({
             </span>
           ) : null}
           <span className="issue-entry-time">{when}</span>
-        </header>
-        <div className="issue-comment-text">
-          {entry.bodyCut ? (
-            <WholeComment
-              preview={entry.body ?? ""}
-              read={() => readWhole(entry.entryId)}
-              render={(text) => <IssueMarkdown project={project}>{text}</IssueMarkdown>}
-            />
-          ) : (
-            <IssueMarkdown project={project}>{entry.body ?? ""}</IssueMarkdown>
-          )}
-        </div>
-        {entry.decision && own ? (
+        </>
+      }
+      after={
+        entry.decision && own ? (
           <QuestionEntry
             project={project}
             issueId={issueId}
@@ -846,9 +837,19 @@ function TimelineEntry({
             decision={entry.decision}
             onOpenThread={onOpenThread}
           />
-        ) : null}
-      </div>
-    </div>
+        ) : null
+      }
+    >
+      {entry.bodyCut ? (
+        <WholeComment
+          preview={entry.body ?? ""}
+          read={() => readWhole(entry.entryId)}
+          render={(text) => <IssueMarkdown project={project}>{text}</IssueMarkdown>}
+        />
+      ) : (
+        <IssueMarkdown project={project}>{entry.body ?? ""}</IssueMarkdown>
+      )}
+    </IssueComment>
   )
 }
 

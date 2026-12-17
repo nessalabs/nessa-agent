@@ -5,6 +5,12 @@ use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use uuid::Uuid;
 
+#[derive(Clone, Copy, PartialEq, Eq)]
+pub enum ProviderAction {
+    Close,
+    Reviews,
+}
+
 #[derive(Clone)]
 pub struct Binding {
     pub owner: Owner,

@@ -2109,6 +2109,8 @@ async fn conversations(
             }
         }
     }
+    #[cfg(feature = "eval")]
+    super::eval_control::model_choices(&catalog_service);
     let resolver = Arc::new(CurrentAgentResolver::new(CurrentAgentResolverInput {
         fixed: built.providers,
         host_adapters,
@@ -2663,14 +2665,19 @@ impl crate::product::agents_listing::AgentsListing for ComposedAgentsListing {
             .filter(|(agent, _, _)| snapshot.agents().get(*agent).is_some())
             .cloned()
             .chain(standard)
-            .map(|(agent, default_model, one_model)| {
-                let default_model = &default_model;
+            .map(|(agent, configured_model, one_model)| {
                 let provider = super::agent::catalog_provider(agent, snapshot);
+                let default_model = &match snapshot.account_default(agent) {
+                    Some(own) if !snapshot.offered(provider, &configured_model) => own.to_owned(),
+                    _ => configured_model,
+                };
                 let options = models
                     .iter()
                     .filter(|model| {
                         model.provider == provider
                             && (!one_model || &model.model_id == default_model)
+                            && (&model.model_id == default_model
+                                || snapshot.offered(provider, &model.model_id))
                     })
                     .map(|model| {
                         let modes = super::agent::offered_modes(agent, snapshot, &model.model_id);

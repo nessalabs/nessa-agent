@@ -30,6 +30,7 @@ fn dto() -> ModelMetadataDto {
         max_output_tokens: 100,
         knowledge_cutoff: "2026-01".into(),
         documentation_url: "https://example.com/model".into(),
+        provider_ids: Vec::new(),
     }
 }
 

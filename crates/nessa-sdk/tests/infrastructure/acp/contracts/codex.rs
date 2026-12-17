@@ -215,6 +215,98 @@ async fn instructions_reach_codex_through_its_own_configuration() {
 }
 
 #[tokio::test]
+async fn spec_catalog_035_an_existing_chat_is_sent_the_provider_id() {
+    let _process_slot = process_test_slot().await;
+    let (root, mut config, model) = codex_configuration("provider-model-id", 16);
+    config.provider_settings.model_ids.insert(
+        "exact-fixture-model".into(),
+        "global.openai.exact-fixture-model".into(),
+    );
+    let binding = AcpBinding::<Codex>::new(
+        config,
+        &model,
+        TokenLimits::new(900, 100).unwrap(),
+        Arc::new(RecordingAudit::default()),
+    )
+    .unwrap();
+    let opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    assert_eq!(
+        opened
+            .session
+            .execute(prompt("hello"), Arc::new(|| Ok(())))
+            .await
+            .into_result()
+            .unwrap(),
+        ExecutionOutcome::Completed
+    );
+    opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await
+        .into_result()
+        .unwrap();
+    assert_gone(&root, "pid");
+}
+
+#[tokio::test]
+async fn spec_catalog_035_live_model_change_sends_newly_discovered_provider_id() {
+    let _process_slot = process_test_slot().await;
+    let (root, prior_config, prior_model) = codex_configuration("live-model-provider-id", 16);
+    let limits = TokenLimits::new(900, 100).unwrap();
+    let audit = Arc::new(RecordingAudit::default());
+    let prior = AcpBinding::<Codex>::new(prior_config.clone(), &prior_model, limits, audit.clone())
+        .unwrap();
+
+    let mut target_config = prior_config;
+    target_config.provider_settings.model_ids.insert(
+        "second-fixture-model".into(),
+        "global.openai.second-fixture-model".into(),
+    );
+    let mut target_dto = ModelMetadataDto::from(&prior_model);
+    target_dto.model_id = "second-fixture-model".into();
+    let target_model =
+        ModelMetadata::from_dto(target_dto, &nessa_types::agents::AgentRegistry::compiled())
+            .unwrap();
+    let target = AcpBinding::<Codex>::new(target_config, &target_model, limits, audit).unwrap();
+
+    let change = ModelChange::between(&prior, &target).unwrap();
+    let opened = prior
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    let effect = opened
+        .session
+        .set_model(
+            1,
+            change,
+            target.capabilities().clone(),
+            target.served_model_id().map(str::to_owned),
+        )
+        .await
+        .unwrap();
+    assert_eq!(effect.identity().model_id(), "second-fixture-model");
+    assert_eq!(
+        opened
+            .session
+            .execute(prompt("hello"), Arc::new(|| Ok(())))
+            .await
+            .into_result()
+            .unwrap(),
+        ExecutionOutcome::Completed
+    );
+    opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await
+        .into_result()
+        .unwrap();
+    assert_gone(&root, "pid");
+}
+
+#[tokio::test]
 async fn a_shell_command_arrives_with_its_output_and_without_its_terminal_pointer() {
     let _process_slot = process_test_slot().await;
     let (_root, binding) = test_codex_binding("terminal-command", 16);
@@ -428,6 +520,7 @@ async fn a_binding_codex_cannot_honour_is_refused_before_a_process_starts() {
             knowledge_cutoff: "2026-01".into(),
             documentation_url: "https://example.com".into(),
             image_input: None,
+            provider_ids: Vec::new(),
         },
         &nessa_types::agents::AgentRegistry::compiled(),
     )
@@ -891,4 +984,119 @@ async fn spec_hostrt_021_wrapped_cli_above_tested_audited() {
         .await
         .into_result()
         .unwrap();
+}
+
+#[tokio::test]
+async fn spec_turn_015_a_codex_failure_is_a_failed_turn_not_a_reply() {
+    let _process_slot = process_test_slot().await;
+    let raw = r#"{"type":"error","error":{"type":"invalid_request_error","message":"The provided model identifier is invalid."}}"#;
+    for (mode, expected) in [
+        (
+            "failure-bad-request",
+            AgentError::Provider {
+                code: -32603,
+                diagnostic: Some(ProviderDiagnostic::new(raw)),
+            },
+        ),
+        (
+            "failure-rate-limit",
+            AgentError::Provider {
+                code: -32603,
+                diagnostic: Some(ProviderDiagnostic::new("Rate limit reached.")),
+            },
+        ),
+        (
+            "failure-sign-in",
+            AgentError::AuthenticationRequired {
+                diagnostic: Some(ProviderDiagnostic::new("Unauthorized")),
+            },
+        ),
+    ] {
+        let (root, binding) = test_codex_binding(mode, 16);
+        let mut opened = binding
+            .open(ProviderOpenRequest::without_startup_control(None))
+            .await
+            .unwrap();
+        let ProviderExecutionReply::Finished(settlement) = opened
+            .session
+            .execute(prompt("first"), Arc::new(|| Ok(())))
+            .await
+        else {
+            panic!("{mode}: the prompt was dispatched")
+        };
+        assert_eq!(settlement.provider_result(), Some(&Err(expected)), "{mode}");
+        let usage = settlement.usage().expect(mode);
+        assert_eq!(
+            (usage.input(), usage.output()),
+            (Some(120), Some(7)),
+            "{mode}"
+        );
+        assert_no_reply(&mut opened, mode).await;
+        let _ = opened
+            .session
+            .shutdown(SessionCloseRequest::Explicit(close_action()))
+            .await;
+        wait_until_gone(&root, "pid").await;
+    }
+    let (root, binding) = test_codex_binding("failure-usage-limit", 16);
+    let mut opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    let ProviderExecutionReply::Finished(settlement) = opened
+        .session
+        .execute(prompt("first"), Arc::new(|| Ok(())))
+        .await
+    else {
+        panic!("the prompt was dispatched")
+    };
+    assert!(
+        matches!(
+            settlement.provider_result(),
+            Some(Err(AgentError::UsageLimitReached(_)))
+        ),
+        "{:?}",
+        settlement.provider_result()
+    );
+    assert_no_reply(&mut opened, "failure-usage-limit").await;
+    let _ = opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await;
+    wait_until_gone(&root, "pid").await;
+
+    let (root, binding) = test_codex_binding("failure-warning", 16);
+    let mut opened = binding
+        .open(ProviderOpenRequest::without_startup_control(None))
+        .await
+        .unwrap();
+    assert_eq!(
+        opened
+            .session
+            .execute(prompt("first"), Arc::new(|| Ok(())))
+            .await
+            .into_result()
+            .unwrap(),
+        ExecutionOutcome::Completed
+    );
+    assert_eq!(
+        next(&mut opened).await,
+        ExecutionUpdate::Message(MessageChunk::text("answered"))
+    );
+    let _ = opened
+        .session
+        .shutdown(SessionCloseRequest::Explicit(close_action()))
+        .await;
+    wait_until_gone(&root, "pid").await;
+}
+
+async fn assert_no_reply(opened: &mut OpenedProviderSession, mode: &str) {
+    while let Ok(Ok(Some(event))) = timeout(Duration::from_millis(500), opened.events.next()).await
+    {
+        assert!(
+            !matches!(event.update(), ExecutionUpdate::Message(_)),
+            "{mode}: {:?}",
+            event.update()
+        );
+    }
 }

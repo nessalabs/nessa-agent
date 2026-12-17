@@ -889,6 +889,58 @@ async fn board_access_does_not_grant_provider_reviews() {
     client.close().await;
 }
 
+#[tokio::test]
+async fn spec_provider_023_gateway_discussion() {
+    let (root, state, session, _) = setup("board", "default").await;
+    let mut client = connect(state, &session);
+    assert_eq!(select(&mut client, selection(0)).await["ok"], true);
+    let scenario = root.path().join("scenario");
+    fs::write(&scenario, "talk").unwrap();
+    let params = json!({"projectId":"default","providerSourceVersion":1});
+    client.send("sync", "issue.sync", params.clone());
+    assert_eq!(client.reply("sync").await.0["ok"], true);
+    client.send("board", "issue.list", params.clone());
+    let board = client.reply("board").await.0;
+    let card = &board["payload"]["providerBoard"]["issues"][0];
+    assert!(card.get("discussion").is_none());
+    let mut query = params.clone();
+    query["providerDiscussionFor"] = card["issueId"].clone();
+    client.send("talk", "issue.list", query.clone());
+    let talk = client.reply("talk").await.0;
+    let opened = &talk["payload"]["providerBoard"]["issues"][0];
+    assert_eq!(
+        opened["discussion"],
+        json!({"body":"Steps to **reproduce**","comments":[
+            {"author":"maya","body":"First"},
+            {"author":"omar","body":"`second`"}
+        ]})
+    );
+    assert!(opened.get("reviews").is_none());
+    let mut both = query.clone();
+    both["providerReviewsFor"] = card["issueId"].clone();
+    client.send("both", "issue.list", both);
+    assert_eq!(
+        client.reply("both").await.0["error"]["code"],
+        "invalid_request"
+    );
+    for (mode, code) in [
+        ("talk-duplicate", "issues_unavailable"),
+        ("talk-revoked", "forbidden"),
+    ] {
+        fs::write(&scenario, mode).unwrap();
+        client.send(mode, "issue.list", query.clone());
+        let (reply, events) = client.reply(mode).await;
+        assert_eq!(reply["error"]["code"], code);
+        assert!(!json!([reply, events]).to_string().contains("First"));
+    }
+    client.send("plain", "issue.list", params);
+    assert_eq!(
+        client.reply("plain").await.0["error"]["code"],
+        "issues_unavailable"
+    );
+    client.close().await;
+}
+
 #[path = "close.rs"]
 mod close;
 

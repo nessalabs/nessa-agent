@@ -5,12 +5,12 @@ use nessa_issues::{
     application::{
         OutsideIssue, OutsideState, RepoIdentity, Scan, MAX_SCAN_ENTRIES, SCAN_MARGIN_SECONDS,
     },
-    domain::Status,
+    domain::{GithubRepo, Status},
 };
 use serde::{Deserialize, Serialize};
 use serde_json::{json, Value};
 use sha2::{Digest, Sha256};
-use std::collections::HashSet;
+use std::collections::{HashMap, HashSet};
 
 #[cfg(feature = "github-issue-provider")]
 mod process;
@@ -32,6 +32,17 @@ struct Bookmark {
     round: Option<u64>,
 }
 
+pub(super) struct ContentSchema {
+    validator: Validator,
+    chunk_bytes: usize,
+}
+
+impl ContentSchema {
+    pub(super) fn is_valid(&self, content: &Value) -> bool {
+        content.to_string().len() <= self.chunk_bytes && self.validator.is_valid(content)
+    }
+}
+
 pub(super) fn scope(repo: &RepoIdentity) -> String {
     format!("repository-{}", repo.id)
 }
@@ -39,7 +50,8 @@ pub(super) fn project(
     repo: &RepoIdentity,
     raw: &Value,
     issue: &OutsideIssue,
-    schema: &Validator,
+    comments: &[Value],
+    schema: &ContentSchema,
     link: Option<(&str, &str)>,
 ) -> Result<(Value, Value), &'static str> {
     let handle = raw["node_id"]
@@ -72,7 +84,7 @@ pub(super) fn project(
     let mut content = json!({
         "kind":"issue", "title":issue.title, "body":issue.body,
         "workflow":{"state":state.as_str(),"native":native.to_string(),"labels":labels},
-        "assignees":[], "comments":[], "reviewHandles":[]
+        "assignees":[], "comments":comments, "reviewHandles":[]
     });
     if let Some((_, review)) = link.filter(|(issue, _)| *issue == handle) {
         content["reviewHandles"] = json!([review]);
@@ -148,8 +160,13 @@ impl Batch {
                 serde_json::from_slice(&bytes).map_err(|_| "cursorExpired")?
             }
         };
-        if bookmark.repository != repo.id || bookmark.name != repo.name.to_string() {
+        let previous = GithubRepo::parse(&bookmark.name).map_err(|_| "cursorExpired")?;
+        if bookmark.repository != repo.id || previous.owner() != repo.name.owner() {
             return Err("cursorExpired");
+        }
+        if previous != repo.name {
+            bookmark.name = repo.name.to_string();
+            bookmark.since = None;
         }
         let Some(new) = deleted.strip_prefix(bookmark.deleted.as_slice()) else {
             return Err("unavailable");
@@ -190,8 +207,9 @@ impl Batch {
         &mut self,
         repo: &RepoIdentity,
         rows: &[Value],
+        discussions: &HashMap<u64, Vec<Value>>,
         size: u32,
-        schema: &Validator,
+        schema: &ContentSchema,
         link: Option<(&str, &str)>,
     ) -> Result<Option<Value>, &'static str> {
         if rows.len() > size as usize || rows.len() > (MAX_SCAN_ENTRIES - self.scan.offset) as usize
@@ -208,7 +226,10 @@ impl Batch {
             if raw["number"] != issue.number {
                 return Err("unavailable");
             }
-            let descriptor = project(repo, raw, issue, schema, link)?.0;
+            let comments = discussions
+                .get(&issue.number)
+                .map_or(&[][..], Vec::as_slice);
+            let descriptor = project(repo, raw, issue, comments, schema, link)?.0;
             self.bytes += descriptor.to_string().len() as u64;
             if self.bytes >= nessa_gateway::providers::FRAME_LIMIT {
                 return Err("unavailable");
@@ -244,11 +265,27 @@ impl Batch {
     }
 }
 
-pub(super) fn schemas() -> Option<(Validator, Validator)> {
+pub(super) fn deliver(
+    body: &Value,
+    read: bool,
+    descriptor: Value,
+    content: Value,
+) -> Result<Value, &'static str> {
+    if descriptor["version"] != body["version"] {
+        return Err("conflict");
+    }
+    if !read {
+        return Ok(json!({}));
+    }
+    Ok(json!({"data":hex::encode(content.to_string()),"next":null}))
+}
+
+pub(super) fn schemas() -> Option<(Validator, ContentSchema)> {
     let product: Value =
         serde_json::from_str(include_str!("../../../../../protocol/product/v1.json")).ok()?;
     let provider: Value =
         serde_json::from_str(include_str!("../../../../../protocol/providers/v1.json")).ok()?;
+    let hex = provider["$defs"]["chunk"]["properties"]["data"]["maxLength"].as_u64()?;
     let mut registry = Registry::new();
     for schema in [product, provider] {
         let id = schema["$id"].as_str()?.to_owned();
@@ -264,6 +301,9 @@ pub(super) fn schemas() -> Option<(Validator, Validator)> {
     };
     Some((
         compile("nessa://protocol/providers/v1")?,
-        compile("nessa://protocol/providers/v1#/$defs/content")?,
+        ContentSchema {
+            validator: compile("nessa://protocol/providers/v1#/$defs/content")?,
+            chunk_bytes: usize::try_from(hex / 2).ok()?,
+        },
     ))
 }

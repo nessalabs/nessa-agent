@@ -36,6 +36,7 @@ pub(super) struct Profile {
     pub forwarded: fn(&AcpConfig) -> BTreeMap<OsString, OsString>,
     pub environment: &'static [(&'static str, &'static str)],
     pub selectable: fn(&str) -> bool,
+    pub whole_list: bool,
     pub native: Option<NativeList>,
 }
 
@@ -81,7 +82,7 @@ impl ModelChoices {
             audio: false,
         };
         let mut text_only = BTreeSet::new();
-        let models = rows
+        let models: Vec<_> = rows
             .iter()
             .filter_map(|row| {
                 let id = row["value"].as_str()?;
@@ -119,13 +120,21 @@ impl ModelChoices {
                     max_output_tokens: limits.max_output(),
                     documentation_url: profile.documentation.into(),
                     knowledge_cutoff: KnowledgeCutoffDto::Unreported,
+                    provider_ids: Vec::new(),
                 })
             })
             .collect();
+        let whole_list = profile.whole_list && models.len() == rows.len();
+        let current = group["currentValue"]
+            .as_str()
+            .filter(|value| models.iter().any(|m| m.model_id.as_str() == *value))
+            .map(str::to_owned);
         Some(Self {
             agent,
             models,
             text_only,
+            whole_list,
+            current,
         })
     }
 }

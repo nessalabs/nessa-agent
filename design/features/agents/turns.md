@@ -111,6 +111,9 @@ still works. The sources:
 - **TURN-014**: Subagent tool calls arriving mid-reply are attributed to their parent step and never split the main agent's reply into separate paragraphs in Detailed or Compact view.
   Required scenarios: subagent-tool-calls-do-not-split-reply
   Tier: pr
+- **TURN-015**: A Codex turn that fails ends as a failed turn, read as a sign-in or a usage limit where Codex says so, and Codex's error text is never shown as the agent's reply.
+  Required scenarios: a-codex-failure-is-a-failed-turn-not-a-reply
+  Tier: pr
 
 ## Plan
 

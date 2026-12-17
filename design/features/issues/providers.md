@@ -68,6 +68,8 @@ These checks establish adapter inputs for the host tests. The host must separate
 | Release remains uncertain | Keep control. The next admitted probe retries cleanup only and journals the original operation ID. | Unavailable even if retry confirms release |
 | Outcome record fails | Keep any unresolved control | Audit error |
 | Delivery | Recheck registration and Cedar | Return only the host projection |
+| Started record without an outcome | An interrupted or uncertain attempt | Unavailable |
+| Restart of the gateway | Proves no earlier cleanup. The protection lasts for the registration's lifetime | Unavailable until a confirmed release |
 
 ## Restricted probe delivery
 
@@ -311,7 +313,8 @@ background sync, local checkout, write action or restricted delivery.
 
 | Input | V1 fixture expectation |
 | --- | --- |
-| Repository renamed after the issue aged out of the overlap | Expire the old cursor after restart and return the new address on full scan |
+| Same repository ID and owner, new repository name | Restart the bounded scan without a watermark. Keep node identities and refresh addresses even outside the overlap. |
+| Owner or repository ID changes | Refuse the old cursor. Never infer transfer from a matching name or issue number. |
 | Full scan after repository rename or renumber with the same issue node ID | Stable handle and scope, fresh address and version |
 | Different node at a reused address | Different handle |
 | Open, completed or not planned | Todo, done or canceled. Keep the original state, reason, project status and label names. |
@@ -370,8 +373,10 @@ An operator must reconcile unknown outcomes upstream and sync the board.
 | --- | --- |
 | Authenticated owner selects the provider and syncs a page ending with a pull request | Only issues reach the board. Preserve native labels and state. |
 | Fresh processes resume from the opaque cursor | Restart at the committed watermark. Reuse the original card identity. |
+| Same-owner rename during a restart | The GitHub profile in `scripts/provider-conformance.py` rejects a truncated second page, then commits the returned addresses together with unchanged card IDs. |
 | Upstream rejects credentials, changes repository identity or withdraws public visibility | No further page committed or card delivered |
 | Synthetic credential reflected in a response | No credential in provider frames, Product responses or host audit |
+| Markdown body and discussion counts | Read the versioned body on the provider wire. Return only board fields to Product. Reject stale reads after a body-only edit and resume when the original version returns. Return current ordered comments on the wire. A comment-only edit invalidates the old version. A partial or rate-limited discussion fails the whole read. |
 | GitHub issue with a current version | Advertise only read and poll. Omit the Product close token. A direct workflow edit, comment append or receipt request returns unsupported without an HTTP write. |
 
 This slice uses a disposable HTTP service. Existing GitHub sign-in, refresh,
@@ -415,6 +420,25 @@ Run it with `pnpm eval:coherence --screens issue-provider-structured --engine ch
 | Change review or revision | Replace the file set, origin context and Markdown discussions together. Marks are local to the selected snapshot. |
 | Multiple origins, unsupported or missing patches | Disambiguate filenames before constructing the tree. Preserve literal patches and checkout-only notices outside the parser. |
 | Close, revoke or switch source | Drop review contents and marks. No stale overlay. |
+
+- **PROVIDER-023**: Opening a provider task shows its description and every current comment from one guarded read of that issue's committed version, or says why not. Loading, no comments, unavailable and lost access read differently. Only the latest read for the open task paints. Closing the task, a source change and hiding the window clear it. A changed discussion on the five-second recheck clears and reads again.
+  Required scenarios: gateway-discussion, desktop-states, window-discussion
+
+| Input | Expected |
+| --- | --- |
+| Open a task whose provider issue has comments | Description, then comments oldest first, rendered as inert Markdown |
+| Issue with no comments | The description and a "Comments 0" heading with nothing under it, as on the issue page |
+| Provider answers revoked for that issue, or Cedar refuses | "This discussion is no longer available to you." with nothing else |
+| Provider unavailable, rate limited, oversized or malformed | "Discussion unavailable." with Try again. Never a partial list |
+| An earlier read answers after a newer one started | Dropped |
+| Comment added upstream while open | The recheck sees a changed snapshot, clears the list, syncs the checkpoint and reads again. Try again also syncs first |
+| Source switch, close or hidden window | No discussion is kept. A hidden window reads again when shown |
+| Sync moves the checkpoint at the same source version | The open task and its discussion stay |
+| Both `providerDiscussionFor` and `providerReviewsFor` | Invalid request |
+
+Board admission is the grant for the discussion: the description and comments are part of the issue the board already shows. Linked reviews keep their own Cedar action.
+
+The [discussion model](../../../docs/state/services/desktop/workspace/provider-discussion.md) checks these transitions.
 
 ## Shared Product conformance
 

@@ -511,6 +511,15 @@ impl ProductRouteState {
         self
     }
 
+    pub(crate) fn probe_for(
+        &self,
+        session: &nessa_auth::application::session::AuthenticatedSession,
+    ) -> Option<&Arc<Probe>> {
+        self.provider_probe
+            .as_ref()
+            .filter(|probe| probe.matches(session))
+    }
+
     /// Serve `issue.*` from `service`.
     pub fn with_issues(mut self, service: Arc<nessa_issues::application::IssuesService>) -> Self {
         self.issues = Some(service);

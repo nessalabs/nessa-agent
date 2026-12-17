@@ -85,6 +85,7 @@ fn model_request(root: &Path, provider: &str, model_id: &str) -> BindingRequest 
             max_output_tokens: 32_000,
             knowledge_cutoff: "2026-01".into(),
             documentation_url: "https://example.com".into(),
+            provider_ids: Vec::new(),
         },
         &nessa_protocol::agents::AgentRegistry::compiled(),
     )

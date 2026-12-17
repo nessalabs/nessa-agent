@@ -46,7 +46,7 @@ function fixture() {
     () => gateway,
     "personal",
     board,
-    "first",
+    { reviews: "first" },
     withdraw,
   )
   const tick = async (at: number) => {
@@ -63,7 +63,7 @@ describe("visible provider review", () => {
   it("rechecks the same issue without polling and withdraws after revocation", async () => {
     const f = fixture()
     await f.tick(5000)
-    expect(f.read).toHaveBeenCalledWith("personal", 4, false, "first")
+    expect(f.read).toHaveBeenCalledWith("personal", 4, false, { reviews: "first" })
     expect(f.withdraw).not.toHaveBeenCalled()
     f.read.mockRejectedValueOnce(new Error())
     await f.tick(10000)

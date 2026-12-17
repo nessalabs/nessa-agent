@@ -1,10 +1,9 @@
 use super::github_source::{changed_page, identity};
-use super::provider::{project, scope, Batch};
+use super::provider::{deliver, project, scope, Batch, ContentSchema};
 use crate::github::domain::{parse_rfc3339, GithubReadKind};
 use jsonschema::Validator;
 use nessa_issues::application::RepoIdentity;
 use serde_json::{json, Value};
-use std::fmt::Write;
 use uuid::Uuid;
 
 struct Github {
@@ -16,7 +15,7 @@ struct Github {
 struct Wire {
     classification: &'static str,
     frame: Validator,
-    content: Validator,
+    content: ContentSchema,
 }
 
 impl Wire {
@@ -59,12 +58,7 @@ impl Wire {
             json!({})
         );
         let reply = self.call(github, "read", request);
-        let encoded = reply["body"]["data"].as_str().unwrap();
-        assert!(encoded.is_ascii());
-        let bytes: Vec<_> = (0..encoded.len())
-            .step_by(2)
-            .map(|i| u8::from_str_radix(&encoded[i..i + 2], 16).unwrap())
-            .collect();
+        let bytes = hex::decode(reply["body"]["data"].as_str().unwrap()).unwrap();
         let issue = serde_json::from_slice(&bytes).unwrap();
         assert!(self.content.is_valid(&issue));
         issue
@@ -93,23 +87,15 @@ impl Github {
                     &self.repo,
                     raw,
                     page.issues.first().ok_or("revoked")?,
+                    &[],
                     &wire.content,
                     None,
                 )?;
-                if descriptor["version"] != body["version"] {
-                    return Err("conflict");
-                }
-                if op == "visible" {
-                    return Ok(json!({}));
-                }
-                if !body["continuation"].is_null() {
+                let reply = deliver(body, op == "read", descriptor, content)?;
+                if op == "read" && !body["continuation"].is_null() {
                     return Err("cursorExpired");
                 }
-                let mut data = String::new();
-                for byte in content.to_string().bytes() {
-                    write!(data, "{byte:02x}").unwrap();
-                }
-                Ok(json!({"data":data,"next":null}))
+                Ok(reply)
             }
             _ => Err("unsupported"),
         }
@@ -134,7 +120,14 @@ impl Github {
         loop {
             let rows = &filtered[batch.scan.offset as usize..];
             let rows = &rows[..rows.len().min(size as usize)];
-            if let Some(page) = batch.push(&self.repo, rows, size, &wire.content, None)? {
+            if let Some(page) = batch.push(
+                &self.repo,
+                rows,
+                &Default::default(),
+                size,
+                &wire.content,
+                None,
+            )? {
                 return Ok(page);
             }
         }

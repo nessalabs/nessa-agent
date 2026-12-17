@@ -287,6 +287,7 @@ impl AcpProfile for ClaudeProfile {
         &mut self,
         session_id: &str,
         capabilities: &EffectiveCapabilities,
+        _served_model_id: Option<&str>,
     ) -> Result<Value, AgentError> {
         Ok(
             json!({"sessionId": session_id, "configId": "model", "value": capabilities.model().model_id()}),
@@ -304,6 +305,7 @@ impl AcpProfile for ClaudeProfile {
     fn retain_model_configuration(
         &mut self,
         capabilities: &EffectiveCapabilities,
+        _served_model_id: Option<&str>,
         mode: ApprovalMode,
         effort: Option<EffortLevel>,
     ) -> Result<(), AgentError> {
@@ -326,7 +328,7 @@ impl AcpProfile for ClaudeProfile {
             _ => return Err(protocol("unknown mode after model change")),
         };
         let effort = thought_level::selected(result, EFFORT)?;
-        self.retain_model_configuration(capabilities, mode, effort.clone())?;
+        self.retain_model_configuration(capabilities, None, mode, effort.clone())?;
         self.verify_session(result, capabilities, true)?;
         Ok((mode, effort, ModelChangeTiming::SubsequentResponses))
     }

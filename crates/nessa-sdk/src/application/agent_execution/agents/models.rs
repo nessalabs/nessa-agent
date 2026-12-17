@@ -320,6 +320,7 @@ impl Agent {
                     permit.provider_generation(),
                     change.clone(),
                     target.capabilities().clone(),
+                    target.served_model_id().map(str::to_owned),
                 ),
             )
             .await;

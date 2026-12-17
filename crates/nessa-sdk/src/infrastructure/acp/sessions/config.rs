@@ -435,6 +435,21 @@ pub struct ProviderSettings {
     /// Settings the agent applies to its session, sent beside the host's own
     /// session settings, which win where both name a key.
     pub session: serde_json::Map<String, serde_json::Value>,
+    /// The ID the account's provider serves a catalog model under, keyed by
+    /// the catalog ID, where the two differ: on Amazon Bedrock, `gpt-6-astra`
+    /// is sent as `global.openai.gpt-6-astra`. A profile that selects the
+    /// model by ID sends and checks this one; the session's identity keeps
+    /// the catalog ID.
+    pub model_ids: BTreeMap<String, String>,
+}
+
+impl ProviderSettings {
+    /// The ID to send for the catalog model `model_id`.
+    pub fn model_id<'a>(&'a self, model_id: &'a str) -> &'a str {
+        self.model_ids
+            .get(model_id)
+            .map_or(model_id, String::as_str)
+    }
 }
 
 impl std::fmt::Debug for ProviderSettings {
@@ -442,6 +457,7 @@ impl std::fmt::Debug for ProviderSettings {
         f.debug_struct("ProviderSettings")
             .field("environment", &self.environment.keys().collect::<Vec<_>>())
             .field("session", &self.session.keys().collect::<Vec<_>>())
+            .field("model_ids", &self.model_ids)
             .finish()
     }
 }

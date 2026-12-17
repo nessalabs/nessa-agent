@@ -1605,6 +1605,12 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
     }))
     .unwrap();
     let offered = listed(&config, &HashSet::from([agent]), agent, &snapshot);
+    let ids: Vec<&str> = offered.agents[0]
+        .models
+        .iter()
+        .map(|m| m.model_id.as_str())
+        .collect();
+    assert_eq!(ids, ["gpt-6-astra", "new-choice"]);
     let choice = offered.agents[0]
         .models
         .iter()
@@ -1620,4 +1626,49 @@ fn spec_catalog_010_discovered_model_listing_agrees_with_launch_and_upload() {
     let upload = image_limits_for(&snapshot, agent, &choice.model_id).unwrap();
     assert_eq!(launched.image_input(), Some(&upload));
     assert_eq!(upload.max_encoded_bytes(), 5_000_000);
+}
+
+#[test]
+fn spec_catalog_034_a_custom_provider_opens_on_its_own_model() {
+    use nessa_catalog::application::{Catalog, CatalogInputs, CatalogReader, CatalogSources};
+    use nessa_catalog::domain::OverrideState;
+    use nessa_catalog::infrastructure::CompiledBaseline;
+    use nessa_sdk::application::model_catalog::ModelChoices;
+    use serde_json::json;
+
+    let inputs = CompiledBaseline::load().unwrap();
+    let agent = AgentId::CODEX;
+    let session = json!({"configOptions":[{"id":"model","type":"select",
+        "currentValue":"global.openai.gpt-6.2-astra","options":[
+        {"value":"global.openai.gpt-6.2-astra","name":"GPT-6.2-Astra"},
+        {"value":"global.openai.gpt-6-astra","name":"GPT-6-Astra"}
+    ]}]});
+    let choices = ModelChoices::read(agent, &session, true, None).unwrap();
+    let sources = CatalogSources {
+        discovery: [(agent, choices)].into(),
+        ..Default::default()
+    };
+    let snapshot = Catalog::start(
+        inputs.revision(),
+        inputs.source(),
+        inputs.members_with(None, &sources).unwrap(),
+        OverrideState::None,
+    )
+    .current();
+    let config: AgentsConfig = serde_json::from_value(json!({
+        "workspace":"/workspace","selected":"codex",
+        "runtimes":{"codex":{"command":"/codex","model":"gpt-5.6-terra","toolsEnabled":true}}
+    }))
+    .unwrap();
+    let offered = listed(&config, &HashSet::from([agent]), agent, &snapshot);
+    let codex = &offered.agents[0];
+    assert_eq!(codex.default_model, "global.openai.gpt-6.2-astra");
+    let ids: Vec<&str> = codex.models.iter().map(|m| m.model_id.as_str()).collect();
+    assert_eq!(ids, ["gpt-6-astra", "global.openai.gpt-6.2-astra"]);
+    let runtime = super::super::agent::AgentRuntime {
+        model: codex.default_model.clone(),
+        ..config.runtime(agent).unwrap().clone()
+    };
+    let launched = super::super::agent::model(agent, &snapshot, &runtime).unwrap();
+    assert_eq!(launched.key().model_id(), "global.openai.gpt-6.2-astra");
 }

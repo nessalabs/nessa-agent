@@ -28,7 +28,7 @@ const flush = async () => {
   for (let i = 0; i < 10; i++) await act(async () => Promise.resolve())
 }
 
-it("opens AddPeopleDialog on the first click on a sub-team and lazily loads invites for the Invite bridge", async () => {
+it("opens AddPeopleDialog on the first click on a sub-team and reuses the gateway invites read for the Invite bridge", async () => {
   const invited = vi.fn(async () => ({
     managed: true as const,
     keeper: "gateway" as const,
@@ -71,7 +71,7 @@ it("opens AddPeopleDialog on the first click on a sub-team and lazily loads invi
   act(() => eng?.click())
   await flush()
 
-  expect(invited).not.toHaveBeenCalled()
+  expect(invited).toHaveBeenCalledTimes(1)
 
   const add = document.querySelector<HTMLButtonElement>('button[aria-label="Add people"]')
   expect(add).not.toBeNull()

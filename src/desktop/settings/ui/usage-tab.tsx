@@ -17,6 +17,7 @@ import {
   type UsageWindowId,
 } from "../../usage"
 import { DesktopIcon } from "../../ui/icons"
+import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../workspace"
 import type { TeamsGateway } from "../adapters/teams-gateway"
 import type { UsageGateway } from "../adapters/usage-gateway"
 import { LimitsContext, TeamsContext, UsageContext } from "./teams-context"
@@ -27,6 +28,8 @@ const minute = 60_000
 export function UsageTab() {
   const usage = useContext(UsageContext)
   const teams = useContext(TeamsContext)
+  const activeWorkspace = useActiveWorkspace()
+  const activeWorkspaceId = activeWorkspace?.activeWorkspaceId ?? LOCAL_GATEWAY_ID
   if (!usage || !teams)
     return (
       <div className="settings-empty">
@@ -34,7 +37,7 @@ export function UsageTab() {
         <p>Connect a gateway to view usage.</p>
       </div>
     )
-  return <Usage usage={usage} teams={teams} />
+  return <Usage key={activeWorkspaceId} usage={usage} teams={teams} />
 }
 
 function Usage({ usage, teams }: { usage: UsageGateway; teams: TeamsGateway }) {

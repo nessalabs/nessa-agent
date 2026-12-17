@@ -70,7 +70,13 @@ function TranscriptFailures() {
 function DialogRead() {
   const read = useDecisions("a")
   return read.state === "none" ? null : (
-    <button data-dialog-read={read.state} onClick={read.retry}>
+    <button
+      data-dialog-read={read.state}
+      data-dialog-decided={
+        read.decisions?.filter((one) => one.outcome.state === "decided").length ?? 0
+      }
+      onClick={read.retry}
+    >
       Refresh
     </button>
   )
@@ -451,9 +457,9 @@ it.each(["confirmation first", "refresh first"])(
     const steps = order === "confirmation first" ? [confirm, fail] : [fail, confirm]
     for (const finish of steps) await act(async () => finish())
     expect(inFrontAsk()).toBe("two")
-    expect(find("[data-dialog-read]", host).getAttribute("data-dialog-read")).toBe(
-      "failed",
-    )
+    const dialog = find("[data-dialog-read]", host)
+    expect(dialog.getAttribute("data-dialog-read")).toBe("failed")
+    expect(dialog.getAttribute("data-dialog-decided")).toBe("1")
     expect(sends(source)).toHaveLength(1)
   },
 )

@@ -338,13 +338,14 @@ fn decide(policy: &CedarIssuePolicyEvaluator, row: &Row<Request>) -> Decision {
                 registration: *registration,
                 version: *version,
             };
-            policy.read_provider_reviews(
+            policy.provider_action(
                 BoardFacts {
                     organization: org(organization),
                     principal: principal("p"),
                     owner: binding.owner.clone(),
                 },
                 &binding,
+                nessa_issues::application::provider::ProviderAction::Reviews,
             )
         }
         Request::Use {

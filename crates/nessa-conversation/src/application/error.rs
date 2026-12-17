@@ -140,6 +140,7 @@ pub enum ConversationError {
     /// saved-session evidence or a recorded prospective default.
     /// The selected or saved model cannot be run by this agent on this gateway.
     ModelUnavailable,
+    ModelNotOfferedByProvider,
     /// The binding has not verified this approval preset for the model.
     ApprovalModeUnavailable,
     RequestConflict,

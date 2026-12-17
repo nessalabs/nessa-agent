@@ -224,29 +224,18 @@ impl IssuePolicyEvaluator for CedarIssuePolicyEvaluator {
         )
     }
 
-    fn close_provider_issue(
+    fn provider_action(
         &self,
         facts: BoardFacts,
         binding: &crate::application::provider::Binding,
+        action: crate::application::provider::ProviderAction,
     ) -> Result<PolicyAnswer, PolicyUnavailable> {
+        use crate::application::provider::ProviderAction;
         self.owner_action(
-            "closeProviderIssue",
-            &facts,
-            json!({
-                "project":binding.project.as_str(),
-                "registration":binding.registration.to_string(),
-                "sourceVersion":binding.version
-            }),
-        )
-    }
-
-    fn read_provider_reviews(
-        &self,
-        facts: BoardFacts,
-        binding: &crate::application::provider::Binding,
-    ) -> Result<PolicyAnswer, PolicyUnavailable> {
-        self.owner_action(
-            "readProviderReviews",
+            match action {
+                ProviderAction::Close => "closeProviderIssue",
+                ProviderAction::Reviews => "readProviderReviews",
+            },
             &facts,
             json!({
                 "project":binding.project.as_str(),

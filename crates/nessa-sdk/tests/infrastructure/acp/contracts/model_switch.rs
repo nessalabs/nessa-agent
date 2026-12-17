@@ -582,11 +582,12 @@ async fn active_model_failure(
     while !matches!(next(&mut opened).await, ExecutionUpdate::Message(text) if text.as_str() == "native turn running")
     {
     }
-    let failure = promptly(
-        opened
-            .session
-            .set_model(1, change, target.capabilities().clone()),
-    )
+    let failure = promptly(opened.session.set_model(
+        1,
+        change,
+        target.capabilities().clone(),
+        target.served_model_id().map(str::to_owned),
+    ))
     .await
     .unwrap_err();
     assert_eq!(failure.stage(), ProviderOperationStage::EffectUncertain);
@@ -691,11 +692,12 @@ async fn only_the_current_model_reply_proves_an_idle_provider_answer() {
             report.provider_result(),
             Some(&Ok(ExecutionOutcome::Completed))
         );
-        let failure = promptly(
-            opened
-                .session
-                .set_model(1, change, target.capabilities().clone()),
-        )
+        let failure = promptly(opened.session.set_model(
+            1,
+            change,
+            target.capabilities().clone(),
+            target.served_model_id().map(str::to_owned),
+        ))
         .await
         .unwrap_err();
         assert_eq!(failure.model_change_cause(), Some(expected));
@@ -751,7 +753,12 @@ async fn step_down_gets_a_fresh_deadline_and_keeps_prior_effort_on_timeout() {
     let start = clock.waits().len();
     let changing = tokio::spawn(async move {
         session
-            .set_model(1, change, target.capabilities().clone())
+            .set_model(
+                1,
+                change,
+                target.capabilities().clone(),
+                target.served_model_id().map(str::to_owned),
+            )
             .await
     });
     wait_for_file(&root, "model-reply").await;

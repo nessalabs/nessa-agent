@@ -100,6 +100,7 @@ const outcomes: Readonly<Record<ConversationErrorCode, Outcome>> = {
   [ConversationErrorCode.ContextNotRestored]: "failed",
   [ConversationErrorCode.AgentExited]: "failed",
   [ConversationErrorCode.ModelUnavailable]: "failed",
+  [ConversationErrorCode.ModelNotOfferedByProvider]: "failed",
   [ConversationErrorCode.ApprovalModeUnavailable]: "failed",
   [ConversationErrorCode.ApprovalModeNotApplied]: "failed",
   [ConversationErrorCode.ApprovalModeUncertain]: "failed",

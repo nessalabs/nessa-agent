@@ -147,6 +147,11 @@ export function issueList(value: unknown, request: IssueListParams): IssueListRe
     found = true
   }
   if (requested !== undefined && !found) invalid("missing review answer")
+  const discussed = (board?.issues ?? []).filter((card) => card.discussion !== undefined)
+  if (discussed.some((card) => card.issueId !== request.providerDiscussionFor))
+    invalid("issue discussion")
+  if (request.providerDiscussionFor !== undefined && discussed.length !== 1)
+    invalid("missing discussion answer")
   if (typeof item.more !== "boolean") invalid("list more")
   return {
     ...(board ? { providerBoard: board } : {}),

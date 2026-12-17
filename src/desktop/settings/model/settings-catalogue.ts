@@ -1,10 +1,12 @@
 import type { WorkspaceLayoutId } from "../../model/workspace-layout"
 import type { AppFeatureId } from "../../app-mode/model/app-mode"
 
+export type SettingsCategoryKind = "device" | "workspace"
+
 export const settingsScopes = [
   { id: "general", label: "General" },
   { id: "agents", label: "Agents" },
-  { id: "teams", label: "Teams", feature: "teams" as AppFeatureId },
+  { id: "teams", label: "Teams" },
 ] as const satisfies readonly {
   id: string
   label: string
@@ -18,6 +20,7 @@ export const settingsCategories = [
     id: "appearance",
     label: "Appearance",
     scope: "general",
+    kind: "device",
     tabs: [
       { id: "theme", label: "Theme", keywords: "light colour color icons" },
       { id: "header", label: "Header", keywords: "picture image scene tint greeting" },
@@ -28,6 +31,7 @@ export const settingsCategories = [
     id: "workspace",
     label: "Workspace",
     scope: "general",
+    kind: "device",
     tabs: [
       { id: "layout", label: "Layout", keywords: "columns sidebar panes split" },
       { id: "sessions", label: "Sessions", keywords: "history archive conversations" },
@@ -43,6 +47,7 @@ export const settingsCategories = [
     id: "chat",
     label: "Chat",
     scope: "general",
+    kind: "workspace",
     tabs: [
       {
         id: "decisions",
@@ -60,6 +65,7 @@ export const settingsCategories = [
     id: "terminal",
     label: "Terminal",
     scope: "general",
+    kind: "device",
     feature: "terminal-settings",
     tabs: [
       {
@@ -73,6 +79,7 @@ export const settingsCategories = [
     id: "browser",
     label: "Browser",
     scope: "general",
+    kind: "device",
     tabs: [
       {
         id: "browser",
@@ -85,12 +92,13 @@ export const settingsCategories = [
     id: "accounts",
     label: "Accounts",
     scope: "general",
+    kind: "workspace",
     group: "Account",
     tabs: [
       {
         id: "accounts",
         label: "Accounts",
-        keywords: "sign in github login voice openai nessa cloud boat agent37",
+        keywords: "sign in github login nessa cloud boat agent37",
       },
     ],
   },
@@ -98,6 +106,7 @@ export const settingsCategories = [
     id: "security",
     label: "Security",
     scope: "general",
+    kind: "device",
     group: "Account",
     tabs: [
       {
@@ -111,6 +120,7 @@ export const settingsCategories = [
     id: "devices",
     label: "Devices",
     scope: "general",
+    kind: "device",
     group: "Account",
     tabs: [
       {
@@ -124,6 +134,7 @@ export const settingsCategories = [
     id: "privacy",
     label: "Privacy & Permissions",
     scope: "general",
+    kind: "device",
     group: "Account",
     tabs: [
       {
@@ -142,6 +153,7 @@ export const settingsCategories = [
     id: "advanced",
     label: "Advanced",
     scope: "general",
+    kind: "device",
     group: "App",
     tabs: [
       {
@@ -171,6 +183,7 @@ export const settingsCategories = [
     id: "about",
     label: "About",
     scope: "general",
+    kind: "device",
     group: "App",
     tabs: [{ id: "about", label: "About", keywords: "version acknowledgements licence" }],
   },
@@ -178,6 +191,7 @@ export const settingsCategories = [
     id: "agents",
     label: "Installed agents",
     scope: "agents",
+    kind: "workspace",
     tabs: [
       {
         id: "agents",
@@ -190,6 +204,7 @@ export const settingsCategories = [
     id: "integrations",
     label: "MCP servers",
     scope: "agents",
+    kind: "workspace",
     group: "Tools",
     tabs: [
       {
@@ -203,6 +218,7 @@ export const settingsCategories = [
     id: "gateways",
     label: "Gateways",
     scope: "agents",
+    kind: "workspace",
     group: "Tools",
     tabs: [
       {
@@ -216,6 +232,7 @@ export const settingsCategories = [
     id: "webhooks",
     label: "Webhooks",
     scope: "agents",
+    kind: "workspace",
     group: "Tools",
     tabs: [
       {
@@ -229,8 +246,8 @@ export const settingsCategories = [
     id: "people",
     label: "People",
     scope: "teams",
+    kind: "workspace",
     group: "Organization",
-    feature: "teams",
     tabs: [
       {
         id: "people",
@@ -243,8 +260,8 @@ export const settingsCategories = [
     id: "teams",
     label: "Teams",
     scope: "teams",
+    kind: "workspace",
     group: "Organization",
-    feature: "teams",
     tabs: [
       {
         id: "teams",
@@ -257,8 +274,8 @@ export const settingsCategories = [
     id: "usage",
     label: "Usage & limits",
     scope: "teams",
+    kind: "workspace",
     group: "Spend",
-    feature: "teams",
     gate: "usage",
     tabs: [
       {
@@ -273,6 +290,7 @@ export const settingsCategories = [
   id: string
   label: string
   scope: SettingsScopeId
+  kind: SettingsCategoryKind
   group?: string
   feature?: AppFeatureId
   gate?: SettingsGate
@@ -307,6 +325,7 @@ interface SettingShape {
   detail?: string
   keywords?: string
   layouts?: readonly WorkspaceLayoutId[]
+  localOnly?: boolean
 }
 
 export const settingsEntries = [
@@ -441,6 +460,7 @@ export const settingsEntries = [
     label: "Voice",
     detail: "Talk to agents using your OpenAI key.",
     keywords: "voice talk speak microphone openai realtime key vault",
+    localOnly: true,
   },
   {
     id: "boat",
@@ -639,9 +659,36 @@ export function scopeOfCategory(id: SettingsCategoryId): SettingsScopeId {
   return settingsCategory(id).scope
 }
 
+export function settingsCategoryKind(id: SettingsCategoryId): SettingsCategoryKind {
+  return settingsCategory(id).kind
+}
+
+export function settingsKindLabel(
+  kind: SettingsCategoryKind,
+  workspaceName: string,
+): string {
+  if (kind === "device") return "This device"
+  const trimmed = workspaceName.trim()
+  return trimmed ? `Workspace · ${trimmed}` : "Workspace"
+}
+
+export function settingsPageTitle(
+  id: SettingsCategoryId,
+  workspaceName?: string,
+): string {
+  const category = settingsCategory(id)
+  if (category.kind !== "workspace") return category.label
+  const trimmed = workspaceName?.trim()
+  return trimmed ? `${category.label} in ${trimmed}` : category.label
+}
+
 export function scopeFeature(id: SettingsScopeId): AppFeatureId | undefined {
-  const scope = settingsScope(id)
-  return "feature" in scope ? scope.feature : undefined
+  const scope: {
+    readonly id: string
+    readonly label: string
+    readonly feature?: AppFeatureId
+  } = settingsScope(id)
+  return scope.feature
 }
 
 export function categoryGate(id: SettingsCategoryId): SettingsGate | undefined {
@@ -736,6 +783,7 @@ export function searchSettings(
   query: string,
   shows: (category: SettingsCategoryId) => boolean = () => true,
   open: GateOpen = everyGateOpen,
+  isLocalWorkspace = true,
 ): SettingsMatch[] {
   const terms = words(query)
   if (terms.length === 0) return []
@@ -752,6 +800,7 @@ export function searchSettings(
     if (first.label === category.label) mergedExtra.push(first.keywords)
     if (visibleTabs.length === 1) {
       for (const entry of settings.values()) {
+        if (entry.localOnly && !isLocalWorkspace) continue
         if (entry.tab === first.id && entry.label === category.label) {
           if (entry.detail) mergedExtra.push(entry.detail)
           if (entry.keywords) mergedExtra.push(entry.keywords)
@@ -783,6 +832,7 @@ export function searchSettings(
     }
   }
   for (const [id, entry] of settings) {
+    if (entry.localOnly && !isLocalWorkspace) continue
     const tab = settingsTab(entry.tab)
     const category = settingsCategory(tab.category)
     if (!shows(category.id)) continue

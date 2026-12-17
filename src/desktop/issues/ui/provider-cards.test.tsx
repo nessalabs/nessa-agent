@@ -3,7 +3,7 @@ import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { expect, it, vi } from "vitest"
-import type { ProviderBoard } from "@nessa/client"
+import { NessaRpcError, type ProviderBoard } from "@nessa/client"
 import { fakeSource, testIndex, testStore } from "../../workspace/testing"
 import { inMemoryIssues } from "../adapters/in-memory/in-memory-issues"
 import type { IssuesGateway } from "../application/ports"
@@ -102,3 +102,149 @@ it.each(["allowed", "denied", "superseded by sync"])(
     }
   },
 )
+
+it("spec_provider_023_desktop_states shows only the latest discussion read, refreshes on change and tells revoked apart", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  const root = createRoot(document.createElement("div"))
+  try {
+    const store = testStore(fakeSource(testIndex()))
+    const talk = (comments: { author: string; body: string }[]) => ({
+      ...board,
+      issues: [{ ...card, discussion: { body: "Steps", comments } }],
+    })
+    const pending: ((board: ProviderBoard) => void)[] = []
+    const read = vi
+      .fn<NonNullable<IssuesGateway["providerBoard"]>>()
+      .mockResolvedValueOnce(board)
+      .mockImplementationOnce(() => new Promise((yes) => pending.push(yes)))
+      .mockImplementationOnce(() => new Promise((yes) => pending.push(yes)))
+      .mockResolvedValueOnce(talk([{ author: "maya", body: "new" }]))
+      .mockResolvedValueOnce(talk([{ author: "maya", body: "new" }]))
+      .mockRejectedValueOnce(new NessaRpcError("forbidden", "forbidden"))
+      .mockRejectedValueOnce(new Error("unavailable"))
+    const gateway = { ...inMemoryIssues(), providerBoard: read }
+    let check!: () => void
+    const timers = {
+      now: () => 0,
+      after: (_delay: number, run: () => void) => {
+        check = run
+        return () => undefined
+      },
+    }
+    let cards!: ReturnType<typeof useProviderCards>
+    function Probe() {
+      cards = useProviderCards("desktop", 1, source)
+      return null
+    }
+    await act(async () =>
+      root.render(
+        <Provider store={store}>
+          <IssuesProvider
+            source={{ gateway: () => gateway }}
+            timers={timers}
+            newId={() => "id"}
+          >
+            <Probe />
+          </IssuesProvider>
+        </Provider>,
+      ),
+    )
+    await act(async () => cards.inspect("first"))
+    expect(cards.discussion).toEqual({ state: "loading" })
+    expect(read).toHaveBeenLastCalledWith("desktop", 4, false, { discussion: "first" })
+    await act(async () => cards.discuss())
+    await act(async () => pending[0]?.(talk([{ author: "old", body: "stale" }])))
+    expect(cards.discussion).toEqual({ state: "loading" })
+    await act(async () => pending[1]?.(talk([])))
+    expect(cards.discussion).toMatchObject({
+      state: "shown",
+      discussion: { comments: [] },
+    })
+    expect(cards.board?.issues).toHaveLength(1)
+    await act(async () => check())
+    expect(read).toHaveBeenLastCalledWith("desktop", 4, true, { discussion: "first" })
+    expect(cards.discussion).toMatchObject({
+      state: "shown",
+      discussion: { comments: [{ author: "maya", body: "new" }] },
+    })
+    await act(async () => cards.discuss())
+    expect(cards.discussion).toEqual({ state: "revoked" })
+    await act(async () => cards.discuss())
+    expect(cards.discussion).toEqual({ state: "unavailable" })
+    await act(async () => cards.inspect(""))
+    expect(cards.discussion).toBeUndefined()
+  } finally {
+    act(() => root.unmount())
+    vi.unstubAllGlobals()
+  }
+})
+
+it("spec_provider_023_window_discussion drops the discussion when hidden or the source changes", async () => {
+  vi.stubGlobal("IS_REACT_ACT_ENVIRONMENT", true)
+  let hidden = false
+  vi.spyOn(document, "hidden", "get").mockImplementation(() => hidden)
+  const root = createRoot(document.createElement("div"))
+  try {
+    const store = testStore(fakeSource(testIndex()))
+    const talk = {
+      ...board,
+      issues: [{ ...card, discussion: { body: "Steps", comments: [] } }],
+    }
+    const read = vi
+      .fn<NonNullable<IssuesGateway["providerBoard"]>>()
+      .mockResolvedValueOnce(board)
+      .mockResolvedValue(talk)
+    const gateway = { ...inMemoryIssues(), providerBoard: read }
+    const timers = { now: () => 0, after: () => () => undefined }
+    let cards!: ReturnType<typeof useProviderCards>
+    function Probe({ seen }: { seen: SourceSeen }) {
+      cards = useProviderCards("desktop", 1, seen)
+      return null
+    }
+    const render = (seen: SourceSeen) =>
+      root.render(
+        <Provider store={store}>
+          <IssuesProvider
+            source={{ gateway: () => gateway }}
+            timers={timers}
+            newId={() => "id"}
+          >
+            <Probe seen={seen} />
+          </IssuesProvider>
+        </Provider>,
+      )
+    await act(async () => render(source))
+    await act(async () => cards.inspect("first"))
+    expect(cards.discussion?.state).toBe("shown")
+    hidden = true
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")))
+    expect(cards.discussion).toEqual({ state: "loading", hidden: true })
+    const calls = read.mock.calls.length
+    hidden = false
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")))
+    expect(read.mock.calls.length).toBe(calls + 1)
+    expect(cards.discussion?.state).toBe("shown")
+    let answer!: (board: ProviderBoard) => void
+    read.mockReturnValueOnce(new Promise((yes) => (answer = yes)))
+    await act(async () => cards.discuss())
+    expect(cards.discussion).toEqual({ state: "loading" })
+    hidden = true
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")))
+    await act(async () => answer(talk))
+    expect(cards.discussion).toEqual({ state: "loading", hidden: true })
+    hidden = false
+    await act(async () => document.dispatchEvent(new Event("visibilitychange")))
+    expect(cards.discussion?.state).toBe("shown")
+    await act(async () =>
+      render({ ...source, sync: { state: "idle", lastOutcome: "complete" } }),
+    )
+    expect(cards.detail?.issueId).toBe("first")
+    expect(cards.discussion?.state).toBe("shown")
+    await act(async () => render({ ...source, version: 5 }))
+    expect(cards.discussion).toBeUndefined()
+  } finally {
+    act(() => root.unmount())
+    vi.restoreAllMocks()
+    vi.unstubAllGlobals()
+  }
+})

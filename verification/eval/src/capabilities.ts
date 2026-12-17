@@ -55,7 +55,8 @@ export type CapabilityEnv = {
   tool(name: CapabilityTool): Lookup
 }
 
-export type EvalFeature = "sim-clock" | "slow-store" | "flags" | "login-shell"
+export type EvalFeature =
+  "sim-clock" | "slow-store" | "flags" | "login-shell" | "model-choices"
 
 export type CapabilityEntry = {
   readonly phase: Phase
@@ -722,6 +723,12 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
     phase: "E3",
     means: "a stand-in login shell (control/login-shell) the gateway captures from",
     evalFeature: "login-shell",
+    absence: evalWorld,
+  },
+  "catalog.modelChoices": {
+    phase: "E3",
+    means: "model choices for agents that report none (NESSA_EVAL_MODEL_CHOICES)",
+    evalFeature: "model-choices",
     absence: evalWorld,
   },
   "fault.partition": {

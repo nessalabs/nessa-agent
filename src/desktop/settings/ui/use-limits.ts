@@ -1,4 +1,4 @@
-import { useCallback, useMemo, useState } from "react"
+import { useCallback, useMemo, useRef, useState } from "react"
 import type { Shown } from "../../teams"
 import { useTeamRead } from "../../teams/ui/use-team-read"
 import type { CostLimit, LimitChange, Limits, UsageReadFailure } from "../../usage"
@@ -42,28 +42,44 @@ function accessOf(gateway: UsageGateway | undefined, read: Shown<Limits>): Usage
 export function useLimits(
   gateway: UsageGateway | undefined,
   wanted: boolean,
+  workspaceId = "",
 ): LimitsRead {
+  const currentWorkspaceRef = useRef(workspaceId)
+  currentWorkspaceRef.current = workspaceId
   const asked = gateway !== undefined && wanted
   const [read, reread] = useTeamRead(
     useMemo(
       () => (gateway && asked ? () => gateway.limits() : undefined),
       [gateway, asked],
     ),
-    asked ? "limits" : "",
+    asked ? `limits:${workspaceId}` : "",
   )
-  const [learned, setLearned] = useState(0)
-  const revision = Math.max(read.kind === "read" ? read.value.revision : 0, learned)
+  const [learned, setLearned] = useState<{ workspaceId: string; revision: number }>({
+    workspaceId,
+    revision: 0,
+  })
+  const learnedRevision = learned.workspaceId === workspaceId ? learned.revision : 0
+  const revision = Math.max(
+    read.kind === "read" ? read.value.revision : 0,
+    learnedRevision,
+  )
   const change = useCallback(
     async (next: LimitChange) => {
       if (!gateway) return
       try {
         const left = await gateway.change(revision, next)
-        setLearned((was) => Math.max(was, left))
+        if (currentWorkspaceRef.current !== workspaceId) return
+        setLearned((was) => ({
+          workspaceId,
+          revision: Math.max(was.workspaceId === workspaceId ? was.revision : 0, left),
+        }))
       } finally {
-        reread()
+        if (currentWorkspaceRef.current === workspaceId) {
+          reread()
+        }
       }
     },
-    [gateway, revision, reread],
+    [gateway, revision, reread, workspaceId],
   )
   const known = read.kind === "read" && !read.stale
   const limits = known ? read.value.limits : none

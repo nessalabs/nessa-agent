@@ -32,14 +32,19 @@ provider frame --> classifier --> UsageLimitReached
 
 Classification reads structured fields. A bare HTTP 429, `-32603` with no
 `errorKind` and no SDK prefix, and free diagnostic text do not select this
-error. Codex ACP 1.12.0 on this client (no JetBrains session-failure
-capability) puts a prompt failure only on the string `usageLimitExceeded`.
-`rateLimitExceeded` is a text chunk and `end_turn`, so it is not this error.
-`willRetry: true` is not a terminal usage limit.
+error. This client asks Codex ACP 1.12.0 for the JetBrains session-failure
+capability, so Codex ends every failed turn as `end_turn` with
+`_meta.jetbrains.air.sessionFailure` on the prompt result and writes no text.
+A failure of category `limit` with no actions is `usageLimitExceeded`, this
+error. `rateLimitExceeded` offers a retry, and `contextWindowExceeded` and
+`sessionBudgetExceeded` a new session, so they are provider errors, not this
+one. A retry (`willRetry: true`) is a warning update, never a terminal usage
+limit. The `-32603` reading below stays for a harness that raises it.
 
 | Signal | Recovery | Reset |
 | --- | --- | --- |
 | Codex `error.data.codexErrorInfo == "usageLimitExceeded"` and `willRetry` is not true | `Unknown` | Absent. The bundle keeps `resetsAt` in its process and does not put it on the RPC error |
+| Codex typed failure (`sessionFailure` on the prompt result) of severity `error`, category `limit` and no actions | `Unknown` | Absent. The failure carries only a title |
 | Codex `sessionBudgetExceeded`, `contextWindowExceeded`, `serverOverloaded`, `rateLimitExceeded`, object `codexErrorInfo`, or HTTP 429 | Not a usage limit | |
 | Claude `error.data.errorKind` `rate_limit` | `Unknown`, or `TimedReset` when this turn observed a rejected rate-limit object that is not a user action | The later rejected instant |
 | Claude `errorKind` `billing_error` or `account_on_hold` | `UserAction` | Never copied |

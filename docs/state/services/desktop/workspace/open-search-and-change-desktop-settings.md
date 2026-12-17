@@ -3,7 +3,7 @@ id: "desktop-workspace-open-search-and-change-desktop-settings"
 title: "open, search, and change desktop settings"
 kind: "statechart"
 status: "implemented"
-sourceRevision: "9f4bb4174b76e85283e10b35f21dba86eeaf5442"
+sourceRevision: "a409dec107244568af539f1d0f470ab64b10d984"
 summary: "Settings opens inside the desktop."
 parent: "desktop-workspace"
 sources:
@@ -11,12 +11,15 @@ sources:
   - "src/desktop/settings/ui/settings-view.tsx"
   - "src/desktop/settings/ui/use-settings-surface.ts"
   - "src/desktop/settings/ui/settings-layout.tsx"
+  - "src/desktop/settings/ui/settings-masthead.tsx"
   - "src/desktop/settings/model/settings-catalogue.ts"
   - "src/desktop/settings/ui/settings-tabs.tsx"
   - "src/desktop/settings/ui/settings-controls.tsx"
+  - "src/desktop/dependencies.ts"
   - "src/desktop/adapters/stored-preference.ts"
   - "src/desktop/adapters/workspace-layout-preference.ts"
   - "src/desktop/settings/ui/settings-view.test.tsx"
+  - "src/desktop/settings/ui/settings-workspace-split.test.tsx"
   - "src/desktop/settings/model/settings-catalogue.test.ts"
   - "src/desktop/adapters/stored-preference.test.tsx"
   - "src/desktop/ui/desktop-window.test.tsx"
@@ -62,6 +65,34 @@ Connections opens on Integrations rather than Accounts. Accounts reads the
 vault, so opening Connections alone must not prompt for a vault passphrase.
 A setting that does not apply in the selected workspace layout is disabled
 and names the layout where it applies.
+
+## This device and Workspace settings
+
+Every category in `settings-catalogue.ts` is classified as either `device`
+(**This device**) or `workspace` (**Workspace**). The Settings navigation
+groups **This device** categories separately from **Workspace** categories, and
+the top bar and page masthead display the active workspace name (for example,
+`Workspace · <name>` and `People in <name>`). **This device** settings stay
+unchanged when switching workspaces.
+
+Workspace-scoped Settings adapters (`teams`, `usage`, `agentRuntimes`,
+`mcpServers`, `nessaCloudWebhooks`, `decisionSettings`, `replyStyle`,
+`nessaCloud`, `github`, `boat`, and `agent37`) route through the single
+`activeWorkspaceClient()` seam in `src/desktop/dependencies.ts`. On
+**This Mac**, that seam resolves to the local gateway; on a joined
+organization, it resolves to `gatewayRegistry.remoteClient(activeWorkspaceId)`.
+Switching workspaces reloads workspace-scoped Settings pages against the newly
+active gateway. `voiceKey` remains device-scoped alongside `voice` on the local
+gateway (`source.connected()`), and its Voice row in Accounts is shown only when
+**This Mac** is active.
+
+On **This Mac** (where `person.membership` reports an unmanaged local gateway),
+Settings › People, Settings › Teams, and the team "Add people" dialog omit
+invite actions, explain that there is no one else to add on This Mac, and offer
+**Join an organization**, which dispatches `nessa:join-organization` to open
+the window's Join Organization dialog. While the first-launch workspace cover
+(`workspace-first-launch`) is shown, Settings stays closed and the underlying
+workspace remains inert. Checked by WORKSP-004 and WORKSP-005.
 
 ## Further reading
 

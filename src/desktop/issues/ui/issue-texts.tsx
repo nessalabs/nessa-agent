@@ -1,5 +1,6 @@
 import { useState, type ReactNode } from "react"
 import { Button } from "@nessa-ui/react/button"
+import { RandomAvatar } from "@nessa-ui/react/random-avatar"
 import "./issue-texts.css"
 
 export function DescriptionCut({ cut }: { cut: boolean | undefined }) {
@@ -51,5 +52,37 @@ export function WholeComment({
         </Button>
       </p>
     </>
+  )
+}
+
+export function IssueComment({
+  seed,
+  name,
+  intent,
+  head,
+  children,
+  after,
+}: {
+  seed: string
+  name: string
+  intent?: string
+  head?: ReactNode
+  children: ReactNode
+  after?: ReactNode
+}) {
+  return (
+    <div className="issue-comment">
+      <RandomAvatar className="issue-comment-avatar" seed={seed} name={name} />
+      <div className="issue-comment-box-body" data-intent={intent}>
+        <header className="issue-comment-head">
+          <bdi>
+            <strong>{name}</strong>
+          </bdi>
+          {head}
+        </header>
+        <div className="issue-comment-text">{children}</div>
+        {after}
+      </div>
+    </div>
   )
 }

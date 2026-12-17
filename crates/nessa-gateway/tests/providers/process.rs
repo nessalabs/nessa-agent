@@ -18,7 +18,7 @@ impl Probe {
         if let Some(value) = classification {
             frame["classification"] = json!(value);
         }
-        let result = readable(&frame.to_string(), &id, &self.replies, false);
+        let result = readable(&frame.to_string(), &id, self.replies, false);
         let Some(current) = admission.await else {
             return false;
         };
@@ -68,7 +68,7 @@ fn open_requires_read_and_separates_polling_from_writes() {
         });
         let accepts = |value: &Value, polling| {
             matches!(
-                readable(&value.to_string(), &id, &replies, polling),
+                readable(&value.to_string(), &id, replies, polling),
                 Ok(Readable::Shareable)
             )
         };

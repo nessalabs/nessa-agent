@@ -1,6 +1,6 @@
 use super::super::github_source::{identity, outside};
 use super::review::Link;
-use super::{project, schemas, scope, Batch, Identities};
+use super::{deliver, project, schemas, scope, Batch, ContentSchema, Identities};
 use crate::github::{
     application::{GithubBody, GithubReadFailure},
     domain::{AccessToken, GithubReadKind as ReadKind, GithubRepository},
@@ -13,7 +13,7 @@ use nessa_protocol::protocol::unique_value;
 use serde::Deserialize;
 use serde_json::{json, Value};
 use std::{
-    fmt::Write as _,
+    collections::{HashMap, HashSet},
     io::{self, BufRead, Read, Write},
     path::Path,
 };
@@ -45,6 +45,7 @@ struct Github {
     repository: GithubRepository,
     id: u64,
     token: AccessToken,
+    base: String,
     api: GithubHttps,
     deleted: Vec<String>,
 }
@@ -104,6 +105,7 @@ impl Github {
             repository: GithubRepository::by_id(fixture.repository).ok()?,
             id: fixture.repository,
             token: AccessToken::new(fixture.credential)?,
+            base,
             api: GithubHttps::new(app)?,
         })
     }
@@ -161,6 +163,52 @@ impl Github {
         }
     }
 
+    async fn comments(&self, raw: &Value, number: u64, mut remaining: usize) -> Reply<Vec<Value>> {
+        let count = raw["comments"].as_u64().ok_or("unavailable")?;
+        if count == 0 {
+            return Ok(Vec::new());
+        }
+        if count >= u64::from(ReadKind::MAX_LIST_PAGES) * ReadKind::LIST_PER_PAGE as u64 {
+            return Err("unavailable");
+        }
+        let mut comments = Vec::new();
+        let mut ids = HashSet::new();
+        let mut last = 0;
+        let path = self
+            .repository
+            .path(ReadKind::Issue(number))
+            .map_err(|_| "unavailable")?;
+        let parent = format!("{}{path}", self.base);
+        for page in 1..=ReadKind::MAX_LIST_PAGES {
+            let (value, _) = self.get(ReadKind::IssueComments { number, page }).await?;
+            let rows = value.as_array().ok_or("unavailable")?;
+            if rows.len() > ReadKind::LIST_PER_PAGE || (comments.len() + rows.len()) as u64 > count
+            {
+                return Err("unavailable");
+            }
+            for row in rows {
+                let id = row["id"].as_u64().ok_or("unavailable")?;
+                let node = row["node_id"].as_str().ok_or("unavailable")?;
+                let author = row["user"]["login"].as_str().ok_or("unavailable")?;
+                let body = row["body"].as_str().ok_or("unavailable")?;
+                remaining = remaining
+                    .checked_sub(node.len() + author.len() + body.len())
+                    .ok_or("unavailable")?;
+                if row["issue_url"] != parent || id <= last || !ids.insert(node.to_owned()) {
+                    return Err("unavailable");
+                }
+                last = id;
+                comments.push(json!({"comment":node,"author":author,"body":body}));
+            }
+            if rows.len() < ReadKind::LIST_PER_PAGE {
+                return (comments.len() as u64 == count)
+                    .then_some(comments)
+                    .ok_or("unavailable");
+            }
+        }
+        Err("unavailable")
+    }
+
     fn link(&self) -> Option<(&str, &str)> {
         self.review
             .as_ref()
@@ -171,10 +219,10 @@ impl Github {
         &self,
         repo: &RepoIdentity,
         link: &Link,
-        schema: &Validator,
+        schema: &ContentSchema,
     ) -> Reply<(Value, Value)> {
         let (pull, _) = self.get(ReadKind::PullRequest(link.number)).await?;
-        link.project(repo, &pull, schema)
+        link.project(repo, &pull, &schema.validator)
     }
 
     async fn changes(
@@ -182,7 +230,7 @@ impl Github {
         repo: &RepoIdentity,
         date: i64,
         cursor: &Value,
-        schema: &Validator,
+        schema: &ContentSchema,
     ) -> Reply<Value> {
         let mut batch = Batch::resume(repo, cursor, date, &self.deleted)?;
         let size = ReadKind::MIN_PER_PAGE;
@@ -200,7 +248,20 @@ impl Github {
                     return Err("unavailable");
                 }
             }
-            if let Some(mut reply) = batch.push(repo, &rows, size, schema, self.link())? {
+            let mut discussions = HashMap::new();
+            for raw in rows.iter().filter(|row| row.get("pull_request").is_none()) {
+                let number = raw["number"].as_u64().ok_or("unavailable")?;
+                let comments = self.comments(raw, number, schema.chunk_bytes).await?;
+                if !comments.is_empty() {
+                    discussions.insert(number, comments);
+                }
+            }
+            if !discussions.is_empty() && self.rows(since, page, size).await? != rows {
+                return Err("unavailable");
+            }
+            if let Some(mut reply) =
+                batch.push(repo, &rows, &discussions, size, schema, self.link())?
+            {
                 if let Some(link) = &self.review {
                     let changes = reply["changes"].as_array_mut().ok_or("unavailable")?;
                     if changes.iter().any(|c| c["handle"] == link.node_id) {
@@ -224,7 +285,7 @@ impl Github {
         repo: &RepoIdentity,
         body: &Value,
         read: bool,
-        schema: &Validator,
+        schema: &ContentSchema,
     ) -> Reply<Value> {
         if !body["continuation"].is_null() {
             return Err("cursorExpired");
@@ -246,7 +307,14 @@ impl Github {
                     return Err("revoked");
                 }
                 let issue = outside(raw).map_err(|_| "unavailable")?;
-                let (descriptor, content) = project(repo, raw, &issue, schema, self.link())?;
+                let comments = self.comments(raw, issue.number, schema.chunk_bytes).await?;
+                if !comments.is_empty()
+                    && self.rows(None, page, ReadKind::ISSUES_PER_PAGE).await? != rows
+                {
+                    return Err("unavailable");
+                }
+                let (descriptor, content) =
+                    project(repo, raw, &issue, &comments, schema, self.link())?;
                 return deliver(body, read, descriptor, content);
             }
             if rows.len() < ReadKind::ISSUES_PER_PAGE as usize {
@@ -260,7 +328,7 @@ impl Github {
         &self,
         opened: &mut Option<RepoIdentity>,
         request: &Value,
-        schema: &Validator,
+        schema: &ContentSchema,
     ) -> Reply<Value> {
         let body = &request["body"];
         let (repo, date) = self.public_repo().await?;
@@ -284,20 +352,6 @@ impl Github {
         }
         Ok(answer)
     }
-}
-
-fn deliver(body: &Value, read: bool, descriptor: Value, content: Value) -> Reply<Value> {
-    if descriptor["version"] != body["version"] {
-        return Err("conflict");
-    }
-    if !read {
-        return Ok(json!({}));
-    }
-    let mut data = String::new();
-    for byte in content.to_string().bytes() {
-        write!(data, "{byte:02x}").map_err(|_| "unavailable")?;
-    }
-    Ok(json!({"data":data,"next":null}))
 }
 
 fn bounded(reply: Value, frame: &Validator) -> Value {

@@ -279,6 +279,30 @@ export const screens = [
     ],
   },
   {
+    name: "workspace-switcher",
+    page: "/desktop.html?workspace-preview=switcher",
+    ready: "[data-workspace-switcher]",
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-workspace-switcher]").click()
+      await page.locator("[data-workspace-switcher-menu]").waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/active-workspace-context.tsx",
+      "src/desktop/workspace/ui/workspace-switcher.",
+    ],
+  },
+  {
+    name: "workspace-first-launch",
+    page: "/desktop.html?workspace-preview=first-launch",
+    ready: '[data-cover="workspace-first-launch"]',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/workspace/ui/active-workspace-context.tsx",
+      "src/desktop/workspace/ui/workspace-first-launch.",
+    ],
+  },
+  {
     name: "long-chat",
     page: `/desktop.html${seededSearch(longChatSpec)}`,
     ready: css.workspace,
@@ -1182,6 +1206,38 @@ export const screens = [
       await page
         .getByRole("dialog", { name: "Verify the publishing checklist" })
         .waitFor()
+      await page
+        .locator(".issue-provider-discussion .issue-comment-text code")
+        .first()
+        .waitFor()
+    },
+    sources: [
+      "src/desktop/issues/ui/provider-cards.tsx",
+      "src/desktop/issues/ui/issue-texts.tsx",
+    ],
+  },
+  {
+    name: "issue-provider-discussion-empty",
+    page: "/issue-provider-preview.html?view=quiet",
+    ready: ".issue-provider-row",
+    size: { width: 960, height: 720 },
+    open: async (page) => {
+      await page.locator(".issue-provider-row").first().click()
+      await page
+        .locator(".issue-provider-discussion > .issue-comment-text strong")
+        .first()
+        .waitFor()
+    },
+    sources: ["src/desktop/issues/ui/provider-cards.tsx"],
+  },
+  {
+    name: "issue-provider-discussion-unavailable",
+    page: "/issue-provider-preview.html?view=unavailable",
+    ready: ".issue-provider-row",
+    size: { width: 960, height: 720 },
+    open: async (page) => {
+      await page.locator(".issue-provider-row").first().click()
+      await page.locator(".issue-provider-discussion button").first().waitFor()
     },
     sources: ["src/desktop/issues/ui/provider-cards.tsx"],
   },
@@ -1636,6 +1692,7 @@ export const screens = [
       await page.locator(".issues-view[data-showing=page] .issue-detail").waitFor()
     },
     sources: [
+      "src/desktop/issues/ui/issue-texts.tsx",
       "src/desktop/issues/ui/issue-page.tsx",
       "src/desktop/issues/ui/issues-view.tsx",
       "src/desktop/issues/ui/issue-detail.tsx",

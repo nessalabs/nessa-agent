@@ -1,5 +1,10 @@
 import { useState, useMemo, useEffect, useRef, useCallback } from "react"
-import type { ProviderBoard, ProviderBoardCard } from "@nessa/client"
+import {
+  NessaRpcError,
+  type ProviderBoard,
+  type ProviderBoardCard,
+  type ProviderIssueDiscussion,
+} from "@nessa/client"
 import {
   ReplyMarkdown,
   type ReplyMarkdownComponents,
@@ -16,6 +21,7 @@ import { Dialog } from "@nessa-ui/react/dialog"
 import { statusLabels } from "../model/board"
 import type { SourceSeen } from "../model/issue-source"
 import { useIssues } from "./issues-context"
+import { IssueComment } from "./issue-texts"
 
 interface Reading {
   source: SourceSeen
@@ -25,6 +31,25 @@ interface Reading {
   failed?: "board" | "reviews"
   selected?: string
   board?: ProviderBoard
+}
+
+export type Talk =
+  | { state: "loading"; hidden?: boolean }
+  | { state: "shown"; board: ProviderBoard; discussion: ProviderIssueDiscussion }
+  | { state: "unavailable" }
+  | { state: "revoked" }
+
+interface Discussion {
+  source: SourceSeen
+  project: string
+  feed: number
+  issue: string
+  request: number
+  talk: Talk
+}
+
+function sameSource(a: SourceSeen, b: SourceSeen) {
+  return a.kind === b.kind && a.version === b.version
 }
 
 export function useProviderCards(
@@ -42,15 +67,42 @@ export function useProviderCards(
       if (!load) return
       const request = ++current.current
       const key = { source, project, feed }
-      setReading({ ...key, pending: true })
-      load(project, source.version, poll, reviewsFor).then(
+      const kept = (prev?: Reading) =>
+        !poll &&
+        prev?.board &&
+        prev.selected &&
+        prev.project === project &&
+        prev.feed === feed &&
+        sameSource(prev.source, source)
+          ? {
+              selected: prev.selected,
+              board: {
+                ...prev.board,
+                issues: prev.board.issues.map(({ reviews: _reviews, ...card }) => card),
+              },
+            }
+          : undefined
+      setReading((prev) => ({
+        ...key,
+        pending: true,
+        ...kept(prev),
+      }))
+      load(
+        project,
+        source.version,
+        poll,
+        reviewsFor ? { reviews: reviewsFor } : undefined,
+      ).then(
         (board) => {
           if (current.current === request)
-            setReading({
-              ...key,
-              pending: false,
-              ...(board ? { board } : {}),
-              ...(reviewsFor ? { selected: reviewsFor } : {}),
+            setReading((prev) => {
+              const selected = reviewsFor ?? kept(prev)?.selected
+              return {
+                ...key,
+                pending: false,
+                ...(board ? { board } : {}),
+                ...(selected ? { selected } : {}),
+              }
             })
         },
         () => {
@@ -66,7 +118,15 @@ export function useProviderCards(
     [source, project, feed, issues],
   )
   useEffect(() => {
-    setReading(undefined)
+    setReading((prev) =>
+      prev &&
+      source &&
+      prev.project === project &&
+      prev.feed === feed &&
+      sameSource(prev.source, source)
+        ? prev
+        : undefined,
+    )
     const requests = current
     const start = requests.current
     if (source)
@@ -76,10 +136,11 @@ export function useProviderCards(
     return () => {
       requests.current++
     }
-  }, [read, source])
+  }, [read, source, project, feed])
   const active =
     reading &&
-    reading.source === source &&
+    source &&
+    sameSource(reading.source, source) &&
     reading.project === project &&
     reading.feed === feed
       ? reading
@@ -94,11 +155,16 @@ export function useProviderCards(
           : prev,
       )
     const watched = current.current
-    const stop = issues.watchReview(project, active.board, detail.issueId, () => {
-      if (current.current !== watched) return
-      withdraw()
-      if (!document.hidden) read(false)
-    })
+    const stop = issues.watchReview(
+      project,
+      active.board,
+      { reviews: detail.issueId },
+      () => {
+        if (current.current !== watched) return
+        withdraw()
+        if (!document.hidden) read(false)
+      },
+    )
     function hidden() {
       if (document.hidden) {
         stop()
@@ -112,16 +178,105 @@ export function useProviderCards(
       document.removeEventListener("visibilitychange", hidden)
     }
   }, [active, detail, project, feed, issues, read])
+  const asked = useRef(0)
+  const [talking, setTalking] = useState<Discussion>()
+  const discuss = useCallback(
+    (issue: string, poll = false) => {
+      const request = ++asked.current
+      if (!source) return setTalking(undefined)
+      const load = issues.gateway(project)?.providerBoard
+      const key = { source, project, feed, issue, request }
+      if (!load) return setTalking({ ...key, talk: { state: "unavailable" } })
+      if (document.hidden)
+        return setTalking({ ...key, talk: { state: "loading", hidden: true } })
+      setTalking({ ...key, talk: { state: "loading" } })
+      load(project, source.version, poll, { discussion: issue }).then(
+        (board) => {
+          const discussion = board?.issues.find(
+            (card) => card.issueId === issue,
+          )?.discussion
+          if (asked.current === request)
+            setTalking({
+              ...key,
+              talk:
+                board && discussion
+                  ? { state: "shown", board, discussion }
+                  : { state: "unavailable" },
+            })
+        },
+        (failure: unknown) => {
+          if (asked.current === request)
+            setTalking({
+              ...key,
+              talk: {
+                state:
+                  failure instanceof NessaRpcError && failure.code === "forbidden"
+                    ? "revoked"
+                    : "unavailable",
+              },
+            })
+        },
+      )
+    },
+    [source, project, feed, issues],
+  )
+  const talk =
+    talking &&
+    source &&
+    sameSource(talking.source, source) &&
+    talking.project === project &&
+    talking.feed === feed &&
+    talking.issue === active?.selected
+      ? talking
+      : undefined
+  useEffect(() => {
+    if (!talk) return
+    const { issue, request } = talk
+    const { state } = talk.talk
+    if (state !== "loading" && state !== "shown") return
+    const waiting = state === "loading" && talk.talk.hidden === true
+    const stop =
+      state === "shown"
+        ? issues.watchReview(project, talk.talk.board, { discussion: issue }, () => {
+            if (asked.current === request) discuss(issue, true)
+          })
+        : () => undefined
+    function visibility() {
+      if (asked.current !== request || document.hidden === waiting) return
+      stop()
+      discuss(issue)
+    }
+    document.addEventListener("visibilitychange", visibility)
+    visibility()
+    return () => {
+      stop()
+      document.removeEventListener("visibilitychange", visibility)
+    }
+  }, [talk, project, issues, discuss])
   return {
     board: active?.board,
     detail,
-    reviews: (issue: string) => read(false, issue),
-    inspect: (selected: string) =>
+    reviews: (issue: string) => {
+      asked.current++
+      setTalking(undefined)
+      read(false, issue)
+    },
+    discussion: talk?.talk,
+    discuss: () => {
+      if (active?.selected) discuss(active.selected, true)
+    },
+    inspect: (selected: string) => {
+      if (selected && active?.board) discuss(selected)
+      else {
+        asked.current++
+        setTalking(undefined)
+      }
       setReading((prev) => {
         if (!prev?.board || prev !== active) return prev
         const issues = prev.board.issues.map(({ reviews: _reviews, ...card }) => card)
         return { ...prev, selected, board: { ...prev.board, issues } }
-      }),
+      })
+    },
     pending: active?.pending,
     failed: active?.failed,
     sync: () => read(true),
@@ -140,10 +295,14 @@ export function ProviderDetail({
   card,
   close,
   reviews,
+  discussion,
+  retry,
 }: {
   card: ProviderBoardCard
   close: () => void
   reviews: (issue: string) => void
+  discussion?: Talk
+  retry: () => void
 }) {
   if (card.reviews?.length) return <LinkedReviews items={card.reviews} close={close} />
   const state = statusLabels[card.status]
@@ -166,6 +325,7 @@ export function ProviderDetail({
             View reviews
           </Button>
         </div>
+        <IssueDiscussion talk={discussion} retry={retry} />
       </div>
     </Dialog>
   )
@@ -183,6 +343,67 @@ function fence({ code }: { code: string }) {
     <pre>
       <code>{code}</code>
     </pre>
+  )
+}
+
+function Prose({ children }: { children: string }) {
+  return (
+    <ReplyMarkdown components={prose} renderFence={fence} dir="auto">
+      {children}
+    </ReplyMarkdown>
+  )
+}
+
+function IssueDiscussion({ talk, retry }: { talk?: Talk; retry: () => void }) {
+  if (!talk || talk.state === "loading")
+    return (
+      <section className="issue-provider-discussion" aria-busy="true">
+        <p className="issue-detail-quiet">Reading…</p>
+      </section>
+    )
+  if (talk.state === "revoked")
+    return (
+      <section className="issue-provider-discussion">
+        <p className="issue-detail-quiet">
+          This discussion is no longer available to you.
+        </p>
+      </section>
+    )
+  if (talk.state === "unavailable")
+    return (
+      <section className="issue-provider-discussion">
+        <p className="issue-detail-quiet">Discussion unavailable.</p>
+        <div>
+          <Button variant="secondary" size="28" onClick={retry}>
+            Try again
+          </Button>
+        </div>
+      </section>
+    )
+  const { body, comments } = talk.discussion
+  return (
+    <section className="issue-provider-discussion" aria-label="Discussion">
+      {body.trim() ? (
+        <div className="issue-comment-text">
+          <Prose>{body}</Prose>
+        </div>
+      ) : null}
+      <section className="issue-activity" aria-label="Comments">
+        <header className="issue-activity-head">
+          <h3>
+            Comments
+            <span className="issues-count nessa-count">{comments.length}</span>
+          </h3>
+        </header>
+        <div className="issue-timeline">
+          {comments.map((comment, i) => (
+            <IssueComment key={i} seed={comment.author} name={comment.author}>
+              <Prose>{comment.body}</Prose>
+            </IssueComment>
+          ))}
+        </div>
+      </section>
+    </section>
   )
 }
 

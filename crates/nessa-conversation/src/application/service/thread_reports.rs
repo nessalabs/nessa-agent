@@ -1069,6 +1069,7 @@ impl ConversationService {
                         | ConversationError::AgentUnavailable
                         | ConversationError::EnvironmentNotConfigured
                         | ConversationError::ModelUnavailable
+                        | ConversationError::ModelNotOfferedByProvider
                         | ConversationError::ApprovalModeUnavailable
                         | ConversationError::ProfileRequired
                         | ConversationError::ProfileNotUsable

@@ -256,6 +256,9 @@ impl AgentProvider for LaunchedProvider {
     fn model_change_context(&self) -> Option<String> {
         self.built.model_change_context()
     }
+    fn served_model_id(&self) -> Option<&str> {
+        self.built.served_model_id()
+    }
     fn with_model_configuration(
         &self,
         mode: Option<ApprovalMode>,

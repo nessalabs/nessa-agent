@@ -521,6 +521,8 @@ export function IssuesView({
       {provider.detail ? (
         <ProviderDetail
           reviews={provider.reviews}
+          discussion={provider.discussion}
+          retry={provider.discuss}
           card={provider.detail}
           close={() => provider.inspect("")}
         />

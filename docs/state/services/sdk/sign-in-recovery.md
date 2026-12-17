@@ -60,7 +60,7 @@ three more times and the chat showed four failures and no sign-in card.
 
 | Fact | Owner | Rule |
 | --- | --- | --- |
-| Whether a frame is a sign-in failure | the ACP adapter, by the profile's error wire (`authentication.rs`) | `-32000` on every profile; Claude's `errorKind` `authentication_failed` or `oauth_org_not_allowed` on the Claude wire; Codex's `unauthorized` or a 401 without `willRetry` on the Codex wire. Text is never read. |
+| Whether a frame is a sign-in failure | the ACP adapter, by the profile's error wire (`authentication.rs`) | `-32000` on every profile; Claude's `errorKind` `authentication_failed` or `oauth_org_not_allowed` on the Claude wire; Codex's `unauthorized` or a 401 without `willRetry`, or a typed session failure of category `access` on the prompt result, on the Codex wire. Text is never read. |
 | Whether the turn is resumed | `AgentError::leaves_work_owed` | a sign-in failure owes nothing and is never resumed |
 | Whether the card shows | the window's recovery check (`offersAuthenticationRecovery`) | the latest input was refused for sign-in and no newer input was sent |
 | What the card says | `SIGN_IN_AGENTS` | one table: the agent's name and its login command |

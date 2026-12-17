@@ -5,6 +5,7 @@ import { agentForProvider, type ComposerModel } from "../../model/composer-optio
 import { catalogModels, type ModelCatalog } from "../../model/model-catalog"
 import {
   DEFAULT_CHANNEL_ID,
+  LOCAL_GATEWAY_ID,
   parseQualifiedId,
   qualifyEntityId,
 } from "../model/gateway-id"
@@ -373,6 +374,11 @@ export interface WorkspaceState {
   readonly gateways: Readonly<
     Record<string, import("../model/gateway-id").GatewaySnapshot>
   >
+  readonly activeGatewayId: string
+  readonly organizationGatewayIds: readonly string[]
+  readonly panesByWorkspace: Readonly<
+    Record<string, { readonly panes: PaneLayout | null; readonly view: SessionView }>
+  >
 }
 
 /**
@@ -593,6 +599,9 @@ export const initialWorkspace: WorkspaceState = {
   deleteAsked: null,
   shareChange: null,
   gateways: {},
+  activeGatewayId: LOCAL_GATEWAY_ID,
+  organizationGatewayIds: [],
+  panesByWorkspace: {},
 }
 
 /**
@@ -1003,6 +1012,7 @@ export function withPanes(
   if (panes === state.panes) return state
   const kept = new Set([
     ...paneIds(panes),
+    ...Object.values(state.panesByWorkspace).flatMap((saved) => paneIds(saved.panes)),
     ...Object.keys(state.composerText),
     ...Object.keys(state.composerImages),
   ])

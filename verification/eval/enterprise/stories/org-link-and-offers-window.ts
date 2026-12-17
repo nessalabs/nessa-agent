@@ -128,6 +128,21 @@ export default story(
           steps: [{ do: "text", chunks: [`org-link reply ${seed}`] }, { do: "end" }],
         })
         await showTasksView(page)
+        const switcher = page.locator("[data-workspace-switcher]")
+        await switcher.waitFor({ timeout: 15_000 })
+        if ((await switcher.getAttribute("data-active-workspace")) !== "local") {
+          await switcher.click({ timeout: 15_000 })
+          const localOption = page.locator('[data-workspace-option="local"]')
+          await localOption.waitFor({ timeout: 15_000 })
+          await localOption.click({ timeout: 15_000 })
+          await waitFor(
+            async () =>
+              (await switcher.getAttribute("data-active-workspace")) === "local",
+            (isLocal) => isLocal,
+            AbortSignal.any([abort, AbortSignal.timeout(UI_TIMEOUT_MS)]),
+            "workspace switcher to switch to This Mac",
+          )
+        }
         await page.keyboard.press("ControlOrMeta+KeyN")
         const home = page.locator(
           "[data-pane-key][data-pane-focused] .workspace-pane-home",
