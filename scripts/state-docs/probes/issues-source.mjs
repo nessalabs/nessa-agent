@@ -270,13 +270,19 @@ export const probes = [
     name: "Send a request with whatever sign-in is stored now",
     expectedRules: ["WrittenAsInitiator"],
     mutate: (spec) =>
-      spec.replace("  /\\ IF store.gen = op.auth /\\ store.who # None\n", "  /\\ IF store.who # None\n"),
+      spec.replace(
+        "  /\\ IF store.gen = op.auth /\\ store.who # None\n",
+        "  /\\ IF store.who # None\n",
+      ),
   },
   {
     document: "gateway-provider-sign-in",
     name: "Refresh a token without checking the generation",
     expectedRules: ["NoStaleSave"],
     mutate: (spec) =>
-      spec.replace("  /\\ IF store.gen = op.auth\n       THEN LET", "  /\\ IF store.who # None\n       THEN LET"),
+      spec.replace(
+        "  /\\ IF store.gen = op.auth\n       THEN LET",
+        "  /\\ IF store.who # None\n       THEN LET",
+      ),
   },
 ]
