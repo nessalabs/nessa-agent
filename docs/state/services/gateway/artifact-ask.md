@@ -24,7 +24,7 @@ sources:
   - crates/nessa-gateway/src/product/conversation.rs
   - design/features/desktop/chat-artifacts.md
   - protocol/product/v1.json
-sourceRevision: "3a5865e6a7a9352affd9aa8eb42d7904cf018d38"
+sourceRevision: "99b17d3764bbdfda4753ce4e3553c28a8bd570e6"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/ArtifactAsk.tla
@@ -105,7 +105,8 @@ stateDiagram-v2
   `edit_artifact`'s `commentId`; the thread check runs inside the version
   record's commit, under the session lock, and the new version records the
   thread (`commentId` on the version), which is where the thread's "Edited"
-  rows are read from. The
+  rows are read from. The ask tells the agent to answer in the thread and keep
+  its chat reply to one line, since the thread holds the answer. The
   thread's own life (replies, resolve, removal) is
   [Comments on an artifact](artifact-comments.md): a resolved thread still
   takes the agent's replies, a removed one takes none. Which turn runs next
