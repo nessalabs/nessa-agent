@@ -134,6 +134,7 @@ function expected(steps: readonly Step[]): EnterprisePage {
     kind: "enterprise",
     name: value.name,
     role: value.role,
+    revision: value.view.revision,
     view: value.view.fresh ? { kind: "fresh", minutes } : { kind: "old", minutes },
     organizations: value.organizations,
     complete: value.complete,

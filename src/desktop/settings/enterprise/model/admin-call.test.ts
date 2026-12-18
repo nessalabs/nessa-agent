@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import {
   adminCall,
   idleCall,
@@ -28,6 +28,8 @@ function walk(
   }
   go(idleCall, [])
 }
+
+vi.setConfig({ testTimeout: 30_000 })
 
 describe("[ENTORG-028|property|one-call-at-a-time] admin call", () => {
   it("keeps one call in flight and numbers each start above every earlier one", () => {

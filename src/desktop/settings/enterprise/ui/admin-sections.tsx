@@ -15,6 +15,7 @@ import { adminCall, idleCall, type AdminCallState } from "../model/admin-call"
 import { adminRefusalText } from "../model/admin-refusals"
 import {
   addAdmin,
+  PEOPLE_PAGE,
   removeAdmin,
   type AdminChange,
   type AdminRow,
@@ -36,10 +37,10 @@ function useAdminCall(admin: EnterpriseAdmin, after: () => void) {
   const run = useCallback(
     (
       change: AdminChange,
-      revision: number | undefined,
+      revision: number,
       settled?: (invite: SentInvite | undefined) => void,
     ): void => {
-      if (state.kind === "running" || revision === undefined) return
+      if (state.kind === "running") return
       const version = state.next
       flying.current = version
       dispatch({ kind: "start" })
@@ -92,7 +93,7 @@ export function InvitedSection({
 }: {
   admin: EnterpriseAdmin
   version: number
-  revision: number | undefined
+  revision: number
   changed: () => void
 }) {
   const now = useNow(60_000)
@@ -102,7 +103,7 @@ export function InvitedSection({
   )
   const [call, run] = useAdminCall(admin, changed)
   if (gone(shown)) return null
-  const rows: readonly InviteRow[] = shown.kind === "read" ? shown.value.invites : []
+  const rows: readonly InviteRow[] = shown.kind === "read" ? shown.value : []
   if (shown.kind === "read" && rows.length === 0) return null
   return (
     <div className="teams-section" data-enterprise-section="invited">
@@ -141,7 +142,8 @@ export function InvitedSection({
 }
 
 const expiresText = (expiresAtMs: number, now: number) => {
-  const days = Math.max(0, Math.ceil((expiresAtMs - now) / DAY_MS))
+  if (expiresAtMs <= now) return "Expired"
+  const days = Math.ceil((expiresAtMs - now) / DAY_MS)
   return days === 0
     ? "Expires today"
     : `Expires in ${days} ${days === 1 ? "day" : "days"}`
@@ -154,7 +156,7 @@ export function InviteOrganization({
   onCancel,
 }: {
   admin: EnterpriseAdmin
-  revision: number | undefined
+  revision: number
   onSent: () => void
   onCancel: () => void
 }) {
@@ -208,11 +210,7 @@ export function InviteOrganization({
     <DialogStep
       title="Invite an organization"
       nextLabel="Create invite"
-      next={
-        name.trim() !== "" && call.kind !== "running" && revision !== undefined
-          ? send
-          : undefined
-      }
+      next={name.trim() !== "" && call.kind !== "running" ? send : undefined}
       onCancel={onCancel}
     >
       <TextInput
@@ -317,7 +315,7 @@ export function PeopleList({ admin }: { admin: EnterpriseAdmin }) {
                 )
               }}
             >
-              Show more
+              Show {PEOPLE_PAGE} more
             </button>
           ) : null}
         </div>
@@ -331,32 +329,24 @@ export function AdminsSection({
   isAdmin,
   version,
   organizationName,
-  onRead,
+  revision,
   changed,
 }: {
   admin: EnterpriseAdmin
   isAdmin: boolean
   version: number
   organizationName: (id: string) => string | undefined
-  onRead: (revision: number) => void
+  revision: number
   changed: () => void
 }) {
   const [shown] = useAnsweredTeamRead(
-    useCallback(
-      () =>
-        admin.admins().then((answer) => {
-          onRead(answer.revision)
-          return answer
-        }),
-      [admin, onRead],
-    ),
+    useCallback(() => admin.admins(), [admin]),
     `admins:${version}`,
   )
   const [call, run] = useAdminCall(admin, changed)
   const [adding, setAdding] = useState(false)
   if (gone(shown)) return null
-  const rows: readonly AdminRow[] = shown.kind === "read" ? shown.value.admins : []
-  const revision = shown.kind === "read" ? shown.value.revision : undefined
+  const rows: readonly AdminRow[] = shown.kind === "read" ? shown.value : []
   const ids = rows.map((row) => row.person)
   return (
     <div className="teams-section" data-enterprise-section="admins">
@@ -414,6 +404,7 @@ export function AdminsSection({
           admin={admin}
           taken={ids}
           onPick={(person) => {
+            if (call.kind === "running") return
             setAdding(false)
             run({ kind: "setAdmins", admins: addAdmin(ids, person) }, revision)
           }}
@@ -490,15 +481,16 @@ function AddAdmin({
 export function AdminSections({
   isAdmin,
   organizations,
+  revision,
   reread,
 }: {
   isAdmin: boolean
+  revision: number
   organizations: readonly { readonly organizationId: string; readonly name: string }[]
   reread: () => void
 }) {
   const admin = useContext(EnterpriseAdminContext)
   const [version, bump] = useReducer((n: number) => n + 1, 0)
-  const [revision, setRevision] = useState<number>()
   const [inviting, setInviting] = useState(false)
   const changed = useCallback(() => {
     bump()
@@ -530,7 +522,7 @@ export function AdminSections({
         isAdmin={isAdmin}
         version={version}
         organizationName={nameOf}
-        onRead={setRevision}
+        revision={revision}
         changed={changed}
       />
       {inviting ? (

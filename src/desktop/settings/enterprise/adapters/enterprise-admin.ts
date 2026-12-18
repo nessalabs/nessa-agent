@@ -14,11 +14,8 @@ export class AdminRefusal extends Error {
 }
 
 export interface EnterpriseAdmin {
-  invites(): Promise<{
-    readonly revision: number
-    readonly invites: readonly InviteRow[]
-  }>
-  admins(): Promise<{ readonly revision: number; readonly admins: readonly AdminRow[] }>
+  invites(): Promise<readonly InviteRow[]>
+  admins(): Promise<readonly AdminRow[]>
   people(query: string, after: string | null): Promise<PeoplePage>
   inspectInvite(token: string): Promise<InspectedInvite>
   join(token: string): Promise<void>

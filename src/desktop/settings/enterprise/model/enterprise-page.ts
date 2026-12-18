@@ -15,7 +15,11 @@ export interface EnterpriseStatus {
   readonly role: EnterpriseRole | null
   readonly organizations: readonly EnterpriseOrganization[]
   readonly complete: boolean
-  readonly view: { readonly ageMs: number; readonly fresh: boolean }
+  readonly view: {
+    readonly revision: number
+    readonly ageMs: number
+    readonly fresh: boolean
+  }
 }
 
 export type EnterpriseRefusal = "notConfigured" | "noView"
@@ -40,6 +44,7 @@ export type EnterprisePage =
       readonly name: string
       readonly role: EnterpriseRole | null
       readonly view: ViewLine
+      readonly revision: number
       readonly organizations: readonly EnterpriseOrganization[]
       readonly complete: boolean
       readonly stale?: () => void
@@ -85,6 +90,7 @@ export function enterprisePage(
     name: status.name,
     role: status.role,
     view: viewLine(status),
+    revision: status.view.revision,
     organizations: status.organizations,
     complete: status.complete,
     ...stale,

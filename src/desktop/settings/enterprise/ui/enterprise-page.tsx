@@ -109,6 +109,7 @@ export function EnterprisePage({ page, reread }: { page: Page; reread: () => voi
           <AdminSections
             isAdmin={page.role === "admin"}
             organizations={page.organizations}
+            revision={page.revision}
             reread={reread}
           />
         </div>

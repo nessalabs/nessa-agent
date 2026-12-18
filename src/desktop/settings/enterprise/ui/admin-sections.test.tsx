@@ -33,21 +33,15 @@ const person = (id: string, name: string) => ({
 
 function fake(over: Partial<EnterpriseAdmin> = {}): EnterpriseAdmin {
   return {
-    invites: vi.fn(async () => ({
-      revision: 9,
-      invites: [
-        {
-          invite: "i1",
-          organizationName: "Field",
-          issuedBy: { person: "p1", name: "Maya" },
-          expiresAtMs: 1,
-        },
-      ],
-    })),
-    admins: vi.fn(async () => ({
-      revision: 9,
-      admins: [{ person: "p1", name: "Maya", organization: "o" }],
-    })),
+    invites: vi.fn(async () => [
+      {
+        invite: "i1",
+        organizationName: "Field",
+        issuedBy: { person: "p1", name: "Maya" },
+        expiresAtMs: 1,
+      },
+    ]),
+    admins: vi.fn(async () => [{ person: "p1", name: "Maya", organization: "o" }]),
     people: vi.fn(async () => ({
       people: [person("p1", "Maya"), person("p2", "Jonas")],
       after: null,
@@ -81,6 +75,7 @@ const Sections = ({ isAdmin }: { isAdmin: boolean }) => (
   <AdminSections
     isAdmin={isAdmin}
     organizations={[{ organizationId: "o", name: "Orbit" }]}
+    revision={9}
     reread={reread}
   />
 )
@@ -224,7 +219,7 @@ it("[ENTORG-030|test|show-more-drops-old-query] a page that arrives after the se
     })
   })
   await show(fake({ people }), <Sections isAdmin />)
-  await click(button("Show more", host))
+  await click(button("Show 32 more", host))
   const search = host.querySelector(
     "[data-enterprise-section=people] input",
   ) as HTMLInputElement

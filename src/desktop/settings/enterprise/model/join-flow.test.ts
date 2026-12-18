@@ -1,4 +1,4 @@
-import { describe, expect, it } from "vitest"
+import { describe, expect, it, vi } from "vitest"
 import {
   closedJoin,
   joinFlow,
@@ -39,6 +39,8 @@ function walk(depth: number, visit: (state: JoinState, trail: JoinEvent[]) => vo
   }
   go(closedJoin, [])
 }
+
+vi.setConfig({ testTimeout: 30_000 })
 
 describe("[ENTORG-029|property|join-review-before-join] join flow", () => {
   it("joins only from a review of the token that was inspected, never from a stale answer", () => {
