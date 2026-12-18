@@ -95,6 +95,8 @@ stateDiagram-v2
    issue), so the put in the new scope moves a
    known link and the issue keeps its id ([provider scopes](provider-scopes.md)
    rule 1). A transfer to a repository outside the registration is a removal.
+   For a while after a transfer GitHub still lists the moved issue in its old
+   repository; the old scope skips an issue that now lives elsewhere.
 5. **Stale pages drop.** A page commits only under the epoch it was fetched
    with; the switch and every rescan raise it.
 6. **The gateway's sign-in owns the run.** The provider gets a lease on the
