@@ -155,6 +155,27 @@ function github(token: string) {
         title: issue.title,
       }
     },
+    async oldAddress(issue: Issue): Promise<string> {
+      const response = await fetch(
+        `${API}/repositories/${issue.repo.id}/issues/${issue.number}`,
+        {
+          redirect: "manual",
+          headers: {
+            authorization: `Bearer ${token}`,
+            accept: "application/vnd.github+json",
+            "user-agent": "nessa-provider-live-check",
+            "x-github-api-version": "2022-11-28",
+          },
+        },
+      )
+      await response.text()
+      const node = await call("POST", "/graphql", {
+        query:
+          "query($ids:[ID!]!){nodes(ids:$ids){... on Issue{id repository{databaseId}}}}",
+        variables: { ids: [issue.nodeId] },
+      })
+      return `REST ${response.status} location ${response.headers.get("location") ?? "none"}; old node ${JSON.stringify(node)}`
+    },
     async remove(issue: Issue) {
       await graph(
         "mutation($issue:ID!){deleteIssue(input:{issueId:$issue}){clientMutationId}}",
@@ -456,7 +477,9 @@ async function main() {
       let movedOn = false
       await step("an issue moved to the other repository is listed once", async () => {
         const before = sidebar.nodeId
+        const old = sidebar
         const moved = track(sidebar, await hub.transfer(sidebar, b))
+        process.stdout.write(`old address after the move: ${await hub.oldAddress(old)}\n`)
         sidebar = moved
         movedOn = true
         const cards = await synced(
