@@ -290,6 +290,7 @@ async function main() {
   const people: Record<string, Person> = { owner: world.person("owner") }
   const directory = join(world.server.directory, "github-live")
 
+  const gatewayLog = join(directory, "gateway.log")
   const step = async (name: string, check: () => Promise<string>) => {
     try {
       steps.push({ name, ok: true, detail: await check() })
@@ -302,6 +303,13 @@ async function main() {
     }
     const last = steps[steps.length - 1]!
     process.stdout.write(`${last.ok ? "ok  " : "FAIL"} ${name}: ${last.detail}\n`)
+    if (!last.ok && existsSync(gatewayLog)) {
+      const lines = readFileSync(gatewayLog, "utf8")
+        .split("\n")
+        .filter((line) => /WARN|ERROR|provider|issue/i.test(line))
+        .slice(-40)
+      process.stdout.write(`gateway log:\n${lines.join("\n")}\n`)
+    }
   }
   const calls = () =>
     existsSync(join(directory, "calls.jsonl"))
@@ -357,6 +365,7 @@ async function main() {
       program,
       scopes: [`repository-${a.id}`, `repository-${b.id}`],
       providerId: PROVIDER_ID,
+      env: { NESSA_EVAL_LOG: gatewayLog },
     })
 
     await asOwner(people, async (client) => {
