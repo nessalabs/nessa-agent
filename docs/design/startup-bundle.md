@@ -50,6 +50,17 @@ surface's chunk.
   window (`reloadWindow` in `src/host/window.ts`), which starts a fresh module
   cache; Try again on a surface that crashed while drawing draws it again in
   place.
+- The window never preloads a lazy chunk's scripts with
+  `<link rel="modulepreload">`: `build.modulePreload.resolveDependencies` in
+  `vite.config.ts` (`preloadedWithLazyChunk` in
+  `src/desktop/lazy/preload-dependencies.ts`) keeps only a lazy chunk's
+  stylesheets, and the dynamic import fetches its scripts. WebKit keeps a
+  failed module preload in its memory cache across reloads, so every later
+  import of that address fails at once without a request
+  ([WebKit bug 270357](https://bugs.webkit.org/show_bug.cgi?id=270357)) and
+  Try again's fresh window could never load the surface. A failed import
+  belongs to the page's module map, which a reload replaces. The page's own
+  startup preloads stay.
 - A reload is a new page to the host: what the window holds only in memory
   (open panel tabs, a voice call, the host's browser views) ends with it,
   and the window comes back on its saved workspace. A load failure means the
