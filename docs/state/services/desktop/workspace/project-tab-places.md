@@ -3,7 +3,7 @@ id: desktop-workspace-project-tab-places
 title: Keep each tab, parked tab and split in one place
 kind: statechart
 status: implemented
-sourceRevision: "308444571d37b9cdd7ddfa18fe70dacfeef9d46a"
+sourceRevision: "1334b4c196bf54c05de37424377ffe5a9ba9cbdf"
 parent: desktop-workspace
 summary: A project's tabs sit in its strip, or parked on the pill at the strip's
   right end. One function says which tab is shown, scoped to the shown project,
