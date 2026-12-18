@@ -2,10 +2,12 @@ import { overZone } from "./parked-drag"
 
 export type RowDrop =
   | { readonly kind: "top"; readonly project: string }
+  | { readonly kind: "park"; readonly project: string }
   | { readonly kind: "before"; readonly space: string | null }
 
 const threshold = 5
 const topBand = 64
+const parkBand = 220
 
 export function dropAt(space: string, x: number, y: number): RowDrop | null {
   const page = document.querySelector<HTMLElement>(".project-page[data-project]")
@@ -13,7 +15,9 @@ export function dropAt(space: string, x: number, y: number): RowDrop | null {
   if (page && project && project !== space) {
     const rect = page.getBoundingClientRect()
     if (x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.top + topBand)
-      return { kind: "top", project }
+      return x >= rect.right - parkBand
+        ? { kind: "park", project }
+        : { kind: "top", project }
   }
   if (!overZone("[data-recents-zone]", x, y)) return null
   const rows = [...document.querySelectorAll<HTMLElement>("[data-space]")]
@@ -29,10 +33,12 @@ export function dragRow(
   event: React.PointerEvent<HTMLElement>,
   {
     space,
+    label,
     onGhost,
     onDrop,
   }: {
     space: string
+    label: string
     onGhost: (at: { x: number; y: number; drop: RowDrop | null } | null) => void
     onDrop: (drop: RowDrop) => void
   },
@@ -45,12 +51,24 @@ export function dragRow(
   let moving = false
   const hold = (native: Event) => native.preventDefault()
   const mark = (drop: RowDrop | null) => {
-    for (const page of document.querySelectorAll(".project-page[data-drop-top]"))
-      page.removeAttribute("data-drop-top")
-    if (drop?.kind === "top")
-      document
-        .querySelector(".project-page[data-project]")
-        ?.setAttribute("data-drop-top", "")
+    for (const hint of document.querySelectorAll(".project-drop-hint")) hint.remove()
+    if (drop === null || drop.kind === "before") return
+    const page = document.querySelector<HTMLElement>(".project-page[data-project]")
+    if (!page) return
+    const hint = document.createElement("div")
+    if (drop.kind === "top") {
+      hint.className = "project-tab project-drop-hint project-drop-tab"
+      hint.textContent = label
+      const list = page.querySelector(".project-tabs-list")
+      if (list) list.append(hint)
+      else page.append(hint)
+    } else {
+      hint.className = "project-park-hint project-drop-hint project-drop-park"
+      hint.textContent = "Park here"
+      const add = page.querySelector(".project-tabs .issues-add")
+      if (add?.parentElement) add.parentElement.insertBefore(hint, add)
+      else page.append(hint)
+    }
   }
   const release = () => {
     window.removeEventListener("pointermove", move)

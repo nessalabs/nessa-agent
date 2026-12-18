@@ -18,6 +18,7 @@ import {
 import {
   closeTab,
   openGeneralSpace,
+  parkSpace,
   showProject,
 } from "../adapters/store/project-tabs-commands"
 import { isGeneral } from "../model/general-tabs"
@@ -101,6 +102,7 @@ export function GeneralTabs({ active }: { active: boolean }) {
             onDrag={(event, label) =>
               dragRow(event, {
                 space,
+                label,
                 onGhost: (at) => setGhost(at ? { ...at, label } : null),
                 onDrop: (drop) => {
                   if (drop.kind === "top") {
@@ -108,6 +110,9 @@ export function GeneralTabs({ active }: { active: boolean }) {
                     dispatch(
                       issuesActions.spaceMerged({ from: space, into: drop.project }),
                     )
+                  } else if (drop.kind === "park") {
+                    go()
+                    dispatch(parkSpace(space, drop.project))
                   } else dispatch(issuesActions.spaceMoved({ space, before: drop.space }))
                 },
               })
@@ -127,14 +132,13 @@ export function GeneralTabs({ active }: { active: boolean }) {
           New tab
         </SidebarMenuItem>
       </ul>
-      {ghost
+      {ghost && (ghost.drop === null || ghost.drop.kind === "before")
         ? createPortal(
             <div
               className="project-park-ghost"
-              data-drop={ghost.drop?.kind}
               style={{ left: ghost.x, top: ghost.y + 22 }}
             >
-              {ghost.drop?.kind === "top" ? `Add ${ghost.label} here` : ghost.label}
+              {ghost.label}
             </div>,
             document.body,
           )

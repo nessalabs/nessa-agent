@@ -28,6 +28,17 @@ export function spinOffTab(project: string, tab: string): WorkspaceCommand {
     )
 }
 
+export function parkSpace(space: string, into: string): WorkspaceCommand {
+  return (dispatch, getState) => {
+    const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
+      .places
+    const tabs = places.projects[space]?.tabs ?? []
+    dispatch(placesActions.spaceMerged({ from: space, into }))
+    for (const tab of tabs)
+      dispatch(placesActions.tabParked({ project: into, tab: tab.id }))
+  }
+}
+
 export function showLead(project: string): WorkspaceCommand {
   return (dispatch, _getState, { newId }) =>
     void dispatch(placesActions.leadShown({ project, draftId: newId() }))

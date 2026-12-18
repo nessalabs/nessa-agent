@@ -1026,9 +1026,38 @@ body.is-parking * {
   margin-top: 8px;
 }
 
-.project-page[data-drop-top] > .project-tab-body,
-.project-page[data-drop-top] > .project-tabs {
-  box-shadow: inset 0 2px 0 var(--nessa-chat-accent-ink);
+.project-page:has(> .project-drop-hint) {
+  position: relative;
+}
+
+.project-drop-tab {
+  border: 1px dashed var(--issues-line-2);
+  background: color-mix(in oklab, var(--foreground) 5%, transparent);
+  color: var(--desktop-ink-2);
+  animation: project-park-hint-in var(--desktop-fast) var(--issues-ease);
+  pointer-events: none;
+}
+
+.project-page > .project-drop-tab {
+  position: absolute;
+  z-index: 30;
+  top: 6px;
+  left: 8px;
+}
+
+.project-drop-park {
+  border-style: solid;
+  border-color: var(--nessa-chat-accent-ink);
+  background: color-mix(in srgb, var(--nessa-chat-accent-ink) 10%, transparent);
+  color: var(--nessa-chat-accent-ink);
+  pointer-events: none;
+}
+
+.project-page > .project-drop-park {
+  position: absolute;
+  z-index: 30;
+  top: 6px;
+  right: 96px;
 }
 
 body.is-spinning-off [data-recents-zone] {
