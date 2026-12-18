@@ -71,3 +71,9 @@
 .enterprise-chevron-space {
   visibility: hidden;
 }
+
+.enterprise-picker {
+  display: flex;
+  flex-direction: column;
+  gap: 16px;
+}
