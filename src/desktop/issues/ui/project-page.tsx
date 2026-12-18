@@ -544,9 +544,11 @@ function TabStrip({
       list={list}
       name={name}
       ids={
-        (tabs.length > 0 || !projectMockOn) && !isGeneral(project)
-          ? [leadTab, ...tabs.map((tab) => tab.id)]
-          : []
+        isGeneral(project)
+          ? tabs.map((tab) => tab.id)
+          : tabs.length > 0 || !projectMockOn
+            ? [leadTab, ...tabs.map((tab) => tab.id)]
+            : []
       }
       front={front}
       width={width}
@@ -800,12 +802,16 @@ function ProjectTabButton({
                 landOn: ".project-park",
                 onDrop: () => onPark(tab.id),
                 onMove: (x, y) => onReorder?.(tab.id, x, y) ?? false,
-                elsewhere: projectMockOn
-                  ? {
-                      zone: "[data-recents-zone]",
-                      onDrop: () => onSpinOff(tab.id),
-                    }
-                  : undefined,
+                elsewhere:
+                  projectMockOn &&
+                  (tab.kind === "browser" ||
+                    tab.kind === "chat" ||
+                    tab.kind === "terminal")
+                    ? {
+                        zone: "[data-recents-zone]",
+                        onDrop: () => onSpinOff(tab.id),
+                      }
+                    : undefined,
               })
           : undefined
       }

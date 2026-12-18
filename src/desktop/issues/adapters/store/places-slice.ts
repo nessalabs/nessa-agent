@@ -101,7 +101,9 @@ export function tabsMovedBetween(
     : (moving.at(-1)?.id ?? source.front)
   const left: ProjectTabs = {
     tabs: kept,
-    front: ids.includes(source.front) ? (kept.at(-1)?.id ?? source.front) : source.front,
+    front: ids.includes(source.front)
+      ? (kept.at(-1)?.id ?? tabsModel.leadTab)
+      : source.front,
   }
   const projects: Record<string, ProjectTabs> = { ...state.projects }
   projects[from] = left

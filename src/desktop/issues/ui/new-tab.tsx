@@ -298,9 +298,9 @@ export function NewTab({
               <>
                 <h2 className="project-new-tab-head">Recent</h2>
                 <div className="project-new-tab-recent">
-                  {recent.slice(0, 6).map((visit) => (
+                  {recent.slice(0, 6).map((visit, index) => (
                     <ListRow
-                      key={visit.url}
+                      key={`${index}:${visit.url}`}
                       as="button"
                       className="project-new-tab-row"
                       data-row="visit"
