@@ -2131,6 +2131,23 @@ export const screens = [
     ],
   },
   {
+    name: "enterprise-addadmin-dialog",
+    page: "/enterprise-preview.html?state=admin",
+    ready: "[data-settings-enterprise] > *",
+    size: { width: 760, height: 900 },
+    open: async (page) => {
+      await page
+        .locator('button[aria-label="Add enterprise admin"]:not([disabled])')
+        .click()
+      await page.locator(".enterprise-dialog").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/enterprise/ui/admin-sections.tsx",
+      "src/desktop/settings/enterprise/ui/dialog-step.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise.css",
+    ],
+  },
+  {
     name: "enterprise-join-dialog",
     page: "/enterprise-preview.html?state=ofOne",
     ready: "[data-settings-enterprise] > *",

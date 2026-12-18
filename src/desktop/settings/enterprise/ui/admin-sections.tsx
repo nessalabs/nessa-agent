@@ -124,6 +124,7 @@ export function InvitedSection({
                 <button
                   type="button"
                   className="teams-text-button"
+                  data-quiet=""
                   disabled={call.kind === "running"}
                   onClick={() =>
                     run({ kind: "withdrawInvite", invite: row.invite }, revision)
@@ -388,6 +389,7 @@ export function AdminsSection({
                     <button
                       type="button"
                       className="teams-text-button"
+                      data-quiet=""
                       disabled={call.kind === "running"}
                       onClick={() =>
                         run(
