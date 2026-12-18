@@ -55,11 +55,43 @@ export function closeTab(project: string, tab: string): WorkspaceCommand {
 }
 
 export function newChatTab(project: string): WorkspaceCommand {
-  return (dispatch) => {
+  return (dispatch, getState, { newId }) => {
     const sessionId = dispatch(newSession({ channelId: project, fresh: true }))
-    if (sessionId && isGeneral(project))
-      dispatch(placesActions.looseChatAdded({ sessionId }))
+    if (!sessionId || !isGeneral(project)) return
+    dispatch(placesActions.newTabAdded({ project }))
+    const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
+      .places
+    const tab = places.projects[project]?.front ?? ""
+    keepInGeneral(dispatch, places, newId, project, tab, sessionId)
   }
+}
+
+function keepInGeneral(
+  dispatch: Parameters<WorkspaceCommand>[0],
+  places: PlacesState,
+  newId: () => string,
+  project: string,
+  tab: string,
+  sessionId: string,
+) {
+  dispatch(placesActions.looseChatAdded({ sessionId }))
+  for (const [home, tabs] of Object.entries(places.projects)) {
+    if (isGeneral(home)) continue
+    const held = tabs.tabs.find(
+      (each) => each.kind === "chat" && each.sessionId === sessionId,
+    )
+    if (held)
+      dispatch(placesActions.tabClosed({ project: home, tab: held.id, draftId: newId() }))
+  }
+  dispatch(
+    placesActions.newTabChosen({
+      project,
+      tab,
+      choice: { kind: "chat", sessionId },
+      draftId: newId(),
+    }),
+  )
+  dispatch(placesActions.tabSelected({ project, tab, draftId: newId() }))
 }
 
 export function pickChat(
@@ -127,28 +159,9 @@ export function askInNewChat(
     if (isGeneral(project) && closing) {
       const sessionId = dispatch(newSession({ channelId: project, fresh: true }))
       if (!sessionId) return
-      dispatch(placesActions.looseChatAdded({ sessionId }))
       const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
         .places
-      for (const [home, tabs] of Object.entries(places.projects)) {
-        if (isGeneral(home)) continue
-        const held = tabs.tabs.find(
-          (each) => each.kind === "chat" && each.sessionId === sessionId,
-        )
-        if (held)
-          dispatch(
-            placesActions.tabClosed({ project: home, tab: held.id, draftId: newId() }),
-          )
-      }
-      dispatch(
-        placesActions.newTabChosen({
-          project,
-          tab: closing,
-          choice: { kind: "chat", sessionId },
-          draftId: newId(),
-        }),
-      )
-      dispatch(placesActions.tabSelected({ project, tab: closing, draftId: newId() }))
+      keepInGeneral(dispatch, places, newId, project, closing, sessionId)
       void dispatch(sendMessage({ sessionId, text, initiator: "person" }))
       return
     }

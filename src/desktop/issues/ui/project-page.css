@@ -380,9 +380,16 @@
   & .workspace-pane-header {
     position: absolute;
     z-index: 2;
-    right: 8px;
-    bottom: 8px;
+    right: 6px;
+    bottom: 6px;
+    left: auto;
+    width: auto;
+    min-width: 0;
+    height: auto;
+    min-height: 0;
     margin: 0;
+    padding: 0;
+    gap: 0;
     opacity: 0;
     transition: opacity var(--desktop-fast) var(--desktop-ease);
   }
@@ -390,6 +397,15 @@
   &:hover .workspace-pane-header,
   & .workspace-pane-header:focus-within {
     opacity: 1;
+  }
+
+  & .workspace-pane-header > :not(.workspace-pane-actions) {
+    display: none;
+  }
+
+  & .workspace-pane-actions {
+    margin: 0;
+    padding: 0;
   }
 
   & .workspace-pane-actions [aria-label="End Terminal"],

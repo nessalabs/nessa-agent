@@ -211,7 +211,13 @@ export function ChatsList({
         {groups.length === 0 && notice ? null : groups.length === 0 ? (
           <EmptyState
             className="project-chats-empty"
-            title={query.trim() ? `No chats match “${query.trim()}”` : "No chats yet"}
+            title={
+              query.trim()
+                ? `No chats match “${query.trim()}”`
+                : isGeneral(project)
+                  ? "No recent chats yet"
+                  : "No chats yet"
+            }
           />
         ) : (
           groups.map((group) => (
