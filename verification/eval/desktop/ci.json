@@ -65,7 +65,8 @@
         "world.window.chromium",
         "world.window.host",
         "world.window.webkit",
-        "artifact.versions"
+        "artifact.versions",
+        "catalog.agents"
       ],
       "engines": ["chromium", "webkit"]
     },

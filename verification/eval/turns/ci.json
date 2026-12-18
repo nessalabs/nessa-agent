@@ -65,7 +65,8 @@
         "agent.mock.opencode",
         "agent.mock.kiro",
         "world.window.chromium",
-        "world.window.host"
+        "world.window.host",
+        "catalog.agents"
       ]
     }
   }

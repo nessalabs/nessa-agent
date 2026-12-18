@@ -13,7 +13,7 @@ export default story(
   {
     rule: "AGENT-031",
     scenario: "registry-retire-mid-turn",
-    needs: ["world.local", "agent.mock", "world.window.chromium"],
+    needs: ["world.local", "catalog.agents", "agent.mock", "world.window.chromium"],
     world: {
       gateway: gateway.local(),
       agents: { codex: mock.codex() },

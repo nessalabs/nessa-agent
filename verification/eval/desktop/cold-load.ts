@@ -1,6 +1,7 @@
 import assert from "node:assert/strict"
 import type { Page, Route } from "playwright"
 import { waitFor, type CheckContext } from "../src/index.ts"
+import { commandKey } from "./pages/workspace.ts"
 
 const PANE = "[data-pane-key]"
 const FOCUSED_PANE = "[data-pane-key][data-pane-focused]"
@@ -215,7 +216,7 @@ export async function appViewColdLoad(
       `${engine}: sample workspace to mount`,
     )
     const openApp = async () => {
-      await page.keyboard.press("ControlOrMeta+k")
+      await page.keyboard.press(`${await commandKey(page)}+k`)
       await waitFor(
         () => page.locator(SWITCHER_FIELD).isVisible(),
         (visible) => visible,
