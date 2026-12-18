@@ -56,6 +56,7 @@ export interface EnterpriseStatusResult {
   organizations: EnterpriseOrganization[]
   /** False when the view lists more organizations than organizations holds. */
   complete: boolean
+  /** The signed view of the enterprise this gateway holds, and how old it is. */
   view: EnterpriseViewAge
 }
 /** Whether the organization's people show in the enterprise directory. Hidden stops discovery only: people already working together keep working. */

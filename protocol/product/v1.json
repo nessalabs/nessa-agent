@@ -185,7 +185,10 @@
           "type": "boolean",
           "description": "False when the view lists more organizations than organizations holds."
         },
-        "view": { "$ref": "#/$defs/EnterpriseViewAge" }
+        "view": {
+          "$ref": "#/$defs/EnterpriseViewAge",
+          "description": "The signed view of the enterprise this gateway holds, and how old it is."
+        }
       }
     },
     "OrgDirectoryListing": {
