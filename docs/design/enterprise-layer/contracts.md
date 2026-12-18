@@ -112,13 +112,20 @@ InviteToken         { enterprise, enterprise_name, invite, organization_name, ex
 InviteRef           first 16 bytes of SHA-256(`nessa-invite-ref/v1` ‖ invite id), Crockford
                     base32 (the invite id as its UTF-8 bytes, no length prefix): names an open invite in a view without carrying the invite id,
                     which is a bearer secret until used (ENT-1c-iv)
-AuthorityAuditEntry { at_ms, initiator: Option<Initiator>, event }: one per authority, not
+AuthorityAuditEntry { at_ms, initiator: Option<Operator>, event }: one per authority, not
                     per enterprise, since one keyring signs for every enterprise it serves.
-                    event: RotationAsked { from } | KeyRotated { asked, epoch, from, to,
+                    event: RotationAsked { from } | KeyRotated { asked, epoch, rotation,
                     before, after } | RotationNotMade { asked, reason: Moved | Deposed |
-                    Unavailable } | RotationFound { epoch?, from, to }. `restored` refuses a
-                    history where a KeyRotated names an ask that is missing, settled twice or
-                    has another `from` (ENT-1c-viii)
+                    Unavailable } | RotationFound { asked?, epoch?, rotation }. `asked` is
+                    the ask's AuditNumber, which the store gives each entry (1, 2, ...).
+                    `Operator` is the enterprise domain's copy of the deployment
+                    `Initiator` (`application::operator_of`), since the domain may not
+                    name an application type. `AuthorityHistory::restored` and `append`
+                    refuse an impossible history: a settlement naming a missing or settled
+                    ask, another operator or another `from`; an ask with no operator; a
+                    `RotationFound` with an operator but no ask; a rotation audited twice.
+                    `AuthorityHistory::reconcile(kept)` plans the settling entries
+                    (ENT-1c-viii-a)
 ```
 
 `EnterpriseView` gains, signed with the rest of the view:
@@ -246,7 +253,7 @@ Track G does today, and the new cross-organization permits add the
 | `AuthorityApply` | organization (same move) | `apply(org, change)` with the organization as actor (`Publish`, `Leave`), `bind(org, binding, email?, displayName)` | `ApplyAnswer`: `Committed`, `Unchanged`, `Refused(reason)`, `Busy` (contention outlasted the retries), `Unreachable` (store or transport down); `bind` answers `OrgBindAnswer` (today's gateway `BindAnswer`, renamed in the move): `Bound(person)` in place of `Committed`/`Unchanged` |
 | `JoinTarget` | organization (same file, ENT-1c-v) | `join(acceptance)`: the caller hands over the acceptance only; the implementation signs the caller proof with the organization's own statement signer | `JoinAnswer`: `Joined { enterprise, revision }`, `Refused(reason)`, `Busy`, `Unreachable` |
 | `CallerCheck` | authority (ENT-1c-iii) | `check(observed_channel, frame, now)`: section 6's check in its order, with the audience (`AuthorityAddress.origin`) given at construction and the nonce seen set inside the adapter, one per term | `Caller`, or `CallerRefused` (`unauthenticated` or `session_invalid` on the wire; `unavailable` when the store cannot be read) |
-| `AuthorityAudit` | authority (ENT-1c-viii) | `append(entry)`, `read()`, over the same fenced store as enterprise writes (SQL table `authority_audit`) | appended; `Deposed` when the store's fence moved past the writer's epoch, so a replica or one-shot that lost the lease appends nothing; `Unavailable` |
+| `AuthorityAudit` | authority (ENT-1c-viii) | `append(AuthorityAppend)` (the store stamps the time under its write row and gives the number), `read() -> AuthorityHistory`, over the same fenced store as enterprise writes (SQL table `authority_audit`) | `Appended(number)`; `Refused(impossible)`; `Deposed` when the store's fence moved past the writer's epoch, so a replica or one-shot that lost the lease appends nothing (SQL only: the in-memory store has no fence); `Unavailable` |
 | `OrganizationRegistry` | organization (`nessa-auth`) | `snapshot(org)`: registry revision, active people (admin or not, external subject, name), active teams with their closure members, rule; `set_rule(org, initiator, base revision, rule?)`, `note_leave(org, initiator, at)` and `settle_leave(org, noted revision, outcome)` (who asked to leave and what came of it: leaving, refused with its code, or unanswered) | a snapshot, or the new revision; `NotMember`, `RevisionConflict { revision }`, `Capacity`, `Unavailable` |
 
 The embedded authority (enterprise of one) implements the authority ports in
@@ -661,16 +668,19 @@ old one. An organization that fetched no view in that window fails TLS
   (the leader and every standby); it takes the lease with
   `leader::lead_now(Wait::No)` and otherwise fails with "another replica leads
   this deployment", writing nothing. Initiator:
-  `Initiator::operator(account_name::login())`; no login refuses. It
+  `operator_of(&Initiator::operator(account_name::login())?)`; no login refuses. It
   reconciles, appends `RotationAsked { from }` (a failed or deposed append stops
   it: nothing rotates), calls `AuthoritySigner::rotate(epoch, from)`, appends
   `KeyRotated` or `RotationNotMade::Moved` (a lease lost after the ask appends
   nothing: the next reconcile settles the ask `Deposed`), and prints the
-  evidence as JSON. Reconcile matches each kept rotation with no `KeyRotated`
-  to the newest open `RotationAsked` with the same `from`, keeping its
-  initiator, or records `RotationFound` with no initiator. Model: the existing
-  `AuthorityKeyRotation` gains EveryRotationAudited, InitiatorNeverInvented,
-  AuditNamesOnlyMade, DeposedNeverAudits.
+  evidence as JSON. Reconcile (`AuthorityHistory::reconcile`) records each kept
+  rotation with no entry as `RotationFound`, settling the newest open
+  `RotationAsked` with the same `from` and keeping its operator, or with no
+  ask and no operator; then it settles every ask still open as
+  `RotationNotMade::Deposed` (no run is in flight while a run holds the lease).
+  Model: `AuthorityRotationAudit` (its own page, linked from the key rotation
+  page) with EveryRotationAudited, InitiatorNeverInvented,
+  EveryRotationAttributed, AuditNamesOnlyMade, DeposedNeverAudits, SettledOnce.
 
 ### Serve in the eval world (ENT-1c-ix, replacing the stand-in above)
 

@@ -1,9 +1,11 @@
 use crate::application::{
-    apply_in, found_in, holder_of_in, view_in, EnterpriseFeed, EnterpriseStore, StoreAnswer,
-    StoreFacts, StoreRead, StoreTransaction, StoreUnavailable, ViewAnswer, Writes,
+    apply_in, found_in, holder_of_in, view_in, AuditAppended, AuthorityAudit, EnterpriseFeed,
+    EnterpriseStore, StoreAnswer, StoreFacts, StoreRead, StoreTransaction, StoreUnavailable,
+    ViewAnswer, Writes,
 };
 use crate::domain::{
-    Actor, AuditEntry, Change, EnterpriseId, EnterpriseRecord, HeldMark, Revision,
+    Actor, AuditEntry, AuthorityAppend, AuthorityAuditEntry, AuthorityHistory, Change,
+    EnterpriseId, EnterpriseRecord, HeldMark, Revision,
 };
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
@@ -17,6 +19,7 @@ struct State {
     enterprises: BTreeMap<EnterpriseId, EnterpriseRecord>,
     audit: BTreeMap<EnterpriseId, Vec<AuditEntry>>,
     versions: BTreeMap<(EnterpriseId, Revision), EnterpriseRecord>,
+    authority_audit: AuthorityHistory,
 }
 
 #[derive(Debug)]
@@ -203,5 +206,24 @@ impl EnterpriseFeed for MemoryAuthority {
             ),
             ViewAnswer::Unavailable,
         )
+    }
+}
+
+#[async_trait]
+impl AuthorityAudit for MemoryAuthority {
+    async fn append(&self, append: AuthorityAppend) -> AuditAppended {
+        let mut state = self.state.lock().await;
+        let at_ms = self.clock.unix_milliseconds();
+        match state
+            .authority_audit
+            .append(AuthorityAuditEntry::stamped(append, at_ms))
+        {
+            Ok(number) => AuditAppended::Appended(number),
+            Err(impossible) => AuditAppended::Refused(impossible),
+        }
+    }
+
+    async fn read(&self) -> StoreRead<AuthorityHistory> {
+        Ok(self.state.lock().await.authority_audit.clone())
     }
 }

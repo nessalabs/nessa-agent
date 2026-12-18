@@ -1,11 +1,13 @@
 use crate::domain::{
-    Actor, AuditEntry, AuthorityRotation, Change, EnterpriseId, EnterpriseRecord, EnterpriseView,
-    HeldMark, InviteId, Permission, PersonId, PinnedKeys, Refusal, Revision, SignedRotation,
-    ViewApplied, SIGNATURE_BYTES,
+    Actor, AuditEntry, AuditNumber, AuthorityAppend, AuthorityHistory, AuthorityRotation, Change,
+    EnterpriseId, EnterpriseRecord, EnterpriseView, HeldMark, ImpossibleAuthorityAudit, InviteId,
+    Operator, Permission, PersonId, PinnedKeys, Refusal, Revision, SignedRotation, ViewApplied,
+    SIGNATURE_BYTES,
 };
 use async_trait::async_trait;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::OrganizationId;
+use nessa_deployment::application::Initiator;
 
 pub trait EnterprisePolicyEvaluator: Send + Sync {
     fn evaluate(&self, actor: &Actor, change: &Change, record: &EnterpriseRecord) -> bool;
@@ -119,4 +121,23 @@ pub trait SignedViewCheck: Send + Sync {
         signed: &SignedView,
         pinned: &PinnedKeys,
     ) -> Received;
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum AuditAppended {
+    Appended(AuditNumber),
+    Refused(ImpossibleAuthorityAudit),
+    Deposed,
+    Unavailable,
+}
+
+#[async_trait]
+pub trait AuthorityAudit: Send + Sync {
+    async fn append(&self, append: AuthorityAppend) -> AuditAppended;
+
+    async fn read(&self) -> StoreRead<AuthorityHistory>;
+}
+
+pub fn operator_of(initiator: &Initiator) -> Operator {
+    Operator::named(initiator.as_str())
 }
