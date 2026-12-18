@@ -15,6 +15,7 @@ use nessa_auth::domain::org_statement::{
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::OrganizationId;
 use nessa_types::http_origin::HttpOrigin;
+use std::collections::btree_map::Entry;
 use std::collections::BTreeMap;
 use std::sync::{Arc, Mutex};
 
@@ -84,11 +85,13 @@ impl ServedCallerCheck {
             .lock()
             .unwrap_or_else(std::sync::PoisonError::into_inner);
         seen.retain(|_, drop_at| *drop_at > now_ms);
-        seen.insert(
-            (organization.clone(), nonce),
-            until_ms.saturating_add(CLOCK_SKEW_MS),
-        )
-        .is_none()
+        match seen.entry((organization.clone(), nonce)) {
+            Entry::Vacant(slot) => {
+                slot.insert(until_ms.saturating_add(CLOCK_SKEW_MS));
+                true
+            }
+            Entry::Occupied(_) => false,
+        }
     }
 
     async fn admin(

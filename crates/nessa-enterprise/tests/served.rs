@@ -1292,3 +1292,63 @@ async fn suspended_admin_member_refused_and_session_verifier_unavailable_reporte
         Err(CallerRefused::Unavailable)
     );
 }
+
+#[tokio::test]
+async fn shorter_lived_duplicate_nonce_preserves_original_expiry() {
+    let world = World::joined_a().await;
+    let checker = world.checker(FakeAdminSessions::default());
+    let original = view_frame("req-1", &world.org_a, &world.signer_a, AUDIENCE, NONCE_1);
+    assert_eq!(
+        checker.check(&CHANNEL_A, &original, NOW).await,
+        Ok(Caller::Organization(world.org_a.clone()))
+    );
+
+    let short_raw = json!({
+        "id": "req-short",
+        "method": "enterprise.view",
+        "params": { "organization": world.org_a.as_str() }
+    });
+    let short_digest = raw_digest(&short_raw);
+    let short_proof = CallerProof::expected(
+        Observed {
+            channel: CHANNEL_A,
+            audience: audience(AUDIENCE),
+            request: short_digest,
+            intent: None,
+        },
+        world.org_a.clone(),
+        Milliseconds::new(NOW).unwrap(),
+        NONCE_1,
+    );
+    let short_stmt = OrgStatement::new(
+        world.org_a.clone(),
+        world.signer_a.key(),
+        NOW,
+        NOW + 1_000,
+        StatementBody::EnterpriseCall {
+            claim: claim(&short_proof),
+        },
+    )
+    .unwrap();
+    let short_frame = CheckedFrame {
+        proof: FrameProof {
+            statement: seal(&short_stmt, &world.signer_a).unwrap(),
+            nonce: NONCE_1,
+        },
+        request: short_digest,
+        call: Call::View {
+            organization: world.org_a.clone(),
+            after: None,
+        },
+    };
+    assert_eq!(
+        checker.check(&CHANNEL_A, &short_frame, NOW).await,
+        Err(CallerRefused::Unauthenticated)
+    );
+
+    let past_short_drop = NOW + 1_000 + CLOCK_SKEW_MS + 1;
+    assert_eq!(
+        checker.check(&CHANNEL_A, &original, past_short_drop).await,
+        Err(CallerRefused::Unauthenticated)
+    );
+}
