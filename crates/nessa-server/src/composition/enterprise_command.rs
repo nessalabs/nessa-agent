@@ -375,6 +375,7 @@ async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
     let founder_subject =
         Subject::new(options.founder_subject).map_err(|error| failed("founder subject")(&error))?;
     let founder_name = PersonName::new(founder_subject.as_str())
+        .or_else(|_| PersonName::new("Founder"))
         .map_err(|error| failed("founder display name")(&error))?;
     let first_org = options
         .first_organization_name
