@@ -155,16 +155,6 @@ export function DecisionTalkButton({
   return <CallToggle sessionId={sessionId} askId={askId} className="decision-talk" />
 }
 
-export function DecisionCardTalk({
-  sessionId,
-  askId,
-}: {
-  sessionId: string
-  askId: string
-}) {
-  return <CallToggle sessionId={sessionId} askId={askId} className="decision-card-talk" />
-}
-
 export function useChosenOnCall(askId: string): number | undefined {
   const draft = entryOf(useDecisionAnswersIfAny()?.viewer.drafts ?? {}, askId)
   return draft && "choice" in draft && draft.fromCall ? draft.choice : undefined

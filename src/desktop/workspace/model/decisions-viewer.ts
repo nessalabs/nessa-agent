@@ -23,6 +23,12 @@ export interface ViewerAnswered {
   readonly rows: readonly { readonly question: string; readonly answer: string }[]
 }
 
+export interface ViewerHold {
+  readonly sessionId: string
+  readonly item: string
+  readonly text: string
+}
+
 export interface ViewerState {
   /** The decision in front, by `ask.askId`: an ask, or one page of a question. */
   readonly front: string | undefined
@@ -42,6 +48,7 @@ export interface ViewerState {
   /** What each answer going says, kept from its send for the All done page. */
   readonly going: Readonly<Record<string, ViewerAnswered>>
   readonly answered: readonly ViewerAnswered[]
+  readonly held: ViewerHold | undefined
 }
 
 export interface SentMessage {
@@ -52,6 +59,7 @@ export interface SentMessage {
 export interface ViewerTarget {
   readonly sessionId?: string
   readonly askId?: string
+  readonly from?: "chat"
 }
 
 export type ViewerEvent =
@@ -73,6 +81,15 @@ export type ViewerEvent =
   | { readonly type: "listed"; readonly listed: readonly WaitingDecision[] }
   | { readonly type: "draft"; readonly askId: string; readonly draft: ViewerDraft }
   | { readonly type: "undraft"; readonly askId: string }
+  | {
+      readonly type: "hold"
+      readonly sessionId: string
+      readonly item: string
+      readonly text: string
+      readonly listed: readonly WaitingDecision[]
+    }
+  | { readonly type: "unhold"; readonly item: string }
+  | { readonly type: "release"; readonly item: string }
   | {
       readonly type: "lock"
       readonly askId: string
@@ -127,6 +144,7 @@ const unopened: ViewerState = {
   skips: [],
   going: {},
   answered: [],
+  held: undefined,
 }
 
 export function openViewer(
@@ -232,6 +250,7 @@ export function canDecline(
 ): boolean {
   return (
     entryOf(state.flights, sessionId) === undefined &&
+    state.held?.sessionId !== sessionId &&
     !state.decided.includes(item) &&
     !state.unsure.includes(item) &&
     listed.some((each) => each.sessionId === sessionId && each.item === item)
@@ -475,9 +494,34 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
       if (next < 0 || shown[next]?.ask.askId === state.front) return state
       return { ...state, front: event.askId, place: next, moved: true }
     }
+    case "hold": {
+      const ask = event.listed.find(
+        (each) => each.sessionId === event.sessionId && each.item === event.item,
+      )
+      if (
+        state.held !== undefined ||
+        !ask ||
+        ask.page !== undefined ||
+        event.text.trim() === "" ||
+        !canSend(state, event.listed, event.sessionId, event.item)
+      )
+        return state
+      return {
+        ...state,
+        held: { sessionId: event.sessionId, item: event.item, text: event.text },
+      }
+    }
+    case "unhold":
+    case "release":
+      return state.held?.item === event.item ? { ...state, held: undefined } : state
     case "draft": {
       const page = Object.hasOwn(state.locks, event.askId)
-      if (page || going(state, itemOfDraft(state, event.askId))) return state
+      if (
+        page ||
+        going(state, itemOfDraft(state, event.askId)) ||
+        state.held?.item === itemOfDraft(state, event.askId)
+      )
+        return state
       return { ...state, drafts: { ...state.drafts, [event.askId]: event.draft } }
     }
     case "lock": {

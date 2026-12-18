@@ -196,8 +196,8 @@ it("shares the pick and the send with the Needs you viewer", async () => {
   await pick("No one")
   const viewer = find("[data-decisions-view]")
   expect(
-    find<HTMLInputElement>('[data-decisions-choice="No one"] input', viewer).checked,
-  ).toBe(true)
+    find('[data-decisions-choice="No one"]', viewer).getAttribute("aria-checked"),
+  ).toBe("true")
   await act(async () => {
     find<HTMLButtonElement>("[data-question-send]").click()
     viewer.querySelector<HTMLButtonElement>("[data-decisions-send]")?.click()

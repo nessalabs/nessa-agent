@@ -3,7 +3,7 @@ id: desktop-workspace-decision-voice-call
 title: Talk a decision through by voice
 kind: statechart
 status: implemented
-sourceRevision: "fc38fb20fe095a99a26c12e65b37cdb32aae55fd"
+sourceRevision: "d46a94d36b29135617e13d7716f62e188d9ea3ba"
 parent: desktop-workspace
 summary: A voice call about one waiting decision reads only that decision's chat
   while the decision waits, can fill in the person's answer but never send it,
@@ -42,8 +42,8 @@ modelCheck:
 ---
 # Talk a decision through by voice
 
-Each waiting decision has a call icon, in the Decisions view's top bar and on
-the chat's decision card. Pressing it starts a voice call about that one
+Each waiting decision has a call icon in its decision pill, at the bottom of
+the decision page. Pressing it starts a voice call about that one
 decision; pressing it again ends it. The person asks why, what else, what it
 costs; the voice reads the chat and its folder to answer, and can put a choice
 into the answer when the person clearly chose. Only the person's Decide sends.

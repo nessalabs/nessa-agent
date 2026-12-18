@@ -2316,7 +2316,7 @@ export interface OwnerAsk {
   summary?: string
   /** Whether the recommended choice may be picked for the person when nobody answers in time. Only allowed when that choice's undo is easy; absent is never. */
   autoPick?: "allowed" | "never"
-  /** What the person needs to know to decide, in Markdown: what the agent found and the evidence. A client shows it folded under the question. */
+  /** What the person needs to know to decide, in Markdown (mermaid fences allowed): what the agent found and the evidence. A client shows it as the Context section of the decision page. */
   background?: string
   /** What the agent did to get to the question, one line each, in order. */
   steps?: string[]
@@ -2344,6 +2344,8 @@ export interface OwnerAskChoice {
   pros?: string[]
   /** Up to two lines against it. */
   cons?: string[]
+  /** The option written out, in Markdown (mermaid fences allowed): what it changes, how, and why or why not. A client shows it as the option's section of the decision page. */
+  detail?: string
 }
 /** One question an agent asked its conversation's owner with ask_owner, and what became of it: still waiting (no outcome), answered by the owner's next message, or replaced by a newer ask before anyone answered. */
 export interface OwnerDecision {

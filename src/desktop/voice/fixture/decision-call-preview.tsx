@@ -286,6 +286,7 @@ function Preview() {
                         open
                         on={{ sessionId: firstId() }}
                         onClose={() => {}}
+                        title="Decisions"
                       />
                     )}
                   </Played>

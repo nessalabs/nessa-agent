@@ -1516,6 +1516,9 @@ function ownerAsk(value: unknown): OwnerAsk {
       ...(effort === undefined ? {} : { effort }),
       ...(pros === undefined ? {} : { pros }),
       ...(cons === undefined ? {} : { cons }),
+      ...(Object.hasOwn(choice, "detail")
+        ? { detail: multiline(choice, "detail", shapeBytes("OwnerAskChoice", "detail")) }
+        : {}),
     }
   })
   if (
@@ -1544,13 +1547,19 @@ function ownerAsk(value: unknown): OwnerAsk {
       : {}),
     ...(autoPick === undefined ? {} : { autoPick }),
     ...(Object.hasOwn(ask, "background")
-      ? { background: multiline(ask, "background", 3000) }
+      ? { background: multiline(ask, "background", shapeBytes("OwnerAsk", "background")) }
       : {}),
     ...(Object.hasOwn(ask, "steps") ? { steps: lines(ask, "steps", 6) } : {}),
     ...(Object.hasOwn(ask, "askedOf")
       ? { askedOf: text(ask, "askedOf", 256, false) }
       : {}),
   }
+}
+
+function shapeBytes(shape: string, field: string): number {
+  const bound = productShape(shape)?.properties?.[field]?.["x-utf8MaxBytes"]
+  if (bound === undefined) throw new Error(`${shape}.${field} has no byte bound`)
+  return bound
 }
 
 /** A control character other than a tab or a line break. */

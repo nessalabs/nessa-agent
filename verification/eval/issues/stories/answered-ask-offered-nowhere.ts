@@ -46,10 +46,10 @@ export default story(
     await page.keyboard.press("1")
     await page.waitForFunction(
       ({ askId, label }) => {
-        const input = document.querySelector<HTMLInputElement>(
-          `[data-decisions-decide="${askId}"] [data-decisions-choice="${label}"] input`,
+        const letter = document.querySelector<HTMLElement>(
+          `[data-decisions-decide="${askId}"] [data-decisions-choice="${label}"]`,
         )
-        return input?.checked === true
+        return letter?.getAttribute("aria-checked") === "true"
       },
       { askId: asked.askId, label: first },
       { timeout: 5_000 },

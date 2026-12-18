@@ -1,5 +1,5 @@
 import { productMethodResults } from "../generated/product-shapes.js"
-import { checkedAnswer } from "../protocol/product-shape.js"
+import { checkedAnswer, productShape } from "../protocol/product-shape.js"
 import { conversationMutation } from "../protocol/conversation-validate.js"
 import { questionTargets } from "../application/question-target.js"
 import { NessaRpcError } from "../application/rpc-error.js"
@@ -1756,6 +1756,8 @@ it("keeps the channel a listed conversation is in, and refuses one the schema ca
 })
 
 it("keeps an agent's ask on its row, and refuses one past the schema's bounds", async () => {
+  const choiceDetailBytes =
+    productShape("OwnerAskChoice")?.properties?.detail?.["x-utf8MaxBytes"] ?? 0
   const ask = {
     askId: "0123456789abcdef0123456789abcdef",
     question: "Ship the Safari fix?",
@@ -1786,6 +1788,20 @@ it("keeps an agent's ask on its row, and refuses one past the schema's bounds", 
     ["a long question", { ...ask, question: "x".repeat(161) }],
     ["a key that is not one", { ...ask, askId: "ask" }],
     ["an unknown field", { ...ask, extra: true }],
+    [
+      "a choice write-up past its bound",
+      {
+        ...ask,
+        choices: [
+          { ...ask.choices[0], detail: "d".repeat(choiceDetailBytes + 1) },
+          ask.choices[1],
+        ],
+      },
+    ],
+    [
+      "a blank choice write-up",
+      { ...ask, choices: [{ ...ask.choices[0], detail: " " }, ask.choices[1]] },
+    ],
     [
       "an access past the modes",
       { ...ask, access: { mode: "ask", grants: ["a", "b", "c"] } },
@@ -1826,6 +1842,7 @@ it("keeps an agent's ask on its row, and refuses one past the schema's bounds", 
         effort: "small",
         pros: ["Fixed today"],
         cons: [],
+        detail: "Ships now.\n\n```mermaid\nflowchart LR\n  a --> b\n```",
       },
       { ...ask.choices[1], undo: "no", cons: ["A weekend broken", "Users wait"] },
     ],

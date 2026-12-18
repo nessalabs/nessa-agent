@@ -2,8 +2,8 @@
 
 ## User intent
 
-Each waiting decision has a call icon, in the Decisions view's top bar and on
-the chat's decision card. Pressing it starts a voice call that already knows
+Each waiting decision has a call icon in its decision pill, at the bottom of
+the decision page ([decision pill](decision-pill.md)). Pressing it starts a voice call that already knows
 the decision, the chat it came from and the files that chat touched; pressing
 it again ends the call. The person asks questions and thinks out loud; the
 voice reads what it needs and can put a choice into the answer. Only the

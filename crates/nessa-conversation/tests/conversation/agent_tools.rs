@@ -2401,6 +2401,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
         effort: None,
         pros: Vec::new(),
         cons: Vec::new(),
+        detail: None,
     };
     let ask = OwnerAsk {
         ask_id: "0123456789abcdef0123456789abcdef".into(),
@@ -2473,6 +2474,7 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
         effort: None,
         pros: Vec::new(),
         cons: Vec::new(),
+        detail: None,
     };
     // Asked long ago, so the default five minutes have passed.
     let ask = OwnerAsk {
@@ -3650,6 +3652,7 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         effort: None,
         pros: Vec::new(),
         cons: Vec::new(),
+        detail: None,
     };
     let ask = OwnerAsk {
         ask_id: "0123456789abcdef0123456789abcdef".into(),

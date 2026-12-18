@@ -36,6 +36,7 @@ let host: HTMLDivElement
 
 beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  Element.prototype.scrollIntoView = () => {}
   host = document.createElement("div")
   document.body.append(host)
   root = createRoot(host)
@@ -90,6 +91,7 @@ async function open(
     title?: string
     issueLink?: IssueLink
     onClose?: () => void
+    holdMs?: number
   } = {},
 ) {
   const index = testIndex()
@@ -128,7 +130,7 @@ async function open(
       <Provider store={store}>
         <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
           <DecisionsProvider source={decisions ?? records}>
-            <DecisionAnswersProvider>
+            <DecisionAnswersProvider holdMs={extra.holdMs ?? 0}>
               <TranscriptFailures />
               {extra.watchDialog && <DialogRead />}
               <DecisionsHost
@@ -158,6 +160,7 @@ function find<T extends Element = HTMLElement>(
 }
 
 const view = () => find("[data-decisions-view]")
+const waitMs = (ms: number) => new Promise((resolve) => setTimeout(resolve, ms))
 const sends = (source: ReturnType<typeof fakeSource>) =>
   source.calls.filter((call) => call[0] === "send")
 
@@ -202,15 +205,15 @@ it("shows no issue link for a decision that has none", async () => {
   expect(view().querySelector("[data-decisions-issue]")).toBeNull()
 })
 
-it("sends nothing on a pick, and the picked label on Decide, then shows the next", async () => {
+it("sends nothing on a pick, and the picked label on Go, then shows the next", async () => {
   const source = await open({ sessionId: "a" })
   const send = find<HTMLButtonElement>("[data-decisions-send]", view())
-  expect(send.disabled).toBe(true)
+  expect(find(".decision-pill-go-words", send).textContent).toBe("Go with Yes one")
   await act(async () =>
     find<HTMLElement>('[data-decisions-choice="No one"]', view()).click(),
   )
   expect(sends(source)).toEqual([])
-  expect(send.disabled).toBe(false)
+  expect(find(".decision-pill-go-words", send).textContent).toBe("Go with No one")
   await act(async () => send.click())
   await act(async () => settle(10))
   expect(sends(source)).toHaveLength(1)
@@ -250,7 +253,7 @@ async function queueAnswer(decisions?: DecisionSource) {
   )
   const button = find<HTMLButtonElement>("[data-decisions-send]", view())
   expect(button.disabled).toBe(true)
-  expect(button.textContent).toBe("Queued")
+  expect(find(".decision-pill-go-words", button).textContent).toBe("Queued")
   return { source, row }
 }
 
@@ -393,7 +396,7 @@ it.each(["unsent", "opening"])(
     ])
     expect(source.store.getState().workspace.outbox.a).toHaveLength(1)
     expect(send.disabled).toBe(true)
-    expect(send.textContent).toBe("Sending")
+    expect(find(".decision-pill-go-words", send).textContent).toBe("Sending")
     await act(async () => source.release("send"))
     expect(inFrontAsk()).toBe("two")
   },
@@ -618,7 +621,9 @@ it.each(["delivered", "failed"] as const)(
     source.hold("transcript")
     await act(async () => find("[data-unsent-retry]", host).click())
     expect(source.store.getState().workspace.outbox.a[0]).toBe(row)
-    expect(find("[data-decisions-send]", view()).textContent).toBe("Sending")
+    expect(
+      find(".decision-pill-go-words", find("[data-decisions-send]", view())).textContent,
+    ).toBe("Sending")
     expect(records.decisions).not.toHaveBeenCalled()
     if (result === "delivered")
       source.transcripts.set("a", {
@@ -880,8 +885,8 @@ it("keeps J, K and number keys to themselves while Accept all is open", async ()
   await act(async () => find<HTMLElement>("[data-decisions-accept-all]", view()).click())
   expect(inFrontAsk()).toBe("one")
   expect(
-    find<HTMLInputElement>('[data-decisions-choice="Yes one"] input', view()).checked,
-  ).toBe(false)
+    find('[data-decisions-choice="Yes one"]', view()).getAttribute("aria-checked"),
+  ).toBe("false")
 })
 
 it("ticks only easy-to-undo suggestions in Accept all, and sends each ticked one", async () => {
@@ -932,14 +937,14 @@ it("leaves a replaced ask unticked in Accept all, so nothing unseen is sent", as
   )
 })
 
-it("moves focus to the next decision's choices after Decide", async () => {
+it("moves focus to the next decision's Go after an answer goes", async () => {
   await open({ sessionId: "a" })
   await act(async () => find('[data-decisions-choice="No one"]', view()).click())
   await act(async () => find<HTMLButtonElement>("[data-decisions-send]", view()).click())
   await act(async () => settle(10))
   const next = find('[data-decisions-decide="two"]', view())
   expect(next.contains(document.activeElement)).toBe(true)
-  expect(document.activeElement?.tagName).toBe("INPUT")
+  expect(document.activeElement?.hasAttribute("data-decisions-send")).toBe(true)
 })
 
 it("shows auto-pick's countdown and Wait for me beside the choices", async () => {
@@ -999,11 +1004,18 @@ it("counts k / n and steps with J and K, without wrapping", async () => {
   expect(inFrontAsk()).toBe("one")
 })
 
-it("picks a choice with its number key and sends with ⌘↵", async () => {
+it("picks a choice with its number or letter key and sends with ⌘↵", async () => {
   const source = await open({ sessionId: "a" })
+  const checked = (label: string) =>
+    find(`[data-decisions-choice="${label}"]`, view()).getAttribute("aria-checked")
   await press("2")
+  expect(checked("No one")).toBe("true")
+  await press("a")
+  expect(checked("Yes one")).toBe("true")
+  await press("b")
+  expect(checked("No one")).toBe("true")
   expect(
-    find<HTMLInputElement>('[data-decisions-choice="No one"] input', view()).checked,
+    find('[data-decisions-option="No one"]', view()).hasAttribute("data-picked"),
   ).toBe(true)
   expect(sends(source)).toEqual([])
   await press("Enter", { metaKey: true })
@@ -1011,13 +1023,96 @@ it("picks a choice with its number key and sends with ⌘↵", async () => {
   expect(sends(source)[0]?.[1]).toMatchObject({ sessionId: "a", text: "No one" })
 })
 
-it("lists each choice's facts under it, and says what the agent suggests and why", async () => {
+it("[DPILL-002|test|page-reads-as-a-doc] reads as a doc: recommendation, context, the recommended option, then the others", async () => {
+  await open({ sessionId: "b" })
+  const brief = find("[data-decisions-brief]", view())
+  const headings = [...brief.querySelectorAll("h4")].map((each) => each.textContent)
+  expect(headings).toEqual(["Recommended", "Alternatives", "Side by side"])
+  expect(
+    [...brief.querySelectorAll("[data-decisions-option]")].map((each) =>
+      each.getAttribute("data-decisions-option"),
+    ),
+  ).toEqual(["Yes two", "No two"])
+  expect(find("[data-decisions-compare]", brief).textContent).toContain("Can't undo")
+})
+
+it("[DPILL-003|test|pill-go-recommended] goes with the recommended option when nothing is picked", async () => {
+  const source = await open({ sessionId: "a" })
+  await act(async () => find<HTMLButtonElement>("[data-decisions-send]", view()).click())
+  await act(async () => settle(10))
+  expect(sends(source)[0]?.[1]).toMatchObject({ sessionId: "a", text: "Yes one" })
+})
+
+it("[DPILL-004|test|undo-sends-nothing] holds the answer with Undo, and Undo sends nothing", async () => {
+  const source = await open({ sessionId: "a" }, undefined, { holdMs: 40 })
+  await act(async () => find('[data-decisions-choice="No one"]', view()).click())
+  await act(async () => find<HTMLButtonElement>("[data-decisions-send]", view()).click())
+  expect(find("[data-decisions-held]", view()).textContent).toBe("Sending No one")
+  await act(async () => find<HTMLButtonElement>("[data-decisions-undo]", view()).click())
+  await act(async () => waitMs(80))
+  expect(sends(source)).toEqual([])
+  expect(
+    find('[data-decisions-choice="No one"]', view()).getAttribute("aria-checked"),
+  ).toBe("true")
+  await act(async () => find<HTMLButtonElement>("[data-decisions-send]", view()).click())
+  await act(async () => waitMs(80))
+  expect(sends(source).map((call) => call[1])).toEqual([
+    expect.objectContaining({ sessionId: "a", text: "No one", expectedAskId: "one" }),
+  ])
+})
+
+it("[DPILL-005|test|replaced-during-hold] sends nothing when the ask is replaced during the hold", async () => {
+  const source = await open({ sessionId: "a" }, undefined, { holdMs: 40 })
+  await act(async () => find<HTMLButtonElement>("[data-decisions-send]", view()).click())
+  act(() =>
+    source.emit({
+      kind: "session",
+      session: summary("a", "desktop", 300, "needs-you", {
+        ask: ask("three", "no"),
+        revision: 2,
+      }),
+    }),
+  )
+  await act(async () => waitMs(80))
+  expect(sends(source)).toEqual([])
+})
+
+it("[DPILL-005|test|close-releases] sends the held answer at once when the page closes", async () => {
+  let closed = 0
+  const source = await open({ sessionId: "a" }, undefined, {
+    holdMs: 60_000,
+    onClose: () => (closed += 1),
+  })
+  await act(async () => find<HTMLButtonElement>("[data-decisions-send]", view()).click())
+  expect(sends(source)).toEqual([])
+  await act(async () => find<HTMLButtonElement>('[aria-label="Close"]', view()).click())
+  await act(async () => settle(10))
+  expect(closed).toBe(1)
+  expect(sends(source)[0]?.[1]).toMatchObject({ sessionId: "a", text: "Yes one" })
+})
+
+it("[DPILL-004|test|second-hold-sends-the-first] holding the next decision's answer sends the held one first", async () => {
+  const source = await open({ sessionId: "a" }, undefined, { holdMs: 60_000 })
+  await act(async () => find<HTMLButtonElement>("[data-decisions-send]", view()).click())
+  expect(sends(source)).toEqual([])
+  await act(async () =>
+    find<HTMLButtonElement>('[data-decisions-step="next"]', view()).click(),
+  )
+  await act(async () => find<HTMLButtonElement>("[data-decisions-send]", view()).click())
+  await act(async () => settle(10))
+  expect(sends(source).map((call) => call[1])).toEqual([
+    expect.objectContaining({ sessionId: "a", text: "Yes one", expectedAskId: "one" }),
+  ])
+  expect(find("[data-decisions-held]", view()).textContent).toBe("Sending Yes two")
+})
+
+it("lists each option's facts under it, and says what the agent recommends and why", async () => {
   await open({ sessionId: "b" })
   expect(
-    view().querySelector('[data-decisions-choice="Yes two"] [data-decisions-facts]'),
+    view().querySelector('[data-decisions-option="Yes two"] [data-decisions-facts]'),
   ).not.toBeNull()
   expect(find("[data-decisions-reason]", view()).textContent).toBe(
-    "Claude suggests Yes two: Why yes on two.",
+    "RecommendationYes two. Why yes on two.",
   )
 })
 

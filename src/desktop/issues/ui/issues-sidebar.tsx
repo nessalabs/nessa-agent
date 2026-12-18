@@ -19,7 +19,7 @@ import {
 } from "../../workspace/adapters/store/hooks"
 import {
   selectChannels,
-  selectWaitingDecisions,
+  selectWaitingDecisionCount,
 } from "../../workspace/adapters/store/selectors"
 import { useRowFocusKept } from "../../workspace/ui/row-focus"
 import { ChannelSettingsButton } from "../../workspace/ui/channel-settings/channel-settings"
@@ -74,7 +74,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
     selectIssuesShown(state as unknown as { issues: IssuesState }),
   )
   const channels = useWorkspaceSelector(selectChannels)
-  const needs = useWorkspaceSelector(selectWaitingDecisions).length
+  const needs = useWorkspaceSelector(selectWaitingDecisionCount)
   const every = useEveryCopies()
   const { computers, filter, choose } = useComputers()
   const copies = every.filter(({ gatewayId }) => shows(filter, gatewayId))

@@ -6096,7 +6096,7 @@
           "minLength": 1,
           "maxLength": 3000,
           "x-utf8MaxBytes": 3000,
-          "description": "What the person needs to know to decide, in Markdown: what the agent found and the evidence. A client shows it folded under the question."
+          "description": "What the person needs to know to decide, in Markdown (mermaid fences allowed): what the agent found and the evidence. A client shows it as the Context section of the decision page."
         },
         "steps": {
           "type": "array",
@@ -6194,6 +6194,13 @@
             "x-utf8MaxBytes": 120
           },
           "description": "Up to two lines against it."
+        },
+        "detail": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2000,
+          "x-utf8MaxBytes": 2000,
+          "description": "The option written out, in Markdown (mermaid fences allowed): what it changes, how, and why or why not. A client shows it as the option's section of the decision page."
         }
       },
       "required": ["label", "consequence"]

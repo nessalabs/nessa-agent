@@ -146,9 +146,6 @@ export default story(
       await card.waitFor({ state: "visible", timeout: STEP_MS })
       const suggestion = ASK.choices[ASK.recommended].label
       assert.ok((await card.getByText(ASK.question).count()) > 0)
-      assert.ok(
-        (await card.getByText(`suggests ${suggestion}`, { exact: false }).count()) > 0,
-      )
 
       await card.locator("[data-owner-ask-decide]").click({ timeout: STEP_MS })
       const view = window.page.locator(chat.decisionsView)
@@ -158,7 +155,7 @@ export default story(
       assert.equal(await decide.locator("[data-decisions-suggested]").count(), 1)
       assert.ok(
         (await decide
-          .locator(`[data-decisions-choice="${suggestion}"] [data-decisions-suggested]`)
+          .locator(`[data-decisions-option="${suggestion}"] [data-decisions-suggested]`)
           .count()) > 0,
       )
       for (const choice of ASK.choices) {

@@ -1,7 +1,8 @@
 use nessa_protocol::conversation::view::{
     AskEffort, AskUndo, AutoPick, OwnerAsk, OwnerAskChoice, MAX_ASK_BACKGROUND_BYTES,
-    MAX_ASK_CHOICES, MAX_ASK_DETAILS, MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES,
-    MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_BYTES, MAX_ASK_STEPS, MAX_ASK_STEP_BYTES, MIN_ASK_CHOICES,
+    MAX_ASK_CHOICES, MAX_ASK_CHOICE_DETAIL_BYTES, MAX_ASK_DETAILS, MAX_ASK_DETAIL_BYTES,
+    MAX_ASK_LABEL_BYTES, MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_BYTES, MAX_ASK_STEPS,
+    MAX_ASK_STEP_BYTES, MIN_ASK_CHOICES,
 };
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
@@ -52,6 +53,8 @@ struct AskChoice {
     pros: Option<Vec<String>>,
     #[serde(default, deserialize_with = "supplied")]
     cons: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "supplied")]
+    detail: Option<String>,
 }
 impl Ask {
     pub(crate) fn kept(self) -> Result<OwnerAsk, String> {
@@ -68,6 +71,7 @@ impl Ask {
                     effort: choice.effort,
                     pros: trimmed(choice.pros),
                     cons: trimmed(choice.cons),
+                    detail: choice.detail.map(|detail| detail.trim().to_owned()),
                 })
                 .collect(),
             recommended: self.recommended,
@@ -112,6 +116,7 @@ pub fn owner_ask_input_schema() -> Value {
                         "effort": {"type": "string", "enum": ["small", "medium", "large"], "description": "How much work it is."},
                         "pros": {"type": "array", "maxItems": MAX_ASK_DETAILS, "items": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_DETAIL_BYTES}, "description": "One line each for it."},
                         "cons": {"type": "array", "maxItems": MAX_ASK_DETAILS, "items": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_DETAIL_BYTES}, "description": "One line each against it."},
+                        "detail": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_CHOICE_DETAIL_BYTES, "description": "Optional. This option written out in Markdown for a decision that needs it: what it changes and how, a ```mermaid sequence diagram or chart when the flow matters, and why or why not. The person reads it as a section of a short design document; leave it out for a quick choice."},
                     },
                     "required": ["label", "consequence"],
                     "additionalProperties": false,
@@ -120,7 +125,7 @@ pub fn owner_ask_input_schema() -> Value {
             "recommended": {"type": "integer", "minimum": 0, "maximum": MAX_ASK_CHOICES - 1, "description": "Index into choices of the one you recommend."},
             "reason": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LINE_BYTES, "description": "Why you recommend it, in one line."},
             "summary": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LINE_BYTES, "description": "One line under the question: what it is about, readable without the chat above."},
-            "background": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_BACKGROUND_BYTES, "description": "Optional. What the person needs to decide well when it is not obvious, in Markdown: what you found, the evidence (a log line, a table, the files involved), and what each choice would really change. Shown folded under the question; leave it out for a quick choice."},
+            "background": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_BACKGROUND_BYTES, "description": "Optional. What the person needs to decide well when it is not obvious, in Markdown: what you found, the evidence (a log line, a table, the files involved), and what each choice would really change. Shown as the Context section of the decision page, where ```mermaid diagrams and charts get room; leave it out for a quick choice."},
             "steps": {"type": "array", "maxItems": MAX_ASK_STEPS, "items": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_STEP_BYTES}, "description": "Optional. What you did to get to this question, one short line each, in order."},
             "autoPick": {"type": "string", "enum": ["allowed", "never"], "description": "allowed lets the person's settings pick your recommended choice when they do not answer in time; only when that choice's undo is easy. Leave it out, or never, for anything destructive, paid, or that leaves the machine."},
         },

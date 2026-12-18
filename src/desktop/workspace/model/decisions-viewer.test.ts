@@ -482,3 +482,110 @@ it("[MODEL-080|test|answer-delivery] counts only the original late answer once a
   expect(confirmed.unsure).not.toContain("a1")
   expect(viewerReducer(confirmed, late)).toBe(confirmed)
 })
+
+describe("Hold an answer before it leaves (DecisionAnswerHold.tla)", () => {
+  const listed = [waiting("c1", "a1"), waiting("c2", "b1")]
+  const hold = (state: ViewerState, sessionId: string, item: string, now = listed) =>
+    viewerReducer(state, { type: "hold", sessionId, item, text: "Ship", listed: now })
+
+  it("holds one answer at a time, and only for an ask the list names", () => {
+    const viewer = openViewer(listed, undefined)
+    const held = hold(viewer, "c1", "a1")
+    expect(held.held).toEqual({ sessionId: "c1", item: "a1", text: "Ship" })
+    expect(hold(held, "c2", "b1")).toBe(held)
+    expect(hold(viewer, "c1", "gone")).toBe(viewer)
+    expect(
+      viewerReducer(viewer, {
+        type: "hold",
+        sessionId: "c1",
+        item: "a1",
+        text: "  ",
+        listed,
+      }),
+    ).toBe(viewer)
+  })
+
+  it("lets nothing go to the held chat, and keeps its pick, until the hold ends", () => {
+    const held = hold(openViewer(listed, undefined), "c1", "a1")
+    expect(canSend(held, listed, "c1", "a1")).toBe(false)
+    expect(canSend(held, listed, "c2", "b1")).toBe(true)
+    expect(
+      viewerReducer(held, { type: "draft", askId: "a1", draft: { choice: 1 } }),
+    ).toBe(held)
+    const released = viewerReducer(held, { type: "release", item: "a1" })
+    expect(released.held).toBeUndefined()
+    expect(canSend(released, listed, "c1", "a1")).toBe(true)
+  })
+
+  it("lets Undo and release end only the hold they name", () => {
+    const held = hold(openViewer(listed, undefined), "c1", "a1")
+    expect(viewerReducer(held, { type: "unhold", item: "b1" })).toBe(held)
+    expect(viewerReducer(held, { type: "unhold", item: "a1" }).held).toBeUndefined()
+    expect(viewerReducer(held, { type: "release", item: "b1" })).toBe(held)
+  })
+
+  it("keeps the model's rules over random runs of hold, undo, release and replace", () => {
+    for (let seed = 1; seed <= 200; seed += 1) {
+      const random = mulberry32(seed)
+      let gateway: string | undefined = "a1"
+      let list = [waiting("c1", "a1")]
+      let next = 2
+      let viewer = openViewer(list, undefined)
+      const undone = new Set<string>()
+      const counted = new Map<string, number>()
+      let holds = 0
+      for (let step = 0; step < 40; step += 1) {
+        const roll = random()
+        if (roll < 0.15) {
+          gateway = `a${next}`
+          next += 1
+        } else if (roll < 0.3) {
+          list = gateway ? [waiting("c1", gateway)] : []
+          viewer = viewerReducer(viewer, { type: "listed", listed: list })
+        } else if (roll < 0.5) {
+          const front = list[0]
+          if (front) {
+            const after = hold(viewer, "c1", front.item, list)
+            if (after !== viewer) holds += 1
+            viewer = after
+          }
+        } else if (roll < 0.65) {
+          const item = viewer.held?.item
+          if (item) {
+            undone.add(`${item}#${holds}`)
+            viewer = viewerReducer(viewer, { type: "unhold", item })
+          }
+        } else {
+          const kept = viewer.held
+          if (!kept) continue
+          viewer = viewerReducer(viewer, { type: "release", item: kept.item })
+          if (undone.has(`${kept.item}#${holds}`))
+            throw new Error(`NoSendAfterUndo broke at seed ${seed} step ${step}`)
+          const sent = viewerReducer(viewer, {
+            type: "send",
+            sessionId: "c1",
+            item: kept.item,
+            message: { id: `m${step}`, text: kept.text },
+            listed: list,
+          })
+          if (sent === viewer) continue
+          if (!list.some((each) => each.item === kept.item))
+            throw new Error(`NoStaleRelease broke at seed ${seed} step ${step}`)
+          if (gateway === kept.item) {
+            counted.set(kept.item, (counted.get(kept.item) ?? 0) + 1)
+            gateway = undefined
+          }
+          viewer = viewerReducer(sent, {
+            type: "settled",
+            sessionId: "c1",
+            item: kept.item,
+            outcome: "sent",
+            listed: list,
+          })
+        }
+      }
+      for (const [item, count] of counted)
+        if (count > 1) throw new Error(`AnsweredOnce broke for ${item} at seed ${seed}`)
+    }
+  })
+})
