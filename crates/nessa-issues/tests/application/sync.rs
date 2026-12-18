@@ -127,12 +127,12 @@ impl Hub {
             let _ = began.send(());
             let _ = release.await;
         }
-        let more = github
-            .paging
-            .fetch_update(Ordering::SeqCst, Ordering::SeqCst, |left| {
-                left.checked_sub(1)
-            })
-            .is_ok();
+        let left = github.paging.load(Ordering::SeqCst);
+        let more = left > 0
+            && github
+                .paging
+                .compare_exchange(left, left - 1, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok();
         let issues = github.issues.lock().unwrap().clone();
         let handles = issues.keys().map(|number| github.handle(*number)).collect();
         let links = self
