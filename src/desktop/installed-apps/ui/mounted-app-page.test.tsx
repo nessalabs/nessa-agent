@@ -108,6 +108,21 @@ describe("prepareMountedPackage (MNTAPP-003)", () => {
     }
   })
 
+  it("preserves deferred execution when inlining <script defer src>", async () => {
+    const pkg = await buildStaticPackage("deferred-app", {
+      "index.html":
+        '<!doctype html><head><script defer src="./init.js"></script></head><body><div id="root"></div></body>',
+      "init.js": 'document.getElementById("root").textContent = "Ready";',
+    })
+    const result = await prepareMountedPackage(pkg)
+    expect(result.kind).toBe("ready")
+    if (result.kind === "ready") {
+      expect(result.html).toContain(
+        '<script>document.addEventListener("DOMContentLoaded",function(){document.getElementById("root").textContent = "Ready";});</script>',
+      )
+    }
+  })
+
   it("refuses dynamic server packages cleanly in Slice 1", async () => {
     const pkg = await buildStaticPackage(
       "dynamic-app",

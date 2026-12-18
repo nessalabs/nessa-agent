@@ -137,6 +137,8 @@ export function InstalledAppsProvider({
       ) {
         return undefined
       }
+      changes.current += 1
+      revision.current += 1
       setListing((prev) =>
         prev.kind === "ready"
           ? {
@@ -149,6 +151,7 @@ export function InstalledAppsProvider({
             }
           : prev,
       )
+      setNonce((n) => n + 1)
       return updated
     },
     [makeRequestId],

@@ -321,7 +321,11 @@ export async function prepareMountedPackage(
     if (!bytes) return { kind: "refused", reason: "unresolvable_asset" }
     const js = decodeUtf8(bytes)
     if (js === null) return { kind: "refused", reason: "invalid_manifest" }
-    const inlined = `<script>${escapeCloseTag(js, "script")}</script>`
+    const deferred = /(?:^|\s)defer(?:\s*=|\s|$)/i.test(attrs)
+    const body = escapeCloseTag(js, "script")
+    const inlined = deferred
+      ? `<script>document.addEventListener("DOMContentLoaded",function(){${body}});</script>`
+      : `<script>${body}</script>`
     html = html.replace(full, () => inlined)
   }
 
