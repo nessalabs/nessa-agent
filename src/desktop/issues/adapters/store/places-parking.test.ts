@@ -304,3 +304,48 @@ describe("browsers agents can reach", () => {
     ])
   })
 })
+
+describe("closing a Recents row", () => {
+  const twoSpaces = () => {
+    let state = placesReducer(
+      undefined,
+      placesActions.splitToTab({
+        kind: "chat",
+        project: "~general/a",
+        lead: false,
+        sessionId: "a",
+      }),
+    )
+    state = placesReducer(
+      state,
+      placesActions.splitToTab({
+        kind: "chat",
+        project: "~general/b",
+        lead: false,
+        sessionId: "b",
+      }),
+    )
+    return placesReducer(
+      state,
+      placesActions.projectShown({ project: "p", draftId: "d" }),
+    )
+  }
+
+  it("keeps the shown place when the row is not shown", () => {
+    const state = placesReducer(
+      twoSpaces(),
+      placesActions.spaceClosed({ space: "~general/a" }),
+    )
+    expect(state.shown).toEqual({ kind: "project", project: "p" })
+    expect(spacesOf(state.projects, state.parking)).toEqual(["~general/b"])
+  })
+
+  it("moves to the next row when the shown row closes", () => {
+    let state = placesReducer(
+      twoSpaces(),
+      placesActions.projectShown({ project: "~general/a", draftId: "d" }),
+    )
+    state = placesReducer(state, placesActions.spaceClosed({ space: "~general/a" }))
+    expect(state.shown).toEqual({ kind: "project", project: "~general/b" })
+  })
+})

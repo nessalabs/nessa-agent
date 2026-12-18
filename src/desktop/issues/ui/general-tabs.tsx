@@ -16,7 +16,6 @@ import {
   type IssuesState,
 } from "../adapters/store/issues-store"
 import {
-  closeTab,
   openGeneralSpace,
   parkSpace,
   showProject,
@@ -57,11 +56,7 @@ export function GeneralTabs({ active }: { active: boolean }) {
     sidebar?.dispatch({ type: "workspaceMoved" })
     dispatch(showContent({ content: "panes" }))
   }
-  const closeSpace = (space: string) => {
-    for (const tab of projects[space]?.tabs ?? []) dispatch(closeTab(space, tab.id))
-    for (const each of parking.parked)
-      if (each.project === space) dispatch(issuesActions.parkedClosed({ key: each.key }))
-  }
+  const closeSpace = (space: string) => dispatch(issuesActions.spaceClosed({ space }))
   return (
     <>
       <div className="issues-side-head" data-plain="" data-recents-zone="">

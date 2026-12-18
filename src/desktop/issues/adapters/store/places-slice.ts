@@ -138,6 +138,29 @@ export function tabsMovedBetween(
   }
 }
 
+export function spaceClosed(state: PlacesState, space: string): PlacesState {
+  if (!isGeneral(space)) return state
+  const held = Object.hasOwn(state.projects, space)
+  const parking = parkedWithout(state.parking, (_, home) => home === space)
+  if (!held && parking === state.parking) return state
+  const projects = Object.fromEntries(
+    Object.entries(state.projects).filter(([project]) => project !== space),
+  )
+  const wasShown = state.shown.kind === "project" && state.shown.project === space
+  const next = Object.keys(projects).find(
+    (project) =>
+      isGeneral(project) &&
+      ((projects[project]?.tabs.length ?? 0) > 0 ||
+        parking.parked.some((each) => each.project === project)),
+  )
+  const shown: IssuesShown = !wasShown
+    ? state.shown
+    : next
+      ? { kind: "project", project: next }
+      : { kind: "panes" }
+  return { ...state, projects, parking, shown }
+}
+
 export function projectMovedBefore(
   state: PlacesState,
   project: string,
@@ -300,6 +323,8 @@ const placesSlice = createSlice({
         ? tabsMovedBetween(state, payload.project, payload.into, [payload.tab])
         : state
     },
+    spaceClosed: (state, { payload }: PayloadAction<{ space: string }>) =>
+      spaceClosed(state, payload.space),
     spaceMoved: (
       state,
       { payload }: PayloadAction<{ space: string; before: string | null }>,
