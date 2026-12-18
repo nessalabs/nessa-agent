@@ -46,6 +46,8 @@ Sources:
 - The panel's ask card, the per-chat decisions dialog and the native
   question card in chat keep their compact form: they show neither the
   background nor the write-ups. The voice call's brief reads both.
+- The Decisions list keeps the app sidebar's columns (heading at 24 px,
+  row text at 48 px) rather than the mock's single edge.
 - No keyboard legend under the pill: the app teaches shortcuts through
   button labels and titles, not key-hint strips.
 - Charts in write-ups follow the code block mode the window sets

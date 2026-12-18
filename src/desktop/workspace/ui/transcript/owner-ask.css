@@ -141,4 +141,5 @@
 
 .workspace-transcript-inner > .decision-chat-pill-dock {
   margin-top: auto;
+  margin-bottom: -14px;
 }

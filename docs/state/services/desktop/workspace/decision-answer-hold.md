@@ -4,6 +4,7 @@ title: Hold an answer before it leaves
 kind: statechart
 status: implemented
 parent: desktop-workspace
+sourceRevision: "d46a94d36b29135617e13d7716f62e188d9ea3ba"
 summary: An answer picked on the decision pill waits a few seconds with Undo
   before it is sent. Undo sends nothing, only one answer is held at a time, and
   a held answer is released only while the window's list still asks that exact
