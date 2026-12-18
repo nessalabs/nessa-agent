@@ -41,6 +41,8 @@ export function addressRows(
   return [primary, ...ask, ...shown(parsed.kind === "site" ? parsed.url : null)]
 }
 
+const titleBreak = /\s+[·|–—-]\s+|\s+\/\s+/
+
 export function shownAddress(
   url: string,
   title: string | null,
@@ -48,10 +50,11 @@ export function shownAddress(
   host: string
   rest: string
 } {
-  if (!URL.canParse(url)) return { host: url, rest: "" }
-  const at = new URL(url)
-  const host = at.host.replace(/^www\./, "")
+  const host = URL.canParse(url) ? new URL(url).host.replace(/^www\./, "") : url
   const label = title?.trim() ?? ""
   if (!label || label.toLowerCase() === host.toLowerCase()) return { host, rest: "" }
-  return { host, rest: label }
+  const parts = label.split(titleBreak).filter(Boolean)
+  if (parts.length < 2) return { host: label, rest: "" }
+  const site = parts.at(-1) ?? label
+  return { host: site, rest: parts.slice(0, -1).join(" / ") }
 }

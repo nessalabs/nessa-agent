@@ -13,6 +13,7 @@ import type { BrowserControls } from "../../browser/browser-view"
 import { engineLabel, templateOf, useSearchEngine } from "../../browser/search-engine"
 import { listHistory, listenHistory, type Visit } from "../../browser/browser-everyday"
 import { browserFavicons } from "../../browser/favicon-cache"
+import { useNewTabRecentsPreference } from "../../adapters/window-preferences"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { ListRow } from "../../ui/list-row"
 import {
@@ -93,6 +94,7 @@ export function NewTab({
   const allTerminals = useMemo(() => Object.values(terminals), [terminals])
   const [engine] = useSearchEngine()
   const visits = useVisits(query)
+  const [showRecents] = useNewTabRecentsPreference()
   const recent = useVisits("")
   const rows = useMemo(
     () =>
@@ -257,7 +259,7 @@ export function NewTab({
                 onOpen={() => choose({ kind: "browser", url: "" })}
               />
             </div>
-            {recent.length > 0 ? (
+            {showRecents === "on" && recent.length > 0 ? (
               <>
                 <h2 className="project-new-tab-head">Recent</h2>
                 <div className="project-new-tab-recent">

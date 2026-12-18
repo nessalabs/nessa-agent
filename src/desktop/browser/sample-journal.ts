@@ -8,7 +8,7 @@ const seeds: readonly (readonly [string, string, number])[] = [
     "Pull requests · nessalabs/nessa-agent",
     4,
   ],
-  ["https://docs.nessalabs.com/guides/projects", "Projects · Nessa docs", 12],
+  ["https://docs.nessalabs.com/guides/projects", "Projects · Nessa Docs", 12],
   ["https://nessalabs.com/", "Nessa", 25],
   ["https://www.youtube.com/", "YouTube", 48],
   ["https://x.com/home", "Home / X", 70],

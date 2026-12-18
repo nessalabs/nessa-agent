@@ -75,7 +75,18 @@ export function dragToZone(
   const startX = event.clientX
   const startY = event.clientY
   const source = event.currentTarget
+  const pointer = event.pointerId
   let moving = false
+  const hold = (native: Event) => native.preventDefault()
+  const release = () => {
+    window.removeEventListener("pointermove", move)
+    window.removeEventListener("pointerup", end)
+    window.removeEventListener("pointercancel", cancel)
+    window.removeEventListener("dragstart", hold, true)
+    window.removeEventListener("selectstart", hold, true)
+    if (source.hasPointerCapture?.(pointer)) source.releasePointerCapture(pointer)
+    document.body.classList.remove("is-parking")
+  }
   const move = (at: PointerEvent) => {
     if (!moving && Math.hypot(at.clientX - startX, at.clientY - startY) < threshold)
       return
@@ -93,10 +104,7 @@ export function dragToZone(
     })
   }
   const end = (at: PointerEvent) => {
-    window.removeEventListener("pointermove", move)
-    window.removeEventListener("pointerup", end)
-    window.removeEventListener("pointercancel", cancel)
-    document.body.classList.remove("is-parking")
+    release()
     const dropped = moving && overZone(zone, at.clientX, at.clientY)
     const target = dropped ? document.querySelector<HTMLElement>(landOn ?? zone) : null
     if (target && kind === "tab") {
@@ -124,13 +132,17 @@ export function dragToZone(
     if (dropped) onDrop()
   }
   const cancel = () => {
-    window.removeEventListener("pointermove", move)
-    window.removeEventListener("pointerup", end)
-    window.removeEventListener("pointercancel", cancel)
-    document.body.classList.remove("is-parking")
+    release()
     set({ kind: "idle" })
   }
   window.addEventListener("pointermove", move)
   window.addEventListener("pointerup", end)
   window.addEventListener("pointercancel", cancel)
+  window.addEventListener("dragstart", hold, true)
+  window.addEventListener("selectstart", hold, true)
+  try {
+    source.setPointerCapture(pointer)
+  } catch {
+    return
+  }
 }

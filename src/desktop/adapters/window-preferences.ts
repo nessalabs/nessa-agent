@@ -1,5 +1,5 @@
 import { useLayoutEffect } from "react"
-import { parseFlag } from "../model/window-preferences"
+import { parseFlag, parseOptIn } from "../model/window-preferences"
 import { parsePanel, serializePanel } from "../model/right-panel"
 import { storedPreference } from "./stored-preference"
 
@@ -60,4 +60,10 @@ export const usePanelPreference = storedPreference({
   event: "nessa:desktop-right-panel",
   parse: parsePanel,
   serialize: serializePanel,
+}).usePreference
+
+export const useNewTabRecentsPreference = storedPreference({
+  key: "nessa.desktop.new-tab-recents",
+  event: "nessa:desktop-new-tab-recents",
+  parse: parseOptIn,
 }).usePreference
