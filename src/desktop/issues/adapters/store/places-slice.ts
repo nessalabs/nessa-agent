@@ -126,10 +126,15 @@ export function tabsMovedBetween(
     tabs: [...target.tabs.filter((tab) => !ids.includes(tab.id)), ...moving],
     front,
   }
+  const landed = new Set(moving.map((tab) => tab.id))
   return {
     ...state,
     shown: { kind: "project", project: into },
     projects,
+    parking: parkedWithout(
+      state.parking,
+      (tab, home) => home === into && landed.has(tab.id),
+    ),
   }
 }
 
@@ -435,7 +440,12 @@ export function sessionsRenamed(
       )
     if (kept !== tabs) projects = { ...projects, [project]: kept }
   }
-  return projects === state.projects ? state : { ...state, projects }
+  let parking = state.parking
+  for (const [from, to] of renamed)
+    parking = parkingModel.renameParkedSession(parking, from, to)
+  return projects === state.projects && parking === state.parking
+    ? state
+    : { ...state, projects, parking }
 }
 
 export function sessionsGone(state: PlacesState, gone: ReadonlySet<string>): PlacesState {

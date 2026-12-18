@@ -1,4 +1,4 @@
-import type { ProjectTab } from "./project-tabs"
+import { chatTabId, type ProjectTab } from "./project-tabs"
 
 export interface ParkedTab {
   readonly key: string
@@ -87,4 +87,20 @@ export function parkingIn(parking: Parking, project: string): Parking {
   const parked = parking.parked.filter((each) => each.project === project)
   const front = parked.some((each) => each.key === parking.front) ? parking.front : null
   return { parked, front }
+}
+
+export function renameParkedSession(parking: Parking, from: string, to: string): Parking {
+  const at = parking.parked.find(
+    (each) => each.tab.kind === "chat" && each.tab.sessionId === from,
+  )
+  if (!at) return parking
+  const tab: ProjectTab = { kind: "chat", id: chatTabId(to), sessionId: to }
+  const key = parkedKey(at.project, tab.id)
+  if (parkedOf(parking, key)) return parking
+  return {
+    parked: parking.parked.map((each) =>
+      each === at ? { key, project: at.project, tab } : each,
+    ),
+    front: parking.front === at.key ? key : parking.front,
+  }
 }

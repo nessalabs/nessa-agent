@@ -12,7 +12,9 @@ import {
   placesActions,
   placesReducer,
   sessionsGone,
+  sessionsRenamed,
   shownTab,
+  tabsMovedBetween,
 } from "./places-slice"
 
 const withChats = (): PlacesState => {
@@ -215,5 +217,60 @@ describe("what can be parked", () => {
     for (const tab of refused) expect(canPark(tab)).toBe(false)
     expect(canPark({ kind: "chat", id: "c", sessionId: "s" })).toBe(true)
     expect(canPark({ kind: "terminal", id: "t", terminalId: "x" })).toBe(true)
+  })
+})
+
+describe("parked tabs stay one copy", () => {
+  it("drops the parked copy when the same chat moves into its project", () => {
+    let state = placesReducer(
+      undefined,
+      placesActions.splitToTab({
+        kind: "chat",
+        project: "p",
+        lead: false,
+        sessionId: "s",
+      }),
+    )
+    state = placesReducer(
+      state,
+      placesActions.tabParked({ project: "p", tab: tabIdOf(state, "p", "s") }),
+    )
+    state = placesReducer(
+      state,
+      placesActions.splitToTab({
+        kind: "chat",
+        project: "~general/one",
+        lead: false,
+        sessionId: "s",
+      }),
+    )
+    state = tabsMovedBetween(state, "~general/one", "p", [
+      tabIdOf(state, "~general/one", "s"),
+    ])
+    expect(state.projects.p?.tabs.map((tab) => tab.id)).toEqual(["chat:s"])
+    expect(state.parking.parked).toEqual([])
+  })
+
+  it("renames a parked draft when its id is requalified", () => {
+    let state = placesReducer(
+      undefined,
+      placesActions.splitToTab({
+        kind: "chat",
+        project: "p",
+        lead: false,
+        sessionId: "a:d",
+      }),
+    )
+    state = placesReducer(
+      state,
+      placesActions.tabParked({ project: "p", tab: tabIdOf(state, "p", "a:d") }),
+    )
+    state = placesReducer(
+      state,
+      placesActions.parkedShown({ key: parkedKeyOf(state, "a:d") }),
+    )
+    state = sessionsRenamed(state, new Map([["a:d", "b:d"]]))
+    expect(state.parking.parked.map((each) => each.key)).toEqual(["p/chat:b:d"])
+    expect(state.parking.front).toBe("p/chat:b:d")
   })
 })
