@@ -303,6 +303,11 @@ async function main() {
     }
     const last = steps[steps.length - 1]!
     process.stdout.write(`${last.ok ? "ok  " : "FAIL"} ${name}: ${last.detail}\n`)
+    const answers = join(directory, "answers.jsonl")
+    if (!last.ok && existsSync(answers)) {
+      const failed = readFileSync(answers, "utf8").trim().split("\n").slice(-10)
+      process.stdout.write(`provider failures:\n${failed.join("\n")}\n`)
+    }
     if (!last.ok && existsSync(gatewayLog)) {
       const lines = readFileSync(gatewayLog, "utf8")
         .split("\n")
@@ -316,8 +321,23 @@ async function main() {
       ? readFileSync(join(directory, "calls.jsonl"), "utf8")
           .trim()
           .split("\n")
-          .map((line) => JSON.parse(line) as { tool: string; expired: boolean })
+          .map(
+            (line) =>
+              JSON.parse(line) as {
+                tool: string
+                expired: boolean
+                scope: string | null
+                handle: string | null
+              },
+          )
       : []
+  const readIn = (scope: string, handle: string) =>
+    calls().some(
+      (call) =>
+        (call.tool === "provider_read" || call.tool === "provider_visible") &&
+        call.scope === scope &&
+        call.handle === handle,
+    )
 
   let source: ProviderSource & { restart(): Promise<void> }
   const ours = (cards: readonly ProviderCard[]) =>
@@ -328,8 +348,16 @@ async function main() {
     holds: (cards: readonly ProviderCard[]) => boolean,
   ) =>
     eventually(label, async () => {
-      await source.sync(client)
-      const cards = ours(await source.board(client))
+      await source.sync(client).catch((error: unknown) => {
+        throw new Error(`sync: ${error instanceof Error ? error.message : String(error)}`)
+      })
+      const cards = ours(
+        await source.board(client).catch((error: unknown) => {
+          throw new Error(
+            `board: ${error instanceof Error ? error.message : String(error)}`,
+          )
+        }),
+      )
       return holds(cards) ? cards : undefined
     })
   const one = (cards: readonly ProviderCard[], title: string) => {
@@ -488,13 +516,21 @@ async function main() {
         const before = sidebar.nodeId
         const old = sidebar
         const moved = track(sidebar, await hub.transfer(sidebar, b))
-        process.stdout.write(`old address after the move: ${await hub.oldAddress(old)}\n`)
         sidebar = moved
         movedOn = true
+        try {
+          process.stdout.write(
+            `old address after the move: ${await hub.oldAddress(old)}\n`,
+          )
+        } catch (error) {
+          process.stdout.write(`old address after the move: unknown, ${String(error)}\n`)
+        }
         const cards = await synced(
           client,
-          "moved issue seen in its new repository",
-          (cards) => cards.some((card) => card.title === moved.title),
+          "moved issue read from its new repository",
+          (cards) =>
+            cards.some((card) => card.title === moved.title) &&
+            readIn(`repository-${b.id}`, before),
         )
         const copies = cards.filter((card) => card.title === moved.title)
         if (copies.length !== 1 || copies[0]!.issueId !== sidebarId)

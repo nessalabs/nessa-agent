@@ -40,7 +40,21 @@ function tapped(line) {
   return expired ? JSON.stringify(message) : line
 }
 
-const child = spawn(command, args, { stdio: ["pipe", "inherit", "inherit"] })
+const ANSWERS = join(directory, "answers.jsonl")
+const child = spawn(command, args, { stdio: ["pipe", "pipe", "inherit"] })
+const answers = createInterface({ input: child.stdout, crlfDelay: Infinity })
+answers.on("line", (line) => {
+  process.stdout.write(`${line}\n`)
+  let message
+  try {
+    message = JSON.parse(line)
+  } catch {
+    return
+  }
+  const failed = message?.error ?? (message?.result?.isError ? message.result : undefined)
+  if (failed !== undefined)
+    appendFileSync(ANSWERS, `${JSON.stringify({ id: message.id, failed })}\n`)
+})
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity })
 lines.on("line", (line) => child.stdin.write(`${tapped(line)}\n`))
 lines.on("close", () => child.stdin.end())
