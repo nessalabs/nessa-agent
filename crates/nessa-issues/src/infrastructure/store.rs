@@ -334,6 +334,20 @@ fn external_values(external: &[ExternalIssue]) -> Value {
     )
 }
 
+fn persisted_external(issue: &Issue) -> Value {
+    let own = issue
+        .mirror_of
+        .as_ref()
+        .filter(|own| matches!(own, ExternalIssue::Github(_)));
+    let kept: Vec<ExternalIssue> = issue
+        .external
+        .iter()
+        .filter(|link| Some(*link) != own)
+        .cloned()
+        .collect();
+    external_values(&kept)
+}
+
 fn external_from(value: &Value) -> Option<Vec<ExternalIssue>> {
     let links = value.as_array()?;
     if links.len() > Issue::MAX_EXTERNAL {
@@ -490,9 +504,9 @@ fn issue(connection: &Connection, row: Stored) -> Result<Issue, StoreError> {
         })
         .transpose()?;
     if let Some(own @ ExternalIssue::Github(_)) = &mirror_of {
-        if !external.contains(own) {
-            external.insert(0, own.clone());
-        }
+        external.retain(|link| link != own);
+        external.insert(0, own.clone());
+        external.truncate(Issue::MAX_EXTERNAL);
     }
     let count = |value: i64, what: &str| u64::try_from(value).map_err(|_| unreadable(what));
     Ok(Issue {
@@ -1011,7 +1025,7 @@ fn write_issue(transaction: &Transaction<'_>, issue: &Issue) -> Result<usize, St
                 issue.priority.as_str(),
                 labels_json(&issue.labels),
                 issue.parent.as_ref().map(IssueId::as_str),
-                external_values(&issue.external).to_string(),
+                persisted_external(issue).to_string(),
                 created_by_kind,
                 created_by,
                 issue.updated_at,
@@ -1148,7 +1162,7 @@ pub(crate) fn insert_issue(
                 issue.priority.as_str(),
                 labels_json(&issue.labels),
                 issue.parent.as_ref().map(IssueId::as_str),
-                external_values(&issue.external).to_string(),
+                persisted_external(&issue).to_string(),
                 created_by_kind,
                 created_by,
                 issue.created_at,

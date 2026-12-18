@@ -34,6 +34,15 @@ INSERT OR IGNORE INTO provider_adoptions (organization_id, owner_kind, owner_id,
         'repository-' || repo_id, number, issue, reference,
         CASE WHEN seen IN ('open', 'closed') THEN seen END
     FROM issue_links WHERE role = 'mirror';
+-- A mirror's own GitHub reference is read from its provider link, never
+-- stored, so the legacy copy in its linked work goes.
+UPDATE issues SET external = (
+    SELECT json_group_array(json(each.value)) FROM json_each(issues.external) AS each
+    WHERE NOT (json_extract(each.value, '$.source') = 'github'
+        AND lower(json_extract(each.value, '$.reference')) IN (
+            SELECT lower(reference) FROM issue_links
+            WHERE issue = issues.id AND role = 'mirror')))
+    WHERE id IN (SELECT issue FROM issue_links WHERE role = 'mirror');
 DELETE FROM issue_links WHERE role = 'mirror';
 -- The legacy sync's own progress means nothing to the provider. The source
 -- version moves on, so nothing begun before the switch can land after it.

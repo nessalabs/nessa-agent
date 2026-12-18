@@ -68,7 +68,10 @@ stateDiagram-v2
 1. **One transaction.** The store upgrade (`issues_from_7.sql`) turns every
    legacy mirror into a pending adoption keyed by (scope, number), drops the
    legacy links and sync progress and moves each GitHub source to a new source
-   version, so the provider's first run is a full scan of each scope. Nothing
+   version, so the provider's first run is a full scan of each scope. A
+   mirror's own GitHub reference is never stored: it is read from the
+   provider link, so the upgrade drops the legacy copy from linked work and a
+   repository rename leaves one reference, the new one. Nothing
    reads the legacy rows afterwards; until its adoption is claimed or closed an
    issue still reads as the GitHub mirror it was.
 2. **Adopt by address.** A put of a handle with no link, at an address with a

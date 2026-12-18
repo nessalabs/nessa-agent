@@ -337,8 +337,18 @@ async fn a_renamed_repository_moves_the_mirror_reference_and_keeps_one_link() {
     let put = world.put("node-4", 4, "New on GitHub", Status::Todo).await;
     let effect = world.page(false, vec![put]).await;
     let id = effect.opened[0].clone();
+    let edited = world
+        .put("node-4", 4, "Edited on GitHub", Status::Todo)
+        .await;
+    world.page(false, vec![edited]).await;
     let renamed = world
-        .put_in("nessalabs/beta", "node-4", 4, "New on GitHub", Status::Todo)
+        .put_in(
+            "nessalabs/beta",
+            "node-4",
+            4,
+            "Renamed repository",
+            Status::Todo,
+        )
         .await;
     world.page(false, vec![renamed]).await;
     let issue = world.issue(&id).await;
@@ -381,7 +391,10 @@ async fn spec_provider_017_an_upgraded_store_turns_legacy_mirrors_into_adoptions
              number, issue, role, seen, seen_updated_at, body_hash, reference) \
              VALUES ('org', 'person', 'p', 'ch_a', {REPOSITORY}, 3, '{}', 'mirror', 'closed', 10, \
              '', 'nessalabs/alpha#3'); \
+             UPDATE issues SET external = '[{{\"source\":\"github\",\"reference\":\"nessalabs/alpha#3\"}},\
+             {{\"source\":\"github\",\"reference\":\"nessalabs/alpha#8\"}}]' WHERE id = '{}'; \
              PRAGMA user_version = 7;",
+            kept.id.as_str(),
             kept.id.as_str()
         ))
         .unwrap();
@@ -421,6 +434,18 @@ async fn spec_provider_017_an_upgraded_store_turns_legacy_mirrors_into_adoptions
         )
         .unwrap();
     assert_eq!(mirrors, 0);
+    let external: String = connection
+        .query_row(
+            "SELECT external FROM issues WHERE id = ?1",
+            [kept.id.as_str()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(
+        serde_json::from_str::<serde_json::Value>(&external).unwrap(),
+        serde_json::json!([{"source": "github", "reference": "nessalabs/alpha#8"}]),
+        "the mirror's own reference is no longer stored"
+    );
     let version: i64 = connection
         .query_row("SELECT source_version FROM project_sources", [], |row| {
             row.get(0)
