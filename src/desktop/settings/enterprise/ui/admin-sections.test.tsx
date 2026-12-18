@@ -269,3 +269,20 @@ it("[ENTORG-031|test|add-picker-follows-pages] the admin picker offers the next 
   await click(button("Show 32 more", document.querySelector("[role=dialog]") ?? document))
   expect(document.querySelector("[role=dialog]")?.textContent).toContain("Zoe Later")
 })
+
+it("[ENTORG-031|test|search-clears-pick] changing the search clears the chosen person so Add cannot submit someone no longer shown", async () => {
+  const admin = fake()
+  await show(admin, <Sections isAdmin />)
+  await click(host.querySelector('button[aria-label="Add enterprise admin"]'))
+  const dialog = () => document.querySelector("[role=dialog]") as HTMLElement
+  await click(dialog().querySelector("[role=radio], input[type=radio], [role=option]"))
+  const add = () => button("Add", dialog()) as HTMLButtonElement
+  expect(add().disabled).toBe(false)
+  const search = dialog().querySelector("input") as HTMLInputElement
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    set?.call(search, "zzz")
+    search.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  expect(add().disabled).toBe(true)
+})

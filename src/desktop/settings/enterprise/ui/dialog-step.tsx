@@ -50,14 +50,17 @@ export function TextInput({
   value,
   onChange,
   onEnter,
+  disabled,
 }: {
   label: string
   value: string
   onChange: (value: string) => void
   onEnter?: () => void
+  disabled?: boolean
 }) {
   return (
     <Input
+      disabled={disabled}
       className="enterprise-input"
       type="text"
       aria-label={label}

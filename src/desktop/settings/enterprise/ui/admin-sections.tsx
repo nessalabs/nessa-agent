@@ -161,36 +161,40 @@ export function InviteOrganization({
 }) {
   const now = useNow(60_000)
   const [name, setName] = useState("")
-  const [sent, setSent] = useState<SentInvite>()
+  const [sent, setSent] = useState<{
+    readonly invite: SentInvite
+    readonly name: string
+  }>()
   const [copied, setCopied] = useState(false)
   const [call, run] = useAdminCall(admin, onSent)
   const send = () => {
-    if (name.trim() === "") return
+    const asked = name.trim()
+    if (asked === "" || call.kind === "running") return
     run(
       {
         kind: "invite",
-        organizationName: name.trim(),
+        organizationName: asked,
         expiresAtMs: now + inviteLifetimeMs,
       },
       revision,
-      setSent,
+      (invite) => invite && setSent({ invite, name: asked }),
     )
   }
   if (sent)
     return (
       <DialogStep
-        title={`Invite for ${name.trim()}`}
+        title={`Invite for ${sent.name}`}
         nextLabel="Done"
         next={onCancel}
         onCancel={onCancel}
       >
         <div className="enterprise-link">
-          <code>{sent.token}</code>
+          <code>{sent.invite.token}</code>
           <Button
             variant="tinted"
             size="30"
             onClick={() =>
-              void navigator.clipboard.writeText(sent.token).then(
+              void navigator.clipboard.writeText(sent.invite.token).then(
                 () => setCopied(true),
                 () => setCopied(false),
               )
@@ -200,8 +204,8 @@ export function InviteOrganization({
           </Button>
         </div>
         <p className="teams-empty">
-          Code <span className="enterprise-fingerprint">{sent.fingerprint}</span>. They
-          see the same code when they join.
+          Code <span className="enterprise-fingerprint">{sent.invite.fingerprint}</span>.
+          They see the same code when they join.
         </p>
       </DialogStep>
     )
@@ -214,6 +218,7 @@ export function InviteOrganization({
     >
       <TextInput
         label="Organization name"
+        disabled={call.kind === "running"}
         value={name}
         onChange={setName}
         onEnter={send}
@@ -485,6 +490,7 @@ function AddAdmin({
             asked.current += 1
             setMore(false)
             setExtra(undefined)
+            setPicked(undefined)
             setQuery(value)
           }}
         />
