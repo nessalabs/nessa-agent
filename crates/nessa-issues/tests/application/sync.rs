@@ -1,9 +1,12 @@
 use super::*;
 use crate::application::{
-    ChangedPage, CreateIssue, IssueError, IssueFilter, IssueRef, IssuesService, PersonChange,
-    RepoIdentity, SourceFuture,
+    CreateIssue, IssueError, IssueFilter, IssueRef, IssueStore, IssuesService, MirrorExtras,
+    MirrorPage, MirrorStore, MirrorWrite, PersonChange, RepoIdentity, Shared, SourceFuture,
 };
-use crate::domain::{CommentBody, Description, Intent, ThreadId, Title};
+use crate::domain::{
+    provider_text, tracker_title, Actor, CommentBody, Description, Intent, Issue, Labels, Priority,
+    ProviderFields, Status, ThreadId, Title,
+};
 use crate::infrastructure::{cedar::CedarIssuePolicyEvaluator, LocalIssueStore};
 use nessa_auth::application::owner_moves::OwnerMoves;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
@@ -25,81 +28,41 @@ impl Clock {
     }
 }
 
-#[derive(Clone)]
-struct GhIssue {
-    title: String,
-    body: String,
-    state: OutsideState,
-    updated_at: i64,
-    pull: bool,
-}
-
 struct Github {
     id: u64,
-    name: Mutex<GithubRepo>,
-    issues: Mutex<BTreeMap<u64, GhIssue>>,
-    readable: Mutex<bool>,
-    rate_limited: Mutex<bool>,
-    per_page: usize,
-    changed_calls: AtomicUsize,
+    name: GithubRepo,
+    issues: Mutex<BTreeMap<u64, (String, Status)>>,
+    calls: AtomicUsize,
+    paging: AtomicUsize,
     hold: Mutex<Option<(oneshot::Sender<()>, oneshot::Receiver<()>)>>,
-    clock: AtomicI64,
-    dated: Mutex<bool>,
-    touch_after_page: Mutex<Option<u64>>,
-    delete_after_page: Mutex<Option<u64>>,
+    bindings: Mutex<Vec<(MirrorBinding, u64)>>,
 }
 
 impl Github {
     fn new(id: u64, name: &str) -> Arc<Self> {
         Arc::new(Self {
             id,
-            name: Mutex::new(GithubRepo::parse(name).unwrap()),
+            name: GithubRepo::parse(name).unwrap(),
             issues: Mutex::new(BTreeMap::new()),
-            readable: Mutex::new(true),
-            rate_limited: Mutex::new(false),
-            per_page: 50,
-            changed_calls: AtomicUsize::new(0),
+            calls: AtomicUsize::new(0),
+            paging: AtomicUsize::new(0),
             hold: Mutex::new(None),
-            clock: AtomicI64::new(1_700_000_000),
-            dated: Mutex::new(true),
-            touch_after_page: Mutex::new(None),
-            delete_after_page: Mutex::new(None),
+            bindings: Mutex::new(Vec::new()),
         })
     }
 
-    fn tick(&self) -> i64 {
-        self.clock.fetch_add(1, Ordering::SeqCst) + 1
-    }
-
     fn open(&self, number: u64, title: &str) {
-        let updated_at = self.tick();
-        self.issues.lock().unwrap().insert(
-            number,
-            GhIssue {
-                title: title.to_owned(),
-                body: format!("body {number}"),
-                state: OutsideState::Open,
-                updated_at,
-                pull: false,
-            },
-        );
+        self.issues
+            .lock()
+            .unwrap()
+            .insert(number, (title.to_owned(), Status::Todo));
     }
 
-    fn pull_request(&self, number: u64) {
-        self.open(number, &format!("Pull {number}"));
-        self.issues.lock().unwrap().get_mut(&number).unwrap().pull = true;
-    }
-
-    fn change(&self, number: u64, change: impl FnOnce(&mut GhIssue)) {
-        let updated_at = self.tick();
-        let mut issues = self.issues.lock().unwrap();
-        let issue = issues.get_mut(&number).unwrap();
-        change(issue);
-        issue.updated_at = updated_at;
-    }
-
-    fn delete(&self, number: u64) {
-        self.issues.lock().unwrap().remove(&number);
+    fn change(&self, number: u64, title: &str, status: Status) {
+        self.issues
+            .lock()
+            .unwrap()
+            .insert(number, (title.to_owned(), status));
     }
 
     fn hold_next(&self) -> (oneshot::Receiver<()>, oneshot::Sender<()>) {
@@ -109,177 +72,151 @@ impl Github {
         (began_rx, release)
     }
 
-    fn check(&self) -> Result<(), SourceError> {
-        if *self.rate_limited.lock().unwrap() {
-            return Err(SourceError::RateLimited);
-        }
-        if !*self.readable.lock().unwrap() {
-            return Err(SourceError::NotFound);
-        }
-        Ok(())
-    }
-
-    fn listing(&self, since: Option<i64>) -> Vec<(u64, GhIssue)> {
-        self.issues
-            .lock()
-            .unwrap()
-            .iter()
-            .filter(|(_, issue)| since.is_none_or(|since| issue.updated_at >= since))
-            .map(|(number, issue)| (*number, issue.clone()))
-            .collect()
-    }
-
-    fn identity(&self) -> RepoIdentity {
-        RepoIdentity {
-            id: self.id,
-            name: self.name.lock().unwrap().clone(),
-        }
+    fn handle(&self, number: u64) -> String {
+        format!("node-{}-{number}", self.id)
     }
 }
 
-impl ExternalIssues for Github {
+struct Hub {
+    repos: Vec<Arc<Github>>,
+    store: Arc<LocalIssueStore>,
+    clock: Arc<Clock>,
+}
+
+impl GithubRepos for Hub {
     fn resolve(&self, name: &GithubRepo) -> SourceFuture<'_, RepoIdentity> {
-        let answer = self.check().and_then(|()| {
-            if *name == *self.name.lock().unwrap() {
-                Ok(self.identity())
-            } else {
-                Err(SourceError::NotFound)
-            }
-        });
-        Box::pin(async move { answer })
-    }
-
-    fn repository(&self, id: u64) -> SourceFuture<'_, RepoIdentity> {
-        let answer = self.check().and_then(|()| {
-            if id == self.id {
-                Ok(self.identity())
-            } else {
-                Err(SourceError::NotFound)
-            }
-        });
-        Box::pin(async move { answer })
-    }
-
-    fn changed(&self, id: u64, since: Option<i64>, offset: u32) -> SourceFuture<'_, ChangedPage> {
-        self.changed_calls.fetch_add(1, Ordering::SeqCst);
-        let hold = self.hold.lock().unwrap().take();
-        Box::pin(async move {
-            if let Some((began, release)) = hold {
-                let _ = began.send(());
-                let _ = release.await;
-            }
-            self.check()?;
-            assert_eq!(id, self.id);
-            let listed: Vec<(u64, GhIssue)> = self
-                .listing(since)
-                .into_iter()
-                .skip(offset as usize)
-                .take(self.per_page)
-                .collect();
-            let full = listed.len() == self.per_page;
-            let count = u32::try_from(listed.len()).unwrap();
-            let last = listed.last().map(|(number, _)| *number);
-            let issues: Vec<OutsideIssue> = listed
-                .into_iter()
-                .filter(|(_, issue)| !issue.pull)
-                .map(|(number, issue)| outside(number, issue))
-                .collect();
-            if let Some(number) = self.touch_after_page.lock().unwrap().take() {
-                self.change(number, |issue| issue.title.push_str(" (edited)"));
-            }
-            if let Some(number) = self.delete_after_page.lock().unwrap().take() {
-                self.delete(number);
-            }
-            Ok(ChangedPage {
-                issues,
-                listed: count,
-                last,
-                full,
-                server_time: (*self.dated.lock().unwrap())
-                    .then(|| self.clock.load(Ordering::SeqCst)),
-            })
-        })
-    }
-
-    fn number_before(
-        &self,
-        id: u64,
-        since: Option<i64>,
-        offset: u32,
-    ) -> SourceFuture<'_, Option<u64>> {
-        let answer = self.check().map(|()| {
-            assert_eq!(id, self.id);
-            let index = (offset as usize).checked_sub(1)?;
-            self.listing(since).get(index).map(|(number, _)| *number)
-        });
-        Box::pin(async move { answer })
-    }
-
-    fn issue(&self, id: u64, number: u64) -> SourceFuture<'_, Look> {
-        let answer = (|| {
-            if *self.rate_limited.lock().unwrap() {
-                return Err(SourceError::RateLimited);
-            }
-            if id != self.id || !*self.readable.lock().unwrap() {
-                return Ok(Look::Missing);
-            }
-            Ok(match self.issues.lock().unwrap().get(&number) {
-                Some(issue) => Look::Found(outside(number, issue.clone())),
-                None => Look::Missing,
-            })
-        })();
-        Box::pin(async move { answer })
+        let found = self
+            .repos
+            .iter()
+            .find(|github| github.name == *name)
+            .map(|github| RepoIdentity {
+                id: github.id,
+                name: github.name.clone(),
+            });
+        Box::pin(async move { found.ok_or(SourceError::NotFound) })
     }
 }
 
-fn outside(number: u64, issue: GhIssue) -> OutsideIssue {
-    OutsideIssue {
-        number,
-        title: issue.title,
-        body: issue.body,
-        state: issue.state,
-        updated_at: issue.updated_at,
-        url: format!("https://github.com/x/y/issues/{number}"),
+fn fields(title: &str, status: Status) -> ProviderFields {
+    ProviderFields {
+        title: tracker_title(title),
+        text: provider_text("body", None),
+        status,
+        labels: Labels::default(),
     }
 }
-
-struct Hub(Vec<Arc<Github>>);
 
 impl Hub {
-    fn by_id(&self, id: u64) -> Option<&Arc<Github>> {
-        self.0.iter().find(|github| github.id == id)
+    async fn page(&self, github: &Github, binding: MirrorBinding) -> SyncReport {
+        let at = self.clock.now_millis();
+        let scope = crate::application::github_scope(github.id);
+        let moved = SyncReport {
+            ended: Some(RunEnd::SourceMoved),
+            ..SyncReport::default()
+        };
+        let Ok(Ok(set)) = self
+            .store
+            .mirror_scopes(binding.clone(), vec![scope.clone()], at)
+            .await
+        else {
+            return moved;
+        };
+        let row = set.rows.into_iter().find(|row| row.scope == scope).unwrap();
+        let hold = github.hold.lock().unwrap().take();
+        if let Some((began, release)) = hold {
+            let _ = began.send(());
+            let _ = release.await;
+        }
+        let left = github.paging.load(Ordering::SeqCst);
+        let more = left > 0
+            && github
+                .paging
+                .compare_exchange(left, left - 1, Ordering::SeqCst, Ordering::SeqCst)
+                .is_ok();
+        let issues = github.issues.lock().unwrap().clone();
+        let handles = issues.keys().map(|number| github.handle(*number)).collect();
+        let links = self
+            .store
+            .mirror_links(binding.clone(), handles)
+            .await
+            .unwrap();
+        let writes = if more {
+            Vec::new()
+        } else {
+            issues
+                .iter()
+                .map(|(number, (title, status))| {
+                    let handle = github.handle(*number);
+                    let item = github.name.issue(*number).unwrap().to_string();
+                    let link = links.iter().find(|link| link.handle == handle);
+                    MirrorWrite::Share {
+                        version: format!("{title}-{}", status.as_str()),
+                        extras: MirrorExtras {
+                            native: Some(format!("{{\"number\":{number}}}")),
+                            url: None,
+                            state: None,
+                            status: Some(*status),
+                        },
+                        issue: Shared::for_read(
+                            link,
+                            &binding.project,
+                            &item,
+                            fields(title, *status),
+                            at,
+                        )
+                        .unwrap(),
+                        handle,
+                        item,
+                    }
+                })
+                .collect()
+        };
+        let committed = self
+            .store
+            .commit_mirror_page(
+                binding,
+                MirrorPage {
+                    scope: scope.clone(),
+                    epoch: row.epoch,
+                    scan: row.scanning,
+                    from: row.next_from().map(str::to_owned),
+                    next: Some(format!("c{}", github.calls.load(Ordering::SeqCst))),
+                    more,
+                    writes,
+                    at,
+                },
+            )
+            .await;
+        match committed {
+            Ok(Ok(effect)) => SyncReport {
+                opened: effect.opened.len(),
+                followed: effect.followed,
+                withdrawn: effect.withdrawn.len(),
+                more,
+                ended: None,
+            },
+            _ => moved,
+        }
     }
 }
 
-impl ExternalIssues for Hub {
-    fn resolve(&self, name: &GithubRepo) -> SourceFuture<'_, RepoIdentity> {
-        match self.0.iter().find(|g| *g.name.lock().unwrap() == *name) {
-            Some(github) => github.resolve(name),
-            None => Box::pin(async { Err(SourceError::NotFound) }),
-        }
-    }
-    fn repository(&self, id: u64) -> SourceFuture<'_, RepoIdentity> {
-        match self.by_id(id) {
-            Some(github) => github.repository(id),
-            None => Box::pin(async { Err(SourceError::NotFound) }),
-        }
-    }
-    fn changed(&self, id: u64, since: Option<i64>, offset: u32) -> SourceFuture<'_, ChangedPage> {
-        self.by_id(id).unwrap().changed(id, since, offset)
-    }
-    fn number_before(
-        &self,
-        id: u64,
-        since: Option<i64>,
-        offset: u32,
-    ) -> SourceFuture<'_, Option<u64>> {
-        self.by_id(id).unwrap().number_before(id, since, offset)
-    }
-    fn issue(&self, id: u64, number: u64) -> SourceFuture<'_, Look> {
-        match self.by_id(id) {
-            Some(github) => github.issue(id, number),
-            None => Box::pin(async { Ok(Look::Missing) }),
-        }
+impl GithubMirrors for Hub {
+    fn sync(&self, binding: MirrorBinding, repository: u64) -> MirrorsFuture<'_> {
+        Box::pin(async move {
+            let github = self
+                .repos
+                .iter()
+                .find(|github| github.id == repository)
+                .unwrap()
+                .clone();
+            github.calls.fetch_add(1, Ordering::SeqCst);
+            github
+                .bindings
+                .lock()
+                .unwrap()
+                .push((binding.clone(), repository));
+            self.page(&github, binding).await
+        })
     }
 }
 
@@ -294,7 +231,7 @@ impl SourceNotifier for Told {
 }
 
 struct World {
-    directory: tempfile::TempDir,
+    _directory: tempfile::TempDir,
     service: IssuesService,
     sources: Arc<IssueSources>,
     store: Arc<LocalIssueStore>,
@@ -311,24 +248,20 @@ fn world() -> World {
     let clock = Arc::new(Clock(AtomicI64::new(1_000_000)));
     let a = Github::new(101, "nessalabs/alpha");
     let b = Github::new(202, "nessalabs/beta");
-    open_world(directory, clock, a, b)
-}
-
-fn open_world(
-    directory: tempfile::TempDir,
-    clock: Arc<Clock>,
-    a: Arc<Github>,
-    b: Arc<Github>,
-) -> World {
     let path = directory.path().join("private/issues.sqlite3");
     let (store, reset) = LocalIssueStore::open_or_reset(&path).unwrap();
     assert!(!reset);
     let store = Arc::new(store);
     let told = Arc::new(Told::default());
+    let hub = Arc::new(Hub {
+        repos: vec![a.clone(), b.clone()],
+        store: store.clone(),
+        clock: clock.clone(),
+    });
     let sources = IssueSources::new(
         store.clone(),
-        store.clone(),
-        Some(Arc::new(Hub(vec![a.clone(), b.clone()]))),
+        Some(hub.clone()),
+        Some(hub),
         clock.clone(),
         told.clone(),
     );
@@ -340,7 +273,7 @@ fn open_world(
     .with_sources(sources.clone());
     sources.set_autorun(false);
     World {
-        directory,
+        _directory: directory,
         service,
         sources,
         store,
@@ -375,21 +308,6 @@ fn repo(name: &str) -> GithubRepo {
 }
 
 impl World {
-    fn restart(self) -> Self {
-        let Self {
-            directory,
-            clock,
-            a,
-            b,
-            service,
-            sources,
-            store,
-            told,
-        } = self;
-        drop((service, sources, store, told));
-        open_world(directory, clock, a, b)
-    }
-
     async fn track(&self, name: &str) -> SourceView {
         self.sources
             .set(
@@ -407,12 +325,12 @@ impl World {
         self.sources.run_once(owner(), project()).await
     }
 
-    async fn all(&self) -> Vec<Issue> {
+    async fn all_of(&self, owner: Owner, project: ProjectId) -> Vec<Issue> {
         self.service
             .list(
-                owner(),
+                owner,
                 IssueFilter {
-                    project: Some(project()),
+                    project: Some(project),
                     include_closed: true,
                     ..IssueFilter::default()
                 },
@@ -423,14 +341,32 @@ impl World {
             .issues
     }
 
+    async fn all(&self) -> Vec<Issue> {
+        self.all_of(owner(), project()).await
+    }
+
     async fn mirror(&self, number: u64) -> Issue {
+        let row = self.row().await;
         let link = self
             .store
-            .mirror(owner(), project(), self.a.id, number)
+            .mirror_links(
+                MirrorBinding {
+                    owner: owner(),
+                    project: project(),
+                    registration: GITHUB_REGISTRATION.to_owned(),
+                    version: row.version,
+                },
+                vec![self.a.handle(number)],
+            )
             .await
             .unwrap()
+            .pop()
             .expect("a mirror");
-        self.store.read(owner(), link.issue).await.unwrap().unwrap()
+        self.store
+            .read(owner(), link.issue.unwrap())
+            .await
+            .unwrap()
+            .unwrap()
     }
 
     async fn row(&self) -> SourceRow {
@@ -438,20 +374,6 @@ impl World {
             .source(owner(), project())
             .await
             .unwrap()
-            .unwrap()
-    }
-
-    async fn person_move(&self, issue: &Issue, to: PersonMove) -> Issue {
-        self.service
-            .person_change(
-                owner(),
-                person(),
-                IssueRef::Id(issue.id.clone()),
-                issue.version,
-                PersonChange::Move(to),
-                &OwnerMoves::default().steady().await,
-            )
-            .await
             .unwrap()
     }
 }
@@ -467,191 +389,74 @@ async fn settled(world: &World) {
 }
 
 #[tokio::test]
-async fn open_issues_are_mirrored_once_and_a_second_read_changes_nothing() {
+async fn a_github_source_is_read_by_the_built_in_provider_under_its_own_version() {
     let world = world();
     world.a.open(1, "Fix export");
-    world.a.open(2, "Pin host\u{7}");
-    world
-        .a
-        .change(2, |issue| issue.state = OutsideState::Closed);
-    world.a.open(3, "Ship it");
-    world.track("nessalabs/alpha").await;
+    world.a.open(2, "Crash on start");
+    let tracked = world.track("nessalabs/alpha").await;
     let first = world.run().await;
-    assert_eq!((first.created, first.ended), (2, None), "{first:?}");
-    let mirror = world.mirror(1).await;
-    assert_eq!(mirror.created_by, Actor::Tracker(ExternalSource::Github));
-    assert_eq!(mirror.status, Status::Todo);
-    assert_eq!(mirror.description.as_str(), "body 1");
-    let row = world.row().await;
-    assert_eq!(row.outcome, Some(SyncOutcome::Complete));
-    assert!(row.synced_at.is_some());
-    let versions: Vec<_> = world.all().await.iter().map(|i| i.version).collect();
+    assert_eq!((first.opened, first.ended), (2, None));
+    let (binding, repository) = world.a.bindings.lock().unwrap()[0].clone();
+    assert_eq!(repository, 101);
+    assert_eq!(binding.registration, GITHUB_REGISTRATION);
+    assert_eq!(binding.version, tracked.row.unwrap().version);
+    let before: Vec<_> = world
+        .all()
+        .await
+        .into_iter()
+        .map(|issue| issue.id)
+        .collect();
     let again = world.run().await;
-    assert_eq!(again, SyncReport::default());
-    let after: Vec<_> = world.all().await.iter().map(|i| i.version).collect();
-    assert_eq!(versions, after, "an unchanged read moves no version");
-    assert_eq!(world.all().await.len(), 2);
+    assert_eq!((again.opened, again.withdrawn), (0, 0));
+    let after: Vec<_> = world
+        .all()
+        .await
+        .into_iter()
+        .map(|issue| issue.id)
+        .collect();
+    assert_eq!(after, before);
 }
 
 #[tokio::test]
-async fn a_done_mirror_stays_done_until_github_itself_closes_and_reopens_it() {
+async fn a_change_on_github_follows_the_same_issue() {
     let world = world();
     world.a.open(1, "Fix export");
     world.track("nessalabs/alpha").await;
     world.run().await;
-    let done = world
-        .person_move(&world.mirror(1).await, PersonMove::Close)
-        .await;
-    assert_eq!(done.status, Status::Done);
-    world
-        .a
-        .change(1, |issue| issue.body = "steps to reproduce".into());
-    let edited = world.run().await;
-    assert_eq!((edited.bodies_taken, edited.reopened), (1, 0));
-    let still = world.mirror(1).await;
-    assert_eq!(still.status, Status::Done);
-    assert_eq!(still.description.as_str(), "steps to reproduce");
-    world
-        .a
-        .change(1, |issue| issue.state = OutsideState::Closed);
-    assert_eq!(world.run().await.closed, 0);
-    world.a.change(1, |issue| issue.state = OutsideState::Open);
-    assert_eq!(world.run().await.reopened, 1);
-    assert_eq!(world.mirror(1).await.status, Status::Todo);
-    world
-        .a
-        .change(1, |issue| issue.state = OutsideState::NotPlanned);
-    assert_eq!(world.run().await.canceled, 1);
-    let canceled = world.mirror(1).await;
-    assert_eq!(canceled.status, Status::Canceled);
-    world.person_move(&canceled, PersonMove::Reopen).await;
-    world
-        .a
-        .change(1, |issue| issue.title = "Fix export on Safari".into());
-    let renamed = world.run().await;
-    assert_eq!(
-        (renamed.renamed, renamed.closed, renamed.canceled),
-        (1, 0, 0)
-    );
-    let mirror = world.mirror(1).await;
-    assert_eq!(mirror.status, Status::Todo);
-    assert_eq!(mirror.title.as_str(), "Fix export on Safari");
-}
-
-#[tokio::test]
-async fn a_missing_issue_closes_its_mirror_only_while_the_repository_reads() {
-    let world = world();
-    world.a.open(1, "Fix export");
-    world.a.open(2, "Pin host");
-    world.track("nessalabs/alpha").await;
-    world.run().await;
-    world.a.delete(2);
-    *world.a.readable.lock().unwrap() = false;
-    world.clock.pass(SWEEP_EVERY_MS);
-    let lost = world.run().await;
-    assert_eq!(lost.gone, 0);
-    assert!(world.all().await.iter().all(|i| !i.status.is_closed()));
-    *world.a.readable.lock().unwrap() = true;
-    world.clock.pass(SWEEP_EVERY_MS);
-    let swept = world.run().await;
-    assert_eq!(swept.gone, 1, "{swept:?}");
-    let gone = world.mirror(2).await;
-    assert_eq!(gone.status, Status::Canceled);
-    assert_eq!(world.mirror(1).await.status, Status::Todo);
-    world.person_move(&gone, PersonMove::Reopen).await;
-    world.clock.pass(SWEEP_EVERY_MS);
-    assert_eq!(world.run().await.gone, 0);
-    assert_eq!(world.mirror(2).await.status, Status::Todo);
-}
-
-#[tokio::test]
-async fn a_renamed_repository_keeps_one_mirror_per_issue() {
-    let world = world();
-    world.a.open(1, "Fix export");
-    world.track("nessalabs/alpha").await;
-    world.run().await;
-    *world.a.name.lock().unwrap() = repo("nessalabs/alpha-renamed");
-    world.a.change(1, |issue| issue.body = "moved".into());
-    world.clock.pass(SWEEP_EVERY_MS);
-    let report = world.run().await;
-    assert_eq!((report.created, report.bodies_taken), (0, 1));
-    assert_eq!(world.all().await.len(), 1);
-    match world.row().await.kind {
-        SourceKind::Github(github) => {
-            assert_eq!(github.repo_id, 101);
-            assert_eq!(github.name.to_string(), "nessalabs/alpha-renamed");
-        }
-        other => panic!("{other:?}"),
-    }
-}
-
-#[tokio::test]
-async fn a_change_during_a_read_is_taken_next_run_and_a_second_is_never_applied_twice() {
-    let world = world();
-    world.a.open(1, "Fix export");
-    world.track("nessalabs/alpha").await;
-    world.run().await;
-    world
-        .a
-        .change(1, |issue| issue.title = "Fix export on Safari".into());
-    let cursor = world.a.issues.lock().unwrap()[&1].updated_at;
-    world.a.issues.lock().unwrap().insert(
-        2,
-        GhIssue {
-            title: "Same second".into(),
-            body: String::new(),
-            state: OutsideState::Open,
-            updated_at: cursor,
-            pull: false,
-        },
-    );
-    let next = world.run().await;
-    assert_eq!((next.renamed, next.created), (1, 1), "{next:?}");
-    let versions: Vec<_> = world.all().await.iter().map(|i| i.version).collect();
-    assert_eq!(world.run().await, SyncReport::default());
-    let after: Vec<_> = world.all().await.iter().map(|i| i.version).collect();
-    assert_eq!(versions, after);
+    let before = world.mirror(1).await;
+    world.a.change(1, "Fix export (Safari)", Status::Done);
+    assert_eq!(world.run().await.followed, 1);
+    let after = world.mirror(1).await;
+    assert_eq!(after.id, before.id);
+    assert_eq!(after.title.as_str(), "Fix export (Safari)");
+    assert_eq!(after.status, Status::Done);
 }
 
 #[tokio::test]
 async fn a_run_whose_source_moved_on_mid_read_keeps_nothing() {
-    for back_to_a in [false, true] {
-        let world = world();
-        world.a.open(1, "Fix export");
-        world.b.open(1, "Another repository");
-        world.track("nessalabs/alpha").await;
-        let (began, release) = world.a.hold_next();
-        let running = {
-            let sources = world.sources.clone();
-            tokio::spawn(async move { sources.run_once(owner(), project()).await })
-        };
-        began.await.unwrap();
-        if back_to_a {
-            world
-                .sources
-                .set(
-                    owner(),
-                    project(),
-                    None,
-                    None,
-                    &OwnerMoves::default().steady().await,
-                )
-                .await
-                .unwrap();
-            world.track("nessalabs/alpha").await;
-        } else {
-            world.track("nessalabs/beta").await;
-        }
-        release.send(()).unwrap();
-        let report = running.await.unwrap();
-        assert_eq!(report.ended, Some(RunEnd::SourceMoved), "{report:?}");
-        assert!(world.all().await.is_empty(), "no mirror from the old run");
-        let row = world.row().await;
-        assert_eq!((row.watermark, row.scan), (None, None));
-        assert_eq!(row.synced_at, None);
-        assert_eq!(row.outcome, None);
-        assert_eq!(row.version, if back_to_a { 3 } else { 2 });
-    }
+    let world = world();
+    world.a.open(1, "Fix export");
+    world.track("nessalabs/alpha").await;
+    let (began, release) = world.a.hold_next();
+    let sources = world.sources.clone();
+    let run = tokio::spawn(async move { sources.run_once(owner(), project()).await });
+    began.await.unwrap();
+    world.track("nessalabs/beta").await;
+    release.send(()).unwrap();
+    assert_eq!(run.await.unwrap().ended, Some(RunEnd::SourceMoved));
+    assert!(world.all().await.is_empty());
+}
+
+#[tokio::test]
+async fn a_paging_read_runs_again_until_the_scan_ends() {
+    let world = world();
+    world.sources.set_autorun(true);
+    world.a.open(1, "Fix export");
+    world.a.paging.store(2, Ordering::SeqCst);
+    world.track("nessalabs/alpha").await;
+    settled(&world).await;
+    assert_eq!(world.a.calls.load(Ordering::SeqCst), 3);
+    assert_eq!(world.all().await.len(), 1);
 }
 
 #[tokio::test]
@@ -661,7 +466,7 @@ async fn triggers_during_a_run_make_exactly_one_more_run() {
     world.a.open(1, "Fix export");
     world.track("nessalabs/alpha").await;
     settled(&world).await;
-    let before = world.a.changed_calls.load(Ordering::SeqCst);
+    let before = world.a.calls.load(Ordering::SeqCst);
     let (began, release) = world.a.hold_next();
     world.sources.trigger(owner(), project());
     began.await.unwrap();
@@ -674,8 +479,133 @@ async fn triggers_during_a_run_make_exactly_one_more_run() {
     );
     release.send(()).unwrap();
     settled(&world).await;
-    assert_eq!(world.a.changed_calls.load(Ordering::SeqCst) - before, 2);
+    assert_eq!(world.a.calls.load(Ordering::SeqCst) - before, 2);
     assert!(world.told.0.load(Ordering::SeqCst) >= 2);
+}
+
+#[tokio::test]
+async fn one_owners_default_project_never_joins_anothers() {
+    let world = world();
+    world.a.open(1, "Fix export");
+    let default = ProjectId::new("default").unwrap();
+    world
+        .sources
+        .set(
+            owner_named("x"),
+            default.clone(),
+            Some(repo("nessalabs/alpha")),
+            None,
+            &OwnerMoves::default().steady().await,
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        world
+            .sources
+            .run_once(owner_named("x"), default.clone())
+            .await
+            .opened,
+        1
+    );
+    assert!(world
+        .all_of(owner_named("y"), default.clone())
+        .await
+        .is_empty());
+    assert!(world
+        .store
+        .source(owner_named("y"), default.clone())
+        .await
+        .unwrap()
+        .is_none());
+    assert_eq!(
+        world.sources.run_once(owner_named("y"), default).await,
+        SyncReport::default()
+    );
+}
+
+#[tokio::test]
+async fn a_mirror_keeps_its_lead_and_split_while_github_changes_it() {
+    let world = world();
+    world.a.open(1, "Fix export");
+    world.track("nessalabs/alpha").await;
+    world.run().await;
+    let mirror = world.mirror(1).await;
+    let led = world
+        .service
+        .person_change(
+            owner(),
+            person(),
+            IssueRef::Id(mirror.id.clone()),
+            mirror.version,
+            PersonChange::HandTo(ThreadId::new("lead").unwrap()),
+            &OwnerMoves::default().steady().await,
+        )
+        .await
+        .unwrap();
+    let child = world
+        .service
+        .thread_split(
+            ThreadId::new("lead").unwrap(),
+            IssueRef::Id(mirror.id.clone()),
+            led.version,
+            Title::new("Only on Safari").unwrap(),
+            Description::default(),
+            Priority::None,
+        )
+        .await
+        .unwrap();
+    assert_eq!(child.parent, Some(mirror.id.clone()));
+    world
+        .service
+        .comment(
+            owner(),
+            person(),
+            IssueRef::Id(mirror.id.clone()),
+            CommentBody::new("on it").unwrap(),
+            Intent::Note,
+            crate::application::CommentFrom::Owner {
+                surface: "desktop".to_owned(),
+            },
+        )
+        .await
+        .unwrap();
+    world.a.change(1, "Fix export (Safari)", Status::Todo);
+    world.run().await;
+    let followed = world.mirror(1).await;
+    assert_eq!(followed.title.as_str(), "Fix export (Safari)");
+    assert_eq!(followed.status, Status::Working);
+    assert_eq!(
+        followed.lead.map(|lead| lead.thread),
+        Some(ThreadId::new("lead").unwrap())
+    );
+}
+
+#[tokio::test]
+async fn a_persons_link_to_the_tracked_repository_is_never_adopted() {
+    let world = world();
+    let link = |n: u64| {
+        crate::domain::ExternalIssue::parse("github", &format!("nessalabs/alpha#{n}")).unwrap()
+    };
+    let native = world
+        .service
+        .create(
+            owner(),
+            person(),
+            own_issue(vec![link(7)]),
+            &OwnerMoves::default().steady().await,
+        )
+        .await
+        .unwrap();
+    world.a.open(7, "Seven on GitHub");
+    world.track("nessalabs/alpha").await;
+    assert_eq!(world.run().await.opened, 1);
+    let mirror = world.mirror(7).await;
+    assert_ne!(mirror.id, native.id, "a person's link is never adopted");
+    let still = world.store.read(owner(), native.id).await.unwrap().unwrap();
+    assert_eq!(
+        (&still.title, still.status, still.version),
+        (&native.title, native.status, native.version)
+    );
 }
 
 #[tokio::test]
@@ -928,379 +858,6 @@ async fn a_late_create_under_the_same_request_keeps_the_source_another_armed() {
     assert_ne!(first.row.unwrap().version, 0);
 }
 
-#[tokio::test]
-async fn an_issue_changed_between_two_pages_shifts_none_past_the_read() {
-    let world = world();
-    for number in 1..=100 {
-        world.a.open(number, &format!("Issue {number}"));
-    }
-    world.track("nessalabs/alpha").await;
-    *world.a.touch_after_page.lock().unwrap() = Some(1);
-    world.run().await;
-    for number in [50, 51, 52, 100] {
-        assert_eq!(
-            world.mirror(number).await.title.as_str(),
-            format!("Issue {number}")
-        );
-    }
-    assert_eq!(world.mirror(1).await.title.as_str(), "Issue 1 (edited)");
-}
-
-#[tokio::test]
-async fn an_issue_deleted_before_the_next_page_starts_the_scan_over() {
-    let world = world();
-    for number in 1..=120 {
-        world.a.open(number, &format!("Issue {number}"));
-    }
-    world.track("nessalabs/alpha").await;
-    *world.a.delete_after_page.lock().unwrap() = Some(1);
-    let report = world.run().await;
-    assert_eq!(report.rescans, 1, "{report:?}");
-    for number in [50, 51, 52, 120] {
-        assert_eq!(
-            world.mirror(number).await.title.as_str(),
-            format!("Issue {number}")
-        );
-    }
-    assert_eq!(world.row().await.outcome, Some(SyncOutcome::Complete));
-}
-
-#[tokio::test]
-async fn a_scan_left_mid_way_keeps_its_last_entry_for_the_next_run() {
-    let world = world();
-    for number in 1..=520 {
-        world.a.open(number, &format!("Issue {number}"));
-    }
-    world.track("nessalabs/alpha").await;
-    world.run().await;
-    let scan = world.row().await.scan.unwrap();
-    assert_eq!((scan.offset, scan.last), (500, Some(500)));
-    world.a.delete(3);
-    let second = world.run().await;
-    assert_eq!(second.rescans, 1, "{second:?}");
-    for _ in 0..3 {
-        if !world.run().await.more {
-            break;
-        }
-    }
-    assert_eq!(world.row().await.outcome, Some(SyncOutcome::Complete));
-    assert_eq!(world.mirror(501).await.title.as_str(), "Issue 501");
-}
-
-#[tokio::test]
-async fn a_big_repository_resumes_after_restart_with_the_same_mirrors() {
-    let world = world();
-    for number in 1..=520 {
-        world.a.open(number, &format!("Issue {number}"));
-    }
-    world.track("nessalabs/alpha").await;
-    let first = world.run().await;
-    assert_eq!((first.created, first.more), (500, true));
-    let row = world.row().await;
-    assert_eq!(
-        (row.outcome, row.read, row.synced_at),
-        (Some(SyncOutcome::Paging), 500, None)
-    );
-    let first_id = world.mirror(1).await.id;
-    let boundary_id = world.mirror(500).await.id;
-    let world = world.restart();
-    assert_eq!(world.row().await, row);
-    let before = world.a.changed_calls.load(Ordering::SeqCst);
-    let second = world.run().await;
-    assert_eq!(world.a.changed_calls.load(Ordering::SeqCst) - before, 1);
-    assert_eq!(world.mirror(1).await.id, first_id);
-    assert_eq!(world.mirror(500).await.id, boundary_id);
-    assert_eq!((second.created, second.more), (20, false), "{second:?}");
-    assert_eq!(world.row().await.outcome, Some(SyncOutcome::Complete));
-    for number in [1, 500, 501, 520] {
-        assert_eq!(
-            world.mirror(number).await.title.as_str(),
-            format!("Issue {number}")
-        );
-    }
-}
-
-#[tokio::test]
-async fn pages_of_only_pull_requests_still_move_the_read_on() {
-    let world = world();
-    for number in 1..=520 {
-        world.a.pull_request(number);
-    }
-    world.a.open(521, "Behind the pull requests");
-    world.track("nessalabs/alpha").await;
-    let first = world.run().await;
-    assert_eq!((first.created, first.more), (0, true), "{first:?}");
-    assert_eq!(
-        world.row().await.scan.map(|scan| scan.offset),
-        Some(500),
-        "the scan counts the pull requests it listed"
-    );
-    let second = world.run().await;
-    assert_eq!((second.created, second.more), (1, false), "{second:?}");
-    assert_eq!(
-        world.mirror(521).await.title.as_str(),
-        "Behind the pull requests"
-    );
-}
-
-#[tokio::test]
-async fn full_pages_all_in_one_second_are_read_past_on_the_next_run() {
-    let world = world();
-    let second = world.a.tick();
-    for number in 1..=520 {
-        world.a.open(number, &format!("Issue {number}"));
-        world
-            .a
-            .issues
-            .lock()
-            .unwrap()
-            .get_mut(&number)
-            .unwrap()
-            .updated_at = second;
-    }
-    world.a.open(521, "After them");
-    world.track("nessalabs/alpha").await;
-    let first = world.run().await;
-    assert_eq!((first.created, first.more), (500, true), "{first:?}");
-    assert_eq!(world.row().await.scan.map(|scan| scan.offset), Some(500));
-    let next = world.run().await;
-    assert_eq!((next.created, next.more), (21, false), "{next:?}");
-    let row = world.row().await;
-    assert_eq!(row.scan, None, "the scan listed everything");
-    assert!(row.watermark.is_some());
-    assert_eq!(world.mirror(521).await.title.as_str(), "After them");
-}
-
-#[tokio::test]
-async fn a_close_in_the_same_second_as_the_last_look_is_still_followed() {
-    let world = world();
-    world.a.open(1, "Fix export");
-    world.track("nessalabs/alpha").await;
-    world.run().await;
-    {
-        let mut issues = world.a.issues.lock().unwrap();
-        let issue = issues.get_mut(&1).unwrap();
-        issue.state = OutsideState::Closed;
-        issue.title = "Fix export now".into();
-    }
-    let report = world.run().await;
-    assert_eq!((report.closed, report.renamed), (1, 1), "{report:?}");
-    let mirror = world.mirror(1).await;
-    assert!(mirror.status.is_closed());
-    assert_eq!(mirror.title.as_str(), "Fix export now");
-    assert_eq!(world.run().await, SyncReport::default());
-    assert_eq!(world.mirror(1).await.version, mirror.version);
-}
-
-#[tokio::test]
-async fn an_edit_is_followed_while_github_runs_minutes_behind_this_clock() {
-    let world = world();
-    let github_now = world.a.clock.load(Ordering::SeqCst);
-    world
-        .clock
-        .0
-        .store((github_now + 600) * 1000, Ordering::SeqCst);
-    world.a.open(1, "Fix export");
-    world.track("nessalabs/alpha").await;
-    world.run().await;
-    assert!(world.row().await.watermark.unwrap() <= github_now);
-    world.a.change(1, |issue| {
-        issue.title = "Fix export now".into();
-        issue.state = OutsideState::Closed;
-    });
-    let report = world.run().await;
-    assert_eq!((report.closed, report.renamed), (1, 1), "{report:?}");
-}
-
-#[tokio::test]
-async fn a_scan_starts_on_this_clock_only_when_github_names_no_time() {
-    let world = world();
-    *world.a.dated.lock().unwrap() = false;
-    let github_now = world.a.clock.load(Ordering::SeqCst);
-    world
-        .clock
-        .0
-        .store((github_now + 600) * 1000, Ordering::SeqCst);
-    world.a.open(1, "Fix export");
-    world.track("nessalabs/alpha").await;
-    world.run().await;
-    assert_eq!(
-        world.row().await.watermark,
-        Some(github_now + 600 - SCAN_MARGIN_SECONDS)
-    );
-}
-
-#[tokio::test]
-async fn a_rate_limit_keeps_the_issues_and_the_last_good_time() {
-    let world = world();
-    world.a.open(1, "Fix export");
-    world.track("nessalabs/alpha").await;
-    world.run().await;
-    let synced = world.row().await.synced_at;
-    *world.a.rate_limited.lock().unwrap() = true;
-    world
-        .a
-        .change(1, |issue| issue.state = OutsideState::Closed);
-    let limited = world.run().await;
-    assert_eq!(
-        limited.ended,
-        Some(RunEnd::Tracker(SourceError::RateLimited))
-    );
-    let row = world.row().await;
-    assert_eq!(row.outcome, Some(SyncOutcome::RateLimited));
-    assert_eq!(row.synced_at, synced);
-    assert_eq!(world.mirror(1).await.status, Status::Todo);
-}
-
-#[tokio::test]
-async fn a_long_github_body_is_cleaned_and_cut_and_an_unchanged_one_moves_nothing() {
-    let world = world();
-    world.a.open(1, "Fix export");
-    world.a.change(1, |issue| {
-        issue.body = format!("line\r\n{}", "y".repeat(40 * 1024));
-    });
-    world.track("nessalabs/alpha").await;
-    world.run().await;
-    let mirror = world.mirror(1).await;
-    assert!(mirror.description.as_str().starts_with("line\ny"));
-    assert!(mirror.description.as_str().len() <= Description::MAX_BYTES);
-    assert!(mirror
-        .description
-        .as_str()
-        .ends_with("https://github.com/x/y/issues/1"));
-    world
-        .a
-        .change(1, |issue| issue.title = "Fix export now".into());
-    let report = world.run().await;
-    assert_eq!((report.renamed, report.bodies_taken), (1, 0));
-    assert_eq!(world.mirror(1).await.version, mirror.version + 1);
-    assert_eq!(mirror.description_source_bytes, Some(6 + 40 * 1024));
-    world.a.change(1, |issue| issue.body = "short now".into());
-    assert_eq!(world.run().await.bodies_taken, 1);
-    assert_eq!(world.mirror(1).await.description_source_bytes, None);
-    world
-        .a
-        .change(1, |issue| issue.body = "z".repeat(20 * 1024));
-    assert_eq!(world.run().await.bodies_taken, 1);
-    assert_eq!(
-        world.mirror(1).await.description_source_bytes,
-        Some(20 * 1024)
-    );
-}
-
-#[tokio::test]
-async fn one_owners_default_project_never_joins_anothers() {
-    let world = world();
-    world.a.open(1, "Fix export");
-    let default = ProjectId::new("default").unwrap();
-    world
-        .sources
-        .set(
-            owner_named("x"),
-            default.clone(),
-            Some(repo("nessalabs/alpha")),
-            None,
-            &OwnerMoves::default().steady().await,
-        )
-        .await
-        .unwrap();
-    world
-        .sources
-        .run_once(owner_named("x"), default.clone())
-        .await;
-    assert!(world
-        .store
-        .mirror(owner_named("y"), default.clone(), 101, 1)
-        .await
-        .unwrap()
-        .is_none());
-    assert!(world
-        .store
-        .source(owner_named("y"), default.clone())
-        .await
-        .unwrap()
-        .is_none());
-    assert_eq!(
-        world.sources.run_once(owner_named("y"), default).await,
-        SyncReport::default()
-    );
-}
-
-#[tokio::test]
-async fn a_mirrors_own_link_stays_and_the_lead_splits_under_it() {
-    let world = world();
-    world.a.open(1, "Fix export");
-    world.track("nessalabs/alpha").await;
-    world.run().await;
-    let mirror = world.mirror(1).await;
-    assert_eq!(
-        world
-            .service
-            .person_change(
-                owner(),
-                person(),
-                IssueRef::Id(mirror.id.clone()),
-                mirror.version,
-                PersonChange::Unlink(mirror.external[0].clone()),
-                &OwnerMoves::default().steady().await
-            )
-            .await
-            .err(),
-        Some(IssueError::Refused(
-            crate::domain::IssueRefusal::MirrorField
-        ))
-    );
-    let led = world
-        .service
-        .person_change(
-            owner(),
-            person(),
-            IssueRef::Id(mirror.id.clone()),
-            mirror.version,
-            PersonChange::HandTo(ThreadId::new("lead").unwrap()),
-            &OwnerMoves::default().steady().await,
-        )
-        .await
-        .unwrap();
-    let child = world
-        .service
-        .thread_split(
-            ThreadId::new("lead").unwrap(),
-            IssueRef::Id(mirror.id.clone()),
-            led.version,
-            Title::new("Only on Safari").unwrap(),
-            Description::default(),
-            Priority::None,
-        )
-        .await
-        .unwrap();
-    assert_eq!(child.parent, Some(mirror.id.clone()));
-    world
-        .service
-        .comment(
-            owner(),
-            person(),
-            IssueRef::Id(mirror.id.clone()),
-            CommentBody::new("on it").unwrap(),
-            Intent::Note,
-            crate::application::CommentFrom::Owner {
-                surface: "desktop".to_owned(),
-            },
-        )
-        .await
-        .unwrap();
-    world
-        .a
-        .change(1, |issue| issue.title = "Fix export (Safari)".into());
-    world.run().await;
-    let followed = world.mirror(1).await;
-    assert_eq!(followed.status, Status::Working);
-    assert_eq!(
-        followed.lead.map(|lead| lead.thread),
-        Some(ThreadId::new("lead").unwrap())
-    );
-}
-
 #[test]
 fn the_timer_wakes_each_project_once_a_period_and_soon_after_a_restart() {
     for name in ["a", "b", "c", "default", "ch_x"] {
@@ -1327,91 +884,4 @@ fn own_issue(external: Vec<crate::domain::ExternalIssue>) -> CreateIssue {
         external,
         lead: None,
     }
-}
-
-#[tokio::test]
-async fn a_persons_link_to_the_tracked_repository_is_a_reference_not_a_mirror() {
-    let world = world();
-    let link = |n: u64| {
-        crate::domain::ExternalIssue::parse("github", &format!("nessalabs/alpha#{n}")).unwrap()
-    };
-    let native = world
-        .service
-        .create(
-            owner(),
-            person(),
-            own_issue(vec![link(7), link(9)]),
-            &OwnerMoves::default().steady().await,
-        )
-        .await
-        .unwrap();
-    world.a.open(7, "Seven on GitHub");
-    world.track("nessalabs/alpha").await;
-    let first = world.run().await;
-    assert_eq!((first.created, first.closed, first.renamed), (1, 0, 0));
-    let mirror = world.mirror(7).await;
-    assert_ne!(mirror.id, native.id, "a person's link is never adopted");
-    let still = world
-        .store
-        .read(owner(), native.id.clone())
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(
-        (&still.title, still.status, still.version),
-        (&native.title, native.status, native.version)
-    );
-    world
-        .a
-        .change(7, |issue| issue.state = OutsideState::Closed);
-    assert_eq!(world.run().await.closed, 1);
-    assert_eq!(world.mirror(7).await.status, Status::Done);
-    let still = world.store.read(owner(), native.id).await.unwrap().unwrap();
-    assert_eq!(
-        (still.status, still.version),
-        (native.status, native.version)
-    );
-}
-
-#[tokio::test]
-async fn an_old_mirror_behind_five_hundred_newer_issues_is_still_followed() {
-    let world = world();
-    world.a.open(1, "Oldest");
-    world.track("nessalabs/alpha").await;
-    assert_eq!(world.run().await.created, 1);
-    world
-        .sources
-        .set(
-            owner(),
-            project(),
-            None,
-            None,
-            &OwnerMoves::default().steady().await,
-        )
-        .await
-        .unwrap();
-    for _ in 0..crate::application::MAX_LIST {
-        world
-            .service
-            .create(
-                owner(),
-                person(),
-                own_issue(Vec::new()),
-                &OwnerMoves::default().steady().await,
-            )
-            .await
-            .unwrap();
-    }
-    world.track("nessalabs/alpha").await;
-    world
-        .a
-        .change(1, |issue| issue.title = "Oldest, renamed".to_owned());
-    let renamed = world.run().await;
-    assert_eq!((renamed.created, renamed.renamed), (0, 1), "{renamed:?}");
-    assert_eq!(world.mirror(1).await.title.as_str(), "Oldest, renamed");
-    world
-        .a
-        .change(1, |issue| issue.state = OutsideState::Closed);
-    assert_eq!(world.run().await.closed, 1);
-    assert_eq!(world.mirror(1).await.status, Status::Done);
 }

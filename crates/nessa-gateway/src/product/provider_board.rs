@@ -10,7 +10,7 @@ use crate::providers::{
 use nessa_auth::application::{
     owner_moves::OwnersSteady, ports::AccessHold, session::AuthenticatedSession,
 };
-use nessa_issues::application::{provider::Binding, Making, MirrorBinding, SyncOutcome};
+use nessa_issues::application::{provider::Binding, Making, MirrorBinding};
 use nessa_protocol::product::generated::{
     product_method, IssueSyncStatus, ProviderBoard, ProviderBoardCard, ProviderCloseOutcome,
     ProviderCloseParams, ProviderCloseResult, ProviderIssueDiscussion,
@@ -414,12 +414,8 @@ impl McpRun<'_> {
     }
 
     async fn record(&self, outcome: MirrorOutcome) -> Result<(), &'static str> {
-        let outcome = match outcome {
-            MirrorOutcome::Complete => SyncOutcome::Complete,
-            MirrorOutcome::Paging => SyncOutcome::Paging,
-            MirrorOutcome::Revoked => SyncOutcome::Unauthorized,
-            MirrorOutcome::Unavailable => SyncOutcome::Unreachable,
-            MirrorOutcome::SourceMoved => return Ok(()),
+        let Some(outcome) = outcome.recorded() else {
+            return Ok(());
         };
         let issues = self.state.issues.as_ref().ok_or(UNAVAILABLE)?;
         match self

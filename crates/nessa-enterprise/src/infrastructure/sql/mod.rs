@@ -1,4 +1,7 @@
+mod authority_audit;
 mod codec;
+
+pub use authority_audit::{decode_authority_audit, encode_authority_audit};
 
 pub use codec::{decode_audit, decode_record, encode_audit, encode_record, CodecError};
 
@@ -43,7 +46,10 @@ CREATE TABLE enterprise_audit(
     entry INTEGER PRIMARY KEY CHECK(entry > 0),
     enterprise TEXT NOT NULL REFERENCES enterprise_ids(enterprise),
     body BLOB NOT NULL);
-CREATE INDEX enterprise_audit_by_enterprise ON enterprise_audit(enterprise, entry);",
+CREATE INDEX enterprise_audit_by_enterprise ON enterprise_audit(enterprise, entry);
+CREATE TABLE authority_audit(
+    entry INTEGER PRIMARY KEY CHECK(entry > 0),
+    body BLOB NOT NULL);",
     postgres: "CREATE TABLE enterprise_writes(
     singleton bigint PRIMARY KEY CHECK(singleton = 1),
     writes bigint NOT NULL CHECK(writes >= 0),
@@ -69,7 +75,10 @@ CREATE TABLE enterprise_audit(
     entry bigint PRIMARY KEY CHECK(entry > 0),
     enterprise text NOT NULL REFERENCES enterprise_ids(enterprise),
     body bytea NOT NULL);
-CREATE INDEX enterprise_audit_by_enterprise ON enterprise_audit(enterprise, entry);",
+CREATE INDEX enterprise_audit_by_enterprise ON enterprise_audit(enterprise, entry);
+CREATE TABLE authority_audit(
+    entry bigint PRIMARY KEY CHECK(entry > 0),
+    body bytea NOT NULL);",
 };
 
 #[derive(Clone)]

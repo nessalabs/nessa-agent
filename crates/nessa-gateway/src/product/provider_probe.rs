@@ -130,7 +130,7 @@ pub(super) async fn project_admission(
     match purpose {
         Purpose::Board(version, registration, _) => {
             if view.state != SourceState::Armed
-                || view.kind != SourceKind::Provider(registration)
+                || view.kind.mirrored_by() != Some(registration.to_string())
                 || view.row.as_ref().map(|row| row.version) != Some(version)
             {
                 return Err("issue_source_stale");

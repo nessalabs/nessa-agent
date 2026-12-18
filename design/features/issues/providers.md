@@ -332,22 +332,29 @@ The fixture's native project status is supplemental test input. A real adapter
 must obtain it separately if available. No connection or credentials enter
 the fixture.
 
-## Disposable GitHub handoff
+## GitHub through the built-in provider
 
-- **PROVIDER-017**: A synthetic, explicitly paired GitHub mirror can retain its ID at a provider checkpoint. Manual references have no ownership.
-  Required scenarios: github-handoff, github-transfer
+- **PROVIDER-017**: A project whose source is GitHub syncs through the built-in GitHub provider (`nessa issue-provider github`), and an issue the old GitHub sync mirrored keeps its id. At the switch each old mirror waits as an adoption at its repository and number; the first provider put at that address takes the issue instead of opening a new one, and the end of that repository's full scan closes the adoptions nobody claimed. An issue moved to another repository keeps its provider handle, so it keeps its id wherever the project still sees it.
+  Required scenarios: first-put-at-its-address-keeps-the-issue, another-number-never-adopts, scan-end-closes-only-unclaimed-adoptions, an-upgraded-store-turns-legacy-mirrors-into-adoptions, the-built-in-provider-adopts-a-legacy-mirror-and-records-its-sync, github-transfer-keeps-the-handle
+
+The [cutover model](../../../docs/state/services/gateway/provider-cutover.md)
+checks that no issue is opened twice for one GitHub issue, that an adoption is
+claimed at most once and only at its own address, and that a closed adoption
+never comes back. The built-in provider runs under the GitHub registration
+`00000000-0000-4000-8000-676974687562`, one scope per repository
+(`repository-<id>`), with the token of the app's GitHub connection handed to it
+for each run. A mirror it opens names its GitHub issue (repository and number
+from the provider's `native` fields) as its own link, so linked pull requests
+read as before.
 
 | Input | Expected result |
 | --- | --- |
-| Opt in at a known complete legacy checkpoint with an explicit node binding | Switch source and save the first descriptor together, or keep the original source on failure |
-| Reopen and replay the same page | The store rejects the repeated nonempty cursor. Both issues, checkpoint and receipt count stay unchanged |
-| Closed upstream at a new version | Only the paired mirror closes. The manually linked native task stays intact |
-| Repository name change with same identity | Reconcile from a fresh scan in the same scope |
-| Different repository ID | Refuse the old binding even for the same number and node |
-
-This storage witness uses a disposable database and synthetic shareable pages.
-It makes no change to the live source picker, credential handling, comments,
-reactions, or multi-repository feed.
+| Store upgraded with old GitHub mirrors | Each becomes an adoption at its repository and number; the old mirror links and sync progress are dropped and the source version moves on |
+| First provider put at an adoption's address | The adopted issue takes the provider link, keeps its id and the status its lead set when GitHub's state did not move |
+| Put at another number | A new issue; the adoption waits |
+| Repository's full scan ends | Unclaimed adoptions close as withdrawn; a later put at that address opens a new issue |
+| Issue transferred to another repository | The provider keeps its first handle, so the gateway follows it instead of reopening it |
+| GitHub connection signed out | The run ends as not connected and changes nothing |
 
 ## Conditional provider close
 
@@ -365,47 +372,14 @@ A close token identifies one intent per registered handle and item version.
 The private audit directory retains the intent for the registration lifetime.
 An operator must reconcile unknown outcomes upstream and sync the board.
 
-## GitHub HTTP provider
+## GitHub HTTP provider (retired)
 
-- **PROVIDER-019**: The opt-in GitHub executable imports public synthetic issues over the supervised v1 pipe. Only the adapter authenticates HTTP requests.
-  Required scenarios: github-http-board, github-http-denied
-
-| Input | Expected result |
-| --- | --- |
-| Authenticated owner selects the provider and syncs a page ending with a pull request | Only issues reach the board. Preserve native labels and state. |
-| Fresh processes resume from the opaque cursor | Restart at the committed watermark. Reuse the original card identity. |
-| Same-owner rename during a restart | The GitHub profile in `scripts/provider-conformance.py` rejects a truncated second page, then commits the returned addresses together with unchanged card IDs. |
-| Upstream rejects credentials, changes repository identity or withdraws public visibility | No further page committed or card delivered |
-| Synthetic credential reflected in a response | No credential in provider frames, Product responses or host audit |
-| Markdown body and discussion counts | Read the versioned body on the provider wire. Return only board fields to Product. Reject stale reads after a body-only edit and resume when the original version returns. Return current ordered comments on the wire. A comment-only edit invalidates the old version. A partial or rate-limited discussion fails the whole read. |
-| GitHub issue with a current version | Advertise only read and poll. Omit the Product close token. A direct workflow edit, comment append or receipt request returns unsupported without an HTTP write. |
-
-This slice uses a disposable HTTP service. Existing GitHub sign-in, refresh,
-mirrors, manual links, comments, reactions and multi-repository feeds stay on
-their existing paths. Native restricted display remains unverified and denied.
-
-- **PROVIDER-020**: Reconcile synthetic GitHub issue moves by node ID and withdraw a mirror only on explicit, repository-bound deletion evidence.
-  Required scenarios: github-lineage, github-withdrawal
-
-| Input | Expected result |
-| --- | --- |
-| New address with the same node ID, old address reused by a different node | Keep the moved card ID and mint a separate ID at the old address |
-| Missing listing row, partial HTTP reply or lost visibility | Never infer removal. Reject failed pages without advancing the checkpoint. |
-| Move, replacement or swap spans HTTP pages in either order | Commit one validated change set. No intermediate address collision or partial receipt. |
-| The preceding HTTP page shifts while fetching the next page | Discard the entire batch. Retry from the last committed watermark. |
-| Another node takes the previous page’s final number during restart | Replay pending scans from the prior watermark. Import the issue that shifted onto the previous page. |
-| Explicit deleted issue event in the fixture, retry and restart | Commit withdrawal with the cursor. Keep unrelated cards and reject event history rollback. |
-
-- **PROVIDER-021**: An explicitly linked GitHub fixture pull request opens through the existing read-only review surface.
-  Required scenarios: github-review, github-review-denied
-
-| Input | Expected result |
-| --- | --- |
-| Configured same-repository PR and issue, ordered captures and anchored Markdown | Display the current lifecycle and the captured files and threads under their own revisions. Keep PRs off the issue board. |
-| Same head with changed lifecycle, patch or discussion | Reject reads of the old version. Refresh review metadata on the next successful sync even if the issue is unchanged. |
-| Wrong repository, wrong node, missing patch, unknown anchor path, incomplete connection or latest capture mismatching the pull | No page or review released |
-| Structured native workflow value | Keep it for round-trip. Show and search human-readable state and labels without serialized objects. |
-| No review fixture configured | Preserve the existing issues-only path |
+PROVIDER-019 (the opt-in GitHub executable over the v1 pipe), PROVIDER-020
+(its node-id lineage and withdrawal) and PROVIDER-021 (its linked pull request
+review) were retired with that executable at the switch (#2283 P6). GitHub is
+now the built-in MCP provider: its pages, moves and withdrawals are
+PROVIDER-024 and PROVIDER-017, and pull requests come back as provider tools
+in the next step of #2283.
 
 The [issue-provider-structured browser check](../../../verification/eval/desktop/coherence-helpers/coherence-screens.mjs)
 requires zero matching rows for a serialized field name, one for the
@@ -518,7 +492,7 @@ pins each tool's input and output schema.
 ## Send comments and reactions to a provider
 
 - **PROVIDER-026**: A comment or reaction for a saved mirror goes to the provider at most once. The gateway checks the link is shared in that scope, the scope's capabilities, the item's visibility at the shown version and the caller's permission, then journals a receipt before the request leaves. A lost reply, an `uncertain` answer or a restart leaves the receipt unknown and nothing is resent; a denied write sends nothing; one reaction per target is in flight.
-  Required scenarios: comment-applied, comment-sent-once, lost-to-restart, denied-sends-nothing, one-reaction-per-target, reaction-refused-when-stale, changed-source, settle-only-its-own-receipt, dropped-write-settles-unknown, failed-settle-keeps-the-known-outcome
+  Required scenarios: comment-applied, comment-sent-once, lost-to-restart, denied-sends-nothing, one-reaction-per-target, reaction-refused-when-stale, changed-source, settle-only-its-own-receipt, dropped-write-settles-unknown, failed-settle-keeps-the-known-outcome, built-in-github-comment-goes-once
 
 The [writes model](../../../docs/state/services/gateway/provider-writes.md) and
 [reactions model](../../../docs/state/services/gateway/provider-reactions.md)
@@ -542,7 +516,7 @@ a slot page, shows what the provider says on its next read.
 ## Provider pages on an issue
 
 - **PROVIDER-027**: An issue whose provider offers an `issue.details` page shows it after the description, in the window's MCP Apps sandbox with no network whatever the page declares, as a page instance on the person's connection. The page may only comment or react on its own issue, as the person; the gateway names the target. Another source version, lost board access, a revoked or different grant, or the provider no longer listing the slot ends the instance, and leaving the issue closes it. With no page offered, the plain issue shows.
-  Required scenarios: slot-page-sandboxed-and-closed, slot-page-sandboxed-and-closed-webkit, provider-page-writes-once
+  Required scenarios: slot-page-sandboxed-and-closed, slot-page-sandboxed-and-closed-webkit, provider-page-writes-once, github-issue-page-comments-once
 
 The [window model](../../../docs/state/services/desktop/workspace/provider-slot-view.md)
 checks that only the latest told page paints and every unpainted instance is
@@ -578,8 +552,9 @@ it would after any other change.
 ## Live check against GitHub
 
 The mirrors (PROVIDER-024), writes (PROVIDER-026) and slot pages
-(PROVIDER-027) are checked against synthetic providers in CI. Before the
-switch, `verification/eval/issues/live/github.ts` runs the real
+(PROVIDER-027) are checked against synthetic providers in CI, and the
+GitHub stories run the built-in provider against the eval's fake GitHub.
+`verification/eval/issues/live/github.ts` runs the real
 `nessa issue-provider github` under a real gateway against two throwaway
 private repositories: issues from both, a retitle, a comment written on
 GitHub, a comment and a reaction sent from the slot page and read back on
@@ -600,8 +575,7 @@ a CI check.
 
 ## Shared Product conformance
 
-These supplemental checks exercise PROVIDER-013, PROVIDER-018, PROVIDER-019
-and PROVIDER-020 together. The polling fixtures share the same board assertions.
+These supplemental checks exercise PROVIDER-013 and PROVIDER-018 together. The polling fixtures share the same board assertions.
 
 | Scenario | Required observation |
 | --- | --- |
