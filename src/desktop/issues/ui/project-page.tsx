@@ -907,7 +907,7 @@ function useTabLabel(
           face={
             session ? { kind: "agent", agent: agentOf(session.model) } : { kind: "draft" }
           }
-          size={18}
+          size={16}
         />
       ),
     }
@@ -920,7 +920,7 @@ function useTabLabel(
       icon: (
         <AppFace
           face={agent ? { kind: "agent", agent } : { kind: "terminal" }}
-          size={18}
+          size={16}
         />
       ),
     }
@@ -1031,7 +1031,7 @@ function PaneStack({ layout }: { layout: PaneLayout }) {
 
 function ProjectFace({
   project,
-  size = 18,
+  size = 16,
   working = false,
 }: {
   project: string
@@ -1176,7 +1176,7 @@ function TabPanesMenu({
                 onDone()
               }}
             >
-              <PaneFace item={row.item} size={26} />
+              <PaneFace item={row.item} size={22} />
               <span className="project-park-row-text">
                 <span className="project-park-row-title">{row.title}</span>
                 {row.detail ? (
@@ -1375,20 +1375,7 @@ function ParkedDock({
   favicons: ReadonlyMap<string, string | null>
 }) {
   const drag = useParkDrag()
-  const [open, setOpen] = useState<"closed" | "peek" | "pinned">("closed")
-  const listOpen = open !== "closed"
-  const setListOpen = (next: boolean) => setOpen(next ? "pinned" : "closed")
-  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
-  const peek = (next: boolean, delay: number) => {
-    if (timer.current) clearTimeout(timer.current)
-    timer.current = setTimeout(
-      () =>
-        setOpen((now) =>
-          next ? (now === "closed" ? "peek" : now) : now === "peek" ? "closed" : now,
-        ),
-      delay,
-    )
-  }
+  const [listOpen, setListOpen] = useState(false)
   if (parking.front !== null && lastShown.get(project) !== parking.front)
     lastShown.set(project, parking.front)
   const last = lastShown.get(project)
@@ -1404,8 +1391,6 @@ function ParkedDock({
   const faces = faceGroups(
     parking.parked.filter((each) => each.key !== shownParked?.key),
   ).slice(0, dockFaces)
-  const extra =
-    count - (shownParked ? 1 : 0) - faces.reduce((sum, group) => sum + group.size, 0)
   if (count === 0 && listOpen) setListOpen(false)
   useEffect(() => {
     if (!listOpen) {
@@ -1425,12 +1410,6 @@ function ParkedDock({
       window.removeEventListener("keydown", escape)
     }
   }, [listOpen])
-  useEffect(
-    () => () => {
-      if (timer.current) clearTimeout(timer.current)
-    },
-    [],
-  )
   return (
     <div
       className="project-park"
@@ -1438,10 +1417,6 @@ function ParkedDock({
       data-over={(parkingTab && drag.over) || undefined}
       data-dragging={parkingTab || undefined}
       aria-label="Parked"
-      onPointerEnter={() => {
-        if (count > 0 && drag.kind === "idle") peek(true, 260)
-      }}
-      onPointerLeave={() => peek(false, 220)}
     >
       {count > 0 && !parkingTab ? (
         <button
@@ -1452,10 +1427,7 @@ function ParkedDock({
           aria-expanded={listOpen}
           aria-label={`${count} parked`}
           data-selected={parking.front !== null || undefined}
-          onClick={() => {
-            if (timer.current) clearTimeout(timer.current)
-            setOpen((now) => (now === "pinned" ? "closed" : "pinned"))
-          }}
+          onClick={() => setListOpen(!listOpen)}
         >
           {shownParked ? (
             <ParkedFace
@@ -1480,7 +1452,7 @@ function ParkedDock({
               />
             ))}
           </span>
-          {extra > 0 ? <span className="project-park-count">+{extra}</span> : null}
+          <span className="project-park-count">{count}</span>
         </button>
       ) : null}
       {listOpen && at ? (
@@ -1499,7 +1471,7 @@ function ParkedDock({
               placeholder="Search parked"
               aria-label="Search parked"
               value={query}
-              autoFocus={open === "pinned"}
+              autoFocus
               onChange={(event) => setQuery(event.target.value)}
             />
           ) : null}

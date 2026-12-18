@@ -31,7 +31,12 @@ export const AppFace = memo(function AppFace({
   size?: number
   working?: boolean
 }) {
-  const style = { width: size, height: size, fontSize: Math.round(size * 0.52) }
+  const style = {
+    width: Math.round(size * 1.36),
+    height: size,
+    borderRadius: Math.round(size * 0.3),
+    fontSize: Math.round(size * 0.56),
+  }
   const live = working || undefined
   if (face.kind === "project") {
     if (face.icon)
