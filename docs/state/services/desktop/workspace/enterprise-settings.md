@@ -16,6 +16,9 @@ sources:
   - src/desktop/settings/enterprise/adapters/enterprise-gateway.ts
   - src/desktop/settings/enterprise/ui/enterprise-tab.tsx
   - src/desktop/settings/enterprise/ui/enterprise-page.tsx
+  - src/desktop/settings/enterprise/model/org-edit.ts
+  - src/desktop/settings/enterprise/model/org-edit.test.ts
+  - src/desktop/settings/enterprise/ui/enterprise-org-page.tsx
   - src/desktop/teams/model/team-reads.ts
   - src/desktop/teams/ui/use-team-read.ts
   - src/clock/ui/use-visibility-poll.ts
@@ -46,10 +49,10 @@ The gateway's side is the organization link (`enterprise.status`,
 | Which answer is shown | `teamReadReducer` | the newest answered ask for the gateway asked about now |
 | When to read | `useVisibilityPoll` (after settle, immediate) | every read, the first and each Try again included: on open, then a minute after each read settles, while the page is open and visible |
 
-The window never ages the view itself, never decides whether it is fresh,
-and offers no change: joining, leaving, the organization rule, people and
-sharing across organizations wait for their gateway methods (ENT-2c, ENT-3,
-ENT-4, ENT-5).
+The window never ages the view itself and never decides whether it is fresh.
+Your own organization's page changes only what the gateway offers today, the
+organization rule and the leave (below); joining, people and sharing across
+organizations wait for their gateway methods (ENT-2d, ENT-3, ENT-4, ENT-5).
 
 ## A read and what it shows
 
@@ -92,3 +95,45 @@ when the reducer stops dropping older answers or answers for another key.
 `enterprise-tab.test.tsx` covers each page, the minute poll and that it leaves
 no timer behind. The eval story `enterprise-settings-window` opens the page in
 a real window on a gateway alone in its enterprise of one.
+
+## Your organization's rule and leaving
+
+Your own organization's row opens its page. Others' rows open nothing: the
+view carries no other organization's rule.
+
+| Fact | Owner | The page |
+| --- | --- | --- |
+| The rule and the registry revision | `org.policy.get` (the organization's registry) | shows it as read |
+| Whether a change is allowed | the gateway (Cedar `org.policy.set`, grant `credential.manage` for the leave) | offers it to everyone, shows the refusal |
+| Which save or leave is in flight | `orgEditReducer` | one save and one leave, each under its own number; an answer to any other number changes nothing |
+| The state after a leave | the held view | reads the status again once the leave is answered |
+
+```mermaid
+stateDiagram-v2
+    [*] --> Idle
+    Idle --> Saving: switch flipped (revision read, rule changed) / save n
+    Saving --> Idle: saved n / keep the saved rule, read the rule again
+    Saving --> Idle: refused n / say why, read the rule again
+    Saving --> Saving: switch flipped again / ignored
+    Saving --> Saving: answer for another number / dropped
+    state Leaving {
+        [*] --> NotAsked
+        NotAsked --> Confirming: Leave enterprise…
+        Confirming --> NotAsked: Cancel
+        Confirming --> Asking: Leave / ask n
+        Asking --> Asked: answered n / read the status again
+        Asking --> Refused: refused n / say why
+        Refused --> Confirming: Leave enterprise… again
+        Asking --> Asking: answer for another number / dropped
+    }
+```
+
+After a save the page keeps showing the saved rule until a read at that
+revision or later arrives, so a switch never flips back for the time a read
+takes. A refused save reads the rule again, so the switches show what the
+registry holds. `[ENTORG-015|test|rule-saved]`, `rule-refused`, `leave-asked`
+and `leave-refused` in `enterprise-tab.test.tsx` cover the page;
+`org-edit.test.ts` walks every order of saves, leaves and answers up to five
+steps and fails when an answer for another number moves anything, when two
+saves run at once, when a leave is asked outside the confirmation or twice, or
+when a read is skipped after an answered save.

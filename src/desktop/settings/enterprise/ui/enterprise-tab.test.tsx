@@ -5,6 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { NessaRpcError, type EnterpriseStatusResult } from "@nessa/client"
 import type { EnterpriseGateway } from "../adapters/enterprise-gateway"
 import { statusEvery } from "../model/enterprise-page"
+import type { OrgRuleRead } from "../model/org-edit"
 import { EnterpriseProvider } from "./enterprise-context"
 import { EnterpriseTab } from "./enterprise-tab"
 
@@ -21,6 +22,7 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount())
+  act(() => vi.runOnlyPendingTimers())
   host.remove()
   expect(vi.getTimerCount()).toBe(0)
   vi.useRealTimers()
@@ -51,8 +53,23 @@ const ofOne: EnterpriseStatusResult = {
   view: { revision: 1, issuedAtMs: 0, ageMs: 0, maxAgeMs: 600_000, fresh: true },
 }
 
-async function open(status: () => Promise<EnterpriseStatusResult>) {
-  const gateway: EnterpriseGateway = { status: vi.fn(status) }
+const quietRule: OrgRuleRead = {
+  revision: 3,
+  chosen: false,
+  rule: { listed: true, sharingOut: true, sharingIn: false },
+}
+
+async function open(
+  status: () => Promise<EnterpriseStatusResult>,
+  more: Partial<Omit<EnterpriseGateway, "status">> = {},
+) {
+  const gateway: EnterpriseGateway = {
+    status: vi.fn(status),
+    rule: vi.fn(async () => quietRule),
+    setRule: vi.fn(async (revision: number) => revision + 1),
+    leave: vi.fn(async () => {}),
+    ...more,
+  }
   await act(async () =>
     root.render(
       <EnterpriseProvider gateway={gateway}>
@@ -194,4 +211,126 @@ it("[ENTORG-015|test|stale-kept] keeps the last answer when a later read fails, 
   await act(async () => {})
   expect(rows()).toEqual(["Nessa Yours", "Orbit Leaving"])
   expect(text()).toContain("Couldn’t check for changes.")
+})
+
+const click = (match: (button: HTMLButtonElement) => boolean) =>
+  act(async () => {
+    ;[...document.querySelectorAll("button")].find(match)?.click()
+  })
+const named = (label: string) => (button: HTMLButtonElement) =>
+  button.textContent === label || button.getAttribute("aria-label") === label
+const switches = () =>
+  [...host.querySelectorAll<HTMLButtonElement>('[role="switch"]')].map((each) => [
+    each.getAttribute("aria-label"),
+    each.getAttribute("aria-checked"),
+  ])
+
+const menuItems = () =>
+  [...document.querySelectorAll<HTMLElement>('[role="menuitem"]')].map(
+    (each) => each.textContent,
+  )
+
+async function openMenu() {
+  const trigger = document.querySelector<HTMLElement>('[aria-label="More for Nessa"]')
+  await act(async () => {
+    trigger?.focus()
+    trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
+  })
+}
+
+async function leaveFromMenu() {
+  await openMenu()
+  await act(async () => {
+    ;[...document.querySelectorAll<HTMLElement>('[role="menuitem"]')]
+      .find((each) => each.textContent === "Leave enterprise…")
+      ?.click()
+  })
+}
+
+async function openOwnOrganization(more: Parameters<typeof open>[1] = {}) {
+  const gateway = await open(async () => served(0, true), more)
+  await click((button) => button.closest('[data-organization="org-nessa"]') !== null)
+  await act(async () => {})
+  return gateway
+}
+
+it("[ENTORG-015|test|org-page] opens only your own organization and shows its rule as the gateway holds it", async () => {
+  const gateway = await openOwnOrganization()
+  expect(host.querySelector('[data-enterprise="org"]')).not.toBeNull()
+  expect(text()).toContain("Nessa")
+  expect(switches()).toEqual([
+    ["Show in people search", "true"],
+    ["Share with other organizations", "true"],
+    ["Accept shares from other organizations", "false"],
+  ])
+  expect(gateway.rule).toHaveBeenCalledTimes(1)
+  act(() => root.unmount())
+  root = createRoot(host)
+  await open(async () => served(0, true))
+  expect(host.querySelector('[data-organization="org-orbit"] button')).toBeNull()
+})
+
+it("[ENTORG-015|test|rule-saved] saves a changed rule at the revision read, keeps it shown while saving, and reads it again", async () => {
+  let finish: (revision: number) => void = () => undefined
+  const gateway = await openOwnOrganization({
+    setRule: vi.fn(
+      () =>
+        new Promise<number>((resolve) => {
+          finish = resolve
+        }),
+    ),
+  })
+  await click(named("Accept shares from other organizations"))
+  expect(gateway.setRule).toHaveBeenCalledWith(3, {
+    listed: true,
+    sharingOut: true,
+    sharingIn: true,
+  })
+  expect(switches()[2]).toEqual(["Accept shares from other organizations", "true"])
+  await click(named("Show in people search"))
+  expect(gateway.setRule).toHaveBeenCalledTimes(1)
+  await act(async () => finish(4))
+  await act(async () => {})
+  expect(gateway.rule).toHaveBeenCalledTimes(2)
+})
+
+it("[ENTORG-015|test|rule-refused] says why a rule change was refused and reads the rule again", async () => {
+  const gateway = await openOwnOrganization({
+    setRule: vi.fn(async () => {
+      throw new NessaRpcError("revision_conflict", "moved")
+    }),
+  })
+  await click(named("Show in people search"))
+  await act(async () => {})
+  expect(text()).toContain("The rule changed just now. Try again.")
+  expect(gateway.rule).toHaveBeenCalledTimes(2)
+  expect(switches()[0]).toEqual(["Show in people search", "true"])
+})
+
+it("[ENTORG-015|test|leave-asked] leaves only after the confirmation, once, and reads the status again", async () => {
+  const gateway = await openOwnOrganization()
+  await leaveFromMenu()
+  expect(gateway.leave).not.toHaveBeenCalled()
+  await click(named("Cancel"))
+  expect(gateway.leave).not.toHaveBeenCalled()
+  await leaveFromMenu()
+  await click(named("Leave"))
+  await act(async () => {})
+  expect(gateway.leave).toHaveBeenCalledTimes(1)
+  expect(gateway.status).toHaveBeenCalledTimes(2)
+})
+
+it("[ENTORG-015|test|leave-refused] says why the enterprise could not be left and offers it again", async () => {
+  const gateway = await openOwnOrganization({
+    leave: vi.fn(async () => {
+      throw new NessaRpcError("enterprise_unavailable", "down")
+    }),
+  })
+  await leaveFromMenu()
+  await click(named("Leave"))
+  await act(async () => {})
+  expect(text()).toContain("Can’t reach the enterprise right now. Check again shortly.")
+  await openMenu()
+  expect(menuItems()).toContain("Leave enterprise…")
+  expect(gateway.leave).toHaveBeenCalledTimes(1)
 })

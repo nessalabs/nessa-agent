@@ -1,4 +1,4 @@
-import { useCallback, useContext, useMemo } from "react"
+import { useCallback, useContext, useMemo, useState } from "react"
 import { useVisibilityPoll } from "../../../../clock"
 import { useAnsweredTeamRead, type Shown } from "../../../teams"
 import { DesktopIcon } from "../../../ui/icons"
@@ -6,6 +6,7 @@ import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../../workspace"
 import { enterpriseFailure, type EnterpriseGateway } from "../adapters/enterprise-gateway"
 import { enterprisePage, statusEvery } from "../model/enterprise-page"
 import { EnterpriseContext } from "./enterprise-context"
+import { EnterpriseOrgPage } from "./enterprise-org-page"
 import { EnterprisePage } from "./enterprise-page"
 
 const pollerReads = { onMount: false } as const
@@ -47,9 +48,25 @@ function Enterprise({
     () => enterprisePage(retriedBy(shown, readNow), enterpriseFailure),
     [shown, readNow],
   )
+  const [opened, setOpened] = useState<string | undefined>(undefined)
+  const org =
+    page.kind === "enterprise" && opened !== undefined
+      ? page.organizations.find((entry) => entry.organizationId === opened && entry.yours)
+      : undefined
   return (
     <div className="settings-enterprise" data-settings-enterprise="">
-      <EnterprisePage page={page} />
+      {page.kind === "enterprise" && org ? (
+        <EnterpriseOrgPage
+          gateway={gateway}
+          workspaceId={workspaceId}
+          enterpriseName={page.name}
+          org={org}
+          onBack={() => setOpened(undefined)}
+          onLeft={readNow}
+        />
+      ) : (
+        <EnterprisePage page={page} onOpen={setOpened} />
+      )}
     </div>
   )
 }
