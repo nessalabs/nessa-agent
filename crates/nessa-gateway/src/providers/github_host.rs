@@ -218,7 +218,7 @@ impl BuiltInGithub {
                     )
                     .await
                     .is_ok();
-                opened.finish().await && ran
+                opened.finish().await && ran && self.sign_ins.holds(&lease)
             }
             Err(_) => false,
         };

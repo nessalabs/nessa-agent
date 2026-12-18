@@ -32,6 +32,7 @@ impl ProviderProcesses for Scripted {
 
 struct SignIns {
     held: std::sync::atomic::AtomicBool,
+    checks_before_end: Mutex<Option<usize>>,
     renew: Mutex<Renewed>,
     renewed: AtomicUsize,
 }
@@ -40,6 +41,7 @@ impl SignIns {
     fn new(held: bool, renew: Renewed) -> Arc<Self> {
         Arc::new(Self {
             held: std::sync::atomic::AtomicBool::new(held),
+            checks_before_end: Mutex::new(None),
             renew: Mutex::new(renew),
             renewed: AtomicUsize::new(0),
         })
@@ -58,6 +60,14 @@ impl GithubSignIns for SignIns {
     }
 
     fn holds(&self, _lease: &GithubLease) -> bool {
+        let mut left = self.checks_before_end.lock().unwrap();
+        if let Some(count) = left.as_mut() {
+            if *count == 0 {
+                self.held.store(false, Ordering::SeqCst);
+            } else {
+                *count -= 1;
+            }
+        }
         self.held.load(Ordering::SeqCst)
     }
 
@@ -470,4 +480,47 @@ async fn a_run_whose_sign_in_ended_commits_no_page_and_reads_as_not_connected() 
         .unwrap()
         .unwrap();
     assert_eq!(saved.outcome, Some(SyncOutcome::NotConnected));
+}
+
+#[tokio::test]
+async fn a_slot_read_answered_after_its_sign_in_ended_is_not_shown() {
+    let Some(node) = node() else {
+        return;
+    };
+    let world = revoking(node).await;
+    let held = SignIns::new(true, Renewed::Valid);
+    let job = world
+        .host(held)
+        .slot_read(&owner(), async { true }, offers())
+        .await;
+    assert!(matches!(
+        job,
+        crate::providers::slot_reads::SlotJob::Offers {
+            answer: Some(Ok(_)),
+            ..
+        }
+    ));
+    let ending = SignIns::new(true, Renewed::Valid);
+    *ending.checks_before_end.lock().unwrap() = Some(1);
+    let job = world
+        .host(ending)
+        .slot_read(&owner(), async { true }, offers())
+        .await;
+    assert!(
+        matches!(
+            job,
+            crate::providers::slot_reads::SlotJob::Offers {
+                answer: Some(Err(crate::providers::slots::SlotError::Unavailable)),
+                ..
+            }
+        ),
+        "an answer read under a sign-in that ended meanwhile is dropped"
+    );
+}
+
+fn offers() -> crate::providers::slot_reads::SlotJob {
+    crate::providers::slot_reads::SlotJob::Offers {
+        scope: github_scope(7),
+        answer: None,
+    }
 }
