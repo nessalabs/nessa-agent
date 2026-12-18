@@ -4,7 +4,7 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
 import { ClockProvider } from "../../../../clock"
 import { AdminRefusal, type EnterpriseAdmin } from "../adapters/enterprise-admin"
-import { AdminSections, JoinStart } from "./admin-sections"
+import { AdminSections, InviteAction, JoinStart } from "./admin-sections"
 import { EnterpriseAdminProvider } from "./enterprise-admin-context"
 
 let root: Root
@@ -184,8 +184,14 @@ it("[ENTORG-030|test|invite-expires-at-a-date] a new invite asks for an expiry d
     })),
   })
   const before = 1_800_000_000_000
-  await show(admin, <Sections isAdmin />)
-  await click(button("Invite an organization…", host))
+  await show(
+    admin,
+    <>
+      <Sections isAdmin />
+      <InviteAction revision={9} reread={reread} />
+    </>,
+  )
+  await click(host.querySelector('button[aria-label="Invite an organization"]'))
   const input = document.querySelector("[role=dialog] input") as HTMLInputElement
   await act(async () => {
     const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set

@@ -99,7 +99,7 @@ export function InvitedSection({
   const now = useNow(60_000)
   const [shown] = useAnsweredTeamRead(
     useCallback(() => admin.invites(), [admin]),
-    `invites:${version}`,
+    `invites:${version}:${revision}`,
   )
   const [call, run] = useAdminCall(admin, changed)
   if (gone(shown)) return null
@@ -252,19 +252,21 @@ export function PeopleList({ admin }: { admin: EnterpriseAdmin }) {
       <div className="teams-section-head">
         <h3>People</h3>
       </div>
-      <SearchField
-        size="sm"
-        className="teams-people-search"
-        placeholder="Find someone"
-        aria-label="Find someone"
-        value={query}
-        onValueChange={(value) => {
-          asked.current += 1
-          setMore(false)
-          setQuery(value)
-          setExtra(undefined)
-        }}
-      />
+      <div className="teams-list-head enterprise-people-head">
+        <SearchField
+          size="sm"
+          className="teams-people-search"
+          placeholder="Find someone"
+          aria-label="Find someone"
+          value={query}
+          onValueChange={(value) => {
+            asked.current += 1
+            setMore(false)
+            setQuery(value)
+            setExtra(undefined)
+          }}
+        />
+      </div>
       <Failed shown={shown} text="Couldn’t read the people." />
       {first ? (
         <div className="teams-card">
@@ -341,7 +343,7 @@ export function AdminsSection({
 }) {
   const [shown] = useAnsweredTeamRead(
     useCallback(() => admin.admins(), [admin]),
-    `admins:${version}`,
+    `admins:${version}:${revision}`,
   )
   const [call, run] = useAdminCall(admin, changed)
   const [adding, setAdding] = useState(false)
@@ -491,7 +493,6 @@ export function AdminSections({
 }) {
   const admin = useContext(EnterpriseAdminContext)
   const [version, bump] = useReducer((n: number) => n + 1, 0)
-  const [inviting, setInviting] = useState(false)
   const changed = useCallback(() => {
     bump()
     reread()
@@ -503,11 +504,6 @@ export function AdminSections({
     <>
       {isAdmin ? (
         <>
-          <div className="enterprise-start">
-            <Button variant="tinted" size="30" onClick={() => setInviting(true)}>
-              Invite an organization…
-            </Button>
-          </div>
           <InvitedSection
             admin={admin}
             version={version}
@@ -525,12 +521,35 @@ export function AdminSections({
         revision={revision}
         changed={changed}
       />
-      {inviting ? (
+    </>
+  )
+}
+
+export function InviteAction({
+  revision,
+  reread,
+}: {
+  revision: number
+  reread: () => void
+}) {
+  const admin = useContext(EnterpriseAdminContext)
+  const [open, setOpen] = useState(false)
+  if (!admin) return null
+  return (
+    <>
+      <IconButton
+        icon="add"
+        label="Invite an organization"
+        size="sm"
+        tone="muted"
+        onClick={() => setOpen(true)}
+      />
+      {open ? (
         <InviteOrganization
           admin={admin}
           revision={revision}
-          onSent={changed}
-          onCancel={() => setInviting(false)}
+          onSent={reread}
+          onCancel={() => setOpen(false)}
         />
       ) : null}
     </>

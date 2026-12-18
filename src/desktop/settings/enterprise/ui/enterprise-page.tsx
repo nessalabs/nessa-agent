@@ -5,7 +5,7 @@ import type {
   EnterprisePage as Page,
   ViewLine,
 } from "../model/enterprise-page"
-import { AdminSections, JoinStart } from "./admin-sections"
+import { AdminSections, InviteAction, JoinStart } from "./admin-sections"
 import "../../../teams/ui/teams.css"
 import "./enterprise.css"
 
@@ -91,6 +91,9 @@ export function EnterprisePage({ page, reread }: { page: Page; reread: () => voi
           <div className="teams-section">
             <div className="teams-section-head">
               <h3>Organizations</h3>
+              {page.role === "admin" ? (
+                <InviteAction revision={page.revision} reread={reread} />
+              ) : null}
             </div>
             <div className="teams-card">
               <StaleLine retry={page.stale} />
