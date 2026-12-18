@@ -11,26 +11,26 @@ export const probes = [
   {
     document,
     name: "Keep the enterprise of one in memory and found it again at each start",
-    expectedRules: ["PersonStable"],
+    expectedRules: ["RefusesOnlyOnLoss"],
     mutate: off("DurableStore"),
   },
   {
     document,
-    name: "Make a new signing key at each start",
+    name: "Found a new enterprise of one over a lost store while the registry holds its people",
+    expectedRules: ["PersonStable"],
+    mutate: off("RefuseRemint"),
+  },
+  {
+    document,
+    name: "Make a new signing key while the organization pins the lost one",
     expectedRules: ["ViewsApply"],
-    mutate: off("EnsureSigner"),
+    mutate: off("RefuseNewKey"),
   },
   {
     document,
     name: "Keep the sign-in source the enterprise of one was founded with",
     expectedRules: ["SourceFollowsSettings"],
     mutate: off("FollowSettings"),
-  },
-  {
-    document,
-    name: "Found the enterprise of one again over the stored one",
-    expectedRules: ["StartsAgain"],
-    mutate: off("FoundOnlyEmpty"),
   },
   {
     document,
@@ -46,8 +46,14 @@ export const probes = [
   },
   {
     document,
-    name: "Witness: settings return to an issuer and the pair keeps its person",
+    name: "Witness: a start refuses after a store was lost",
     expectedRules: ["Witness"],
-    mutate: witness("NoReturnToIssuer"),
+    mutate: witness("NoRefusal"),
+  },
+  {
+    document,
+    name: "Witness: the organization pins its own key again after its pins were lost",
+    expectedRules: ["Witness"],
+    mutate: witness("NoRepinAfterLostPins"),
   },
 ]

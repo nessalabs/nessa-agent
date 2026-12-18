@@ -33,6 +33,7 @@ diagramLinks:
   RotationAudit: "enterprise-authority-rotation-audit"
   IdentityLift: "enterprise-identity-lift"
   OfOneRestart: "enterprise-of-one-restart"
+  PersonFacts: "enterprise-person-facts"
 ---
 
 # Enterprises above organizations
@@ -76,6 +77,7 @@ flowchart TB
     LeaveFinish["Finish an organization's leave once no view still says it is joined"]
     IdentityLift["Sign a person in to an organization once the enterprise owns people"]
     OfOneRestart["Keep an enterprise of one's people across gateway restarts"]
+    PersonFacts["Keep what the provider says apart from what admins decide"]
     KeyRotation --> View
     OrgSet --> View
     Publication --> View
@@ -95,6 +97,8 @@ flowchart TB
     People --> IdentityLift
     View --> IdentityLift
     OfOneRestart --> IdentityLift
+    PersonFacts --> IdentityLift
+    People --> PersonFacts
 ```
 
 ## Browse this area
@@ -117,6 +121,7 @@ flowchart TB
 - [Record every rotation of the authority's key, with who asked](authority-rotation-audit.md) (proposed)
 - [Sign a person in to an organization once the enterprise owns people](identity-lift.md) (proposed)
 - [Keep an enterprise of one's people across gateway restarts](of-one-restart.md) (proposed)
+- [Keep what the provider says apart from what admins decide](person-facts.md) (proposed)
 
 ## Model coverage
 
