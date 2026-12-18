@@ -97,7 +97,7 @@ export function EnterpriseOrgPage({
       (error: unknown) => {
         const refusal = leaveFailure(error)
         dispatch({ type: "leaveRefused", seq, refusal })
-        if (refusal === "unavailable") onStatus()
+        if (refusal === "unavailable" || refusal === "failed") onStatus()
       },
     )
   }, [edit.leave, gateway, onLeft, onStatus])

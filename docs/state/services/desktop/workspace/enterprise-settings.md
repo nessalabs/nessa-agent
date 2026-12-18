@@ -143,5 +143,5 @@ One refusal line shows at a time: the last refused answer applied replaces the
 one before, and a new switch change or a confirmed leave clears it. The
 switches stay off from an answered save (or refusal) until the read that
 follows lands, and while that read has failed, so no change goes out at a
-revision the registry has moved past. A leave refused with `unavailable` also
+revision the registry has moved past. A leave refused with `unavailable`, or whose answer never arrived, also
 reads the status again, since the leave may still land.

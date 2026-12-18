@@ -445,3 +445,16 @@ it("[ENTORG-015|test|rule-refused] keeps the switches off while the read after a
     sharingIn: true,
   })
 })
+
+it("[ENTORG-015|test|leave-refused] reads the status again when the answer to a leave was lost", async () => {
+  const gateway = await openOwnOrganization({
+    leave: vi.fn(async () => {
+      throw new Error("socket closed")
+    }),
+  })
+  await leaveFromMenu()
+  await click(named("Leave"))
+  await act(async () => {})
+  expect(text()).toContain("That didn’t go through. Try again.")
+  expect(gateway.status).toHaveBeenCalledTimes(2)
+})
