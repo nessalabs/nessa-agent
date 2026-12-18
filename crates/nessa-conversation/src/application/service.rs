@@ -9,6 +9,7 @@ use nessa_auth::application::owner_moves::OwnerMoves;
 mod auto_picks;
 mod background_tasks;
 pub(super) mod browser_act;
+mod browser_card;
 mod browser_reads;
 mod changes;
 mod channels;

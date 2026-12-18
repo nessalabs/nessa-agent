@@ -3,20 +3,17 @@ use std::sync::Arc;
 use async_trait::async_trait;
 use nessa_auth::domain::OwnerRef;
 use nessa_protocol::conversation::domain::ConversationApprovalMode;
-use nessa_sdk::application::agent_execution::permissions::{
-    ActionContext, IdlePermissionRules, PermissionRules,
-};
+use nessa_sdk::application::agent_execution::permissions::{IdlePermissionRules, PermissionRules};
 use serde_json::{json, Value};
+use tokio::sync::watch;
 
+use super::browser_card::{ask_browser_card, BrowserCard};
 use super::ConversationService;
-use crate::application::app_reviews::{
-    fits, new_review_id, ReviewAnswerer, ReviewAsk, ReviewEnd, APP_REVIEW_DEADLINE,
-};
+use crate::application::app_reviews::ReviewAsk;
 use crate::application::{
-    load_conversation, perform_browser_tool, AgentToolSource, BrowserAnswer,
+    load_conversation, perform_browser_tool, AgentToolSource, BrowserAnswer, BrowserCardAnswer,
     BrowserPolicyEvaluator, BrowserPorts, BrowserReadAudit, BrowserReadBridge, BrowserReadReview,
-    BrowserTurn, ConversationCaller, McpAppRef, ReadAnswerer, ReadReviewAnswer, ReadReviewShown,
-    RulePrincipal,
+    BrowserTurn, ConversationCaller, ReadReviewShown, RulePrincipal,
 };
 use crate::domain::{ChatAccess, Conversation, GrantInitiator};
 
@@ -49,6 +46,7 @@ impl ConversationService {
         tool: &str,
         call: &str,
         arguments: Value,
+        stop: watch::Receiver<bool>,
     ) -> Result<BrowserAnswer, &'static str> {
         let Some(binding) = self.inner.browser_reads.get() else {
             return Err("browser_unavailable");
@@ -80,6 +78,7 @@ impl ConversationService {
         };
         let review = LiveReadReview {
             service: self.clone(),
+            stop,
         };
         let ports = BrowserPorts {
             bridge: binding.bridge.as_ref(),
@@ -115,13 +114,14 @@ impl ConversationService {
 
 struct LiveReadReview {
     service: ConversationService,
+    stop: watch::Receiver<bool>,
 }
 
 #[async_trait]
 impl BrowserReadReview for LiveReadReview {
-    async fn ask(&self, turn: &BrowserTurn, shown: ReadReviewShown) -> ReadReviewAnswer {
+    async fn ask(&self, turn: &BrowserTurn, shown: ReadReviewShown) -> BrowserCardAnswer {
         let Some(live) = self.service.live(&turn.conversation).await else {
-            return ReadReviewAnswer::NotShown {
+            return BrowserCardAnswer::NotShown {
                 cause: "conversation_not_running",
             };
         };
@@ -135,56 +135,19 @@ impl BrowserReadReview for LiveReadReview {
             None => json!({"sites": shown.sites}),
         }
         .to_string();
-        let app = McpAppRef {
-            execution_id: turn.execution.clone(),
-            tool_id: turn.call.clone(),
-            instance_id: "nessa-agents".to_owned(),
-        };
-        let review = new_review_id();
-        if !fits(&review, ask, &app, "nessa-agents", shown.tool, &arguments) {
-            return ReadReviewAnswer::NotShown { cause: "too_large" };
-        }
-        let Ok(waiting) = live.app_reviews.open(
+        ask_browser_card(
+            Arc::clone(&live.app_reviews),
             live.app_epoch,
-            review,
-            ask,
-            &app,
-            "nessa-agents",
-            shown.tool,
-            &arguments,
-        ) else {
-            return ReadReviewAnswer::NotShown {
-                cause: "not_opened",
-            };
-        };
-        read_answer(waiting.ended(APP_REVIEW_DEADLINE).await)
-    }
-}
-
-pub(super) fn read_answer(end: ReviewEnd) -> ReadReviewAnswer {
-    let answerer = |by: &ReviewAnswerer| {
-        ActionContext::new(by.principal_id.as_str(), &by.surface_id, &by.request_id)
-            .ok()
-            .map(|context| ReadAnswerer {
-                by: context,
-                owner: by.owner,
-            })
-    };
-    let unattributed = ReadReviewAnswer::Ended {
-        cause: "answer_unattributed",
-    };
-    match end {
-        ReviewEnd::AllowedForApp(by) => {
-            answerer(&by).map_or(unattributed, |by| ReadReviewAnswer::AllowSite { by })
-        }
-        ReviewEnd::Allowed(by) => {
-            answerer(&by).map_or(unattributed, |by| ReadReviewAnswer::Allow { by })
-        }
-        ReviewEnd::Denied(by) => {
-            answerer(&by).map_or(unattributed, |by| ReadReviewAnswer::Deny { by })
-        }
-        ReviewEnd::Expired => ReadReviewAnswer::Ended { cause: "expired" },
-        ReviewEnd::Withdrawn { .. } => ReadReviewAnswer::Ended { cause: "withdrawn" },
+            BrowserCard {
+                ask,
+                execution: turn.execution.clone(),
+                call: turn.call.clone(),
+                tool: shown.tool,
+                arguments,
+            },
+            self.stop.clone(),
+        )
+        .await
     }
 }
 
@@ -205,7 +168,3 @@ fn chat_access(mode: ConversationApprovalMode) -> ChatAccess {
         ConversationApprovalMode::Full => ChatAccess::Full,
     }
 }
-
-#[cfg(test)]
-#[path = "../../../tests/conversation/browser_read_answer.rs"]
-mod answer_tests;

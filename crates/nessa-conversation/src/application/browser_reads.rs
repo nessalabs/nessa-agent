@@ -121,23 +121,33 @@ pub struct ReadReviewShown {
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub struct ReadAnswerer {
+pub struct CardAnswerer {
     pub by: ActionContext,
     pub owner: bool,
 }
 
+impl CardAnswerer {
+    pub fn principal(&self) -> RulePrincipal {
+        if self.owner {
+            RulePrincipal::Owner
+        } else {
+            RulePrincipal::Grant
+        }
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
-pub enum ReadReviewAnswer {
-    Allow { by: ReadAnswerer },
-    AllowSite { by: ReadAnswerer },
-    Deny { by: ReadAnswerer },
+pub enum BrowserCardAnswer {
+    Allow { by: CardAnswerer },
+    AllowSite { by: CardAnswerer },
+    Deny { by: CardAnswerer },
     Ended { cause: &'static str },
     NotShown { cause: &'static str },
 }
 
 #[async_trait]
 pub trait BrowserReadReview: Send + Sync {
-    async fn ask(&self, turn: &BrowserTurn, shown: ReadReviewShown) -> ReadReviewAnswer;
+    async fn ask(&self, turn: &BrowserTurn, shown: ReadReviewShown) -> BrowserCardAnswer;
 }
 
 pub struct BrowserPorts<'a> {
@@ -188,13 +198,14 @@ fn agent_code(code: &str) -> &'static str {
 
 fn facts<'a>(
     turn: &'a BrowserTurn,
+    principal: RulePrincipal,
     host: &'a str,
     access: AgentAccess,
     allowed: &'a [Site],
     revision: u64,
 ) -> BrowserFacts<'a> {
     BrowserFacts {
-        principal: turn.principal,
+        principal,
         site: host,
         agent_access: access,
         gateway_local: turn.gateway_local,
@@ -284,7 +295,14 @@ fn stamp(
         ports.policy,
         ports.rules,
         OpenBrowserBridge {
-            facts: facts(turn, &at.host, at.access, &at.allowed, at.revision),
+            facts: facts(
+                turn,
+                turn.principal,
+                &at.host,
+                at.access,
+                &at.allowed,
+                at.revision,
+            ),
             tool,
             initiator: &turn.initiator,
         },
@@ -294,6 +312,7 @@ fn stamp(
 fn recheck(
     ports: &BrowserPorts<'_>,
     turn: &BrowserTurn,
+    principal: RulePrincipal,
     grant: &crate::domain::BrowserBridgeGrant,
     at: &Located,
 ) -> Result<(), BridgeRefusal> {
@@ -302,7 +321,14 @@ fn recheck(
         ports.policy,
         ports.rules,
         BrowserSend {
-            facts: facts(turn, &at.host, at.access, &at.allowed, at.revision),
+            facts: facts(
+                turn,
+                principal,
+                &at.host,
+                at.access,
+                &at.allowed,
+                at.revision,
+            ),
         },
     )
 }
@@ -324,7 +350,7 @@ fn remember_site(
     ports: &BrowserPorts<'_>,
     turn: &BrowserTurn,
     host: &str,
-    answerer: &ReadAnswerer,
+    answerer: &CardAnswerer,
 ) -> Result<(), &'static str> {
     let execution = ExecutionId::new(turn.execution.clone()).map_err(|_| "no_execution")?;
     let conversation = turn.conversation.to_string();
@@ -337,10 +363,9 @@ fn remember_site(
             site: Some(host),
             effect: PermissionEffect::Allow,
             granted_by: &answerer.by,
-            caller: if answerer.owner {
-                PermissionCaller::Owner
-            } else {
-                PermissionCaller::Grant
+            caller: match answerer.principal() {
+                RulePrincipal::Owner => PermissionCaller::Owner,
+                RulePrincipal::Grant => PermissionCaller::Grant,
             },
             execution_id: &execution,
             conversation_id: &conversation,
@@ -358,7 +383,7 @@ async fn review(
     record: &BrowserReadAuditRecord,
     shown: ReadReviewShown,
     host: Option<&str>,
-) -> Result<(), &'static str> {
+) -> Result<RulePrincipal, &'static str> {
     let mut asked = record.clone();
     asked.outcome = BrowserReadAuditOutcome::ReviewAsked {
         sites: shown.sites.clone(),
@@ -366,8 +391,8 @@ async fn review(
     note(ports.audit, asked).await?;
     let answer = ports.review.ask(turn, shown).await;
     let (choice, cause, by, rule) = match &answer {
-        ReadReviewAnswer::Allow { by } => (ReviewChoice::Allowed, None, Some(by), None),
-        ReadReviewAnswer::AllowSite { by } => match host {
+        BrowserCardAnswer::Allow { by } => (ReviewChoice::Allowed, None, Some(by), None),
+        BrowserCardAnswer::AllowSite { by } => match host {
             Some(host) => (
                 ReviewChoice::AllowedAlways,
                 None,
@@ -376,9 +401,9 @@ async fn review(
             ),
             None => (ReviewChoice::Allowed, None, Some(by), None),
         },
-        ReadReviewAnswer::Deny { by } => (ReviewChoice::Denied, None, Some(by), None),
-        ReadReviewAnswer::Ended { cause } => (ReviewChoice::Ended, Some(*cause), None, None),
-        ReadReviewAnswer::NotShown { cause } => (ReviewChoice::NotShown, Some(*cause), None, None),
+        BrowserCardAnswer::Deny { by } => (ReviewChoice::Denied, None, Some(by), None),
+        BrowserCardAnswer::Ended { cause } => (ReviewChoice::Ended, Some(*cause), None, None),
+        BrowserCardAnswer::NotShown { cause } => (ReviewChoice::NotShown, Some(*cause), None, None),
     };
     let mut answered = record.clone();
     answered.outcome = BrowserReadAuditOutcome::Reviewed {
@@ -394,7 +419,9 @@ async fn review(
     };
     note(ports.audit, answered).await?;
     match choice {
-        ReviewChoice::Allowed | ReviewChoice::AllowedAlways => Ok(()),
+        ReviewChoice::Allowed | ReviewChoice::AllowedAlways => {
+            by.map(CardAnswerer::principal).ok_or("review_ended")
+        }
         ReviewChoice::Denied => Err("denied"),
         ReviewChoice::Ended => Err("review_ended"),
         ReviewChoice::NotShown => Err("review_unavailable"),
@@ -447,6 +474,7 @@ struct Listing {
     visible: Vec<TabSummary>,
     policies: Vec<String>,
     pending: Vec<(String, crate::domain::BrowserBridgeGrant)>,
+    held_refusal: Option<&'static str>,
 }
 
 fn listing(
@@ -454,6 +482,7 @@ fn listing(
     turn: &BrowserTurn,
     snapshot: &AcceptedDescribe,
     held: &[(String, crate::domain::BrowserBridgeGrant)],
+    answerer: RulePrincipal,
 ) -> Listing {
     let allowed = allowed_sites(&snapshot.allowed_hosts);
     let access = agent_access(snapshot.access);
@@ -462,6 +491,7 @@ fn listing(
         visible: Vec::new(),
         policies: Vec::new(),
         pending: Vec::new(),
+        held_refusal: None,
     };
     for tab in &snapshot.tabs {
         let Some(site) = tab.site.as_ref() else {
@@ -488,7 +518,10 @@ fn listing(
         let Ok(mut grant) = stamp(ports, turn, BrowserTool::Tabs.name(), &at) else {
             continue;
         };
-        if matches!(grant.basis(), crate::domain::GrantBasis::Review) {
+        let mut principal = turn.principal;
+        let answered_here = matches!(grant.basis(), crate::domain::GrantBasis::Review);
+        if answered_here {
+            principal = answerer;
             match held.iter().find(|(answered, _)| answered == host) {
                 Some((_, answered)) => grant = answered.clone(),
                 None => {
@@ -499,7 +532,10 @@ fn listing(
                 }
             }
         }
-        if recheck(ports, turn, &grant, &at).is_err() {
+        if let Err(refusal) = recheck(ports, turn, principal, &grant, &at) {
+            if answered_here && out.held_refusal.is_none() {
+                out.held_refusal = Some(grant_code(&refusal));
+            }
             continue;
         }
         for rule in grant.record().use_rules() {
@@ -544,7 +580,7 @@ async fn list_tabs(
         Ok(snapshot) => snapshot,
         Err(code) => return refuse(ports.audit, record, code).await,
     };
-    let mut found = listing(ports, turn, &snapshot, &[]);
+    let mut found = listing(ports, turn, &snapshot, &[], turn.principal);
     if !found.pending.is_empty() {
         let shown = ReadReviewShown {
             tool: BrowserTool::Tabs.name(),
@@ -553,7 +589,7 @@ async fn list_tabs(
         };
         let answered = review(ports, turn, &record, shown, None).await;
         let held: Vec<_> = match answered {
-            Ok(()) => std::mem::take(&mut found.pending)
+            Ok(_) => std::mem::take(&mut found.pending)
                 .into_iter()
                 .filter_map(|(host, grant)| grant.answer().ok().map(|grant| (host, grant)))
                 .collect(),
@@ -563,8 +599,10 @@ async fn list_tabs(
             Ok(snapshot) => snapshot,
             Err(code) => return refuse(ports.audit, record, code).await,
         };
-        found = listing(ports, turn, &snapshot, &held);
-        if let Err(code) = answered {
+        let answerer = answered.as_ref().copied().unwrap_or(turn.principal);
+        found = listing(ports, turn, &snapshot, &held, answerer);
+        let failed = answered.err().or(found.held_refusal);
+        if let Some(code) = failed {
             if found.visible.is_empty() {
                 return refuse(ports.audit, record, code).await;
             }
@@ -675,15 +713,16 @@ async fn prepare(
         }
     };
     record.site = Some(at.site.as_str().to_owned());
-    let (grant, at) = if matches!(grant.basis(), crate::domain::GrantBasis::Review) {
+    let (grant, at, principal) = if matches!(grant.basis(), crate::domain::GrantBasis::Review) {
         let shown = ReadReviewShown {
             tool,
             tab: Some(tab.to_string()),
             sites: vec![at.host.clone()],
         };
-        if let Err(code) = review(ports, turn, &record, shown, Some(&at.host)).await {
-            return Err(refuse(ports.audit, record, code).await.unwrap_err());
-        }
+        let answerer = match review(ports, turn, &record, shown, Some(&at.host)).await {
+            Ok(answerer) => answerer,
+            Err(code) => return Err(refuse(ports.audit, record, code).await.unwrap_err()),
+        };
         let Ok(answered) = grant.answer() else {
             return Err(refuse(ports.audit, record, "browser_forbidden")
                 .await
@@ -693,11 +732,11 @@ async fn prepare(
             Ok(fresh) => fresh,
             Err(code) => return Err(refuse(ports.audit, record, code).await.unwrap_err()),
         };
-        (answered, fresh)
+        (answered, fresh, answerer)
     } else {
-        (grant, at)
+        (grant, at, turn.principal)
     };
-    if let Err(refusal) = recheck(ports, turn, &grant, &at) {
+    if let Err(refusal) = recheck(ports, turn, principal, &grant, &at) {
         return Err(refuse(ports.audit, record, grant_code(&refusal))
             .await
             .unwrap_err());

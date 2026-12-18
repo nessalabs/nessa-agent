@@ -1,8 +1,8 @@
 use nessa_auth::domain::PrincipalId;
 
-use super::read_answer;
+use super::card_answer;
 use crate::application::app_reviews::{ReviewAnswerer, ReviewEnd};
-use crate::application::{McpAppWithdrawal, ReadReviewAnswer};
+use crate::application::{BrowserCardAnswer, McpAppWithdrawal};
 
 fn answerer(principal: &str, owner: bool) -> ReviewAnswerer {
     ReviewAnswerer {
@@ -15,30 +15,68 @@ fn answerer(principal: &str, owner: bool) -> ReviewAnswerer {
 
 #[test]
 fn spec_bread_005_card_answers_keep_who_answered_and_why_it_ended() {
-    match read_answer(ReviewEnd::AllowedForApp(answerer("peer", false))) {
-        ReadReviewAnswer::AllowSite { by } => {
+    match card_answer(ReviewEnd::AllowedForApp(answerer("peer", false))) {
+        BrowserCardAnswer::AllowSite { by } => {
             assert_eq!(by.by.principal_id(), "peer");
             assert!(!by.owner, "a peer's always is passed on as a peer's");
         }
         other => panic!("always became {other:?}"),
     }
     assert!(matches!(
-        read_answer(ReviewEnd::Allowed(answerer("owner", true))),
-        ReadReviewAnswer::Allow { by } if by.owner
+        card_answer(ReviewEnd::Allowed(answerer("owner", true))),
+        BrowserCardAnswer::Allow { by } if by.owner
     ));
     assert!(matches!(
-        read_answer(ReviewEnd::Denied(answerer("owner", true))),
-        ReadReviewAnswer::Deny { .. }
+        card_answer(ReviewEnd::Denied(answerer("owner", true))),
+        BrowserCardAnswer::Deny { .. }
     ));
     assert_eq!(
-        read_answer(ReviewEnd::Expired),
-        ReadReviewAnswer::Ended { cause: "expired" }
+        card_answer(ReviewEnd::Expired),
+        BrowserCardAnswer::Ended { cause: "expired" }
     );
     assert_eq!(
-        read_answer(ReviewEnd::Withdrawn {
+        card_answer(ReviewEnd::Withdrawn {
             cause: McpAppWithdrawal::RequestCancelled,
             by: None
         }),
-        ReadReviewAnswer::Ended { cause: "withdrawn" }
+        BrowserCardAnswer::Ended { cause: "withdrawn" }
     );
+}
+
+struct NoDrops;
+
+impl crate::application::mcp_apps::DroppedContexts for NoDrops {
+    fn context_dropped(&self, _: crate::application::mcp_apps::McpAppAuditRecord) {}
+}
+
+#[tokio::test]
+async fn spec_bread_005_a_stopped_turn_closes_its_card() {
+    use super::{ask_browser_card, BrowserCard};
+    use crate::application::app_reviews::{AppReviews, ReviewAsk};
+    use std::sync::Arc;
+
+    let apps = Arc::new(AppReviews::new(Arc::new(NoDrops), Arc::new(|| {})));
+    let epoch = apps.begin();
+    let (stopping, stop) = tokio::sync::watch::channel(false);
+    let card = tokio::spawn(ask_browser_card(
+        Arc::clone(&apps),
+        epoch,
+        BrowserCard {
+            ask: ReviewAsk::BrowserRead,
+            execution: "turn-1".into(),
+            call: "call-1".into(),
+            tool: "browser_read",
+            arguments: r#"{"site":"wiki.test","tab":"web:1"}"#.into(),
+        },
+        stop,
+    ));
+    while apps.reviews().is_empty() {
+        tokio::task::yield_now().await;
+    }
+    stopping.send(true).unwrap();
+    assert_eq!(
+        card.await.unwrap(),
+        BrowserCardAnswer::Ended { cause: "stopped" }
+    );
+    assert!(apps.reviews().is_empty(), "the card is withdrawn");
 }
