@@ -1,4 +1,6 @@
-use crate::application::{AdminChange, Answer, Call, ErrorCode, SignedView};
+use crate::application::{
+    AdminChange, Answer, Call, CheckedFrame, ErrorCode, FrameProof, SignedView,
+};
 use crate::domain::{
     Acceptance, AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseName,
     EnterpriseView, HeldMark, IdentitySource, InviteId, Issuer, JoiningPeople, JoiningPerson,
@@ -6,11 +8,13 @@ use crate::domain::{
     OrgPublication, OrgState, PersonId, PersonRecord, PublicationParts, Recovery, Revision,
     ShareSubject, Sharing, Standing, Subject, TeamEntry, TeamMembers, VerifiedEmail, ViewOffer,
     ViewParts, MAX_ENTERPRISE_ADMINS, MAX_KEPT_ROTATIONS, MAX_NEEDS, MAX_PUBLISHED_PEOPLE,
-    MAX_PUBLISHED_TEAMS, SIGNATURE_BYTES,
+    MAX_PUBLISHED_TEAMS, NONCE_BYTES, SIGNATURE_BYTES,
 };
 use crate::domain::{AuthorityRotation, SignedRotation};
+use crate::infrastructure::caller_proof::request_digest;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use nessa_auth::domain::org_statement::MAX_STATEMENT_BYTES;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, GroupName, OrganizationId, PersonName};
 use nessa_types::http_origin::HttpOrigin;
@@ -47,7 +51,7 @@ static SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
 });
 
 pub const MAX_REQUEST_ID_BYTES: usize = 64;
-pub const MAX_SESSION_BYTES: usize = 4096;
+pub const MAX_SESSION_BYTES: usize = 8 * 1024;
 pub const MAX_ORIGIN_BYTES: usize = 2048;
 pub const MAX_PERSON_BINDINGS: usize = 16;
 pub const MAX_MESSAGE_CHARS: usize = 1024;
@@ -74,7 +78,7 @@ fn malformed(what: impl std::fmt::Display) -> WireError {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Request {
     pub id: String,
-    pub call: Call,
+    pub frame: CheckedFrame,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -186,7 +190,6 @@ struct WireAcceptance {
     #[serde(deserialize_with = "nullable")]
     origin: Option<String>,
     people: Vec<WireJoiningPerson>,
-    proof: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -399,6 +402,7 @@ enum WireResult {
     Unchanged {},
     Bound {
         person: String,
+        revision: u64,
     },
 }
 
@@ -823,9 +827,8 @@ pub(crate) fn wire_joining(acceptance: &Acceptance) -> Vec<WireJoiningPerson> {
         .collect()
 }
 
-fn acceptance(wire: WireAcceptance) -> Result<(Acceptance, [u8; SIGNATURE_BYTES]), WireError> {
-    let proof = decode_bytes::<SIGNATURE_BYTES>(&wire.proof, "proof")?;
-    let accepted = acceptance_of(AcceptanceParts {
+fn acceptance(wire: WireAcceptance) -> Result<Acceptance, WireError> {
+    acceptance_of(AcceptanceParts {
         invite: wire.invite,
         enterprise: wire.enterprise,
         organization: wire.organization,
@@ -833,8 +836,7 @@ fn acceptance(wire: WireAcceptance) -> Result<(Acceptance, [u8; SIGNATURE_BYTES]
         keys: wire.keys,
         origin: wire.origin,
         people: wire.people,
-    })?;
-    Ok((accepted, proof))
+    })
 }
 
 fn wire_admin_change(change: &AdminChange) -> WireAdminChange {
@@ -952,7 +954,7 @@ fn admin_change(wire: WireAdminChange) -> Result<AdminChange, WireError> {
 
 fn envelope(
     text: &str,
-    fields: [&str; 2],
+    fields: &[&str],
     shape: &jsonschema::Validator,
 ) -> Result<(String, Map<String, Value>), WireError> {
     let frame = super::strict_json::parse(text).map_err(malformed)?;
@@ -974,8 +976,27 @@ fn envelope(
     Ok((id, object))
 }
 
+#[derive(Deserialize)]
+#[serde(deny_unknown_fields)]
+struct WireFrameProof {
+    statement: String,
+    nonce: String,
+}
+
 pub fn decode_request(text: &str) -> Result<Request, WireError> {
-    let (id, mut object) = envelope(text, ["method", "params"], &SHAPES.request)?;
+    let (id, mut object) = envelope(text, &["method", "params", "proof"], &SHAPES.request)?;
+    let wire_proof: WireFrameProof =
+        value(object.remove("proof").ok_or_else(|| malformed("proof"))?)?;
+    if wire_proof.statement.is_empty() || wire_proof.statement.len() > MAX_STATEMENT_BYTES {
+        return Err(malformed("proof statement"));
+    }
+    let proof = FrameProof {
+        statement: wire_proof.statement,
+        nonce: decode_bytes::<NONCE_BYTES>(&wire_proof.nonce, "proof nonce")?,
+    };
+    let mut unproven = object.clone();
+    unproven.insert("id".to_owned(), Value::String(id.clone()));
+    let request = request_digest(&Value::Object(unproven));
     let Some(Value::String(method)) = object.remove("method") else {
         return Err(malformed("method"));
     };
@@ -991,10 +1012,9 @@ pub fn decode_request(text: &str) -> Result<Request, WireError> {
         "enterprise.publish" => Call::Publish {
             publication: publication(value::<PublishParams>(params)?.publication)?,
         },
-        "enterprise.join" => {
-            let (acceptance, proof) = acceptance(value::<JoinParams>(params)?.acceptance)?;
-            Call::Join { acceptance, proof }
-        }
+        "enterprise.join" => Call::Join {
+            acceptance: acceptance(value::<JoinParams>(params)?.acceptance)?,
+        },
         "enterprise.leave" => Call::Leave {
             organization: organization(value::<LeaveParams>(params)?.organization)?,
         },
@@ -1038,7 +1058,14 @@ pub fn decode_request(text: &str) -> Result<Request, WireError> {
         }
         other => return Err(malformed(format!("unknown method {other}"))),
     };
-    Ok(Request { id, call })
+    Ok(Request {
+        id,
+        frame: CheckedFrame {
+            proof,
+            request,
+            call,
+        },
+    })
 }
 
 fn wire_view(view: &EnterpriseView) -> WireView {
@@ -1307,9 +1334,11 @@ fn frame_of(response: &Response) -> Value {
             result(serde_json::json!({"kind": "committed", "revision": revision.get()}))
         }
         Answer::Unchanged => result(serde_json::json!({"kind": "unchanged"})),
-        Answer::Bound(person) => {
-            result(serde_json::json!({"kind": "bound", "person": person.as_str()}))
-        }
+        Answer::Bound { person, revision } => result(serde_json::json!({
+            "kind": "bound",
+            "person": person.as_str(),
+            "revision": revision.get(),
+        })),
         Answer::Error { code, message } => (
             "error",
             serde_json::json!({"code": code.as_str(), "message": message}),
@@ -1330,7 +1359,7 @@ fn signed_view_as_sent(sent: &Value, wire: WireView) -> Result<EnterpriseView, W
 }
 
 pub fn decode_response(text: &str) -> Result<Response, WireError> {
-    let (id, mut object) = envelope(text, ["result", "error"], &SHAPES.response)?;
+    let (id, mut object) = envelope(text, &["result", "error"], &SHAPES.response)?;
     let answer = match (object.remove("result"), object.remove("error")) {
         (Some(result), None) => match value::<WireResult>(result.clone())? {
             WireResult::View {
@@ -1345,7 +1374,13 @@ pub fn decode_response(text: &str) -> Result<Response, WireError> {
             WireResult::NotModified {} => Answer::NotModified,
             WireResult::Committed { revision: value } => Answer::Committed(revision(value)?),
             WireResult::Unchanged {} => Answer::Unchanged,
-            WireResult::Bound { person } => Answer::Bound(person_id(person)?),
+            WireResult::Bound {
+                person,
+                revision: bound_at,
+            } => Answer::Bound {
+                person: person_id(person)?,
+                revision: revision(bound_at)?,
+            },
         },
         (None, Some(error)) => {
             let body: WireErrorBody = value(error)?;

@@ -5,7 +5,7 @@ use crate::application::{
 use crate::domain::{
     Acceptance, Actor, AdminSet, Binding, Change, EnterpriseId, HeldMark, IdentitySource, InviteId,
     Milliseconds, OrgName, OrgPolicy, OrgPublication, PersonId, Refusal, Revision, ShareSubject,
-    VerifiedEmail, SIGNATURE_BYTES,
+    VerifiedEmail,
 };
 use nessa_auth::domain::{OrganizationId, PersonName};
 use std::sync::Arc;
@@ -18,6 +18,8 @@ pub enum ErrorCode {
     Busy,
     Unavailable,
     Malformed,
+    Unauthenticated,
+    SessionInvalid,
 }
 
 impl ErrorCode {
@@ -29,6 +31,8 @@ impl ErrorCode {
             Self::Busy => "busy",
             Self::Unavailable => "unavailable",
             Self::Malformed => "malformed",
+            Self::Unauthenticated => "unauthenticated",
+            Self::SessionInvalid => "session_invalid",
         }
     }
 
@@ -42,6 +46,8 @@ impl ErrorCode {
                 Self::Busy,
                 Self::Unavailable,
                 Self::Malformed,
+                Self::Unauthenticated,
+                Self::SessionInvalid,
             ])
             .collect()
     }
@@ -102,7 +108,6 @@ pub enum Call {
     },
     Join {
         acceptance: Acceptance,
-        proof: [u8; SIGNATURE_BYTES],
     },
     Leave {
         organization: OrganizationId,
@@ -133,8 +138,14 @@ pub enum Answer {
     NotModified,
     Committed(Revision),
     Unchanged,
-    Bound(PersonId),
-    Error { code: ErrorCode, message: String },
+    Bound {
+        person: PersonId,
+        revision: Revision,
+    },
+    Error {
+        code: ErrorCode,
+        message: String,
+    },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -431,7 +442,7 @@ impl AuthorityCalls {
             .bind(&enterprise, &actor, binding, email, display_name)
             .await
         {
-            Ok(person) => Answer::Bound(person),
+            Ok((person, revision)) => Answer::Bound { person, revision },
             Err(BindAnswer::Refused(refusal)) => refused(refusal),
             Err(BindAnswer::Busy) => error(ErrorCode::Busy, "retries ran out under contention"),
             Err(BindAnswer::UnknownEnterprise) => error(

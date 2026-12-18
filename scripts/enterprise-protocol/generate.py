@@ -28,7 +28,15 @@ REFUSALS = [
     "standing_relaxed",
     "revision_exhausted",
 ]
-TRANSPORT = ["conflict", "unknown_enterprise", "busy", "unavailable", "malformed"]
+TRANSPORT = [
+    "conflict",
+    "unknown_enterprise",
+    "busy",
+    "unavailable",
+    "malformed",
+    "unauthenticated",
+    "session_invalid",
+]
 PROTOCOL = pathlib.Path(__file__).resolve().parents[2] / "protocol" / "enterprise"
 
 

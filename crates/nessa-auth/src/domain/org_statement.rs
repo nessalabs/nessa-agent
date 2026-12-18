@@ -441,6 +441,20 @@ pub fn accept_rotation(
     Ok(keys.clone())
 }
 
+pub fn accept_enterprise_call(
+    verified: &VerifiedStatement,
+    trust: &OrgTrust<'_>,
+    now_ms: u64,
+) -> Result<[u8; CALL_CLAIM_BYTES], StatementRefusal> {
+    let statement = verified.statement();
+    let StatementBody::EnterpriseCall { claim } = statement.body() else {
+        return Err(StatementRefusal::WrongKind);
+    };
+    statement.trusted_by(trust)?;
+    statement.current(now_ms)?;
+    Ok(*claim)
+}
+
 pub fn org_qualified(organization: &OrganizationId, id: &str) -> Option<String> {
     qualifies(organization, id)
         .then(|| format!("{ORG_SUBJECT_PREFIX}{}/{id}", organization.as_str()))

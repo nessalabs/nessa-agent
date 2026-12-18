@@ -206,10 +206,14 @@ describe("enterprise authority records", () => {
       commit(4),
     )
     assert.deepEqual(readAnswer({ result: { kind: "unchanged" } }), { kind: "unchanged" })
-    assert.deepEqual(readAnswer({ result: { kind: "bound", person: "p1" } }), {
-      kind: "bound",
-      person: "p1",
-    })
+    assert.deepEqual(
+      readAnswer({ result: { kind: "bound", person: "p1", revision: 4 } }),
+      {
+        kind: "bound",
+        person: "p1",
+        revision: 4,
+      },
+    )
     assert.deepEqual(readAnswer({ error: { code: "busy", message: "try again" } }), {
       kind: "error",
       code: "busy",

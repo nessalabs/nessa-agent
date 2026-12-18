@@ -93,23 +93,27 @@ impl Authority {
         binding: Binding,
         email: Option<VerifiedEmail>,
         display_name: PersonName,
-    ) -> Result<PersonId, BindAnswer> {
+    ) -> Result<(PersonId, Revision), BindAnswer> {
         let change = Change::Bind {
             binding: binding.clone(),
             email,
             display_name,
             minted: self.ids.person_id(),
         };
-        match self.apply_current(enterprise, actor, &change).await {
-            StoreAnswer::Committed(_) | StoreAnswer::Unchanged => {}
+        let committed = match self.apply_current(enterprise, actor, &change).await {
+            StoreAnswer::Committed(revision) => Some(revision),
+            StoreAnswer::Unchanged => None,
             StoreAnswer::Conflict => return Err(BindAnswer::Busy),
             StoreAnswer::Refused(refusal) => return Err(BindAnswer::Refused(refusal)),
             StoreAnswer::UnknownEnterprise => return Err(BindAnswer::UnknownEnterprise),
             StoreAnswer::Unavailable => return Err(BindAnswer::Unavailable),
-        }
+        };
         match self.store.read(enterprise).await {
             Ok(record) => record
-                .and_then(|record| record.resolve(&binding).map(|person| person.id().clone()))
+                .and_then(|record| {
+                    let person = record.resolve(&binding)?.id().clone();
+                    Some((person, committed.unwrap_or(record.revision())))
+                })
                 .ok_or(BindAnswer::UnknownEnterprise),
             Err(StoreUnavailable) => Err(BindAnswer::Unavailable),
         }
