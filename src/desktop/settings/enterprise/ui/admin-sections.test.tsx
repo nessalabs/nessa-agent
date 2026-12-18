@@ -122,10 +122,25 @@ it("[ENTORG-030|test|refusal-shown] a refused change says why and keeps the list
   expect(text()).toContain("Field")
 })
 
-it("[ENTORG-031|test|last-admin-stays] the last admin cannot be removed", async () => {
-  await show(fake(), <Sections isAdmin />)
-  const remove = button("Remove", host)
-  expect((remove as HTMLButtonElement).disabled).toBe(true)
+it("[ENTORG-031|test|last-admin-refusal-from-gateway] removing the only admin asks the gateway and says its refusal", async () => {
+  const admin = fake({
+    run: vi.fn(() => Promise.reject(new AdminRefusal("enterprise_last_admin"))),
+  })
+  await show(admin, <Sections isAdmin />)
+  await click(button("Remove", host))
+  expect(admin.run).toHaveBeenCalledWith({ kind: "setAdmins", admins: [] }, 9)
+  expect(text()).toContain("The enterprise needs an admin.")
+})
+
+it("[ENTORG-031|test|add-needs-admins-read] adding is offered only once the admins were read", async () => {
+  await show(
+    fake({ admins: () => Promise.reject(new Error("down")) }),
+    <Sections isAdmin />,
+  )
+  const add = host.querySelector(
+    'button[aria-label="Add enterprise admin"]',
+  ) as HTMLButtonElement
+  expect(add.disabled).toBe(true)
 })
 
 it("[ENTORG-031|test|members-see-admins-only] a member sees the admins and no invites or people", async () => {

@@ -70,14 +70,6 @@ export const PEOPLE_PAGE = 32
 export const addAdmin = (admins: readonly string[], person: string): readonly string[] =>
   admins.includes(person) ? admins : [...admins, person]
 
-export const removeAdmin = (
-  admins: readonly string[],
-  person: string,
-): readonly string[] | "enterprise_last_admin" => {
-  const rest = admins.filter((each) => each !== person)
-  return rest.length === 0 ? "enterprise_last_admin" : rest
-}
-
 export const newerPage = (
   shown: PeoplePage | undefined,
   next: PeoplePage,

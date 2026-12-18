@@ -1,4 +1,4 @@
-import { useReducer } from "react"
+import { useEffect, useReducer, useRef } from "react"
 import { adminRefusalText } from "../model/admin-refusals"
 import { codeOf, type EnterpriseAdmin } from "../adapters/enterprise-admin"
 import { closedJoin, joinFlow, type JoinEvent, type JoinState } from "../model/join-flow"
@@ -9,13 +9,22 @@ const opened = joinFlow(closedJoin, { kind: "open" })
 export function JoinDialog({
   admin,
   onJoined,
+  onChanged,
   onCancel,
 }: {
   admin: EnterpriseAdmin
   onJoined: () => void
+  onChanged: () => void
   onCancel: () => void
 }) {
   const [state, dispatch] = useReducer(joinFlow, opened)
+  const mounted = useRef(true)
+  useEffect(() => {
+    mounted.current = true
+    return () => {
+      mounted.current = false
+    }
+  }, [])
   const send = (event: JoinEvent) => dispatch(event)
   const inspect = () => {
     if (state.kind !== "token" || state.token.trim() === "") return
@@ -34,6 +43,8 @@ export function JoinDialog({
     send({ kind: "join" })
     admin.join(token).then(
       () => {
+        onChanged()
+        if (!mounted.current) return
         send({ kind: "joined", version })
         onJoined()
       },

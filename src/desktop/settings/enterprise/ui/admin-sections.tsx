@@ -16,7 +16,6 @@ import { adminRefusalText } from "../model/admin-refusals"
 import {
   addAdmin,
   PEOPLE_PAGE,
-  removeAdmin,
   type AdminChange,
   type AdminRow,
   type DirectoryPerson,
@@ -360,6 +359,7 @@ export function AdminsSection({
             label="Add enterprise admin"
             size="sm"
             tone="muted"
+            disabled={shown.kind !== "read"}
             onClick={() => setAdding(true)}
           />
         ) : null}
@@ -369,7 +369,6 @@ export function AdminsSection({
       {shown.kind === "read" ? (
         <div className="teams-card">
           {rows.map((row) => {
-            const rest = removeAdmin(ids, row.person)
             return (
               <div key={row.person} className="teams-item" data-admin={row.person}>
                 <PersonMark id={row.person} name={row.name} />
@@ -384,12 +383,15 @@ export function AdminsSection({
                     <button
                       type="button"
                       className="teams-text-button"
-                      disabled={
-                        call.kind === "running" || rest === "enterprise_last_admin"
-                      }
+                      disabled={call.kind === "running"}
                       onClick={() =>
-                        typeof rest !== "string" &&
-                        run({ kind: "setAdmins", admins: rest }, revision)
+                        run(
+                          {
+                            kind: "setAdmins",
+                            admins: ids.filter((each) => each !== row.person),
+                          },
+                          revision,
+                        )
                       }
                     >
                       Remove
@@ -406,7 +408,7 @@ export function AdminsSection({
           admin={admin}
           taken={ids}
           onPick={(person) => {
-            if (call.kind === "running") return
+            if (call.kind === "running" || shown.kind !== "read") return
             setAdding(false)
             run({ kind: "setAdmins", admins: addAdmin(ids, person) }, revision)
           }}
@@ -570,10 +572,8 @@ export function JoinStart({ onJoined }: { onJoined: () => void }) {
       {open ? (
         <JoinDialog
           admin={admin}
-          onJoined={() => {
-            setOpen(false)
-            onJoined()
-          }}
+          onChanged={onJoined}
+          onJoined={() => setOpen(false)}
           onCancel={() => setOpen(false)}
         />
       ) : null}
