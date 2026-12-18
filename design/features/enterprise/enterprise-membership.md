@@ -72,6 +72,10 @@ nessa-agent#1884.
 - **ENTORG-021** [property]: Every wire call answers as the authority call it stands for. A call acting for an organization goes to the enterprise that holds the caller, whatever organization the call names; `unknown_enterprise` means nothing holds the caller, and a holder that disappears before the change commits answers `unavailable`. A join goes to the enterprise its acceptance names and an admin change to the enterprise the admin acts on; there `unknown_enterprise` means that enterprise does not exist. An admin call from an organization caller, or another call from an admin caller, is `malformed`. A write still conflicting after the retries answers `busy`. An admin change at a stale revision answers `conflict`. A store that cannot be read or written answers `unavailable`. A view of another organization answers `forbidden`, decided by Cedar (`org.own_link`, action `view`), and a view the authority sends is signed by its key.
   Required scenarios: busy-after-retries-memory, busy-after-retries-sqlite, busy-after-retries-postgres, stale-admin-conflict-memory, stale-admin-conflict-sqlite, stale-admin-conflict-postgres, unread-store-unavailable-memory, unread-store-unavailable-sqlite, unread-store-unavailable-postgres, holder-gone-after-lookup-unavailable-memory, holder-gone-after-lookup-unavailable-sqlite, holder-gone-after-lookup-unavailable-postgres, other-org-view-forbidden-memory, other-org-view-forbidden-sqlite, other-org-view-forbidden-postgres, unread-record-view-unavailable-memory, unread-record-view-unavailable-sqlite, unread-record-view-unavailable-postgres, caller-kind-must-match-the-call-memory, caller-kind-must-match-the-call-sqlite, caller-kind-must-match-the-call-postgres, other-org-leave-forbidden-memory, other-org-leave-forbidden-sqlite, other-org-leave-forbidden-postgres, other-org-join-forbidden-memory, other-org-join-forbidden-sqlite, other-org-join-forbidden-postgres, missing-enterprise-unknown-memory, missing-enterprise-unknown-sqlite, missing-enterprise-unknown-postgres
 
+- **ENTORG-027** [model]: The served authority acts only on a caller proof that a key the store already holds for the acting organization signed, over this connection's client certificate, this authority's origin, this exact request, a fresh nonce and, for an enterprise admin, this exact change at this revision in this enterprise at this authority, relayed by an organization the admin is a member of. A join is signed by a key of the joining organization's current enterprise of one as the store holds it, never by a key the acceptance brings. The claim's canonical bytes and the admin intent are the same in Rust and Node, each field changed alone changes them, and every admin change encodes as it decodes.
+  Model rules: enterprise-caller-proof#ChannelBound, enterprise-caller-proof#OrganizationBound, enterprise-caller-proof#AdminIntentBound, enterprise-caller-proof#AdminRelayedByOwnOrg, enterprise-caller-proof#OnceWithinTerm
+  Required scenarios: claim-bytes-match-the-shared-vectors, each-field-changed-alone-changes-the-claim, admin-intent-matches-the-shared-vectors, every-admin-change-encodes-as-it-decodes
+
 ## Plan
 
 - [x] `model` EnterpriseOrgSet and EnterpriseView with negative controls (E0a).
@@ -91,7 +95,8 @@ nessa-agent#1884.
 - [ ] `authority` serve finishes leaves when they are due, under the lease (ENT-1c-vii, ENTORG-020's scenarios).
 - [ ] `stress` the eval world runs serve and the stand-in is deleted (ENT-1c-ix).
 - [x] `contracts` the contracts every remaining E1 piece builds against: caller proof, invite token and fingerprint, the organization ports' move and their one answer mapping, the `nessa enterprise` commands, the rotation audit entry, serve's eval surface, and the product methods for invite, join, admins, people and the directory (contracts sections 2, 5, 6, 7 and 10, PR ENT-1c-c).
-- [ ] `authority` caller proof: domain, vectors and model `CallerProof` (ENT-1c-ii-b, ENTORG-027), then on the wire with `CallerCheck` (ENT-1c-iii, ENTORG-022).
+- [x] `authority` caller proof: domain, vectors and model `CallerProof` (ENT-1c-ii-b, ENTORG-027).
+- [ ] `authority` the caller proof on the wire, checked by `CallerCheck` (ENT-1c-iii, ENTORG-022).
 - [ ] `authority` invite token, its fingerprint, `InviteRef` and the view's TLS roots (ENT-1c-iv, ENTORG-023).
 - [ ] `org-link` the organization ports move into `nessa-enterprise` with one answer mapping, the join port and the served client (ENT-1c-v, ENTORG-024).
 - [ ] `org-link` the organization's journal records each authority key rotation its view cache follows (from, to); until then the gateway logs it (ENT-2d).
@@ -217,6 +222,17 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   another organization or a missing enterprise, and admin callers sometimes
   act on a missing enterprise, so routing by a named organization or taking
   the actor from anything but the caller fails the property.
+- ENTORG-027: model `CallerProof`
+  (`docs/state/services/enterprise/caller-proof.md`; probe
+  `scripts/state-docs/probes/caller-proof.mjs`: each of the seven controls
+  breaks only its own rule, and four witnesses are reached);
+  `spec_entorg_027_*` in `crates/nessa-enterprise/tests/caller_proof.rs`
+  rebuild every claim and admin intent in `protocol/enterprise/vectors.json`
+  (`callerProofs`, `adminIntents`) and check that each field changed alone
+  changes the claim; `scripts/enterprise-vectors.test.mjs` rebuilds the same
+  vectors in Node. The statement that carries the claim is nessa-auth's
+  `StatementKind::EnterpriseCall` (at most 60 seconds), checked in
+  `adapters/org_statement_tests.rs`. The check itself runs from ENT-1c-iii.
 - ENTORG-019: `spec_entorg_019_*` in `link_tests.rs` (a fake registry fence
   records that every call of a leave ran while it was held; the finished leave
   is read from the enterprise of one it made);

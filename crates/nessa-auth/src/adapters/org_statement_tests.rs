@@ -170,3 +170,76 @@ fn many_small_groups_fit_up_to_the_count_bound() {
         Err(StatementRefusal::Malformed)
     );
 }
+
+fn call(signer: &TestSigner, claim: [u8; CALL_CLAIM_BYTES], life_ms: u64) -> OrgStatement {
+    OrgStatement::new(
+        OrganizationId::new("acme").unwrap(),
+        signer.public_key(),
+        1_000,
+        1_000 + life_ms,
+        StatementBody::EnterpriseCall { claim },
+    )
+    .unwrap()
+}
+
+#[test]
+fn an_enterprise_call_seals_and_opens_to_its_claim() {
+    let signer = TestSigner::new();
+    let mut claim = [0u8; CALL_CLAIM_BYTES];
+    for (index, byte) in claim.iter_mut().enumerate() {
+        *byte = u8::try_from(index * 7 % 256).unwrap();
+    }
+    let statement = call(
+        &signer,
+        claim,
+        crate::domain::org_statement::MAX_CALL_LIFE_MS,
+    );
+    let opened = open(&seal(&statement, &signer).unwrap()).unwrap();
+    assert_eq!(opened.statement(), &statement);
+    assert_eq!(opened.statement().kind(), StatementKind::EnterpriseCall);
+}
+
+#[test]
+fn an_enterprise_call_lives_at_most_a_minute() {
+    let signer = TestSigner::new();
+    let over = OrgStatement::new(
+        OrganizationId::new("acme").unwrap(),
+        signer.public_key(),
+        1_000,
+        1_001 + crate::domain::org_statement::MAX_CALL_LIFE_MS,
+        StatementBody::EnterpriseCall {
+            claim: [1; CALL_CLAIM_BYTES],
+        },
+    );
+    assert_eq!(over, Err(StatementRefusal::TooLong));
+}
+
+#[test]
+fn an_enterprise_call_claim_must_be_lowercase_hex_of_its_width() {
+    let signer = TestSigner::new();
+    let statement = call(&signer, [0xab; CALL_CLAIM_BYTES], 60_000);
+    let good = serde_json::to_value(payload(&statement)).unwrap();
+    for bad in [
+        Some("AB".repeat(CALL_CLAIM_BYTES)),
+        Some("ab".repeat(CALL_CLAIM_BYTES - 1)),
+        Some("ab".repeat(CALL_CLAIM_BYTES + 1)),
+        Some(format!("{}zz", "ab".repeat(CALL_CLAIM_BYTES - 1))),
+        None,
+    ] {
+        let mut changed = good.clone();
+        match bad {
+            Some(text) => changed["claim"] = serde_json::Value::String(text),
+            None => {
+                changed.as_object_mut().unwrap().remove("claim");
+            }
+        }
+        let body = serde_json::to_vec(&changed).unwrap();
+        let signature = signer.sign(StatementKind::EnterpriseCall, &body).unwrap();
+        let sealed = format!(
+            "{}.{}",
+            URL_SAFE_NO_PAD.encode(&body),
+            URL_SAFE_NO_PAD.encode(signature)
+        );
+        assert_eq!(open(&sealed), Err(StatementRefusal::Malformed));
+    }
+}

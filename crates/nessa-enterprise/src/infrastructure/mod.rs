@@ -1,3 +1,4 @@
+pub mod caller_proof;
 pub mod cedar;
 pub mod memory;
 pub mod signer;

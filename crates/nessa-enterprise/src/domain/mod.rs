@@ -1,4 +1,5 @@
 mod audit;
+mod caller_proof;
 mod change;
 mod publication;
 mod record;
@@ -7,6 +8,9 @@ mod view;
 mod visitor;
 
 pub use audit::{AuditCause, AuditEntry, AuditOutcome, AuditedRequest, ImpossibleAudit};
+pub use caller_proof::{
+    AuthorityAddress, CallerProof, Digest, Nonce, Observed, DIGEST_BYTES, NONCE_BYTES,
+};
 pub use change::{
     decide, found, holder_among, Acceptance, Action, Actor, Change, ChangeFacts, Commit, Decision,
     JoiningPeople, JoiningPerson, OrgHolder, Permission, Refusal,

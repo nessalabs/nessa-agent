@@ -189,7 +189,7 @@ struct WireAcceptance {
     proof: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum WireAdminChange {
     #[serde(rename_all = "camelCase")]
@@ -534,7 +534,7 @@ fn decode_bytes<const N: usize>(text: &str, what: &str) -> Result<[u8; N], WireE
         .map_err(|_| malformed(format!("{what}: must be {N} bytes")))
 }
 
-fn encode_bytes(bytes: &[u8]) -> String {
+pub(crate) fn encode_bytes(bytes: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
@@ -835,6 +835,65 @@ fn acceptance(wire: WireAcceptance) -> Result<(Acceptance, [u8; SIGNATURE_BYTES]
         people: wire.people,
     })?;
     Ok((accepted, proof))
+}
+
+fn wire_admin_change(change: &AdminChange) -> WireAdminChange {
+    match change {
+        AdminChange::Invite {
+            organization_name,
+            expires_at_ms,
+        } => WireAdminChange::Invite {
+            organization_name: organization_name.as_str().to_owned(),
+            expires_at_ms: expires_at_ms.get(),
+        },
+        AdminChange::WithdrawInvite { invite } => WireAdminChange::WithdrawInvite {
+            invite: invite.as_str().to_owned(),
+        },
+        AdminChange::RemoveOrg { organization } => WireAdminChange::RemoveOrg {
+            organization: organization.as_str().to_owned(),
+        },
+        AdminChange::SetPolicy { policy } => WireAdminChange::SetPolicy {
+            policy: wire_policy(*policy),
+        },
+        AdminChange::SetIdentity { identity } => WireAdminChange::SetIdentity {
+            identity: wire_identity(identity),
+        },
+        AdminChange::SetAdmins { admins } => WireAdminChange::SetAdmins {
+            admins: admins
+                .people()
+                .iter()
+                .map(|person| person.as_str().to_owned())
+                .collect(),
+        },
+        AdminChange::Rename {
+            person,
+            display_name,
+        } => WireAdminChange::Rename {
+            person: person.as_str().to_owned(),
+            display_name: display_name.as_str().to_owned(),
+        },
+        AdminChange::Suspend { person } => WireAdminChange::Suspend {
+            person: person.as_str().to_owned(),
+        },
+        AdminChange::Restore { person } => WireAdminChange::Restore {
+            person: person.as_str().to_owned(),
+        },
+        AdminChange::Remove { person } => WireAdminChange::Remove {
+            person: person.as_str().to_owned(),
+        },
+        AdminChange::RecoverAdmin {
+            organization,
+            person,
+        } => WireAdminChange::RecoverAdmin {
+            organization: organization.as_str().to_owned(),
+            person: person.as_str().to_owned(),
+        },
+    }
+}
+
+pub fn admin_change_value(change: &AdminChange) -> Value {
+    serde_json::to_value(wire_admin_change(change))
+        .unwrap_or_else(|error| unreachable!("an admin change always encodes: {error}"))
 }
 
 fn admin_change(wire: WireAdminChange) -> Result<AdminChange, WireError> {

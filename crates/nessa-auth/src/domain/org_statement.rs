@@ -3,6 +3,8 @@ use super::{pairing::DeviceKey, GroupId, OrganizationId, PrincipalId};
 
 pub const MAX_SESSION_LIFE_MS: u64 = 5 * 60 * 1000;
 pub const MAX_REGISTRATION_LIFE_MS: u64 = 30 * 24 * 60 * 60 * 1000;
+pub const MAX_CALL_LIFE_MS: u64 = 60 * 1000;
+pub const CALL_CLAIM_BYTES: usize = 32;
 pub const CLOCK_SKEW_MS: u64 = 30 * 1000;
 pub const MAX_STATEMENT_GROUPS: usize = 256;
 pub const MAX_ORG_KEYS: usize = 4;
@@ -15,13 +17,15 @@ pub enum StatementKind {
     GatewayRegistration,
     GuestSession,
     KeyRotation,
+    EnterpriseCall,
 }
 
 impl StatementKind {
-    pub const ALL: [Self; 3] = [
+    pub const ALL: [Self; 4] = [
         Self::GatewayRegistration,
         Self::GuestSession,
         Self::KeyRotation,
+        Self::EnterpriseCall,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -29,6 +33,7 @@ impl StatementKind {
             Self::GatewayRegistration => "gateway-registration",
             Self::GuestSession => "guest-session",
             Self::KeyRotation => "key-rotation",
+            Self::EnterpriseCall => "enterprise-call",
         }
     }
 
@@ -39,6 +44,7 @@ impl StatementKind {
     pub const fn max_life_ms(self) -> u64 {
         match self {
             Self::GuestSession => MAX_SESSION_LIFE_MS,
+            Self::EnterpriseCall => MAX_CALL_LIFE_MS,
             Self::GatewayRegistration | Self::KeyRotation => MAX_REGISTRATION_LIFE_MS,
         }
     }
@@ -60,6 +66,9 @@ pub enum StatementBody {
     KeyRotation {
         keys: Vec<DeviceKey>,
     },
+    EnterpriseCall {
+        claim: [u8; CALL_CLAIM_BYTES],
+    },
 }
 
 impl StatementBody {
@@ -68,6 +77,7 @@ impl StatementBody {
             Self::GatewayRegistration { .. } => StatementKind::GatewayRegistration,
             Self::GuestSession { .. } => StatementKind::GuestSession,
             Self::KeyRotation { .. } => StatementKind::KeyRotation,
+            Self::EnterpriseCall { .. } => StatementKind::EnterpriseCall,
         }
     }
 }
@@ -183,6 +193,7 @@ impl OrgStatement {
                         .all(|group| qualifies(&organization, group.as_str()))
             }
             StatementBody::KeyRotation { keys } => !keys.is_empty() && keys.len() <= MAX_ORG_KEYS,
+            StatementBody::EnterpriseCall { .. } => true,
         };
         if !plain {
             return Err(StatementRefusal::Malformed);

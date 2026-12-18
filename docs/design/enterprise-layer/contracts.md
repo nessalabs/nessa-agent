@@ -374,11 +374,14 @@ organization, request and admin change it was made for.
 | `request` | SHA-256 of the canonical bytes of `{ id, method, params }`, the frame without `proof` | the decoded frame |
 | `issuedAtMs` | the statement's issue time | the statement envelope |
 | `nonce` | 16 random bytes, new per call | the frame's `proof.nonce` |
-| `intent` | `enterprise.admin` only: `admin_intent(enterprise, audience, change, expectedRevision)` = SHA-256 of the canonical bytes of `{ tag: nessa-enterprise-admin-intent/v1, enterprise, audience, change }` followed by `expectedRevision` as 8 bytes big-endian, so a token is good for one change, at one revision, in one enterprise, at one authority; absent otherwise | the decoded `admin` params |
+| `intent` | `enterprise.admin` only: `admin_intent(enterprise, audience, change, expectedRevision)` = SHA-256 of the canonical bytes of `{ tag: nessa-enterprise-admin-intent/v1, enterprise, audience, change }` followed by `expectedRevision` as 8 bytes big-endian, so a token is good for one change, at one revision, in one enterprise, at one authority; `null` in the canonical bytes otherwise | the decoded `admin` params |
 
-`caller_proof_bytes` is the view's canonical encoding with the domain tag
-`nessa-enterprise-caller/v1` as its first field; `claim()` is its SHA-256.
-`admin_intent` is the one owner of the intent hash, used by serve's check and by
+`caller_proof_bytes` is the view's canonical encoding of the fields with the
+domain tag `nessa-enterprise-caller/v1` as a `tag` field and the digests and
+nonce in base64url without padding; `claim` is its SHA-256. Both, and `admin_intent`, live in
+`nessa_enterprise::infrastructure::caller_proof` (the canonical encoder and
+the hash are infrastructure; the domain holds `CallerProof`, `Observed` and
+`AuthorityAddress`). `admin_intent` is the one owner of the intent hash, used by serve's check and by
 the relaying gateway when it asks for the admin's ID token. The generator's
 vectors hold the canonical bytes and claims (each field changed alone, intent
 present and absent), checked in Rust and Node.
@@ -404,15 +407,17 @@ request hash covers it: a join has no separate proof.
    `acceptance.current_enterprise`. Never `acceptance.keys`: those are what the
    join installs. No holder, or one of the wrong kind, is `unauthenticated`; a
    store that cannot be read is `unavailable`.
-4. **Claim.** The statement's claim equals `CallerProof::expected(observed,
-   statement, nonce).claim()`; this compares channel, audience, request and
+4. **Claim.** The statement's claim equals `claim(&CallerProof::expected(
+   observed, organization, issued_at_ms, nonce))`, with organization and issue
+   time from the envelope; this compares channel, audience, request, nonce and
    intent.
 5. **Nonce.** `(organization, nonce)` was not accepted before in this replica's
    term. The seen set is in memory and drops an entry at `until` plus the clock
    skew. A new leader starts empty: within the 60 s life a replay to it can come
-   only over the same channel (step 4), and every organization write answers the
-   same when repeated (publish, bind, offer, leave), so a replay re-reads or
-   re-answers and never writes twice.
+   only over the same channel (step 4). The stores keep it from writing twice,
+   which the model assumes: a repeated publish, bind, offer or leave answers
+   Unchanged, an admin change carries its expected revision, and a join finds
+   its organization already taken (`OrganizationNotFree`).
 6. **Admin session.** For `enterprise.admin`, the ID token verifies against the
    holding record's `IdentitySource` (signature by its JWKS, `exp`, `iat` within
    10 minutes) with `nonce == base64url(intent)`, and the person is resolved by
@@ -427,8 +432,9 @@ how a joining organization's enterprise of one reaches the served store, a real
 organization's join answers `unauthenticated` (fail closed); the eval build
 seeds the fixture organizations' enterprises of one (section 10). Model
 `CallerProof` (`docs/state/services/enterprise/caller-proof.md`): ChannelBound,
-AudienceBound, OrganizationBound, AdminIntentBound, JoinKeyHeldByStore,
-OnceWithinTerm, one negative control each.
+OrganizationBound (stated over what the organization sent: audience, key, join
+key and claim comparison each have a control that breaks it),
+AdminIntentBound, AdminRelayedByOwnOrg and OnceWithinTerm.
 
 ## 7. Product methods
 

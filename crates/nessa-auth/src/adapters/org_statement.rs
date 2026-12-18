@@ -1,8 +1,9 @@
 use super::pairing::verify_org_statement;
+use crate::domain::lower_hex;
 use crate::domain::{
     org_statement::{
         OrgStatement, StatementBody, StatementKind, StatementRefusal, VerifiedStatement,
-        MAX_STATEMENT_BYTES,
+        CALL_CLAIM_BYTES, MAX_STATEMENT_BYTES,
     },
     pairing::DeviceKey,
     GroupId, OrganizationId, PrincipalId,
@@ -46,6 +47,8 @@ struct Payload {
     registry_revision: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     keys: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    claim: Option<String>,
 }
 
 fn payload(statement: &OrgStatement) -> Payload {
@@ -63,6 +66,7 @@ fn payload(statement: &OrgStatement) -> Payload {
         groups: None,
         registry_revision: None,
         keys: None,
+        claim: None,
     };
     match statement.body() {
         StatementBody::GatewayRegistration { gateway_key, owner } => {
@@ -90,6 +94,9 @@ fn payload(statement: &OrgStatement) -> Payload {
         StatementBody::KeyRotation { keys } => {
             out.keys = Some(keys.iter().map(DeviceKey::hex).collect());
         }
+        StatementBody::EnterpriseCall { claim } => {
+            out.claim = Some(claim_hex(claim));
+        }
     }
     out
 }
@@ -102,6 +109,16 @@ fn key(text: Option<String>) -> Result<DeviceKey, StatementRefusal> {
 
 fn principal(text: Option<String>) -> Result<PrincipalId, StatementRefusal> {
     text.and_then(|id| PrincipalId::new(id).ok())
+        .ok_or(StatementRefusal::Malformed)
+}
+
+fn claim_hex(claim: &[u8; CALL_CLAIM_BYTES]) -> String {
+    lower_hex::encode(claim)
+}
+
+fn claim(text: Option<String>) -> Result<[u8; CALL_CLAIM_BYTES], StatementRefusal> {
+    text.as_deref()
+        .and_then(lower_hex::decode)
         .ok_or(StatementRefusal::Malformed)
 }
 
@@ -136,6 +153,9 @@ fn statement(payload: Payload) -> Result<OrgStatement, StatementRefusal> {
                 .iter()
                 .map(|text| DeviceKey::from_hex(text).ok_or(StatementRefusal::Malformed))
                 .collect::<Result<_, _>>()?,
+        },
+        StatementKind::EnterpriseCall => StatementBody::EnterpriseCall {
+            claim: claim(payload.claim)?,
         },
     };
     OrgStatement::new(
