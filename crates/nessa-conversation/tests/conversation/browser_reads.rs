@@ -42,12 +42,15 @@ fn clock() -> Arc<dyn Clock> {
 struct Notes {
     rows: Mutex<Vec<BrowserReadAuditRecord>>,
     fail_outcome: bool,
+    fail_review: bool,
 }
 
 impl BrowserReadAudit for Notes {
     fn record(&self, record: BrowserReadAuditRecord) -> ConversationFuture<'_, ()> {
-        let fail =
-            self.fail_outcome && !matches!(record.outcome, BrowserReadAuditOutcome::Requested);
+        let fail = (self.fail_outcome
+            && !matches!(record.outcome, BrowserReadAuditOutcome::Requested))
+            || (self.fail_review
+                && matches!(record.outcome, BrowserReadAuditOutcome::ReviewAsked { .. }));
         if !fail {
             self.rows.lock().expect("notes").push(record);
         }
@@ -494,6 +497,7 @@ async fn spec_bread_001_published_tabs_strip_query() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let answer = run(
         &host,
@@ -533,6 +537,7 @@ async fn spec_bread_002_nul_safe_read() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let answer = run(
         &host,
@@ -561,6 +566,7 @@ async fn spec_bread_002_diff_baseline_on_ok_only() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let who = turn(ChatAccess::Full, RulePrincipal::Owner, true);
     let rules = IdlePermissionRules;
@@ -666,6 +672,7 @@ async fn spec_bread_003_screenshot_cap_not_sliced() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let answer = run(
         &host,
@@ -718,6 +725,7 @@ async fn spec_bread_004_off_refuses_without_text() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let who = turn(ChatAccess::Full, RulePrincipal::Owner, true);
     let tabs = run(
@@ -759,6 +767,7 @@ async fn spec_bread_005_grant_principal_refused() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let answer = run(
         &host,
@@ -781,6 +790,7 @@ async fn spec_bread_005_review_does_not_extract() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let answer = run(
         &host,
@@ -805,6 +815,7 @@ async fn spec_bread_005_full_access_reads() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let answer = run(
         &host,
@@ -849,6 +860,7 @@ async fn spec_bread_005_remembered_site_only() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let who = turn(ChatAccess::Ask, RulePrincipal::Owner, true);
     let allowed = run(
@@ -887,6 +899,7 @@ async fn spec_bread_005_local_gateway_required() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let answer = run(
         &host,
@@ -914,6 +927,7 @@ async fn spec_bread_006_incognito_omitted() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let answer = run(
         &host,
@@ -957,6 +971,7 @@ async fn spec_bread_007_stale_document_refuses() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let who = turn(ChatAccess::Full, RulePrincipal::Owner, true);
     run(
@@ -997,6 +1012,7 @@ async fn spec_bread_007_site_changed_refuses() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let who = turn(ChatAccess::Full, RulePrincipal::Owner, true);
     *host.hostile_read.lock().unwrap() = Some({
@@ -1037,6 +1053,7 @@ async fn spec_bread_008_audit_failure_hides_body() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: true,
+        fail_review: false,
     };
     let answer = run(
         &host,
@@ -1072,6 +1089,7 @@ async fn spec_bread_008_wire_query_dropped() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let answer = run(
         &host,
@@ -1094,6 +1112,7 @@ async fn spec_bread_008_read_rejects_url() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let answer = run(
         &host,
@@ -1116,6 +1135,7 @@ async fn spec_bread_009_navigate_act_not_exposed() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let who = turn(ChatAccess::Full, RulePrincipal::Owner, true);
     for tool in ["browser_navigate", "browser_act"] {
@@ -1132,6 +1152,7 @@ async fn spec_bread_010_local_read_under_300ms() {
     let notes = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let started = nessa_timer::clock::now();
     let answer = run(
@@ -1160,6 +1181,7 @@ fn quiet() -> Notes {
     Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     }
 }
 
@@ -1749,6 +1771,7 @@ async fn spec_bread_005_denied_tab_card_is_audited_when_others_show() {
     let declined = Notes {
         rows: Mutex::new(Vec::new()),
         fail_outcome: false,
+        fail_review: false,
     };
     let no = Person::answering(|| BrowserCardAnswer::Deny { by: by() });
     let listed = run_with(
@@ -1837,4 +1860,45 @@ async fn spec_bread_005_a_card_that_was_never_shown_says_why() {
             rule: None,
         }
     )));
+}
+
+#[tokio::test]
+async fn spec_bread_005_a_lost_card_audit_fails_the_tab_list() {
+    let (_directory, memory) = rules_store();
+    let host = Host::new(AgentAccessMode::On);
+    let who = turn(ChatAccess::Ask, RulePrincipal::Owner, true);
+    let always = Person::answering(|| BrowserCardAnswer::AllowSite { by: by() });
+    run_with(
+        &host,
+        &memory,
+        &quiet(),
+        &who,
+        "browser_read",
+        json!({"tab": "web:1"}),
+        &always,
+    )
+    .await
+    .expect("wiki remembered");
+    host.tabs.lock().unwrap().push(slot(
+        2,
+        "Graphs",
+        Some("https://grafana.acme.example/d"),
+        "g",
+    ));
+    let losing = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+        fail_review: true,
+    };
+    let listed = run_with(
+        &host,
+        &memory,
+        &losing,
+        &who,
+        "browser_tabs",
+        json!({}),
+        &always,
+    )
+    .await;
+    assert_eq!(listed, Err("audit_failed"));
 }

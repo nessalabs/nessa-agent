@@ -588,6 +588,9 @@ async fn list_tabs(
             sites: found.pending.iter().map(|(host, _)| host.clone()).collect(),
         };
         let answered = review(ports, turn, &record, shown, None).await;
+        if answered == Err("audit_failed") {
+            return Err("audit_failed");
+        }
         let held: Vec<_> = match answered {
             Ok(_) => std::mem::take(&mut found.pending)
                 .into_iter()

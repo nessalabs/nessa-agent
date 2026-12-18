@@ -68,8 +68,8 @@ fn stored(record: &BrowserReadAuditRecord) -> Value {
                 "sites": sites
                     .iter()
                     .filter_map(|site| kept_site(&Some(site.clone())).map(str::to_owned))
-                    .take(16)
                     .collect::<Vec<_>>(),
+                "sitesAsked": sites.len(),
             }),
         ),
         BrowserReadAuditOutcome::Reviewed {
@@ -156,3 +156,7 @@ impl BrowserReadAudit for DurableBrowserReadAudit {
         Box::pin(write_once(self.directory.clone(), id, value))
     }
 }
+
+#[cfg(test)]
+#[path = "../../tests/conversation/browser_read_audit_sites.rs"]
+mod sites_tests;
