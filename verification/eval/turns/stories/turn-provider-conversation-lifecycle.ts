@@ -14,6 +14,15 @@ import {
 
 const PROVIDERS = ["codex", "claude", "opencode", "kiro"] as const
 
+function reviewedTool(provider: (typeof PROVIDERS)[number]) {
+  return provider === "claude"
+    ? {
+        kind: "edit",
+        rawInput: { file_path: "notes.txt", old_string: "draft", new_string: "final" },
+      }
+    : { kind: "execute", rawInput: { command: "node --version" } }
+}
+
 export default story(
   {
     rule: "TURN-001",
@@ -37,7 +46,7 @@ export default story(
     },
   },
   async ({ world, people, abort }) => {
-    const client = await people.owner.app()
+    let client = await people.owner.app()
     const sessions = new Map<
       (typeof PROVIDERS)[number],
       {
@@ -91,8 +100,7 @@ export default story(
             {
               do: "permission",
               title: reviewTitle,
-              kind: "execute",
-              rawInput: { command: "node --version" },
+              ...reviewedTool(provider),
               allow: [
                 { do: "text", chunks: ["provider-tool:", "${session.id}"] },
                 { do: "end" },
@@ -144,6 +152,7 @@ export default story(
     }
 
     await world.server.restart()
+    client = await people.owner.app()
 
     for (const provider of PROVIDERS) {
       const state = sessions.get(provider)
