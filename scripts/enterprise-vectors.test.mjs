@@ -180,3 +180,16 @@ test("node rebuilds every admin intent from its change and revision", () => {
   }
   assert.equal(intents.size, vectors.adminIntents.length)
 })
+
+test("node rebuilds every request digest from the frame without its proof", () => {
+  assert.ok(vectors.requestDigests.length >= 3)
+  const digests = new Set()
+  for (const entry of vectors.requestDigests) {
+    const body = canonical(entry.value)
+    assert.equal(body, entry.canonical, entry.name)
+    assert.equal(sha256(Buffer.from(body, "utf8")), entry.request, entry.name)
+    assert.equal("proof" in entry.value, false, entry.name)
+    digests.add(entry.request)
+  }
+  assert.equal(digests.size, vectors.requestDigests.length)
+})

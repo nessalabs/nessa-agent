@@ -1,9 +1,13 @@
 mod authority;
+mod caller;
 mod calls;
 mod ports;
 mod transaction;
 
 pub use authority::{Authority, BindAnswer, MAX_ATTEMPTS};
+pub use caller::{
+    AdminSessions, CallerCheck, CallerRefused, CheckedFrame, FrameProof, SessionRefused,
+};
 pub use calls::{AdminChange, Answer, AuthorityCalls, Call, Caller, ErrorCode};
 pub use ports::{
     operator_of, AuditAppended, AuthorityAudit, EnterpriseFeed, EnterpriseIdSource,

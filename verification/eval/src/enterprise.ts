@@ -42,12 +42,15 @@ export const PAUSED_CALL_TIMEOUT_MS = 400
 export const INVITE_LIFETIME_MS = 86_400_000
 
 const ACTOR_HEADER = "x-nessa-eval-actor"
-const PROOF = Buffer.alloc(64).toString("base64url")
+const STAND_IN_PROOF = {
+  statement: "stand-in",
+  nonce: Buffer.alloc(16).toString("base64url"),
+}
 
 export type Answer =
   | { readonly kind: "committed"; readonly revision: number }
   | { readonly kind: "unchanged" }
-  | { readonly kind: "bound"; readonly person: string }
+  | { readonly kind: "bound"; readonly person: string; readonly revision: number }
   | { readonly kind: "view"; readonly view: Readonly<Record<string, unknown>> }
   | { readonly kind: "notModified" }
   | { readonly kind: "error"; readonly code: string; readonly message: string }
@@ -158,8 +161,12 @@ export function readAnswer(frame: unknown): Answer {
     case "unchanged":
     case "notModified":
       return { kind }
-    case "bound":
-      return { kind, person: text(result, "person") }
+    case "bound": {
+      const revision = field(result, "revision")
+      if (typeof revision !== "number")
+        throw new MalformedAnswer("a bind without a revision")
+      return { kind, person: text(result, "person"), revision }
+    }
     case "view": {
       const view = field(result, "view")
       if (typeof view !== "object" || view === null)
@@ -228,7 +235,7 @@ async function send(
         "content-type": "application/json",
         [ACTOR_HEADER]: `organization:${organization}`,
       },
-      body: JSON.stringify({ id: String(seq), method, params }),
+      body: JSON.stringify({ id: String(seq), method, params, proof: STAND_IN_PROOF }),
       signal: AbortSignal.timeout(timeout),
     })
     const body = await response.text()
@@ -354,7 +361,6 @@ async function joinAll(authority: Authority, health: Health): Promise<void> {
           keys: [authority.keys.get(org.organization)],
           origin: null,
           people: [],
-          proof: PROOF,
         },
       }),
       `join ${org.organization}`,

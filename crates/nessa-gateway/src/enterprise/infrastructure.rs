@@ -107,7 +107,7 @@ impl AuthorityApply for InProcessApply {
             .bind(&enterprise, &actor, binding, email, display_name)
             .await
         {
-            Ok(person) => BindAnswer::Bound(person),
+            Ok((person, _)) => BindAnswer::Bound(person),
             Err(StoreBind::Refused(refusal)) => BindAnswer::Refused(refusal),
             Err(StoreBind::Busy) => BindAnswer::Busy,
             Err(StoreBind::UnknownEnterprise | StoreBind::Unavailable) => BindAnswer::Unreachable,

@@ -21,6 +21,10 @@ pub fn caller_proof_bytes(proof: &CallerProof) -> Vec<u8> {
     }))
 }
 
+pub fn request_digest(frame_without_proof: &Value) -> Digest {
+    sha256(&canonical(frame_without_proof))
+}
+
 pub fn claim(proof: &CallerProof) -> Digest {
     sha256(&caller_proof_bytes(proof))
 }

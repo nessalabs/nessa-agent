@@ -263,8 +263,9 @@ fn admin_change(change: &Value, expected_revision: u64) -> AdminChange {
         "id": "1",
         "method": "enterprise.admin",
         "params": {"session": "s", "expectedRevision": expected_revision, "change": change},
+        "proof": {"statement": "e30.c2ln", "nonce": "AwMDAwMDAwMDAwMDAwMDAw"},
     });
-    match decode_request(&frame.to_string()).unwrap().call {
+    match decode_request(&frame.to_string()).unwrap().frame.call {
         Call::Admin { change, .. } => change,
         other => panic!("not an admin call: {other:?}"),
     }

@@ -2,7 +2,7 @@
   "$schema": "https://json-schema.org/draft/2020-12/schema",
   "$id": "nessa:enterprise/v1",
   "title": "Enterprise above organizations: what an organization gateway and a served enterprise authority send each other",
-  "$comment": "File protocol/enterprise/v1.json, owned by E0 (docs/design/enterprise-layer/contracts.md section 6), written with protocol/enterprise/vectors.json by scripts/enterprise-protocol/generate.py; edit the generator, never this file. Every bound here is checked against the Rust constant that owns it in crates/nessa-enterprise/tests/wire.rs. Rust authority: crate nessa-enterprise, module infrastructure::wire (serde, deny_unknown_fields); crates/nessa-enterprise/tests/wire.rs runs protocol/enterprise/vectors.json through that decoder and this schema, and scripts/enterprise-vectors.test.mjs checks the vectors against this schema. The caller is an organization gateway over mutual TLS with its workload identity; calls that act for the organization carry an organization statement, so offer and publish name no caller.",
+  "$comment": "File protocol/enterprise/v1.json, owned by E0 (docs/design/enterprise-layer/contracts.md section 6), written with protocol/enterprise/vectors.json by scripts/enterprise-protocol/generate.py; edit the generator, never this file. Every bound here is checked against the Rust constant that owns it in crates/nessa-enterprise/tests/wire.rs. Rust authority: crate nessa-enterprise, module infrastructure::wire (serde, deny_unknown_fields); crates/nessa-enterprise/tests/wire.rs runs protocol/enterprise/vectors.json through that decoder and this schema, and scripts/enterprise-vectors.test.mjs checks the vectors against this schema. The caller is an organization gateway over mutual TLS with its workload identity; every request carries a caller proof (FrameProof) that an organization key signs over this connection, authority, request and nonce, so offer and publish name no caller.",
   "$defs": {
     "EnterpriseId": {
       "type": "string",
@@ -458,9 +458,6 @@
           },
           "maxItems": 10000,
           "uniqueItems": true
-        },
-        "proof": {
-          "$ref": "#/$defs/Signature"
         }
       },
       "required": [
@@ -470,8 +467,7 @@
         "keys",
         "organization",
         "origin",
-        "people",
-        "proof"
+        "people"
       ],
       "additionalProperties": false
     },
@@ -677,6 +673,25 @@
       "minLength": 1,
       "maxLength": 64
     },
+    "FrameProof": {
+      "type": "object",
+      "properties": {
+        "statement": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 16384
+        },
+        "nonce": {
+          "$ref": "#/$defs/Nonce"
+        }
+      },
+      "required": [
+        "nonce",
+        "statement"
+      ],
+      "additionalProperties": false,
+      "description": "The caller proof every request carries (contracts section 6): an enterprise-call statement sealed by an organization key over the claim, and the claim's nonce."
+    },
     "Request": {
       "oneOf": [
         {
@@ -719,12 +734,16 @@
                 "organization"
               ],
               "additionalProperties": false
+            },
+            "proof": {
+              "$ref": "#/$defs/FrameProof"
             }
           },
           "required": [
             "id",
             "method",
-            "params"
+            "params",
+            "proof"
           ],
           "additionalProperties": false
         },
@@ -748,12 +767,16 @@
                 "publication"
               ],
               "additionalProperties": false
+            },
+            "proof": {
+              "$ref": "#/$defs/FrameProof"
             }
           },
           "required": [
             "id",
             "method",
-            "params"
+            "params",
+            "proof"
           ],
           "additionalProperties": false
         },
@@ -777,12 +800,16 @@
                 "acceptance"
               ],
               "additionalProperties": false
+            },
+            "proof": {
+              "$ref": "#/$defs/FrameProof"
             }
           },
           "required": [
             "id",
             "method",
-            "params"
+            "params",
+            "proof"
           ],
           "additionalProperties": false
         },
@@ -806,12 +833,16 @@
                 "organization"
               ],
               "additionalProperties": false
+            },
+            "proof": {
+              "$ref": "#/$defs/FrameProof"
             }
           },
           "required": [
             "id",
             "method",
-            "params"
+            "params",
+            "proof"
           ],
           "additionalProperties": false
         },
@@ -842,12 +873,16 @@
                 "displayName"
               ],
               "additionalProperties": false
+            },
+            "proof": {
+              "$ref": "#/$defs/FrameProof"
             }
           },
           "required": [
             "id",
             "method",
-            "params"
+            "params",
+            "proof"
           ],
           "additionalProperties": false
         },
@@ -875,12 +910,16 @@
                 "subject"
               ],
               "additionalProperties": false
+            },
+            "proof": {
+              "$ref": "#/$defs/FrameProof"
             }
           },
           "required": [
             "id",
             "method",
-            "params"
+            "params",
+            "proof"
           ],
           "additionalProperties": false
         },
@@ -908,12 +947,16 @@
                 "subject"
               ],
               "additionalProperties": false
+            },
+            "proof": {
+              "$ref": "#/$defs/FrameProof"
             }
           },
           "required": [
             "id",
             "method",
-            "params"
+            "params",
+            "proof"
           ],
           "additionalProperties": false
         },
@@ -932,7 +975,7 @@
                 "session": {
                   "type": "string",
                   "minLength": 1,
-                  "maxLength": 4096
+                  "maxLength": 8192
                 },
                 "expectedRevision": {
                   "$ref": "#/$defs/Revision"
@@ -947,12 +990,16 @@
                 "session"
               ],
               "additionalProperties": false
+            },
+            "proof": {
+              "$ref": "#/$defs/FrameProof"
             }
           },
           "required": [
             "id",
             "method",
-            "params"
+            "params",
+            "proof"
           ],
           "additionalProperties": false
         }
@@ -1277,9 +1324,11 @@
         "unknown_enterprise",
         "busy",
         "unavailable",
-        "malformed"
+        "malformed",
+        "unauthenticated",
+        "session_invalid"
       ],
-      "description": "A refusal of nessa_enterprise::domain::Refusal by its code, or conflict (the expected revision is not the stored one: read again), unknown_enterprise, busy (still conflicting after the authority's own retries), unavailable (the store could not write the change and its audit together, so nothing was committed), malformed."
+      "description": "A refusal of nessa_enterprise::domain::Refusal by its code, or conflict (the expected revision is not the stored one: read again), unknown_enterprise, busy (still conflicting after the authority's own retries), unavailable (the store could not write the change and its audit together, so nothing was committed), malformed, unauthenticated (the caller proof is missing, bad, expired, replayed, or made for another channel, authority, organization or request), session_invalid (an admin's ID token is missing, bad, expired, from another sign-in source, made for another change, or names a person who is not an Active member of the relaying organization)."
     },
     "Result": {
       "oneOf": [
@@ -1361,11 +1410,15 @@
             },
             "person": {
               "$ref": "#/$defs/PersonId"
+            },
+            "revision": {
+              "$ref": "#/$defs/Revision"
             }
           },
           "required": [
             "kind",
-            "person"
+            "person",
+            "revision"
           ],
           "additionalProperties": false
         }
@@ -1630,6 +1683,30 @@
       "additionalProperties": false,
       "description": "admin_intent: SHA-256 of the canonical bytes of {tag: nessa-enterprise-admin-intent/v1, enterprise, audience, change} followed by expectedRevision as 8 bytes big-endian; an admin's ID token carries it, base64url, as its nonce."
     },
+    "RequestDigestCase": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {},
+        "canonical": {
+          "type": "string"
+        },
+        "request": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "canonical",
+        "name",
+        "request",
+        "value"
+      ],
+      "additionalProperties": false,
+      "description": "A caller proof's request: SHA-256 of the canonical bytes of the frame's id, method and params, the frame without its proof."
+    },
     "Vectors": {
       "type": "object",
       "properties": {
@@ -1661,12 +1738,20 @@
             "$ref": "#/$defs/AdminIntentCase"
           },
           "minItems": 1
+        },
+        "requestDigests": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/RequestDigestCase"
+          },
+          "minItems": 1
         }
       },
       "required": [
         "adminIntents",
         "callerProofs",
         "knownAnswer",
+        "requestDigests",
         "signing",
         "version",
         "wire"

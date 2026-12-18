@@ -45,7 +45,7 @@ def build(codes, transport):
        "needs":arr(ref("ShareSubject"),10000,None,True),"keys":ref("Keys"),"origin":{"oneOf":[ref("Origin"),{"type":"null"}]}}),
      "JoiningPerson":obj({"person":ref("PersonId"),"binding":ref("Binding")}),
      "Acceptance":obj({"invite":ref("InviteId"),"enterprise":ref("EnterpriseId"),"organization":ref("OrganizationId"),"currentEnterprise":ref("EnterpriseId"),
-       "keys":ref("Keys"),"origin":{"oneOf":[ref("Origin"),{"type":"null"}]},"people":arr(ref("JoiningPerson"),10000,None,True),"proof":ref("Signature")}),
+       "keys":ref("Keys"),"origin":{"oneOf":[ref("Origin"),{"type":"null"}]},"people":arr(ref("JoiningPerson"),10000,None,True)}),
      "AdminChange":{"oneOf":[
        obj({"kind":{"const":"invite"},"organizationName":ref("OrgName"),"expiresAtMs":ref("Milliseconds")}),
        obj({"kind":{"const":"withdrawInvite"},"invite":ref("InviteId")}),
@@ -59,9 +59,10 @@ def build(codes, transport):
        obj({"kind":{"const":"remove"},"person":ref("PersonId")}),
        obj({"kind":{"const":"recoverAdmin"},"organization":ref("OrganizationId"),"person":ref("PersonId")})]},
      "RequestId":{"type":"string","minLength":1,"maxLength":64},
+     "FrameProof":{**obj({"statement":{"type":"string","minLength":1,"maxLength":16384},"nonce":ref("Nonce")}),"description":"The caller proof every request carries (contracts section 6): an enterprise-call statement sealed by an organization key over the claim, and the claim's nonce."},
     }
     def req(method, params):
-        return obj({"id":ref("RequestId"),"method":{"const":method},"params":params})
+        return obj({"id":ref("RequestId"),"method":{"const":method},"params":params,"proof":ref("FrameProof")})
     defs["Request"]={"oneOf":[
      req("enterprise.view",obj({"organization":ref("OrganizationId"),"after":obj({"enterprise":ref("EnterpriseId"),"revision":ref("Revision"),"issuedAtMs":ref("Milliseconds")})},["organization"])),
      req("enterprise.publish",obj({"publication":ref("OrgPublication")})),
@@ -70,7 +71,7 @@ def build(codes, transport):
      req("enterprise.person.bind",obj({"binding":ref("Binding"),"email":ref("Email"),"displayName":ref("PersonName")},["binding","displayName"])),
      req("enterprise.offer",obj({"subject":ref("ShareSubject"),"offerRevision":ref("Counter")})),
      req("enterprise.withdrawOffer",obj({"subject":ref("ShareSubject"),"offerRevision":ref("Counter")})),
-     req("enterprise.admin",obj({"session":{"type":"string","minLength":1,"maxLength":4096},"expectedRevision":ref("Revision"),"change":ref("AdminChange")})),
+     req("enterprise.admin",obj({"session":{"type":"string","minLength":1,"maxLength":8192},"expectedRevision":ref("Revision"),"change":ref("AdminChange")})),
     ]}
     defs["Person"]=obj({"id":ref("PersonId"),"bindings":arr(ref("Binding"),16,1,True),"email":{"oneOf":[ref("Email"),{"type":"null"}]},"displayName":ref("PersonName"),"standing":ref("Standing"),"changedAt":ref("Revision")})
     defs["OrgEntry"]=obj({"organization":ref("OrganizationId"),"name":ref("OrgName"),"keys":ref("Keys"),"origin":{"oneOf":[ref("Origin"),{"type":"null"}]},"state":ref("OrgState"),"effectivePolicy":ref("OrgPolicy")})
@@ -83,13 +84,13 @@ def build(codes, transport):
       "identity":ref("IdentitySource"),"policy":ref("OrgPolicy"),"orgs":arr(ref("OrgEntry"),None,None,True),"people":arr(ref("Person"),None,None,True),"memberships":arr(ref("Membership"),None,None,True),
       "teams":arr(ref("ViewTeam"),None,None,True),"teamMembers":arr(ref("ViewTeamMembers"),None,None,True),"offers":arr(ref("ViewOffer"),None,None,True),"recovery":{"oneOf":[ref("Recovery"),{"type":"null"}]}})
     refusals=list(codes)
-    defs["ErrorCode"]={"enum":refusals+transport,"description":"A refusal of nessa_enterprise::domain::Refusal by its code, or conflict (the expected revision is not the stored one: read again), unknown_enterprise, busy (still conflicting after the authority's own retries), unavailable (the store could not write the change and its audit together, so nothing was committed), malformed."}
+    defs["ErrorCode"]={"enum":refusals+transport,"description":"A refusal of nessa_enterprise::domain::Refusal by its code, or conflict (the expected revision is not the stored one: read again), unknown_enterprise, busy (still conflicting after the authority's own retries), unavailable (the store could not write the change and its audit together, so nothing was committed), malformed, unauthenticated (the caller proof is missing, bad, expired, replayed, or made for another channel, authority, organization or request), session_invalid (an admin's ID token is missing, bad, expired, from another sign-in source, made for another change, or names a person who is not an Active member of the relaying organization)."}
     defs["Result"]={"oneOf":[
      obj({"kind":{"const":"view"},"view":ref("EnterpriseView"),"signature":{**ref("Signature"),"description":"Signed by the authority's current key over the canonical bytes of `view` (see Signing) under the domain nessa-enterprise-view/v1."},"rotations":{**arr(ref("Rotation"),8),"description":"The rotations the authority keeps, oldest first (nessa_enterprise::domain::MAX_KEPT_ROTATIONS)."}}),
      obj({"kind":{"const":"notModified"}}),
      obj({"kind":{"const":"committed"},"revision":ref("Revision")}),
      obj({"kind":{"const":"unchanged"}}),
-     obj({"kind":{"const":"bound"},"person":ref("PersonId")})]}
+     obj({"kind":{"const":"bound"},"person":ref("PersonId"),"revision":ref("Revision")})]}
     defs["Response"]={"oneOf":[
      obj({"id":ref("RequestId"),"result":ref("Result")}),
      obj({"id":ref("RequestId"),"error":obj({"code":ref("ErrorCode"),"message":{"type":"string","maxLength":1024}})})]}
@@ -103,9 +104,10 @@ def build(codes, transport):
     defs["CallerClaim"]={**obj({"tag":{"const":"nessa-enterprise-caller/v1"},"channel":ref("Digest"),"audience":ref("Origin"),"organization":ref("OrganizationId"),"request":ref("Digest"),"issuedAtMs":ref("Milliseconds"),"nonce":ref("Nonce"),"intent":{"oneOf":[ref("Digest"),{"type":"null"}]}}),"description":"What one call to a served authority is good for (contracts section 6, Caller proof): the claim is SHA-256 of these canonical bytes (see Signing), and an organization key signs it in an enterprise-call statement (nessa_enterprise::infrastructure::caller_proof)."}
     defs["CallerProofCase"]=obj({"name":{"type":"string","minLength":1},"value":ref("CallerClaim"),"canonical":{"type":"string"},"claim":ref("Digest")})
     defs["AdminIntentCase"]={**obj({"name":{"type":"string","minLength":1},"enterprise":ref("EnterpriseId"),"audience":ref("Origin"),"change":ref("AdminChange"),"expectedRevision":ref("Revision"),"canonical":{"type":"string"},"intent":ref("Digest")}),"description":"admin_intent: SHA-256 of the canonical bytes of {tag: nessa-enterprise-admin-intent/v1, enterprise, audience, change} followed by expectedRevision as 8 bytes big-endian; an admin's ID token carries it, base64url, as its nonce."}
-    defs["Vectors"]=obj({"version":{"const":1},"wire":arr(ref("WireCase")),"signing":ref("Signing"),"knownAnswer":ref("KnownAnswer"),"callerProofs":arr(ref("CallerProofCase"),None,1),"adminIntents":arr(ref("AdminIntentCase"),None,1)})
+    defs["RequestDigestCase"]={**obj({"name":{"type":"string","minLength":1},"value":{},"canonical":{"type":"string"},"request":ref("Digest")}),"description":"A caller proof's request: SHA-256 of the canonical bytes of the frame's id, method and params, the frame without its proof."}
+    defs["Vectors"]=obj({"version":{"const":1},"wire":arr(ref("WireCase")),"signing":ref("Signing"),"knownAnswer":ref("KnownAnswer"),"callerProofs":arr(ref("CallerProofCase"),None,1),"adminIntents":arr(ref("AdminIntentCase"),None,1),"requestDigests":arr(ref("RequestDigestCase"),None,1)})
     schema={"$schema":"https://json-schema.org/draft/2020-12/schema","$id":"nessa:enterprise/v1",
      "title":"Enterprise above organizations: what an organization gateway and a served enterprise authority send each other",
-     "$comment":"File protocol/enterprise/v1.json, owned by E0 (docs/design/enterprise-layer/contracts.md section 6), written with protocol/enterprise/vectors.json by scripts/enterprise-protocol/generate.py; edit the generator, never this file. Every bound here is checked against the Rust constant that owns it in crates/nessa-enterprise/tests/wire.rs. Rust authority: crate nessa-enterprise, module infrastructure::wire (serde, deny_unknown_fields); crates/nessa-enterprise/tests/wire.rs runs protocol/enterprise/vectors.json through that decoder and this schema, and scripts/enterprise-vectors.test.mjs checks the vectors against this schema. The caller is an organization gateway over mutual TLS with its workload identity; calls that act for the organization carry an organization statement, so offer and publish name no caller.",
+     "$comment":"File protocol/enterprise/v1.json, owned by E0 (docs/design/enterprise-layer/contracts.md section 6), written with protocol/enterprise/vectors.json by scripts/enterprise-protocol/generate.py; edit the generator, never this file. Every bound here is checked against the Rust constant that owns it in crates/nessa-enterprise/tests/wire.rs. Rust authority: crate nessa-enterprise, module infrastructure::wire (serde, deny_unknown_fields); crates/nessa-enterprise/tests/wire.rs runs protocol/enterprise/vectors.json through that decoder and this schema, and scripts/enterprise-vectors.test.mjs checks the vectors against this schema. The caller is an organization gateway over mutual TLS with its workload identity; every request carries a caller proof (FrameProof) that an organization key signs over this connection, authority, request and nonce, so offer and publish name no caller.",
      "$defs":defs}
     return schema
