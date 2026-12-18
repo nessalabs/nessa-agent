@@ -160,6 +160,7 @@ export async function browserTabColdLoad(
   )
 
   chunk.pass()
+  const askedBefore = chunk.requests()
   const reloaded = page.waitForEvent("load")
   await panel
     .locator(LOAD_FAILED)
@@ -175,8 +176,14 @@ export async function browserTabColdLoad(
   )
   await openBrowserTab()
   await waitFor(
-    () => field.count(),
-    (count) => count === 1,
+    async () => ({
+      field: await field.count(),
+      loading: await panel.locator(LOADING_PANEL).count(),
+      failed: await panel.locator(LOAD_FAILED).count(),
+      askedSince: chunk.requests() - askedBefore,
+      errors: opened.errors().slice(-3),
+    }),
+    (seen) => seen.field === 1,
     abort,
     `${engine}: the browser view to load in the fresh window`,
   )
@@ -244,6 +251,7 @@ export async function appViewColdLoad(
     )
 
     chunk.pass()
+    const askedBefore = chunk.requests()
     const reloaded = page.waitForEvent("load")
     await page
       .locator(LOAD_FAILED)
@@ -260,8 +268,14 @@ export async function appViewColdLoad(
     )
     await openApp()
     await waitFor(
-      () => page.locator(APP_VIEW).count(),
-      (count) => count >= 1,
+      async () => ({
+        view: await page.locator(APP_VIEW).count(),
+        waiting: await page.locator(APP_WAITING).count(),
+        failed: await page.locator(LOAD_FAILED).count(),
+        askedSince: chunk.requests() - askedBefore,
+        errors: errors.slice(-3),
+      }),
+      (seen) => seen.view >= 1,
       abort,
       `${engine}: the app view to load in the fresh window`,
     )
