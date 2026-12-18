@@ -35,8 +35,13 @@ export default story(
   {
     rule: "ENTORG-020",
     scenario: "authority-leave-finishes",
-    needs: ["world.local", "enterprise.authority"],
-    world: { gateway: enterprise({ maxAgeMs: 500 }) },
+    needs: [
+      "world.local",
+      "enterprise.authority",
+      "clock.warp.wall",
+      "clock.warp.monotonic",
+    ],
+    world: { gateway: enterprise({ maxAgeMs: 5_000 }) },
   },
   async ({ world, abort }) => {
     const harness = enterpriseOf(world)
@@ -59,11 +64,19 @@ export default story(
       assert.equal(typeof leaveDueAtMs, "number")
       const due = leaveDueAtMs as number
 
-      await new Promise((resolve) => setTimeout(resolve, 1_000))
+      const beforeDue = Math.max(0, due - world.clock.wallNow() - 2_000)
+      if (beforeDue > 0) {
+        await world.clock.warp("wall", beforeDue)
+        await world.clock.warp("monotonic", beforeDue)
+      }
       const stillLeaving = (await harness.rows())
         .find((row) => row.enterprise === harness.enterprise)
         ?.orgs.find((org) => org.organization === a.organization)
       assert.equal(stillLeaving?.state, "leaving")
+
+      const pastDue = Math.max(1_000, due - world.clock.wallNow() + 5_000)
+      await world.clock.warp("wall", pastDue)
+      await world.clock.warp("monotonic", pastDue)
 
       const finishedRow = await waitFor<EnterpriseRow | undefined>(
         async () => {

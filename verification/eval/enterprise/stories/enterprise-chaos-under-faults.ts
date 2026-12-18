@@ -298,9 +298,15 @@ const transcriptsCompleteAtRest: Invariant = {
 export default modelRun({
   name: "enterprise-chaos-under-faults",
   rules: ["ENTCHAOS-001", "ENTCHAOS-002"],
-  needs: ["world.local", "agent.mock", "enterprise.authority", "fault.flags"],
+  needs: [
+    "world.local",
+    "agent.mock",
+    "enterprise.authority",
+    "fault.flags",
+    "clock.warp.wall",
+  ],
   world: {
-    gateway: enterprise({ maxAgeMs: 600 }),
+    gateway: enterprise(),
     agents: { codex: mock.codex() },
     records: [conversationRecords],
   },

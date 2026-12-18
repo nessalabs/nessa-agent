@@ -36,8 +36,8 @@ export default story(
   {
     rule: "ENTCHAOS-002",
     scenario: "authority-fault-hooks",
-    needs: ["world.local", "enterprise.authority", "fault.flags"],
-    world: { gateway: enterprise({ secondOrg: true, maxAgeMs: 600 }) },
+    needs: ["world.local", "enterprise.authority", "fault.flags", "clock.warp.wall"],
+    world: { gateway: enterprise({ secondOrg: true }) },
   },
   async ({ world }) => {
     const harness = enterpriseOf(world)
@@ -94,12 +94,12 @@ export default story(
 
       const firstMark = viewMark(await harness.view(a.organization))
       assert.equal((await harness.view(a.organization, firstMark)).kind, "notModified")
-      const halfWait = Math.floor(harness.maxAgeMs / 2) + 100
-      await new Promise((resolve) => setTimeout(resolve, halfWait))
+      const halfWarp = Math.floor(harness.maxAgeMs / 2) + 1_000
+      await world.clock.warp("wall", halfWarp)
       const refreshed = viewMark(await harness.view(a.organization, firstMark))
       assert.ok(
-        refreshed.issuedAtMs - firstMark.issuedAtMs >= Math.floor(harness.maxAgeMs / 2),
-        `refreshed view issuedAtMs did not advance past half max age (${refreshed.issuedAtMs} vs ${firstMark.issuedAtMs})`,
+        refreshed.issuedAtMs - firstMark.issuedAtMs >= halfWarp - 500,
+        `refreshed view issuedAtMs did not follow warped clock (${refreshed.issuedAtMs} vs ${firstMark.issuedAtMs})`,
       )
 
       const ownChannel = await harness.replay(

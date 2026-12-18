@@ -1530,23 +1530,23 @@ const AUTHORITY_FAULTS: readonly AuthorityFault[] = [
       await harness.storeUnavailable(false)
     }
   },
-  async (harness, _world, random) => {
+  async (harness, world, random) => {
     const org = random.pick(harness.orgs).organization
     const held = await harness.view(org)
     if (held.kind !== "view") return
     const revision = held.view.revision
     const issuedAtMs = held.view.issuedAtMs
     if (typeof revision !== "number" || typeof issuedAtMs !== "number") return
-    await realTimer().sleep(Math.floor(harness.maxAgeMs / 2) + 100)
+    await world.clock.warp("wall", Math.floor(harness.maxAgeMs / 2) + 1_000)
     const fresh = await harness.view(org, { revision, issuedAtMs })
     if (fresh.kind !== "view")
       throw new Error(
-        `expected a fresh view after passing half max age, got ${JSON.stringify(fresh)}`,
+        `expected a fresh view after warping past half max age, got ${JSON.stringify(fresh)}`,
       )
     const nextIssued = fresh.view.issuedAtMs
     if (typeof nextIssued !== "number" || nextIssued <= issuedAtMs)
       throw new Error(
-        `fresh view did not advance issuedAtMs (${String(nextIssued)} <= ${issuedAtMs})`,
+        `fresh view after warp did not advance issuedAtMs (${String(nextIssued)} <= ${issuedAtMs})`,
       )
   },
   async (harness) => {
