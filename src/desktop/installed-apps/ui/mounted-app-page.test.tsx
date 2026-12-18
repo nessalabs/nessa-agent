@@ -144,7 +144,7 @@ describe("prepareMountedPackage (MNTAPP-003)", () => {
   it("rewrites stylesheet asset url() references, preserves id/media, and handles unquoted img src", async () => {
     const pkg = await buildStaticPackage("css-assets-app", {
       "index.html":
-        '<!doctype html><link id="theme" rel="stylesheet" media="print" href="./styles/app.css"><img src=img/mark.svg><div class="hero"></div>',
+        '<!doctype html><link id="theme" rel="stylesheet" media="print" href="./styles/app.css"><img src=img/mark.svg#icon><div class="hero"></div>',
       "styles/app.css":
         '/* url("ignored.png") */ .hero { background-image: url("../img/mark.svg"); mask-image: url(#clip); }',
       "img/mark.svg": '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
@@ -155,7 +155,9 @@ describe("prepareMountedPackage (MNTAPP-003)", () => {
       expect(result.html).toContain('<style id="theme" media="print">')
       expect(result.html).toContain('background-image: url("data:image/svg+xml;base64,')
       expect(result.html).toContain("mask-image: url(#clip)")
-      expect(result.html).toContain('<img src="data:image/svg+xml;base64,')
+      expect(result.html).toMatch(
+        /<img src="data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+#icon">/,
+      )
     }
 
     const missingCssAsset = await buildStaticPackage("css-missing-app", {

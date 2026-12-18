@@ -184,6 +184,8 @@ function resolveMediaDataUri(
 ): string | MountedPackageOutcome {
   const ref = rawRef.trim()
   if (isInlineMediaDataUri(ref)) return ref
+  const hashIndex = ref.indexOf("#")
+  const fragment = hashIndex >= 0 ? ref.slice(hashIndex) : ""
   const target = resolvePackageRef(basePath, ref)
   if (!target) return { kind: "refused", reason: "unresolvable_asset" }
   const ext = extensionOf(target)
@@ -191,7 +193,7 @@ function resolveMediaDataUri(
   const mime = Object.hasOwn(MIME_BY_EXT, ext) ? MIME_BY_EXT[ext] : undefined
   const bytes = held.get(target)
   if (!bytes || !mime) return { kind: "refused", reason: "unresolvable_asset" }
-  return `data:${mime};base64,${encodeBase64(bytes)}`
+  return `data:${mime};base64,${encodeBase64(bytes)}${fragment}`
 }
 
 function rewriteSrcset(
