@@ -16,9 +16,21 @@ export const probes = [
   },
   {
     document,
-    name: "Found a new enterprise of one over a lost store while the registry holds its people",
+    name: "Open a record that lacks people the registry holds",
     expectedRules: ["PersonStable"],
-    mutate: off("RefuseRemint"),
+    mutate: off("CheckMembers"),
+  },
+  {
+    document,
+    name: "Open a record of another enterprise than the pinned one",
+    expectedRules: ["FollowsPinnedEnterprise"],
+    mutate: off("CheckEnterprise"),
+  },
+  {
+    document,
+    name: "Open a record older than the view the organization applied",
+    expectedRules: ["ViewNeverGoesBack"],
+    mutate: off("CheckRevision"),
   },
   {
     document,
@@ -52,8 +64,14 @@ export const probes = [
   },
   {
     document,
-    name: "Witness: the organization pins its own key again after its pins were lost",
+    name: "Witness: the organization pins its own key again after its link store was lost",
     expectedRules: ["Witness"],
-    mutate: witness("NoRepinAfterLostPins"),
+    mutate: witness("NoRepinAfterLostLink"),
+  },
+  {
+    document,
+    name: "Witness: the gateway runs on a record restored from a copy",
+    expectedRules: ["Witness"],
+    mutate: witness("NoRunAfterRestore"),
   },
 ]

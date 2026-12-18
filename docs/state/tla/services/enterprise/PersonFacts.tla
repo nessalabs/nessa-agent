@@ -39,11 +39,10 @@ VARIABLES
   role,     \* p's membership role                               owner: the org registry
   ended,    \* the org's admin ended p's membership              owner: the org registry
   intent,   \* the role the org's admin last chose               owner: the org registry
-  orgEnded, \* ghost: the org's admin ended the membership at some point
-  undone    \* ghost: an admin's suspension or removal stopped counting
+  orgEnded  \* ghost: the org's admin ended the membership at some point
 
 vars == <<mode, idp, erev, plisted, prole, ast, one, view, role, ended, intent,
-          orgEnded, undone>>
+          orgEnded>>
 
 Init ==
   /\ mode \in {[ent |-> "ofOne", roles |-> "provider"], [ent |-> "served", roles |-> "org"]}
@@ -52,7 +51,7 @@ Init ==
   /\ ast = "active" /\ one = "active"
   /\ view = [rev |-> 0, st |-> "active", role |-> "member"]
   /\ role = "member" /\ ended = FALSE /\ intent = "member"
-  /\ orgEnded = FALSE /\ undone = FALSE
+  /\ orgEnded = FALSE
 
 Ent == <<erev, plisted, prole, ast, one>>
 
@@ -64,19 +63,26 @@ Eff ==
   ELSE IF ast = "suspended" \/ ~plisted THEN "out"
   ELSE "active"
 
-Current == [rev |-> erev, st |-> Eff, role |-> prole]
-
 TakesProviderRole ==
   mode.roles = "provider" \/ (~ProviderRoleOnlyOfOne /\ mode.ent = "served")
 
+\* The view as the org reads it: the provider's role is in every view, but
+\* an org that does not take it never reads it, so it is left out here.
+Current == [rev |-> erev, st |-> Eff, role |-> IF TakesProviderRole THEN prole ELSE "member"]
+
 RoleFrom(v) == IF TakesProviderRole THEN v.role ELSE intent
 
+\* The provider changes p only while the follower can still apply it. Its
+\* role for p changes only where an org reads that role; elsewhere it is a
+\* fact no org reads, left out here.
 Provider ==
+  /\ erev < MaxRev
   /\ \/ idp.listed /\ idp' = [idp EXCEPT !.listed = FALSE]
      \/ ~idp.listed /\ idp' = [idp EXCEPT !.listed = TRUE]
-     \/ idp.role = "member" /\ idp' = [idp EXCEPT !.role = "admin"]
+     \/ TakesProviderRole /\ idp.role = "member" /\ idp' = [idp EXCEPT !.role = "admin"]
+     \/ TakesProviderRole /\ idp.role = "admin" /\ idp' = [idp EXCEPT !.role = "member"]
   /\ UNCHANGED <<mode, erev, plisted, prole, ast, one, view, role, ended, intent,
-                 orgEnded, undone>>
+                 orgEnded>>
 
 \* The follower writes only the provider's fields.
 Follow ==
@@ -85,7 +91,6 @@ Follow ==
   /\ plisted' = idp.listed /\ prole' = idp.role
   /\ IF SplitStanding THEN UNCHANGED one
      ELSE one' = IF one = "removed" THEN "removed" ELSE IF idp.listed THEN "active" ELSE "out"
-  /\ undone' = (undone \/ (~SplitStanding /\ ast # "active" /\ one' = "active"))
   /\ IF FeedWritesOnlyEnterprise THEN UNCHANGED role ELSE role' = idp.role
   /\ UNCHANGED <<mode, idp, ast, view, ended, intent, orgEnded>>
 
@@ -95,33 +100,39 @@ Admin ==
   /\ \E to \in ({"suspended", "active", "removed"} \ {ast}) :
        /\ erev' = erev + 1 /\ ast' = to
        /\ IF SplitStanding THEN UNCHANGED one ELSE one' = to
-  /\ UNCHANGED <<mode, idp, plisted, prole, view, role, ended, intent, orgEnded, undone>>
+  /\ UNCHANGED <<mode, idp, plisted, prole, view, role, ended, intent, orgEnded>>
 
 \* The org applies the current view; the registry derives the role from it.
+\* A role the provider demotes is written as the provider's cause, so the
+\* org's last-admin guard does not refuse it (IDP-010 covers the org's
+\* own role writes); recovery is re-listing at the provider.
 Apply ==
   /\ erev > view.rev
   /\ view' = Current
   /\ role' = RoleFrom(Current)
   /\ IF ~KeepLocalEnd /\ Eff = "active" THEN ended' = FALSE ELSE UNCHANGED ended
-  /\ UNCHANGED <<mode, idp, intent, orgEnded, undone>> /\ UNCHANGED Ent
+  /\ UNCHANGED <<mode, idp, intent, orgEnded>> /\ UNCHANGED Ent
 
 \* The org's admin ends p's membership locally.
 End ==
   /\ ~ended
   /\ ended' = TRUE /\ orgEnded' = TRUE
-  /\ UNCHANGED <<mode, idp, view, role, intent, undone>> /\ UNCHANGED Ent
+  /\ UNCHANGED <<mode, idp, view, role, intent>> /\ UNCHANGED Ent
 
 \* Where the org owns roles, its admin makes p an admin.
 SetRole ==
   /\ mode.roles = "org" /\ intent = "member"
   /\ intent' = "admin" /\ role' = "admin"
-  /\ UNCHANGED <<mode, idp, view, ended, orgEnded, undone>> /\ UNCHANGED Ent
+  /\ UNCHANGED <<mode, idp, view, ended, orgEnded>> /\ UNCHANGED Ent
 
 \* ---- rules ----
 
 \* An enterprise admin's suspension or removal counts whatever the provider
-\* later says.
-AdminDecisionHolds == ~undone
+\* later says: the standing derived for views is out while the admin's
+\* decision is not Active, and removed exactly when the admin removed p.
+AdminDecisionHolds ==
+  /\ ast # "active" => Eff # "active"
+  /\ (ast = "removed") <=> (Eff = "removed")
 
 \* A membership the org ended stays ended, whatever later views say.
 LocalEndHolds == orgEnded => ended
@@ -152,6 +163,7 @@ NoProviderAdmin == ~(mode.roles = "provider" /\ role = "admin")
 NoOutByProvider == ~(view.st = "out" /\ ast = "active")
 NoEndedMember == ~ended
 NoRemoved == ast # "removed"
+NoDemotion == ~(mode.roles = "provider" /\ view.role = "member" /\ view.rev >= 2 /\ idp.role = "member" /\ erev = 3)
 
 Witness == TRUE
 =============================================================================

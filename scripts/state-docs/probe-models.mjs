@@ -160,6 +160,7 @@ import { probes as enterpriseAuthorityLeaveFinish } from "./probes/authority-lea
 import { probes as enterpriseIdentityLift } from "./probes/identity-lift.mjs"
 import { probes as enterpriseOfOneRestart } from "./probes/of-one-restart.mjs"
 import { probes as enterprisePersonFacts } from "./probes/person-facts.mjs"
+import { probes as enterpriseSignInCatchUp } from "./probes/sign-in-catch-up.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
@@ -322,6 +323,7 @@ const probes = [
   ...enterpriseIdentityLift,
   ...enterpriseOfOneRestart,
   ...enterprisePersonFacts,
+  ...enterpriseSignInCatchUp,
   ...agentRuntimes,
   ...desktopAgentRuntimes,
   ...desktopAgentEnable,

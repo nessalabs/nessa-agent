@@ -34,6 +34,7 @@ diagramLinks:
   IdentityLift: "enterprise-identity-lift"
   OfOneRestart: "enterprise-of-one-restart"
   PersonFacts: "enterprise-person-facts"
+  SignInCatchUp: "enterprise-sign-in-catch-up"
 ---
 
 # Enterprises above organizations
@@ -78,6 +79,7 @@ flowchart TB
     IdentityLift["Sign a person in to an organization once the enterprise owns people"]
     OfOneRestart["Keep an enterprise of one's people across gateway restarts"]
     PersonFacts["Keep what the provider says apart from what admins decide"]
+    SignInCatchUp["Sign in while the enterprise's directory follower catches up"]
     KeyRotation --> View
     OrgSet --> View
     Publication --> View
@@ -99,6 +101,7 @@ flowchart TB
     OfOneRestart --> IdentityLift
     PersonFacts --> IdentityLift
     People --> PersonFacts
+    IdentityLift --> SignInCatchUp
 ```
 
 ## Browse this area
@@ -122,6 +125,7 @@ flowchart TB
 - [Sign a person in to an organization once the enterprise owns people](identity-lift.md) (proposed)
 - [Keep an enterprise of one's people across gateway restarts](of-one-restart.md) (proposed)
 - [Keep what the provider says apart from what admins decide](person-facts.md) (proposed)
+- [Sign in while the enterprise's directory follower catches up](sign-in-catch-up.md) (proposed)
 
 ## Model coverage
 

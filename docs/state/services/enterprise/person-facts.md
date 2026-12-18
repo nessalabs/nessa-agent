@@ -21,7 +21,8 @@ model:
   spec: tla/services/enterprise/PersonFacts.tla
   config: tla/services/enterprise/PersonFacts.cfg
   steps:
-    Provider: "The provider removes the person, adds them back, or makes them an admin."
+    Provider: "The provider removes the person, adds them back, or changes their
+      role where an organization reads it."
     Follow: "The follower writes the provider's fields, and nothing else."
     Admin: "An enterprise admin suspends, restores or removes the person."
     Apply: "The organization applies the view; its registry derives the role."
@@ -47,13 +48,18 @@ removal would be final. So each writer gets its own fields.
 | Membership role, ended locally | the organization's registry |
 
 A follower write is an authority change that never meets the last-admin
-rule: a provider can take out the last admin, and `person.recoverAdmin`
-covers that outcome.
+rule. In an enterprise of one that takes the provider's role, the registry
+writes a provider demotion as the provider's cause, which the organization's
+own last-admin guard (IDP-010, for the organization admin's role writes)
+does not refuse; the remedy for a provider that took out the last admin is
+to list an admin again at the provider, or the gateway's local owner
+recovery. `person.recoverAdmin` is for a served enterprise only.
 
 ## Rules
 
-- `AdminDecisionHolds`: an admin's suspension or removal counts whatever the
-  provider later says.
+- `AdminDecisionHolds`: the standing derived for views is out while the
+  admin's decision is not Active, and Removed exactly when the admin
+  removed the person, whatever the provider says.
 - `LocalEndHolds`: a membership the organization ended stays ended, whatever
   later views say.
 - `RoleIsTheOrgs`: the role is the provider's as last applied only where the
@@ -63,7 +69,9 @@ covers that outcome.
 ## Bounded rule model
 
 One person, already a member of one organization. The provider removes them,
-adds them back and makes them an admin; an enterprise admin suspends,
+adds them back and promotes or demotes them (only where an organization reads
+the provider's role; elsewhere no organization reads it, and the model leaves
+the provider's role out of what the organization reads); an enterprise admin suspends,
 restores and removes. The organization is an enterprise of one that takes
 the provider's role, or one of a served enterprise. Names follow the same
 split as standing and are not modelled. Sessions are
@@ -80,3 +88,8 @@ rule, also checked one rule at a time.
 | Let a view showing the person Active open a membership the organization ended | `LocalEndHolds` |
 | Let a provider role fact write the organization's role directly | `RoleIsTheOrgs` |
 | Take the provider's role in an organization of a served enterprise | `RoleIsTheOrgs` |
+
+Witnesses: the provider adds the person back; an organization admin, or the
+provider, makes them an admin; the provider alone has them out; the
+organization ends the membership; an admin removes them; the provider
+demotes an admin.
