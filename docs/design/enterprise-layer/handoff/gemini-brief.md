@@ -56,6 +56,7 @@ Read `AGENTS.md` and `CODING_STANDARDS.md` first; they are binding. The rules th
 | #2355 ENT-1c-ii-b | **caller proof**: `CallerProof`, `caller_proof_bytes`, `claim`, `admin_intent`, shared vectors, model `CallerProof` (rule ENTORG-027) |
 | #2356 ENT-5 | directory: `directory.search`, `directory.teams` |
 | #2333 ENT-6b | read-only Settings › Enterprise in the desktop app |
+| #2351 ENT-6b | desktop join, invite, people and admins screens, behind the `EnterpriseAdmin` port and hidden until each backend method lands |
 
 ## 5. Remaining work, in order
 
@@ -65,7 +66,7 @@ ENT-1c-iii ─▶ iv ─▶ v ─▶ vi ─┬─▶ vii leave finisher
                                     └─▶ ix eval cutover (needs vii, viii)
 ENT-3a ─▶ 3b ─▶ 3c ─▶ 3d          (3c's served sign-in needs ENT-1c-v + vi)
 ENT-4 PR1 (after ENT-3) ─▶ PR2
-ENT-2d join (needs the iv token shape) ─▶ desktop PR #2351 merges
+ENT-2d join (needs the iv token shape) ─▶ desktop wiring per method (§5.9)
 ```
 
 These can run in parallel: the ENT-1c chain, ENT-3a and ENT-3b, and planning ENT-4 (its code merges after ENT-3). The detailed per-piece plan is `docs/design/enterprise-layer/handoff/ent-1c-plan.md`, one section per piece. Its "§10 Rev 4" says contracts.md wins.
@@ -143,9 +144,10 @@ The pull requests are 3a, 3b, 3c and 3d. Section 6 of that plan says what each b
   - The cross-org directory eval waits on ENT-1c-v and ENT-2d.
   - Moving the paired-device refusals into Cedar (5 methods) is a deferred, separate change.
 
-### 5.9 ENT-2d (join) and desktop #2351
+### 5.9 ENT-2d (join) and wiring the desktop screens
 - ENT-2d, the organization join over the served authority, needs the invite token shape from iv.
-- Desktop pull request **#2351** (ENT-6b screens for join, invite, people and admins) is open and waits for its backends: ENT-2d for join and invite, ENT-3 for people and admins. Don't merge it before them.
+- Desktop pull request **#2351** (ENT-6b screens for join, invite, people and admins) is **merged**. Its screens sit behind the desktop `EnterpriseAdmin` port and stay hidden until each backend method lands.
+- The desktop step for each method: when its gateway method lands (ENT-2d for join and invite, ENT-3 for people and admins), wire the `@nessa/client` adapter behind `EnterpriseAdmin` for that method and show its screen. `enterprise.prepareAdmin` also needs the admin sign-in: a fresh ID token whose nonce is the change's intent (§2). Follow `docs/design/enterprise-layer/contracts.md` §7 for each method's shape.
 
 ## 6. Lanes
 
