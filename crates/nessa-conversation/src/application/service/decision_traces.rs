@@ -285,6 +285,7 @@ mod tests {
             effort: None,
             pros: Vec::new(),
             cons: Vec::new(),
+            detail: None,
         };
         OwnerAsk {
             ask_id: ask_id.into(),

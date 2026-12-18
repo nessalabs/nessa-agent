@@ -2824,6 +2824,7 @@ fn wire_ask(ask: nessa_protocol::conversation::view::OwnerAsk) -> OwnerAsk {
                 effort: choice.effort.map(|word| word.as_str().to_owned()),
                 pros: (!choice.pros.is_empty()).then_some(choice.pros),
                 cons: (!choice.cons.is_empty()).then_some(choice.cons),
+                detail: choice.detail,
             })
             .collect(),
         recommended: u64::from(ask.recommended),

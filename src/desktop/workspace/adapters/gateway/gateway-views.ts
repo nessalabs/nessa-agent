@@ -335,14 +335,17 @@ export function askFrom(ask: WireOwnerAsk): OwnerAsk {
   return {
     askId: ask.askId,
     question: ask.question,
-    choices: ask.choices.map(({ label, consequence, undo, effort, pros, cons }) => ({
-      label,
-      consequence,
-      ...(undo === undefined ? {} : { undo }),
-      ...(effort === undefined ? {} : { effort }),
-      ...(pros?.length ? { pros } : {}),
-      ...(cons?.length ? { cons } : {}),
-    })),
+    choices: ask.choices.map(
+      ({ label, consequence, undo, effort, pros, cons, detail }) => ({
+        label,
+        consequence,
+        ...(undo === undefined ? {} : { undo }),
+        ...(effort === undefined ? {} : { effort }),
+        ...(pros?.length ? { pros } : {}),
+        ...(cons?.length ? { cons } : {}),
+        ...(detail === undefined ? {} : { detail }),
+      }),
+    ),
     recommended: ask.recommended,
     reason: ask.reason,
     ...(ask.summary === undefined ? {} : { summary: ask.summary }),

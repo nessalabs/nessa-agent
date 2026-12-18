@@ -265,6 +265,7 @@ fn asked(ask_id: &str, at_ms: u64) -> crate::conversation::view::OwnerAsk {
                 effort: None,
                 pros: Vec::new(),
                 cons: Vec::new(),
+                detail: None,
             },
             crate::conversation::view::OwnerAskChoice {
                 label: "No".into(),
@@ -273,6 +274,7 @@ fn asked(ask_id: &str, at_ms: u64) -> crate::conversation::view::OwnerAsk {
                 effort: None,
                 pros: Vec::new(),
                 cons: Vec::new(),
+                detail: None,
             },
         ],
         recommended: 0,
@@ -490,6 +492,7 @@ fn the_largest_ask_fits_where_asks_are_kept() {
                 effort: Some(AskEffort::Medium),
                 pros: vec![quoted(MAX_ASK_DETAIL_BYTES); MAX_ASK_DETAILS],
                 cons: vec![quoted(MAX_ASK_DETAIL_BYTES); MAX_ASK_DETAILS],
+                detail: None,
             })
             .collect(),
         recommended: 0,

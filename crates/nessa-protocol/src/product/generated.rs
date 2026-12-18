@@ -2451,6 +2451,8 @@ pub struct OwnerAskChoice {
     pub pros: Option<Vec<String>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub cons: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

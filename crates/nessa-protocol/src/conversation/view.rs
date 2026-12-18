@@ -997,6 +997,8 @@ pub const MAX_ASK_DETAILS: usize = 2;
 pub const MAX_ASK_DETAIL_BYTES: usize = 120;
 /// Most bytes of an ask's background, in Markdown.
 pub const MAX_ASK_BACKGROUND_BYTES: usize = 3000;
+/// Most bytes of a choice's write-up, in Markdown.
+pub const MAX_ASK_CHOICE_DETAIL_BYTES: usize = 2000;
 /// Most steps an ask lists, and most bytes of one.
 pub const MAX_ASK_STEPS: usize = 6;
 pub const MAX_ASK_STEP_BYTES: usize = 120;
@@ -1195,6 +1197,7 @@ impl RaisedAccess {
                     effort: None,
                     pros: Vec::new(),
                     cons: Vec::new(),
+                    detail: None,
                 },
                 OwnerAskChoice {
                     label: ACCESS_DECLINE.to_owned(),
@@ -1203,6 +1206,7 @@ impl RaisedAccess {
                     effort: None,
                     pros: Vec::new(),
                     cons: Vec::new(),
+                    detail: None,
                 },
             ],
             recommended: 1,
@@ -1242,6 +1246,10 @@ pub struct OwnerAskChoice {
     /// At most [`MAX_ASK_DETAILS`] lines against it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cons: Vec<String>,
+    /// The option written out, in Markdown: what it changes, how, and why
+    /// or why not. At most [`MAX_ASK_CHOICE_DETAIL_BYTES`].
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 /// Why an ask was refused: every part has to fit on a card and in a notice.
@@ -1266,8 +1274,8 @@ pub enum OwnerAskRefusal {
     /// It names an access to raise, but its question or choices are not the
     /// ones Nessa writes for it: a damaged row, never an agent's mistake.
     Access,
-    /// The summary, the background, a step, or a choice's pros or cons, is
-    /// empty, too long, or more than its bound allows; or the whole ask is
+    /// The summary, the background, a step, or a choice's pros, cons or
+    /// detail, is empty, too long, or more than its bound allows; or the whole ask is
     /// past [`MAX_ASK_JSON_BYTES`] as JSON.
     Details,
     /// It allows an auto-pick, but the recommended choice is not marked easy
@@ -1361,22 +1369,30 @@ impl OwnerAsk {
             .summary
             .as_deref()
             .is_none_or(|text| line(text, MAX_ASK_LINE_BYTES));
-        let background = self.background.as_deref().is_none_or(|text| {
+        let markdown = |text: &str, bytes: usize| {
             !text.trim().is_empty()
-                && text.len() <= MAX_ASK_BACKGROUND_BYTES
+                && text.len() <= bytes
                 && !text
                     .chars()
                     .any(|character| character.is_control() && !matches!(character, '\n' | '\t'))
-        });
+        };
+        let background = self
+            .background
+            .as_deref()
+            .is_none_or(|text| markdown(text, MAX_ASK_BACKGROUND_BYTES));
         let steps = self.steps.len() <= MAX_ASK_STEPS
             && self.steps.iter().all(|step| line(step, MAX_ASK_STEP_BYTES));
         if !summary
             || !background
             || !steps
-            || !self
-                .choices
-                .iter()
-                .all(|choice| details(&choice.pros) && details(&choice.cons))
+            || !self.choices.iter().all(|choice| {
+                details(&choice.pros)
+                    && details(&choice.cons)
+                    && choice
+                        .detail
+                        .as_deref()
+                        .is_none_or(|text| markdown(text, MAX_ASK_CHOICE_DETAIL_BYTES))
+            })
         {
             return Err(OwnerAskRefusal::Details);
         }

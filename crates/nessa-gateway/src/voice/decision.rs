@@ -209,6 +209,7 @@ mod tests {
             effort: None,
             pros: vec!["cheap".into()],
             cons: vec![],
+            detail: None,
         };
         OwnerAsk {
             ask_id: "a".repeat(32),

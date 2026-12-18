@@ -2411,8 +2411,8 @@ mod tests {
 
     use crate::application::Device;
     use nessa_protocol::conversation::view::{
-        AskEffort, AskUndo, OwnerAsk, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_DETAIL_BYTES,
-        MAX_ASK_LABEL_BYTES, MAX_ASK_STEPS, MAX_ASK_STEP_BYTES,
+        AskEffort, AskUndo, OwnerAsk, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_CHOICE_DETAIL_BYTES,
+        MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES, MAX_ASK_STEPS, MAX_ASK_STEP_BYTES,
     };
     use serde_json::Map;
 
@@ -3012,6 +3012,23 @@ mod tests {
             // ask, escaped, is checked below.
         ] {
             assert_eq!(ask(extra, json!({})).unwrap_err(), "ask_details");
+        }
+        let explained = ask(
+            json!({}),
+            json!({"detail": " Why:\n\n```mermaid\nflowchart LR\n  a --> b\n```\n"}),
+        )
+        .unwrap();
+        assert_eq!(
+            explained.choices[0].detail.as_deref(),
+            Some("Why:\n\n```mermaid\nflowchart LR\n  a --> b\n```")
+        );
+        assert_eq!(ask(json!({}), json!({})).unwrap().choices[0].detail, None);
+        for choice in [
+            json!({"detail": " "}),
+            json!({"detail": "d".repeat(MAX_ASK_CHOICE_DETAIL_BYTES + 1)}),
+            json!({"detail": "\u{7}"}),
+        ] {
+            assert_eq!(ask(json!({}), choice).unwrap_err(), "ask_details");
         }
         let quotes = |count: usize| "\"".repeat(count);
         let whole = ask(

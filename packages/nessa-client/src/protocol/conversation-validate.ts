@@ -1516,6 +1516,9 @@ function ownerAsk(value: unknown): OwnerAsk {
       ...(effort === undefined ? {} : { effort }),
       ...(pros === undefined ? {} : { pros }),
       ...(cons === undefined ? {} : { cons }),
+      ...(Object.hasOwn(choice, "detail")
+        ? { detail: multiline(choice, "detail", 2000) }
+        : {}),
     }
   })
   if (
