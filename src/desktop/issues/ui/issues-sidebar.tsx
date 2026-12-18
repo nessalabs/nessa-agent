@@ -83,7 +83,9 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   const tree = useRef<HTMLDivElement>(null)
   useRowFocusKept(tree, "[data-row]")
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const rows = [...(tree.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])]
+    const rows = [
+      ...(tree.current?.querySelectorAll<HTMLElement>("[data-row]") ?? []),
+    ].filter((row) => !row.closest("[hidden]"))
     const at = rows.indexOf(document.activeElement as HTMLElement)
     if (at < 0) return
     const to =
