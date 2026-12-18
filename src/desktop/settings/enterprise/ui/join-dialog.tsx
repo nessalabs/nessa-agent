@@ -101,7 +101,7 @@ function Step({
         ) : null}
       </DialogStep>
     )
-  const token = state.kind === "token" ? state.token : ""
+  const token = state.kind === "token" || state.kind === "inspecting" ? state.token : ""
   return (
     <DialogStep
       title="Join an enterprise"
@@ -110,7 +110,7 @@ function Step({
       onCancel={onCancel}
     >
       <TextInput
-        label="Invite"
+        label="Invite link"
         value={token}
         onChange={(value) => send({ kind: "type", token: value })}
         onEnter={inspect}

@@ -2,6 +2,7 @@
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { ClockProvider } from "../../../../clock"
 import { AdminRefusal, type EnterpriseAdmin } from "../adapters/enterprise-admin"
 import { AdminSections, JoinStart } from "./admin-sections"
 import { EnterpriseAdminProvider } from "./enterprise-admin-context"
@@ -32,15 +33,21 @@ const person = (id: string, name: string) => ({
 
 function fake(over: Partial<EnterpriseAdmin> = {}): EnterpriseAdmin {
   return {
-    invites: vi.fn(async () => [
-      {
-        invite: "i1",
-        organizationName: "Field",
-        issuedBy: { person: "p1", name: "Maya" },
-        expiresAtMs: 1,
-      },
-    ]),
-    admins: vi.fn(async () => [{ person: "p1", name: "Maya", organization: "Orbit" }]),
+    invites: vi.fn(async () => ({
+      revision: 9,
+      invites: [
+        {
+          invite: "i1",
+          organizationName: "Field",
+          issuedBy: { person: "p1", name: "Maya" },
+          expiresAtMs: 1,
+        },
+      ],
+    })),
+    admins: vi.fn(async () => ({
+      revision: 9,
+      admins: [{ person: "p1", name: "Maya", organization: "o" }],
+    })),
     people: vi.fn(async () => ({
       people: [person("p1", "Maya"), person("p2", "Jonas")],
       after: null,
@@ -60,10 +67,23 @@ function fake(over: Partial<EnterpriseAdmin> = {}): EnterpriseAdmin {
 
 async function show(admin: EnterpriseAdmin | undefined, node: React.ReactNode) {
   await act(async () =>
-    root.render(<EnterpriseAdminProvider admin={admin}>{node}</EnterpriseAdminProvider>),
+    root.render(
+      <ClockProvider now={() => 1_800_000_000_000} elapsed={() => 0}>
+        <EnterpriseAdminProvider admin={admin}>{node}</EnterpriseAdminProvider>
+      </ClockProvider>,
+    ),
   )
   await act(async () => {})
 }
+
+const reread = vi.fn()
+const Sections = ({ isAdmin }: { isAdmin: boolean }) => (
+  <AdminSections
+    isAdmin={isAdmin}
+    organizations={[{ organizationId: "o", name: "Orbit" }]}
+    reread={reread}
+  />
+)
 
 const text = () => host.textContent ?? ""
 const click = async (el: Element | null | undefined) => {
@@ -77,7 +97,7 @@ const button = (label: string, within: ParentNode = document) =>
   )
 
 it("[ENTORG-030|test|sections-shown] an enterprise admin sees invited organizations, people and admins", async () => {
-  await show(fake(), <AdminSections isAdmin />)
+  await show(fake(), <Sections isAdmin />)
   expect(text()).toContain("Invited")
   expect(text()).toContain("Field")
   expect(text()).toContain("Jonas")
@@ -86,38 +106,35 @@ it("[ENTORG-030|test|sections-shown] an enterprise admin sees invited organizati
 
 it("[ENTORG-030|test|sections-hidden-until-backend] a gateway without the methods shows none of them and no error", async () => {
   const gone = () => Promise.reject(new AdminRefusal("method_not_found"))
-  await show(
-    fake({ invites: gone, admins: gone, people: gone }),
-    <AdminSections isAdmin />,
-  )
+  await show(fake({ invites: gone, admins: gone, people: gone }), <Sections isAdmin />)
   expect(host.querySelector("[data-enterprise-section]")).toBeNull()
   expect(text()).not.toContain("Try again")
 })
 
 it("[ENTORG-030|test|withdraw-invite] withdrawing asks the gateway and rereads the list", async () => {
   const admin = fake()
-  await show(admin, <AdminSections isAdmin />)
+  await show(admin, <Sections isAdmin />)
   await click(button("Withdraw", host))
-  expect(admin.run).toHaveBeenCalledWith({ kind: "withdrawInvite", invite: "i1" })
+  expect(admin.run).toHaveBeenCalledWith({ kind: "withdrawInvite", invite: "i1" }, 9)
   expect(admin.invites).toHaveBeenCalledTimes(2)
 })
 
 it("[ENTORG-030|test|refusal-shown] a refused change says why and keeps the list", async () => {
   const admin = fake({ run: vi.fn(() => Promise.reject(new AdminRefusal("forbidden"))) })
-  await show(admin, <AdminSections isAdmin />)
+  await show(admin, <Sections isAdmin />)
   await click(button("Withdraw", host))
   expect(text()).toContain("Only an enterprise admin can change this.")
   expect(text()).toContain("Field")
 })
 
 it("[ENTORG-031|test|last-admin-stays] the last admin cannot be removed", async () => {
-  await show(fake(), <AdminSections isAdmin />)
+  await show(fake(), <Sections isAdmin />)
   const remove = button("Remove", host)
   expect((remove as HTMLButtonElement).disabled).toBe(true)
 })
 
 it("[ENTORG-031|test|members-see-admins-only] a member sees the admins and no invites or people", async () => {
-  await show(fake(), <AdminSections isAdmin={false} />)
+  await show(fake(), <Sections isAdmin={false} />)
   expect(text()).toContain("Enterprise admins")
   expect(text()).not.toContain("Invited")
   expect(host.querySelector("[data-enterprise-section=people]")).toBeNull()
@@ -158,4 +175,68 @@ it("[ENTORG-029|test|join-refusal-on-token-step] an invalid invite is said on th
   await click(button("Next"))
   expect(document.body.textContent).toContain("That isn’t a valid invite.")
   expect(admin.join).not.toHaveBeenCalled()
+})
+
+it("[ENTORG-030|test|invite-expires-at-a-date] a new invite asks for an expiry date after now, with the revision read", async () => {
+  const admin = fake({
+    run: vi.fn(async () => ({
+      invite: {
+        invite: "i2",
+        token: "NESSA-INVITE-1.x",
+        fingerprint: "AAAA-BBBB-CCCC-DDDD",
+        expiresAtMs: 1,
+      },
+    })),
+  })
+  const before = 1_800_000_000_000
+  await show(admin, <Sections isAdmin />)
+  await click(button("Invite an organization…", host))
+  const input = document.querySelector("[role=dialog] input") as HTMLInputElement
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    set?.call(input, "Field")
+    input.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await click(button("Create invite"))
+  const [change, revision] = (admin.run as ReturnType<typeof vi.fn>).mock.calls[0] as [
+    { kind: string; expiresAtMs: number },
+    number,
+  ]
+  expect(change.kind).toBe("invite")
+  expect(change.expiresAtMs).toBeGreaterThan(before + 86_400_000)
+  expect(revision).toBe(9)
+  expect(document.body.textContent).toContain("AAAA-BBBB-CCCC-DDDD")
+})
+
+it("[ENTORG-030|test|show-more-drops-old-query] a page that arrives after the search changed is not shown", async () => {
+  let release: (page: {
+    people: ReturnType<typeof person>[]
+    after: string | null
+  }) => void = () => {}
+  const people = vi.fn((query: string, after: string | null) => {
+    if (after)
+      return new Promise<{ people: ReturnType<typeof person>[]; after: string | null }>(
+        (resolve) => (release = resolve),
+      )
+    return Promise.resolve({
+      people: [person(`p-${query}`, `Only ${query || "all"}`)],
+      after: query === "" ? "c1" : null,
+    })
+  })
+  await show(fake({ people }), <Sections isAdmin />)
+  await click(button("Show more", host))
+  const search = host.querySelector(
+    "[data-enterprise-section=people] input",
+  ) as HTMLInputElement
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    set?.call(search, "zed")
+    search.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+  await act(async () => {})
+  await act(async () =>
+    release({ people: [person("late", "Late arrival")], after: null }),
+  )
+  expect(text()).toContain("Only zed")
+  expect(text()).not.toContain("Late arrival")
 })

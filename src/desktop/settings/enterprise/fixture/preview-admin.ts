@@ -30,15 +30,22 @@ const pause = <T>(value: T) =>
 
 export const previewAdmin: EnterpriseAdmin = {
   invites: () =>
-    pause([
-      {
-        invite: "i1",
-        organizationName: "Field Operations",
-        issuedBy: { person: "p1", name: "Maya Chen" },
-        expiresAtMs: 0,
-      },
-    ]),
-  admins: () => pause([{ person: "p1", name: "Maya Chen", organization: "Nessa Labs" }]),
+    pause({
+      revision: 18,
+      invites: [
+        {
+          invite: "i1",
+          organizationName: "Field Operations",
+          issuedBy: { person: "p1", name: "Maya Chen" },
+          expiresAtMs: 1_800_400_000_000,
+        },
+      ],
+    }),
+  admins: () =>
+    pause({
+      revision: 18,
+      admins: [{ person: "p1", name: "Maya Chen", organization: "org-nessa" }],
+    }),
   people: (query) =>
     pause({
       people: people.filter((person) =>

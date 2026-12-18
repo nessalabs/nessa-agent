@@ -1,4 +1,5 @@
-import { useCallback, useContext, useReducer, useState } from "react"
+import { useCallback, useContext, useReducer, useRef, useState } from "react"
+import { useNow } from "../../../../clock"
 import { Button } from "@nessa-ui/react/button"
 import { SearchField } from "@nessa-ui/react/search-field"
 import {
@@ -14,13 +15,11 @@ import { adminCall, idleCall, type AdminCallState } from "../model/admin-call"
 import { adminRefusalText } from "../model/admin-refusals"
 import {
   addAdmin,
-  newerPage,
   removeAdmin,
   type AdminChange,
   type AdminRow,
   type DirectoryPerson,
   type InviteRow,
-  type PeoplePage,
   type SentInvite,
 } from "../model/enterprise-admin"
 import { codeOf, type EnterpriseAdmin } from "../adapters/enterprise-admin"
@@ -33,26 +32,44 @@ export const inviteLifetimeMs = 7 * DAY_MS
 
 function useAdminCall(admin: EnterpriseAdmin, after: () => void) {
   const [state, dispatch] = useReducer(adminCall, idleCall)
+  const flying = useRef<number | undefined>(undefined)
   const run = useCallback(
-    (change: AdminChange, settled?: (invite: SentInvite | undefined) => void): void => {
+    (
+      change: AdminChange,
+      revision: number | undefined,
+      settled?: (invite: SentInvite | undefined) => void,
+    ): void => {
+      if (state.kind === "running" || revision === undefined) return
       const version = state.next
-      if (state.kind === "running") return
+      flying.current = version
       dispatch({ kind: "start" })
-      admin.run(change).then(
+      admin.run(change, revision).then(
         (answer) => {
+          if (flying.current !== version) return
+          flying.current = undefined
           dispatch({ kind: "answered", version })
           after()
           settled?.(answer.invite)
         },
-        (error: unknown) => dispatch({ kind: "failed", version, code: codeOf(error) }),
+        (error: unknown) => {
+          if (flying.current !== version) return
+          flying.current = undefined
+          dispatch({ kind: "failed", version, code: codeOf(error) })
+        },
       )
     },
     [admin, after, state.kind, state.next],
   )
-  return [state, run, () => dispatch({ kind: "dismiss" })] as const
+  return [state, run] as const
 }
 
 function Refusal({ call }: { call: AdminCallState }) {
+  if (call.kind === "unavailable")
+    return (
+      <p className="teams-refusal" role="status">
+        This gateway can’t do that yet.
+      </p>
+    )
   return call.kind === "refused" ? (
     <p className="teams-refusal" role="status">
       {adminRefusalText(call.code)}
@@ -69,22 +86,23 @@ function Failed<T>({ shown, text }: { shown: Shown<T>; text: string }) {
 
 export function InvitedSection({
   admin,
-  isAdmin,
   version,
+  revision,
   changed,
 }: {
   admin: EnterpriseAdmin
-  isAdmin: boolean
   version: number
+  revision: number | undefined
   changed: () => void
 }) {
+  const now = useNow(60_000)
   const [shown] = useAnsweredTeamRead(
     useCallback(() => admin.invites(), [admin]),
     `invites:${version}`,
   )
   const [call, run] = useAdminCall(admin, changed)
-  if (!isAdmin || gone(shown)) return null
-  const rows: readonly InviteRow[] = shown.kind === "read" ? shown.value : []
+  if (gone(shown)) return null
+  const rows: readonly InviteRow[] = shown.kind === "read" ? shown.value.invites : []
   if (shown.kind === "read" && rows.length === 0) return null
   return (
     <div className="teams-section" data-enterprise-section="invited">
@@ -102,11 +120,14 @@ export function InvitedSection({
                 <span className="teams-row-name">{row.organizationName}</span>
               </span>
               <span className="teams-row-side">
+                <span>{expiresText(row.expiresAtMs, now)}</span>
                 <button
                   type="button"
                   className="teams-text-button"
                   disabled={call.kind === "running"}
-                  onClick={() => run({ kind: "withdrawInvite", invite: row.invite })}
+                  onClick={() =>
+                    run({ kind: "withdrawInvite", invite: row.invite }, revision)
+                  }
                 >
                   Withdraw
                 </button>
@@ -119,15 +140,25 @@ export function InvitedSection({
   )
 }
 
+const expiresText = (expiresAtMs: number, now: number) => {
+  const days = Math.max(0, Math.ceil((expiresAtMs - now) / DAY_MS))
+  return days === 0
+    ? "Expires today"
+    : `Expires in ${days} ${days === 1 ? "day" : "days"}`
+}
+
 export function InviteOrganization({
   admin,
+  revision,
   onSent,
   onCancel,
 }: {
   admin: EnterpriseAdmin
+  revision: number | undefined
   onSent: () => void
   onCancel: () => void
 }) {
+  const now = useNow(60_000)
   const [name, setName] = useState("")
   const [sent, setSent] = useState<SentInvite>()
   const [copied, setCopied] = useState(false)
@@ -135,7 +166,12 @@ export function InviteOrganization({
   const send = () => {
     if (name.trim() === "") return
     run(
-      { kind: "invite", organizationName: name.trim(), expiresAtMs: inviteLifetimeMs },
+      {
+        kind: "invite",
+        organizationName: name.trim(),
+        expiresAtMs: now + inviteLifetimeMs,
+      },
+      revision,
       setSent,
     )
   }
@@ -172,7 +208,11 @@ export function InviteOrganization({
     <DialogStep
       title="Invite an organization"
       nextLabel="Create invite"
-      next={name.trim() !== "" && call.kind !== "running" ? send : undefined}
+      next={
+        name.trim() !== "" && call.kind !== "running" && revision !== undefined
+          ? send
+          : undefined
+      }
       onCancel={onCancel}
     >
       <TextInput
@@ -182,34 +222,33 @@ export function InviteOrganization({
         onEnter={send}
       />
       <Refusal call={call} />
-      {call.kind === "unavailable" ? (
-        <p className="teams-empty">This gateway can’t invite organizations yet.</p>
-      ) : null}
     </DialogStep>
   )
 }
 
-export function PeopleList({
-  admin,
-  isAdmin,
-}: {
-  admin: EnterpriseAdmin
-  isAdmin: boolean
-}) {
+export function PeopleList({ admin }: { admin: EnterpriseAdmin }) {
   const [query, setQuery] = useState("")
-  const [extra, setExtra] = useState<PeoplePage>()
+  const [extra, setExtra] = useState<{
+    readonly query: string
+    readonly people: readonly DirectoryPerson[]
+    readonly after: string | null
+  }>()
+  const asked = useRef(0)
   const [shown] = useAnsweredTeamRead(
     useCallback(() => admin.people(query, null), [admin, query]),
     `people:${query}`,
   )
   const [more, setMore] = useState(false)
-  if (!isAdmin || gone(shown)) return null
+  if (gone(shown)) return null
   const first = shown.kind === "read" ? shown.value : undefined
-  const page = first
-    ? newerPage(first, extra ?? { people: [], after: first.after })
-    : undefined
-  const after = extra?.after ?? first?.after ?? null
-  const rows: readonly DirectoryPerson[] = page?.people ?? []
+  const added = extra && extra.query === query ? extra : undefined
+  const rows: readonly DirectoryPerson[] = [
+    ...(first?.people ?? []),
+    ...(added?.people ?? []).filter(
+      (person) => !first?.people.some((each) => each.person === person.person),
+    ),
+  ]
+  const after = added ? added.after : (first?.after ?? null)
   return (
     <div className="teams-section" data-enterprise-section="people">
       <div className="teams-section-head">
@@ -222,6 +261,8 @@ export function PeopleList({
         aria-label="Find someone"
         value={query}
         onValueChange={(value) => {
+          asked.current += 1
+          setMore(false)
           setQuery(value)
           setExtra(undefined)
         }}
@@ -255,13 +296,24 @@ export function PeopleList({
               className="teams-more"
               disabled={more}
               onClick={() => {
+                const ticket = asked.current
+                const asking = query
+                const cursor = after
+                const base = added?.people ?? []
                 setMore(true)
-                admin.people(query, after).then(
+                admin.people(asking, cursor).then(
                   (next) => {
-                    setExtra((was) => newerPage(was ?? first, next))
+                    if (asked.current !== ticket) return
+                    setExtra({
+                      query: asking,
+                      people: [...base, ...next.people],
+                      after: next.after,
+                    })
                     setMore(false)
                   },
-                  () => setMore(false),
+                  () => {
+                    if (asked.current === ticket) setMore(false)
+                  },
                 )
               }}
             >
@@ -278,21 +330,33 @@ export function AdminsSection({
   admin,
   isAdmin,
   version,
+  organizationName,
+  onRead,
   changed,
 }: {
   admin: EnterpriseAdmin
   isAdmin: boolean
   version: number
+  organizationName: (id: string) => string | undefined
+  onRead: (revision: number) => void
   changed: () => void
 }) {
   const [shown] = useAnsweredTeamRead(
-    useCallback(() => admin.admins(), [admin]),
+    useCallback(
+      () =>
+        admin.admins().then((answer) => {
+          onRead(answer.revision)
+          return answer
+        }),
+      [admin, onRead],
+    ),
     `admins:${version}`,
   )
   const [call, run] = useAdminCall(admin, changed)
   const [adding, setAdding] = useState(false)
   if (gone(shown)) return null
-  const rows: readonly AdminRow[] = shown.kind === "read" ? shown.value : []
+  const rows: readonly AdminRow[] = shown.kind === "read" ? shown.value.admins : []
+  const revision = shown.kind === "read" ? shown.value.revision : undefined
   const ids = rows.map((row) => row.person)
   return (
     <div className="teams-section" data-enterprise-section="admins">
@@ -321,7 +385,9 @@ export function AdminsSection({
                   <span className="teams-row-name">{row.name}</span>
                 </span>
                 <span className="teams-row-side">
-                  <span className="enterprise-org-tag">{row.organization}</span>
+                  <span className="enterprise-org-tag">
+                    {organizationName(row.organization)}
+                  </span>
                   {isAdmin ? (
                     <button
                       type="button"
@@ -331,7 +397,7 @@ export function AdminsSection({
                       }
                       onClick={() =>
                         typeof rest !== "string" &&
-                        run({ kind: "setAdmins", admins: rest })
+                        run({ kind: "setAdmins", admins: rest }, revision)
                       }
                     >
                       Remove
@@ -349,7 +415,7 @@ export function AdminsSection({
           taken={ids}
           onPick={(person) => {
             setAdding(false)
-            run({ kind: "setAdmins", admins: addAdmin(ids, person) })
+            run({ kind: "setAdmins", admins: addAdmin(ids, person) }, revision)
           }}
           onCancel={() => setAdding(false)}
         />
@@ -421,27 +487,57 @@ function AddAdmin({
   )
 }
 
-export function AdminSections({ isAdmin }: { isAdmin: boolean }) {
+export function AdminSections({
+  isAdmin,
+  organizations,
+  reread,
+}: {
+  isAdmin: boolean
+  organizations: readonly { readonly organizationId: string; readonly name: string }[]
+  reread: () => void
+}) {
   const admin = useContext(EnterpriseAdminContext)
   const [version, bump] = useReducer((n: number) => n + 1, 0)
+  const [revision, setRevision] = useState<number>()
   const [inviting, setInviting] = useState(false)
+  const changed = useCallback(() => {
+    bump()
+    reread()
+  }, [reread])
   if (!admin) return null
+  const nameOf = (id: string) =>
+    organizations.find((org) => org.organizationId === id)?.name
   return (
     <>
       {isAdmin ? (
-        <div className="enterprise-start">
-          <Button variant="tinted" size="30" onClick={() => setInviting(true)}>
-            Invite an organization…
-          </Button>
-        </div>
+        <>
+          <div className="enterprise-start">
+            <Button variant="tinted" size="30" onClick={() => setInviting(true)}>
+              Invite an organization…
+            </Button>
+          </div>
+          <InvitedSection
+            admin={admin}
+            version={version}
+            revision={revision}
+            changed={changed}
+          />
+          <PeopleList admin={admin} />
+        </>
       ) : null}
-      <InvitedSection admin={admin} isAdmin={isAdmin} version={version} changed={bump} />
-      <PeopleList admin={admin} isAdmin={isAdmin} />
-      <AdminsSection admin={admin} isAdmin={isAdmin} version={version} changed={bump} />
+      <AdminsSection
+        admin={admin}
+        isAdmin={isAdmin}
+        version={version}
+        organizationName={nameOf}
+        onRead={setRevision}
+        changed={changed}
+      />
       {inviting ? (
         <InviteOrganization
           admin={admin}
-          onSent={bump}
+          revision={revision}
+          onSent={changed}
           onCancel={() => setInviting(false)}
         />
       ) : null}
