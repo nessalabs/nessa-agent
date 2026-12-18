@@ -9358,6 +9358,70 @@ export interface ConversationSwitchAgentResult {
   /** Approval preset committed by this switch. */
   approvalMode?: ApprovalMode
 }
+/** Why the gateway refused a directory method; nothing changed. invalid_request: the query is longer than 128 characters or has control characters, or after is not a cursor a page answered. enterprise_not_configured: this gateway runs no organization link. enterprise_unavailable: the gateway holds no enterprise view yet, or (directory.teams of the caller's own organization) the registry could not be read. directory_view_too_old: the held view is older than its maximum age, so it may still list people who are no longer findable; the gateway is fetching a newer one, ask again. */
+export const DirectoryErrorCode = {
+  InvalidRequest: "invalid_request",
+  EnterpriseNotConfigured: "enterprise_not_configured",
+  EnterpriseUnavailable: "enterprise_unavailable",
+  DirectoryViewTooOld: "directory_view_too_old",
+} as const
+export type DirectoryErrorCode =
+  (typeof DirectoryErrorCode)[keyof typeof DirectoryErrorCode]
+/** Find people across the enterprise by name or email, a page at a time. */
+export interface DirectorySearchParams {
+  /** Text to find in a person's name or verified email, case ignored, surrounding spaces ignored; empty finds everyone. */
+  query: string
+  /** The after of the previous page, to read the next one; left out or null for the first page. A page always starts strictly after it in the view held then, so a person never comes back on a later page. */
+  after?: string | null
+}
+/** An organization a person is a member of, as the held view lists it. */
+export interface DirectoryOrganization {
+  /** The organization's id. */
+  organization: string
+  /** What the organization is called. */
+  name: string
+}
+/** A person the held view holds. */
+export interface DirectoryPerson {
+  /** The person's enterprise id (PersonId). */
+  person: string
+  /** The person's name at the enterprise. */
+  name: string
+  /** The verified email the enterprise holds, or null when it holds none. */
+  email: string | null
+  /** The person's standing at the enterprise; a removed person is never listed. */
+  standing: "active" | "suspended"
+  /** The person's organizations the caller may see: the caller's own organization first, then Joined organizations that are Listed; never a Hidden one. Empty for someone the caller's organization shares with whose only organizations are Hidden. At most 32. */
+  organizations: DirectoryOrganization[]
+}
+/** One page of directory.search, sorted by name and then person id, read from the enterprise view the gateway holds: only people that view holds (the caller's organization's members, members of Joined Listed organizations, and people the caller's organization shares with). */
+export interface DirectorySearchResult {
+  /** At most 32 people; fewer when the next would not fit the page's bytes. */
+  people: DirectoryPerson[]
+  /** Pass it back as after for the next page; null on the last page. */
+  after: string | null
+}
+/** List one organization's teams. */
+export interface DirectoryTeamsParams {
+  /** The caller's own organization, or another organization of the enterprise. */
+  organization: string
+}
+/** A team of an organization. */
+export interface DirectoryTeam {
+  /** The team's group id in its organization. */
+  group: string
+  /** The team's name. */
+  name: string
+  /** Every member, the team's sub-teams included, by enterprise id. For the caller's own organization: every member the enterprise has bound. For another organization: its members only while the caller's organization shares with the team, otherwise empty. */
+  members: string[]
+}
+/** An organization's teams, sorted by name. The caller's own organization's teams come from its registry; another organization's only while the held view names them, which it does while that organization is Joined and Listed, so a Hidden or unknown organization answers no teams. */
+export interface DirectoryTeamsResult {
+  /** The teams that fit the answer. */
+  teams: DirectoryTeam[]
+  /** False when teams were left out because the answer would not fit one frame. */
+  complete: boolean
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const nessaRelay = "relay.nessalabs.ai:443" as const
@@ -9434,7 +9498,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 327,
+  maxReadyMethods: 329,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -9966,6 +10030,8 @@ export const ProductMethod = {
   EnterpriseLeave: "enterprise.leave",
   OrgPolicyGet: "org.policy.get",
   OrgPolicySet: "org.policy.set",
+  DirectorySearch: "directory.search",
+  DirectoryTeams: "directory.teams",
   OrgLinkStatus: "org.linkStatus",
   GuestRefresh: "guest.refresh",
   GuestKey: "guest.key",
@@ -10318,6 +10384,8 @@ export const productReadyMethods = [
   "enterprise.leave",
   "org.policy.get",
   "org.policy.set",
+  "directory.search",
+  "directory.teams",
   "org.linkStatus",
   "guest.refresh",
   "guest.key",
@@ -10649,6 +10717,8 @@ export const productMethodGrants = {
   "enterprise.leave": "credential.manage",
   "org.policy.get": "conversation.write",
   "org.policy.set": "org.policy.set",
+  "directory.search": "conversation.write",
+  "directory.teams": "conversation.write",
   "org.linkStatus": "conversation.write",
   "guest.refresh": "conversation.write",
   "guest.key": "credential.manage",

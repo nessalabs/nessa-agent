@@ -3223,6 +3223,10 @@ async fn dispatch_authorized(
         ProductMethod::EnterpriseLeave => super::enterprise::leave(state, session, frame).await,
         ProductMethod::OrgPolicyGet => super::enterprise::rule(state, session, frame).await,
         ProductMethod::OrgPolicySet => super::enterprise::set_rule(state, session, frame).await,
+        ProductMethod::DirectorySearch => super::enterprise::directory_search(state, frame).await,
+        ProductMethod::DirectoryTeams => {
+            super::enterprise::directory_teams(state, session, frame).await
+        }
         ProductMethod::OrgLink
         | ProductMethod::OrgUnlink
         | ProductMethod::OrgLinkStatus

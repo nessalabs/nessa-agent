@@ -1,5 +1,6 @@
 mod audit;
 mod change;
+mod directory;
 mod publication;
 mod record;
 mod values;
@@ -10,6 +11,11 @@ pub use audit::{AuditCause, AuditEntry, AuditOutcome, AuditedRequest, Impossible
 pub use change::{
     decide, found, holder_among, Acceptance, Action, Actor, Change, ChangeFacts, Commit, Decision,
     JoiningPeople, JoiningPerson, OrgHolder, Permission, Refusal,
+};
+pub use directory::{
+    directory_page, directory_teams, DirectoryCursor, DirectoryPage, DirectoryQuery,
+    DirectoryRefused, DirectoryRow, DirectoryTeam, DIRECTORY_PAGE, MAX_CURSOR_BYTES,
+    MAX_QUERY_CHARS, MAX_ROW_ORGANIZATIONS,
 };
 pub use publication::{
     accept_needs, OrgKeys, OrgPublication, PublicationParts, ShareSubject, MAX_NEEDS,

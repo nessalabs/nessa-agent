@@ -10499,6 +10499,75 @@ pub struct ConversationSwitchAgentResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval_mode: Option<ApprovalMode>,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DirectoryErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "enterprise_not_configured")]
+    EnterpriseNotConfigured,
+    #[serde(rename = "enterprise_unavailable")]
+    EnterpriseUnavailable,
+    #[serde(rename = "directory_view_too_old")]
+    DirectoryViewTooOld,
+}
+impl DirectoryErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::DirectoryViewTooOld => "directory_view_too_old",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectorySearchParams {
+    pub query: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryOrganization {
+    pub organization: String,
+    pub name: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryPerson {
+    pub person: String,
+    pub name: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub email: Option<String>,
+    pub standing: String,
+    pub organizations: Vec<DirectoryOrganization>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectorySearchResult {
+    pub people: Vec<DirectoryPerson>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub after: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryTeamsParams {
+    pub organization: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryTeam {
+    pub group: String,
+    pub name: String,
+    pub members: Vec<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryTeamsResult {
+    pub teams: Vec<DirectoryTeam>,
+    pub complete: bool,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -10895,6 +10964,8 @@ pub mod product_method {
     pub const ENTERPRISE_LEAVE: &str = "enterprise.leave";
     pub const ORG_POLICY_GET: &str = "org.policy.get";
     pub const ORG_POLICY_SET: &str = "org.policy.set";
+    pub const DIRECTORY_SEARCH: &str = "directory.search";
+    pub const DIRECTORY_TEAMS: &str = "directory.teams";
     pub const ORG_LINK_STATUS: &str = "org.linkStatus";
     pub const GUEST_REFRESH: &str = "guest.refresh";
     pub const GUEST_KEY: &str = "guest.key";
@@ -11141,7 +11212,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 327
+                items.len() <= 329
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -11459,6 +11530,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "enterprise.leave",
     "org.policy.get",
     "org.policy.set",
+    "directory.search",
+    "directory.teams",
     "org.linkStatus",
     "guest.refresh",
     "guest.key",
@@ -11854,6 +11927,8 @@ pub enum ProductMethod {
     EnterpriseLeave,
     OrgPolicyGet,
     OrgPolicySet,
+    DirectorySearch,
+    DirectoryTeams,
     OrgLinkStatus,
     GuestRefresh,
     GuestKey,
@@ -12187,6 +12262,8 @@ impl ProductMethod {
         ProductMethod::EnterpriseLeave,
         ProductMethod::OrgPolicyGet,
         ProductMethod::OrgPolicySet,
+        ProductMethod::DirectorySearch,
+        ProductMethod::DirectoryTeams,
         ProductMethod::OrgLinkStatus,
         ProductMethod::GuestRefresh,
         ProductMethod::GuestKey,
@@ -12527,6 +12604,8 @@ impl ProductMethod {
             "enterprise.leave" => Some(ProductMethod::EnterpriseLeave),
             "org.policy.get" => Some(ProductMethod::OrgPolicyGet),
             "org.policy.set" => Some(ProductMethod::OrgPolicySet),
+            "directory.search" => Some(ProductMethod::DirectorySearch),
+            "directory.teams" => Some(ProductMethod::DirectoryTeams),
             "org.linkStatus" => Some(ProductMethod::OrgLinkStatus),
             "guest.refresh" => Some(ProductMethod::GuestRefresh),
             "guest.key" => Some(ProductMethod::GuestKey),
@@ -12866,6 +12945,8 @@ impl ProductMethod {
             ProductMethod::EnterpriseLeave => "enterprise.leave",
             ProductMethod::OrgPolicyGet => "org.policy.get",
             ProductMethod::OrgPolicySet => "org.policy.set",
+            ProductMethod::DirectorySearch => "directory.search",
+            ProductMethod::DirectoryTeams => "directory.teams",
             ProductMethod::OrgLinkStatus => "org.linkStatus",
             ProductMethod::GuestRefresh => "guest.refresh",
             ProductMethod::GuestKey => "guest.key",
@@ -13201,6 +13282,8 @@ impl ProductMethod {
             ProductMethod::EnterpriseLeave => Some("credential.manage"),
             ProductMethod::OrgPolicyGet => Some("conversation.write"),
             ProductMethod::OrgPolicySet => Some("org.policy.set"),
+            ProductMethod::DirectorySearch => Some("conversation.write"),
+            ProductMethod::DirectoryTeams => Some("conversation.write"),
             ProductMethod::OrgLinkStatus => Some("conversation.write"),
             ProductMethod::GuestRefresh => Some("conversation.write"),
             ProductMethod::GuestKey => Some("credential.manage"),
@@ -13537,6 +13620,8 @@ impl ProductMethod {
             ProductMethod::EnterpriseLeave => false,
             ProductMethod::OrgPolicyGet => false,
             ProductMethod::OrgPolicySet => false,
+            ProductMethod::DirectorySearch => false,
+            ProductMethod::DirectoryTeams => false,
             ProductMethod::OrgLinkStatus => false,
             ProductMethod::GuestRefresh => true,
             ProductMethod::GuestKey => false,
@@ -13871,6 +13956,8 @@ impl ProductMethod {
             ProductMethod::EnterpriseLeave => ProductLane::Requests,
             ProductMethod::OrgPolicyGet => ProductLane::Requests,
             ProductMethod::OrgPolicySet => ProductLane::Requests,
+            ProductMethod::DirectorySearch => ProductLane::Requests,
+            ProductMethod::DirectoryTeams => ProductLane::Requests,
             ProductMethod::OrgLinkStatus => ProductLane::Requests,
             ProductMethod::GuestRefresh => ProductLane::Requests,
             ProductMethod::GuestKey => ProductLane::Requests,
@@ -14224,6 +14311,8 @@ impl ProductMethod {
             ProductMethod::EnterpriseLeave => Some(&["EnterpriseLeaveResult"]),
             ProductMethod::OrgPolicyGet => Some(&["OrgPolicyGetResult"]),
             ProductMethod::OrgPolicySet => Some(&["OrgPolicySetResult"]),
+            ProductMethod::DirectorySearch => Some(&["DirectorySearchResult"]),
+            ProductMethod::DirectoryTeams => Some(&["DirectoryTeamsResult"]),
             ProductMethod::OrgLinkStatus => Some(&["OrgLinkStatusResult"]),
             ProductMethod::GuestRefresh => Some(&["GuestRefreshResult"]),
             ProductMethod::GuestKey => Some(&["GuestKeyResult"]),
@@ -15216,6 +15305,12 @@ impl ProductMethod {
             ProductMethod::OrgPolicySet => ProductParams::OrgPolicySet(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::DirectorySearch => ProductParams::DirectorySearch(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::DirectoryTeams => ProductParams::DirectoryTeams(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::OrgLinkStatus => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::OrgLinkStatus,
                 _ => return Err(ParamsRefused),
@@ -15639,6 +15734,8 @@ pub enum ProductParams {
     EnterpriseLeave,
     OrgPolicyGet,
     OrgPolicySet(OrgPolicySetParams),
+    DirectorySearch(DirectorySearchParams),
+    DirectoryTeams(DirectoryTeamsParams),
     OrgLinkStatus,
     GuestRefresh(GuestRefreshParams),
     GuestKey,
@@ -16003,6 +16100,8 @@ impl ProductParams {
             ProductParams::EnterpriseLeave => ProductMethod::EnterpriseLeave,
             ProductParams::OrgPolicyGet => ProductMethod::OrgPolicyGet,
             ProductParams::OrgPolicySet(_) => ProductMethod::OrgPolicySet,
+            ProductParams::DirectorySearch(_) => ProductMethod::DirectorySearch,
+            ProductParams::DirectoryTeams(_) => ProductMethod::DirectoryTeams,
             ProductParams::OrgLinkStatus => ProductMethod::OrgLinkStatus,
             ProductParams::GuestRefresh(_) => ProductMethod::GuestRefresh,
             ProductParams::GuestKey => ProductMethod::GuestKey,

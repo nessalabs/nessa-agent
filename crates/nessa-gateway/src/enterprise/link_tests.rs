@@ -1,5 +1,6 @@
 use super::application::{
-    ApplyAnswer, AuthorityApply, BindAnswer, EnterpriseLink, Left, LinkPorts, Passed, ViewCache,
+    ApplyAnswer, AuthorityApply, BindAnswer, EnterpriseLink, Left, LinkPorts, OwnTeamsRefused,
+    Passed, ViewCache,
 };
 use super::infrastructure::{InProcessApply, InProcessFeed, RandomIds};
 use super::publication::OwnFacts;
@@ -832,5 +833,27 @@ async fn spec_entorg_019_leave_unsettled_is_not_reported_done() {
     assert_eq!(
         registry.outcomes.lock().unwrap().clone(),
         [LeaveOutcome::Leaving]
+    );
+}
+
+#[tokio::test]
+async fn spec_entdir_008_own_teams_from_registry() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
+    assert_eq!(world.publish().await, Passed::Published);
+    let mut moved = snapshot(2, &[5, 6, 7]);
+    moved.teams[0].members = vec![principal(6), principal(7)];
+    world.registry.set(moved);
+    let teams = world.link.own_teams(&world.registry).await.unwrap();
+    assert_eq!(teams.len(), 1);
+    assert_eq!(teams[0].name.as_str(), "Design");
+    assert_eq!(
+        teams[0].members,
+        world.person_of(&world.held(), "sub-6").into_iter().collect(),
+        "the registry's members now, by the person ids the view lists; a member not yet bound is left out"
+    );
+    world.registry.down.store(true, Ordering::SeqCst);
+    assert_eq!(
+        world.link.own_teams(&world.registry).await,
+        Err(OwnTeamsRefused::RegistryUnavailable)
     );
 }

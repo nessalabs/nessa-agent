@@ -1,20 +1,27 @@
 use super::socket::{failure, failure_with_details, success};
 use super::state::ProductRouteState;
 use crate::enterprise::application::{
-    status_of, Asked, EnterpriseStatus, Left, Passed, MAX_STATUS_ORGANIZATIONS,
+    status_of, Asked, EnterpriseStatus, Left, LinkedOrganization, OwnTeamsRefused, Passed,
+    MAX_STATUS_ORGANIZATIONS,
 };
 use crate::enterprise::publication::rule_of;
 use nessa_auth::application::org_publication::{LeaveRequest, RuleChangeError, RuleChangeRequest};
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
-use nessa_auth::domain::{DirectoryListing, MembershipRole, OrganizationRule};
-use nessa_enterprise::domain::{OrgPolicy, OrgState, Refusal};
+use nessa_auth::domain::{DirectoryListing, MembershipRole, OrganizationId, OrganizationRule};
+use nessa_enterprise::domain::{
+    directory_page, directory_teams as listed_teams, DirectoryCursor, DirectoryQuery, DirectoryRow,
+    EnterpriseView, OrgPolicy, OrgState, Refusal,
+};
 use nessa_protocol::product::generated::{
+    DirectoryErrorCode, DirectoryOrganization, DirectoryPerson, DirectorySearchParams,
+    DirectorySearchResult, DirectoryTeam, DirectoryTeamsParams, DirectoryTeamsResult,
     EnterpriseErrorCode, EnterpriseLeaveErrorCode, EnterpriseLeaveResult, EnterpriseOrganization,
     EnterpriseRole, EnterpriseStatusResult, EnterpriseViewAge, OrgDirectoryListing,
     OrgPolicyErrorCode, OrgPolicyGetResult, OrgPolicySetParams, OrgPolicySetResult, OrgRule,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use serde_json::json;
+use std::sync::Arc;
 
 pub(super) async fn status(
     state: &ProductRouteState,
@@ -251,3 +258,179 @@ pub(super) async fn set_rule(
 #[cfg(test)]
 #[path = "enterprise_tests.rs"]
 mod tests;
+
+const DIRECTORY_PAGE_BYTES: usize = 49_152;
+
+fn directory_failure(request_id: &str, code: DirectoryErrorCode) -> OutgoingMessage {
+    failure(request_id, code.as_str())
+}
+
+fn held_view(
+    state: &ProductRouteState,
+    request_id: &str,
+) -> Result<(Arc<LinkedOrganization>, EnterpriseView), OutgoingMessage> {
+    let Some(linked) = state.accounts.enterprise.clone() else {
+        return Err(directory_failure(
+            request_id,
+            DirectoryErrorCode::EnterpriseNotConfigured,
+        ));
+    };
+    let Some(view) = linked.link.cache().held() else {
+        return Err(directory_failure(
+            request_id,
+            DirectoryErrorCode::EnterpriseUnavailable,
+        ));
+    };
+    Ok((linked, view))
+}
+
+fn wire_size<T: serde::Serialize>(request_id: &str, answer: &T) -> usize {
+    success(request_id, answer)
+        .to_wire_text()
+        .map_or(usize::MAX, |wire| wire.len())
+}
+
+fn added_size<T: serde::Serialize>(row: &T, first: bool) -> usize {
+    serde_json::to_string(row).map_or(usize::MAX, |text| text.len() + usize::from(!first))
+}
+
+fn directory_person(row: &DirectoryRow<'_>) -> DirectoryPerson {
+    DirectoryPerson {
+        person: row.person.id().as_str().to_owned(),
+        name: row.person.display_name().as_str().to_owned(),
+        email: row.person.email().map(|email| email.as_str().to_owned()),
+        standing: row.person.standing().as_str().to_owned(),
+        organizations: row
+            .organizations
+            .iter()
+            .map(|entry| DirectoryOrganization {
+                organization: entry.organization.as_str().to_owned(),
+                name: entry.name.as_str().to_owned(),
+            })
+            .collect(),
+    }
+}
+
+pub(super) async fn directory_search(
+    state: &ProductRouteState,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<DirectorySearchParams>(frame.params) else {
+        return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest);
+    };
+    let Ok(query) = DirectoryQuery::new(&params.query) else {
+        return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest);
+    };
+    let after = match params.after.as_deref().map(DirectoryCursor::parse) {
+        None => None,
+        Some(Ok(cursor)) => Some(cursor),
+        Some(Err(_)) => return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest),
+    };
+    let view = match held_view(state, &frame.id) {
+        Ok((_, view)) => view,
+        Err(refused) => return refused,
+    };
+    let Ok(page) = directory_page(
+        &view,
+        &query,
+        after.as_ref(),
+        state.clock.unix_milliseconds(),
+    ) else {
+        return directory_failure(&frame.id, DirectoryErrorCode::DirectoryViewTooOld);
+    };
+    let mut answer = DirectorySearchResult {
+        people: Vec::new(),
+        after: None,
+    };
+    let mut size = wire_size(&frame.id, &answer);
+    let mut last = None;
+    let mut cut = false;
+    for row in &page.people {
+        let person = directory_person(row);
+        let row_size = added_size(&person, answer.people.is_empty())
+            .saturating_add(row.key.encode().len() + 2);
+        if size.saturating_add(row_size) > DIRECTORY_PAGE_BYTES {
+            cut = true;
+            break;
+        }
+        size = size.saturating_add(row_size);
+        answer.people.push(person);
+        last = Some(&row.key);
+    }
+    answer.after = if cut {
+        last.map(DirectoryCursor::encode)
+    } else {
+        page.after.as_ref().map(DirectoryCursor::encode)
+    };
+    success(&frame.id, &answer)
+}
+
+pub(super) async fn directory_teams(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<DirectoryTeamsParams>(frame.params) else {
+        return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest);
+    };
+    let Ok(organization) = OrganizationId::new(params.organization) else {
+        return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest);
+    };
+    let (linked, view) = match held_view(state, &frame.id) {
+        Ok(found) => found,
+        Err(refused) => return refused,
+    };
+    let mut teams: Vec<DirectoryTeam> = if organization == *session.context().organization_id() {
+        match linked.link.own_teams(linked.registry.as_ref()).await {
+            Ok(own) => own
+                .into_iter()
+                .map(|team| DirectoryTeam {
+                    group: team.group.as_str().to_owned(),
+                    name: team.name.as_str().to_owned(),
+                    members: team
+                        .members
+                        .iter()
+                        .map(|person| person.as_str().to_owned())
+                        .collect(),
+                })
+                .collect(),
+            Err(OwnTeamsRefused::NoView | OwnTeamsRefused::RegistryUnavailable) => {
+                return directory_failure(&frame.id, DirectoryErrorCode::EnterpriseUnavailable)
+            }
+        }
+    } else {
+        let Ok(listed) = listed_teams(&view, &organization, state.clock.unix_milliseconds()) else {
+            return directory_failure(&frame.id, DirectoryErrorCode::DirectoryViewTooOld);
+        };
+        listed
+            .iter()
+            .map(|found| DirectoryTeam {
+                group: found.team.group.as_str().to_owned(),
+                name: found.team.name.as_str().to_owned(),
+                members: found
+                    .members
+                    .into_iter()
+                    .flatten()
+                    .map(|person| person.as_str().to_owned())
+                    .collect(),
+            })
+            .collect()
+    };
+    teams.sort_by(|a, b| (&a.name, &a.group).cmp(&(&b.name, &b.group)));
+    let offered = teams.len();
+    let mut answer = DirectoryTeamsResult {
+        teams: Vec::new(),
+        complete: false,
+    };
+    let mut size = wire_size(&frame.id, &answer);
+    for team in teams {
+        let team_size = added_size(&team, answer.teams.is_empty());
+        if size.saturating_add(team_size) > DIRECTORY_PAGE_BYTES {
+            break;
+        }
+        size = size.saturating_add(team_size);
+        answer.teams.push(team);
+    }
+    answer.complete = answer.teams.len() == offered;
+    success(&frame.id, &answer)
+}
