@@ -76,6 +76,7 @@ import { probes as browserCookieHelper } from "./probes/browser-cookie-helper.mj
 import { probes as placesScreen } from "./probes/places-screen.mjs"
 import { probes as desktopCatalogFollow } from "./probes/desktop-catalog-follow.mjs"
 import { probes as decisionReads } from "./probes/decision-reads.mjs"
+import { probes as decisionAnswerHold } from "./probes/decision-answer-hold.mjs"
 import { probes as orgOfferKeeper } from "./probes/org-offer-keeper.mjs"
 import { probes as teammateReach } from "./probes/teammate-reach.mjs"
 import { probes as sharedReach } from "./probes/shared-reach.mjs"
@@ -237,6 +238,7 @@ const probes = [
   ...placesScreen,
   ...desktopCatalogFollow,
   ...decisionReads,
+  ...decisionAnswerHold,
   ...orgOfferKeeper,
   ...teammateReach,
   ...sharedReach,

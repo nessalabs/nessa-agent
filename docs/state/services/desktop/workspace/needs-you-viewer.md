@@ -16,6 +16,8 @@ sources:
   - src/desktop/workspace/model/waiting-decisions.ts
   - src/desktop/workspace/ui/decisions/decision-answers.tsx
   - src/desktop/workspace/ui/decisions/decisions-view.tsx
+  - src/desktop/workspace/ui/decisions/decision-doc.tsx
+  - src/desktop/workspace/ui/decisions/decision-pill.tsx
   - src/desktop/workspace/ui/decisions/decisions-view.test.tsx
   - src/desktop/workspace/ui/chat-views/chat-decisions.tsx
   - src/desktop/workspace/ui/chat-views/chat-decisions.test.tsx
@@ -53,15 +55,23 @@ the Issues layout it is titled **Needs you**; elsewhere **Decisions**. It is
 one viewer everywhere.
 
 It shows one decision at a time, with "k / n" and up and down buttons (K and
-J) to step. A small decision, at most four choices with labels of at most 40
-bytes and consequences of at most 120, and nothing to compare them on but what
-each does (no pros, cons or effort, and no undo that differs), lists its choices
-in the body with what each does. A larger one shows the situation, the
-choices side by side on the facts the agent gave, and what the agent would
-do, with the choices along the footer. Keys 1 to 4 pick a choice. "In my own
-words" opens a field for the person's own answer. Send answers. When the
-asking thread leads or helps on an issue, "Open issue #n" closes the viewer
-and opens that issue's page.
+J) to step, as a short design document: the question,
+a Recommendation box, the agent's background as Context, the recommended
+option, the other options, a side-by-side table when the agent gave effort or
+undo, and what the agent did. Each option shows the agent's write-up of it
+when there is one (`OwnerAskChoice.detail`), and its one-line consequence
+otherwise. A list on the left names the waiting questions and the decided
+ones, with no grouping by agent. When it opens from a watched chat's pill it
+is a modal over the chat, without the list.
+
+One floating pill answers the decision in front: Go sends the picked option,
+or the recommended one when nothing is picked; the letters pick (keys A to D,
+or 1 to 4); the chat icon opens a field for the person's own words; the voice
+icon is the decision call; Later moves on. An answer to an agent's ask is held
+for a few seconds with Undo before it leaves; that hold is
+[its own page](decision-answer-hold.md). When the asking thread leads or
+helps on an issue, "Open issue #n" closes the viewer and opens that issue's
+page.
 
 ## Who owns what
 
@@ -73,7 +83,9 @@ and opens that issue's page.
   answers are going, and which asks were answered here** are the viewer's,
   in one reducer (`decisions-viewer.ts`). Picks are kept by ask, so a chat
   that asks something new starts with nothing picked. The chat in front is
-  kept by chat, so a replaced question stays in front.
+  kept by chat, so a replaced question stays in front. The answer held
+  before it leaves is the same reducer's `held`, kept by
+  [the hold page](decision-answer-hold.md).
 - **The answer** is the person's own message in the asking chat. The
   per-chat Decisions dialog, the viewer and the issue entry share the same
   pick, note, pending answer and outcome through `DecisionAnswersProvider`.
