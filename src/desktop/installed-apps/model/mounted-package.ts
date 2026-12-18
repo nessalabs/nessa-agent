@@ -151,14 +151,25 @@ function escapeCloseTag(content: string, tag: "style" | "script"): string {
   return content.replace(pattern, `<\\/${tag}`)
 }
 
-function readAttr(attrs: string, name: string): string | undefined {
-  const pattern = new RegExp(
-    `(?:^|\\s)${name}\\s*=\\s*(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>` + "`" + `]+))`,
-    "i",
-  )
-  const match = pattern.exec(attrs)
-  return match?.[1] ?? match?.[2] ?? match?.[3]
-}
+const LINK_ONLY_ATTRS = new Set([
+  "rel",
+  "href",
+  "as",
+  "crossorigin",
+  "integrity",
+  "referrerpolicy",
+  "fetchpriority",
+])
+
+const EXTERNAL_SCRIPT_ATTRS = [
+  "src",
+  "defer",
+  "async",
+  "integrity",
+  "crossorigin",
+  "referrerpolicy",
+  "fetchpriority",
+] as const
 
 function isInlineMediaDataUri(rawRef: string): boolean {
   return /^data:(?:image|audio|video)\/[a-z0-9.+-]+(?:;[a-z0-9=.+-]+)*,/i.test(
@@ -194,7 +205,7 @@ function rewriteSrcset(
   while (i < len) {
     while (i < len && (rawSrcset[i] === "," || /\s/.test(rawSrcset[i] ?? ""))) i += 1
     if (i >= len) break
-    let url = ""
+    let url: string
     const rest = rawSrcset.slice(i)
     const dataMatch = /^data:[^,\s]+,[^\s,]+/i.exec(rest)
     if (dataMatch) {
@@ -216,27 +227,6 @@ function rewriteSrcset(
     candidates.push(desc ? `${resolved} ${desc}` : resolved)
   }
   return candidates.join(", ")
-}
-
-function rewriteTagAttr(
-  attrs: string,
-  name: string,
-  rewriteValue: (rawValue: string) => string | MountedPackageOutcome,
-): string | MountedPackageOutcome {
-  const pattern = new RegExp(
-    `(^|\\s)(${name}\\s*=\\s*)(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>` + "`" + `]+))`,
-    "i",
-  )
-  const match = pattern.exec(attrs)
-  if (!match) return attrs
-  const rawValue = match[3] ?? match[4] ?? match[5] ?? ""
-  if (!rawValue.trim()) return attrs
-  const updated = rewriteValue(rawValue)
-  if (typeof updated !== "string") return updated
-  const quote = match[4] !== undefined ? "'" : '"'
-  const start = match.index
-  const end = start + match[0].length
-  return `${attrs.slice(0, start)}${match[1]}${match[2]}${quote}${updated}${quote}${attrs.slice(end)}`
 }
 
 function rewriteCssAssetUrls(
@@ -291,43 +281,117 @@ function rewriteCssAssetUrls(
   return out
 }
 
-function insertBeforeDocumentEnd(html: string, snippet: string): string {
-  const lower = html.toLowerCase()
-  const bodyClose = lower.lastIndexOf("</body>")
-  if (bodyClose >= 0) {
-    return `${html.slice(0, bodyClose)}${snippet}${html.slice(bodyClose)}`
-  }
-  const htmlClose = lower.lastIndexOf("</html>")
-  if (htmlClose >= 0) {
-    return `${html.slice(0, htmlClose)}${snippet}${html.slice(htmlClose)}`
-  }
-  return `${html}${snippet}`
-}
-
-function rewriteOutsideRawBlocks(
-  html: string,
-  rewriteChunk: (chunk: string) => string | MountedPackageOutcome,
-): string | MountedPackageOutcome {
-  const rawBlock =
-    /<!--[\s\S]*?-->|<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>/gi
-  let cursor = 0
-  let out = ""
-  for (const match of html.matchAll(rawBlock)) {
-    const start = match.index ?? 0
-    if (start > cursor) {
-      const updated = rewriteChunk(html.slice(cursor, start))
-      if (typeof updated !== "string") return updated
-      out += updated
+function rewriteContainer(
+  root: Document | DocumentFragment,
+  doc: Document,
+  entrypoint: string,
+  held: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,
+  deferredScripts?: HTMLScriptElement[],
+): MountedPackageOutcome | null {
+  for (const el of root.querySelectorAll("img, source, audio, video")) {
+    const src = el.getAttribute("src")
+    if (src && src.trim()) {
+      const resolved = resolveMediaDataUri(entrypoint, src, held)
+      if (typeof resolved !== "string") return resolved
+      el.setAttribute("src", resolved)
     }
-    out += match[0]
-    cursor = start + match[0].length
+    const tag = el.tagName.toLowerCase()
+    if (tag === "img" || tag === "source") {
+      const srcset = el.getAttribute("srcset")
+      if (srcset && srcset.trim()) {
+        const resolved = rewriteSrcset(srcset, entrypoint, held)
+        if (typeof resolved !== "string") return resolved
+        el.setAttribute("srcset", resolved)
+      }
+    }
+    if (tag === "video") {
+      const poster = el.getAttribute("poster")
+      if (poster && poster.trim()) {
+        const resolved = resolveMediaDataUri(entrypoint, poster, held)
+        if (typeof resolved !== "string") return resolved
+        el.setAttribute("poster", resolved)
+      }
+    }
   }
-  if (cursor < html.length) {
-    const updated = rewriteChunk(html.slice(cursor))
-    if (typeof updated !== "string") return updated
-    out += updated
+
+  for (const el of root.querySelectorAll("[style]")) {
+    const css = el.getAttribute("style") ?? ""
+    if (!/url\s*\(/i.test(css)) continue
+    const rewrittenCss = rewriteCssAssetUrls(css, entrypoint, held)
+    if (typeof rewrittenCss !== "string") return rewrittenCss
+    el.setAttribute("style", rewrittenCss)
   }
-  return out
+
+  for (const el of root.querySelectorAll("style")) {
+    const rewrittenCss = rewriteCssAssetUrls(el.textContent ?? "", entrypoint, held)
+    if (typeof rewrittenCss !== "string") return rewrittenCss
+    el.textContent = escapeCloseTag(rewrittenCss, "style")
+  }
+
+  for (const el of [...root.querySelectorAll("link[rel]")]) {
+    const relTokens = (el.getAttribute("rel") ?? "")
+      .toLowerCase()
+      .split(/\s+/)
+      .filter(Boolean)
+    const href = el.getAttribute("href")
+    if (!href || !href.trim()) continue
+    if (relTokens.includes("stylesheet")) {
+      const target = resolvePackageRef(entrypoint, href)
+      if (!target) return { kind: "refused", reason: "unresolvable_asset" }
+      const bytes = held.get(target)
+      if (!bytes) return { kind: "refused", reason: "unresolvable_asset" }
+      const css = decodeUtf8(bytes)
+      if (css === null) return { kind: "refused", reason: "invalid_manifest" }
+      const rewrittenCss = rewriteCssAssetUrls(css, target, held)
+      if (typeof rewrittenCss !== "string") return rewrittenCss
+      const styleEl = doc.createElement("style")
+      for (const attr of [...el.attributes]) {
+        if (!LINK_ONLY_ATTRS.has(attr.name.toLowerCase())) {
+          styleEl.setAttribute(attr.name, attr.value)
+        }
+      }
+      styleEl.textContent = escapeCloseTag(rewrittenCss, "style")
+      el.replaceWith(styleEl)
+    } else if (relTokens.includes("icon") || relTokens.includes("apple-touch-icon")) {
+      const resolved = resolveMediaDataUri(entrypoint, href, held)
+      if (typeof resolved !== "string") return resolved
+      el.setAttribute("href", resolved)
+    }
+  }
+
+  for (const el of [...root.querySelectorAll("script[src]")]) {
+    const src = el.getAttribute("src")
+    if (!src || !src.trim()) continue
+    const target = resolvePackageRef(entrypoint, src)
+    if (!target) return { kind: "refused", reason: "unresolvable_asset" }
+    const type = el.getAttribute("type")?.trim().toLowerCase()
+    if (type === "module") {
+      return { kind: "refused", reason: "unsupported_module_script" }
+    }
+    const bytes = held.get(target)
+    if (!bytes) return { kind: "refused", reason: "unresolvable_asset" }
+    const js = decodeUtf8(bytes)
+    if (js === null) return { kind: "refused", reason: "invalid_manifest" }
+    const deferred = el.hasAttribute("defer")
+    for (const attr of EXTERNAL_SCRIPT_ATTRS) el.removeAttribute(attr)
+    el.textContent = escapeCloseTag(js, "script")
+    if (deferred && deferredScripts) {
+      el.remove()
+      deferredScripts.push(el as HTMLScriptElement)
+    }
+  }
+
+  for (const tpl of root.querySelectorAll("template")) {
+    const err = rewriteContainer(
+      (tpl as HTMLTemplateElement).content,
+      doc,
+      entrypoint,
+      held,
+    )
+    if (err) return err
+  }
+
+  return null
 }
 
 export async function prepareMountedPackage(
@@ -391,174 +455,23 @@ export async function prepareMountedPackage(
     return { kind: "refused", reason: "missing_entrypoint" }
   }
 
-  let html = decodeUtf8(entryBytes)
+  const html = decodeUtf8(entryBytes)
   if (html === null) {
     return { kind: "refused", reason: "invalid_manifest" }
   }
 
-  const mediaRewritten = rewriteOutsideRawBlocks(html, (chunk) => {
-    const mediaTagPattern = /<(img|source|audio|video)\b([^>]*?)(\/?)>/gi
-    let cursor = 0
-    let out = ""
-    for (const match of chunk.matchAll(mediaTagPattern)) {
-      const start = match.index ?? 0
-      out += chunk.slice(cursor, start)
-      const tag = match[1] ?? ""
-      let attrs = match[2] ?? ""
-      const selfClose = match[3] ?? ""
-      const withSrc = rewriteTagAttr(attrs, "src", (value) =>
-        resolveMediaDataUri(manifest.entrypoint, value, held),
-      )
-      if (typeof withSrc !== "string") return withSrc
-      attrs = withSrc
-      const tagLower = tag.toLowerCase()
-      if (tagLower === "img" || tagLower === "source") {
-        const withSrcset = rewriteTagAttr(attrs, "srcset", (value) =>
-          rewriteSrcset(value, manifest.entrypoint, held),
-        )
-        if (typeof withSrcset !== "string") return withSrcset
-        attrs = withSrcset
-      }
-      if (tagLower === "video") {
-        const withPoster = rewriteTagAttr(attrs, "poster", (value) =>
-          resolveMediaDataUri(manifest.entrypoint, value, held),
-        )
-        if (typeof withPoster !== "string") return withPoster
-        attrs = withPoster
-      }
-      out += `<${tag}${attrs}${selfClose}>`
-      cursor = start + match[0].length
-    }
-    out += chunk.slice(cursor)
-    return out
-  })
-  if (typeof mediaRewritten !== "string") return mediaRewritten
-  html = mediaRewritten
-
-  const inlineStyleAttrRewritten = rewriteOutsideRawBlocks(html, (chunk) => {
-    const styleAttrPattern = /(\sstyle\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi
-    let cursor = 0
-    let out = ""
-    for (const match of chunk.matchAll(styleAttrPattern)) {
-      const start = match.index ?? 0
-      out += chunk.slice(cursor, start)
-      const quote = match[3] !== undefined ? "'" : '"'
-      const css = match[2] ?? match[3] ?? ""
-      if (!/url\s*\(/i.test(css)) {
-        out += match[0]
-      } else {
-        const rewrittenCss = rewriteCssAssetUrls(css, manifest.entrypoint, held)
-        if (typeof rewrittenCss !== "string") return rewrittenCss
-        const escaped =
-          quote === '"'
-            ? rewrittenCss.replace(/"/g, "'")
-            : rewrittenCss.replace(/'/g, '"')
-        out += `${match[1]}${quote}${escaped}${quote}`
-      }
-      cursor = start + match[0].length
-    }
-    out += chunk.slice(cursor)
-    return out
-  })
-  if (typeof inlineStyleAttrRewritten !== "string") return inlineStyleAttrRewritten
-  html = inlineStyleAttrRewritten
-
-  const styleOrScriptPattern =
-    /(<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script>)|(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi
-  let styleCursor = 0
-  let styleOut = ""
-  for (const match of html.matchAll(styleOrScriptPattern)) {
-    const start = match.index ?? 0
-    styleOut += html.slice(styleCursor, start)
-    if (match[1] !== undefined) {
-      styleOut += match[1]
-    } else {
-      const rewrittenCss = rewriteCssAssetUrls(match[3] ?? "", manifest.entrypoint, held)
-      if (typeof rewrittenCss !== "string") return rewrittenCss
-      styleOut += `${match[2]}${escapeCloseTag(rewrittenCss, "style")}${match[4]}`
-    }
-    styleCursor = start + match[0].length
-  }
-  html = styleOut + html.slice(styleCursor)
-
-  const linkRewritten = rewriteOutsideRawBlocks(html, (chunk) => {
-    let next = chunk
-    const linkPattern = /<link\b([^>]*?)\/?>/gi
-    for (const match of [...next.matchAll(linkPattern)]) {
-      const full = match[0]
-      const attrs = match[1] ?? ""
-      const rel = readAttr(attrs, "rel")?.toLowerCase()
-      const href = readAttr(attrs, "href")
-      if (rel !== "stylesheet" || !href) continue
-      const target = resolvePackageRef(manifest.entrypoint, href)
-      if (!target) return { kind: "refused", reason: "unresolvable_asset" }
-      const bytes = held.get(target)
-      if (!bytes) return { kind: "refused", reason: "unresolvable_asset" }
-      const css = decodeUtf8(bytes)
-      if (css === null) return { kind: "refused", reason: "invalid_manifest" }
-      const rewrittenCss = rewriteCssAssetUrls(css, target, held)
-      if (typeof rewrittenCss !== "string") return rewrittenCss
-      const styleAttrs: string[] = []
-      const media = readAttr(attrs, "media")
-      if (media) {
-        const escapedMedia = media.replace(/&/g, "&amp;").replace(/"/g, "&quot;")
-        styleAttrs.push(`media="${escapedMedia}"`)
-      }
-      if (/(?:^|\s)disabled(?:\s*=|\s|$)/i.test(attrs)) {
-        styleAttrs.push("disabled")
-      }
-      const openTag =
-        styleAttrs.length > 0 ? `<style ${styleAttrs.join(" ")}>` : "<style>"
-      const inlined = `${openTag}${escapeCloseTag(rewrittenCss, "style")}</style>`
-      next = next.replace(full, () => inlined)
-    }
-    return next
-  })
-  if (typeof linkRewritten !== "string") return linkRewritten
-  html = linkRewritten
-
-  const deferredScripts: string[] = []
-  const scriptOrStylePattern =
-    /(<!--[\s\S]*?-->|<style\b[^>]*>[\s\S]*?<\/style>)|<script\b([^>]*)>([\s\S]*?)<\/script>/gi
-  let scriptCursor = 0
-  let scriptOut = ""
-  for (const match of html.matchAll(scriptOrStylePattern)) {
-    const start = match.index ?? 0
-    scriptOut += html.slice(scriptCursor, start)
-    if (match[1] !== undefined) {
-      scriptOut += match[1]
-    } else {
-      const attrs = match[2] ?? ""
-      const inner = match[3] ?? ""
-      const src = readAttr(attrs, "src")
-      if (!src || inner.trim() !== "") {
-        scriptOut += match[0]
-      } else {
-        const target = resolvePackageRef(manifest.entrypoint, src)
-        if (!target) return { kind: "refused", reason: "unresolvable_asset" }
-        const type = readAttr(attrs, "type")?.toLowerCase()
-        if (type === "module") {
-          return { kind: "refused", reason: "unsupported_module_script" }
-        }
-        const bytes = held.get(target)
-        if (!bytes) return { kind: "refused", reason: "unresolvable_asset" }
-        const js = decodeUtf8(bytes)
-        if (js === null) return { kind: "refused", reason: "invalid_manifest" }
-        const deferred = /(?:^|\s)defer(?:\s*=|\s|$)/i.test(attrs)
-        const inlined = `<script>${escapeCloseTag(js, "script")}</script>`
-        if (deferred) {
-          deferredScripts.push(inlined)
-        } else {
-          scriptOut += inlined
-        }
-      }
-    }
-    scriptCursor = start + match[0].length
-  }
-  html = scriptOut + html.slice(scriptCursor)
-  if (deferredScripts.length > 0) {
-    html = insertBeforeDocumentEnd(html, deferredScripts.join(""))
+  const doc = new DOMParser().parseFromString(html, "text/html")
+  const deferredScripts: HTMLScriptElement[] = []
+  const error = rewriteContainer(doc, doc, manifest.entrypoint, held, deferredScripts)
+  if (error) return error
+  for (const script of deferredScripts) {
+    doc.body.append(script)
   }
 
-  return { kind: "ready", html, title: manifest.appId }
+  const doctype = doc.doctype ? `<!DOCTYPE ${doc.doctype.name}>` : ""
+  return {
+    kind: "ready",
+    html: `${doctype}${doc.documentElement.outerHTML}`,
+    title: manifest.appId,
+  }
 }

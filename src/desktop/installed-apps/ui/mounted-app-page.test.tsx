@@ -116,10 +116,10 @@ describe("prepareMountedPackage (MNTAPP-003)", () => {
     if (result.kind === "ready") {
       expect(result.title).toBe("student-workspace")
       expect(result.html).toContain(
-        `<style>body { color: var(--foreground); content: "$'literal"; }</style>`,
+        `<style data-href="ignored">body { color: var(--foreground); content: "$'literal"; }</style>`,
       )
       expect(result.html).toContain(
-        `<script>const tpl = '<img src="https://example.com/x.png">'; console.log('$&', '$\`', "$'", tpl);</script>`,
+        `<script data-type="module">const tpl = '<img src="https://example.com/x.png">'; console.log('$&', '$\`', "$'", tpl);</script>`,
       )
       expect(result.html).toContain("data:image/svg+xml;base64,")
     }
@@ -135,16 +135,16 @@ describe("prepareMountedPackage (MNTAPP-003)", () => {
     const result = await prepareMountedPackage(pkg)
     expect(result.kind).toBe("ready")
     if (result.kind === "ready") {
-      expect(result.html).toBe(
-        '<!doctype html><head></head><body><div id="root"></div><script>var greeting = "Ready";</script><script>document.getElementById("root").textContent = greeting;</script></body>',
+      expect(result.html).toContain(
+        '<div id="root"></div><script>var greeting = "Ready";</script><script>document.getElementById("root").textContent = greeting;</script></body>',
       )
     }
   })
 
-  it("rewrites stylesheet asset url() references, preserves media conditions, and handles unquoted img src", async () => {
+  it("rewrites stylesheet asset url() references, preserves id/media, and handles unquoted img src", async () => {
     const pkg = await buildStaticPackage("css-assets-app", {
       "index.html":
-        '<!doctype html><link rel="stylesheet" media="print" href="./styles/app.css"><img src=img/mark.svg><div class="hero"></div>',
+        '<!doctype html><link id="theme" rel="stylesheet" media="print" href="./styles/app.css"><img src=img/mark.svg><div class="hero"></div>',
       "styles/app.css":
         '/* url("ignored.png") */ .hero { background-image: url("../img/mark.svg"); mask-image: url(#clip); }',
       "img/mark.svg": '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
@@ -152,7 +152,7 @@ describe("prepareMountedPackage (MNTAPP-003)", () => {
     const result = await prepareMountedPackage(pkg)
     expect(result.kind).toBe("ready")
     if (result.kind === "ready") {
-      expect(result.html).toContain('<style media="print">')
+      expect(result.html).toContain('<style id="theme" media="print">')
       expect(result.html).toContain('background-image: url("data:image/svg+xml;base64,')
       expect(result.html).toContain("mask-image: url(#clip)")
       expect(result.html).toContain('<img src="data:image/svg+xml;base64,')
@@ -168,22 +168,25 @@ describe("prepareMountedPackage (MNTAPP-003)", () => {
     })
   })
 
-  it("resolves srcset candidates and inline style url() while ignoring HTML comments", async () => {
+  it("resolves srcset, inline style url(), and fallback-text scripts while ignoring comments and textarea", async () => {
     const pkg = await buildStaticPackage("srcset-and-comments", {
       "index.html":
-        '<!doctype html><!-- <img src="old.png"><link rel="stylesheet" href="old.css"><script src="old.js"></script> --><img src="mark.svg" srcset="mark.svg 1x, mark.svg 2x"><div style="background-image: url(mark.svg)"></div>',
+        '<!doctype html><body><!-- <img src="old.png"><link rel="stylesheet" href="old.css"><script src="old.js"></script> --><textarea><img src="example.png"></textarea><img src="mark.svg" srcset="mark.svg 1x, mark.svg 2x"><div style="background-image: url(mark.svg)"></div><script id="boot" src="app.js">/* application bundle */</script></body>',
       "mark.svg": '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+      "app.js": "window.__booted = true;",
     })
     const result = await prepareMountedPackage(pkg)
     expect(result.kind).toBe("ready")
     if (result.kind === "ready") {
       expect(result.html).toContain('<!-- <img src="old.png">')
+      expect(result.html).toContain('<textarea>&lt;img src="example.png"&gt;</textarea>')
       expect(result.html).toMatch(
         /srcset="data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+ 1x, data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+ 2x"/,
       )
       expect(result.html).toContain(
-        "style=\"background-image: url('data:image/svg+xml;base64,",
+        "background-image: url(&quot;data:image/svg+xml;base64,",
       )
+      expect(result.html).toContain('<script id="boot">window.__booted = true;</script>')
     }
 
     const missingSrcset = await buildStaticPackage("missing-srcset", {
