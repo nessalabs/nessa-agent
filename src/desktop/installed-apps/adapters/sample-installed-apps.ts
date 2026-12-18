@@ -1,4 +1,4 @@
-import type { CheckedAppPackage, InstalledApp } from "@nessa/client"
+import { NessaRpcError, type CheckedAppPackage, type InstalledApp } from "@nessa/client"
 import studentHtml from "../../../../packages/nessa-client/examples/student-workspace/index.html?raw"
 import studentManifest from "../../../../packages/nessa-client/examples/student-workspace/manifest.json?raw"
 import type { InstalledAppsGateway } from "./installed-apps-gateway"
@@ -53,7 +53,7 @@ export function sampleInstalledApps(): InstalledAppsGateway {
       ? [
           {
             appId: "student-workspace",
-            packageVersion: "1.0.0",
+            packageVersion: "0.1.0",
             ...(mountedSidebar ? { mountedSidebar: true as const } : {}),
             conversations: 0,
             running: 0,
@@ -69,37 +69,37 @@ export function sampleInstalledApps(): InstalledAppsGateway {
       installed = true
       return {
         appId: "student-workspace",
-        packageVersion: "1.0.0",
+        packageVersion: "0.1.0",
         ...(mountedSidebar ? { mountedSidebar: true as const } : {}),
       }
     },
     installed: async () => list(),
     read: async (appId) => {
       if (!installed || appId !== "student-workspace") {
-        throw new Error("app_not_installed")
+        throw new NessaRpcError("app_not_installed", "App is not installed")
       }
       return studentPackage()
     },
     uninstall: async (appId) => {
       if (!installed || appId !== "student-workspace") {
-        throw new Error("app_not_installed")
+        throw new NessaRpcError("app_not_installed", "App is not installed")
       }
       installed = false
       mountedSidebar = false
     },
     setMounted: async (appId, sidebar) => {
       if (!installed || appId !== "student-workspace") {
-        throw new Error("app_not_installed")
+        throw new NessaRpcError("app_not_installed", "App is not installed")
       }
       mountedSidebar = sidebar
       return {
         appId: "student-workspace",
-        packageVersion: "1.0.0",
+        packageVersion: "0.1.0",
         ...(sidebar ? { mountedSidebar: true as const } : {}),
       }
     },
     issueCredential: async () => {
-      throw new Error("app_requests_nothing")
+      throw new NessaRpcError("app_requests_nothing", "App requests no capabilities")
     },
     revokeCredentials: async () => 0,
     stop: async () => 0,

@@ -82,6 +82,7 @@
 }
 
 .workspace[data-sidebar="closed"] .place-view[data-place="app"] {
+  top: var(--desktop-titlebar-height);
   left: 0;
   margin-left: 0;
   border-left: 0;
