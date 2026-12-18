@@ -231,7 +231,7 @@ impl OrgStatement {
         self.body.kind()
     }
 
-    fn current(&self, now_ms: u64) -> Result<(), StatementRefusal> {
+    pub fn current(&self, now_ms: u64) -> Result<(), StatementRefusal> {
         statement_current(self.issued_at_ms, self.until_ms, now_ms)
     }
 

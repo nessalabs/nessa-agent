@@ -8,8 +8,9 @@ use nessa_auth::domain::{
 use nessa_enterprise::application::{Answer, ErrorCode};
 use nessa_enterprise::domain::{PinnedKeys, ViewApplied};
 use nessa_enterprise::domain::{
-    Refusal, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES, MAX_KEPT_ROTATIONS, MAX_NAME_CHARS, MAX_NEEDS,
-    MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_REVISION, MAX_SUBJECT_BYTES, SIGNATURE_BYTES,
+    Refusal, DIGEST_BYTES, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES, MAX_KEPT_ROTATIONS, MAX_NAME_CHARS,
+    MAX_NEEDS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_REVISION, MAX_SUBJECT_BYTES,
+    NONCE_BYTES, SIGNATURE_BYTES,
 };
 use nessa_enterprise::infrastructure::signer::{receive, ROTATION_DOMAIN, VIEW_DOMAIN};
 use nessa_enterprise::infrastructure::wire::{
@@ -20,7 +21,7 @@ use nessa_enterprise::infrastructure::wire::{
 use nessa_secrets::application::SignerPublic;
 use serde::Deserialize;
 use serde_json::Value;
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 
 const SCHEMA: &str = include_str!("../../../protocol/enterprise/v1.json");
 const VECTORS: &str = include_str!("../../../protocol/enterprise/vectors.json");
@@ -499,6 +500,8 @@ fn the_schema_sizes_keys_and_signatures_by_their_rust_lengths() {
     };
     pattern("Signature", SIGNATURE_BYTES);
     pattern("DeviceKey", DeviceKey::LENGTH);
+    pattern("Nonce", NONCE_BYTES);
+    pattern("Digest", DIGEST_BYTES);
 }
 
 #[test]
@@ -589,7 +592,7 @@ fn a_signed_view_decodes_only_to_the_bytes_that_were_signed() {
 fn spec_entorg_022_a_request_digest_is_its_frame_without_the_proof() {
     let vectors: Vectors = serde_json::from_str(VECTORS).unwrap();
     assert!(vectors.request_digests.len() >= 3);
-    let mut seen = std::collections::BTreeSet::new();
+    let mut seen = BTreeSet::new();
     for case in &vectors.request_digests {
         assert_eq!(
             String::from_utf8(canonical(&case.value)).unwrap(),

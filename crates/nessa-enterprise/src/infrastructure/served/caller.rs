@@ -9,7 +9,9 @@ use crate::infrastructure::caller_proof::{admin_intent, claim};
 use crate::infrastructure::wire::encode_bytes;
 use async_trait::async_trait;
 use nessa_auth::adapters::org_statement::open;
-use nessa_auth::domain::org_statement::{accept_enterprise_call, OrgTrust, CLOCK_SKEW_MS};
+use nessa_auth::domain::org_statement::{
+    accept_enterprise_call, OrgTrust, StatementBody, CLOCK_SKEW_MS,
+};
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::OrganizationId;
 use nessa_types::http_origin::HttpOrigin;
@@ -129,6 +131,12 @@ impl CallerCheck for ServedCallerCheck {
     ) -> Result<Caller, CallerRefused> {
         let verified = open(&frame.proof.statement).map_err(|_| CallerRefused::Unauthenticated)?;
         let statement = verified.statement();
+        if !matches!(statement.body(), StatementBody::EnterpriseCall { .. }) {
+            return Err(CallerRefused::Unauthenticated);
+        }
+        statement
+            .current(now_ms)
+            .map_err(|_| CallerRefused::Unauthenticated)?;
         let organization = statement.organization().clone();
         let (record, keys) = self.holding(&organization, &frame.call).await?;
         let claimed = accept_enterprise_call(

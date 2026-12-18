@@ -32,6 +32,7 @@ nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-o
 nessa-postgres = { path = "../nessa-postgres" }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync"] }
+zeroize = "=1.9.0"
 
 [[bin]]
 name = "nessa-enterprise-eval"

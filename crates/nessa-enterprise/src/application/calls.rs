@@ -284,7 +284,7 @@ impl AuthorityCalls {
                 self.held_change(caller, Change::Publish { publication })
                     .await
             }
-            Call::Join { acceptance, .. } => {
+            Call::Join { acceptance } => {
                 let enterprise = acceptance.enterprise.clone();
                 let change = Change::Join { acceptance };
                 written(
