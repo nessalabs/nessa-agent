@@ -21,8 +21,6 @@ export interface PlacesState {
   readonly creating: boolean
   readonly sorts: Readonly<Record<string, ChatsSort>>
   readonly parking: Parking
-  readonly tabPanes: Readonly<Record<string, PaneLayout | null>>
-  readonly looseChats: readonly string[]
 }
 
 const initialState: PlacesState = {
@@ -32,8 +30,6 @@ const initialState: PlacesState = {
   creating: false,
   sorts: {},
   parking: noParking,
-  tabPanes: {},
-  looseChats: [],
 }
 
 export function chatsSortOf(state: PlacesState, project: string): ChatsSort {
@@ -54,12 +50,12 @@ export function shownTab(state: PlacesState): ShownTab | null {
   const project = state.shown.project
   const parked = parkingModel.frontParked(parkingModel.parkingIn(state.parking, project))
   if (parked) return { project, key: parked.key, parked, tab: parked.tab }
-  const tabs = tabsOf(state, project)
+  const tab = tabsModel.shownFront(tabsOf(state, project), isGeneral(project))
   return {
     project,
-    key: `${project}/${tabs.front}`,
+    key: `${project}/${tab?.id ?? tabsModel.leadTab}`,
     parked: null,
-    tab: tabs.front === tabsModel.leadTab ? null : (tabsModel.frontTab(tabs) ?? null),
+    tab,
   }
 }
 
@@ -83,30 +79,26 @@ function change(
       (state.shown.kind === "project" && state.shown.project === shown.project))
   if (after === before && Object.hasOwn(state.projects, project) && sameShown)
     return state
+  const added = new Set(
+    after.tabs
+      .filter((tab) => !before.tabs.some((each) => each.id === tab.id))
+      .map((tab) => tab.id),
+  )
   return {
     ...state,
     shown: sameShown ? state.shown : shown,
     projects: { ...state.projects, [project]: after },
+    parking:
+      added.size === 0
+        ? state.parking
+        : parkedWithout(
+            state.parking,
+            (tab, home) => home === project && added.has(tab.id),
+          ),
   }
 }
 
 type Project = { readonly project: string }
-
-function rekeyPanes(
-  panes: PlacesState["tabPanes"],
-  from: string,
-  into: string,
-  tabs: readonly string[],
-): PlacesState["tabPanes"] {
-  const moved = tabs.filter((tab) => Object.hasOwn(panes, `${from}/${tab}`))
-  if (moved.length === 0) return panes
-  const next: Record<string, PaneLayout | null> = { ...panes }
-  for (const tab of moved) {
-    next[`${into}/${tab}`] = panes[`${from}/${tab}`] ?? null
-    delete next[`${from}/${tab}`]
-  }
-  return next
-}
 
 export function tabsMovedBetween(
   state: PlacesState,
@@ -139,7 +131,6 @@ export function tabsMovedBetween(
     ...state,
     shown: { kind: "project", project: into },
     projects,
-    tabPanes: rekeyPanes(state.tabPanes, from, into, ids),
   }
 }
 
@@ -287,10 +278,6 @@ const placesSlice = createSlice({
             state.shown,
           )
         : state,
-    looseChatAdded: (state, { payload }: PayloadAction<{ sessionId: string }>) =>
-      state.looseChats.includes(payload.sessionId)
-        ? state
-        : { ...state, looseChats: [payload.sessionId, ...state.looseChats] },
     spaceMerged: (state, { payload }: PayloadAction<{ from: string; into: string }>) =>
       tabsMovedBetween(
         state,

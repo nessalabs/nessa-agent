@@ -53,6 +53,8 @@ export function AddressBar({
   const input = useRef<HTMLInputElement>(null)
   const asked = useRef(0)
   const list = useId()
+  const atRest = useRef<HTMLButtonElement>(null)
+  const refocus = useRef(false)
   const query = text === url ? "" : text.trim()
   const visits = found.query === query ? found.visits : []
   const rows = editing
@@ -69,9 +71,11 @@ export function AddressBar({
   const lookup = (value: string) => {
     const ask = ++asked.current
     const wanted = value === url ? "" : value.trim()
-    void find(wanted).then((visits) => {
-      if (ask === asked.current) setFound({ query: wanted, visits })
-    })
+    void find(wanted)
+      .catch(() => [])
+      .then((visits) => {
+        if (ask === asked.current) setFound({ query: wanted, visits })
+      })
   }
   const edit = () => {
     onPrepare?.()
@@ -84,7 +88,11 @@ export function AddressBar({
   }
   useImperativeHandle(controlRef, () => ({ edit }))
   useEffect(() => {
-    if (!editing) return
+    if (!editing) {
+      if (refocus.current) atRest.current?.focus()
+      refocus.current = false
+      return
+    }
     input.current?.focus()
     input.current?.select()
   }, [editing])
@@ -102,6 +110,7 @@ export function AddressBar({
     const { host, rest } = shownAddress(url, title)
     return (
       <button
+        ref={atRest}
         type="button"
         className="browser-address"
         aria-label="Web address"
@@ -150,8 +159,8 @@ export function AddressBar({
           if (event.nativeEvent.isComposing) return
           if (event.key === "Escape") {
             event.preventDefault()
+            refocus.current = true
             stop()
-            input.current?.blur()
           } else if (event.key === "ArrowDown" || event.key === "ArrowUp") {
             if (rows.length === 0) return
             event.preventDefault()
@@ -161,8 +170,10 @@ export function AddressBar({
           } else if (event.key === "Enter") {
             event.preventDefault()
             const row = rows[shown]
-            if (text.trim() === url && !chose) stop()
-            else if (row) pick(row)
+            if (text.trim() === url && !chose) {
+              refocus.current = true
+              stop()
+            } else if (row) pick(row)
           }
         }}
       />

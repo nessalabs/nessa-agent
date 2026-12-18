@@ -341,11 +341,6 @@ function qualifiedDraft(
       )
 }
 
-/**
- * The session a `createDraft` with these values shows: the draft kept in the
- * channel when `restore` finds one, otherwise the new draft's own id as it is
- * kept. `null` when no draft can be made there.
- */
 export function draftShown(
   state: WorkspaceState,
   {

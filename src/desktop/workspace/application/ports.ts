@@ -531,11 +531,6 @@ export interface ChannelSource {
   ): Promise<Channel>
   packFolder?(channelId: string, requestId: string): Promise<FolderPack>
   readPack?(channelId: string, digest: string, offset: number): Promise<Uint8Array>
-  /**
-   * The picture the project's folder and resources most likely use as its
-   * own icon, as a `data:` URL, or null when they hold none. Absent where
-   * projects have no folders to look in.
-   */
   readIcon?(channelId: string): Promise<string | null>
   /**
    * Who the person may give a channel on `gatewayId` to (`owner.choices`):

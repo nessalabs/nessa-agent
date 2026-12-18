@@ -20,7 +20,7 @@ import {
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
 import { selectSession } from "../../workspace/adapters/store/selectors"
-import { modelsWhere } from "../../workspace/application/workspace-state"
+import { isDefaultChannel, modelsWhere } from "../../workspace/application/workspace-state"
 import { sessionTime } from "../../workspace/model/time-labels"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
@@ -63,18 +63,14 @@ export function ProjectChats({
   const sort = useWorkspaceSelector((root) =>
     selectChatsSort(root as unknown as WithIssues, project),
   )
-  const loose = useWorkspaceSelector(
-    (root) => (root as unknown as WithIssues).issues.places.looseChats,
-  )
   const general = isGeneral(project)
   const all = useMemo(() => {
     const list = Object.values(sessions)
-    const held = new Set(loose)
-    if (!general) return list.filter((session) => !held.has(session.id))
+    if (!general) return list
     return list
-      .filter((session) => held.has(session.id))
+      .filter((session) => isDefaultChannel(session.channelId))
       .map((session) => ({ ...session, channelId: project }))
-  }, [sessions, general, loose, project])
+  }, [sessions, general, project])
   const [surface, setSurface] = useState<HTMLElement | null>(null)
   return (
     <ChatsList

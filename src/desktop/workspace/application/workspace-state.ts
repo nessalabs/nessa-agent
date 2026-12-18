@@ -378,6 +378,7 @@ export interface WorkspaceState {
   readonly panesByWorkspace: Readonly<
     Record<string, { readonly panes: PaneLayout | null; readonly view: SessionView }>
   >
+  readonly tabLayouts: Readonly<Record<string, PaneLayout | null>>
 }
 
 /**
@@ -596,6 +597,7 @@ export const initialWorkspace: WorkspaceState = {
   activeGatewayId: LOCAL_GATEWAY_ID,
   organizationGatewayIds: [],
   panesByWorkspace: {},
+  tabLayouts: {},
 }
 
 /**
@@ -703,6 +705,14 @@ export function gatewayStartsOn(
   return held.length > 0 && !held.some((channel) => channel.agents)
     ? defaultModel(gatewayModels(state, gatewayId))
     : undefined
+}
+
+export function defaultChannelOf(state: WorkspaceState): string {
+  return qualifyEntityId(state.activeGatewayId, DEFAULT_CHANNEL_ID)
+}
+
+export function isDefaultChannel(channelId: string): boolean {
+  return parseQualifiedId(channelId).rawId === DEFAULT_CHANNEL_ID
 }
 
 /** The model a draft starts on: the one picked for it, else its channel's as it is now. */
@@ -1007,6 +1017,7 @@ export function withPanes(
   const kept = new Set([
     ...paneIds(panes),
     ...Object.values(state.panesByWorkspace).flatMap((saved) => paneIds(saved.panes)),
+    ...Object.values(state.tabLayouts).flatMap((saved) => paneIds(saved)),
     ...Object.keys(state.composerText),
     ...Object.keys(state.composerImages),
   ])

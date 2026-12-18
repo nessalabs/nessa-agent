@@ -37,8 +37,12 @@ export function park(parking: Parking, project: string, tab: ProjectTab): Parkin
 }
 
 export function showParked(parking: Parking, key: string): Parking {
-  if (!parkedOf(parking, key) || parking.front === key) return parking
-  return { ...parking, front: key }
+  const entry = parkedOf(parking, key)
+  if (!entry || parking.front === key) return parking
+  return {
+    parked: [...parking.parked.filter((each) => each.key !== key), entry],
+    front: key,
+  }
 }
 
 export function hideParked(parking: Parking): Parking {

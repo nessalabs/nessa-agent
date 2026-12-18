@@ -330,13 +330,11 @@ pub(super) async fn dispatch(
                 return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
             };
             let caller = super::conversation::caller(session, frame.id.clone());
-            match service.channel_icon(&caller, &channel).await {
-                Ok(found) => success(
-                    &frame.id,
-                    &ChannelIconResult {
-                        icon: found.and_then(|bytes| fitted_icon(&bytes)),
-                    },
-                ),
+            match service
+                .channel_icon(&caller, &channel, |bytes| fitted_icon(&bytes))
+                .await
+            {
+                Ok(icon) => success(&frame.id, &ChannelIconResult { icon }),
                 Err(error) => refused(&frame.id, error),
             }
         }
@@ -689,17 +687,32 @@ fn fitted_icon(bytes: &[u8]) -> Option<ChannelIcon> {
 
 fn is_svg(bytes: &[u8]) -> bool {
     let head = &bytes[..bytes.len().min(1024)];
-    let Ok(text) = std::str::from_utf8(head) else {
-        return false;
+    let text = match std::str::from_utf8(head) {
+        Ok(text) => text,
+        Err(error) => std::str::from_utf8(&head[..error.valid_up_to()]).unwrap_or_default(),
     };
     let text = text.trim_start_matches('\u{feff}').trim_start();
-    (text.starts_with("<svg") || text.starts_with("<?xml") || text.starts_with("<!--"))
+    ["<svg", "<?xml", "<!--", "<!DOCTYPE svg"]
+        .iter()
+        .any(|start| text.starts_with(start))
         && text.contains("<svg")
 }
 
 #[cfg(test)]
 mod icon_tests {
     use super::*;
+
+    #[test]
+    fn the_icon_bound_is_the_schema_one() {
+        let schema: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+        let data = schema
+            .pointer("/$defs/ChannelIcon/properties/data/maxLength")
+            .or_else(|| schema.pointer("/definitions/ChannelIcon/properties/data/maxLength"))
+            .and_then(serde_json::Value::as_u64)
+            .unwrap();
+        assert_eq!(ICON_BYTES.div_ceil(3) * 4, data);
+    }
 
     #[test]
     fn an_svg_passes_as_it_is_and_a_large_one_is_no_icon() {

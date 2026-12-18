@@ -43,6 +43,10 @@ export function frontTab(state: ProjectTabs): ProjectTab | null {
   return state.tabs.find((tab) => tab.id === state.front) ?? null
 }
 
+export function shownFront(state: ProjectTabs, leadless: boolean): ProjectTab | null {
+  return frontTab(state) ?? (leadless ? (state.tabs.at(-1) ?? null) : null)
+}
+
 function has(state: ProjectTabs, id: string): boolean {
   return state.tabs.some((tab) => tab.id === id)
 }

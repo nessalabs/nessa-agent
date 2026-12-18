@@ -42,7 +42,7 @@ import {
   selectWorkspaceKeysSuspended,
 } from "../../workspace/adapters/store/selectors"
 import { shownStatus } from "../model/issue-copy"
-import { leadTab, portable, type ProjectTab } from "../model/project-tabs"
+import { leadTab, portable, shownFront, type ProjectTab } from "../model/project-tabs"
 import { leadOf } from "../adapters/store/project-tabs-root"
 import {
   askInNewChat,
@@ -142,10 +142,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   const parking = useMemo(() => parkingIn(allParked, project), [allParked, project])
   const parked = frontParked(parking)
   const dispatch = useDispatch()
-  const front = parked
-    ? parked.tab
-    : (state.tabs.find((tab) => tab.id === state.front) ??
-      (general ? (state.tabs.at(-1) ?? null) : null))
+  const front = parked ? parked.tab : shownFront(state, general)
   const bodyProject = parked ? parked.project : project
   const stripless = isStripless(project, state.tabs.length, parking.parked.length)
   useEffect(() => {
@@ -156,7 +153,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
               id: tab.id,
               title: tab.title ?? "",
               url: tab.url,
-              front: tab.id === state.front,
+              front: tab.id === front?.id,
               private: tab.private === true,
             },
           ]
@@ -166,7 +163,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
     return () => {
       void publishBrowserTabs(project, [])
     }
-  }, [project, state.front, state.tabs])
+  }, [project, front?.id, state.tabs])
   const openTask: OpenIssue = useCallback(
     (issueId, inTab) =>
       dispatch(
@@ -1025,7 +1022,8 @@ function useTabLayout(project: string, id: string): PaneLayout | null {
     const places = (root as unknown as WithIssues).issues.places
     const key = `${project}/${id}`
     if (shownTabOf(places)?.key === key) return root.workspace.panes
-    return Object.hasOwn(places.tabPanes, key) ? (places.tabPanes[key] ?? null) : null
+    const held = root.workspace.tabLayouts
+    return Object.hasOwn(held, key) ? (held[key] ?? null) : null
   })
 }
 
@@ -1215,7 +1213,7 @@ function TabPanesMenu({
   return createPortal(
     <PopoverSurface
       className="project-park-menu project-tab-panes"
-      role="menu"
+      role="dialog"
       aria-label={title}
       style={caretAt(at, Math.max(8, at.left - 10))}
     >
@@ -1230,12 +1228,12 @@ function TabPanesMenu({
         autoFocus
         onChange={(event) => setQuery(event.target.value)}
       />
-      <div className="project-park-rows">
+      <div className="project-park-rows" role="list">
         {shown.map((row) => (
           <div
             key={row.key}
             className="project-park-row"
-            role="menuitem"
+            role="listitem"
             data-selected={(selected && layout.focused === row.key) || undefined}
           >
             <button
@@ -1373,7 +1371,7 @@ export function TabButton({
           className="project-tab-icon"
           data-stacked={Math.min(paneCount, 3)}
           aria-label={`${paneCount} side by side`}
-          aria-haspopup="menu"
+          aria-haspopup="dialog"
           aria-expanded={panesAt !== null}
           tabIndex={-1}
           {...tooltip(`${paneCount} side by side`)}
@@ -1428,7 +1426,6 @@ export function TabButton({
 }
 
 const dockFaces = 3
-const lastShown = new Map<string, string>()
 
 function faceGroups(parked: readonly ParkedTab[]) {
   const groups = new Map<string, { each: ParkedTab; keys: string[]; size: number }>()
@@ -1456,12 +1453,7 @@ function ParkedDock({
 }) {
   const drag = useParkDrag()
   const [listOpen, setListOpen] = useState(false)
-  if (parking.front !== null && lastShown.get(project) !== parking.front)
-    lastShown.set(project, parking.front)
-  const last = lastShown.get(project)
   const ordered = [...parking.parked].reverse()
-  const lastAt = ordered.findIndex((each) => each.key === last)
-  if (lastAt > 0) ordered.unshift(...ordered.splice(lastAt, 1))
   const [query, setQuery] = useState("")
   const pill = useRef<HTMLButtonElement>(null)
   const at = listOpen ? pill.current?.getBoundingClientRect() : undefined
@@ -1504,7 +1496,7 @@ function ParkedDock({
           ref={pill}
           type="button"
           className="project-park-pill"
-          aria-haspopup="menu"
+          aria-haspopup="dialog"
           aria-expanded={listOpen}
           aria-label={`${count} parked`}
           data-selected={parking.front !== null || undefined}
@@ -1539,7 +1531,7 @@ function ParkedDock({
       {listOpen && at ? (
         <PopoverSurface
           className="project-park-menu"
-          role="menu"
+          role="dialog"
           aria-label="Parked"
           style={caretAt(at, Math.max(8, at.right - 300))}
         >
@@ -1556,11 +1548,11 @@ function ParkedDock({
               onChange={(event) => setQuery(event.target.value)}
             />
           ) : null}
-          <div className="project-park-rows">
+          <div className="project-park-rows" role="list">
             {ordered.map((each) => (
               <ParkedRow
                 key={each.key}
-                last={each.key === last && parking.front !== each.key}
+                last={each.key === ordered[0]?.key && parking.front !== each.key}
                 project={project}
                 each={each}
                 query={query}
@@ -1689,7 +1681,7 @@ function ParkedRow({
   return (
     <div
       className="project-park-row"
-      role="menuitem"
+      role="listitem"
       data-selected={selected || undefined}
       onPointerDown={(event) =>
         dragToZone(event, {

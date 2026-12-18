@@ -7,6 +7,7 @@ import {
 import {
   paneIds,
   paneShowingItem,
+  withPanes,
   type WorkspaceState,
 } from "../../../workspace/application/workspace-state"
 import {
@@ -262,9 +263,10 @@ function liveLayout(
   for (const pane of panesOf(layout)) {
     const item = paneItemOf(pane.item)
     const gone =
-      item?.kind === "session" &&
-      !Object.hasOwn(workspace.sessions, item.sessionId) &&
-      !Object.hasOwn(workspace.drafts, item.sessionId)
+      (item?.kind === "session" &&
+        !Object.hasOwn(workspace.sessions, item.sessionId) &&
+        !Object.hasOwn(workspace.drafts, item.sessionId)) ||
+      (item?.kind === "terminal" && !Object.hasOwn(workspace.terminals, item.terminalId))
     if (!gone) continue
     if (paneCount(kept) === 1) return null
     kept = removePane(kept, pane.key)
@@ -276,37 +278,74 @@ function tabIdOf(key: string): string {
   return key.slice(key.lastIndexOf("/") + 1)
 }
 
+export function placeKeys(places: PlacesState): ReadonlySet<string> {
+  const keys = new Set<string>()
+  for (const [project, tabs] of Object.entries(places.projects)) {
+    keys.add(`${project}/${leadTab}`)
+    for (const tab of tabs.tabs) keys.add(`${project}/${tab.id}`)
+  }
+  for (const each of places.parking.parked) keys.add(each.key)
+  return keys
+}
+
+function movedTo(
+  key: string,
+  was: ReadonlySet<string>,
+  now: ReadonlySet<string>,
+): string | null {
+  const id = tabIdOf(key)
+  if (id === leadTab || now.has(key)) return null
+  const arrived = [...now].filter((each) => !was.has(each) && tabIdOf(each) === id)
+  return arrived.length === 1 ? (arrived[0] ?? null) : null
+}
+
+export function followLayouts(
+  layouts: WorkspaceState["tabLayouts"],
+  was: ReadonlySet<string>,
+  now: ReadonlySet<string>,
+): WorkspaceState["tabLayouts"] {
+  let changed = false
+  const next: Record<string, PaneLayout | null> = {}
+  for (const [key, layout] of Object.entries(layouts)) {
+    if (now.has(key) || tabIdOf(key) === leadTab) {
+      next[key] = layout
+      continue
+    }
+    changed = true
+    const into = movedTo(key, was, now)
+    if (into !== null && !Object.hasOwn(layouts, into)) next[into] = layout
+  }
+  return changed ? next : layouts
+}
+
 function swapPanes(before: Root, after: Root): Root {
+  const was = placeKeys(before.issues.places)
+  const now = placeKeys(after.issues.places)
+  const held = followLayouts(after.workspace.tabLayouts, was, now)
   const from = tabKeyOf(before.issues.places)
   const to = tabKeyOf(after.issues.places)
-  if (from === to) return after
-  const places = after.issues.places
-  if (
-    from !== null &&
-    to !== null &&
-    tabIdOf(from) !== leadTab &&
-    tabIdOf(from) === tabIdOf(to)
-  ) {
-    const tabPanes = { ...places.tabPanes }
-    delete tabPanes[from]
-    return { ...after, issues: { ...after.issues, places: { ...places, tabPanes } } }
-  }
-  const tabPanes =
-    from === null
-      ? places.tabPanes
-      : { ...places.tabPanes, [from]: before.workspace.panes }
-  if (to === null)
-    return tabPanes === places.tabPanes
-      ? after
-      : { ...after, issues: { ...after.issues, places: { ...places, tabPanes } } }
-  const saved = Object.hasOwn(tabPanes, to) ? (tabPanes[to] ?? null) : null
-  const restored = liveLayout(saved, after.workspace)
-  const chrome = after.workspace.chrome
+  const workspace =
+    held === after.workspace.tabLayouts
+      ? after.workspace
+      : { ...after.workspace, tabLayouts: held }
+  if (from === to || (from !== null && movedTo(from, was, now) === to))
+    return workspace === after.workspace ? after : { ...after, workspace }
+  const stashed =
+    from !== null && (now.has(from) || tabIdOf(from) === leadTab)
+      ? { ...workspace.tabLayouts, [from]: before.workspace.panes }
+      : workspace.tabLayouts
+  if (to === null) return { ...after, workspace: { ...workspace, tabLayouts: stashed } }
+  const saved = Object.hasOwn(stashed, to) ? (stashed[to] ?? null) : null
+  const tabLayouts = stashed
+  const restored = liveLayout(saved, workspace)
+  const chrome = workspace.chrome
   const sidebar = chrome.sidebar.folded ? { open: false, folded: false } : chrome.sidebar
   return {
     ...after,
-    workspace: { ...after.workspace, panes: restored, chrome: { ...chrome, sidebar } },
-    issues: { ...after.issues, places: { ...places, tabPanes } },
+    workspace: withPanes(
+      { ...workspace, tabLayouts, chrome: { ...chrome, sidebar } },
+      restored,
+    ),
   }
 }
 

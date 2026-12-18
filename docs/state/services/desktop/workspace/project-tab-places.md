@@ -107,4 +107,11 @@ chat rules), General spaces (they are projects keyed `~general/<id>`), and
 reordering, which changes no place.
 
 The same moves run against the real reducers in `places-parking.test.ts`, and
-the layout swap in `project-tabs-root.test.ts`.
+the layout swap in `project-tabs-root.test.ts` and `tab-layouts.test.ts`.
+
+In the code a place is keyed `project/tab`. The places slice owns which tab
+is shown (`shownTab`) and adding a tab to a project unparks any parked tab
+with the same key, so a tab has one home. The workspace owns the stashed
+layouts (`tabLayouts`): the root moves a stashed layout only when its tab
+left its old key for exactly one new key, drops it when its place is gone,
+and counts its panes as kept so their drafts survive.

@@ -142,3 +142,20 @@ describe("parked tabs and the shown tab", () => {
     ).toBe(true)
   })
 })
+
+describe("one home per tab", () => {
+  it("takes a parked chat off the pill when it opens in the strip again", () => {
+    const parked = park(withChats(), "p1", "a")
+    const reopened = placesReducer(
+      parked,
+      placesActions.splitToTab({
+        kind: "chat",
+        project: "p1",
+        lead: false,
+        sessionId: "a",
+      }),
+    )
+    expect(homes(reopened, "a")).toBe(1)
+    expect(reopened.parking.parked).toEqual([])
+  })
+})

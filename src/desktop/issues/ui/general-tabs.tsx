@@ -22,7 +22,7 @@ import {
   showProject,
 } from "../adapters/store/project-tabs-commands"
 import { isGeneral } from "../model/general-tabs"
-import { noTabs, type ProjectTabs } from "../model/project-tabs"
+import { noTabs, shownFront, type ProjectTabs } from "../model/project-tabs"
 import { useStripShown, useTabLabel } from "./project-page"
 import { dragRow, type RowDrop } from "./recents-drag"
 
@@ -162,7 +162,7 @@ function GeneralRow({
   onClose: () => void
   onDrag: (event: PointerEvent<HTMLElement>, label: string) => void
 }) {
-  const front = tabs.tabs.find((tab) => tab.id === tabs.front) ?? tabs.tabs[0]
+  const front = shownFront(tabs, true) ?? tabs.tabs[0]
   const label = useTabLabel(space, front, undefined)
   const more = tabs.tabs.length - 1
   return (

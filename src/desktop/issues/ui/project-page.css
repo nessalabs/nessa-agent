@@ -508,7 +508,6 @@
 }
 
 .project-park-pill:focus-visible,
-.project-park-row-open:focus-visible,
 .project-park-close:focus-visible,
 .project-park-search:focus-visible {
   border-color: var(--issues-line-2);
@@ -711,6 +710,15 @@
 
 .project-park-row[data-selected] {
   background: var(--issues-select);
+}
+
+.project-park-row:has(.project-park-row-open:focus-visible) {
+  background: var(--issues-hover);
+}
+
+.project-park-row-open:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: -2px;
 }
 
 .project-park-row-open {
@@ -958,8 +966,14 @@ body.is-parking * {
 }
 
 :root[data-motion="reduced"] .project-park-hint,
-:root[data-motion="reduced"] .project-park-menu {
+:root[data-motion="reduced"] .project-park-menu,
+:root[data-motion="reduced"] .project-drop-tab,
+:root[data-motion="reduced"] .project-drop-park {
   animation: none;
+}
+
+:root[data-motion="reduced"] .project-park-pill:active {
+  transform: none;
 }
 
 :root[data-motion="reduced"] .project-park-face,

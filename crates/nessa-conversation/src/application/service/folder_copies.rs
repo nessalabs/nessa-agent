@@ -116,11 +116,16 @@ impl ConversationService {
             })
     }
 
-    pub async fn channel_icon(
+    pub async fn channel_icon<T, F>(
         &self,
         caller: &ConversationCaller,
         id: &ChannelId,
-    ) -> Result<Option<Vec<u8>>, ChannelError> {
+        fit: F,
+    ) -> Result<Option<T>, ChannelError>
+    where
+        T: Send + 'static,
+        F: Fn(Vec<u8>) -> Option<T> + Send + 'static,
+    {
         let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
         let roots = self.icon_roots(caller, id).await?;
         let folders = self.copy_folders()?;
@@ -137,8 +142,8 @@ impl ConversationService {
                 .collect();
             while let Some(best) = crate::domain::choose_icon(&ranked).cloned() {
                 let root = roots.get(best.root)?;
-                if let Some(bytes) = folders.read_icon(root, &best.relative) {
-                    return Some(bytes);
+                if let Some(fitted) = folders.read_icon(root, &best.relative).and_then(&fit) {
+                    return Some(fitted);
                 }
                 ranked.retain(|candidate| candidate != &best);
             }
@@ -154,6 +159,14 @@ impl ConversationService {
         id: &ChannelId,
     ) -> Result<Vec<ChannelPath>, ChannelError> {
         if id.is_default() {
+            self.admit_channel(
+                caller,
+                AccessAction::ChannelUse,
+                AccessResource::Channel {
+                    id: None,
+                    owner: &caller.owner(),
+                },
+            )?;
             let folder = self
                 .inner
                 .workspace
