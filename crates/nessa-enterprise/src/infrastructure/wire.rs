@@ -554,7 +554,7 @@ fn wire_rotation(signed: &SignedRotation) -> WireRotation {
     }
 }
 
-fn device_key(text: &str, what: &str) -> Result<DeviceKey, WireError> {
+pub(crate) fn device_key(text: &str, what: &str) -> Result<DeviceKey, WireError> {
     decode_bytes::<{ DeviceKey::LENGTH }>(text, what).map(DeviceKey::new)
 }
 

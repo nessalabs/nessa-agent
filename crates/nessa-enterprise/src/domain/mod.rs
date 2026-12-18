@@ -1,4 +1,5 @@
 mod audit;
+mod authority_audit;
 mod caller_proof;
 mod change;
 mod publication;
@@ -8,6 +9,10 @@ mod view;
 mod visitor;
 
 pub use audit::{AuditCause, AuditEntry, AuditOutcome, AuditedRequest, ImpossibleAudit};
+pub use authority_audit::{
+    AuditNumber, AuthorityAppend, AuthorityAuditEntry, AuthorityEvent, AuthorityHistory,
+    ImpossibleAuthorityAudit, NotMade, Operator, RotationAsk,
+};
 pub use caller_proof::{
     AuthorityAddress, CallerProof, Digest, Nonce, Observed, DIGEST_BYTES, NONCE_BYTES,
 };

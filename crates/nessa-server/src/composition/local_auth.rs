@@ -638,14 +638,21 @@ pub(super) async fn product_state(
     };
     #[cfg(unix)]
     let issue_source = github.as_ref().map(|github| {
-        super::issues::GithubIssueSource::new(github.connections.clone())
-            as Arc<dyn nessa_issues::application::ExternalIssues>
+        super::issues::GithubRepoNames::new(github.connections.clone())
+            as Arc<dyn nessa_issues::application::GithubRepos>
     });
     #[cfg(unix)]
     let linked_work = github.as_ref().map(|github| {
         super::issue_linked_work::GithubLinkedWork::new(github.connections.clone())
             as Arc<dyn nessa_issues::application::LinkedWorkSource>
     });
+    #[cfg(unix)]
+    let github_provider_for = github_provider(
+        namespace,
+        github.as_ref().map(|github| github.connections.clone()),
+    );
+    #[cfg(not(unix))]
+    let github_provider_for = None;
     #[cfg(not(unix))]
     let issue_source = None;
     #[cfg(not(unix))]
@@ -653,6 +660,7 @@ pub(super) async fn product_state(
     let issues = super::issues::compose(
         namespace,
         issue_source,
+        github_provider_for,
         linked_work,
         closures.clone(),
         share_rows.clone(),
@@ -1050,6 +1058,9 @@ pub(super) async fn product_state(
     if let Some(probe) = issue_provider(namespace, mirrors) {
         product = product.with_provider_probe(probe);
     }
+    if let Some(github) = issues.as_ref().and_then(|issues| issues.github.clone()) {
+        product = product.with_github_provider(github);
+    }
     if let Some(issues) = issues {
         product = product.with_issues(issues.service);
     }
@@ -1289,6 +1300,38 @@ pub(super) async fn product_state(
         sandboxes,
         deployment_secrets,
         github_app,
+    })
+}
+
+#[cfg(unix)]
+const PROVIDER_ENVIRONMENT: [&str; 8] = [
+    "HOME",
+    "PATH",
+    "USER",
+    "LANG",
+    "TMPDIR",
+    "DBUS_SESSION_BUS_ADDRESS",
+    "XDG_RUNTIME_DIR",
+    "NESSA_GITHUB_APP",
+];
+
+#[cfg(unix)]
+fn github_provider(
+    namespace: &Path,
+    connections: Option<Arc<crate::github::application::GithubConnections>>,
+) -> Option<super::issues::GithubProvider> {
+    let executable = std::env::current_exe().ok()?;
+    let environment = PROVIDER_ENVIRONMENT
+        .iter()
+        .filter_map(|name| Some(((*name).to_owned(), std::env::var(name).ok()?)))
+        .collect();
+    let sign_ins = connections?;
+    let processes =
+        nessa_gateway::providers::github_host::ServeGithub::new(executable, environment)?;
+    Some(super::issues::GithubProvider {
+        processes: Arc::new(processes),
+        sign_ins,
+        data: namespace.join("providers").join("github"),
     })
 }
 

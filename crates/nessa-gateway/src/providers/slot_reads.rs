@@ -125,7 +125,7 @@ async fn page(
 }
 
 impl SlotJob {
-    fn settle(&mut self, readable: bool) {
+    pub(crate) fn settle(&mut self, readable: bool) {
         match self {
             Self::Offers { answer, .. } => trusted(answer, readable),
             Self::Page(job) => trusted(&mut job.answer, readable),

@@ -129,6 +129,7 @@ import { probes as sandboxBoatKey } from "./probes/sandbox-boat-key.mjs"
 import { probes as sandboxEc2Key } from "./probes/sandbox-ec2-key.mjs"
 import { probes as awsTeamGatewaySetup } from "./probes/aws-team-gateway-setup.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
+import { probes as providerCutover } from "./probes/provider-cutover.mjs"
 import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
 import { probes as sandboxRuns } from "./probes/sandbox-runs.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
@@ -154,6 +155,7 @@ import { probes as enterpriseLeaveCarry } from "./probes/leave-carry.mjs"
 import { probes as enterpriseOrgLinkLeave } from "./probes/org-link-leave.mjs"
 import { probes as enterpriseJoinStanding } from "./probes/join-standing.mjs"
 import { probes as enterpriseAuthorityKeyRotation } from "./probes/authority-key-rotation.mjs"
+import { probes as enterpriseAuthorityRotationAudit } from "./probes/authority-rotation-audit.mjs"
 import { probes as enterpriseAuthorityLeaveFinish } from "./probes/authority-leave-finish.mjs"
 import { probes as enterpriseCallerProof } from "./probes/caller-proof.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
@@ -285,6 +287,7 @@ const probes = [
   ...sandboxEc2Key,
   ...awsTeamGatewaySetup,
   ...sandboxProviderKey,
+  ...providerCutover,
   ...sandboxRunner,
   ...sandboxRuns,
   ...hostedRestore,
@@ -312,6 +315,7 @@ const probes = [
   ...enterpriseOrgLinkLeave,
   ...enterpriseJoinStanding,
   ...enterpriseAuthorityKeyRotation,
+  ...enterpriseAuthorityRotationAudit,
   ...enterpriseAuthorityLeaveFinish,
   ...enterpriseCallerProof,
   ...agentRuntimes,

@@ -5,6 +5,7 @@ use nessa_github_provider::application::provider::GithubProvider;
 use nessa_github_provider::infrastructure::contract::Contract;
 use nessa_github_provider::infrastructure::github::GraphGithub;
 use nessa_github_provider::infrastructure::intent_files::IntentFiles;
+use nessa_github_provider::infrastructure::lineage_files::LineageFiles;
 use nessa_github_provider::infrastructure::mcp;
 use std::path::{Path, PathBuf};
 use std::process::{Command, ExitCode};
@@ -37,6 +38,7 @@ fn serve() -> ExitCode {
         let provider = GithubProvider::new(
             Arc::new(GraphGithub::new(api, sign_in)),
             Arc::new(IntentFiles::new(data.path().to_path_buf()).unwrap()),
+            Arc::new(LineageFiles::new(data.path()).unwrap()),
         );
         let contract = Contract::load().unwrap();
         mcp::serve(

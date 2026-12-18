@@ -2425,7 +2425,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   IssueSyncResult:
     '{"type":["object"],"additionalProperties":false,"required":["status"],"properties":{"status":{"$ref":"IssueSyncStatus"}}}',
   IssueSyncStatus:
-    '{"type":["object"],"additionalProperties":false,"required":["state","sourceVersion"],"properties":{"state":{"type":["string"],"enum":["off","idle","syncing"]},"sourceVersion":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"lastSyncedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"lastOutcome":{"type":["string"],"enum":["complete","paging","not_connected","unauthorized","not_found","unreachable","rate_limited","too_many_changes"]},"lastAttemptAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"readSoFar":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["state","sourceVersion"],"properties":{"state":{"type":["string"],"enum":["off","idle","syncing"]},"sourceVersion":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"lastSyncedAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"lastOutcome":{"type":["string"],"enum":["complete","paging","not_connected","unauthorized","not_found","unreachable","rate_limited","too_many_changes"]},"lastAttemptAt":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
   IssueUnsubscribeParams:
     '{"type":["object"],"additionalProperties":false,"required":["subscriptionId"],"properties":{"subscriptionId":{"$ref":"ConversationSubscriptionId"}}}',
   IssueUpdateParams:
