@@ -252,9 +252,12 @@
 }
 
 .issues-side-space-end {
-  display: inline-flex;
-  align-items: center;
-  gap: 2px;
+  display: grid;
+  place-items: center;
+}
+
+.issues-side-space-end > * {
+  grid-area: 1 / 1;
 }
 
 .issues-side-space-count {
@@ -267,8 +270,9 @@
 
 [data-slot="sidebar-menu-item-row"]:not(:hover, :focus-within)
   .issues-side-space-end
-  .desktop-icon-button {
-  display: none;
+  .desktop-icon-button,
+[data-slot="sidebar-menu-item-row"]:is(:hover, :focus-within) .issues-side-space-count {
+  visibility: hidden;
 }
 
 .issues-add {

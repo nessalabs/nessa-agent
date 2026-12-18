@@ -173,7 +173,11 @@ function GeneralRow({
       isActive={current}
       style={{ "--issues-count-chars": 0 } as CSSProperties}
       aria-current={current ? "page" : undefined}
-      icon={<span className="issues-side-tab-icon">{label.icon}</span>}
+      icon={
+        <span className="issues-side-tab-icon">
+          {more > 0 ? <SpaceStack space={space} tabs={tabs} front={front} /> : label.icon}
+        </span>
+      }
       trailing={
         <span className="issues-side-space-end">
           {more > 0 ? (
@@ -190,6 +194,44 @@ function GeneralRow({
     >
       {label.text}
     </SidebarMenuItem>
+  )
+}
+
+function SpaceStack({
+  space,
+  tabs,
+  front,
+}: {
+  space: string
+  tabs: ProjectTabs
+  front: ProjectTabs["tabs"][number] | undefined
+}) {
+  const shown = [front, ...tabs.tabs.filter((tab) => tab !== front)]
+    .filter((tab) => tab !== undefined)
+    .slice(0, 3)
+  return (
+    <span className="project-tab-stack">
+      {shown.map((tab, depth) => (
+        <StackFace key={tab.id} space={space} tab={tab} depth={depth} />
+      ))}
+    </span>
+  )
+}
+
+function StackFace({
+  space,
+  tab,
+  depth,
+}: {
+  space: string
+  tab: ProjectTabs["tabs"][number]
+  depth: number
+}) {
+  const label = useTabLabel(space, tab, undefined)
+  return (
+    <span className="project-tab-stack-face" data-depth={depth}>
+      {label.icon}
+    </span>
   )
 }
 

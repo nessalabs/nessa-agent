@@ -241,8 +241,8 @@ function ProjectGroupRows({
               icon={<AppFace face={projectFace(channel.name)} size={14} />}
               label={channel.name}
               current={isPlace(current, { project: channel.id })}
-              count={open ? String(open) : ""}
-              countLabel={open ? `${open} open` : undefined}
+              count={open && !projectMockOn ? String(open) : ""}
+              countLabel={open && !projectMockOn ? `${open} open` : undefined}
               trailing={
                 <ChannelSettingsButton channelId={channel.id} name={channel.name} />
               }

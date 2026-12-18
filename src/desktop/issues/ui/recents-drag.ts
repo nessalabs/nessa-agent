@@ -50,7 +50,11 @@ export function dragRow(
   const source = event.currentTarget
   let moving = false
   const hold = (native: Event) => native.preventDefault()
+  let marked: string | null = null
   const mark = (drop: RowDrop | null) => {
+    const kind = drop === null || drop.kind === "before" ? null : drop.kind
+    if (kind === marked) return
+    marked = kind
     for (const hint of document.querySelectorAll(".project-drop-hint")) hint.remove()
     if (drop === null || drop.kind === "before") return
     const page = document.querySelector<HTMLElement>(".project-page[data-project]")
