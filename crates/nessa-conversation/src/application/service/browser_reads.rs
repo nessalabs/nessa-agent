@@ -149,6 +149,10 @@ impl BrowserReadReview for LiveReadReview {
         )
         .await
     }
+
+    fn stopped(&self) -> bool {
+        *self.stop.borrow()
+    }
 }
 
 fn principal_of(record: &Conversation, caller: &ConversationCaller) -> RulePrincipal {

@@ -80,3 +80,47 @@ async fn spec_bread_005_a_stopped_turn_closes_its_card() {
     );
     assert!(apps.reviews().is_empty(), "the card is withdrawn");
 }
+
+#[tokio::test]
+async fn spec_bread_005_a_stop_after_the_answer_keeps_the_answer() {
+    use super::{ask_browser_card, BrowserCard};
+    use crate::application::app_reviews::{AppReviews, ReviewAnswer, ReviewAsk, ALLOW};
+    use std::sync::Arc;
+
+    let apps = Arc::new(AppReviews::new(Arc::new(NoDrops), Arc::new(|| {})));
+    let epoch = apps.begin();
+    let (stopping, stop) = tokio::sync::watch::channel(false);
+    let card = tokio::spawn(ask_browser_card(
+        Arc::clone(&apps),
+        epoch,
+        BrowserCard {
+            ask: ReviewAsk::BrowserRead,
+            execution: "turn-1".into(),
+            call: "call-1".into(),
+            tool: "browser_read",
+            arguments: r#"{"site":"wiki.test","tab":"web:1"}"#.into(),
+        },
+        stop,
+    ));
+    let open = loop {
+        if let Some(open) = apps.reviews().into_iter().next() {
+            break open;
+        }
+        tokio::task::yield_now().await;
+    };
+    assert_eq!(
+        apps.answer(
+            "turn-1",
+            &open.permission_id,
+            &open.review,
+            ALLOW,
+            answerer("owner", true)
+        ),
+        ReviewAnswer::Ended
+    );
+    stopping.send(true).unwrap();
+    match card.await.unwrap() {
+        BrowserCardAnswer::Allow { by } => assert_eq!(by.by.principal_id(), "owner"),
+        other => panic!("the answer is kept: {other:?}"),
+    }
+}

@@ -38,7 +38,7 @@ pub(super) async fn ask_browser_card(
     }
     let Ok(waiting) = apps.open(
         epoch,
-        review,
+        review.clone(),
         card.ask,
         &app,
         SERVER,
@@ -49,11 +49,32 @@ pub(super) async fn ask_browser_card(
             cause: "not_opened",
         };
     };
-    tokio::select! {
-        biased;
-        _ = stop.wait_for(|stopped| *stopped) => BrowserCardAnswer::Ended { cause: "stopped" },
-        end = waiting.ended(APP_REVIEW_DEADLINE) => card_answer(end),
+    let ended = waiting.ended(APP_REVIEW_DEADLINE);
+    tokio::pin!(ended);
+    let answered = tokio::select! {
+        end = &mut ended => Some(end),
+        stopped = stop.wait_for(|stopped| *stopped) => {
+            drop(stopped);
+            None
+        }
+    };
+    let end = match answered {
+        Some(end) => end,
+        None => {
+            apps.withdraw(&review);
+            ended.await
+        }
+    };
+    match end {
+        ReviewEnd::Withdrawn { .. } if *stop.borrow() => {
+            BrowserCardAnswer::Ended { cause: "stopped" }
+        }
+        end => card_answer(end),
     }
+}
+
+fn answered_by_stop(stop: &watch::Receiver<bool>) -> bool {
+    *stop.borrow()
 }
 
 pub(super) fn card_answer(end: ReviewEnd) -> BrowserCardAnswer {

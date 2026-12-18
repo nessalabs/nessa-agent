@@ -368,6 +368,7 @@ fn policy() -> CedarBrowserPolicyEvaluator {
 struct Person<'a> {
     shown: Mutex<Vec<ReadReviewShown>>,
     answer: Box<dyn Fn() -> BrowserCardAnswer + Send + Sync + 'a>,
+    stopped: std::sync::atomic::AtomicBool,
 }
 
 impl<'a> Person<'a> {
@@ -375,6 +376,7 @@ impl<'a> Person<'a> {
         Self {
             shown: Mutex::new(Vec::new()),
             answer: Box::new(answer),
+            stopped: std::sync::atomic::AtomicBool::new(false),
         }
     }
 
@@ -388,6 +390,10 @@ impl BrowserReadReview for Person<'_> {
     async fn ask(&self, _: &BrowserTurn, shown: ReadReviewShown) -> BrowserCardAnswer {
         self.shown.lock().expect("shown").push(shown);
         (self.answer)()
+    }
+
+    fn stopped(&self) -> bool {
+        self.stopped.load(std::sync::atomic::Ordering::SeqCst)
     }
 }
 
@@ -1901,4 +1907,30 @@ async fn spec_bread_005_a_lost_card_audit_fails_the_tab_list() {
     )
     .await;
     assert_eq!(listed, Err("audit_failed"));
+}
+
+#[tokio::test]
+async fn spec_bread_005_an_answer_before_a_stop_is_audited_and_reads_nothing() {
+    let host = Host::new(AgentAccessMode::On);
+    let notes = quiet();
+    let person = Person::answering(|| BrowserCardAnswer::Allow { by: by() });
+    person
+        .stopped
+        .store(true, std::sync::atomic::Ordering::SeqCst);
+    let answer = run_with(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Ask, RulePrincipal::Owner, true),
+        "browser_read",
+        json!({"tab": "web:1"}),
+        &person,
+    )
+    .await;
+    assert_eq!(answer, Err("stopped"));
+    assert!(!host.calls.lock().unwrap().iter().any(|call| call == "read"));
+    assert_eq!(
+        answered(&notes),
+        [(ReviewChoice::Allowed, Some("owner".into()), None)]
+    );
 }

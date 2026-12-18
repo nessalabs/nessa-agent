@@ -148,6 +148,8 @@ pub enum BrowserCardAnswer {
 #[async_trait]
 pub trait BrowserReadReview: Send + Sync {
     async fn ask(&self, turn: &BrowserTurn, shown: ReadReviewShown) -> BrowserCardAnswer;
+
+    fn stopped(&self) -> bool;
 }
 
 pub struct BrowserPorts<'a> {
@@ -418,6 +420,9 @@ async fn review(
         rule,
     };
     note(ports.audit, answered).await?;
+    if ports.review.stopped() {
+        return Err("stopped");
+    }
     match choice {
         ReviewChoice::Allowed | ReviewChoice::AllowedAlways => {
             by.map(CardAnswerer::principal).ok_or("review_ended")
