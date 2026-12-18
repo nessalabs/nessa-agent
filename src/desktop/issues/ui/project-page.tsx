@@ -13,6 +13,7 @@ import {
   type ReactNode,
   type RefObject,
 } from "react"
+import { SearchField } from "@nessa-ui/react/search-field"
 import { useDispatch } from "react-redux"
 import { createPortal } from "react-dom"
 import type { IssueCard } from "@nessa/client"
@@ -1223,13 +1224,13 @@ function TabPanesMenu({
       <div className="project-park-menu-head">
         <p className="project-park-menu-title">{title}</p>
       </div>
-      <input
+      <SearchField
         className="project-park-search"
-        placeholder="Search this tab"
+        placeholder="Search"
         aria-label="Search this tab"
         value={query}
         autoFocus
-        onChange={(event) => setQuery(event.target.value)}
+        onValueChange={setQuery}
       />
       <div className="project-park-rows" role="list">
         {shown.map((row) => (
@@ -1542,13 +1543,13 @@ function ParkedDock({
             <p className="project-park-menu-title">Parked</p>
           </div>
           {count > dockFaces ? (
-            <input
+            <SearchField
               className="project-park-search"
-              placeholder="Search parked"
+              placeholder="Search"
               aria-label="Search parked"
               value={query}
               autoFocus
-              onChange={(event) => setQuery(event.target.value)}
+              onValueChange={setQuery}
             />
           ) : null}
           <div className="project-park-rows" role="list">

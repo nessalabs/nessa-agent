@@ -13,7 +13,7 @@
 
 .new-project-label {
   color: var(--desktop-ink-2, var(--foreground));
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
   font-weight: 500;
 }
 
@@ -62,7 +62,7 @@
 .new-project-hint {
   margin: 6px 0 0;
   color: var(--desktop-muted);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
 }
 
 .new-project-notes {
@@ -97,7 +97,7 @@
   background: none;
   color: var(--foreground);
   font: inherit;
-  font-size: 13px;
+  font-size: var(--desktop-text-body);
   outline: none;
 }
 
@@ -119,7 +119,7 @@
   border: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
   border-radius: var(--desktop-radius-pill);
   color: var(--desktop-muted);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
   animation: new-project-in var(--desktop-fast) cubic-bezier(0.23, 1, 0.32, 1);
 }
 
@@ -150,7 +150,7 @@
   align-items: center;
   gap: 8px;
   color: var(--desktop-muted);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
 }
 
 .new-project-where b {
@@ -161,7 +161,7 @@
 .new-project-text-button {
   margin-left: auto;
   color: var(--desktop-ink-2, var(--foreground));
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
 }
 
 .new-project-text-button:hover {
@@ -178,7 +178,7 @@
 .new-project-failure {
   flex: 1;
   color: var(--destructive, #e5484d);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
 }
 
 .new-project-kbd {

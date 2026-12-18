@@ -1829,6 +1829,7 @@ export const screens = [
       "src/desktop/browser/browser-surface.tsx",
       "src/desktop/browser/browser-view.css",
       "src/desktop/browser/browser-view.tsx",
+      "src/desktop/browser/sample-browser.tsx",
     ],
   },
   {

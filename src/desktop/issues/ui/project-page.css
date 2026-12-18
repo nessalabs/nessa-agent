@@ -67,9 +67,9 @@
   overflow: hidden;
   height: 30px;
   padding: 0 10px;
-  border-radius: 8px;
+  border-radius: var(--desktop-radius-sm);
   color: var(--desktop-muted);
-  font-size: 13px;
+  font-size: var(--desktop-text-body);
   white-space: nowrap;
   cursor: default;
   user-select: none;
@@ -412,7 +412,7 @@
   display: -webkit-box;
   margin: 0;
   overflow: hidden;
-  font-size: 13px;
+  font-size: var(--desktop-text-body);
   font-weight: 500;
   line-height: 1.35;
   -webkit-box-orient: vertical;
@@ -425,7 +425,7 @@
   gap: 6px;
   margin: 0;
   color: var(--desktop-muted);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
 }
 
 .project-tab-card-host > span {
@@ -482,7 +482,7 @@
   border-radius: var(--desktop-radius-pill);
   background: var(--issues-surface);
   color: var(--desktop-muted);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
   font-variant-numeric: tabular-nums;
   transition:
     background-color var(--desktop-fast) ease,
@@ -503,8 +503,7 @@
 }
 
 .project-park-pill:focus-visible,
-.project-park-close:focus-visible,
-.project-park-search:focus-visible {
+.project-park-close:focus-visible {
   border-color: var(--issues-line-2);
   outline: none;
 }
@@ -520,7 +519,7 @@
   place-items: center;
   width: 20px;
   height: 20px;
-  border-radius: 6px;
+  border-radius: var(--desktop-radius-xs);
   background: var(--issues-raised-fill, var(--panel));
   box-shadow: 0 0 0 1.5px var(--issues-surface);
   transition:
@@ -603,7 +602,7 @@
   border-radius: var(--desktop-radius-pill);
   background: var(--issues-hover);
   color: var(--desktop-ink-2);
-  font-size: 11px;
+  font-size: var(--desktop-text-caption);
 }
 
 .project-park-icon {
@@ -658,24 +657,17 @@
 
 .project-park-menu-title {
   color: var(--foreground);
-  font-size: 13px;
+  font-size: var(--desktop-text-body);
   font-weight: 600;
 }
 
 .project-park-menu-hint {
   color: var(--desktop-muted);
-  font-size: 11px;
+  font-size: var(--desktop-text-caption);
 }
 
 .project-park-search {
-  height: 30px;
-  margin: 0 2px;
-  padding: 0 10px;
-  border: 1px solid var(--issues-line);
-  border-radius: var(--desktop-radius-pill);
-  background: var(--issues-surface);
-  color: var(--foreground);
-  font-size: 12px;
+  margin: 0;
 }
 
 .project-park-rows {
@@ -689,7 +681,7 @@
   position: relative;
   display: flex;
   align-items: center;
-  border-radius: 8px;
+  border-radius: var(--desktop-radius-sm);
   transition: background-color var(--desktop-fast) ease;
 }
 
@@ -774,7 +766,7 @@
 .project-park-empty {
   padding: 12px 8px;
   color: var(--desktop-muted);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
 }
 
 .project-park-row-text {
@@ -793,12 +785,12 @@
 
 .project-park-row-title {
   color: var(--foreground);
-  font-size: 13px;
+  font-size: var(--desktop-text-body);
 }
 
 .project-park-row-line {
   color: var(--desktop-muted);
-  font-size: 11px;
+  font-size: var(--desktop-text-caption);
 }
 
 .project-park-close {
@@ -850,7 +842,7 @@
   border: 1px dashed var(--issues-line-2);
   border-radius: var(--desktop-radius-pill);
   color: var(--desktop-muted);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
   animation: project-park-hint-in var(--desktop-fast) var(--issues-ease);
   transition:
     border-color var(--desktop-fast) ease,
@@ -917,7 +909,7 @@
   background: #202124;
   box-shadow: 0 10px 30px rgb(0 0 0 / 0.45);
   color: var(--foreground);
-  font-size: 12px;
+  font-size: var(--desktop-text-footnote);
   white-space: nowrap;
   text-overflow: ellipsis;
   pointer-events: none;
@@ -996,7 +988,7 @@ body.is-parking * {
   gap: 6px;
   padding: 6px 12px;
   border: 0;
-  border-radius: 8px;
+  border-radius: var(--desktop-radius-sm);
   background: color-mix(in srgb, currentColor 8%, transparent);
   color: var(--foreground);
   font: inherit;
@@ -1042,7 +1034,7 @@ body.is-parking * {
 
 body.is-spinning-off [data-recents-zone] {
   background: color-mix(in oklab, var(--foreground) 6%, transparent);
-  border-radius: 8px;
+  border-radius: var(--desktop-radius-sm);
 }
 
 button.project-tab-icon {

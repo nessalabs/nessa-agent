@@ -16,7 +16,6 @@ import { focusInFront, performanceFocusClock } from "../../adapters/dom/focus"
 import { isMac } from "../../../adapters/platform"
 import { commandKey, commandLabel } from "../../../model/keyboard"
 import { agentName, agentOf } from "../../model/workspace-index"
-import { AppFace, projectFace } from "../../../ui/app-face/app-face"
 import { TerminalIcon } from "../terminals/terminal-icon"
 import { terminalAgentOf } from "../../model/terminal"
 import { switcherRows, type SwitcherRow } from "../../model/session-search"
@@ -136,7 +135,7 @@ export function QuickSwitcher({
       case "channel":
         return {
           leading: (
-            <AppFace face={projectFace(row.channel.id, row.channel.name)} size={16} />
+            <DesktopIcon name={row.channel.private ? "privateChannel" : "channel"} />
           ),
           title: <Highlight text={row.channel.name} hits={row.hits} />,
           meta: row.channel.topic,
