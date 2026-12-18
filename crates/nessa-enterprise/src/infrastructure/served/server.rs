@@ -21,6 +21,8 @@ pub struct ServedEndpoint {
     pub calls: Arc<AuthorityCalls>,
     pub clock: Arc<dyn Clock>,
     pub leading: Arc<dyn Fn() -> bool + Send + Sync>,
+    #[cfg(feature = "eval")]
+    pub eval_boot: Option<String>,
 }
 
 const HANDSHAKE_TIMEOUT: std::time::Duration = std::time::Duration::from_secs(10);
@@ -166,9 +168,15 @@ async fn handle_request(
             "response could not be encoded",
         );
     };
-    HttpResponse::builder()
+    let builder = HttpResponse::builder()
         .status(StatusCode::OK)
-        .header(header::CONTENT_TYPE, "application/json")
+        .header(header::CONTENT_TYPE, "application/json");
+    #[cfg(feature = "eval")]
+    let builder = match &endpoint.eval_boot {
+        Some(boot) => builder.header("x-nessa-eval-boot", boot.as_str()),
+        None => builder,
+    };
+    builder
         .body(Full::new(Bytes::from(encoded.to_string())))
         .expect("json response builds")
 }

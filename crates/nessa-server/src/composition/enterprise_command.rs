@@ -53,16 +53,34 @@ fn failed(what: &str) -> impl Fn(&dyn std::fmt::Display) -> RunError + '_ {
     move |error| RunError::Agent(format!("nessa enterprise: {what}: {error}"))
 }
 
+fn configured_max_age_ms() -> Result<u64, RunError> {
+    #[cfg(feature = "eval")]
+    if let Some(raw) = variable("NESSA_ENTERPRISE_MAX_AGE_MS") {
+        return raw
+            .parse::<u64>()
+            .ok()
+            .filter(|&value| value > 0)
+            .ok_or_else(|| {
+                RunError::Agent(
+                    "nessa enterprise: NESSA_ENTERPRISE_MAX_AGE_MS must be a positive integer"
+                        .into(),
+                )
+            });
+    }
+    Ok(DEFAULT_MAX_AGE_MS)
+}
+
 fn open_enterprise_store(
     leader: &Leader,
     clock: Arc<dyn Clock>,
 ) -> Result<Arc<SqlEnterpriseStore>, RunError> {
+    let max_age_ms = configured_max_age_ms()?;
     let opened = leader.sql(&ENTERPRISE).ok_or_else(|| {
         RunError::Agent("nessa enterprise: enterprise SQL store unavailable".into())
     })?;
     Ok(Arc::new(SqlEnterpriseStore::new(
         opened.store,
-        DEFAULT_MAX_AGE_MS,
+        max_age_ms,
         clock,
     )))
 }
@@ -103,11 +121,11 @@ async fn workload_credentials(
             shared.identity_directory.clone(),
             shared.deployment.replica_name(),
         )
-    } else if let Some(dir) = variable("NESSA_WORKLOAD_IDENTITY_DIR") {
+    } else if let Some(dir) = variable("NESSA_ENTERPRISE_IDENTITY_DIR") {
         (PathBuf::from(dir), "localhost".to_owned())
     } else {
         return Err(RunError::Agent(
-            "nessa enterprise: workload identity directory not configured (set NESSA_WORKLOAD_IDENTITY_DIR or shared deployment)".into(),
+            "nessa enterprise: workload identity directory not configured (set NESSA_ENTERPRISE_IDENTITY_DIR or shared deployment)".into(),
         ));
     };
     let identity = FileIdentity::new(directory, peer_name);
@@ -287,6 +305,8 @@ async fn serve_leading(
             .map_err(|error| failed("next tls root")(&error))?;
     }
     let fetch = Arc::new(Https::new().map_err(|error| failed("http client")(&error))?);
+    #[cfg(feature = "eval")]
+    let store_for_eval = store.clone();
     let checker = Arc::new(ServedCallerCheck::for_term(
         public_origin,
         store,
@@ -297,14 +317,49 @@ async fn serve_leading(
         .await
         .map_err(|error| RunError::Agent(format!("{listen}: cannot listen: {error}")))?;
     let leading: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(leader.leading());
+    #[cfg(feature = "eval")]
+    let eval_boot = variable("NESSA_ENTERPRISE_EVAL_BOOT")
+        .unwrap_or_else(|| format!("boot-{}-{}", std::process::id(), clock.unix_milliseconds()));
     let endpoint = Arc::new(ServedEndpoint {
         checker,
         calls: Arc::new(calls),
-        clock,
+        clock: clock.clone(),
         leading: leading.clone(),
+        #[cfg(feature = "eval")]
+        eval_boot: Some(eval_boot.clone()),
     });
 
+    #[cfg(feature = "eval")]
+    let eval_server = match variable("NESSA_ENTERPRISE_EVAL_LISTEN") {
+        Some(eval_listen) => {
+            let eval_listener = TcpListener::bind(&eval_listen).await.map_err(|error| {
+                RunError::Agent(format!("{eval_listen}: cannot listen: {error}"))
+            })?;
+            let max_age_ms = configured_max_age_ms()?;
+            Some((eval_listener, store_for_eval, eval_boot, max_age_ms))
+        }
+        None => None,
+    };
+
     let (_shutdown_tx, shutdown_rx) = oneshot::channel();
+    #[cfg(feature = "eval")]
+    if let Some((eval_listener, eval_store, boot, max_age_ms)) = eval_server {
+        let (_eval_shutdown_tx, eval_shutdown_rx) = oneshot::channel();
+        tokio::select! {
+            () = serve_on(listener, accepting, endpoint, shutdown_rx) => {}
+            () = nessa_enterprise::infrastructure::served::eval_records::serve_eval_on(
+                eval_listener,
+                eval_store,
+                boot,
+                max_age_ms,
+                eval_shutdown_rx,
+            ) => {}
+            () = finisher.run() => {}
+            () = wait_for_stop(leading) => {}
+        }
+        return Ok(());
+    }
+
     tokio::select! {
         () = serve_on(listener, accepting, endpoint, shutdown_rx) => {}
         () = finisher.run() => {}
@@ -386,6 +441,12 @@ async fn issue_authority_invite(
 }
 
 async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
+    #[cfg(not(feature = "eval"))]
+    if !options.of_ones.is_empty() {
+        return Err(RunError::Agent(
+            "nessa enterprise found: --of-one is only available in eval builds".into(),
+        ));
+    }
     let enterprise_id =
         EnterpriseId::new(options.id).map_err(|error| failed("enterprise id")(&error))?;
     let enterprise_name =
@@ -433,6 +494,8 @@ async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
                 display_name: founder_name,
             },
         });
+        #[cfg(feature = "eval")]
+        let of_one_identity = record.identity().clone();
         let revision = match store.found(record, &Actor::Authority).await {
             StoreAnswer::Committed(revision) => revision,
             StoreAnswer::Refused(refusal) => {
@@ -447,6 +510,55 @@ async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
                 )));
             }
         };
+        #[cfg(feature = "eval")]
+        let mut seeded_of_ones = Vec::new();
+        #[cfg(feature = "eval")]
+        for (raw_org, raw_key) in &options.of_ones {
+            use base64::Engine as _;
+            let org_id = nessa_auth::domain::OrganizationId::new(raw_org.clone())
+                .map_err(|error| failed("of-one organization id")(&error))?;
+            let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
+                .decode(raw_key)
+                .map_err(|error| failed("of-one key base64url")(&error))?;
+            let key_bytes: [u8; nessa_auth::domain::pairing::DeviceKey::LENGTH] =
+                decoded.try_into().map_err(|_| {
+                    RunError::Agent("nessa enterprise: of-one key must be 32 bytes".into())
+                })?;
+            let device_key = nessa_auth::domain::pairing::DeviceKey::new(key_bytes);
+            let of_one_id = EnterpriseId::new(format!("of-one-{}", org_id.as_str()))
+                .map_err(|error| failed("of-one enterprise id")(&error))?;
+            let of_one_name = EnterpriseName::new(org_id.as_str())
+                .map_err(|error| failed("of-one enterprise name")(&error))?;
+            let of_one_org_name =
+                OrgName::new(org_id.as_str()).map_err(|error| failed("of-one org name")(&error))?;
+            let of_one_keys = nessa_enterprise::domain::OrgKeys::new(vec![device_key])
+                .map_err(|error| failed("of-one org keys")(&error))?;
+            let of_one_record = nessa_enterprise::domain::EnterpriseRecord::of_one(
+                nessa_enterprise::domain::EnterpriseOfOne {
+                    id: of_one_id.clone(),
+                    name: of_one_name,
+                    identity: of_one_identity.clone(),
+                    organization: org_id.clone(),
+                    organization_name: of_one_org_name,
+                    keys: of_one_keys,
+                    origin: None,
+                },
+            );
+            match store.found(of_one_record, &Actor::Authority).await {
+                StoreAnswer::Committed(_) => {
+                    seeded_of_ones.push(serde_json::json!({
+                        "organization": org_id.as_str(),
+                        "ofOne": of_one_id.as_str(),
+                    }));
+                }
+                other => {
+                    return Err(RunError::Agent(format!(
+                        "nessa enterprise found: seed of-one {} failed ({other:?})",
+                        org_id.as_str()
+                    )));
+                }
+            }
+        }
         let invite_json = match (first_org, invite_context) {
             (Some(org_name), Some(context)) => Some(
                 issue_authority_invite(
@@ -468,6 +580,10 @@ async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
         });
         if let Some(invite) = invite_json {
             output["invite"] = invite;
+        }
+        #[cfg(feature = "eval")]
+        if !seeded_of_ones.is_empty() {
+            output["ofOnes"] = serde_json::Value::Array(seeded_of_ones);
         }
         let line = format!("{output}\n");
         let _ = std::io::stdout().write_all(line.as_bytes());

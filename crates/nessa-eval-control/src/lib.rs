@@ -30,15 +30,18 @@ pub enum Flag {
     /// Cedar, as product admission asks it, answers that it cannot evaluate
     /// now: a policy store outage.
     PolicyUnavailable,
+    /// The enterprise SQL store answers `Unavailable` on `apply` and `found`.
+    EnterpriseStoreUnavailable,
 }
 
 impl Flag {
     /// Every flag.
-    pub const ALL: [Flag; 4] = [
+    pub const ALL: [Flag; 5] = [
         Flag::StoreFenceOff,
         Flag::ArtifactDrainHeld,
         Flag::AccessUnavailable,
         Flag::PolicyUnavailable,
+        Flag::EnterpriseStoreUnavailable,
     ];
 
     /// The flag's name in `faults.json`.
@@ -48,6 +51,7 @@ impl Flag {
             Flag::ArtifactDrainHeld => "artifact-drain-held",
             Flag::AccessUnavailable => "access-unavailable",
             Flag::PolicyUnavailable => "policy-unavailable",
+            Flag::EnterpriseStoreUnavailable => "enterprise-store-unavailable",
         }
     }
 
