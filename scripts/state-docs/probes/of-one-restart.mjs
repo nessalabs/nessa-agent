@@ -74,4 +74,10 @@ export const probes = [
     expectedRules: ["Witness"],
     mutate: witness("NoRunAfterRestore"),
   },
+  {
+    document,
+    name: "Witness: the gateway runs again at its last start after two losses",
+    expectedRules: ["Witness"],
+    mutate: witness("NoRunAfterTwoLosses"),
+  },
 ]

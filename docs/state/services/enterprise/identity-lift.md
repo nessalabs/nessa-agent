@@ -85,12 +85,15 @@ organization of the enterprise.
 
 - `PrincipalIsPerson`: the organization's principal for the pair is the
   person the enterprise bound it to, and it never made another.
-- `AdmitOnlyListedActive`: a window is admitted only from a view that lists
-  its person Active. A restarted organization holds its kept view; with no
-  view it admits no one.
+- `AdmitOnlyListedActive`: a window is admitted only for a person the
+  enterprise listed Active to the organization at the revision of the view
+  it admits from (the model writes the enterprise's truth down at each
+  revision, apart from the view). A restarted organization holds its kept
+  view; with no view it admits no one.
 - `NoServeOut`: no request is served while the view has the person out.
   Requests check this themselves; the sweep only ends sessions sooner.
-- `NoBindForRemoved`: the enterprise answers no bind for a removed person.
+- `NoBindForRemoved`: no organization comes to carry a person after an
+  admin removed them.
 - `RemovalReachesView`: once the organization holds a view at or after an
   admin's removal, that view has the person out.
 - `FirstSignInListed`: a bound, Active person's sign-in always has a view to
@@ -121,7 +124,7 @@ view order and age are [the view](view.md)'s. Revisions stop at 3.
 
 `scripts/state-docs/probes/identity-lift.mjs` turns off one guard at a time.
 Each control was also checked against every rule alone, with the healthy
-guard removed: each breaks only the rule below.
+guard removed: each breaks only the rules below.
 
 | Probe | Expected to break |
 | --- | --- |
@@ -131,7 +134,7 @@ guard removed: each breaks only the rule below.
 | Serve a request on the session alone, without the view's standing | `NoServeOut` |
 | Hold no view after a restart and admit a member the registry already has | `AdmitOnlyListedActive` |
 | Answer a bind for a removed person | `NoBindForRemoved` |
-| Leave an admin's removal out of the standing a view carries | `RemovalReachesView` |
+| Leave an admin's removal out of the standing a view carries | `RemovalReachesView` (and `AdmitOnlyListedActive`: the removed person is admitted) |
 
 Witnesses: a window is admitted, also in a served enterprise; a window signs
 in again after its principal was made; a view lists a person who is out; a

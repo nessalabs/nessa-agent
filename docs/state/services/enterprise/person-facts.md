@@ -48,23 +48,30 @@ removal would be final. So each writer gets its own fields.
 | Membership role, ended locally | the organization's registry |
 
 A follower write is an authority change that never meets the last-admin
-rule. In an enterprise of one that takes the provider's role, the registry
-writes a provider demotion as the provider's cause, which the organization's
-own last-admin guard (IDP-010, for the organization admin's role writes)
-does not refuse; the remedy for a provider that took out the last admin is
-to list an admin again at the provider, or the gateway's local owner
-recovery. `person.recoverAdmin` is for a served enterprise only.
+rule, so the follower's cursor always advances. The role is the
+organization's write: in an enterprise of one that takes the provider's
+role, a provider demotion of the organization's last admin is not written
+(contracts rule 7, IDP-010); the registry keeps the admin, records the
+provider's role it did not apply, and writes it once another admin exists.
+A provider that stops listing the last admin leaves them out (standing is
+the enterprise's); the remedy is to list them again at the provider, or
+the gateway's local owner recovery. `person.recoverAdmin` is for a served
+enterprise only.
 
 ## Rules
 
-- `AdminDecisionHolds`: the standing derived for views is out while the
-  admin's decision is not Active, and Removed exactly when the admin
-  removed the person, whatever the provider says.
+- `AdminDecisionHolds`: every view the organization applies at or after an
+  admin's decision has the person out while that decision is not Active,
+  and Removed exactly when the admin removed them, whatever the provider
+  says.
 - `LocalEndHolds`: a membership the organization ended stays ended, whatever
   later views say.
 - `RoleIsTheOrgs`: the role is the provider's as last applied only where the
   organization takes it (an enterprise of one), and the organization admin's
   otherwise; a provider fact never writes the registry.
+- `LastAdminKept`: the organization's last admin stays an admin (contracts
+  rule 7): a provider demotion of the last admin is not written; the
+  registry keeps the admin and records why.
 
 ## Bounded rule model
 
@@ -80,7 +87,8 @@ split as standing and are not modelled. Sessions are
 ## Negative controls and witnesses
 
 `scripts/state-docs/probes/person-facts.mjs`; each control breaks only its
-rule, also checked one rule at a time.
+rule, also checked one rule at a time, except that a follower writing the
+role directly also demotes the last admin (`LastAdminKept`).
 
 | Probe | Expected to break |
 | --- | --- |
@@ -88,8 +96,9 @@ rule, also checked one rule at a time.
 | Let a view showing the person Active open a membership the organization ended | `LocalEndHolds` |
 | Let a provider role fact write the organization's role directly | `RoleIsTheOrgs` |
 | Take the provider's role in an organization of a served enterprise | `RoleIsTheOrgs` |
+| Write a provider demotion of the organization's last admin through | `LastAdminKept` |
 
 Witnesses: the provider adds the person back; an organization admin, or the
 provider, makes them an admin; the provider alone has them out; the
-organization ends the membership; an admin removes them; the provider
-demotes an admin.
+organization ends the membership; an admin removes them; the registry
+keeps its last admin against a provider demotion.

@@ -72,15 +72,30 @@ the matching copies, or reset the deployment's people (alpha: no migration).
 - `SourceFollowsSettings`: a running enterprise of one signs people in under
   the deployment's issuer. Switching issuer gives every person new ids under
   the new one, as today's hashed ids do; switching back finds the old ones.
-- `RefusesOnlyOnLoss`: a start refuses only after a store was lost or
-  restored.
+- `RefusesOnlyOnLoss`: the last start refused only if a store was lost or
+  restored since the last start that ran, so a deployment whose stores are
+  back in step runs again (a check that kept refusing after a re-pin breaks
+  it).
 
 ## Bounded rule model
 
 One pair, two issuers, three starts. The operator copies the record once,
 while the gateway is stopped. Then at most one of: the record restored from
 that copy (an empty copy is a lost store), the keyring lost, the link store
-lost; or the record and the link store both. Revisions stop at 3.
+lost; or the record and the link store both in the same stop. Revisions stop
+at 3.
+
+Not modelled, and why:
+- **Keyring restored from before a rotation.** This model has no rotation.
+  The start check in code is that the keyring's current key is the pinned
+  key or one `PinnedKeys::behind` reaches through kept rotations; any other
+  key refuses.
+- **Record restored and link store lost together, after an admin removal.**
+  No check can see the removal the copy lacks, so the person comes back
+  Active. Accepted, and said in the refusal's recovery advice: restore the
+  record and the link store from the same moment.
+- **The registry.** It is not in the leader's store set and does not move
+  with these three; the members check compares it with the record.
 
 ## Negative controls and witnesses
 
@@ -99,4 +114,5 @@ enterprise's record also takes the view back to that record's revision.
 
 Witnesses: the gateway restarts; the pair is bound under both issuers; a
 start refuses; the organization pins again after its link store was lost;
-the gateway runs on a record restored from a copy.
+the gateway runs on a record restored from a copy; the gateway runs at its
+last start after two losses.

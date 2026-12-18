@@ -34,6 +34,12 @@ export const probes = [
   },
   {
     document,
+    name: "Write a provider demotion of the organization's last admin through",
+    expectedRules: ["LastAdminKept"],
+    mutate: off("KeepLastAdmin"),
+  },
+  {
+    document,
     name: "Witness: the provider adds the person back",
     expectedRules: ["Witness"],
     mutate: witness("NoReAdd"),
@@ -70,8 +76,8 @@ export const probes = [
   },
   {
     document,
-    name: "Witness: the provider demotes an admin",
+    name: "Witness: the registry keeps its last admin against a provider demotion",
     expectedRules: ["Witness"],
-    mutate: witness("NoDemotion"),
+    mutate: witness("NoKeptAdmin"),
   },
 ]

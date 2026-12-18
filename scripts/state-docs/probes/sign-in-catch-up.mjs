@@ -16,15 +16,21 @@ export const probes = [
   },
   {
     document,
-    name: "Admit while the view says the follower is catching up",
+    name: "Admit a sign-in that reached the authority while the view says the follower is catching up",
     expectedRules: ["NoAdmitBehindProvider"],
     mutate: off("CatchUpBeforeAdmit"),
   },
   {
     document,
     name: "Answer a bind while the follower is catching up",
-    expectedRules: ["NoBindWhenBehind"],
+    expectedRules: ["NoBindForGonePair"],
     mutate: off("BindGuard"),
+  },
+  {
+    document,
+    name: "During an outage, require the held view to say the follower has caught up",
+    expectedRules: ["NoOutageLockout"],
+    mutate: off("HeldViewInOutage"),
   },
   {
     document,

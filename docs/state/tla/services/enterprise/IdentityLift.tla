@@ -49,12 +49,13 @@ VARIABLES
   session,  \* the window holds a session                        owner: the org
   minted,   \* ghost: every principal the org ever made
   servedOut,\* ghost: a request was served while the org's view had k out
-  badBind,  \* ghost: a bind was answered for a removed person
+  badBind,  \* ghost: an organization came to carry the person after an admin removed them
   blind,    \* ghost: a window was admitted from a view that does not list its person Active
-  stuck     \* ghost: a bound, Active, unended pair's sign-in had nothing to wait for
+  stuck,    \* ghost: a bound, Active, unended pair's sign-in had nothing to wait for
+  hist      \* ghost: [rev -> [p, on]]: whom the enterprise listed Active to the org at each revision
 
 vars == <<mode, listed, erev, bound, plisted, removed, remRev, carried, member,
-          view, pend, principal, session, minted, servedOut, badBind, blind, stuck>>
+          view, pend, principal, session, minted, servedOut, badBind, blind, stuck, hist>>
 
 NoView == [rev |-> 0, bound |-> None, active |-> FALSE]
 NoPend == [p |-> None, rev |-> -1]
@@ -67,10 +68,11 @@ Init ==
   /\ view = NoView /\ pend = NoPend
   /\ principal = None /\ session = FALSE
   /\ minted = {} /\ servedOut = FALSE /\ badBind = FALSE /\ blind = FALSE /\ stuck = FALSE
+  /\ hist = [r \in 0..MaxRev |-> [p |-> None, on |-> FALSE]]
 
 Ent == <<erev, bound, plisted, removed, remRev, carried>>
 Org == <<member, view, pend, principal, session, minted>>
-Ghosts == <<servedOut, badBind, blind, stuck>>
+Ghosts == <<servedOut, blind, stuck>>
 
 Active == plisted /\ (RemovalInView => ~removed)
 Listed == mode = "ofOne" \/ (IF ListCarried THEN carried ELSE member)
@@ -112,10 +114,9 @@ Bind ==
   /\ pend = NoPend /\ ~session
   /\ IF view.bound # None THEN
        /\ pend' = [p |-> view.bound, rev |-> view.rev]
-       /\ UNCHANGED <<Ent, badBind>>
+       /\ UNCHANGED Ent
      ELSE
        /\ BindRefusesRemoved => ~removed
-       /\ badBind' = (badBind \/ removed)
        /\ IF bound = None THEN
             /\ erev < MaxRev
             /\ bound' = CHOOSE n \in NewIds : TRUE
@@ -166,11 +167,11 @@ Admit ==
         /\ ListedInView => ListsActive(pend.p)
      \/ ~PersistView /\ view = NoView /\ principal # None
   /\ pend' = NoPend /\ session' = TRUE
-  /\ blind' = (blind \/ ~ListsActive(pend.p))
+  /\ blind' = (blind \/ hist[view.rev].p # pend.p \/ ~hist[view.rev].on)
   /\ principal' = IF principal # None THEN principal
                   ELSE IF PrincipalFromPerson THEN pend.p ELSE "hashed"
   /\ minted' = minted \cup {principal'}
-  /\ UNCHANGED <<mode, listed, member, view, servedOut, badBind, stuck>> /\ UNCHANGED Ent
+  /\ UNCHANGED <<mode, listed, member, view, servedOut, stuck>> /\ UNCHANGED Ent
 
 \* A sign-in finds the enterprise's current view does not list its person
 \* though the enterprise has them Active: nothing it can wait for admits it.
@@ -178,14 +179,14 @@ Starve ==
   /\ pend # NoPend /\ view.rev >= erev /\ bound # None /\ Active /\ ~Listed
   /\ stuck' = TRUE
   /\ UNCHANGED <<mode, listed, member, view, pend, principal, session, minted>>
-  /\ UNCHANGED Ent /\ UNCHANGED <<servedOut, badBind, blind>>
+  /\ UNCHANGED Ent /\ UNCHANGED <<servedOut, blind>>
 
 \* A request on the window's session reads the view's standing.
 Request ==
   /\ session
   /\ CheckEachRequest => view.active
   /\ servedOut' = (servedOut \/ ~view.active)
-  /\ UNCHANGED <<mode, listed, badBind, blind, stuck>> /\ UNCHANGED Ent
+  /\ UNCHANGED <<mode, listed, blind, stuck>> /\ UNCHANGED Ent
   /\ UNCHANGED Org
 
 \* The org restarts: the session and a sign-in in progress end; the view it
@@ -205,13 +206,16 @@ PrincipalIsPerson ==
   /\ principal \in {None, bound}
   /\ minted \subseteq {bound}
 
-\* A window is admitted only from a view that lists its person Active.
+\* A window is admitted only for a person the enterprise listed Active to
+\* the organization at the revision of the view the organization admits
+\* from (with no view held, revision 0, when no one is listed).
 AdmitOnlyListedActive == ~blind
 
 \* No request is served while the org's view has k out of Active.
 NoServeOut == ~servedOut
 
-\* No bind is answered for a removed person.
+\* No organization comes to carry a person after an admin removed them:
+\* the enterprise answers no bind for a removed person.
 NoBindForRemoved == ~badBind
 
 \* Once the org holds a view at or after an admin's removal, that view has
@@ -234,10 +238,17 @@ Healthy ==
   /\ PrincipalIsPerson /\ AdmitOnlyListedActive /\ NoServeOut /\ NoBindForRemoved
   /\ RemovalReachesView /\ FirstSignInListed
 
+\* The enterprise's truth at a revision: the person it lists Active to the
+\* organization, written down as each revision commits.
+Truth == [p |-> IF Listed THEN bound ELSE None,
+          on |-> Listed /\ plisted /\ ~removed /\ bound # None]
+
 Next ==
   /\ Healthy
   /\ \/ Provider \/ Follow \/ Remove
      \/ Bind \/ Admit \/ Starve \/ Request \/ Sweep \/ Apply \/ Publish \/ Restart
+  /\ hist' = IF erev' # erev THEN [hist EXCEPT ![erev'] = Truth'] ELSE hist
+  /\ badBind' = (badBind \/ (removed /\ ~carried /\ carried'))
 
 Spec == Init /\ [][Next]_vars
 

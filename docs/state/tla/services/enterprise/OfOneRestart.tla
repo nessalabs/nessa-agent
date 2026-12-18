@@ -49,20 +49,22 @@ VARIABLES
   pinEnt,   \* the enterprise the organization pinned, or None    owner: the link store
   vrev,     \* the revision of the last view the org applied      owner: the link store
   members,  \* principals the registry holds for k                owner: the org registry
-  lost,     \* which stores were lost or restored
+  lost,     \* which stores were lost or restored since the last start that ran
+  ever,     \* ghost: every store lost or restored so far
+  losses,   \* how many losses or restores so far
   starts,   \* how many starts so far
   seen,     \* ghost: [Issuers -> id or None]: the first id k was given under each issuer
   back,     \* ghost: the org applied a view older than one it held
   refused   \* ghost: a start refused
 
-vars == <<settings, up, rec, copy, key, pinned, pinEnt, vrev, members, lost, starts,
+vars == <<settings, up, rec, copy, key, pinned, pinEnt, vrev, members, lost, ever, losses, starts,
           seen, back, refused>>
 
 Init ==
   /\ settings \in Issuers /\ up = FALSE
   /\ rec = NoRecord /\ copy = NoRecord
   /\ key = None /\ pinned = None /\ pinEnt = None /\ vrev = 0 /\ members = {}
-  /\ lost = {} /\ starts = 0 /\ seen = [i \in Issuers |-> None] /\ back = FALSE /\ refused = FALSE
+  /\ lost = {} /\ ever = {} /\ losses = 0 /\ starts = 0 /\ seen = [i \in Issuers |-> None] /\ back = FALSE /\ refused = FALSE
 
 Persons(r) == {r.binds[i] : i \in Issuers} \ {None}
 Used == Persons(rec) \cup Persons(copy) \cup {seen[i] : i \in Issuers}
@@ -92,46 +94,49 @@ Start ==
                 \/ RefuseNewKey /\ key = None /\ pinned # None
      IN
      IF bad \/ r2.rev > MaxRev THEN
-       /\ refused' = (bad \/ refused)
-       /\ UNCHANGED <<up, rec, key, pinned, pinEnt, vrev, back>>
+       /\ refused' = bad
+       /\ UNCHANGED <<up, rec, key, pinned, pinEnt, vrev, back, lost>>
      ELSE
-       /\ up' = TRUE /\ rec' = r2 /\ UNCHANGED refused
+       /\ up' = TRUE /\ rec' = r2 /\ lost' = {} /\ refused' = FALSE
        /\ LET k2 == IF key # None THEN key ELSE CHOOSE q \in Keys : q # pinned
           IN /\ key' = k2
              /\ pinned' = IF pinned = None THEN k2 ELSE pinned
        /\ pinEnt' = IF pinEnt = None THEN r2.eid ELSE pinEnt
        /\ vrev' = r2.rev /\ back' = (back \/ r2.rev < vrev)
-  /\ UNCHANGED <<settings, copy, members, lost, seen>>
+  /\ UNCHANGED <<settings, copy, members, ever, losses, seen>>
 
 Stop ==
   /\ up /\ up' = FALSE
-  /\ UNCHANGED <<settings, rec, copy, key, pinned, pinEnt, vrev, members, lost, starts,
+  /\ UNCHANGED <<settings, rec, copy, key, pinned, pinEnt, vrev, members, lost, ever, losses, starts,
                  seen, back, refused>>
 
 \* The deployment's issuer changes while the gateway is stopped.
 Configure ==
   /\ ~up /\ \E i \in Issuers \ {settings} : settings' = i
-  /\ UNCHANGED <<up, rec, copy, key, pinned, pinEnt, vrev, members, lost, starts,
+  /\ UNCHANGED <<up, rec, copy, key, pinned, pinEnt, vrev, members, lost, ever, losses, starts,
                  seen, back, refused>>
 
 \* The operator copies the record, once, while the gateway is stopped.
 Backup ==
   /\ ~up /\ copy = NoRecord /\ rec # NoRecord /\ "store" \notin lost
   /\ copy' = rec
-  /\ UNCHANGED <<settings, up, rec, key, pinned, pinEnt, vrev, members, lost, starts,
+  /\ UNCHANGED <<settings, up, rec, key, pinned, pinEnt, vrev, members, lost, ever, losses, starts,
                  seen, back, refused>>
 
 \* While the gateway is stopped, the record is restored from the copy (an
 \* empty copy is a lost store), or the keyring or the link store is lost.
-\* At most one, or the record and the link store both.
+\* At most one such event per behavior, or the record and the link store
+\* both while the gateway is stopped once (each other pair is refused by
+\* the check of the first store alone).
 Lose ==
-  /\ ~up /\ lost \in {{}, {"link"}, {"store"}}
+  /\ ~up /\ (losses = 0 \/ (losses = 1 /\ lost \in {{"store"}, {"link"}})) /\ losses' = losses + 1
   /\ \/ "store" \notin lost /\ rec # copy /\ lost' = lost \cup {"store"}
         /\ rec' = copy /\ UNCHANGED <<key, pinned, pinEnt, vrev>>
      \/ lost = {} /\ key # None /\ lost' = lost \cup {"key"}
         /\ key' = None /\ UNCHANGED <<rec, pinned, pinEnt, vrev>>
      \/ "link" \notin lost /\ pinned # None /\ lost' = lost \cup {"link"}
         /\ pinned' = None /\ pinEnt' = None /\ vrev' = 0 /\ UNCHANGED <<rec, key>>
+  /\ ever' = ever \cup lost'
   /\ UNCHANGED <<settings, up, copy, members, starts, seen, back, refused>>
 
 \* k signs in under the record's sign-in source and gets the person bound
@@ -147,7 +152,7 @@ SignIn ==
        /\ seen' = IF seen[rec.source] = None THEN [seen EXCEPT ![rec.source] = n] ELSE seen
        /\ members' = members \cup {n}
      ELSE UNCHANGED <<rec, vrev, seen, members>>
-  /\ UNCHANGED <<settings, up, copy, key, pinned, pinEnt, lost, starts, back, refused>>
+  /\ UNCHANGED <<settings, up, copy, key, pinned, pinEnt, lost, ever, losses, starts, back, refused>>
 
 \* ---- rules ----
 
@@ -167,7 +172,8 @@ ViewNeverGoesBack == ~back
 \* A running enterprise of one signs in people under the deployment's issuer.
 SourceFollowsSettings == up => rec.source = settings
 
-\* A start refuses only after a store was lost or restored.
+\* The last start refused only if a store was lost or restored since the
+\* last start that ran: once the stores are back in step, the gateway runs.
 RefusesOnlyOnLoss == refused => lost # {}
 
 TypeOK ==
@@ -191,8 +197,9 @@ Spec == Init /\ [][Next]_vars
 NoRestart == starts < 2
 NoSecondIssuer == ~(rec.binds["i1"] # None /\ rec.binds["i2"] # None)
 NoRefusal == ~refused
-NoRepinAfterLostLink == ~(up /\ "link" \in lost /\ pinned # None)
-NoRunAfterRestore == ~(up /\ "store" \in lost /\ rec.eid # None)
+NoRepinAfterLostLink == ~(up /\ "link" \in ever /\ pinned # None)
+NoRunAfterRestore == ~(up /\ "store" \in ever /\ rec.eid # None)
+NoRunAfterTwoLosses == ~(up /\ losses = 2 /\ starts = MaxStarts)
 
 Witness == TRUE
 =============================================================================
