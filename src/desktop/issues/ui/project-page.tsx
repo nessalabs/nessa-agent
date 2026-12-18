@@ -567,7 +567,9 @@ function TabStrip({
           <ParkedDock project={project} parking={parking} favicons={favicons} />
           {projectMockOn ? (
             <>
-              <span className="project-tabs-rule" aria-hidden />
+              {parking.parked.length > 0 ? (
+                <span className="project-tabs-rule" aria-hidden />
+              ) : null}
               <AddButton
                 shortcut={shortcutOf(pageKeys, "newTab")}
                 onAdd={() => dispatch(issuesActions.newTabAdded({ project }))}
