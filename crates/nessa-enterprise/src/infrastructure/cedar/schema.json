@@ -373,6 +373,21 @@
             "additionalAttributes": false
           }
         }
+      },
+      "view": {
+        "appliesTo": {
+          "principalTypes": [
+            "Organization"
+          ],
+          "resourceTypes": [
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
       }
     }
   }

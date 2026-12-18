@@ -1,12 +1,12 @@
-use crate::application::SignedView;
+use crate::application::{AdminChange, Answer, Call, ErrorCode, SignedView};
 use crate::domain::{
     Acceptance, AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseName,
     EnterpriseView, HeldMark, IdentitySource, InviteId, Issuer, JoiningPeople, JoiningPerson,
     Membership, MembershipSource, Milliseconds, OrgEntry, OrgKeys, OrgName, OrgPolicy,
-    OrgPublication, OrgState, PersonId, PersonRecord, PublicationParts, Recovery, Refusal,
-    Revision, ShareSubject, Sharing, Standing, Subject, TeamEntry, TeamMembers, VerifiedEmail,
-    ViewOffer, ViewParts, MAX_ENTERPRISE_ADMINS, MAX_KEPT_ROTATIONS, MAX_NEEDS,
-    MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, SIGNATURE_BYTES,
+    OrgPublication, OrgState, PersonId, PersonRecord, PublicationParts, Recovery, Revision,
+    ShareSubject, Sharing, Standing, Subject, TeamEntry, TeamMembers, VerifiedEmail, ViewOffer,
+    ViewParts, MAX_ENTERPRISE_ADMINS, MAX_KEPT_ROTATIONS, MAX_NEEDS, MAX_PUBLISHED_PEOPLE,
+    MAX_PUBLISHED_TEAMS, SIGNATURE_BYTES,
 };
 use crate::domain::{AuthorityRotation, SignedRotation};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -71,137 +71,10 @@ fn malformed(what: impl std::fmt::Display) -> WireError {
     WireError(what.to_string())
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ErrorCode {
-    Refused(Refusal),
-    Conflict,
-    UnknownEnterprise,
-    Busy,
-    Unavailable,
-    Malformed,
-}
-
-impl ErrorCode {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Refused(refusal) => refusal.as_str(),
-            Self::Conflict => "conflict",
-            Self::UnknownEnterprise => "unknown_enterprise",
-            Self::Busy => "busy",
-            Self::Unavailable => "unavailable",
-            Self::Malformed => "malformed",
-        }
-    }
-
-    pub fn all() -> Vec<Self> {
-        Refusal::ALL
-            .into_iter()
-            .map(Self::Refused)
-            .chain([
-                Self::Conflict,
-                Self::UnknownEnterprise,
-                Self::Busy,
-                Self::Unavailable,
-                Self::Malformed,
-            ])
-            .collect()
-    }
-
-    fn parse(text: &str) -> Option<Self> {
-        Self::all().into_iter().find(|code| code.as_str() == text)
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum AdminChange {
-    Invite {
-        organization_name: OrgName,
-        expires_at_ms: Milliseconds,
-    },
-    WithdrawInvite {
-        invite: InviteId,
-    },
-    RemoveOrg {
-        organization: OrganizationId,
-    },
-    SetPolicy {
-        policy: OrgPolicy,
-    },
-    SetIdentity {
-        identity: IdentitySource,
-    },
-    SetAdmins {
-        admins: AdminSet,
-    },
-    Rename {
-        person: PersonId,
-        display_name: PersonName,
-    },
-    Suspend {
-        person: PersonId,
-    },
-    Restore {
-        person: PersonId,
-    },
-    Remove {
-        person: PersonId,
-    },
-    RecoverAdmin {
-        organization: OrganizationId,
-        person: PersonId,
-    },
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Call {
-    View {
-        organization: OrganizationId,
-        after: Option<HeldMark>,
-    },
-    Publish {
-        publication: OrgPublication,
-    },
-    Join {
-        acceptance: Acceptance,
-        proof: [u8; SIGNATURE_BYTES],
-    },
-    Leave {
-        organization: OrganizationId,
-    },
-    Bind {
-        binding: Binding,
-        email: Option<VerifiedEmail>,
-        display_name: PersonName,
-    },
-    Offer {
-        subject: ShareSubject,
-        offer_revision: Revision,
-    },
-    WithdrawOffer {
-        subject: ShareSubject,
-        offer_revision: Revision,
-    },
-    Admin {
-        session: String,
-        expected: Revision,
-        change: AdminChange,
-    },
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Request {
     pub id: String,
     pub call: Call,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Answer {
-    View(SignedView),
-    NotModified,
-    Committed(Revision),
-    Unchanged,
-    Bound(PersonId),
-    Error { code: ErrorCode, message: String },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

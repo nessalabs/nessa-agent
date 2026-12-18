@@ -1,8 +1,10 @@
 mod authority;
+mod calls;
 mod ports;
 mod transaction;
 
 pub use authority::{Authority, BindAnswer, MAX_ATTEMPTS};
+pub use calls::{AdminChange, Answer, AuthorityCalls, Call, Caller, ErrorCode};
 pub use ports::{
     EnterpriseFeed, EnterpriseIdSource, EnterprisePolicyEvaluator, EnterpriseSigner,
     EnterpriseStore, Received, SignedView, SignedViewCheck, SignerFault, StoreAnswer, StoreFacts,
