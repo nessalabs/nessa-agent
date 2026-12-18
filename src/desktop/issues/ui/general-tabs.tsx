@@ -21,21 +21,17 @@ import {
   parkSpace,
   showProject,
 } from "../adapters/store/project-tabs-commands"
-import { isGeneral } from "../model/general-tabs"
-import { noTabs, shownFront, type ProjectTabs } from "../model/project-tabs"
+import { isGeneral, spacesOf } from "../model/general-tabs"
+import {
+  noTabs,
+  shownFront,
+  type ProjectTab,
+  type ProjectTabs,
+} from "../model/project-tabs"
 import { useStripShown, useTabLabel } from "./project-page"
 import { dragRow, type RowDrop } from "./recents-drag"
 
 type WithIssues = { issues: IssuesState }
-
-const emptySpaces: readonly string[] = []
-
-function spacesOf(projects: Readonly<Record<string, ProjectTabs>>): readonly string[] {
-  const spaces = Object.keys(projects).filter(
-    (project) => isGeneral(project) && (projects[project]?.tabs.length ?? 0) > 0,
-  )
-  return spaces.length > 0 ? spaces : emptySpaces
-}
 
 export function GeneralTabs({ active }: { active: boolean }) {
   const dispatch = useWorkspaceDispatch()
@@ -43,7 +39,10 @@ export function GeneralTabs({ active }: { active: boolean }) {
   const projects = useWorkspaceSelector(
     (root) => (root as unknown as WithIssues).issues.places.projects,
   )
-  const spaces = useMemo(() => spacesOf(projects), [projects])
+  const parking = useWorkspaceSelector(
+    (root) => (root as unknown as WithIssues).issues.places.parking,
+  )
+  const spaces = useMemo(() => spacesOf(projects, parking), [projects, parking])
   const shown = useWorkspaceSelector((root) =>
     selectIssuesShown(root as unknown as WithIssues),
   )
@@ -60,6 +59,8 @@ export function GeneralTabs({ active }: { active: boolean }) {
   }
   const closeSpace = (space: string) => {
     for (const tab of projects[space]?.tabs ?? []) dispatch(closeTab(space, tab.id))
+    for (const each of parking.parked)
+      if (each.project === space) dispatch(issuesActions.parkedClosed({ key: each.key }))
   }
   return (
     <>
@@ -93,6 +94,7 @@ export function GeneralTabs({ active }: { active: boolean }) {
             key={space}
             space={space}
             tabs={projects[space] ?? noTabs}
+            parked={parking.parked.find((each) => each.project === space)?.tab}
             current={active && shown.kind === "project" && shown.project === space}
             onOpen={() => {
               go()
@@ -154,6 +156,7 @@ export function GeneralTabs({ active }: { active: boolean }) {
 function GeneralRow({
   space,
   tabs,
+  parked,
   current,
   onOpen,
   onClose,
@@ -161,12 +164,13 @@ function GeneralRow({
 }: {
   space: string
   tabs: ProjectTabs
+  parked: ProjectTab | undefined
   current: boolean
   onOpen: () => void
   onClose: () => void
   onDrag: (event: PointerEvent<HTMLElement>, label: string) => void
 }) {
-  const front = shownFront(tabs, true) ?? tabs.tabs[0]
+  const front = shownFront(tabs, true) ?? tabs.tabs[0] ?? parked
   const label = useTabLabel(space, front, undefined)
   const more = tabs.tabs.length - 1
   return (

@@ -7,7 +7,10 @@ import type { NewTabChoice } from "../../model/project-tabs"
 import { placesActions, type PlacesState } from "./places-slice"
 import { leadOf } from "./project-tabs-root"
 import { generalSpaceOf, isGeneral } from "../../model/general-tabs"
-import { defaultChannelOf } from "../../../workspace/application/workspace-state"
+import {
+  defaultChannelOf,
+  type WorkspaceState,
+} from "../../../workspace/application/workspace-state"
 
 export function showProject(project: string): WorkspaceCommand {
   return (dispatch, _getState, { newId }) =>
@@ -55,11 +58,13 @@ export function closeTab(project: string, tab: string): WorkspaceCommand {
     void dispatch(placesActions.tabClosed({ project, tab, draftId: newId() }))
 }
 
+export function channelOfPlace(workspace: WorkspaceState, project: string): string {
+  return isGeneral(project) ? defaultChannelOf(workspace) : project
+}
+
 export function newChatTab(project: string): WorkspaceCommand {
   return (dispatch, getState, { newId }) => {
-    const channelId = isGeneral(project)
-      ? defaultChannelOf(getState().workspace)
-      : project
+    const channelId = channelOfPlace(getState().workspace, project)
     const sessionId = dispatch(newSession({ channelId, fresh: true }))
     if (!sessionId || !isGeneral(project)) return
     dispatch(placesActions.newTabAdded({ project }))
@@ -160,7 +165,7 @@ export function askInNewChat(
 ): WorkspaceCommand {
   return (dispatch, getState, { newId }) => {
     if (isGeneral(project) && closing) {
-      const channelId = defaultChannelOf(getState().workspace)
+      const channelId = channelOfPlace(getState().workspace, project)
       const sessionId = dispatch(newSession({ channelId, fresh: true }))
       if (!sessionId) return
       const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
@@ -169,9 +174,7 @@ export function askInNewChat(
       void dispatch(sendMessage({ sessionId, text, initiator: "person" }))
       return
     }
-    const channelId = isGeneral(project)
-      ? defaultChannelOf(getState().workspace)
-      : project
+    const channelId = channelOfPlace(getState().workspace, project)
     const sessionId = dispatch(newSession({ channelId, fresh: true }))
     if (!sessionId) return
     if (closing)

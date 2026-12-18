@@ -33,6 +33,7 @@ import { leadOf } from "../adapters/store/project-tabs-root"
 import { modelsWhere } from "../../workspace/application/workspace-state"
 import {
   askInNewChat,
+  channelOfPlace,
   chooseInNewTab,
   newChatInNewTab,
 } from "../adapters/store/project-tabs-commands"
@@ -263,7 +264,7 @@ export function NewTab({
                     openingTerminalRef.current = true
                     setOpeningTerminal(true)
                     openTerminal({
-                      channelId: project,
+                      channelId: channelOfPlace(store.getState().workspace, project),
                       isCurrent: () => {
                         if (!mountedRef.current) return false
                         const state = store.getState() as unknown as {

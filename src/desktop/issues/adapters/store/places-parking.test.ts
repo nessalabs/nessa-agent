@@ -1,5 +1,11 @@
 import { describe, expect, it } from "vitest"
 import { leadTab } from "../../model/project-tabs"
+import { spacesOf } from "../../model/general-tabs"
+import {
+  defaultChannelOf,
+  initialWorkspace,
+} from "../../../workspace/application/workspace-state"
+import { channelOfPlace } from "./project-tabs-commands"
 import {
   type PlacesState,
   placesActions,
@@ -157,5 +163,40 @@ describe("one home per tab", () => {
     )
     expect(homes(reopened, "a")).toBe(1)
     expect(reopened.parking.parked).toEqual([])
+  })
+})
+
+describe("general spaces with parked tabs", () => {
+  it("stay in Recents after their last tab is parked", () => {
+    const space = "~general/one"
+    let state = placesReducer(
+      undefined,
+      placesActions.splitToTab({
+        kind: "chat",
+        project: space,
+        lead: false,
+        sessionId: "g",
+      }),
+    )
+    expect(spacesOf(state.projects, state.parking)).toEqual([space])
+    state = placesReducer(
+      state,
+      placesActions.tabParked({ project: space, tab: tabIdOf(state, space, "g") }),
+    )
+    expect(state.projects[space]?.tabs).toEqual([])
+    expect(spacesOf(state.projects, state.parking)).toEqual([space])
+    state = placesReducer(
+      state,
+      placesActions.parkedClosed({ key: parkedKeyOf(state, "g") }),
+    )
+    expect(spacesOf(state.projects, state.parking)).toEqual([])
+  })
+})
+
+describe("channelOfPlace", () => {
+  it("sends a general space's work to the gateway's default channel", () => {
+    const workspace = { ...initialWorkspace, activeGatewayId: "gw" }
+    expect(channelOfPlace(workspace, "~general/one")).toBe(defaultChannelOf(workspace))
+    expect(channelOfPlace(workspace, "gw:desktop")).toBe("gw:desktop")
   })
 })
