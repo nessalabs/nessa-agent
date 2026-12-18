@@ -417,7 +417,7 @@
   height: 28px;
   max-width: 136px;
   border: 1px solid var(--issues-line);
-  border-radius: 999px;
+  border-radius: var(--desktop-radius-pill);
   color: var(--desktop-muted);
   background: var(--issues-surface);
   user-select: none;
@@ -519,7 +519,7 @@
   height: 28px;
   padding: 0 10px;
   border: 1px solid var(--issues-line);
-  border-radius: 999px;
+  border-radius: var(--desktop-radius-pill);
   background: var(--issues-surface);
   color: var(--desktop-muted);
   font-size: 12px;
@@ -550,10 +550,10 @@
   height: 28px;
   padding: 0 12px;
   border: 1px dashed var(--issues-line-2);
-  border-radius: 999px;
+  border-radius: var(--desktop-radius-pill);
   color: var(--desktop-muted);
   font-size: 12px;
-  animation: project-park-hint-in 160ms var(--issues-ease);
+  animation: project-park-hint-in var(--desktop-fast) var(--issues-ease);
   transition:
     border-color var(--desktop-fast) ease,
     color var(--desktop-fast) ease,
