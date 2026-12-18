@@ -9,8 +9,8 @@ use nessa_enterprise::application::{
     StoreAnswer, StoreFacts, StoreRead, StoreUnavailable, ViewAnswer, MAX_ATTEMPTS,
 };
 use nessa_enterprise::domain::{
-    Acceptance, Actor, AuditEntry, Change, EnterpriseId, EnterpriseRecord, HeldMark, InviteId,
-    JoiningPeople, Milliseconds, OrgName, PersonId, Refusal, Revision, ShareSubject,
+    Acceptance, Actor, AuditEntry, AuditOutcome, Change, EnterpriseId, EnterpriseRecord, HeldMark,
+    InviteId, JoiningPeople, Milliseconds, OrgName, PersonId, Refusal, Revision, ShareSubject,
     DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
@@ -167,17 +167,30 @@ fn calls_over(store: Arc<dyn EnterpriseStore>, feed: Arc<dyn EnterpriseFeed>) ->
 }
 
 fn admin_caller() -> Caller {
+    admin_of("ent-e")
+}
+
+fn admin_of(acting_on: &str) -> Caller {
     Caller::Admin {
         person: person(1),
         via: org("o1"),
-        enterprise: enterprise("ent-e"),
+        enterprise: enterprise(acting_on),
     }
 }
 
 fn acceptance(invite: InviteId, organization: &OrganizationId, current: &str) -> Acceptance {
+    acceptance_into("ent-e", invite, organization, current)
+}
+
+fn acceptance_into(
+    into: &str,
+    invite: InviteId,
+    organization: &OrganizationId,
+    current: &str,
+) -> Acceptance {
     Acceptance {
         invite,
-        enterprise: enterprise("ent-e"),
+        enterprise: enterprise(into),
         organization: organization.clone(),
         current_enterprise: enterprise(current),
         keys: keys(20),
@@ -243,7 +256,11 @@ impl Oracle {
     async fn answer(&self, caller: &Caller, call: Call, now_ms: u64) -> Answer {
         match (caller, call) {
             (
-                Caller::Admin { person, .. },
+                Caller::Admin {
+                    person,
+                    enterprise: acting_on,
+                    ..
+                },
                 Call::Admin {
                     expected, change, ..
                 },
@@ -268,12 +285,7 @@ impl Oracle {
                 };
                 stored(
                     self.authority
-                        .apply(
-                            &enterprise("ent-e"),
-                            expected,
-                            &Actor::Person(person.clone()),
-                            &change,
-                        )
+                        .apply(acting_on, expected, &Actor::Person(person.clone()), &change)
                         .await,
                     ErrorCode::Conflict,
                     false,
@@ -421,8 +433,13 @@ async fn step(rng: &mut Seeded, side: &Side, invites: &mut Vec<InviteId>) -> (Ca
                 current
             };
             invites.push(invite(&format!("invite-{}", invites.len())));
+            let acting_on = if rng.below(6) == 0 {
+                "ent-missing"
+            } else {
+                "ent-e"
+            };
             (
-                admin_caller(),
+                admin_of(acting_on),
                 Call::Admin {
                     session: String::new(),
                     expected,
@@ -431,7 +448,17 @@ async fn step(rng: &mut Seeded, side: &Side, invites: &mut Vec<InviteId>) -> (Ca
             )
         }
         1 => {
-            let organization = rng.org();
+            let caller = rng.org();
+            let organization = if rng.below(3) == 0 {
+                rng.org()
+            } else {
+                caller.clone()
+            };
+            let into = if rng.below(6) == 0 {
+                "ent-missing"
+            } else {
+                "ent-e"
+            };
             let index =
                 usize::try_from(rng.below(u64::try_from(invites.len()).unwrap() + 1)).unwrap();
             let invite = invites
@@ -440,9 +467,9 @@ async fn step(rng: &mut Seeded, side: &Side, invites: &mut Vec<InviteId>) -> (Ca
                 .unwrap_or_else(|| invite("invite-none"));
             let current = format!("solo-{}", organization.as_str());
             (
-                Caller::Organization(organization.clone()),
+                Caller::Organization(caller),
                 Call::Join {
-                    acceptance: acceptance(invite, &organization, &current),
+                    acceptance: acceptance_into(into, invite, &organization, &current),
                     proof: [0; nessa_enterprise::domain::SIGNATURE_BYTES],
                 },
             )
@@ -873,6 +900,7 @@ async fn other_org_leave_forbidden(kind: Kind) {
     let calls = calls_over(side.store.clone(), side.store.clone());
     let o1 = Caller::Organization(org("o1"));
     let before = side.audit(&enterprise("solo-o2")).await;
+    let own = side.audit(&enterprise("solo-o1")).await.len();
     for named in ["o2", "o3"] {
         let leave = Call::Leave {
             organization: org(named),
@@ -884,6 +912,82 @@ async fn other_org_leave_forbidden(kind: Kind) {
         );
     }
     assert_eq!(side.audit(&enterprise("solo-o2")).await, before);
+    let after = side.audit(&enterprise("solo-o1")).await;
+    assert_eq!(after.len(), own + 2);
+    for entry in &after[own..] {
+        assert_eq!(
+            entry.outcome(),
+            &AuditOutcome::Refused(Refusal::NotPermitted)
+        );
+        assert_eq!(entry.actor(), &Actor::Organization(org("o1")));
+    }
+}
+
+async fn other_org_join_forbidden(kind: Kind) {
+    let Some(side) = Side::open(kind).await else {
+        return;
+    };
+    let calls = calls_over(side.store.clone(), side.store.clone());
+    let invited = calls
+        .answer(
+            &admin_caller(),
+            Call::Admin {
+                session: String::new(),
+                expected: revision_of(&side).await,
+                change: invite_change(1_000_000),
+            },
+            1_000,
+        )
+        .await;
+    assert!(matches!(invited, Answer::Committed(_)), "{invited:?}");
+    let before = side.audit(&enterprise("ent-e")).await.len();
+    let join = Call::Join {
+        acceptance: acceptance(invite("invite-0"), &org("o2"), "solo-o2"),
+        proof: [0; nessa_enterprise::domain::SIGNATURE_BYTES],
+    };
+    assert_eq!(
+        code_of(
+            calls
+                .answer(&Caller::Organization(org("o1")), join, 2_000)
+                .await
+        ),
+        ErrorCode::Refused(Refusal::NotPermitted)
+    );
+    let after = side.audit(&enterprise("ent-e")).await;
+    assert_eq!(after.len(), before + 1);
+    assert_eq!(after[before].actor(), &Actor::Organization(org("o1")));
+    assert_eq!(
+        side.store.holder_of(&org("o2")).await.unwrap(),
+        Some(enterprise("solo-o2"))
+    );
+}
+
+async fn missing_enterprise_unknown(kind: Kind) {
+    let Some(side) = Side::open(kind).await else {
+        return;
+    };
+    let calls = calls_over(side.store.clone(), side.store.clone());
+    let join = Call::Join {
+        acceptance: acceptance_into("ent-missing", invite("invite-0"), &org("o1"), "solo-o1"),
+        proof: [0; nessa_enterprise::domain::SIGNATURE_BYTES],
+    };
+    assert_eq!(
+        code_of(
+            calls
+                .answer(&Caller::Organization(org("o1")), join, 1_000)
+                .await
+        ),
+        ErrorCode::UnknownEnterprise
+    );
+    let admin = Call::Admin {
+        session: String::new(),
+        expected: revision_of(&side).await,
+        change: invite_change(1_000_000),
+    };
+    assert_eq!(
+        code_of(calls.answer(&admin_of("ent-missing"), admin, 1_000).await),
+        ErrorCode::UnknownEnterprise
+    );
 }
 
 async fn other_org_view_forbidden(kind: Kind) {
@@ -967,6 +1071,14 @@ on_every_store! {
         spec_entorg_021_other_org_leave_forbidden_memory,
         spec_entorg_021_other_org_leave_forbidden_sqlite,
         spec_entorg_021_other_org_leave_forbidden_postgres;
+    other_org_join_forbidden:
+        spec_entorg_021_other_org_join_forbidden_memory,
+        spec_entorg_021_other_org_join_forbidden_sqlite,
+        spec_entorg_021_other_org_join_forbidden_postgres;
+    missing_enterprise_unknown:
+        spec_entorg_021_missing_enterprise_unknown_memory,
+        spec_entorg_021_missing_enterprise_unknown_sqlite,
+        spec_entorg_021_missing_enterprise_unknown_postgres;
     other_org_view_forbidden:
         spec_entorg_021_other_org_view_forbidden_memory,
         spec_entorg_021_other_org_view_forbidden_sqlite,
