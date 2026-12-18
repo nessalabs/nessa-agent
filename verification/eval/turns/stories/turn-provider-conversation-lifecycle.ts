@@ -199,27 +199,40 @@ export default story(
       agentControlDir(world.gateway.namespace, "kiro"),
       "mode-elsewhere",
     )
+    const handoffsBefore = kiroView.handoffs.length
     writeFileSync(modeElsewhere, "")
     try {
-      const answer = await client.conversation
+      await client.conversation
         .setModel(kiroState.conversationId, kiroOther.modelId)
         .then(
-          () => "applied",
-          (error: { readonly code?: string; readonly message?: string }) =>
-            error.code ?? error.message ?? "error",
+          () => undefined,
+          (error: { readonly code?: string }) => {
+            assert.equal(error.code, "model_change_uncertain")
+          },
         )
-      assert.notEqual(answer, "applied")
     } finally {
       rmSync(modeElsewhere, { force: true })
     }
 
-    await waitFor(
-      async () => (await client.conversation.read(kiroState.conversationId)).modelChange,
-      (pending) => pending === undefined,
+    const kiroAfter = await waitFor(
+      () => client.conversation.read(kiroState.conversationId),
+      (view) =>
+        view.modelChange === undefined && view.runtime?.model === kiroOther.modelId,
       abort,
-      "kiro refused mode-elsewhere change to settle",
+      "idle kiro chat to hand off to the asked model after mode-elsewhere (MODEL-010)",
     )
-    const kiroAfter = await client.conversation.read(kiroState.conversationId)
-    assert.equal(kiroAfter.runtime?.model, kiroCurrent.modelId)
+    assert.equal(kiroAfter.runtime?.agent, "kiro")
+    assert.deepEqual(
+      kiroAfter.handoffs
+        .slice(handoffsBefore)
+        .map((each) => [each.kind, each.from, each.to]),
+      [
+        [
+          "switch",
+          { agent: "kiro", model: kiroCurrent.modelId },
+          { agent: "kiro", model: kiroOther.modelId },
+        ],
+      ],
+    )
   },
 )
