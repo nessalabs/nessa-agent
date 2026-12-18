@@ -57,3 +57,5 @@ Sources:
 - `src/desktop/installed-apps/ui/mounted-app-page.test.tsx`
 - `packages/nessa-client/src/presentation/apps-api.test.ts`
 - `packages/nessa-client/examples/student-workspace/workspace.test.ts`
+- `verification/eval/desktop/stories/mounted-app-sidebar.ts`
+- `verification/eval/desktop/stories/mounted-app-sidebar-webkit.ts`
