@@ -75,11 +75,6 @@ impl BrowserTool {
         }
     }
 
-    /// The tool a remembered rule is stored and settled under. "Always
-    /// allow reading this site" is one rule: the three reads settle under
-    /// `browser_read`, so the tab list, the text and a picture of that site
-    /// follow the same row. Navigate and act keep their own names, which
-    /// `rule.grant` refuses to remember.
     pub const fn rule_tool(self) -> &'static str {
         match self {
             Self::Tabs | Self::Read | Self::Screenshot => Self::Read.name(),

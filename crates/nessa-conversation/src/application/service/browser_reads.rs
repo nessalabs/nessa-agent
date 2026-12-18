@@ -10,12 +10,13 @@ use serde_json::{json, Value};
 
 use super::ConversationService;
 use crate::application::app_reviews::{
-    fits, new_review_id, ReviewAsk, ReviewEnd, APP_REVIEW_DEADLINE,
+    fits, new_review_id, ReviewAnswerer, ReviewAsk, ReviewEnd, APP_REVIEW_DEADLINE,
 };
 use crate::application::{
     load_conversation, perform_browser_tool, AgentToolSource, BrowserAnswer,
     BrowserPolicyEvaluator, BrowserPorts, BrowserReadAudit, BrowserReadBridge, BrowserReadReview,
-    BrowserTurn, ConversationCaller, McpAppRef, ReadReviewAnswer, ReadReviewShown, RulePrincipal,
+    BrowserTurn, ConversationCaller, McpAppRef, ReadAnswerer, ReadReviewAnswer, ReadReviewShown,
+    RulePrincipal,
 };
 use crate::domain::{ChatAccess, Conversation, GrantInitiator};
 
@@ -112,8 +113,6 @@ impl ConversationService {
     }
 }
 
-/// Shows a read's card on the conversation's running turn, the same way
-/// an act's card is shown, and waits for the person's answer.
 struct LiveReadReview {
     service: ConversationService,
 }
@@ -129,8 +128,6 @@ impl BrowserReadReview for LiveReadReview {
         } else {
             ReviewAsk::BrowserTabs
         };
-        // What the card shows under its head: the one site a read names, or
-        // every site a tab list would add.
         let arguments = match &shown.tab {
             Some(tab) => json!({"site": shown.sites.first(), "tab": tab}),
             None => json!({"sites": shown.sites}),
@@ -156,16 +153,24 @@ impl BrowserReadReview for LiveReadReview {
         ) else {
             return ReadReviewAnswer::Ended;
         };
+        let answerer = |by: &ReviewAnswerer| {
+            ActionContext::new(by.principal_id.as_str(), &by.surface_id, &by.request_id)
+                .ok()
+                .map(|context| ReadAnswerer {
+                    by: context,
+                    owner: by.owner,
+                })
+        };
         match waiting.ended(APP_REVIEW_DEADLINE).await {
-            ReviewEnd::AllowedForApp(by) if by.owner => {
-                match ActionContext::new(by.principal_id.as_str(), &by.surface_id, &by.request_id)
-                {
-                    Ok(by) => ReadReviewAnswer::AllowSite { by },
-                    Err(_) => ReadReviewAnswer::Allow,
-                }
+            ReviewEnd::AllowedForApp(by) => answerer(&by).map_or(ReadReviewAnswer::Ended, |by| {
+                ReadReviewAnswer::AllowSite { by }
+            }),
+            ReviewEnd::Allowed(by) => {
+                answerer(&by).map_or(ReadReviewAnswer::Ended, |by| ReadReviewAnswer::Allow { by })
             }
-            ReviewEnd::Allowed(_) | ReviewEnd::AllowedForApp(_) => ReadReviewAnswer::Allow,
-            ReviewEnd::Denied(_) => ReadReviewAnswer::Deny,
+            ReviewEnd::Denied(by) => {
+                answerer(&by).map_or(ReadReviewAnswer::Ended, |by| ReadReviewAnswer::Deny { by })
+            }
             ReviewEnd::Expired | ReviewEnd::Withdrawn { .. } => ReadReviewAnswer::Ended,
         }
     }

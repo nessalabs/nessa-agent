@@ -20,8 +20,8 @@ use serde_json::json;
 
 use super::{
     perform_browser_tool, BrowserAnswer, BrowserPorts, BrowserReadAudit, BrowserReadAuditOutcome,
-    BrowserReadAuditRecord, BrowserReadBridge, BrowserReadReview, BrowserTurn, ReadReviewAnswer,
-    ReadReviewShown,
+    BrowserReadAuditRecord, BrowserReadBridge, BrowserReadReview, BrowserTurn, ReadAnswerer,
+    ReadReviewAnswer, ReadReviewShown, ReviewChoice,
 };
 use crate::application::{ConversationCaller, ConversationFuture, RulePrincipal};
 use crate::domain::{ChatAccess, GrantInitiator};
@@ -362,8 +362,6 @@ fn policy() -> CedarBrowserPolicyEvaluator {
     CedarBrowserPolicyEvaluator::validated().unwrap()
 }
 
-/// The person, scripted: each card is recorded, and answered by `answer`,
-/// which may also change the desktop while the card is open.
 struct Person<'a> {
     shown: Mutex<Vec<ReadReviewShown>>,
     answer: Box<dyn Fn() -> ReadReviewAnswer + Send + Sync + 'a>,
@@ -390,11 +388,24 @@ impl BrowserReadReview for Person<'_> {
     }
 }
 
-fn by() -> nessa_sdk::application::agent_execution::permissions::ActionContext {
-    nessa_sdk::application::agent_execution::permissions::ActionContext::new(
-        "owner", "surface", "answer-1",
-    )
-    .unwrap()
+fn by() -> ReadAnswerer {
+    ReadAnswerer {
+        by: nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+            "owner", "surface", "answer-1",
+        )
+        .unwrap(),
+        owner: true,
+    }
+}
+
+fn peer() -> ReadAnswerer {
+    ReadAnswerer {
+        by: nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+            "peer", "surface", "answer-2",
+        )
+        .unwrap(),
+        owner: false,
+    }
 }
 
 async fn run(
@@ -405,7 +416,6 @@ async fn run(
     tool: &str,
     arguments: serde_json::Value,
 ) -> Result<BrowserAnswer, &'static str> {
-    // Nobody answers: the card closes unanswered.
     let away = Person::answering(|| ReadReviewAnswer::Ended);
     run_with(host, rules, notes, who, tool, arguments, &away).await
 }
@@ -1171,7 +1181,7 @@ fn rules_store() -> (tempfile::TempDir, PermissionMemory) {
 async fn spec_bread_005_ask_shows_a_card_and_allow_reads_once() {
     let host = Host::new(AgentAccessMode::On);
     let notes = quiet();
-    let person = Person::answering(|| ReadReviewAnswer::Allow);
+    let person = Person::answering(|| ReadReviewAnswer::Allow { by: by() });
     let who = turn(ChatAccess::Ask, RulePrincipal::Owner, true);
     let first = run_with(
         &host,
@@ -1209,7 +1219,7 @@ async fn spec_bread_005_denied_card_does_not_extract() {
     let host = Host::new(AgentAccessMode::On);
     host.tabs.lock().unwrap()[0].text = "secret-denied".into();
     let notes = quiet();
-    let person = Person::answering(|| ReadReviewAnswer::Deny);
+    let person = Person::answering(|| ReadReviewAnswer::Deny { by: by() });
     let answer = run_with(
         &host,
         &IdlePermissionRules,
@@ -1259,7 +1269,6 @@ async fn spec_bread_005_always_allow_reading_this_site() {
         )
         .expect("one reading rule for the site");
     assert_eq!(settled.effect(), PermissionEffect::Allow);
-    // The same site's text and picture follow that one rule: no card.
     host.tabs.lock().unwrap()[0].text = "again".into();
     let again = run_with(
         &host,
@@ -1274,7 +1283,6 @@ async fn spec_bread_005_always_allow_reading_this_site() {
     .expect("remembered");
     assert!(text_of(&again).contains("again"));
     assert_eq!(person.cards().len(), 1);
-    // Another site still asks.
     host.tabs.lock().unwrap()[0] = slot(1, "Graphs", Some("https://grafana.acme.example/d"), "g");
     let other = Person::answering(|| ReadReviewAnswer::Ended);
     let refused = run_with(
@@ -1302,7 +1310,7 @@ async fn spec_bread_005_site_removed_while_card_open_refuses() {
             .lock()
             .unwrap()
             .retain(|site| site != "wiki.corp.example");
-        ReadReviewAnswer::Allow
+        ReadReviewAnswer::Allow { by: by() }
     });
     let answer = run_with(
         &host,
@@ -1324,7 +1332,7 @@ async fn spec_bread_005_revision_moved_while_card_open_refuses() {
     let notes = quiet();
     let person = Person::answering(|| {
         *host.revision.lock().unwrap() = 2;
-        ReadReviewAnswer::Allow
+        ReadReviewAnswer::Allow { by: by() }
     });
     let answer = run_with(
         &host,
@@ -1351,7 +1359,7 @@ async fn spec_bread_005_tab_moved_site_while_card_open_refuses() {
             Some("https://grafana.acme.example/d"),
             "secret-moved",
         );
-        ReadReviewAnswer::Allow
+        ReadReviewAnswer::Allow { by: by() }
     });
     let answer = run_with(
         &host,
@@ -1384,7 +1392,7 @@ async fn spec_bread_005_tab_list_asks_once_naming_its_sites() {
         "m",
     ));
     let notes = quiet();
-    let person = Person::answering(|| ReadReviewAnswer::Allow);
+    let person = Person::answering(|| ReadReviewAnswer::Allow { by: by() });
     let answer = run_with(
         &host,
         &IdlePermissionRules,
@@ -1400,11 +1408,14 @@ async fn spec_bread_005_tab_list_asks_once_naming_its_sites() {
     assert_eq!(cards.len(), 1, "one card for the whole list");
     assert_eq!(cards[0].tool, "browser_tabs");
     assert_eq!(cards[0].tab, None);
-    assert_eq!(cards[0].sites, ["wiki.corp.example", "grafana.acme.example"]);
+    assert_eq!(
+        cards[0].sites,
+        ["wiki.corp.example", "grafana.acme.example"]
+    );
     let text = text_of(&answer);
     assert!(text.contains("Docs") && text.contains("Graphs") && text.contains("More docs"));
 
-    let declined = Person::answering(|| ReadReviewAnswer::Deny);
+    let declined = Person::answering(|| ReadReviewAnswer::Deny { by: by() });
     let refused = run_with(
         &host,
         &IdlePermissionRules,
@@ -1455,9 +1466,246 @@ async fn spec_bread_011_remembered_site_rule_covers_the_picture() {
     .await
     .expect("the reading rule covers the picture");
     assert!(matches!(picture, BrowserAnswer::Image { .. }));
-    let listed = run_with(&host, &memory, &notes, &who, "browser_tabs", json!({}), &nobody)
-        .await
-        .expect("and the tab list");
+    let listed = run_with(
+        &host,
+        &memory,
+        &notes,
+        &who,
+        "browser_tabs",
+        json!({}),
+        &nobody,
+    )
+    .await
+    .expect("and the tab list");
     assert!(text_of(&listed).contains("Docs"));
     assert!(nobody.cards().is_empty(), "no card for the remembered site");
+}
+
+fn outcomes(notes: &Notes) -> Vec<BrowserReadAuditOutcome> {
+    notes
+        .rows
+        .lock()
+        .unwrap()
+        .iter()
+        .map(|row| row.outcome.clone())
+        .collect()
+}
+
+#[tokio::test]
+async fn spec_bread_005_card_answer_is_audited_with_who_and_kept() {
+    let (_directory, memory) = rules_store();
+    let host = Host::new(AgentAccessMode::On);
+    let notes = quiet();
+    let person = Person::answering(|| ReadReviewAnswer::AllowSite { by: by() });
+    run_with(
+        &host,
+        &memory,
+        &notes,
+        &turn(ChatAccess::Ask, RulePrincipal::Owner, true),
+        "browser_read",
+        json!({"tab": "web:1", "requestId": "audited-1"}),
+        &person,
+    )
+    .await
+    .expect("allowed");
+    assert_eq!(
+        outcomes(&notes),
+        [
+            BrowserReadAuditOutcome::Requested,
+            BrowserReadAuditOutcome::Reviewing {
+                sites: vec!["wiki.corp.example".into()]
+            },
+            BrowserReadAuditOutcome::Reviewed {
+                choice: ReviewChoice::AllowedAlways,
+                principal: Some("owner".into()),
+                kept: Some(true),
+            },
+            BrowserReadAuditOutcome::Delivered,
+        ]
+    );
+    let rows = notes.rows.lock().unwrap();
+    assert!(
+        rows[1..].iter().all(|row| row.site.is_some()),
+        "every row after the describe names the site"
+    );
+}
+
+#[tokio::test]
+async fn spec_bread_005_refused_remember_allows_once_and_says_not_kept() {
+    let host = Host::new(AgentAccessMode::On);
+    let notes = quiet();
+    let person = Person::answering(|| ReadReviewAnswer::AllowSite { by: by() });
+    let who = turn(ChatAccess::Ask, RulePrincipal::Owner, true);
+    run_with(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &who,
+        "browser_read",
+        json!({"tab": "web:1", "requestId": "unkept-1"}),
+        &person,
+    )
+    .await
+    .expect("allowed once");
+    assert!(
+        outcomes(&notes).contains(&BrowserReadAuditOutcome::Reviewed {
+            choice: ReviewChoice::AllowedAlways,
+            principal: Some("owner".into()),
+            kept: Some(false),
+        })
+    );
+    run_with(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &who,
+        "browser_read",
+        json!({"tab": "web:1", "requestId": "unkept-2"}),
+        &person,
+    )
+    .await
+    .expect("asked again");
+    assert_eq!(
+        person.cards().len(),
+        2,
+        "nothing was remembered, so it asks again"
+    );
+}
+
+#[tokio::test]
+async fn spec_bread_005_a_peer_pressing_always_stores_no_rule() {
+    let (_directory, memory) = rules_store();
+    let host = Host::new(AgentAccessMode::On);
+    let notes = quiet();
+    let person = Person::answering(|| ReadReviewAnswer::AllowSite { by: peer() });
+    run_with(
+        &host,
+        &memory,
+        &notes,
+        &turn(ChatAccess::Ask, RulePrincipal::Owner, true),
+        "browser_read",
+        json!({"tab": "web:1", "requestId": "peer-1"}),
+        &person,
+    )
+    .await
+    .expect("allowed once");
+    assert!(memory
+        .settle(
+            PermissionCaller::Owner,
+            "/work",
+            "claude",
+            "browser_read",
+            Some("wiki.corp.example"),
+        )
+        .is_none());
+    assert!(
+        outcomes(&notes).contains(&BrowserReadAuditOutcome::Reviewed {
+            choice: ReviewChoice::AllowedAlways,
+            principal: Some("peer".into()),
+            kept: Some(false),
+        })
+    );
+}
+
+#[tokio::test]
+async fn spec_bread_010_a_card_describes_once_more_after_it_closes() {
+    let host = Host::new(AgentAccessMode::On);
+    let notes = quiet();
+    let person = Person::answering(|| ReadReviewAnswer::Allow { by: by() });
+    run_with(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Ask, RulePrincipal::Owner, true),
+        "browser_read",
+        json!({"tab": "web:1"}),
+        &person,
+    )
+    .await
+    .expect("read");
+    assert_eq!(
+        host.calls.lock().unwrap().as_slice(),
+        [
+            "describe".to_owned(),
+            "describe".to_owned(),
+            "read".to_owned()
+        ]
+    );
+}
+
+#[tokio::test]
+async fn spec_bread_005_tab_list_keeps_the_revision_it_asked_under() {
+    let host = Host::new(AgentAccessMode::On);
+    let notes = quiet();
+    let person = Person::answering(|| {
+        *host.revision.lock().unwrap() = 2;
+        ReadReviewAnswer::Allow { by: by() }
+    });
+    let listed = run_with(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Ask, RulePrincipal::Owner, true),
+        "browser_tabs",
+        json!({}),
+        &person,
+    )
+    .await
+    .expect("listed");
+    assert_eq!(person.cards().len(), 1);
+    assert!(
+        !text_of(&listed).contains("Docs"),
+        "a stamp from before the card is not sent at the new revision"
+    );
+}
+
+#[tokio::test]
+async fn spec_bread_005_denied_tab_card_is_audited_when_others_show() {
+    let (_directory, memory) = rules_store();
+    let host = Host::new(AgentAccessMode::On);
+    let notes = quiet();
+    let always = Person::answering(|| ReadReviewAnswer::AllowSite { by: by() });
+    let who = turn(ChatAccess::Ask, RulePrincipal::Owner, true);
+    run_with(
+        &host,
+        &memory,
+        &notes,
+        &who,
+        "browser_read",
+        json!({"tab": "web:1"}),
+        &always,
+    )
+    .await
+    .expect("wiki remembered");
+    host.tabs.lock().unwrap().push(slot(
+        2,
+        "Graphs",
+        Some("https://grafana.acme.example/d"),
+        "g",
+    ));
+    let declined = Notes {
+        rows: Mutex::new(Vec::new()),
+        fail_outcome: false,
+    };
+    let no = Person::answering(|| ReadReviewAnswer::Deny { by: by() });
+    let listed = run_with(
+        &host,
+        &memory,
+        &declined,
+        &who,
+        "browser_tabs",
+        json!({}),
+        &no,
+    )
+    .await
+    .expect("the remembered site still lists");
+    let text = text_of(&listed);
+    assert!(text.contains("Docs") && !text.contains("Graphs"));
+    assert!(
+        outcomes(&declined).contains(&BrowserReadAuditOutcome::Reviewed {
+            choice: ReviewChoice::Denied,
+            principal: Some("owner".into()),
+            kept: None,
+        })
+    );
 }

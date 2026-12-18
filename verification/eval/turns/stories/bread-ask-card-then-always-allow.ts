@@ -10,7 +10,13 @@ import {
 import type { PersonClient } from "../../src/index.ts"
 import type { Page } from "playwright"
 import { chat, openChat } from "../pages/chat.ts"
-import { STEP_MS, replyText, seedConversation, sendFromDock, waitForTurn } from "../turns.ts"
+import {
+  STEP_MS,
+  replyText,
+  seedConversation,
+  sendFromDock,
+  waitForTurn,
+} from "../turns.ts"
 
 const RUNTIME = browserRuntimeDir()
 const WIKI_TEXT = "Handbook: releases ship on Fridays."
@@ -30,7 +36,6 @@ function readStep(save: string, tab: string, requestId: string, keepErrors = fal
   }
 }
 
-/** Wait for the chat's one open review, then press `button` on its card. */
 async function answerCard(
   client: PersonClient,
   page: Page,
@@ -48,7 +53,9 @@ async function answerCard(
   const card = page.locator(chat.reviewCard(review)).first()
   await card.waitFor({ state: "visible", timeout: STEP_MS })
   const said = await card.innerText()
-  await card.getByRole("button", { name: button, exact: true }).click({ timeout: STEP_MS })
+  await card
+    .getByRole("button", { name: button, exact: true })
+    .click({ timeout: STEP_MS })
   await waitFor(
     async () =>
       (await client.conversation.read(conversationId)).permissions?.some(
@@ -77,8 +84,20 @@ export default story(
       revision: 1,
       allowedHosts: ["wiki.test", "graphs.test"],
       tabs: [
-        { id: 1, title: "Team wiki", site: "https://wiki.test/handbook", text: WIKI_TEXT, document: 1 },
-        { id: 2, title: "Graphs", site: "https://graphs.test/board", text: GRAPHS_TEXT, document: 1 },
+        {
+          id: 1,
+          title: "Team wiki",
+          site: "https://wiki.test/handbook",
+          text: WIKI_TEXT,
+          document: 1,
+        },
+        {
+          id: 2,
+          title: "Graphs",
+          site: "https://graphs.test/board",
+          text: GRAPHS_TEXT,
+          document: 1,
+        },
       ],
     })
     try {
@@ -95,8 +114,6 @@ export default story(
       const window = await people.owner.window("chromium")
       const dock = await openChat(window.page, conversationId)
 
-      // An Ask chat reads only after the person answers; "Always allow"
-      // covers the second read of the same site, which asks nothing.
       await codex.queueTurn({
         steps: [
           readStep("first", "web:1", "wiki-1"),
@@ -107,7 +124,13 @@ export default story(
       })
       const readPrompt = "read the wiki tab twice"
       const seen = await sendFromDock(client, conversationId, dock, readPrompt)
-      const card = await answerCard(client, window.page, conversationId, "Always allow", abort)
+      const card = await answerCard(
+        client,
+        window.page,
+        conversationId,
+        "Always allow",
+        abort,
+      )
       assert.ok(card.includes("wiki.test"), `the card names the site it reads: ${card}`)
       const { turn } = await waitForTurn(
         client,
@@ -125,7 +148,6 @@ export default story(
       )
       assert.equal(host.calls.filter((op) => op === "read").length, 2)
 
-      // Another site still asks, and Deny returns no page text.
       await codex.queueTurn({
         steps: [
           readStep("graphs", "web:2", "graphs-1", true),
@@ -136,7 +158,10 @@ export default story(
       const denyPrompt = "read the graphs tab"
       const seenAgain = await sendFromDock(client, conversationId, dock, denyPrompt)
       const denied = await answerCard(client, window.page, conversationId, "Deny", abort)
-      assert.ok(denied.includes("graphs.test"), `the second card names its site: ${denied}`)
+      assert.ok(
+        denied.includes("graphs.test"),
+        `the second card names its site: ${denied}`,
+      )
       const { turn: deniedTurn } = await waitForTurn(
         client,
         conversationId,
@@ -146,8 +171,15 @@ export default story(
         "the denied read to finish",
       )
       assert.equal(replyText(deniedTurn), "Graphs: denied")
-      assert.ok(!JSON.stringify(deniedTurn).includes(GRAPHS_TEXT), "a denied read has no text")
-      assert.equal(host.calls.filter((op) => op === "read").length, 2, "Deny reads nothing")
+      assert.ok(
+        !JSON.stringify(deniedTurn).includes(GRAPHS_TEXT),
+        "a denied read has no text",
+      )
+      assert.equal(
+        host.calls.filter((op) => op === "read").length,
+        2,
+        "Deny reads nothing",
+      )
     } finally {
       await host.close()
     }

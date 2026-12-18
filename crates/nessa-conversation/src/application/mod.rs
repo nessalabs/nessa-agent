@@ -178,8 +178,8 @@ mod browser_policy;
 mod browser_reads;
 pub use browser_reads::{
     perform_browser_tool, BrowserAnswer, BrowserPorts, BrowserReadAudit, BrowserReadAuditOutcome,
-    BrowserReadAuditRecord, BrowserReadBridge, BrowserReadReview, BrowserTurn, ReadReviewAnswer,
-    ReadReviewShown,
+    BrowserReadAuditRecord, BrowserReadBridge, BrowserReadReview, BrowserTurn, ReadAnswerer,
+    ReadReviewAnswer, ReadReviewShown, ReviewChoice,
 };
 mod connector_use_audit;
 pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};

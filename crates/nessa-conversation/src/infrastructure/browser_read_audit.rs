@@ -61,6 +61,30 @@ fn kept_code(code: &str) -> &str {
 fn stored(record: &BrowserReadAuditRecord) -> Value {
     let (phase, outcome) = match &record.outcome {
         BrowserReadAuditOutcome::Requested => ("requested", Value::Null),
+        BrowserReadAuditOutcome::Reviewing { sites } => (
+            "review_opened",
+            json!({
+                "outcome": "review_opened",
+                "sites": sites
+                    .iter()
+                    .filter_map(|site| kept_site(&Some(site.clone())).map(str::to_owned))
+                    .take(16)
+                    .collect::<Vec<_>>(),
+            }),
+        ),
+        BrowserReadAuditOutcome::Reviewed {
+            choice,
+            principal,
+            kept,
+        } => (
+            "reviewed",
+            json!({
+                "outcome": "reviewed",
+                "choice": choice.as_str(),
+                "answeredBy": principal,
+                "ruleKept": kept,
+            }),
+        ),
         BrowserReadAuditOutcome::Delivered => ("outcome", json!({"outcome": "delivered"})),
         BrowserReadAuditOutcome::Refused { code } => (
             "outcome",
@@ -109,7 +133,11 @@ impl BrowserReadAudit for DurableBrowserReadAudit {
     fn record(&self, record: BrowserReadAuditRecord) -> ConversationFuture<'_, ()> {
         let phase = match record.outcome {
             BrowserReadAuditOutcome::Requested => "requested",
-            _ => "outcome",
+            BrowserReadAuditOutcome::Reviewing { .. } => "review-opened",
+            BrowserReadAuditOutcome::Reviewed { .. } => "reviewed",
+            BrowserReadAuditOutcome::Delivered
+            | BrowserReadAuditOutcome::Refused { .. }
+            | BrowserReadAuditOutcome::Unconfirmed { .. } => "outcome",
         };
         let id = format!("browser-read-{}-{phase}", record.operation_id);
         let mut value = stored(&record);

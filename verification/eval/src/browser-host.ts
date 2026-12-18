@@ -4,21 +4,9 @@ import { createServer, type Server, type Socket } from "node:net"
 import { userInfo } from "node:os"
 import { join } from "node:path"
 
-/**
- * The desktop's side of the agent browser bridge, played by the check: the
- * socket a local gateway asks for tabs and page text
- * (`nessa_browser_contracts::socket`). A real webview answers in the app; here
- * each tab is a site, a title and the text a read returns, so a story can
- * drive the gateway's grant, review card and recheck through a mock agent.
- *
- * The gateway finds the socket under `XDG_RUNTIME_DIR`; start the world's
- * gateway with `environment: { XDG_RUNTIME_DIR: runtimeDir }`. The directory
- * is short on purpose: a Unix socket path has a length limit.
- */
 export type FakeTab = {
   readonly id: number
   title: string
-  /** A published site, `https://host/path`, with no query or fragment. */
   site: string
   text: string
   document: number
@@ -33,7 +21,6 @@ export type BrowserHostState = {
 
 export type BrowserHost = {
   readonly state: BrowserHostState
-  /** Every op the gateway sent, in order. */
   readonly calls: readonly string[]
   close(): Promise<void>
 }
@@ -95,10 +82,19 @@ function answer(state: BrowserHostState, call: Record<string, unknown>): string 
       site: tab.site,
     })
   }
-  return JSON.stringify({ id, op: String(call.op), outcome: "refused", reason: "unsupported" })
+  return JSON.stringify({
+    id,
+    op: String(call.op),
+    outcome: "refused",
+    reason: "unsupported",
+  })
 }
 
-function serve(socket: Socket, token: string, host: { state: BrowserHostState; calls: string[] }) {
+function serve(
+  socket: Socket,
+  token: string,
+  host: { state: BrowserHostState; calls: string[] },
+) {
   let buffered = ""
   let greeted = false
   socket.setEncoding("utf8")
@@ -130,7 +126,6 @@ function serve(socket: Socket, token: string, host: { state: BrowserHostState; c
   socket.on("error", () => socket.destroy())
 }
 
-/** Listen where a gateway with `XDG_RUNTIME_DIR=runtimeDir` will look. */
 export async function startBrowserHost(
   runtimeDir: string,
   state: BrowserHostState,
