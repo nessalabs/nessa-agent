@@ -799,11 +799,9 @@ export function inMemorySource(
             model.modelId === modelId && agentForProvider(model.provider) === agent,
         )
         if (!listed) throw new WorkspaceModelError("not-supported", false)
-        putSession({
-          ...held,
-          model: { provider: listed.provider, modelId },
-          updatedAt: schedule.now(),
-        })
+        const model = { provider: listed.provider, modelId }
+        putTranscript({ ...transcript, agent, model })
+        putSession({ ...held, model, updatedAt: schedule.now() })
         return {
           requestId,
           model: modelId,

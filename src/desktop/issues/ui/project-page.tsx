@@ -1012,6 +1012,7 @@ export function TabButton({
 }
 
 const dockFaces = 3
+const lastShown = new Map<string, string>()
 
 function faceGroups(parked: readonly ParkedTab[]) {
   const groups = new Map<string, { each: ParkedTab; keys: string[]; size: number }>()
@@ -1038,7 +1039,26 @@ function ParkedDock({
   favicons: ReadonlyMap<string, string | null>
 }) {
   const drag = useParkDrag()
-  const [listOpen, setListOpen] = useState(false)
+  const [open, setOpen] = useState<"closed" | "peek" | "pinned">("closed")
+  const listOpen = open !== "closed"
+  const setListOpen = (next: boolean) => setOpen(next ? "pinned" : "closed")
+  const timer = useRef<ReturnType<typeof setTimeout> | null>(null)
+  const peek = (next: boolean, delay: number) => {
+    if (timer.current) clearTimeout(timer.current)
+    timer.current = setTimeout(
+      () =>
+        setOpen((now) =>
+          next ? (now === "closed" ? "peek" : now) : now === "peek" ? "closed" : now,
+        ),
+      delay,
+    )
+  }
+  if (parking.front !== null && lastShown.get(project) !== parking.front)
+    lastShown.set(project, parking.front)
+  const last = lastShown.get(project)
+  const ordered = [...parking.parked].reverse()
+  const lastAt = ordered.findIndex((each) => each.key === last)
+  if (lastAt > 0) ordered.unshift(...ordered.splice(lastAt, 1))
   const [query, setQuery] = useState("")
   const pill = useRef<HTMLButtonElement>(null)
   const at = listOpen ? pill.current?.getBoundingClientRect() : undefined
@@ -1066,6 +1086,12 @@ function ParkedDock({
       window.removeEventListener("keydown", escape)
     }
   }, [listOpen])
+  useEffect(
+    () => () => {
+      if (timer.current) clearTimeout(timer.current)
+    },
+    [],
+  )
   return (
     <div
       className="project-park"
@@ -1073,6 +1099,10 @@ function ParkedDock({
       data-over={(parkingTab && drag.over) || undefined}
       data-dragging={parkingTab || undefined}
       aria-label="Parked"
+      onPointerEnter={() => {
+        if (count > 0 && drag.kind === "idle") peek(true, 260)
+      }}
+      onPointerLeave={() => peek(false, 220)}
     >
       {count > 0 && !parkingTab ? (
         <button
@@ -1083,7 +1113,10 @@ function ParkedDock({
           aria-expanded={listOpen}
           aria-label={`${count} parked`}
           data-selected={parking.front !== null || undefined}
-          onClick={() => setListOpen((open) => !open)}
+          onClick={() => {
+            if (timer.current) clearTimeout(timer.current)
+            setOpen((now) => (now === "pinned" ? "closed" : "pinned"))
+          }}
         >
           {shownParked ? (
             <ParkedFrontLabel
@@ -1113,7 +1146,6 @@ function ParkedDock({
         >
           <div className="project-park-menu-head">
             <p className="project-park-menu-title">Parked</p>
-            <span className="project-park-menu-hint">Drag one to the tabs to unpark</span>
           </div>
           {count > dockFaces ? (
             <input
@@ -1121,14 +1153,15 @@ function ParkedDock({
               placeholder="Search parked"
               aria-label="Search parked"
               value={query}
-              autoFocus
+              autoFocus={open === "pinned"}
               onChange={(event) => setQuery(event.target.value)}
             />
           ) : null}
           <div className="project-park-rows">
-            {[...parking.parked].reverse().map((each) => (
+            {ordered.map((each) => (
               <ParkedRow
                 key={each.key}
+                last={each.key === last && parking.front !== each.key}
                 project={project}
                 each={each}
                 query={query}
@@ -1217,6 +1250,7 @@ function ParkedFace({
 function ParkedRow({
   project,
   each,
+  last,
   query,
   selected,
   favicon,
@@ -1224,6 +1258,7 @@ function ParkedRow({
 }: {
   project: string
   each: ParkedTab
+  last: boolean
   query: string
   selected: boolean
   favicon: string | null | undefined
@@ -1272,11 +1307,24 @@ function ParkedRow({
         <span className="project-park-row-text">
           <span className="project-park-row-title">{label.text}</span>
           <span className="project-park-row-line">
-            {detail !== label.text ? `${detail} · ` : ""}
-            {projectName}
+            {[last ? "Last open" : null, detail !== label.text ? detail : null]
+              .filter(Boolean)
+              .join(" · ")}
           </span>
         </span>
         {working ? <span className="project-park-live" aria-label="Working" /> : null}
+      </button>
+      <button
+        type="button"
+        className="project-park-move"
+        aria-label={`Move ${label.text} to tabs`}
+        {...tooltip("Move to tabs")}
+        onClick={() => {
+          onPicked()
+          dispatch(unparkTab(project, each.key))
+        }}
+      >
+        <DesktopIcon name="newTab" size={12} />
       </button>
       <button
         type="button"
