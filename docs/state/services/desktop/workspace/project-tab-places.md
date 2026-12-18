@@ -41,8 +41,9 @@ modelCheck:
 # Keep each tab, parked tab and split in one place
 
 A project shows its coordinator chat (the lead) and its tabs in a strip. A
-tab can be parked: dragged onto the pill at the strip's right end, where it
-stays for that project. Clicking a parked item shows it in place without
+chat, terminal or browser tab can be parked: dragged onto the pill at the
+strip's right end, where it stays for that project. Tasks, Chats, Artifacts
+and History tabs act on their project's tabs, so they stay in the strip. Clicking a parked item shows it in place without
 moving it back; dragging it onto the strip moves it back. A tab can hold
 splits: several panes side by side.
 

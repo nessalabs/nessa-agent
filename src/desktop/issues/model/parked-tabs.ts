@@ -16,7 +16,10 @@ export const noParking: Parking = { parked: [], front: null }
 export const parkedKey = (project: string, tab: string) => `${project}/${tab}`
 
 export function canPark(tab: ProjectTab | undefined): tab is ProjectTab {
-  return tab !== undefined && tab.kind !== "new"
+  return (
+    tab !== undefined &&
+    (tab.kind === "chat" || tab.kind === "terminal" || tab.kind === "browser")
+  )
 }
 
 export function parkedOf(parking: Parking, key: string): ParkedTab | undefined {

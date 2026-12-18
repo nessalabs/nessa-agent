@@ -27,7 +27,7 @@ export const newTabTerminalLimit = 4
 export function newTabRows(
   sessions: readonly SessionSummary[],
   {
-    project,
+    channel,
     lead,
     query,
     models,
@@ -35,7 +35,7 @@ export function newTabRows(
     template = googleSearchTemplate,
     visits = [],
   }: {
-    project: string
+    channel: string
     lead: string | undefined
     query: string
     models: readonly ComposerModel[]
@@ -54,7 +54,7 @@ export function newTabRows(
   const text = query.trim()
   const needle = text.toLowerCase()
   const chats = chatsGroups(sessions, {
-    project,
+    project: channel,
     lead,
     query: text,
     sort: "activity",
@@ -66,7 +66,7 @@ export function newTabRows(
   const matchingTerminals = terminals
     .filter(
       (entry) =>
-        entry.channelId === project &&
+        entry.channelId === channel &&
         entry.kind === "shell" &&
         entry.title.toLowerCase().includes(needle),
     )

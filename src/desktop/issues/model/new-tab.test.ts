@@ -66,7 +66,7 @@ describe("what the New tab's field reads as", () => {
     ]
     expect(
       newTabRows(sessions, {
-        project: "p",
+        channel: "p",
         lead: undefined,
         query: "release",
         models: [],
@@ -81,7 +81,7 @@ describe("what the New tab's field reads as", () => {
     ])
     expect(
       newTabRows(sessions, {
-        project: "p",
+        channel: "p",
         lead: undefined,
         query: "example.com",
         models: [],
@@ -92,11 +92,11 @@ describe("what the New tab's field reads as", () => {
       { kind: "ask", query: "example.com" },
     ])
     expect(
-      newTabRows(sessions, { project: "p", lead: undefined, query: " ", models: [] }),
+      newTabRows(sessions, { channel: "p", lead: undefined, query: " ", models: [] }),
     ).toEqual([])
     expect(
       newTabRows(sessions, {
-        project: "p",
+        channel: "p",
         lead: undefined,
         query: "https://user:pass@example.com",
         models: [],
@@ -104,7 +104,7 @@ describe("what the New tab's field reads as", () => {
     ).toEqual([])
     expect(
       newTabRows(sessions, {
-        project: "p",
+        channel: "p",
         lead: undefined,
         query: "file:///etc/hosts",
         models: [],

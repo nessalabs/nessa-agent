@@ -66,6 +66,7 @@ export function NewTab({
   const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
   const terminals = useWorkspaceSelector((root) => root.workspace.terminals)
   const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
+  const channel = useWorkspaceSelector((root) => channelOfPlace(root.workspace, project))
   const models = useWorkspaceSelector((root) => modelsWhere(root.workspace, project))
   const terminalSource = useTerminalSource()
   const openTerminal = useOpenTerminal()
@@ -106,7 +107,7 @@ export function NewTab({
       askFirst(
         general,
         newTabRows(all, {
-          project,
+          channel,
           lead,
           query,
           models,
@@ -115,7 +116,7 @@ export function NewTab({
           visits,
         }),
       ),
-    [general, all, allTerminals, project, lead, query, models, engine, visits],
+    [general, all, allTerminals, channel, lead, query, models, engine, visits],
   )
   const shown = Math.min(at, Math.max(rows.length - 1, 0))
   const choose = (choice: NewTabChoice) => dispatch(chooseInNewTab(project, tab, choice))

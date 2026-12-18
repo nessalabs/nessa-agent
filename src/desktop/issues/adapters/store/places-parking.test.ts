@@ -1,6 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { leadTab } from "../../model/project-tabs"
 import { spacesOf } from "../../model/general-tabs"
+import { canPark } from "../../model/parked-tabs"
 import {
   defaultChannelOf,
   initialWorkspace,
@@ -198,5 +199,21 @@ describe("channelOfPlace", () => {
     const workspace = { ...initialWorkspace, activeGatewayId: "gw" }
     expect(channelOfPlace(workspace, "~general/one")).toBe(defaultChannelOf(workspace))
     expect(channelOfPlace(workspace, "gw:desktop")).toBe("gw:desktop")
+  })
+})
+
+describe("what can be parked", () => {
+  it("parks only tabs that stand alone: chats, terminals and browsers", () => {
+    const refused = [
+      { kind: "tasks", id: "tasks", page: null },
+      { kind: "chats", id: "chats", peek: null },
+      { kind: "artifacts", id: "artifacts" },
+      { kind: "history", id: "history" },
+      { kind: "task", id: "t", issueId: "i" },
+      { kind: "new", id: "n", query: "" },
+    ] as const
+    for (const tab of refused) expect(canPark(tab)).toBe(false)
+    expect(canPark({ kind: "chat", id: "c", sessionId: "s" })).toBe(true)
+    expect(canPark({ kind: "terminal", id: "t", terminalId: "x" })).toBe(true)
   })
 })
