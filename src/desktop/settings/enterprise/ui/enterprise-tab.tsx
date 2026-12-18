@@ -75,7 +75,7 @@ function Enterprise({
           onStatus={() => void answered()}
         />
       ) : (
-        <EnterprisePage page={page} onOpen={setOpened} />
+        <EnterprisePage page={page} onOpen={setOpened} reread={readNow} />
       )}
     </div>
   )

@@ -88,7 +88,11 @@ export function enterpriseGateway({
           yours: organization.yours,
         })),
         complete: status.complete,
-        view: { ageMs: status.view.ageMs, fresh: status.view.fresh },
+        view: {
+          revision: status.view.revision,
+          ageMs: status.view.ageMs,
+          fresh: status.view.fresh,
+        },
       }
     },
     async rule() {

@@ -5,6 +5,9 @@ import "@fontsource-variable/geist-mono"
 import "../../../styles.css"
 import "../../ui/settings.css"
 import { EnterpriseProvider } from "../ui/enterprise-context"
+import { ClockProvider } from "../../../../clock"
+import { EnterpriseAdminProvider } from "../ui/enterprise-admin-context"
+import { previewAdmin } from "./preview-admin"
 import { EnterpriseTab } from "../ui/enterprise-tab"
 import { EnterprisePage } from "../ui/enterprise-page"
 import { enterprisePage } from "../model/enterprise-page"
@@ -133,12 +136,15 @@ function Preview() {
                 },
                 enterpriseFailure,
               )}
+              reread={() => {}}
               onOpen={() => {}}
             />
           </div>
         ) : (
           <EnterpriseProvider gateway={gateway}>
-            <EnterpriseTab />
+            <EnterpriseAdminProvider admin={previewAdmin}>
+              <EnterpriseTab />
+            </EnterpriseAdminProvider>
           </EnterpriseProvider>
         )}
       </div>
@@ -147,4 +153,9 @@ function Preview() {
 }
 
 const root = document.getElementById("root")
-if (root) createRoot(root).render(<Preview />)
+if (root)
+  createRoot(root).render(
+    <ClockProvider now={() => 1_800_000_000_000} elapsed={() => 0}>
+      <Preview />
+    </ClockProvider>,
+  )

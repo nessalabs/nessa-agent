@@ -6,6 +6,7 @@ import {
   type EnterprisePage as Page,
   type ViewLine,
 } from "../model/enterprise-page"
+import { AdminSections, InviteAction, JoinStart } from "./admin-sections"
 import "../../../teams/ui/teams.css"
 import "./enterprise.css"
 
@@ -92,9 +93,11 @@ function OrganizationRow({
 export function EnterprisePage({
   page,
   onOpen,
+  reread,
 }: {
   page: Page
   onOpen: (organizationId: string) => void
+  reread: () => void
 }) {
   switch (page.kind) {
     case "reading":
@@ -117,6 +120,7 @@ export function EnterprisePage({
         <div className="teams-page enterprise-page" data-enterprise="of-one">
           <Header name={page.name} meta="Just this organization" />
           {page.stale ? <ReadFailure text={staleText} retry={page.stale} flush /> : null}
+          {page.role === "admin" ? <JoinStart onJoined={reread} /> : null}
         </div>
       )
     case "enterprise": {
@@ -127,6 +131,9 @@ export function EnterprisePage({
           <div className="teams-section">
             <div className="teams-section-head">
               <h3>Organizations</h3>
+              {page.role === "admin" ? (
+                <InviteAction revision={page.revision} reread={reread} />
+              ) : null}
             </div>
             <div className="teams-card">
               <StaleLine retry={page.stale} />
@@ -142,6 +149,12 @@ export function EnterprisePage({
               )}
             </div>
           </div>
+          <AdminSections
+            isAdmin={page.role === "admin"}
+            organizations={page.organizations}
+            revision={page.revision}
+            reread={reread}
+          />
         </div>
       )
     }
