@@ -108,19 +108,74 @@ describe("prepareMountedPackage (MNTAPP-003)", () => {
     }
   })
 
-  it("preserves deferred execution when inlining <script defer src>", async () => {
+  it("preserves deferred timing and classic global scope for multiple <script defer src>", async () => {
     const pkg = await buildStaticPackage("deferred-app", {
       "index.html":
-        '<!doctype html><head><script defer src="./init.js"></script></head><body><div id="root"></div></body>',
-      "init.js": 'document.getElementById("root").textContent = "Ready";',
+        '<!doctype html><head><script defer src="./lib.js"></script><script defer src="./app.js"></script></head><body><div id="root"></div></body>',
+      "lib.js": 'var greeting = "Ready";',
+      "app.js": 'document.getElementById("root").textContent = greeting;',
     })
     const result = await prepareMountedPackage(pkg)
     expect(result.kind).toBe("ready")
     if (result.kind === "ready") {
-      expect(result.html).toContain(
-        '<script>document.addEventListener("DOMContentLoaded",function(){document.getElementById("root").textContent = "Ready";});</script>',
+      expect(result.html).toBe(
+        '<!doctype html><head></head><body><div id="root"></div><script>var greeting = "Ready";</script><script>document.getElementById("root").textContent = greeting;</script></body>',
       )
     }
+  })
+
+  it("rewrites stylesheet asset url() references relative to the stylesheet path and refuses missing ones", async () => {
+    const pkg = await buildStaticPackage("css-assets-app", {
+      "index.html":
+        '<!doctype html><link rel="stylesheet" href="./styles/app.css"><div class="hero"></div>',
+      "styles/app.css":
+        '/* url("ignored.png") */ .hero { background-image: url("../img/mark.svg"); mask-image: url(#clip); }',
+      "img/mark.svg": '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+    })
+    const result = await prepareMountedPackage(pkg)
+    expect(result.kind).toBe("ready")
+    if (result.kind === "ready") {
+      expect(result.html).toContain('background-image: url("data:image/svg+xml;base64,')
+      expect(result.html).toContain("mask-image: url(#clip)")
+    }
+
+    const missingCssAsset = await buildStaticPackage("css-missing-app", {
+      "index.html": '<link rel="stylesheet" href="./styles/app.css">',
+      "styles/app.css": '.hero { background-image: url("missing.svg"); }',
+    })
+    expect(await prepareMountedPackage(missingCssAsset)).toEqual({
+      kind: "refused",
+      reason: "unresolvable_asset",
+    })
+  })
+
+  it("preserves already-embedded media data URIs while refusing external or non-media sources", async () => {
+    const dataImgPkg = await buildStaticPackage("data-img", {
+      "index.html": '<img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=">',
+    })
+    const result = await prepareMountedPackage(dataImgPkg)
+    expect(result.kind).toBe("ready")
+    if (result.kind === "ready") {
+      expect(result.html).toContain(
+        '<img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=">',
+      )
+    }
+
+    const externalImgPkg = await buildStaticPackage("external-img", {
+      "index.html": '<img src="https://example.com/pic.png">',
+    })
+    expect(await prepareMountedPackage(externalImgPkg)).toEqual({
+      kind: "refused",
+      reason: "unresolvable_asset",
+    })
+
+    const htmlDataPkg = await buildStaticPackage("html-data-img", {
+      "index.html": '<img src="data:text/html;base64,PGgxPmhpPC9oMT4=">',
+    })
+    expect(await prepareMountedPackage(htmlDataPkg)).toEqual({
+      kind: "refused",
+      reason: "unresolvable_asset",
+    })
   })
 
   it("refuses dynamic server packages cleanly in Slice 1", async () => {
@@ -149,7 +204,7 @@ describe("prepareMountedPackage (MNTAPP-003)", () => {
     expect(result).toEqual({ kind: "refused", reason: "digest_mismatch" })
   })
 
-  it("refuses relative module scripts, traversal, data URIs, and unresolvable assets", async () => {
+  it("refuses relative module scripts, traversal, and unresolvable assets", async () => {
     const modPkg = await buildStaticPackage("mod-app", {
       "index.html": '<script type=module src="./main.mjs"></script>',
       "main.mjs": "export const x = 1",
@@ -171,14 +226,6 @@ describe("prepareMountedPackage (MNTAPP-003)", () => {
       "index.html": '<script src="../outside.js"></script>',
     })
     expect(await prepareMountedPackage(traversalPkg)).toEqual({
-      kind: "refused",
-      reason: "unresolvable_asset",
-    })
-
-    const dataImgPkg = await buildStaticPackage("data-img", {
-      "index.html": '<img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=">',
-    })
-    expect(await prepareMountedPackage(dataImgPkg)).toEqual({
       kind: "refused",
       reason: "unresolvable_asset",
     })

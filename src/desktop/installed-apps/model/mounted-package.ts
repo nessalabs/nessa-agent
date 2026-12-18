@@ -160,6 +160,86 @@ function readAttr(attrs: string, name: string): string | undefined {
   return match?.[1] ?? match?.[2] ?? match?.[3]
 }
 
+function isInlineMediaDataUri(rawRef: string): boolean {
+  return /^data:(?:image|audio|video)\/[a-z0-9.+-]+(?:;[a-z0-9=.+-]+)*,/i.test(
+    rawRef.trim(),
+  )
+}
+
+function rewriteCssAssetUrls(
+  css: string,
+  basePath: string,
+  held: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,
+): string | MountedPackageOutcome {
+  if (/@font-face/i.test(css) && /url\s*\(/i.test(css)) {
+    return { kind: "refused", reason: "unsupported_font_asset" }
+  }
+  const commentPattern = /\/\*[\s\S]*?\*\//g
+  const urlPattern = /url\(\s*(?:"([^"]*)"|'([^']*)'|([^)"'\s]+))\s*\)/gi
+  let cursor = 0
+  let out = ""
+  const rewriteChunk = (chunk: string): string | MountedPackageOutcome => {
+    if (/@import\b/i.test(chunk)) {
+      return { kind: "refused", reason: "unresolvable_asset" }
+    }
+    let chunkCursor = 0
+    let chunkOut = ""
+    for (const match of chunk.matchAll(urlPattern)) {
+      const start = match.index ?? 0
+      chunkOut += chunk.slice(chunkCursor, start)
+      const rawRef = (match[1] ?? match[2] ?? match[3] ?? "").trim()
+      if (!rawRef || rawRef.startsWith("#") || isInlineMediaDataUri(rawRef)) {
+        chunkOut += match[0]
+      } else {
+        const target = resolvePackageRef(basePath, rawRef)
+        if (!target) return { kind: "refused", reason: "unresolvable_asset" }
+        const ext = extensionOf(target)
+        if (FONT_EXTS.has(ext)) {
+          return { kind: "refused", reason: "unsupported_font_asset" }
+        }
+        const mime = Object.hasOwn(MIME_BY_EXT, ext) ? MIME_BY_EXT[ext] : undefined
+        const bytes = held.get(target)
+        if (!bytes || !mime) {
+          return { kind: "refused", reason: "unresolvable_asset" }
+        }
+        chunkOut += `url("data:${mime};base64,${encodeBase64(bytes)}")`
+      }
+      chunkCursor = start + match[0].length
+    }
+    chunkOut += chunk.slice(chunkCursor)
+    return chunkOut
+  }
+  for (const match of css.matchAll(commentPattern)) {
+    const start = match.index ?? 0
+    if (start > cursor) {
+      const updated = rewriteChunk(css.slice(cursor, start))
+      if (typeof updated !== "string") return updated
+      out += updated
+    }
+    out += match[0]
+    cursor = start + match[0].length
+  }
+  if (cursor < css.length) {
+    const updated = rewriteChunk(css.slice(cursor))
+    if (typeof updated !== "string") return updated
+    out += updated
+  }
+  return out
+}
+
+function insertBeforeDocumentEnd(html: string, snippet: string): string {
+  const lower = html.toLowerCase()
+  const bodyClose = lower.lastIndexOf("</body>")
+  if (bodyClose >= 0) {
+    return `${html.slice(0, bodyClose)}${snippet}${html.slice(bodyClose)}`
+  }
+  const htmlClose = lower.lastIndexOf("</html>")
+  if (htmlClose >= 0) {
+    return `${html.slice(0, htmlClose)}${snippet}${html.slice(htmlClose)}`
+  }
+  return `${html}${snippet}`
+}
+
 function rewriteOutsideRawBlocks(
   html: string,
   rewriteChunk: (chunk: string) => string | MountedPackageOutcome,
@@ -258,7 +338,7 @@ export async function prepareMountedPackage(
     for (const match of [...next.matchAll(mediaPattern)]) {
       const full = match[0]
       const src = match[2] ?? match[3]
-      if (!src) continue
+      if (!src || isInlineMediaDataUri(src)) continue
       const target = resolvePackageRef(manifest.entrypoint, src)
       if (!target) return { kind: "refused", reason: "unresolvable_asset" }
       const ext = extensionOf(target)
@@ -279,6 +359,24 @@ export async function prepareMountedPackage(
   if (typeof mediaRewritten !== "string") return mediaRewritten
   html = mediaRewritten
 
+  const styleOrScriptPattern =
+    /(<script\b[^>]*>[\s\S]*?<\/script>)|(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi
+  let styleCursor = 0
+  let styleOut = ""
+  for (const match of html.matchAll(styleOrScriptPattern)) {
+    const start = match.index ?? 0
+    styleOut += html.slice(styleCursor, start)
+    if (match[1] !== undefined) {
+      styleOut += match[1]
+    } else {
+      const rewrittenCss = rewriteCssAssetUrls(match[3] ?? "", manifest.entrypoint, held)
+      if (typeof rewrittenCss !== "string") return rewrittenCss
+      styleOut += `${match[2]}${escapeCloseTag(rewrittenCss, "style")}${match[4]}`
+    }
+    styleCursor = start + match[0].length
+  }
+  html = styleOut + html.slice(styleCursor)
+
   const linkRewritten = rewriteOutsideRawBlocks(html, (chunk) => {
     let next = chunk
     const linkPattern = /<link\b([^>]*?)\/?>/gi
@@ -294,10 +392,9 @@ export async function prepareMountedPackage(
       if (!bytes) return { kind: "refused", reason: "unresolvable_asset" }
       const css = decodeUtf8(bytes)
       if (css === null) return { kind: "refused", reason: "invalid_manifest" }
-      if (/@font-face/i.test(css) && /url\s*\(/i.test(css)) {
-        return { kind: "refused", reason: "unsupported_font_asset" }
-      }
-      const inlined = `<style>${escapeCloseTag(css, "style")}</style>`
+      const rewrittenCss = rewriteCssAssetUrls(css, target, held)
+      if (typeof rewrittenCss !== "string") return rewrittenCss
+      const inlined = `<style>${escapeCloseTag(rewrittenCss, "style")}</style>`
       next = next.replace(full, () => inlined)
     }
     return next
@@ -305,28 +402,47 @@ export async function prepareMountedPackage(
   if (typeof linkRewritten !== "string") return linkRewritten
   html = linkRewritten
 
-  const scriptPattern = /<script\b([^>]*)>\s*<\/script>/gi
-  for (const match of [...html.matchAll(scriptPattern)]) {
-    const full = match[0]
-    const attrs = match[1] ?? ""
-    const src = readAttr(attrs, "src")
-    if (!src) continue
-    const target = resolvePackageRef(manifest.entrypoint, src)
-    if (!target) return { kind: "refused", reason: "unresolvable_asset" }
-    const type = readAttr(attrs, "type")?.toLowerCase()
-    if (type === "module") {
-      return { kind: "refused", reason: "unsupported_module_script" }
+  const deferredScripts: string[] = []
+  const scriptOrStylePattern =
+    /(<style\b[^>]*>[\s\S]*?<\/style>)|<script\b([^>]*)>([\s\S]*?)<\/script>/gi
+  let scriptCursor = 0
+  let scriptOut = ""
+  for (const match of html.matchAll(scriptOrStylePattern)) {
+    const start = match.index ?? 0
+    scriptOut += html.slice(scriptCursor, start)
+    if (match[1] !== undefined) {
+      scriptOut += match[1]
+    } else {
+      const attrs = match[2] ?? ""
+      const inner = match[3] ?? ""
+      const src = readAttr(attrs, "src")
+      if (!src || inner.trim() !== "") {
+        scriptOut += match[0]
+      } else {
+        const target = resolvePackageRef(manifest.entrypoint, src)
+        if (!target) return { kind: "refused", reason: "unresolvable_asset" }
+        const type = readAttr(attrs, "type")?.toLowerCase()
+        if (type === "module") {
+          return { kind: "refused", reason: "unsupported_module_script" }
+        }
+        const bytes = held.get(target)
+        if (!bytes) return { kind: "refused", reason: "unresolvable_asset" }
+        const js = decodeUtf8(bytes)
+        if (js === null) return { kind: "refused", reason: "invalid_manifest" }
+        const deferred = /(?:^|\s)defer(?:\s*=|\s|$)/i.test(attrs)
+        const inlined = `<script>${escapeCloseTag(js, "script")}</script>`
+        if (deferred) {
+          deferredScripts.push(inlined)
+        } else {
+          scriptOut += inlined
+        }
+      }
     }
-    const bytes = held.get(target)
-    if (!bytes) return { kind: "refused", reason: "unresolvable_asset" }
-    const js = decodeUtf8(bytes)
-    if (js === null) return { kind: "refused", reason: "invalid_manifest" }
-    const deferred = /(?:^|\s)defer(?:\s*=|\s|$)/i.test(attrs)
-    const body = escapeCloseTag(js, "script")
-    const inlined = deferred
-      ? `<script>document.addEventListener("DOMContentLoaded",function(){${body}});</script>`
-      : `<script>${body}</script>`
-    html = html.replace(full, () => inlined)
+    scriptCursor = start + match[0].length
+  }
+  html = scriptOut + html.slice(scriptCursor)
+  if (deferredScripts.length > 0) {
+    html = insertBeforeDocumentEnd(html, deferredScripts.join(""))
   }
 
   return { kind: "ready", html, title: manifest.appId }
