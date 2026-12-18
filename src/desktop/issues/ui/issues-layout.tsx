@@ -8,6 +8,8 @@ import {
 } from "../adapters/store/issues-store"
 import { IssuesContent } from "./issues-view"
 import { IssuesSidebar } from "./issues-sidebar"
+import { TitlebarNewTab } from "./general-tabs"
+import { projectMockOn } from "../../model/project-mock"
 
 const region: SidebarRegion = {
   sidebar: {
@@ -22,6 +24,7 @@ const region: SidebarRegion = {
   rightPanel: false,
   showAgents: () => issuesActions.allShown(),
   titlebarNewSession: false,
+  titlebarExtra: projectMockOn ? TitlebarNewTab : undefined,
   newItem: () => issuesActions.newTaskAsked(),
   activeChannel: (state) => {
     const shown = selectIssuesShown(state as { issues: IssuesState })

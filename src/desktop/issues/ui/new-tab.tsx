@@ -45,6 +45,7 @@ import {
 } from "../adapters/store/issues-store"
 import { PlaceGlyph } from "./issue-glyphs"
 import { Kbd } from "@nessa-ui/react/kbd"
+import { isGeneral } from "../model/general-tabs"
 import "./new-tab.css"
 
 export function NewTab({
@@ -96,18 +97,22 @@ export function NewTab({
   const visits = useVisits(query)
   const [showRecents] = useNewTabRecentsPreference()
   const recent = useVisits("")
+  const general = isGeneral(project)
   const rows = useMemo(
     () =>
-      newTabRows(all, {
-        project,
-        lead,
-        query,
-        models,
-        terminals: allTerminals,
-        template: templateOf(engine),
-        visits,
-      }),
-    [all, allTerminals, project, lead, query, models, engine, visits],
+      askFirst(
+        general,
+        newTabRows(all, {
+          project,
+          lead,
+          query,
+          models,
+          terminals: allTerminals,
+          template: templateOf(engine),
+          visits,
+        }),
+      ),
+    [general, all, allTerminals, project, lead, query, models, engine, visits],
   )
   const shown = Math.min(at, Math.max(rows.length - 1, 0))
   const choose = (choice: NewTabChoice) => dispatch(chooseInNewTab(project, tab, choice))
@@ -133,8 +138,12 @@ export function NewTab({
           autoFocus
           size="lg"
           className="project-new-tab-field"
-          aria-label="Search chats or enter a web address"
-          placeholder="Search chats or enter a web address"
+          aria-label={general ? "Ask anything" : "Search chats or enter a web address"}
+          placeholder={
+            general
+              ? "Ask anything or enter a web address"
+              : "Search chats or enter a web address"
+          }
           role="combobox"
           aria-expanded={rows.length > 0}
           aria-controls={list}
@@ -191,26 +200,34 @@ export function NewTab({
           <section className="project-new-tab-open" aria-label="Open">
             <h2 className="project-new-tab-head">Open</h2>
             <div className="project-new-tab-tiles">
-              <Tile
-                icon={<PlaceGlyph name="issues" />}
-                label="Tasks"
-                count={openTasks}
-                onOpen={() => choose({ kind: "tasks" })}
-              />
-              <Tile
-                icon={<DesktopIcon name="search" />}
-                label="Chats"
-                onOpen={() => choose({ kind: "chats" })}
-              />
-              <Tile
-                icon={<DesktopIcon name="library" />}
-                label="Artifacts"
-                onOpen={() => choose({ kind: "artifacts" })}
-              />
+              {general ? null : (
+                <>
+                  <Tile
+                    icon={<PlaceGlyph name="issues" />}
+                    label="Tasks"
+                    count={openTasks}
+                    onOpen={() => choose({ kind: "tasks" })}
+                  />
+                  <Tile
+                    icon={<DesktopIcon name="search" />}
+                    label="Chats"
+                    onOpen={() => choose({ kind: "chats" })}
+                  />
+                  <Tile
+                    icon={<DesktopIcon name="library" />}
+                    label="Artifacts"
+                    onOpen={() => choose({ kind: "artifacts" })}
+                  />
+                </>
+              )}
               <Tile
                 icon={<DesktopIcon name="newSession" />}
                 label="New chat"
-                onOpen={() => dispatch(newChatInNewTab(project, tab))}
+                onOpen={() =>
+                  general
+                    ? field.current?.focus()
+                    : dispatch(newChatInNewTab(project, tab))
+                }
               />
               {terminalSource ? (
                 <Tile
@@ -283,6 +300,12 @@ export function NewTab({
       </div>
     </div>
   )
+}
+
+function askFirst(general: boolean, rows: readonly NewTabRow[]): readonly NewTabRow[] {
+  if (!general || rows[0]?.kind !== "search") return rows
+  const ask = rows.find((row) => row.kind === "ask")
+  return ask ? [ask, ...rows.filter((row) => row !== ask)] : rows
 }
 
 const openStatuses = new Set(["backlog", "todo", "working", "review"])

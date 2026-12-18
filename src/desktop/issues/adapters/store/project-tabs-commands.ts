@@ -4,8 +4,9 @@ import {
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
 import type { NewTabChoice } from "../../model/project-tabs"
-import { placesActions } from "./places-slice"
+import { placesActions, type PlacesState } from "./places-slice"
 import { leadOf } from "./project-tabs-root"
+import { isGeneral } from "../../model/general-tabs"
 
 export function showProject(project: string): WorkspaceCommand {
   return (dispatch, _getState, { newId }) =>
@@ -92,7 +93,34 @@ export function askInNewChat(
   text: string,
   closing?: string,
 ): WorkspaceCommand {
-  return (dispatch, _getState, { newId }) => {
+  return (dispatch, getState, { newId }) => {
+    if (isGeneral(project) && closing) {
+      const sessionId = dispatch(newSession({ channelId: project, fresh: true }))
+      if (!sessionId) return
+      const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
+        .places
+      for (const [home, tabs] of Object.entries(places.projects)) {
+        if (isGeneral(home)) continue
+        const held = tabs.tabs.find(
+          (each) => each.kind === "chat" && each.sessionId === sessionId,
+        )
+        if (held)
+          dispatch(
+            placesActions.tabClosed({ project: home, tab: held.id, draftId: newId() }),
+          )
+      }
+      dispatch(
+        placesActions.newTabChosen({
+          project,
+          tab: closing,
+          choice: { kind: "chat", sessionId },
+          draftId: newId(),
+        }),
+      )
+      dispatch(placesActions.tabSelected({ project, tab: closing, draftId: newId() }))
+      void dispatch(sendMessage({ sessionId, text, initiator: "person" }))
+      return
+    }
     if (closing)
       dispatch(placesActions.tabClosed({ project, tab: closing, draftId: newId() }))
     const sessionId = dispatch(newSession({ channelId: project, fresh: true }))

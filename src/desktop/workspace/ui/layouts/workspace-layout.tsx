@@ -63,6 +63,7 @@ export interface SidebarRegion {
   readonly rightPanel?: boolean
   readonly showAgents?: () => UnknownAction
   readonly titlebarNewSession?: boolean
+  readonly titlebarExtra?: ComponentType
   readonly newItem?: () => UnknownAction
   readonly activeChannel?: (state: unknown) => string | undefined
 }
@@ -150,6 +151,9 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                             onClick={onToggleSidebar}
                           />
                         )}
+                        {region.titlebarExtra && !covered && !onPage ? (
+                          <region.titlebarExtra />
+                        ) : null}
                         {/* The cluster's fourth control: the session list's toggle
                             where there is a list — whose head holds New Session —
                             else New Session itself. The expanded panel stands for

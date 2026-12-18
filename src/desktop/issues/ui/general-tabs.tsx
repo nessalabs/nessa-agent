@@ -37,7 +37,7 @@ export function GeneralTabs({ active }: { active: boolean }) {
       <div className="issues-side-head" data-plain="">
         <SectionFold
           id="issues-side-tabs"
-          label="Tabs"
+          label="Recents"
           open={open}
           onToggle={() => setOpen((was) => !was)}
         />
@@ -145,5 +145,26 @@ export function SectionFold({
       {label}
       <DesktopIcon name="chevronDown" size={13} />
     </button>
+  )
+}
+
+export function TitlebarNewTab() {
+  const dispatch = useWorkspaceDispatch()
+  const shown = useWorkspaceSelector((root) =>
+    selectIssuesShown(root as unknown as WithIssues),
+  )
+  return (
+    <IconButton
+      icon="add"
+      label="New tab"
+      onClick={() => {
+        const project = shown.kind === "project" ? shown.project : generalSpace
+        if (shown.kind !== "project") {
+          dispatch(showContent({ content: "panes" }))
+          dispatch(showProject(generalSpace))
+        }
+        dispatch(issuesActions.newTabAdded({ project }))
+      }}
+    />
   )
 }

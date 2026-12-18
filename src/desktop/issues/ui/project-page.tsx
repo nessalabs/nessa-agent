@@ -107,7 +107,7 @@ import {
 import { loadProjectArtifacts } from "../../library"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 import { projectMockOn } from "../../model/project-mock"
-import { generalSpace, isGeneral } from "../model/general-tabs"
+import { isGeneral } from "../model/general-tabs"
 import "./project-page.css"
 
 type WithIssues = { issues: IssuesState }
@@ -226,10 +226,15 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       data-project={project}
       data-front={front?.kind ?? "lead"}
       data-parked-front={parked ? "" : undefined}
+      data-stripless={
+        general ||
+        (projectMockOn && state.tabs.length === 0 && parking.parked.length === 0)
+          ? ""
+          : undefined
+      }
     >
-      {general ? (
-        <GeneralHead tab={front} />
-      ) : (
+      {general ||
+      (projectMockOn && state.tabs.length === 0 && parking.parked.length === 0) ? null : (
         <TabStrip
           project={project}
           tabs={state.tabs}
@@ -1692,23 +1697,5 @@ function GeneralStart({ onNew }: { onNew: () => void }) {
         New tab
       </button>
     </div>
-  )
-}
-
-function GeneralHead({ tab }: { tab: ProjectTab | null }) {
-  return (
-    <div className="project-general-head" data-tauri-drag-region>
-      {tab ? <GeneralPill tab={tab} /> : null}
-    </div>
-  )
-}
-
-function GeneralPill({ tab }: { tab: ProjectTab }) {
-  const label = useTabLabel(generalSpace, tab, undefined)
-  return (
-    <span className="project-general-pill">
-      <span className="project-general-pill-text">{label.text}</span>
-      <span className="project-general-pill-icon">{label.icon}</span>
-    </span>
   )
 }
