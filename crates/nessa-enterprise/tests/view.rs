@@ -988,6 +988,40 @@ fn spec_entdir_004_query_matches_name_or_email() {
         found_ids(&view, "same name")
     );
     assert!(found_ids(&view, "nobody-has-this").is_empty());
+    let accented = commit(
+        crowd(10, 3),
+        Actor::Organization(org("o1")),
+        Change::Bind {
+            binding: binding("accented"),
+            email: Some(
+                nessa_enterprise::domain::VerifiedEmail::parse("JÉRÔME@Example.com").unwrap(),
+            ),
+            display_name: named("Someone Else"),
+            minted: PersonId::from_random([7; 17]),
+        },
+    );
+    let mut members: Vec<PersonId> = view
+        .people()
+        .iter()
+        .map(|person| person.id().clone())
+        .collect();
+    members.push(PersonId::from_random([7; 17]));
+    let accented = commit(
+        accented,
+        Actor::Organization(org("o1")),
+        Change::Publish {
+            publication: Published {
+                members,
+                ..Published::new(2)
+            }
+            .build(&org("o1"), seed_of("o1")),
+        },
+    );
+    let view = view_for(&accented, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    assert!(
+        found_ids(&view, "jérôme@example").contains(&PersonId::from_random([7; 17])),
+        "an email is matched with the same case folding as the query"
+    );
     assert!(DirectoryQuery::new(&"a".repeat(129)).is_err());
     assert!(DirectoryQuery::new("a\u{7}").is_err());
     assert!(DirectoryCursor::parse("zz.pe_x").is_err());

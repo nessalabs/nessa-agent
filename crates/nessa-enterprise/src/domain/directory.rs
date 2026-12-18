@@ -29,7 +29,7 @@ impl DirectoryQuery {
             || sort_name(person).contains(&self.0)
             || person
                 .email()
-                .is_some_and(|email| email.as_str().contains(&self.0))
+                .is_some_and(|email| email.as_str().to_lowercase().contains(&self.0))
     }
 }
 
