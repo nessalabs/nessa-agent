@@ -1,4 +1,5 @@
-import { useState, type CSSProperties } from "react"
+import { useMemo, useState, type CSSProperties } from "react"
+import { Button } from "@nessa-ui/react/button"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { IconButton } from "../../ui/icon-button"
@@ -11,26 +12,45 @@ import {
 import {
   issuesActions,
   selectIssuesShown,
-  selectProjectTabs,
   type IssuesState,
 } from "../adapters/store/issues-store"
-import { closeTab, selectTab, showProject } from "../adapters/store/project-tabs-commands"
-import { generalSpace } from "../model/general-tabs"
-import type { ProjectTab } from "../model/project-tabs"
-import { useTabLabel } from "./project-page"
+import {
+  closeTab,
+  openGeneralSpace,
+  showProject,
+} from "../adapters/store/project-tabs-commands"
+import { isGeneral } from "../model/general-tabs"
+import { noTabs, type ProjectTabs } from "../model/project-tabs"
+import { useStripShown, useTabLabel } from "./project-page"
 
 type WithIssues = { issues: IssuesState }
+
+const emptySpaces: readonly string[] = []
+
+function spacesOf(projects: Readonly<Record<string, ProjectTabs>>): readonly string[] {
+  const spaces = Object.keys(projects).filter(
+    (project) => isGeneral(project) && (projects[project]?.tabs.length ?? 0) > 0,
+  )
+  return spaces.length > 0 ? spaces : emptySpaces
+}
 
 export function GeneralTabs({ active }: { active: boolean }) {
   const dispatch = useWorkspaceDispatch()
   const sidebar = useSidebarView()
-  const tabs = useWorkspaceSelector((root) =>
-    selectProjectTabs(root as unknown as WithIssues, generalSpace),
+  const projects = useWorkspaceSelector(
+    (root) => (root as unknown as WithIssues).issues.places.projects,
+  )
+  const spaces = useMemo(() => spacesOf(projects), [projects])
+  const shown = useWorkspaceSelector((root) =>
+    selectIssuesShown(root as unknown as WithIssues),
   )
   const [open, setOpen] = useState(true)
   const go = () => {
     sidebar?.dispatch({ type: "workspaceMoved" })
     dispatch(showContent({ content: "panes" }))
+  }
+  const closeSpace = (space: string) => {
+    for (const tab of projects[space]?.tabs ?? []) dispatch(closeTab(space, tab.id))
   }
   return (
     <>
@@ -41,12 +61,12 @@ export function GeneralTabs({ active }: { active: boolean }) {
           open={open}
           onToggle={() => setOpen((was) => !was)}
         />
-        {tabs.tabs.length > 0 ? (
+        {spaces.length > 0 ? (
           <button
             type="button"
             className="issues-side-clear"
             onClick={() => {
-              for (const tab of tabs.tabs) dispatch(closeTab(generalSpace, tab.id))
+              for (const space of spaces) closeSpace(space)
             }}
           >
             Clear
@@ -54,16 +74,17 @@ export function GeneralTabs({ active }: { active: boolean }) {
         ) : null}
       </div>
       <ul className="issues-side-nav" aria-labelledby="issues-side-tabs" hidden={!open}>
-        {tabs.tabs.map((tab) => (
+        {spaces.map((space) => (
           <GeneralRow
-            key={tab.id}
-            tab={tab}
-            current={active && tabs.front === tab.id}
+            key={space}
+            space={space}
+            tabs={projects[space] ?? noTabs}
+            current={active && shown.kind === "project" && shown.project === space}
             onOpen={() => {
               go()
-              dispatch(selectTab(generalSpace, tab.id))
+              dispatch(showProject(space))
             }}
-            onClose={() => dispatch(closeTab(generalSpace, tab.id))}
+            onClose={() => closeSpace(space)}
           />
         ))}
         <SidebarMenuItem
@@ -73,8 +94,7 @@ export function GeneralTabs({ active }: { active: boolean }) {
           icon={<DesktopIcon name="add" />}
           onClick={() => {
             go()
-            dispatch(showProject(generalSpace))
-            dispatch(issuesActions.newTabAdded({ project: generalSpace }))
+            dispatch(openGeneralSpace())
           }}
         >
           New tab
@@ -85,17 +105,21 @@ export function GeneralTabs({ active }: { active: boolean }) {
 }
 
 function GeneralRow({
-  tab,
+  space,
+  tabs,
   current,
   onOpen,
   onClose,
 }: {
-  tab: ProjectTab
+  space: string
+  tabs: ProjectTabs
   current: boolean
   onOpen: () => void
   onClose: () => void
 }) {
-  const label = useTabLabel(generalSpace, tab, undefined)
+  const front = tabs.tabs.find((tab) => tab.id === tabs.front) ?? tabs.tabs[0]
+  const label = useTabLabel(space, front, undefined)
+  const more = tabs.tabs.length - 1
   return (
     <SidebarMenuItem
       size="xs"
@@ -106,9 +130,15 @@ function GeneralRow({
       aria-current={current ? "page" : undefined}
       icon={<span className="issues-side-tab-icon">{label.icon}</span>}
       trailing={
-        <IconButton icon="close" label="Close tab" tone="faint" onClick={onClose} />
+        <span className="issues-side-space-end">
+          {more > 0 ? (
+            <span className="issues-side-space-count" aria-label={`${more + 1} tabs`}>
+              {more + 1}
+            </span>
+          ) : null}
+          <IconButton icon="close" label="Close" tone="faint" onClick={onClose} />
+        </span>
       }
-      showTrailingOnHover
       onClick={onOpen}
     >
       {label.text}
@@ -120,7 +150,7 @@ export function useGeneralShown(): boolean {
   const shown = useWorkspaceSelector((root) =>
     selectIssuesShown(root as unknown as WithIssues),
   )
-  return shown.kind === "project" && shown.project === generalSpace
+  return shown.kind === "project" && isGeneral(shown.project)
 }
 
 export function SectionFold({
@@ -148,22 +178,40 @@ export function SectionFold({
   )
 }
 
+export function AddButton({ shortcut, onAdd }: { shortcut?: string; onAdd: () => void }) {
+  return (
+    <Button
+      variant="tinted"
+      size="28"
+      className="issues-add"
+      aria-keyshortcuts={shortcut}
+      onClick={onAdd}
+    >
+      <DesktopIcon name="add" size={14} />
+      Add
+    </Button>
+  )
+}
+
 export function TitlebarNewTab() {
   const dispatch = useWorkspaceDispatch()
+  const sidebar = useSidebarView()
   const shown = useWorkspaceSelector((root) =>
     selectIssuesShown(root as unknown as WithIssues),
   )
+  const project = shown.kind === "project" ? shown.project : null
+  const strip = useStripShown(project)
+  if (strip || shown.kind === "page") return null
   return (
-    <IconButton
-      icon="add"
-      label="New tab"
-      onClick={() => {
-        const project = shown.kind === "project" ? shown.project : generalSpace
-        if (shown.kind !== "project") {
-          dispatch(showContent({ content: "panes" }))
-          dispatch(showProject(generalSpace))
+    <AddButton
+      onAdd={() => {
+        if (project !== null) {
+          dispatch(issuesActions.newTabAdded({ project }))
+          return
         }
-        dispatch(issuesActions.newTabAdded({ project }))
+        sidebar?.dispatch({ type: "workspaceMoved" })
+        dispatch(showContent({ content: "panes" }))
+        dispatch(openGeneralSpace())
       }}
     />
   )

@@ -2,7 +2,7 @@ import type { Action } from "@reduxjs/toolkit"
 import { issuesActions } from "../adapters/store/issues-store"
 import { tabsOf, type PlacesState } from "../adapters/store/places-slice"
 import { parkedKey } from "../model/parked-tabs"
-import { generalSpace } from "../model/general-tabs"
+import { generalSpaceOf } from "../model/general-tabs"
 import { showLead, showProject } from "../adapters/store/project-tabs-commands"
 import type { WorkspaceCommand } from "../../workspace/adapters/store/commands"
 
@@ -29,12 +29,13 @@ export function seedParkingMock(dispatch: Dispatch, places: () => PlacesState) {
     dispatch(issuesActions.tabParked({ project, tab }))
     dispatch(issuesActions.parkedRetitled({ key: parkedKey(project, tab), url, title }))
   }
-  dispatch(showProject(generalSpace))
-  for (const { url, title } of generalPages) {
-    dispatch(issuesActions.browserOpened({ project: generalSpace, url }))
-    const tab = tabsOf(places(), generalSpace).front
-    dispatch(issuesActions.browserMoved({ project: generalSpace, tab, url, title }))
-  }
+  generalPages.forEach(({ url, title }, at) => {
+    const space = generalSpaceOf(`seed-${at + 1}`)
+    dispatch(showProject(space))
+    dispatch(issuesActions.browserOpened({ project: space, url }))
+    const tab = tabsOf(places(), space).front
+    dispatch(issuesActions.browserMoved({ project: space, tab, url, title }))
+  })
   dispatch(showLead(project))
 }
 

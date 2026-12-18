@@ -46,6 +46,7 @@ import {
 import { PlaceGlyph } from "./issue-glyphs"
 import { Kbd } from "@nessa-ui/react/kbd"
 import { isGeneral } from "../model/general-tabs"
+import { useSidebarView } from "../../workspace"
 import "./new-tab.css"
 
 export function NewTab({
@@ -68,6 +69,7 @@ export function NewTab({
   const terminalSource = useTerminalSource()
   const openTerminal = useOpenTerminal()
   const openTasks = useOpenTasks(project)
+  const sidebar = useSidebarView()
   const [at, setAt] = useState(0)
   const [openingTerminal, setOpeningTerminal] = useState(false)
   const openingTerminalRef = useRef(false)
@@ -200,7 +202,23 @@ export function NewTab({
           <section className="project-new-tab-open" aria-label="Open">
             <h2 className="project-new-tab-head">Open</h2>
             <div className="project-new-tab-tiles">
-              {general ? null : (
+              {general ? (
+                <>
+                  <Tile
+                    icon={<PlaceGlyph name="issues" />}
+                    label="Tasks"
+                    onOpen={() => {
+                      sidebar?.dispatch({ type: "workspaceMoved" })
+                      dispatch(issuesActions.allShown())
+                    }}
+                  />
+                  <Tile
+                    icon={<DesktopIcon name="library" />}
+                    label="Artifacts"
+                    onOpen={() => sidebar?.dispatch({ type: "showLibrary" })}
+                  />
+                </>
+              ) : (
                 <>
                   <Tile
                     icon={<PlaceGlyph name="issues" />}

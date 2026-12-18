@@ -6,11 +6,19 @@ import {
 import type { NewTabChoice } from "../../model/project-tabs"
 import { placesActions, type PlacesState } from "./places-slice"
 import { leadOf } from "./project-tabs-root"
-import { isGeneral } from "../../model/general-tabs"
+import { generalSpaceOf, isGeneral } from "../../model/general-tabs"
 
 export function showProject(project: string): WorkspaceCommand {
   return (dispatch, _getState, { newId }) =>
     void dispatch(placesActions.projectShown({ project, draftId: newId() }))
+}
+
+export function openGeneralSpace(): WorkspaceCommand {
+  return (dispatch, _getState, { newId }) => {
+    const project = generalSpaceOf(newId())
+    dispatch(placesActions.projectShown({ project, draftId: newId() }))
+    dispatch(placesActions.newTabAdded({ project }))
+  }
 }
 
 export function showLead(project: string): WorkspaceCommand {

@@ -4,6 +4,7 @@ import { noTabs, type NewTabChoice, type ProjectTabs } from "../../model/project
 import type { ChatsSort } from "../../model/project-chats"
 import * as parkingModel from "../../model/parked-tabs"
 import { noParking, type Parking } from "../../model/parked-tabs"
+import { isGeneral } from "../../model/general-tabs"
 import type { PaneLayout } from "../../../split-panes/model/pane-layout"
 
 export type IssuesShown =
@@ -346,7 +347,13 @@ export function terminalsGone(
   return projects === state.projects ? state : { ...state, projects }
 }
 
-export function projectsGone(state: PlacesState, live: ReadonlySet<string>): PlacesState {
+export function projectsGone(
+  state: PlacesState,
+  channels: ReadonlySet<string>,
+): PlacesState {
+  const live = {
+    has: (project: string) => channels.has(project) || isGeneral(project),
+  }
   const gone = [...Object.keys(state.projects), ...Object.keys(state.sorts)].filter(
     (project) => !live.has(project),
   )

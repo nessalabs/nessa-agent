@@ -151,9 +151,6 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                             onClick={onToggleSidebar}
                           />
                         )}
-                        {region.titlebarExtra && !covered && !onPage ? (
-                          <region.titlebarExtra />
-                        ) : null}
                         {/* The cluster's fourth control: the session list's toggle
                             where there is a list — whose head holds New Session —
                             else New Session itself. The expanded panel stands for
@@ -176,6 +173,11 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                         )}
                       </div>
                       <div className="workspace-titlebar-space" data-tauri-drag-region />
+                      {region.titlebarExtra && !covered && !onPage ? (
+                        <div className="workspace-titlebar-extra">
+                          <region.titlebarExtra />
+                        </div>
+                      ) : null}
                       {region.rightPanel === false || onPage ? null : (
                         <div className="workspace-titlebar-trailing">
                           {panelOpen ? (

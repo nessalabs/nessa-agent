@@ -108,12 +108,28 @@ import { loadProjectArtifacts } from "../../library"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 import { projectMockOn } from "../../model/project-mock"
 import { isGeneral } from "../model/general-tabs"
+import { AddButton } from "./general-tabs"
 import "./project-page.css"
 
 type WithIssues = { issues: IssuesState }
 
 function useIssuesSelector<T>(select: (state: WithIssues) => T): T {
   return useWorkspaceSelector((state) => select(state as unknown as WithIssues))
+}
+
+function isStripless(project: string, tabs: number, parked: number): boolean {
+  return projectMockOn && tabs <= (isGeneral(project) ? 1 : 0) && parked === 0
+}
+
+export function useStripShown(project: string | null): boolean {
+  return useIssuesSelector((root) => {
+    if (project === null) return false
+    const tabs = selectProjectTabs(root, project).tabs.length
+    const parked = root.issues.places.parking.parked.filter(
+      (each) => each.project === project,
+    ).length
+    return !isStripless(project, tabs, parked)
+  })
 }
 
 export function ProjectPage({ project, panes }: { project: string; panes: ReactNode }) {
@@ -126,8 +142,10 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   const dispatch = useDispatch()
   const front = parked
     ? parked.tab
-    : (state.tabs.find((tab) => tab.id === state.front) ?? null)
+    : (state.tabs.find((tab) => tab.id === state.front) ??
+      (general ? (state.tabs.at(-1) ?? null) : null))
   const bodyProject = parked ? parked.project : project
+  const stripless = isStripless(project, state.tabs.length, parking.parked.length)
   useEffect(() => {
     const tabs = state.tabs.flatMap((tab) =>
       tab.kind === "browser"
@@ -226,15 +244,9 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       data-project={project}
       data-front={front?.kind ?? "lead"}
       data-parked-front={parked ? "" : undefined}
-      data-stripless={
-        general ||
-        (projectMockOn && state.tabs.length === 0 && parking.parked.length === 0)
-          ? ""
-          : undefined
-      }
+      data-stripless={stripless ? "" : undefined}
     >
-      {general ||
-      (projectMockOn && state.tabs.length === 0 && parking.parked.length === 0) ? null : (
+      {stripless ? null : (
         <TabStrip
           project={project}
           tabs={state.tabs}
@@ -530,25 +542,38 @@ function TabStrip({
       list={list}
       name={name}
       ids={
-        tabs.length > 0 || !projectMockOn ? [leadTab, ...tabs.map((tab) => tab.id)] : []
+        (tabs.length > 0 || !projectMockOn) && !isGeneral(project)
+          ? [leadTab, ...tabs.map((tab) => tab.id)]
+          : []
       }
       front={front}
       width={width}
       onChoose={choose}
       after={
         <>
-          <button
-            type="button"
-            className="project-tabs-add"
-            aria-label="New tab"
-            aria-keyshortcuts={shortcutOf(pageKeys, "newTab")}
-            {...tooltip("New tab", { shortcut: chordLabel(pageKeys[0].chord, isMac) })}
-            onClick={() => dispatch(issuesActions.newTabAdded({ project }))}
-          >
-            <DesktopIcon name="add" />
-          </button>
+          {projectMockOn ? null : (
+            <button
+              type="button"
+              className="project-tabs-add"
+              aria-label="New tab"
+              aria-keyshortcuts={shortcutOf(pageKeys, "newTab")}
+              {...tooltip("New tab", { shortcut: chordLabel(pageKeys[0].chord, isMac) })}
+              onClick={() => dispatch(issuesActions.newTabAdded({ project }))}
+            >
+              <DesktopIcon name="add" />
+            </button>
+          )}
           <span className="project-tabs-space" data-tauri-drag-region data-park-zone="" />
           <ParkedDock project={project} parking={parking} favicons={favicons} />
+          {projectMockOn ? (
+            <>
+              <span className="project-tabs-rule" aria-hidden />
+              <AddButton
+                shortcut={shortcutOf(pageKeys, "newTab")}
+                onAdd={() => dispatch(issuesActions.newTabAdded({ project }))}
+              />
+            </>
+          ) : null}
           {carded ? (
             <BrowserTabCard
               project={project}
@@ -562,7 +587,7 @@ function TabStrip({
         </>
       }
     >
-      {tabs.length > 0 || !projectMockOn ? (
+      {(tabs.length > 0 || !projectMockOn) && !isGeneral(project) ? (
         <TabButton
           project={project}
           id={leadTab}

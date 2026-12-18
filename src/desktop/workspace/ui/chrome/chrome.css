@@ -165,6 +165,13 @@
   gap: inherit;
 }
 
+.workspace-titlebar-extra {
+  pointer-events: auto;
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
 /* The titlebar's free room: it moves the window (`data-tauri-drag-region`). */
 .workspace-titlebar-space {
   flex: 1;

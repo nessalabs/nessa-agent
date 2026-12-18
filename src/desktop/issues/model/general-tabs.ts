@@ -1,5 +1,9 @@
-export const generalSpace = "~general"
+const generalPrefix = "~general"
+
+export function generalSpaceOf(id: string): string {
+  return `${generalPrefix}/${id}`
+}
 
 export function isGeneral(project: string): boolean {
-  return project === generalSpace
+  return project.startsWith(`${generalPrefix}/`)
 }
