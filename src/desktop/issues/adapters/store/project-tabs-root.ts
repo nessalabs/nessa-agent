@@ -15,6 +15,7 @@ import {
   type PaneItem,
 } from "../../../workspace/model/pane-item"
 import { chatSessions, frontTab, leadTab, terminalTabs } from "../../model/project-tabs"
+import { frontParked } from "../../model/parked-tabs"
 import { parseQualifiedId } from "../../../workspace/model/gateway-id"
 import type { IssuesState } from "./issues-store"
 import {
@@ -41,6 +42,10 @@ const movesTabs = isAnyOf(
   placesActions.newTabChosen,
   placesActions.chatPicked,
   placesActions.chatPeeked,
+  placesActions.tabParked,
+  placesActions.parkedShown,
+  placesActions.parkedHidden,
+  placesActions.parkedUnparked,
 )
 
 const opens = isAnyOf(
@@ -63,6 +68,12 @@ type Drawn =
 export function drawnConversation(places: PlacesState): Drawn | null {
   if (places.shown.kind !== "project") return null
   const project = places.shown.project
+  const parked = frontParked(places.parking)
+  if (parked?.tab.kind === "chat")
+    return { kind: "chat", project: parked.project, sessionId: parked.tab.sessionId }
+  if (parked?.tab.kind === "terminal")
+    return { kind: "terminal", project: parked.project, terminalId: parked.tab.terminalId }
+  if (parked) return null
   const tabs = tabsOf(places, project)
   if (tabs.front === leadTab) return { kind: "lead", project }
   const tab = frontTab(tabs)

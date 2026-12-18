@@ -13,6 +13,7 @@ import {
   type RefObject,
 } from "react"
 import { useDispatch } from "react-redux"
+import { createPortal } from "react-dom"
 import type { IssueCard } from "@nessa/client"
 import {
   BrowserView,
@@ -23,7 +24,7 @@ import {
 import { agentTabActive, subscribeAgentTabs } from "../../browser/agent-activity"
 import { browserFavicons } from "../../browser/favicon-cache"
 import { useBrowserOverlay } from "../../browser/overlay-hold"
-import { publishBrowserTabs } from "../../../host/window"
+import { hasNativeHost, publishBrowserTabs } from "../../../host/window"
 import { isMac } from "../../adapters/platform"
 import { shortcutOf, useKeyBindings } from "../../adapters/key-bindings"
 import { chordLabel } from "../../model/keyboard"
@@ -42,7 +43,7 @@ import {
 import { shownStatus } from "../model/issue-copy"
 import { leadTab, type ProjectTab } from "../model/project-tabs"
 import { leadOf } from "../adapters/store/project-tabs-root"
-import { closeTab, selectTab } from "../adapters/store/project-tabs-commands"
+import { closeTab, selectTab, unparkTab } from "../adapters/store/project-tabs-commands"
 import {
   issuesActions,
   selectProjectCopy,
@@ -58,6 +59,8 @@ import { ProjectChats } from "./project-chats"
 import { ProjectHistory } from "./project-history"
 import { fitWidth, heldAfterClose, shownWidth, tabWidth } from "../model/tab-width"
 import { NewTab } from "./new-tab"
+import { frontParked, type ParkedTab, type Parking } from "../model/parked-tabs"
+import { dragToZone, useParkDrag } from "./parked-drag"
 import {
   closeKeys,
   keysFor,
@@ -97,8 +100,11 @@ function useIssuesSelector<T>(select: (state: WithIssues) => T): T {
 export function ProjectPage({ project, panes }: { project: string; panes: ReactNode }) {
   useFollowProject(project)
   const state = useIssuesSelector((root) => selectProjectTabs(root, project))
+  const parking = useIssuesSelector((root) => root.issues.places.parking)
+  const parked = frontParked(parking)
   const dispatch = useDispatch()
-  const front = state.tabs.find((tab) => tab.id === state.front) ?? null
+  const front = parked ? parked.tab : (state.tabs.find((tab) => tab.id === state.front) ?? null)
+  const bodyProject = parked ? parked.project : project
   useEffect(() => {
     const tabs = state.tabs.flatMap((tab) =>
       tab.kind === "browser"
@@ -196,11 +202,13 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       className="project-page"
       data-project={project}
       data-front={front?.kind ?? "lead"}
+      data-parked-front={parked ? "" : undefined}
     >
       <TabStrip
         project={project}
         tabs={state.tabs}
-        front={state.front}
+        front={parked ? "" : state.front}
+        parking={parking}
         favicons={favicons}
         pages={pages}
         prepareFront={() => addresses.current.get(state.front)?.prepareCover?.()}
@@ -217,23 +225,23 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         ) : front.kind === "new" ? (
           <NewTab
             key={front.id}
-            project={project}
+            project={bodyProject}
             tab={front.id}
             query={front.query}
             controlRef={addressRef(front.id)}
           />
         ) : front.kind === "chats" ? (
-          <ProjectChats project={project} peek={front.peek} panes={panes} />
+          <ProjectChats project={bodyProject} peek={front.peek} panes={panes} />
         ) : front.kind === "artifacts" ? (
           <SurfaceBoundary place="inline">
             <Suspense fallback={null}>
-              <projectArtifacts.Surface project={project} />
+              <projectArtifacts.Surface project={bodyProject} />
             </Suspense>
           </SurfaceBoundary>
         ) : front.kind === "tasks" ? (
           <IssuesView
-            key={`tasks-${project}`}
-            project={project}
+            key={`tasks-${bodyProject}`}
+            project={bodyProject}
             page={front.page}
             onOpenPage={openTask}
             onClosePage={toList}
@@ -242,13 +250,13 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         ) : front.kind === "task" ? (
           <IssuesView
             key={front.id}
-            project={project}
+            project={bodyProject}
             page={front.issueId}
             onOpenPage={openTask}
             onClosePage={toList}
             onOpenThread={openThread}
           />
-        ) : front.kind === "history" ? (
+        ) : front.kind === "browser" ? null : front.kind === "history" ? (
           <ProjectHistory
             onOpen={(url) => dispatch(issuesActions.browserOpened({ project, url }))}
           />
@@ -259,10 +267,24 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
               key={tab.id}
               project={project}
               tab={tab}
-              active={tab.id === state.front}
+              active={!parked && tab.id === state.front}
               onFavicon={faviconMoved}
               onPage={pageEvent}
               controlRef={addressRef(tab.id)}
+            />
+          ) : null,
+        )}
+        {parking.parked.map((each) =>
+          each.tab.kind === "browser" ? (
+            <BrowserTab
+              key={each.key}
+              project={each.project}
+              tab={each.tab}
+              parkedKey={each.key}
+              active={parked?.key === each.key}
+              onFavicon={faviconMoved}
+              onPage={pageEvent}
+              controlRef={addressRef(each.key)}
             />
           ) : null,
         )}
@@ -274,6 +296,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
 function BrowserTab({
   project,
   tab,
+  parkedKey,
   active,
   onFavicon,
   onPage,
@@ -281,6 +304,7 @@ function BrowserTab({
 }: {
   project: string
   tab: Extract<ProjectTab, { kind: "browser" }>
+  parkedKey?: string
   active: boolean
   onFavicon: (tab: string, icon: string | null | undefined) => void
   onPage: (event: TabPageEvent) => void
@@ -304,23 +328,27 @@ function BrowserTab({
           )
         return
       }
-      onFavicon(tab.id, location.parked ? undefined : location.favicon)
+      const id = parkedKey ?? tab.id
+      onFavicon(id, location.parked ? undefined : location.favicon)
       onPage({
         kind: "moved",
-        tab: tab.id,
+        tab: id,
         url: location.url,
         audible: location.audible === true,
       })
+      const title = location.title || hostOf(location.url)
       dispatch(
-        issuesActions.browserMoved({
-          project,
-          tab: tab.id,
-          url: location.url,
-          title: location.title || hostOf(location.url),
-        }),
+        parkedKey
+          ? issuesActions.parkedRetitled({ key: parkedKey, url: location.url, title })
+          : issuesActions.browserMoved({
+              project,
+              tab: tab.id,
+              url: location.url,
+              title,
+            }),
       )
     },
-    [dispatch, onFavicon, onPage, project, tab.id],
+    [dispatch, onFavicon, onPage, parkedKey, project, tab.id],
   )
   const gone = useCallback(() => onPage({ kind: "gone", tab: tab.id }), [onPage, tab.id])
   const pictured = useCallback(
@@ -334,6 +362,17 @@ function BrowserTab({
     },
     [onFavicon, onPage, tab.id],
   )
+  if (!hasNativeHost())
+    return (
+      <div className="project-browser project-browser-sample" hidden={!active}>
+        <DesktopIcon name="site" size={22} />
+        <p className="project-browser-sample-title">{tab.title ?? hostOf(tab.url) ?? tab.url}</p>
+        <p className="project-browser-sample-host">{tab.url}</p>
+        <p className="project-browser-sample-note">
+          The live page draws here in the app. Still running while parked.
+        </p>
+      </div>
+    )
   return (
     <BrowserView
       className="project-browser"
@@ -344,7 +383,7 @@ function BrowserTab({
       onPicture={pictured}
       onPageGone={gone}
       controlRef={controlRef}
-      tabId={tab.id}
+      tabId={parkedKey ?? tab.id}
       privateTab={tab.private === true}
       onOpenTab={(url, priv) =>
         dispatch(issuesActions.browserOpened({ project, url, private: priv === true }))
@@ -376,6 +415,7 @@ function TabStrip({
   project,
   tabs,
   front,
+  parking,
   favicons,
   pages,
   prepareFront,
@@ -384,6 +424,7 @@ function TabStrip({
   project: string
   tabs: readonly ProjectTab[]
   front: string
+  parking: Parking
   favicons: ReadonlyMap<string, string | null>
   pages: TabPages
   prepareFront: () => void
@@ -472,7 +513,8 @@ function TabStrip({
           >
             <DesktopIcon name="add" />
           </button>
-          <span className="project-tabs-space" data-tauri-drag-region />
+          <span className="project-tabs-space" data-tauri-drag-region data-park-zone="" />
+          <ParkedDock project={project} parking={parking} favicons={favicons} />
           {carded ? (
             <BrowserTabCard
               project={project}
@@ -513,6 +555,7 @@ function TabStrip({
           described={carded === tab.id}
           onSelect={choose}
           onClose={shut}
+          onPark={(id) => dispatch(issuesActions.tabParked({ project, tab: id }))}
           closeChord={closeChord}
           onHover={tab.kind === "browser" ? hover : undefined}
           onUnhover={tab.kind === "browser" ? () => step({ kind: "leave" }) : undefined}
@@ -639,12 +682,14 @@ function ProjectTabButton({
   described,
   onSelect,
   onClose,
+  onPark,
   closeChord,
   onHover,
   onUnhover,
 }: {
   project: string
   tab: ProjectTab
+  onPark?: (id: string) => void
   favicon: string | null | undefined
   fresh: boolean
   selected: boolean
@@ -676,6 +721,17 @@ function ProjectTabButton({
       described={described}
       onSelect={onSelect}
       onClose={onClose}
+      onDragStart={
+        onPark && tab.kind !== "new"
+          ? (event) =>
+              dragToZone(event, {
+                kind: "tab",
+                label: label.text,
+                zone: "[data-park-zone]",
+                onDrop: () => onPark(tab.id),
+              })
+          : undefined
+      }
       closeChord={selected ? closeChord : undefined}
       onHover={onHover}
       onUnhover={onUnhover}
@@ -860,11 +916,13 @@ export function TabButton({
   privateTab = false,
   onSelect,
   onClose,
+  onDragStart,
   closeChord,
   onHover,
   onUnhover,
 }: {
   project: string
+  onDragStart?: (event: React.PointerEvent<HTMLDivElement>) => void
   id: string
   selected: boolean
   fresh?: boolean
@@ -898,6 +956,7 @@ export function TabButton({
       aria-describedby={described ? cardId(project, id) : undefined}
       onPointerEnter={onHover ? () => onHover(id) : undefined}
       onPointerLeave={onUnhover}
+      onPointerDown={onDragStart}
       onClick={() => onSelect(id)}
       onAuxClick={(event) => {
         if (event.button === 1 && onClose) onClose(id)
@@ -937,6 +996,182 @@ export function TabButton({
           <DesktopIcon name="close" size={11} />
         </button>
       ) : null}
+    </div>
+  )
+}
+
+const dockShown = 4
+
+function ParkedDock({
+  project,
+  parking,
+  favicons,
+}: {
+  project: string
+  parking: Parking
+  favicons: ReadonlyMap<string, string | null>
+}) {
+  const drag = useParkDrag()
+  const [stackOpen, setStackOpen] = useState(false)
+  const stack = useRef<HTMLButtonElement>(null)
+  const at = stackOpen ? stack.current?.getBoundingClientRect() : undefined
+  const parkingTab = drag.kind === "tab"
+  const shown =
+    parking.parked.length <= dockShown
+      ? parking.parked
+      : parking.parked.slice(0, dockShown - 1)
+  const rest = parking.parked.slice(shown.length)
+  if (rest.length === 0 && stackOpen) setStackOpen(false)
+  useEffect(() => {
+    if (!stackOpen) return
+    const away = (event: PointerEvent) => {
+      if (!(event.target as HTMLElement).closest(".project-park-stack-wrap")) setStackOpen(false)
+    }
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") setStackOpen(false)
+    }
+    window.addEventListener("pointerdown", away)
+    window.addEventListener("keydown", escape)
+    return () => {
+      window.removeEventListener("pointerdown", away)
+      window.removeEventListener("keydown", escape)
+    }
+  }, [stackOpen])
+  return (
+    <div
+      className="project-park"
+      data-park-zone=""
+      data-over={(parkingTab && drag.over) || undefined}
+      aria-label="Parked"
+    >
+      {shown.map((each) => (
+        <ParkedChip
+          key={each.key}
+          project={project}
+          each={each}
+          selected={parking.front === each.key}
+          favicon={favicons.get(each.key)}
+        />
+      ))}
+      {rest.length > 0 ? (
+        <div className="project-park-stack-wrap">
+          <button
+            ref={stack}
+            type="button"
+            className="project-park-stack"
+            aria-haspopup="menu"
+            aria-expanded={stackOpen}
+            aria-label={`${rest.length} more parked`}
+            data-selected={rest.some((each) => each.key === parking.front) || undefined}
+            onClick={() => setStackOpen((open) => !open)}
+          >
+            +{rest.length}
+          </button>
+          {stackOpen ? (
+            <PopoverSurface
+              className="project-park-menu"
+              role="menu"
+              style={at ? { top: at.bottom + 6, left: Math.max(8, at.right - 240) } : undefined}
+            >
+              {rest.map((each) => (
+                <ParkedChip
+                  key={each.key}
+                  project={project}
+                  each={each}
+                  selected={parking.front === each.key}
+                  favicon={favicons.get(each.key)}
+                  row
+                  onPicked={() => setStackOpen(false)}
+                />
+              ))}
+            </PopoverSurface>
+          ) : null}
+        </div>
+      ) : null}
+      {parkingTab ? (
+        <span className="project-park-hint">
+          <DesktopIcon name="add" size={12} />
+          Drop to park
+        </span>
+      ) : null}
+      {drag.kind !== "idle"
+        ? createPortal(
+            <div className="project-park-ghost" style={{ left: drag.x + 12, top: drag.y + 10 }}>
+              {drag.label}
+            </div>,
+            document.body,
+          )
+        : null}
+    </div>
+  )
+}
+
+function ParkedChip({
+  project,
+  each,
+  selected,
+  favicon,
+  row = false,
+  onPicked,
+}: {
+  project: string
+  each: ParkedTab
+  selected: boolean
+  favicon: string | null | undefined
+  row?: boolean
+  onPicked?: () => void
+}) {
+  const dispatch = useWorkspaceDispatch()
+  const label = useTabLabel(each.project, each.tab, favicon)
+  const working = useWorkspaceSelector((root) =>
+    each.tab.kind === "chat" && Object.hasOwn(root.workspace.sessions, each.tab.sessionId)
+      ? root.workspace.sessions[each.tab.sessionId]?.status === "running"
+      : false,
+  )
+  const projectName = useWorkspaceSelector(
+    (root) => root.workspace.channels.find((c) => c.id === each.project)?.name ?? "",
+  )
+  return (
+    <div
+      className="project-park-chip"
+      data-row={row || undefined}
+      data-selected={selected || undefined}
+      role={row ? "menuitem" : undefined}
+      onPointerDown={(event) =>
+        dragToZone(event, {
+          kind: "chip",
+          label: label.text,
+          zone: ".project-tabs-list, .project-tabs-add",
+          onDrop: () => dispatch(unparkTab(project, each.key)),
+        })
+      }
+    >
+      <button
+        type="button"
+        className="project-park-open"
+        aria-pressed={selected}
+        {...tooltip(`${label.text} · ${projectName}`)}
+        onClick={() => {
+          dispatch(
+            selected
+              ? issuesActions.parkedHidden()
+              : issuesActions.parkedShown({ key: each.key }),
+          )
+          onPicked?.()
+        }}
+      >
+        <span className="project-park-icon">{label.icon}</span>
+        <span className="project-park-label">{label.text}</span>
+        {working ? <span className="project-park-live" aria-label="Working" /> : null}
+      </button>
+      <button
+        type="button"
+        className="project-park-close"
+        aria-label={`Close ${label.text}`}
+        onClick={() => dispatch(issuesActions.parkedClosed({ key: each.key }))}
+      >
+        <DesktopIcon name="close" size={10} />
+      </button>
     </div>
   )
 }

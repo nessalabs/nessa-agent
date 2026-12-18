@@ -1,0 +1,104 @@
+import { useSyncExternalStore } from "react"
+
+export type ParkDrag =
+  | { readonly kind: "idle" }
+  | {
+      readonly kind: "tab" | "chip"
+      readonly label: string
+      readonly x: number
+      readonly y: number
+      readonly over: boolean
+    }
+
+let current: ParkDrag = { kind: "idle" }
+const listeners = new Set<() => void>()
+
+function set(next: ParkDrag) {
+  current = next
+  for (const listener of listeners) listener()
+}
+
+function subscribe(listener: () => void) {
+  listeners.add(listener)
+  return () => listeners.delete(listener)
+}
+
+export function useParkDrag(): ParkDrag {
+  return useSyncExternalStore(
+    subscribe,
+    () => current,
+    () => current,
+  )
+}
+
+const inside = (rect: DOMRect, x: number, y: number) =>
+  x >= rect.left && x <= rect.right && y >= rect.top && y <= rect.bottom
+
+export function overZone(selector: string, x: number, y: number): boolean {
+  return [...document.querySelectorAll<HTMLElement>(selector)].some((node) =>
+    inside(node.getBoundingClientRect(), x, y),
+  )
+}
+
+const threshold = 5
+
+export function dragToZone(
+  event: React.PointerEvent<HTMLElement>,
+  {
+    kind,
+    label,
+    zone,
+    onDrop,
+  }: {
+    kind: "tab" | "chip"
+    label: string
+    zone: string
+    onDrop: () => void
+  },
+) {
+  if (event.button !== 0) return
+  if ((event.target as HTMLElement).closest("button") !== null && kind === "tab") return
+  const startX = event.clientX
+  const startY = event.clientY
+  const source = event.currentTarget
+  let moving = false
+  const move = (at: PointerEvent) => {
+    if (!moving && Math.hypot(at.clientX - startX, at.clientY - startY) < threshold) return
+    moving = true
+    document.body.classList.add("is-parking")
+    set({
+      kind,
+      label,
+      x: at.clientX,
+      y: at.clientY,
+      over: overZone(zone, at.clientX, at.clientY),
+    })
+  }
+  const end = (at: PointerEvent) => {
+    window.removeEventListener("pointermove", move)
+    window.removeEventListener("pointerup", end)
+    window.removeEventListener("pointercancel", cancel)
+    document.body.classList.remove("is-parking")
+    const dropped = moving && overZone(zone, at.clientX, at.clientY)
+    set({ kind: "idle" })
+    if (moving) {
+      const swallow = (click: MouseEvent) => {
+        click.stopPropagation()
+        click.preventDefault()
+      }
+      source.addEventListener("click", swallow, { capture: true, once: true })
+      setTimeout(() => source.removeEventListener("click", swallow, { capture: true }), 0)
+    }
+    if (dropped) onDrop()
+  }
+  const cancel = () => {
+    window.removeEventListener("pointermove", move)
+    window.removeEventListener("pointerup", end)
+    window.removeEventListener("pointercancel", cancel)
+    document.body.classList.remove("is-parking")
+    set({ kind: "idle" })
+  }
+  window.addEventListener("pointermove", move)
+  window.addEventListener("pointerup", end)
+  window.addEventListener("pointercancel", cancel)
+}

@@ -2,6 +2,8 @@ import { createSlice, type PayloadAction } from "@reduxjs/toolkit"
 import * as tabsModel from "../../model/project-tabs"
 import { noTabs, type NewTabChoice, type ProjectTabs } from "../../model/project-tabs"
 import type { ChatsSort } from "../../model/project-chats"
+import * as parkingModel from "../../model/parked-tabs"
+import { noParking, type Parking } from "../../model/parked-tabs"
 
 export type IssuesShown =
   | { readonly kind: "all" }
@@ -15,6 +17,7 @@ export interface PlacesState {
   readonly opened: number
   readonly creating: boolean
   readonly sorts: Readonly<Record<string, ChatsSort>>
+  readonly parking: Parking
 }
 
 const initialState: PlacesState = {
@@ -23,6 +26,7 @@ const initialState: PlacesState = {
   opened: 0,
   creating: false,
   sorts: {},
+  parking: noParking,
 }
 
 export function chatsSortOf(state: PlacesState, project: string): ChatsSort {
@@ -177,6 +181,54 @@ const placesSlice = createSlice({
             state.shown,
           )
         : state,
+    tabParked: (state, { payload }: PayloadAction<Project & { tab: string }>) => {
+      const tabs = tabsOf(state, payload.project)
+      const tab = tabs.tabs.find((each) => each.id === payload.tab)
+      if (!parkingModel.canPark(tab)) return state
+      return {
+        ...change(state, payload.project, (from) => tabsModel.close(from, payload.tab)),
+        parking: parkingModel.park(state.parking, payload.project, tab),
+      }
+    },
+    parkedShown: (state, { payload }: PayloadAction<{ key: string }>) => {
+      const parking = parkingModel.showParked(state.parking, payload.key)
+      return parking === state.parking ? state : { ...state, parking }
+    },
+    parkedHidden: (state) => {
+      const parking = parkingModel.hideParked(state.parking)
+      return parking === state.parking ? state : { ...state, parking }
+    },
+    parkedClosed: (state, { payload }: PayloadAction<{ key: string }>) => {
+      const parking = parkingModel.unpark(state.parking, payload.key)
+      return parking === state.parking ? state : { ...state, parking }
+    },
+    parkedRetitled: (
+      state,
+      { payload }: PayloadAction<{ key: string; url: string; title: string | null }>,
+    ) => {
+      const parking = parkingModel.retitleParked(
+        state.parking,
+        payload.key,
+        payload.url,
+        payload.title,
+      )
+      return parking === state.parking ? state : { ...state, parking }
+    },
+    parkedUnparked: (state, { payload }: PayloadAction<Opening & { key: string }>) => {
+      const at = parkingModel.parkedOf(state.parking, payload.key)
+      if (!at) return state
+      const home =
+        at.tab.kind === "chat" || at.tab.kind === "terminal" ? at.project : payload.project
+      const tab = at.tab
+      return {
+        ...change(state, home, (tabs) =>
+          tabs.tabs.some((each) => each.id === tab.id)
+            ? tabsModel.select(tabs, tab.id)
+            : { tabs: [...tabs.tabs, tab], front: tab.id },
+        ),
+        parking: parkingModel.unpark(state.parking, payload.key),
+      }
+    },
     browserPrivacy: (
       state,
       { payload }: PayloadAction<Project & { tab: string; private: boolean }>,
@@ -193,7 +245,24 @@ const placesSlice = createSlice({
 })
 
 export const placesActions = placesSlice.actions
-export const placesReducer = placesSlice.reducer
+const keepsParkedFront = new Set<string>([
+  placesActions.parkedShown.type,
+  placesActions.parkedRetitled.type,
+  placesActions.parkedClosed.type,
+  placesActions.tabParked.type,
+  placesActions.browserMoved.type,
+  placesActions.browserPrivacy.type,
+  placesActions.chatsSorted.type,
+  placesActions.taskTabOpened.type,
+])
+
+export const placesReducer: typeof placesSlice.reducer = (state, action) => {
+  const next = placesSlice.reducer(state, action)
+  if (keepsParkedFront.has(action.type) || !action.type.startsWith("issues/places/"))
+    return next
+  const parking = parkingModel.hideParked(next.parking)
+  return parking === next.parking ? next : { ...next, parking }
+}
 
 export type FollowedTarget =
   | {

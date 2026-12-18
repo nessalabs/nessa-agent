@@ -11,6 +11,7 @@ import { GithubFeedProvider } from "./github-issues"
 import { ToastsProvider } from "./toasts"
 import { OrgLinkProvider } from "./org-link"
 import { IssuesProvider } from "./issues"
+import { projectMockOn, seedParkingMock } from "./issues/fixture/parking-mock"
 import { VaultProvider, nativeVault } from "../vault"
 import { hasNativeHost } from "../host"
 import { nativeAgentApiKeys } from "../onboarding/adapters/agent-api-key"
@@ -301,7 +302,13 @@ function startWindow(
           }
         },
       }
-    : undefined
+    : projectMockOn
+      ? {
+          home: async () => "/Users/you",
+          folder: async () => "/Users/you/code/studio-site",
+          resources: async () => [],
+        }
+      : undefined
   function bridgedConnect(host: boolean) {
     const credentialSource = host ? nativeCredentialSource() : undefined
     return credentialSource && { credentialSource, stage: environment.stage }
@@ -436,7 +443,10 @@ function startWindow(
     })
   }
   store.dispatch(followWorkspace())
-  void store.dispatch(loadWorkspace())
+  void store.dispatch(loadWorkspace()).then(() => {
+    if (backend === "sample" && projectMockOn)
+      seedParkingMock(store.dispatch as Parameters<typeof seedParkingMock>[0])
+  })
 
   const container = document.getElementById("root")
   if (!container) throw new Error("missing #root")

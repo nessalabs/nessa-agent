@@ -1,0 +1,181 @@
+.new-project-body {
+  display: flex;
+  flex-direction: column;
+  gap: 18px;
+  padding: 4px 0 6px;
+}
+
+.new-project-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.new-project-label {
+  color: var(--desktop-ink-2, var(--foreground));
+  font-size: 12px;
+  font-weight: 500;
+}
+
+.new-project-optional {
+  margin-left: 4px;
+  color: var(--desktop-muted);
+  font-weight: 400;
+}
+
+.new-project-input {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  line-height: 1.5;
+  outline: none;
+  transition: border-color var(--desktop-fast) ease;
+}
+
+.new-project-input::placeholder,
+.new-project-link::placeholder {
+  color: var(--desktop-muted);
+}
+
+.new-project-input:focus {
+  border-color: color-mix(in oklab, var(--foreground) 22%, transparent);
+}
+
+.new-project-notes {
+  min-height: 96px;
+  resize: vertical;
+}
+
+.new-project-drop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 46px;
+  padding: 0 14px;
+  border: 1px dashed color-mix(in oklab, var(--foreground) 16%, transparent);
+  border-radius: 10px;
+  color: var(--desktop-muted);
+  transition:
+    border-color var(--desktop-fast) ease,
+    background-color var(--desktop-fast) ease;
+}
+
+.new-project-drop[data-over] {
+  border-style: solid;
+  border-color: var(--nessa-chat-accent-ink);
+  background: color-mix(in srgb, var(--nessa-chat-accent-ink) 8%, transparent);
+}
+
+.new-project-link {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+  outline: none;
+}
+
+.new-project-resources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.new-project-resource {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 4px 0 10px;
+  border: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
+  border-radius: 999px;
+  color: var(--desktop-muted);
+  font-size: 12px;
+  animation: new-project-in 160ms cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.new-project-resource-name {
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-project-resource button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--desktop-muted);
+}
+
+.new-project-resource button:hover {
+  color: var(--foreground);
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+.new-project-where {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--desktop-muted);
+  font-size: 12px;
+}
+
+.new-project-where b {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.new-project-text-button {
+  margin-left: auto;
+  color: var(--desktop-ink-2, var(--foreground));
+  font-size: 12px;
+}
+
+.new-project-text-button:hover {
+  text-decoration: underline;
+}
+
+.new-project-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.new-project-failure {
+  flex: 1;
+  color: var(--destructive, #e5484d);
+  font-size: 12px;
+}
+
+.new-project-kbd {
+  margin-left: 6px;
+  opacity: 0.6;
+}
+
+@keyframes new-project-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .new-project-resource {
+    animation: none;
+  }
+}

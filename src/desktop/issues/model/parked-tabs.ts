@@ -1,0 +1,67 @@
+import type { ProjectTab } from "./project-tabs"
+
+export interface ParkedTab {
+  readonly key: string
+  readonly project: string
+  readonly tab: ProjectTab
+}
+
+export interface Parking {
+  readonly parked: readonly ParkedTab[]
+  readonly front: string | null
+}
+
+export const noParking: Parking = { parked: [], front: null }
+
+export const parkedKey = (project: string, tab: string) => `${project}/${tab}`
+
+export function canPark(tab: ProjectTab | undefined): tab is ProjectTab {
+  return tab !== undefined && tab.kind !== "new"
+}
+
+export function parkedOf(parking: Parking, key: string): ParkedTab | undefined {
+  return parking.parked.find((each) => each.key === key)
+}
+
+export function park(parking: Parking, project: string, tab: ProjectTab): Parking {
+  const key = parkedKey(project, tab.id)
+  if (parkedOf(parking, key)) return parking
+  return { parked: [...parking.parked, { key, project, tab }], front: parking.front }
+}
+
+export function showParked(parking: Parking, key: string): Parking {
+  if (!parkedOf(parking, key) || parking.front === key) return parking
+  return { ...parking, front: key }
+}
+
+export function hideParked(parking: Parking): Parking {
+  return parking.front === null ? parking : { ...parking, front: null }
+}
+
+export function unpark(parking: Parking, key: string): Parking {
+  if (!parkedOf(parking, key)) return parking
+  return {
+    parked: parking.parked.filter((each) => each.key !== key),
+    front: parking.front === key ? null : parking.front,
+  }
+}
+
+export function frontParked(parking: Parking): ParkedTab | null {
+  return parking.front === null ? null : (parkedOf(parking, parking.front) ?? null)
+}
+
+export function retitleParked(
+  parking: Parking,
+  key: string,
+  url: string,
+  title: string | null,
+): Parking {
+  const at = parkedOf(parking, key)
+  if (at?.tab.kind !== "browser" || (at.tab.url === url && at.tab.title === title))
+    return parking
+  const tab = { ...at.tab, url, title }
+  return {
+    ...parking,
+    parked: parking.parked.map((each) => (each.key === key ? { ...each, tab } : each)),
+  }
+}

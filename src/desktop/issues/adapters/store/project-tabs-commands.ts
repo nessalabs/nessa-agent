@@ -80,3 +80,8 @@ export function newChatInNewTab(project: string, tab: string): WorkspaceCommand 
     dispatch(newSession({ channelId: project, fresh: true }))
   }
 }
+
+export function unparkTab(project: string, key: string): WorkspaceCommand {
+  return (dispatch, _getState, { newId }) =>
+    void dispatch(placesActions.parkedUnparked({ project, key, draftId: newId() }))
+}

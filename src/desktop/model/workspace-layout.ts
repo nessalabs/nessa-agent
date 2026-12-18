@@ -12,7 +12,8 @@ export const workspaceLayouts = [
 
 export type WorkspaceLayoutId = (typeof workspaceLayouts)[number]["id"]
 
-export const defaultWorkspaceLayout: WorkspaceLayoutId = "columns"
+export const defaultWorkspaceLayout: WorkspaceLayoutId =
+  import.meta.env.VITE_NESSA_PROJECT_MOCK === "1" ? "issues" : "columns"
 
 /** Reads a stored or requested layout, falling back to the default for anything unknown. */
 export function parseWorkspaceLayout(value: unknown): WorkspaceLayoutId {
