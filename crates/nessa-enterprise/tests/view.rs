@@ -1288,7 +1288,7 @@ fn spec_entdir_007_rename_between_pages() {
 
 #[test]
 fn spec_entdir_007_change_outside_the_query_keeps_the_cursor() {
-    let record = crowd(70, 5);
+    let record = crowd(100, 5);
     let first = view_for(&record, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
     let query = DirectoryQuery::new("person").unwrap();
     let page = directory_page(&first, &query, None, NOW).unwrap();
@@ -1308,8 +1308,14 @@ fn spec_entdir_007_change_outside_the_query_keeps_the_cursor() {
         },
     );
     let second = view_for(&moved, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    let next = directory_page(&second, &query, Some(&cursor), NOW)
+        .expect("a change to someone the query does not match cannot repeat or skip anyone");
+    assert!(second.revision() > first.revision());
     assert!(
-        directory_page(&second, &query, Some(&cursor), NOW).is_ok(),
-        "a change to someone the query does not match cannot repeat or skip anyone"
+        next.after
+            .unwrap()
+            .encode()
+            .starts_with(&format!("{}.", first.revision().get())),
+        "every cursor of one search keeps the revision its first page was read from, so someone changed while out of view is caught when they come back"
     );
 }

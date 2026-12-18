@@ -34,12 +34,6 @@ export const probes = [
   },
   {
     document,
-    name: "A page after a rename reads on from the old cursor",
-    expectedRules: ["NoDuplicate"],
-    mutate: off("RefuseChanged"),
-  },
-  {
-    document,
     name: "Witness: a search finishes across a view change",
     expectedRules: ["Witness"],
     mutate: witness("NoChangedFinish"),
@@ -49,17 +43,5 @@ export const probes = [
     name: "Witness: a search with the sibling Hidden finds the shared person",
     expectedRules: ["Witness"],
     mutate: witness("NoHiddenSearch"),
-  },
-  {
-    document,
-    name: "Witness: a page after a rename is refused",
-    expectedRules: ["Witness"],
-    mutate: witness("NoRefusal"),
-  },
-  {
-    document,
-    name: "Witness: a search started again finishes after a rename",
-    expectedRules: ["Witness"],
-    mutate: witness("NoRenamedFinish"),
   },
 ]

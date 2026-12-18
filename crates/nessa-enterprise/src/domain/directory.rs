@@ -41,9 +41,9 @@ pub struct DirectoryCursor {
 }
 
 impl DirectoryCursor {
-    fn of(view: &EnterpriseView, person: &PersonRecord) -> Self {
+    fn of(revision: Revision, person: &PersonRecord) -> Self {
         Self {
-            revision: view.revision(),
+            revision,
             name: sort_name(person),
             person: person.id().clone(),
         }
@@ -141,8 +141,9 @@ pub fn directory_page<'a>(
             return Err(DirectoryRefused::CursorStale);
         }
     }
+    let search = after.map_or(view.revision(), |after| after.revision);
     let mut found: Vec<(DirectoryCursor, &PersonRecord)> = matching
-        .map(|person| (DirectoryCursor::of(view, person), person))
+        .map(|person| (DirectoryCursor::of(search, person), person))
         .filter(|(key, _)| after.is_none_or(|after| key.key() > after.key()))
         .collect();
     found.sort_by(|a, b| a.0.key().cmp(&b.0.key()));
