@@ -12,6 +12,7 @@ if (directory === undefined || separator !== "--" || command === undefined) {
 const EXPIRE = join(directory, "expire-next")
 const CALLS = join(directory, "calls.jsonl")
 const EXPIRED_CURSOR = "expired-by-tap"
+const asked = new Map()
 
 function tapped(line) {
   let message
@@ -33,6 +34,7 @@ function tapped(line) {
     input.cursor = EXPIRED_CURSOR
     expired = true
   }
+  asked.set(message.id, { tool, scope: input.scope ?? null })
   appendFileSync(
     CALLS,
     `${JSON.stringify({ tool, scope: input.scope ?? null, handle: input.handle ?? null, expired })}\n`,
@@ -53,7 +55,10 @@ answers.on("line", (line) => {
   }
   const failed = message?.error ?? (message?.result?.isError ? message.result : undefined)
   if (failed !== undefined)
-    appendFileSync(ANSWERS, `${JSON.stringify({ id: message.id, failed })}\n`)
+    appendFileSync(
+      ANSWERS,
+      `${JSON.stringify({ id: message.id, call: asked.get(message.id) ?? null, failed })}\n`,
+    )
 })
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity })
 lines.on("line", (line) => child.stdin.write(`${tapped(line)}\n`))
