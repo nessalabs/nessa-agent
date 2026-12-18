@@ -38,6 +38,7 @@ export type BrowserProps = HTMLAttributes<HTMLElement> & {
   onOpenTab?: (url: string, priv?: boolean) => void
   onPrivateChange?: (priv: boolean) => void
   onOpenHistory?: () => void
+  onAsk?: (query: string) => void
 }
 
 export function BrowserView({
@@ -52,6 +53,7 @@ export function BrowserView({
   onOpenTab,
   onPrivateChange,
   onOpenHistory,
+  onAsk,
   active = true,
   ...region
 }: BrowserProps) {
@@ -75,6 +77,7 @@ export function BrowserView({
           onOpenTab={onOpenTab}
           onPrivateChange={onPrivateChange}
           onOpenHistory={onOpenHistory}
+          onAsk={onAsk}
           active={active}
         />
       )}
@@ -95,6 +98,7 @@ function OwnedBrowser({
   onOpenTab,
   onPrivateChange,
   onOpenHistory,
+  onAsk,
   ...region
 }: BrowserProps) {
   const [disconnect, setDisconnect] = useState(0)
@@ -193,6 +197,7 @@ function OwnedBrowser({
           onOpenTab={onOpenTab}
           onPrivateChange={onPrivateChange}
           onOpenHistory={onOpenHistory}
+          {...(onAsk ? { onAsk } : {})}
           resolveAddress={resolveAddress}
           onAttach={attach}
           onDetach={detach}

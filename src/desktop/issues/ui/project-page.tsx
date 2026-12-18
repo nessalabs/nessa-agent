@@ -44,7 +44,13 @@ import {
 import { shownStatus } from "../model/issue-copy"
 import { leadTab, type ProjectTab } from "../model/project-tabs"
 import { leadOf } from "../adapters/store/project-tabs-root"
-import { closeTab, selectTab, unparkTab } from "../adapters/store/project-tabs-commands"
+import {
+  askInNewChat,
+  closeTab,
+  selectTab,
+  unparkTab,
+} from "../adapters/store/project-tabs-commands"
+import { SampleBrowser } from "../../browser/sample-browser"
 import {
   issuesActions,
   selectProjectCopy,
@@ -319,6 +325,7 @@ function BrowserTab({
   controlRef: (controls: BrowserControls | null) => void
 }) {
   const dispatch = useDispatch()
+  const workspaceDispatch = useWorkspaceDispatch()
   const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
   const source = useCloudBrowserSource(lead ?? null)
   const moved = useCallback(
@@ -370,18 +377,18 @@ function BrowserTab({
     },
     [onFavicon, onPage, tab.id],
   )
+  const ask = (query: string) => void workspaceDispatch(askInNewChat(project, query))
   if (!hasNativeHost())
     return (
-      <div className="project-browser project-browser-sample" hidden={!active}>
-        <DesktopIcon name="site" size={22} />
-        <p className="project-browser-sample-title">
-          {tab.title ?? hostOf(tab.url) ?? tab.url}
-        </p>
-        <p className="project-browser-sample-host">{tab.url}</p>
-        <p className="project-browser-sample-note">
-          The live page draws here in the app. Still running while parked.
-        </p>
-      </div>
+      <SampleBrowser
+        className="project-browser"
+        active={active}
+        initialUrl={tab.url}
+        initialTitle={tab.title ?? null}
+        controlRef={controlRef}
+        onLocationChange={moved}
+        onAsk={ask}
+      />
     )
   return (
     <BrowserView
@@ -402,6 +409,7 @@ function BrowserTab({
         dispatch(issuesActions.browserPrivacy({ project, tab: tab.id, private: priv }))
       }
       onOpenHistory={() => dispatch(issuesActions.historyOpened({ project }))}
+      onAsk={ask}
       aria-label={tab.title ?? "Browser"}
     />
   )

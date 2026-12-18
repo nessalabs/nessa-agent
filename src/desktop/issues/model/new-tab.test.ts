@@ -52,7 +52,7 @@ describe("what the New tab's field reads as", () => {
     )
   })
 
-  it("lists the project's matching chats, matching shell terminals, then the web", () => {
+  it("searches first, asks in a chat second, then lists the project's matching chats and shell terminals", () => {
     const sessions = [
       summary("a", "p", 3, "idle", { title: "Ship the release" }),
       summary("b", "other", 2, "idle", { title: "Release notes" }),
@@ -73,10 +73,11 @@ describe("what the New tab's field reads as", () => {
         terminals,
       }),
     ).toEqual([
+      { kind: "search", query: "release", url: searchUrl("release") },
+      { kind: "ask", query: "release" },
       { kind: "chat", sessionId: "a" },
       { kind: "terminal", terminalId: terminalId(2) },
       { kind: "terminal", terminalId: terminalId(1) },
-      { kind: "search", query: "release", url: searchUrl("release") },
     ])
     expect(
       newTabRows(sessions, {
@@ -86,7 +87,10 @@ describe("what the New tab's field reads as", () => {
         models: [],
         terminals,
       }),
-    ).toEqual([{ kind: "site", url: "https://example.com/" }])
+    ).toEqual([
+      { kind: "site", url: "https://example.com/" },
+      { kind: "ask", query: "example.com" },
+    ])
     expect(
       newTabRows(sessions, { project: "p", lead: undefined, query: " ", models: [] }),
     ).toEqual([])

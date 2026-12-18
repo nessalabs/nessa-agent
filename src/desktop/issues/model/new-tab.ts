@@ -4,6 +4,8 @@ import {
   searchUrl,
   siteOf,
 } from "../../browser/browser-address"
+import { addressRows } from "../../browser/address-rows"
+import type { Visit } from "../../browser/browser-everyday"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
 import type { TerminalEntry } from "../../workspace/model/terminal"
 import type { ComposerModel } from "../../model/composer-options"
@@ -16,6 +18,8 @@ export type NewTabRow =
   | { readonly kind: "terminal"; readonly terminalId: string }
   | { readonly kind: "site"; readonly url: string }
   | { readonly kind: "search"; readonly query: string; readonly url: string }
+  | { readonly kind: "ask"; readonly query: string }
+  | { readonly kind: "visit"; readonly url: string; readonly title: string }
 
 export const newTabChatLimit = 6
 export const newTabTerminalLimit = 4
@@ -29,6 +33,7 @@ export function newTabRows(
     models,
     terminals = [],
     template = googleSearchTemplate,
+    visits = [],
   }: {
     project: string
     lead: string | undefined
@@ -36,11 +41,16 @@ export function newTabRows(
     models: readonly ComposerModel[]
     terminals?: readonly TerminalEntry[]
     template?: string
+    visits?: readonly Visit[]
   },
 ): NewTabRow[] {
   const parsed = parseBrowserInput(query, template)
   if (parsed.kind === "empty") return []
-  if (parsed.kind === "site") return [{ kind: "site", url: parsed.url }]
+  const address = addressRows(query, { template, visits })
+  const first =
+    parsed.kind === "invalid" ? [] : address.filter((row) => row.kind !== "visit")
+  const sites = address.filter((row) => row.kind === "visit")
+  if (parsed.kind === "site") return [...first, ...sites]
   const text = query.trim()
   const needle = text.toLowerCase()
   const chats = chatsGroups(sessions, {
@@ -63,7 +73,5 @@ export function newTabRows(
     .sort((a, b) => b.startedAtMs - a.startedAtMs)
     .slice(0, newTabTerminalLimit)
     .map((entry): NewTabRow => ({ kind: "terminal", terminalId: entry.id }))
-  const matches = [...chats, ...matchingTerminals]
-  if (parsed.kind === "invalid") return matches
-  return [...matches, { kind: "search", query: parsed.query, url: parsed.url }]
+  return [...first, ...chats, ...matchingTerminals, ...sites]
 }

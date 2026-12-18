@@ -10,7 +10,9 @@ import {
 } from "react"
 import { SearchField } from "@nessa-ui/react/search-field"
 import type { BrowserControls } from "../../browser/browser-view"
-import { templateOf, useSearchEngine } from "../../browser/search-engine"
+import { engineLabel, templateOf, useSearchEngine } from "../../browser/search-engine"
+import { listHistory, listenHistory, type Visit } from "../../browser/browser-everyday"
+import { browserFavicons } from "../../browser/favicon-cache"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { ListRow } from "../../ui/list-row"
 import {
@@ -28,7 +30,11 @@ import { newTabRows, type NewTabRow } from "../model/new-tab"
 import type { NewTabChoice } from "../model/project-tabs"
 import { leadOf } from "../adapters/store/project-tabs-root"
 import { modelsWhere } from "../../workspace/application/workspace-state"
-import { chooseInNewTab, newChatInNewTab } from "../adapters/store/project-tabs-commands"
+import {
+  askInNewChat,
+  chooseInNewTab,
+  newChatInNewTab,
+} from "../adapters/store/project-tabs-commands"
 import {
   issuesActions,
   selectIssuesShown,
@@ -37,6 +43,7 @@ import {
   type IssuesState,
 } from "../adapters/store/issues-store"
 import { PlaceGlyph } from "./issue-glyphs"
+import { Kbd } from "@nessa-ui/react/kbd"
 import "./new-tab.css"
 
 export function NewTab({
@@ -85,6 +92,8 @@ export function NewTab({
   const all = useMemo(() => Object.values(sessions), [sessions])
   const allTerminals = useMemo(() => Object.values(terminals), [terminals])
   const [engine] = useSearchEngine()
+  const visits = useVisits(query)
+  const recent = useVisits("")
   const rows = useMemo(
     () =>
       newTabRows(all, {
@@ -94,12 +103,17 @@ export function NewTab({
         models,
         terminals: allTerminals,
         template: templateOf(engine),
+        visits,
       }),
-    [all, allTerminals, project, lead, query, models, engine],
+    [all, allTerminals, project, lead, query, models, engine, visits],
   )
   const shown = Math.min(at, Math.max(rows.length - 1, 0))
   const choose = (choice: NewTabChoice) => dispatch(chooseInNewTab(project, tab, choice))
-  const pick = (row: NewTabRow) =>
+  const pick = (row: NewTabRow) => {
+    if (row.kind === "ask") {
+      void dispatch(askInNewChat(project, row.query, tab))
+      return
+    }
     choose(
       row.kind === "chat"
         ? { kind: "chat", sessionId: row.sessionId }
@@ -107,6 +121,7 @@ export function NewTab({
           ? { kind: "terminal", terminalId: row.terminalId }
           : { kind: "browser", url: row.url },
     )
+  }
   const rowId = (index: number) => `${list}-${index}`
   return (
     <div className="project-new-tab" data-tab={tab}>
@@ -157,10 +172,13 @@ export function NewTab({
                     ? `chat:${row.sessionId}`
                     : row.kind === "terminal"
                       ? `terminal:${row.terminalId}`
-                      : row.kind
+                      : row.kind === "visit"
+                        ? `visit:${row.url}`
+                        : row.kind
                 }
                 id={rowId(index)}
                 row={row}
+                engine={engineLabel(engine)}
                 selected={index === shown}
                 onPick={() => pick(row)}
                 onPoint={() => setAt(index)}
@@ -239,6 +257,25 @@ export function NewTab({
                 onOpen={() => choose({ kind: "browser", url: "" })}
               />
             </div>
+            {recent.length > 0 ? (
+              <>
+                <h2 className="project-new-tab-head">Recent</h2>
+                <div className="project-new-tab-recent">
+                  {recent.slice(0, 6).map((visit) => (
+                    <ListRow
+                      key={visit.url}
+                      as="button"
+                      className="project-new-tab-row"
+                      data-row="visit"
+                      leading={<SiteIcon url={visit.url} />}
+                      title={visit.title || hostOf(visit.url)}
+                      meta={hostOf(visit.url)}
+                      onClick={() => choose({ kind: "browser", url: visit.url })}
+                    />
+                  ))}
+                </div>
+              </>
+            ) : null}
           </section>
         )}
       </div>
@@ -286,15 +323,53 @@ function Tile({
   )
 }
 
+function useVisits(query: string): readonly Visit[] {
+  const [visits, setVisits] = useState<readonly Visit[]>([])
+  const [epoch, setEpoch] = useState(0)
+  useLayoutEffect(() => {
+    let live = true
+    let stop: (() => void) | null = null
+    void listenHistory(() => setEpoch((at) => at + 1)).then((off) => {
+      if (live) stop = off
+      else off()
+    })
+    return () => {
+      live = false
+      stop?.()
+    }
+  }, [])
+  useLayoutEffect(() => {
+    let live = true
+    void listHistory(query.trim()).then((page) => {
+      if (live) setVisits(page?.rows.slice(0, 6) ?? [])
+    })
+    return () => {
+      live = false
+    }
+  }, [query, epoch])
+  return visits
+}
+
+function SiteIcon({ url }: { url: string }) {
+  const favicon = browserFavicons.peek(url)
+  return favicon ? (
+    <img className="project-new-tab-favicon" src={favicon} alt="" />
+  ) : (
+    <DesktopIcon name="site" />
+  )
+}
+
 function ResultRow({
   id,
   row,
+  engine,
   selected,
   onPick,
   onPoint,
 }: {
   id: string
   row: NewTabRow
+  engine: string
   selected: boolean
   onPick: () => void
   onPoint: () => void
@@ -320,7 +395,9 @@ function ResultRow({
           : "Terminal"
         : row.kind === "site"
           ? `Open ${hostOf(row.url)}`
-          : `Search the web for “${row.query}”`
+          : row.kind === "visit"
+            ? row.title || hostOf(row.url)
+            : row.query
   return (
     <ListRow
       id={id}
@@ -338,12 +415,27 @@ function ResultRow({
           )
         ) : row.kind === "terminal" ? (
           <TerminalIcon agent={terminalAgentOf(terminal)} size={18} />
+        ) : row.kind === "search" ? (
+          <DesktopIcon name="search" />
+        ) : row.kind === "ask" ? (
+          <DesktopIcon name="newSession" />
         ) : (
-          <DesktopIcon name="site" />
+          <SiteIcon url={row.url} />
         )
       }
       title={title}
-      meta={row.kind === "site" ? row.url : undefined}
+      meta={
+        row.kind === "site"
+          ? row.url
+          : row.kind === "visit"
+            ? `— ${hostOf(row.url)}`
+            : row.kind === "search"
+              ? `— ${engine} search`
+              : row.kind === "ask"
+                ? "— Ask in a chat"
+                : undefined
+      }
+      trailing={selected ? <Kbd className="project-new-tab-key">↵</Kbd> : undefined}
       onMouseMove={selected ? undefined : onPoint}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onPick}

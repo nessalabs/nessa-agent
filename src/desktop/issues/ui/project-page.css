@@ -959,33 +959,6 @@ body.is-parking * {
   }
 }
 
-.project-browser-sample {
-  display: flex;
-  flex-direction: column;
-  align-items: center;
-  justify-content: center;
-  gap: 6px;
-  color: var(--desktop-muted);
-  text-align: center;
-}
-
-.project-browser-sample-title {
-  margin-top: 6px;
-  color: var(--foreground);
-  font-size: 18px;
-  font-weight: 600;
-}
-
-.project-browser-sample-host {
-  font-family: var(--font-mono, ui-monospace, monospace);
-  font-size: 12px;
-}
-
-.project-browser-sample-note {
-  margin-top: 10px;
-  font-size: 12px;
-}
-
 .project-tab-panes .project-park-row-open {
   padding-right: 6px;
 }

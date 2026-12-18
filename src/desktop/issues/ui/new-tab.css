@@ -117,8 +117,13 @@
   padding: 0 18px;
   border-radius: var(--desktop-radius-pill);
   font-size: 15px;
-  grid-template-areas: "leading title meta";
-  grid-template-columns: auto minmax(0, 1fr) auto;
+  grid-template-areas: "leading title meta trailing";
+  grid-template-columns: auto minmax(0, max-content) minmax(0, 1fr) auto;
+}
+
+.project-new-tab-row .desktop-list-row-meta {
+  justify-self: start;
+  padding-left: 6px;
 }
 
 .project-new-tab-row .desktop-list-row-leading svg {
@@ -129,4 +134,32 @@
 
 .project-new-tab-row .desktop-list-row-meta {
   color: var(--desktop-muted);
+}
+
+.project-new-tab-recent {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: -4px -18px 0;
+}
+
+.project-new-tab-open .project-new-tab-head + .project-new-tab-recent {
+  margin-top: -4px;
+}
+
+.project-new-tab-tiles + .project-new-tab-head {
+  margin-top: 28px;
+}
+
+.project-new-tab-favicon {
+  width: 16px;
+  height: 16px;
+  border-radius: 3px;
+  object-fit: contain;
+}
+
+.project-new-tab-key {
+  color: var(--desktop-muted);
+  font: inherit;
+  font-size: 12px;
 }

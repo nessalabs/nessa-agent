@@ -9,6 +9,8 @@ import {
   type SubagentSource,
 } from "./subagents"
 import { sampleSubagentSource } from "./subagents/sample"
+import { answerOutsideApp } from "./browser/browser-everyday"
+import { sampleBrowserJournal } from "./browser/sample-journal"
 import { sampleIssues } from "./issues/adapters/in-memory/sample-issues"
 import {
   inMemoryChannels,
@@ -56,6 +58,7 @@ export type SampleWorkspace = (timers: SampleTimers) => SampleParts
 
 export const sampleWorkspace: SampleWorkspace = ({ now, after }) => {
   learnFixtureAgents()
+  answerOutsideApp(sampleBrowserJournal(now))
   const source = inMemorySource({ now, after })
   return {
     source,

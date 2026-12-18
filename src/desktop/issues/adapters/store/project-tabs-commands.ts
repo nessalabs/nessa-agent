@@ -1,5 +1,6 @@
 import {
   newSession,
+  sendMessage,
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
 import type { NewTabChoice } from "../../model/project-tabs"
@@ -84,4 +85,17 @@ export function newChatInNewTab(project: string, tab: string): WorkspaceCommand 
 export function unparkTab(project: string, key: string): WorkspaceCommand {
   return (dispatch, _getState, { newId }) =>
     void dispatch(placesActions.parkedUnparked({ project, key, draftId: newId() }))
+}
+
+export function askInNewChat(
+  project: string,
+  text: string,
+  closing?: string,
+): WorkspaceCommand {
+  return (dispatch, _getState, { newId }) => {
+    if (closing)
+      dispatch(placesActions.tabClosed({ project, tab: closing, draftId: newId() }))
+    const sessionId = dispatch(newSession({ channelId: project, fresh: true }))
+    if (sessionId) void dispatch(sendMessage({ sessionId, text, initiator: "person" }))
+  }
 }

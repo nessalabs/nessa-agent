@@ -106,7 +106,7 @@ it("mounts outside the sidebar, parks its hidden webview, and restores the last 
     expect.any(String),
     expect.objectContaining({ kind: "show", url: current }),
   )
-  expect(host.querySelector("input")?.value).toBe(current)
+  expect(addressOf(host)).toBe(current)
 })
 
 it("keeps the ten live views when the host rejects creating the eleventh", async () => {
@@ -160,6 +160,9 @@ it.each([false, true])(
       show(<BrowserView initialUrl={start} onLocationChange={changed} />),
     )
     expect(resolveRead).toBeDefined()
+    await act(async () =>
+      host.querySelector<HTMLButtonElement>("button.browser-address")?.click(),
+    )
     const field = host.querySelector("input")
     if (!field) throw Error("Browser address field is missing")
     await act(async () => {
@@ -170,9 +173,9 @@ it.each([false, true])(
       field.dispatchEvent(new Event("input", { bubbles: true }))
     })
     await act(async () =>
-      host
-        .querySelector("form")
-        ?.dispatchEvent(new Event("submit", { bubbles: true, cancelable: true })),
+      field.dispatchEvent(
+        new KeyboardEvent("keydown", { key: "Enter", bubbles: true, cancelable: true }),
+      ),
     )
     await act(async () =>
       rejectStaleRead
@@ -284,7 +287,7 @@ it("contains browser component exceptions and can remount the tab", async () => 
     await act(async () =>
       host.querySelector<HTMLButtonElement>("section button")?.click(),
     )
-    expect(host.querySelector('input[aria-label="Web address"]')).toBeTruthy()
+    expect(host.querySelector('[aria-label="Web address"]')).toBeTruthy()
   } finally {
     uuid.mockRestore()
   }
@@ -315,7 +318,7 @@ it("clears tab metadata and offers reconnection after the active cloud port disc
   expect(host.querySelector('[role="alert"]')?.textContent).toContain(
     "Cloud connection closed",
   )
-  expect(host.querySelector("input")?.value).toBe("")
+  expect(addressOf(host)).toBe("")
 })
 
 it("keeps a forward live across a React failure and restores the last observed URL", async () => {
@@ -361,7 +364,7 @@ it("keeps a forward live across a React failure and restores the last observed U
       ),
     )
   await render(false)
-  expect(host.querySelector("input")?.value).toBe(current)
+  expect(addressOf(host)).toBe(current)
   await render(true)
   expect(host.querySelector('[role="alert"]')?.getAttribute("data-failure-details")).toBe(
     "Tab render failed",
@@ -433,7 +436,7 @@ it("discards a native show that finishes after its forwarded listener closes", a
     shown()
   })
   expect(changed.mock.calls).toEqual([[null]])
-  expect(host.querySelector("input")?.value).toBe("")
+  expect(addressOf(host)).toBe("")
   expect(host.querySelector('[role="alert"]')?.textContent).toContain(
     "Cloud connection closed",
   )
@@ -646,5 +649,11 @@ it("drops the private page instead of opening it in the normal view", async () =
     title: null,
     audible: false,
   })
-  expect(host.querySelector("input")?.value).toBe("")
+  expect(addressOf(host)).toBe("")
 })
+
+function addressOf(root: HTMLElement): string | null {
+  const field = root.querySelector<HTMLInputElement>('input[aria-label="Web address"]')
+  if (field) return field.value
+  return root.querySelector(".browser-address")?.getAttribute("data-url") ?? null
+}
