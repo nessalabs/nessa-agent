@@ -1976,6 +1976,20 @@ export const screens = [
     ],
   },
   {
+    name: "agent-card-not-signed-in-narrow",
+    page: "/__lightbox/?state=agents-setup-and-recovery-cards--not-signed-in",
+    ready: ".agent-mark-card-mark",
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.keyboard.press("1")
+    },
+    sources: [
+      "src/provider-authentication/ui/agent-mark-card.tsx",
+      "src/provider-authentication/ui/agent-mark-card.css",
+      "src/provider-authentication/ui/agent-mark-card.states.tsx",
+    ],
+  },
+  {
     name: "setup-agent-picker",
     page: "/setup-preview.html",
     ready: ".nessa-setup-window",
