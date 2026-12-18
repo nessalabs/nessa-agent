@@ -10507,6 +10507,8 @@ pub enum DirectoryErrorCode {
     EnterpriseUnavailable,
     #[serde(rename = "directory_view_too_old")]
     DirectoryViewTooOld,
+    #[serde(rename = "directory_cursor_stale")]
+    DirectoryCursorStale,
 }
 impl DirectoryErrorCode {
     pub fn as_str(self) -> &'static str {
@@ -10515,6 +10517,7 @@ impl DirectoryErrorCode {
             Self::EnterpriseNotConfigured => "enterprise_not_configured",
             Self::EnterpriseUnavailable => "enterprise_unavailable",
             Self::DirectoryViewTooOld => "directory_view_too_old",
+            Self::DirectoryCursorStale => "directory_cursor_stale",
         }
     }
 }

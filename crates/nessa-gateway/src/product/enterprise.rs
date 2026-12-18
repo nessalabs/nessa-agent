@@ -10,8 +10,9 @@ use nessa_auth::application::org_publication::{LeaveRequest, RuleChangeError, Ru
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::{DirectoryListing, MembershipRole, OrganizationId, OrganizationRule};
 use nessa_enterprise::domain::{
-    directory_page, directory_teams as listed_teams, DirectoryCursor, DirectoryQuery, DirectoryRow,
-    OrgPolicy, OrgState, PersonId, Refusal, DIRECTORY_PAGE, MAX_PUBLISHED_TEAMS,
+    directory_page, directory_teams as listed_teams, DirectoryCursor, DirectoryQuery,
+    DirectoryRefused, DirectoryRow, OrgPolicy, OrgState, PersonId, Refusal, DIRECTORY_PAGE,
+    MAX_PUBLISHED_TEAMS,
 };
 use nessa_protocol::product::generated::{
     DirectoryErrorCode, DirectoryOrganization, DirectoryPerson, DirectorySearchParams,
@@ -330,13 +331,19 @@ pub(super) async fn directory_search(
     let Some(view) = linked.link.cache().held() else {
         return directory_failure(&frame.id, DirectoryErrorCode::EnterpriseUnavailable);
     };
-    let Ok(page) = directory_page(
+    let page = match directory_page(
         &view,
         &query,
         after.as_ref(),
         state.clock.unix_milliseconds(),
-    ) else {
-        return directory_failure(&frame.id, DirectoryErrorCode::DirectoryViewTooOld);
+    ) {
+        Ok(page) => page,
+        Err(DirectoryRefused::ViewTooOld) => {
+            return directory_failure(&frame.id, DirectoryErrorCode::DirectoryViewTooOld)
+        }
+        Err(DirectoryRefused::CursorStale) => {
+            return directory_failure(&frame.id, DirectoryErrorCode::DirectoryCursorStale)
+        }
     };
     let rows: Vec<DirectoryPerson> = page.people.iter().map(directory_person).collect();
     let (people, whole) = within_frame(rows, DIRECTORY_PAGE, FRAME_ROOM - CURSOR_ROOM);
@@ -367,11 +374,10 @@ pub(super) async fn directory_teams(
     let Ok(organization) = OrganizationId::new(params.organization) else {
         return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest);
     };
-    let now_ms = state.clock.unix_milliseconds();
     let mut teams: Vec<DirectoryTeam> = if organization == *linked.link.organization() {
         match linked
             .link
-            .own_teams(linked.registry.as_ref(), now_ms)
+            .own_teams(linked.registry.as_ref(), state.clock.as_ref())
             .await
         {
             Ok(own) => own
@@ -393,7 +399,7 @@ pub(super) async fn directory_teams(
         let Some(view) = linked.link.cache().held() else {
             return directory_failure(&frame.id, DirectoryErrorCode::EnterpriseUnavailable);
         };
-        let Ok(listed) = listed_teams(&view, &organization, now_ms) else {
+        let Ok(listed) = listed_teams(&view, &organization, state.clock.unix_milliseconds()) else {
             return directory_failure(&frame.id, DirectoryErrorCode::DirectoryViewTooOld);
         };
         listed

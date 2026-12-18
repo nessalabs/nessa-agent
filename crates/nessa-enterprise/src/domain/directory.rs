@@ -1,5 +1,5 @@
 use super::record::PersonRecord;
-use super::values::{PersonId, Standing};
+use super::values::{PersonId, Revision, Standing};
 use super::view::{fresh, EnterpriseView, OrgEntry, TeamEntry};
 use nessa_auth::domain::{DomainError, OrganizationId};
 use std::collections::BTreeSet;
@@ -33,26 +33,30 @@ impl DirectoryQuery {
     }
 }
 
-#[derive(Clone, Debug, Eq, Ord, PartialEq, PartialOrd)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DirectoryCursor {
+    revision: Revision,
     name: String,
     person: PersonId,
 }
 
 impl DirectoryCursor {
-    fn of(person: &PersonRecord) -> Self {
+    fn of(view: &EnterpriseView, person: &PersonRecord) -> Self {
         Self {
+            revision: view.revision(),
             name: sort_name(person),
             person: person.id().clone(),
         }
     }
 
+    fn key(&self) -> (&str, &PersonId) {
+        (&self.name, &self.person)
+    }
+
     pub fn encode(&self) -> String {
-        let mut text: String = self
-            .name
-            .bytes()
-            .map(|byte| format!("{byte:02x}"))
-            .collect();
+        let mut text = self.revision.get().to_string();
+        text.push('.');
+        text.extend(self.name.bytes().map(|byte| format!("{byte:02x}")));
         text.push('.');
         text.push_str(self.person.as_str());
         text
@@ -66,7 +70,16 @@ impl DirectoryCursor {
         if text.len() > MAX_CURSOR_BYTES {
             return Err(invalid());
         }
-        let (hex, person) = text.split_once('.').ok_or_else(invalid)?;
+        let (revision, rest) = text.split_once('.').ok_or_else(invalid)?;
+        if revision.is_empty() || !revision.bytes().all(|byte| byte.is_ascii_digit()) {
+            return Err(invalid());
+        }
+        let revision = revision
+            .parse::<u64>()
+            .ok()
+            .and_then(|value| Revision::new(value).ok())
+            .ok_or_else(invalid)?;
+        let (hex, person) = rest.split_once('.').ok_or_else(invalid)?;
         if hex.len() % 2 != 0 {
             return Err(invalid());
         }
@@ -76,6 +89,7 @@ impl DirectoryCursor {
             .collect::<Result<Vec<u8>, _>>()
             .map_err(|_| invalid())?;
         Ok(Self {
+            revision,
             name: String::from_utf8(bytes).map_err(|_| invalid())?,
             person: PersonId::new(person).map_err(|_| invalid())?,
         })
@@ -102,6 +116,7 @@ pub struct DirectoryPage<'a> {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DirectoryRefused {
     ViewTooOld,
+    CursorStale,
 }
 
 pub fn directory_page<'a>(
@@ -113,14 +128,24 @@ pub fn directory_page<'a>(
     if !fresh(view, now_ms) {
         return Err(DirectoryRefused::ViewTooOld);
     }
-    let mut found: Vec<(DirectoryCursor, &PersonRecord)> = view
+    let matching = view
         .people()
         .iter()
-        .filter(|person| person.standing() != Standing::Removed && query.matches(person))
-        .map(|person| (DirectoryCursor::of(person), person))
-        .filter(|(key, _)| after.is_none_or(|after| key > after))
+        .filter(|person| person.standing() != Standing::Removed && query.matches(person));
+    if let Some(after) = after {
+        if view.revision() < after.revision
+            || matching
+                .clone()
+                .any(|person| person.changed_at() > after.revision)
+        {
+            return Err(DirectoryRefused::CursorStale);
+        }
+    }
+    let mut found: Vec<(DirectoryCursor, &PersonRecord)> = matching
+        .map(|person| (DirectoryCursor::of(view, person), person))
+        .filter(|(key, _)| after.is_none_or(|after| key.key() > after.key()))
         .collect();
-    found.sort_by(|a, b| a.0.cmp(&b.0));
+    found.sort_by(|a, b| a.0.key().cmp(&b.0.key()));
     let more = found.len() > DIRECTORY_PAGE;
     found.truncate(DIRECTORY_PAGE);
     let after = more

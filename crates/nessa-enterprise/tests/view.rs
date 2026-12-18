@@ -8,7 +8,7 @@ use nessa_enterprise::domain::{
     DirectoryCursor, DirectoryQuery, DirectoryRefused, EnterpriseId, EnterpriseRecord,
     EnterpriseView, HeldMark, HeldStatements, JoiningPeople, Milliseconds, OrgHolder, OrgKeys,
     OrgName, OrgPolicy, OrgState, Permission, PersonId, Recovery, Revision, ShareSubject, Sharing,
-    VisitorClaim, DEFAULT_MAX_AGE_MS, DIRECTORY_PAGE,
+    Standing, VisitorClaim, DEFAULT_MAX_AGE_MS, DIRECTORY_PAGE,
 };
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::BTreeSet;
@@ -767,7 +767,7 @@ fn contract_search(view: &EnterpriseView) -> Vec<(PersonId, Vec<OrganizationId>)
     let mut rows: Vec<(String, PersonId, Vec<OrganizationId>)> = view
         .people()
         .iter()
-        .filter(|person| person.standing() != nessa_enterprise::domain::Standing::Removed)
+        .filter(|person| person.standing() != Standing::Removed)
         .map(|person| {
             let mut organizations: Vec<OrganizationId> = view
                 .memberships()
@@ -992,6 +992,9 @@ fn spec_entdir_004_query_matches_name_or_email() {
     assert!(DirectoryQuery::new("a\u{7}").is_err());
     assert!(DirectoryCursor::parse("zz.pe_x").is_err());
     assert!(DirectoryCursor::parse("no-dot").is_err());
+    assert!(DirectoryCursor::parse("0.61.pe_x").is_err());
+    assert!(DirectoryCursor::parse("+1.61.pe_x").is_err());
+    assert!(DirectoryCursor::parse("1.zz.pe_x").is_err());
 }
 
 fn republish(
@@ -1192,5 +1195,87 @@ fn spec_entdir_004_removed_never_listed() {
     assert!(
         found.contains(&p(3)),
         "a suspended person is listed with their standing"
+    );
+}
+
+#[test]
+fn spec_entdir_007_rename_between_pages() {
+    let query = DirectoryQuery::new("").unwrap();
+    for (seed, to_front) in [(5, false), (11, true)] {
+        let record = crowd(70, seed);
+        let first = view_for(&record, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+        let page = directory_page(&first, &query, None, NOW).unwrap();
+        let cursor = page.after.clone().unwrap();
+        let renamed = if to_front {
+            first
+                .people()
+                .iter()
+                .rev()
+                .find(|person| person.standing() != Standing::Removed)
+                .map(|person| person.id().clone())
+                .unwrap()
+        } else {
+            page.people[0].person.id().clone()
+        };
+        let name = if to_front { "aaa first" } else { "zzz last" };
+        let moved = commit(
+            record,
+            Actor::Person(p(1)),
+            Change::Rename {
+                person: renamed.clone(),
+                display_name: named(name),
+            },
+        );
+        let second = view_for(&moved, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+        assert_eq!(
+            directory_page(&second, &query, Some(&cursor), NOW).map(|_| ()),
+            Err(DirectoryRefused::CursorStale),
+            "a rename can move a person past the cursor or before it, so the old cursor is refused"
+        );
+        let mut seen: Vec<PersonId> = Vec::new();
+        let mut after: Option<DirectoryCursor> = None;
+        loop {
+            let next = directory_page(&second, &query, after.as_ref(), NOW).unwrap();
+            seen.extend(next.people.iter().map(|row| row.person.id().clone()));
+            match next.after {
+                Some(at) => after = Some(at),
+                None => break,
+            }
+        }
+        let unique: BTreeSet<PersonId> = seen.iter().cloned().collect();
+        assert_eq!(
+            unique.len(),
+            seen.len(),
+            "a search started again sends nobody twice"
+        );
+        assert!(unique.contains(&renamed), "and finds the renamed person");
+    }
+}
+
+#[test]
+fn spec_entdir_007_change_outside_the_query_keeps_the_cursor() {
+    let record = crowd(70, 5);
+    let first = view_for(&record, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    let query = DirectoryQuery::new("person").unwrap();
+    let page = directory_page(&first, &query, None, NOW).unwrap();
+    let cursor = page.after.clone().unwrap();
+    let outside = first
+        .people()
+        .iter()
+        .find(|person| person.display_name().as_str() == "Same Name")
+        .map(|person| person.id().clone())
+        .unwrap();
+    let moved = commit(
+        record,
+        Actor::Person(p(1)),
+        Change::Rename {
+            person: outside,
+            display_name: named("Other Name"),
+        },
+    );
+    let second = view_for(&moved, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    assert!(
+        directory_page(&second, &query, Some(&cursor), NOW).is_ok(),
+        "a change to someone the query does not match cannot repeat or skip anyone"
     );
 }

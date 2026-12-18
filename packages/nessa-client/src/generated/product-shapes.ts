@@ -2146,7 +2146,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"required":[],"properties":{"hub":{"$ref":"DeviceMachine"},"listening":{"type":["string"],"maxLength":64}}}',
   DirectoryCapability: '{"type":["string"],"enum":["read","write"]}',
   DirectoryErrorCode:
-    '{"type":["string"],"enum":["invalid_request","enterprise_not_configured","enterprise_unavailable","directory_view_too_old"]}',
+    '{"type":["string"],"enum":["invalid_request","enterprise_not_configured","enterprise_unavailable","directory_view_too_old","directory_cursor_stale"]}',
   DirectoryGrant:
     '{"type":["object"],"additionalProperties":false,"properties":{"receiverId":{"type":["string"],"minLength":1,"maxLength":256},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"path":{"type":["string"],"minLength":1,"maxLength":4096},"capabilities":{"type":["array"],"maxItems":2,"items":{"$ref":"DirectoryCapability"}}},"required":["receiverId","revision","capabilities"]}',
   DirectoryGrantsParams:

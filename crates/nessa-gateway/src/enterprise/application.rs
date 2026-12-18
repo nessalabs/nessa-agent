@@ -4,7 +4,7 @@ use nessa_auth::application::credential_admin::AuthRevisionSource;
 use nessa_auth::application::org_publication::{
     LeaveOutcome, LeaveRequest, OrganizationRegistry, RuleChangeError,
 };
-use nessa_auth::application::ports::RegistryFence;
+use nessa_auth::application::ports::{Clock, RegistryFence};
 use nessa_auth::domain::{
     pairing::DeviceKey, DomainError, GroupId, GroupName, OrganizationId, PersonName, PrincipalId,
 };
@@ -298,7 +298,7 @@ impl EnterpriseLink {
     pub async fn own_teams(
         &self,
         registry: &dyn OrganizationRegistry,
-        now_ms: u64,
+        clock: &dyn Clock,
     ) -> Result<Vec<OwnTeam>, OwnTeamsRefused> {
         let Ok(snapshot) = registry.snapshot(&self.organization).await else {
             return Err(OwnTeamsRefused::RegistryUnavailable);
@@ -306,7 +306,7 @@ impl EnterpriseLink {
         let Some(view) = self.cache.held() else {
             return Err(OwnTeamsRefused::NoView);
         };
-        if !fresh(&view, now_ms) {
+        if !fresh(&view, clock.unix_milliseconds()) {
             return Err(OwnTeamsRefused::ViewTooOld);
         }
         let listed = members_of(&view, &self.organization, &self.own, &snapshot.people).listed;

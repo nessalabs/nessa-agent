@@ -9356,12 +9356,13 @@ export interface ConversationSwitchAgentResult {
   /** Approval preset committed by this switch. */
   approvalMode?: ApprovalMode
 }
-/** Why the gateway refused a directory method; nothing changed. invalid_request: the query is longer than 128 characters or has control characters, or after is not a cursor a page answered. enterprise_not_configured: this gateway runs no organization link. enterprise_unavailable: the gateway holds no enterprise view yet, or (directory.teams of the caller's own organization) the registry could not be read. forbidden (not in this list, shared by every method): a paired device asked; the directory is for the person's own window. directory_view_too_old: the held view is older than its maximum age, so it may still list people who are no longer findable; the gateway is fetching a newer one, ask again. */
+/** Why the gateway refused a directory method; nothing changed. invalid_request: the query is longer than 128 characters or has control characters, or after is not a cursor a page answered. enterprise_not_configured: this gateway runs no organization link. enterprise_unavailable: the gateway holds no enterprise view yet, or (directory.teams of the caller's own organization) the registry could not be read. forbidden (not in this list, shared by every method): a paired device asked; the directory is for the person's own window. directory_view_too_old: the held view is older than its maximum age, so it may still list people who are no longer findable; the gateway is fetching a newer one, ask again. directory_cursor_stale: after was read from a view older than the one held now, and a person the query matches has changed since (a rename moves their place in the order), so reading on could repeat or skip them; start the search again without after. */
 export const DirectoryErrorCode = {
   InvalidRequest: "invalid_request",
   EnterpriseNotConfigured: "enterprise_not_configured",
   EnterpriseUnavailable: "enterprise_unavailable",
   DirectoryViewTooOld: "directory_view_too_old",
+  DirectoryCursorStale: "directory_cursor_stale",
 } as const
 export type DirectoryErrorCode =
   (typeof DirectoryErrorCode)[keyof typeof DirectoryErrorCode]
@@ -9369,7 +9370,7 @@ export type DirectoryErrorCode =
 export interface DirectorySearchParams {
   /** Text to find in a person's name or verified email, case ignored, surrounding spaces ignored; empty finds everyone. */
   query: string
-  /** The after of the previous page, to read the next one; left out or null for the first page. A page always starts strictly after it in the view held then, so a person never comes back on a later page. */
+  /** The after of the previous page, to read the next one; left out or null for the first page. A page always starts strictly after it in the view held then, so a person never comes back on a later page; when a person the query matches changed after the view it was read from, the page is refused with directory_cursor_stale. */
   after?: string | null
 }
 /** An organization a person is a member of, as the held view lists it. */

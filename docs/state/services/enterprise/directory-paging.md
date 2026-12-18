@@ -8,8 +8,10 @@ summary: "directory.search reads only the view the organization's gateway holds.
   Each page is read from one held view, in key order, and the next page starts
   strictly after the last key sent, so a search never repeats a person, never
   lists someone the held view does not hold, and finds everyone every view
-  during it held. The cache applies only a newer view, so a sibling that hid
-  never comes back from a view that arrived late."
+  during it held. A rename moves a person's key, so a page whose view holds a
+  person changed after the cursor's view is refused and the search starts again.
+  The cache applies only a newer view, so a sibling that hid never comes back
+  from a view that arrived late."
 sources:
   - docs/state/tla/services/enterprise/DirectoryPaging.tla
   - docs/design/enterprise-layer/contracts.md
@@ -25,17 +27,19 @@ model:
       sends a new view."
     Move: "A person joins or leaves the sibling organization; the authority sends a
       new view."
+    Rename: "An enterprise admin renames a person; the record is stamped with the
+      new revision and the authority sends a new view."
     Deliver: "A view reaches the gateway, maybe late or out of order; the cache
       applies it only when its revision is higher."
     Start: "A member starts a search."
-    Page: "The gateway answers one page from the view it holds now, after the
-      cursor, and the cursor moves to the last key sent."
+    Page: "The gateway answers one page after the cursor from the view it holds now,
+      or refuses it when a held person changed after the cursor's revision."
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-18T02:33:46.224Z
+  date: 2026-12-18T03:48:52.303Z
   config: tla/services/enterprise/DirectoryPaging.cfg
-  modelDigest: 45a31b351c20e546d7ef28963bcf29a33796e2c42b49baf2d9ac05bc04d435f2
-  states: 208
+  modelDigest: 28d1f792e8a62ce200e971fb22822ad437e47498a949e154105111143a752dda
+  states: 1281
   held:
     - TypeOK
     - NoDuplicate
@@ -58,9 +62,19 @@ that held view and nothing else: the gateway keeps no directory of its own.
 ## One search
 
 A search asks for pages of 32 people, sorted by name and then by person id.
-The answer's `after` names the last row's sort key; the next page asks with
-it, and the gateway answers the rows strictly after that key in whatever view
-it holds at that moment.
+The answer's `after` names the last row's sort key and the revision of the
+view the page was read from; the next page asks with it, and the gateway
+answers the rows strictly after that key in whatever view it holds at that
+moment.
+
+A name can change: an enterprise admin renames a person, and the authority
+stamps the person's record with the revision of that change. A renamed
+person's key moves, so a page read on from the old cursor could send them
+twice (moved past the cursor) or never (moved before it). The gateway does
+not know the old name, so it refuses the page with `directory_cursor_stale`
+when the held view is older than the cursor's, or when a person the search
+matches carries a record changed after the cursor's revision; the client
+starts the search again.
 
 ```mermaid
 stateDiagram-v2
@@ -69,6 +83,8 @@ stateDiagram-v2
     Paging --> Paging: page from the held view, after the cursor
     Paging --> Done: no row left after the cursor
     Paging --> Paging: a newer view applied between pages
+    Paging --> Refused: a matching person changed after the cursor's view
+    Refused --> Paging: search again
     Done --> Paging: search again
 ```
 
@@ -91,6 +107,11 @@ again; a person every view during the search held is always found.
 - **A cursor that counts rows is wrong.** When a view drops someone before
   the cursor, counting skips the next person; when it adds someone, it sends
   a person twice. The cursor names the last key instead.
+- **A key that can change needs a revision beside it.** Without the
+  refusal, a person renamed past the cursor is sent twice. The cursor carries
+  the revision it was read from and the person record carries the revision
+  that last changed it, so the gateway can tell, without the old name, that
+  a key may have moved.
 - **Hiding is a new view, not a filter in the gateway.** The authority stops
   sending a Hidden sibling's people (except people the organization shares
   with); the directory needs no rule of its own for it, only the cache's
@@ -99,8 +120,10 @@ again; a person every view during the search held is always found.
 ## Bounded rule model
 
 Three people (one of the caller's organization, two of a sibling, one of whom
-the caller's organization shares with), pages of one row, at most two changes
-after the first view. Views can be late or reordered. The model does not
+the caller's organization shares with), two names, pages of one row, at most
+two changes after the first view. The model refuses when any held person
+changed; the gateway narrows that to people the query matches, since only
+they can be sent. Views can be late or reordered. The model does not
 cover the query text, the view's age (a page is refused when the held view is
 older than its maximum age, checked by test) or teams.
 
@@ -115,5 +138,8 @@ time.
 | The next page starts at the cursor's key, not after it | `NoDuplicate` |
 | A page lists every person, not only the view's | `OnlyHeldPeople` |
 | The cache applies a view that arrives late | `NeverBack` |
+| A page after a rename reads on from the old cursor | `NoDuplicate` |
 | Witness: a search finishes across a view change | `Witness` |
 | Witness: a search with the sibling Hidden finds the shared person | `Witness` |
+| Witness: a page after a rename is refused | `Witness` |
+| Witness: a search started again finishes after a rename | `Witness` |

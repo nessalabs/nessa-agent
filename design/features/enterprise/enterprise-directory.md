@@ -27,9 +27,9 @@ it. Seeing a person never shows their work.
 - **ENTDIR-005**: Turning an organization Hidden removes its people and teams from other organizations' search on their next view, ends no share and no live session, and turning it Listed again brings them back.
   Required scenarios: hide-removes-from-search, hide-keeps-shares, list-again
 - **ENTDIR-006**: Owned by ENTORG-018 (the organization's rule lives in its registry, only an organization admin sets it, and the enterprise's default applies while none is set); this rule names no check of its own.
-- **ENTDIR-007** [model]: A search a page at a time never sends a person twice, never sends someone the view held at that page does not hold, and finds everyone every view during the search held, because each page starts strictly after the last key sent in the view held then.
+- **ENTDIR-007** [model]: A search a page at a time never sends a person twice, never sends someone the view held at that page does not hold, and finds everyone every view during the search held, because each page starts strictly after the last key sent in the view held then; a person's name can change, which moves their key, so the cursor carries the revision of the view it was read from and a page is refused `directory_cursor_stale` (the client starts again) when the held view is older than that or a person the query matches changed after it.
   Model rules: enterprise-directory-paging#NoDuplicate, enterprise-directory-paging#OnlyHeldPeople, enterprise-directory-paging#FoundEveryStablePerson, enterprise-directory-paging#NeverBack
-  Required scenarios: view-changes-between-pages
+  Required scenarios: view-changes-between-pages, rename-between-pages, change-outside-the-query-keeps-the-cursor
 - **ENTDIR-008**: `directory.teams` answers the caller's own organization's teams from its registry, each member named by the person id the held view lists (a member the enterprise has not bound yet is left out), and another organization's teams only while the held view names them (that organization Joined and Listed), with members only for a team the caller's organization shares with (`null` otherwise); sorted by name, cut to one frame with `complete` false.
   Required scenarios: own-teams-from-registry, sibling-teams-only-while-listed, own-teams-in-enterprise-of-one
 
@@ -65,7 +65,9 @@ rows without any share; needs are now tied to live offers.
 - ENTDIR-006: ENTORG-018's checks.
 - ENTDIR-007: model `docs/state/services/enterprise/directory-paging.md`,
   controls in `scripts/state-docs/probes/directory-paging.mjs`;
-  `spec_entdir_007_view_changes_between_pages` in
+  `spec_entdir_007_view_changes_between_pages`,
+  `spec_entdir_007_rename_between_pages` and
+  `spec_entdir_007_change_outside_the_query_keeps_the_cursor` in
   `crates/nessa-enterprise/tests/view.rs`.
 - ENTDIR-008: `spec_entdir_008_sibling_teams_only_while_listed` in
   `crates/nessa-enterprise/tests/view.rs`;
