@@ -39,7 +39,8 @@ permit (
         NessaEnterprise::Action::"leave",
         NessaEnterprise::Action::"offer",
         NessaEnterprise::Action::"withdrawOffer",
-        NessaEnterprise::Action::"publish"
+        NessaEnterprise::Action::"publish",
+        NessaEnterprise::Action::"view"
     ],
     resource is NessaEnterprise::Organization
 )

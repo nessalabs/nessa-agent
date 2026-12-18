@@ -69,6 +69,8 @@ nessa-agent#1884.
 - **ENTORG-020** [model]: The authority finishes an organization's leave once, and only when no view that shows the organization Joined can still be fresh: only strictly after the due time stamped at the Leave or RemoveOrg commit (that commit's time read by the store under its write row, which every view read also takes, plus the maximum age then in force, plus twice the clock skew). A replica that lost the lease finishes nothing, and the due time survives a restart, a change of leader and a change of the maximum age because the record holds it. A second Leave or RemoveOrg while Leaving answers `Unchanged` and writes nothing.
   Model rules: enterprise-authority-leave-finish#NoFreshJoinedAtFinish, enterprise-authority-leave-finish#FinishedOnce, enterprise-authority-leave-finish#DeposedNeverFinishes, enterprise-authority-leave-finish#RepeatLeaveChangesNothing
   Required scenarios: repeat-leave-unchanged-memory, repeat-leave-unchanged-sqlite, repeat-leave-unchanged-postgres, remove-while-leaving-unchanged-memory, remove-while-leaving-unchanged-sqlite, remove-while-leaving-unchanged-postgres, finish-before-due-refused-memory, finish-before-due-refused-sqlite, finish-before-due-refused-postgres, finish-past-due-commits-memory, finish-past-due-commits-sqlite, finish-past-due-commits-postgres, due-kept-when-max-age-changes-sqlite, due-kept-when-max-age-changes-postgres, due-counts-from-the-commit-memory, due-counts-from-the-commit-sqlite, due-counts-from-the-commit-postgres, view-waits-for-the-write-row-sqlite, view-waits-for-the-write-row-postgres, due-read-once-the-row-is-held-sqlite, due-read-once-the-row-is-held-postgres, leave-waits-for-a-view-holding-the-row-sqlite, leave-waits-for-a-view-holding-the-row-postgres, leave-at-the-last-instant-memory
+- **ENTORG-021** [property]: Every wire call answers as the authority call it stands for. A call acting for an organization goes to the enterprise that holds the caller, whatever organization the call names; `unknown_enterprise` means nothing holds the caller, and a holder that disappears before the change commits answers `unavailable`. A join goes to the enterprise its acceptance names and an admin change to the enterprise the admin acts on; there `unknown_enterprise` means that enterprise does not exist. An admin call from an organization caller, or another call from an admin caller, is `malformed`. A write still conflicting after the retries answers `busy`. An admin change at a stale revision answers `conflict`. A store that cannot be read or written answers `unavailable`. A view of another organization answers `forbidden`, decided by Cedar (`org.own_link`, action `view`), and a view the authority sends is signed by its key.
+  Required scenarios: busy-after-retries-memory, busy-after-retries-sqlite, busy-after-retries-postgres, stale-admin-conflict-memory, stale-admin-conflict-sqlite, stale-admin-conflict-postgres, unread-store-unavailable-memory, unread-store-unavailable-sqlite, unread-store-unavailable-postgres, holder-gone-after-lookup-unavailable-memory, holder-gone-after-lookup-unavailable-sqlite, holder-gone-after-lookup-unavailable-postgres, other-org-view-forbidden-memory, other-org-view-forbidden-sqlite, other-org-view-forbidden-postgres, unread-record-view-unavailable-memory, unread-record-view-unavailable-sqlite, unread-record-view-unavailable-postgres, caller-kind-must-match-the-call-memory, caller-kind-must-match-the-call-sqlite, caller-kind-must-match-the-call-postgres, other-org-leave-forbidden-memory, other-org-leave-forbidden-sqlite, other-org-leave-forbidden-postgres, other-org-join-forbidden-memory, other-org-join-forbidden-sqlite, other-org-join-forbidden-postgres, missing-enterprise-unknown-memory, missing-enterprise-unknown-sqlite, missing-enterprise-unknown-postgres
 
 ## Plan
 
@@ -195,6 +197,20 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   repeat-leave `Unchanged`, the `leave_not_due` step and that only the leave
   stamps the due time, at instants either side of it and under two maximum
   ages.
+- ENTORG-021: `prop_entorg_021_calls_answer_as_the_authority_{memory,sqlite,postgres}`
+  in `crates/nessa-enterprise/tests/calls.rs` runs seeded programs of admin
+  invites (some at a stale revision), joins, leaves, views (some of another
+  organization) and binds through `AuthorityCalls` and through a direct oracle
+  over `Authority` on a twin store, and requires the same answers, records and
+  audit; `spec_entorg_021_*_{memory,sqlite,postgres}` cover each required
+  scenario with a store that always conflicts, cannot be read, or names a
+  holder that is gone, and the Cedar `view` rows (the enterprise policies
+  have no row table; the `view` rows are asserted in
+  `spec_entorg_021_other_org_view_forbidden_*`). Leaves and publications in
+  the programs name other organizations too, joins carry acceptances for
+  another organization or a missing enterprise, and admin callers sometimes
+  act on a missing enterprise, so routing by a named organization or taking
+  the actor from anything but the caller fails the property.
 - ENTORG-019: `spec_entorg_019_*` in `link_tests.rs` (a fake registry fence
   records that every call of a leave ran while it was held; the finished leave
   is read from the enterprise of one it made);

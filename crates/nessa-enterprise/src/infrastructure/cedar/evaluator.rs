@@ -13,6 +13,7 @@ const POLICIES: &str = include_str!("policies.cedar");
 const AUTHORITY: &str = "authority";
 const NO_STATE: &str = "none";
 const UNKNOWN_STANDING: &str = "unknown";
+const VIEW: &str = "view";
 
 pub struct CedarEnterprisePolicy {
     schema: Schema,
@@ -145,17 +146,18 @@ impl CedarEnterprisePolicy {
     fn decide(
         &self,
         actor: &Actor,
-        change: &Change,
+        action: &str,
+        resource: Resource<'_>,
         record: &EnterpriseRecord,
     ) -> Result<bool, Unavailable> {
         let principal = Self::principal(record, actor)?;
-        let resource = match resource_of(change) {
+        let resource = match resource {
             Resource::Enterprise => Self::enterprise(record)?,
             Resource::Organization(organization) => Self::organization(record, organization)?,
         };
         let request = Request::new(
             principal.uid(),
-            uid("NessaEnterprise::Action", change.action().as_str())?,
+            uid("NessaEnterprise::Action", action)?,
             resource.uid(),
             Context::empty(),
             Some(&self.schema),
@@ -183,27 +185,44 @@ impl CedarEnterprisePolicy {
             .collect();
         let allowed = response.decision() == Decision::Allow;
         if !allowed {
-            tracing::info!(
-                action = change.action().as_str(),
-                ?policies,
-                "an enterprise change was not permitted"
-            );
+            tracing::info!(action, ?policies, "an enterprise call was not permitted");
         }
         Ok(allowed)
     }
 }
 
-impl EnterprisePolicyEvaluator for CedarEnterprisePolicy {
-    fn evaluate(&self, actor: &Actor, change: &Change, record: &EnterpriseRecord) -> bool {
-        self.decide(actor, change, record)
+impl CedarEnterprisePolicy {
+    fn answer(
+        &self,
+        actor: &Actor,
+        action: &str,
+        resource: Resource<'_>,
+        record: &EnterpriseRecord,
+    ) -> bool {
+        self.decide(actor, action, resource, record)
             .unwrap_or_else(|Unavailable(error)| {
                 tracing::error!(
                     %error,
-                    action = change.action().as_str(),
-                    "the enterprise policy could not decide; the change is refused"
+                    action,
+                    "the enterprise policy could not decide; the call is refused"
                 );
                 false
             })
+    }
+}
+
+impl EnterprisePolicyEvaluator for CedarEnterprisePolicy {
+    fn evaluate(&self, actor: &Actor, change: &Change, record: &EnterpriseRecord) -> bool {
+        self.answer(actor, change.action().as_str(), resource_of(change), record)
+    }
+
+    fn may_view(
+        &self,
+        actor: &Actor,
+        organization: &OrganizationId,
+        record: &EnterpriseRecord,
+    ) -> bool {
+        self.answer(actor, VIEW, Resource::Organization(organization), record)
     }
 }
 

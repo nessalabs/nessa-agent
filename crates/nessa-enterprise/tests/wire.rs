@@ -5,6 +5,7 @@ use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{
     MAX_EMAIL_BYTES, MAX_GROUP_NAME_CHARS, MAX_IDENTIFIER_BYTES, MAX_PERSON_NAME_CHARS,
 };
+use nessa_enterprise::application::{Answer, ErrorCode};
 use nessa_enterprise::domain::{PinnedKeys, ViewApplied};
 use nessa_enterprise::domain::{
     Refusal, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES, MAX_KEPT_ROTATIONS, MAX_NAME_CHARS, MAX_NEEDS,
@@ -13,8 +14,8 @@ use nessa_enterprise::domain::{
 use nessa_enterprise::infrastructure::signer::{receive, ROTATION_DOMAIN, VIEW_DOMAIN};
 use nessa_enterprise::infrastructure::wire::{
     canonical, decode_request, decode_response, encode_response, rotation_bytes, view_bytes,
-    Answer, ErrorCode, Response, MAX_MESSAGE_CHARS, MAX_ORIGIN_BYTES, MAX_PERSON_BINDINGS,
-    MAX_REQUEST_ID_BYTES, MAX_SESSION_BYTES,
+    Response, MAX_MESSAGE_CHARS, MAX_ORIGIN_BYTES, MAX_PERSON_BINDINGS, MAX_REQUEST_ID_BYTES,
+    MAX_SESSION_BYTES,
 };
 use nessa_secrets::application::SignerPublic;
 use serde::Deserialize;

@@ -9,6 +9,12 @@ use nessa_auth::domain::OrganizationId;
 
 pub trait EnterprisePolicyEvaluator: Send + Sync {
     fn evaluate(&self, actor: &Actor, change: &Change, record: &EnterpriseRecord) -> bool;
+    fn may_view(
+        &self,
+        actor: &Actor,
+        organization: &OrganizationId,
+        record: &EnterpriseRecord,
+    ) -> bool;
 }
 
 pub trait EnterpriseIdSource: Send + Sync {

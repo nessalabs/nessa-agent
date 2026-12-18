@@ -149,7 +149,7 @@ Cedar"). The pure functions above only compute facts, passed as context:
 | Admit a visitor | `nessa-auth` guest admission (`adapters/cedar/guest_call`) | `visitor.admit` | `context.visitor` = the `VisitorFacts`; `context.ownPolicy` |
 | Vouch for a member toward a sibling | organization policies | `visitor.vouch` | `context.vouch` = the vouch facts; `context.ownPolicy` |
 | Grant, read, comment, use through a cross-organization share | `nessa-conversation` `shares.cedar`, `nessa-issues` policies | `share.cross_org_grant`, `share.cross_org_read`, `share.cross_org_comment`, `share.cross_org_drive` | `context.crossOrg` = { subjectOrg, bothJoined, ownSharingOut, subjectSharingIn, viewFresh, path } |
-| Enterprise admin changes, joining, leaving, publishing, offers | enterprise authority policies (`nessa-enterprise/src/infrastructure/cedar/`) | `enterprise.manage`, `enterprise.recover_admin`, `org.own_link`, `org.bind`, `authority.finish_leave` | the enterprise record's admins, the actor's standing, the target organization's state; checked at the record's revision |
+| Enterprise admin changes, joining, leaving, publishing, offers | enterprise authority policies (`nessa-enterprise/src/infrastructure/cedar/`) | `enterprise.manage`, `enterprise.recover_admin`, `org.own_link` (also `view`: an organization reads only its own view; `view` decides on identities only, because it is checked against the record read before the view's own read), `org.bind`, `authority.finish_leave` | the enterprise record's admins, the actor's standing, the target organization's state; checked at the record's revision |
 | Organization rule | organization policies | `org.policy.set` | membership role |
 
 Today about 70 permits require `principal.organization ==
@@ -247,6 +247,7 @@ the vectors):
 - `enterprise.offer { subject, offerRevision }`, `enterprise.withdrawOffer { subject, offerRevision }`, where `subject` is a `ShareSubject`
 - `enterprise.admin { session, expectedRevision, change }`: an enterprise admin's change, relayed by their own organization gateway with their session. There is no separate admin sign-in.
 - Writes answer `{ kind: committed, revision }` or `{ kind: unchanged }`. Errors carry one code: a refusal below, `conflict`, `unknown_enterprise`, `busy` (retries ran out under contention), `unavailable` (the store could not write the change with its audit, so nothing was committed) or `malformed`.
+- One owner, `nessa_enterprise::application::AuthorityCalls`, turns a call into an authority call for a `Caller` (an organization, or an admin acting on a named enterprise through their organization). A call acting for an organization goes to the enterprise that holds the caller, whatever organization the call names (Cedar then refuses a change to another organization there, in the caller's own audit): `unknown_enterprise` only when nothing holds the caller, `unavailable` when that cannot be read, and `unavailable` again when the holder found is gone before the change commits (retired or split between the two reads). `busy` when the authority's retries (`MAX_ATTEMPTS`) run out; `conflict` for an admin's stale `expectedRevision`, never retried. A view of another organization answers `forbidden` from Cedar (`org.own_link`, action `view`, checked against the record of the enterprise holding the caller), outside the audit log like every view. The view's time is read before any store read; the view is signed by the authority's `EnterpriseSigner`. Invite ids are minted at the authority. A join goes to the enterprise its acceptance names and an admin change to the enterprise in `Caller::Admin`; there `unknown_enterprise` means that enterprise does not exist. `Caller` is the only source of who calls: the admin's `session` on the wire is read only by the caller check, never by `AuthorityCalls`, and a call whose kind does not match the caller's is `malformed`. `AuthorityCalls` does not check a join's proof; the caller check does (E1).
 - The decoder parses strictly, then checks every frame against this schema before it decodes, so a shape the schema refuses (a list where an object belongs, a bound passed) is `malformed` in Rust too. It alone also refuses an object that names a key twice, at any depth (JSON Schema cannot say this). The encoder checks each response it builds by decoding it back, so the authority never sends a frame its reader would refuse.
 - Shape rules both readers hold: an optional request field is left out, never null; an optional field of a record (origin, policy, email, recovery) is always present and null when absent; no list holds the same item twice, and the decoder alone also refuses two items with one key (a team or organization twice, a person under two standings or listed twice in a join); every millisecond and counter is at most 2^53-1; bounds (keys 4, admins 64, bindings 16, members and needs 10000, teams 1000, names 64 characters, team names 80, origin 2048 bytes, error message 1024 characters) are owned by Rust constants: `scripts/enterprise-protocol/generate.py` writes the schema and vectors (a scripts test fails when the committed files differ from its output), and a Rust test lists each schema bound beside the constant that owns it and fails on any bound without an owner or with another value, and the vectors test one past each.
 
@@ -344,16 +345,16 @@ section 6 wire on loopback for the eval suite: binary `nessa-enterprise-eval`
 (`crates/nessa-enterprise/src/bin/eval_authority.rs`, feature `eval`),
 started by the `enterprise` fixture in `verification/eval/src/enterprise.ts`.
 It stands in only for what E1 owns: the calling organization comes from the
-`x-nessa-eval-actor` header instead of mutual TLS, and a view of another
-organization fails that caller binding with HTTP 403, outside the wire's
-refusal codes and the audit log, as a missing header fails with 401; an
+`x-nessa-eval-actor` header instead of mutual TLS, and a missing or
+unreadable header, or an admin `session` that is not a person id, fails
+with HTTP 401; an
 admin's `session` is read as their person id and acts on the one served
-enterprise; join proofs are not checked; views carry an all-zero signature and no
-rotations, so `receive` drops them as `UnknownKey` and no real gateway is
-pointed at the stand-in; a frame that does not decode answers HTTP 400. The step from a wire call to an
-authority call (which enterprise holds the caller, `busy` after retries,
-`conflict` for an admin's stale revision) follows sections 4 and 6 and lives
-in the stand-in until E1's `serve` owns it. The organizations it founds
+enterprise; join proofs are not checked; views are signed by a key the
+stand-in makes at start and no real gateway pins, so no real gateway is
+pointed at the stand-in; a frame that does not decode answers HTTP 400. The
+step from a wire call to an authority call, including the `forbidden` answer
+to a view of another organization, is `AuthorityCalls` (section 6), which
+`serve` will call too. The organizations it founds
 (`org-a`, `org-b`, ...), their acceptance keys and their publication counters
 are the stand-in's and the fixture's, not the world's gateways; E2 replaces
 them with the gateways' ids, keys and publications. Every answer carries an
