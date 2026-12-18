@@ -157,7 +157,6 @@ export default function DecisionsSurface({
               </Button>
             </div>
             <div className="decisions-view-head">
-              <DesktopIcon name="needsYou" />
               <span>{title}</span>
               <span className="decisions-view-head-count">{waitingCount || ""}</span>
             </div>

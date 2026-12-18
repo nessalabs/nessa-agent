@@ -78,6 +78,10 @@ fn decision_brief(ask: &OwnerAsk, chat: &str, folder: bool) -> String {
         for con in &choice.cons {
             brief.push(format!("   - {con}"));
         }
+        if let Some(detail) = &choice.detail {
+            brief.push(format!("   The agent's write-up of {}:", choice.label));
+            brief.extend(detail.lines().map(|line| format!("   {line}")));
+        }
     }
     brief.push(format!("Why the agent suggests it: {}", ask.reason));
     if let Some(background) = &ask.background {

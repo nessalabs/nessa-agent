@@ -1091,6 +1091,21 @@ it("[DPILL-005|test|close-releases] sends the held answer at once when the page 
   expect(sends(source)[0]?.[1]).toMatchObject({ sessionId: "a", text: "Yes one" })
 })
 
+it("[DPILL-004|test|second-hold-sends-the-first] holding the next decision's answer sends the held one first", async () => {
+  const source = await open({ sessionId: "a" }, undefined, { holdMs: 60_000 })
+  await act(async () => find<HTMLButtonElement>("[data-decisions-send]", view()).click())
+  expect(sends(source)).toEqual([])
+  await act(async () =>
+    find<HTMLButtonElement>('[data-decisions-step="next"]', view()).click(),
+  )
+  await act(async () => find<HTMLButtonElement>("[data-decisions-send]", view()).click())
+  await act(async () => settle(10))
+  expect(sends(source).map((call) => call[1])).toEqual([
+    expect.objectContaining({ sessionId: "a", text: "Yes one", expectedAskId: "one" }),
+  ])
+  expect(find("[data-decisions-held]", view()).textContent).toBe("Sending Yes two")
+})
+
 it("lists each option's facts under it, and says what the agent recommends and why", async () => {
   await open({ sessionId: "b" })
   expect(

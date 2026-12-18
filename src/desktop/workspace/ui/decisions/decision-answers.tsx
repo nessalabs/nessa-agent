@@ -313,6 +313,8 @@ export function DecisionAnswersProvider({
 
   const hold = useCallback(
     (each: WaitingDecision, text: string) => {
+      const earlier = read().held
+      if (earlier && earlier.item !== each.item) release(earlier.item)
       const { before, after } = change({
         type: "hold",
         sessionId: each.sessionId,
@@ -326,7 +328,7 @@ export function DecisionAnswersProvider({
       else release(each.item)
       return true
     },
-    [change, holdMs, release, stopTimer, store],
+    [change, holdMs, read, release, stopTimer, store],
   )
 
   const unhold = useCallback(

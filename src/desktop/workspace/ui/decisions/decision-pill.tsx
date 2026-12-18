@@ -160,9 +160,10 @@ export function DecisionPill({
               aria-label="Options"
             >
               {ask.choices.map((choice, at) => (
-                <button
+                <Button
                   key={`${at}-${choice.label}`}
-                  type="button"
+                  variant="plain"
+                  size="28"
                   role={multiple ? "checkbox" : "radio"}
                   className="decision-pill-letter"
                   aria-checked={picked.includes(at)}
@@ -175,7 +176,7 @@ export function DecisionPill({
                   onClick={() => onPick(at)}
                 >
                   {optionLetter(at)}
-                </button>
+                </Button>
               ))}
             </div>
             <span className="decision-pill-sep" aria-hidden="true" />

@@ -133,3 +133,12 @@
 .decision-chat-pill .decision-chat-pill-decide:active {
   transform: scale(0.97);
 }
+
+.workspace-transcript-inner:has(> .decision-chat-pill-dock) {
+  box-sizing: border-box;
+  min-height: 100%;
+}
+
+.workspace-transcript-inner > .decision-chat-pill-dock {
+  margin-top: auto;
+}

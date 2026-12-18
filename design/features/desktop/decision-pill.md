@@ -36,6 +36,21 @@ Sources:
   columns and no store is reset.
 - An access request is not a decision here: it keeps its red card in the chat.
 
+## Out of scope, decided
+
+- The hold covers answers to an agent's ask. Question pages (an agent's own
+  question tool) keep lock and Change; Accept all and the per-chat decisions
+  dialog send without a hold.
+- Holding a second decision's answer sends the one already held first, so
+  only one is held and moving on never drops an answer.
+- The panel's ask card, the per-chat decisions dialog and the native
+  question card in chat keep their compact form: they show neither the
+  background nor the write-ups. The voice call's brief reads both.
+- No keyboard legend under the pill: the app teaches shortcuts through
+  button labels and titles, not key-hint strips.
+- Charts in write-ups follow the code block mode the window sets
+  (`CodeBlockProvider` in `src/desktop/main.tsx`, dark today).
+
 ## Requirements
 
 - **DPILL-001**: An ask's choice may carry `detail`, the agent's Markdown write-up of that option (mermaid fences allowed), at most `MAX_ASK_CHOICE_DETAIL_BYTES`; the whole ask stays within `MAX_ASK_JSON_BYTES`, and an ask past either is refused `ask_details`.
