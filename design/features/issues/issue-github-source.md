@@ -6,8 +6,9 @@ Each project takes its issues from Nessa (the default) or from GitHub;
 with GitHub, GitHub owns the issue and Nessa owns the agents, decisions and
 updates on it (Saurav, 2026-11-29). The source is chosen in New project and
 can be changed in the project's settings, and a GitHub mirror is read only
-(Saurav, 2026-11-29, Issues feature notes). Nessa never writes to GitHub;
-there is one mirror per GitHub issue, a renamed repository keeps its mirrors,
+(Saurav, 2026-11-29, Issues feature notes). Nessa writes back to GitHub only
+comments and reactions, through the built-in GitHub provider (Saurav,
+2026-12-17, #2283); there is one mirror per GitHub issue, a renamed repository keeps its mirrors,
 nobody in Nessa can edit a mirror's title or text, and a person cannot open a
 top-level Nessa issue in a GitHub project, though a sub-issue under a mirror
 is allowed (issue-source-sync: `docs/state/services/gateway/issue-source-sync.md`;
@@ -15,11 +16,12 @@ issue-tree: `docs/state/services/gateway/issue-tree.md`).
 
 The sync follows what GitHub changed since it last looked and only that:
 GitHub closing an issue closes its mirror, reopening reopens it, and a close
-or reopen Nessa made stands until GitHub moves again; an issue deleted on
-GitHub closes its mirror only when the repository still reads (issue-mirror-follow:
-`docs/state/services/gateway/issue-mirror-follow.md`). The scan's watermark
-is set on GitHub's clock, so a skewed local clock never loses an edit
-(issue-scan-clock: `docs/state/services/gateway/issue-scan-clock.md`).
+or reopen Nessa made stands until GitHub moves again; an issue GitHub no
+longer lists closes its mirror only on the evidence of a full scan
+(provider-mirror-sync: `docs/state/services/gateway/provider-mirror-sync.md`).
+The sync runs in the built-in GitHub provider, which pages by GitHub's own
+cursors and update times, and an issue the old sync mirrored keeps its id at
+the switch (provider-cutover: `docs/state/services/gateway/provider-cutover.md`).
 Changing the source moves on at once, and a sync of the old setting never
 writes into the new one (issue-source-sync). One calm line under the
 project's name says how the syncs stand (issue-source-sync).
@@ -51,8 +53,8 @@ every one of those facts (issue-linked-work:
 - **IGH-006** [model]: In the model of New project, arming, runs and source changes between two repositories, a project has one mirror per GitHub issue, a run writes mirrors of a repository only while the project takes its issues from it, synced for the current setting follows a read of it, nothing syncs into a project never made, every listed project has its source, no top-level Nessa issue opens in a GitHub project, and no trigger is left unread.
   Model rules: gateway-issue-source-sync#OneMirrorEach, gateway-issue-source-sync#NoCrossRepoWrite, gateway-issue-source-sync#MarkMatchesRead, gateway-issue-source-sync#NoWriteWithoutProject, gateway-issue-source-sync#VisibleHasSource, gateway-issue-source-sync#NoOwnTopLevelInTrackedProject, gateway-issue-source-sync#NoLostTrigger
   Tier: pr
-- **IGH-007** [model]: In the model of GitHub opening, closing, editing, deleting and renaming an issue, access lost, and Nessa closing or reopening the mirror, there is one mirror whatever the repository is called, the sync never closes a mirror whose issue stayed open, never undoes Nessa's close or reopen unless GitHub moved since, and a watermark past GitHub's latest change has seen it; with this machine's clock ahead of GitHub's, no edit is left behind the watermark.
-  Model rules: gateway-issue-mirror-follow#OneMirrorEach, gateway-issue-mirror-follow#NoWrongClose, gateway-issue-mirror-follow#NoUndoNessaMove, gateway-issue-mirror-follow#CursorHonest, gateway-issue-scan-clock#NoEditLost
+- **IGH-007** [model]: In the models of the provider's pages, scans, removals, moves and revocation, and of the switch from the old sync, each provider item keeps one issue id for good, a mirror closes only on a removal or a full scan's evidence, a cursor is never ahead of what was saved, a caught-up scope matches GitHub, and an issue the old sync mirrored is adopted only at its own address and keeps its id across a transfer.
+  Model rules: gateway-provider-mirror-sync#IdsAreStable, gateway-provider-mirror-sync#KnownKeepsItsId, gateway-provider-mirror-sync#RemovalOnlyFromEvidence, gateway-provider-mirror-sync#CursorNeverAhead, gateway-provider-mirror-sync#CaughtUpMatchesUpstream, gateway-provider-cutover#AdoptOnlyOwn, gateway-provider-cutover#IdsKeptAcrossMoves, gateway-provider-cutover#LegacyIdsKept
   Tier: pr
 - **IGH-008** [model]: In the model of GitHub's facts moving with or without a webhook, the rate limit, sign-out and sign-in, at most one fetch runs per issue, a held read is from the current sign-in, no fetch starts while the rate limit holds, a changed read always has a notice on its way, and a read taken before the last webhook is never fresh; the window's sheet drops what it held on a refusal and never goes back to an older read.
   Model rules: gateway-issue-linked-work#SingleFlight, gateway-issue-linked-work#GenerationFence, gateway-issue-linked-work#BudgetRespected, gateway-issue-linked-work#NoLostInvalidation, gateway-issue-linked-work#WebhookHonoured, gateway-issue-linked-work#AnswerHonoursWebhook, desktop-workspace-issues-github-sheet#RefusalHasNoData, desktop-workspace-issues-github-sheet#ReadAtMonotone, desktop-workspace-issues-github-sheet#NoLostInvalidation
@@ -65,12 +67,10 @@ All rules here run against the fake GitHub.
 - IGH-002: gateway restart mid-sync (a trigger lost in the restart is made
   up by the first timer; issue-source-sync); fake GitHub deleting an issue
   before the scan's place, and answering 404 for a lost repository
-  (issue-mirror-follow). Nightly.
+  (provider-mirror-sync). Nightly.
 - IGH-003: fake GitHub refusing, not answering, or rate-limiting
   (issue-source-sync, "What the window shows").
 - IGH-005: rate limit; sign-out while a fetch runs (issue-linked-work).
-- IGH-007: this machine's clock skewed ahead of GitHub's (issue-scan-clock).
-  Nightly only, on the sim clock.
 
 ## Old checks mapped
 

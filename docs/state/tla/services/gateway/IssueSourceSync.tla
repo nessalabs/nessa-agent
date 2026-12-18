@@ -10,7 +10,8 @@
 \*
 \* Repositories A and B each hold an issue numbered 1 (A1, B1), so a write
 \* meant for one repository can land while the project takes the other.
-\* How a mirror follows its GitHub issue is IssueMirrorFollow.tla.
+\* How a mirror follows its GitHub issue, through the built-in GitHub
+\* provider, is ProviderMirrorSync.tla.
 EXTENDS Integers, FiniteSets, TLC
 VARIABLES chan, row, source, srcVer, mirrors,
           run, again, unseen, readVer, readRepo, listed, work,
@@ -126,7 +127,7 @@ PersonCommit ==
                    saw, events, crossWrite, orphanWrite>>
 
 \* One read of the repository. Which issues it lists, and how a mirror
-\* follows them, is IssueMirrorFollow.tla; here it lists the repository's
+\* follows them, is ProviderMirrorSync.tla; here it lists the repository's
 \* issue. A row that is not armed, or a project that now takes its issues
 \* from Nessa, ends the run.
 ReadList ==

@@ -19,7 +19,6 @@ export interface SourceSync {
     | "rate_limited"
     | "too_many_changes"
   readonly lastSyncedAt?: number
-  readonly readSoFar?: number
 }
 
 export const nessaSource: SourceSeen = {
@@ -36,10 +35,9 @@ export function sourceSeen(answer: {
     sourceVersion: number
     lastOutcome?: SourceSync["lastOutcome"]
     lastSyncedAt?: number
-    readSoFar?: number
   }
 }): SourceSeen {
-  const { state, lastOutcome, lastSyncedAt, readSoFar } = answer.sync
+  const { state, lastOutcome, lastSyncedAt } = answer.sync
   return {
     kind: answer.source.kind,
     ...(answer.availableProvider ? { availableProvider: answer.availableProvider } : {}),
@@ -51,7 +49,6 @@ export function sourceSeen(answer: {
       state,
       ...(lastOutcome === undefined ? {} : { lastOutcome }),
       ...(lastSyncedAt === undefined ? {} : { lastSyncedAt }),
-      ...(readSoFar === undefined ? {} : { readSoFar }),
     },
   }
 }

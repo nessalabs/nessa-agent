@@ -107,4 +107,3 @@ CREATE TABLE provider_writes (
 CREATE UNIQUE INDEX one_reaction_in_flight ON provider_writes
     (organization_id, owner_kind, owner_id, project, registration, handle, target)
     WHERE kind = 'react' AND state = 'sent';
-PRAGMA user_version = 7;

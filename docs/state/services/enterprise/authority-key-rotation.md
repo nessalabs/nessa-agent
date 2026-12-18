@@ -64,7 +64,8 @@ This page owns which key an organization pins: the authority's keyring, the
 chain of rotations every view carries, and how an organization follows it.
 Revision order and the view's age belong to
 [Keep an organization's copy of enterprise facts current](view.md), which
-keeps one key.
+keeps one key. Who rotated the key, and when, is
+[Record every rotation of the authority's key, with who asked](authority-rotation-audit.md).
 
 ## Who owns what
 

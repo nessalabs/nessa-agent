@@ -534,7 +534,7 @@ fn decode_bytes<const N: usize>(text: &str, what: &str) -> Result<[u8; N], WireE
         .map_err(|_| malformed(format!("{what}: must be {N} bytes")))
 }
 
-fn encode_bytes(bytes: &[u8]) -> String {
+pub(crate) fn encode_bytes(bytes: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
@@ -554,7 +554,7 @@ fn wire_rotation(signed: &SignedRotation) -> WireRotation {
     }
 }
 
-fn device_key(text: &str, what: &str) -> Result<DeviceKey, WireError> {
+pub(crate) fn device_key(text: &str, what: &str) -> Result<DeviceKey, WireError> {
     decode_bytes::<{ DeviceKey::LENGTH }>(text, what).map(DeviceKey::new)
 }
 

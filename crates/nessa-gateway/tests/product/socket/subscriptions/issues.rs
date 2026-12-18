@@ -514,7 +514,7 @@ pub(super) fn issues_with_source(
     let service = IssuesService::new(store.clone(), Arc::new(policy), Arc::new(SystemWallClock));
     let sources = nessa_issues::application::IssueSources::new(
         store.clone(),
-        store.clone(),
+        None,
         None,
         Arc::new(SystemWallClock),
         Arc::new(Wake(service.clone())),

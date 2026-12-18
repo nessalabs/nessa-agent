@@ -31,6 +31,7 @@ diagramLinks:
   LinkLeave: "enterprise-org-link-leave"
   LeaveFinish: "enterprise-authority-leave-finish"
   Directory: "enterprise-directory-paging"
+  RotationAudit: "enterprise-authority-rotation-audit"
 ---
 
 # Enterprises above organizations
@@ -63,6 +64,8 @@ flowchart TB
     Shares["Share work with a sibling organization's people and teams"]
     StoreWrite["Write an enterprise change to the authority's SQL store"]
     KeyRotation["Rotate the key the enterprise authority signs views with"]
+    RotationAudit["Record every rotation of the authority's key, with who asked"]
+    RotationAudit --> KeyRotation
     StoreWrite --> OrgSet
     StoreWrite --> People
     Carry["Keep everyone an organization bound when it leaves"]
@@ -108,6 +111,7 @@ flowchart TB
 - [Publish an organization's members and leave without losing anyone](org-link-leave.md) (proposed)
 - [Finish an organization's leave once no view still says it is joined](authority-leave-finish.md) (proposed)
 - [Search the enterprise directory a page at a time while views change](directory-paging.md) (proposed)
+- [Record every rotation of the authority's key, with who asked](authority-rotation-audit.md) (proposed)
 
 ## Model coverage
 

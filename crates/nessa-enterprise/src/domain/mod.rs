@@ -1,4 +1,5 @@
 mod audit;
+mod authority_audit;
 mod change;
 mod directory;
 mod publication;
@@ -8,6 +9,10 @@ mod view;
 mod visitor;
 
 pub use audit::{AuditCause, AuditEntry, AuditOutcome, AuditedRequest, ImpossibleAudit};
+pub use authority_audit::{
+    AuditNumber, AuthorityAppend, AuthorityAuditEntry, AuthorityEvent, AuthorityHistory,
+    ImpossibleAuthorityAudit, NotMade, Operator, RotationAsk,
+};
 pub use change::{
     decide, found, holder_among, Acceptance, Action, Actor, Change, ChangeFacts, Commit, Decision,
     JoiningPeople, JoiningPerson, OrgHolder, Permission, Refusal,

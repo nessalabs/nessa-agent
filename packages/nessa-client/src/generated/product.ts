@@ -7794,7 +7794,7 @@ export interface IssueSyncStatus {
   sourceVersion: number
   /** When a sync of this source version last finished reading everything, in Unix milliseconds. A failed sync leaves it as it was. */
   lastSyncedAt?: number
-  /** How the last sync of this source version ended. complete: read everything. paging: a sync is still reading a large repository (see readSoFar). too_many_changes: more changed than one read lists, as after a bulk import; it starts over next time. not_connected: no GitHub sign-in. unauthorized / not_found: GitHub refused this sign-in, or has no such repository for it. unreachable / rate_limited: GitHub did not answer, or asked to wait; it is tried again. */
+  /** How the last sync of this source version ended. complete: read everything. paging: a sync is still reading a large repository through the built-in GitHub provider. too_many_changes: more changed than one read lists, as after a bulk import; it starts over next time. not_connected: no GitHub sign-in. unauthorized / not_found: GitHub refused this sign-in, or has no such repository for it. unreachable / rate_limited: GitHub did not answer, or asked to wait; it is tried again. */
   lastOutcome?:
     | "complete"
     | "paging"
@@ -7806,8 +7806,6 @@ export interface IssueSyncStatus {
     | "too_many_changes"
   /** When the last sync of this source version ended, in Unix milliseconds. */
   lastAttemptAt?: number
-  /** Issues the first sync has read so far, while it is paging. */
-  readSoFar?: number
 }
 /** Where a project takes its issues from (issue.readSource). */
 export interface IssueReadSourceParams {

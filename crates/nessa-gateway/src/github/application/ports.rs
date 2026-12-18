@@ -100,6 +100,7 @@ pub struct GithubAnswerMeta {
     pub reset: Option<i64>,
     pub retry_after: Option<u64>,
     pub created: bool,
+    pub location: Option<String>,
 }
 
 #[derive(Clone, Debug, PartialEq)]
