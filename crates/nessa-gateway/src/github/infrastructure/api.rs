@@ -161,6 +161,8 @@ impl GithubHttps {
     }
 }
 
+const MAX_LOCATION_BYTES: usize = 2048;
+
 fn meta(headers: &reqwest::header::HeaderMap) -> GithubAnswerMeta {
     let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let number = |name: &str| text(name).and_then(|value| value.trim().parse::<u64>().ok());
@@ -176,6 +178,9 @@ fn meta(headers: &reqwest::header::HeaderMap) -> GithubAnswerMeta {
         reset: number("x-ratelimit-reset").and_then(|reset| i64::try_from(reset).ok()),
         retry_after: number("retry-after"),
         created: false,
+        location: text("location")
+            .filter(|value| !value.is_empty() && value.len() <= MAX_LOCATION_BYTES)
+            .map(str::to_owned),
     }
 }
 

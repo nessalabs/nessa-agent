@@ -129,6 +129,7 @@ import { probes as sandboxBoatKey } from "./probes/sandbox-boat-key.mjs"
 import { probes as sandboxEc2Key } from "./probes/sandbox-ec2-key.mjs"
 import { probes as awsTeamGatewaySetup } from "./probes/aws-team-gateway-setup.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
+import { probes as providerCutover } from "./probes/provider-cutover.mjs"
 import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
 import { probes as sandboxRuns } from "./probes/sandbox-runs.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
@@ -285,6 +286,7 @@ const probes = [
   ...sandboxEc2Key,
   ...awsTeamGatewaySetup,
   ...sandboxProviderKey,
+  ...providerCutover,
   ...sandboxRunner,
   ...sandboxRuns,
   ...hostedRestore,

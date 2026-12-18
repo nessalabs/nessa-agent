@@ -1,7 +1,7 @@
 use crate::application::{
-    Appender, CommitRefusal, Decided, DecisionRecord, IssueActivity, IssueCursor, IssueFilter,
-    IssueFuture, IssuePage, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer,
-    PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts,
+    github_reference, Appender, CommitRefusal, Decided, DecisionRecord, IssueActivity, IssueCursor,
+    IssueFilter, IssueFuture, IssuePage, IssueStore, NewIssue, NumberPage, Opening, PolicyAnswer,
+    PolicyUnavailable, ProjectCount, StoreError, ThreadAction, ThreadFacts, GITHUB_REGISTRATION,
 };
 use crate::domain::{
     Actor, Assignment, AssignmentId, AssignmentRecord, Change, CommentBody, DecisionRef,
@@ -24,9 +24,10 @@ const DEFINITION: &str = concat!(
     include_str!("issues.sql"),
     include_str!("issues_from_4.sql"),
     include_str!("issues_from_5.sql"),
-    include_str!("issues_from_6.sql")
+    include_str!("issues_from_6.sql"),
+    include_str!("issues_from_7.sql")
 );
-const UPGRADES: [Upgrade; 3] = [
+const UPGRADES: [Upgrade; 4] = [
     Upgrade::new(
         4,
         concat!(
@@ -41,7 +42,14 @@ const UPGRADES: [Upgrade; 3] = [
             "PRAGMA user_version = 6;"
         ),
     ),
-    Upgrade::new(6, include_str!("issues_from_6.sql")),
+    Upgrade::new(
+        6,
+        concat!(
+            include_str!("issues_from_6.sql"),
+            "PRAGMA user_version = 7;"
+        ),
+    ),
+    Upgrade::new(7, include_str!("issues_from_7.sql")),
 ];
 const COLUMNS: [&str; 19] = [
     "id",
@@ -224,7 +232,28 @@ impl LocalIssueStore {
                 return Ok(Some(thread));
             }
         }
-        Ok(None)
+        connection
+            .query_row(
+                "SELECT a.thread FROM provider_links l \
+                   JOIN issues i ON i.id = l.issue \
+                   JOIN assignments a ON a.issue = i.id \
+                  WHERE l.organization_id = ?1 AND l.owner_kind = 'person' AND l.owner_id = ?2 \
+                    AND l.registration = ?3 AND l.shared = 1 \
+                    AND json_extract(l.native, '$.number') = ?4 \
+                    AND lower(json_extract(l.native, '$.repository')) = lower(?5) \
+                    AND a.role = 'lead' AND a.ended_at IS NULL \
+                  ORDER BY a.started_at DESC, a.assignment_id DESC LIMIT 1",
+                params![
+                    organization_id,
+                    principal_id,
+                    GITHUB_REGISTRATION,
+                    i64::try_from(number).map_err(|_| StoreError::Unavailable)?,
+                    repository
+                ],
+                |row| row.get(0),
+            )
+            .optional()
+            .map_err(failed)
     }
 }
 
@@ -303,6 +332,20 @@ fn external_values(external: &[ExternalIssue]) -> Value {
             .map(|link| json!({"source": link.source().as_str(), "reference": link.reference()}))
             .collect(),
     )
+}
+
+fn persisted_external(issue: &Issue) -> Value {
+    let own = issue
+        .mirror_of
+        .as_ref()
+        .filter(|own| matches!(own, ExternalIssue::Github(_)));
+    let kept: Vec<ExternalIssue> = issue
+        .external
+        .iter()
+        .filter(|link| Some(*link) != own)
+        .cloned()
+        .collect();
+    external_values(&kept)
 }
 
 fn external_from(value: &Value) -> Option<Vec<ExternalIssue>> {
@@ -386,7 +429,7 @@ fn issue(connection: &Connection, row: Stored) -> Result<Issue, StoreError> {
     .map_err(bad)?;
     let external: Value =
         serde_json::from_str(&row.external).map_err(|_| unreadable("external"))?;
-    let external = external_from(&external).ok_or_else(|| unreadable("external"))?;
+    let mut external = external_from(&external).ok_or_else(|| unreadable("external"))?;
     let mut statement = connection
         .prepare(
             "SELECT assignment_id, thread, role, started_at FROM assignments \
@@ -425,25 +468,34 @@ fn issue(connection: &Connection, row: Stored) -> Result<Issue, StoreError> {
             statement.query_row(params![row.id], |r| Ok((r.get(0)?, r.get(1)?)))
         })
         .map_err(failed)?;
-    let mirror_of: Option<String> = connection
+    let mirror_of = connection
         .query_row(
-            "SELECT reference FROM issue_links WHERE issue = ?1 AND role = 'mirror'",
+            "SELECT registration, item, native FROM provider_links WHERE issue = ?1",
             params![row.id],
-            |r| r.get(0),
+            |r| Ok((r.get(0)?, r.get(1)?, r.get(2)?)),
         )
         .optional()
-        .map_err(failed)?;
+        .map_err(failed)?
+        .map(
+            |(registration, item, native): (String, String, Option<String>)| match github_reference(
+                &registration,
+                native.as_deref(),
+            ) {
+                Some(reference) => (ExternalSource::Github, reference.to_string()),
+                None => (ExternalSource::Provider, item),
+            },
+        );
     let mirror_of = match mirror_of {
-        Some(reference) => Some((ExternalSource::Github, reference)),
+        Some(found) => Some(found),
         None => connection
             .query_row(
-                "SELECT item FROM provider_links WHERE issue = ?1",
+                "SELECT item FROM provider_adoptions WHERE issue = ?1",
                 params![row.id],
                 |r| r.get(0),
             )
             .optional()
             .map_err(failed)?
-            .map(|item: String| (ExternalSource::Provider, item)),
+            .map(|item: String| (ExternalSource::Github, item)),
     };
     let mirror_of = mirror_of
         .map(|(source, reference)| {
@@ -451,6 +503,11 @@ fn issue(connection: &Connection, row: Stored) -> Result<Issue, StoreError> {
                 .map_err(|_| unreadable("mirror link"))
         })
         .transpose()?;
+    if let Some(own @ ExternalIssue::Github(_)) = &mirror_of {
+        external.retain(|link| link != own);
+        external.insert(0, own.clone());
+        external.truncate(Issue::MAX_EXTERNAL);
+    }
     let count = |value: i64, what: &str| u64::try_from(value).map_err(|_| unreadable(what));
     Ok(Issue {
         id: IssueId::new(&row.id).map_err(bad)?,
@@ -968,7 +1025,7 @@ fn write_issue(transaction: &Transaction<'_>, issue: &Issue) -> Result<usize, St
                 issue.priority.as_str(),
                 labels_json(&issue.labels),
                 issue.parent.as_ref().map(IssueId::as_str),
-                external_values(&issue.external).to_string(),
+                persisted_external(issue).to_string(),
                 created_by_kind,
                 created_by,
                 issue.updated_at,
@@ -1105,7 +1162,7 @@ pub(crate) fn insert_issue(
                 issue.priority.as_str(),
                 labels_json(&issue.labels),
                 issue.parent.as_ref().map(IssueId::as_str),
-                external_values(&issue.external).to_string(),
+                persisted_external(&issue).to_string(),
                 created_by_kind,
                 created_by,
                 issue.created_at,

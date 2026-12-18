@@ -71,14 +71,11 @@ export const doneColumnDays = 14
 export function syncText(sync: {
   readonly state: "off" | "idle" | "syncing"
   readonly lastOutcome?: string
-  readonly readSoFar?: number
 }): string | undefined {
   if (sync.state === "off") return undefined
   switch (sync.lastOutcome) {
     case "paging":
-      return sync.readSoFar === undefined
-        ? "Reading the repository from GitHub…"
-        : `Reading the repository from GitHub… ${sync.readSoFar.toLocaleString()} so far`
+      return "Reading the repository from GitHub…"
     case "not_connected":
       return "GitHub isn’t signed in, so these may be out of date. Connect it in Settings."
     case "unauthorized":

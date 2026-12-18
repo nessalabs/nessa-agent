@@ -5,10 +5,10 @@ kind: statechart
 status: proposed
 parent: gateway
 summary: A new project's GitHub source is stored pending before its channel
-  exists and armed after. One runner per project reads the repository,
-  folding triggers into one more run. The issue store takes a run's writes
-  and its "last synced" mark only while the source version is the one the
-  run read, and keeps one mirror per outside issue.
+  exists and armed after. One runner per project reads the repository, folding
+  triggers into one more run. The issue store takes a run's writes and its "last
+  synced" mark only while the source version is the one the run read, and keeps
+  one mirror per outside issue.
 sources:
   - docs/state/tla/services/gateway/IssueSourceSync.tla
   - crates/nessa-issues/src/application/service.rs
@@ -21,6 +21,8 @@ sources:
   - crates/nessa-gateway/src/providers/board/close.rs
   - crates/nessa-issues/src/infrastructure/issues_from_4.sql
   - crates/nessa-issues/src/infrastructure/sources.rs
+  - crates/nessa-issues/src/application/sync.rs
+  - crates/nessa-gateway/src/providers/github_host.rs
   - crates/nessa-gateway/src/product/issue_source.rs
   - crates/nessa-gateway/src/product/provider_probe.rs
   - crates/nessa-gateway/src/product/channel.rs
@@ -31,15 +33,33 @@ diagramLinks: {}
 model:
   spec: tla/services/gateway/IssueSourceSync.tla
   config: tla/services/gateway/IssueSourceSync.cfg
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-17T22:53:00.336Z
+  config: tla/services/gateway/IssueSourceSync.cfg
+  modelDigest: 20501542c5db6b05175aa3612c20d86f4515f968713450b69832a55b8f68daad
+  states: 968
+  held:
+    - TypeOK
+    - OneMirrorEach
+    - NoCrossRepoWrite
+    - MarkMatchesRead
+    - NoWriteWithoutProject
+    - VisibleHasSource
+    - NoOwnTopLevelInTrackedProject
+    - NoLostTrigger
+  broke: []
+  unchecked: []
 ---
 # Choose a project's issue source and run its syncs
 
 A project takes its issues from Nessa or from one read-only GitHub
 repository. A configured provider can also be selected with sync off. With GitHub, GitHub owns each issue's title, text and whether it is
-open; Nessa owns the work on it. Nessa never writes to GitHub; every call is
-a GET through the [GitHub reads](github-reads.md) broker. A **mirror** is
+open; Nessa owns the work on it. The built-in GitHub provider reads GitHub
+and sends only comments and reactions back
+([Switch GitHub sources to the provider](provider-cutover.md)). A **mirror** is
 the Nessa issue that stands for one GitHub issue. How a mirror follows its
-GitHub issue is [Follow a GitHub issue](issue-mirror-follow.md); how any
+GitHub issue is [Save a provider's issues as mirrors](provider-mirror-sync.md); how any
 issue moves is [the issue lifecycle](issue-lifecycle.md). Issue #1540
 tracks the build.
 
@@ -232,7 +252,7 @@ no sync writes into a project that was never made, that a channel is never
 listed without its source, that no top-level issue of Nessa's own is opened
 in a GitHub project, and that the runner is never idle with a trigger
 nobody read for. Each read lists the repository's issue; what it lists and
-how a mirror follows it is the [follow model](issue-mirror-follow.md). One
+how a mirror follows it is the [mirror model](provider-mirror-sync.md). One
 owner and project stand for all, since keys never cross owners. It checks
 safety on a finite state space only, not the Rust code. The negative
 controls are in
