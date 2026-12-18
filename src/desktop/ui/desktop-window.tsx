@@ -7,7 +7,7 @@ import { useDriftInEffect } from "../adapters/window-preferences"
 import { useWindowZoomInEffect } from "../adapters/window-zoom"
 import { useWorkspaceLayoutPreference } from "../adapters/workspace-layout-preference"
 import { SettingsHost, useSettingsOpening } from "../settings"
-import { Suspense, useEffect, useMemo, type ReactNode } from "react"
+import { Suspense, useContext, useEffect, useMemo, type ReactNode } from "react"
 import { loadDevicesView, PhoneRequestNotices, useWaitingPhoneCount } from "../devices"
 import { loadGithubIssuesView } from "../github-issues"
 import { Toaster } from "../toasts"
@@ -30,6 +30,7 @@ import { selectFailure } from "../workspace/adapters/store/selectors"
 import { startupFailureCode } from "../workspace/ui/startup-failure"
 import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
 import { LibraryRow, loadLibraryPage } from "../library"
+import { InstalledAppsContext } from "../installed-apps/ui/installed-apps-context"
 import { MountedAppPage } from "../installed-apps/ui/mounted-app-page"
 import { MountedAppRows } from "../installed-apps/ui/mounted-app-rows"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
@@ -143,6 +144,11 @@ export function DesktopWindow({
   const connecting = useConnecting()
   const activeWorkspace = useActiveWorkspace()
   const firstLaunch = activeWorkspace !== undefined && !activeWorkspace.chosen
+  const { listing, mountedApps } = useContext(InstalledAppsContext)
+  const mountedAppIds = useMemo(
+    () => (listing.kind === "ready" ? mountedApps.map((app) => app.appId) : undefined),
+    [listing.kind, mountedApps],
+  )
   const needsYouLink = useNeedsYouLink()
   const issues = layout === "issues"
   return (
@@ -162,6 +168,7 @@ export function DesktopWindow({
           <PlaceContentProvider
             views={placeViews}
             appView={renderMountedApp}
+            mountedAppIds={mountedAppIds}
             rows={sidebarRows}
           >
             {layout === "sidebar" ? (

@@ -4,6 +4,12 @@ import { createRoot, type Root } from "react-dom/client"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { NessaRpcError, type CheckedAppPackage } from "@nessa/client"
 import { exportableFile } from "../../widgets/app/ui/sandboxed-document-frame"
+import {
+  PlaceContentProvider,
+  PlaceView,
+  SidebarViewProvider,
+  type SidebarView,
+} from "../../workspace/ui/chrome/sidebar-view"
 import { prepareMountedPackage } from "../model/mounted-package"
 import { InstalledAppsContext } from "./installed-apps-context"
 import { MountedAppPage } from "./mounted-app-page"
@@ -455,5 +461,93 @@ describe("MountedAppPage (MNTAPP-003)", () => {
         content: "<script>alert(1)</script>",
       }),
     ).toBeUndefined()
+  })
+
+  it("keeps mounted apps alive while hidden across view switches and unmounts them when unpinned", async () => {
+    let mounts = 0
+    function Probe({ id }: { id: string }) {
+      const [ref] = [
+        (() => {
+          mounts += 1
+          return id
+        })(),
+      ]
+      return <div data-probe={ref} />
+    }
+    const render = (state: SidebarView["state"], mountedAppIds: readonly string[]) => (
+      <SidebarViewProvider value={{ state, dispatch: vi.fn() }}>
+        <PlaceContentProvider
+          views={{ library: <div data-library-probe /> }}
+          appView={(id) => <Probe id={id} />}
+          mountedAppIds={mountedAppIds}
+        >
+          <PlaceView />
+        </PlaceContentProvider>
+      </SidebarViewProvider>
+    )
+
+    activeContainer = document.createElement("div")
+    document.body.appendChild(activeContainer)
+    activeRoot = createRoot(activeContainer)
+
+    await act(async () => {
+      activeRoot?.render(
+        render(
+          {
+            view: "app",
+            place: "devices",
+            shared: null,
+            appId: "student-workspace",
+          },
+          ["student-workspace"],
+        ),
+      )
+    })
+    const firstNode = activeContainer.querySelector('[data-probe="student-workspace"]')
+    expect(firstNode).not.toBeNull()
+    expect(
+      activeContainer.querySelector('[data-cover="place-view"][data-place="app"]'),
+    ).not.toBeNull()
+    const mountCountAfterOpen = mounts
+
+    await act(async () => {
+      activeRoot?.render(
+        render({ view: "tasks", place: "devices", shared: null, appId: null }, [
+          "student-workspace",
+        ]),
+      )
+    })
+    expect(activeContainer.querySelector('[data-cover="place-view"]')).toBeNull()
+    expect(activeContainer.querySelector('[data-probe="student-workspace"]')).toBe(
+      firstNode,
+    )
+    expect(
+      activeContainer.querySelector('[data-place="app"]')?.hasAttribute("hidden"),
+    ).toBe(true)
+
+    await act(async () => {
+      activeRoot?.render(
+        render(
+          {
+            view: "app",
+            place: "devices",
+            shared: null,
+            appId: "student-workspace",
+          },
+          ["student-workspace"],
+        ),
+      )
+    })
+    expect(activeContainer.querySelector('[data-probe="student-workspace"]')).toBe(
+      firstNode,
+    )
+    expect(mounts).toBeGreaterThanOrEqual(mountCountAfterOpen)
+
+    await act(async () => {
+      activeRoot?.render(
+        render({ view: "tasks", place: "devices", shared: null, appId: null }, []),
+      )
+    })
+    expect(activeContainer.querySelector('[data-probe="student-workspace"]')).toBeNull()
   })
 })

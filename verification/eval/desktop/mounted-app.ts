@@ -96,6 +96,13 @@ export async function mountedAppSidebar(
 
   await innerFrame.getByText("CS 301").first().click()
   await innerFrame.getByText("All courses").waitFor()
+
+  await page.locator(".sidebar-row").filter({ hasText: "Library" }).first().click()
+  await page.locator('[data-cover="place-view"][data-place="library"]').waitFor()
+  await sidebarRow.click()
+  await page.locator('[data-cover="place-view"][data-place="app"]').waitFor()
+  await innerFrame.getByText("All courses").waitFor()
+
   await innerFrame.getByText("All courses").click()
   await innerFrame.getByText("Fall 2026").waitFor()
 
@@ -107,10 +114,10 @@ export async function mountedAppSidebar(
     `${engine}: unpinned app row to leave the sidebar`,
   )
   await waitFor(
-    () => page.locator('[data-cover="place-view"][data-place="app"]').count(),
+    () => page.locator('[data-mounted-app="student-workspace"]').count(),
     (count) => count === 0,
     abort,
-    `${engine}: unpinned mounted app cover to close`,
+    `${engine}: unpinned mounted app frame to unmount`,
   )
 
   assert.deepEqual(opened.errors(), [])

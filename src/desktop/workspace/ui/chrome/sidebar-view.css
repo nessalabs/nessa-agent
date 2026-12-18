@@ -68,6 +68,10 @@
   color: var(--foreground);
 }
 
+.place-view[hidden] {
+  display: none;
+}
+
 .workspace[data-sidebar="closed"] .place-view {
   left: 0;
   margin-left: var(--desktop-gutter);
