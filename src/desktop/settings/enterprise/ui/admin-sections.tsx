@@ -494,6 +494,7 @@ function AddAdmin({
             setQuery(value)
           }}
         />
+        <Failed shown={shown} text="Couldn’t read the people." />
         {shown.kind === "read" && rows.length === 0 && after === null ? (
           <p className="teams-empty">No match.</p>
         ) : null}

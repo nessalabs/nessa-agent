@@ -286,3 +286,17 @@ it("[ENTORG-031|test|search-clears-pick] changing the search clears the chosen p
   })
   expect(add().disabled).toBe(true)
 })
+
+it("[ENTORG-031|test|picker-read-failure] a failed people read in the picker says so and offers Try again", async () => {
+  const people = vi
+    .fn()
+    .mockResolvedValueOnce({ people: [person("p1", "Maya")], after: null })
+    .mockRejectedValueOnce(new Error("down"))
+    .mockResolvedValue({ people: [person("p2", "Jonas")], after: null })
+  await show(fake({ people }), <Sections isAdmin />)
+  await click(host.querySelector('button[aria-label="Add enterprise admin"]'))
+  const dialog = () => document.querySelector("[role=dialog]") as HTMLElement
+  expect(dialog().textContent).toContain("Couldn’t read the people.")
+  await click(button("Try again", dialog()))
+  expect(dialog().textContent).toContain("Jonas")
+})

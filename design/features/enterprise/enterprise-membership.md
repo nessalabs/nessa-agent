@@ -78,7 +78,7 @@ nessa-agent#1884.
 - **ENTORG-030**: An enterprise admin sees the organization invites (withdrawing one asks the gateway and rereads), the enterprise's people with search and Show more, and can invite an organization: the gateway's token and fingerprint are shown once with Copy. Nothing derives a fingerprint or reads the token.
   Required scenarios: sections-shown, withdraw-invite, sections-hidden-until-backend, refusal-shown
 - **ENTORG-031**: Every member sees the enterprise admins; an enterprise admin adds one by search (offered only after the admins were read) or removes one. The window never decides whether the last admin may go: it asks and says the gateway's `enterprise_last_admin`.
-  Required scenarios: last-admin-refusal-from-gateway, add-needs-admins-read, add-picker-follows-pages, search-clears-pick, members-see-admins-only
+  Required scenarios: last-admin-refusal-from-gateway, add-needs-admins-read, add-picker-follows-pages, search-clears-pick, picker-read-failure, members-see-admins-only
 
 ## Plan
 
