@@ -14,7 +14,7 @@ sources:
   - src/desktop/issues/adapters/store/places-slice.ts
   - src/desktop/issues/model/parked-tabs.ts
   - src/desktop/issues/model/project-tabs.ts
-  - src/desktop/issues/adapters/project-tabs-root.ts
+  - src/desktop/issues/adapters/store/project-tabs-root.ts
   - src/desktop/issues/ui/project-page.tsx
 diagramLinks: {}
 model:
@@ -54,7 +54,7 @@ splits: several panes side by side.
 | Parked items and the one shown | `parking` in `places-slice.ts`, through `parked-tabs.ts` | park, show, hide, close, unpark, retitle; any other places action hides the shown one |
 | Which tab is shown | `shownTab(places)`, the only reader | derived: the shown parked item when it belongs to the shown project, else the project's front tab |
 | The layout on screen | `workspace.panes`, owned by the shown tab's key | `swapPanes` in `project-tabs-root.ts`, after every action that changes the key |
-| Stashed layouts | `places.tabPanes`, keyed like `shownTab().key` | saved on a key change; read back through `liveLayout`, which drops ended chats |
+| Stashed layouts | `workspace.tabLayouts`, keyed like `shownTab().key` | saved on a key change; read back through `liveLayout`, which drops ended chats and terminals; dropped with their place |
 
 Everything that asks "which tab is showing" (the drawn conversation, the tab
 key for layouts, the keyboard close, ⌘L and Park, the per-tab layout hook)
@@ -114,4 +114,9 @@ is shown (`shownTab`) and adding a tab to a project unparks any parked tab
 with the same key, so a tab has one home. The workspace owns the stashed
 layouts (`tabLayouts`): the root moves a stashed layout only when its tab
 left its old key for exactly one new key, drops it when its place is gone,
-and counts its panes as kept so their drafts survive.
+and counts its panes as kept so their drafts survive. When the focused chat
+or terminal lives in another place and the page follows it there, the old tab
+keeps what was left beside that pane and the new tab shows it (its own saved
+split when that split holds it, else alone). Switching gateways saves and
+restores the window's panes per gateway (`panesByWorkspace`), which is
+outside this model.

@@ -236,14 +236,17 @@
   min-width: var(--radix-dropdown-menu-trigger-width);
 }
 
-.issues-side-tab-icon {
+.issues-side-slot {
   display: inline-grid;
+  flex: none;
   place-items: center;
+  width: var(--issues-side-icon);
+  height: var(--issues-side-icon);
 }
 
-.issues-side-tab-icon svg {
-  width: 14px;
-  height: 14px;
+.issues-side-slot > svg {
+  width: var(--issues-side-icon);
+  height: var(--issues-side-icon);
 }
 
 .issues-side-new,

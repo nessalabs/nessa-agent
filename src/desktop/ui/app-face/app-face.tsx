@@ -21,6 +21,10 @@ export function projectFace(id: string, name: string): FaceKind {
   return { kind: "project", id, name }
 }
 
+export function tileHeight(size: number): number {
+  return Math.round(size * 0.8)
+}
+
 export function hueOf(name: string): number {
   let hash = 0
   for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) % 360
@@ -48,7 +52,14 @@ export const AppFace = memo(function AppFace({
   if (face.kind === "project") {
     if (icon)
       return (
-        <span className="app-face" data-face="image" data-working={live} style={style}>
+        <span
+          className="app-face"
+          role="img"
+          aria-hidden="true"
+          data-face="image"
+          data-working={live}
+          style={style}
+        >
           <img
             src={icon}
             alt=""
@@ -65,6 +76,8 @@ export const AppFace = memo(function AppFace({
     return (
       <span
         className="app-face"
+        role="img"
+        aria-hidden="true"
         data-face="monogram"
         data-working={live}
         style={{ ...style, "--face-hue": hueOf(face.name) } as CSSProperties}
@@ -75,7 +88,13 @@ export const AppFace = memo(function AppFace({
   }
   if (face.kind === "terminal")
     return (
-      <span className="app-face" data-face="terminal" style={style}>
+      <span
+        className="app-face"
+        role="img"
+        aria-hidden="true"
+        data-face="terminal"
+        style={style}
+      >
         <svg
           viewBox="0 0 16 16"
           fill="none"
@@ -92,7 +111,13 @@ export const AppFace = memo(function AppFace({
     )
   if (face.kind === "draft")
     return (
-      <span className="app-face" data-face="draft" style={style}>
+      <span
+        className="app-face"
+        role="img"
+        aria-hidden="true"
+        data-face="draft"
+        style={style}
+      >
         <DesktopIcon name="newSession" style={glyph} />
       </span>
     )
@@ -101,6 +126,8 @@ export const AppFace = memo(function AppFace({
   return (
     <span
       className="app-face"
+      role="img"
+      aria-hidden="true"
       data-face={tinted ? "tinted" : "plain"}
       data-agent={face.agent}
       style={tinted ? { ...style, background: drawing.fill } : style}

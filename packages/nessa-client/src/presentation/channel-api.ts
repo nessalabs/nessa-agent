@@ -29,6 +29,12 @@ import type {
 } from "../generated/product.js"
 import { checkedRequests } from "./checked-requests.js"
 
+const iconTypes: ReadonlySet<string> = new Set([
+  "image/png",
+  "image/jpeg",
+  "image/svg+xml",
+])
+
 /**
  * The person's channels: named places their conversations live in. A channel
  * holds what a new conversation in it starts with (agent, model, approval
@@ -149,7 +155,11 @@ export function createChannelApi(port: RpcRequester): ChannelApi {
         ProductMethod.ChannelIcon,
         params,
       )) as ChannelIconResult
-      return answer.icon
+      const icon = answer.icon
+      if (icon === null) return null
+      if (!iconTypes.has(icon.mediaType) || typeof icon.data !== "string")
+        throw new Error("Invalid channel icon response")
+      return icon
     },
     folderSeed: async (params) => {
       if (params.data.length > channelRules.copyChunkBytes)

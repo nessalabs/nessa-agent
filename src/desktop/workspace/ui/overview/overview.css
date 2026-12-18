@@ -391,7 +391,7 @@ html:not(.dark) .agents-row {
 
 .agents-request {
   --agents-request-title-line: calc(var(--desktop-text-body) * 1.5);
-  --agents-request-tile: 24px;
+  --agents-request-tile: 19px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
   align-items: center;
@@ -420,7 +420,7 @@ html:not(.dark) .agents-request {
   border-bottom-right-radius: var(--desktop-radius-md);
 }
 
-.agents-request > .workspace-agent-tile {
+.agents-request > .app-face {
   align-self: start;
   margin-top: calc((var(--agents-request-title-line) - var(--agents-request-tile)) / 2);
 }

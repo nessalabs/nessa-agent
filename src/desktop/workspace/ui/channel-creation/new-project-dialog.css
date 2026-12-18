@@ -23,38 +23,35 @@
   font-weight: 400;
 }
 
-.new-project-input {
-  width: 100%;
-  padding: 10px 14px;
-  border: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
-  border-radius: 10px;
-  background: color-mix(in oklab, var(--foreground) 4%, transparent);
-  color: var(--foreground);
-  font: inherit;
-  font-size: 13px;
-  line-height: 1.5;
-  outline: none;
-  transition: border-color var(--desktop-fast) ease;
+.new-project-name {
+  height: 36px;
 }
 
-.new-project-input::placeholder,
+.new-project-field-box,
+.new-project-issues select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--desktop-text-body);
+  line-height: 1.5;
+  outline: none;
+  transition: border-color var(--desktop-fast) var(--desktop-ease);
+}
+
+.new-project-field-box::placeholder,
 .new-project-link::placeholder {
   color: var(--desktop-muted);
 }
 
-.new-project-input:focus {
-  border-color: color-mix(in oklab, var(--foreground) 22%, transparent);
-}
-
-.new-project-issues select {
-  width: 100%;
-  padding: 9px 12px;
-  border: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
-  border-radius: 10px;
-  background: color-mix(in oklab, var(--foreground) 4%, transparent);
-  color: var(--foreground);
-  font: inherit;
-  font-size: 13px;
+.new-project-field-box:focus-visible,
+.new-project-issues select:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 1px var(--ring);
 }
 
 .new-project-issues select:focus-visible {

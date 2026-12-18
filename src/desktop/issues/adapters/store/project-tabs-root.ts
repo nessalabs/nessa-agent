@@ -5,12 +5,14 @@ import {
   selectInFront,
 } from "../../../workspace/adapters/store/selectors"
 import {
+  isDefaultChannel,
   paneIds,
   paneShowingItem,
   withPanes,
   type WorkspaceState,
 } from "../../../workspace/application/workspace-state"
 import {
+  paneItemKey,
   paneItemOf,
   terminalItem,
   type PaneItem,
@@ -19,7 +21,9 @@ import { chatSessions, leadTab, terminalTabs } from "../../model/project-tabs"
 import {
   paneCount,
   panesOf,
+  paneShowing,
   removePane,
+  singlePane,
   type PaneLayout,
 } from "../../../split-panes/model/pane-layout"
 import { parseQualifiedId } from "../../../workspace/model/gateway-id"
@@ -106,7 +110,11 @@ function focusedPaneItem(root: Root): PaneItem | null {
 function whereIs(workspace: WorkspaceState, item: PaneItem): FollowedTarget | null {
   if (item.kind === "session") {
     const project = channelOfItem(workspace, item.sessionId)
-    if (project === undefined || !workspace.channels.some((each) => each.id === project))
+    if (
+      project === undefined ||
+      isDefaultChannel(project) ||
+      !workspace.channels.some((each) => each.id === project)
+    )
       return null
     return {
       kind: "chat",
@@ -307,7 +315,7 @@ export function followLayouts(
   let changed = false
   const next: Record<string, PaneLayout | null> = {}
   for (const [key, layout] of Object.entries(layouts)) {
-    if (now.has(key) || tabIdOf(key) === leadTab) {
+    if (now.has(key)) {
       next[key] = layout
       continue
     }
@@ -331,7 +339,7 @@ function swapPanes(before: Root, after: Root): Root {
   if (from === to || (from !== null && movedTo(from, was, now) === to))
     return workspace === after.workspace ? after : { ...after, workspace }
   const stashed =
-    from !== null && (now.has(from) || tabIdOf(from) === leadTab)
+    from !== null && now.has(from)
       ? { ...workspace.tabLayouts, [from]: before.workspace.panes }
       : workspace.tabLayouts
   if (to === null) return { ...after, workspace: { ...workspace, tabLayouts: stashed } }
@@ -406,10 +414,44 @@ function projectTabs(reducer: RootReducer): RootReducer {
     } else if (drawnBefore === null) return next
     else if (drawn !== null && stillShown(next, drawn)) return next
     else if (!paneMoved && next.workspace.panes === state.workspace.panes) return next
-    return withPlaces(
+    const moved = withPlaces(
       next,
       followed(next.issues.places, focused ? whereIs(next.workspace, focused) : null),
     )
+    return followPanes(next, moved, focused)
+  }
+}
+
+function leftBehind(panes: PaneLayout | null, item: string): PaneLayout | null {
+  const pane = panes ? paneShowing(panes, item) : undefined
+  if (!panes || !pane) return panes
+  return paneCount(panes) === 1 ? null : removePane(panes, pane.key)
+}
+
+function followPanes(shown: Root, after: Root, focused: PaneItem | null): Root {
+  const from = tabKeyOf(shown.issues.places)
+  const to = tabKeyOf(after.issues.places)
+  if (from === null || from === to || to === null || focused === null) return after
+  const was = placeKeys(shown.issues.places)
+  const now = placeKeys(after.issues.places)
+  const workspace = {
+    ...after.workspace,
+    tabLayouts: followLayouts(after.workspace.tabLayouts, was, now),
+  }
+  const item = paneItemKey(focused)
+  const left = leftBehind(after.workspace.panes, item)
+  const stashed =
+    from !== null && now.has(from)
+      ? { ...workspace.tabLayouts, [from]: left }
+      : workspace.tabLayouts
+  const saved = liveLayout(
+    Object.hasOwn(stashed, to) ? (stashed[to] ?? null) : null,
+    workspace,
+  )
+  const restored = saved !== null && paneShowing(saved, item) ? saved : singlePane(item)
+  return {
+    ...after,
+    workspace: withPanes({ ...workspace, tabLayouts: stashed }, restored),
   }
 }
 

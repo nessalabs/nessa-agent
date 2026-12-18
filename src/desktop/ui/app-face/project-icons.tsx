@@ -14,7 +14,8 @@ export const ProjectIconsProvider = LoaderContext.Provider
 
 export class ProjectIcons {
   private readonly found = new Map<string, ProjectIcon>()
-  private readonly asked = new Set<string>()
+  private readonly asked = new Map<string, number>()
+  private asks = 0
   private readonly listeners = new Set<() => void>()
 
   constructor(
@@ -27,7 +28,8 @@ export class ProjectIcons {
   }
 
   forget(keep: (project: string) => boolean): void {
-    for (const project of [...this.asked]) if (!keep(project)) this.asked.delete(project)
+    for (const project of [...this.asked.keys()])
+      if (!keep(project)) this.asked.delete(project)
     let changed = false
     for (const project of [...this.found.keys()]) {
       if (keep(project)) continue
@@ -43,15 +45,19 @@ export class ProjectIcons {
 
   ask(project: string, load: ProjectIconLoader): void {
     if (this.asked.has(project)) return
-    this.asked.add(project)
+    const ask = ++this.asks
+    this.asked.set(project, ask)
+    const current = () => this.asked.get(project) === ask
     load(project).then(
       async (src) => {
         const hue = src ? await this.hueOf(src).catch(() => null) : null
-        if (!this.asked.has(project)) return
+        if (!current()) return
         this.found.set(project, { src, hue })
         for (const listener of this.listeners) listener()
       },
-      () => this.asked.delete(project),
+      () => {
+        if (current()) this.asked.delete(project)
+      },
     )
   }
 }

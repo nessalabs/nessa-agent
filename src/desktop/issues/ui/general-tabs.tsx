@@ -123,7 +123,11 @@ export function GeneralTabs({ active }: { active: boolean }) {
           size="xs"
           className="issues-side-row issues-side-new"
           data-row=""
-          icon={<DesktopIcon name="add" />}
+          icon={
+            <span className="issues-side-slot">
+              <DesktopIcon name="add" />
+            </span>
+          }
           onClick={() => {
             go()
             dispatch(openGeneralSpace())
@@ -174,7 +178,7 @@ function GeneralRow({
       style={{ "--issues-count-chars": 0 } as CSSProperties}
       aria-current={current ? "page" : undefined}
       icon={
-        <span className="issues-side-tab-icon">
+        <span className="issues-side-slot">
           {more > 0 ? <SpaceStack space={space} tabs={tabs} front={front} /> : label.icon}
         </span>
       }
@@ -290,7 +294,8 @@ export function TitlebarNewTab() {
   )
   const project = shown.kind === "project" ? shown.project : null
   const strip = useStripShown(project)
-  if (strip || shown.kind === "page") return null
+  if (strip || shown.kind === "page" || shown.kind === "projects" || shown.kind === "all")
+    return null
   return (
     <AddButton
       onAdd={() => {

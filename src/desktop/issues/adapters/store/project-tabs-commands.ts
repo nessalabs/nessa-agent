@@ -57,7 +57,9 @@ export function closeTab(project: string, tab: string): WorkspaceCommand {
 
 export function newChatTab(project: string): WorkspaceCommand {
   return (dispatch, getState, { newId }) => {
-    const channelId = isGeneral(project) ? defaultChannelOf(getState().workspace) : project
+    const channelId = isGeneral(project)
+      ? defaultChannelOf(getState().workspace)
+      : project
     const sessionId = dispatch(newSession({ channelId, fresh: true }))
     if (!sessionId || !isGeneral(project)) return
     dispatch(placesActions.newTabAdded({ project }))
@@ -158,8 +160,8 @@ export function askInNewChat(
 ): WorkspaceCommand {
   return (dispatch, getState, { newId }) => {
     if (isGeneral(project) && closing) {
-      const channelId = isGeneral(project) ? defaultChannelOf(getState().workspace) : project
-    const sessionId = dispatch(newSession({ channelId, fresh: true }))
+      const channelId = defaultChannelOf(getState().workspace)
+      const sessionId = dispatch(newSession({ channelId, fresh: true }))
       if (!sessionId) return
       const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
         .places
@@ -167,7 +169,9 @@ export function askInNewChat(
       void dispatch(sendMessage({ sessionId, text, initiator: "person" }))
       return
     }
-    const channelId = isGeneral(project) ? defaultChannelOf(getState().workspace) : project
+    const channelId = isGeneral(project)
+      ? defaultChannelOf(getState().workspace)
+      : project
     const sessionId = dispatch(newSession({ channelId, fresh: true }))
     if (!sessionId) return
     if (closing)

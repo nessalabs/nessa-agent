@@ -1,5 +1,5 @@
 import { memo } from "react"
-import { AppFace } from "../../../ui/app-face/app-face"
+import { AppFace, tileHeight } from "../../../ui/app-face/app-face"
 import { agentOf, type ModelRef } from "../../model/workspace-index"
 
 export const AgentTile = memo(function AgentTile({
@@ -10,9 +10,6 @@ export const AgentTile = memo(function AgentTile({
   size?: number
 }) {
   return (
-    <AppFace
-      face={{ kind: "agent", agent: agentOf(model) }}
-      size={Math.round(size * 0.8)}
-    />
+    <AppFace face={{ kind: "agent", agent: agentOf(model) }} size={tileHeight(size)} />
   )
 })

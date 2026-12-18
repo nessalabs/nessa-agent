@@ -52,6 +52,7 @@ import {
   unparkTab,
 } from "../adapters/store/project-tabs-commands"
 import { SampleBrowser } from "../../browser/sample-browser"
+import { projectMockOn } from "../../model/project-mock"
 import {
   issuesActions,
   selectProjectCopy,
@@ -142,6 +143,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   const parking = useMemo(() => parkingIn(allParked, project), [allParked, project])
   const parked = frontParked(parking)
   const dispatch = useDispatch()
+  const shownId = shownFront(state, general)?.id ?? leadTab
   const front = parked ? parked.tab : shownFront(state, general)
   const bodyProject = parked ? parked.project : project
   const stripless = isStripless(project, state.tabs.length, parking.parked.length)
@@ -263,11 +265,11 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         <TabStrip
           project={project}
           tabs={state.tabs}
-          front={parked ? "" : state.front}
+          front={parked ? "" : shownId}
           parking={parking}
           favicons={favicons}
           pages={pages}
-          prepareFront={() => addresses.current.get(state.front)?.prepareCover?.()}
+          prepareFront={() => addresses.current.get(shownId)?.prepareCover?.()}
           closeChord={chordLabel(closeKeys[tabSurface][0].chord, isMac)}
         />
       )}
@@ -275,7 +277,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         className="project-tab-body nessa-inset-panel"
         role="tabpanel"
         id={panelId(project)}
-        aria-labelledby={tabId(project, state.front)}
+        aria-labelledby={parked ? undefined : tabId(project, shownId)}
       >
         {front === null && general ? (
           <GeneralStart onNew={() => dispatch(issuesActions.newTabAdded({ project }))} />
@@ -334,7 +336,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
               project={home}
               tab={tab}
               parkedKey={key}
-              active={key ? parked?.key === key : !parked && tab.id === state.front}
+              active={key ? parked?.key === key : !parked && tab.id === shownId}
               onFavicon={faviconMoved}
               onPage={pageEvent}
               controlRef={addressRef(key ?? tab.id)}
@@ -419,7 +421,7 @@ function BrowserTab({
     [onFavicon, onPage, tab.id],
   )
   const ask = (query: string) => void workspaceDispatch(askInNewChat(project, query))
-  if (!hasNativeHost())
+  if (projectMockOn && !hasNativeHost())
     return (
       <SampleBrowser
         className="project-browser"

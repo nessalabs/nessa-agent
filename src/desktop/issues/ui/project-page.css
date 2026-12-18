@@ -178,11 +178,6 @@
   height: 15px;
 }
 
-.project-tab-icon .workspace-agent-tile svg {
-  width: 64%;
-  height: 64%;
-}
-
 .project-tab-icon .project-tab-avatar {
   width: 18px;
   height: 18px;
@@ -534,7 +529,7 @@
 }
 
 .project-park-face + .project-park-face {
-  margin-left: -12px;
+  margin-left: -8px;
 }
 
 .project-park-faces[data-tucked] {
@@ -591,11 +586,6 @@
   border-radius: 3px;
 }
 
-.project-park-face .workspace-agent-tile {
-  width: 14px !important;
-  height: 14px !important;
-}
-
 .project-park-face[data-working]::after {
   position: absolute;
   right: -1px;
@@ -628,11 +618,6 @@
 .project-park-icon img {
   width: 14px;
   height: 14px;
-}
-
-.project-park-icon .workspace-agent-tile {
-  width: 16px !important;
-  height: 16px !important;
 }
 
 .project-park-live {

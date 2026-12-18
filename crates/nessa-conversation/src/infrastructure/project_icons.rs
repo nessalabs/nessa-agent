@@ -62,7 +62,10 @@ pub(super) fn read(root: &Path, relative: &str) -> Option<Vec<u8>> {
     if !path.starts_with(&root) {
         return None;
     }
-    let file = std::fs::File::open(&path).ok()?;
+    if !std::fs::metadata(&path).ok()?.is_file() {
+        return None;
+    }
+    let file = open_without_waiting(&path)?;
     if !file.metadata().ok()?.is_file() {
         return None;
     }
@@ -74,6 +77,21 @@ pub(super) fn read(root: &Path, relative: &str) -> Option<Vec<u8>> {
         return None;
     }
     Some(bytes)
+}
+
+#[cfg(unix)]
+fn open_without_waiting(path: &Path) -> Option<std::fs::File> {
+    use std::os::unix::fs::OpenOptionsExt;
+    std::fs::OpenOptions::new()
+        .read(true)
+        .custom_flags(libc::O_NONBLOCK)
+        .open(path)
+        .ok()
+}
+
+#[cfg(not(unix))]
+fn open_without_waiting(path: &Path) -> Option<std::fs::File> {
+    std::fs::File::open(path).ok()
 }
 
 #[cfg(test)]
@@ -123,5 +141,15 @@ mod tests {
             .expect("a link");
             assert_eq!(read(root.path(), "link.png"), None);
         }
+    }
+
+    #[cfg(unix)]
+    #[test]
+    fn never_waits_on_a_pipe_named_like_a_picture() {
+        let root = tempfile::tempdir().expect("a folder");
+        let pipe = std::ffi::CString::new(root.path().join("icon.png").to_str().expect("a path"))
+            .expect("a c path");
+        assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) }, 0);
+        assert_eq!(read(root.path(), "icon.png"), None);
     }
 }

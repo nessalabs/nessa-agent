@@ -517,3 +517,28 @@ describe("project tabs against random runs", () => {
     check(store, "split kept across a browser opened")
   })
 })
+
+describe("a split stays with its tab when the focused chat moves the page", () => {
+  it("keeps the other pane in the old tab and shows the moved chat alone", async () => {
+    const store = await start()
+    const room = { width: 1400, height: 900, spare: 240 }
+    store.dispatch(showProject("desktop"))
+    store.dispatch(workspaceActions.openSession({ sessionId: "b" }))
+    store.dispatch(workspaceActions.openedBeside({ sessionId: "c", room }))
+    const split = paneIds(store.getState().workspace.panes)
+    expect(split).toEqual(expect.arrayContaining(["b", "c"]))
+    const showingB = panesOf(store.getState().workspace.panes!).find((pane) =>
+      pane.item.includes("b"),
+    )
+    store.dispatch(workspaceActions.focusPane({ pane: showingB!.key }))
+    await store.dispatch(openSession({ sessionId: "d" }))
+    await settle()
+    expect(store.getState().issues.places.shown).toEqual({
+      kind: "project",
+      project: "gateway",
+    })
+    expect(paneIds(store.getState().workspace.panes)).toEqual(["d"])
+    check(store, "after the focused chat moved the page")
+    expect(store.getState().workspace.tabLayouts["desktop/chat:b"]).toBeDefined()
+  })
+})

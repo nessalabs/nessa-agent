@@ -1,4 +1,5 @@
 import { useEffect, useRef, useState, type KeyboardEvent } from "react"
+import { Input } from "@nessa-ui/react/input"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Kbd } from "@nessa-ui/react/kbd"
@@ -152,9 +153,9 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
       <div className="new-project-body">
         <label className="new-project-field">
           <span className="new-project-label">Name</span>
-          <input
+          <Input
             ref={nameField}
-            className="new-project-input"
+            className="new-project-name"
             placeholder="nessa-agent"
             value={draft.name}
             disabled={creating}
@@ -177,7 +178,7 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
         <label className="new-project-field">
           <span className="new-project-label">Instructions</span>
           <textarea
-            className="new-project-input new-project-notes"
+            className="new-project-field-box new-project-notes"
             placeholder="What the coordinator should know about this project"
             value={draft.notes}
             rows={4}

@@ -4,6 +4,10 @@ pub const MAX_ICON_DEPTH: usize = 6;
 
 pub const MAX_ICON_ENTRIES: usize = 20_000;
 
+pub const MAX_ICON_TRIES: usize = 6;
+
+pub const MAX_ICON_ROOTS: usize = 8;
+
 pub const SKIPPED_ICON_FOLDERS: &[&str] = &[
     "node_modules",
     "target",

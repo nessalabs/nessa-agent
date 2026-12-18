@@ -249,7 +249,11 @@ function ProjectGroupRows({
             <PlaceRow
               key={channel.id}
               glyph="project"
-              icon={<AppFace face={projectFace(channel.id, channel.name)} size={14} />}
+              icon={
+                <span className="issues-side-slot">
+                  <AppFace face={projectFace(channel.id, channel.name)} size={14} />
+                </span>
+              }
               label={channel.name}
               current={isPlace(current, { project: channel.id })}
               count=""
@@ -275,7 +279,11 @@ function ProjectGroupRows({
             className="issues-side-row issues-side-more"
             data-row=""
             aria-expanded={expanded}
-            icon={<DesktopIcon name={expanded ? "chevronUp" : "chevronDown"} />}
+            icon={
+              <span className="issues-side-slot">
+                <DesktopIcon name={expanded ? "chevronUp" : "chevronDown"} />
+              </span>
+            }
             onClick={() => setExpanded((was) => !was)}
           >
             {expanded ? "Show less" : `${hidden} more`}

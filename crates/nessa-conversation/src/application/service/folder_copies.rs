@@ -131,7 +131,7 @@ impl ConversationService {
         let folders = self.copy_folders()?;
         tokio::task::spawn_blocking(move || {
             let mut found = Vec::new();
-            for (index, root) in roots.iter().enumerate() {
+            for (index, root) in roots.iter().enumerate().take(crate::domain::MAX_ICON_ROOTS) {
                 found.extend(folders.icon_candidates(index, root));
             }
             let mut ranked: Vec<_> = found
@@ -140,7 +140,10 @@ impl ConversationService {
                     crate::domain::rank_icon(candidate).map(|_| candidate.clone())
                 })
                 .collect();
-            while let Some(best) = crate::domain::choose_icon(&ranked).cloned() {
+            for _ in 0..crate::domain::MAX_ICON_TRIES {
+                let Some(best) = crate::domain::choose_icon(&ranked).cloned() else {
+                    break;
+                };
                 let root = roots.get(best.root)?;
                 if let Some(fitted) = folders.read_icon(root, &best.relative).and_then(&fit) {
                     return Some(fitted);
