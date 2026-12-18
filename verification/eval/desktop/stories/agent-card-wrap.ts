@@ -1,5 +1,11 @@
+import assert from "node:assert/strict"
 import { gateway, mock, story } from "../../src/index.ts"
 import { closeTakesItAway, refusedClaudeSetup } from "../pages/agent-setup.ts"
+import {
+  inlineCloseFindings,
+  narrowCardFindings,
+  readCardParts,
+} from "../pages/agent-card-geometry.ts"
 import { assertBeside, assertUnder, narrow, readWrap } from "../pages/wrap.ts"
 
 const TITLE = ".agent-mark-card-text > h3"
@@ -32,8 +38,18 @@ export default story(
       try {
         const wide = await readWrap(setup.card, TITLE, ACTIONS)
         assertBeside(wide, `${engine} wide card`)
+        assert.deepEqual(
+          inlineCloseFindings(await readCardParts(setup.card)),
+          [],
+          `${engine} wide card`,
+        )
         await narrow(setup.card, 260)
         assertUnder(await readWrap(setup.card, TITLE, ACTIONS), `${engine} 260px card`)
+        assert.deepEqual(
+          narrowCardFindings(await readCardParts(setup.card)),
+          [],
+          `${engine} 260px card`,
+        )
         await closeTakesItAway(setup, context.abort)
       } finally {
         await setup.window.close()

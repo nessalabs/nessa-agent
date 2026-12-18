@@ -1,3 +1,4 @@
+import { narrowCardFindings, readCardParts } from "../pages/agent-card-geometry.ts"
 import { selectionScreens, settleChat, turnOutcomesPage } from "./model-selection.mjs"
 import { awsSetupPage, openAwsSetup } from "./aws-setup-fixture.mjs"
 import { seededSearch } from "./seeded-load.mjs"
@@ -1983,6 +1984,8 @@ export const screens = [
     open: async (page) => {
       await page.keyboard.press("1")
     },
+    check: async (page) =>
+      narrowCardFindings(await readCardParts(page.locator(".agent-mark-card").first())),
     sources: [
       "src/provider-authentication/ui/agent-mark-card.tsx",
       "src/provider-authentication/ui/agent-mark-card.css",
