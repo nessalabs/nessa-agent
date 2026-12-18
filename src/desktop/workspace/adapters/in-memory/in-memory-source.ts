@@ -787,7 +787,6 @@ export function inMemorySource(
           updatedAt: schedule.now(),
         }).revision
       }),
-    // As the gateway: changed only while no turn runs, for the next turn, on a model the catalogue lists for the agent.
     setModel: (sessionId, { agent, modelId }, { requestId }) =>
       live(() => {
         const held = sessions.get(sessionId)
