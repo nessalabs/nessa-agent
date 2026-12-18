@@ -1,3 +1,4 @@
+import { narrowCardFindings, readCardParts } from "../pages/agent-card-geometry.ts"
 import { selectionScreens, settleChat, turnOutcomesPage } from "./model-selection.mjs"
 import { awsSetupPage, openAwsSetup } from "./aws-setup-fixture.mjs"
 import { seededSearch } from "./seeded-load.mjs"
@@ -1969,6 +1970,22 @@ export const screens = [
     page: "/__lightbox/?state=agents-setup-and-recovery-cards--opening-refused",
     ready: ".agent-mark-card-mark",
     size: { width: 1280, height: 800 },
+    sources: [
+      "src/provider-authentication/ui/agent-mark-card.tsx",
+      "src/provider-authentication/ui/agent-mark-card.css",
+      "src/provider-authentication/ui/agent-mark-card.states.tsx",
+    ],
+  },
+  {
+    name: "agent-card-not-signed-in-narrow",
+    page: "/__lightbox/?state=agents-setup-and-recovery-cards--not-signed-in",
+    ready: ".agent-mark-card-mark",
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.keyboard.press("1")
+    },
+    check: async (page) =>
+      narrowCardFindings(await readCardParts(page.locator(".agent-mark-card").first())),
     sources: [
       "src/provider-authentication/ui/agent-mark-card.tsx",
       "src/provider-authentication/ui/agent-mark-card.css",
