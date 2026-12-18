@@ -616,6 +616,9 @@ async fn list_tabs(
             }
         }
     }
+    if ports.review.stopped() {
+        return refuse(ports.audit, record, "stopped").await;
+    }
     let visible = found.visible;
     let extra = visible.len().saturating_sub(MAX_PUBLISHED_TABS);
     let unsent = if visible.len() >= MAX_PUBLISHED_TABS {
@@ -748,6 +751,9 @@ async fn prepare(
         return Err(refuse(ports.audit, record, grant_code(&refusal))
             .await
             .unwrap_err());
+    }
+    if ports.review.stopped() {
+        return Err(refuse(ports.audit, record, "stopped").await.unwrap_err());
     }
     record.site = Some(at.site.as_str().to_owned());
     record.policies = grant.record().use_rules().to_vec();

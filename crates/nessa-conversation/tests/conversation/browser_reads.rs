@@ -369,6 +369,7 @@ struct Person<'a> {
     shown: Mutex<Vec<ReadReviewShown>>,
     answer: Box<dyn Fn() -> BrowserCardAnswer + Send + Sync + 'a>,
     stopped: std::sync::atomic::AtomicBool,
+    stop_on_ask: std::sync::atomic::AtomicUsize,
 }
 
 impl<'a> Person<'a> {
@@ -377,6 +378,7 @@ impl<'a> Person<'a> {
             shown: Mutex::new(Vec::new()),
             answer: Box::new(answer),
             stopped: std::sync::atomic::AtomicBool::new(false),
+            stop_on_ask: std::sync::atomic::AtomicUsize::new(0),
         }
     }
 
@@ -393,6 +395,17 @@ impl BrowserReadReview for Person<'_> {
     }
 
     fn stopped(&self) -> bool {
+        let asked = self
+            .stop_on_ask
+            .fetch_sub(1, std::sync::atomic::Ordering::SeqCst);
+        if asked == 1 {
+            self.stopped
+                .store(true, std::sync::atomic::Ordering::SeqCst);
+        }
+        if asked == 0 {
+            self.stop_on_ask
+                .store(0, std::sync::atomic::Ordering::SeqCst);
+        }
         self.stopped.load(std::sync::atomic::Ordering::SeqCst)
     }
 }
@@ -1917,6 +1930,32 @@ async fn spec_bread_005_an_answer_before_a_stop_is_audited_and_reads_nothing() {
     person
         .stopped
         .store(true, std::sync::atomic::Ordering::SeqCst);
+    let answer = run_with(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Ask, RulePrincipal::Owner, true),
+        "browser_read",
+        json!({"tab": "web:1"}),
+        &person,
+    )
+    .await;
+    assert_eq!(answer, Err("stopped"));
+    assert!(!host.calls.lock().unwrap().iter().any(|call| call == "read"));
+    assert_eq!(
+        answered(&notes),
+        [(ReviewChoice::Allowed, Some("owner".into()), None)]
+    );
+}
+
+#[tokio::test]
+async fn spec_bread_005_a_stop_during_the_fresh_describe_reads_nothing() {
+    let host = Host::new(AgentAccessMode::On);
+    let notes = quiet();
+    let person = Person::answering(|| BrowserCardAnswer::Allow { by: by() });
+    person
+        .stop_on_ask
+        .store(2, std::sync::atomic::Ordering::SeqCst);
     let answer = run_with(
         &host,
         &IdlePermissionRules,
