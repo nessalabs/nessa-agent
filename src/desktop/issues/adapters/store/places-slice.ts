@@ -5,7 +5,6 @@ import type { ChatsSort } from "../../model/project-chats"
 import * as parkingModel from "../../model/parked-tabs"
 import { noParking, type ParkedTab, type Parking } from "../../model/parked-tabs"
 import { isGeneral } from "../../model/general-tabs"
-import type { PaneLayout } from "../../../split-panes/model/pane-layout"
 
 export type IssuesShown =
   | { readonly kind: "all" }
