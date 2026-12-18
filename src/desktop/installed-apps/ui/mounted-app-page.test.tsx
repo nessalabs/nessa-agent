@@ -281,6 +281,15 @@ describe("prepareMountedPackage (MNTAPP-003)", () => {
       reason: "unsupported_module_script",
     })
 
+    const inlineModPkg = await buildStaticPackage("inline-mod-app", {
+      "index.html": '<script type="module">import "./app.js"</script>',
+      "app.js": "console.log(1)",
+    })
+    expect(await prepareMountedPackage(inlineModPkg)).toEqual({
+      kind: "refused",
+      reason: "unsupported_module_script",
+    })
+
     const missingPkg = await buildStaticPackage("missing-ref", {
       "index.html": '<link rel="stylesheet" href="./missing.css">',
     })

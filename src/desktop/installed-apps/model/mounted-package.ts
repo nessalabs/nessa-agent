@@ -364,15 +364,28 @@ function rewriteContainer(
     }
   }
 
-  for (const el of [...root.querySelectorAll("script[src]")]) {
-    const src = el.getAttribute("src")
-    if (!src || !src.trim()) continue
-    const target = resolvePackageRef(entrypoint, src)
-    if (!target) return { kind: "refused", reason: "unresolvable_asset" }
+  for (const el of [...root.querySelectorAll("script")]) {
     const type = el.getAttribute("type")?.trim().toLowerCase()
+    const src = el.getAttribute("src")
+    if (type === "importmap") {
+      return { kind: "refused", reason: "unsupported_module_script" }
+    }
+    if (!src || !src.trim()) {
+      if (
+        type === "module" &&
+        /\b(?:import|export)\b[^;]*?\bfrom\s*["']|\bimport\s*["'(]/.test(
+          el.textContent ?? "",
+        )
+      ) {
+        return { kind: "refused", reason: "unsupported_module_script" }
+      }
+      continue
+    }
     if (type === "module") {
       return { kind: "refused", reason: "unsupported_module_script" }
     }
+    const target = resolvePackageRef(entrypoint, src)
+    if (!target) return { kind: "refused", reason: "unresolvable_asset" }
     const bytes = held.get(target)
     if (!bytes) return { kind: "refused", reason: "unresolvable_asset" }
     const js = decodeUtf8(bytes)
