@@ -50,8 +50,8 @@ pub use scheduled_message::{
     ObservedUsageLimit, OpenContinuation,
 };
 pub use value_objects::{
-    choose_icon, looks_like_picture, rank_icon, walks_into, Capabilities, Capability, Channel,
-    ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
+    choose_icon, find_icon, looks_like_picture, rank_icon, walks_into, Capabilities, Capability,
+    Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName, ChannelNotes, ChannelParts,
     ChannelPath, ChannelPlace, ChannelRefusal, ChannelRequest, ChannelResources, ChannelTwin,
     Cloud, ConversationDeletion, DefaultCoordinator, DeletionContradiction, IconCandidate,
     OpenPlace, PaneContent, PanePlace, PlaceBox, ProviderSessionErasure, ProviderSessionLink,

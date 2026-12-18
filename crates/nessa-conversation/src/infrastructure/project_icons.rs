@@ -151,5 +151,6 @@ mod tests {
             .expect("a c path");
         assert_eq!(unsafe { libc::mkfifo(pipe.as_ptr(), 0o600) }, 0);
         assert_eq!(read(root.path(), "icon.png"), None);
+        assert!(open_without_waiting(&root.path().join("icon.png")).is_some());
     }
 }

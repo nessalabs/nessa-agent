@@ -330,6 +330,33 @@ export function followLayouts(
   return changed ? next : layouts
 }
 
+function changeTab(
+  after: Root,
+  workspace: WorkspaceState,
+  now: ReadonlySet<string>,
+  leaving: { readonly key: string | null; readonly layout: PaneLayout | null },
+  to: string | null,
+  shown: (saved: PaneLayout | null) => PaneLayout | null,
+): Root {
+  const tabLayouts =
+    leaving.key !== null && now.has(leaving.key)
+      ? { ...workspace.tabLayouts, [leaving.key]: leaving.layout }
+      : workspace.tabLayouts
+  const saved =
+    to !== null && Object.hasOwn(tabLayouts, to)
+      ? liveLayout(tabLayouts[to] ?? null, workspace)
+      : null
+  const chrome = workspace.chrome
+  const sidebar = chrome.sidebar.folded ? { open: false, folded: false } : chrome.sidebar
+  return {
+    ...after,
+    workspace: withPanes(
+      { ...workspace, tabLayouts, chrome: { ...chrome, sidebar } },
+      shown(saved),
+    ),
+  }
+}
+
 function swapPanes(before: Root, after: Root): Root {
   const was = placeKeys(before.issues.places)
   const now = placeKeys(after.issues.places)
@@ -342,23 +369,15 @@ function swapPanes(before: Root, after: Root): Root {
       : { ...after.workspace, tabLayouts: held }
   if (from === to || (from !== null && movedTo(from, was, now) === to))
     return workspace === after.workspace ? after : { ...after, workspace }
-  const stashed =
-    from !== null && now.has(from)
-      ? { ...workspace.tabLayouts, [from]: before.workspace.panes }
-      : workspace.tabLayouts
-  if (to === null) return { ...after, workspace: { ...workspace, tabLayouts: stashed } }
-  const saved = Object.hasOwn(stashed, to) ? (stashed[to] ?? null) : null
-  const tabLayouts = stashed
-  const restored = liveLayout(saved, workspace)
-  const chrome = workspace.chrome
-  const sidebar = chrome.sidebar.folded ? { open: false, folded: false } : chrome.sidebar
-  return {
-    ...after,
-    workspace: withPanes(
-      { ...workspace, tabLayouts, chrome: { ...chrome, sidebar } },
-      restored,
-    ),
+  const leaving = { key: from, layout: before.workspace.panes }
+  if (to === null) {
+    const tabLayouts =
+      from !== null && now.has(from)
+        ? { ...workspace.tabLayouts, [from]: before.workspace.panes }
+        : workspace.tabLayouts
+    return { ...after, workspace: { ...workspace, tabLayouts } }
   }
+  return changeTab(after, workspace, now, leaving, to, (saved) => saved)
 }
 
 function splitOf(action: Action): PaneItem | null {
@@ -422,7 +441,7 @@ function projectTabs(reducer: RootReducer): RootReducer {
       next,
       followed(next.issues.places, focused ? whereIs(next.workspace, focused) : null),
     )
-    return followPanes(next, moved, focused)
+    return followPanes(state, next, moved, focused)
   }
 }
 
@@ -432,32 +451,30 @@ function leftBehind(panes: PaneLayout | null, item: string): PaneLayout | null {
   return paneCount(panes) === 1 ? null : removePane(panes, pane.key)
 }
 
-function followPanes(shown: Root, after: Root, focused: PaneItem | null): Root {
+function followPanes(
+  before: Root,
+  shown: Root,
+  after: Root,
+  focused: PaneItem | null,
+): Root {
   const from = tabKeyOf(shown.issues.places)
   const to = tabKeyOf(after.issues.places)
-  if (from === null || from === to || to === null || focused === null) return after
-  if (projectOfKey(from) === projectOfKey(to)) return after
-  const was = placeKeys(shown.issues.places)
+  if (from === null || from === to || focused === null) return after
+  if (to !== null && projectOfKey(from) === projectOfKey(to)) return after
   const now = placeKeys(after.issues.places)
   const workspace = {
     ...after.workspace,
-    tabLayouts: followLayouts(after.workspace.tabLayouts, was, now),
+    tabLayouts: followLayouts(
+      after.workspace.tabLayouts,
+      placeKeys(shown.issues.places),
+      now,
+    ),
   }
   const item = paneItemKey(focused)
-  const left = leftBehind(after.workspace.panes, item)
-  const stashed =
-    from !== null && now.has(from)
-      ? { ...workspace.tabLayouts, [from]: left }
-      : workspace.tabLayouts
-  const saved = liveLayout(
-    Object.hasOwn(stashed, to) ? (stashed[to] ?? null) : null,
-    workspace,
+  const leaving = { key: from, layout: leftBehind(before.workspace.panes, item) }
+  return changeTab(after, workspace, now, leaving, to, (saved) =>
+    saved !== null && paneShowing(saved, item) ? saved : singlePane(item),
   )
-  const restored = saved !== null && paneShowing(saved, item) ? saved : singlePane(item)
-  return {
-    ...after,
-    workspace: withPanes({ ...workspace, tabLayouts: stashed }, restored),
-  }
 }
 
 export function withProjectTabs<R>(reducer: R): R {

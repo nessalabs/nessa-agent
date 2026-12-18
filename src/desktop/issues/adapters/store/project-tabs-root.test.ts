@@ -8,7 +8,13 @@ import { paneIds, paneShowingItem } from "../../../workspace/application/workspa
 import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import { paneItemKey, terminalItem } from "../../../workspace/model/pane-item"
 import type { TerminalEntry } from "../../../workspace/model/terminal"
-import { fakeSource, settle, testIndex, testStore } from "../../../workspace/testing"
+import {
+  fakeSource,
+  settle,
+  summary,
+  testIndex,
+  testStore,
+} from "../../../workspace/testing"
 import {
   leadTab,
   neighbourOf,
@@ -70,8 +76,12 @@ function random(seed: number) {
   }
 }
 
-async function start() {
-  const base = testIndex()
+async function start(
+  extend: (index: ReturnType<typeof testIndex>) => ReturnType<typeof testIndex> = (
+    index,
+  ) => index,
+) {
+  const base = extend(testIndex())
   const index = {
     ...base,
     channels: base.channels.map((channel) =>
@@ -539,6 +549,43 @@ describe("a split stays with its tab when the focused chat moves the page", () =
     })
     expect(paneIds(store.getState().workspace.panes)).toEqual(["d"])
     check(store, "after the focused chat moved the page")
-    expect(store.getState().workspace.tabLayouts["desktop/chat:b"]).toBeDefined()
+    store.dispatch(showProject("desktop"))
+    expect(paneIds(store.getState().workspace.panes)).toEqual(
+      expect.arrayContaining(["b", "c"]),
+    )
+  })
+})
+
+describe("a split stays with its tab when a chat outside projects takes its pane", () => {
+  it("keeps the old tab's split and shows the outside chat alone", async () => {
+    const store = await start((base) => ({
+      ...base,
+      channels: [
+        ...base.channels,
+        {
+          id: "gateway-conversations",
+          name: "Conversations",
+          sectionId: "starred",
+          private: false,
+          topic: "",
+        },
+      ],
+      sessions: [...base.sessions, summary("g", "gateway-conversations", 50)],
+    }))
+    const room = { width: 1400, height: 900, spare: 240 }
+    store.dispatch(showProject("desktop"))
+    store.dispatch(workspaceActions.openSession({ sessionId: "b" }))
+    store.dispatch(workspaceActions.openedBeside({ sessionId: "c", room }))
+    const showingB = panesOf(store.getState().workspace.panes!).find((pane) =>
+      pane.item.includes("b"),
+    )
+    store.dispatch(workspaceActions.focusPane({ pane: showingB!.key }))
+    await store.dispatch(openSession({ sessionId: "g" }))
+    await settle()
+    expect(paneIds(store.getState().workspace.panes)).toEqual(["g"])
+    store.dispatch(showProject("desktop"))
+    expect(paneIds(store.getState().workspace.panes)).toEqual(
+      expect.arrayContaining(["b", "c"]),
+    )
   })
 })

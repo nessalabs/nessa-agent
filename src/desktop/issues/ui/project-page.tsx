@@ -278,6 +278,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
         role="tabpanel"
         id={panelId(project)}
         aria-labelledby={parked ? undefined : tabId(project, shownId)}
+        aria-label={parked ? "Parked" : undefined}
       >
         {front === null && general ? (
           <GeneralStart onNew={() => dispatch(issuesActions.newTabAdded({ project }))} />

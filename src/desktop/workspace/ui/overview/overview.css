@@ -391,7 +391,6 @@ html:not(.dark) .agents-row {
 
 .agents-request {
   --agents-request-title-line: calc(var(--desktop-text-body) * 1.5);
-  --agents-request-tile: 19px;
   display: grid;
   grid-template-columns: auto minmax(0, 1fr) minmax(0, auto);
   align-items: center;

@@ -203,9 +203,82 @@ pub fn choose(candidates: &[IconCandidate]) -> Option<&IconCandidate> {
         .map(|(_, candidate)| candidate)
 }
 
+pub fn find<R, T>(
+    roots: &[R],
+    mut list: impl FnMut(usize, &R) -> Vec<IconCandidate>,
+    mut read: impl FnMut(&R, &str) -> Option<Vec<u8>>,
+    fit: impl Fn(Vec<u8>) -> Option<T>,
+) -> Option<T> {
+    let mut ranked: Vec<IconCandidate> = roots
+        .iter()
+        .enumerate()
+        .take(MAX_ICON_ROOTS)
+        .flat_map(|(index, root)| list(index, root))
+        .filter(|candidate| rank(candidate).is_some())
+        .collect();
+    for _ in 0..MAX_ICON_TRIES {
+        let best = choose(&ranked)?.clone();
+        let root = roots.get(best.root)?;
+        if let Some(fitted) = read(root, &best.relative).and_then(&fit) {
+            return Some(fitted);
+        }
+        ranked.retain(|candidate| candidate != &best);
+    }
+    None
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
+
+    #[test]
+    fn reads_at_most_the_tries_and_lists_at_most_the_roots() {
+        let roots: Vec<usize> = (0..MAX_ICON_ROOTS + 3).collect();
+        let mut listed = Vec::new();
+        let mut reads = 0usize;
+        let found: Option<()> = find(
+            &roots,
+            |index, _| {
+                listed.push(index);
+                (0..4)
+                    .map(|n| IconCandidate {
+                        root: index,
+                        relative: format!("icon-{n}.png"),
+                        bytes: 2_000,
+                    })
+                    .collect()
+            },
+            |_, _| {
+                reads += 1;
+                Some(vec![0])
+            },
+            |_| None,
+        );
+        assert_eq!(found, None);
+        assert_eq!(listed, (0..MAX_ICON_ROOTS).collect::<Vec<_>>());
+        assert_eq!(reads, MAX_ICON_TRIES);
+    }
+
+    #[test]
+    fn falls_back_to_the_next_candidate_when_one_does_not_fit() {
+        let roots = [()];
+        let picked = find(
+            &roots,
+            |_, _| {
+                ["public/favicon.svg", "assets/logo.png"]
+                    .iter()
+                    .map(|relative| IconCandidate {
+                        root: 0,
+                        relative: (*relative).to_owned(),
+                        bytes: 2_000,
+                    })
+                    .collect()
+            },
+            |_, relative| Some(relative.as_bytes().to_vec()),
+            |bytes| (bytes != b"public/favicon.svg").then_some(bytes),
+        );
+        assert_eq!(picked.as_deref(), Some(&b"assets/logo.png"[..]));
+    }
 
     fn at(relative: &str) -> IconCandidate {
         IconCandidate {
