@@ -1,9 +1,10 @@
 import { ReadFailure, TeamMark } from "../../../teams"
 import { DesktopIcon } from "../../../ui/icons"
-import type {
-  EnterpriseOrganization,
-  EnterprisePage as Page,
-  ViewLine,
+import {
+  opensPage,
+  type EnterpriseOrganization,
+  type EnterprisePage as Page,
+  type ViewLine,
 } from "../model/enterprise-page"
 import "../../../teams/ui/teams.css"
 import "./enterprise.css"
@@ -41,10 +42,16 @@ function StaleLine({ retry }: { retry: (() => void) | undefined }) {
   return retry ? <ReadFailure text={staleText} retry={retry} /> : null
 }
 
-function OrganizationRow({ org }: { org: EnterpriseOrganization }) {
+function OrganizationRow({
+  org,
+  onOpen,
+}: {
+  org: EnterpriseOrganization
+  onOpen: (organizationId: string) => void
+}) {
   const state = stateText[org.state]
-  return (
-    <div className="teams-item" role="listitem" data-organization={org.organizationId}>
+  const body = (
+    <>
       <TeamMark name={org.name} />
       <span className="teams-row-text">
         <span className="teams-row-name">{org.name}</span>
@@ -53,11 +60,42 @@ function OrganizationRow({ org }: { org: EnterpriseOrganization }) {
         {org.yours ? <span>Yours</span> : null}
         {state ? <span>{state}</span> : null}
       </span>
+    </>
+  )
+  return opensPage(org) ? (
+    <div
+      role="listitem"
+      className="enterprise-row-item"
+      data-organization={org.organizationId}
+    >
+      <button
+        type="button"
+        className="teams-item"
+        onClick={() => onOpen(org.organizationId)}
+      >
+        {body}
+        <DesktopIcon name="chevronRight" className="teams-chevron" />
+      </button>
+    </div>
+  ) : (
+    <div className="teams-item" role="listitem" data-organization={org.organizationId}>
+      {body}
+      <DesktopIcon
+        name="chevronRight"
+        className="teams-chevron enterprise-chevron-space"
+        aria-hidden="true"
+      />
     </div>
   )
 }
 
-export function EnterprisePage({ page }: { page: Page }) {
+export function EnterprisePage({
+  page,
+  onOpen,
+}: {
+  page: Page
+  onOpen: (organizationId: string) => void
+}) {
   switch (page.kind) {
     case "reading":
       return <p className="settings-empty-line" role="status" />
@@ -94,7 +132,7 @@ export function EnterprisePage({ page }: { page: Page }) {
               <StaleLine retry={page.stale} />
               <div role="list" aria-label="Organizations">
                 {page.organizations.map((org) => (
-                  <OrganizationRow key={org.organizationId} org={org} />
+                  <OrganizationRow key={org.organizationId} org={org} onOpen={onOpen} />
                 ))}
               </div>
               {page.complete ? null : (

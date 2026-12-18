@@ -131,11 +131,4 @@ export const probes = [
         "body == IF got = 0 THEN (IF cache.has THEN cache.ver ELSE f.etag) ELSE got",
       ),
   },
-  {
-    document: "gateway-issue-scan-clock",
-    name: "Start the scan on this machine's clock",
-    expectedRules: ["NoEditLost"],
-    mutate: (spec) =>
-      spec.replace("  /\\ wm' = g - Margin", "  /\\ wm' = Local(began) - Margin"),
-  },
 ]

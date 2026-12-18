@@ -56,10 +56,11 @@ pub(crate) fn end_slot_pages(state: &super::ProductRouteState) {
 }
 
 pub(crate) fn attach_slot_pages(state: &mut super::ProductRouteState) {
-    let over_mcp = state
-        .provider_probe
-        .as_ref()
-        .is_some_and(|probe| probe.mcp.is_some());
+    let over_mcp = state.github_provider.is_some()
+        || state
+            .provider_probe
+            .as_ref()
+            .is_some_and(|probe| probe.mcp.is_some());
     #[cfg(test)]
     let over_mcp = over_mcp || state.provider_slots.is_some();
     state.slot_pages = over_mcp.then(|| Arc::new(Mutex::new(SlotPages::default())));

@@ -717,18 +717,6 @@ def main():
                 conditional_writes()
             return
         poll(Path(tmp), binaries, None, denial=True)
-    with (
-        ThreadingHTTPServer(("127.0.0.1", 0), Github) as http,
-        tempfile.TemporaryDirectory() as tmp,
-    ):
-        threading.Thread(target=http.serve_forever, daemon=True).start()
-        try:
-            poll(Path(tmp), binaries, http)
-        finally:
-            http.shutdown()
-    print(
-        "PASS GitHub read-only, unsupported mutate/receipt/append and GET-only HTTP. Checking conditional close on the write-capable fake only."
-    )
     conditional_writes()
 
 

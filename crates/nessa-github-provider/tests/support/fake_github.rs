@@ -24,6 +24,7 @@ pub struct Comment {
 #[derive(Clone)]
 pub struct Issue {
     pub id: String,
+    pub from: Option<u64>,
     pub number: u64,
     pub title: String,
     pub body: String,
@@ -45,6 +46,7 @@ pub struct Repo {
 #[derive(Default)]
 pub struct World {
     pub clock: i64,
+    pub moved: BTreeMap<(u64, u64), (u64, u64)>,
     pub repos: Vec<Repo>,
     pub next: u64,
     pub posted: Vec<(String, String)>,
@@ -56,6 +58,8 @@ pub struct World {
 }
 
 pub type Shared = Arc<Mutex<World>>;
+
+const ANSWER_LIMIT: usize = 4 * 1024 * 1024;
 
 impl World {
     pub fn new() -> Self {
@@ -89,6 +93,7 @@ impl World {
         let number = repo.issues.len() as u64 + 1;
         repo.issues.push(Issue {
             id: id.clone(),
+            from: None,
             number,
             title: title.into(),
             body: format!("Body of {title}"),
@@ -128,19 +133,27 @@ impl World {
         }
     }
 
-    pub fn transfer(&mut self, issue: &str, to: u64) {
+    pub fn transfer(&mut self, issue: &str, to: u64) -> String {
         let now = self.tick();
         let mut moved = None;
         for repo in &mut self.repos {
             if let Some(at) = repo.issues.iter().position(|c| c.id == issue) {
-                moved = Some(repo.issues.remove(at));
+                moved = Some((repo.id, repo.issues.remove(at)));
             }
         }
-        let mut moved = moved.expect("issue");
+        let (from, mut moved) = moved.expect("issue");
+        let old = moved.number;
+        self.next += 1;
+        moved.id = format!("I_{}", self.next);
+        moved.from = Some(from);
         moved.updated = now;
+        let id = moved.id.clone();
         let repo = self.repo_mut(to);
-        moved.number = repo.issues.len() as u64 + 1;
+        let number = repo.issues.iter().map(|i| i.number).max().unwrap_or(0) + 1;
+        moved.number = number;
         repo.issues.push(moved);
+        self.moved.insert((from, old), (to, number));
+        id
     }
 
     pub fn repo_mut(&mut self, id: u64) -> &mut Repo {
@@ -202,6 +215,11 @@ fn groups(reactions: &Reactions) -> Value {
     )
 }
 
+fn latest_comments(issue: &Issue, size: usize) -> Value {
+    let from = issue.comments.len().saturating_sub(size);
+    comment_page(issue, from, size)
+}
+
 fn comment_page(issue: &Issue, from: usize, size: usize) -> Value {
     let nodes: Vec<Value> = issue
         .comments
@@ -219,7 +237,7 @@ fn comment_page(issue: &Issue, from: usize, size: usize) -> Value {
            "nodes": nodes})
 }
 
-fn issue_node(world: &World, repo: &Repo, issue: &Issue) -> Value {
+fn issue_node(world: &World, repo: &Repo, issue: &Issue, comments: usize) -> Value {
     let (state, reason) = match issue.closed {
         None => ("OPEN", Value::Null),
         Some(reason) => ("CLOSED", json!(reason)),
@@ -235,7 +253,8 @@ fn issue_node(world: &World, repo: &Repo, issue: &Issue) -> Value {
         "labels": {"nodes": [{"name": "bug", "color": "d73a4a"}]},
         "assignees": {"nodes": []},
         "reactionGroups": groups(&issue.reactions),
-        "comments": comment_page(issue, 0, world.comment_page),
+        "timelineItems": {"nodes": issue.from.map(|from| json!({"fromRepository": {"databaseId": from}})).into_iter().collect::<Vec<_>>()},
+        "comments": latest_comments(issue, comments.min(world.comment_page)),
     })
 }
 
@@ -311,6 +330,7 @@ async fn graphql(
             hook();
         }
     }
+    let comments = variables["comments"].as_u64().unwrap_or(0) as usize;
     let body = if query.contains("addComment(") {
         let subject = variables["subject"].as_str().unwrap_or("").to_owned();
         let text = variables["body"].as_str().unwrap_or("").to_owned();
@@ -366,7 +386,7 @@ async fn graphql(
                     .iter()
                     .skip(after)
                     .take(size)
-                    .map(|i| issue_node(&world, repo, i))
+                    .map(|i| issue_node(&world, repo, i, comments))
                     .collect();
                 let end = after + page.len();
                 json!({"data": {"node": {"issues": {
@@ -374,27 +394,37 @@ async fn graphql(
                     "nodes": page}}}})
             }
         }
-    } else if query.contains("comments(first: 100, after") {
-        let id = variables["id"].as_str().unwrap_or("");
-        let from: usize = variables["after"]
-            .as_str()
-            .and_then(|a| a.parse().ok())
-            .unwrap_or(0);
-        match world.find(id) {
-            None => not_found(),
-            Some((_, issue)) => {
-                json!({"data": {"node": {"comments": comment_page(issue, from, world.comment_page)}}})
-            }
-        }
+    } else if query.contains("nodes(ids:") {
+        let found: Vec<Value> = variables["ids"]
+            .as_array()
+            .into_iter()
+            .flatten()
+            .map(|id| match world.find(id.as_str().unwrap_or("")) {
+                Some((repo, issue)) => {
+                    json!({"id": issue.id, "repository": {"databaseId": repo.id}})
+                }
+                None => Value::Null,
+            })
+            .collect();
+        json!({"data": {"nodes": found}})
     } else if query.contains("__typename") {
         let id = variables["id"].as_str().unwrap_or("");
         match world.find(id) {
             None => not_found(),
-            Some((repo, issue)) => json!({"data": {"node": issue_node(&world, repo, issue)}}),
+            Some((repo, issue)) => {
+                json!({"data": {"node": issue_node(&world, repo, issue, comments)}})
+            }
         }
     } else {
         json!({"errors": [{"type": "UNKNOWN_QUERY"}]})
     };
+    if serde_json::to_vec(&body).map_or(0, |b| b.len()) > ANSWER_LIMIT {
+        return answer(
+            &world,
+            StatusCode::OK,
+            json!({"padding": "x".repeat(ANSWER_LIMIT)}),
+        );
+    }
     answer(&world, StatusCode::OK, body)
 }
 
@@ -439,9 +469,49 @@ async fn refresh(State(world): State<Shared>, body: String) -> Response {
     }
 }
 
+async fn issue_by_number(
+    State(world): State<Shared>,
+    headers: HeaderMap,
+    Path((id, number)): Path<(u64, u64)>,
+) -> Response {
+    let world = world.lock().unwrap();
+    if !signed_in(&headers) {
+        return answer(&world, StatusCode::UNAUTHORIZED, json!({}));
+    }
+    if let Some((to, moved)) = world.moved.get(&(id, number)) {
+        let mut response = answer(&world, StatusCode::MOVED_PERMANENTLY, json!({}));
+        response.headers_mut().insert(
+            "location",
+            HeaderValue::from_str(&format!(
+                "https://api.github.com/repositories/{to}/issues/{moved}"
+            ))
+            .unwrap(),
+        );
+        return response;
+    }
+    let found = world
+        .repos
+        .iter()
+        .find(|r| r.id == id && r.readable)
+        .and_then(|r| r.issues.iter().find(|i| i.number == number));
+    match found {
+        Some(issue) => answer(
+            &world,
+            StatusCode::OK,
+            json!({"node_id": issue.id, "number": issue.number}),
+        ),
+        None => answer(
+            &world,
+            StatusCode::NOT_FOUND,
+            json!({"message": "Not Found"}),
+        ),
+    }
+}
+
 pub async fn start(world: Shared) -> String {
     let app = Router::new()
         .route("/repositories/{id}", get(repository))
+        .route("/repositories/{id}/issues/{number}", get(issue_by_number))
         .route("/graphql", post(graphql))
         .route("/login/oauth/access_token", post(refresh))
         .with_state(world);

@@ -20,3 +20,16 @@
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
 }
+
+.enterprise-row-item {
+  display: contents;
+}
+
+.enterprise-row-item:not(:first-child) > .teams-item,
+.enterprise-row-item + .teams-item {
+  border-top: 0.5px solid var(--teams-line);
+}
+
+.enterprise-chevron-space {
+  visibility: hidden;
+}
