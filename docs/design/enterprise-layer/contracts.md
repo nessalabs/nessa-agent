@@ -123,8 +123,11 @@ AuthorityAuditEntry { at_ms, initiator: Option<Operator>, event }: one per autho
                     name an application type. `AuthorityHistory::restored` and `append`
                     refuse an impossible history: a settlement naming a missing or settled
                     ask, another operator or another `from`; an ask with no operator; a
-                    `RotationFound` with an operator but no ask; a rotation audited twice.
-                    `AuthorityHistory::reconcile(kept)` plans the settling entries
+                    `RotationFound` with an operator but no ask; a second rotation from a key
+                    already audited (every key is fresh, so a key is rotated away once); a
+                    `KeyRotated` whose keyring revision does not move forward.
+                    `AuthorityHistory::reconcile(kept)` plans the settling entries, or refuses
+                    when a kept rotation cannot be audited
                     (ENT-1c-viii-a)
 ```
 
@@ -253,7 +256,7 @@ Track G does today, and the new cross-organization permits add the
 | `AuthorityApply` | organization (same move) | `apply(org, change)` with the organization as actor (`Publish`, `Leave`), `bind(org, binding, email?, displayName)` | `ApplyAnswer`: `Committed`, `Unchanged`, `Refused(reason)`, `Busy` (contention outlasted the retries), `Unreachable` (store or transport down); `bind` answers `OrgBindAnswer` (today's gateway `BindAnswer`, renamed in the move): `Bound(person)` in place of `Committed`/`Unchanged` |
 | `JoinTarget` | organization (same file, ENT-1c-v) | `join(acceptance)`: the caller hands over the acceptance only; the implementation signs the caller proof with the organization's own statement signer | `JoinAnswer`: `Joined { enterprise, revision }`, `Refused(reason)`, `Busy`, `Unreachable` |
 | `CallerCheck` | authority (ENT-1c-iii) | `check(observed_channel, frame, now)`: section 6's check in its order, with the audience (`AuthorityAddress.origin`) given at construction and the nonce seen set inside the adapter, one per term | `Caller`, or `CallerRefused` (`unauthenticated` or `session_invalid` on the wire; `unavailable` when the store cannot be read) |
-| `AuthorityAudit` | authority (ENT-1c-viii) | `append(AuthorityAppend)` (the store stamps the time under its write row and gives the number), `read() -> AuthorityHistory`, over the same fenced store as enterprise writes (SQL table `authority_audit`) | `Appended(number)`; `Refused(impossible)`; `Deposed` when the store's fence moved past the writer's epoch, so a replica or one-shot that lost the lease appends nothing (SQL only: the in-memory store has no fence); `Unavailable` |
+| `AuthorityAudit` | authority (ENT-1c-viii) | `append(Vec<AuthorityAppend>)` (all or none in one fenced write; the store stamps the time under its write row and gives the numbers, so a reconcile plan lands whole), `read() -> AuthorityHistory`, over the same fenced store as enterprise writes (SQL table `authority_audit`) | `Appended(numbers)`; `Refused(impossible)` (nothing written); `Deposed` when the store's fence moved past the writer's epoch, so a replica or one-shot that lost the lease appends nothing (SQL only: the in-memory store has no fence); `Unavailable` |
 | `OrganizationRegistry` | organization (`nessa-auth`) | `snapshot(org)`: registry revision, active people (admin or not, external subject, name), active teams with their closure members, rule; `set_rule(org, initiator, base revision, rule?)`, `note_leave(org, initiator, at)` and `settle_leave(org, noted revision, outcome)` (who asked to leave and what came of it: leaving, refused with its code, or unanswered) | a snapshot, or the new revision; `NotMember`, `RevisionConflict { revision }`, `Capacity`, `Unavailable` |
 
 The embedded authority (enterprise of one) implements the authority ports in

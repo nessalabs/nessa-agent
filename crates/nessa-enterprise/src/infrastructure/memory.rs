@@ -211,16 +211,19 @@ impl EnterpriseFeed for MemoryAuthority {
 
 #[async_trait]
 impl AuthorityAudit for MemoryAuthority {
-    async fn append(&self, append: AuthorityAppend) -> AuditAppended {
+    async fn append(&self, appends: Vec<AuthorityAppend>) -> AuditAppended {
         let mut state = self.state.lock().await;
         let at_ms = self.clock.unix_milliseconds();
-        match state
-            .authority_audit
-            .append(AuthorityAuditEntry::stamped(append, at_ms))
-        {
-            Ok(number) => AuditAppended::Appended(number),
-            Err(impossible) => AuditAppended::Refused(impossible),
+        let mut next = state.authority_audit.clone();
+        let mut numbers = Vec::new();
+        for append in appends {
+            match next.append(AuthorityAuditEntry::stamped(append, at_ms)) {
+                Ok(number) => numbers.push(number),
+                Err(impossible) => return AuditAppended::Refused(impossible),
+            }
         }
+        state.authority_audit = next;
+        AuditAppended::Appended(numbers)
     }
 
     async fn read(&self) -> StoreRead<AuthorityHistory> {

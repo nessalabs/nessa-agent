@@ -211,35 +211,43 @@ fn history(tx: &mut dyn Tx) -> Result<AuthorityHistory, SqlError> {
 }
 
 enum Written {
-    Appended(AuditNumber),
+    Appended(Vec<AuditNumber>),
     Refused(ImpossibleAuthorityAudit),
 }
 
 #[async_trait]
 impl AuthorityAudit for SqlEnterpriseStore {
-    async fn append(&self, append: AuthorityAppend) -> AuditAppended {
+    async fn append(&self, appends: Vec<AuthorityAppend>) -> AuditAppended {
         let clock = self.clock.clone();
         let store = self.store.clone();
         let written = tokio::task::spawn_blocking(move || {
             store.write(|tx| {
                 take_write_row(tx)?;
                 let mut held = history(tx)?;
-                let entry = AuthorityAuditEntry::stamped(append, clock.unix_milliseconds());
-                let body = encode_authority_audit(&entry)?;
-                if decode_authority_audit(&body)? != entry {
-                    return Err(SqlError::Invalid(
-                        "an authority audit entry does not read back as written".into(),
-                    ));
+                let at_ms = clock.unix_milliseconds();
+                let mut rows = Vec::new();
+                for append in appends {
+                    let entry = AuthorityAuditEntry::stamped(append, at_ms);
+                    let body = encode_authority_audit(&entry)?;
+                    if decode_authority_audit(&body)? != entry {
+                        return Err(SqlError::Invalid(
+                            "an authority audit entry does not read back as written".into(),
+                        ));
+                    }
+                    match held.append(entry) {
+                        Ok(number) => rows.push((number, body)),
+                        Err(impossible) => return Ok(Written::Refused(impossible)),
+                    }
                 }
-                let number = match held.append(entry) {
-                    Ok(number) => number,
-                    Err(impossible) => return Ok(Written::Refused(impossible)),
-                };
-                tx.execute(
-                    "INSERT INTO authority_audit(entry, body) VALUES(?1, ?2)",
-                    params![number.get(), body],
-                )?;
-                Ok(Written::Appended(number))
+                for (number, body) in &rows {
+                    tx.execute(
+                        "INSERT INTO authority_audit(entry, body) VALUES(?1, ?2)",
+                        params![number.get(), body.clone()],
+                    )?;
+                }
+                Ok(Written::Appended(
+                    rows.into_iter().map(|(number, _)| number).collect(),
+                ))
             })
         })
         .await;

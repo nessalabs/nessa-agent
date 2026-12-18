@@ -123,9 +123,9 @@ pub trait SignedViewCheck: Send + Sync {
     ) -> Received;
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub enum AuditAppended {
-    Appended(AuditNumber),
+    Appended(Vec<AuditNumber>),
     Refused(ImpossibleAuthorityAudit),
     Deposed,
     Unavailable,
@@ -133,7 +133,7 @@ pub enum AuditAppended {
 
 #[async_trait]
 pub trait AuthorityAudit: Send + Sync {
-    async fn append(&self, append: AuthorityAppend) -> AuditAppended;
+    async fn append(&self, appends: Vec<AuthorityAppend>) -> AuditAppended;
 
     async fn read(&self) -> StoreRead<AuthorityHistory>;
 }

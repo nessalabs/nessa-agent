@@ -35,7 +35,7 @@ impl AuditNumber {
     }
 
     fn position(self) -> usize {
-        usize::try_from(self.0 - 1).unwrap_or(usize::MAX)
+        usize::try_from(self.0.saturating_sub(1)).unwrap_or(usize::MAX)
     }
 }
 
@@ -182,6 +182,11 @@ impl AuthorityHistory {
 
     pub fn admits(&self, entry: &AuthorityAppend) -> Result<(), ImpossibleAuthorityAudit> {
         let refuse = |why| Err(ImpossibleAuthorityAudit(why));
+        if let AuthorityEvent::KeyRotated { before, after, .. } = &entry.event {
+            if after <= before {
+                return refuse("a rotation moves the keyring forward");
+            }
+        }
         if let Some(rotation) = entry.rotation() {
             if rotation.from == rotation.to {
                 return refuse("a rotation replaces its key with another");
@@ -222,7 +227,7 @@ impl AuthorityHistory {
         self.entries
             .iter()
             .filter_map(|entry| entry.append.rotation())
-            .any(|kept| kept.from == rotation.from || kept.to == rotation.to)
+            .any(|kept| kept.from == rotation.from)
     }
 
     fn settled(&self) -> BTreeSet<AuditNumber> {
@@ -258,16 +263,16 @@ impl AuthorityHistory {
             .collect()
     }
 
-    pub fn reconcile(&self, kept: &[AuthorityRotation]) -> Vec<AuthorityAppend> {
+    pub fn reconcile(
+        &self,
+        kept: &[AuthorityRotation],
+    ) -> Result<Vec<AuthorityAppend>, ImpossibleAuthorityAudit> {
         let mut next = self.clone();
         let mut planned = Vec::new();
         let mut push = |next: &mut Self, append: AuthorityAppend| {
-            if next
-                .append(AuthorityAuditEntry::stamped(append.clone(), 0))
-                .is_ok()
-            {
-                planned.push(append);
-            }
+            next.append(AuthorityAuditEntry::stamped(append.clone(), 0))?;
+            planned.push(append);
+            Ok::<(), ImpossibleAuthorityAudit>(())
         };
         for rotation in kept {
             if next.audited(rotation) {
@@ -285,7 +290,7 @@ impl AuthorityHistory {
                     rotation: *rotation,
                 },
             );
-            push(&mut next, append);
+            push(&mut next, append)?;
         }
         for ask in next.open_asks() {
             let append = AuthorityAppend::new(
@@ -295,8 +300,8 @@ impl AuthorityHistory {
                     reason: NotMade::Deposed,
                 },
             );
-            push(&mut next, append);
+            push(&mut next, append)?;
         }
-        planned
+        Ok(planned)
     }
 }

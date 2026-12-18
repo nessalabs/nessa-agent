@@ -141,8 +141,8 @@ impl Place {
 }
 
 async fn appended(audit: &dyn AuthorityAudit, append: AuthorityAppend) -> AuditNumber {
-    match audit.append(append).await {
-        AuditAppended::Appended(number) => number,
+    match audit.append(vec![append]).await {
+        AuditAppended::Appended(numbers) if numbers.len() == 1 => numbers[0],
         other => panic!("expected an append, got {other:?}"),
     }
 }
@@ -221,10 +221,20 @@ async fn impossible_refused(kind: Kind) {
             },
         ),
         AuthorityAppend::new(None, AuthorityEvent::RotationAsked { from: key() }),
+        AuthorityAppend::new(
+            Some(initiator.clone()),
+            AuthorityEvent::KeyRotated {
+                asked,
+                epoch: epoch(1),
+                rotation: AuthorityRotation { from, to: key() },
+                before: 7,
+                after: 7,
+            },
+        ),
     ];
     for refused in refusals {
         assert!(matches!(
-            audit.append(refused).await,
+            audit.append(vec![refused]).await,
             AuditAppended::Refused(_)
         ));
     }
@@ -237,7 +247,7 @@ async fn impossible_refused(kind: Kind) {
     );
     appended(&*audit, settled.clone()).await;
     assert!(matches!(
-        audit.append(settled).await,
+        audit.append(vec![settled]).await,
         AuditAppended::Refused(_)
     ));
     assert_eq!(audit.read().await.unwrap().entries().len(), 2);
@@ -279,11 +289,12 @@ async fn deposed_appends_nothing(kind: Kind) {
     let newer = place.open(&clock, 2);
     let rotation = AuthorityRotation { from, to: key() };
     assert_eq!(
-        old.append(rotated(&initiator, asked, rotation)).await,
+        old.append(vec![rotated(&initiator, asked, rotation)]).await,
         AuditAppended::Deposed
     );
     assert_eq!(
-        old.append(AuthorityAppend::asked(operator(), key())).await,
+        old.append(vec![AuthorityAppend::asked(operator(), key())])
+            .await,
         AuditAppended::Deposed
     );
     let history = newer.read().await.unwrap();
@@ -310,10 +321,16 @@ async fn reconcile_settles_a_crashed_run(kind: Kind) {
         to: key(),
     };
     let stale = appended(&*audit, AuthorityAppend::asked(abandoned.clone(), key())).await;
-    let plan = audit.read().await.unwrap().reconcile(&[rotation, orphan]);
-    for append in plan {
-        appended(&*audit, append).await;
-    }
+    let plan = audit
+        .read()
+        .await
+        .unwrap()
+        .reconcile(&[rotation, orphan])
+        .unwrap();
+    let AuditAppended::Appended(numbers) = audit.append(plan).await else {
+        panic!("the reconcile plan is appended in one write");
+    };
+    assert_eq!(numbers.len(), 3);
     let history = audit.read().await.unwrap();
     assert!(history.open_asks().is_empty());
     let events: Vec<_> = history.entries()[2..]
@@ -348,7 +365,7 @@ async fn reconcile_settles_a_crashed_run(kind: Kind) {
             ),
         ]
     );
-    assert!(history.reconcile(&[rotation, orphan]).is_empty());
+    assert!(history.reconcile(&[rotation, orphan]).unwrap().is_empty());
 }
 
 macro_rules! scenario {
@@ -601,13 +618,13 @@ fn check_reconcile(pool: &Pool, history: &AuthorityHistory) {
     ] {
         let mut after = history.clone();
         let opened: Vec<_> = history.open_asks();
-        for append in history.reconcile(&kept) {
+        for append in history.reconcile(&kept).unwrap() {
             after
                 .append(AuthorityAuditEntry::stamped(append, 2))
                 .expect("a reconcile plan is a possible history");
         }
         assert!(after.open_asks().is_empty());
-        assert!(after.reconcile(&kept).is_empty());
+        assert!(after.reconcile(&kept).unwrap().is_empty());
         for entry in &after.entries()[history.entries().len()..] {
             if let AuthorityEvent::RotationFound {
                 asked: Some(asked), ..
@@ -621,7 +638,7 @@ fn check_reconcile(pool: &Pool, history: &AuthorityHistory) {
             assert!(after.entries().iter().any(|entry| matches!(
                 entry.event(),
                 AuthorityEvent::KeyRotated { rotation: r, .. } | AuthorityEvent::RotationFound { rotation: r, .. }
-                    if r.from == rotation.from
+                    if r == rotation
             )));
         }
     }
