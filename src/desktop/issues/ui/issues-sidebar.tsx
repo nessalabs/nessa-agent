@@ -29,6 +29,8 @@ import { projectGroups, shows, type Computer } from "../model/computers"
 import { gatewayStatusLabel, readsFrom } from "../../workspace/model/gateway-id"
 import { ComputerSwitch } from "./computer-switch"
 import { useComputers } from "./computers"
+import { projectMockOn } from "../../model/project-mock"
+import { GeneralPins, GeneralTabs, useGeneralShown } from "./general-tabs"
 import "./issues-sidebar.css"
 
 type Place = "tasks" | { project: string }
@@ -70,6 +72,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   const groups = projectGroups(channels, computers, filter)
   const sidebar = useSidebarView()
   const current = sidebar && sidebar.state.view !== "tasks" ? null : placeOf(shown)
+  const general = useGeneralShown() && current !== null
   const tree = useRef<HTMLDivElement>(null)
   useRowFocusKept(tree, "[data-row]")
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
@@ -98,6 +101,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
         className="workspace-sidebar-scroll issues-side"
         onKeyDown={onKeyDown}
       >
+        {projectMockOn ? <GeneralPins active={general} /> : null}
         {computers.length > 1 ? (
           <ComputerSwitch computers={computers} filter={filter} onChoose={choose} />
         ) : null}
@@ -144,6 +148,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             current={current}
           />
         ))}
+        {projectMockOn ? <GeneralTabs active={general} /> : null}
       </div>
     </SidebarFrame>
   )

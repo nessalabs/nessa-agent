@@ -106,6 +106,8 @@ import {
 } from "../model/tab-pages"
 import { loadProjectArtifacts } from "../../library"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
+import { projectMockOn } from "../../model/project-mock"
+import { generalSpace, isGeneral } from "../model/general-tabs"
 import "./project-page.css"
 
 type WithIssues = { issues: IssuesState }
@@ -115,7 +117,8 @@ function useIssuesSelector<T>(select: (state: WithIssues) => T): T {
 }
 
 export function ProjectPage({ project, panes }: { project: string; panes: ReactNode }) {
-  useFollowProject(project)
+  const general = isGeneral(project)
+  useFollowProject(general ? null : project)
   const state = useIssuesSelector((root) => selectProjectTabs(root, project))
   const allParked = useIssuesSelector((root) => root.issues.places.parking)
   const parking = useMemo(() => parkingIn(allParked, project), [allParked, project])
@@ -224,23 +227,29 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       data-front={front?.kind ?? "lead"}
       data-parked-front={parked ? "" : undefined}
     >
-      <TabStrip
-        project={project}
-        tabs={state.tabs}
-        front={parked ? "" : state.front}
-        parking={parking}
-        favicons={favicons}
-        pages={pages}
-        prepareFront={() => addresses.current.get(state.front)?.prepareCover?.()}
-        closeChord={chordLabel(closeKeys[tabSurface][0].chord, isMac)}
-      />
+      {general ? (
+        <GeneralHead tab={front} />
+      ) : (
+        <TabStrip
+          project={project}
+          tabs={state.tabs}
+          front={parked ? "" : state.front}
+          parking={parking}
+          favicons={favicons}
+          pages={pages}
+          prepareFront={() => addresses.current.get(state.front)?.prepareCover?.()}
+          closeChord={chordLabel(closeKeys[tabSurface][0].chord, isMac)}
+        />
+      )}
       <div
         className="project-tab-body nessa-inset-panel"
         role="tabpanel"
         id={panelId(project)}
         aria-labelledby={tabId(project, state.front)}
       >
-        {front === null || front.kind === "chat" || front.kind === "terminal" ? (
+        {front === null && general ? (
+          <GeneralStart onNew={() => dispatch(issuesActions.newTabAdded({ project }))} />
+        ) : front === null || front.kind === "chat" || front.kind === "terminal" ? (
           <div className="project-chat">{panes}</div>
         ) : front.kind === "new" ? (
           <NewTab
@@ -515,7 +524,9 @@ function TabStrip({
       strip={strip}
       list={list}
       name={name}
-      ids={[leadTab, ...tabs.map((tab) => tab.id)]}
+      ids={
+        tabs.length > 0 || !projectMockOn ? [leadTab, ...tabs.map((tab) => tab.id)] : []
+      }
       front={front}
       width={width}
       onChoose={choose}
@@ -546,14 +557,16 @@ function TabStrip({
         </>
       }
     >
-      <TabButton
-        project={project}
-        id={leadTab}
-        selected={front === leadTab}
-        label={name}
-        icon={<ProjectFace project={project} working={leadWorking} />}
-        onSelect={choose}
-      />
+      {tabs.length > 0 || !projectMockOn ? (
+        <TabButton
+          project={project}
+          id={leadTab}
+          selected={front === leadTab}
+          label={name}
+          icon={<ProjectFace project={project} working={leadWorking} />}
+          onSelect={choose}
+        />
+      ) : null}
       {tabs.map((tab) => (
         <ProjectTabButton
           key={tab.id}
@@ -875,7 +888,7 @@ export function placeTabLabel(kind: "tasks" | "chats" | "artifacts"): {
     : { text: "Chats", icon: <DesktopIcon name="search" /> }
 }
 
-function useTabLabel(
+export function useTabLabel(
   project: string,
   tab: ProjectTab,
   favicon: string | null | undefined,
@@ -1667,5 +1680,35 @@ function ParkedRow({
         <DesktopIcon name="close" size={10} />
       </button>
     </div>
+  )
+}
+
+function GeneralStart({ onNew }: { onNew: () => void }) {
+  return (
+    <div className="project-general-start">
+      <p>Nothing open</p>
+      <button type="button" className="project-general-new" onClick={onNew}>
+        <DesktopIcon name="add" size={14} />
+        New tab
+      </button>
+    </div>
+  )
+}
+
+function GeneralHead({ tab }: { tab: ProjectTab | null }) {
+  return (
+    <div className="project-general-head" data-tauri-drag-region>
+      {tab ? <GeneralPill tab={tab} /> : null}
+    </div>
+  )
+}
+
+function GeneralPill({ tab }: { tab: ProjectTab }) {
+  const label = useTabLabel(generalSpace, tab, undefined)
+  return (
+    <span className="project-general-pill">
+      <span className="project-general-pill-text">{label.text}</span>
+      <span className="project-general-pill-icon">{label.icon}</span>
+    </span>
   )
 }

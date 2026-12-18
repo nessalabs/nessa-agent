@@ -962,3 +962,71 @@ body.is-parking * {
 .project-tab-panes .project-park-row-open {
   padding-right: 6px;
 }
+
+.project-general-start {
+  display: flex;
+  flex-direction: column;
+  align-items: center;
+  justify-content: center;
+  gap: 12px;
+  height: 100%;
+  color: var(--desktop-muted);
+}
+
+.project-general-start p {
+  margin: 0;
+}
+
+.project-general-new {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+  padding: 6px 12px;
+  border: 0;
+  border-radius: 8px;
+  background: color-mix(in srgb, currentColor 8%, transparent);
+  color: var(--foreground);
+  font: inherit;
+}
+
+.project-general-head {
+  display: flex;
+  flex: none;
+  align-items: center;
+  height: 46px;
+  padding: 0 10px 0 6px;
+}
+
+.workspace[data-panes-alone] .project-general-head {
+  padding-left: var(--desktop-titlebar-safe-start);
+}
+
+.project-general-pill {
+  display: inline-flex;
+  align-items: center;
+  gap: 8px;
+  max-width: 320px;
+  height: 30px;
+  padding: 0 10px 0 14px;
+  border: 1px solid color-mix(in srgb, currentColor 12%, transparent);
+  border-radius: var(--desktop-radius-pill);
+  font-size: 13px;
+}
+
+.project-general-pill-text {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.project-general-pill-icon {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+}
+
+.project-general-pill-icon svg {
+  width: 14px;
+  height: 14px;
+}
