@@ -168,19 +168,30 @@ async fn wait_for_stop(leading: Arc<dyn Fn() -> bool + Send + Sync>) {
     }
 }
 
-async fn serve() -> Result<(), RunError> {
-    let listen = variable("NESSA_ENTERPRISE_LISTEN").ok_or_else(|| {
-        RunError::Agent("nessa enterprise serve: NESSA_ENTERPRISE_LISTEN is not set".into())
-    })?;
-    let public_origin = parse_public_origin()?;
-    let client_roots_path = variable("NESSA_ENTERPRISE_CLIENT_ROOTS").ok_or_else(|| {
-        RunError::Agent("nessa enterprise serve: NESSA_ENTERPRISE_CLIENT_ROOTS is not set".into())
-    })?;
-    let client_roots_pem = std::fs::read(&client_roots_path)
+trait PemFiles {
+    fn read(&self, path: &str) -> std::io::Result<Vec<u8>>;
+}
+
+struct FsPemFiles;
+
+impl PemFiles for FsPemFiles {
+    fn read(&self, path: &str) -> std::io::Result<Vec<u8>> {
+        std::fs::read(path)
+    }
+}
+
+fn load_tls_roots(
+    files: &dyn PemFiles,
+    client_roots_path: &str,
+    next_tls_root_path: Option<&str>,
+) -> Result<(Vec<u8>, Option<[u8; 32]>), RunError> {
+    let client_roots_pem = files
+        .read(client_roots_path)
         .map_err(|error| failed("read NESSA_ENTERPRISE_CLIENT_ROOTS")(&error))?;
-    let next_tls_root = match variable("NESSA_ENTERPRISE_NEXT_TLS_ROOT") {
+    let next_tls_root = match next_tls_root_path {
         Some(path) => {
-            let pem = std::fs::read(&path)
+            let pem = files
+                .read(path)
                 .map_err(|error| failed("read NESSA_ENTERPRISE_NEXT_TLS_ROOT")(&error))?;
             Some(
                 tls::root_spki_sha256(&pem)
@@ -189,26 +200,45 @@ async fn serve() -> Result<(), RunError> {
         }
         None => None,
     };
+    Ok((client_roots_pem, next_tls_root))
+}
+
+async fn serve() -> Result<(), RunError> {
+    let listen = variable("NESSA_ENTERPRISE_LISTEN").ok_or_else(|| {
+        RunError::Agent("nessa enterprise serve: NESSA_ENTERPRISE_LISTEN is not set".into())
+    })?;
+    let public_origin = parse_public_origin()?;
+    let client_roots_path = variable("NESSA_ENTERPRISE_CLIENT_ROOTS").ok_or_else(|| {
+        RunError::Agent("nessa enterprise serve: NESSA_ENTERPRISE_CLIENT_ROOTS is not set".into())
+    })?;
+    let next_tls_root_path = variable("NESSA_ENTERPRISE_NEXT_TLS_ROOT");
 
     let config = Environment::from_system()?;
-    let credentials = workload_credentials(&config).await?;
-    let (accepting, root_spki) = tls::accepting_with_client_roots(
-        &credentials.certificate_chain_pem,
-        &credentials.private_key_pem,
-        &client_roots_pem,
-    )
-    .map_err(|error| failed("configure mTLS")(&error))?;
-
     let leader = leader::lead(&config).await?;
-    let result = serve_leading(
-        &config,
-        &leader,
-        &listen,
-        public_origin,
-        root_spki,
-        next_tls_root,
-        accepting,
-    )
+    let result = async {
+        let (client_roots_pem, next_tls_root) = load_tls_roots(
+            &FsPemFiles,
+            &client_roots_path,
+            next_tls_root_path.as_deref(),
+        )?;
+        let credentials = workload_credentials(&config).await?;
+        let (accepting, root_spki) = tls::accepting_with_client_roots(
+            &credentials.certificate_chain_pem,
+            &credentials.private_key_pem,
+            &client_roots_pem,
+        )
+        .map_err(|error| failed("configure mTLS")(&error))?;
+        serve_leading(
+            &config,
+            &leader,
+            &listen,
+            public_origin,
+            root_spki,
+            next_tls_root,
+            accepting,
+        )
+        .await
+    }
     .await;
     let _ = leader.release().await;
     result
@@ -484,4 +514,46 @@ async fn invite(options: EnterpriseInviteOptions) -> Result<(), RunError> {
     .await;
     let _ = leader.release().await;
     result
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::collections::BTreeMap;
+
+    struct FakePemFiles(BTreeMap<String, Vec<u8>>);
+
+    impl PemFiles for FakePemFiles {
+        fn read(&self, path: &str) -> std::io::Result<Vec<u8>> {
+            self.0.get(path).cloned().ok_or_else(|| {
+                std::io::Error::new(std::io::ErrorKind::NotFound, format!("missing {path}"))
+            })
+        }
+    }
+
+    #[test]
+    fn load_tls_roots_refuses_missing_client_roots_file() {
+        let files = FakePemFiles(BTreeMap::new());
+        let err = load_tls_roots(&files, "/missing/roots.pem", None).unwrap_err();
+        assert!(err.to_string().contains("NESSA_ENTERPRISE_CLIENT_ROOTS"));
+    }
+
+    #[test]
+    fn load_tls_roots_refuses_missing_next_tls_root_file() {
+        let mut map = BTreeMap::new();
+        map.insert("/roots.pem".to_owned(), b"client-roots".to_vec());
+        let files = FakePemFiles(map);
+        let err = load_tls_roots(&files, "/roots.pem", Some("/missing/next.pem")).unwrap_err();
+        assert!(err.to_string().contains("NESSA_ENTERPRISE_NEXT_TLS_ROOT"));
+    }
+
+    #[test]
+    fn load_tls_roots_refuses_malformed_next_tls_root_pem() {
+        let mut map = BTreeMap::new();
+        map.insert("/roots.pem".to_owned(), b"client-roots".to_vec());
+        map.insert("/next.pem".to_owned(), b"not-a-valid-pem".to_vec());
+        let files = FakePemFiles(map);
+        let err = load_tls_roots(&files, "/roots.pem", Some("/next.pem")).unwrap_err();
+        assert!(err.to_string().contains("NESSA_ENTERPRISE_NEXT_TLS_ROOT"));
+    }
 }
