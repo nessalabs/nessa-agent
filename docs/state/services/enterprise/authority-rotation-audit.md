@@ -15,6 +15,9 @@ sources:
   - crates/nessa-enterprise/src/domain/authority_audit.rs
   - crates/nessa-enterprise/src/infrastructure/sql/mod.rs
   - crates/nessa-enterprise/src/infrastructure/memory.rs
+  - crates/nessa-enterprise/src/application/rotation_audit.rs
+  - crates/nessa-enterprise/src/infrastructure/signer/authority.rs
+  - crates/nessa-server/src/composition/enterprise_command.rs
 diagramLinks: {}
 model:
   spec: tla/services/enterprise/AuthorityRotationAudit.tla

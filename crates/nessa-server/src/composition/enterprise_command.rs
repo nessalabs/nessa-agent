@@ -5,14 +5,16 @@ use super::stores::secrets::key_wraps;
 use crate::core::RunError;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::PersonName;
-use nessa_deployment::application::WorkloadIdentity;
+use nessa_deployment::application::{Initiator, WorkloadIdentity};
 use nessa_enterprise::application::{
-    AuthorityCalls, EnterpriseIdSource, EnterpriseStore, StoreAnswer,
+    operator_of, reconcile_rotation_audit, rotate_key_audited, Authority, AuthorityCalls,
+    EnterpriseIdSource, EnterpriseSigner, EnterpriseStore, RotationAuditError, RotationOutcome,
+    StoreAnswer,
 };
 use nessa_enterprise::domain::{
-    Actor, AuthorityAddress, Binding, ClientId, EnterpriseId, EnterpriseName, Founder,
-    IdentitySource, Issuer, MembershipSource, Milliseconds, OrgName, ServedEnterprise, Subject,
-    DEFAULT_MAX_AGE_MS,
+    Actor, AuthorityAddress, Binding, Change, ClientId, EnterpriseId, EnterpriseName, Founder,
+    IdentitySource, InviteRef, InviteToken, Issuer, MembershipSource, Milliseconds, Operator,
+    OrgName, ServedEnterprise, Subject, DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::served::caller::ServedCallerCheck;
@@ -147,9 +149,7 @@ pub(super) async fn execute(command: EnterpriseCommand) -> Result<(), RunError> 
         EnterpriseCommand::Serve => serve().await,
         EnterpriseCommand::Found(options) => found(options).await,
         EnterpriseCommand::Invite(options) => invite(options).await,
-        EnterpriseCommand::RotateKey => Err(RunError::Agent(
-            "nessa enterprise rotate-key is not wired yet".into(),
-        )),
+        EnterpriseCommand::RotateKey => rotate_key().await,
     }
 }
 
@@ -255,17 +255,23 @@ async fn serve_leading(
 ) -> Result<(), RunError> {
     let clock: Arc<dyn Clock> = Arc::new(SystemClock);
     let store = open_enterprise_store(leader, clock.clone())?;
-    let signer = open_signer(config, leader).await?;
+    let signer = Arc::new(open_signer(config, leader).await?);
+    let kept = {
+        let signer = Arc::clone(&signer);
+        tokio::task::spawn_blocking(move || signer.kept_rotations())
+            .await
+            .map_err(|error| failed("read authority signer rotations")(&error))?
+            .map_err(|error| failed("read authority signer rotations")(&error))?
+    };
+    reconcile_rotation_audit(store.as_ref(), &kept)
+        .await
+        .map_err(serve_reconcile_error)?;
 
     let policy = Arc::new(
         CedarEnterprisePolicy::new().map_err(|error| failed("enterprise Cedar policy")(&error))?,
     );
     let ids = Arc::new(RandomIds);
-    let authority = Arc::new(nessa_enterprise::application::Authority::new(
-        store.clone(),
-        policy.clone(),
-        ids.clone(),
-    ));
+    let authority = Arc::new(Authority::new(store.clone(), policy.clone(), ids.clone()));
     let (finisher, leave_wake) = nessa_enterprise::application::LeaveFinisher::new(
         authority,
         store.clone(),
@@ -273,15 +279,8 @@ async fn serve_leading(
         clock.clone(),
     );
     let address = AuthorityAddress::new(public_origin.clone(), root_spki);
-    let mut calls = AuthorityCalls::new(
-        store.clone(),
-        store.clone(),
-        policy,
-        ids,
-        Arc::new(signer),
-        address,
-    )
-    .with_leave_wake(leave_wake);
+    let mut calls = AuthorityCalls::new(store.clone(), store.clone(), policy, ids, signer, address)
+        .with_leave_wake(leave_wake);
     if let Some(next_root) = next_tls_root {
         calls = calls
             .with_next_tls_root(next_root)
@@ -508,6 +507,127 @@ async fn invite(options: EnterpriseInviteOptions) -> Result<(), RunError> {
     result
 }
 
+fn serve_reconcile_error(error: RotationAuditError) -> RunError {
+    match error {
+        RotationAuditError::AuditUnavailable => {
+            RunError::Agent("nessa enterprise serve: authority audit store is unavailable".into())
+        }
+        RotationAuditError::Deposed => RunError::Agent(
+            "nessa enterprise serve: lost leadership before reconciling audit".into(),
+        ),
+        RotationAuditError::ImpossibleAudit(err) => RunError::Agent(format!(
+            "nessa enterprise serve: impossible authority audit history: {}",
+            err.0
+        )),
+        RotationAuditError::SignerUnavailable => {
+            RunError::Agent("nessa enterprise serve: authority signer is unavailable".into())
+        }
+    }
+}
+
+fn rotation_audit_error(error: RotationAuditError) -> RunError {
+    match error {
+        RotationAuditError::AuditUnavailable => RunError::Agent(
+            "nessa enterprise rotate-key: authority audit store is unavailable".into(),
+        ),
+        RotationAuditError::Deposed => RunError::Agent(
+            "nessa enterprise rotate-key: another replica leads this deployment; stop all replicas before rotating keys"
+                .into(),
+        ),
+        RotationAuditError::ImpossibleAudit(err) => RunError::Agent(format!(
+            "nessa enterprise rotate-key: impossible authority audit history: {}",
+            err.0
+        )),
+        RotationAuditError::SignerUnavailable => {
+            RunError::Agent("nessa enterprise rotate-key: authority signer is unavailable".into())
+        }
+    }
+}
+
+fn resolve_operator(login: Option<String>) -> Result<Operator, RunError> {
+    let initiator = login
+        .as_deref()
+        .and_then(Initiator::operator)
+        .ok_or_else(|| {
+            RunError::Agent(
+                "nessa enterprise rotate-key: no operator login available; refusing to rotate"
+                    .into(),
+            )
+        })?;
+    Ok(operator_of(&initiator))
+}
+
+async fn rotate_key() -> Result<(), RunError> {
+    let config = Environment::from_system()?;
+    let output = rotate_key_for_config(&config, super::account_name::login()).await?;
+    let line = format!("{output}\n");
+    let _ = std::io::stdout().write_all(line.as_bytes());
+    Ok(())
+}
+
+async fn rotate_key_for_config(
+    config: &Environment,
+    login: Option<String>,
+) -> Result<serde_json::Value, RunError> {
+    let operator = resolve_operator(login)?;
+    let leader = leader::lead_now(config).await.map_err(|error| {
+        let detail = error.to_string();
+        if detail.contains("leads this deployment")
+            || detail.contains("in use")
+            || detail.contains("namespace_in_use")
+        {
+            RunError::Agent(format!(
+                "nessa enterprise rotate-key: another replica leads this deployment; stop all serve replicas before rotating keys ({detail})"
+            ))
+        } else {
+            RunError::Agent(format!(
+                "nessa enterprise rotate-key: could not acquire lease (stop all serve replicas before rotating keys): {detail}"
+            ))
+        }
+    })?;
+    let result = async {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        let store = open_enterprise_store(&leader, clock)?;
+        let signer = Arc::new(open_signer(config, &leader).await?);
+        let rotator = signer.rotator(leader.epoch());
+        let outcome = rotate_key_audited(store.as_ref(), operator.clone(), &rotator)
+            .await
+            .map_err(rotation_audit_error)?;
+        let output = match outcome {
+            RotationOutcome::Rotated {
+                asked,
+                settled,
+                evidence,
+            } => {
+                use base64::Engine as _;
+                let encode =
+                    |bytes: &[u8]| base64::engine::general_purpose::URL_SAFE_NO_PAD.encode(bytes);
+                serde_json::json!({
+                    "status": "rotated",
+                    "asked": asked.get(),
+                    "settled": settled.get(),
+                    "epoch": evidence.epoch.get(),
+                    "from": encode(evidence.rotation.from.bytes()),
+                    "to": encode(evidence.rotation.to.bytes()),
+                    "before": evidence.before,
+                    "after": evidence.after,
+                    "initiator": operator.as_str(),
+                })
+            }
+            RotationOutcome::Moved { asked, settled } => serde_json::json!({
+                "status": "moved",
+                "asked": asked.get(),
+                "settled": settled.get(),
+                "initiator": operator.as_str(),
+            }),
+        };
+        Ok(output)
+    }
+    .await;
+    let _ = leader.release().await;
+    result
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -547,5 +667,67 @@ mod tests {
         let files = FakePemFiles(map);
         let err = load_tls_roots(&files, "/roots.pem", Some("/next.pem")).unwrap_err();
         assert!(err.to_string().contains("NESSA_ENTERPRISE_NEXT_TLS_ROOT"));
+    }
+
+    fn test_config(dir: &std::path::Path) -> Environment {
+        let env = nessa_gateway::env::MockEnv::new().set("NESSA_DATA_DIR", dir.to_string_lossy());
+        Environment::load(&env).unwrap()
+    }
+
+    #[tokio::test]
+    async fn spec_entorg_026_no_login_refused() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let config = test_config(dir.path());
+        let err = rotate_key_for_config(&config, None).await.unwrap_err();
+        assert!(err.to_string().contains("no operator login"));
+        let err_blank = rotate_key_for_config(&config, Some("   ".to_owned()))
+            .await
+            .unwrap_err();
+        assert!(err_blank.to_string().contains("no operator login"));
+    }
+
+    #[tokio::test]
+    async fn spec_entorg_026_replica_running_refused() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let config = test_config(dir.path());
+        let held = leader::lead(&config).await.unwrap();
+        let err = rotate_key_for_config(&config, Some("alice".to_owned()))
+            .await
+            .unwrap_err();
+        assert!(err.to_string().contains("another replica leads"));
+        let _ = held.release().await;
+    }
+
+    #[tokio::test]
+    async fn rotate_key_emits_json_and_releases_lease() {
+        let dir = tempfile::TempDir::new().unwrap();
+        let config = test_config(dir.path());
+        let output = rotate_key_for_config(&config, Some("alice".to_owned()))
+            .await
+            .unwrap();
+        assert_eq!(output["status"], "rotated");
+        assert_eq!(output["asked"], 1);
+        assert_eq!(output["settled"], 2);
+        assert_eq!(output["initiator"], "operator:alice");
+        assert_ne!(output["from"], output["to"]);
+        assert!(output["after"].as_u64().unwrap() > output["before"].as_u64().unwrap());
+
+        let mut next = None;
+        for _ in 0..20 {
+            match leader::lead_now(&config).await {
+                Ok(acquired) => {
+                    next = Some(acquired);
+                    break;
+                }
+                Err(_) => nessa_timer::clock::sleep(Duration::from_millis(10)).await,
+            }
+        }
+        let next = next.expect("lease should be released after rotate-key");
+        let store = open_enterprise_store(&next, Arc::new(SystemClock)).unwrap();
+        let history = nessa_enterprise::application::AuthorityAudit::read(store.as_ref())
+            .await
+            .unwrap();
+        assert_eq!(history.entries().len(), 2);
+        let _ = next.release().await;
     }
 }

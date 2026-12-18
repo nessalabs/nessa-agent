@@ -659,3 +659,325 @@ fn prop_entorg_026_append_admits_exactly_possible_histories() {
         assert!(seen > 1_000);
     }
 }
+
+struct UnavailableAudit;
+
+#[async_trait::async_trait]
+impl AuthorityAudit for UnavailableAudit {
+    async fn append(&self, _appends: Vec<AuthorityAppend>) -> AuditAppended {
+        AuditAppended::Unavailable
+    }
+
+    async fn read(&self) -> nessa_enterprise::application::StoreRead<AuthorityHistory> {
+        Ok(AuthorityHistory::default())
+    }
+}
+
+struct CrashAfterAskAudit {
+    inner: Arc<dyn AuthorityAudit>,
+    fail_on_second_append: std::sync::atomic::AtomicBool,
+    appends: std::sync::atomic::AtomicUsize,
+}
+
+#[async_trait::async_trait]
+impl AuthorityAudit for CrashAfterAskAudit {
+    async fn append(&self, appends: Vec<AuthorityAppend>) -> AuditAppended {
+        let count = self
+            .appends
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        if count >= 1
+            && self
+                .fail_on_second_append
+                .load(std::sync::atomic::Ordering::SeqCst)
+        {
+            return AuditAppended::Unavailable;
+        }
+        self.inner.append(appends).await
+    }
+
+    async fn read(&self) -> nessa_enterprise::application::StoreRead<AuthorityHistory> {
+        self.inner.read().await
+    }
+}
+
+struct StubRotator {
+    current: DeviceKey,
+    kept: Vec<AuthorityRotation>,
+    result: nessa_enterprise::application::RotateAttempt,
+}
+
+#[async_trait::async_trait]
+impl nessa_enterprise::application::KeyRotator for StubRotator {
+    async fn snapshot(
+        &self,
+    ) -> Result<(DeviceKey, Vec<AuthorityRotation>), nessa_enterprise::application::RotateAttempt>
+    {
+        Ok((self.current, self.kept.clone()))
+    }
+
+    async fn rotate(&self, _from: &DeviceKey) -> nessa_enterprise::application::RotateAttempt {
+        self.result
+    }
+}
+
+#[tokio::test]
+async fn spec_entorg_026_rotation_recorded_with_initiator() {
+    let clock = Arc::new(TestClock::default());
+    clock.set(1_700_000_000_000);
+    let audit = MemoryAuthority::new(DEFAULT_MAX_AGE_MS, clock);
+    let signer = Arc::new(
+        nessa_enterprise::infrastructure::signer::AuthoritySigner::ephemeral("org-rot").unwrap(),
+    );
+    let before_key = signer.key().unwrap();
+    let initiator = operator();
+
+    let outcome = nessa_enterprise::application::rotate_key_audited(
+        &audit,
+        initiator.clone(),
+        &signer.rotator(Epoch::FIRST),
+    )
+    .await
+    .unwrap();
+
+    let (asked, settled, evidence) = match outcome {
+        nessa_enterprise::application::RotationOutcome::Rotated {
+            asked,
+            settled,
+            evidence,
+        } => (asked, settled, evidence),
+        other => panic!("expected Rotated, got {other:?}"),
+    };
+    assert_eq!(asked, number(1));
+    assert_eq!(settled, number(2));
+    assert_eq!(evidence.rotation.from, before_key);
+    assert_eq!(evidence.rotation.to, signer.key().unwrap());
+    assert!(evidence.after > evidence.before);
+
+    let history = audit.read().await.unwrap();
+    assert_eq!(history.entries().len(), 2);
+    assert_eq!(history.entries()[0].initiator(), Some(&initiator));
+    assert_eq!(history.entries()[1].initiator(), Some(&initiator));
+    assert!(matches!(
+        history.entries()[1].event(),
+        AuthorityEvent::KeyRotated {
+            asked: a,
+            rotation,
+            before,
+            after,
+            ..
+        } if *a == asked
+            && *rotation == evidence.rotation
+            && *before == evidence.before
+            && *after == evidence.after
+    ));
+}
+
+#[tokio::test]
+async fn spec_entorg_026_audit_down_rotates_nothing() {
+    let signer = Arc::new(
+        nessa_enterprise::infrastructure::signer::AuthoritySigner::ephemeral("org-down").unwrap(),
+    );
+    let before_key = signer.key().unwrap();
+    let audit = UnavailableAudit;
+
+    let err = nessa_enterprise::application::rotate_key_audited(
+        &audit,
+        operator(),
+        &signer.rotator(Epoch::FIRST),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        err,
+        nessa_enterprise::application::RotationAuditError::AuditUnavailable
+    );
+    assert_eq!(signer.key().unwrap(), before_key);
+    assert!(signer.kept_rotations().unwrap().is_empty());
+}
+
+#[tokio::test]
+async fn spec_entorg_026_moved_keyring_recorded_not_made() {
+    let clock = Arc::new(TestClock::default());
+    clock.set(1_700_000_000_000);
+    let audit = MemoryAuthority::new(DEFAULT_MAX_AGE_MS, clock);
+    let initiator = operator();
+    let rotator = StubRotator {
+        current: key(),
+        kept: Vec::new(),
+        result: nessa_enterprise::application::RotateAttempt::Moved,
+    };
+
+    let outcome =
+        nessa_enterprise::application::rotate_key_audited(&audit, initiator.clone(), &rotator)
+            .await
+            .unwrap();
+    assert_eq!(
+        outcome,
+        nessa_enterprise::application::RotationOutcome::Moved {
+            asked: number(1),
+            settled: number(2),
+        }
+    );
+
+    let history = audit.read().await.unwrap();
+    assert_eq!(history.entries().len(), 2);
+    assert_eq!(
+        history.entries()[1].event(),
+        &AuthorityEvent::RotationNotMade {
+            asked: number(1),
+            reason: NotMade::Moved,
+        }
+    );
+    assert_eq!(history.entries()[1].initiator(), Some(&initiator));
+}
+
+#[tokio::test]
+async fn spec_entorg_026_deposed_after_ask_appends_nothing() {
+    let dir = tempfile::TempDir::new().unwrap();
+    let db_dir = dir.path().join("db");
+    nessa_local_storage::create_directory(&db_dir).unwrap();
+    let db_path = db_dir.join("enterprise.db");
+    let clock = Arc::new(TestClock::default());
+    clock.set(1_700_000_000_000);
+
+    let sql1 = SqlStore::sqlite(&db_path, SCHEMA, epoch(1)).unwrap();
+    let store1 = SqlEnterpriseStore::new(sql1, DEFAULT_MAX_AGE_MS, clock.clone());
+    let initiator = operator();
+
+    struct DeposingRotator {
+        current: DeviceKey,
+        db_path: std::path::PathBuf,
+    }
+    #[async_trait::async_trait]
+    impl nessa_enterprise::application::KeyRotator for DeposingRotator {
+        async fn snapshot(
+            &self,
+        ) -> Result<(DeviceKey, Vec<AuthorityRotation>), nessa_enterprise::application::RotateAttempt>
+        {
+            Ok((self.current, Vec::new()))
+        }
+        async fn rotate(&self, _from: &DeviceKey) -> nessa_enterprise::application::RotateAttempt {
+            let _ = SqlStore::sqlite(&self.db_path, SCHEMA, epoch(2)).unwrap();
+            nessa_enterprise::application::RotateAttempt::Deposed
+        }
+    }
+
+    let rotator = DeposingRotator {
+        current: key(),
+        db_path: db_path.clone(),
+    };
+    let err =
+        nessa_enterprise::application::rotate_key_audited(&store1, initiator.clone(), &rotator)
+            .await
+            .unwrap_err();
+    assert_eq!(
+        err,
+        nessa_enterprise::application::RotationAuditError::Deposed
+    );
+
+    let sql2 = SqlStore::sqlite(&db_path, SCHEMA, epoch(2)).unwrap();
+    let store2 = SqlEnterpriseStore::new(sql2, DEFAULT_MAX_AGE_MS, clock);
+    let history_before = store2.read().await.unwrap();
+    assert_eq!(history_before.entries().len(), 1);
+    assert!(matches!(
+        history_before.entries()[0].event(),
+        AuthorityEvent::RotationAsked { .. }
+    ));
+
+    let settled = nessa_enterprise::application::reconcile_rotation_audit(&store2, &[])
+        .await
+        .unwrap();
+    assert_eq!(settled, vec![number(2)]);
+    let history_after = store2.read().await.unwrap();
+    assert_eq!(
+        history_after.entries()[1].event(),
+        &AuthorityEvent::RotationNotMade {
+            asked: number(1),
+            reason: NotMade::Deposed,
+        }
+    );
+    assert_eq!(history_after.entries()[1].initiator(), Some(&initiator));
+}
+
+#[tokio::test]
+async fn spec_entorg_026_crash_after_rotate_reconciled() {
+    let clock = Arc::new(TestClock::default());
+    clock.set(1_700_000_000_000);
+    let backing = Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS, clock));
+    let crash_audit = CrashAfterAskAudit {
+        inner: backing.clone(),
+        fail_on_second_append: std::sync::atomic::AtomicBool::new(true),
+        appends: std::sync::atomic::AtomicUsize::new(0),
+    };
+    let signer = Arc::new(
+        nessa_enterprise::infrastructure::signer::AuthoritySigner::ephemeral("org-crash").unwrap(),
+    );
+    let before_key = signer.key().unwrap();
+    let initiator = operator();
+
+    let err = nessa_enterprise::application::rotate_key_audited(
+        &crash_audit,
+        initiator.clone(),
+        &signer.rotator(Epoch::FIRST),
+    )
+    .await
+    .unwrap_err();
+    assert_eq!(
+        err,
+        nessa_enterprise::application::RotationAuditError::AuditUnavailable
+    );
+    let after_key = signer.key().unwrap();
+    assert_ne!(before_key, after_key);
+
+    let kept = signer.kept_rotations().unwrap();
+    assert_eq!(kept.len(), 1);
+    let settled = nessa_enterprise::application::reconcile_rotation_audit(backing.as_ref(), &kept)
+        .await
+        .unwrap();
+    assert_eq!(settled, vec![number(2)]);
+
+    let history = backing.read().await.unwrap();
+    assert_eq!(history.entries().len(), 2);
+    assert_eq!(history.entries()[1].initiator(), Some(&initiator));
+    assert_eq!(
+        history.entries()[1].event(),
+        &AuthorityEvent::RotationFound {
+            asked: Some(number(1)),
+            epoch: None,
+            rotation: AuthorityRotation {
+                from: before_key,
+                to: after_key,
+            },
+        }
+    );
+}
+
+#[test]
+fn spec_entorg_026_restored_history_checked() {
+    let initiator = operator();
+    let rotation = AuthorityRotation {
+        from: key(),
+        to: key(),
+    };
+    let missing_ask = vec![AuthorityAuditEntry::stamped(
+        rotated(&initiator, number(1), rotation),
+        1,
+    )];
+    assert!(AuthorityHistory::restored(missing_ask).is_err());
+
+    let double_settled = vec![
+        AuthorityAuditEntry::stamped(AuthorityAppend::asked(initiator.clone(), rotation.from), 1),
+        AuthorityAuditEntry::stamped(rotated(&initiator, number(1), rotation), 2),
+        AuthorityAuditEntry::stamped(
+            AuthorityAppend::new(
+                Some(initiator),
+                AuthorityEvent::RotationNotMade {
+                    asked: number(1),
+                    reason: NotMade::Deposed,
+                },
+            ),
+            3,
+        ),
+    ];
+    assert!(AuthorityHistory::restored(double_settled).is_err());
+}
