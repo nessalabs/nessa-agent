@@ -1214,6 +1214,8 @@ function TabPanesMenu({
       role="dialog"
       aria-label={title}
       style={caretAt(at, Math.max(8, at.left - 10))}
+      onPointerDown={(event) => event.stopPropagation()}
+      onClick={(event) => event.stopPropagation()}
     >
       <div className="project-park-menu-head">
         <p className="project-park-menu-title">{title}</p>
