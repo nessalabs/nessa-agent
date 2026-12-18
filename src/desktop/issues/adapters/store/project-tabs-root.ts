@@ -282,6 +282,10 @@ function liveLayout(
   return kept
 }
 
+function projectOfKey(key: string): string {
+  return key.slice(0, key.lastIndexOf("/"))
+}
+
 function tabIdOf(key: string): string {
   return key.slice(key.lastIndexOf("/") + 1)
 }
@@ -432,6 +436,7 @@ function followPanes(shown: Root, after: Root, focused: PaneItem | null): Root {
   const from = tabKeyOf(shown.issues.places)
   const to = tabKeyOf(after.issues.places)
   if (from === null || from === to || to === null || focused === null) return after
+  if (projectOfKey(from) === projectOfKey(to)) return after
   const was = placeKeys(shown.issues.places)
   const now = placeKeys(after.issues.places)
   const workspace = {

@@ -115,8 +115,10 @@ with the same key, so a tab has one home. The workspace owns the stashed
 layouts (`tabLayouts`): the root moves a stashed layout only when its tab
 left its old key for exactly one new key, drops it when its place is gone,
 and counts its panes as kept so their drafts survive. When the focused chat
-or terminal lives in another place and the page follows it there, the old tab
-keeps what was left beside that pane and the new tab shows it (its own saved
-split when that split holds it, else alone). Switching gateways saves and
+or terminal lives in another project and the page follows it there, the old
+tab keeps what was left beside that pane and the new tab shows it (its own
+saved split when that split holds it, else alone). Within one project the
+panes stay as they are and become the followed tab's, so the view does not
+jump. Switching gateways saves and
 restores the window's panes per gateway (`panesByWorkspace`), which is
 outside this model.
