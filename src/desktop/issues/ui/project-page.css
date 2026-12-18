@@ -871,15 +871,21 @@
 }
 
 .project-park-ghost[data-landing] {
-  transform-origin: left top;
-  animation: project-park-suck 300ms cubic-bezier(0.55, 0, 0.85, 0.35) forwards;
+  animation: project-park-suck 300ms cubic-bezier(0.5, 0, 0.75, 0) forwards;
 }
 
 @keyframes project-park-suck {
+  30% {
+    transform: translate(-50%, -50%)
+      translate(calc(var(--land-x) * 0.12), calc(var(--land-y) * 0.12)) scale(0.86, 0.72);
+  }
+  75% {
+    opacity: 1;
+  }
   to {
     opacity: 0;
-    filter: blur(1px);
-    transform: translate(var(--land-x), var(--land-y)) scale(0.12, 0.2);
+    transform: translate(-50%, -50%) translate(var(--land-x), var(--land-y))
+      scale(0.08, 0.14);
   }
 }
 
@@ -893,7 +899,8 @@
 .project-park-ghost {
   position: fixed;
   z-index: 100;
-  max-width: 220px;
+  max-width: 208px;
+  transform: translate(-50%, -50%);
   overflow: hidden;
   padding: 6px 11px;
   border: 1px solid color-mix(in oklab, var(--foreground) 18%, transparent);

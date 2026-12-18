@@ -73,7 +73,7 @@ import { paneItemOf } from "../../workspace/model/pane-item"
 import { agentForProvider } from "../../model/composer-options"
 import { agentChoice } from "../../../onboarding/model/onboarding"
 import { workspaceActions } from "../../workspace/adapters/store/slice"
-import { dragToZone, useParkDrag } from "./parked-drag"
+import { dragToZone, type ParkDrag, useParkDrag } from "./parked-drag"
 import {
   closeKeys,
   keysFor,
@@ -739,6 +739,7 @@ function ProjectTabButton({
                 kind: "tab",
                 label: label.text,
                 zone: "[data-park-zone]",
+                landOn: ".project-park",
                 onDrop: () => onPark(tab.id),
                 onMove: (x, y) => onReorder?.(tab.id, x, y) ?? false,
               })
@@ -1492,16 +1493,7 @@ function ParkedDock({
             <div
               className="project-park-ghost"
               data-landing={drag.kind === "landing" || undefined}
-              style={
-                drag.kind === "landing"
-                  ? ({
-                      left: drag.x + 12,
-                      top: drag.y + 10,
-                      "--land-x": `${drag.toX - drag.x - 12}px`,
-                      "--land-y": `${drag.toY - drag.y - 10}px`,
-                    } as CSSProperties)
-                  : { left: drag.x + 12, top: drag.y + 10 }
-              }
+              style={ghostStyle(drag)}
             >
               {drag.label}
             </div>,
@@ -1510,6 +1502,20 @@ function ParkedDock({
         : null}
     </div>
   )
+}
+
+const ghostHalf = 104
+
+function ghostStyle(drag: Exclude<ParkDrag, { kind: "idle" }>): CSSProperties {
+  const x = Math.min(Math.max(drag.x, ghostHalf + 8), window.innerWidth - ghostHalf - 8)
+  const y = Math.max(drag.y + 22, 24)
+  if (drag.kind !== "landing") return { left: x, top: y }
+  return {
+    left: x,
+    top: y,
+    "--land-x": `${drag.toX - x}px`,
+    "--land-y": `${drag.toY - y}px`,
+  } as CSSProperties
 }
 
 function useParkedFacts(each: ParkedTab, favicon: string | null | undefined) {

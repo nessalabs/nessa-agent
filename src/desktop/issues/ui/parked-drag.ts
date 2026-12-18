@@ -60,12 +60,14 @@ export function dragToZone(
     zone,
     onDrop,
     onMove,
+    landOn,
   }: {
     kind: "tab" | "chip"
     label: string
     zone: string
     onDrop: () => void
     onMove?: (x: number, y: number) => boolean
+    landOn?: string
   },
 ) {
   if (event.button !== 0) return
@@ -96,7 +98,7 @@ export function dragToZone(
     window.removeEventListener("pointercancel", cancel)
     document.body.classList.remove("is-parking")
     const dropped = moving && overZone(zone, at.clientX, at.clientY)
-    const target = dropped ? document.querySelector<HTMLElement>(zone) : null
+    const target = dropped ? document.querySelector<HTMLElement>(landOn ?? zone) : null
     if (target && kind === "tab") {
       const rect = target.getBoundingClientRect()
       set({
