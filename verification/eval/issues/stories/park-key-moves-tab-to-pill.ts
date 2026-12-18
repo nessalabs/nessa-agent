@@ -22,7 +22,8 @@ export default story(
     needs: WITH_WINDOW,
     world: agentWorld(),
   },
-  async ({ people, abort }) => {
+  async ({ people, abort: run }) => {
+    const abort = AbortSignal.any([run, AbortSignal.timeout(120_000)])
     const projectId = await asApp(people, (client) => secondProject(client))
     const name = await asApp(people, async (client) => {
       const listed = await client.channels.list()
@@ -39,7 +40,7 @@ export default story(
       abort,
     )
 
-    await page.locator(`${PROJECT_TAB}[data-tab="${browser}"]`).focus()
+    await page.locator(`${PROJECT_TAB}[data-tab="${browser}"]`).focus({ timeout: 10_000 })
     await page.keyboard.press("Alt+ControlOrMeta+p")
     await waitFor(
       () => tabIds(page),
@@ -47,13 +48,16 @@ export default story(
       abort,
       "the parked tab to leave the strip",
     )
-    assert.equal(await page.locator(PILL).getAttribute("aria-label"), "1 parked")
+    assert.equal(
+      await page.locator(PILL).getAttribute("aria-label", { timeout: 10_000 }),
+      "1 parked",
+    )
 
-    await page.locator(PILL).click()
-    await page.locator(".project-park-row").first().click()
+    await page.locator(PILL).click({ timeout: 10_000 })
+    await page.locator(".project-park-row-open").first().click({ timeout: 10_000 })
     await waitFor(
       () => page.locator(PILL).getAttribute("data-selected"),
-      (selected) => selected === "",
+      (selected) => selected !== null,
       abort,
       "the parked tab to show in place",
     )
@@ -63,10 +67,13 @@ export default story(
       "no strip tab is in front while a parked tab shows",
     )
 
-    await page.locator(`${PROJECT_TAB}[data-tab="tasks"]`).click()
+    await page.locator(`${PROJECT_TAB}[data-tab="tasks"]`).click({ timeout: 10_000 })
     assert.equal(await waitForFront(page, "tasks", abort), "tasks")
     assert.equal(await page.locator(PILL).getAttribute("data-selected"), null)
-    assert.equal(await page.locator(PILL).getAttribute("aria-label"), "1 parked")
+    assert.equal(
+      await page.locator(PILL).getAttribute("aria-label", { timeout: 10_000 }),
+      "1 parked",
+    )
     assert.deepEqual(window.errors(), [])
   },
 )

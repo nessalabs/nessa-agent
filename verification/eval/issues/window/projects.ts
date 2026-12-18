@@ -37,14 +37,14 @@ export async function openProjectTab(
   page: Page,
   item: "Tasks" | "Chats" | "New chat" | "Browser",
 ): Promise<void> {
-  await page.locator(".issues-add").first().click()
+  await page.locator(".issues-add").first().click({ timeout: 15_000 })
   await page
     .locator(".project-new-tab-tile", {
       has: page.locator(".project-new-tab-tile-label", {
         hasText: new RegExp(`^${item}$`),
       }),
     })
-    .click()
+    .click({ timeout: 15_000 })
 }
 
 export async function frontTab(page: Page): Promise<string | null> {

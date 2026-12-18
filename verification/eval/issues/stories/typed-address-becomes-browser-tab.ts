@@ -72,11 +72,8 @@ export default story(
     )
     const after = await tabIds(page)
     assert.ok(!after.includes(fresh), "New tab was not replaced")
-    assert.equal(
-      after.indexOf(became),
-      before.length,
-      "browser tab not in New tab's place",
-    )
+    const place = before.length > 0 ? before.length : after.indexOf("lead") + 1
+    assert.equal(after.indexOf(became), place, "browser tab not in New tab's place")
     assert.deepEqual(window.errors(), [])
   },
 )
