@@ -117,10 +117,10 @@ export function useSidebarView(): SidebarView | null {
   return useContext(SidebarViewContext)
 }
 
-/** A page over the content: a place's, or Shared with you's. */
-export type PageId = SidebarPlaceId | "shared" | "library"
+export type PageId = SidebarPlaceId | "shared" | "library" | "app"
 
 const PlaceContent = createContext<Readonly<Partial<Record<PageId, ReactNode>>>>({})
+const AppContent = createContext<((appId: string) => ReactNode) | null>(null)
 const TopRows = createContext<ReactNode>(null)
 
 export type PlaceAttention = Readonly<Partial<Record<SidebarPlaceId, number>>>
@@ -159,16 +159,20 @@ const attentionLabels: Record<SidebarPlaceId, (count: number) => string> = {
  */
 export function PlaceContentProvider({
   views,
+  appView = null,
   rows = null,
   children,
 }: {
   views: Readonly<Partial<Record<PageId, ReactNode>>>
+  appView?: ((appId: string) => ReactNode) | null
   rows?: ReactNode
   children: ReactNode
 }) {
   return (
     <PlaceContent.Provider value={views}>
-      <TopRows.Provider value={rows}>{children}</TopRows.Provider>
+      <AppContent.Provider value={appView}>
+        <TopRows.Provider value={rows}>{children}</TopRows.Provider>
+      </AppContent.Provider>
     </PlaceContent.Provider>
   )
 }
@@ -279,15 +283,30 @@ const besideTheSidebar =
 export function PlaceView() {
   const view = useSidebarView()
   const views = useContext(PlaceContent)
+  const appView = useContext(AppContent)
   if (view?.state.view === "shared")
     return <PlacePage place="shared">{views.shared}</PlacePage>
   if (view?.state.view === "library")
     return <PlacePage place="library">{views.library}</PlacePage>
+  if (view?.state.view === "app" && view.state.appId)
+    return (
+      <PlacePage place="app" label={view.state.appId}>
+        {appView?.(view.state.appId)}
+      </PlacePage>
+    )
   if (view?.state.view !== "places") return null
   return <PlacePage place={view.state.place}>{views[view.state.place]}</PlacePage>
 }
 
-function PlacePage({ place, children }: { place: PageId; children: ReactNode }) {
+function PlacePage({
+  place,
+  label,
+  children,
+}: {
+  place: PageId
+  label?: string
+  children: ReactNode
+}) {
   const layer = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
     const workspace = layer.current?.closest(".workspace")
@@ -298,9 +317,10 @@ function PlacePage({ place, children }: { place: PageId; children: ReactNode }) 
     return () => coverings.forEach((covering) => covering.release())
   }, [])
   const name =
-    place === "shared" || place === "library"
+    label ??
+    (place === "shared" || place === "library"
       ? pageNames[place]
-      : (sidebarPlaces.find((entry) => entry.id === place)?.name ?? place)
+      : (sidebarPlaces.find((entry) => entry.id === place)?.name ?? place))
   return (
     <section
       ref={layer}

@@ -1,0 +1,275 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { afterEach, describe, expect, it, vi } from "vitest"
+import { NessaRpcError, type CheckedAppPackage } from "@nessa/client"
+import { prepareMountedPackage } from "../model/mounted-package"
+import { InstalledAppsContext } from "./installed-apps-context"
+import { MountedAppPage } from "./mounted-app-page"
+
+;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+
+let activeRoot: Root | undefined
+let activeContainer: HTMLDivElement | undefined
+
+afterEach(async () => {
+  if (activeRoot) {
+    await act(async () => {
+      activeRoot?.unmount()
+    })
+    activeRoot = undefined
+  }
+  activeContainer?.remove()
+  activeContainer = undefined
+})
+
+async function flush() {
+  for (let i = 0; i < 6; i += 1) {
+    await act(async () => {
+      await Promise.resolve()
+    })
+  }
+}
+
+function toBase64(text: string): string {
+  return btoa(unescape(encodeURIComponent(text)))
+}
+
+async function sha256(text: string): Promise<string> {
+  const bytes = new TextEncoder().encode(text)
+  const digest = await crypto.subtle.digest("SHA-256", bytes)
+  return [...new Uint8Array(digest)].map((b) => b.toString(16).padStart(2, "0")).join("")
+}
+
+async function buildStaticPackage(
+  appId: string,
+  files: Record<string, string>,
+  entrypoint = "index.html",
+  server?: { entry: string; runtime: "node" | "bun" },
+): Promise<CheckedAppPackage> {
+  const manifestAssets = await Promise.all(
+    Object.entries(files).map(async ([path, content]) => ({
+      path,
+      sha256: await sha256(content),
+      sizeBytes: new TextEncoder().encode(content).byteLength,
+    })),
+  )
+  const manifestJson = JSON.stringify({
+    schemaVersion: 1,
+    appId,
+    packageVersion: "1.0.0",
+    entrypoint,
+    assets: manifestAssets,
+    ...(server ? { server } : {}),
+  })
+  const digest = await sha256(manifestJson)
+  return {
+    package: {
+      manifest: toBase64(manifestJson),
+      assets: Object.entries(files).map(([path, content]) => ({
+        path,
+        bytes: toBase64(content),
+      })),
+    },
+    review: {
+      appId,
+      packageVersion: "1.0.0",
+      entrypoint,
+      assetCount: manifestAssets.length,
+      digest,
+      requestedCapabilities: [],
+      ...(server ? { server } : {}),
+    },
+  }
+}
+
+describe("prepareMountedPackage (MNTAPP-003)", () => {
+  it("verifies manifest/asset digests and inlines relative CSS, classic JS, and img data URIs", async () => {
+    const pkg = await buildStaticPackage("student-workspace", {
+      "index.html":
+        '<!doctype html><link data-href="ignored" href="./app.css" rel="stylesheet"><img data-src="lazy" src="./mark.svg"><script data-type="module" src="./app.js"></script>',
+      "app.css": 'body { color: var(--foreground); content: "$\'literal"; }',
+      "app.js":
+        "const tpl = '<img src=\"https://example.com/x.png\">'; console.log('$&', '$`', \"$'\", tpl);",
+      "mark.svg": '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+    })
+    const result = await prepareMountedPackage(pkg)
+    expect(result.kind).toBe("ready")
+    if (result.kind === "ready") {
+      expect(result.title).toBe("student-workspace")
+      expect(result.html).toContain(
+        `<style>body { color: var(--foreground); content: "$'literal"; }</style>`,
+      )
+      expect(result.html).toContain(
+        `<script>const tpl = '<img src="https://example.com/x.png">'; console.log('$&', '$\`', "$'", tpl);</script>`,
+      )
+      expect(result.html).toContain("data:image/svg+xml;base64,")
+    }
+  })
+
+  it("refuses dynamic server packages cleanly in Slice 1", async () => {
+    const pkg = await buildStaticPackage(
+      "dynamic-app",
+      { "index.html": "<h1>hi</h1>", "server.mjs": "console.log(1)" },
+      "index.html",
+      { entry: "server.mjs", runtime: "node" },
+    )
+    const result = await prepareMountedPackage(pkg)
+    expect(result).toEqual({ kind: "refused", reason: "dynamic_standalone_only" })
+  })
+
+  it("refuses packages whose asset bytes do not match their declared SHA-256", async () => {
+    const pkg = await buildStaticPackage("tampered-app", {
+      "index.html": "<h1>original</h1>",
+    })
+    const tampered: CheckedAppPackage = {
+      ...pkg,
+      package: {
+        ...pkg.package,
+        assets: [{ path: "index.html", bytes: toBase64("<h1>tampered</h1>") }],
+      },
+    }
+    const result = await prepareMountedPackage(tampered)
+    expect(result).toEqual({ kind: "refused", reason: "digest_mismatch" })
+  })
+
+  it("refuses relative module scripts, traversal, data URIs, and unresolvable assets", async () => {
+    const modPkg = await buildStaticPackage("mod-app", {
+      "index.html": '<script type=module src="./main.mjs"></script>',
+      "main.mjs": "export const x = 1",
+    })
+    expect(await prepareMountedPackage(modPkg)).toEqual({
+      kind: "refused",
+      reason: "unsupported_module_script",
+    })
+
+    const missingPkg = await buildStaticPackage("missing-ref", {
+      "index.html": '<link rel="stylesheet" href="./missing.css">',
+    })
+    expect(await prepareMountedPackage(missingPkg)).toEqual({
+      kind: "refused",
+      reason: "unresolvable_asset",
+    })
+
+    const traversalPkg = await buildStaticPackage("escape-ref", {
+      "index.html": '<script src="../outside.js"></script>',
+    })
+    expect(await prepareMountedPackage(traversalPkg)).toEqual({
+      kind: "refused",
+      reason: "unresolvable_asset",
+    })
+
+    const dataImgPkg = await buildStaticPackage("data-img", {
+      "index.html": '<img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=">',
+    })
+    expect(await prepareMountedPackage(dataImgPkg)).toEqual({
+      kind: "refused",
+      reason: "unresolvable_asset",
+    })
+  })
+})
+
+describe("MountedAppPage (MNTAPP-003)", () => {
+  const sandbox = {
+    url: "https://sandbox.invalid/proxy.html",
+    origin: "https://sandbox.invalid",
+  }
+
+  async function mountPage(
+    appId: string,
+    gateway: unknown,
+    listing:
+      | { readonly kind: "reading" }
+      | {
+          readonly kind: "ready"
+          readonly apps: readonly {
+            readonly appId: string
+            readonly packageVersion: string
+            readonly mountedSidebar?: boolean
+          }[]
+        },
+  ) {
+    activeContainer = document.createElement("div")
+    document.body.appendChild(activeContainer)
+    activeRoot = createRoot(activeContainer)
+    await act(async () => {
+      activeRoot?.render(
+        <InstalledAppsContext.Provider
+          value={{
+            gateway: gateway as never,
+            outsideKeys: undefined,
+            sandbox,
+            installable: true,
+            requestId: () => "req-1",
+            listing,
+            mountedApps:
+              listing.kind === "ready"
+                ? listing.apps.filter((a) => a.mountedSidebar)
+                : [],
+            refresh: vi.fn(),
+            markChanged: vi.fn(),
+            setMounted: vi.fn(),
+          }}
+        >
+          <MountedAppPage appId={appId} />
+        </InstalledAppsContext.Provider>,
+      )
+    })
+    await flush()
+    return activeContainer
+  }
+
+  it("renders a single Open standalone action for dynamic apps", async () => {
+    const dynamicPkg = await buildStaticPackage(
+      "dynamic-app",
+      { "index.html": "<h1>hi</h1>", "server.mjs": "console.log(1)" },
+      "index.html",
+      { entry: "server.mjs", runtime: "node" },
+    )
+    const container = await mountPage(
+      "dynamic-app",
+      { read: vi.fn().mockResolvedValue(dynamicPkg) },
+      {
+        kind: "ready",
+        apps: [{ appId: "dynamic-app", packageVersion: "1.0.0", mountedSidebar: true }],
+      },
+    )
+    expect(
+      container.querySelector('[data-mounted-app-state="dynamic_standalone_only"]'),
+    ).not.toBeNull()
+    const standaloneButtons = [...container.querySelectorAll("button")].filter(
+      (btn) => btn.textContent?.trim() === "Open standalone",
+    )
+    expect(standaloneButtons).toHaveLength(1)
+  })
+
+  it("distinguishes app_not_installed from transient unavailable errors", async () => {
+    const first = await mountPage(
+      "gone-app",
+      {
+        read: vi
+          .fn()
+          .mockRejectedValue(new NessaRpcError("app_not_installed", "missing")),
+      },
+      { kind: "reading" },
+    )
+    expect(first.querySelector('[data-mounted-app-state="not_installed"]')).not.toBeNull()
+
+    await act(async () => {
+      activeRoot?.unmount()
+    })
+    activeRoot = undefined
+    activeContainer?.remove()
+
+    const second = await mountPage(
+      "offline-app",
+      { read: vi.fn().mockRejectedValue(new Error("offline")) },
+      { kind: "reading" },
+    )
+    expect(second.querySelector('[data-mounted-app-state="unavailable"]')).not.toBeNull()
+    const retryButtons = [...second.querySelectorAll("button")].filter(
+      (btn) => btn.textContent?.trim() === "Try again",
+    )
+    expect(retryButtons).toHaveLength(1)
+  })
+})

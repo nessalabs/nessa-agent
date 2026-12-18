@@ -596,6 +596,9 @@ function startWindow(
                                                                               outsideKeys={
                                                                                 dependencies.outsideKeys
                                                                               }
+                                                                              sandbox={
+                                                                                dependencies.pageSandbox
+                                                                              }
                                                                             >
                                                                               <Agent37Provider
                                                                                 gateway={

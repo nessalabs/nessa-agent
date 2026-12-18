@@ -30,6 +30,8 @@ import { selectFailure } from "../workspace/adapters/store/selectors"
 import { startupFailureCode } from "../workspace/ui/startup-failure"
 import { ShareHost, SharedWithYouPage, SharedWithYouRow } from "../shares"
 import { LibraryRow, loadLibraryPage } from "../library"
+import { MountedAppPage } from "../installed-apps/ui/mounted-app-page"
+import { MountedAppRows } from "../installed-apps/ui/mounted-app-rows"
 import { ConnectingSplash, useConnecting } from "./connecting-splash"
 import { StartupFallback } from "./startup-fallback"
 
@@ -76,6 +78,12 @@ const placeViews = {
   ),
 }
 
+const renderMountedApp = (appId: string) => (
+  <SurfaceBoundary key={appId} place="inline">
+    <MountedAppPage appId={appId} />
+  </SurfaceBoundary>
+)
+
 /** What the whole window reads: answers to decisions, and what is shared. */
 function WindowProviders({ children }: { children: ReactNode }) {
   return (
@@ -90,6 +98,7 @@ const sidebarRows = (
   <>
     <SharedWithYouRow />
     <LibraryRow />
+    <MountedAppRows />
   </>
 )
 
@@ -150,7 +159,11 @@ export function DesktopWindow({
         }
       >
         <PlacesAttention>
-          <PlaceContentProvider views={placeViews} rows={sidebarRows}>
+          <PlaceContentProvider
+            views={placeViews}
+            appView={renderMountedApp}
+            rows={sidebarRows}
+          >
             {layout === "sidebar" ? (
               <SessionsInSidebar {...props} />
             ) : layout === "issues" ? (

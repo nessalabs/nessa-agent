@@ -237,6 +237,7 @@ pub trait AppConversations: Send + Sync {
 pub struct Installed {
     pub app_id: String,
     pub package_version: String,
+    pub mounted_sidebar: bool,
 }
 
 /// The store could not do what was asked.
@@ -251,6 +252,11 @@ pub enum StoreRefusal {
 pub trait AppStore: Send {
     fn install(&mut self, package: &VerifiedPackage) -> Result<(), StoreRefusal>;
     fn inventory(&mut self) -> Result<Vec<Installed>, StoreRefusal>;
+    fn set_mounted(
+        &mut self,
+        app: &ExtensionAppId,
+        sidebar: bool,
+    ) -> Result<Installed, StoreRefusal>;
     fn load(&mut self, app: &ExtensionAppId) -> Result<Option<VerifiedPackage>, StoreRefusal>;
     fn remove(&mut self, app: &ExtensionAppId) -> Result<(), StoreRefusal>;
 }
@@ -289,6 +295,19 @@ pub enum AppsEvent {
     ConversationsStopped,
     /// Uninstalling deleted the app's conversations: none of it was left.
     ConversationsErased,
+    MountChangeRequested {
+        before: bool,
+        sidebar: bool,
+    },
+    MountChanged {
+        before: bool,
+        sidebar: bool,
+    },
+    MountChangeFailed {
+        before: bool,
+        sidebar: bool,
+        reason: &'static str,
+    },
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -710,6 +729,7 @@ impl InstalledApps {
         let installed = Installed {
             app_id: review.app_id.clone(),
             package_version: review.package_version.clone(),
+            mounted_sidebar: false,
         };
         // The same bytes already installed: a retry, answered as it was.
         let held = {
@@ -718,6 +738,14 @@ impl InstalledApps {
         };
         match held {
             Ok(Some(existing)) if existing.digest() == review.digest => {
+                let mounted_sidebar = self
+                    .with_store(|store| store.inventory())
+                    .await?
+                    .map_err(|_| AppsError::StorageUnavailable)?
+                    .into_iter()
+                    .find(|entry| entry.app_id == review.app_id)
+                    .map(|entry| entry.mounted_sidebar)
+                    .unwrap_or(false);
                 // The bytes match, but only a record says the operation
                 // ended: this retry's own outcome record says so.
                 self.record(
@@ -729,7 +757,10 @@ impl InstalledApps {
                         digest: review.digest,
                     },
                 )?;
-                return Ok(installed);
+                return Ok(Installed {
+                    mounted_sidebar,
+                    ..installed
+                });
             }
             Ok(Some(_)) => return Err(AppsError::AlreadyInstalled),
             Ok(None) => {}
@@ -796,6 +827,69 @@ impl InstalledApps {
         self.with_store(|store| store.inventory())
             .await?
             .map_err(|_| AppsError::StorageUnavailable)
+    }
+
+    pub async fn set_mounted(
+        &self,
+        caller: AppsCaller,
+        request_id: String,
+        app: ExtensionAppId,
+        sidebar: bool,
+    ) -> Result<Installed, AppsError> {
+        let app_id = app.as_str().to_owned();
+        let _change = self.changes.lock().await;
+        let existing = self
+            .with_store(|store| store.inventory())
+            .await?
+            .map_err(|_| AppsError::StorageUnavailable)?
+            .into_iter()
+            .find(|entry| entry.app_id == app_id)
+            .ok_or(AppsError::NotInstalled)?;
+        let before = existing.mounted_sidebar;
+        let operation_id = Uuid::new_v4().to_string();
+        self.record(
+            &operation_id,
+            &request_id,
+            &app_id,
+            &caller,
+            AppsEvent::MountChangeRequested { before, sidebar },
+        )?;
+        let outcome = self
+            .with_store(move |store| store.set_mounted(&app, sidebar))
+            .await
+            .and_then(|result| {
+                result.map_err(|refusal| match refusal {
+                    StoreRefusal::NotInstalled => AppsError::NotInstalled,
+                    StoreRefusal::AlreadyInstalled | StoreRefusal::Unavailable => {
+                        AppsError::StorageUnavailable
+                    }
+                })
+            });
+        let updated = match outcome {
+            Ok(updated) => updated,
+            Err(error) => {
+                self.record_or_log(
+                    &operation_id,
+                    &request_id,
+                    &app_id,
+                    &caller,
+                    AppsEvent::MountChangeFailed {
+                        before,
+                        sidebar,
+                        reason: reason(error),
+                    },
+                );
+                return Err(error);
+            }
+        };
+        self.record(
+            &operation_id,
+            &request_id,
+            &app_id,
+            &caller,
+            AppsEvent::MountChanged { before, sidebar },
+        )?;
+        Ok(updated)
     }
 
     /// One installed app's verified bytes.

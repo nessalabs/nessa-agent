@@ -1,12 +1,11 @@
 import { Input } from "@nessa-ui/react/input"
-import { useContext, useEffect, useId, useRef, useState } from "react"
+import { useContext, useEffect, useId, useState } from "react"
 import type { AppReview, AppServerRuntime, InstalledApp } from "@nessa/client"
 import {
   confirmAppInstall,
   handInstalledAppCredential,
   installedAppGrants,
   installedAppHasCredential,
-  keepOnlyInstalledApps,
   onInstalledAppsChanged,
   openInstalledApp,
   placeInstalledApp,
@@ -63,23 +62,24 @@ import { InstalledAppsContext } from "./installed-apps-context"
  */
 export function useInstallPage():
   ((appId: string, page: string) => Promise<boolean>) | undefined {
-  const { gateway, installable, requestId } = useContext(InstalledAppsContext)
+  const { gateway, installable, requestId, markChanged, refresh } =
+    useContext(InstalledAppsContext)
   if (!gateway || !installable) return undefined
   return async (appId, page) => {
     const { package: pkg, review } = await gateway.pageStarter(appId, "1.0.0", page)
     if (!(await confirmAppInstall(review, pkg))) return false
-    await gateway.install(pkg, review.digest, requestId())
+    markChanged()
+    try {
+      await gateway.install(pkg, review.digest, requestId())
+    } finally {
+      refresh()
+    }
     await stopInstalledApp(review.appId)
     await placeInstalledApp(review.appId, pkg, review.digest)
     await openInstalledApp(review.appId, pkg, review.digest)
     return true
   }
 }
-
-type Listing =
-  | { readonly kind: "reading" }
-  | { readonly kind: "unread" }
-  | { readonly kind: "ready"; readonly apps: readonly InstalledApp[] }
 
 /** What a new app is: a page, or a page with a server that runtime runs. */
 type Kind = "page" | AppServerRuntime
@@ -99,65 +99,37 @@ function signsIn(review: AppReview): boolean {
 type Said = { readonly tone: "problem"; readonly words: string }
 
 export function InstalledAppsTab() {
-  const { gateway, outsideKeys, requestId } = useContext(InstalledAppsContext)
-  const [listing, setListing] = useState<Listing>({ kind: "reading" })
+  const { gateway, outsideKeys, requestId, listing, refresh, markChanged, setMounted } =
+    useContext(InstalledAppsContext)
   const [running, setRunning] = useState<readonly string[]>([])
   const [busy, setBusy] = useState<string>()
   const [said, setSaid] = useState<Said>()
-  const [retry, setRetry] = useState(0)
   // Each change that finished, so an app's grants are read again after it.
   const [settled, setSettled] = useState(0)
   const [draft, setDraft] = useState("")
   const [kind, setKind] = useState<Kind>("page")
   const saidId = useId()
-  const revision = useRef(0)
-  // Changes started here, so a list read before one started is never used
-  // to remove launchers. A read a change starts comes after its gateway step.
-  const changes = useRef(0)
-
-  useEffect(() => {
-    if (!gateway) return
-    const current = ++revision.current
-    const since = changes.current
-    setListing({ kind: "reading" })
-    gateway.installed().then(
-      (apps) => {
-        if (current !== revision.current) return
-        setListing({ kind: "ready", apps })
-        // A launcher the gateway no longer lists goes: an uninstall that
-        // failed halfway, or one made from another client.
-        if (since === changes.current)
-          void keepOnlyInstalledApps(apps.map((app) => app.appId)).catch(() => undefined)
-      },
-      () => {
-        if (current === revision.current) setListing({ kind: "unread" })
-      },
-    )
-    return () => {
-      revision.current += 1
-    }
-  }, [gateway, retry])
 
   useEffect(() => {
     let live = true
-    const refresh = () =>
+    const refreshRunning = () =>
       void runningInstalledApps().then((ids) => {
         if (live) setRunning(ids)
       })
-    refresh()
-    const stop = onInstalledAppsChanged(refresh)
+    refreshRunning()
+    const stop = onInstalledAppsChanged(refreshRunning)
     return () => {
       live = false
       void stop.then((unlisten) => unlisten())
     }
   }, [])
 
-  const reread = () => setRetry((value) => value + 1)
+  const reread = refresh
   const run = async (key: string, work: () => Promise<void>) => {
     if (busy) return
     setBusy(key)
     setSaid(undefined)
-    changes.current += 1
+    markChanged()
     try {
       await work()
     } catch (cause) {
@@ -354,6 +326,17 @@ export function InstalledAppsTab() {
                       {busy === `open:${app.appId}` ? "Opening…" : "Open"}
                     </RowAction>
                   )}
+                  <RowAction
+                    disabled={!!busy}
+                    onClick={() =>
+                      void run(`mount:${app.appId}`, async () => {
+                        await setMounted(app.appId, !app.mountedSidebar)
+                      })
+                    }
+                    data-installed-app-mount={app.appId}
+                  >
+                    {app.mountedSidebar ? "Unpin" : "Pin"}
+                  </RowAction>
                   <RowAction
                     icon="delete"
                     disabled={!!busy}

@@ -3236,6 +3236,7 @@ async fn dispatch_authorized(
         | ProductMethod::AppsInstalled
         | ProductMethod::AppsRead
         | ProductMethod::AppsUninstall
+        | ProductMethod::AppsSetMounted
         | ProductMethod::AppsIssueCredential
         | ProductMethod::AppsRevokeCredentials
         | ProductMethod::AppsStop

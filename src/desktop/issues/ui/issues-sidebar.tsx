@@ -1,5 +1,12 @@
-import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
+import {
+  useContext,
+  useRef,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
+import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-context"
 import { SidebarFrame, openDecisions, pageNames, useSidebarView } from "../../workspace"
 import { openChannelCreation, showContent } from "../../workspace/adapters/store/commands"
 import { IconButton } from "../../ui/icon-button"
@@ -68,6 +75,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   const counts = projectCounts(copies, useProjectOf())
   const groups = projectGroups(channels, computers, filter)
   const sidebar = useSidebarView()
+  const { mountedApps } = useContext(InstalledAppsContext)
   const current = sidebar && sidebar.state.view !== "tasks" ? null : placeOf(shown)
   const tree = useRef<HTMLDivElement>(null)
   useRowFocusKept(tree, "[data-row]")
@@ -132,6 +140,20 @@ export function IssuesSidebar({ open }: { open: boolean }) {
               onClick={() => sidebar.dispatch({ type: "showLibrary" })}
             />
           ) : null}
+          {sidebar
+            ? mountedApps.map((app) => (
+                <PlaceRow
+                  key={app.appId}
+                  glyph="library"
+                  label={app.appId}
+                  current={
+                    sidebar.state.view === "app" && sidebar.state.appId === app.appId
+                  }
+                  count=""
+                  onClick={() => sidebar.dispatch({ type: "showApp", appId: app.appId })}
+                />
+              ))
+            : null}
         </ul>
         {groups.map((group) => (
           <ProjectGroupRows

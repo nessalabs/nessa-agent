@@ -1330,6 +1330,7 @@ export function fakeGateway(
 function fakeApps(): import("@nessa/client").AppsApi {
   type Checked = import("@nessa/client").CheckedAppPackage
   const installed = new Map<string, Checked>()
+  const mounted = new Set<string>()
   const checked = (appId: string, packageVersion: string): Checked => ({
     package: {
       manifest: btoa(JSON.stringify({ appId, packageVersion })),
@@ -1368,6 +1369,7 @@ function fakeApps(): import("@nessa/client").AppsApi {
         .map(({ review }) => ({
           appId: review.appId,
           packageVersion: review.packageVersion,
+          ...(mounted.has(review.appId) ? { mountedSidebar: true as const } : {}),
           // A starter signs in to nothing, so it starts no chats.
           conversations: 0,
           running: 0,
@@ -1378,7 +1380,19 @@ function fakeApps(): import("@nessa/client").AppsApi {
       if (!app) throw new Error("app_not_installed")
       return app
     },
+    setMounted: async (appId, sidebar) => {
+      const app = installed.get(appId)
+      if (!app) throw new Error("app_not_installed")
+      if (sidebar) mounted.add(appId)
+      else mounted.delete(appId)
+      return {
+        appId: app.review.appId,
+        packageVersion: app.review.packageVersion,
+        ...(sidebar ? { mountedSidebar: true as const } : {}),
+      }
+    },
     uninstall: async (appId) => {
+      mounted.delete(appId)
       if (!installed.delete(appId)) throw new Error("app_not_installed")
     },
     // A starter asks for nothing, so it has nothing to sign in for.

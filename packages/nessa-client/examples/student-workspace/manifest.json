@@ -1,0 +1,15 @@
+{
+  "schemaVersion": 1,
+  "appId": "student-workspace",
+  "packageVersion": "0.1.0",
+  "entrypoint": "index.html",
+  "icon": null,
+  "requestedCapabilities": [],
+  "assets": [
+    {
+      "path": "index.html",
+      "sizeBytes": 180593,
+      "sha256": "c5b639543630c6580e2bd6e9cfbc94358f99ca2f7638f34f3da1f9c138654e33"
+    }
+  ]
+}

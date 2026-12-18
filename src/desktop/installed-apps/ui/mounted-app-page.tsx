@@ -1,0 +1,261 @@
+import { useContext, useEffect, useRef, useState } from "react"
+import { Button } from "@nessa-ui/react/button"
+import { EmptyState } from "@nessa-ui/react/empty-state"
+import { FailureArt, FailureState } from "@nessa-ui/react/failure-art"
+import { NessaRpcError } from "@nessa/client"
+import { hasNativeHost, openInstalledApp, placeInstalledApp } from "../../../host"
+import { openInBrowser } from "../../settings/adapters/boat-gateway"
+import { CopyErrorDetails } from "../../ui/copy-error-details"
+import { SandboxedDocumentFrame } from "../../widgets/app/ui/sandboxed-document-frame"
+import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
+import { prepareMountedPackage } from "../model/mounted-package"
+import { InstalledAppsContext } from "./installed-apps-context"
+import "./mounted-app-page.css"
+
+const openExternalLink = openInBrowser(hasNativeHost())
+
+type MountPhase =
+  | { readonly kind: "no_sandbox" }
+  | { readonly kind: "loading" }
+  | { readonly kind: "ready"; readonly html: string; readonly title: string }
+  | { readonly kind: "dynamic_standalone_only" }
+  | { readonly kind: "not_installed" }
+  | { readonly kind: "unshowable"; readonly message: string; readonly details: string }
+  | { readonly kind: "unavailable"; readonly message: string; readonly details: string }
+  | { readonly kind: "crashed" }
+
+export function MountedAppPage({ appId }: { appId: string }) {
+  const { gateway, sandbox, installable, listing } = useContext(InstalledAppsContext)
+  const sidebar = useSidebarView()
+  const [phase, setPhase] = useState<MountPhase>(() =>
+    sandbox ? { kind: "loading" } : { kind: "no_sandbox" },
+  )
+  const [reloadNonce, setReloadNonce] = useState(0)
+  const [standaloneError, setStandaloneError] = useState<string | null>(null)
+  const ownerRef = useRef({ mounted: true, appId })
+  ownerRef.current = { mounted: true, appId }
+
+  useEffect(() => {
+    ownerRef.current = { mounted: true, appId }
+    setStandaloneError(null)
+    return () => {
+      ownerRef.current = { mounted: false, appId }
+    }
+  }, [appId])
+
+  useEffect(() => {
+    if (listing.kind !== "ready") return
+    const stillPresent = listing.apps.some(
+      (entry) => entry.appId === appId && entry.mountedSidebar === true,
+    )
+    if (!stillPresent) {
+      sidebar?.dispatch({ type: "appRemoved", appId })
+    }
+  }, [listing, appId, sidebar])
+
+  useEffect(() => {
+    if (!sandbox) {
+      setPhase({ kind: "no_sandbox" })
+      return
+    }
+    if (!gateway) {
+      setPhase({
+        kind: "unavailable",
+        message: "Connect a gateway to open this app.",
+        details: "gateway_disconnected",
+      })
+      return
+    }
+    let cancelled = false
+    setPhase({ kind: "loading" })
+
+    gateway
+      .read(appId)
+      .then(async (checked) => {
+        if (cancelled) return
+        const prepared = await prepareMountedPackage(checked)
+        if (cancelled) return
+        if (prepared.kind === "ready") {
+          setPhase({ kind: "ready", html: prepared.html, title: prepared.title })
+          return
+        }
+        if (prepared.reason === "dynamic_standalone_only") {
+          setPhase({ kind: "dynamic_standalone_only" })
+          return
+        }
+        setPhase({
+          kind: "unshowable",
+          message:
+            prepared.reason === "digest_mismatch"
+              ? "This app failed package integrity verification."
+              : "This app cannot be displayed inside the sidebar sandbox.",
+          details: prepared.reason,
+        })
+      })
+      .catch((cause: unknown) => {
+        if (cancelled) return
+        const code = cause instanceof NessaRpcError ? cause.code : undefined
+        if (code === "app_not_installed") {
+          setPhase({ kind: "not_installed" })
+        } else {
+          const details =
+            code ??
+            (cause instanceof Error && cause.message ? cause.message : "unavailable")
+          setPhase({
+            kind: "unavailable",
+            message: "Could not load this app right now. Your pin is kept.",
+            details,
+          })
+        }
+      })
+
+    return () => {
+      cancelled = true
+    }
+  }, [appId, gateway, sandbox, reloadNonce])
+
+  const handleOpenStandalone = () => {
+    if (!gateway || !installable) return
+    const targetAppId = appId
+    setStandaloneError(null)
+    void gateway
+      .read(targetAppId)
+      .then(async (checked) => {
+        if (!ownerRef.current.mounted || ownerRef.current.appId !== targetAppId) return
+        await placeInstalledApp(targetAppId, checked.package, checked.review.digest)
+        if (!ownerRef.current.mounted || ownerRef.current.appId !== targetAppId) return
+        await openInstalledApp(targetAppId, checked.package, checked.review.digest)
+      })
+      .catch(() => {
+        if (!ownerRef.current.mounted || ownerRef.current.appId !== targetAppId) return
+        setStandaloneError("Could not open this app in a standalone window.")
+      })
+  }
+
+  return (
+    <div className="mounted-app-page" data-mounted-app={appId}>
+      <div className="mounted-app-body">
+        {phase.kind === "ready" && sandbox ? (
+          <SandboxedDocumentFrame
+            key={`${appId}:${reloadNonce}`}
+            html={phase.html}
+            title={phase.title}
+            sandbox={sandbox}
+            className="mounted-app-frame"
+            injectHostTokens
+            onOpenLink={(url) => void openExternalLink(url)}
+            onTimeout={() =>
+              setPhase({
+                kind: "unshowable",
+                message: "This app timed out while starting its sandbox.",
+                details: "sandbox_proxy_timeout",
+              })
+            }
+            onCrashed={() => setPhase({ kind: "crashed" })}
+            dataAttributes={{ "data-mounted-app-frame": appId }}
+          />
+        ) : phase.kind === "loading" ? (
+          <div className="mounted-app-state" data-mounted-app-state="loading">
+            <EmptyState
+              title={`Loading ${appId}…`}
+              description="Verifying the app package before opening it."
+            />
+          </div>
+        ) : phase.kind === "no_sandbox" ? (
+          <div
+            className="mounted-app-state"
+            role="alert"
+            data-mounted-app-state="no_sandbox"
+          >
+            <FailureState
+              title="Sandbox unavailable"
+              description="Mounted apps need an isolated sandbox origin to open in this window."
+              copy={<CopyErrorDetails details="no_sandbox" />}
+            />
+          </div>
+        ) : phase.kind === "dynamic_standalone_only" ? (
+          <div
+            className="mounted-app-state"
+            data-mounted-app-state="dynamic_standalone_only"
+          >
+            <EmptyState
+              media={<FailureArt scene="bridge" />}
+              title="Opens in its own window"
+              description={
+                standaloneError ??
+                "This app runs a local server rather than a static sidebar page."
+              }
+              action={
+                installable ? (
+                  <Button variant="outline" size="sm" onClick={handleOpenStandalone}>
+                    Open standalone
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
+        ) : phase.kind === "not_installed" ? (
+          <div
+            className="mounted-app-state"
+            role="alert"
+            data-mounted-app-state="not_installed"
+          >
+            <FailureState
+              title="App is no longer installed"
+              description="This app was removed from the gateway."
+              copy={<CopyErrorDetails details="app_not_installed" />}
+            />
+          </div>
+        ) : phase.kind === "crashed" ? (
+          <div
+            className="mounted-app-state"
+            role="alert"
+            data-mounted-app-state="crashed"
+          >
+            <FailureState
+              title="This app stopped unexpectedly"
+              description="Reload to start a fresh sandbox."
+              copy={<CopyErrorDetails details="sandbox_app_left" />}
+              action={
+                <Button
+                  variant="outline"
+                  size="sm"
+                  onClick={() => setReloadNonce((n) => n + 1)}
+                >
+                  Reload
+                </Button>
+              }
+            />
+          </div>
+        ) : phase.kind === "unshowable" || phase.kind === "unavailable" ? (
+          <div
+            className="mounted-app-state"
+            role="alert"
+            data-mounted-app-state={phase.kind}
+          >
+            <FailureState
+              title={
+                phase.kind === "unshowable"
+                  ? "Couldn’t open this app"
+                  : "Couldn’t reach this app"
+              }
+              description={phase.message}
+              copy={<CopyErrorDetails details={phase.details} />}
+              action={
+                phase.kind === "unavailable" ? (
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    onClick={() => setReloadNonce((n) => n + 1)}
+                  >
+                    Try again
+                  </Button>
+                ) : undefined
+              }
+            />
+          </div>
+        ) : null}
+      </div>
+    </div>
+  )
+}

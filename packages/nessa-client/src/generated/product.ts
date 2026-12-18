@@ -3298,6 +3298,23 @@ export interface InstalledApp {
   conversations?: number
   /** How many of the app's conversations are running a turn now. Absent when they could not be counted. */
   running?: number
+  /** Whether this app is pinned into the desktop sidebar. */
+  mountedSidebar?: boolean
+}
+/** Pin or unpin an installed app in the desktop sidebar (apps.setMounted). */
+export interface AppsSetMountedParams {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  /** The app's identity. */
+  appId: string
+  /** True to pin the app in the sidebar; false to unpin it. */
+  sidebar: boolean
+}
+/** The updated installed app after apps.setMounted. */
+export interface AppsSetMountedResult {
+  /** Stable action identifier retained for retries of one logical command. */
+  requestId: string
+  app: InstalledApp
 }
 /** The app apps.install installed. */
 export interface AppsInstallResult {
@@ -9432,7 +9449,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 327,
+  maxReadyMethods: 328,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -9787,6 +9804,7 @@ export const ProductMethod = {
   AppsInstalled: "apps.installed",
   AppsRead: "apps.read",
   AppsUninstall: "apps.uninstall",
+  AppsSetMounted: "apps.setMounted",
   AppsIssueCredential: "apps.issueCredential",
   AppsRevokeCredentials: "apps.revokeCredentials",
   AppsStop: "apps.stop",
@@ -10139,6 +10157,7 @@ export const productReadyMethods = [
   "apps.installed",
   "apps.read",
   "apps.uninstall",
+  "apps.setMounted",
   "apps.issueCredential",
   "apps.revokeCredentials",
   "apps.stop",
@@ -10470,6 +10489,7 @@ export const productMethodGrants = {
   "apps.installed": "credential.manage",
   "apps.read": "credential.manage",
   "apps.uninstall": "credential.manage",
+  "apps.setMounted": "credential.manage",
   "apps.issueCredential": "credential.manage",
   "apps.revokeCredentials": "credential.manage",
   "apps.stop": "credential.manage",

@@ -849,7 +849,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 327,
+          "maxItems": 328,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -8721,9 +8721,56 @@
           "type": "integer",
           "minimum": 0,
           "description": "How many of the app's conversations are running a turn now. Absent when they could not be counted."
+        },
+        "mountedSidebar": {
+          "type": "boolean",
+          "description": "Whether this app is pinned into the desktop sidebar."
         }
       },
       "required": ["appId", "packageVersion"]
+    },
+    "AppsSetMountedParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Pin or unpin an installed app in the desktop sidebar (apps.setMounted).",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "appId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "pattern": "^[a-z0-9][a-z0-9_-]*$",
+          "description": "The app's identity."
+        },
+        "sidebar": {
+          "type": "boolean",
+          "description": "True to pin the app in the sidebar; false to unpin it."
+        }
+      },
+      "required": ["requestId", "appId", "sidebar"]
+    },
+    "AppsSetMountedResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The updated installed app after apps.setMounted.",
+      "properties": {
+        "requestId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "Stable action identifier retained for retries of one logical command."
+        },
+        "app": { "$ref": "#/$defs/InstalledApp" }
+      },
+      "required": ["requestId", "app"]
     },
     "AppsInstallResult": {
       "type": "object",

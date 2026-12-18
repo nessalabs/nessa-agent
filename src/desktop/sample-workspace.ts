@@ -26,6 +26,8 @@ import {
   type InMemoryArtifacts,
   type InMemorySource,
 } from "./workspace/sample"
+import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
+import { sampleInstalledApps } from "./installed-apps/adapters/sample-installed-apps"
 import type { ChangesSource, DecisionSource, TerminalSource } from "./workspace"
 
 export interface SampleTimers {
@@ -50,6 +52,7 @@ export interface SampleParts {
   readonly changes: ChangesSource
   readonly artifacts: InMemoryArtifacts
   readonly terminals: TerminalSource
+  readonly installedApps: InstalledAppsGateway
 }
 
 export type SampleWorkspace = (timers: SampleTimers) => SampleParts
@@ -84,5 +87,6 @@ export const sampleWorkspace: SampleWorkspace = ({ now, after }) => {
       digestOf: sampleArtifactDigest,
     }),
     terminals: inMemoryTerminals({ now }),
+    installedApps: sampleInstalledApps(),
   }
 }
