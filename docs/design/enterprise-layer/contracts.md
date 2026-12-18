@@ -112,13 +112,23 @@ InviteToken         { enterprise, enterprise_name, invite, organization_name, ex
 InviteRef           first 16 bytes of SHA-256(`nessa-invite-ref/v1` ‖ invite id), Crockford
                     base32 (the invite id as its UTF-8 bytes, no length prefix): names an open invite in a view without carrying the invite id,
                     which is a bearer secret until used (ENT-1c-iv)
-AuthorityAuditEntry { at_ms, initiator: Option<Initiator>, event }: one per authority, not
+AuthorityAuditEntry { at_ms, initiator: Option<Operator>, event }: one per authority, not
                     per enterprise, since one keyring signs for every enterprise it serves.
-                    event: RotationAsked { from } | KeyRotated { asked, epoch, from, to,
+                    event: RotationAsked { from } | KeyRotated { asked, epoch, rotation,
                     before, after } | RotationNotMade { asked, reason: Moved | Deposed |
-                    Unavailable } | RotationFound { epoch?, from, to }. `restored` refuses a
-                    history where a KeyRotated names an ask that is missing, settled twice or
-                    has another `from` (ENT-1c-viii)
+                    Unavailable } | RotationFound { asked?, epoch?, rotation }. `asked` is
+                    the ask's AuditNumber, which the store gives each entry (1, 2, ...).
+                    `Operator` is the enterprise domain's copy of the deployment
+                    `Initiator` (`application::operator_of`), since the domain may not
+                    name an application type. `AuthorityHistory::restored` and `append`
+                    refuse an impossible history: a settlement naming a missing or settled
+                    ask, another operator or another `from`; an ask with no operator; a
+                    `RotationFound` with an operator but no ask; a second rotation from a key
+                    already audited (every key is fresh, so a key is rotated away once); a
+                    `KeyRotated` whose keyring revision does not move forward.
+                    `AuthorityHistory::reconcile(kept)` plans the settling entries, or refuses
+                    when a kept rotation cannot be audited
+                    (ENT-1c-viii-a)
 ```
 
 `EnterpriseView` gains, signed with the rest of the view:
@@ -246,7 +256,7 @@ Track G does today, and the new cross-organization permits add the
 | `AuthorityApply` | organization (same move) | `apply(org, change)` with the organization as actor (`Publish`, `Leave`), `bind(org, binding, email?, displayName)` | `ApplyAnswer`: `Committed`, `Unchanged`, `Refused(reason)`, `Busy` (contention outlasted the retries), `Unreachable` (store or transport down); `bind` answers `OrgBindAnswer` (today's gateway `BindAnswer`, renamed in the move): `Bound(person)` in place of `Committed`/`Unchanged` |
 | `JoinTarget` | organization (same file, ENT-1c-v) | `join(acceptance)`: the caller hands over the acceptance only; the implementation signs the caller proof with the organization's own statement signer | `JoinAnswer`: `Joined { enterprise, revision }`, `Refused(reason)`, `Busy`, `Unreachable` |
 | `CallerCheck` | authority (ENT-1c-iii) | `check(observed_channel, frame, now)`: section 6's check in its order, with the audience (`AuthorityAddress.origin`) given at construction and the nonce seen set inside the adapter, one per term | `Caller`, or `CallerRefused` (`unauthenticated` or `session_invalid` on the wire; `unavailable` when the store cannot be read) |
-| `AuthorityAudit` | authority (ENT-1c-viii) | `append(entry)`, `read()`, over the same fenced store as enterprise writes (SQL table `authority_audit`) | appended; `Deposed` when the store's fence moved past the writer's epoch, so a replica or one-shot that lost the lease appends nothing; `Unavailable` |
+| `AuthorityAudit` | authority (ENT-1c-viii) | `append(Vec<AuthorityAppend>)` (all or none in one fenced write; the store stamps the time under its write row and gives the numbers, so a reconcile plan lands whole), `read() -> AuthorityHistory`, over the same fenced store as enterprise writes (SQL table `authority_audit`) | `Appended(numbers)`; `Refused(impossible)` (nothing written); `Deposed` when the store's fence moved past the writer's epoch, so a replica or one-shot that lost the lease appends nothing (SQL only: the in-memory store has no fence); `Unavailable` |
 | `OrganizationRegistry` | organization (`nessa-auth`) | `snapshot(org)`: registry revision, active people (admin or not, external subject, name), active teams with their closure members, rule; `set_rule(org, initiator, base revision, rule?)`, `note_leave(org, initiator, at)` and `settle_leave(org, noted revision, outcome)` (who asked to leave and what came of it: leaving, refused with its code, or unanswered) | a snapshot, or the new revision; `NotMember`, `RevisionConflict { revision }`, `Capacity`, `Unavailable` |
 
 The embedded authority (enterprise of one) implements the authority ports in
@@ -374,11 +384,14 @@ organization, request and admin change it was made for.
 | `request` | SHA-256 of the canonical bytes of `{ id, method, params }`, the frame without `proof` | the decoded frame |
 | `issuedAtMs` | the statement's issue time | the statement envelope |
 | `nonce` | 16 random bytes, new per call | the frame's `proof.nonce` |
-| `intent` | `enterprise.admin` only: `admin_intent(enterprise, audience, change, expectedRevision)` = SHA-256 of the canonical bytes of `{ tag: nessa-enterprise-admin-intent/v1, enterprise, audience, change }` followed by `expectedRevision` as 8 bytes big-endian, so a token is good for one change, at one revision, in one enterprise, at one authority; absent otherwise | the decoded `admin` params |
+| `intent` | `enterprise.admin` only: `admin_intent(enterprise, audience, change, expectedRevision)` = SHA-256 of the canonical bytes of `{ tag: nessa-enterprise-admin-intent/v1, enterprise, audience, change }` followed by `expectedRevision` as 8 bytes big-endian, so a token is good for one change, at one revision, in one enterprise, at one authority; `null` in the canonical bytes otherwise | the decoded `admin` params |
 
-`caller_proof_bytes` is the view's canonical encoding with the domain tag
-`nessa-enterprise-caller/v1` as its first field; `claim()` is its SHA-256.
-`admin_intent` is the one owner of the intent hash, used by serve's check and by
+`caller_proof_bytes` is the view's canonical encoding of the fields with the
+domain tag `nessa-enterprise-caller/v1` as a `tag` field and the digests and
+nonce in base64url without padding; `claim` is its SHA-256. Both, and `admin_intent`, live in
+`nessa_enterprise::infrastructure::caller_proof` (the canonical encoder and
+the hash are infrastructure; the domain holds `CallerProof`, `Observed` and
+`AuthorityAddress`). `admin_intent` is the one owner of the intent hash, used by serve's check and by
 the relaying gateway when it asks for the admin's ID token. The generator's
 vectors hold the canonical bytes and claims (each field changed alone, intent
 present and absent), checked in Rust and Node.
@@ -404,15 +417,17 @@ request hash covers it: a join has no separate proof.
    `acceptance.current_enterprise`. Never `acceptance.keys`: those are what the
    join installs. No holder, or one of the wrong kind, is `unauthenticated`; a
    store that cannot be read is `unavailable`.
-4. **Claim.** The statement's claim equals `CallerProof::expected(observed,
-   statement, nonce).claim()`; this compares channel, audience, request and
+4. **Claim.** The statement's claim equals `claim(&CallerProof::expected(
+   observed, organization, issued_at_ms, nonce))`, with organization and issue
+   time from the envelope; this compares channel, audience, request, nonce and
    intent.
 5. **Nonce.** `(organization, nonce)` was not accepted before in this replica's
    term. The seen set is in memory and drops an entry at `until` plus the clock
    skew. A new leader starts empty: within the 60 s life a replay to it can come
-   only over the same channel (step 4), and every organization write answers the
-   same when repeated (publish, bind, offer, leave), so a replay re-reads or
-   re-answers and never writes twice.
+   only over the same channel (step 4). The stores keep it from writing twice,
+   which the model assumes: a repeated publish, bind, offer or leave answers
+   Unchanged, an admin change carries its expected revision, and a join finds
+   its organization already taken (`OrganizationNotFree`).
 6. **Admin session.** For `enterprise.admin`, the ID token verifies against the
    holding record's `IdentitySource` (signature by its JWKS, `exp`, `iat` within
    10 minutes) with `nonce == base64url(intent)`, and the person is resolved by
@@ -427,8 +442,9 @@ how a joining organization's enterprise of one reaches the served store, a real
 organization's join answers `unauthenticated` (fail closed); the eval build
 seeds the fixture organizations' enterprises of one (section 10). Model
 `CallerProof` (`docs/state/services/enterprise/caller-proof.md`): ChannelBound,
-AudienceBound, OrganizationBound, AdminIntentBound, JoinKeyHeldByStore,
-OnceWithinTerm, one negative control each.
+OrganizationBound (stated over what the organization sent: audience, key, join
+key and claim comparison each have a control that breaks it),
+AdminIntentBound, AdminRelayedByOwnOrg and OnceWithinTerm.
 
 ## 7. Product methods
 
@@ -661,16 +677,19 @@ old one. An organization that fetched no view in that window fails TLS
   (the leader and every standby); it takes the lease with
   `leader::lead_now(Wait::No)` and otherwise fails with "another replica leads
   this deployment", writing nothing. Initiator:
-  `Initiator::operator(account_name::login())`; no login refuses. It
+  `operator_of(&Initiator::operator(account_name::login())?)`; no login refuses. It
   reconciles, appends `RotationAsked { from }` (a failed or deposed append stops
   it: nothing rotates), calls `AuthoritySigner::rotate(epoch, from)`, appends
   `KeyRotated` or `RotationNotMade::Moved` (a lease lost after the ask appends
   nothing: the next reconcile settles the ask `Deposed`), and prints the
-  evidence as JSON. Reconcile matches each kept rotation with no `KeyRotated`
-  to the newest open `RotationAsked` with the same `from`, keeping its
-  initiator, or records `RotationFound` with no initiator. Model: the existing
-  `AuthorityKeyRotation` gains EveryRotationAudited, InitiatorNeverInvented,
-  AuditNamesOnlyMade, DeposedNeverAudits.
+  evidence as JSON. Reconcile (`AuthorityHistory::reconcile`) records each kept
+  rotation with no entry as `RotationFound`, settling the newest open
+  `RotationAsked` with the same `from` and keeping its operator, or with no
+  ask and no operator; then it settles every ask still open as
+  `RotationNotMade::Deposed` (no run is in flight while a run holds the lease).
+  Model: `AuthorityRotationAudit` (its own page, linked from the key rotation
+  page) with EveryRotationAudited, InitiatorNeverInvented,
+  EveryRotationAttributed, AuditNamesOnlyMade, DeposedNeverAudits, SettledOnce.
 
 ### Serve in the eval world (ENT-1c-ix, replacing the stand-in above)
 

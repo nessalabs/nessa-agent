@@ -14,6 +14,15 @@ import {
 
 const PROVIDERS = ["codex", "claude", "opencode", "kiro"] as const
 
+function reviewedTool(provider: (typeof PROVIDERS)[number]) {
+  return provider === "claude"
+    ? {
+        kind: "edit",
+        rawInput: { file_path: "notes.txt", old_string: "draft", new_string: "final" },
+      }
+    : { kind: "execute", rawInput: { command: "node --version" } }
+}
+
 export default story(
   {
     rule: "TURN-001",
@@ -37,7 +46,7 @@ export default story(
     },
   },
   async ({ world, people, abort }) => {
-    const client = await people.owner.app()
+    let client = await people.owner.app()
     const sessions = new Map<
       (typeof PROVIDERS)[number],
       {
@@ -91,8 +100,7 @@ export default story(
             {
               do: "permission",
               title: reviewTitle,
-              kind: "execute",
-              rawInput: { command: "node --version" },
+              ...reviewedTool(provider),
               allow: [
                 { do: "text", chunks: ["provider-tool:", "${session.id}"] },
                 { do: "end" },
@@ -144,6 +152,7 @@ export default story(
     }
 
     await world.server.restart()
+    client = await people.owner.app()
 
     for (const provider of PROVIDERS) {
       const state = sessions.get(provider)
@@ -190,27 +199,40 @@ export default story(
       agentControlDir(world.gateway.namespace, "kiro"),
       "mode-elsewhere",
     )
+    const handoffsBefore = kiroView.handoffs.length
     writeFileSync(modeElsewhere, "")
     try {
-      const answer = await client.conversation
+      await client.conversation
         .setModel(kiroState.conversationId, kiroOther.modelId)
         .then(
-          () => "applied",
-          (error: { readonly code?: string; readonly message?: string }) =>
-            error.code ?? error.message ?? "error",
+          () => undefined,
+          (error: { readonly code?: string }) => {
+            assert.equal(error.code, "model_change_uncertain")
+          },
         )
-      assert.notEqual(answer, "applied")
     } finally {
       rmSync(modeElsewhere, { force: true })
     }
 
-    await waitFor(
-      async () => (await client.conversation.read(kiroState.conversationId)).modelChange,
-      (pending) => pending === undefined,
+    const kiroAfter = await waitFor(
+      () => client.conversation.read(kiroState.conversationId),
+      (view) =>
+        view.modelChange === undefined && view.runtime?.model === kiroOther.modelId,
       abort,
-      "kiro refused mode-elsewhere change to settle",
+      "idle kiro chat to hand off to the asked model after mode-elsewhere (MODEL-010)",
     )
-    const kiroAfter = await client.conversation.read(kiroState.conversationId)
-    assert.equal(kiroAfter.runtime?.model, kiroCurrent.modelId)
+    assert.equal(kiroAfter.runtime?.agent, "kiro")
+    assert.deepEqual(
+      kiroAfter.handoffs
+        .slice(handoffsBefore)
+        .map((each) => [each.kind, each.from, each.to]),
+      [
+        [
+          "switch",
+          { agent: "kiro", model: kiroCurrent.modelId },
+          { agent: "kiro", model: kiroOther.modelId },
+        ],
+      ],
+    )
   },
 )

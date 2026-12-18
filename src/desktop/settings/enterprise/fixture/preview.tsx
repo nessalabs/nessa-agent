@@ -102,7 +102,16 @@ const answers: Readonly<Record<PreviewState, () => Promise<EnterpriseStatusResul
 const params = new URLSearchParams(window.location.search)
 const asked = params.get("state")
 const state = previewStates.find((each) => each === asked) ?? "served"
-const gateway: EnterpriseGateway = { status: answers[state] }
+const gateway: EnterpriseGateway = {
+  status: answers[state],
+  rule: async () => ({
+    revision: 1,
+    chosen: false,
+    rule: { listed: true, sharingOut: true, sharingIn: true },
+  }),
+  setRule: async (revision) => revision + 1,
+  leave: async () => {},
+}
 
 function Preview() {
   return (
@@ -128,6 +137,7 @@ function Preview() {
                 enterpriseFailure,
               )}
               reread={() => {}}
+              onOpen={() => {}}
             />
           </div>
         ) : (

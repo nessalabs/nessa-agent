@@ -4678,5 +4678,208 @@
     "domain": "nessa-enterprise-view/v1",
     "public": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
     "signature": "1X8M_OhcUBm8rTecPBjFjGkZ7AMvC-fYbcPbjg6WQLhGxGuUhhiT1AcOysEIboAKNzwK4mAMllgAo1WRQrBHDw"
-  }
+  },
+  "callerProofs": [
+    {
+      "name": "an admin call",
+      "value": {
+        "tag": "nessa-enterprise-caller/v1",
+        "channel": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+        "audience": "https://authority.example",
+        "organization": "o1",
+        "request": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+        "issuedAtMs": 1000,
+        "nonce": "AwMDAwMDAwMDAwMDAwMDAw",
+        "intent": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ"
+      },
+      "canonical": "{\"audience\":\"https://authority.example\",\"channel\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\",\"intent\":\"BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ\",\"issuedAtMs\":1000,\"nonce\":\"AwMDAwMDAwMDAwMDAwMDAw\",\"organization\":\"o1\",\"request\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\",\"tag\":\"nessa-enterprise-caller/v1\"}",
+      "claim": "1n1ylhDcPQ3SpED8eZh8FaER0JbJIhVmvp2QvsV_OKw"
+    },
+    {
+      "name": "a call with no intent",
+      "value": {
+        "tag": "nessa-enterprise-caller/v1",
+        "channel": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+        "audience": "https://authority.example",
+        "organization": "o1",
+        "request": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+        "issuedAtMs": 1000,
+        "nonce": "AwMDAwMDAwMDAwMDAwMDAw",
+        "intent": null
+      },
+      "canonical": "{\"audience\":\"https://authority.example\",\"channel\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\",\"intent\":null,\"issuedAtMs\":1000,\"nonce\":\"AwMDAwMDAwMDAwMDAwMDAw\",\"organization\":\"o1\",\"request\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\",\"tag\":\"nessa-enterprise-caller/v1\"}",
+      "claim": "lTHA35XR7kVhIKidNM1x4t0Uo5n0c8k-j6ulZ6y8mYw"
+    },
+    {
+      "name": "another channel",
+      "value": {
+        "tag": "nessa-enterprise-caller/v1",
+        "channel": "BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU",
+        "audience": "https://authority.example",
+        "organization": "o1",
+        "request": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+        "issuedAtMs": 1000,
+        "nonce": "AwMDAwMDAwMDAwMDAwMDAw",
+        "intent": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ"
+      },
+      "canonical": "{\"audience\":\"https://authority.example\",\"channel\":\"BQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQUFBQU\",\"intent\":\"BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ\",\"issuedAtMs\":1000,\"nonce\":\"AwMDAwMDAwMDAwMDAwMDAw\",\"organization\":\"o1\",\"request\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\",\"tag\":\"nessa-enterprise-caller/v1\"}",
+      "claim": "IxuXL7Fs0AMUpP410zy-49KcRnJ9Eu0jftJD6TiE9dc"
+    },
+    {
+      "name": "another audience",
+      "value": {
+        "tag": "nessa-enterprise-caller/v1",
+        "channel": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+        "audience": "https://other.example",
+        "organization": "o1",
+        "request": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+        "issuedAtMs": 1000,
+        "nonce": "AwMDAwMDAwMDAwMDAwMDAw",
+        "intent": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ"
+      },
+      "canonical": "{\"audience\":\"https://other.example\",\"channel\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\",\"intent\":\"BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ\",\"issuedAtMs\":1000,\"nonce\":\"AwMDAwMDAwMDAwMDAwMDAw\",\"organization\":\"o1\",\"request\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\",\"tag\":\"nessa-enterprise-caller/v1\"}",
+      "claim": "G5dffSsBVK1wNeMqcMzU8iOamxc8cEYbWU0x3E7S9_w"
+    },
+    {
+      "name": "another organization",
+      "value": {
+        "tag": "nessa-enterprise-caller/v1",
+        "channel": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+        "audience": "https://authority.example",
+        "organization": "o2",
+        "request": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+        "issuedAtMs": 1000,
+        "nonce": "AwMDAwMDAwMDAwMDAwMDAw",
+        "intent": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ"
+      },
+      "canonical": "{\"audience\":\"https://authority.example\",\"channel\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\",\"intent\":\"BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ\",\"issuedAtMs\":1000,\"nonce\":\"AwMDAwMDAwMDAwMDAwMDAw\",\"organization\":\"o2\",\"request\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\",\"tag\":\"nessa-enterprise-caller/v1\"}",
+      "claim": "g_xU159eRxZMRAfWukEH7Y_rUzljh-zx3ZZFx8kk-WY"
+    },
+    {
+      "name": "another request",
+      "value": {
+        "tag": "nessa-enterprise-caller/v1",
+        "channel": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+        "audience": "https://authority.example",
+        "organization": "o1",
+        "request": "BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY",
+        "issuedAtMs": 1000,
+        "nonce": "AwMDAwMDAwMDAwMDAwMDAw",
+        "intent": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ"
+      },
+      "canonical": "{\"audience\":\"https://authority.example\",\"channel\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\",\"intent\":\"BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ\",\"issuedAtMs\":1000,\"nonce\":\"AwMDAwMDAwMDAwMDAwMDAw\",\"organization\":\"o1\",\"request\":\"BgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgYGBgY\",\"tag\":\"nessa-enterprise-caller/v1\"}",
+      "claim": "rox_cfs5ZDHnCSemxQkE7DeLAtIrANhKpXZR4j6hCBw"
+    },
+    {
+      "name": "another issue time",
+      "value": {
+        "tag": "nessa-enterprise-caller/v1",
+        "channel": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+        "audience": "https://authority.example",
+        "organization": "o1",
+        "request": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+        "issuedAtMs": 1001,
+        "nonce": "AwMDAwMDAwMDAwMDAwMDAw",
+        "intent": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ"
+      },
+      "canonical": "{\"audience\":\"https://authority.example\",\"channel\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\",\"intent\":\"BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ\",\"issuedAtMs\":1001,\"nonce\":\"AwMDAwMDAwMDAwMDAwMDAw\",\"organization\":\"o1\",\"request\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\",\"tag\":\"nessa-enterprise-caller/v1\"}",
+      "claim": "8XNatNZTzJxr9hxmhYsfKJYsNGwtD4Arw0qt0bkbO30"
+    },
+    {
+      "name": "another nonce",
+      "value": {
+        "tag": "nessa-enterprise-caller/v1",
+        "channel": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+        "audience": "https://authority.example",
+        "organization": "o1",
+        "request": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+        "issuedAtMs": 1000,
+        "nonce": "BwcHBwcHBwcHBwcHBwcHBw",
+        "intent": "BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ"
+      },
+      "canonical": "{\"audience\":\"https://authority.example\",\"channel\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\",\"intent\":\"BAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQ\",\"issuedAtMs\":1000,\"nonce\":\"BwcHBwcHBwcHBwcHBwcHBw\",\"organization\":\"o1\",\"request\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\",\"tag\":\"nessa-enterprise-caller/v1\"}",
+      "claim": "4qAV65CokLvkFS3IpZedkbVMt1d2YlxkNlG62TvS9XE"
+    },
+    {
+      "name": "another intent",
+      "value": {
+        "tag": "nessa-enterprise-caller/v1",
+        "channel": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE",
+        "audience": "https://authority.example",
+        "organization": "o1",
+        "request": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI",
+        "issuedAtMs": 1000,
+        "nonce": "AwMDAwMDAwMDAwMDAwMDAw",
+        "intent": "CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg"
+      },
+      "canonical": "{\"audience\":\"https://authority.example\",\"channel\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\",\"intent\":\"CAgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAg\",\"issuedAtMs\":1000,\"nonce\":\"AwMDAwMDAwMDAwMDAwMDAw\",\"organization\":\"o1\",\"request\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\",\"tag\":\"nessa-enterprise-caller/v1\"}",
+      "claim": "1Y3q2NALtNwPZqnLXqtYalE4vFBnuQfuUNq6BvQu1Po"
+    }
+  ],
+  "adminIntents": [
+    {
+      "name": "an invite at revision 7",
+      "enterprise": "ent-e",
+      "audience": "https://authority.example",
+      "change": {
+        "kind": "invite",
+        "organizationName": "Acme",
+        "expiresAtMs": 5000
+      },
+      "expectedRevision": 7,
+      "canonical": "{\"audience\":\"https://authority.example\",\"change\":{\"expiresAtMs\":5000,\"kind\":\"invite\",\"organizationName\":\"Acme\"},\"enterprise\":\"ent-e\",\"tag\":\"nessa-enterprise-admin-intent/v1\"}",
+      "intent": "8Fd5Lvfd6FzJMkfnqqREN7XgN_Ymq3ixu-8upN7Y0Uo"
+    },
+    {
+      "name": "another enterprise",
+      "enterprise": "ent-f",
+      "audience": "https://authority.example",
+      "change": {
+        "kind": "invite",
+        "organizationName": "Acme",
+        "expiresAtMs": 5000
+      },
+      "expectedRevision": 7,
+      "canonical": "{\"audience\":\"https://authority.example\",\"change\":{\"expiresAtMs\":5000,\"kind\":\"invite\",\"organizationName\":\"Acme\"},\"enterprise\":\"ent-f\",\"tag\":\"nessa-enterprise-admin-intent/v1\"}",
+      "intent": "lhOn-xMhlhdybYqP-aW9GgW_Sn_uYB6kzhH8GalXAgk"
+    },
+    {
+      "name": "another audience",
+      "enterprise": "ent-e",
+      "audience": "https://other.example",
+      "change": {
+        "kind": "invite",
+        "organizationName": "Acme",
+        "expiresAtMs": 5000
+      },
+      "expectedRevision": 7,
+      "canonical": "{\"audience\":\"https://other.example\",\"change\":{\"expiresAtMs\":5000,\"kind\":\"invite\",\"organizationName\":\"Acme\"},\"enterprise\":\"ent-e\",\"tag\":\"nessa-enterprise-admin-intent/v1\"}",
+      "intent": "5Q8OgSvlTBTIf_3F07pqqkwGHnQ3mfw4Qc2Jh3Nhzmc"
+    },
+    {
+      "name": "another change",
+      "enterprise": "ent-e",
+      "audience": "https://authority.example",
+      "change": {
+        "kind": "suspend",
+        "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+      },
+      "expectedRevision": 7,
+      "canonical": "{\"audience\":\"https://authority.example\",\"change\":{\"kind\":\"suspend\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"enterprise\":\"ent-e\",\"tag\":\"nessa-enterprise-admin-intent/v1\"}",
+      "intent": "onQjH5CDdOcdLapfFup4UO30o1H3y_x36Tv9-jGZs_0"
+    },
+    {
+      "name": "another revision",
+      "enterprise": "ent-e",
+      "audience": "https://authority.example",
+      "change": {
+        "kind": "invite",
+        "organizationName": "Acme",
+        "expiresAtMs": 5000
+      },
+      "expectedRevision": 8,
+      "canonical": "{\"audience\":\"https://authority.example\",\"change\":{\"expiresAtMs\":5000,\"kind\":\"invite\",\"organizationName\":\"Acme\"},\"enterprise\":\"ent-e\",\"tag\":\"nessa-enterprise-admin-intent/v1\"}",
+      "intent": "Gbc2-PepDvLpQJFaT5wEbEzh1dBPQyoAVMPgsKMFnDw"
+    }
+  ]
 }

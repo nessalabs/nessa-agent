@@ -11,7 +11,9 @@ pub use app_registration::{
     RegistrationSite, Settled, REGISTRATION_TTL,
 };
 pub use budget::GithubRead;
-pub use connections::{GithubConnections, GithubError, GithubReadError, GithubWriteOutcome};
+pub use connections::{
+    GithubConnections, GithubError, GithubLease, GithubReadError, GithubWriteOutcome, Renewed,
+};
 pub use device_flow::{account_step, poll_step, refreshed, AccountStep, PollStep};
 pub use ports::{
     ApiFailure, AuditUnavailable, DeviceAuthorization, DeviceCode, EndCause, GithubAccess,

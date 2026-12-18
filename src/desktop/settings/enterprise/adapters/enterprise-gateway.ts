@@ -1,8 +1,12 @@
 import {
   enterpriseRefusal,
+  NessaRpcError,
   type EnterpriseApi,
   type EnterpriseErrorCode,
+  type EnterpriseLeaveErrorCode,
+  type OrgPolicyErrorCode,
 } from "@nessa/client"
+import type { LeaveRefusal, OrgRule, OrgRuleRead, RuleRefusal } from "../model/org-edit"
 import type {
   EnterpriseReadFailure,
   EnterpriseRefusal,
@@ -15,7 +19,44 @@ export interface EnterpriseClient {
 
 export interface EnterpriseGateway {
   status(): Promise<EnterpriseStatus>
+  rule(): Promise<OrgRuleRead>
+  setRule(revision: number, rule: OrgRule): Promise<number>
+  leave(): Promise<void>
 }
+
+const ruleCodes: Readonly<Record<OrgPolicyErrorCode | "forbidden", RuleRefusal>> = {
+  invalid_request: "failed",
+  revision_conflict: "conflict",
+  org_policy_capacity: "capacity",
+  org_policy_unavailable: "unavailable",
+  forbidden: "forbidden",
+}
+
+const leaveCodes: Readonly<
+  Record<EnterpriseLeaveErrorCode | EnterpriseErrorCode | "forbidden", LeaveRefusal>
+> = {
+  enterprise_of_one: "ofOne",
+  enterprise_refused: "refused",
+  enterprise_publication_too_large: "tooLarge",
+  enterprise_unavailable: "unavailable",
+  enterprise_not_configured: "unavailable",
+  forbidden: "forbidden",
+}
+
+function coded<K extends string, T extends string>(
+  table: Readonly<Record<K, T>>,
+  error: unknown,
+): T | undefined {
+  return error instanceof NessaRpcError && Object.hasOwn(table, error.code)
+    ? table[error.code as K]
+    : undefined
+}
+
+export const ruleFailure = (error: unknown): RuleRefusal =>
+  coded(ruleCodes, error) ?? "failed"
+
+export const leaveFailure = (error: unknown): LeaveRefusal =>
+  coded(leaveCodes, error) ?? "failed"
 
 const refusals: Readonly<Record<EnterpriseErrorCode, EnterpriseRefusal>> = {
   enterprise_not_configured: "notConfigured",
@@ -53,6 +94,35 @@ export function enterpriseGateway({
           fresh: status.view.fresh,
         },
       }
+    },
+    async rule() {
+      const { enterprise } = await connected()
+      const read = await enterprise.policy()
+      return {
+        revision: read.revision,
+        chosen: read.chosen,
+        rule: {
+          listed: read.rule.directory === "listed",
+          sharingOut: read.rule.sharingOut,
+          sharingIn: read.rule.sharingIn,
+        },
+      }
+    },
+    async setRule(revision, rule) {
+      const { enterprise } = await connected()
+      const saved = await enterprise.setPolicy({
+        revision,
+        rule: {
+          directory: rule.listed ? "listed" : "hidden",
+          sharingOut: rule.sharingOut,
+          sharingIn: rule.sharingIn,
+        },
+      })
+      return saved.revision
+    },
+    async leave() {
+      const { enterprise } = await connected()
+      await enterprise.leave()
     },
   }
 }

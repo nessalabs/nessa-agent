@@ -3,10 +3,19 @@ KNOWN_PUBLIC="A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
 KNOWN_SIGNATURE="1X8M_OhcUBm8rTecPBjFjGkZ7AMvC-fYbcPbjg6WQLhGxGuUhhiT1AcOysEIboAKNzwK4mAMllgAo1WRQrBHDw"
 
 
-def build(codes):
+def b64(raw):
     import base64
-    k=lambda b: base64.urlsafe_b64encode(bytes([b])*32).decode().rstrip("=")
-    sig=base64.urlsafe_b64encode(bytes([7])*64).decode().rstrip("=")
+    return base64.urlsafe_b64encode(raw).decode().rstrip("=")
+
+
+def canon(value):
+    import json
+    return json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False)
+
+
+def build(codes):
+    k=lambda b: b64(bytes([b])*32)
+    sig=b64(bytes([7])*64)
     pa="pe_"+"a"*26; pb="pe_"+"b"*26
     policy={"directory":"listed","sharingOut":"on","sharingIn":"off"}
     binding={"issuer":"https://sign-in.example","client":"nessa","subject":"sub-1"}
@@ -118,9 +127,8 @@ def build(codes):
     ]
     for code in codes:
         cases.append(S(f"error {code}",{"id":"1","error":{"code":code,"message":"refused"}}))
-    import json
     def C(name,value):
-        return {"name":name,"value":value,"canonical":json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False)}
+        return {"name":name,"value":value,"canonical":canon(value)}
     signing=[
      C("a view",view),
      C("a rich view",rich),
@@ -129,4 +137,34 @@ def build(codes):
      C("control, separator and astral characters",{"d":"\u0001\u001f\u007f\u2028\u2029 \U0001F600","e":"/"}),
     ]
     known={"case":"a rich view","seed":KNOWN_SEED,"domain":"nessa-enterprise-view/v1","public":KNOWN_PUBLIC,"signature":KNOWN_SIGNATURE}
-    return {"version":1,"wire":cases,"signing":signing,"knownAnswer":known}
+    import hashlib
+    digest=lambda text: b64(hashlib.sha256(text.encode("utf-8")).digest())
+    claim0={"tag":"nessa-enterprise-caller/v1","channel":b64(bytes([1])*32),"audience":"https://authority.example","organization":"o1",
+            "request":b64(bytes([2])*32),"issuedAtMs":1000,"nonce":b64(bytes([3])*16),"intent":b64(bytes([4])*32)}
+    def P(name,**changes):
+        value={**claim0,**changes}
+        return {"name":name,"value":value,"canonical":canon(value),"claim":digest(canon(value))}
+    caller=[
+     P("an admin call"),
+     P("a call with no intent",intent=None),
+     P("another channel",channel=b64(bytes([5])*32)),
+     P("another audience",audience="https://other.example"),
+     P("another organization",organization="o2"),
+     P("another request",request=b64(bytes([6])*32)),
+     P("another issue time",issuedAtMs=1001),
+     P("another nonce",nonce=b64(bytes([7])*16)),
+     P("another intent",intent=b64(bytes([8])*32)),
+    ]
+    invite={"kind":"invite","organizationName":"Acme","expiresAtMs":5000}
+    def I(name,enterprise="ent-e",audience="https://authority.example",change=invite,revision=7):
+        body=canon({"tag":"nessa-enterprise-admin-intent/v1","enterprise":enterprise,"audience":audience,"change":change})
+        raw=body.encode("utf-8")+revision.to_bytes(8,"big")
+        return {"name":name,"enterprise":enterprise,"audience":audience,"change":change,"expectedRevision":revision,"canonical":body,"intent":b64(hashlib.sha256(raw).digest())}
+    intents=[
+     I("an invite at revision 7"),
+     I("another enterprise",enterprise="ent-f"),
+     I("another audience",audience="https://other.example"),
+     I("another change",change={"kind":"suspend","person":pa}),
+     I("another revision",revision=8),
+    ]
+    return {"version":1,"wire":cases,"signing":signing,"knownAnswer":known,"callerProofs":caller,"adminIntents":intents}

@@ -77,7 +77,10 @@ async fn world() -> World {
                         state: None,
                         status: None,
                     },
-                    issue: Shared::Open(Box::new(new_mirror(&project(), "1", fields, 10).unwrap())),
+                    issue: Shared::Open {
+                        new: Box::new(new_mirror(&project(), "1", fields.clone(), 10).unwrap()),
+                        fields: Box::new(fields),
+                    },
                 }],
                 at: 10,
             },

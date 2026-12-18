@@ -128,7 +128,7 @@ impl GithubHttps {
     ) -> Result<Answer, Failed> {
         let mut response = request.send().await.map_err(|_| Failed {
             failure: ApiFailure::Unreachable,
-            meta: GithubAnswerMeta::default(),
+            meta: Box::default(),
         })?;
         let status = response.status().as_u16();
         let headers = response.headers();
@@ -139,7 +139,7 @@ impl GithubHttps {
         let meta = meta(headers);
         let failed = |failure| Failed {
             failure,
-            meta: meta.clone(),
+            meta: Box::new(meta.clone()),
         };
         let mut body = Vec::new();
         while let Some(chunk) = response
@@ -161,6 +161,8 @@ impl GithubHttps {
     }
 }
 
+const MAX_LOCATION_BYTES: usize = 2048;
+
 fn meta(headers: &reqwest::header::HeaderMap) -> GithubAnswerMeta {
     let text = |name: &str| headers.get(name).and_then(|value| value.to_str().ok());
     let number = |name: &str| text(name).and_then(|value| value.trim().parse::<u64>().ok());
@@ -176,13 +178,16 @@ fn meta(headers: &reqwest::header::HeaderMap) -> GithubAnswerMeta {
         reset: number("x-ratelimit-reset").and_then(|reset| i64::try_from(reset).ok()),
         retry_after: number("retry-after"),
         created: false,
+        location: text("location")
+            .filter(|value| !value.is_empty() && value.len() <= MAX_LOCATION_BYTES)
+            .map(str::to_owned),
     }
 }
 
 /// One HTTP answer, before it means anything.
 pub(super) struct Failed {
     failure: ApiFailure,
-    meta: GithubAnswerMeta,
+    meta: Box<GithubAnswerMeta>,
 }
 
 pub(super) struct Answer {
@@ -340,7 +345,7 @@ fn write_response(sent: Result<Answer, Failed>) -> GithubResponse {
             }
         }
         Err(Failed { failure, meta }) => GithubResponse {
-            meta,
+            meta: *meta,
             body: Err(match failure {
                 ApiFailure::Unreachable => GithubReadFailure::Unreachable,
                 ApiFailure::TooLarge => GithubReadFailure::TooLarge,
@@ -365,7 +370,7 @@ fn read_response(sent: Result<Answer, Failed>, mode: ReadMode<'_>) -> GithubResp
             meta: answer.meta,
         },
         Err(Failed { failure, meta }) => GithubResponse {
-            meta,
+            meta: *meta,
             body: Err(match failure {
                 ApiFailure::Unreachable => GithubReadFailure::Unreachable,
                 ApiFailure::TooLarge => GithubReadFailure::TooLarge,
@@ -805,7 +810,7 @@ mod tests {
         let too_large = read_response(
             Err(Failed {
                 failure: ApiFailure::TooLarge,
-                meta: spent.clone(),
+                meta: Box::new(spent.clone()),
             }),
             ReadMode::Standard,
         );

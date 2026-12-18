@@ -1,6 +1,6 @@
 import assert from "node:assert/strict"
 import { execFileSync } from "node:child_process"
-import { createPrivateKey, createPublicKey, sign, verify } from "node:crypto"
+import { createHash, createPrivateKey, createPublicKey, sign, verify } from "node:crypto"
 import { readFileSync } from "node:fs"
 import { fileURLToPath } from "node:url"
 import test from "node:test"
@@ -141,4 +141,42 @@ test("node signs the rich view to the known Ed25519 answer and checks it", () =>
       Buffer.from(signature, "base64url"),
     ),
   )
+})
+
+const sha256 = (bytes) => createHash("sha256").update(bytes).digest("base64url")
+
+test("node rebuilds every caller proof claim from its canonical bytes", () => {
+  assert.ok(vectors.callerProofs.length >= 9)
+  const claims = new Set()
+  for (const { name, value, canonical: body, claim } of vectors.callerProofs) {
+    assert.equal(value.tag, "nessa-enterprise-caller/v1", name)
+    assert.equal(canonical(value), body, name)
+    assert.equal(sha256(Buffer.from(body, "utf8")), claim, name)
+    claims.add(claim)
+  }
+  assert.equal(claims.size, vectors.callerProofs.length)
+})
+
+test("node rebuilds every admin intent from its change and revision", () => {
+  assert.ok(vectors.adminIntents.length >= 5)
+  const intents = new Set()
+  for (const entry of vectors.adminIntents) {
+    const { name, enterprise, audience, change, expectedRevision, intent } = entry
+    const body = canonical({
+      tag: "nessa-enterprise-admin-intent/v1",
+      enterprise,
+      audience,
+      change,
+    })
+    assert.equal(body, entry.canonical, name)
+    const revision = Buffer.alloc(8)
+    revision.writeBigUInt64BE(BigInt(expectedRevision))
+    assert.equal(
+      sha256(Buffer.concat([Buffer.from(body, "utf8"), revision])),
+      intent,
+      name,
+    )
+    intents.add(intent)
+  }
+  assert.equal(intents.size, vectors.adminIntents.length)
 })

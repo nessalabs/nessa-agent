@@ -138,7 +138,7 @@ const tools = {
         reactions: [],
         url: `https://example.invalid/${encodeURIComponent(entry.item)}`,
       },
-      native: { item: entry.item },
+      native: entry.native ?? { item: entry.item },
     })
   },
   provider_comment: (input) => {

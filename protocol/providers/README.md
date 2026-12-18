@@ -220,142 +220,8 @@ described in [Probe ordering](../../design/features/issues/providers.md#probe-or
 
 ## GitHub issue adapter
 
-Build the Unix executable separately with
-`cargo build -p nessa-server --features github-issue-provider --bin nessa-github-issue-provider`.
-Run its HTTP checks and the handoff vectors with
-`cargo test -p nessa-server --features github-issue-provider --lib -- composition::issues`.
-
-This executable exercises the REST integration against a disposable loopback
-fixture only. The adapter reads a private, single-link, owner-only
-`github-fixture.json` in its working directory. Its fields are a positive
-integer `repository`, a loopback `port` and a fresh `credential` consisting of
-`synthetic-` followed by 32 random hex digits. Keep that file outside the
-Nessa data directory and out of source control. Never use live credentials.
-The provider host starts the executable in its own directory with an empty
-environment. Register one executable per repository using the project binding
-above, a stable `NESSA_ISSUE_PROVIDER_INSTANCE` UUID and the scope
-`repository-<id>`. Select the registration with `issue.setSource`. Send
-`issue.sync` with the returned source version as `providerSourceVersion`.
-Repeat while paging. Request `issue.list` with that same version.
-
-Only read and poll are offered. The adapter checks the repository ID and
-public visibility on open and around reads. It uses GitHub's node ID for
-lineage, counts pull requests in the page boundary and folds the server Date
-and overlap into the cursor. If the repository ID and owner login match but
-the repository name changes, the adapter scans from the start within its
-usual bound. Failed or malformed pages leave the checkpoint unchanged. The host
-applies returned changes atomically and infers no deletions from
-absence. A changed owner login or repository ID invalidates the old cursor.
-Transfer reconciliation, live deletions, multi-chunk reads and write-back
-are outside this slice.
-The adapter resolves an item by scanning the repository listing under the
-existing scan budget. A truncated search or an oversized read is unavailable.
-Use small fixtures within the host's exchange deadline and descriptor budget.
-The board can fail closed when any requested item cannot be read.
-
-**Credential transition.** Leave the existing GitHub sign-in, refresh vault
-and native feeds untouched. A future live adapter must acquire its own
-authorization independently, verify the account, repository and residency
-before import, and prove parity on a disposable copy before any user chooses
-to switch. Never give the adapter the legacy token or route provider
-credentials through Product. A live source switch and rollback still require
-separate implementation. No restricted native display has been verified.
-
-### Why GitHub issue writes stay off
-
-The opt-in adapter advertises only `read` and `poll`. A current item version
-allows a read. The adapter cannot make an issue update conditional on that
-version at GitHub.
-
-- GitHub [limits conditional requests](https://docs.github.com/en/rest/using-the-rest-api/best-practices-for-using-the-rest-api#use-conditional-requests)
-  on unsafe methods to documented exceptions. [Update an issue](https://docs.github.com/en/rest/issues/issues#update-an-issue)
-  documents no such exception for `PATCH`. The [REST schema used by Nessa](https://github.com/github/rest-api-description/blob/b773c8cab42a20659b8aa3a5f26704a23e7bebb2/descriptions/api.github.com/api.github.com.2022-11-28.json)
-  lists no expected version. An ETag can validate a conditional GET. A
-  concurrent edit can still land between that GET and the PATCH.
-- GraphQL [CloseIssueInput](https://docs.github.com/en/graphql/reference/input-objects#closeissueinput)
-  and [UpdateIssueInput](https://docs.github.com/en/graphql/reference/input-objects#updateissueinput)
-  have no expected issue version in the [public GraphQL schema](https://github.com/github/docs/blob/2304d40f5228d27e67254131817638a885e00c96/src/graphql/data/fpt/schema.docs.graphql).
-  Neither API documents a durable receipt
-  or deduplication guarantee for these edits. A GraphQL `clientMutationId`
-  cannot prove an interrupted request was unapplied. Observing the desired
-  state later cannot establish which actor set it.
-
-Keep `writeBack` disabled until the upstream can perform the atomic comparison.
-A durable uncertainty journal could prevent blind retries but cannot close
-the race. Comment append has a separate contract without this comparison.
-The adapter has no append journal or recovery implementation, so it also
-declines comments. Existing native GitHub paths are unchanged.
-
-The [fixture runner](../../scripts/provider-conformance.py) checks the
-Product card and directly challenges fresh adapter processes with valid
-v1 requests, including the current handle and version for a workflow close.
-After an authorized open on a healthy fixture, each unsupported operation
-must return a correlated `unsupported` failure. Only GETs may reach the mock.
-
-### GitHub issue withdrawal fixture
-
-A listing never proves deletion. An empty poll retains the mirror. A failed
-request, malformed JSON or lost visibility cannot commit a page. The board
-still checks visibility before serving a card. For an address change within
-the registered repository, a put with the same GitHub node ID keeps the
-mirror ID. A different node at the old number has independent lineage.
-A conflicting address without evidence that the old occupant moved or was
-deleted blocks the page.
-
-The bounded fixture collects all changed HTTP pages in memory as one
-provider page. It checks issue and pull request identities across pages.
-After fetching each subsequent page it rereads the previous page. Any
-difference rejects the entire batch before advancing the watermark.
-A repeated number or node ID, incomplete HTTP response, or exhausted scan
-or frame budget fails the batch. A retry starts at the committed watermark,
-including for pending cursors from the previous adapter. This keeps moves,
-swaps and address reuse in one transaction regardless of HTTP page order.
-A mutable listing still provides no snapshot guarantee.
-
-To simulate confirmed deletions, append normalized records such as
-`{"repository":42,"node_id":"I_example"}` to the optional `deletedIssues`
-array in the private fixture between runs. The fixture stands in for
-verified GitHub `issues.deleted` deliveries. There is no webhook receiver.
-Keep the ordered history for the lifetime of the registration. The adapter
-checks the committed prefix on restart and rejects contradictions in the
-rows it reads. Each withdrawal commits with the next valid page and its
-checkpoint. A replacement on that page commits with the withdrawal. A
-replacement on a later page commits separately. Keep fixtures small enough for
-the existing private file and opaque cursor limits. History rollback or
-overflow blocks syncing. A live adapter needs durable authenticated event
-ingestion, bounded retention and recovery before relying on this evidence.
-
-### Captured GitHub pull requests
-
-For a disposable review run, add
-`"review":{"issue":"opaque-1","number":8,"node_id":"pr-8"}` to the private
-GitHub fixture. The association is explicit. This mode scans from the start
-so a review can change independently of its issue. A PR stays off the task
-list. A linked issue carries only the review handle. The adapter rechecks
-the current pull at visibility and read time, including its repository,
-node ID and version. The gateway still resolves and authorizes both ends.
-
-The [mock HTTP response](../../crates/nessa-server/tests/composition/github-review.json)
-bundles a REST pull response with two **fixture-only fields**. GitHub does
-not return these fields on its pull endpoint.
-
-- `fixtureRevisions` is an oldest-first archive of observed base and head
-  pairs, REST file entries with patch text, and GraphQL review threads
-  attributed to each captured head. A commit list alone cannot reconstruct
-  this history. The last pair and file count must match the current pull.
-- `fixtureVerdicts` is a complete, empty verdict connection. A partial or
-  nonempty verdict set is unsupported. Checks and mergeability remain
-  unavailable.
-
-Only public, same-repository captures are supported. Each thread must have
-one current single-line anchor with a known path, side and positive line.
-Comments must refer to the captured head. The adapter trusts the captured
-line location and patch text. It does not reconstruct hunks or verify line
-membership. Repeated heads, repeated thread identities, outdated anchors,
-missing patches, incomplete connections and fork reviews are unsupported.
-The existing single-read and board limits still apply. No live archives,
-GraphQL requests, automatic issue references, approvals, merge actions,
-checkout, or review writes are enabled.
+GitHub is served by the built-in MCP provider, `nessa issue-provider github`
+([MCP contract](mcp/README.md)); this v1 pipe has no GitHub adapter.
 
 ## Test a standalone polling fixture
 
@@ -505,28 +371,26 @@ fake, and the repository Rust toolchain, run from the checkout root.
 Point the runner at the fresh build directory if your target path differs.
 
 ```sh
-cargo build --locked -p nessa-server --features github-issue-provider --bin nessa --bin nessa-github-issue-provider
+cargo build --locked -p nessa-server --bin nessa
 python3 scripts/provider-conformance.py target/debug
 ```
 
 The [runner](../../scripts/provider-conformance.py) starts isolated local
-gateways and a loopback GitHub HTTP fixture. It creates disposable identities,
+gateways against the board fake. It creates disposable identities,
 databases and synthetic secrets. It takes no provider credentials. It checks
 the declared capabilities and distinct revoked and rateLimited failure codes
 at adapter open. Product deliberately reports both as unavailable.
 
-| Check | Board fake | GitHub fixture |
-| --- | --- | --- |
-| Restart with a saved opaque cursor | Next provider page | Next scan with internal HTTP pagination |
-| Interrupted input | Truncated changed frame | Malformed second HTTP page |
-| Complete response with failed commit | Abort the receipt transaction | Same |
-| Address reuse | Stable handle, new occupant | Stable node ID, new occupant |
-| Repository rename | Outside this fixture | Full rescan across restart, rollback on truncation, stable card IDs |
-| Issue comments | Outside this fixture | Ordered two-comment read and 101-comment pagination. Reject incomplete, rate-limited and stale reads. |
-| Restricted read | Reject a local-only issue reply, then recover on a fresh shareable read | Reject a private repository and an outdated body version |
-| Conditional workflow close | Separate write-capable fake configuration with test-only Cedar permit | Unsupported |
+| Check | Board fake |
+| --- | --- |
+| Restart with a saved opaque cursor | Next provider page |
+| Interrupted input | Truncated changed frame |
+| Complete response with failed commit | Abort the receipt transaction |
+| Address reuse | Stable handle, new occupant |
+| Restricted read | Reject a local-only issue reply, then recover on a fresh shareable read |
+| Conditional workflow close | Separate write-capable fake configuration with test-only Cedar permit |
 
-Both polling runs compare board IDs, stored addresses, cursors and receipts
+The polling run compares board IDs, stored addresses, cursors and receipts
 across restarts and correlate committed syncs with the host journal. The runner
 also invokes the existing gateway socket tests for concurrent edits, denial
 and recovery by receipt after a dropped write reply. The commit fault is a

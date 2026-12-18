@@ -111,7 +111,7 @@ export default story(
           .catch(() => "")) ?? ""
       assert.equal(bidiControls.test(rowLabel), false)
 
-      await overviewRow.click({ timeout: STEP_MS })
+      await overviewCmd.click({ timeout: STEP_MS })
       const peekCommand = window.page.locator(".agents-peek .workspace-approval-command")
       const peekText = await waitFor(
         async () => {

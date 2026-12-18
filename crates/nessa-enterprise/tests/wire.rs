@@ -33,6 +33,10 @@ struct Vectors {
     signing: Vec<SigningCase>,
     #[serde(rename = "knownAnswer")]
     known_answer: KnownAnswer,
+    #[serde(rename = "callerProofs")]
+    caller_proofs: Vec<Value>,
+    #[serde(rename = "adminIntents")]
+    admin_intents: Vec<Value>,
 }
 
 #[derive(Deserialize)]
@@ -78,6 +82,7 @@ fn the_decoder_and_the_schema_agree_with_every_wire_case() {
     let schema = schema();
     let vectors: Vectors = serde_json::from_str(VECTORS).unwrap();
     assert_eq!(vectors.version, 1);
+    assert!(!vectors.caller_proofs.is_empty() && !vectors.admin_intents.is_empty());
     for case in vectors.wire {
         let text = case.value.to_string();
         assert_eq!(

@@ -8,6 +8,7 @@ use nessa_github_provider::domain::intent::IntentRecord;
 use nessa_github_provider::infrastructure::contract::Contract;
 use nessa_github_provider::infrastructure::github::GraphGithub;
 use nessa_github_provider::infrastructure::intent_files::IntentFiles;
+use nessa_github_provider::infrastructure::lineage_files::LineageFiles;
 use nessa_github_provider::infrastructure::mcp;
 use serde_json::{json, Value};
 use std::path::Path;
@@ -35,6 +36,7 @@ impl Session {
             provider: GithubProvider::new(
                 Arc::new(GraphGithub::new(api, sign_ins)),
                 Arc::new(IntentFiles::new(data.to_path_buf()).unwrap()),
+                Arc::new(LineageFiles::new(data).unwrap()),
             ),
             contract: Contract::load().unwrap(),
         }
@@ -164,7 +166,7 @@ async fn lists_reads_and_follows_edits_by_node_id() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn reads_every_comment_page() {
+async fn an_item_carries_its_latest_comment_page() {
     let (world, app, data) = world().await;
     let issue = {
         let mut world = world.lock().unwrap();
@@ -190,7 +192,7 @@ async fn reads_every_comment_page() {
         .collect();
     assert_eq!(
         bodies,
-        (0..5).map(|n| format!("comment {n}")).collect::<Vec<_>>()
+        (3..5).map(|n| format!("comment {n}")).collect::<Vec<_>>()
     );
 }
 
@@ -324,7 +326,7 @@ async fn reactions_are_wanted_state_on_the_issue_and_its_comments() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_deleted_issue_is_gone_and_a_transferred_one_keeps_its_handle() {
+async fn spec_provider_017_github_transfer_keeps_the_handle() {
     let (world, app, data) = world().await;
     let (deleted, moved) = {
         let mut world = world.lock().unwrap();
@@ -360,6 +362,53 @@ async fn a_deleted_issue_is_gone_and_a_transferred_one_keeps_its_handle() {
     );
     let (in_a, _) = session.drain(A, Value::Null).await;
     assert!(in_a.is_empty(), "{in_a:?}");
+
+    let moved_on = in_b[0]["version"].as_str().unwrap().to_owned();
+    let read = session.read(B, &moved, &moved_on).await.unwrap();
+    assert_eq!(read["content"]["title"], "Move me");
+    session
+        .call(
+            "provider_comment",
+            json!({"scope": B, "handle": moved, "version": moved_on, "intent": "after-move", "body": "still here"}),
+        )
+        .await
+        .unwrap();
+    let posted = world.lock().unwrap().posted.clone();
+    assert_ne!(
+        posted.last().unwrap().0,
+        moved,
+        "the comment went to the new issue"
+    );
+    let fresh = Session::new(&app, data.path(), signed_in(TOKEN));
+    fresh.open(B).await.unwrap();
+    let (again, _) = fresh.drain(B, Value::Null).await;
+    assert_eq!(
+        again[0]["handle"],
+        moved.as_str(),
+        "a restart keeps the followed handle"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn spec_provider_017_github_transfer_through_an_unwatched_repository_keeps_the_handle() {
+    let (world, app, data) = world().await;
+    world.lock().unwrap().add_repo(303, "acme/docs");
+    let moved = world.lock().unwrap().add_issue(101, "Move me twice");
+    let session = Session::new(&app, data.path(), signed_in(TOKEN));
+    session.open(A).await.unwrap();
+    session.open("repository-303").await.unwrap();
+    session.drain(A, Value::Null).await;
+
+    let through = world.lock().unwrap().transfer(&moved, 202);
+    world.lock().unwrap().transfer(&through, 303);
+
+    let (in_c, _) = session.drain("repository-303", Value::Null).await;
+    assert_eq!(in_c.len(), 1, "{in_c:?}");
+    assert_eq!(
+        in_c[0]["handle"],
+        moved.as_str(),
+        "a transfer through a repository nobody watched still keeps the first handle"
+    );
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -492,44 +541,7 @@ async fn a_sign_out_during_a_refresh_stays_signed_out() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_issue_reads_up_to_its_last_permitted_comment_page() {
-    let (world, app, data) = world().await;
-    let (fits, over) = {
-        let mut world = world.lock().unwrap();
-        world.comment_page = 2;
-        let fits = world.add_issue(101, "Fits");
-        for n in 0..22 {
-            world.add_comment(&fits, &format!("comment {n}"));
-        }
-        let over = world.add_issue(202, "Over");
-        for n in 0..23 {
-            world.add_comment(&over, &format!("comment {n}"));
-        }
-        (fits, over)
-    };
-    let session = Session::new(&app, data.path(), signed_in(TOKEN));
-    session.open(A).await.unwrap();
-    session.open(B).await.unwrap();
-    let (changes, _) = session.drain(A, Value::Null).await;
-    let read = session
-        .read(A, &fits, &version_of(&changes, &fits))
-        .await
-        .unwrap();
-    assert_eq!(read["content"]["comments"].as_array().unwrap().len(), 22);
-    assert_eq!(
-        session
-            .call("provider_changed", json!({"scope": B, "cursor": null}))
-            .await,
-        Err("unavailable".into())
-    );
-    assert_eq!(
-        session.read(B, &over, "any").await,
-        Err("unavailable".into())
-    );
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn a_reply_over_the_message_bound_is_unavailable() {
+async fn a_comment_too_big_for_a_reply_is_left_out_of_the_item() {
     let (world, app, data) = world().await;
     let issue = {
         let mut world = world.lock().unwrap();
@@ -540,10 +552,11 @@ async fn a_reply_over_the_message_bound_is_unavailable() {
     let session = Session::new(&app, data.path(), signed_in(TOKEN));
     session.open(A).await.unwrap();
     let (changes, _) = session.drain(A, Value::Null).await;
-    assert_eq!(
-        session.read(A, &issue, &version_of(&changes, &issue)).await,
-        Err("unavailable".into())
-    );
+    let read = session
+        .read(A, &issue, &version_of(&changes, &issue))
+        .await
+        .unwrap();
+    assert_eq!(read["content"]["comments"], serde_json::json!([]));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -604,4 +617,96 @@ async fn a_write_never_acts_for_a_sign_in_that_replaced_the_one_it_started_with(
     let world = world.lock().unwrap();
     assert!(world.posted.is_empty());
     assert_eq!(store.current().unwrap().account.id, 8);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_issue_whose_comments_outgrow_a_reply_reads_its_latest_that_fit() {
+    let (world, app, data) = world().await;
+    let heavy = {
+        let mut world = world.lock().unwrap();
+        let heavy = world.add_issue(101, "Heavy");
+        for n in 0..20 {
+            world.add_comment(&heavy, &format!("{n:02}{}", "x".repeat(30_000)));
+        }
+        heavy
+    };
+    let session = Session::new(&app, data.path(), signed_in(TOKEN));
+    session.open(A).await.unwrap();
+    let (changes, _) = session.drain(A, Value::Null).await;
+    let read = session
+        .read(A, &heavy, &version_of(&changes, &heavy))
+        .await
+        .unwrap();
+    assert!(read["content"].to_string().len() <= 320 * 1024);
+    let comments = read["content"]["comments"].as_array().unwrap();
+    assert!(!comments.is_empty() && comments.len() < 20);
+    assert!(comments.last().unwrap()["body"]
+        .as_str()
+        .unwrap()
+        .starts_with("19"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_issue_too_big_for_one_answer_still_syncs_with_fewer_comments() {
+    let (world, app, data) = world().await;
+    let (heavy, light) = {
+        let mut world = world.lock().unwrap();
+        let heavy = world.add_issue(101, "Huge thread");
+        for n in 0..100 {
+            world.add_comment(&heavy, &format!("{n:02}{}", "x".repeat(50_000)));
+        }
+        let light = world.add_issue(101, "After it");
+        (heavy, light)
+    };
+    let session = Session::new(&app, data.path(), signed_in(TOKEN));
+    session.open(A).await.unwrap();
+    let (changes, _) = session.drain(A, Value::Null).await;
+    let version = version_of(&changes, &heavy);
+    assert!(!version_of(&changes, &light).is_empty());
+    let read = session.read(A, &heavy, &version).await.unwrap();
+    let comments = read["content"]["comments"].as_array().unwrap();
+    assert!(!comments.is_empty() && comments.len() <= 10);
+    assert!(comments.last().unwrap()["body"]
+        .as_str()
+        .unwrap()
+        .starts_with("99"));
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_issue_still_listed_where_it_was_before_a_transfer_is_left_to_its_new_scope() {
+    let (world, app, data) = world().await;
+    let moved = world.lock().unwrap().add_issue(101, "Move me");
+    let session = Session::new(&app, data.path(), signed_in(TOKEN));
+    session.open(A).await.unwrap();
+    session.open(B).await.unwrap();
+    let (_, cursor) = session.drain(A, Value::Null).await;
+    {
+        let mut world = world.lock().unwrap();
+        let landed = world.transfer(&moved, 202);
+        world.still_listed.push((101, landed));
+    }
+    let (in_a, _) = session.drain(A, cursor).await;
+    assert!(in_a.is_empty(), "{in_a:?}");
+    let (in_b, _) = session.drain(B, Value::Null).await;
+    assert_eq!(in_b.len(), 1);
+    assert_eq!(in_b[0]["handle"], moved.as_str());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_transfer_redirected_by_repository_name_keeps_the_handle() {
+    let (world, app, data) = world().await;
+    let moved = world.lock().unwrap().add_issue(101, "Move me");
+    world.lock().unwrap().add_issue(101, "Stay");
+    let session = Session::new(&app, data.path(), signed_in(TOKEN));
+    session.open(A).await.unwrap();
+    session.open(B).await.unwrap();
+    session.drain(A, Value::Null).await;
+    {
+        let mut world = world.lock().unwrap();
+        world.named_redirects = true;
+        world.transfer(&moved, 202);
+    }
+    let (in_b, _) = session.drain(B, Value::Null).await;
+    assert_eq!(in_b.len(), 1);
+    assert_eq!(in_b[0]["handle"], moved.as_str());
 }
