@@ -4,12 +4,6 @@ macro_rules! reacted {
     };
 }
 
-macro_rules! comment_fields {
-    () => {
-        "pageInfo { hasNextPage endCursor } nodes { id body author { login } ...Reacted }"
-    };
-}
-
 macro_rules! issue_fields {
     () => {
         concat!(
@@ -17,9 +11,7 @@ macro_rules! issue_fields {
             "author { login } repository { databaseId nameWithOwner } milestone { title } ",
             "labels(first: 100) { nodes { name color } } assignees(first: 20) { nodes { login } } ",
             "timelineItems(itemTypes: [TRANSFERRED_EVENT], last: 1) { nodes { ... on TransferredEvent { fromRepository { databaseId } } } } ",
-            "...Reacted comments(first: 100) { ",
-            comment_fields!(),
-            " } }"
+            "...Reacted comments(last: 100) { nodes { id body author { login } ...Reacted } } }"
         )
     };
 }
@@ -38,20 +30,6 @@ pub const ISSUE_BY_ID: &str = concat!(
     "query($id: ID!) { node(id: $id) { __typename ...IssueFields } } ",
     issue_fields!(),
     " ",
-    reacted!()
-);
-
-pub const COMMENTS: &str = concat!(
-    "query($id: ID!, $after: String) { node(id: $id) { ... on Issue { comments(first: 100, after: $after) { ",
-    comment_fields!(),
-    " } } } } ",
-    reacted!()
-);
-
-pub const LATEST_COMMENTS: &str = concat!(
-    "query($id: ID!, $before: String) { node(id: $id) { ... on Issue { comments(last: 100, before: $before) { ",
-    "pageInfo { hasPreviousPage startCursor } nodes { id body author { login } ...Reacted }",
-    " } } } } ",
     reacted!()
 );
 

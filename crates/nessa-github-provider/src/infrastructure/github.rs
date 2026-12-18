@@ -1,6 +1,5 @@
 use super::graph_queries::{
-    ADD_COMMENT, ADD_REACTION, COMMENTS, ISSUES, ISSUE_BY_ID, LATEST_COMMENTS, REMOVE_REACTION,
-    REPOSITORIES_OF,
+    ADD_COMMENT, ADD_REACTION, ISSUES, ISSUE_BY_ID, REMOVE_REACTION, REPOSITORIES_OF,
 };
 use crate::application::ports::{
     GithubIssues, IssuePage, Repository, Upstream, Whereabouts, NODES_PER_ASK,
@@ -17,7 +16,6 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 
 const PAGE_SIZE: u64 = 10;
-const MORE_COMMENT_PAGES: usize = 10;
 
 pub struct GraphGithub {
     api: Arc<dyn GithubApi>,
@@ -91,60 +89,6 @@ impl GraphGithub {
                 .await?,
         )
     }
-
-    async fn whole(&self, at: Generation, mut issue: Value) -> Result<GithubIssue, Upstream> {
-        let mut info = issue["comments"]["pageInfo"].clone();
-        for fetched in 0.. {
-            if info["hasNextPage"] != true {
-                return parse_issue(&issue).ok_or(Upstream::Unavailable);
-            }
-            if fetched == MORE_COMMENT_PAGES {
-                break;
-            }
-            let after = info["endCursor"].as_str().ok_or(Upstream::Unavailable)?;
-            let answer = self
-                .graph(at, COMMENTS, json!({"id": issue["id"], "after": after}))
-                .await?
-                .data(Upstream::Unavailable)?;
-            let page = &answer["node"]["comments"];
-            let nodes = page["nodes"].as_array().ok_or(Upstream::Unavailable)?;
-            issue["comments"]["nodes"]
-                .as_array_mut()
-                .ok_or(Upstream::Unavailable)?
-                .extend(nodes.iter().cloned());
-            info = page["pageInfo"].clone();
-        }
-        self.latest(at, issue).await
-    }
-
-    async fn latest(&self, at: Generation, mut issue: Value) -> Result<GithubIssue, Upstream> {
-        let mut kept: Vec<Value> = Vec::new();
-        let mut before: Option<String> = None;
-        for _ in 0..=MORE_COMMENT_PAGES {
-            let answer = self
-                .graph(
-                    at,
-                    LATEST_COMMENTS,
-                    json!({"id": issue["id"], "before": before}),
-                )
-                .await?
-                .data(Upstream::Unavailable)?;
-            let page = &answer["node"]["comments"];
-            let nodes = page["nodes"].as_array().ok_or(Upstream::Unavailable)?;
-            kept.splice(0..0, nodes.iter().cloned());
-            if page["pageInfo"]["hasPreviousPage"] != true {
-                break;
-            }
-            before = Some(
-                page["pageInfo"]["startCursor"]
-                    .as_str()
-                    .ok_or(Upstream::Unavailable)?
-                    .to_owned(),
-            );
-        }
-        issue["comments"]["nodes"] = Value::Array(kept);
-        parse_issue(&issue).ok_or(Upstream::Unavailable)
-    }
 }
 
 #[async_trait]
@@ -192,7 +136,7 @@ impl GithubIssues for GraphGithub {
         let nodes = listing["nodes"].as_array().ok_or(Upstream::Revoked)?;
         let mut issues = Vec::with_capacity(nodes.len());
         for node in nodes {
-            issues.push(self.whole(at, node.clone()).await?);
+            issues.push(parse_issue(node).ok_or(Upstream::Unavailable)?);
         }
         let info = &listing["pageInfo"];
         Ok(IssuePage {
@@ -213,7 +157,7 @@ impl GithubIssues for GraphGithub {
         if node["__typename"] != "Issue" {
             return Ok(None);
         }
-        self.whole(at, node.clone()).await.map(Some)
+        parse_issue(node).ok_or(Upstream::Unavailable).map(Some)
     }
 
     async fn repositories_of(

@@ -166,7 +166,7 @@ async fn lists_reads_and_follows_edits_by_node_id() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn reads_every_comment_page() {
+async fn an_item_carries_its_latest_comment_page() {
     let (world, app, data) = world().await;
     let issue = {
         let mut world = world.lock().unwrap();
@@ -192,7 +192,7 @@ async fn reads_every_comment_page() {
         .collect();
     assert_eq!(
         bodies,
-        (0..5).map(|n| format!("comment {n}")).collect::<Vec<_>>()
+        (3..5).map(|n| format!("comment {n}")).collect::<Vec<_>>()
     );
 }
 
@@ -538,47 +538,6 @@ async fn a_sign_out_during_a_refresh_stays_signed_out() {
     let session = Session::new(&app, data.path(), store.clone());
     assert_eq!(session.open(A).await, Err("revoked".into()));
     assert_eq!(store.current(), None);
-}
-
-#[tokio::test(flavor = "multi_thread")]
-async fn an_issue_past_its_comment_window_reads_its_latest_comments() {
-    let (world, app, data) = world().await;
-    let (fits, over) = {
-        let mut world = world.lock().unwrap();
-        world.comment_page = 2;
-        let fits = world.add_issue(101, "Fits");
-        for n in 0..22 {
-            world.add_comment(&fits, &format!("comment {n}"));
-        }
-        let over = world.add_issue(202, "Over");
-        for n in 0..23 {
-            world.add_comment(&over, &format!("comment {n}"));
-        }
-        (fits, over)
-    };
-    let session = Session::new(&app, data.path(), signed_in(TOKEN));
-    session.open(A).await.unwrap();
-    session.open(B).await.unwrap();
-    let (changes, _) = session.drain(A, Value::Null).await;
-    let read = session
-        .read(A, &fits, &version_of(&changes, &fits))
-        .await
-        .unwrap();
-    assert_eq!(read["content"]["comments"].as_array().unwrap().len(), 22);
-    let (changes, _) = session.drain(B, Value::Null).await;
-    let read = session
-        .read(B, &over, &version_of(&changes, &over))
-        .await
-        .unwrap();
-    let bodies: Vec<&str> = read["content"]["comments"]
-        .as_array()
-        .unwrap()
-        .iter()
-        .map(|comment| comment["body"].as_str().unwrap())
-        .collect();
-    assert_eq!(bodies.len(), 22, "the latest window, not a failed scan");
-    assert_eq!(bodies.first(), Some(&"comment 1"));
-    assert_eq!(bodies.last(), Some(&"comment 22"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

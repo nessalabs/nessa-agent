@@ -124,7 +124,7 @@ with its owner after the switch.
 | GitHub moved a mirror's status only when it crossed open/closed since last seen | Kept: adoptions carry the coarse `seen`; after adoption the link's seen status (P1) |
 | The mirror listed its own GitHub reference once in linked work | Kept, derived: read from the provider link, never stored (rule 1) |
 | A repository rename renamed the project's source | Kept: each page commit carries GitHub's name (rule 1) |
-| Listing never loaded comments, so no issue could stop a scan | Kept: an item carries only its latest comments, at most 1,100 and 320 KiB |
+| Listing never loaded comments, so no issue could stop a scan | Kept: an item carries only its latest comments, at most 100 (one request) and 320 KiB |
 | Title and body taken from GitHub; local edits to them refused | Unchanged (`MirrorField`) |
 | Labels were never taken from GitHub | Changed: the provider owns labels (P1); a migrated mirror's labels become GitHub's at adoption |
 | Out-of-order updates dropped by `updatedAt` | Replaced by page epochs and the source-version fence (rule 5) |

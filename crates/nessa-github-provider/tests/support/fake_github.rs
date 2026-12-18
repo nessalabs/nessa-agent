@@ -213,6 +213,11 @@ fn groups(reactions: &Reactions) -> Value {
     )
 }
 
+fn latest_comments(issue: &Issue, size: usize) -> Value {
+    let from = issue.comments.len().saturating_sub(size);
+    comment_page(issue, from, size)
+}
+
 fn comment_page(issue: &Issue, from: usize, size: usize) -> Value {
     let nodes: Vec<Value> = issue
         .comments
@@ -247,7 +252,7 @@ fn issue_node(world: &World, repo: &Repo, issue: &Issue) -> Value {
         "assignees": {"nodes": []},
         "reactionGroups": groups(&issue.reactions),
         "timelineItems": {"nodes": issue.from.map(|from| json!({"fromRepository": {"databaseId": from}})).into_iter().collect::<Vec<_>>()},
-        "comments": comment_page(issue, 0, world.comment_page),
+        "comments": latest_comments(issue, world.comment_page),
     })
 }
 
@@ -399,34 +404,6 @@ async fn graphql(
             })
             .collect();
         json!({"data": {"nodes": found}})
-    } else if query.contains("comments(last: 100, before") {
-        let id = variables["id"].as_str().unwrap_or("");
-        match world.find(id) {
-            None => not_found(),
-            Some((_, issue)) => {
-                let end: usize = variables["before"]
-                    .as_str()
-                    .and_then(|b| b.parse().ok())
-                    .unwrap_or(issue.comments.len());
-                let start = end.saturating_sub(world.comment_page);
-                let page = comment_page(issue, start, end - start);
-                json!({"data": {"node": {"comments": {
-                    "pageInfo": {"hasPreviousPage": start > 0, "startCursor": start.to_string()},
-                    "nodes": page["nodes"]}}}})
-            }
-        }
-    } else if query.contains("comments(first: 100, after") {
-        let id = variables["id"].as_str().unwrap_or("");
-        let from: usize = variables["after"]
-            .as_str()
-            .and_then(|a| a.parse().ok())
-            .unwrap_or(0);
-        match world.find(id) {
-            None => not_found(),
-            Some((_, issue)) => {
-                json!({"data": {"node": {"comments": comment_page(issue, from, world.comment_page)}}})
-            }
-        }
     } else if query.contains("__typename") {
         let id = variables["id"].as_str().unwrap_or("");
         match world.find(id) {

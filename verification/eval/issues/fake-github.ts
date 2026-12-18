@@ -101,19 +101,16 @@ export async function startFakeGithub(): Promise<FakeGithub> {
     assignees: { nodes: [] },
     reactionGroups: [],
     timelineItems: { nodes: [] },
-    comments: commentPage(issue.number, 0),
+    comments: latestComments(issue.number),
   })
-  const commentPage = (number: number, from: number) => {
-    const all = comments.get(number) ?? []
-    const nodes = all.slice(from, from + 100).map((each) => ({
+  const latestComments = (number: number) => ({
+    nodes: (comments.get(number) ?? []).slice(-100).map((each) => ({
       id: each.id,
       body: each.body,
       author: { login: FAKE_LOGIN },
       reactionGroups: [],
-    }))
-    const end = from + nodes.length
-    return { pageInfo: { hasNextPage: end < all.length, endCursor: String(end) }, nodes }
-  }
+    })),
+  })
   const byNode = (id: unknown) =>
     typeof id === "string" && id.startsWith("I_")
       ? issues.get(Number(id.slice(2)))
@@ -169,18 +166,6 @@ export async function startFakeGithub(): Promise<FakeGithub> {
           }),
         },
       }
-    }
-    if (query.includes("comments(first: 100, after")) {
-      const issue = byNode(variables.id)
-      return issue
-        ? {
-            data: {
-              node: {
-                comments: commentPage(issue.number, Number(variables.after ?? 0) || 0),
-              },
-            },
-          }
-        : missing
     }
     if (query.includes("__typename")) {
       const issue = byNode(variables.id)
