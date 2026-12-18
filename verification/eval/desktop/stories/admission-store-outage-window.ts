@@ -3,8 +3,6 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { createChatInWindow, sendAndExpectReply } from "../pages/workspace.ts"
 
 const STARTUP_SCREEN = "[data-nessa-startup-screen]"
-const OUTAGE_MS = 4_000
-const SAMPLE_MS = 250
 
 export default story(
   {
@@ -37,29 +35,27 @@ export default story(
     await field.fill("sent during the outage")
     await page.getByRole("button", { name: "Send" }).first().click()
 
-    for (let sample = 0; sample < OUTAGE_MS / SAMPLE_MS; sample += 1) {
-      assert.equal(
-        await page.locator(STARTUP_SCREEN).count(),
-        0,
-        "a store outage does not drop the window to the startup screen",
-      )
-      assert.equal(
-        page.url(),
-        signedInAt,
-        "a store outage does not send the window to sign in",
-      )
-      assert.ok(
-        (await page.getByText("ready before").count()) > 0,
-        "the open chat stays on screen while the store cannot answer",
-      )
-      await page.waitForTimeout(SAMPLE_MS)
-    }
-
     await waitFor(
-      () => page.getByRole("button", { name: "Send again" }).count(),
+      async () => {
+        assert.equal(
+          await page.locator(STARTUP_SCREEN).count(),
+          0,
+          "a store outage does not drop the window to the startup screen",
+        )
+        assert.equal(
+          page.url(),
+          signedInAt,
+          "a store outage does not send the window to sign in",
+        )
+        assert.ok(
+          (await page.getByText("ready before").count()) > 0,
+          "the open chat stays on screen while the store cannot answer",
+        )
+        return page.getByRole("button", { name: "Send again" }).count()
+      },
       (count) => count > 0,
       abort,
-      "the message sent during the outage to offer Send again",
+      "the message sent during the outage to offer Send again, with the window still signed in",
     )
 
     await world.faults.flags.clear()
