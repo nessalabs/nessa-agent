@@ -5,7 +5,7 @@ use nessa_browser_contracts::{
     ReadShape, RequestId, TabId, TabSummary, WindowPublicationBrowserTabs, MAX_PUBLISHED_TABS,
 };
 use nessa_sdk::application::agent_execution::permissions::{
-    ActionContext, PermissionCaller, PermissionRules, RememberRequest,
+    ActionContext, PermissionCaller, PermissionRules, RememberError, RememberRequest,
 };
 use nessa_sdk::domain::agent_execution::executions::ExecutionId;
 use nessa_sdk::domain::agent_execution::permissions::PermissionEffect;
@@ -43,13 +43,14 @@ pub enum BrowserAnswer {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum BrowserReadAuditOutcome {
     Requested,
-    Reviewing {
+    ReviewAsked {
         sites: Vec<String>,
     },
     Reviewed {
         choice: ReviewChoice,
-        principal: Option<String>,
-        kept: Option<bool>,
+        cause: Option<&'static str>,
+        answerer: Option<AuditedAnswerer>,
+        rule: Option<Result<(), &'static str>>,
     },
     Delivered,
     Refused {
@@ -66,6 +67,15 @@ pub enum ReviewChoice {
     AllowedAlways,
     Denied,
     Ended,
+    NotShown,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct AuditedAnswerer {
+    pub principal: String,
+    pub surface: String,
+    pub request: String,
+    pub owner: bool,
 }
 
 impl ReviewChoice {
@@ -75,6 +85,7 @@ impl ReviewChoice {
             Self::AllowedAlways => "allowed_always",
             Self::Denied => "denied",
             Self::Ended => "ended",
+            Self::NotShown => "not_shown",
         }
     }
 }
@@ -120,7 +131,8 @@ pub enum ReadReviewAnswer {
     Allow { by: ReadAnswerer },
     AllowSite { by: ReadAnswerer },
     Deny { by: ReadAnswerer },
-    Ended,
+    Ended { cause: &'static str },
+    NotShown { cause: &'static str },
 }
 
 #[async_trait]
@@ -313,10 +325,8 @@ fn remember_site(
     turn: &BrowserTurn,
     host: &str,
     answerer: &ReadAnswerer,
-) -> bool {
-    let Ok(execution) = ExecutionId::new(turn.execution.clone()) else {
-        return false;
-    };
+) -> Result<(), &'static str> {
+    let execution = ExecutionId::new(turn.execution.clone()).map_err(|_| "no_execution")?;
     let conversation = turn.conversation.to_string();
     ports
         .rules
@@ -335,7 +345,11 @@ fn remember_site(
             execution_id: &execution,
             conversation_id: &conversation,
         })
-        .is_ok()
+        .map(|_| ())
+        .map_err(|error| match error {
+            RememberError::Refused => "refused",
+            RememberError::Unavailable => "unavailable",
+        })
 }
 
 async fn review(
@@ -345,32 +359,45 @@ async fn review(
     shown: ReadReviewShown,
     host: Option<&str>,
 ) -> Result<(), &'static str> {
-    let mut opened = record.clone();
-    opened.outcome = BrowserReadAuditOutcome::Reviewing {
+    let mut asked = record.clone();
+    asked.outcome = BrowserReadAuditOutcome::ReviewAsked {
         sites: shown.sites.clone(),
     };
-    note(ports.audit, opened).await?;
+    note(ports.audit, asked).await?;
     let answer = ports.review.ask(turn, shown).await;
-    let (choice, by, kept, allowed) = match &answer {
-        ReadReviewAnswer::Allow { by } => (ReviewChoice::Allowed, Some(by), None, true),
-        ReadReviewAnswer::AllowSite { by } => {
-            let kept = host.map(|host| remember_site(ports, turn, host, by));
-            (ReviewChoice::AllowedAlways, Some(by), kept, true)
-        }
-        ReadReviewAnswer::Deny { by } => (ReviewChoice::Denied, Some(by), None, false),
-        ReadReviewAnswer::Ended => (ReviewChoice::Ended, None, None, false),
+    let (choice, cause, by, rule) = match &answer {
+        ReadReviewAnswer::Allow { by } => (ReviewChoice::Allowed, None, Some(by), None),
+        ReadReviewAnswer::AllowSite { by } => match host {
+            Some(host) => (
+                ReviewChoice::AllowedAlways,
+                None,
+                Some(by),
+                Some(remember_site(ports, turn, host, by)),
+            ),
+            None => (ReviewChoice::Allowed, None, Some(by), None),
+        },
+        ReadReviewAnswer::Deny { by } => (ReviewChoice::Denied, None, Some(by), None),
+        ReadReviewAnswer::Ended { cause } => (ReviewChoice::Ended, Some(*cause), None, None),
+        ReadReviewAnswer::NotShown { cause } => (ReviewChoice::NotShown, Some(*cause), None, None),
     };
     let mut answered = record.clone();
     answered.outcome = BrowserReadAuditOutcome::Reviewed {
         choice,
-        principal: by.map(|by| by.by.principal_id().to_owned()),
-        kept,
+        cause,
+        answerer: by.map(|by| AuditedAnswerer {
+            principal: by.by.principal_id().to_owned(),
+            surface: by.by.surface_id().to_owned(),
+            request: by.by.request_id().to_owned(),
+            owner: by.owner,
+        }),
+        rule,
     };
     note(ports.audit, answered).await?;
-    match (allowed, choice) {
-        (true, _) => Ok(()),
-        (false, ReviewChoice::Denied) => Err("denied"),
-        (false, _) => Err("review_ended"),
+    match choice {
+        ReviewChoice::Allowed | ReviewChoice::AllowedAlways => Ok(()),
+        ReviewChoice::Denied => Err("denied"),
+        ReviewChoice::Ended => Err("review_ended"),
+        ReviewChoice::NotShown => Err("review_unavailable"),
     }
 }
 
@@ -524,22 +551,23 @@ async fn list_tabs(
             tab: None,
             sites: found.pending.iter().map(|(host, _)| host.clone()).collect(),
         };
-        match review(ports, turn, &record, shown, None).await {
-            Ok(()) => {
-                let held: Vec<_> = std::mem::take(&mut found.pending)
-                    .into_iter()
-                    .filter_map(|(host, grant)| grant.answer().ok().map(|grant| (host, grant)))
-                    .collect();
-                snapshot = match describe(ports, turn).await {
-                    Ok(snapshot) => snapshot,
-                    Err(code) => return refuse(ports.audit, record, code).await,
-                };
-                found = listing(ports, turn, &snapshot, &held);
-            }
-            Err(code) if found.visible.is_empty() => {
+        let answered = review(ports, turn, &record, shown, None).await;
+        let held: Vec<_> = match answered {
+            Ok(()) => std::mem::take(&mut found.pending)
+                .into_iter()
+                .filter_map(|(host, grant)| grant.answer().ok().map(|grant| (host, grant)))
+                .collect(),
+            Err(_) => Vec::new(),
+        };
+        snapshot = match describe(ports, turn).await {
+            Ok(snapshot) => snapshot,
+            Err(code) => return refuse(ports.audit, record, code).await,
+        };
+        found = listing(ports, turn, &snapshot, &held);
+        if let Err(code) = answered {
+            if found.visible.is_empty() {
                 return refuse(ports.audit, record, code).await;
             }
-            Err(_) => {}
         }
     }
     let visible = found.visible;

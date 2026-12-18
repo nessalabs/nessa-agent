@@ -61,10 +61,10 @@ fn kept_code(code: &str) -> &str {
 fn stored(record: &BrowserReadAuditRecord) -> Value {
     let (phase, outcome) = match &record.outcome {
         BrowserReadAuditOutcome::Requested => ("requested", Value::Null),
-        BrowserReadAuditOutcome::Reviewing { sites } => (
-            "review_opened",
+        BrowserReadAuditOutcome::ReviewAsked { sites } => (
+            "review_asked",
             json!({
-                "outcome": "review_opened",
+                "outcome": "review_asked",
                 "sites": sites
                     .iter()
                     .filter_map(|site| kept_site(&Some(site.clone())).map(str::to_owned))
@@ -74,15 +74,25 @@ fn stored(record: &BrowserReadAuditRecord) -> Value {
         ),
         BrowserReadAuditOutcome::Reviewed {
             choice,
-            principal,
-            kept,
+            cause,
+            answerer,
+            rule,
         } => (
             "reviewed",
             json!({
                 "outcome": "reviewed",
                 "choice": choice.as_str(),
-                "answeredBy": principal,
-                "ruleKept": kept,
+                "cause": cause.map(kept_code),
+                "answeredBy": answerer.as_ref().map(|by| json!({
+                    "principalId": by.principal,
+                    "surfaceId": by.surface,
+                    "requestId": by.request,
+                    "owner": by.owner,
+                })),
+                "rule": rule.map(|rule| match rule {
+                    Ok(()) => json!({"kept": true}),
+                    Err(code) => json!({"kept": false, "cause": kept_code(code)}),
+                }),
             }),
         ),
         BrowserReadAuditOutcome::Delivered => ("outcome", json!({"outcome": "delivered"})),
@@ -133,7 +143,7 @@ impl BrowserReadAudit for DurableBrowserReadAudit {
     fn record(&self, record: BrowserReadAuditRecord) -> ConversationFuture<'_, ()> {
         let phase = match record.outcome {
             BrowserReadAuditOutcome::Requested => "requested",
-            BrowserReadAuditOutcome::Reviewing { .. } => "review-opened",
+            BrowserReadAuditOutcome::ReviewAsked { .. } => "review-asked",
             BrowserReadAuditOutcome::Reviewed { .. } => "reviewed",
             BrowserReadAuditOutcome::Delivered
             | BrowserReadAuditOutcome::Refused { .. }

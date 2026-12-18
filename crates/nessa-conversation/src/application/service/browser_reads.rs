@@ -121,7 +121,9 @@ struct LiveReadReview {
 impl BrowserReadReview for LiveReadReview {
     async fn ask(&self, turn: &BrowserTurn, shown: ReadReviewShown) -> ReadReviewAnswer {
         let Some(live) = self.service.live(&turn.conversation).await else {
-            return ReadReviewAnswer::Ended;
+            return ReadReviewAnswer::NotShown {
+                cause: "conversation_not_running",
+            };
         };
         let ask = if shown.tab.is_some() {
             ReviewAsk::BrowserRead
@@ -140,7 +142,7 @@ impl BrowserReadReview for LiveReadReview {
         };
         let review = new_review_id();
         if !fits(&review, ask, &app, "nessa-agents", shown.tool, &arguments) {
-            return ReadReviewAnswer::Ended;
+            return ReadReviewAnswer::NotShown { cause: "too_large" };
         }
         let Ok(waiting) = live.app_reviews.open(
             live.app_epoch,
@@ -151,28 +153,38 @@ impl BrowserReadReview for LiveReadReview {
             shown.tool,
             &arguments,
         ) else {
-            return ReadReviewAnswer::Ended;
+            return ReadReviewAnswer::NotShown {
+                cause: "not_opened",
+            };
         };
-        let answerer = |by: &ReviewAnswerer| {
-            ActionContext::new(by.principal_id.as_str(), &by.surface_id, &by.request_id)
-                .ok()
-                .map(|context| ReadAnswerer {
-                    by: context,
-                    owner: by.owner,
-                })
-        };
-        match waiting.ended(APP_REVIEW_DEADLINE).await {
-            ReviewEnd::AllowedForApp(by) => answerer(&by).map_or(ReadReviewAnswer::Ended, |by| {
-                ReadReviewAnswer::AllowSite { by }
-            }),
-            ReviewEnd::Allowed(by) => {
-                answerer(&by).map_or(ReadReviewAnswer::Ended, |by| ReadReviewAnswer::Allow { by })
-            }
-            ReviewEnd::Denied(by) => {
-                answerer(&by).map_or(ReadReviewAnswer::Ended, |by| ReadReviewAnswer::Deny { by })
-            }
-            ReviewEnd::Expired | ReviewEnd::Withdrawn { .. } => ReadReviewAnswer::Ended,
+        read_answer(waiting.ended(APP_REVIEW_DEADLINE).await)
+    }
+}
+
+pub(super) fn read_answer(end: ReviewEnd) -> ReadReviewAnswer {
+    let answerer = |by: &ReviewAnswerer| {
+        ActionContext::new(by.principal_id.as_str(), &by.surface_id, &by.request_id)
+            .ok()
+            .map(|context| ReadAnswerer {
+                by: context,
+                owner: by.owner,
+            })
+    };
+    let unattributed = ReadReviewAnswer::Ended {
+        cause: "answer_unattributed",
+    };
+    match end {
+        ReviewEnd::AllowedForApp(by) => {
+            answerer(&by).map_or(unattributed, |by| ReadReviewAnswer::AllowSite { by })
         }
+        ReviewEnd::Allowed(by) => {
+            answerer(&by).map_or(unattributed, |by| ReadReviewAnswer::Allow { by })
+        }
+        ReviewEnd::Denied(by) => {
+            answerer(&by).map_or(unattributed, |by| ReadReviewAnswer::Deny { by })
+        }
+        ReviewEnd::Expired => ReadReviewAnswer::Ended { cause: "expired" },
+        ReviewEnd::Withdrawn { .. } => ReadReviewAnswer::Ended { cause: "withdrawn" },
     }
 }
 
@@ -193,3 +205,7 @@ fn chat_access(mode: ConversationApprovalMode) -> ChatAccess {
         ConversationApprovalMode::Full => ChatAccess::Full,
     }
 }
+
+#[cfg(test)]
+#[path = "../../../tests/conversation/browser_read_answer.rs"]
+mod answer_tests;
