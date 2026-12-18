@@ -88,3 +88,6 @@ export function enterprisePage(
     ...stale,
   }
 }
+
+export const opensPage = (org: EnterpriseOrganization) =>
+  org.yours && org.state !== "left"

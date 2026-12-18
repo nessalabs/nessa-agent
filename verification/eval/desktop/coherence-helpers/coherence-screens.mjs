@@ -2109,6 +2109,30 @@ export const screens = [
       "src/desktop/settings/enterprise/model/enterprise-page.ts",
     ],
   })),
+  ...["org", "org-leave"].map((view) => ({
+    name: `enterprise-${view}`,
+    page: "/enterprise-preview.html?state=served",
+    ready: "[data-settings-enterprise] > *",
+    size: { width: 760, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-organization] button.teams-item").first().click()
+      await page.locator('[data-enterprise="org"]').waitFor()
+      await page.getByRole("switch").first().waitFor()
+      if (view === "org") return
+      await page.getByRole("button", { name: /actions$/ }).click()
+      await page.getByRole("menuitem", { name: "Leave enterprise…" }).click()
+      await page.getByRole("dialog").waitFor()
+    },
+    sources: [
+      "enterprise-preview.html",
+      "src/desktop/settings/enterprise/ui/enterprise-org-page.tsx",
+      "src/desktop/settings/enterprise/ui/parts.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise-tab.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise.css",
+      "src/desktop/settings/enterprise/fixture/preview.tsx",
+      "src/desktop/settings/enterprise/model/org-edit.ts",
+    ],
+  })),
   teams("list", ["teams-list.tsx"]),
   teams(
     "team",
