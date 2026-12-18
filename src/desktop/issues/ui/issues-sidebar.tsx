@@ -1,3 +1,4 @@
+import { AppFace, projectFace } from "../../ui/app-face/app-face"
 import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
 import { SidebarFrame, openDecisions, pageNames, useSidebarView } from "../../workspace"
@@ -199,6 +200,7 @@ function ProjectGroupRows({
             <PlaceRow
               key={channel.id}
               glyph="project"
+              icon={<AppFace face={projectFace(channel.name)} size={14} />}
               label={channel.name}
               current={isPlace(current, { project: channel.id })}
               count={open ? String(open) : ""}
@@ -226,6 +228,7 @@ function ProjectGroupRows({
 
 function PlaceRow({
   glyph,
+  icon,
   label,
   current,
   count,
@@ -236,6 +239,7 @@ function PlaceRow({
   onDoubleClick,
 }: {
   glyph: PlaceGlyphName
+  icon?: ReactNode
   label: string
   current: boolean
   count: string
@@ -254,7 +258,7 @@ function PlaceRow({
       style={{ "--issues-count-chars": count.length } as CSSProperties}
       aria-current={current ? "page" : undefined}
       aria-label={count ? `${label}, ${countLabel ?? count}` : label}
-      icon={<PlaceGlyph name={glyph} />}
+      icon={icon ?? <PlaceGlyph name={glyph} />}
       badge={
         count ? (
           <span

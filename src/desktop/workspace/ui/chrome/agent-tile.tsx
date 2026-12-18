@@ -1,10 +1,10 @@
 import { memo } from "react"
-import { AgentMark } from "../../../../onboarding/ui/agent-mark"
-import { agentName, agentOf, type ModelRef } from "../../model/workspace-index"
+import { AppFace } from "../../../ui/app-face/app-face"
+import { agentOf, type ModelRef } from "../../model/workspace-index"
 
 /**
- * The agent a session runs, as its mark on a small glass tile, like an app
- * icon; an agent with no shipped mark shows a quiet monogram instead.
+ * The agent a session runs, as its app tile: the same face tabs, rows and
+ * menus show for that agent.
  */
 export const AgentTile = memo(function AgentTile({
   model,
@@ -13,14 +13,10 @@ export const AgentTile = memo(function AgentTile({
   model: ModelRef
   size?: number
 }) {
-  const agent = agentOf(model)
   return (
-    <span
-      className="workspace-agent-tile"
-      data-agent={agent}
-      style={{ width: size, height: size, fontSize: Math.round(size * 0.5) }}
-    >
-      <AgentMark id={agent} name={agentName(agent)} />
-    </span>
+    <AppFace
+      face={{ kind: "agent", agent: agentOf(model) }}
+      size={Math.round(size * 0.8)}
+    />
   )
 })

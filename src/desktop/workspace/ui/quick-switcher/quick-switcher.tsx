@@ -16,6 +16,9 @@ import { focusInFront, performanceFocusClock } from "../../adapters/dom/focus"
 import { isMac } from "../../../adapters/platform"
 import { commandKey, commandLabel } from "../../../model/keyboard"
 import { agentName, agentOf } from "../../model/workspace-index"
+import { AppFace, projectFace } from "../../../ui/app-face/app-face"
+import { TerminalIcon } from "../terminals/terminal-icon"
+import { terminalAgentOf } from "../../model/terminal"
 import { switcherRows, type SwitcherRow } from "../../model/session-search"
 import { sessionTime } from "../../model/time-labels"
 import { AgentTile } from "../chrome/agent-tile"
@@ -132,15 +135,13 @@ export function QuickSwitcher({
         }
       case "channel":
         return {
-          leading: (
-            <DesktopIcon name={row.channel.private ? "privateChannel" : "channel"} />
-          ),
+          leading: <AppFace face={projectFace(row.channel.name)} size={16} />,
           title: <Highlight text={row.channel.name} hits={row.hits} />,
           meta: row.channel.topic,
         }
       case "terminal":
         return {
-          leading: <DesktopIcon name="terminal" />,
+          leading: <TerminalIcon agent={terminalAgentOf(row.terminal)} size={20} />,
           title: <Highlight text={row.terminal.title} hits={row.hits} />,
           meta: `#${channelName(row.terminal.channelId)} · Terminal`,
           trailing: sessionTime(row.terminal.startedAtMs, now),

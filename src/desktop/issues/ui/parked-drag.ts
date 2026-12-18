@@ -8,6 +8,15 @@ export type ParkDrag =
       readonly x: number
       readonly y: number
       readonly over: boolean
+      readonly reordering: boolean
+    }
+  | {
+      readonly kind: "landing"
+      readonly label: string
+      readonly x: number
+      readonly y: number
+      readonly toX: number
+      readonly toY: number
     }
 
 let current: ParkDrag = { kind: "idle" }
@@ -41,6 +50,7 @@ export function overZone(selector: string, x: number, y: number): boolean {
 }
 
 const threshold = 5
+const landingMs = 320
 
 export function dragToZone(
   event: React.PointerEvent<HTMLElement>,
@@ -68,18 +78,16 @@ export function dragToZone(
     if (!moving && Math.hypot(at.clientX - startX, at.clientY - startY) < threshold)
       return
     moving = true
-    if (onMove?.(at.clientX, at.clientY) === true) {
-      document.body.classList.remove("is-parking")
-      set({ kind: "idle" })
-      return
-    }
-    document.body.classList.add("is-parking")
+    const over = overZone(zone, at.clientX, at.clientY)
+    const reordering = !over && onMove?.(at.clientX, at.clientY) === true
+    document.body.classList.toggle("is-parking", !reordering)
     set({
       kind,
       label,
       x: at.clientX,
       y: at.clientY,
-      over: overZone(zone, at.clientX, at.clientY),
+      over,
+      reordering,
     })
   }
   const end = (at: PointerEvent) => {
@@ -88,7 +96,21 @@ export function dragToZone(
     window.removeEventListener("pointercancel", cancel)
     document.body.classList.remove("is-parking")
     const dropped = moving && overZone(zone, at.clientX, at.clientY)
-    set({ kind: "idle" })
+    const target = dropped ? document.querySelector<HTMLElement>(zone) : null
+    if (target && kind === "tab") {
+      const rect = target.getBoundingClientRect()
+      set({
+        kind: "landing",
+        label,
+        x: at.clientX,
+        y: at.clientY,
+        toX: rect.left + rect.width / 2,
+        toY: rect.top + rect.height / 2,
+      })
+      setTimeout(() => {
+        if (current.kind === "landing") set({ kind: "idle" })
+      }, landingMs)
+    } else set({ kind: "idle" })
     if (moving) {
       const swallow = (click: MouseEvent) => {
         click.stopPropagation()

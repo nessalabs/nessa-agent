@@ -55,11 +55,9 @@ import { PlaceGlyph, StatusRing } from "./issue-glyphs"
 import { useOpenThread } from "./issue-detail"
 import { IssuesView, type OpenIssue } from "./issues-view"
 import { useFollowProject } from "./issues-context"
-import { AppFace, faceKey, type FaceKind } from "./app-face"
+import { AppFace, faceKey, projectFace, type FaceKind } from "../../ui/app-face/app-face"
 import type { WorkspaceState } from "../../workspace/application/workspace-state"
-import { projectMockOn } from "../../model/project-mock"
 import { agentOf } from "../../workspace/model/workspace-index"
-import nessaMark from "../../../../src-tauri/icons/nessa-icon.svg"
 import { ProjectChats } from "./project-chats"
 import { ProjectHistory } from "./project-history"
 import { fitWidth, heldAfterClose, shownWidth, tabWidth } from "../model/tab-width"
@@ -974,8 +972,9 @@ function faceOf(
 }
 
 function projectFaceOf(workspace: WorkspaceState, project: string): FaceKind {
-  const name = workspace.channels.find((each) => each.id === project)?.name ?? project
-  return { kind: "project", name, icon: projectIcon(name) }
+  return projectFace(
+    workspace.channels.find((each) => each.id === project)?.name ?? project,
+  )
 }
 
 function withoutPath(title: string): string {
@@ -984,10 +983,6 @@ function withoutPath(title: string): string {
     .filter((word) => !/^(~|\/|\.{1,2}\/)/.test(word) && !word.includes("/"))
     .join(" ")
     .trim()
-}
-
-function projectIcon(name: string): string | null {
-  return projectMockOn && name === "desktop-app" ? nessaMark : null
 }
 
 function usePaneFaces(items: readonly string[]): FaceKind[] {
@@ -1042,13 +1037,7 @@ function ProjectFace({
     (root) =>
       root.workspace.channels.find((each) => each.id === project)?.name ?? project,
   )
-  return (
-    <AppFace
-      face={{ kind: "project", name, icon: projectIcon(name) }}
-      size={size}
-      working={working}
-    />
-  )
+  return <AppFace face={projectFace(name)} size={size} working={working} />
 }
 
 function PaneFace({ item, size = 16 }: { item: string; size?: number }) {
@@ -1385,7 +1374,7 @@ function ParkedDock({
   const [query, setQuery] = useState("")
   const pill = useRef<HTMLButtonElement>(null)
   const at = listOpen ? pill.current?.getBoundingClientRect() : undefined
-  const parkingTab = drag.kind === "tab"
+  const parkingTab = drag.kind === "tab" || drag.kind === "landing"
   const count = parking.parked.length
   const shownParked = frontParked(parking)
   const faces = faceGroups(
@@ -1414,7 +1403,8 @@ function ParkedDock({
     <div
       className="project-park"
       data-park-zone=""
-      data-over={(parkingTab && drag.over) || undefined}
+      data-over={(drag.kind === "tab" && drag.over) || undefined}
+      data-landing={drag.kind === "landing" || undefined}
       data-dragging={parkingTab || undefined}
       aria-label="Parked"
     >
@@ -1497,11 +1487,21 @@ function ParkedDock({
           Park
         </span>
       ) : null}
-      {drag.kind !== "idle"
+      {drag.kind !== "idle" && !(drag.kind === "tab" && drag.reordering)
         ? createPortal(
             <div
               className="project-park-ghost"
-              style={{ left: drag.x + 12, top: drag.y + 10 }}
+              data-landing={drag.kind === "landing" || undefined}
+              style={
+                drag.kind === "landing"
+                  ? ({
+                      left: drag.x + 12,
+                      top: drag.y + 10,
+                      "--land-x": `${drag.toX - drag.x - 12}px`,
+                      "--land-y": `${drag.toY - drag.y - 10}px`,
+                    } as CSSProperties)
+                  : { left: drag.x + 12, top: drag.y + 10 }
+              }
             >
               {drag.label}
             </div>,

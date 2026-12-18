@@ -1,7 +1,9 @@
 import { memo, type CSSProperties } from "react"
 import { agentMarkDrawing } from "../../../onboarding/ui/agent-mark"
 import type { AgentId } from "../../../onboarding/model/onboarding"
-import { DesktopIcon } from "../../ui/icons"
+import { DesktopIcon } from "../icons"
+import { projectMockOn } from "../../model/project-mock"
+import nessaMark from "../../../../src-tauri/icons/nessa-icon.svg"
 import "./app-face.css"
 
 export type FaceKind =
@@ -14,6 +16,14 @@ export function faceKey(face: FaceKind): string {
   if (face.kind === "agent") return `agent:${face.agent}`
   if (face.kind === "project") return `project:${face.name}`
   return face.kind
+}
+
+export function projectFace(name: string): FaceKind {
+  return {
+    kind: "project",
+    name,
+    icon: projectMockOn && name === "desktop-app" ? nessaMark : null,
+  }
 }
 
 function hueOf(name: string): number {
@@ -38,11 +48,22 @@ export const AppFace = memo(function AppFace({
     fontSize: Math.round(size * 0.56),
   }
   const live = working || undefined
+  const glyph = { width: Math.round(size * 0.62), height: Math.round(size * 0.62) }
   if (face.kind === "project") {
     if (face.icon)
       return (
         <span className="app-face" data-face="image" data-working={live} style={style}>
-          <img src={face.icon} alt="" draggable={false} />
+          <img
+            src={face.icon}
+            alt=""
+            draggable={false}
+            style={{
+              width: "100%",
+              height: "100%",
+              objectFit: "cover",
+              transform: "scale(1.15)",
+            }}
+          />
         </span>
       )
     return (
@@ -59,13 +80,24 @@ export const AppFace = memo(function AppFace({
   if (face.kind === "terminal")
     return (
       <span className="app-face" data-face="terminal" style={style}>
-        <DesktopIcon name="terminal" />
+        <svg
+          viewBox="0 0 16 16"
+          fill="none"
+          stroke="currentColor"
+          strokeWidth="1.7"
+          strokeLinecap="round"
+          strokeLinejoin="round"
+          aria-hidden="true"
+          style={glyph}
+        >
+          <path d="M3.5 4.5 7 8l-3.5 3.5M8.5 11.5h4" />
+        </svg>
       </span>
     )
   if (face.kind === "draft")
     return (
       <span className="app-face" data-face="draft" style={style}>
-        <DesktopIcon name="newSession" />
+        <DesktopIcon name="newSession" style={glyph} />
       </span>
     )
   const drawing = agentMarkDrawing(face.agent)
@@ -78,7 +110,7 @@ export const AppFace = memo(function AppFace({
       style={tinted ? { ...style, background: drawing.fill } : style}
     >
       {drawing ? (
-        <svg viewBox="0 0 24 24" fillRule="evenodd" aria-hidden="true">
+        <svg viewBox="0 0 24 24" fillRule="evenodd" aria-hidden="true" style={glyph}>
           <path d={drawing.path} fill="currentColor" />
         </svg>
       ) : (

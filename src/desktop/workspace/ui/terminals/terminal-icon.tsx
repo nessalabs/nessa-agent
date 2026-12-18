@@ -4,8 +4,7 @@
  * rounded-square app badge; otherwise shows the standard terminal glyph.
  */
 import { memo } from "react"
-import { agentMarkDrawing } from "../../../../onboarding/ui/agent-mark"
-import { DesktopIcon } from "../../../ui/icons"
+import { AppFace } from "../../../ui/app-face/app-face"
 import { tooltip } from "../../../ui/tooltip"
 import {
   terminalAgentName,
@@ -23,20 +22,12 @@ export const TerminalIcon = memo(function TerminalIcon({
   agent: TerminalAgent | null
   size?: number
 }) {
-  if (!agent) return <DesktopIcon name="terminal" size={size} aria-hidden />
-  const drawing = agentMarkDrawing(agent)
-  if (!drawing) return <DesktopIcon name="terminal" size={size} aria-hidden />
+  const height = Math.round(size * 0.85)
   return (
-    <span
-      className="workspace-terminal-agent-icon"
-      data-terminal-agent={agent}
-      aria-hidden="true"
-      style={{ width: size, height: size }}
-    >
-      <svg viewBox="0 0 24 24" fillRule="evenodd" aria-hidden="true">
-        <path d={drawing.path} fill="currentColor" />
-      </svg>
-    </span>
+    <AppFace
+      face={agent ? { kind: "agent", agent } : { kind: "terminal" }}
+      size={height}
+    />
   )
 })
 

@@ -15,16 +15,16 @@ function renderHtml(node: React.ReactElement): HTMLElement {
 }
 
 describe("TerminalIcon", () => {
-  it("renders Claude and Codex badges and falls back to the terminal glyph", () => {
+  it("renders Claude and Codex tiles and falls back to the terminal tile", () => {
     const claude = renderHtml(<TerminalIcon agent="claude" size={18} />)
-    expect(claude.querySelector('[data-terminal-agent="claude"] svg path')).not.toBeNull()
+    expect(claude.querySelector('[data-agent="claude"] svg path')).not.toBeNull()
 
     const codex = renderHtml(<TerminalIcon agent="codex" size={18} />)
-    expect(codex.querySelector('[data-terminal-agent="codex"] svg path')).not.toBeNull()
+    expect(codex.querySelector('[data-agent="codex"] svg path')).not.toBeNull()
 
     const fallback = renderHtml(<TerminalIcon agent={null} size={18} />)
-    expect(fallback.querySelector("[data-terminal-agent]")).toBeNull()
-    expect(fallback.querySelector("svg")).not.toBeNull()
+    expect(fallback.querySelector("[data-agent]")).toBeNull()
+    expect(fallback.querySelector('[data-face="terminal"] svg')).not.toBeNull()
   })
 })
 
