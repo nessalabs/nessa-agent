@@ -101,7 +101,7 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
   return (
     <Dialog
       open
-      size="md"
+      size="lg"
       title="New project"
       description="Every project gets a coordinator. Its threads open as tabs."
       className="new-project"

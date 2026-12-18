@@ -15,6 +15,8 @@
 import { conversationTitle } from "@nessa/client"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import { fixtureCatalog } from "./fixture-catalog"
+import { catalogModels } from "../../../model/model-catalog"
+import { agentForProvider } from "../../../model/composer-options"
 import type { Channel, SessionSummary } from "../../model/workspace-index"
 import type { Decision } from "../../model/decisions"
 import {
@@ -785,8 +787,31 @@ export function inMemorySource(
           updatedAt: schedule.now(),
         }).revision
       }),
-    // As the gateway: changed only while no turn runs, and said by the conversation.
-    setModel: () => Promise.reject(new WorkspaceModelError("not-supported", false)),
+    // As the gateway: changed only while no turn runs, for the next turn, on a model the catalogue lists for the agent.
+    setModel: (sessionId, { agent, modelId }, { requestId }) =>
+      live(() => {
+        const held = sessions.get(sessionId)
+        if (!held || archived.has(sessionId))
+          throw new WorkspaceModelError("unknown-session", false)
+        const transcript = transcriptOf(sessionId)
+        if (atWork(transcript)) throw new WorkspaceModelError("unavailable", false)
+        const listed = catalogModels(fixtureCatalog).find(
+          (model) =>
+            model.modelId === modelId && agentForProvider(model.provider) === agent,
+        )
+        if (!listed) throw new WorkspaceModelError("not-supported", false)
+        putSession({
+          ...held,
+          model: { provider: listed.provider, modelId },
+          updatedAt: schedule.now(),
+        })
+        return {
+          requestId,
+          model: modelId,
+          approvalMode: transcript.access?.mode ?? "ask",
+          effect: "nextTurn" as const,
+        }
+      }),
     setAccess: (sessionId, mode, initiator) =>
       audited({ sessionId, action: "set-access", access: mode, initiator }, () => {
         known(sessionId)

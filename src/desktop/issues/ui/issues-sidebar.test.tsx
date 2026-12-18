@@ -218,7 +218,7 @@ describe("the Issues sidebar", () => {
       project: "gateway",
     })
     expect(current()).toEqual(["gateway, 1 open"])
-    expect(tabs()).toEqual([{ label: "gateway lead", selected: true }])
+    expect(tabs()).toEqual([{ label: "gateway", selected: true }])
     await act(async () => row("Tasks")?.click())
     expect(selectIssuesShown(store.getState())).toEqual({ kind: "all" })
     await act(async () => root.unmount())
@@ -341,7 +341,7 @@ describe("a project's tabs", () => {
       await settle(20)
     })
     expect(tabs()).toEqual([
-      { label: "desktop lead", selected: false },
+      { label: "desktop", selected: false },
       { label: "Tasks", selected: true },
     ])
     await act(async () =>
@@ -350,7 +350,7 @@ describe("a project's tabs", () => {
       ),
     )
     expect(tabs()).toEqual([
-      { label: "desktop lead", selected: false },
+      { label: "desktop", selected: false },
       { label: "Tasks", selected: true },
       { label: "One", selected: false },
     ])
@@ -364,7 +364,7 @@ describe("a project's tabs", () => {
     await act(async () =>
       host.querySelector<HTMLElement>("[aria-label='Close One']")?.click(),
     )
-    expect(tabs().map((tab) => tab.label)).toEqual(["desktop lead", "Tasks"])
+    expect(tabs().map((tab) => tab.label)).toEqual(["desktop", "Tasks"])
     await act(async () => root.unmount())
   })
 
@@ -376,13 +376,13 @@ describe("a project's tabs", () => {
       await settle(20)
     })
     await act(async () => row("gateway")?.click())
-    expect(tabs()).toEqual([{ label: "gateway lead", selected: true }])
+    expect(tabs()).toEqual([{ label: "gateway", selected: true }])
     await act(async () => row("desktop")?.click())
     expect(tabs().find((tab) => tab.selected)?.label).toBe("Tasks")
     await act(async () =>
       row("desktop")?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })),
     )
-    expect(tabs().find((tab) => tab.selected)?.label).toBe("desktop lead")
+    expect(tabs().find((tab) => tab.selected)?.label).toBe("desktop")
     await act(async () => root.unmount())
   })
 })

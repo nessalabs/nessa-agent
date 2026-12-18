@@ -11,7 +11,7 @@ import { GithubFeedProvider } from "./github-issues"
 import { ToastsProvider } from "./toasts"
 import { OrgLinkProvider } from "./org-link"
 import { IssuesProvider } from "./issues"
-import { projectMockOn, seedParkingMock } from "./issues/fixture/parking-mock"
+import { projectMockOn } from "./model/project-mock"
 import { VaultProvider, nativeVault } from "../vault"
 import { hasNativeHost } from "../host"
 import { nativeAgentApiKeys } from "../onboarding/adapters/agent-api-key"
@@ -445,7 +445,12 @@ function startWindow(
   store.dispatch(followWorkspace())
   void store.dispatch(loadWorkspace()).then(() => {
     if (backend === "sample" && projectMockOn)
-      seedParkingMock(store.dispatch as Parameters<typeof seedParkingMock>[0])
+      void import("./sample-workspace").then(({ seedParkingMock }) =>
+        seedParkingMock(
+          store.dispatch as Parameters<typeof seedParkingMock>[0],
+          () => store.getState().issues.places,
+        ),
+      )
   })
 
   const container = document.getElementById("root")

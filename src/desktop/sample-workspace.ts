@@ -86,3 +86,4 @@ export const sampleWorkspace: SampleWorkspace = ({ now, after }) => {
     terminals: inMemoryTerminals({ now }),
   }
 }
+export { seedParkingMock } from "./issues/fixture/parking-mock"

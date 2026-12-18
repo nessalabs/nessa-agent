@@ -4,6 +4,7 @@ import {
   useLayoutEffect,
   useReducer,
   useRef,
+  useMemo,
   useState,
   useSyncExternalStore,
   Suspense,
@@ -59,7 +60,12 @@ import { ProjectChats } from "./project-chats"
 import { ProjectHistory } from "./project-history"
 import { fitWidth, heldAfterClose, shownWidth, tabWidth } from "../model/tab-width"
 import { NewTab } from "./new-tab"
-import { frontParked, type ParkedTab, type Parking } from "../model/parked-tabs"
+import {
+  frontParked,
+  parkingIn,
+  type ParkedTab,
+  type Parking,
+} from "../model/parked-tabs"
 import { dragToZone, useParkDrag } from "./parked-drag"
 import {
   closeKeys,
@@ -100,7 +106,8 @@ function useIssuesSelector<T>(select: (state: WithIssues) => T): T {
 export function ProjectPage({ project, panes }: { project: string; panes: ReactNode }) {
   useFollowProject(project)
   const state = useIssuesSelector((root) => selectProjectTabs(root, project))
-  const parking = useIssuesSelector((root) => root.issues.places.parking)
+  const allParked = useIssuesSelector((root) => root.issues.places.parking)
+  const parking = useMemo(() => parkingIn(allParked, project), [allParked, project])
   const parked = frontParked(parking)
   const dispatch = useDispatch()
   const front = parked
@@ -536,12 +543,12 @@ function TabStrip({
         project={project}
         id={leadTab}
         selected={front === leadTab}
-        label={`${name} lead`}
+        label={name}
         icon={
           <ThreadAvatar
             className="project-tab-avatar"
             sessionId={lead ?? project}
-            name={`${name} lead`}
+            name={name}
             working={leadWorking}
           />
         }
@@ -1004,7 +1011,22 @@ export function TabButton({
   )
 }
 
-const dockShown = 4
+const dockFaces = 3
+
+function faceGroups(parked: readonly ParkedTab[]) {
+  const groups = new Map<string, { each: ParkedTab; keys: string[]; size: number }>()
+  for (const each of [...parked].reverse()) {
+    const id =
+      each.tab.kind === "browser"
+        ? `web:${hostOf(each.tab.url) ?? each.tab.url}`
+        : each.key
+    const group = groups.get(id)
+    if (group)
+      groups.set(id, { ...group, keys: [...group.keys, each.key], size: group.size + 1 })
+    else groups.set(id, { each, keys: [each.key], size: 1 })
+  }
+  return [...groups.values()]
+}
 
 function ParkedDock({
   project,
@@ -1016,24 +1038,26 @@ function ParkedDock({
   favicons: ReadonlyMap<string, string | null>
 }) {
   const drag = useParkDrag()
-  const [stackOpen, setStackOpen] = useState(false)
-  const stack = useRef<HTMLButtonElement>(null)
-  const at = stackOpen ? stack.current?.getBoundingClientRect() : undefined
+  const [listOpen, setListOpen] = useState(false)
+  const [query, setQuery] = useState("")
+  const pill = useRef<HTMLButtonElement>(null)
+  const at = listOpen ? pill.current?.getBoundingClientRect() : undefined
   const parkingTab = drag.kind === "tab"
-  const shown =
-    parking.parked.length <= dockShown
-      ? parking.parked
-      : parking.parked.slice(0, dockShown - 1)
-  const rest = parking.parked.slice(shown.length)
-  if (rest.length === 0 && stackOpen) setStackOpen(false)
+  const count = parking.parked.length
+  const shownParked = frontParked(parking)
+  const faces = faceGroups(parking.parked).slice(0, dockFaces)
+  const extra = count - faces.reduce((sum, group) => sum + group.size, 0)
+  if (count === 0 && listOpen) setListOpen(false)
   useEffect(() => {
-    if (!stackOpen) return
+    if (!listOpen) {
+      setQuery("")
+      return
+    }
     const away = (event: PointerEvent) => {
-      if (!(event.target as HTMLElement).closest(".project-park-stack-wrap"))
-        setStackOpen(false)
+      if (!(event.target as HTMLElement).closest(".project-park")) setListOpen(false)
     }
     const escape = (event: globalThis.KeyboardEvent) => {
-      if (event.key === "Escape") setStackOpen(false)
+      if (event.key === "Escape") setListOpen(false)
     }
     window.addEventListener("pointerdown", away)
     window.addEventListener("keydown", escape)
@@ -1041,64 +1065,85 @@ function ParkedDock({
       window.removeEventListener("pointerdown", away)
       window.removeEventListener("keydown", escape)
     }
-  }, [stackOpen])
+  }, [listOpen])
   return (
     <div
       className="project-park"
       data-park-zone=""
       data-over={(parkingTab && drag.over) || undefined}
+      data-dragging={parkingTab || undefined}
       aria-label="Parked"
     >
-      {shown.map((each) => (
-        <ParkedChip
-          key={each.key}
-          project={project}
-          each={each}
-          selected={parking.front === each.key}
-          favicon={favicons.get(each.key)}
-        />
-      ))}
-      {rest.length > 0 ? (
-        <div className="project-park-stack-wrap">
-          <button
-            ref={stack}
-            type="button"
-            className="project-park-stack"
-            aria-haspopup="menu"
-            aria-expanded={stackOpen}
-            aria-label={`${rest.length} more parked`}
-            data-selected={rest.some((each) => each.key === parking.front) || undefined}
-            onClick={() => setStackOpen((open) => !open)}
-          >
-            +{rest.length}
-          </button>
-          {stackOpen ? (
-            <PopoverSurface
-              className="project-park-menu"
-              role="menu"
-              style={
-                at ? { top: at.bottom + 6, left: Math.max(8, at.right - 240) } : undefined
-              }
-            >
-              {rest.map((each) => (
-                <ParkedChip
-                  key={each.key}
-                  project={project}
-                  each={each}
-                  selected={parking.front === each.key}
-                  favicon={favicons.get(each.key)}
-                  row
-                  onPicked={() => setStackOpen(false)}
-                />
-              ))}
-            </PopoverSurface>
+      {count > 0 && !parkingTab ? (
+        <button
+          ref={pill}
+          type="button"
+          className="project-park-pill"
+          aria-haspopup="menu"
+          aria-expanded={listOpen}
+          aria-label={`${count} parked`}
+          data-selected={parking.front !== null || undefined}
+          onClick={() => setListOpen((open) => !open)}
+        >
+          {shownParked ? (
+            <ParkedFrontLabel
+              each={shownParked}
+              favicon={favicons.get(shownParked.key)}
+            />
           ) : null}
-        </div>
+          <span className="project-park-faces">
+            {faces.map(({ each, keys }) => (
+              <ParkedFace
+                key={each.key}
+                each={each}
+                favicon={favicons.get(each.key)}
+                selected={parking.front !== null && keys.includes(parking.front)}
+              />
+            ))}
+          </span>
+          {extra > 0 ? <span className="project-park-count">+{extra}</span> : null}
+        </button>
+      ) : null}
+      {listOpen && at ? (
+        <PopoverSurface
+          className="project-park-menu"
+          role="menu"
+          aria-label="Parked"
+          style={{ top: at.bottom + 8, left: Math.max(8, at.right - 300) }}
+        >
+          <div className="project-park-menu-head">
+            <p className="project-park-menu-title">Parked</p>
+            <span className="project-park-menu-hint">Drag one to the tabs to unpark</span>
+          </div>
+          {count > dockFaces ? (
+            <input
+              className="project-park-search"
+              placeholder="Search parked"
+              aria-label="Search parked"
+              value={query}
+              autoFocus
+              onChange={(event) => setQuery(event.target.value)}
+            />
+          ) : null}
+          <div className="project-park-rows">
+            {[...parking.parked].reverse().map((each) => (
+              <ParkedRow
+                key={each.key}
+                project={project}
+                each={each}
+                query={query}
+                selected={parking.front === each.key}
+                favicon={favicons.get(each.key)}
+                onPicked={() => setListOpen(false)}
+              />
+            ))}
+          </div>
+        </PopoverSurface>
       ) : null}
       {parkingTab ? (
         <span className="project-park-hint">
           <DesktopIcon name="add" size={12} />
-          Drop to park
+          Park
         </span>
       ) : null}
       {drag.kind !== "idle"
@@ -1116,22 +1161,7 @@ function ParkedDock({
   )
 }
 
-function ParkedChip({
-  project,
-  each,
-  selected,
-  favicon,
-  row = false,
-  onPicked,
-}: {
-  project: string
-  each: ParkedTab
-  selected: boolean
-  favicon: string | null | undefined
-  row?: boolean
-  onPicked?: () => void
-}) {
-  const dispatch = useWorkspaceDispatch()
+function useParkedFacts(each: ParkedTab, favicon: string | null | undefined) {
   const label = useTabLabel(each.project, each.tab, favicon)
   const working = useWorkspaceSelector((root) =>
     each.tab.kind === "chat" && Object.hasOwn(root.workspace.sessions, each.tab.sessionId)
@@ -1141,37 +1171,111 @@ function ParkedChip({
   const projectName = useWorkspaceSelector(
     (root) => root.workspace.channels.find((c) => c.id === each.project)?.name ?? "",
   )
+  const detail =
+    each.tab.kind === "browser"
+      ? (hostOf(each.tab.url) ?? each.tab.url)
+      : each.tab.kind === "chat"
+        ? "Chat"
+        : each.tab.kind === "terminal"
+          ? "Terminal"
+          : label.text
+  return { label, working, projectName, detail }
+}
+
+function ParkedFrontLabel({
+  each,
+  favicon,
+}: {
+  each: ParkedTab
+  favicon: string | null | undefined
+}) {
+  const { label } = useParkedFacts(each, favicon)
+  return <span className="project-park-front">{label.text}</span>
+}
+
+function ParkedFace({
+  each,
+  favicon,
+  selected,
+}: {
+  each: ParkedTab
+  favicon: string | null | undefined
+  selected: boolean
+}) {
+  const { label, working } = useParkedFacts(each, favicon)
+  return (
+    <span
+      className="project-park-face"
+      data-working={working || undefined}
+      data-selected={selected || undefined}
+    >
+      {label.icon}
+    </span>
+  )
+}
+
+function ParkedRow({
+  project,
+  each,
+  query,
+  selected,
+  favicon,
+  onPicked,
+}: {
+  project: string
+  each: ParkedTab
+  query: string
+  selected: boolean
+  favicon: string | null | undefined
+  onPicked: () => void
+}) {
+  const dispatch = useWorkspaceDispatch()
+  const { label, working, projectName, detail } = useParkedFacts(each, favicon)
+  const needle = query.trim().toLowerCase()
+  if (
+    needle &&
+    ![label.text, detail, projectName].some((t) => t.toLowerCase().includes(needle))
+  )
+    return null
   return (
     <div
-      className="project-park-chip"
-      data-row={row || undefined}
+      className="project-park-row"
+      role="menuitem"
       data-selected={selected || undefined}
-      role={row ? "menuitem" : undefined}
       onPointerDown={(event) =>
         dragToZone(event, {
           kind: "chip",
           label: label.text,
           zone: ".project-tabs-list, .project-tabs-add",
-          onDrop: () => dispatch(unparkTab(project, each.key)),
+          onDrop: () => {
+            onPicked()
+            dispatch(unparkTab(project, each.key))
+          },
         })
       }
     >
       <button
         type="button"
-        className="project-park-open"
-        aria-pressed={selected}
-        {...tooltip(`${label.text} · ${projectName}`)}
+        className="project-park-row-open"
         onClick={() => {
           dispatch(
             selected
               ? issuesActions.parkedHidden()
               : issuesActions.parkedShown({ key: each.key }),
           )
-          onPicked?.()
+          onPicked()
         }}
       >
-        <span className="project-park-icon">{label.icon}</span>
-        <span className="project-park-label">{label.text}</span>
+        <span className="project-park-tile">
+          <span className="project-park-icon">{label.icon}</span>
+        </span>
+        <span className="project-park-row-text">
+          <span className="project-park-row-title">{label.text}</span>
+          <span className="project-park-row-line">
+            {detail !== label.text ? `${detail} · ` : ""}
+            {projectName}
+          </span>
+        </span>
         {working ? <span className="project-park-live" aria-label="Working" /> : null}
       </button>
       <button

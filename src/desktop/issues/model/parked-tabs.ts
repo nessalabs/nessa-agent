@@ -65,3 +65,9 @@ export function retitleParked(
     parked: parking.parked.map((each) => (each.key === key ? { ...each, tab } : each)),
   }
 }
+
+export function parkingIn(parking: Parking, project: string): Parking {
+  const parked = parking.parked.filter((each) => each.project === project)
+  const front = parked.some((each) => each.key === parking.front) ? parking.front : null
+  return { parked, front }
+}

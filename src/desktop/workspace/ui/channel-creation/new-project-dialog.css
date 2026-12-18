@@ -1,8 +1,8 @@
 .new-project-body {
   display: flex;
   flex-direction: column;
-  gap: 18px;
-  padding: 4px 0 6px;
+  gap: 22px;
+  padding: 8px 0 10px;
 }
 
 .new-project-field {
@@ -25,7 +25,7 @@
 
 .new-project-input {
   width: 100%;
-  padding: 9px 12px;
+  padding: 10px 14px;
   border: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
   border-radius: 10px;
   background: color-mix(in oklab, var(--foreground) 4%, transparent);
@@ -47,7 +47,7 @@
 }
 
 .new-project-notes {
-  min-height: 96px;
+  min-height: 128px;
   resize: vertical;
 }
 
@@ -55,7 +55,7 @@
   display: flex;
   align-items: center;
   gap: 10px;
-  min-height: 46px;
+  min-height: 52px;
   padding: 0 14px;
   border: 1px dashed color-mix(in oklab, var(--foreground) 16%, transparent);
   border-radius: 10px;
