@@ -453,13 +453,11 @@ async function main() {
       })
 
       const sidebarId = ids[sidebar.nodeId]!
-      let nodeKept = false
       let movedOn = false
       await step("an issue moved to the other repository is listed once", async () => {
         const before = sidebar.nodeId
         const moved = track(sidebar, await hub.transfer(sidebar, b))
         sidebar = moved
-        nodeKept = before === moved.nodeId
         movedOn = true
         const cards = await synced(
           client,
@@ -467,7 +465,11 @@ async function main() {
           (cards) => cards.some((card) => card.title === moved.title),
         )
         const copies = cards.filter((card) => card.title === moved.title)
-        return `node id ${before === moved.nodeId ? "kept" : "changed"}, ${copies.length} card(s) before a scan, issue id ${copies.some((card) => card.issueId === sidebarId) ? "kept" : "new"}`
+        if (copies.length !== 1 || copies[0]!.issueId !== sidebarId)
+          throw new Error(
+            `the moved issue shows ${copies.length} card(s) and ${copies.some((card) => card.issueId === sidebarId) ? "kept" : "lost"} its issue id`,
+          )
+        return `node id ${before === moved.nodeId ? "kept" : "changed"}, one card, issue id kept`
       })
 
       await hub.remove(login)
@@ -488,10 +490,8 @@ async function main() {
           if (expired === 0)
             throw new Error("no provider_changed call carried the expired cursor")
           const survivor = one(cards, sidebar.title)
-          if (nodeKept && survivor.issueId !== sidebarId)
-            throw new Error(
-              "GitHub kept the moved issue's node id but its mirror got a new issue id",
-            )
+          if (movedOn && survivor.issueId !== sidebarId)
+            throw new Error("the moved issue's mirror got a new issue id")
           const move = movedOn
             ? `moved issue id ${survivor.issueId === sidebarId ? "kept" : "new"}`
             : "no move to check (the move step failed)"
