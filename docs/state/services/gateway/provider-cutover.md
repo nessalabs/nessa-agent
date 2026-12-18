@@ -71,7 +71,9 @@ stateDiagram-v2
    version, so the provider's first run is a full scan of each scope. A
    mirror's own GitHub reference is never stored: it is read from the
    provider link, so the upgrade drops the legacy copy from linked work and a
-   repository rename leaves one reference, the new one. Nothing
+   repository rename leaves one reference, the new one. The same page commit
+   carries the repository's name, as GitHub now gives it, into the project's
+   GitHub source, under the source-version fence. Nothing
    reads the legacy rows afterwards; until its adoption is claimed or closed an
    issue still reads as the GitHub mirror it was.
 2. **Adopt by address.** A put of a handle with no link, at an address with a

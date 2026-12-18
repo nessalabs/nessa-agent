@@ -778,6 +778,41 @@ fn apply(
     Ok(Ok(()))
 }
 
+fn rename_repository(
+    transaction: &Transaction<'_>,
+    binding: &MirrorBinding,
+    page: &MirrorPage,
+) -> Result<(), StoreError> {
+    let Some(repository) = page.writes.iter().rev().find_map(|write| match write {
+        MirrorWrite::Share { extras, .. } => {
+            github_reference(&binding.registration, extras.native.as_deref())
+                .map(|reference| reference.repo().to_string())
+        }
+        _ => None,
+    }) else {
+        return Ok(());
+    };
+    let [org, kind, id, project, _] = key(binding);
+    transaction
+        .execute(
+            "UPDATE project_sources SET repo_name = ?5 \
+             WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 AND project = ?4 \
+             AND kind = 'github' AND source_version = ?6 AND 'repository-' || repo_id = ?7 \
+             AND repo_name IS NOT ?5",
+            params![
+                org,
+                kind,
+                id,
+                project,
+                repository,
+                int(binding.version)?,
+                page.scope
+            ],
+        )
+        .map_err(failed)?;
+    Ok(())
+}
+
 fn commit_page(
     connection: &mut Connection,
     binding: &MirrorBinding,
@@ -802,6 +837,7 @@ fn commit_page(
             return Ok(Err(refused));
         }
     }
+    rename_repository(&transaction, binding, page)?;
     let finished_scan = page.scan && !page.more;
     if finished_scan {
         if let Err(refused) = swap_scan(&transaction, binding, page, &mut effect)? {

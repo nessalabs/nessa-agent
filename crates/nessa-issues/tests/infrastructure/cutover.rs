@@ -355,6 +355,17 @@ async fn a_renamed_repository_moves_the_mirror_reference_and_keeps_one_link() {
     let github = ExternalIssue::Github(GithubIssueRef::parse("nessalabs/beta#4").unwrap());
     assert_eq!(issue.mirror_of, Some(github.clone()));
     assert_eq!(issue.external, vec![github]);
+    let source = world
+        .store
+        .source(owner(), project())
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(
+        source.syncing().map(|github| github.name.to_string()),
+        Some("nessalabs/beta".to_owned()),
+        "the project's source names the repository as GitHub now does"
+    );
 }
 
 #[tokio::test]
