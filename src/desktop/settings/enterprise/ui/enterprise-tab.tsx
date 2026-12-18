@@ -72,6 +72,7 @@ function Enterprise({
           org={org}
           onBack={() => setOpened(undefined)}
           onLeft={left}
+          onStatus={() => void answered()}
         />
       ) : (
         <EnterprisePage page={page} onOpen={setOpened} />

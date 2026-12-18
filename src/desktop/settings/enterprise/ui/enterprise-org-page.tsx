@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useReducer, useRef } from "react"
 import { Switch } from "@nessa-ui/react/switch"
-import { ReadFailure, useTeamRead } from "../../../teams"
+import { ReadFailure, useAnsweredTeamRead } from "../../../teams"
 import { DesktopIcon } from "../../../ui/icons"
 import {
   leaveFailure,
@@ -52,6 +52,7 @@ export function EnterpriseOrgPage({
   org,
   onBack,
   onLeft,
+  onStatus,
 }: {
   gateway: EnterpriseGateway
   workspaceId: string
@@ -59,8 +60,9 @@ export function EnterpriseOrgPage({
   org: EnterpriseOrganization
   onBack: () => void
   onLeft: () => void
+  onStatus: () => void
 }) {
-  const [shown, reread] = useTeamRead(
+  const [shown, , answered] = useAnsweredTeamRead(
     useCallback(() => gateway.rule(), [gateway]),
     `enterprise-rule:${workspaceId}`,
   )
@@ -79,8 +81,9 @@ export function EnterpriseOrgPage({
   }, [edit.saving, gateway])
 
   useEffect(() => {
-    if (edit.rereads > 0) reread()
-  }, [edit.rereads, reread])
+    const rereads = edit.rereads
+    if (rereads > 0) void answered().then(() => dispatch({ type: "rereadDone", rereads }))
+  }, [edit.rereads, answered])
 
   useEffect(() => {
     if (edit.leave.kind !== "asking" || started.current.leave === edit.leave.seq) return
@@ -91,10 +94,13 @@ export function EnterpriseOrgPage({
         dispatch({ type: "leaveAnswered", seq })
         onLeft()
       },
-      (error: unknown) =>
-        dispatch({ type: "leaveRefused", seq, refusal: leaveFailure(error) }),
+      (error: unknown) => {
+        const refusal = leaveFailure(error)
+        dispatch({ type: "leaveRefused", seq, refusal })
+        if (refusal === "unavailable") onStatus()
+      },
     )
-  }, [edit.leave, gateway, onLeft])
+  }, [edit.leave, gateway, onLeft, onStatus])
 
   const actions: Action[] =
     org.state === "joined" && edit.leave.kind !== "asked"
@@ -110,11 +116,12 @@ export function EnterpriseOrgPage({
     .join(" · ")
   const read = shown.kind === "read" ? shown.value : undefined
   const refusal =
-    edit.ruleRefusal !== undefined
-      ? ruleText[edit.ruleRefusal]
-      : edit.leave.kind === "refused"
-        ? leaveText[edit.leave.refusal]
-        : undefined
+    edit.refusal === undefined
+      ? undefined
+      : edit.refusal.kind === "rule"
+        ? ruleText[edit.refusal.refusal]
+        : leaveText[edit.refusal.refusal]
+  const stale = shown.kind === "read" ? shown.stale : undefined
 
   return (
     <div className="teams-page enterprise-page" data-enterprise="org">
@@ -143,6 +150,9 @@ export function EnterpriseOrgPage({
           <ReadFailure text="Couldn’t read the rule." retry={shown.retry} />
         ) : (
           <div className="teams-card">
+            {stale ? (
+              <ReadFailure text="Couldn’t read the rule." retry={stale.retry} />
+            ) : null}
             {ruleRows.map((row) => (
               <div key={row.key} className="teams-item">
                 <span className="teams-row-text">
@@ -151,7 +161,9 @@ export function EnterpriseOrgPage({
                 {read ? (
                   <Switch
                     checked={shownRule(read, edit)[row.key]}
-                    disabled={edit.saving !== undefined}
+                    disabled={
+                      edit.saving !== undefined || edit.rereading || stale !== undefined
+                    }
                     aria-label={row.label}
                     onCheckedChange={() =>
                       dispatch({ type: "toggle", read, key: row.key })

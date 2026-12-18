@@ -310,11 +310,16 @@ it("[ENTORG-015|test|rule-saved] saves a changed rule at the revision read, keep
   await click(named("Show in people search"))
   expect(gateway.setRule).toHaveBeenCalledTimes(1)
   await act(async () => finish(4))
-  expect(switches()).toEqual([
-    ["Show in people search", "true"],
-    ["Share with other organizations", "true"],
-    ["Accept shares from other organizations", "true"],
-  ])
+  expect(switches()[2]).toEqual(["Accept shares from other organizations", "true"])
+  await click(named("Show in people search"))
+  expect(gateway.setRule).toHaveBeenCalledTimes(1)
+  await act(async () =>
+    release({
+      revision: 4,
+      chosen: true,
+      rule: { listed: true, sharingOut: true, sharingIn: true },
+    }),
+  )
   await click(named("Show in people search"))
   expect(gateway.setRule).toHaveBeenLastCalledWith(4, {
     listed: false,

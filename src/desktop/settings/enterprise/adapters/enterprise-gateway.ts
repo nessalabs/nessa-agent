@@ -3,6 +3,8 @@ import {
   NessaRpcError,
   type EnterpriseApi,
   type EnterpriseErrorCode,
+  type EnterpriseLeaveErrorCode,
+  type OrgPolicyErrorCode,
 } from "@nessa/client"
 import type { LeaveRefusal, OrgRule, OrgRuleRead, RuleRefusal } from "../model/org-edit"
 import type {
@@ -22,14 +24,17 @@ export interface EnterpriseGateway {
   leave(): Promise<void>
 }
 
-const ruleCodes: Readonly<Record<string, RuleRefusal>> = {
+const ruleCodes: Readonly<Record<OrgPolicyErrorCode | "forbidden", RuleRefusal>> = {
+  invalid_request: "failed",
   revision_conflict: "conflict",
   org_policy_capacity: "capacity",
   org_policy_unavailable: "unavailable",
   forbidden: "forbidden",
 }
 
-const leaveCodes: Readonly<Record<string, LeaveRefusal>> = {
+const leaveCodes: Readonly<
+  Record<EnterpriseLeaveErrorCode | EnterpriseErrorCode | "forbidden", LeaveRefusal>
+> = {
   enterprise_of_one: "ofOne",
   enterprise_refused: "refused",
   enterprise_publication_too_large: "tooLarge",
@@ -38,12 +43,12 @@ const leaveCodes: Readonly<Record<string, LeaveRefusal>> = {
   forbidden: "forbidden",
 }
 
-function coded<T extends string>(
-  table: Readonly<Record<string, T>>,
+function coded<K extends string, T extends string>(
+  table: Readonly<Record<K, T>>,
   error: unknown,
 ): T | undefined {
   return error instanceof NessaRpcError && Object.hasOwn(table, error.code)
-    ? table[error.code]
+    ? table[error.code as K]
     : undefined
 }
 

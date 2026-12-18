@@ -25,6 +25,8 @@ const alphabet: readonly OrgEditEvent[] = [
     { type: "leaveAnswered", seq } as const,
     { type: "leaveRefused", seq, refusal: "unavailable" } as const,
   ]),
+  { type: "rereadDone", rereads: 1 },
+  { type: "rereadDone", rereads: 2 },
   { type: "leaveOpen" },
   { type: "leaveCancel" },
   { type: "leaveConfirm" },
@@ -102,29 +104,50 @@ describe("organization edits, every order up to five steps", () => {
     })
   })
 
-  it("[ENTORG-015|property|saved-rule-shown] shows the rule being saved, then the saved rule until a read catches up", () => {
-    walk(4, (_, __, after) => {
-      const old = read(1, false)
-      const shown = shownRule(old, after)
-      const expected = after.saving
-        ? after.saving.rule
-        : after.settled && old.revision < after.settled.revision
-          ? after.settled.rule
-          : old.rule
-      expect(shown).toEqual(expected)
-      expect(shownRule({ ...old, revision: 99 }, after)).toEqual(
-        after.saving ? after.saving.rule : old.rule,
-      )
-    })
-    const saving = orgEditReducer(noOrgEdit, {
+  it("[ENTORG-015|property|saved-rule-shown] shows the rule being saved, then the saved rule until a read at that revision or later", () => {
+    const base = orgEditReducer(noOrgEdit, {
       type: "toggle",
       read: read(4, true),
       key: "sharingOut",
     })
-    expect(saving.saving).toEqual({
-      seq: 1,
-      revision: 4,
-      rule: { listed: true, sharingOut: false, sharingIn: true },
+    const submitted = { listed: true, sharingOut: false, sharingIn: true }
+    expect(shownRule(read(4, true), base)).toEqual(submitted)
+    const saved = orgEditReducer(base, { type: "saved", seq: 1, revision: 5 })
+    expect(shownRule(read(4, true), saved)).toEqual(submitted)
+    const landed = { ...read(5, false), rule: { ...submitted, sharingIn: false } }
+    expect(shownRule(landed, saved)).toEqual(landed.rule)
+    expect(shownRule(read(7, true), saved)).toEqual(read(7, true).rule)
+  })
+
+  it("[ENTORG-015|property|newest-refusal] shows the refusal of the last refused answer applied, and none after a new ask", () => {
+    walk(5, (before, event, after) => {
+      const kept = after.refusal === before.refusal
+      if (event.type === "saveRefused" && before.saving?.seq === event.seq)
+        must(after.refusal?.kind === "rule", "save refusal not shown")
+      else if (
+        event.type === "leaveRefused" &&
+        before.leave.kind === "asking" &&
+        before.leave.seq === event.seq
+      )
+        must(after.refusal?.kind === "leave", "leave refusal not shown")
+      else if (
+        after !== before &&
+        (event.type === "toggle" || event.type === "leaveConfirm")
+      )
+        must(after.refusal === undefined, "refusal kept past a new ask")
+      else must(kept, "refusal changed without an answer or an ask")
+    })
+  })
+
+  it("[ENTORG-015|property|no-change-while-rereading] takes no change between an answered save and the read that follows it", () => {
+    walk(5, (before, event, after) => {
+      if (event.type === "toggle" && before.rereading)
+        must(after === before, "toggle while rereading")
+      if (event.type === "rereadDone")
+        must(
+          after.rereading === (before.rereading && event.rereads !== before.rereads),
+          "reread settled by another number",
+        )
     })
   })
 
@@ -134,7 +157,8 @@ describe("organization edits, every order up to five steps", () => {
       read: read(4, true),
       key: "sharingOut",
     })
-    const saved = orgEditReducer(saving, { type: "saved", seq: 1, revision: 5 })
+    const answered = orgEditReducer(saving, { type: "saved", seq: 1, revision: 5 })
+    const saved = orgEditReducer(answered, { type: "rereadDone", rereads: 1 })
     const next = orgEditReducer(saved, {
       type: "toggle",
       read: read(4, true),
@@ -158,12 +182,15 @@ describe("organization edits, every order up to five steps", () => {
       seq: 1,
       refusal: "forbidden",
     })
-    expect(refused.ruleRefusal).toBe("forbidden")
-    const again = orgEditReducer(refused, {
-      type: "toggle",
-      read: read(5, true),
-      key: "listed",
-    })
-    expect(again.ruleRefusal).toBeUndefined()
+    expect(refused.refusal).toEqual({ kind: "rule", refusal: "forbidden" })
+    const again = orgEditReducer(
+      orgEditReducer(refused, { type: "rereadDone", rereads: 1 }),
+      {
+        type: "toggle",
+        read: read(5, true),
+        key: "listed",
+      },
+    )
+    expect(again.refusal).toBeUndefined()
   })
 })

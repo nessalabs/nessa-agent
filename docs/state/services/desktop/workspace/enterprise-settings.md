@@ -115,6 +115,8 @@ stateDiagram-v2
     Saving --> Idle: saved n / keep the saved rule, read the rule again
     Saving --> Idle: refused n / say why, read the rule again
     Saving --> Saving: switch flipped again / ignored
+    Idle --> Idle: switch flipped while the rule is read again / ignored
+    Idle --> Idle: the read after a save lands / switches on again
     Saving --> Saving: answer for another number / dropped
     state Leaving {
         [*] --> NotAsked
@@ -122,8 +124,7 @@ stateDiagram-v2
         Confirming --> NotAsked: Cancel
         Confirming --> Asking: Leave / ask n
         Asking --> Asked: answered n / back to the enterprise page, read the status again
-        Asking --> Refused: refused n / say why
-        Refused --> Confirming: Leave enterprise… again
+        Asking --> NotAsked: refused n / say why, offer the leave again
         Asking --> Asking: answer for another number / dropped
     }
 ```
@@ -137,3 +138,10 @@ and `leave-refused` in `enterprise-tab.test.tsx` cover the page;
 steps and fails when an answer for another number moves anything, when two
 saves run at once, when a leave is asked outside the confirmation or twice, or
 when a read is skipped after an answered save.
+
+One refusal line shows at a time: the last refused answer applied replaces the
+one before, and a new switch change or a confirmed leave clears it. The
+switches stay off from an answered save (or refusal) until the read that
+follows lands, and while that read has failed, so no change goes out at a
+revision the registry has moved past. A leave refused with `unavailable` also
+reads the status again, since the leave may still land.
