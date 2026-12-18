@@ -20,7 +20,10 @@ import {
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
 import { selectSession } from "../../workspace/adapters/store/selectors"
-import { isDefaultChannel, modelsWhere } from "../../workspace/application/workspace-state"
+import {
+  isDefaultChannel,
+  modelsWhere,
+} from "../../workspace/application/workspace-state"
 import { sessionTime } from "../../workspace/model/time-labels"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
