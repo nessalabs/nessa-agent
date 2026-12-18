@@ -174,7 +174,12 @@ function github(token: string) {
           "query($ids:[ID!]!){nodes(ids:$ids){... on Issue{id repository{databaseId}}}}",
         variables: { ids: [issue.nodeId] },
       })
-      return `REST ${response.status} location ${response.headers.get("location") ?? "none"}; old node ${JSON.stringify(node)}`
+      const listing = await call("POST", "/graphql", {
+        query:
+          "query($r:ID!){node(id:$r){... on Repository{issues(last:5){nodes{id number repository{databaseId} timelineItems(itemTypes:[TRANSFERRED_EVENT],last:1){nodes{... on TransferredEvent{fromRepository{databaseId}}}} reactionGroups{content viewerHasReacted reactors{totalCount}} comments(last:100){nodes{id}}}}}}}",
+        variables: { r: issue.repo.nodeId },
+      })
+      return `REST ${response.status} location ${response.headers.get("location") ?? "none"}; node ${JSON.stringify(node)}; repository listing ${JSON.stringify(listing)}`
     },
     async remove(issue: Issue) {
       await graph(
@@ -521,6 +526,9 @@ async function main() {
         try {
           process.stdout.write(
             `old address after the move: ${await hub.oldAddress(old)}\n`,
+          )
+          process.stdout.write(
+            `new address after the move: ${await hub.oldAddress(moved)}\n`,
           )
         } catch (error) {
           process.stdout.write(`old address after the move: unknown, ${String(error)}\n`)
