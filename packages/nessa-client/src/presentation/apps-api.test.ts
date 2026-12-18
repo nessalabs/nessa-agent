@@ -312,3 +312,45 @@ it("refuses activity and stop answers that are not the documented shape", async 
   await expect(apps.stop("notes", "s1")).rejects.toThrow()
   await expect(apps.stop("notes", "s1")).rejects.toThrow()
 })
+
+it("pins and unpins mounted sidebar apps and refuses mismatched mount answers", async () => {
+  const { asked, session } = requester([
+    {
+      requestId: "m1",
+      app: { appId: "notes", packageVersion: "1.0.0", mountedSidebar: true },
+    },
+    {
+      requestId: "m2",
+      app: { appId: "notes", packageVersion: "1.0.0" },
+    },
+    {
+      requestId: "wrong",
+      app: { appId: "notes", packageVersion: "1.0.0", mountedSidebar: true },
+    },
+    {
+      requestId: "m3",
+      app: { appId: "other", packageVersion: "1.0.0", mountedSidebar: true },
+    },
+    {
+      requestId: "m4",
+      app: { appId: "notes", packageVersion: "1.0.0" },
+    },
+  ])
+  const apps = createAppsApi(session as never)
+  await expect(apps.setMounted("notes", true, "m1")).resolves.toEqual({
+    appId: "notes",
+    packageVersion: "1.0.0",
+    mountedSidebar: true,
+  })
+  await expect(apps.setMounted("notes", false, "m2")).resolves.toEqual({
+    appId: "notes",
+    packageVersion: "1.0.0",
+  })
+  await expect(apps.setMounted("notes", true, "m3")).rejects.toThrow()
+  await expect(apps.setMounted("notes", true, "m3")).rejects.toThrow()
+  await expect(apps.setMounted("notes", true, "m4")).rejects.toThrow()
+  expect(asked.slice(0, 2)).toEqual([
+    ["apps.setMounted", { requestId: "m1", appId: "notes", sidebar: true }],
+    ["apps.setMounted", { requestId: "m2", appId: "notes", sidebar: false }],
+  ])
+})

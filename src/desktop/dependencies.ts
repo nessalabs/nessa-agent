@@ -731,7 +731,9 @@ export function createDesktopDependencies(
             now,
           })
         : undefined,
-    installedApps: source ? installedAppsGateway(() => source.connected()) : undefined,
+    installedApps: source
+      ? installedAppsGateway(() => source.connected())
+      : samples?.installedApps,
     teams: source ? teamsGateway({ connected: activeWorkspaceClient, newId }) : undefined,
     usage: source ? usageGateway({ connected: activeWorkspaceClient, newId }) : undefined,
     enterprise: source

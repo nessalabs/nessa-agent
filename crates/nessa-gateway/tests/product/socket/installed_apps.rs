@@ -73,6 +73,7 @@ fn every_apps_method_but_the_transfer_read_is_admitted_as_credential_manage() {
         "apps.install",
         "apps.installed",
         "apps.read",
+        "apps.setMounted",
         "apps.uninstall",
         "apps.transferBegin",
         "apps.transferWrite",
@@ -87,6 +88,113 @@ fn every_apps_method_but_the_transfer_read_is_admitted_as_credential_manage() {
         nessa_protocol::product::generated::action_for_method("apps.transferRead"),
         Some("conversation.read")
     );
+}
+
+#[tokio::test]
+async fn apps_set_mounted_validates_request_id_and_round_trips_mount_state() {
+    let (state, session, _kept, _folder) =
+        owner(&["credential.manage"], MembershipRole::Admin).await;
+    assert_eq!(
+        code_of(
+            dispatch(
+                &state,
+                &session,
+                with(
+                    "1",
+                    "apps.setMounted",
+                    json!({ "requestId": "", "appId": "notes", "sidebar": true })
+                )
+            )
+            .await
+        ),
+        "invalid_request"
+    );
+    assert_eq!(
+        code_of(
+            dispatch(
+                &state,
+                &session,
+                with(
+                    "2",
+                    "apps.setMounted",
+                    json!({ "requestId": "x".repeat(257), "appId": "notes", "sidebar": true })
+                )
+            )
+            .await
+        ),
+        "invalid_request"
+    );
+    assert_eq!(
+        code_of(
+            dispatch(
+                &state,
+                &session,
+                with(
+                    "3",
+                    "apps.setMounted",
+                    json!({ "requestId": "m1", "appId": "notes", "sidebar": true })
+                )
+            )
+            .await
+        ),
+        "app_not_installed"
+    );
+    let started = payload(
+        dispatch(
+            &state,
+            &session,
+            with(
+                "4",
+                "apps.starter",
+                json!({ "appId": "notes", "packageVersion": "1.0.0" }),
+            ),
+        )
+        .await,
+    );
+    let _ = payload(
+        dispatch(
+            &state,
+            &session,
+            with(
+                "5",
+                "apps.install",
+                json!({
+                    "requestId": "i1",
+                    "package": started["package"],
+                    "reviewedDigest": started["review"]["digest"]
+                }),
+            ),
+        )
+        .await,
+    );
+    let pinned = payload(
+        dispatch(
+            &state,
+            &session,
+            with(
+                "6",
+                "apps.setMounted",
+                json!({ "requestId": "m2", "appId": "notes", "sidebar": true }),
+            ),
+        )
+        .await,
+    );
+    assert_eq!(pinned["app"]["mountedSidebar"], json!(true));
+    let listed = payload(dispatch(&state, &session, request("7", "apps.installed")).await);
+    assert_eq!(listed["apps"][0]["mountedSidebar"], json!(true));
+    let unpinned = payload(
+        dispatch(
+            &state,
+            &session,
+            with(
+                "8",
+                "apps.setMounted",
+                json!({ "requestId": "m3", "appId": "notes", "sidebar": false }),
+            ),
+        )
+        .await,
+    );
+    assert!(unpinned["app"].get("mountedSidebar").is_none());
 }
 
 #[tokio::test]

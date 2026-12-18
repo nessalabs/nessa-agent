@@ -1,0 +1,5614 @@
+<!doctype html>
+<html lang="en">
+  <head>
+    <meta charset="utf-8" />
+    <meta name="viewport" content="width=device-width, initial-scale=1" />
+    <meta name="color-scheme" content="light dark" />
+    <title>Fall 2026 — Student Workspace</title>
+    <style>
+      :root {
+        --sw-fallback-bg: #fafafb;
+        --sw-fallback-fg: #161618;
+        --sw-card-surface: #ffffff;
+        --sw-card-surface-hover: #ffffff;
+        --sw-modal-surface: #ffffff;
+        --sw-backdrop: rgb(16 16 20 / 0.28);
+
+        /* Nessa editorial pastel palette tokens */
+        --sw-palette-plum: #d3a9d8;
+        --sw-palette-rose: #e6b6d2;
+        --sw-palette-peach: #f7bfa6;
+        --sw-palette-apricot: #f9a86a;
+        --sw-palette-blue: #93b4f5;
+        --sw-palette-sage: #84c5a3;
+        --sw-palette-slate: #9a9ea8;
+
+        /* Light-mode legible ink companions for each course hue */
+        --sw-bio-pastel: color-mix(
+          in oklab,
+          var(--sw-palette-peach) 65%,
+          var(--sw-palette-apricot)
+        );
+        --sw-bio-ink: #8f4719;
+        --sw-bio-dot: color-mix(in oklab, var(--sw-palette-apricot) 68%, #8f4719);
+
+        --sw-cs-pastel: var(--sw-palette-blue);
+        --sw-cs-ink: #2c5199;
+        --sw-cs-dot: #4b74c2;
+
+        --sw-math-pastel: var(--sw-palette-plum);
+        --sw-math-ink: #6a3d74;
+        --sw-math-dot: color-mix(in oklab, var(--sw-palette-plum) 66%, #592e64);
+
+        --sw-hist-pastel: var(--sw-palette-sage);
+        --sw-hist-ink: #236847;
+        --sw-hist-dot: color-mix(in oklab, var(--sw-palette-sage) 64%, #1f5c3f);
+
+        --sw-life-pastel: var(--sw-palette-slate);
+        --sw-life-ink: #525660;
+        --sw-life-dot: #7c808a;
+
+        --sw-rose-accent: color-mix(in oklab, var(--sw-palette-rose) 70%, #8a4267);
+
+        --sw-wash-opacity: 20%;
+        --sw-pill-opacity: 18%;
+        --sw-strip-opacity: 82%;
+        --sw-card-mix: 0%;
+        --sw-card-hover-mix: 1.2%;
+        --sw-modal-mix: 0%;
+
+        --sw-success: #1f7a4f;
+        --sw-warn: #9f570d;
+        --sw-danger: #b53243;
+
+        --sw-card-shadow:
+          0 1px 2px rgb(0 0 0 / 0.035), 0 6px 18px -10px rgb(0 0 0 / 0.08);
+        --sw-card-shadow-hover:
+          0 2px 6px rgb(0 0 0 / 0.055), 0 12px 28px -12px rgb(0 0 0 / 0.12);
+        --sw-elevated-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+        --sw-modal-shadow:
+          0 18px 50px -12px rgb(0 0 0 / 0.22), 0 2px 8px rgb(0 0 0 / 0.06);
+        color-scheme: light;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) {
+          --sw-fallback-bg: #0f0f11;
+          --sw-fallback-fg: #f0f0f3;
+          --sw-backdrop: rgb(0 0 0 / 0.56);
+
+          --sw-bio-pastel: color-mix(
+            in oklab,
+            var(--sw-palette-peach) 70%,
+            var(--sw-palette-apricot)
+          );
+          --sw-bio-ink: var(--sw-palette-peach);
+          --sw-bio-dot: color-mix(
+            in oklab,
+            var(--sw-palette-apricot) 86%,
+            var(--sw-palette-peach)
+          );
+
+          --sw-cs-ink: #adc6f8;
+          --sw-cs-dot: var(--sw-palette-blue);
+
+          --sw-math-ink: #e2c2e6;
+          --sw-math-dot: var(--sw-palette-plum);
+
+          --sw-hist-ink: #a2d9bc;
+          --sw-hist-dot: var(--sw-palette-sage);
+
+          --sw-life-ink: #b6bac4;
+          --sw-life-dot: #8d929c;
+
+          --sw-rose-accent: var(--sw-palette-rose);
+
+          --sw-wash-opacity: 14%;
+          --sw-pill-opacity: 15%;
+          --sw-strip-opacity: 72%;
+          --sw-card-mix: 4.2%;
+          --sw-card-hover-mix: 6.4%;
+          --sw-modal-mix: 6.8%;
+
+          --sw-success: #5cc490;
+          --sw-warn: #eab05c;
+          --sw-danger: #e47582;
+
+          --sw-card-shadow:
+            0 1px 2px rgb(0 0 0 / 0.28), 0 8px 22px -12px rgb(0 0 0 / 0.45);
+          --sw-card-shadow-hover:
+            0 4px 12px rgb(0 0 0 / 0.36), 0 16px 32px -14px rgb(0 0 0 / 0.55);
+          --sw-elevated-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+          --sw-modal-shadow:
+            0 24px 64px -12px rgb(0 0 0 / 0.65), 0 2px 10px rgb(0 0 0 / 0.35);
+          color-scheme: dark;
+        }
+      }
+
+      :root[data-theme="dark"],
+      :root.dark {
+        --sw-fallback-bg: #0f0f11;
+        --sw-fallback-fg: #f0f0f3;
+        --sw-backdrop: rgb(0 0 0 / 0.56);
+
+        --sw-bio-pastel: color-mix(
+          in oklab,
+          var(--sw-palette-peach) 70%,
+          var(--sw-palette-apricot)
+        );
+        --sw-bio-ink: var(--sw-palette-peach);
+        --sw-bio-dot: color-mix(
+          in oklab,
+          var(--sw-palette-apricot) 86%,
+          var(--sw-palette-peach)
+        );
+
+        --sw-cs-ink: #adc6f8;
+        --sw-cs-dot: var(--sw-palette-blue);
+
+        --sw-math-ink: #e2c2e6;
+        --sw-math-dot: var(--sw-palette-plum);
+
+        --sw-hist-ink: #a2d9bc;
+        --sw-hist-dot: var(--sw-palette-sage);
+
+        --sw-life-ink: #b6bac4;
+        --sw-life-dot: #8d929c;
+
+        --sw-rose-accent: var(--sw-palette-rose);
+
+        --sw-wash-opacity: 14%;
+        --sw-pill-opacity: 15%;
+        --sw-strip-opacity: 72%;
+        --sw-card-mix: 4.2%;
+        --sw-card-hover-mix: 6.4%;
+        --sw-modal-mix: 6.8%;
+
+        --sw-success: #5cc490;
+        --sw-warn: #eab05c;
+        --sw-danger: #e47582;
+
+        --sw-card-shadow: 0 1px 2px rgb(0 0 0 / 0.28), 0 8px 22px -12px rgb(0 0 0 / 0.45);
+        --sw-card-shadow-hover:
+          0 4px 12px rgb(0 0 0 / 0.36), 0 16px 32px -14px rgb(0 0 0 / 0.55);
+        --sw-elevated-shadow: 0 1px 2px rgb(0 0 0 / 0.35);
+        --sw-modal-shadow:
+          0 24px 64px -12px rgb(0 0 0 / 0.65), 0 2px 10px rgb(0 0 0 / 0.35);
+        color-scheme: dark;
+      }
+
+      :root[data-theme="light"] {
+        --sw-fallback-bg: #fafafb;
+        --sw-fallback-fg: #161618;
+        --sw-backdrop: rgb(16 16 20 / 0.28);
+
+        --sw-bio-pastel: color-mix(
+          in oklab,
+          var(--sw-palette-peach) 65%,
+          var(--sw-palette-apricot)
+        );
+        --sw-bio-ink: #8f4719;
+        --sw-bio-dot: color-mix(in oklab, var(--sw-palette-apricot) 68%, #8f4719);
+
+        --sw-cs-ink: #2c5199;
+        --sw-cs-dot: #4b74c2;
+
+        --sw-math-ink: #6a3d74;
+        --sw-math-dot: color-mix(in oklab, var(--sw-palette-plum) 66%, #592e64);
+
+        --sw-hist-ink: #236847;
+        --sw-hist-dot: color-mix(in oklab, var(--sw-palette-sage) 64%, #1f5c3f);
+
+        --sw-life-ink: #525660;
+        --sw-life-dot: #7c808a;
+
+        --sw-rose-accent: color-mix(in oklab, var(--sw-palette-rose) 70%, #8a4267);
+
+        --sw-wash-opacity: 20%;
+        --sw-pill-opacity: 18%;
+        --sw-strip-opacity: 82%;
+        --sw-card-mix: 0%;
+        --sw-card-hover-mix: 1.2%;
+        --sw-modal-mix: 0%;
+
+        --sw-success: #1f7a4f;
+        --sw-warn: #9f570d;
+        --sw-danger: #b53243;
+
+        --sw-card-shadow:
+          0 1px 2px rgb(0 0 0 / 0.035), 0 6px 18px -10px rgb(0 0 0 / 0.08);
+        --sw-card-shadow-hover:
+          0 2px 6px rgb(0 0 0 / 0.055), 0 12px 28px -12px rgb(0 0 0 / 0.12);
+        --sw-elevated-shadow: 0 1px 2px rgb(0 0 0 / 0.06);
+        --sw-modal-shadow:
+          0 18px 50px -12px rgb(0 0 0 / 0.22), 0 2px 8px rgb(0 0 0 / 0.06);
+        color-scheme: light;
+      }
+
+      *,
+      *::before,
+      *::after {
+        box-sizing: border-box;
+      }
+
+      html,
+      body {
+        height: 100%;
+        margin: 0;
+      }
+
+      body {
+        --sw-bg: var(--background, var(--sw-fallback-bg));
+        --sw-fg: var(--foreground, var(--sw-fallback-fg));
+        --sw-card-surface: #ffffff;
+        --sw-card-surface-hover: color-mix(in oklab, var(--sw-fg) 1.2%, #ffffff);
+        --sw-modal-surface: #ffffff;
+        --sw-surface: var(
+          --desktop-sidebar-material,
+          color-mix(in oklab, var(--sw-fg) 2.8%, var(--sw-bg))
+        );
+        --sw-line: color-mix(in oklab, var(--sw-fg) 8.5%, transparent);
+        --sw-line-subtle: color-mix(in oklab, var(--sw-fg) 5.8%, transparent);
+        --sw-line-strong: color-mix(in oklab, var(--sw-fg) 15%, transparent);
+        --sw-rim: var(--desktop-card-rim, inset 0 0 0 0.5px var(--sw-line));
+        --sw-radius: var(--desktop-radius, 14px);
+        --sw-radius-sm: var(--desktop-radius-sm, 8px);
+        --sw-radius-xs: 6px;
+        --sw-ease: cubic-bezier(0.32, 0.72, 0, 1);
+        --sw-ink-2: var(
+          --desktop-ink-2,
+          color-mix(in oklab, var(--sw-fg) 82%, transparent)
+        );
+        --sw-muted: var(
+          --desktop-muted,
+          color-mix(in oklab, var(--sw-fg) 55%, transparent)
+        );
+        --sw-faint: var(
+          --desktop-faint,
+          color-mix(in oklab, var(--sw-fg) 38%, transparent)
+        );
+        --sw-hover: var(
+          --desktop-hover,
+          color-mix(in oklab, var(--sw-fg) 4.8%, transparent)
+        );
+        --sw-selected: var(
+          --desktop-selected,
+          color-mix(in oklab, var(--sw-fg) 8%, transparent)
+        );
+        --sw-font: var(
+          --nessa-font-sans,
+          var(
+            --font-sans,
+            -apple-system,
+            BlinkMacSystemFont,
+            "SF Pro Text",
+            "Segoe UI",
+            system-ui,
+            sans-serif
+          )
+        );
+        --sw-mono: var(--font-mono, ui-monospace, "SF Mono", Menlo, Consolas, monospace);
+        background: var(--sw-bg);
+        color: var(--sw-fg);
+        font-family: var(--sw-font);
+        font-size: var(--desktop-text-body, 13px);
+        line-height: 1.5;
+        -webkit-font-smoothing: antialiased;
+        text-rendering: optimizeLegibility;
+        overflow: hidden;
+      }
+
+      @media (prefers-color-scheme: dark) {
+        :root:not([data-theme="light"]) body {
+          --sw-card-surface: color-mix(
+            in oklab,
+            var(--sw-fg) var(--sw-card-mix),
+            var(--sw-bg)
+          );
+          --sw-card-surface-hover: color-mix(
+            in oklab,
+            var(--sw-fg) var(--sw-card-hover-mix),
+            var(--sw-bg)
+          );
+          --sw-modal-surface: color-mix(
+            in oklab,
+            var(--sw-fg) var(--sw-modal-mix),
+            var(--sw-bg)
+          );
+        }
+      }
+
+      :root[data-theme="dark"] body,
+      :root.dark body {
+        --sw-card-surface: color-mix(
+          in oklab,
+          var(--sw-fg) var(--sw-card-mix),
+          var(--sw-bg)
+        );
+        --sw-card-surface-hover: color-mix(
+          in oklab,
+          var(--sw-fg) var(--sw-card-hover-mix),
+          var(--sw-bg)
+        );
+        --sw-modal-surface: color-mix(
+          in oklab,
+          var(--sw-fg) var(--sw-modal-mix),
+          var(--sw-bg)
+        );
+      }
+
+      button,
+      input,
+      textarea {
+        font-family: inherit;
+        color: inherit;
+      }
+
+      button:focus-visible,
+      input:focus-visible,
+      textarea:focus-visible,
+      [tabindex]:focus-visible {
+        outline: 1.5px solid color-mix(in oklab, var(--sw-fg) 30%, transparent);
+        outline-offset: 2px;
+      }
+
+      @keyframes sw-enter {
+        from {
+          opacity: 0;
+          transform: translateY(5px);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0);
+        }
+      }
+
+      @keyframes sw-fade {
+        from {
+          opacity: 0;
+        }
+        to {
+          opacity: 1;
+        }
+      }
+
+      @keyframes sw-sheet {
+        from {
+          opacity: 0;
+          transform: translateY(8px) scale(0.985);
+        }
+        to {
+          opacity: 1;
+          transform: translateY(0) scale(1);
+        }
+      }
+
+      .sw-app {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        height: 100%;
+        background: var(--sw-bg);
+      }
+
+      /* ——— Minimal Top Bar (48px) ——— */
+
+      .sw-topbar {
+        flex-shrink: 0;
+        height: 48px;
+        border-bottom: 1px solid color-mix(in oklab, var(--sw-fg) 7%, transparent);
+        background: var(--sw-bg);
+        z-index: 10;
+      }
+
+      .sw-topbar-inner {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        height: 100%;
+        max-width: 1168px;
+        margin: 0 auto;
+        padding: 0 28px;
+      }
+
+      .sw-topbar-left {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+        min-width: 0;
+      }
+
+      .sw-brand-btn {
+        display: inline-flex;
+        align-items: center;
+        padding: 4px 6px;
+        margin-left: -6px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--sw-fg);
+        font-size: 13px;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: background 120ms ease;
+      }
+
+      .sw-brand-btn:hover {
+        background: var(--sw-hover);
+      }
+
+      .sw-brand-sub {
+        color: var(--sw-faint);
+        font-size: 12px;
+        font-weight: 400;
+        letter-spacing: -0.005em;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sw-back-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 26px;
+        padding: 0 8px;
+        margin-left: -8px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--sw-muted);
+        font-size: 12.5px;
+        font-weight: 450;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background 120ms ease,
+          color 120ms ease;
+      }
+
+      .sw-back-btn:hover {
+        background: var(--sw-hover);
+        color: var(--sw-fg);
+      }
+
+      .sw-topbar-crumb {
+        font-size: 12.5px;
+        color: var(--sw-faint);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .sw-topbar-right {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+
+      .sw-study-btn,
+      .sw-capture-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 26px;
+        padding: 0 8px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--sw-muted);
+        font-size: 12px;
+        font-weight: 450;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background 120ms ease,
+          color 120ms ease;
+      }
+
+      .sw-study-btn:hover,
+      .sw-capture-btn:hover {
+        background: var(--sw-hover);
+        color: var(--sw-fg);
+      }
+
+      .sw-study-count {
+        color: var(--sw-faint);
+        font-size: 11.5px;
+        font-variant-numeric: tabular-nums;
+        font-weight: 450;
+      }
+
+      .sw-study-btn:hover .sw-study-count {
+        color: var(--sw-muted);
+      }
+
+      .sw-icon-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 26px;
+        height: 26px;
+        padding: 0;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--sw-muted);
+        cursor: pointer;
+        transition:
+          background 120ms ease,
+          color 120ms ease;
+      }
+
+      .sw-icon-btn:hover {
+        background: var(--sw-hover);
+        color: var(--sw-fg);
+      }
+
+      .sw-study-progress-rail {
+        position: relative;
+        height: 2px;
+        width: 100%;
+        background: var(--sw-line-subtle);
+        flex-shrink: 0;
+      }
+
+      .sw-study-progress-fill {
+        height: 100%;
+        background: linear-gradient(
+          90deg,
+          var(--sw-palette-peach),
+          var(--sw-palette-rose),
+          var(--sw-palette-plum)
+        );
+        transition: width 260ms var(--sw-ease);
+      }
+
+      /* ——— Main Scroll Canvas ——— */
+
+      .sw-main {
+        flex: 1;
+        min-height: 0;
+        overflow-y: auto;
+        background: var(--sw-bg);
+        overscroll-behavior: contain;
+      }
+
+      .sw-container {
+        width: 100%;
+        max-width: 1168px;
+        margin: 0 auto;
+        padding: 28px 28px 64px;
+      }
+
+      .sw-container-hub {
+        max-width: 880px;
+      }
+
+      .sw-container-study {
+        max-width: 620px;
+        padding-top: 38px;
+      }
+
+      .sw-view-enter {
+        animation: sw-enter 200ms var(--sw-ease);
+      }
+
+      /* ——— Buttons ——— */
+
+      .sw-btn {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        gap: 5px;
+        height: 28px;
+        padding: 0 11px;
+        border: 0.5px solid var(--sw-line-strong);
+        border-radius: var(--sw-radius-xs);
+        background: transparent;
+        color: var(--sw-ink-2);
+        font-size: 12px;
+        font-weight: 500;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background-color 140ms ease,
+          border-color 140ms ease,
+          color 140ms ease;
+      }
+
+      .sw-btn:hover:not(:disabled) {
+        background: var(--sw-hover);
+        color: var(--sw-fg);
+      }
+
+      .sw-btn:disabled {
+        opacity: 0.4;
+        cursor: not-allowed;
+      }
+
+      .sw-btn-primary {
+        border-color: transparent;
+        background: var(--sw-fg);
+        color: var(--sw-bg);
+      }
+
+      .sw-btn-primary:hover:not(:disabled) {
+        background: color-mix(in oklab, var(--sw-fg) 88%, transparent);
+        color: var(--sw-bg);
+      }
+
+      .sw-btn-ghost {
+        border-color: transparent;
+        background: transparent;
+        color: var(--sw-muted);
+        padding: 0 8px;
+        height: 26px;
+      }
+
+      .sw-btn-ghost:hover:not(:disabled) {
+        background: var(--sw-hover);
+        color: var(--sw-fg);
+      }
+
+      .sw-btn-compact {
+        height: 24px;
+        padding: 0 8px;
+        font-size: 11.5px;
+      }
+
+      /* ——— Quiet Status Notice ——— */
+
+      .sw-notice {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 20px;
+        padding: 8px 10px 8px 12px;
+        border: 0.5px solid var(--sw-line-strong);
+        border-radius: var(--sw-radius-sm);
+        background: var(--sw-surface);
+        font-size: 12.5px;
+        color: var(--sw-ink-2);
+        animation: sw-enter 180ms var(--sw-ease);
+      }
+
+      .sw-notice-left {
+        display: flex;
+        align-items: center;
+        gap: 8px;
+        min-width: 0;
+      }
+
+      .sw-notice-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        background: var(--sw-muted);
+      }
+
+      .sw-notice[data-tone="success"] .sw-notice-dot {
+        background: var(--sw-success);
+      }
+
+      .sw-notice[data-tone="warn"] .sw-notice-dot {
+        background: var(--sw-warn);
+      }
+
+      /* ——— Section Headers ——— */
+
+      .sw-section-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 12px;
+      }
+
+      .sw-section-heading {
+        margin: 0;
+        font-size: 13px;
+        font-weight: 500;
+        letter-spacing: -0.01em;
+        color: var(--sw-muted);
+      }
+
+      .sw-section-heading-lg {
+        margin: 0;
+        font-size: 15px;
+        font-weight: 560;
+        letter-spacing: -0.016em;
+        color: var(--sw-fg);
+      }
+
+      .sw-section-meta {
+        font-size: 12px;
+        color: var(--sw-faint);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sw-section-link {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 24px;
+        padding: 0 7px;
+        margin-right: -7px;
+        border: 0;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--sw-muted);
+        font-size: 12px;
+        font-weight: 450;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background 120ms ease,
+          color 120ms ease;
+      }
+
+      .sw-section-link:hover {
+        background: var(--sw-hover);
+        color: var(--sw-fg);
+      }
+
+      .sw-section-link-count {
+        color: var(--sw-faint);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sw-section-link:hover .sw-section-link-count {
+        color: var(--sw-muted);
+      }
+
+      /* ——— Course Card Grid (Linear-minimal) ——— */
+
+      .sw-courses-grid {
+        display: grid;
+        grid-template-columns: repeat(4, minmax(0, 1fr));
+        gap: 10px;
+      }
+
+      .sw-course-card {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: stretch;
+        text-align: left;
+        padding: 14px 16px;
+        border: 1px solid color-mix(in oklab, var(--sw-fg) 8%, transparent);
+        border-radius: 8px;
+        background: color-mix(in oklab, var(--sw-fg) 2.5%, var(--sw-bg));
+        cursor: pointer;
+        transition:
+          background 120ms ease,
+          border-color 120ms ease;
+      }
+
+      .sw-course-card:hover {
+        background: color-mix(in oklab, var(--sw-fg) 4.5%, var(--sw-bg));
+        border-color: color-mix(in oklab, var(--sw-fg) 16%, transparent);
+      }
+
+      .sw-course-card:focus-visible {
+        outline: 1.5px solid color-mix(in oklab, var(--sw-fg) 30%, transparent);
+        outline-offset: 2px;
+      }
+
+      .sw-card-top {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        width: 100%;
+      }
+
+      .sw-card-code-wrap {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .sw-dot {
+        width: 6px;
+        height: 6px;
+        border-radius: 50%;
+        flex-shrink: 0;
+        display: inline-block;
+      }
+
+      .sw-card-code {
+        font-size: 11px;
+        font-weight: 500;
+        letter-spacing: 0.04em;
+        text-transform: uppercase;
+        color: var(--sw-muted);
+        white-space: nowrap;
+      }
+
+      .sw-card-meta {
+        font-size: 11px;
+        font-weight: 400;
+        line-height: 1.3;
+        color: var(--sw-faint);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        flex-shrink: 0;
+      }
+
+      .sw-card-body {
+        margin-top: 12px;
+        margin-bottom: 14px;
+        min-width: 0;
+      }
+
+      .sw-card-title {
+        margin: 0;
+        font-size: 13.5px;
+        font-weight: 500;
+        line-height: 1.3;
+        letter-spacing: -0.01em;
+        color: var(--sw-fg);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .sw-card-prof {
+        margin: 2px 0 0;
+        font-size: 12px;
+        font-weight: 400;
+        color: var(--sw-muted);
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .sw-card-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: auto;
+        padding-top: 10px;
+        border-top: 1px solid color-mix(in oklab, var(--sw-fg) 6%, transparent);
+        width: 100%;
+      }
+
+      .sw-card-status {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+        font-size: 11.5px;
+        color: var(--sw-muted);
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+        overflow: hidden;
+        text-overflow: ellipsis;
+      }
+
+      .sw-ring {
+        width: 12px;
+        height: 12px;
+        display: block;
+        flex-shrink: 0;
+      }
+
+      .sw-card-arrow {
+        display: inline-flex;
+        align-items: center;
+        flex-shrink: 0;
+        color: var(--sw-fg);
+        opacity: 0;
+        transition: opacity 120ms ease;
+      }
+
+      .sw-course-card:hover .sw-card-arrow,
+      .sw-course-card:focus-visible .sw-card-arrow {
+        opacity: 0.6;
+      }
+
+      /* Kept for Course Hub readiness bar */
+      .sw-progress-track {
+        height: 3px;
+        width: 100%;
+        border-radius: 999px;
+        background: color-mix(in oklab, var(--sw-fg) 8%, transparent);
+        overflow: hidden;
+      }
+
+      .sw-progress-fill {
+        height: 100%;
+        border-radius: 999px;
+        background: var(--card-dot);
+        transition: width 320ms var(--sw-ease);
+      }
+
+      /* ——— Organized Week & Up Next Section ——— */
+
+      .sw-week-section {
+        margin-top: 34px;
+      }
+
+      .sw-week-header {
+        display: flex;
+        align-items: flex-end;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 13px;
+      }
+
+      .sw-week-sub {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: var(--sw-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sw-week-controls {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .sw-chip-btn {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        height: 25px;
+        padding: 0 9px;
+        border: 1px solid transparent;
+        border-radius: 6px;
+        background: transparent;
+        color: var(--sw-muted);
+        font-size: 11.5px;
+        font-weight: 450;
+        white-space: nowrap;
+        cursor: pointer;
+        transition:
+          background 120ms ease,
+          border-color 120ms ease,
+          color 120ms ease;
+      }
+
+      .sw-chip-btn:hover {
+        background: var(--sw-hover);
+        color: var(--sw-fg);
+      }
+
+      .sw-chip-btn[aria-pressed="true"] {
+        background: color-mix(in oklab, var(--sw-fg) 6%, transparent);
+        border-color: color-mix(in oklab, var(--sw-fg) 8%, transparent);
+        color: var(--sw-fg);
+      }
+
+      /* 7-day flat bar */
+
+      .sw-week-strip {
+        display: grid;
+        grid-template-columns: repeat(7, minmax(0, 1fr));
+        gap: 0;
+        padding: 0;
+        border: 1px solid color-mix(in oklab, var(--sw-fg) 8%, transparent);
+        border-radius: 8px;
+        background: transparent;
+        overflow: hidden;
+        margin-bottom: 18px;
+      }
+
+      .sw-day-cell {
+        position: relative;
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        gap: 3px;
+        padding: 9px 6px 8px;
+        border: 0;
+        border-right: 1px solid color-mix(in oklab, var(--sw-fg) 7%, transparent);
+        border-radius: 0;
+        background: transparent;
+        color: var(--sw-muted);
+        cursor: pointer;
+        transition:
+          background 120ms ease,
+          color 120ms ease;
+      }
+
+      .sw-day-cell:last-child {
+        border-right: 0;
+      }
+
+      .sw-day-cell:hover {
+        background: color-mix(in oklab, var(--sw-fg) 3%, transparent);
+        color: var(--sw-ink-2);
+      }
+
+      .sw-week-strip[data-has-selection="false"] .sw-day-cell[data-today="true"],
+      .sw-day-cell[data-selected="true"] {
+        background: color-mix(in oklab, var(--sw-fg) 6%, transparent);
+        color: var(--sw-fg);
+      }
+
+      .sw-week-strip[data-has-selection="true"]
+        .sw-day-cell[data-today="true"]:not([data-selected="true"]) {
+        background: color-mix(in oklab, var(--sw-fg) 2.5%, transparent);
+      }
+
+      .sw-day-cell[data-selected="true"] {
+        box-shadow: inset 0 -1.5px 0 color-mix(in oklab, var(--sw-fg) 42%, transparent);
+      }
+
+      .sw-day-name {
+        font-size: 10.5px;
+        font-weight: 480;
+        letter-spacing: 0.02em;
+        color: var(--sw-faint);
+      }
+
+      .sw-day-cell[data-today="true"] .sw-day-name,
+      .sw-day-cell[data-selected="true"] .sw-day-name {
+        color: var(--sw-muted);
+      }
+
+      .sw-day-num-row {
+        display: inline-flex;
+        align-items: center;
+        gap: 4px;
+      }
+
+      .sw-day-num {
+        font-size: 14px;
+        font-weight: 500;
+        line-height: 1.25;
+        font-variant-numeric: tabular-nums;
+        color: var(--sw-ink-2);
+      }
+
+      .sw-week-strip[data-has-selection="false"]
+        .sw-day-cell[data-today="true"]
+        .sw-day-num,
+      .sw-day-cell[data-selected="true"] .sw-day-num {
+        color: var(--sw-fg);
+        font-weight: 560;
+      }
+
+      .sw-day-cell[data-today="true"] .sw-day-num {
+        color: var(--sw-fg);
+      }
+
+      .sw-day-dots {
+        display: flex;
+        align-items: center;
+        justify-content: center;
+        gap: 3.5px;
+        min-height: 6px;
+        margin-top: 2px;
+      }
+
+      .sw-day-dot {
+        width: 4.5px;
+        height: 4.5px;
+        border-radius: 50%;
+      }
+
+      .sw-day-dot[data-done="true"] {
+        opacity: 0.3;
+      }
+
+      /* ——— Up Next Hairline Task List ——— */
+
+      .sw-list-card {
+        border: 1px solid color-mix(in oklab, var(--sw-fg) 8%, transparent);
+        border-radius: 8px;
+        background: color-mix(in oklab, var(--sw-fg) 1.5%, var(--sw-bg));
+        overflow: hidden;
+      }
+
+      .sw-group-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 10px 18px 8px;
+        border-bottom: 0.5px solid var(--sw-line-subtle);
+      }
+
+      .sw-group-title {
+        font-size: 11px;
+        font-weight: 560;
+        color: var(--sw-faint);
+        letter-spacing: 0.02em;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sw-col-labels {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-shrink: 0;
+      }
+
+      .sw-col-do {
+        width: 78px;
+        text-align: right;
+      }
+
+      .sw-col-due {
+        width: 84px;
+        text-align: right;
+      }
+
+      .sw-row-wrap {
+        border-bottom: 0.5px solid var(--sw-line-subtle);
+      }
+
+      .sw-row-wrap:last-child {
+        border-bottom: 0;
+      }
+
+      .sw-row {
+        display: grid;
+        grid-template-columns: 18px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 13px;
+        padding: 12px 18px;
+        cursor: pointer;
+        transition: background-color 120ms ease;
+      }
+
+      .sw-row:hover {
+        background: var(--sw-hover);
+      }
+
+      .sw-row-wrap[data-expanded="true"] .sw-row {
+        background: color-mix(in oklab, var(--sw-fg) 3%, transparent);
+      }
+
+      .sw-row-wrap[data-done="true"] .sw-row-title {
+        text-decoration: line-through;
+        color: var(--sw-muted);
+      }
+
+      .sw-row-wrap[data-done="true"] .sw-row-meta,
+      .sw-row-wrap[data-done="true"] .sw-date-col {
+        opacity: 0.52;
+      }
+
+      .sw-check {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 17px;
+        height: 17px;
+        padding: 0;
+        border: 1.3px solid color-mix(in oklab, var(--sw-fg) 26%, transparent);
+        border-radius: 50%;
+        background: transparent;
+        color: var(--sw-bg);
+        cursor: pointer;
+        flex-shrink: 0;
+        transition:
+          background-color 120ms ease,
+          border-color 120ms ease;
+      }
+
+      .sw-check:hover {
+        border-color: color-mix(in oklab, var(--sw-fg) 54%, transparent);
+      }
+
+      .sw-check[aria-checked="true"] {
+        background: var(--sw-fg);
+        border-color: var(--sw-fg);
+      }
+
+      .sw-row-main {
+        min-width: 0;
+      }
+
+      .sw-row-title-line {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        min-width: 0;
+      }
+
+      .sw-row-title {
+        font-size: 13.5px;
+        font-weight: 490;
+        line-height: 1.38;
+        color: var(--sw-fg);
+        overflow: hidden;
+        text-overflow: ellipsis;
+        white-space: nowrap;
+      }
+
+      .sw-row-lock-glyph {
+        display: inline-flex;
+        align-items: center;
+        color: var(--sw-faint);
+        flex-shrink: 0;
+      }
+
+      .sw-row-meta {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-top: 2px;
+        font-size: 12px;
+        line-height: 1.4;
+        color: var(--sw-muted);
+      }
+
+      .sw-meta-course {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        color: var(--sw-ink-2);
+        font-weight: 460;
+      }
+
+      .sw-meta-sep {
+        color: var(--sw-faint);
+        padding: 0 5px;
+      }
+
+      .sw-meta-danger {
+        color: var(--sw-danger);
+        font-weight: 500;
+      }
+
+      .sw-meta-tab {
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sw-row-right {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        flex-shrink: 0;
+      }
+
+      .sw-row-hover-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        opacity: 0;
+        pointer-events: none;
+        transition: opacity 120ms ease;
+      }
+
+      .sw-row:hover .sw-row-hover-actions,
+      .sw-row:focus-within .sw-row-hover-actions,
+      .sw-row-wrap[data-expanded="true"] .sw-row-hover-actions {
+        opacity: 1;
+        pointer-events: auto;
+      }
+
+      .sw-date-col {
+        display: inline-flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 4px;
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+        white-space: nowrap;
+      }
+
+      .sw-date-do {
+        width: 78px;
+        color: var(--sw-ink-2);
+      }
+
+      .sw-date-due {
+        width: 84px;
+        color: var(--sw-muted);
+      }
+
+      .sw-date-due[data-urgency="imminent"] {
+        color: var(--sw-warn);
+        font-weight: 520;
+      }
+
+      .sw-date-due[data-urgency="critical"] {
+        color: var(--sw-danger);
+        font-weight: 520;
+      }
+
+      .sw-date-empty {
+        color: var(--sw-faint);
+      }
+
+      .sw-chevron {
+        display: inline-flex;
+        align-items: center;
+        color: var(--sw-faint);
+        transition: transform 160ms var(--sw-ease);
+      }
+
+      .sw-row-wrap[data-expanded="true"] .sw-chevron {
+        transform: rotate(90deg);
+        color: var(--sw-muted);
+      }
+
+      /* ——— Expanded Task Drawer ——— */
+
+      .sw-drawer {
+        display: flex;
+        flex-direction: column;
+        gap: 14px;
+        padding: 12px 18px 16px 49px;
+        background: color-mix(in oklab, var(--sw-fg) 2.2%, transparent);
+        border-top: 0.5px solid var(--sw-line-subtle);
+        animation: sw-fade 140ms ease;
+      }
+
+      .sw-drawer-grid {
+        display: grid;
+        grid-template-columns: repeat(auto-fit, minmax(220px, 1fr));
+        gap: 14px;
+      }
+
+      .sw-field-label {
+        font-size: 11px;
+        font-weight: 540;
+        color: var(--sw-faint);
+        letter-spacing: 0.015em;
+        margin-bottom: 6px;
+      }
+
+      .sw-field-row {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .sw-date-input {
+        height: 26px;
+        padding: 0 8px;
+        border: 0.5px solid var(--sw-line-strong);
+        border-radius: var(--sw-radius-xs);
+        background: var(--sw-card-surface);
+        color: var(--sw-fg);
+        font-size: 12px;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sw-date-input:disabled {
+        opacity: 0.5;
+        cursor: not-allowed;
+      }
+
+      .sw-field-static {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        min-height: 26px;
+        font-size: 12px;
+        color: var(--sw-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sw-subtasks {
+        display: flex;
+        flex-direction: column;
+        gap: 3px;
+      }
+
+      .sw-subtask {
+        display: inline-flex;
+        align-items: center;
+        gap: 8px;
+        padding: 4px 6px;
+        margin-left: -6px;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        text-align: left;
+        font-size: 12.5px;
+        color: var(--sw-ink-2);
+        cursor: pointer;
+        transition: background-color 120ms ease;
+      }
+
+      .sw-subtask:hover {
+        background: var(--sw-hover);
+      }
+
+      .sw-subtask-box {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 14px;
+        height: 14px;
+        border-radius: 4px;
+        border: 1.25px solid color-mix(in oklab, var(--sw-fg) 26%, transparent);
+        color: var(--sw-bg);
+        flex-shrink: 0;
+      }
+
+      .sw-subtask[aria-checked="true"] .sw-subtask-box {
+        background: var(--sw-fg);
+        border-color: var(--sw-fg);
+      }
+
+      .sw-subtask[aria-checked="true"] .sw-subtask-text {
+        text-decoration: line-through;
+        color: var(--sw-muted);
+      }
+
+      .sw-drawer-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        padding-top: 8px;
+        border-top: 0.5px solid var(--sw-line-subtle);
+        font-size: 11.5px;
+        color: var(--sw-faint);
+      }
+
+      /* ——— Inline Quick Capture Row at Bottom of Up Next ——— */
+
+      .sw-inline-capture {
+        padding: 8px 14px;
+        border-top: 0.5px solid var(--sw-line-subtle);
+        background: color-mix(in oklab, var(--sw-fg) 1.5%, transparent);
+      }
+
+      .sw-inline-capture-form {
+        display: flex;
+        align-items: center;
+        gap: 10px;
+      }
+
+      .sw-inline-glyph {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 20px;
+        height: 20px;
+        border-radius: 50%;
+        color: var(--sw-faint);
+        flex-shrink: 0;
+      }
+
+      .sw-inline-input {
+        flex: 1;
+        min-width: 0;
+        height: 30px;
+        padding: 0 2px;
+        border: 0;
+        background: transparent;
+        color: var(--sw-fg);
+        font-size: 13px;
+        outline: none;
+      }
+
+      .sw-inline-input::placeholder {
+        color: var(--sw-faint);
+      }
+
+      .sw-inline-input:focus-visible {
+        outline: none;
+      }
+
+      .sw-inline-capture:focus-within {
+        background: color-mix(in oklab, var(--sw-fg) 2.8%, transparent);
+      }
+
+      .sw-inline-actions {
+        display: flex;
+        align-items: center;
+        gap: 4px;
+        flex-shrink: 0;
+      }
+
+      .sw-inline-preview {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        gap: 6px;
+        padding: 4px 0 4px 30px;
+        font-size: 11.5px;
+        color: var(--sw-muted);
+      }
+
+      .sw-preview-pill {
+        display: inline-flex;
+        align-items: center;
+        gap: 5px;
+        padding: 2px 8px;
+        border-radius: 999px;
+        background: var(--sw-hover);
+        color: var(--sw-ink-2);
+        font-size: 11px;
+        max-width: 100%;
+      }
+
+      /* ——— Course Hub View ——— */
+
+      .sw-hub-header {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 16px;
+        flex-wrap: wrap;
+        margin-bottom: 22px;
+      }
+
+      .sw-hub-identity {
+        display: flex;
+        align-items: center;
+        gap: 14px;
+        min-width: 0;
+      }
+
+      .sw-hub-emblem {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 44px;
+        height: 44px;
+        border-radius: 12px;
+        background: color-mix(in oklab, var(--card-pastel) 22%, transparent);
+        box-shadow: inset 0 0 0 0.5px
+          color-mix(in oklab, var(--card-pastel) 46%, transparent);
+        color: var(--card-ink);
+        flex-shrink: 0;
+      }
+
+      .sw-hub-title {
+        margin: 0;
+        font-size: 20px;
+        font-weight: 580;
+        letter-spacing: -0.022em;
+        line-height: 1.25;
+        color: var(--sw-fg);
+      }
+
+      .sw-hub-meta {
+        display: flex;
+        align-items: center;
+        flex-wrap: wrap;
+        margin-top: 3px;
+        font-size: 12.5px;
+        color: var(--sw-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sw-hub-readiness {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 6px;
+        min-width: 124px;
+      }
+
+      .sw-hub-readiness-label {
+        font-size: 11.5px;
+        color: var(--sw-muted);
+        font-variant-numeric: tabular-nums;
+      }
+
+      /* Scoped Course Tabs */
+
+      .sw-hub-tabs {
+        display: flex;
+        align-items: center;
+        gap: 20px;
+        border-bottom: 0.5px solid var(--sw-line);
+        margin-bottom: 22px;
+        overflow-x: auto;
+        scrollbar-width: none;
+      }
+
+      .sw-hub-tabs::-webkit-scrollbar {
+        display: none;
+      }
+
+      .sw-hub-tab {
+        position: relative;
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        padding: 0 0 10px;
+        border: 0;
+        background: transparent;
+        color: var(--sw-muted);
+        font-size: 13px;
+        font-weight: 480;
+        white-space: nowrap;
+        cursor: pointer;
+        transition: color 140ms ease;
+      }
+
+      .sw-hub-tab:hover {
+        color: var(--sw-ink-2);
+      }
+
+      .sw-hub-tab[aria-selected="true"] {
+        color: var(--sw-fg);
+        font-weight: 560;
+      }
+
+      .sw-hub-tab[aria-selected="true"]::after {
+        content: "";
+        position: absolute;
+        left: 0;
+        right: 0;
+        bottom: -0.5px;
+        height: 1.5px;
+        background: var(--card-dot, var(--sw-fg));
+      }
+
+      .sw-tab-count {
+        font-size: 11px;
+        font-weight: 500;
+        color: var(--sw-faint);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sw-hub-tab[aria-selected="true"] .sw-tab-count {
+        color: var(--sw-muted);
+      }
+
+      /* ——— Notes & Sources ——— */
+
+      .sw-dropzone {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 14px;
+        flex-wrap: wrap;
+        width: 100%;
+        padding: 16px 18px;
+        margin-bottom: 18px;
+        border: 1px dashed var(--sw-line-strong);
+        border-radius: var(--sw-radius);
+        background: color-mix(in oklab, var(--sw-fg) 1.8%, transparent);
+        text-align: left;
+        cursor: pointer;
+        transition:
+          border-color 150ms ease,
+          background-color 150ms ease;
+      }
+
+      .sw-dropzone:hover,
+      .sw-dropzone[data-drag="true"] {
+        border-color: color-mix(
+          in oklab,
+          var(--card-pastel, var(--sw-fg)) 70%,
+          transparent
+        );
+        background: color-mix(in oklab, var(--card-pastel, var(--sw-fg)) 8%, transparent);
+      }
+
+      .sw-dropzone-left {
+        display: flex;
+        align-items: center;
+        gap: 12px;
+      }
+
+      .sw-dropzone-icon {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 32px;
+        height: 32px;
+        border-radius: 8px;
+        background: var(--sw-card-surface);
+        box-shadow: var(--sw-rim);
+        color: var(--sw-muted);
+        flex-shrink: 0;
+      }
+
+      .sw-dropzone-title {
+        font-size: 13px;
+        font-weight: 520;
+        color: var(--sw-fg);
+      }
+
+      .sw-dropzone-sub {
+        font-size: 12px;
+        color: var(--sw-muted);
+      }
+
+      .sw-notes-list {
+        display: flex;
+        flex-direction: column;
+        gap: 10px;
+      }
+
+      .sw-note-card {
+        padding: 15px 18px;
+        border-radius: var(--sw-radius);
+        background: var(--sw-card-surface);
+        box-shadow: var(--sw-rim), var(--sw-card-shadow);
+      }
+
+      .sw-note-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-bottom: 6px;
+      }
+
+      .sw-note-cite {
+        display: inline-flex;
+        align-items: center;
+        gap: 6px;
+        font-size: 11.5px;
+        font-weight: 560;
+        color: var(--card-ink, var(--sw-ink-2));
+      }
+
+      .sw-note-date {
+        font-size: 11px;
+        color: var(--sw-faint);
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sw-note-title {
+        margin: 0 0 6px;
+        font-size: 14px;
+        font-weight: 550;
+        color: var(--sw-fg);
+        letter-spacing: -0.012em;
+      }
+
+      .sw-note-excerpt {
+        margin: 0;
+        font-size: 12.75px;
+        line-height: 1.58;
+        color: var(--sw-ink-2);
+        padding-left: 11px;
+        border-left: 2px solid
+          color-mix(in oklab, var(--card-pastel, var(--sw-line-strong)) 65%, transparent);
+      }
+
+      .sw-note-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        margin-top: 10px;
+      }
+
+      .sw-note-tag {
+        font-size: 11px;
+        color: var(--sw-faint);
+      }
+
+      /* ——— Active Recall / Study View ——— */
+
+      .sw-recall-card {
+        padding: 26px 28px;
+        border-radius: calc(var(--sw-radius) + 2px);
+        background: var(--sw-card-surface);
+        box-shadow: var(--sw-rim), var(--sw-card-shadow);
+      }
+
+      .sw-recall-meta {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        margin-bottom: 14px;
+        font-size: 12px;
+        color: var(--sw-muted);
+      }
+
+      .sw-recall-course {
+        display: inline-flex;
+        align-items: center;
+        gap: 7px;
+        font-weight: 500;
+        color: var(--sw-ink-2);
+      }
+
+      .sw-recall-prompt {
+        margin: 0 0 20px;
+        font-size: 19px;
+        font-weight: 540;
+        line-height: 1.42;
+        letter-spacing: -0.02em;
+        color: var(--sw-fg);
+      }
+
+      .sw-choices {
+        display: flex;
+        flex-direction: column;
+        gap: 8px;
+        margin-bottom: 18px;
+      }
+
+      .sw-choice {
+        display: flex;
+        align-items: flex-start;
+        gap: 10px;
+        width: 100%;
+        padding: 10px 12px;
+        border: 0.5px solid var(--sw-line);
+        border-radius: var(--sw-radius-sm);
+        background: transparent;
+        color: var(--sw-ink-2);
+        font-size: 13px;
+        line-height: 1.45;
+        text-align: left;
+        cursor: pointer;
+        transition:
+          background-color 140ms ease,
+          border-color 140ms ease,
+          color 140ms ease;
+      }
+
+      .sw-choice:hover:not(:disabled) {
+        background: var(--sw-hover);
+        border-color: var(--sw-line-strong);
+        color: var(--sw-fg);
+      }
+
+      .sw-choice:disabled {
+        cursor: default;
+      }
+
+      .sw-choice[data-state="correct"] {
+        border-color: color-mix(in oklab, var(--sw-success) 55%, transparent);
+        background: color-mix(in oklab, var(--sw-success) 9%, transparent);
+        color: var(--sw-fg);
+      }
+
+      .sw-choice[data-state="wrong"] {
+        border-color: color-mix(in oklab, var(--sw-danger) 55%, transparent);
+        background: color-mix(in oklab, var(--sw-danger) 9%, transparent);
+        color: var(--sw-fg);
+      }
+
+      .sw-choice-key {
+        display: inline-flex;
+        align-items: center;
+        justify-content: center;
+        width: 19px;
+        height: 19px;
+        border-radius: 5px;
+        background: var(--sw-hover);
+        font-size: 11px;
+        font-weight: 560;
+        color: var(--sw-muted);
+        flex-shrink: 0;
+        margin-top: 1px;
+      }
+
+      .sw-choice[data-state="correct"] .sw-choice-key {
+        background: var(--sw-success);
+        color: var(--sw-bg);
+      }
+
+      .sw-choice[data-state="wrong"] .sw-choice-key {
+        background: var(--sw-danger);
+        color: var(--sw-bg);
+      }
+
+      .sw-spoiler {
+        position: relative;
+        border-radius: var(--sw-radius-sm);
+        background: var(--sw-surface);
+        box-shadow: var(--sw-rim);
+        overflow: hidden;
+      }
+
+      .sw-spoiler[data-blurred="true"] {
+        cursor: pointer;
+      }
+
+      .sw-spoiler-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 13px;
+        border-bottom: 0.5px solid var(--sw-line-subtle);
+        font-size: 11px;
+        font-weight: 540;
+        color: var(--sw-muted);
+      }
+
+      .sw-spoiler-body {
+        position: relative;
+        padding: 13px;
+      }
+
+      .sw-spoiler-content {
+        transition:
+          filter 200ms ease,
+          opacity 200ms ease;
+      }
+
+      .sw-spoiler[data-blurred="true"] .sw-spoiler-content {
+        filter: blur(7px);
+        opacity: 0.52;
+        user-select: none;
+        pointer-events: none;
+      }
+
+      .sw-spoiler-answer {
+        margin: 0 0 8px;
+        font-size: 13px;
+        line-height: 1.5;
+        color: var(--sw-fg);
+      }
+
+      .sw-spoiler-excerpt {
+        margin: 0;
+        padding-left: 10px;
+        border-left: 2px solid var(--sw-line-strong);
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--sw-muted);
+      }
+
+      .sw-spoiler-hint {
+        position: absolute;
+        inset: 0;
+        display: flex;
+        align-items: center;
+        justify-content: center;
+      }
+
+      .sw-spoiler-pill {
+        padding: 5px 12px;
+        border-radius: 999px;
+        background: var(--sw-card-surface);
+        box-shadow: var(--sw-rim), var(--sw-elevated-shadow);
+        font-size: 12px;
+        font-weight: 520;
+        color: var(--sw-ink-2);
+      }
+
+      .sw-recall-foot {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        flex-wrap: wrap;
+        margin-top: 18px;
+      }
+
+      .sw-recall-grade {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      /* ——— Weak Spots & Export Panel ——— */
+
+      .sw-weak-section {
+        margin-top: 28px;
+      }
+
+      .sw-weak-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        flex-wrap: wrap;
+        margin-bottom: 12px;
+      }
+
+      .sw-weak-actions-bar {
+        display: flex;
+        align-items: center;
+        gap: 6px;
+        flex-wrap: wrap;
+      }
+
+      .sw-segmented {
+        display: inline-flex;
+        padding: 2px;
+        border-radius: 7px;
+        background: var(--sw-hover);
+      }
+
+      .sw-seg-btn {
+        height: 23px;
+        padding: 0 9px;
+        border: 0;
+        border-radius: 5px;
+        background: transparent;
+        color: var(--sw-muted);
+        font-size: 11.5px;
+        font-weight: 490;
+        white-space: nowrap;
+        cursor: pointer;
+      }
+
+      .sw-seg-btn[aria-pressed="true"] {
+        background: var(--sw-card-surface);
+        color: var(--sw-fg);
+        font-weight: 540;
+        box-shadow: var(--sw-rim), var(--sw-elevated-shadow);
+      }
+
+      .sw-weak-row {
+        display: grid;
+        grid-template-columns: 8px minmax(0, 1fr) auto;
+        align-items: start;
+        gap: 12px;
+        padding: 14px 18px;
+        border-bottom: 0.5px solid var(--sw-line-subtle);
+      }
+
+      .sw-weak-row:last-child {
+        border-bottom: 0;
+      }
+
+      .sw-weak-row > .sw-dot {
+        margin-top: 6px;
+      }
+
+      .sw-weak-row[data-mastered="true"] {
+        opacity: 0.58;
+      }
+
+      .sw-weak-topic {
+        font-size: 13px;
+        font-weight: 550;
+        color: var(--sw-fg);
+      }
+
+      .sw-weak-prompt {
+        margin: 3px 0 0;
+        font-size: 12.5px;
+        color: var(--sw-ink-2);
+      }
+
+      .sw-weak-answer {
+        margin: 5px 0 0;
+        font-size: 12px;
+        line-height: 1.5;
+        color: var(--sw-muted);
+      }
+
+      .sw-weak-right {
+        display: flex;
+        flex-direction: column;
+        align-items: flex-end;
+        gap: 6px;
+      }
+
+      .sw-miss-badge {
+        padding: 2px 7px;
+        border-radius: 999px;
+        background: color-mix(in oklab, var(--sw-warn) 14%, transparent);
+        color: var(--sw-warn);
+        font-size: 11px;
+        font-weight: 560;
+        font-variant-numeric: tabular-nums;
+      }
+
+      .sw-export-panel {
+        margin-bottom: 14px;
+        border-radius: var(--sw-radius);
+        background: var(--sw-surface);
+        box-shadow: var(--sw-rim);
+        overflow: hidden;
+      }
+
+      .sw-export-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 10px;
+        padding: 8px 12px 8px 14px;
+        border-bottom: 0.5px solid var(--sw-line-subtle);
+      }
+
+      .sw-export-title {
+        font-size: 12px;
+        font-weight: 550;
+        color: var(--sw-ink-2);
+      }
+
+      .sw-export-pre {
+        margin: 0;
+        padding: 12px 14px;
+        font-family: var(--sw-mono);
+        font-size: 11.5px;
+        line-height: 1.5;
+        color: var(--sw-ink-2);
+        overflow-x: auto;
+        white-space: pre-wrap;
+        word-break: break-word;
+      }
+
+      /* ——— Empty State ——— */
+
+      .sw-empty {
+        display: flex;
+        flex-direction: column;
+        align-items: center;
+        justify-content: center;
+        text-align: center;
+        padding: 36px 24px;
+        gap: 8px;
+      }
+
+      .sw-empty-title {
+        margin: 0;
+        font-size: 13.5px;
+        font-weight: 540;
+        color: var(--sw-ink-2);
+      }
+
+      .sw-empty-desc {
+        margin: 0;
+        max-width: 380px;
+        font-size: 12.5px;
+        color: var(--sw-muted);
+      }
+
+      /* ——— Quick Capture Modal ——— */
+
+      .sw-modal-backdrop {
+        position: fixed;
+        inset: 0;
+        display: flex;
+        align-items: flex-start;
+        justify-content: center;
+        padding: 72px 18px 24px;
+        background: var(--sw-backdrop);
+        backdrop-filter: blur(8px);
+        -webkit-backdrop-filter: blur(8px);
+        z-index: 40;
+        animation: sw-fade 150ms ease;
+      }
+
+      .sw-modal {
+        width: 100%;
+        max-width: 580px;
+        border-radius: calc(var(--sw-radius) + 2px);
+        background: var(--sw-modal-surface);
+        box-shadow: var(--sw-rim), var(--sw-modal-shadow);
+        overflow: hidden;
+        animation: sw-sheet 190ms var(--sw-ease);
+      }
+
+      .sw-modal-head {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 12px;
+        padding: 15px 18px 12px;
+        border-bottom: 0.5px solid var(--sw-line-subtle);
+      }
+
+      .sw-modal-title {
+        margin: 0;
+        font-size: 14.5px;
+        font-weight: 560;
+        color: var(--sw-fg);
+      }
+
+      .sw-modal-sub {
+        margin: 2px 0 0;
+        font-size: 12px;
+        color: var(--sw-muted);
+      }
+
+      .sw-modal-body {
+        padding: 16px 18px;
+      }
+
+      .sw-textarea {
+        width: 100%;
+        min-height: 94px;
+        padding: 11px 13px;
+        border: 0.5px solid var(--sw-line-strong);
+        border-radius: var(--sw-radius-sm);
+        background: var(--sw-surface);
+        color: var(--sw-fg);
+        font-size: 13px;
+        line-height: 1.5;
+        resize: vertical;
+      }
+
+      .sw-textarea::placeholder {
+        color: var(--sw-faint);
+      }
+
+      .sw-modal-examples {
+        display: flex;
+        align-items: center;
+        justify-content: space-between;
+        gap: 8px;
+        flex-wrap: wrap;
+        margin-top: 10px;
+      }
+
+      .sw-preview-wrap {
+        margin-top: 14px;
+        max-height: 220px;
+        overflow-y: auto;
+        border-radius: var(--sw-radius-sm);
+        background: var(--sw-surface);
+        box-shadow: var(--sw-rim);
+      }
+
+      .sw-preview-empty {
+        padding: 14px 16px;
+        font-size: 12px;
+        color: var(--sw-faint);
+      }
+
+      .sw-preview-row {
+        display: grid;
+        grid-template-columns: 8px minmax(0, 1fr) auto;
+        align-items: center;
+        gap: 10px;
+        padding: 9px 14px;
+        border-bottom: 0.5px solid var(--sw-line-subtle);
+      }
+
+      .sw-preview-row:last-child {
+        border-bottom: 0;
+      }
+
+      .sw-modal-foot {
+        display: flex;
+        align-items: center;
+        justify-content: flex-end;
+        gap: 8px;
+        padding: 12px 18px 15px;
+        border-top: 0.5px solid var(--sw-line-subtle);
+      }
+
+      /* ——— Responsive ——— */
+
+      @media (max-width: 880px) {
+        .sw-courses-grid {
+          grid-template-columns: repeat(2, minmax(0, 1fr));
+        }
+      }
+
+      @media (max-width: 480px) {
+        .sw-courses-grid {
+          grid-template-columns: minmax(0, 1fr);
+        }
+      }
+
+      @media (max-width: 720px) {
+        .sw-topbar-inner,
+        .sw-container {
+          padding-inline: 16px;
+        }
+        .sw-brand-sub {
+          display: none;
+        }
+        .sw-week-strip {
+          overflow-x: auto;
+        }
+        .sw-day-cell {
+          padding: 8px 3px;
+        }
+        .sw-col-labels {
+          display: none;
+        }
+        .sw-row {
+          grid-template-columns: 18px minmax(0, 1fr);
+          row-gap: 6px;
+          padding: 11px 14px;
+        }
+        .sw-row-right {
+          grid-column: 2;
+          justify-content: flex-start;
+        }
+        .sw-date-do,
+        .sw-date-due {
+          width: auto;
+          justify-content: flex-start;
+        }
+        .sw-row-hover-actions {
+          opacity: 1;
+          pointer-events: auto;
+        }
+        .sw-drawer {
+          padding-left: 32px;
+        }
+        .sw-weak-row {
+          grid-template-columns: 8px minmax(0, 1fr);
+        }
+        .sw-weak-right {
+          grid-column: 2;
+          flex-direction: row;
+          align-items: center;
+        }
+        .sw-recall-card {
+          padding: 20px 18px;
+        }
+        .sw-recall-prompt {
+          font-size: 17px;
+        }
+      }
+
+      @media (prefers-reduced-motion: reduce) {
+        *,
+        *::before,
+        *::after {
+          animation-duration: 0.01ms !important;
+          transition-duration: 0.01ms !important;
+        }
+      }
+    </style>
+  </head>
+  <body>
+    <div id="app" class="sw-app"></div>
+    <script>
+      ;(function () {
+        "use strict"
+
+        var SVG_NS = "http://www.w3.org/2000/svg"
+        var MONTHS = [
+          "Jan",
+          "Feb",
+          "Mar",
+          "Apr",
+          "May",
+          "Jun",
+          "Jul",
+          "Aug",
+          "Sep",
+          "Oct",
+          "Nov",
+          "Dec",
+        ]
+        var WEEKDAYS = [
+          "Sunday",
+          "Monday",
+          "Tuesday",
+          "Wednesday",
+          "Thursday",
+          "Friday",
+          "Saturday",
+        ]
+        var WEEKDAYS_SHORT = ["Sun", "Mon", "Tue", "Wed", "Thu", "Fri", "Sat"]
+        var WEEKDAYS_LOWER = ["sun", "mon", "tue", "wed", "thu", "fri", "sat"]
+
+        function todayIsoDate() {
+          var d = new Date()
+          return (
+            d.getFullYear() +
+            "-" +
+            String(d.getMonth() + 1).padStart(2, "0") +
+            "-" +
+            String(d.getDate()).padStart(2, "0")
+          )
+        }
+
+        function addDays(iso, days) {
+          var parts = iso.split("-")
+          var ms = Date.UTC(Number(parts[0]), Number(parts[1]) - 1, Number(parts[2]))
+          return new Date(ms + days * 86400000).toISOString().slice(0, 10)
+        }
+
+        function diffDays(fromIso, toIso) {
+          var a = parseIsoDate(fromIso).getTime()
+          var b = parseIsoDate(toIso).getTime()
+          return Math.round((b - a) / 86400000)
+        }
+
+        function isValidIsoDate(val) {
+          var m = /^(\d{4})-(\d{2})-(\d{2})$/.exec(val)
+          if (!m) return false
+          var y = Number(m[1])
+          var mo = Number(m[2])
+          var da = Number(m[3])
+          var dt = new Date(Date.UTC(y, mo - 1, da))
+          return (
+            dt.getUTCFullYear() === y &&
+            dt.getUTCMonth() === mo - 1 &&
+            dt.getUTCDate() === da
+          )
+        }
+
+        function parseIsoDate(iso) {
+          var p = iso.split("-")
+          return new Date(Date.UTC(Number(p[0]), Number(p[1]) - 1, Number(p[2])))
+        }
+
+        function formatHeadingDate(iso) {
+          var d = parseIsoDate(iso)
+          return (
+            WEEKDAYS[d.getUTCDay()] +
+            ", " +
+            MONTHS[d.getUTCMonth()] +
+            " " +
+            d.getUTCDate()
+          )
+        }
+
+        function formatTopbarDate(iso) {
+          var d = parseIsoDate(iso)
+          return (
+            WEEKDAYS_SHORT[d.getUTCDay()] +
+            ", " +
+            MONTHS[d.getUTCMonth()] +
+            " " +
+            d.getUTCDate()
+          )
+        }
+
+        function formatShortDate(iso) {
+          if (!iso) return "—"
+          if (iso === TODAY) return "Today"
+          if (iso === TOMORROW) return "Tomorrow"
+          var d = parseIsoDate(iso)
+          return MONTHS[d.getUTCMonth()] + " " + d.getUTCDate()
+        }
+
+        function nextWeekdayIso(weekdayIndex) {
+          var now = parseIsoDate(TODAY)
+          var delta = (weekdayIndex - now.getUTCDay() + 7) % 7
+          return addDays(TODAY, delta === 0 ? 7 : delta)
+        }
+
+        var TODAY = todayIsoDate()
+        var YESTERDAY = addDays(TODAY, -1)
+        var TOMORROW = addDays(TODAY, 1)
+        var IN_TWO_DAYS = addDays(TODAY, 2)
+        var IN_THREE_DAYS = addDays(TODAY, 3)
+        var IN_FOUR_DAYS = addDays(TODAY, 4)
+
+        var COURSES = [
+          {
+            id: "bio-104",
+            code: "BIO 104",
+            title: "Cell Biology",
+            shortTitle: "Cell Biology",
+            professor: "Dr. Patel",
+            professorSurname: "Patel",
+            pastel: "var(--sw-bio-pastel)",
+            ink: "var(--sw-bio-ink)",
+            dot: "var(--sw-bio-dot)",
+            glyph: "leaf",
+            readinessFloor: 58,
+          },
+          {
+            id: "cs-220",
+            code: "CS 220",
+            title: "Data Structures & Algorithms",
+            shortTitle: "Data Structures",
+            professor: "Prof. Chen",
+            professorSurname: "Chen",
+            pastel: "var(--sw-cs-pastel)",
+            ink: "var(--sw-cs-ink)",
+            dot: "var(--sw-cs-dot)",
+            glyph: "nodes",
+            readinessFloor: 64,
+          },
+          {
+            id: "math-241",
+            code: "MATH 241",
+            title: "Multivariable Calculus",
+            shortTitle: "Multivariable Calc",
+            professor: "Dr. Rostova",
+            professorSurname: "Rostova",
+            pastel: "var(--sw-math-pastel)",
+            ink: "var(--sw-math-ink)",
+            dot: "var(--sw-math-dot)",
+            glyph: "wave",
+            readinessFloor: 46,
+          },
+          {
+            id: "hist-115",
+            code: "HIST 115",
+            title: "Modern World History",
+            shortTitle: "Modern History",
+            professor: "Prof. Okafor",
+            professorSurname: "Okafor",
+            pastel: "var(--sw-hist-pastel)",
+            ink: "var(--sw-hist-ink)",
+            dot: "var(--sw-hist-dot)",
+            glyph: "book",
+            readinessFloor: 72,
+          },
+          {
+            id: "life-admin",
+            code: "LIFE",
+            title: "Life & Admin",
+            shortTitle: "Life & Admin",
+            professor: "Shifts & errands",
+            isLifeHub: true,
+            pastel: "var(--sw-life-pastel)",
+            ink: "var(--sw-life-ink)",
+            dot: "var(--sw-life-dot)",
+            glyph: "compass",
+            readinessFloor: 52,
+          },
+        ]
+
+        var QUIZ_BANK = [
+          {
+            id: "quiz-bio-uncoupler",
+            courseId: "bio-104",
+            courseCode: "BIO 104",
+            topic: "Oxidative phosphorylation uncouplers",
+            prompt:
+              "Adding 2,4-dinitrophenol (DNP) to actively respiring mitochondria causes oxygen consumption to:",
+            choices: [
+              "Stop immediately while ATP synthesis increases",
+              "Increase while ATP synthesis drops because the proton gradient dissipates as heat",
+              "Remain constant because NADH oxidation is coupled directly to ATP synthase",
+              "Reverse direction, generating NADH from NAD+ and water",
+            ],
+            correctIndex: 1,
+            explanation:
+              "DNP shuttles H+ across the inner mitochondrial membrane, collapsing the proton-motive force. Electron transport accelerates without back-pressure while ATP yield falls.",
+            citedSource: {
+              label: "BIO 104 · Lecture 6, Slide 14 (Chemiosmotic Coupling)",
+              excerpt:
+                "Protonophores (DNP) carry H+ across the inner membrane, dissipating Δp as heat: ETC electron flow and O2 uptake accelerate while Complex V ATP yield collapses.",
+            },
+          },
+          {
+            id: "quiz-cs-dijkstra",
+            courseId: "cs-220",
+            courseCode: "CS 220",
+            topic: "Dijkstra negative edge invariant",
+            prompt:
+              "Why can Dijkstra's algorithm return an incorrect shortest path on a graph with negative edge weights?",
+            choices: [
+              "Binary heaps cannot store negative integers",
+              "Settling a vertex assumes path lengths are monotonically non-decreasing as edges are added",
+              "Adjacency lists ignore edges whose weight is below zero",
+              "Relaxation visits every edge twice instead of once",
+            ],
+            correctIndex: 1,
+            explanation:
+              "Dijkstra greedily locks a vertex's shortest distance upon popping it from the priority queue, which only holds when every subsequent edge adds >= 0 cost.",
+            citedSource: {
+              label: "CS 220 · Week 5 Notes, Theorem 5.2 (Greedy Correctness)",
+              excerpt:
+                "Invariant: when u is popped with min d[u], any alternative path through unvisited y has d[y] >= d[u]; non-negative weights guarantee extensions cannot drop below d[u].",
+            },
+          },
+          {
+            id: "quiz-math-stokes",
+            courseId: "math-241",
+            courseCode: "MATH 241",
+            topic: "Stokes' Theorem orientation",
+            prompt:
+              "In Stokes' Theorem, how is the boundary curve orientation determined relative to the surface normal n?",
+            choices: [
+              "By the left-hand rule along the z-axis",
+              "Always counter-clockwise in the xy-projection regardless of normal direction",
+              "By the right-hand rule: fingers curl along the boundary while the thumb points along n",
+              "Orientation only affects scalar line integrals, not vector circulation",
+            ],
+            correctIndex: 2,
+            explanation:
+              "Positive boundary orientation requires walking along ∂S so the surface stays on your left when standing upright in the direction of unit normal n.",
+            citedSource: {
+              label: "MATH 241 · Lecture 18, Slide 9 (Stokes Orientation)",
+              excerpt:
+                "Right-hand convention: point right thumb along outward/upward normal n; curled fingers trace positive orientation of ∂S for ∬_S (∇ × F)·dS = ∮_∂S F·dr.",
+            },
+          },
+        ]
+
+        var INITIAL_NOTES = [
+          {
+            id: "note-bio-1",
+            courseId: "bio-104",
+            citation: "Lecture 6, Slide 14",
+            title: "Oxidative phosphorylation uncouplers",
+            excerpt:
+              "Protonophores (DNP) carry H+ across the inner membrane, dissipating Δp as heat: ETC electron flow and O2 uptake accelerate while Complex V ATP yield collapses.",
+            date: addDays(TODAY, -5),
+            tag: "Slide deck",
+            quizId: "quiz-bio-uncoupler",
+          },
+          {
+            id: "note-bio-2",
+            courseId: "bio-104",
+            citation: "Lab Manual, p. 22",
+            title: "Lineweaver–Burk Km and Vmax error propagation",
+            excerpt:
+              "Double-reciprocal plotting amplifies variance at low [S]; verify slope uncertainty using weighted regression before comparing competitive vs. non-competitive inhibitor runs.",
+            date: addDays(TODAY, -2),
+            tag: "Lab guide",
+          },
+          {
+            id: "note-cs-1",
+            courseId: "cs-220",
+            citation: "Week 5 Notes, Theorem 5.2",
+            title: "Greedy correctness & negative edge weights",
+            excerpt:
+              "Invariant: when u is popped with min d[u], any alternative path through unvisited y has d[y] >= d[u]; non-negative weights guarantee extensions cannot drop below d[u].",
+            date: addDays(TODAY, -4),
+            tag: "Lecture notes",
+            quizId: "quiz-cs-dijkstra",
+          },
+          {
+            id: "note-cs-2",
+            courseId: "cs-220",
+            citation: "Lecture 11, Slide 19",
+            title: "A* admissible & consistent heuristics",
+            excerpt:
+              "Consistency (h(u) <= c(u, v) + h(v)) implies admissibility and removes the need to reopen settled vertices during priority-queue search.",
+            date: addDays(TODAY, -1),
+            tag: "Slide deck",
+          },
+          {
+            id: "note-math-1",
+            courseId: "math-241",
+            citation: "Lecture 18, Slide 9",
+            title: "Stokes' Theorem right-hand orientation",
+            excerpt:
+              "Right-hand convention: point right thumb along outward/upward normal n; curled fingers trace positive orientation of ∂S for ∬_S (∇ × F)·dS = ∮_∂S F·dr.",
+            date: addDays(TODAY, -3),
+            tag: "Slide deck",
+            quizId: "quiz-math-stokes",
+          },
+          {
+            id: "note-math-2",
+            courseId: "math-241",
+            citation: "Recitation 7, Problem 3",
+            title: "Cylindrical vs. spherical Jacobian factor",
+            excerpt:
+              "Volume elements scale by r in cylindrical coordinates and ρ² sin(φ) in spherical coordinates (φ measured from +z); omitting sin(φ) over-weights points near the poles.",
+            date: addDays(TODAY, -2),
+            tag: "Recitation",
+          },
+          {
+            id: "note-hist-1",
+            courseId: "hist-115",
+            citation: "Primary Source 4, pp. 12–16",
+            title: "Bretton Woods Conference — Keynes vs. White clauses",
+            excerpt:
+              "Keynes proposed an International Clearing Union penalizing surplus and deficit states symmetrically; White's dollar-pegged stabilization fund anchored postwar reserve liquidity.",
+            date: addDays(TODAY, -4),
+            tag: "Primary source",
+          },
+          {
+            id: "note-hist-2",
+            courseId: "hist-115",
+            citation: "Seminar Packet, p. 18",
+            title: "Early Cold War monetary architecture",
+            excerpt:
+              "Trace how European reconstruction loans tied Marshall Plan disbursements to fixed exchange bands and multilateral tariff negotiations.",
+            date: addDays(TODAY, -1),
+            tag: "Seminar notes",
+          },
+          {
+            id: "note-life-1",
+            courseId: "life-admin",
+            citation: "Campus Work Handbook, §4.2",
+            title: "Circulation desk shift swap policy",
+            excerpt:
+              "Post swap requests 24 hours ahead on the staff sheet; supervisor sign-off is required for Friday evening closing shifts.",
+            date: addDays(TODAY, -10),
+            tag: "Reference",
+          },
+        ]
+
+        var state = {
+          screen: "home", // "home" | "course" | "study"
+          returnScreen: "home",
+          selectedCourseId: null,
+          courseTab: "tasks", // "tasks" | "notes" | "practice"
+          selectedDay: null, // null = all this week, or ISO date string
+          showCompleted: false,
+          expandedItemId: null,
+          hostTheme: null,
+          notice: null,
+          captureOpen: false,
+          modalDumpText: "",
+          inlineDumpText: "",
+          courseTaskText: "",
+          dragActive: false,
+          studyScopeCourseId: null,
+          studyShowWeak: false,
+          quizIndex: 0,
+          recall: {
+            status: "active",
+            spoilerBlur: true,
+            selectedChoiceIndex: null,
+            isCorrect: null,
+          },
+          showMastered: false,
+          exportKind: null,
+          notes: INITIAL_NOTES.slice(),
+          items: [
+            {
+              id: "item-bio-prelab",
+              title: "Pre-lab spectrophotometry calibration read",
+              courseId: "bio-104",
+              kind: "reading",
+              dueAt: YESTERDAY + "T23:59:00Z",
+              plannedFor: YESTERDAY,
+              completed: true,
+              source: "Syllabus",
+              subtasks: [],
+            },
+            {
+              id: "item-bio-lab",
+              title: "Enzyme kinetics lab report draft",
+              courseId: "bio-104",
+              kind: "lab",
+              dueAt: IN_TWO_DAYS + "T23:59:00Z",
+              plannedFor: TODAY,
+              completed: false,
+              source: "Canvas LMS",
+              subtasks: [
+                {
+                  id: "st-bio-1",
+                  text: "Plot Lineweaver–Burk regression line",
+                  done: true,
+                },
+                {
+                  id: "st-bio-2",
+                  text: "Check Km and Vmax error propagation",
+                  done: false,
+                },
+                {
+                  id: "st-bio-3",
+                  text: "Export figures and proofread discussion",
+                  done: false,
+                },
+              ],
+            },
+            {
+              id: "item-bio-midterm",
+              title: "Cell Biology Midterm",
+              courseId: "bio-104",
+              kind: "exam",
+              dueAt: IN_FOUR_DAYS + "T13:00:00Z",
+              plannedFor: IN_FOUR_DAYS,
+              completed: false,
+              timeWindow: "13:00–14:30 · Science 108",
+              source: "Registrar",
+              subtasks: [
+                {
+                  id: "st-bio-m1",
+                  text: "Review chemiosmotic coupling & DNP uncouplers",
+                  done: false,
+                },
+              ],
+            },
+            {
+              id: "item-cs-pset",
+              title: "Dijkstra & A* shortest-path problem set",
+              courseId: "cs-220",
+              kind: "assignment",
+              dueAt: TOMORROW + "T23:59:00Z",
+              plannedFor: TODAY,
+              completed: false,
+              source: "Gradescope",
+              subtasks: [
+                {
+                  id: "st-cs-1",
+                  text: "Prove admissible heuristic bound for Q2",
+                  done: true,
+                },
+                {
+                  id: "st-cs-2",
+                  text: "Write negative-weight counterexample",
+                  done: false,
+                },
+              ],
+            },
+            {
+              id: "item-cs-prep",
+              title: "Skim amortized analysis lecture slides",
+              courseId: "cs-220",
+              kind: "reading",
+              dueAt: null,
+              plannedFor: IN_THREE_DAYS,
+              completed: false,
+              source: "Syllabus",
+              subtasks: [],
+            },
+            {
+              id: "item-life-shift",
+              title: "Library Circulation Desk Shift",
+              courseId: "life-admin",
+              kind: "shift",
+              dueAt: TODAY + "T16:00:00Z",
+              plannedFor: TODAY,
+              completed: false,
+              timeWindow: "16:00–19:00 · Main Library",
+              source: "Campus Work",
+              subtasks: [],
+            },
+            {
+              id: "item-math-exam",
+              title: "Multivariable Calculus Midterm II",
+              courseId: "math-241",
+              kind: "exam",
+              dueAt: IN_TWO_DAYS + "T09:00:00Z",
+              plannedFor: IN_TWO_DAYS,
+              completed: false,
+              timeWindow: "09:00–10:50 · Hall B204",
+              source: "Registrar",
+              subtasks: [
+                {
+                  id: "st-math-1",
+                  text: "Review Stokes & Divergence orientation cases",
+                  done: false,
+                },
+                {
+                  id: "st-math-2",
+                  text: "Work 2025 practice exam under timer",
+                  done: false,
+                },
+              ],
+            },
+            {
+              id: "item-hist-reading",
+              title: "Primary source reader: Bretton Woods transcript",
+              courseId: "hist-115",
+              kind: "reading",
+              dueAt: IN_FOUR_DAYS + "T14:00:00Z",
+              plannedFor: TOMORROW,
+              completed: false,
+              source: "Syllabus",
+              subtasks: [
+                {
+                  id: "st-hist-1",
+                  text: "Annotate Keynes vs. White reserve clauses",
+                  done: false,
+                },
+              ],
+            },
+            {
+              id: "item-life-transit",
+              title: "Renew winter student transit pass",
+              courseId: "life-admin",
+              kind: "admin",
+              dueAt: null,
+              plannedFor: IN_TWO_DAYS,
+              completed: false,
+              source: "Personal",
+              subtasks: [],
+            },
+          ],
+          weakSpots: [
+            {
+              id: "ws-bio-104-proton-gradient",
+              courseId: "bio-104",
+              courseCode: "BIO 104",
+              topic: "Oxidative phosphorylation uncouplers",
+              prompt:
+                "Why does O2 consumption rise when DNP uncouples the inner mitochondrial membrane?",
+              answer:
+                "DNP dissipates the H+ gradient as heat, removing back-pressure on Complexes I–IV so NADH oxidation and O2 reduction speed up without ATP production.",
+              sourceCitation: "BIO 104 · Lecture 6, Slide 14",
+              mistakeCount: 2,
+              mastered: false,
+            },
+            {
+              id: "ws-math-241-jacobian",
+              courseId: "math-241",
+              courseCode: "MATH 241",
+              topic: "Cylindrical vs. spherical Jacobian",
+              prompt:
+                "What volume element factor multiplies dr dφ dθ in spherical coordinates?",
+              answer:
+                "ρ^2 sin(φ) dρ dφ dθ (using φ from the positive z-axis); forgetting sin(φ) over-weights points near the poles.",
+              sourceCitation: "MATH 241 · Recitation 7, Problem 3",
+              mistakeCount: 1,
+              mastered: false,
+            },
+          ],
+        }
+
+        function escapeRegExp(text) {
+          return text.replace(/[.*+?^${}()|[\]\\]/g, "\\$&")
+        }
+
+        function courseById(id) {
+          for (var i = 0; i < COURSES.length; i++) {
+            if (COURSES[i].id === id) return COURSES[i]
+          }
+          return COURSES[COURSES.length - 1]
+        }
+
+        function isFixedTime(kind) {
+          return kind === "exam" || kind === "shift"
+        }
+
+        function parseDateExpression(expr) {
+          var clean = expr.trim().toLowerCase()
+          if (clean === "today") return TODAY
+          if (clean === "tomorrow") return TOMORROW
+          if (clean === "next week") return addDays(TODAY, 7)
+          var rel = /^in\s+(\d+)\s+days?$/.exec(clean)
+          if (rel) return addDays(TODAY, Number(rel[1]))
+          if (isValidIsoDate(clean)) return clean
+          for (var w = 0; w < WEEKDAYS_LOWER.length; w++) {
+            if (clean.indexOf(WEEKDAYS_LOWER[w]) === 0) {
+              return nextWeekdayIso(w)
+            }
+          }
+          var md = /^([a-z]{3,9})\s+(\d{1,2})$/.exec(clean)
+          if (md) {
+            for (var m = 0; m < MONTHS.length; m++) {
+              if (md[1].indexOf(MONTHS[m].toLowerCase()) === 0) {
+                var year = Number(TODAY.slice(0, 4))
+                var candidate =
+                  year +
+                  "-" +
+                  String(m + 1).padStart(2, "0") +
+                  "-" +
+                  String(Number(md[2])).padStart(2, "0")
+                if (isValidIsoDate(candidate)) return candidate
+              }
+            }
+          }
+          return null
+        }
+
+        function extractDates(segment, defaultPlannedFor) {
+          var title = segment
+          var dueDate = null
+          var plannedFor = defaultPlannedFor || TODAY
+
+          var dueMatch =
+            /\bdue\s+(today|tomorrow|next\s+week|in\s+\d+\s+days?|\d{4}-\d{2}-\d{2}|(?:mon|tue|wed|thu|fri|sat|sun)[a-z]*|(?:jan|feb|mar|apr|may|jun|jul|aug|sep|oct|nov|dec)[a-z]*\s+\d{1,2})\b/i.exec(
+              title,
+            )
+          if (dueMatch) {
+            dueDate = parseDateExpression(dueMatch[1])
+            title = title.replace(dueMatch[0], "").trim()
+          }
+
+          var doMatch = /\b(tomorrow|next\s+week)\b/i.exec(title)
+          if (doMatch) {
+            var parsedDo = parseDateExpression(doMatch[1])
+            if (parsedDo) plannedFor = parsedDo
+            title = title.replace(doMatch[0], "").trim()
+          }
+
+          title = title
+            .replace(/\s{2,}/g, " ")
+            .replace(/[,:;\-]+$/, "")
+            .trim()
+          return {
+            title: title || segment.trim(),
+            plannedFor: plannedFor,
+            dueDate: dueDate,
+          }
+        }
+
+        function inferKind(segment, isLife) {
+          if (/\b(exam|midterm|final)\b/i.test(segment)) return "exam"
+          if (/\bshift\b/i.test(segment)) return "shift"
+          if (/\b(lab|experiment)\b/i.test(segment)) return "lab"
+          if (/\b(read|reading|chapter|slides?|textbook|syllabus)\b/i.test(segment))
+            return "reading"
+          return isLife ? "admin" : "assignment"
+        }
+
+        function splitBrainDump(raw, defaultCourseId, defaultPlannedFor) {
+          var fallbackCourse = defaultCourseId
+            ? courseById(defaultCourseId)
+            : COURSES[COURSES.length - 1]
+          var academic = COURSES.filter(function (c) {
+            return !c.isLifeHub
+          })
+          var segments = raw
+            .split(/(?:\s*;\s*|\s*,\s*|\s+\band\b\s+|\r?\n+)/i)
+            .map(function (s) {
+              return s.trim()
+            })
+            .filter(Boolean)
+
+          return segments.map(function (rawSeg) {
+            var extracted = extractDates(rawSeg, defaultPlannedFor)
+            for (var i = 0; i < academic.length; i++) {
+              var c = academic[i]
+              var m = /^([A-Za-z]+)\s*[- ]*\s*(\d+[A-Za-z]?)$/.exec(c.code.trim())
+              var pat = m
+                ? new RegExp(
+                    "\\b" + escapeRegExp(m[1]) + "[\\s-]*" + escapeRegExp(m[2]) + "\\b",
+                    "i",
+                  )
+                : new RegExp("\\b" + escapeRegExp(c.code.trim()) + "\\b", "i")
+              if (pat.test(rawSeg)) {
+                return {
+                  title: extracted.title,
+                  course: c,
+                  matchedBy: "course code",
+                  kind: inferKind(rawSeg, false),
+                  plannedFor: extracted.plannedFor,
+                  dueDate: extracted.dueDate,
+                }
+              }
+            }
+            for (var j = 0; j < academic.length; j++) {
+              var p = academic[j]
+              if (p.professorSurname) {
+                var sp = new RegExp("\\b" + escapeRegExp(p.professorSurname) + "\\b", "i")
+                if (sp.test(rawSeg)) {
+                  return {
+                    title: extracted.title,
+                    course: p,
+                    matchedBy: "prof. " + p.professorSurname,
+                    kind: inferKind(rawSeg, false),
+                    plannedFor: extracted.plannedFor,
+                    dueDate: extracted.dueDate,
+                  }
+                }
+              }
+            }
+            return {
+              title: extracted.title,
+              course: fallbackCourse,
+              matchedBy: defaultCourseId ? fallbackCourse.code : "Life & Admin",
+              kind: inferKind(rawSeg, Boolean(fallbackCourse.isLifeHub)),
+              plannedFor: extracted.plannedFor,
+              dueDate: extracted.dueDate,
+            }
+          })
+        }
+
+        function commitParsedEntries(entries, sourceLabel) {
+          if (entries.length === 0) return 0
+          var stamp = Date.now().toString(36)
+          var created = entries.map(function (entry, idx) {
+            return {
+              id: "cap-" + stamp + "-" + idx,
+              title: entry.title,
+              courseId: entry.course.id,
+              kind: entry.kind,
+              dueAt: entry.dueDate ? entry.dueDate + "T23:59:00Z" : null,
+              plannedFor: entry.plannedFor,
+              completed: false,
+              source: sourceLabel || "Quick capture",
+              subtasks: [],
+            }
+          })
+          state.items = created.concat(state.items)
+          var routedCourses = {}
+          created.forEach(function (it) {
+            routedCourses[courseById(it.courseId).code] = true
+          })
+          state.notice = {
+            tone: "success",
+            text:
+              "Added " +
+              created.length +
+              (created.length === 1 ? " task" : " tasks") +
+              " → " +
+              Object.keys(routedCourses).join(", ") +
+              ".",
+          }
+          return created.length
+        }
+
+        function moveDoDate(itemId, nextDate) {
+          if (!isValidIsoDate(nextDate)) {
+            state.notice = { tone: "warn", text: "Enter a valid YYYY-MM-DD Do-Date." }
+            render()
+            return
+          }
+          for (var i = 0; i < state.items.length; i++) {
+            var item = state.items[i]
+            if (item.id !== itemId) continue
+            if (isFixedTime(item.kind)) {
+              state.notice = {
+                tone: "warn",
+                text:
+                  "Fixed-time " +
+                  item.kind +
+                  ' "' +
+                  item.title +
+                  '" stays locked on its scheduled date.',
+              }
+              render()
+              return
+            }
+            state.items = state.items.map(function (entry) {
+              return entry.id === itemId
+                ? Object.assign({}, entry, { plannedFor: nextDate })
+                : entry
+            })
+            state.notice = {
+              tone: "success",
+              text:
+                "Do-Date moved to " +
+                formatShortDate(nextDate) +
+                (item.dueAt
+                  ? " · Hard Due-Date stays " + formatShortDate(item.dueAt.slice(0, 10))
+                  : ""),
+            }
+            render()
+            return
+          }
+        }
+
+        function recordWeakSpot(input) {
+          var normCourse = input.courseId.trim().toLowerCase()
+          var normTopic = input.topic.trim().toLowerCase().replace(/\s+/g, " ")
+          var found = false
+          state.weakSpots = state.weakSpots.map(function (ws) {
+            if (
+              ws.courseId.trim().toLowerCase() === normCourse &&
+              ws.topic.trim().toLowerCase().replace(/\s+/g, " ") === normTopic
+            ) {
+              found = true
+              return Object.assign({}, ws, {
+                prompt: input.prompt,
+                answer: input.answer,
+                sourceCitation: input.sourceCitation,
+                mistakeCount: ws.mistakeCount + 1,
+                mastered: false,
+              })
+            }
+            return ws
+          })
+          if (!found) {
+            state.weakSpots = state.weakSpots.concat([
+              {
+                id: "ws-" + Date.now().toString(36) + "-" + state.weakSpots.length,
+                courseId: input.courseId,
+                courseCode: input.courseCode,
+                topic: input.topic,
+                prompt: input.prompt,
+                answer: input.answer,
+                sourceCitation: input.sourceCitation,
+                mistakeCount: 1,
+                mastered: false,
+              },
+            ])
+          }
+          return found
+        }
+
+        function scopedWeakSpots(courseId) {
+          return state.weakSpots.filter(function (w) {
+            if (courseId && w.courseId !== courseId) return false
+            return state.showMastered ? true : !w.mastered
+          })
+        }
+
+        function exportWeakSpotsMarkdown(courseId) {
+          var rows = scopedWeakSpots(courseId)
+          if (rows.length === 0) return "# Weak Spots\n\nNo active weak spots."
+          return (
+            "# Weak Spots\n\n" +
+            rows
+              .map(function (w) {
+                return [
+                  "## [" + w.courseCode + "] " + w.topic,
+                  "- **Status:** " +
+                    (w.mastered ? "Mastered" : "Active") +
+                    " (" +
+                    w.mistakeCount +
+                    "x missed)",
+                  "- **Prompt:** " + w.prompt,
+                  "- **Correction:** " + w.answer,
+                  "- **Source:** " + w.sourceCitation,
+                ].join("\n")
+              })
+              .join("\n\n")
+          )
+        }
+
+        function csvEscape(v) {
+          return '"' + String(v).replace(/\r?\n/g, " ").replace(/"/g, '""') + '"'
+        }
+
+        function exportWeakSpotsAnkiCsv(courseId) {
+          var rows = scopedWeakSpots(courseId)
+          var lines = rows.map(function (w) {
+            var front = "[" + w.courseCode + " · " + w.topic + "] " + w.prompt
+            var back = w.answer + " (Source: " + w.sourceCitation + ")"
+            var courseTag =
+              String(w.courseId || "")
+                .toLowerCase()
+                .replace(/[^a-z0-9_-]+/g, "-")
+                .replace(/^-+|-+$/g, "") || "study"
+            var tags = courseTag + " weak-spot " + (w.mastered ? "mastered" : "active")
+            return [csvEscape(front), csvEscape(back), csvEscape(tags)].join(",")
+          })
+          return ["Front,Back,Tags"].concat(lines).join("\n")
+        }
+
+        function computeCourseStats(course) {
+          var allItems = state.items.filter(function (i) {
+            return i.courseId === course.id
+          })
+          var openItems = allItems.filter(function (i) {
+            return !i.completed
+          })
+          var activeWeak = state.weakSpots.filter(function (w) {
+            return w.courseId === course.id && !w.mastered
+          })
+          var nextExam = openItems
+            .filter(function (i) {
+              return i.kind === "exam" && i.dueAt
+            })
+            .sort(function (a, b) {
+              return a.dueAt.localeCompare(b.dueAt)
+            })[0]
+          var nextDue = openItems
+            .filter(function (i) {
+              return i.dueAt
+            })
+            .sort(function (a, b) {
+              return a.dueAt.localeCompare(b.dueAt)
+            })[0]
+
+          var badgeText = "Clear"
+          var badgeTone = "calm"
+          var nextEventLine = null
+
+          if (nextExam) {
+            var examDate = nextExam.dueAt.slice(0, 10)
+            var examDays = diffDays(TODAY, examDate)
+            badgeText =
+              examDays === 0
+                ? "Exam · Today"
+                : examDays === 1
+                  ? "Exam · 1d"
+                  : examDays > 0
+                    ? "Midterm · " + examDays + "d"
+                    : "Exam · Past"
+            badgeTone = "accent"
+            nextEventLine = "Midterm · " + formatShortDate(examDate)
+          } else if (nextDue) {
+            var dueDate = nextDue.dueAt.slice(0, 10)
+            var dueDays = diffDays(TODAY, dueDate)
+            if (nextDue.kind === "shift" && dueDays === 0) {
+              badgeText = "Shift · Today"
+              badgeTone = "accent"
+              nextEventLine = "Shift · Today"
+            } else if (dueDays === 0) {
+              badgeText = "Due today"
+              badgeTone = "accent"
+              nextEventLine = "Due today"
+            } else if (dueDays === 1) {
+              badgeText = "1 due · 1d"
+              badgeTone = "accent"
+              nextEventLine = "Next due · " + formatShortDate(dueDate)
+            } else if (dueDays > 1) {
+              var dueCount = openItems.filter(function (i) {
+                return i.dueAt
+              }).length
+              badgeText = dueCount + " due"
+              badgeTone = "accent"
+              nextEventLine = "Next due · " + formatShortDate(dueDate)
+            }
+          }
+
+          var totalUnits = 0
+          var doneUnits = 0
+          allItems.forEach(function (i) {
+            totalUnits += 1
+            if (i.completed) doneUnits += 1
+            var subs = i.subtasks || []
+            subs.forEach(function (s) {
+              totalUnits += 1
+              if (s.done || i.completed) doneUnits += 1
+            })
+          })
+          var allCourseWeak = state.weakSpots.filter(function (w) {
+            return w.courseId === course.id
+          })
+          allCourseWeak.forEach(function (w) {
+            totalUnits += 1
+            if (w.mastered) doneUnits += 1
+          })
+          var ratio = totalUnits > 0 ? doneUnits / totalUnits : 1
+          var readiness = Math.round(
+            Math.min(
+              100,
+              Math.max(18, course.readinessFloor + ratio * (100 - course.readinessFloor)),
+            ),
+          )
+
+          var countParts = []
+          countParts.push(
+            openItems.length + (openItems.length === 1 ? " task" : " tasks"),
+          )
+          if (activeWeak.length > 0) {
+            countParts.push(activeWeak.length + " weak")
+          }
+
+          return {
+            openCount: openItems.length,
+            totalCount: allItems.length,
+            weakCount: activeWeak.length,
+            badgeText: badgeText,
+            badgeTone: badgeTone,
+            nextEventLine: nextEventLine,
+            readiness: readiness,
+            summaryLine: countParts.join(" · "),
+          }
+        }
+
+        function h(tag, props, children) {
+          var node = document.createElement(tag)
+          if (props) {
+            var keys = Object.keys(props)
+            for (var i = 0; i < keys.length; i++) {
+              var k = keys[i]
+              var val = props[k]
+              if (val === undefined || val === null || val === false) continue
+              if (k === "className") node.className = val
+              else if (k === "text") node.textContent = val
+              else if (k.indexOf("on") === 0 && typeof val === "function") {
+                node.addEventListener(k.slice(2).toLowerCase(), val)
+              } else if (k === "dataset") {
+                var dkeys = Object.keys(val)
+                for (var di = 0; di < dkeys.length; di++) {
+                  if (val[dkeys[di]] !== undefined)
+                    node.dataset[dkeys[di]] = String(val[dkeys[di]])
+                }
+              } else if (val === true) {
+                node.setAttribute(k, "")
+              } else {
+                node.setAttribute(k, String(val))
+              }
+            }
+          }
+          if (children) {
+            for (var c = 0; c < children.length; c++) {
+              var child = children[c]
+              if (child === null || child === undefined || child === false) continue
+              node.appendChild(
+                typeof child === "string" || typeof child === "number"
+                  ? document.createTextNode(String(child))
+                  : child,
+              )
+            }
+          }
+          return node
+        }
+
+        function svgEl(tag, attrs) {
+          var el = document.createElementNS(SVG_NS, tag)
+          var keys = Object.keys(attrs)
+          for (var i = 0; i < keys.length; i++) {
+            el.setAttribute(keys[i], String(attrs[keys[i]]))
+          }
+          return el
+        }
+
+        function icon(name, size) {
+          var svg = svgEl("svg", {
+            width: size || 14,
+            height: size || 14,
+            viewBox: "0 0 16 16",
+            fill: "none",
+            stroke: "currentColor",
+            "stroke-width": name === "check" ? "1.9" : "1.45",
+            "stroke-linecap": "round",
+            "stroke-linejoin": "round",
+            "aria-hidden": "true",
+          })
+
+          if (name === "plus") {
+            svg.appendChild(svgEl("path", { d: "M8 3.25v9.5M3.25 8h9.5" }))
+          } else if (name === "check") {
+            svg.appendChild(svgEl("path", { d: "M3.5 8.5l3 3 6-6.5" }))
+          } else if (name === "chevron") {
+            svg.appendChild(svgEl("path", { d: "M6.25 4.25L10 8l-3.75 3.75" }))
+          } else if (name === "arrow-left") {
+            svg.appendChild(svgEl("path", { d: "M10.25 3.5L5.75 8l4.5 4.5" }))
+          } else if (name === "arrow-right") {
+            svg.appendChild(svgEl("path", { d: "M2.75 8h10.5M9.25 4l4 4-4 4" }))
+          } else if (name === "lock") {
+            svg.appendChild(
+              svgEl("rect", { x: "3.75", y: "7", width: "8.5", height: "6", rx: "1.5" }),
+            )
+            svg.appendChild(svgEl("path", { d: "M5.75 7V5.25a2.25 2.25 0 0 1 4.5 0V7" }))
+          } else if (name === "sun") {
+            svg.appendChild(svgEl("circle", { cx: "8", cy: "8", r: "2.75" }))
+            svg.appendChild(
+              svgEl("path", {
+                d: "M8 2v1.2M8 12.8V14M2 8h1.2M12.8 8H14M3.76 3.76l.85.85M11.39 11.39l.85.85M12.24 3.76l-.85.85M4.61 11.39l-.85.85",
+              }),
+            )
+          } else if (name === "moon") {
+            svg.appendChild(
+              svgEl("path", {
+                d: "M12.9 10.25A5.25 5.25 0 0 1 5.75 3.1a5.25 5.25 0 1 0 7.15 7.15Z",
+              }),
+            )
+          } else if (name === "close") {
+            svg.appendChild(
+              svgEl("path", { d: "M4.25 4.25l7.5 7.5M11.75 4.25l-7.5 7.5" }),
+            )
+          } else if (name === "upload") {
+            svg.appendChild(
+              svgEl("path", { d: "M8 10.25V3.5M5.25 6.25L8 3.5l2.75 2.75" }),
+            )
+            svg.appendChild(
+              svgEl("path", {
+                d: "M3.25 10.75v1a1.5 1.5 0 0 0 1.5 1.5h6.5a1.5 1.5 0 0 0 1.5-1.5v-1",
+              }),
+            )
+          } else if (name === "leaf") {
+            svg.appendChild(
+              svgEl("path", {
+                d: "M12.75 3.25C7.5 3.25 3.5 6.25 3.5 12.25c0 .25.25.5.5.5 6 0 9-4 9-9.25a.25.25 0 0 0-.25-.25Z",
+              }),
+            )
+            svg.appendChild(svgEl("path", { d: "M3.75 12.5c2-2.2 4.3-4.1 6.75-5.5" }))
+          } else if (name === "nodes") {
+            svg.appendChild(svgEl("circle", { cx: "4", cy: "4.5", r: "1.6" }))
+            svg.appendChild(svgEl("circle", { cx: "12", cy: "4.5", r: "1.6" }))
+            svg.appendChild(svgEl("circle", { cx: "8", cy: "11.75", r: "1.6" }))
+            svg.appendChild(
+              svgEl("path", { d: "M5.4 5.3l1.8 4.8M10.6 5.3L8.8 10.1M5.6 4.5h4.8" }),
+            )
+          } else if (name === "wave") {
+            svg.appendChild(
+              svgEl("path", {
+                d: "M2.5 9.5c1.6-4 3.4-4 5 0s3.4 4 5-4c.4-1 .8-1.5 1-1.5",
+              }),
+            )
+            svg.appendChild(svgEl("path", { d: "M2.5 12.75h11" }))
+          } else if (name === "book") {
+            svg.appendChild(
+              svgEl("path", {
+                d: "M2.75 4.25c1.75-.7 3.5-.7 5.25.4 1.75-1.1 3.5-1.1 5.25-.4v8.2c-1.75-.7-3.5-.7-5.25.4-1.75-1.1-3.5-1.1-5.25-.4v-8.2Z",
+              }),
+            )
+            svg.appendChild(svgEl("path", { d: "M8 4.65v8.2" }))
+          } else if (name === "compass") {
+            svg.appendChild(svgEl("circle", { cx: "8", cy: "8", r: "5.25" }))
+            svg.appendChild(
+              svgEl("path", { d: "M10.1 5.9L8.9 8.9 5.9 10.1 7.1 7.1l3-1.2Z" }),
+            )
+          } else if (name === "return") {
+            svg.appendChild(
+              svgEl("path", { d: "M12.5 4.5v3.25a1.5 1.5 0 0 1-1.5 1.5H4.25" }),
+            )
+            svg.appendChild(svgEl("path", { d: "M6.5 7L4 9.25l2.5 2.25" }))
+          }
+          return svg
+        }
+
+        function effectiveIsDark() {
+          var current = document.documentElement.dataset.theme
+          if (current === "dark") return true
+          if (current === "light") return false
+          return Boolean(
+            window.matchMedia &&
+            window.matchMedia("(prefers-color-scheme: dark)").matches,
+          )
+        }
+
+        function renderMetaSep() {
+          return h("span", { className: "sw-meta-sep", text: "·" })
+        }
+
+        function renderEmpty(title, desc, actionNode) {
+          return h("div", { className: "sw-empty" }, [
+            h("p", { className: "sw-empty-title", text: title }),
+            h("p", { className: "sw-empty-desc", text: desc }),
+            actionNode || null,
+          ])
+        }
+
+        function openCourse(courseId, tab) {
+          state.selectedCourseId = courseId
+          state.courseTab = tab || "tasks"
+          state.screen = "course"
+          state.expandedItemId = null
+          state.exportKind = null
+          state.notice = null
+          render()
+        }
+
+        function openStudy(scopeCourseId) {
+          state.returnScreen = state.screen
+          state.studyScopeCourseId = scopeCourseId || null
+          state.studyShowWeak = false
+          state.exportKind = null
+          state.quizIndex = 0
+          state.recall = {
+            status: "active",
+            spoilerBlur: true,
+            selectedChoiceIndex: null,
+            isCorrect: null,
+          }
+          state.notice = null
+          state.screen = "study"
+          render()
+        }
+
+        function activeQuizPool(courseId) {
+          if (!courseId) return QUIZ_BANK
+          return QUIZ_BANK.filter(function (q) {
+            return q.courseId === courseId
+          })
+        }
+
+        function renderNotice() {
+          if (!state.notice) return null
+          return h(
+            "div",
+            {
+              className: "sw-notice",
+              role: "status",
+              dataset: { tone: state.notice.tone },
+            },
+            [
+              h("div", { className: "sw-notice-left" }, [
+                h("span", { className: "sw-notice-dot" }),
+                h("span", { text: state.notice.text }),
+              ]),
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "sw-icon-btn",
+                  style: "width:22px;height:22px;",
+                  "aria-label": "Dismiss notice",
+                  onClick: function () {
+                    state.notice = null
+                    render()
+                  },
+                },
+                [icon("close", 12)],
+              ),
+            ],
+          )
+        }
+
+        function renderTaskRow(item, opts) {
+          var hideCourse = Boolean(opts && opts.hideCourse)
+          var course = courseById(item.courseId)
+          var fixed = isFixedTime(item.kind)
+          var dueDate = item.dueAt ? item.dueAt.slice(0, 10) : null
+          var slipsPastDue =
+            !item.completed && dueDate !== null && item.plannedFor > dueDate
+          var dueUrgency = undefined
+          if (!item.completed && dueDate) {
+            if (slipsPastDue || dueDate <= TODAY) dueUrgency = "critical"
+            else if (dueDate === TOMORROW) dueUrgency = "imminent"
+          }
+          var expanded = state.expandedItemId === item.id
+          var subtasks = item.subtasks || []
+          var doneSub = subtasks.filter(function (s) {
+            return s.done
+          }).length
+
+          var metaChildren = []
+          if (!hideCourse) {
+            metaChildren.push(
+              h("span", { className: "sw-meta-course" }, [
+                h("span", { className: "sw-dot", style: "background:" + course.dot }),
+                h("span", { text: course.code }),
+              ]),
+            )
+          }
+          if (fixed && item.timeWindow) {
+            if (metaChildren.length) metaChildren.push(renderMetaSep())
+            metaChildren.push(
+              h("span", { className: "sw-meta-tab", text: item.timeWindow }),
+            )
+          } else if (item.source) {
+            if (metaChildren.length) metaChildren.push(renderMetaSep())
+            metaChildren.push(h("span", { text: item.source }))
+          }
+          if (subtasks.length > 0) {
+            if (metaChildren.length) metaChildren.push(renderMetaSep())
+            metaChildren.push(
+              h("span", {
+                className: "sw-meta-tab",
+                text: doneSub + "/" + subtasks.length + " steps",
+              }),
+            )
+          }
+          if (slipsPastDue) {
+            if (metaChildren.length) metaChildren.push(renderMetaSep())
+            metaChildren.push(
+              h("span", {
+                className: "sw-meta-danger",
+                text: "Planned past due",
+              }),
+            )
+          }
+
+          var hoverAction =
+            !fixed && !item.completed
+              ? h("button", {
+                  type: "button",
+                  className: "sw-btn sw-btn-ghost sw-btn-compact",
+                  disabled: item.plannedFor === TOMORROW,
+                  text: item.plannedFor === TOMORROW ? "Tmrw" : "→ Tmrw",
+                  title: "Move Do-Date to tomorrow",
+                  onClick: function (event) {
+                    event.stopPropagation()
+                    moveDoDate(item.id, TOMORROW)
+                  },
+                })
+              : null
+
+          var rowEl = h(
+            "div",
+            {
+              className: "sw-row",
+              role: "button",
+              tabIndex: 0,
+              "aria-expanded": expanded ? "true" : "false",
+              onClick: function () {
+                state.expandedItemId = expanded ? null : item.id
+                render()
+              },
+              onKeydown: function (event) {
+                if (event.target !== rowEl) return
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault()
+                  state.expandedItemId = expanded ? null : item.id
+                  render()
+                }
+              },
+            },
+            [
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "sw-check",
+                  role: "checkbox",
+                  "aria-checked": item.completed ? "true" : "false",
+                  "aria-label": "Mark " + item.title + " completed",
+                  onClick: function (event) {
+                    event.stopPropagation()
+                    state.items = state.items.map(function (entry) {
+                      return entry.id === item.id
+                        ? Object.assign({}, entry, { completed: !entry.completed })
+                        : entry
+                    })
+                    render()
+                  },
+                },
+                [item.completed ? icon("check", 10) : null],
+              ),
+              h("div", { className: "sw-row-main" }, [
+                h("div", { className: "sw-row-title-line" }, [
+                  h("span", { className: "sw-row-title", text: item.title }),
+                  fixed
+                    ? h(
+                        "span",
+                        {
+                          className: "sw-row-lock-glyph",
+                          title: "Fixed-time event — cannot be moved",
+                        },
+                        [icon("lock", 11)],
+                      )
+                    : null,
+                ]),
+                metaChildren.length > 0
+                  ? h("div", { className: "sw-row-meta" }, metaChildren)
+                  : null,
+              ]),
+              h("div", { className: "sw-row-right" }, [
+                h("div", { className: "sw-row-hover-actions" }, [hoverAction]),
+                h("span", {
+                  className: "sw-date-col sw-date-do",
+                  title: "Planned Do-Date",
+                  text: formatShortDate(item.plannedFor),
+                }),
+                h(
+                  "span",
+                  {
+                    className:
+                      "sw-date-col sw-date-due" + (dueDate ? "" : " sw-date-empty"),
+                    dataset: { urgency: dueUrgency },
+                    title: dueDate ? "Hard Due-Date (locked)" : "No hard deadline",
+                  },
+                  [
+                    dueDate ? icon("lock", 10) : null,
+                    h("span", { text: formatShortDate(dueDate) }),
+                  ],
+                ),
+                h("span", { className: "sw-chevron" }, [icon("chevron", 12)]),
+              ]),
+            ],
+          )
+
+          var drawer = expanded
+            ? h("div", { className: "sw-drawer" }, [
+                h("div", { className: "sw-drawer-grid" }, [
+                  h("div", {}, [
+                    h("div", { className: "sw-field-label", text: "Do-Date (movable)" }),
+                    h("div", { className: "sw-field-row" }, [
+                      h("input", {
+                        type: "date",
+                        className: "sw-date-input",
+                        value: item.plannedFor,
+                        disabled: fixed,
+                        "aria-label": "Do-Date for " + item.title,
+                        onChange: function (event) {
+                          moveDoDate(item.id, event.target.value)
+                        },
+                      }),
+                      fixed
+                        ? h("button", {
+                            type: "button",
+                            className: "sw-btn sw-btn-ghost sw-btn-compact",
+                            text: "Locked rule",
+                            onClick: function () {
+                              moveDoDate(item.id, TOMORROW)
+                            },
+                          })
+                        : h("button", {
+                            type: "button",
+                            className: "sw-btn sw-btn-ghost sw-btn-compact",
+                            disabled: item.plannedFor === TODAY,
+                            text: "Today",
+                            onClick: function () {
+                              moveDoDate(item.id, TODAY)
+                            },
+                          }),
+                      !fixed
+                        ? h("button", {
+                            type: "button",
+                            className: "sw-btn sw-btn-ghost sw-btn-compact",
+                            disabled: item.plannedFor === TOMORROW,
+                            text: "Tomorrow",
+                            onClick: function () {
+                              moveDoDate(item.id, TOMORROW)
+                            },
+                          })
+                        : null,
+                    ]),
+                  ]),
+                  h("div", {}, [
+                    h("div", {
+                      className: "sw-field-label",
+                      text: "Hard Due-Date (locked)",
+                    }),
+                    h("div", { className: "sw-field-static" }, [
+                      dueDate ? icon("lock", 11) : null,
+                      h("span", {
+                        text: dueDate
+                          ? dueDate +
+                            " · " +
+                            (item.dueAt.slice(11, 16) || "23:59") +
+                            " UTC"
+                          : "Flexible · No LMS deadline",
+                      }),
+                    ]),
+                  ]),
+                ]),
+                subtasks.length > 0
+                  ? h("div", {}, [
+                      h("div", { className: "sw-field-label", text: "Subtasks" }),
+                      h(
+                        "div",
+                        { className: "sw-subtasks" },
+                        subtasks.map(function (st) {
+                          return h(
+                            "button",
+                            {
+                              type: "button",
+                              className: "sw-subtask",
+                              role: "checkbox",
+                              "aria-checked": st.done ? "true" : "false",
+                              onClick: function () {
+                                state.items = state.items.map(function (entry) {
+                                  if (entry.id !== item.id) return entry
+                                  return Object.assign({}, entry, {
+                                    subtasks: (entry.subtasks || []).map(function (s) {
+                                      return s.id === st.id
+                                        ? Object.assign({}, s, { done: !s.done })
+                                        : s
+                                    }),
+                                  })
+                                })
+                                render()
+                              },
+                            },
+                            [
+                              h("span", { className: "sw-subtask-box" }, [
+                                st.done ? icon("check", 9) : null,
+                              ]),
+                              h("span", {
+                                className: "sw-subtask-text",
+                                text: st.text,
+                              }),
+                            ],
+                          )
+                        }),
+                      ),
+                    ])
+                  : null,
+                h("div", { className: "sw-drawer-foot" }, [
+                  h("span", {
+                    text:
+                      course.code +
+                      " · " +
+                      course.title +
+                      (item.source ? " — " + item.source : ""),
+                  }),
+                  !hideCourse
+                    ? h("button", {
+                        type: "button",
+                        className: "sw-btn sw-btn-ghost sw-btn-compact",
+                        text: "Open " + course.code + " →",
+                        onClick: function () {
+                          openCourse(course.id, "tasks")
+                        },
+                      })
+                    : null,
+                ]),
+              ])
+            : null
+
+          return h(
+            "div",
+            {
+              className: "sw-row-wrap",
+              dataset: {
+                done: item.completed ? "true" : "false",
+                expanded: expanded ? "true" : "false",
+              },
+            },
+            [rowEl, drawer],
+          )
+        }
+
+        function renderInlinePreviewContents(entries) {
+          if (entries.length === 0) return document.createDocumentFragment()
+          var frag = document.createDocumentFragment()
+          entries.forEach(function (entry) {
+            frag.appendChild(
+              h("span", { className: "sw-preview-pill" }, [
+                h("span", {
+                  className: "sw-dot",
+                  style: "background:" + entry.course.dot,
+                }),
+                h("span", {
+                  text:
+                    entry.course.code +
+                    " · " +
+                    entry.title +
+                    " · Do " +
+                    formatShortDate(entry.plannedFor) +
+                    (entry.dueDate ? " · Due " + formatShortDate(entry.dueDate) : ""),
+                }),
+              ]),
+            )
+          })
+          return frag
+        }
+
+        function renderInlineCaptureRow(defaultCourseId, placeholder, defaultPlannedFor) {
+          var isHome = !defaultCourseId
+          var textVal = isHome ? state.inlineDumpText : state.courseTaskText
+          var initialEntries = textVal.trim()
+            ? splitBrainDump(textVal, defaultCourseId, defaultPlannedFor)
+            : []
+
+          var previewEl = h(
+            "div",
+            {
+              className: "sw-inline-preview",
+              style: initialEntries.length > 0 ? "" : "display:none;",
+            },
+            [renderInlinePreviewContents(initialEntries)],
+          )
+
+          var inputEl = h("input", {
+            type: "text",
+            className: "sw-inline-input",
+            value: textVal,
+            placeholder: placeholder,
+            "aria-label": placeholder,
+            onInput: function (event) {
+              var nextVal = event.target.value
+              if (isHome) state.inlineDumpText = nextVal
+              else state.courseTaskText = nextVal
+              var parsed = nextVal.trim()
+                ? splitBrainDump(nextVal, defaultCourseId, defaultPlannedFor)
+                : []
+              previewEl.replaceChildren(renderInlinePreviewContents(parsed))
+              previewEl.style.display = parsed.length > 0 ? "" : "none"
+              submitBtn.style.display = parsed.length > 0 ? "" : "none"
+            },
+          })
+
+          var submitBtn = h(
+            "button",
+            {
+              type: "submit",
+              className: "sw-btn sw-btn-primary sw-btn-compact",
+              style: initialEntries.length > 0 ? "" : "display:none;",
+            },
+            [h("span", { text: "Add" }), icon("return", 11)],
+          )
+
+          return h("div", { className: "sw-inline-capture" }, [
+            h(
+              "form",
+              {
+                className: "sw-inline-capture-form",
+                onSubmit: function (event) {
+                  event.preventDefault()
+                  var current = isHome ? state.inlineDumpText : state.courseTaskText
+                  if (!current.trim()) return
+                  var entries = splitBrainDump(
+                    current,
+                    defaultCourseId,
+                    defaultPlannedFor,
+                  )
+                  if (entries.length === 0) return
+                  commitParsedEntries(
+                    entries,
+                    defaultCourseId ? "Course note" : "Quick note",
+                  )
+                  if (isHome) state.inlineDumpText = ""
+                  else state.courseTaskText = ""
+                  render()
+                },
+              },
+              [
+                h("span", { className: "sw-inline-glyph" }, [icon("plus", 13)]),
+                inputEl,
+                h("div", { className: "sw-inline-actions" }, [
+                  submitBtn,
+                  isHome
+                    ? h("button", {
+                        type: "button",
+                        className: "sw-btn sw-btn-ghost sw-btn-compact",
+                        title: "Open multi-line capture & syllabus drop",
+                        text: "Expand",
+                        onClick: function () {
+                          state.modalDumpText = state.inlineDumpText
+                          state.captureOpen = true
+                          render()
+                          focusModalInput()
+                        },
+                      })
+                    : null,
+                ]),
+              ],
+            ),
+            previewEl,
+          ])
+        }
+
+        function renderProgressRing(percent, color, label) {
+          var r = 4.5
+          var c = 2 * Math.PI * r
+          var clamped = Math.max(0, Math.min(100, percent))
+          var offset = c * (1 - clamped / 100)
+          var svg = svgEl("svg", {
+            class: "sw-ring",
+            width: 12,
+            height: 12,
+            viewBox: "0 0 12 12",
+            role: "img",
+            "aria-label": label,
+          })
+          svg.appendChild(
+            svgEl("circle", {
+              cx: 6,
+              cy: 6,
+              r: r,
+              fill: "none",
+              style: "stroke:color-mix(in oklab, var(--sw-fg) 13%, transparent)",
+              "stroke-width": 1.5,
+            }),
+          )
+          svg.appendChild(
+            svgEl("circle", {
+              cx: 6,
+              cy: 6,
+              r: r,
+              fill: "none",
+              style: "stroke:" + color,
+              "stroke-width": 1.5,
+              "stroke-linecap": "round",
+              "stroke-dasharray": c.toFixed(2),
+              "stroke-dashoffset": offset.toFixed(2),
+              transform: "rotate(-90 6 6)",
+            }),
+          )
+          return svg
+        }
+
+        function renderCourseCard(course) {
+          var stats = computeCourseStats(course)
+          var mutedDot = "color-mix(in oklab, " + course.dot + " 70%, var(--sw-muted))"
+          return h(
+            "button",
+            {
+              type: "button",
+              className: "sw-course-card",
+              onClick: function () {
+                openCourse(course.id, "tasks")
+              },
+            },
+            [
+              h("div", { className: "sw-card-top" }, [
+                h("span", { className: "sw-card-code-wrap" }, [
+                  h("span", { className: "sw-dot", style: "background:" + mutedDot }),
+                  h("span", { className: "sw-card-code", text: course.code }),
+                ]),
+                h("span", { className: "sw-card-meta", text: stats.badgeText }),
+              ]),
+              h("div", { className: "sw-card-body" }, [
+                h("h3", {
+                  className: "sw-card-title",
+                  text: course.shortTitle || course.title,
+                }),
+                h("p", { className: "sw-card-prof", text: course.professor }),
+              ]),
+              h("div", { className: "sw-card-foot" }, [
+                h("span", { className: "sw-card-status" }, [
+                  renderProgressRing(
+                    stats.readiness,
+                    mutedDot,
+                    course.code + " readiness " + stats.readiness + "%",
+                  ),
+                  h("span", { text: stats.summaryLine }),
+                ]),
+                h("span", { className: "sw-card-arrow" }, [icon("arrow-right", 12)]),
+              ]),
+            ],
+          )
+        }
+
+        function renderWeekStrip() {
+          var days = []
+          for (var offset = -1; offset <= 5; offset++) {
+            days.push(addDays(TODAY, offset))
+          }
+          return h(
+            "div",
+            {
+              className: "sw-week-strip",
+              role: "group",
+              "aria-label": "Filter week by day",
+              dataset: { hasSelection: state.selectedDay ? "true" : "false" },
+            },
+            days.map(function (iso) {
+              var d = parseIsoDate(iso)
+              var isToday = iso === TODAY
+              var isSelected = state.selectedDay === iso
+              var dayItems = state.items.filter(function (item) {
+                var due = item.dueAt ? item.dueAt.slice(0, 10) : null
+                return item.plannedFor === iso || due === iso
+              })
+              var visibleDots = dayItems.slice(0, 4)
+
+              return h(
+                "button",
+                {
+                  type: "button",
+                  className: "sw-day-cell",
+                  dataset: {
+                    today: isToday ? "true" : "false",
+                    selected: isSelected ? "true" : "false",
+                  },
+                  "aria-pressed": isSelected ? "true" : "false",
+                  "aria-label":
+                    formatHeadingDate(iso) +
+                    (isToday ? ", Today" : "") +
+                    ", " +
+                    dayItems.length +
+                    (dayItems.length === 1 ? " item" : " items"),
+                  onClick: function () {
+                    state.selectedDay = isSelected ? null : iso
+                    render()
+                  },
+                },
+                [
+                  h("span", {
+                    className: "sw-day-name",
+                    text: WEEKDAYS_SHORT[d.getUTCDay()],
+                  }),
+                  h("span", { className: "sw-day-num-row" }, [
+                    h("span", {
+                      className: "sw-day-num",
+                      text: String(d.getUTCDate()),
+                    }),
+                  ]),
+                  h(
+                    "div",
+                    { className: "sw-day-dots" },
+                    visibleDots.map(function (it) {
+                      var course = courseById(it.courseId)
+                      return h("span", {
+                        className: "sw-day-dot",
+                        dataset: { done: it.completed ? "true" : "false" },
+                        style:
+                          "background:color-mix(in oklab, " +
+                          course.dot +
+                          " 70%, var(--sw-muted))",
+                      })
+                    }),
+                  ),
+                ],
+              )
+            }),
+          )
+        }
+
+        function renderHomeView() {
+          var weekStart = YESTERDAY
+          var weekEnd = addDays(TODAY, 5)
+          var weekOpen = state.items.filter(function (i) {
+            return !i.completed && i.plannedFor >= TODAY && i.plannedFor <= weekEnd
+          }).length
+
+          var filtered = state.items.filter(function (item) {
+            if (!state.showCompleted && item.completed) return false
+            if (state.selectedDay) {
+              var due = item.dueAt ? item.dueAt.slice(0, 10) : null
+              return item.plannedFor === state.selectedDay || due === state.selectedDay
+            }
+            var inWeek = item.plannedFor >= weekStart && item.plannedFor <= weekEnd
+            var dueDate = item.dueAt ? item.dueAt.slice(0, 10) : null
+            var dueInWeek = dueDate !== null && dueDate >= weekStart && dueDate <= weekEnd
+            return inWeek || dueInWeek
+          })
+
+          filtered.sort(function (a, b) {
+            if (a.completed !== b.completed) return a.completed ? 1 : -1
+            if (a.plannedFor !== b.plannedFor) {
+              return a.plannedFor.localeCompare(b.plannedFor)
+            }
+            var aDue = a.dueAt || "9999"
+            var bDue = b.dueAt || "9999"
+            return aDue.localeCompare(bDue)
+          })
+
+          var completedCount = state.items.filter(function (i) {
+            return i.completed
+          }).length
+
+          var academicCourses = COURSES.filter(function (c) {
+            return !c.isLifeHub
+          })
+          var lifeCourse = COURSES.filter(function (c) {
+            return c.isLifeHub
+          })[0]
+          var lifeStats = lifeCourse ? computeCourseStats(lifeCourse) : null
+
+          var coursesSection = h("section", { "aria-label": "Courses" }, [
+            h("div", { className: "sw-section-head" }, [
+              h("h2", { className: "sw-section-heading", text: "Courses" }),
+              lifeCourse && lifeStats
+                ? h(
+                    "button",
+                    {
+                      type: "button",
+                      className: "sw-section-link",
+                      onClick: function () {
+                        openCourse(lifeCourse.id, "tasks")
+                      },
+                    },
+                    [
+                      h("span", { text: lifeCourse.title }),
+                      h("span", {
+                        className: "sw-section-link-count",
+                        text: "(" + lifeStats.openCount + ")",
+                      }),
+                    ],
+                  )
+                : null,
+            ]),
+            h(
+              "div",
+              { className: "sw-courses-grid" },
+              academicCourses.map(renderCourseCard),
+            ),
+          ])
+
+          var listTitle = state.selectedDay
+            ? formatHeadingDate(state.selectedDay) +
+              (state.selectedDay === TODAY ? " · Today" : "") +
+              "  " +
+              filtered.length
+            : "Up Next  " + filtered.length
+
+          var listBody =
+            filtered.length > 0
+              ? h(
+                  "div",
+                  {},
+                  filtered.map(function (it) {
+                    return renderTaskRow(it, { hideCourse: false })
+                  }),
+                )
+              : renderEmpty(
+                  state.selectedDay
+                    ? "Clear day on " + formatShortDate(state.selectedDay)
+                    : "All caught up for this week",
+                  "Nothing open here. Drop a note below to add a task or view the full week.",
+                  state.selectedDay
+                    ? h("button", {
+                        type: "button",
+                        className: "sw-btn",
+                        text: "Show all this week",
+                        onClick: function () {
+                          state.selectedDay = null
+                          render()
+                        },
+                      })
+                    : null,
+                )
+
+          var weekSection = h("section", { className: "sw-week-section" }, [
+            h("div", { className: "sw-week-header" }, [
+              h("div", {}, [
+                h("h2", { className: "sw-section-heading-lg", text: "This Week" }),
+                h("p", {
+                  className: "sw-week-sub",
+                  text:
+                    formatHeadingDate(TODAY) +
+                    " · " +
+                    weekOpen +
+                    " open · Do-Dates move freely, hard deadlines stay locked",
+                }),
+              ]),
+              h("div", { className: "sw-week-controls" }, [
+                h("button", {
+                  type: "button",
+                  className: "sw-chip-btn",
+                  "aria-pressed": state.selectedDay === null ? "true" : "false",
+                  text: "All this week",
+                  onClick: function () {
+                    state.selectedDay = null
+                    render()
+                  },
+                }),
+                completedCount > 0
+                  ? h("button", {
+                      type: "button",
+                      className: "sw-chip-btn",
+                      "aria-pressed": state.showCompleted ? "true" : "false",
+                      text: state.showCompleted
+                        ? "Hide done"
+                        : "Done (" + completedCount + ")",
+                      onClick: function () {
+                        state.showCompleted = !state.showCompleted
+                        render()
+                      },
+                    })
+                  : null,
+              ]),
+            ]),
+            renderWeekStrip(),
+            h("div", { className: "sw-list-card" }, [
+              h("div", { className: "sw-group-head" }, [
+                h("span", { className: "sw-group-title", text: listTitle }),
+                h("div", { className: "sw-col-labels sw-group-title" }, [
+                  h("span", { className: "sw-col-do", text: "Do" }),
+                  h("span", { className: "sw-col-due", text: "Due" }),
+                  h("span", { style: "width:12px;" }),
+                ]),
+              ]),
+              listBody,
+              renderInlineCaptureRow(
+                null,
+                "Drop a syllabus or jot a quick note…",
+                state.selectedDay || TODAY,
+              ),
+            ]),
+          ])
+
+          return h("div", { className: "sw-view-enter" }, [coursesSection, weekSection])
+        }
+
+        function renderWeakRow(ws) {
+          var course = courseById(ws.courseId)
+          return h(
+            "div",
+            {
+              className: "sw-weak-row",
+              dataset: { mastered: ws.mastered ? "true" : "false" },
+            },
+            [
+              h("span", { className: "sw-dot", style: "background:" + course.dot }),
+              h("div", { className: "sw-row-main" }, [
+                h("div", { className: "sw-weak-topic", text: ws.topic }),
+                h("p", { className: "sw-weak-prompt", text: ws.prompt }),
+                h("p", { className: "sw-weak-answer", text: ws.answer }),
+                h("div", { className: "sw-row-meta", style: "margin-top:6px;" }, [
+                  h("span", { className: "sw-meta-course", text: ws.courseCode }),
+                  renderMetaSep(),
+                  h("span", { text: ws.sourceCitation }),
+                  ws.mastered ? renderMetaSep() : null,
+                  ws.mastered ? h("span", { text: "Mastered" }) : null,
+                ]),
+              ]),
+              h("div", { className: "sw-weak-right" }, [
+                h("span", {
+                  className: "sw-miss-badge",
+                  text: ws.mistakeCount + "× missed",
+                }),
+                !ws.mastered
+                  ? h("button", {
+                      type: "button",
+                      className: "sw-btn sw-btn-ghost sw-btn-compact",
+                      text: "Mark mastered",
+                      onClick: function () {
+                        state.weakSpots = state.weakSpots.map(function (entry) {
+                          return entry.id === ws.id
+                            ? Object.assign({}, entry, { mastered: true })
+                            : entry
+                        })
+                        render()
+                      },
+                    })
+                  : null,
+                h("button", {
+                  type: "button",
+                  className: "sw-btn sw-btn-ghost sw-btn-compact",
+                  text: "Remove",
+                  onClick: function () {
+                    state.weakSpots = state.weakSpots.filter(function (entry) {
+                      return entry.id !== ws.id
+                    })
+                    render()
+                  },
+                }),
+              ]),
+            ],
+          )
+        }
+
+        function triggerDownload(filename, mime, content) {
+          if (state.hostLinked && window.parent && window.parent !== window) {
+            window.parent.postMessage(
+              {
+                jsonrpc: "2.0",
+                method: "ui/save-file",
+                params: { filename: filename, mime: mime, content: content },
+              },
+              "*",
+            )
+            state.notice = {
+              tone: "success",
+              text: "Requested save for " + filename + ".",
+            }
+            render()
+            return
+          }
+          try {
+            var blob = new Blob([content], { type: mime })
+            var url = URL.createObjectURL(blob)
+            var a = document.createElement("a")
+            a.href = url
+            a.download = filename
+            document.body.appendChild(a)
+            a.click()
+            a.remove()
+            setTimeout(function () {
+              URL.revokeObjectURL(url)
+            }, 1000)
+          } catch (_err) {
+            void _err
+          }
+        }
+
+        function copyText(content) {
+          if (
+            navigator.clipboard &&
+            typeof navigator.clipboard.writeText === "function"
+          ) {
+            navigator.clipboard.writeText(content).then(
+              function () {
+                state.notice = { tone: "success", text: "Copied export to clipboard." }
+                render()
+              },
+              function () {
+                state.notice = {
+                  tone: "warn",
+                  text: "Clipboard unavailable — select and copy from the preview below.",
+                }
+                render()
+              },
+            )
+          } else {
+            state.notice = {
+              tone: "warn",
+              text: "Select and copy from the preview below.",
+            }
+            render()
+          }
+        }
+
+        function renderWeakSpotsBlock(courseId, titleText) {
+          var visible = scopedWeakSpots(courseId)
+          var exportText =
+            state.exportKind === "md"
+              ? exportWeakSpotsMarkdown(courseId)
+              : state.exportKind === "csv"
+                ? exportWeakSpotsAnkiCsv(courseId)
+                : null
+
+          var exportPanel = exportText
+            ? h("div", { className: "sw-export-panel" }, [
+                h("div", { className: "sw-export-head" }, [
+                  h("span", {
+                    className: "sw-export-title",
+                    text:
+                      state.exportKind === "md"
+                        ? "Markdown Export"
+                        : "Anki Export (.csv)",
+                  }),
+                  h("div", { style: "display:flex;align-items:center;gap:4px;" }, [
+                    h("button", {
+                      type: "button",
+                      className: "sw-btn sw-btn-ghost sw-btn-compact",
+                      text: "Copy",
+                      onClick: function () {
+                        copyText(exportText)
+                      },
+                    }),
+                    h("button", {
+                      type: "button",
+                      className: "sw-btn sw-btn-ghost sw-btn-compact",
+                      text: "Download",
+                      onClick: function () {
+                        triggerDownload(
+                          state.exportKind === "md"
+                            ? "weak-spots.md"
+                            : "weak-spots-anki.csv",
+                          state.exportKind === "md"
+                            ? "text/markdown;charset=utf-8"
+                            : "text/csv;charset=utf-8",
+                          exportText,
+                        )
+                      },
+                    }),
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "sw-icon-btn",
+                        style: "width:24px;height:24px;",
+                        "aria-label": "Close export preview",
+                        onClick: function () {
+                          state.exportKind = null
+                          render()
+                        },
+                      },
+                      [icon("close", 12)],
+                    ),
+                  ]),
+                ]),
+                h("pre", { className: "sw-export-pre", text: exportText }),
+              ])
+            : null
+
+          return h("section", { className: "sw-weak-section" }, [
+            h("div", { className: "sw-weak-head" }, [
+              h("h3", {
+                className: "sw-section-heading",
+                text: titleText || "Weak Spots",
+              }),
+              h("div", { className: "sw-weak-actions-bar" }, [
+                h(
+                  "div",
+                  { className: "sw-segmented", role: "group", "aria-label": "Filter" },
+                  [
+                    h("button", {
+                      type: "button",
+                      className: "sw-seg-btn",
+                      "aria-pressed": !state.showMastered ? "true" : "false",
+                      text: "Active",
+                      onClick: function () {
+                        state.showMastered = false
+                        render()
+                      },
+                    }),
+                    h("button", {
+                      type: "button",
+                      className: "sw-seg-btn",
+                      "aria-pressed": state.showMastered ? "true" : "false",
+                      text: "All",
+                      onClick: function () {
+                        state.showMastered = true
+                        render()
+                      },
+                    }),
+                  ],
+                ),
+                h("button", {
+                  type: "button",
+                  className: "sw-btn sw-btn-ghost sw-btn-compact",
+                  text: "Export Markdown",
+                  onClick: function () {
+                    state.exportKind = state.exportKind === "md" ? null : "md"
+                    render()
+                  },
+                }),
+                h("button", {
+                  type: "button",
+                  className: "sw-btn sw-btn-compact",
+                  text: "Export Anki .csv",
+                  onClick: function () {
+                    state.exportKind = state.exportKind === "csv" ? null : "csv"
+                    render()
+                  },
+                }),
+              ]),
+            ]),
+            exportPanel,
+            h("div", { className: "sw-list-card" }, [
+              visible.length > 0
+                ? h("div", {}, visible.map(renderWeakRow))
+                : renderEmpty(
+                    "No active weak spots",
+                    "Missed recall cards save here automatically with source citations and Anki/Markdown export.",
+                  ),
+            ]),
+          ])
+        }
+
+        function recordMissedRecall(q) {
+          var deduped = recordWeakSpot({
+            courseId: q.courseId,
+            courseCode: q.courseCode,
+            topic: q.topic,
+            prompt: q.prompt,
+            answer: q.explanation,
+            sourceCitation: q.citedSource.label,
+          })
+          state.notice = {
+            tone: "warn",
+            text: deduped
+              ? "Missed again — incremented count in Weak Spots."
+              : "Saved to Weak Spots with cited source.",
+          }
+        }
+
+        function renderRecallCard(pool) {
+          var idx = state.quizIndex % pool.length
+          var q = pool[idx]
+          var course = courseById(q.courseId)
+          var answered = state.recall.status === "answered"
+          var blurred = state.recall.spoilerBlur
+
+          var choicesNode = h(
+            "div",
+            { className: "sw-choices" },
+            q.choices.map(function (choice, choiceIdx) {
+              var choiceState = undefined
+              if (answered) {
+                if (choiceIdx === q.correctIndex) choiceState = "correct"
+                else if (choiceIdx === state.recall.selectedChoiceIndex)
+                  choiceState = "wrong"
+              }
+              return h(
+                "button",
+                {
+                  type: "button",
+                  className: "sw-choice",
+                  disabled: answered,
+                  dataset: { state: choiceState },
+                  onClick: function () {
+                    if (state.recall.status !== "active") return
+                    var isCorrect = choiceIdx === q.correctIndex
+                    state.recall = {
+                      status: "answered",
+                      spoilerBlur: false,
+                      selectedChoiceIndex: choiceIdx,
+                      isCorrect: isCorrect,
+                    }
+                    if (!isCorrect) {
+                      recordMissedRecall(q)
+                    } else {
+                      state.notice = {
+                        tone: "success",
+                        text: "Correct — cited source revealed below.",
+                      }
+                    }
+                    render()
+                  },
+                },
+                [
+                  h("span", {
+                    className: "sw-choice-key",
+                    text: String.fromCharCode(65 + choiceIdx),
+                  }),
+                  h("span", { text: choice }),
+                ],
+              )
+            }),
+          )
+
+          var spoilerPanel = h(
+            "div",
+            {
+              className: "sw-spoiler",
+              role: blurred ? "button" : undefined,
+              tabIndex: blurred ? 0 : undefined,
+              "aria-label": blurred
+                ? "Reveal answer and cited source"
+                : "Answer and cited source revealed",
+              dataset: { blurred: blurred ? "true" : "false" },
+              onClick: function () {
+                if (!state.recall.spoilerBlur) return
+                state.recall.spoilerBlur = false
+                render()
+              },
+              onKeydown: function (event) {
+                if (!state.recall.spoilerBlur) return
+                if (event.key === "Enter" || event.key === " ") {
+                  event.preventDefault()
+                  state.recall.spoilerBlur = false
+                  render()
+                }
+              },
+            },
+            [
+              h("div", { className: "sw-spoiler-head" }, [
+                h("span", { text: "Answer & source · " + q.citedSource.label }),
+                h("span", { text: blurred ? "Hidden" : "Revealed" }),
+              ]),
+              h("div", { className: "sw-spoiler-body" }, [
+                h("div", { className: "sw-spoiler-content" }, [
+                  h("p", { className: "sw-spoiler-answer", text: q.explanation }),
+                  h("p", {
+                    className: "sw-spoiler-excerpt",
+                    text: q.citedSource.excerpt,
+                  }),
+                ]),
+                blurred
+                  ? h("div", { className: "sw-spoiler-hint" }, [
+                      h("span", {
+                        className: "sw-spoiler-pill",
+                        text: "Click or press Space to reveal",
+                      }),
+                    ])
+                  : null,
+              ]),
+            ],
+          )
+
+          var footer = h("div", { className: "sw-recall-foot" }, [
+            h("div", { className: "sw-recall-grade" }, [
+              h("button", {
+                type: "button",
+                className: "sw-btn",
+                text: "Got it",
+                onClick: function () {
+                  state.quizIndex = (idx + 1) % pool.length
+                  state.recall = {
+                    status: "active",
+                    spoilerBlur: true,
+                    selectedChoiceIndex: null,
+                    isCorrect: null,
+                  }
+                  state.notice = { tone: "success", text: "Marked recalled." }
+                  render()
+                },
+              }),
+              h("button", {
+                type: "button",
+                className: "sw-btn sw-btn-ghost",
+                text: "Missed — save to Weak Spots",
+                onClick: function () {
+                  state.recall.spoilerBlur = false
+                  state.recall.status = "answered"
+                  state.recall.isCorrect = false
+                  recordMissedRecall(q)
+                  render()
+                },
+              }),
+            ]),
+            h("div", { className: "sw-recall-grade" }, [
+              answered || !blurred
+                ? h("button", {
+                    type: "button",
+                    className: "sw-btn sw-btn-ghost",
+                    text: "Retry",
+                    onClick: function () {
+                      state.recall = {
+                        status: "active",
+                        spoilerBlur: true,
+                        selectedChoiceIndex: null,
+                        isCorrect: null,
+                      }
+                      state.notice = null
+                      render()
+                    },
+                  })
+                : null,
+              pool.length > 1
+                ? h("button", {
+                    type: "button",
+                    className: "sw-btn sw-btn-primary",
+                    text: "Next card",
+                    onClick: function () {
+                      state.quizIndex = (idx + 1) % pool.length
+                      state.recall = {
+                        status: "active",
+                        spoilerBlur: true,
+                        selectedChoiceIndex: null,
+                        isCorrect: null,
+                      }
+                      state.notice = null
+                      render()
+                    },
+                  })
+                : null,
+            ]),
+          ])
+
+          return h("div", { className: "sw-recall-card" }, [
+            h("div", { className: "sw-recall-meta" }, [
+              h("span", { className: "sw-recall-course" }, [
+                h("span", { className: "sw-dot", style: "background:" + course.dot }),
+                h("span", { text: q.courseCode + " · " + q.topic }),
+              ]),
+              h("span", {
+                className: "sw-meta-tab",
+                text: idx + 1 + " / " + pool.length,
+              }),
+            ]),
+            h("h2", { className: "sw-recall-prompt", text: q.prompt }),
+            choicesNode,
+            spoilerPanel,
+            footer,
+          ])
+        }
+
+        function simulateSourceDrop(course) {
+          var newId = "note-drop-" + Date.now().toString(36)
+          var count =
+            state.notes.filter(function (n) {
+              return n.courseId === course.id
+            }).length + 1
+          state.notes = [
+            {
+              id: newId,
+              courseId: course.id,
+              citation: course.isLifeHub
+                ? "Uploaded Document · #" + count
+                : "Lecture " + (count + 8) + ", Extracted Summary",
+              title: course.isLifeHub
+                ? "Updated shift schedule & checklist"
+                : course.code + " — Key formulas & exam themes",
+              excerpt: course.isLifeHub
+                ? "Imported schedule summary: Friday evening coverage confirmed; submit spring availability form next Monday."
+                : "Simulated source extraction ready for active recall. Review highlighted definitions and cited slides before your next assessment.",
+              date: TODAY,
+              tag: "Uploaded PDF",
+            },
+          ].concat(state.notes)
+          state.dragActive = false
+          state.notice = {
+            tone: "success",
+            text: "Indexed source into " + course.code + " Notes & Sources.",
+          }
+          render()
+        }
+
+        function renderCourseHubView(courseId) {
+          var course = courseById(courseId)
+          var stats = computeCourseStats(course)
+          var courseItems = state.items
+            .filter(function (i) {
+              return i.courseId === courseId
+            })
+            .sort(function (a, b) {
+              if (a.completed !== b.completed) return a.completed ? 1 : -1
+              return a.plannedFor.localeCompare(b.plannedFor)
+            })
+          var courseNotes = state.notes.filter(function (n) {
+            return n.courseId === courseId
+          })
+          var courseQuiz = activeQuizPool(courseId)
+          var courseWeakCount = state.weakSpots.filter(function (w) {
+            return w.courseId === courseId && !w.mastered
+          }).length
+
+          var metaChildren = [h("span", { text: course.professor })]
+          if (stats.nextEventLine) {
+            metaChildren.push(renderMetaSep(), h("span", { text: stats.nextEventLine }))
+          }
+
+          var header = h("div", { className: "sw-hub-header" }, [
+            h("div", { className: "sw-hub-identity" }, [
+              h("div", { className: "sw-hub-emblem" }, [icon(course.glyph, 20)]),
+              h("div", {}, [
+                h("h1", {
+                  className: "sw-hub-title",
+                  text: course.isLifeHub
+                    ? course.title
+                    : course.code + " · " + course.title,
+                }),
+                h("div", { className: "sw-hub-meta" }, metaChildren),
+              ]),
+            ]),
+            h("div", { className: "sw-hub-readiness" }, [
+              h("span", {
+                className: "sw-hub-readiness-label",
+                text: stats.readiness + "% ready",
+              }),
+              h("div", { className: "sw-progress-track" }, [
+                h("div", {
+                  className: "sw-progress-fill",
+                  style: "width:" + stats.readiness + "%",
+                }),
+              ]),
+            ]),
+          ])
+
+          var tabs = [
+            { id: "tasks", label: "Tasks & Deadlines", count: stats.openCount },
+            { id: "notes", label: "Notes & Sources", count: courseNotes.length },
+            {
+              id: "practice",
+              label: "Practice & Weak Spots",
+              count: courseQuiz.length + courseWeakCount,
+            },
+          ]
+
+          var tabBar = h(
+            "div",
+            {
+              className: "sw-hub-tabs",
+              role: "tablist",
+              "aria-label": course.code + " sections",
+            },
+            tabs.map(function (t) {
+              var active = state.courseTab === t.id
+              return h(
+                "button",
+                {
+                  type: "button",
+                  className: "sw-hub-tab",
+                  role: "tab",
+                  "aria-selected": active ? "true" : "false",
+                  onClick: function () {
+                    state.courseTab = t.id
+                    state.exportKind = null
+                    state.notice = null
+                    render()
+                  },
+                },
+                [
+                  h("span", { text: t.label }),
+                  h("span", { className: "sw-tab-count", text: String(t.count) }),
+                ],
+              )
+            }),
+          )
+
+          var tabBody
+          if (state.courseTab === "notes") {
+            var dropzone = h(
+              "button",
+              {
+                type: "button",
+                className: "sw-dropzone",
+                dataset: { drag: state.dragActive ? "true" : "false" },
+                onClick: function () {
+                  simulateSourceDrop(course)
+                },
+                onDragover: function (event) {
+                  event.preventDefault()
+                  if (!state.dragActive) {
+                    state.dragActive = true
+                    event.currentTarget.dataset.drag = "true"
+                  }
+                },
+                onDragleave: function (event) {
+                  state.dragActive = false
+                  event.currentTarget.dataset.drag = "false"
+                },
+                onDrop: function (event) {
+                  event.preventDefault()
+                  simulateSourceDrop(course)
+                },
+              },
+              [
+                h("div", { className: "sw-dropzone-left" }, [
+                  h("span", { className: "sw-dropzone-icon" }, [icon("upload", 15)]),
+                  h("div", {}, [
+                    h("div", {
+                      className: "sw-dropzone-title",
+                      text: "Drop PDF / Syllabus",
+                    }),
+                    h("div", {
+                      className: "sw-dropzone-sub",
+                      text:
+                        "Click to simulate extracting cited notes & exam dates into " +
+                        course.code,
+                    }),
+                  ]),
+                ]),
+                h("span", { className: "sw-btn sw-btn-compact", text: "Add source" }),
+              ],
+            )
+
+            var notesNodes = courseNotes.map(function (note) {
+              return h("article", { className: "sw-note-card" }, [
+                h("div", { className: "sw-note-head" }, [
+                  h("span", { className: "sw-note-cite" }, [
+                    h("span", { className: "sw-dot", style: "background:" + course.dot }),
+                    h("span", { text: course.code + " · " + note.citation }),
+                  ]),
+                  h("span", {
+                    className: "sw-note-date",
+                    text: formatShortDate(note.date),
+                  }),
+                ]),
+                h("h3", { className: "sw-note-title", text: note.title }),
+                h("p", { className: "sw-note-excerpt", text: note.excerpt }),
+                h("div", { className: "sw-note-foot" }, [
+                  h("span", { className: "sw-note-tag", text: note.tag }),
+                  note.quizId
+                    ? h("button", {
+                        type: "button",
+                        className: "sw-btn sw-btn-ghost sw-btn-compact",
+                        text: "Practice recall →",
+                        onClick: function () {
+                          state.courseTab = "practice"
+                          state.quizIndex = 0
+                          state.recall = {
+                            status: "active",
+                            spoilerBlur: true,
+                            selectedChoiceIndex: null,
+                            isCorrect: null,
+                          }
+                          render()
+                        },
+                      })
+                    : null,
+                ]),
+              ])
+            })
+
+            tabBody = h("div", {}, [
+              dropzone,
+              h("div", { className: "sw-notes-list" }, notesNodes),
+            ])
+          } else if (state.courseTab === "practice") {
+            var recallBlock =
+              courseQuiz.length > 0
+                ? renderRecallCard(courseQuiz)
+                : h("div", { className: "sw-list-card" }, [
+                    renderEmpty(
+                      "No recall cards tagged to " + course.code + " yet",
+                      "Practice across all active courses or drop lecture slides in Notes & Sources.",
+                      h("button", {
+                        type: "button",
+                        className: "sw-btn",
+                        text: "Study all (" + QUIZ_BANK.length + ")",
+                        onClick: function () {
+                          openStudy(null)
+                        },
+                      }),
+                    ),
+                  ])
+
+            tabBody = h("div", {}, [
+              recallBlock,
+              renderWeakSpotsBlock(courseId, course.code + " Weak Spots"),
+            ])
+          } else {
+            var taskRows =
+              courseItems.length > 0
+                ? h(
+                    "div",
+                    {},
+                    courseItems.map(function (it) {
+                      return renderTaskRow(it, { hideCourse: true })
+                    }),
+                  )
+                : renderEmpty(
+                    "No tasks in " + course.code,
+                    "Add an assignment, lab, or reading below.",
+                  )
+
+            tabBody = h("div", { className: "sw-list-card" }, [
+              h("div", { className: "sw-group-head" }, [
+                h("span", {
+                  className: "sw-group-title",
+                  text: "Deliverables & schedule  " + courseItems.length,
+                }),
+                h("div", { className: "sw-col-labels sw-group-title" }, [
+                  h("span", { className: "sw-col-do", text: "Do" }),
+                  h("span", { className: "sw-col-due", text: "Due" }),
+                  h("span", { style: "width:12px;" }),
+                ]),
+              ]),
+              taskRows,
+              renderInlineCaptureRow(
+                course.id,
+                "Add a task or deadline for " + course.code + "…",
+                TODAY,
+              ),
+            ])
+          }
+
+          return h(
+            "div",
+            {
+              className: "sw-view-enter",
+              style:
+                "--card-pastel:" +
+                course.pastel +
+                ";--card-ink:" +
+                course.ink +
+                ";--card-dot:" +
+                course.dot +
+                ";",
+            },
+            [header, tabBar, tabBody],
+          )
+        }
+
+        function renderStudyView() {
+          var pool = activeQuizPool(state.studyScopeCourseId)
+          if (pool.length === 0) pool = QUIZ_BANK
+          var activeWeakCount = scopedWeakSpots(state.studyScopeCourseId).length
+
+          return h("div", { className: "sw-view-enter" }, [
+            h("div", { className: "sw-section-head", style: "margin-bottom:18px;" }, [
+              h("div", {}, [
+                h("h1", {
+                  className: "sw-section-heading-lg",
+                  text: state.studyScopeCourseId
+                    ? courseById(state.studyScopeCourseId).code + " · Active Recall"
+                    : "Active Recall",
+                }),
+                h("p", {
+                  className: "sw-week-sub",
+                  text: "Recall before revealing the cited slide excerpt. Misses collect in Weak Spots.",
+                }),
+              ]),
+              h("button", {
+                type: "button",
+                className: "sw-chip-btn",
+                "aria-pressed": state.studyShowWeak ? "true" : "false",
+                text: "Weak Spots (" + activeWeakCount + ")",
+                onClick: function () {
+                  state.studyShowWeak = !state.studyShowWeak
+                  render()
+                },
+              }),
+            ]),
+            renderRecallCard(pool),
+            state.studyShowWeak || state.exportKind
+              ? renderWeakSpotsBlock(state.studyScopeCourseId, "Weak Spots & Export")
+              : null,
+          ])
+        }
+
+        function renderDumpPreviewContents(entries) {
+          if (entries.length === 0) {
+            return h("div", {
+              className: "sw-preview-empty",
+              text: "Type a messy thought or paste lines — we split courses, professor surnames, Do-Dates, and Hard Due-Dates live.",
+            })
+          }
+          return h(
+            "div",
+            {},
+            entries.map(function (entry) {
+              return h("div", { className: "sw-preview-row" }, [
+                h("span", {
+                  className: "sw-dot",
+                  style: "background:" + entry.course.dot,
+                }),
+                h("div", { className: "sw-row-main" }, [
+                  h("div", {
+                    className: "sw-row-title",
+                    style: "font-size:12.5px;",
+                    text: entry.title,
+                  }),
+                  h("div", { className: "sw-row-meta", style: "font-size:11.5px;" }, [
+                    h("span", { className: "sw-meta-course", text: entry.course.code }),
+                    renderMetaSep(),
+                    h("span", { text: entry.kind }),
+                    renderMetaSep(),
+                    h("span", { text: "via " + entry.matchedBy }),
+                  ]),
+                ]),
+                h("div", { className: "sw-row-right", style: "gap:10px;" }, [
+                  h("span", {
+                    className: "sw-date-col",
+                    style: "color:var(--sw-ink-2);font-size:11.5px;",
+                    text: formatShortDate(entry.plannedFor),
+                  }),
+                  entry.dueDate
+                    ? h("span", {
+                        className: "sw-date-col",
+                        style: "color:var(--sw-warn);font-size:11.5px;",
+                        text: "Due " + formatShortDate(entry.dueDate),
+                      })
+                    : null,
+                ]),
+              ])
+            }),
+          )
+        }
+
+        function focusModalInput() {
+          setTimeout(function () {
+            var el = document.getElementById("sw-modal-dump-input")
+            if (el && typeof el.focus === "function") el.focus()
+          }, 0)
+        }
+
+        function renderQuickCaptureModal() {
+          if (!state.captureOpen) return null
+          var sample = "email prof patel about lab extension and buy oat milk"
+          var richSample =
+            "review CS 220 dijkstra slides tomorrow; email prof okafor due fri, renew transit pass and finish MATH 241 problem 4 due in 2 days"
+          var defaultCourse = state.screen === "course" ? state.selectedCourseId : null
+          var preview = splitBrainDump(state.modalDumpText, defaultCourse, TODAY)
+
+          var previewWrap = h("div", { className: "sw-preview-wrap" }, [
+            renderDumpPreviewContents(preview),
+          ])
+          var commitBtn = h("button", {
+            type: "submit",
+            className: "sw-btn sw-btn-primary",
+            disabled: preview.length === 0,
+            text:
+              preview.length > 0
+                ? "Add " + preview.length + " to schedule"
+                : "Add to schedule",
+          })
+
+          function refreshPreview(nextText) {
+            state.modalDumpText = nextText
+            var nextPreview = splitBrainDump(nextText, defaultCourse, TODAY)
+            previewWrap.replaceChildren(renderDumpPreviewContents(nextPreview))
+            commitBtn.disabled = nextPreview.length === 0
+            commitBtn.textContent =
+              nextPreview.length > 0
+                ? "Add " + nextPreview.length + " to schedule"
+                : "Add to schedule"
+          }
+
+          return h(
+            "div",
+            {
+              className: "sw-modal-backdrop",
+              onClick: function (event) {
+                if (event.target === event.currentTarget) {
+                  state.captureOpen = false
+                  render()
+                }
+              },
+            },
+            [
+              h(
+                "form",
+                {
+                  className: "sw-modal",
+                  role: "dialog",
+                  "aria-modal": "true",
+                  "aria-label": "Quick capture",
+                  onSubmit: function (event) {
+                    event.preventDefault()
+                    var currentPreview = splitBrainDump(
+                      state.modalDumpText,
+                      defaultCourse,
+                      TODAY,
+                    )
+                    if (currentPreview.length === 0) return
+                    commitParsedEntries(currentPreview, "Quick capture")
+                    state.modalDumpText = ""
+                    state.inlineDumpText = ""
+                    state.captureOpen = false
+                    render()
+                  },
+                },
+                [
+                  h("div", { className: "sw-modal-head" }, [
+                    h("div", {}, [
+                      h("h2", { className: "sw-modal-title", text: "Quick capture" }),
+                      h("p", {
+                        className: "sw-modal-sub",
+                        text: "Split messy notes across courses by code, professor surname, or date.",
+                      }),
+                    ]),
+                    h(
+                      "button",
+                      {
+                        type: "button",
+                        className: "sw-icon-btn",
+                        "aria-label": "Close quick capture",
+                        onClick: function () {
+                          state.captureOpen = false
+                          render()
+                        },
+                      },
+                      [icon("close", 14)],
+                    ),
+                  ]),
+                  h("div", { className: "sw-modal-body" }, [
+                    h("textarea", {
+                      id: "sw-modal-dump-input",
+                      className: "sw-textarea",
+                      value: state.modalDumpText,
+                      placeholder:
+                        "e.g. review CS 220 slides tomorrow, email prof patel due fri and buy oat milk",
+                      "aria-label": "Brain dump text",
+                      onInput: function (event) {
+                        refreshPreview(event.target.value)
+                      },
+                    }),
+                    h("div", { className: "sw-modal-examples" }, [
+                      h("div", { style: "display:flex;gap:4px;flex-wrap:wrap;" }, [
+                        h("button", {
+                          type: "button",
+                          className: "sw-btn sw-btn-ghost sw-btn-compact",
+                          text: "Simple example",
+                          onClick: function () {
+                            state.modalDumpText = sample
+                            render()
+                            focusModalInput()
+                          },
+                        }),
+                        h("button", {
+                          type: "button",
+                          className: "sw-btn sw-btn-ghost sw-btn-compact",
+                          text: "Multi-course + dates",
+                          onClick: function () {
+                            state.modalDumpText = richSample
+                            render()
+                            focusModalInput()
+                          },
+                        }),
+                      ]),
+                      h("span", {
+                        className: "sw-section-meta",
+                        text: "Esc to close",
+                      }),
+                    ]),
+                    previewWrap,
+                  ]),
+                  h("div", { className: "sw-modal-foot" }, [
+                    h("button", {
+                      type: "button",
+                      className: "sw-btn sw-btn-ghost",
+                      text: "Cancel",
+                      onClick: function () {
+                        state.captureOpen = false
+                        render()
+                      },
+                    }),
+                    commitBtn,
+                  ]),
+                ],
+              ),
+            ],
+          )
+        }
+
+        var lastRenderKey = ""
+
+        function render() {
+          var root = document.getElementById("app")
+          if (!root) return
+          var renderKey =
+            state.screen + ":" + (state.selectedCourseId || "") + ":" + state.courseTab
+          var prevMain = root.querySelector(".sw-main")
+          var prevScrollTop =
+            prevMain && renderKey === lastRenderKey ? prevMain.scrollTop : 0
+          lastRenderKey = renderKey
+
+          var isDark = effectiveIsDark()
+          var studyPool = activeQuizPool(
+            state.screen === "course" ? state.selectedCourseId : null,
+          )
+          var studyCount =
+            state.screen === "course" && studyPool.length > 0
+              ? studyPool.length
+              : QUIZ_BANK.length
+
+          var topLeft
+          if (state.screen === "course") {
+            topLeft = h("div", { className: "sw-topbar-left" }, [
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "sw-back-btn",
+                  onClick: function () {
+                    state.screen = "home"
+                    state.selectedCourseId = null
+                    state.expandedItemId = null
+                    state.exportKind = null
+                    state.notice = null
+                    render()
+                  },
+                },
+                [icon("arrow-left", 13), h("span", { text: "Fall 2026" })],
+              ),
+              h("span", {
+                className: "sw-topbar-crumb",
+                text: "/ " + courseById(state.selectedCourseId).code,
+              }),
+            ])
+          } else if (state.screen === "study") {
+            var backLabel =
+              state.returnScreen === "course" && state.selectedCourseId
+                ? courseById(state.selectedCourseId).code
+                : "Fall 2026"
+            topLeft = h("div", { className: "sw-topbar-left" }, [
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "sw-back-btn",
+                  onClick: function () {
+                    state.screen =
+                      state.returnScreen === "course" && state.selectedCourseId
+                        ? "course"
+                        : "home"
+                    state.exportKind = null
+                    state.notice = null
+                    render()
+                  },
+                },
+                [icon("arrow-left", 13), h("span", { text: backLabel })],
+              ),
+            ])
+          } else {
+            topLeft = h("div", { className: "sw-topbar-left" }, [
+              h(
+                "button",
+                {
+                  type: "button",
+                  className: "sw-brand-btn",
+                  onClick: function () {
+                    state.selectedDay = null
+                    state.expandedItemId = null
+                    state.notice = null
+                    render()
+                  },
+                },
+                [h("span", { text: "Fall 2026" })],
+              ),
+              h("span", { className: "sw-brand-sub", text: formatTopbarDate(TODAY) }),
+            ])
+          }
+
+          var activeStudyPool = activeQuizPool(state.studyScopeCourseId)
+          if (activeStudyPool.length === 0) activeStudyPool = QUIZ_BANK
+
+          var topRight = h("div", { className: "sw-topbar-right" }, [
+            state.screen !== "study"
+              ? h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "sw-capture-btn",
+                    onClick: function () {
+                      state.modalDumpText = state.inlineDumpText
+                      state.captureOpen = true
+                      render()
+                      focusModalInput()
+                    },
+                  },
+                  [icon("plus", 12), h("span", { text: "Capture" })],
+                )
+              : null,
+            state.screen !== "study"
+              ? h(
+                  "button",
+                  {
+                    type: "button",
+                    className: "sw-study-btn",
+                    onClick: function () {
+                      openStudy(
+                        state.screen === "course" && studyPool.length > 0
+                          ? state.selectedCourseId
+                          : null,
+                      )
+                    },
+                  },
+                  [
+                    h("span", { text: "Study" }),
+                    h("span", {
+                      className: "sw-study-count",
+                      text: String(studyCount),
+                    }),
+                  ],
+                )
+              : h("span", {
+                  className: "sw-section-meta",
+                  style: "padding-right:4px;",
+                  text:
+                    (state.quizIndex % activeStudyPool.length) +
+                    1 +
+                    " / " +
+                    activeStudyPool.length,
+                }),
+            h(
+              "button",
+              {
+                type: "button",
+                className: "sw-icon-btn",
+                title: isDark ? "Switch to light mode" : "Switch to dark mode",
+                "aria-label": isDark ? "Switch to light mode" : "Switch to dark mode",
+                onClick: function () {
+                  applyHostTheme(isDark ? "light" : "dark")
+                  render()
+                },
+              },
+              [icon(isDark ? "sun" : "moon", 14)],
+            ),
+          ])
+
+          var topbar = h("header", { className: "sw-topbar" }, [
+            h("div", { className: "sw-topbar-inner" }, [topLeft, topRight]),
+          ])
+
+          var studyRail = null
+          if (state.screen === "study") {
+            var railIdx = state.quizIndex % activeStudyPool.length
+            var doneStep = state.recall.status === "answered" || !state.recall.spoilerBlur
+            var pct = ((railIdx + (doneStep ? 1 : 0)) / activeStudyPool.length) * 100
+            studyRail = h("div", { className: "sw-study-progress-rail" }, [
+              h("div", {
+                className: "sw-study-progress-fill",
+                style: "width:" + pct + "%",
+              }),
+            ])
+          }
+
+          var bodyNode
+          var containerClass = "sw-container"
+          if (state.screen === "course" && state.selectedCourseId) {
+            containerClass = "sw-container sw-container-hub"
+            bodyNode = renderCourseHubView(state.selectedCourseId)
+          } else if (state.screen === "study") {
+            containerClass = "sw-container sw-container-study"
+            bodyNode = renderStudyView()
+          } else {
+            bodyNode = renderHomeView()
+          }
+
+          var main = h("main", { className: "sw-main" }, [
+            h("div", { className: containerClass }, [renderNotice(), bodyNode]),
+          ])
+
+          var parts = [topbar]
+          if (studyRail) parts.push(studyRail)
+          parts.push(main)
+          var modal = renderQuickCaptureModal()
+          if (modal) parts.push(modal)
+
+          root.replaceChildren.apply(root, parts)
+          if (prevScrollTop > 0) main.scrollTop = prevScrollTop
+        }
+
+        function applyHostTheme(theme) {
+          if (theme !== "dark" && theme !== "light") return
+          state.hostTheme = theme
+          document.documentElement.dataset.theme = theme
+          document.documentElement.classList.toggle("dark", theme === "dark")
+          document.documentElement.style.colorScheme = theme
+        }
+
+        function applyHostTokens(tokens) {
+          if (!tokens || typeof tokens !== "object") return
+          var style = document.documentElement.style
+          var keys = Object.keys(tokens)
+          for (var i = 0; i < keys.length; i++) {
+            var name = keys[i]
+            if (!/^--[A-Za-z0-9-]+$/.test(name)) continue
+            var val = tokens[name]
+            if (typeof val !== "string" || val.length > 512) continue
+            if (/[{};]|\burl\s*\(/i.test(val)) continue
+            style.setProperty(name, val)
+          }
+        }
+
+        function handleHostContext(payload) {
+          if (!payload || typeof payload !== "object") return
+          if (Object.hasOwn(payload, "theme")) applyHostTheme(payload.theme)
+          if (Object.hasOwn(payload, "tokens")) applyHostTokens(payload.tokens)
+          if (
+            Object.hasOwn(payload, "styles") &&
+            payload.styles &&
+            typeof payload.styles === "object" &&
+            Object.hasOwn(payload.styles, "variables")
+          ) {
+            applyHostTokens(payload.styles.variables)
+          }
+          render()
+        }
+
+        document.addEventListener("keydown", function (event) {
+          var target = event.target
+          var tag = target && target.tagName ? target.tagName.toUpperCase() : ""
+          var inControl = tag === "INPUT" || tag === "TEXTAREA" || tag === "SELECT"
+          var inRecallView =
+            state.screen === "study" ||
+            (state.screen === "course" && state.courseTab === "practice")
+          if (
+            event.code === "Space" &&
+            !state.captureOpen &&
+            inRecallView &&
+            state.recall.spoilerBlur &&
+            !inControl &&
+            tag !== "BUTTON" &&
+            !(target && target.getAttribute && target.getAttribute("role") === "button")
+          ) {
+            event.preventDefault()
+            state.recall.spoilerBlur = false
+            render()
+            return
+          }
+          if (event.key === "Escape") {
+            if (state.captureOpen) {
+              state.captureOpen = false
+              render()
+            } else if (state.expandedItemId) {
+              state.expandedItemId = null
+              render()
+            } else if (state.exportKind) {
+              state.exportKind = null
+              render()
+            }
+          }
+        })
+
+        window.addEventListener("message", function (event) {
+          var data = event.data
+          if (!data || typeof data !== "object") return
+          if (data.jsonrpc === "2.0" && data.method === "nessa/host-context") {
+            handleHostContext(data.params)
+            return
+          }
+          if (
+            data.jsonrpc === "2.0" &&
+            data.method === "ui/notifications/host-context-changed"
+          ) {
+            handleHostContext(data.params)
+            return
+          }
+          if (data.type === "nessa:host-context") {
+            handleHostContext(data)
+          }
+        })
+
+        var hostTokensEl = document.getElementById("nessa-host-tokens")
+        if (hostTokensEl) {
+          var tokenCss = hostTokensEl.textContent || ""
+          if (/color-scheme\s*:\s*dark\b/i.test(tokenCss)) {
+            applyHostTheme("dark")
+          } else if (/color-scheme\s*:\s*light\b/i.test(tokenCss)) {
+            applyHostTheme("light")
+          } else {
+            var computedScheme =
+              typeof window.getComputedStyle === "function"
+                ? window.getComputedStyle(document.documentElement).colorScheme || ""
+                : ""
+            applyHostTheme(/\bdark\b/i.test(computedScheme) ? "dark" : "light")
+          }
+        }
+
+        render()
+      })()
+    </script>
+  </body>
+</html>

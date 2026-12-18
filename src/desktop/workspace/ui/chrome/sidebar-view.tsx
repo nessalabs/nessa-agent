@@ -7,6 +7,7 @@ import {
   useMemo,
   useReducer,
   useRef,
+  useState,
   type Dispatch,
   type ReactNode,
 } from "react"
@@ -117,10 +118,11 @@ export function useSidebarView(): SidebarView | null {
   return useContext(SidebarViewContext)
 }
 
-/** A page over the content: a place's, or Shared with you's. */
-export type PageId = SidebarPlaceId | "shared" | "library"
+export type PageId = SidebarPlaceId | "shared" | "library" | "app"
 
 const PlaceContent = createContext<Readonly<Partial<Record<PageId, ReactNode>>>>({})
+const AppContent = createContext<((appId: string) => ReactNode) | null>(null)
+const MountedAppIds = createContext<readonly string[] | undefined>(undefined)
 const TopRows = createContext<ReactNode>(null)
 
 export type PlaceAttention = Readonly<Partial<Record<SidebarPlaceId, number>>>
@@ -159,16 +161,24 @@ const attentionLabels: Record<SidebarPlaceId, (count: number) => string> = {
  */
 export function PlaceContentProvider({
   views,
+  appView = null,
+  mountedAppIds,
   rows = null,
   children,
 }: {
   views: Readonly<Partial<Record<PageId, ReactNode>>>
+  appView?: ((appId: string) => ReactNode) | null
+  mountedAppIds?: readonly string[]
   rows?: ReactNode
   children: ReactNode
 }) {
   return (
     <PlaceContent.Provider value={views}>
-      <TopRows.Provider value={rows}>{children}</TopRows.Provider>
+      <AppContent.Provider value={appView}>
+        <MountedAppIds.Provider value={mountedAppIds}>
+          <TopRows.Provider value={rows}>{children}</TopRows.Provider>
+        </MountedAppIds.Provider>
+      </AppContent.Provider>
     </PlaceContent.Provider>
   )
 }
@@ -278,28 +288,91 @@ const besideTheSidebar = ".workspace-content, .workspace-overview-layer, .worksp
 export function PlaceView() {
   const view = useSidebarView()
   const views = useContext(PlaceContent)
-  if (view?.state.view === "shared")
-    return <PlacePage place="shared">{views.shared}</PlacePage>
-  if (view?.state.view === "library")
-    return <PlacePage place="library">{views.library}</PlacePage>
-  if (view?.state.view !== "places") return null
-  return <PlacePage place={view.state.place}>{views[view.state.place]}</PlacePage>
+  const appView = useContext(AppContent)
+  const mountedAppIds = useContext(MountedAppIds)
+  const [keptApps, setKeptApps] = useState<readonly string[]>([])
+  const activeAppId = view?.state.view === "app" ? view.state.appId : undefined
+
+  useEffect(() => {
+    if (!activeAppId) return
+    setKeptApps((prev) => (prev.includes(activeAppId) ? prev : [...prev, activeAppId]))
+  }, [activeAppId])
+
+  useEffect(() => {
+    if (mountedAppIds === undefined) return
+    const allowed = new Set(mountedAppIds)
+    setKeptApps((prev) => {
+      const next = prev.filter((id) => allowed.has(id))
+      return next.length === prev.length ? prev : next
+    })
+  }, [mountedAppIds])
+
+  const liveApps =
+    activeAppId && !keptApps.includes(activeAppId) ? [...keptApps, activeAppId] : keptApps
+
+  const activePlace =
+    view?.state.view === "shared" ? (
+      <PlacePage place="shared">{views.shared}</PlacePage>
+    ) : view?.state.view === "library" ? (
+      <PlacePage place="library">{views.library}</PlacePage>
+    ) : view?.state.view === "places" ? (
+      <PlacePage place={view.state.place}>{views[view.state.place]}</PlacePage>
+    ) : null
+
+  if (!activePlace && liveApps.length === 0) return null
+  return (
+    <>
+      {activePlace}
+      {liveApps.map((appId) => (
+        <PlacePage key={appId} place="app" label={appId} active={activeAppId === appId}>
+          {appView?.(appId)}
+        </PlacePage>
+      ))}
+    </>
+  )
 }
 
-function PlacePage({ place, children }: { place: PageId; children: ReactNode }) {
+function PlacePage({
+  place,
+  label,
+  active = true,
+  children,
+}: {
+  place: PageId
+  label?: string
+  active?: boolean
+  children: ReactNode
+}) {
   const layer = useRef<HTMLElement>(null)
   useLayoutEffect(() => {
+    if (!active) return
     const workspace = layer.current?.closest(".workspace")
     if (!workspace) return
     const coverings = [...workspace.querySelectorAll<HTMLElement>(besideTheSidebar)].map(
       (region) => coverRegion(region),
     )
     return () => coverings.forEach((covering) => covering.release())
-  }, [])
+  }, [active])
   const name =
-    place === "shared" || place === "library"
+    label ??
+    (place === "shared" || place === "library"
       ? pageNames[place]
-      : (sidebarPlaces.find((entry) => entry.id === place)?.name ?? place)
+      : (sidebarPlaces.find((entry) => entry.id === place)?.name ?? place))
+  if (!active) {
+    return (
+      <section
+        ref={layer}
+        className="place-view"
+        data-place={place}
+        aria-label={name}
+        hidden
+        inert
+        aria-hidden="true"
+      >
+        {children}
+      </section>
+    )
+  }
   return (
     <section
       ref={layer}

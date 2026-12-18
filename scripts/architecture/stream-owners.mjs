@@ -189,6 +189,21 @@ export const streamOwners = [
     fakes: [],
     patterns: [/\borg\s*\.\s*linkStatus\s*\(/, /["'`]org\.linkStatus["'`]/],
   },
+  {
+    stream: "the installed-app inventory and sidebar mount state",
+    owners: {
+      "src/desktop/": [
+        "src/desktop/installed-apps/ui/installed-apps-context.tsx",
+        "src/desktop/installed-apps/adapters/installed-apps-gateway.ts",
+      ],
+      "src/": null,
+    },
+    fakes: ["src/desktop/workspace/adapters/gateway/fake-gateway.ts"],
+    patterns: [
+      /\b(?:gateway|apps)\s*\.\s*(?:installed|setMounted)\s*\(/,
+      /["'`]apps\.(?:installed|setMounted)["'`]/,
+    ],
+  },
 ]
 
 function ownersFor(owners, path) {

@@ -115,6 +115,12 @@ function keeping() {
     uninstall: vi.fn(async (appId: string) => {
       installed.delete(appId)
     }),
+    setMounted: vi.fn(async (appId: string, sidebar: boolean) => {
+      const current = installed.get(appId) ?? { appId, packageVersion: "1.0.0" }
+      const updated = { ...current, mountedSidebar: sidebar }
+      installed.set(appId, updated)
+      return updated
+    }),
     issueCredential: vi.fn(async (appId: string, requestId: string) => ({
       requestId,
       appId,

@@ -68,6 +68,25 @@ fn stored(record: &AppsRecord) -> (&'static str, Value) {
         }
         AppsEvent::ConversationsStopped => ("stopped", "app_conversations", json!({})),
         AppsEvent::ConversationsErased => ("erased", "app_conversations", json!({})),
+        AppsEvent::MountChangeRequested { before, sidebar } => (
+            "requested",
+            "app_mount",
+            json!({ "before": before, "after": sidebar }),
+        ),
+        AppsEvent::MountChanged { before, sidebar } => (
+            if *sidebar { "mounted" } else { "unmounted" },
+            "app_mount",
+            json!({ "before": before, "after": sidebar, "sidebar": sidebar }),
+        ),
+        AppsEvent::MountChangeFailed {
+            before,
+            sidebar,
+            reason,
+        } => (
+            "failed",
+            "app_mount",
+            json!({ "before": before, "requested": sidebar, "after": before, "reason": reason }),
+        ),
     };
     (
         phase,

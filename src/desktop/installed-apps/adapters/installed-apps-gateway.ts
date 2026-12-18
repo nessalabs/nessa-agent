@@ -25,6 +25,7 @@ export interface InstalledAppsClient {
     | "installed"
     | "read"
     | "uninstall"
+    | "setMounted"
     | "issueCredential"
     | "revokeCredentials"
     | "stop"
@@ -51,6 +52,7 @@ export interface InstalledAppsGateway {
   installed(): Promise<readonly InstalledApp[]>
   read(appId: string): Promise<CheckedAppPackage>
   uninstall(appId: string, requestId: string): Promise<void>
+  setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
   issueCredential(appId: string, requestId: string): Promise<AppsIssueCredentialResult>
   /** End every credential issued to the app, and the sessions using them. */
   revokeCredentials(appId: string, requestId: string): Promise<number>
@@ -73,6 +75,8 @@ export function installedAppsGateway(
     read: async (appId) => (await connected()).apps.read(appId),
     uninstall: async (appId, requestId) =>
       (await connected()).apps.uninstall(appId, requestId),
+    setMounted: async (appId, sidebar, requestId) =>
+      (await connected()).apps.setMounted(appId, sidebar, requestId),
     issueCredential: async (appId, requestId) =>
       (await connected()).apps.issueCredential(appId, requestId),
     revokeCredentials: async (appId, requestId) =>

@@ -219,6 +219,15 @@ export const inventory: Inventory = {
     "Uninstalled",
     "Grants in Settings",
   ],
+  "Apps/Mounted app": [
+    "Ready",
+    "Loading",
+    "Dynamic standalone only",
+    "Digest mismatch",
+    "Unavailable",
+    "Not installed",
+    "No sandbox",
+  ],
   "Devices/Pairing": ["Pairing modal", "Invitation", "Paired", "Pairing refused"],
   "Terminal/Panes": [
     "Terminal pane",

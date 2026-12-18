@@ -921,6 +921,13 @@
       "destructive": false
     },
     {
+      "name": "apps.setMounted",
+      "params": "AppsSetMountedParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "phone.endpoint",
       "params": "PhoneEndpointParams",
       "grant": "server.read",

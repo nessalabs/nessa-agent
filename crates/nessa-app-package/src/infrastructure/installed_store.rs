@@ -6,7 +6,7 @@ use nessa_local_database::{
         types::{FromSqlError, ValueRef},
         Connection, OptionalExtension, Transaction,
     },
-    OpenError, Schema,
+    OpenError, Schema, Upgrade,
 };
 use nessa_types::app_identity::{ExtensionAppId, MAX_EXTENSION_APP_ID_BYTES};
 
@@ -16,6 +16,16 @@ use crate::{
 };
 
 const SCHEMA: &str = include_str!("installed_store.sql");
+
+const UPGRADES: &[Upgrade] = &[Upgrade::new(
+    1,
+    "CREATE TABLE installed_app_mounts (
+    app_id TEXT PRIMARY KEY NOT NULL REFERENCES installed_apps(app_id),
+    sidebar INTEGER NOT NULL DEFAULT 0 CHECK (sidebar IN (0, 1))
+) STRICT;
+
+PRAGMA user_version = 2;",
+)];
 
 /// A private database operation or revalidation failed.
 #[derive(Debug)]
@@ -47,6 +57,7 @@ impl From<rusqlite::Error> for StoreError {
 pub struct InstalledApp {
     app_id: ExtensionAppId,
     package_version: String,
+    mounted_sidebar: bool,
 }
 
 impl InstalledApp {
@@ -58,6 +69,10 @@ impl InstalledApp {
     /// The package version from the stored manifest.
     pub fn package_version(&self) -> &str {
         &self.package_version
+    }
+
+    pub fn mounted_sidebar(&self) -> bool {
+        self.mounted_sidebar
     }
 }
 
@@ -77,6 +92,8 @@ impl InstalledAppStore {
     /// Returns a typed database open failure for an unusable path or schema.
     pub fn open(path: &Path) -> Result<Self, StoreError> {
         let schema = Schema::new(SCHEMA)
+            .map_err(StoreError::Open)?
+            .with_upgrades(UPGRADES)
             .map_err(StoreError::Open)?
             .with_validation(validate_shape);
         let connection = nessa_local_database::open(path, &schema).map_err(StoreError::Open)?;
@@ -121,9 +138,12 @@ impl InstalledAppStore {
     pub fn inventory(&self) -> Result<Vec<InstalledApp>, StoreError> {
         // SQLite checks lengths before reading the corresponding column payloads.
         let mut query = self.connection.prepare(
-            "SELECT CASE WHEN octet_length(app_id) <= ?1 THEN app_id END,
-                        CASE WHEN length(manifest) <= ?2 THEN manifest END
-                 FROM installed_apps ORDER BY app_id",
+            "SELECT CASE WHEN octet_length(a.app_id) <= ?1 THEN a.app_id END,
+                        CASE WHEN length(a.manifest) <= ?2 THEN a.manifest END,
+                        COALESCE(m.sidebar, 0)
+                 FROM installed_apps a
+                 LEFT JOIN installed_app_mounts m ON m.app_id = a.app_id
+                 ORDER BY a.app_id",
         )?;
         let mut rows = query.query(params![
             MAX_EXTENSION_APP_ID_BYTES as i64,
@@ -145,12 +165,46 @@ impl InstalledAppStore {
             // Validate the row key through the canonical identity owner before use.
             let app_id = ExtensionAppId::new(id).map_err(|_| StoreError::InvalidStoredAppId)?;
             let manifest = stored_manifest(row.get_ref(1)?, 1, &app_id)?;
+            let sidebar: i64 = row.get(2)?;
             installed.push(InstalledApp {
                 app_id,
                 package_version: manifest.package_version().to_owned(),
+                mounted_sidebar: sidebar != 0,
             });
         }
         Ok(installed)
+    }
+
+    pub fn set_mounted(
+        &mut self,
+        app: &ExtensionAppId,
+        sidebar: bool,
+    ) -> Result<InstalledApp, StoreError> {
+        let transaction = self.connection.transaction()?;
+        let app_id = app.as_str();
+        let manifest = transaction
+            .query_row(
+                "SELECT CASE WHEN length(manifest) <= ?2 THEN manifest END
+                 FROM installed_apps WHERE app_id = ?1",
+                params![app_id, MAX_MANIFEST_BYTES as i64],
+                |row| Ok(stored_manifest(row.get_ref(0)?, 0, app)),
+            )
+            .optional()?;
+        let Some(manifest) = manifest.transpose()? else {
+            return Err(StoreError::NotInstalled);
+        };
+        let flag = i64::from(sidebar);
+        transaction.execute(
+            "INSERT INTO installed_app_mounts (app_id, sidebar) VALUES (?1, ?2)
+             ON CONFLICT(app_id) DO UPDATE SET sidebar = excluded.sidebar",
+            params![app_id, flag],
+        )?;
+        transaction.commit()?;
+        Ok(InstalledApp {
+            app_id: app.clone(),
+            package_version: manifest.package_version().to_owned(),
+            mounted_sidebar: sidebar,
+        })
     }
 
     /// Remove the exact installed app and its assets in one transaction.
@@ -161,6 +215,10 @@ impl InstalledAppStore {
     pub fn remove(&mut self, app: &ExtensionAppId) -> Result<(), StoreError> {
         let transaction = self.connection.transaction()?;
         let app_id = app.as_str();
+        transaction.execute(
+            "DELETE FROM installed_app_mounts WHERE app_id = ?1",
+            [app_id],
+        )?;
         transaction.execute(
             "DELETE FROM installed_app_assets WHERE app_id = ?1",
             [app_id],
