@@ -860,7 +860,8 @@
   border-style: solid;
   border-color: var(--nessa-chat-accent-ink);
   color: var(--nessa-chat-accent-ink);
-  animation: project-park-gulp 320ms cubic-bezier(0.32, 0.72, 0, 1) var(--desktop-fast) both;
+  animation: project-park-gulp 320ms cubic-bezier(0.32, 0.72, 0, 1) var(--desktop-fast)
+    both;
 }
 
 @keyframes project-park-gulp {
