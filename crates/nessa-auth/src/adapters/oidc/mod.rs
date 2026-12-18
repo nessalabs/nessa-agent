@@ -242,8 +242,11 @@ impl OidcVerifier {
         if now >= expires_at {
             return Err(AccessError::InvalidCredential);
         }
-        if number("nbf").is_some_and(|nbf| nbf > now.saturating_add(SKEW_SECONDS)) {
-            return Err(invalid);
+        if let Some(raw_nbf) = claims.get("nbf") {
+            let nbf = raw_nbf.as_u64().ok_or(invalid)?;
+            if nbf > now.saturating_add(SKEW_SECONDS) {
+                return Err(invalid);
+            }
         }
         let issued_at = number("iat").ok_or(invalid)?;
         if issued_at > now.saturating_add(SKEW_SECONDS) {
@@ -280,6 +283,34 @@ impl OidcVerifier {
             issued_at,
             expires_at,
         })
+    }
+
+    pub async fn verify_id_token_with_nonce(
+        &self,
+        token: &str,
+        expected_nonce: &str,
+        max_age_seconds: u64,
+        now: u64,
+    ) -> Result<ExternalIdentity, AccessError> {
+        let unverified = jwt::split(token.as_bytes()).ok_or(AccessError::InvalidCredential)?;
+        if !matches!(unverified.alg.as_str(), "RS256" | "ES256") {
+            return Err(AccessError::InvalidCredential);
+        }
+        let key = self
+            .key(unverified.kid.as_deref(), now)
+            .await?
+            .ok_or(AccessError::InvalidCredential)?;
+        let claims = unverified
+            .verify(&key.key)
+            .ok_or(AccessError::InvalidCredential)?;
+        if claims.get("nonce").and_then(Value::as_str) != Some(expected_nonce) {
+            return Err(AccessError::InvalidCredential);
+        }
+        let identity = self.identity(&claims, now)?;
+        if now > identity.issued_at.saturating_add(max_age_seconds) {
+            return Err(AccessError::InvalidCredential);
+        }
+        Ok(identity)
     }
 }
 
