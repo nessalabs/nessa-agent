@@ -114,7 +114,7 @@
 }
 
 @media (hover: hover) {
-  .issues-side-head:hover {
+  .issues-side-head:not([data-plain]):hover {
     background: var(--desktop-hover);
   }
 
@@ -190,38 +190,6 @@
   min-width: var(--radix-dropdown-menu-trigger-width);
 }
 
-.issues-side-pins {
-  display: grid;
-  grid-template-columns: repeat(3, minmax(0, 1fr));
-  gap: 6px;
-  padding: 2px 8px 10px;
-}
-
-.issues-side-pin {
-  display: grid;
-  place-items: center;
-  height: 40px;
-  border: 0;
-  border-radius: 10px;
-  background: color-mix(in srgb, currentColor 7%, transparent);
-  color: var(--desktop-muted);
-  transition: background-color var(--desktop-fast) var(--desktop-ease);
-}
-
-.issues-side-pin:hover,
-.issues-side-pin[data-current] {
-  background: color-mix(in srgb, currentColor 12%, transparent);
-}
-
-.issues-side-pin[data-empty] {
-  background: transparent;
-  box-shadow: inset 0 0 0 1px color-mix(in srgb, currentColor 14%, transparent);
-}
-
-.issues-side-pin[data-empty]:hover {
-  background: color-mix(in srgb, currentColor 5%, transparent);
-}
-
 .issues-side-tab-icon {
   display: inline-grid;
   place-items: center;
@@ -232,6 +200,7 @@
   height: 14px;
 }
 
-.issues-side-new {
+.issues-side-new,
+.issues-side-more {
   color: var(--desktop-muted);
 }

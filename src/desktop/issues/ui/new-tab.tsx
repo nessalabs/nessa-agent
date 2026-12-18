@@ -194,7 +194,7 @@ export function NewTab({
               <Tile
                 icon={<PlaceGlyph name="issues" />}
                 label="Tasks"
-                detail={`${openTasks} open`}
+                count={openTasks}
                 onOpen={() => choose({ kind: "tasks" })}
               />
               <Tile
@@ -301,13 +301,13 @@ function useOpenTasks(project: string): number {
 function Tile({
   icon,
   label,
-  detail,
+  count,
   disabled,
   onOpen,
 }: {
   icon: ReactNode
   label: string
-  detail?: string
+  count?: number
   disabled?: boolean
   onOpen: () => void
 }) {
@@ -316,11 +316,18 @@ function Tile({
       type="button"
       className="project-new-tab-tile"
       disabled={disabled}
+      aria-label={count ? `${label}, ${count} open` : undefined}
       onClick={onOpen}
     >
-      <span className="project-new-tab-tile-icon">{icon}</span>
+      <span className="project-new-tab-tile-icon">
+        {icon}
+        {count ? (
+          <span className="project-new-tab-tile-count nessa-count" aria-hidden="true">
+            {count}
+          </span>
+        ) : null}
+      </span>
       <span className="project-new-tab-tile-label">{label}</span>
-      {detail ? <span className="project-new-tab-tile-detail">{detail}</span> : null}
     </button>
   )
 }

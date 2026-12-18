@@ -1,9 +1,16 @@
 import { AppFace, projectFace } from "../../ui/app-face/app-face"
-import { useRef, type CSSProperties, type KeyboardEvent, type ReactNode } from "react"
+import {
+  useRef,
+  useState,
+  type CSSProperties,
+  type KeyboardEvent,
+  type ReactNode,
+} from "react"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
 import { SidebarFrame, openDecisions, pageNames, useSidebarView } from "../../workspace"
 import { openChannelCreation, showContent } from "../../workspace/adapters/store/commands"
 import { IconButton } from "../../ui/icon-button"
+import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { tooltip } from "../../ui/tooltip"
 import {
   useWorkspaceDispatch,
@@ -30,7 +37,7 @@ import { gatewayStatusLabel, readsFrom } from "../../workspace/model/gateway-id"
 import { ComputerSwitch } from "./computer-switch"
 import { useComputers } from "./computers"
 import { projectMockOn } from "../../model/project-mock"
-import { GeneralPins, GeneralTabs, useGeneralShown } from "./general-tabs"
+import { GeneralTabs, useGeneralShown } from "./general-tabs"
 import "./issues-sidebar.css"
 
 type Place = "tasks" | { project: string }
@@ -101,7 +108,6 @@ export function IssuesSidebar({ open }: { open: boolean }) {
         className="workspace-sidebar-scroll issues-side"
         onKeyDown={onKeyDown}
       >
-        {projectMockOn ? <GeneralPins active={general} /> : null}
         {computers.length > 1 ? (
           <ComputerSwitch computers={computers} filter={filter} onChoose={choose} />
         ) : null}
@@ -175,6 +181,16 @@ function ProjectGroupRows({
   const name = heading === "computer" && computer ? computer.label : "Projects"
   const addLabel = heading === "computer" ? `New project on ${name}` : "New project"
   const add = status === null && heading !== null
+  const [expanded, setExpanded] = useState(false)
+  const folds = projectMockOn && channels.length > shortList + 1
+  const shownChannels =
+    folds && !expanded
+      ? channels.filter(
+          (channel, index) =>
+            index < shortList || isPlace(current, { project: channel.id }),
+        )
+      : channels
+  const hidden = channels.length - shownChannels.length
   return (
     <>
       {heading ? (
@@ -199,7 +215,7 @@ function ProjectGroupRows({
         aria-labelledby={heading ? headId : undefined}
         aria-label={heading ? undefined : "Projects"}
       >
-        {channels.map((channel) => {
+        {shownChannels.map((channel) => {
           const open = counts[channel.id]
           return (
             <PlaceRow
@@ -226,10 +242,24 @@ function ProjectGroupRows({
             />
           )
         })}
+        {folds ? (
+          <SidebarMenuItem
+            size="xs"
+            className="issues-side-row issues-side-more"
+            data-row=""
+            aria-expanded={expanded}
+            icon={<DesktopIcon name={expanded ? "chevronUp" : "chevronDown"} />}
+            onClick={() => setExpanded((was) => !was)}
+          >
+            {expanded ? "Show less" : `${hidden} more`}
+          </SidebarMenuItem>
+        ) : null}
       </ul>
     </>
   )
 }
+
+const shortList = 4
 
 function PlaceRow({
   glyph,

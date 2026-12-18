@@ -87,9 +87,17 @@ export function dragToZone(
     if (source.hasPointerCapture?.(pointer)) source.releasePointerCapture(pointer)
     document.body.classList.remove("is-parking")
   }
+  const capture = () => {
+    try {
+      source.setPointerCapture(pointer)
+    } catch {
+      return
+    }
+  }
   const move = (at: PointerEvent) => {
     if (!moving && Math.hypot(at.clientX - startX, at.clientY - startY) < threshold)
       return
+    if (!moving) capture()
     moving = true
     const over = overZone(zone, at.clientX, at.clientY)
     const reordering = !over && onMove?.(at.clientX, at.clientY) === true
@@ -140,9 +148,4 @@ export function dragToZone(
   window.addEventListener("pointercancel", cancel)
   window.addEventListener("dragstart", hold, true)
   window.addEventListener("selectstart", hold, true)
-  try {
-    source.setPointerCapture(pointer)
-  } catch {
-    return
-  }
 }
