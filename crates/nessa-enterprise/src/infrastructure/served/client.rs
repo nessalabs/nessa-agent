@@ -12,7 +12,7 @@ use crate::infrastructure::caller_proof::{admin_intent, claim, request_digest};
 use crate::infrastructure::wire::{decode_response, encode_request, unproven_request};
 use async_trait::async_trait;
 use http::{header, Method, Request, StatusCode, Uri};
-use http_body_util::{BodyExt, Full, Limited};
+use http_body_util::{BodyExt, Full};
 use hyper::body::Bytes;
 use hyper::client::conn::http1;
 use hyper_util::rt::TokioIo;
@@ -30,7 +30,6 @@ use tokio::net::TcpStream;
 use tokio_rustls::TlsConnector;
 
 const DEFAULT_TIMEOUT: Duration = Duration::from_secs(10);
-const MAX_RESPONSE_BYTES: usize = 16 * 1024 * 1024;
 
 pub struct ServedAuthority {
     address: AuthorityAddress,
@@ -175,10 +174,7 @@ impl ServedAuthority {
         if response.status() != StatusCode::OK {
             return None;
         }
-        let collected = Limited::new(response.into_body(), MAX_RESPONSE_BYTES)
-            .collect()
-            .await
-            .ok()?;
+        let collected = response.into_body().collect().await.ok()?;
 
         let text = String::from_utf8(collected.to_bytes().to_vec()).ok()?;
         let decoded = decode_response(&text).ok()?;
