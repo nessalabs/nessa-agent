@@ -1,5 +1,5 @@
 import { productMethodResults } from "../generated/product-shapes.js"
-import { checkedAnswer } from "../protocol/product-shape.js"
+import { checkedAnswer, productShape } from "../protocol/product-shape.js"
 import { conversationMutation } from "../protocol/conversation-validate.js"
 import { questionTargets } from "../application/question-target.js"
 import { NessaRpcError } from "../application/rpc-error.js"
@@ -1756,6 +1756,8 @@ it("keeps the channel a listed conversation is in, and refuses one the schema ca
 })
 
 it("keeps an agent's ask on its row, and refuses one past the schema's bounds", async () => {
+  const choiceDetailBytes =
+    productShape("OwnerAskChoice")?.properties?.detail?.["x-utf8MaxBytes"] ?? 0
   const ask = {
     askId: "0123456789abcdef0123456789abcdef",
     question: "Ship the Safari fix?",
@@ -1790,7 +1792,7 @@ it("keeps an agent's ask on its row, and refuses one past the schema's bounds", 
       "a choice write-up past its bound",
       {
         ...ask,
-        choices: [{ ...ask.choices[0], detail: "d".repeat(2001) }, ask.choices[1]],
+        choices: [{ ...ask.choices[0], detail: "d".repeat(choiceDetailBytes + 1) }, ask.choices[1]],
       },
     ],
     [

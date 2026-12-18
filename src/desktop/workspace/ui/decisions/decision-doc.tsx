@@ -1,6 +1,8 @@
 import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
+import { useNow } from "../../../../clock"
 import { undoLabels } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
+import { ago } from "../../model/decisions"
 import {
   optionFacts,
   suggested,
@@ -36,6 +38,16 @@ export function DecisionDoc({
   const others = recommended ? order.slice(1) : order
   const facts = optionFacts(ask)
   const compared = facts.includes("effort") || facts.includes("undo")
+  const now = useNow(30_000)
+  const sections = [
+    ...(ask.background ? [{ id: "context", label: "Context" }] : []),
+    ...(recommended ? [{ id: "recommended", label: "Recommended" }] : []),
+    ...(others.length
+      ? [{ id: "options", label: recommended ? "Alternatives" : "Options" }]
+      : []),
+    ...(compared ? [{ id: "compare", label: "Side by side" }] : []),
+  ]
+  const sectionId = (id: string) => `${ask.askId}-${id}`
 
   return (
     <article className="decision-doc" data-decisions-brief={ask.askId}>
@@ -45,6 +57,9 @@ export function DecisionDoc({
           {page.field.header ? ` · ${page.field.header}` : ""}
         </p>
       ) : null}
+      <p className="decision-doc-meta">
+        {decision.title} · {ago(decision.askedAtMs, now)}
+      </p>
       <h3 className="decisions-view-question" data-decisions-question="">
         {ask.question}
       </h3>
@@ -58,8 +73,29 @@ export function DecisionDoc({
           </p>
         </div>
       ) : null}
+      {sections.length > 1 ? (
+        <nav className="decision-doc-nav" aria-label="Sections">
+          {sections.map((each) => (
+            <button
+              key={each.id}
+              type="button"
+              onClick={() =>
+                document
+                  .getElementById(sectionId(each.id))
+                  ?.scrollIntoView({ block: "start", behavior: "smooth" })
+              }
+            >
+              {each.label}
+            </button>
+          ))}
+        </nav>
+      ) : null}
       {ask.background ? (
-        <section className="decision-doc-section" data-decisions-description="">
+        <section
+          id={sectionId("context")}
+          className="decision-doc-section"
+          data-decisions-description=""
+        >
           <h4>Context</h4>
           <div className="decision-doc-prose">
             <ReplyMarkdown>{ask.background}</ReplyMarkdown>
@@ -67,7 +103,10 @@ export function DecisionDoc({
         </section>
       ) : null}
       {recommended ? (
-        <section className="decision-doc-section">
+        <section
+          id={sectionId("recommended")}
+          className="decision-doc-section decision-doc-section-recommended"
+        >
           <h4>Recommended</h4>
           <Option
             askId={ask.askId}
@@ -80,7 +119,7 @@ export function DecisionDoc({
         </section>
       ) : null}
       {others.length ? (
-        <section className="decision-doc-section">
+        <section id={sectionId("options")} className="decision-doc-section">
           <h4>{recommended ? "Alternatives" : "Options"}</h4>
           {others.map(({ choice, at }) => (
             <Option
@@ -95,7 +134,7 @@ export function DecisionDoc({
           ))}
         </section>
       ) : null}
-      {compared ? <SideBySide decision={decision} /> : null}
+      {compared ? <SideBySide id={sectionId("compare")} decision={decision} /> : null}
       {ask.steps?.length ? (
         <details className="decisions-view-block">
           <summary>
@@ -195,7 +234,7 @@ function Option({
   )
 }
 
-function SideBySide({ decision }: { decision: WaitingDecision }) {
+function SideBySide({ id, decision }: { id: string; decision: WaitingDecision }) {
   const { ask } = decision
   const rows: readonly {
     readonly name: string
@@ -212,7 +251,7 @@ function SideBySide({ decision }: { decision: WaitingDecision }) {
     },
   ]
   return (
-    <section className="decision-doc-section" data-decisions-compare="">
+    <section id={id} className="decision-doc-section" data-decisions-compare="">
       <h4>Side by side</h4>
       <div className="decision-doc-table">
         <table>

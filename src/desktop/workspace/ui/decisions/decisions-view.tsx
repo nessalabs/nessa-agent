@@ -171,9 +171,6 @@ export default function DecisionsSurface({
                 change({ type: "go", askId, listed })
               }}
             />
-            <p className="decisions-view-side-foot">
-              {waitingCount ? `${waitingCount} waiting on you` : "Nothing waiting"}
-            </p>
           </div>
         </aside>
         <section className="decisions-view-sheet">
@@ -189,15 +186,17 @@ export default function DecisionsSurface({
                 <DesktopIcon name="sidebar" />
               </Button>
             )}
-            <Button
-              variant="plain"
-              size="icon-sm"
-              aria-label="Back to the chat"
-              onClick={close}
-            >
-              <DesktopIcon name="chevronLeft" />
-            </Button>
-            <p className="decisions-view-crumb" data-decisions-count="">
+            {modal ? null : (
+              <Button
+                variant="plain"
+                size="icon-sm"
+                aria-label="Back to the chat"
+                onClick={close}
+              >
+                <DesktopIcon name="chevronLeft" />
+              </Button>
+            )}
+            <p className="decisions-view-crumb" data-decisions-count="" hidden={modal}>
               <span className="decisions-view-crumb-up">{title}</span>
               <span className="decisions-view-crumb-sep" aria-hidden="true">
                 /
@@ -215,7 +214,7 @@ export default function DecisionsSurface({
               </span>
             </p>
             <div className="decisions-view-step">
-              {suggestible > 1 || accepting ? (
+              {!modal && (suggestible > 1 || accepting) ? (
                 <Button
                   variant="plain"
                   size="28"
@@ -238,31 +237,35 @@ export default function DecisionsSurface({
                   {linkLabel}
                 </Button>
               ) : null}
-              {shown.length && !accepting ? (
+              {shown.length && !accepting && !modal ? (
                 <span className="decisions-view-of" data-decisions-of="">
                   {index + 1} / {shown.length}
                 </span>
               ) : null}
-              <Button
-                variant="plain"
-                size="icon-sm"
-                aria-label="Previous (K)"
-                disabled={index <= 0 || accepting}
-                data-decisions-step="previous"
-                onClick={() => change({ type: "step", by: -1, listed })}
-              >
-                <DesktopIcon name="chevronUp" />
-              </Button>
-              <Button
-                variant="plain"
-                size="icon-sm"
-                aria-label="Next (J)"
-                disabled={index < 0 || index >= shown.length - 1 || accepting}
-                data-decisions-step="next"
-                onClick={() => change({ type: "step", by: 1, listed })}
-              >
-                <DesktopIcon name="chevronDown" />
-              </Button>
+              {modal ? null : (
+                <>
+                  <Button
+                    variant="plain"
+                    size="icon-sm"
+                    aria-label="Previous (K)"
+                    disabled={index <= 0 || accepting}
+                    data-decisions-step="previous"
+                    onClick={() => change({ type: "step", by: -1, listed })}
+                  >
+                    <DesktopIcon name="chevronUp" />
+                  </Button>
+                  <Button
+                    variant="plain"
+                    size="icon-sm"
+                    aria-label="Next (J)"
+                    disabled={index < 0 || index >= shown.length - 1 || accepting}
+                    data-decisions-step="next"
+                    onClick={() => change({ type: "step", by: 1, listed })}
+                  >
+                    <DesktopIcon name="chevronDown" />
+                  </Button>
+                </>
+              )}
               <Button variant="plain" size="icon-sm" aria-label="Close" onClick={close}>
                 <DesktopIcon name="close" />
               </Button>

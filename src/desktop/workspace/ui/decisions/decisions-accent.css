@@ -1,9 +1,4 @@
 :root {
-  --decisions-ask: #1c1b19;
-  --decisions-on-ask: #ffffff;
-}
-
-:root.dark {
-  --decisions-ask: #ebe8e3;
-  --decisions-on-ask: #131416;
+  --decisions-ask: var(--foreground);
+  --decisions-on-ask: var(--background);
 }

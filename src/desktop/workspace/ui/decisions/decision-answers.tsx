@@ -294,18 +294,22 @@ export function DecisionAnswersProvider({
   }, [])
   useEffect(() => stopTimer, [stopTimer])
 
-  const release = useCallback(() => {
-    const held = read().held
-    stopTimer()
-    if (!held) return
-    change({ type: "release", item: held.item })
-    const decision = selectWaitingDecisions(store.getState()).find(
-      (each) =>
-        each.sessionId === held.sessionId && each.item === held.item && !each.page,
-    )
-    if (decision) void send(decision, held.text)
-    else change({ type: "refused", item: held.item, outcome: "not-asked" })
-  }, [change, read, send, stopTimer, store])
+  const release = useCallback(
+    (item?: string) => {
+      const held = read().held
+      if (item !== undefined && held?.item !== item) return
+      stopTimer()
+      if (!held) return
+      change({ type: "release", item: held.item })
+      const decision = selectWaitingDecisions(store.getState()).find(
+        (each) =>
+          each.sessionId === held.sessionId && each.item === held.item && !each.page,
+      )
+      if (decision) void send(decision, held.text)
+      else change({ type: "refused", item: held.item, outcome: "not-asked" })
+    },
+    [change, read, send, stopTimer, store],
+  )
 
   const hold = useCallback(
     (each: WaitingDecision, text: string) => {
@@ -318,8 +322,8 @@ export function DecisionAnswersProvider({
       })
       if (after === before) return false
       stopTimer()
-      if (holdMs > 0) holdTimer.current = setTimeout(release, holdMs)
-      else release()
+      if (holdMs > 0) holdTimer.current = setTimeout(() => release(each.item), holdMs)
+      else release(each.item)
       return true
     },
     [change, holdMs, release, stopTimer, store],

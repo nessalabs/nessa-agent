@@ -62,7 +62,6 @@ export function DecisionPill({
         {mode.kind === "held" ? (
           <>
             <span className="decision-pill-held" role="status" data-decisions-held="">
-              <DesktopIcon name="check" />
               <span>
                 Sending <b>{mode.words}</b>
               </span>
@@ -170,6 +169,9 @@ export function DecisionPill({
                   aria-label={`${optionLetter(at)}: ${choice.label}`}
                   title={choice.label}
                   data-decisions-choice={choice.label}
+                  data-suggested={
+                    picked.length === 0 && at === ask.recommended ? "" : undefined
+                  }
                   onClick={() => onPick(at)}
                 >
                   {optionLetter(at)}
@@ -186,7 +188,7 @@ export function DecisionPill({
                 data-decisions-choice-own=""
                 onClick={() => onOwn(true)}
               >
-                <DesktopIcon name="edit" />
+                <DesktopIcon name="ownWords" />
               </Button>
             ) : null}
             {decision.page ? null : (

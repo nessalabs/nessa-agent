@@ -1,10 +1,10 @@
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectWaitingDecisions } from "../../adapters/store/selectors"
+import { selectWaitingDecisionCount } from "../../adapters/store/selectors"
 import { openDecisions } from "../decisions/decisions-opening"
 import { SidebarRow } from "./sidebar-row"
 
 export function DecisionsRow() {
-  const waiting = useWorkspaceSelector((state) => selectWaitingDecisions(state).length)
+  const waiting = useWorkspaceSelector(selectWaitingDecisionCount)
   return (
     <SidebarRow
       className="decisions-entry"

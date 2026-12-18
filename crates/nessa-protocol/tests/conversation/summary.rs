@@ -2,8 +2,9 @@
 use super::{ConversationPreview, ConversationSummary, ConversationTitle};
 use crate::conversation::view::{
     AskEffort, AskUndo, AutoPick, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome, MAX_ASK_CHOICES,
-    MAX_ASK_DETAILS, MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES, MAX_ASK_LINE_BYTES,
-    MAX_ASK_QUESTION_BYTES, MAX_DECISION_ANSWER_BYTES, MAX_DECISION_OUTCOME_JSON_BYTES,
+    MAX_ASK_CHOICE_DETAIL_BYTES, MAX_ASK_DETAILS, MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES,
+    MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_BYTES, MAX_DECISION_ANSWER_BYTES,
+    MAX_DECISION_OUTCOME_JSON_BYTES,
 };
 
 fn preview(text: &str) -> Option<String> {
@@ -505,6 +506,24 @@ fn the_largest_ask_fits_where_asks_are_kept() {
     assert_eq!(ask.check(), Ok(()));
     let json = serde_json::to_string(&ask).unwrap();
     assert!(json.len() <= 8192, "{} bytes", json.len());
+}
+
+/// Each choice's write-up within its own bound can still make the whole ask
+/// too large to keep; the whole is refused `ask_details`, never cut.
+#[test]
+fn write_ups_each_in_bound_can_still_be_too_large_together() {
+    let mut ask = asked("0123456789abcdef0123456789abcdef", 5);
+    for choice in &mut ask.choices {
+        choice.detail = Some("w".repeat(MAX_ASK_CHOICE_DETAIL_BYTES));
+    }
+    assert_eq!(ask.check(), Ok(()));
+    for choice in &mut ask.choices {
+        choice.detail = Some("\"".repeat(MAX_ASK_CHOICE_DETAIL_BYTES));
+    }
+    assert_eq!(
+        ask.check().map_err(|refusal| refusal.code().to_owned()),
+        Err("ask_details".to_owned())
+    );
 }
 
 /// An ask kept before asks could say more reads back as it was.
