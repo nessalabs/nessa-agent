@@ -21,6 +21,13 @@ export function openGeneralSpace(): WorkspaceCommand {
   }
 }
 
+export function spinOffTab(project: string, tab: string): WorkspaceCommand {
+  return (dispatch, _getState, { newId }) =>
+    void dispatch(
+      placesActions.tabSpunOff({ project, tab, into: generalSpaceOf(newId()) }),
+    )
+}
+
 export function showLead(project: string): WorkspaceCommand {
   return (dispatch, _getState, { newId }) =>
     void dispatch(placesActions.leadShown({ project, draftId: newId() }))

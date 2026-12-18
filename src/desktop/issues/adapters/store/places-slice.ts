@@ -67,6 +67,73 @@ function change(
 }
 
 type Project = { readonly project: string }
+
+function rekeyPanes(
+  panes: PlacesState["tabPanes"],
+  from: string,
+  into: string,
+  tabs: readonly string[],
+): PlacesState["tabPanes"] {
+  const moved = tabs.filter((tab) => Object.hasOwn(panes, `${from}/${tab}`))
+  if (moved.length === 0) return panes
+  const next: Record<string, PaneLayout | null> = { ...panes }
+  for (const tab of moved) {
+    next[`${into}/${tab}`] = panes[`${from}/${tab}`] ?? null
+    delete next[`${from}/${tab}`]
+  }
+  return next
+}
+
+export function tabsMovedBetween(
+  state: PlacesState,
+  from: string,
+  into: string,
+  ids: readonly string[],
+): PlacesState {
+  if (from === into || !Object.hasOwn(state.projects, from)) return state
+  const source = tabsOf(state, from)
+  const moving = source.tabs.filter((tab) => ids.includes(tab.id))
+  if (moving.length === 0) return state
+  const target = tabsOf(state, into)
+  const kept = source.tabs.filter((tab) => !ids.includes(tab.id))
+  const front = ids.includes(source.front)
+    ? source.front
+    : (moving.at(-1)?.id ?? source.front)
+  const left: ProjectTabs = {
+    tabs: kept,
+    front: ids.includes(source.front) ? (kept.at(-1)?.id ?? source.front) : source.front,
+  }
+  const projects: Record<string, ProjectTabs> = { ...state.projects }
+  projects[from] = left
+  projects[into] = {
+    tabs: [...target.tabs.filter((tab) => !ids.includes(tab.id)), ...moving],
+    front,
+  }
+  return {
+    ...state,
+    shown: { kind: "project", project: into },
+    projects,
+    tabPanes: rekeyPanes(state.tabPanes, from, into, ids),
+  }
+}
+
+export function projectMovedBefore(
+  state: PlacesState,
+  project: string,
+  before: string | null,
+): PlacesState {
+  if (project === before || !Object.hasOwn(state.projects, project)) return state
+  const keys = Object.keys(state.projects).filter((key) => key !== project)
+  const at = before === null ? keys.length : keys.indexOf(before)
+  if (at < 0) return state
+  keys.splice(at, 0, project)
+  return {
+    ...state,
+    projects: Object.fromEntries(
+      keys.map((key) => [key, state.projects[key] as ProjectTabs]),
+    ),
+  }
+}
 type Opening = Project & { readonly draftId: string }
 
 const placesSlice = createSlice({
@@ -192,6 +259,21 @@ const placesSlice = createSlice({
             state.shown,
           )
         : state,
+    spaceMerged: (state, { payload }: PayloadAction<{ from: string; into: string }>) =>
+      tabsMovedBetween(
+        state,
+        payload.from,
+        payload.into,
+        tabsOf(state, payload.from).tabs.map((tab) => tab.id),
+      ),
+    tabSpunOff: (
+      state,
+      { payload }: PayloadAction<Project & { tab: string; into: string }>,
+    ) => tabsMovedBetween(state, payload.project, payload.into, [payload.tab]),
+    spaceMoved: (
+      state,
+      { payload }: PayloadAction<{ space: string; before: string | null }>,
+    ) => projectMovedBefore(state, payload.space, payload.before),
     tabParked: (state, { payload }: PayloadAction<Project & { tab: string }>) => {
       const tabs = tabsOf(state, payload.project)
       const tab = tabs.tabs.find((each) => each.id === payload.tab)

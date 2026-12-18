@@ -1,4 +1,5 @@
-import { useMemo, useState, type CSSProperties } from "react"
+import { useMemo, useState, type CSSProperties, type PointerEvent } from "react"
+import { createPortal } from "react-dom"
 import { Button } from "@nessa-ui/react/button"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
@@ -22,6 +23,7 @@ import {
 import { isGeneral } from "../model/general-tabs"
 import { noTabs, type ProjectTabs } from "../model/project-tabs"
 import { useStripShown, useTabLabel } from "./project-page"
+import { dragRow, type RowDrop } from "./recents-drag"
 
 type WithIssues = { issues: IssuesState }
 
@@ -45,6 +47,12 @@ export function GeneralTabs({ active }: { active: boolean }) {
     selectIssuesShown(root as unknown as WithIssues),
   )
   const [open, setOpen] = useState(true)
+  const [ghost, setGhost] = useState<{
+    label: string
+    x: number
+    y: number
+    drop: RowDrop | null
+  } | null>(null)
   const go = () => {
     sidebar?.dispatch({ type: "workspaceMoved" })
     dispatch(showContent({ content: "panes" }))
@@ -54,7 +62,7 @@ export function GeneralTabs({ active }: { active: boolean }) {
   }
   return (
     <>
-      <div className="issues-side-head" data-plain="">
+      <div className="issues-side-head" data-plain="" data-recents-zone="">
         <SectionFold
           id="issues-side-tabs"
           label="Recents"
@@ -73,7 +81,12 @@ export function GeneralTabs({ active }: { active: boolean }) {
           </button>
         ) : null}
       </div>
-      <ul className="issues-side-nav" aria-labelledby="issues-side-tabs" hidden={!open}>
+      <ul
+        className="issues-side-nav"
+        aria-labelledby="issues-side-tabs"
+        hidden={!open}
+        data-recents-zone=""
+      >
         {spaces.map((space) => (
           <GeneralRow
             key={space}
@@ -85,6 +98,20 @@ export function GeneralTabs({ active }: { active: boolean }) {
               dispatch(showProject(space))
             }}
             onClose={() => closeSpace(space)}
+            onDrag={(event, label) =>
+              dragRow(event, {
+                space,
+                onGhost: (at) => setGhost(at ? { ...at, label } : null),
+                onDrop: (drop) => {
+                  if (drop.kind === "top") {
+                    go()
+                    dispatch(
+                      issuesActions.spaceMerged({ from: space, into: drop.project }),
+                    )
+                  } else dispatch(issuesActions.spaceMoved({ space, before: drop.space }))
+                },
+              })
+            }
           />
         ))}
         <SidebarMenuItem
@@ -100,6 +127,18 @@ export function GeneralTabs({ active }: { active: boolean }) {
           New tab
         </SidebarMenuItem>
       </ul>
+      {ghost
+        ? createPortal(
+            <div
+              className="project-park-ghost"
+              data-drop={ghost.drop?.kind}
+              style={{ left: ghost.x, top: ghost.y + 22 }}
+            >
+              {ghost.drop?.kind === "top" ? `Add ${ghost.label} here` : ghost.label}
+            </div>,
+            document.body,
+          )
+        : null}
     </>
   )
 }
@@ -110,12 +149,14 @@ function GeneralRow({
   current,
   onOpen,
   onClose,
+  onDrag,
 }: {
   space: string
   tabs: ProjectTabs
   current: boolean
   onOpen: () => void
   onClose: () => void
+  onDrag: (event: PointerEvent<HTMLElement>, label: string) => void
 }) {
   const front = tabs.tabs.find((tab) => tab.id === tabs.front) ?? tabs.tabs[0]
   const label = useTabLabel(space, front, undefined)
@@ -139,6 +180,8 @@ function GeneralRow({
           <IconButton icon="close" label="Close" tone="faint" onClick={onClose} />
         </span>
       }
+      data-space={space}
+      onPointerDown={(event: PointerEvent<HTMLElement>) => onDrag(event, label.text)}
       onClick={onOpen}
     >
       {label.text}

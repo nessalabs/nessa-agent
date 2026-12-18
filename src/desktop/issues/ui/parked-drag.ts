@@ -61,6 +61,7 @@ export function dragToZone(
     onDrop,
     onMove,
     landOn,
+    elsewhere,
   }: {
     kind: "tab" | "chip"
     label: string
@@ -68,6 +69,7 @@ export function dragToZone(
     onDrop: () => void
     onMove?: (x: number, y: number) => boolean
     landOn?: string
+    elsewhere?: { readonly zone: string; readonly onDrop: () => void }
   },
 ) {
   if (event.button !== 0) return
@@ -86,6 +88,7 @@ export function dragToZone(
     window.removeEventListener("selectstart", hold, true)
     if (source.hasPointerCapture?.(pointer)) source.releasePointerCapture(pointer)
     document.body.classList.remove("is-parking")
+    document.body.classList.remove("is-spinning-off")
   }
   const capture = () => {
     try {
@@ -100,8 +103,11 @@ export function dragToZone(
     if (!moving) capture()
     moving = true
     const over = overZone(zone, at.clientX, at.clientY)
-    const reordering = !over && onMove?.(at.clientX, at.clientY) === true
-    document.body.classList.toggle("is-parking", !reordering)
+    const away =
+      !over && elsewhere !== undefined && overZone(elsewhere.zone, at.clientX, at.clientY)
+    const reordering = !over && !away && onMove?.(at.clientX, at.clientY) === true
+    document.body.classList.toggle("is-parking", !reordering && !away)
+    document.body.classList.toggle("is-spinning-off", away)
     set({
       kind,
       label,
@@ -114,6 +120,11 @@ export function dragToZone(
   const end = (at: PointerEvent) => {
     release()
     const dropped = moving && overZone(zone, at.clientX, at.clientY)
+    const awayDrop =
+      moving &&
+      !dropped &&
+      elsewhere !== undefined &&
+      overZone(elsewhere.zone, at.clientX, at.clientY)
     const target = dropped ? document.querySelector<HTMLElement>(landOn ?? zone) : null
     if (target && kind === "tab") {
       const rect = target.getBoundingClientRect()
@@ -138,6 +149,7 @@ export function dragToZone(
       setTimeout(() => source.removeEventListener("click", swallow, { capture: true }), 0)
     }
     if (dropped) onDrop()
+    else if (awayDrop) elsewhere?.onDrop()
   }
   const cancel = () => {
     release()

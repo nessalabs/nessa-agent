@@ -373,6 +373,31 @@
   margin-bottom: var(--desktop-gutter);
 }
 
+.project-page[data-mock] .project-chat .workspace-terminal-pane:not([data-multi]) {
+  position: relative;
+  padding-top: 12px;
+
+  & .workspace-pane-header {
+    position: absolute;
+    z-index: 2;
+    right: 8px;
+    bottom: 8px;
+    margin: 0;
+    opacity: 0;
+    transition: opacity var(--desktop-fast) var(--desktop-ease);
+  }
+
+  &:hover .workspace-pane-header,
+  & .workspace-pane-header:focus-within {
+    opacity: 1;
+  }
+
+  & .workspace-pane-actions [aria-label="End Terminal"],
+  & .workspace-pane-actions [aria-label="Close"] {
+    display: none;
+  }
+}
+
 .project-tab-sound {
   flex: none;
   width: 13px;
@@ -999,4 +1024,14 @@ body.is-parking * {
 
 .project-page[data-stripless] > .project-tab-body {
   margin-top: 8px;
+}
+
+.project-page[data-drop-top] > .project-tab-body,
+.project-page[data-drop-top] > .project-tabs {
+  box-shadow: inset 0 2px 0 var(--nessa-chat-accent-ink);
+}
+
+body.is-spinning-off [data-recents-zone] {
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  border-radius: 8px;
 }

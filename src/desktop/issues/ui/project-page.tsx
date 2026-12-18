@@ -48,6 +48,7 @@ import {
   askInNewChat,
   closeTab,
   selectTab,
+  spinOffTab,
   unparkTab,
 } from "../adapters/store/project-tabs-commands"
 import { SampleBrowser } from "../../browser/sample-browser"
@@ -242,6 +243,7 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       ref={page}
       className="project-page"
       data-project={project}
+      data-mock={projectMockOn || undefined}
       data-front={front?.kind ?? "lead"}
       data-parked-front={parked ? "" : undefined}
       data-stripless={stripless ? "" : undefined}
@@ -612,6 +614,7 @@ function TabStrip({
           onSelect={choose}
           onClose={shut}
           onPark={(id) => dispatch(issuesActions.tabParked({ project, tab: id }))}
+          onSpinOff={(id) => dispatch(spinOffTab(project, id))}
           onReorder={(id, x, y) => {
             const index = reorderIndex(id, x, y)
             if (index === null) return false
@@ -745,6 +748,7 @@ function ProjectTabButton({
   onSelect,
   onClose,
   onPark,
+  onSpinOff,
   onReorder,
   closeChord,
   onHover,
@@ -753,6 +757,7 @@ function ProjectTabButton({
   project: string
   tab: ProjectTab
   onPark?: (id: string) => void
+  onSpinOff: (id: string) => void
   onReorder?: (id: string, x: number, y: number) => boolean
   favicon: string | null | undefined
   fresh: boolean
@@ -795,6 +800,12 @@ function ProjectTabButton({
                 landOn: ".project-park",
                 onDrop: () => onPark(tab.id),
                 onMove: (x, y) => onReorder?.(tab.id, x, y) ?? false,
+                elsewhere: projectMockOn
+                  ? {
+                      zone: "[data-recents-zone]",
+                      onDrop: () => onSpinOff(tab.id),
+                    }
+                  : undefined,
               })
           : undefined
       }
