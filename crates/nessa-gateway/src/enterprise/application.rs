@@ -243,6 +243,7 @@ pub struct OwnTeam {
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum OwnTeamsRefused {
     NoView,
+    ViewTooOld,
     RegistryUnavailable,
 }
 
@@ -297,13 +298,17 @@ impl EnterpriseLink {
     pub async fn own_teams(
         &self,
         registry: &dyn OrganizationRegistry,
+        now_ms: u64,
     ) -> Result<Vec<OwnTeam>, OwnTeamsRefused> {
-        let Some(view) = self.cache.held() else {
-            return Err(OwnTeamsRefused::NoView);
-        };
         let Ok(snapshot) = registry.snapshot(&self.organization).await else {
             return Err(OwnTeamsRefused::RegistryUnavailable);
         };
+        let Some(view) = self.cache.held() else {
+            return Err(OwnTeamsRefused::NoView);
+        };
+        if !fresh(&view, now_ms) {
+            return Err(OwnTeamsRefused::ViewTooOld);
+        }
         let listed = members_of(&view, &self.organization, &self.own, &snapshot.people).listed;
         Ok(snapshot
             .teams

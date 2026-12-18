@@ -1,3 +1,4 @@
+use super::owners::{within_frame, FRAME_ROOM};
 use super::socket::{failure, failure_with_details, success};
 use super::state::ProductRouteState;
 use crate::enterprise::application::{
@@ -10,7 +11,7 @@ use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession}
 use nessa_auth::domain::{DirectoryListing, MembershipRole, OrganizationId, OrganizationRule};
 use nessa_enterprise::domain::{
     directory_page, directory_teams as listed_teams, DirectoryCursor, DirectoryQuery, DirectoryRow,
-    EnterpriseView, OrgPolicy, OrgState, Refusal,
+    OrgPolicy, OrgState, PersonId, Refusal, DIRECTORY_PAGE, MAX_PUBLISHED_TEAMS,
 };
 use nessa_protocol::product::generated::{
     DirectoryErrorCode, DirectoryOrganization, DirectoryPerson, DirectorySearchParams,
@@ -259,39 +260,27 @@ pub(super) async fn set_rule(
 #[path = "enterprise_tests.rs"]
 mod tests;
 
-const DIRECTORY_PAGE_BYTES: usize = 49_152;
+const CURSOR_ROOM: usize = nessa_enterprise::domain::MAX_CURSOR_BYTES + 32;
 
 fn directory_failure(request_id: &str, code: DirectoryErrorCode) -> OutgoingMessage {
     failure(request_id, code.as_str())
 }
 
-fn held_view(
+async fn directory_link(
     state: &ProductRouteState,
+    session: &AuthenticatedSession,
     request_id: &str,
-) -> Result<(Arc<LinkedOrganization>, EnterpriseView), OutgoingMessage> {
-    let Some(linked) = state.accounts.enterprise.clone() else {
-        return Err(directory_failure(
-            request_id,
-            DirectoryErrorCode::EnterpriseNotConfigured,
-        ));
-    };
-    let Some(view) = linked.link.cache().held() else {
-        return Err(directory_failure(
-            request_id,
-            DirectoryErrorCode::EnterpriseUnavailable,
-        ));
-    };
-    Ok((linked, view))
-}
-
-fn wire_size<T: serde::Serialize>(request_id: &str, answer: &T) -> usize {
-    success(request_id, answer)
-        .to_wire_text()
-        .map_or(usize::MAX, |wire| wire.len())
-}
-
-fn added_size<T: serde::Serialize>(row: &T, first: bool) -> usize {
-    serde_json::to_string(row).map_or(usize::MAX, |text| text.len() + usize::from(!first))
+) -> Result<Arc<LinkedOrganization>, OutgoingMessage> {
+    match super::read_access::paired_binding(state, session).await {
+        Ok(None) => {}
+        Ok(Some(_)) => return Err(failure(request_id, "forbidden")),
+        Err(code) => return Err(failure(request_id, code)),
+    }
+    state
+        .accounts
+        .enterprise
+        .clone()
+        .ok_or_else(|| directory_failure(request_id, DirectoryErrorCode::EnterpriseNotConfigured))
 }
 
 fn directory_person(row: &DirectoryRow<'_>) -> DirectoryPerson {
@@ -311,10 +300,22 @@ fn directory_person(row: &DirectoryRow<'_>) -> DirectoryPerson {
     }
 }
 
+fn person_ids<'a>(members: impl IntoIterator<Item = &'a PersonId>) -> Vec<String> {
+    members
+        .into_iter()
+        .map(|person| person.as_str().to_owned())
+        .collect()
+}
+
 pub(super) async fn directory_search(
     state: &ProductRouteState,
+    session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
+    let linked = match directory_link(state, session, &frame.id).await {
+        Ok(linked) => linked,
+        Err(refused) => return refused,
+    };
     let Ok(params) = serde_json::from_value::<DirectorySearchParams>(frame.params) else {
         return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest);
     };
@@ -326,9 +327,8 @@ pub(super) async fn directory_search(
         Some(Ok(cursor)) => Some(cursor),
         Some(Err(_)) => return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest),
     };
-    let view = match held_view(state, &frame.id) {
-        Ok((_, view)) => view,
-        Err(refused) => return refused,
+    let Some(view) = linked.link.cache().held() else {
+        return directory_failure(&frame.id, DirectoryErrorCode::EnterpriseUnavailable);
     };
     let Ok(page) = directory_page(
         &view,
@@ -338,31 +338,18 @@ pub(super) async fn directory_search(
     ) else {
         return directory_failure(&frame.id, DirectoryErrorCode::DirectoryViewTooOld);
     };
-    let mut answer = DirectorySearchResult {
-        people: Vec::new(),
-        after: None,
-    };
-    let mut size = wire_size(&frame.id, &answer);
-    let mut last = None;
-    let mut cut = false;
-    for row in &page.people {
-        let person = directory_person(row);
-        let row_size = added_size(&person, answer.people.is_empty())
-            .saturating_add(row.key.encode().len() + 2);
-        if size.saturating_add(row_size) > DIRECTORY_PAGE_BYTES {
-            cut = true;
-            break;
-        }
-        size = size.saturating_add(row_size);
-        answer.people.push(person);
-        last = Some(&row.key);
-    }
-    answer.after = if cut {
-        last.map(DirectoryCursor::encode)
-    } else {
+    let rows: Vec<DirectoryPerson> = page.people.iter().map(directory_person).collect();
+    let (people, whole) = within_frame(rows, DIRECTORY_PAGE, FRAME_ROOM - CURSOR_ROOM);
+    let after = if whole {
         page.after.as_ref().map(DirectoryCursor::encode)
+    } else {
+        people
+            .len()
+            .checked_sub(1)
+            .and_then(|last| page.people.get(last))
+            .map(|row| row.key.encode())
     };
-    success(&frame.id, &answer)
+    success(&frame.id, &DirectorySearchResult { people, after })
 }
 
 pub(super) async fn directory_teams(
@@ -370,36 +357,43 @@ pub(super) async fn directory_teams(
     session: &AuthenticatedSession,
     frame: RequestFrame,
 ) -> OutgoingMessage {
+    let linked = match directory_link(state, session, &frame.id).await {
+        Ok(linked) => linked,
+        Err(refused) => return refused,
+    };
     let Ok(params) = serde_json::from_value::<DirectoryTeamsParams>(frame.params) else {
         return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest);
     };
     let Ok(organization) = OrganizationId::new(params.organization) else {
         return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest);
     };
-    let (linked, view) = match held_view(state, &frame.id) {
-        Ok(found) => found,
-        Err(refused) => return refused,
-    };
-    let mut teams: Vec<DirectoryTeam> = if organization == *session.context().organization_id() {
-        match linked.link.own_teams(linked.registry.as_ref()).await {
+    let now_ms = state.clock.unix_milliseconds();
+    let mut teams: Vec<DirectoryTeam> = if organization == *linked.link.organization() {
+        match linked
+            .link
+            .own_teams(linked.registry.as_ref(), now_ms)
+            .await
+        {
             Ok(own) => own
                 .into_iter()
                 .map(|team| DirectoryTeam {
                     group: team.group.as_str().to_owned(),
                     name: team.name.as_str().to_owned(),
-                    members: team
-                        .members
-                        .iter()
-                        .map(|person| person.as_str().to_owned())
-                        .collect(),
+                    members: Some(person_ids(&team.members)),
                 })
                 .collect(),
+            Err(OwnTeamsRefused::ViewTooOld) => {
+                return directory_failure(&frame.id, DirectoryErrorCode::DirectoryViewTooOld)
+            }
             Err(OwnTeamsRefused::NoView | OwnTeamsRefused::RegistryUnavailable) => {
                 return directory_failure(&frame.id, DirectoryErrorCode::EnterpriseUnavailable)
             }
         }
     } else {
-        let Ok(listed) = listed_teams(&view, &organization, state.clock.unix_milliseconds()) else {
+        let Some(view) = linked.link.cache().held() else {
+            return directory_failure(&frame.id, DirectoryErrorCode::EnterpriseUnavailable);
+        };
+        let Ok(listed) = listed_teams(&view, &organization, now_ms) else {
             return directory_failure(&frame.id, DirectoryErrorCode::DirectoryViewTooOld);
         };
         listed
@@ -407,30 +401,11 @@ pub(super) async fn directory_teams(
             .map(|found| DirectoryTeam {
                 group: found.team.group.as_str().to_owned(),
                 name: found.team.name.as_str().to_owned(),
-                members: found
-                    .members
-                    .into_iter()
-                    .flatten()
-                    .map(|person| person.as_str().to_owned())
-                    .collect(),
+                members: found.members.map(person_ids),
             })
             .collect()
     };
     teams.sort_by(|a, b| (&a.name, &a.group).cmp(&(&b.name, &b.group)));
-    let offered = teams.len();
-    let mut answer = DirectoryTeamsResult {
-        teams: Vec::new(),
-        complete: false,
-    };
-    let mut size = wire_size(&frame.id, &answer);
-    for team in teams {
-        let team_size = added_size(&team, answer.teams.is_empty());
-        if size.saturating_add(team_size) > DIRECTORY_PAGE_BYTES {
-            break;
-        }
-        size = size.saturating_add(team_size);
-        answer.teams.push(team);
-    }
-    answer.complete = answer.teams.len() == offered;
-    success(&frame.id, &answer)
+    let (teams, complete) = within_frame(teams, MAX_PUBLISHED_TEAMS, FRAME_ROOM);
+    success(&frame.id, &DirectoryTeamsResult { teams, complete })
 }

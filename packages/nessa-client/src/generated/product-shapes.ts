@@ -2170,7 +2170,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   DirectoryShareResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991}},"required":["revision"]}',
   DirectoryTeam:
-    '{"type":["object"],"additionalProperties":false,"required":["group","name","members"],"properties":{"group":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":80},"members":{"type":["array"],"items":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128}}}}',
+    '{"type":["object"],"additionalProperties":false,"required":["group","name","members"],"properties":{"group":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":80},"members":{"type":["array","null"],"items":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128}}}}',
   DirectoryTeamsParams:
     '{"type":["object"],"additionalProperties":false,"required":["organization"],"properties":{"organization":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}}}',
   DirectoryTeamsResult:

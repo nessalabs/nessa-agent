@@ -10560,7 +10560,8 @@ pub struct DirectoryTeamsParams {
 pub struct DirectoryTeam {
     pub group: String,
     pub name: String,
-    pub members: Vec<String>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub members: Option<Vec<String>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

@@ -1,5 +1,5 @@
 use super::record::PersonRecord;
-use super::values::{Directory, OrgState, PersonId, Standing};
+use super::values::{PersonId, Standing};
 use super::view::{fresh, EnterpriseView, OrgEntry, TeamEntry};
 use nessa_auth::domain::{DomainError, OrganizationId};
 use std::collections::BTreeSet;
@@ -99,12 +99,6 @@ pub struct DirectoryPage<'a> {
     pub after: Option<DirectoryCursor>,
 }
 
-fn shown_org(view: &EnterpriseView, entry: &OrgEntry) -> bool {
-    entry.organization == *view.organization()
-        || (entry.state == OrgState::Joined
-            && entry.effective_policy.directory == Directory::Listed)
-}
-
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum DirectoryRefused {
     ViewTooOld,
@@ -139,7 +133,8 @@ pub fn directory_page<'a>(
                 .orgs()
                 .iter()
                 .filter(|entry| {
-                    shown_org(view, entry) && view.is_member(person.id(), &entry.organization)
+                    view.names(&entry.organization)
+                        && view.is_member(person.id(), &entry.organization)
                 })
                 .collect();
             organizations.sort_by_key(|entry| entry.organization != *view.organization());
@@ -171,7 +166,7 @@ pub fn directory_teams<'a>(
     Ok(view
         .teams()
         .iter()
-        .filter(|team| team.organization == *organization)
+        .filter(|team| team.organization == *organization && view.names(organization))
         .map(|team| DirectoryTeam {
             team,
             members: view

@@ -1168,3 +1168,29 @@ fn spec_entdir_008_sibling_teams_only_while_listed() {
         .unwrap()
         .is_empty());
 }
+
+#[test]
+fn spec_entdir_004_removed_never_listed() {
+    let record = build(&listed_case(Directory::Listed));
+    let suspended = commit(
+        record,
+        Actor::Person(p(1)),
+        Change::Suspend { person: p(3) },
+    );
+    let removed = commit(
+        suspended,
+        Actor::Person(p(1)),
+        Change::Remove { person: p(2) },
+    );
+    let view = view_for(&removed, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    assert!(
+        view.person(&p(2)).is_some(),
+        "the view still holds the removed person"
+    );
+    let found = found_ids(&view, "");
+    assert!(!found.contains(&p(2)), "a removed person is never listed");
+    assert!(
+        found.contains(&p(3)),
+        "a suspended person is listed with their standing"
+    );
+}

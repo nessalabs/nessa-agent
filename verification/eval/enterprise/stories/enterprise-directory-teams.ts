@@ -29,7 +29,7 @@ export default story(
     const teams = await waitFor(
       () => ada.enterprise.teams({ organization: own.organizationId }),
       (answer) =>
-        answer.teams.some((team) => team.group === groupId && team.members.length === 1),
+        answer.teams.some((team) => team.group === groupId && team.members?.length === 1),
       abort,
       "the new team with its member",
     )

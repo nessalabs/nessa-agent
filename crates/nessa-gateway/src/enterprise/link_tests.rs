@@ -843,7 +843,11 @@ async fn spec_entdir_008_own_teams_from_registry() {
     let mut moved = snapshot(2, &[5, 6, 7]);
     moved.teams[0].members = vec![principal(6), principal(7)];
     world.registry.set(moved);
-    let teams = world.link.own_teams(&world.registry).await.unwrap();
+    let teams = world
+        .link
+        .own_teams(&world.registry, world.clock.0.load(Ordering::SeqCst))
+        .await
+        .unwrap();
     assert_eq!(teams.len(), 1);
     assert_eq!(teams[0].name.as_str(), "Design");
     assert_eq!(
@@ -851,9 +855,18 @@ async fn spec_entdir_008_own_teams_from_registry() {
         world.person_of(&world.held(), "sub-6").into_iter().collect(),
         "the registry's members now, by the person ids the view lists; a member not yet bound is left out"
     );
+    let late = world.held().issued_at_ms() + DEFAULT_MAX_AGE_MS + 1;
+    assert_eq!(
+        world.link.own_teams(&world.registry, late).await,
+        Err(OwnTeamsRefused::ViewTooOld),
+        "a view past its maximum age names nobody"
+    );
     world.registry.down.store(true, Ordering::SeqCst);
     assert_eq!(
-        world.link.own_teams(&world.registry).await,
+        world
+            .link
+            .own_teams(&world.registry, world.clock.0.load(Ordering::SeqCst))
+            .await,
         Err(OwnTeamsRefused::RegistryUnavailable)
     );
 }

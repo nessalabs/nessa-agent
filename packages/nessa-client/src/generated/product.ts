@@ -9358,7 +9358,7 @@ export interface ConversationSwitchAgentResult {
   /** Approval preset committed by this switch. */
   approvalMode?: ApprovalMode
 }
-/** Why the gateway refused a directory method; nothing changed. invalid_request: the query is longer than 128 characters or has control characters, or after is not a cursor a page answered. enterprise_not_configured: this gateway runs no organization link. enterprise_unavailable: the gateway holds no enterprise view yet, or (directory.teams of the caller's own organization) the registry could not be read. directory_view_too_old: the held view is older than its maximum age, so it may still list people who are no longer findable; the gateway is fetching a newer one, ask again. */
+/** Why the gateway refused a directory method; nothing changed. invalid_request: the query is longer than 128 characters or has control characters, or after is not a cursor a page answered. enterprise_not_configured: this gateway runs no organization link. enterprise_unavailable: the gateway holds no enterprise view yet, or (directory.teams of the caller's own organization) the registry could not be read. forbidden (not in this list, shared by every method): a paired device asked; the directory is for the person's own window. directory_view_too_old: the held view is older than its maximum age, so it may still list people who are no longer findable; the gateway is fetching a newer one, ask again. */
 export const DirectoryErrorCode = {
   InvalidRequest: "invalid_request",
   EnterpriseNotConfigured: "enterprise_not_configured",
@@ -9396,7 +9396,7 @@ export interface DirectoryPerson {
 }
 /** One page of directory.search, sorted by name and then person id, read from the enterprise view the gateway holds: only people that view holds (the caller's organization's members, members of Joined Listed organizations, and people the caller's organization shares with). */
 export interface DirectorySearchResult {
-  /** At most 32 people; fewer when the next would not fit the page's bytes. */
+  /** At most 32 people; fewer when the next would not fit one frame. */
   people: DirectoryPerson[]
   /** Pass it back as after for the next page; null on the last page. */
   after: string | null
@@ -9412,8 +9412,8 @@ export interface DirectoryTeam {
   group: string
   /** The team's name. */
   name: string
-  /** Every member, the team's sub-teams included, by enterprise id. For the caller's own organization: every member the enterprise has bound. For another organization: its members only while the caller's organization shares with the team, otherwise empty. */
-  members: string[]
+  /** Every member, the team's sub-teams included, by enterprise id. For the caller's own organization: its members now, as its registry holds them, except one the enterprise has not bound yet. For another organization: null unless the caller's organization shares with the team. */
+  members: string[] | null
 }
 /** An organization's teams, sorted by name. The caller's own organization's teams come from its registry; another organization's only while the held view names them, which it does while that organization is Joined and Listed, so a Hidden or unknown organization answers no teams. */
 export interface DirectoryTeamsResult {

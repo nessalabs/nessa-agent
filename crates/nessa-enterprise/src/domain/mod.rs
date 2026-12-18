@@ -33,7 +33,7 @@ pub use values::{
 };
 pub(crate) use view::{apply_view, CheckedChain};
 pub use view::{
-    fresh, not_modified, view_for, AuthorityRotation, Dropped, EnterpriseView, HeldMark,
+    fresh, names_to, not_modified, view_for, AuthorityRotation, Dropped, EnterpriseView, HeldMark,
     Membership, OrgEntry, PinnedKeys, SignedRotation, TeamEntry, TeamMembers, ViewApplied,
     ViewOffer, ViewParts, DEFAULT_MAX_AGE_MS, MAX_KEPT_ROTATIONS, SIGNATURE_BYTES,
 };
