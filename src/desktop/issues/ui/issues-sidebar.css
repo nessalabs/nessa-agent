@@ -104,6 +104,52 @@
   min-width: 0;
 }
 
+.issues-side-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.issues-side-fold svg {
+  transition: transform var(--desktop-fast) var(--desktop-ease);
+}
+
+.issues-side-fold[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+.issues-side-fold:hover {
+  color: var(--foreground);
+}
+
+.issues-side-clear {
+  flex: none;
+  margin-left: auto;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--desktop-faint);
+  font: inherit;
+  opacity: 0;
+  transition:
+    opacity var(--desktop-fast) var(--desktop-ease),
+    color var(--desktop-fast) var(--desktop-ease);
+}
+
+.issues-side-clear:hover {
+  color: var(--foreground);
+}
+
+.issues-side-head:hover .issues-side-clear,
+.issues-side-head:focus-within .issues-side-clear {
+  opacity: 1;
+}
+
 .issues-side-add {
   opacity: 0;
   transition: opacity var(--desktop-fast) ease;

@@ -37,7 +37,7 @@ import { gatewayStatusLabel, readsFrom } from "../../workspace/model/gateway-id"
 import { ComputerSwitch } from "./computer-switch"
 import { useComputers } from "./computers"
 import { projectMockOn } from "../../model/project-mock"
-import { GeneralTabs, useGeneralShown } from "./general-tabs"
+import { GeneralTabs, SectionFold, useGeneralShown } from "./general-tabs"
 import "./issues-sidebar.css"
 
 type Place = "tasks" | { project: string }
@@ -182,6 +182,7 @@ function ProjectGroupRows({
   const addLabel = heading === "computer" ? `New project on ${name}` : "New project"
   const add = status === null && heading !== null
   const [expanded, setExpanded] = useState(false)
+  const [folded, setFolded] = useState(false)
   const folds = projectMockOn && channels.length > shortList + 1
   const shownChannels =
     folds && !expanded
@@ -194,8 +195,23 @@ function ProjectGroupRows({
   return (
     <>
       {heading ? (
-        <div className="issues-side-head" data-computer={computer?.kind}>
-          <span id={headId}>{name}</span>
+        <div
+          className="issues-side-head"
+          data-computer={computer?.kind}
+          data-plain={projectMockOn ? "" : undefined}
+        >
+          {projectMockOn ? (
+            <span>
+              <SectionFold
+                id={headId}
+                label={name}
+                open={!folded}
+                onToggle={() => setFolded((was) => !was)}
+              />
+            </span>
+          ) : (
+            <span id={headId}>{name}</span>
+          )}
           {status ? <span className="issues-side-status">{status}</span> : null}
           {add ? (
             <IconButton
@@ -212,6 +228,7 @@ function ProjectGroupRows({
       <ul
         className="issues-side-nav"
         data-offline={status !== null || undefined}
+        hidden={folded}
         aria-labelledby={heading ? headId : undefined}
         aria-label={heading ? undefined : "Projects"}
       >

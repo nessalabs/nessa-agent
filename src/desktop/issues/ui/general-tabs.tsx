@@ -1,4 +1,4 @@
-import type { CSSProperties } from "react"
+import { useState, type CSSProperties } from "react"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { IconButton } from "../../ui/icon-button"
@@ -27,6 +27,7 @@ export function GeneralTabs({ active }: { active: boolean }) {
   const tabs = useWorkspaceSelector((root) =>
     selectProjectTabs(root as unknown as WithIssues, generalSpace),
   )
+  const [open, setOpen] = useState(true)
   const go = () => {
     sidebar?.dispatch({ type: "workspaceMoved" })
     dispatch(showContent({ content: "panes" }))
@@ -34,9 +35,25 @@ export function GeneralTabs({ active }: { active: boolean }) {
   return (
     <>
       <div className="issues-side-head" data-plain="">
-        <span id="issues-side-tabs">Tabs</span>
+        <SectionFold
+          id="issues-side-tabs"
+          label="Tabs"
+          open={open}
+          onToggle={() => setOpen((was) => !was)}
+        />
+        {tabs.tabs.length > 0 ? (
+          <button
+            type="button"
+            className="issues-side-clear"
+            onClick={() => {
+              for (const tab of tabs.tabs) dispatch(closeTab(generalSpace, tab.id))
+            }}
+          >
+            Clear
+          </button>
+        ) : null}
       </div>
-      <ul className="issues-side-nav" aria-labelledby="issues-side-tabs">
+      <ul className="issues-side-nav" aria-labelledby="issues-side-tabs" hidden={!open}>
         {tabs.tabs.map((tab) => (
           <GeneralRow
             key={tab.id}
@@ -104,4 +121,29 @@ export function useGeneralShown(): boolean {
     selectIssuesShown(root as unknown as WithIssues),
   )
   return shown.kind === "project" && shown.project === generalSpace
+}
+
+export function SectionFold({
+  id,
+  label,
+  open,
+  onToggle,
+}: {
+  id: string
+  label: string
+  open: boolean
+  onToggle: () => void
+}) {
+  return (
+    <button
+      type="button"
+      id={id}
+      className="issues-side-fold"
+      aria-expanded={open}
+      onClick={onToggle}
+    >
+      {label}
+      <DesktopIcon name="chevronDown" size={13} />
+    </button>
+  )
 }
