@@ -268,10 +268,11 @@
   text-align: center;
 }
 
-[data-slot="sidebar-menu-item-row"]:not(:hover, :focus-within)
+[data-slot="sidebar-menu-item-row"]:not(:hover, :has(:focus-visible))
   .issues-side-space-end
   .desktop-icon-button,
-[data-slot="sidebar-menu-item-row"]:is(:hover, :focus-within) .issues-side-space-count {
+[data-slot="sidebar-menu-item-row"]:is(:hover, :has(:focus-visible))
+  .issues-side-space-count {
   visibility: hidden;
 }
 
