@@ -10,7 +10,8 @@ use nessa_enterprise::application::{
 };
 use nessa_enterprise::domain::{
     Acceptance, Actor, AuditEntry, Change, EnterpriseId, EnterpriseRecord, HeldMark, InviteId,
-    JoiningPeople, Milliseconds, OrgName, PersonId, Refusal, Revision, DEFAULT_MAX_AGE_MS,
+    JoiningPeople, Milliseconds, OrgName, PersonId, Refusal, Revision, ShareSubject,
+    DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -27,7 +28,7 @@ const ORGS: [&str; 3] = ["o1", "o2", "o3"];
 static SIGNER: LazyLock<Arc<AuthoritySigner>> =
     LazyLock::new(|| Arc::new(AuthoritySigner::ephemeral("ent-e").unwrap()));
 
-struct Counter(AtomicU8);
+struct Counter(AtomicU8, AtomicU8);
 
 impl EnterpriseIdSource for Counter {
     fn person_id(&self) -> PersonId {
@@ -39,7 +40,7 @@ impl EnterpriseIdSource for Counter {
     }
 
     fn invite_id(&self) -> InviteId {
-        invite(&format!("invite-{}", self.0.fetch_add(1, Ordering::SeqCst)))
+        invite(&format!("invite-{}", self.1.fetch_add(1, Ordering::SeqCst)))
     }
 }
 
@@ -160,7 +161,7 @@ fn calls_over(store: Arc<dyn EnterpriseStore>, feed: Arc<dyn EnterpriseFeed>) ->
         store,
         feed,
         policy(),
-        Arc::new(Counter(AtomicU8::new(0))),
+        Arc::new(Counter(AtomicU8::new(0), AtomicU8::new(0))),
         signer(),
     )
 }
@@ -226,13 +227,8 @@ impl Oracle {
         }
     }
 
-    async fn write(
-        &self,
-        caller: &OrganizationId,
-        held: &OrganizationId,
-        change: Change,
-    ) -> Answer {
-        match self.held(held).await {
+    async fn write(&self, caller: &OrganizationId, change: Change) -> Answer {
+        match self.held(caller).await {
             Ok(enterprise) => stored(
                 self.authority
                     .apply_current(&enterprise, &Actor::Organization(caller.clone()), &change)
@@ -252,17 +248,23 @@ impl Oracle {
                     expected, change, ..
                 },
             ) => {
-                let AdminChange::Invite {
-                    organization_name,
-                    expires_at_ms,
-                } = change
-                else {
-                    panic!("the programs send only invites as admin changes");
-                };
-                let change = Change::Invite {
-                    invite: self.authority.ids().invite_id(),
-                    organization_name,
-                    expires_at_ms,
+                let change = match change {
+                    AdminChange::Invite {
+                        organization_name,
+                        expires_at_ms,
+                    } => Change::Invite {
+                        invite: self.authority.ids().invite_id(),
+                        organization_name,
+                        expires_at_ms,
+                    },
+                    AdminChange::Rename {
+                        person,
+                        display_name,
+                    } => Change::Rename {
+                        person,
+                        display_name,
+                    },
+                    other => panic!("the programs do not send {other:?}"),
                 };
                 stored(
                     self.authority
@@ -312,12 +314,38 @@ impl Oracle {
                 false,
             ),
             (Caller::Organization(caller), Call::Leave { organization }) => {
-                self.write(
-                    caller,
-                    &organization.clone(),
-                    Change::Leave { organization },
-                )
-                .await
+                self.write(caller, Change::Leave { organization }).await
+            }
+            (Caller::Organization(caller), Call::Publish { publication }) => {
+                self.write(caller, Change::Publish { publication }).await
+            }
+            (
+                Caller::Organization(caller),
+                Call::Offer {
+                    subject,
+                    offer_revision,
+                },
+            ) => {
+                let change = Change::Offer {
+                    resource_org: caller.clone(),
+                    subject,
+                    offer_revision,
+                };
+                self.write(caller, change).await
+            }
+            (
+                Caller::Organization(caller),
+                Call::WithdrawOffer {
+                    subject,
+                    offer_revision,
+                },
+            ) => {
+                let change = Change::WithdrawOffer {
+                    resource_org: caller.clone(),
+                    subject,
+                    offer_revision,
+                };
+                self.write(caller, change).await
             }
             (
                 Caller::Organization(caller),
@@ -384,7 +412,7 @@ async fn revision_of(side: &Side) -> Revision {
 }
 
 async fn step(rng: &mut Seeded, side: &Side, invites: &mut Vec<InviteId>) -> (Caller, Call) {
-    match rng.below(6) {
+    match rng.below(10) {
         0 => {
             let current = revision_of(side).await;
             let expected = if rng.below(4) == 0 {
@@ -420,10 +448,53 @@ async fn step(rng: &mut Seeded, side: &Side, invites: &mut Vec<InviteId>) -> (Ca
             )
         }
         2 => {
-            let organization = rng.org();
+            let caller = rng.org();
+            let organization = if rng.below(3) == 0 {
+                rng.org()
+            } else {
+                caller.clone()
+            };
+            (Caller::Organization(caller), Call::Leave { organization })
+        }
+        6 => {
+            let caller = rng.org();
+            let organization = if rng.below(3) == 0 {
+                rng.org()
+            } else {
+                caller.clone()
+            };
+            let seed = [11, 12, 20][usize::try_from(rng.below(3)).unwrap()];
+            let publication = Published::new(rng.below(3) + 1).build(&organization, seed);
+            (Caller::Organization(caller), Call::Publish { publication })
+        }
+        7 | 8 => {
+            let subject = ShareSubject::Person(person(1 + u8::try_from(rng.below(2)).unwrap()));
+            let offer_revision = Revision::new(rng.below(3) + 1).unwrap();
+            let call = if rng.below(2) == 0 {
+                Call::Offer {
+                    subject,
+                    offer_revision,
+                }
+            } else {
+                Call::WithdrawOffer {
+                    subject,
+                    offer_revision,
+                }
+            };
+            (Caller::Organization(rng.org()), call)
+        }
+        9 => {
+            let expected = revision_of(side).await;
             (
-                Caller::Organization(organization.clone()),
-                Call::Leave { organization },
+                admin_caller(),
+                Call::Admin {
+                    session: String::new(),
+                    expected,
+                    change: AdminChange::Rename {
+                        person: person(1 + u8::try_from(rng.below(2)).unwrap()),
+                        display_name: named("Renamed"),
+                    },
+                },
             )
         }
         3 | 4 => {
@@ -465,7 +536,7 @@ async fn program(kind: Kind, seed: u64) {
         authority: Authority::new(
             direct.store.clone(),
             policy(),
-            Arc::new(Counter(AtomicU8::new(0))),
+            Arc::new(Counter(AtomicU8::new(0), AtomicU8::new(0))),
         ),
         store: direct.store.clone(),
         signer: SIGNER.clone(),
@@ -522,6 +593,7 @@ struct Faulty {
     inner: Arc<dyn Stores>,
     conflicts: bool,
     unread: bool,
+    unread_record: bool,
     gone: Option<EnterpriseId>,
     attempts: AtomicUsize,
 }
@@ -533,7 +605,7 @@ impl EnterpriseStore for Faulty {
     }
 
     async fn read(&self, enterprise: &EnterpriseId) -> StoreRead<Option<EnterpriseRecord>> {
-        if self.unread {
+        if self.unread || self.unread_record {
             return Err(StoreUnavailable);
         }
         self.inner.read(enterprise).await
@@ -576,17 +648,27 @@ impl EnterpriseStore for Faulty {
     }
 }
 
-async fn faulty(
-    kind: Kind,
+#[derive(Default)]
+struct Fault {
     conflicts: bool,
     unread: bool,
-    gone: Option<&str>,
-) -> Option<(Side, Arc<Faulty>, AuthorityCalls)> {
+    unread_record: bool,
+    gone: Option<&'static str>,
+}
+
+async fn faulty(kind: Kind, fault: Fault) -> Option<(Side, Arc<Faulty>, AuthorityCalls)> {
+    let Fault {
+        conflicts,
+        unread,
+        unread_record,
+        gone,
+    } = fault;
     let side = Side::open(kind).await?;
     let store = Arc::new(Faulty {
         inner: side.store.clone(),
         conflicts,
         unread,
+        unread_record,
         gone: gone.map(enterprise),
         attempts: AtomicUsize::new(0),
     });
@@ -602,7 +684,15 @@ fn code_of(answer: Answer) -> ErrorCode {
 }
 
 async fn busy_after_retries(kind: Kind) {
-    let Some((side, store, calls)) = faulty(kind, true, false, None).await else {
+    let Some((side, store, calls)) = faulty(
+        kind,
+        Fault {
+            conflicts: true,
+            ..Fault::default()
+        },
+    )
+    .await
+    else {
         return;
     };
     let before = side.audit(&enterprise("solo-o1")).await;
@@ -645,7 +735,15 @@ async fn stale_admin_conflict(kind: Kind) {
 }
 
 async fn unread_store_unavailable(kind: Kind) {
-    let Some((_side, _store, calls)) = faulty(kind, false, true, None).await else {
+    let Some((_side, _store, calls)) = faulty(
+        kind,
+        Fault {
+            unread: true,
+            ..Fault::default()
+        },
+    )
+    .await
+    else {
         return;
     };
     let o1 = Caller::Organization(org("o1"));
@@ -671,7 +769,14 @@ async fn unread_store_unavailable(kind: Kind) {
 }
 
 async fn holder_gone_after_lookup_unavailable(kind: Kind) {
-    let Some((_side, _store, calls)) = faulty(kind, false, false, Some("solo-retired")).await
+    let Some((_side, _store, calls)) = faulty(
+        kind,
+        Fault {
+            gone: Some("solo-retired"),
+            ..Fault::default()
+        },
+    )
+    .await
     else {
         return;
     };
@@ -692,6 +797,93 @@ async fn holder_gone_after_lookup_unavailable(kind: Kind) {
         code_of(calls.answer(&o1, bind, 1_000).await),
         ErrorCode::Unavailable
     );
+    let view = Call::View {
+        organization: org("o1"),
+        after: None,
+    };
+    assert_eq!(
+        code_of(calls.answer(&o1, view, 1_000).await),
+        ErrorCode::Unavailable
+    );
+}
+
+async fn unread_record_view_unavailable(kind: Kind) {
+    let Some((_side, _store, calls)) = faulty(
+        kind,
+        Fault {
+            unread_record: true,
+            ..Fault::default()
+        },
+    )
+    .await
+    else {
+        return;
+    };
+    let view = Call::View {
+        organization: org("o1"),
+        after: None,
+    };
+    assert_eq!(
+        code_of(
+            calls
+                .answer(&Caller::Organization(org("o1")), view, 1_000)
+                .await
+        ),
+        ErrorCode::Unavailable
+    );
+}
+
+async fn caller_kind_must_match_the_call(kind: Kind) {
+    let Some(side) = Side::open(kind).await else {
+        return;
+    };
+    let calls = calls_over(side.store.clone(), side.store.clone());
+    let before = revision_of(&side).await;
+    let admin_call = Call::Admin {
+        session: String::new(),
+        expected: before,
+        change: invite_change(1_000_000),
+    };
+    assert_eq!(
+        code_of(
+            calls
+                .answer(&Caller::Organization(org("o1")), admin_call, 1_000)
+                .await
+        ),
+        ErrorCode::Malformed
+    );
+    let leave = Call::Leave {
+        organization: org("o1"),
+    };
+    assert_eq!(
+        code_of(calls.answer(&admin_caller(), leave, 1_000).await),
+        ErrorCode::Malformed
+    );
+    assert_eq!(revision_of(&side).await, before);
+    assert_eq!(
+        side.store.holder_of(&org("o1")).await.unwrap(),
+        Some(enterprise("solo-o1"))
+    );
+}
+
+async fn other_org_leave_forbidden(kind: Kind) {
+    let Some(side) = Side::open(kind).await else {
+        return;
+    };
+    let calls = calls_over(side.store.clone(), side.store.clone());
+    let o1 = Caller::Organization(org("o1"));
+    let before = side.audit(&enterprise("solo-o2")).await;
+    for named in ["o2", "o3"] {
+        let leave = Call::Leave {
+            organization: org(named),
+        };
+        assert_eq!(
+            code_of(calls.answer(&o1, leave, 1_000).await),
+            ErrorCode::Refused(Refusal::NotPermitted),
+            "{named}"
+        );
+    }
+    assert_eq!(side.audit(&enterprise("solo-o2")).await, before);
 }
 
 async fn other_org_view_forbidden(kind: Kind) {
@@ -763,6 +955,18 @@ on_every_store! {
         spec_entorg_021_holder_gone_after_lookup_unavailable_memory,
         spec_entorg_021_holder_gone_after_lookup_unavailable_sqlite,
         spec_entorg_021_holder_gone_after_lookup_unavailable_postgres;
+    unread_record_view_unavailable:
+        spec_entorg_021_unread_record_view_unavailable_memory,
+        spec_entorg_021_unread_record_view_unavailable_sqlite,
+        spec_entorg_021_unread_record_view_unavailable_postgres;
+    caller_kind_must_match_the_call:
+        spec_entorg_021_caller_kind_must_match_the_call_memory,
+        spec_entorg_021_caller_kind_must_match_the_call_sqlite,
+        spec_entorg_021_caller_kind_must_match_the_call_postgres;
+    other_org_leave_forbidden:
+        spec_entorg_021_other_org_leave_forbidden_memory,
+        spec_entorg_021_other_org_leave_forbidden_sqlite,
+        spec_entorg_021_other_org_leave_forbidden_postgres;
     other_org_view_forbidden:
         spec_entorg_021_other_org_view_forbidden_memory,
         spec_entorg_021_other_org_view_forbidden_sqlite,

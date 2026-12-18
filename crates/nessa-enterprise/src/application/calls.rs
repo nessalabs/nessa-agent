@@ -256,10 +256,10 @@ impl AuthorityCalls {
                     Target::Named,
                 )
             }
-            (Caller::Organization(organization), call) if !matches!(call, Call::Admin { .. }) => {
+            (Caller::Organization(organization), call) => {
                 self.for_organization(organization, call, now_ms).await
             }
-            _ => not_for(caller),
+            (Caller::Admin { .. }, _) => not_for(caller),
         }
     }
 
@@ -270,8 +270,7 @@ impl AuthorityCalls {
                 after,
             } => self.view(caller, &organization, after, now_ms).await,
             Call::Publish { publication } => {
-                let held = publication.organization().clone();
-                self.held_change(caller, &held, Change::Publish { publication })
+                self.held_change(caller, Change::Publish { publication })
                     .await
             }
             Call::Join { acceptance, .. } => {
@@ -286,8 +285,7 @@ impl AuthorityCalls {
                 )
             }
             Call::Leave { organization } => {
-                let held = organization.clone();
-                self.held_change(caller, &held, Change::Leave { organization })
+                self.held_change(caller, Change::Leave { organization })
                     .await
             }
             Call::Bind {
@@ -304,7 +302,7 @@ impl AuthorityCalls {
                     subject,
                     offer_revision,
                 };
-                self.held_change(caller, caller, change).await
+                self.held_change(caller, change).await
             }
             Call::WithdrawOffer {
                 subject,
@@ -315,7 +313,7 @@ impl AuthorityCalls {
                     subject,
                     offer_revision,
                 };
-                self.held_change(caller, caller, change).await
+                self.held_change(caller, change).await
             }
             Call::Admin { .. } => not_for(&Caller::Organization(caller.clone())),
         }
@@ -332,13 +330,8 @@ impl AuthorityCalls {
         }
     }
 
-    async fn held_change(
-        &self,
-        caller: &OrganizationId,
-        held: &OrganizationId,
-        change: Change,
-    ) -> Answer {
-        let enterprise = match self.holder(held).await {
+    async fn held_change(&self, caller: &OrganizationId, change: Change) -> Answer {
+        let enterprise = match self.holder(caller).await {
             Ok(found) => found,
             Err(answer) => return answer,
         };
