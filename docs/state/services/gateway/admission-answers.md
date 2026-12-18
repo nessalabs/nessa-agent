@@ -135,6 +135,12 @@ request it admits, so no answer can arrive for an older ask.
 `socket.rs`); and the eval story
 `verification/eval/desktop/stories/admission-store-outage.ts`, which turns
 the eval binary's `policy-unavailable` and `access-unavailable` flags on
-and off and fails when a Cedar outage is answered `unauthorized`. All in
+and off and fails when a Cedar outage is answered `unauthorized`; and
+`admission-store-outage-window.ts`, which holds a store outage under the
+desktop window and checks that the window stays signed in, offers Send again
+for the message it could not send, and answers it once the store is back. The
+window restores its sign-in over `/browser/session`, which answered a store
+outage 503 before this change too, so that story guards the person's outcome
+and the client story is the one that tells the two wire answers apart. All in
 [the feature file](../../../../design/features/gateway/nessa-cloud-devices.md)
 as NDEV-062.
