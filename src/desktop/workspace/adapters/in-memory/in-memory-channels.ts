@@ -36,7 +36,9 @@ export function inMemoryChannels({
       refusal = failure
     },
     readIcon(channelId) {
-      return Promise.resolve(Object.hasOwn(icons, channelId) ? (icons[channelId] ?? null) : null)
+      return Promise.resolve(
+        Object.hasOwn(icons, channelId) ? (icons[channelId] ?? null) : null,
+      )
     },
     create(draft, requestId) {
       calls.push({ requestId, draft })

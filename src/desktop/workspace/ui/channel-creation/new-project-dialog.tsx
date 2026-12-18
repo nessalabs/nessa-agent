@@ -19,7 +19,7 @@ import {
   watchChannelDrops,
 } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectChannels } from "../../adapters/store/selectors"
+import { selectChannelMaking, selectChannels } from "../../adapters/store/selectors"
 import { pinProject } from "../../../issues/ui/pinned-projects"
 import {
   canCreate,
@@ -61,6 +61,7 @@ function useDrops(watching: boolean): boolean {
 export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
   const dispatch = useWorkspaceDispatch()
   const known = useWorkspaceSelector(selectChannels).map((channel) => channel.id)
+  const making = useWorkspaceSelector(selectChannelMaking)
   const { draft, creating } = flow
   const [link, setLink] = useState("")
   const nameField = useRef<HTMLInputElement>(null)
@@ -159,7 +160,9 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
             disabled={creating}
             onChange={(event) =>
               dispatch(
-                draftChannel({ change: { name: event.target.value.replace(/\n/g, " ") } }),
+                draftChannel({
+                  change: { name: event.target.value.replace(/\n/g, " ") },
+                }),
               )
             }
             onKeyDown={(event) => {
@@ -193,7 +196,13 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
             <input
               className="new-project-link"
               aria-label="Paste a link"
-              placeholder={landing ? "Adding what you dropped…" : "Drop files or folders, or paste a link"}
+              placeholder={
+                landing
+                  ? "Adding what you dropped…"
+                  : making.pickable
+                    ? "Drop files or folders, or paste a link"
+                    : "Paste a link"
+              }
               value={link}
               disabled={creating}
               onChange={(event) => setLink(event.target.value)}
@@ -208,22 +217,26 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
                 event.preventDefault()
               }}
             />
-            <button
-              type="button"
-              className="new-project-text-button"
-              disabled={creating}
-              onClick={() => void dispatch(addChannelResources({ kind: "files" }))}
-            >
-              Files
-            </button>
-            <button
-              type="button"
-              className="new-project-text-button"
-              disabled={creating}
-              onClick={() => void dispatch(addChannelResources({ kind: "folders" }))}
-            >
-              Folders
-            </button>
+            {making.pickable ? (
+              <>
+                <button
+                  type="button"
+                  className="new-project-text-button"
+                  disabled={creating}
+                  onClick={() => void dispatch(addChannelResources({ kind: "files" }))}
+                >
+                  Files
+                </button>
+                <button
+                  type="button"
+                  className="new-project-text-button"
+                  disabled={creating}
+                  onClick={() => void dispatch(addChannelResources({ kind: "folders" }))}
+                >
+                  Folders
+                </button>
+              </>
+            ) : null}
           </div>
           {draft.resources.length > 0 ? (
             <ul className="new-project-resources">
@@ -261,37 +274,51 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
             />
           </div>
         ) : null}
-        <div className="new-project-field">
-          <span className="new-project-label">Issues</span>
-          <NewProjectIssueSource
-            gatewayId={draft.gatewayId ?? LOCAL_GATEWAY_ID}
-            repository={draft.issues?.repository}
-            disabled={creating}
-            onChange={(repository) =>
-              dispatch(
-                draftChannel({
-                  change: {
-                    issues: repository ? { kind: "github", repository } : undefined,
-                  },
-                }),
-              )
-            }
-          />
-        </div>
-        <div className="new-project-where">
-          <DesktopIcon name="folder" size={14} />
-          <span>
-            Agents work in <b>{folder ? pathName(folder) : "a new folder"}</b>
-          </span>
-          <button
-            type="button"
-            className="new-project-text-button"
-            disabled={creating}
-            onClick={() => void dispatch(chooseChannelFolder())}
-          >
-            {folder ? "Change" : "Choose a folder"}
-          </button>
-        </div>
+        {making.sources ? (
+          <div className="new-project-field">
+            <span className="new-project-label">Issues</span>
+            <NewProjectIssueSource
+              gatewayId={draft.gatewayId ?? LOCAL_GATEWAY_ID}
+              repository={draft.issues?.repository}
+              disabled={creating}
+              onChange={(repository) =>
+                dispatch(
+                  draftChannel({
+                    change: {
+                      issues: repository ? { kind: "github", repository } : undefined,
+                    },
+                  }),
+                )
+              }
+            />
+          </div>
+        ) : null}
+        {making.pickable ? (
+          <div className="new-project-where">
+            <DesktopIcon name="folder" size={14} />
+            <span>
+              Agents work in <b>{folder ? pathName(folder) : "a new folder"}</b>
+            </span>
+            <button
+              type="button"
+              className="new-project-text-button"
+              disabled={creating}
+              onClick={() => void dispatch(chooseChannelFolder())}
+            >
+              {folder ? "Change" : "Choose a folder"}
+            </button>
+            {folder ? (
+              <button
+                type="button"
+                className="new-project-text-button"
+                disabled={creating}
+                onClick={() => dispatch(draftChannel({ change: { folder: undefined } }))}
+              >
+                Use a new folder
+              </button>
+            ) : null}
+          </div>
+        ) : null}
       </div>
     </Dialog>
   )

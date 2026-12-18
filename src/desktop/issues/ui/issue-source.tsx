@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from "react"
+import { useEffect, useState } from "react"
 import type { GithubRepositoriesResult } from "@nessa/client"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
@@ -100,41 +100,31 @@ export function NewProjectIssueSource({
   repository,
   disabled,
   onChange,
-  onKeyDown,
 }: {
   gatewayId: string
   repository: string | undefined
   disabled: boolean
   onChange: (repository: string | undefined) => void
-  onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void
 }) {
   const repositories = useRepositories(gatewayId)
   const options = sourceOptions(repositories, repository)
   const detail = sourceDetail(repositories, repository)
   return (
-    <div
-      className="new-channel-placement"
-      data-answers
-      tabIndex={-1}
-      onKeyDown={onKeyDown}
-    >
-      <label>
-        Tasks from
-        <select
-          aria-label="Tasks from"
-          data-new-channel-issues=""
-          value={repository ? github(repository) : nessaChoice}
-          disabled={disabled}
-          onChange={(event) => onChange(repositoryOf(event.target.value))}
-        >
-          {options.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      {detail ? <p className="new-channel-hint">{detail}</p> : null}
+    <div className="new-project-issues">
+      <select
+        aria-label="Tasks from"
+        data-new-channel-issues=""
+        value={repository ? github(repository) : nessaChoice}
+        disabled={disabled}
+        onChange={(event) => onChange(repositoryOf(event.target.value))}
+      >
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      {detail ? <p className="new-project-hint">{detail}</p> : null}
     </div>
   )
 }

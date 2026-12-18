@@ -327,7 +327,11 @@ export function dropSession(
   return outcome ? arranged(opened(state, item), outcome) : state
 }
 
-function qualifiedDraft(state: WorkspaceState, channelId: string, draftId: string): string {
+function qualifiedDraft(
+  state: WorkspaceState,
+  channelId: string,
+  draftId: string,
+): string {
   const project = channelOf(state, channelId)
   return parseRemoteQualifiedId(draftId) !== null
     ? draftId

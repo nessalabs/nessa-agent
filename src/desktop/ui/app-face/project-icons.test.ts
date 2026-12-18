@@ -14,7 +14,10 @@ describe("project icons", () => {
 
   it("asks a project's gateway once, and again only after a failed ask", async () => {
     const icons = new ProjectIcons(() => Promise.resolve(30))
-    const load = vi.fn().mockRejectedValueOnce(new Error("gone")).mockResolvedValue("data:x")
+    const load = vi
+      .fn()
+      .mockRejectedValueOnce(new Error("gone"))
+      .mockResolvedValue("data:x")
     icons.ask("p", load)
     icons.ask("p", load)
     await vi.waitFor(() => expect(load).toHaveBeenCalledTimes(1))

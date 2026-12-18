@@ -67,7 +67,8 @@ export function retitleParked(
   const at = parkedOf(parking, key)
   if (at?.tab.kind !== "browser") return parking
   const priv = privately ?? at.tab.private
-  if (at.tab.url === url && at.tab.title === title && at.tab.private === priv) return parking
+  if (at.tab.url === url && at.tab.title === title && at.tab.private === priv)
+    return parking
   const tab = { ...at.tab, url, title, private: priv }
   return {
     ...parking,

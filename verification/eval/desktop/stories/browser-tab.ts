@@ -41,7 +41,7 @@ export default story(
 
     const panel = page.locator(PANEL)
     const pane = page.locator(FOCUSED_PANE)
-    const field = panel.getByRole("textbox", { name: "Web address" })
+    const field = panel.locator('[aria-label="Web address"]')
     const tab = panel.getByRole("tab", { name: "Browser", selected: true, exact: true })
 
     const readWindow = async (

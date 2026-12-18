@@ -5,23 +5,39 @@ import { chooseLayout } from "./issues-view.ts"
 export const PROJECT_PAGE = ".project-page"
 export const PROJECT_TAB = ".project-tabs [role='tab']"
 export const ISSUES_PROJECT_ROW =
-  ".issues-side :is([aria-labelledby^='issues-side-projects'], [aria-label='Projects']) [data-row]"
+  ".issues-side :is([aria-labelledby^='issues-side-projects'], [aria-label='Projects']) [data-row]:not([aria-label='Projects'])"
+
+export const PROJECTS_PLACE = ".issues-side .issues-side-row[aria-label='Projects']"
+export const PROJECT_CARD = ".projects-card"
 
 export async function openProject(page: Page, name: string): Promise<void> {
   await chooseLayout(page, "Issues")
   await page.locator(".issues-side").waitFor({ timeout: 15_000 })
-  await page
+  await clickProject(page, name)
+  await page.locator(PROJECT_PAGE).waitFor({ timeout: 10_000 })
+}
+
+export async function clickProject(page: Page, name: string): Promise<void> {
+  const row = page
     .locator(ISSUES_PROJECT_ROW, { has: page.getByText(name, { exact: true }) })
     .first()
+  if (await row.isVisible().catch(() => false)) await row.click({ timeout: 15_000 })
+  else await openFromProjects(page, name)
+}
+
+export async function openFromProjects(page: Page, name: string): Promise<void> {
+  await page.locator(PROJECTS_PLACE).click({ timeout: 15_000 })
+  await page
+    .locator(PROJECT_CARD, { has: page.getByText(name, { exact: true }) })
+    .locator(".projects-card-open")
     .click({ timeout: 15_000 })
-  await page.locator(PROJECT_PAGE).waitFor({ timeout: 10_000 })
 }
 
 export async function openProjectTab(
   page: Page,
   item: "Tasks" | "Chats" | "New chat" | "Browser",
 ): Promise<void> {
-  await page.getByRole("button", { name: "New tab", exact: true }).click()
+  await page.locator(".issues-add").first().click()
   await page
     .locator(".project-new-tab-tile", {
       has: page.locator(".project-new-tab-tile-label", {

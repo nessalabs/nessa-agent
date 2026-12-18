@@ -13,7 +13,12 @@ const rows = all.map((id) => ({ id }))
 
 describe("pinned projects", () => {
   it("shows the first four before anything was pinned", () => {
-    expect(sidebarProjects(null, rows, null).map((row) => row.id)).toEqual(["a", "b", "c", "d"])
+    expect(sidebarProjects(null, rows, null).map((row) => row.id)).toEqual([
+      "a",
+      "b",
+      "c",
+      "d",
+    ])
   })
 
   it("shows only pinned projects and the one in front", () => {
@@ -21,7 +26,10 @@ describe("pinned projects", () => {
   })
 
   it("keeps the sidebar order, not the order pins were made", () => {
-    expect(sidebarProjects(["f", "a"], rows, null).map((row) => row.id)).toEqual(["a", "f"])
+    expect(sidebarProjects(["f", "a"], rows, null).map((row) => row.id)).toEqual([
+      "a",
+      "f",
+    ])
   })
 
   it("unpinning from the first-run list keeps the other three", () => {

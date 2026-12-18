@@ -41,11 +41,11 @@ use nessa_protocol::product::generated::{
     ApprovalMode, Channel as WireChannel, ChannelCreateParams, ChannelCreateResult,
     ChannelErrorCode, ChannelFolderPack, ChannelFolderPackParams, ChannelFolderPackResult,
     ChannelFolderReadParams, ChannelFolderReadResult, ChannelFolderSeedParams,
-    ChannelFolderSeedResult, ChannelIcon, ChannelIconParams,
-    ChannelIconResult, ChannelListParams, ChannelListResult, ChannelPlace as WirePlace,
-    ChannelSetCoordinatorParams, ChannelSetCoordinatorResult, ChannelSetHomeParams,
-    ChannelSetHomeResult, ChannelTwin as WireTwin, ChannelTwinOf as WireTwinOf,
-    OwnerTransferParams, OwnerTransferResult, WorkOwner,
+    ChannelFolderSeedResult, ChannelIcon, ChannelIconParams, ChannelIconResult, ChannelListParams,
+    ChannelListResult, ChannelPlace as WirePlace, ChannelSetCoordinatorParams,
+    ChannelSetCoordinatorResult, ChannelSetHomeParams, ChannelSetHomeResult,
+    ChannelTwin as WireTwin, ChannelTwinOf as WireTwinOf, OwnerTransferParams, OwnerTransferResult,
+    WorkOwner,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use std::path::PathBuf;
@@ -657,13 +657,9 @@ fn refused(request_id: &str, error: ChannelError) -> OutgoingMessage {
 #[path = "../../tests/product/channel.rs"]
 mod tests;
 
-/// The most bytes an icon is sent with, and the longest edge it is fitted to.
 const ICON_BYTES: u64 = 64 * 1024;
 const ICON_EDGE_PX: u32 = 128;
 
-/// A found picture as the wire carries it: a raster one fitted to
-/// [`ICON_EDGE_PX`] and [`ICON_BYTES`], an SVG one as it is when it is small
-/// enough. Anything else, or one that cannot be read, is no icon.
 fn fitted_icon(bytes: &[u8]) -> Option<ChannelIcon> {
     let engine = base64::engine::general_purpose::STANDARD;
     if is_svg(bytes) {

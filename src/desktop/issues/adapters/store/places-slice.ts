@@ -302,7 +302,9 @@ const placesSlice = createSlice({
       state,
       { payload }: PayloadAction<Project & { tab: string; into: string }>,
     ) => {
-      const tab = tabsOf(state, payload.project).tabs.find((each) => each.id === payload.tab)
+      const tab = tabsOf(state, payload.project).tabs.find(
+        (each) => each.id === payload.tab,
+      )
       return tab && tabsModel.portable(tab)
         ? tabsMovedBetween(state, payload.project, payload.into, [payload.tab])
         : state
@@ -418,7 +420,9 @@ export type FollowedTarget =
 export function followed(state: PlacesState, at: FollowedTarget | null): PlacesState {
   if (at === null)
     return state.shown.kind === "panes" ? state : { ...state, shown: { kind: "panes" } }
-  const moved = shownTab(state)?.parked ? { ...state, parking: parkingModel.hideParked(state.parking) } : state
+  const moved = shownTab(state)?.parked
+    ? { ...state, parking: parkingModel.hideParked(state.parking) }
+    : state
   return change(moved, at.project, (tabs) =>
     at.kind === "terminal"
       ? tabsModel.followTerminal(tabs, at.terminalId)

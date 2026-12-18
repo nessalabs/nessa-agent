@@ -11,7 +11,7 @@ import {
 import { SearchField } from "@nessa-ui/react/search-field"
 import type { BrowserControls } from "../../browser/browser-view"
 import { engineLabel, templateOf, useSearchEngine } from "../../browser/search-engine"
-import { listHistory, listenHistory, type Visit, type VisitRow } from "../../browser/browser-everyday"
+import { listHistory, listenHistory, type VisitRow } from "../../browser/browser-everyday"
 import { browserFavicons } from "../../browser/favicon-cache"
 import { useNewTabRecentsPreference } from "../../adapters/window-preferences"
 import { DesktopIcon } from "../../ui/icons/icon-provider"

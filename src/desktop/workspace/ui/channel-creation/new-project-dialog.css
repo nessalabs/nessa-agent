@@ -46,6 +46,28 @@
   border-color: color-mix(in oklab, var(--foreground) 22%, transparent);
 }
 
+.new-project-issues select {
+  width: 100%;
+  padding: 9px 12px;
+  border: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
+  border-radius: 10px;
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  color: var(--foreground);
+  font: inherit;
+  font-size: 13px;
+}
+
+.new-project-issues select:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 1px;
+}
+
+.new-project-hint {
+  margin: 6px 0 0;
+  color: var(--desktop-muted);
+  font-size: 12px;
+}
+
 .new-project-notes {
   min-height: 128px;
   resize: vertical;

@@ -1,0 +1,144 @@
+import { describe, expect, it } from "vitest"
+import { leadTab } from "../../model/project-tabs"
+import {
+  type PlacesState,
+  placesActions,
+  placesReducer,
+  sessionsGone,
+  shownTab,
+} from "./places-slice"
+
+const withChats = (): PlacesState => {
+  let state = placesReducer(undefined, { type: "init" })
+  for (const [project, sessionId] of [
+    ["p1", "a"],
+    ["p1", "b"],
+    ["p2", "c"],
+  ] as const)
+    state = placesReducer(
+      state,
+      placesActions.splitToTab({ kind: "chat", project, lead: false, sessionId }),
+    )
+  return placesReducer(state, placesActions.projectShown({ project: "p1", draftId: "d" }))
+}
+
+const tabIdOf = (state: PlacesState, project: string, sessionId: string): string => {
+  const tab = state.projects[project]?.tabs.find(
+    (each) => each.kind === "chat" && each.sessionId === sessionId,
+  )
+  if (!tab) throw new Error(`no chat ${sessionId} in ${project}`)
+  return tab.id
+}
+
+const parkedKeyOf = (state: PlacesState, sessionId: string): string => {
+  const entry = state.parking.parked.find(
+    (each) => each.tab.kind === "chat" && each.tab.sessionId === sessionId,
+  )
+  if (!entry) throw new Error(`no parked ${sessionId}`)
+  return entry.key
+}
+
+const park = (state: PlacesState, project: string, sessionId: string) =>
+  placesReducer(
+    state,
+    placesActions.tabParked({ project, tab: tabIdOf(state, project, sessionId) }),
+  )
+
+const homes = (state: PlacesState, sessionId: string): number =>
+  Object.values(state.projects).filter((tabs) =>
+    tabs.tabs.some((tab) => tab.kind === "chat" && tab.sessionId === sessionId),
+  ).length +
+  state.parking.parked.filter(
+    (each) => each.tab.kind === "chat" && each.tab.sessionId === sessionId,
+  ).length
+
+describe("parked tabs and the shown tab", () => {
+  it("moves a parked tab out of the strip and keeps it in one place", () => {
+    const state = park(withChats(), "p1", "a")
+    expect(homes(state, "a")).toBe(1)
+    expect(state.parking.parked.map((each) => each.project)).toEqual(["p1"])
+    expect(shownTab(state)?.parked).toBeNull()
+  })
+
+  it("shows a parked tab in place under its own key", () => {
+    const parked = park(withChats(), "p1", "a")
+    const key = parkedKeyOf(parked, "a")
+    const shown = placesReducer(parked, placesActions.parkedShown({ key }))
+    expect(shownTab(shown)).toMatchObject({ project: "p1", key, tab: { sessionId: "a" } })
+  })
+
+  it("never shows a parked tab in another project", () => {
+    const parked = park(withChats(), "p1", "a")
+    const shown = placesReducer(
+      parked,
+      placesActions.parkedShown({ key: parkedKeyOf(parked, "a") }),
+    )
+    const elsewhere = park(shown, "p2", "c")
+    expect(elsewhere.shown).toEqual({ kind: "project", project: "p2" })
+    expect(shownTab(elsewhere)?.project).toBe("p2")
+    expect(shownTab(elsewhere)?.parked).toBeNull()
+  })
+
+  it("hides the shown parked tab when another place is chosen", () => {
+    const parked = park(withChats(), "p1", "a")
+    const shown = placesReducer(
+      parked,
+      placesActions.parkedShown({ key: parkedKeyOf(parked, "a") }),
+    )
+    const chosen = placesReducer(
+      shown,
+      placesActions.tabSelected({
+        project: "p1",
+        draftId: "d",
+        tab: tabIdOf(shown, "p1", "b"),
+      }),
+    )
+    expect(chosen.parking.front).toBeNull()
+    expect(shownTab(chosen)?.tab).toMatchObject({ sessionId: "b" })
+  })
+
+  it("sends an unparked chat back to its own project", () => {
+    const parked = park(withChats(), "p1", "a")
+    const home = placesReducer(
+      parked,
+      placesActions.projectShown({ project: "p2", draftId: "d" }),
+    )
+    const back = placesReducer(
+      home,
+      placesActions.parkedUnparked({
+        project: "p2",
+        draftId: "d",
+        key: parkedKeyOf(home, "a"),
+      }),
+    )
+    expect(homes(back, "a")).toBe(1)
+    expect(back.shown).toEqual({ kind: "project", project: "p1" })
+    expect(shownTab(back)?.tab).toMatchObject({ sessionId: "a" })
+  })
+
+  it("drops a parked chat that ended, and its shown front with it", () => {
+    const parked = park(withChats(), "p1", "a")
+    const shown = placesReducer(
+      parked,
+      placesActions.parkedShown({ key: parkedKeyOf(parked, "a") }),
+    )
+    const gone = sessionsGone(shown, new Set(["a"]))
+    expect(homes(gone, "a")).toBe(0)
+    expect(gone.parking).toEqual({ parked: [], front: null })
+    expect(shownTab(gone)?.parked).toBeNull()
+  })
+
+  it("puts another tab in front when the front tab is parked", () => {
+    const state = withChats()
+    const front = state.projects.p1?.front ?? ""
+    const parked = placesReducer(
+      state,
+      placesActions.tabParked({ project: "p1", tab: front }),
+    )
+    const next = parked.projects.p1
+    expect(next?.front).not.toBe(front)
+    expect(
+      next?.tabs.some((tab) => tab.id === next.front) || next?.front === leadTab,
+    ).toBe(true)
+  })
+})

@@ -1,0 +1,110 @@
+---
+id: desktop-workspace-project-tab-places
+title: Keep each tab, parked tab and split in one place
+kind: statechart
+status: implemented
+sourceRevision: "308444571d37b9cdd7ddfa18fe70dacfeef9d46a"
+parent: desktop-workspace
+summary: A project's tabs sit in its strip, or parked on the pill at the strip's
+  right end. One function says which tab is shown, scoped to the shown project,
+  and the window's split layout always belongs to that tab. Switching tabs
+  stashes the old layout and restores the new one without chats that have ended.
+sources:
+  - docs/state/tla/services/desktop/workspace/ProjectTabPlaces.tla
+  - src/desktop/issues/adapters/store/places-slice.ts
+  - src/desktop/issues/model/parked-tabs.ts
+  - src/desktop/issues/model/project-tabs.ts
+  - src/desktop/issues/adapters/project-tabs-root.ts
+  - src/desktop/issues/ui/project-page.tsx
+diagramLinks: {}
+model:
+  spec: tla/services/desktop/workspace/ProjectTabPlaces.tla
+  config: tla/services/desktop/workspace/ProjectTabPlaces.cfg
+modelCheck:
+  sourceRevision: "308444571d37b9cdd7ddfa18fe70dacfeef9d46a"
+  checker: tlc-1.7.4
+  date: 2026-12-18T10:24:24.570Z
+  config: tla/services/desktop/workspace/ProjectTabPlaces.cfg
+  modelDigest: 7e4f59c33edc3d1d21ea44b33e2a978dd86a06f56265d4d3f049c79fc518d818
+  states: 742
+  held:
+    - TypeOK
+    - OneHome
+    - FrontExists
+    - ShownScoped
+    - LiveIsShown
+    - ViewAlive
+    - ParkingAlive
+  broke: []
+  unchecked: []
+---
+# Keep each tab, parked tab and split in one place
+
+A project shows its coordinator chat (the lead) and its tabs in a strip. A
+tab can be parked: dragged onto the pill at the strip's right end, where it
+stays for that project. Clicking a parked item shows it in place without
+moving it back; dragging it onto the strip moves it back. A tab can hold
+splits: several panes side by side.
+
+## Who owns what
+
+| Fact | Owner | How it changes |
+| --- | --- | --- |
+| A project's tabs and front tab | `projects[project]` in `places-slice.ts` | select, close, spin off, merge, unpark, session or terminal gone |
+| Parked items and the one shown | `parking` in `places-slice.ts`, through `parked-tabs.ts` | park, show, hide, close, unpark, retitle; any other places action hides the shown one |
+| Which tab is shown | `shownTab(places)`, the only reader | derived: the shown parked item when it belongs to the shown project, else the project's front tab |
+| The layout on screen | `workspace.panes`, owned by the shown tab's key | `swapPanes` in `project-tabs-root.ts`, after every action that changes the key |
+| Stashed layouts | `places.tabPanes`, keyed like `shownTab().key` | saved on a key change; read back through `liveLayout`, which drops ended chats |
+
+Everything that asks "which tab is showing" (the drawn conversation, the tab
+key for layouts, the keyboard close, ⌘L and Park, the per-tab layout hook)
+calls `shownTab`. Before this page each kept its own copy, and the copies
+disagreed about parked items from other projects.
+
+## Moves
+
+```mermaid
+stateDiagram-v2
+    [*] --> InStrip
+    InStrip --> Parked: drag onto the pill, or ⌥⌘P
+    Parked --> ShownParked: click it on the pill
+    ShownParked --> Parked: any other place chosen
+    Parked --> InStrip: drag onto the strip (a chat goes back to its own project)
+    InStrip --> [*]: close
+    Parked --> [*]: close, or its chat or terminal ended
+    ShownParked --> [*]: close, or its chat or terminal ended
+```
+
+When the shown key changes to the same tab under a new key (parked from the
+strip, or unparked), the layout moves with it. Otherwise the layout on screen
+is stashed under the old key and the new key's layout is restored, keeping
+only panes whose chat still exists.
+
+## Model
+
+`ProjectTabPlaces.tla` models two projects, two chat tabs that start in the
+first, one extra chat that can be split into one layout at a time (the extra chat
+and one tab can end), the strip
+and front of each project, the parked items and the shown one, the shown
+project, which chats exist, the layout on screen and where the extra chat's
+layout is stashed. Every places change runs the same swap as the root wrapper. A
+places action that keeps the parked front can still name another project
+(parking that project's tab), which is what makes the project scoping
+necessary.
+Its invariants:
+
+- **OneHome**: a tab is in at most one strip or parked once.
+- **FrontExists**: a project's front tab is its lead or a tab in its strip.
+- **ShownScoped**: a parked item is shown only in the project it was parked from.
+- **LiveIsShown**: the layout on screen belongs to the shown key.
+- **ViewAlive**: the layout on screen holds no chat that ended.
+- **ParkingAlive**: no strip or parked item holds a chat that ended.
+
+Six negative controls (`scripts/state-docs/probes/project-tab-places.mjs`)
+each remove one guard and break the invariant it protects. Not modeled:
+browser and terminal tabs (parked browsers stay mounted; a terminal follows the
+chat rules), General spaces (they are projects keyed `~general/<id>`), and
+reordering, which changes no place.
+
+The same moves run against the real reducers in `places-parking.test.ts`, and
+the layout swap in `project-tabs-root.test.ts`.

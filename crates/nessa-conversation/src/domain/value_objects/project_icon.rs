@@ -1,26 +1,9 @@
-//! Which picture in a project's folders is most likely the project's own icon.
-//!
-//! The folders are listed by an adapter; this module only reads the names it
-//! found. An app's own icon set wins over a web favicon, which wins over a
-//! file merely called `logo`. Anything under a test, fixture, example or
-//! dependency folder is never an icon: a project vendoring another project's
-//! logo is not that project.
-//!
-//! ```text
-//! names found ──▶ rank each (None: not an icon) ──▶ best rank,
-//!   ties: earlier root, then shorter path, then path order ──▶ the one to read
-//! ```
-
-/// The most bytes a candidate may have to be read at all.
 pub const MAX_ICON_FILE_BYTES: u64 = 1024 * 1024;
 
-/// How deep below a root the adapter looks.
 pub const MAX_ICON_DEPTH: usize = 6;
 
-/// How many entries the adapter visits in one root before it stops looking.
 pub const MAX_ICON_ENTRIES: usize = 20_000;
 
-/// Folders the adapter never walks into: dependencies, build output, history.
 pub const SKIPPED_ICON_FOLDERS: &[&str] = &[
     "node_modules",
     "target",
@@ -42,23 +25,18 @@ pub const SKIPPED_ICON_FOLDERS: &[&str] = &[
     ".cache",
 ];
 
-/// One picture file the adapter found under a root.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct IconCandidate {
-    /// Which root it was found under, in the order the roots were given.
     pub root: usize,
-    /// Its path below that root, with `/` between parts.
     pub relative: String,
     pub bytes: u64,
 }
 
-/// Whether the adapter should look at a file with this name at all.
 #[must_use]
 pub fn looks_like_picture(name: &str) -> bool {
     extension(&name.to_ascii_lowercase()).is_some()
 }
 
-/// Whether the adapter should walk into a folder with this name.
 #[must_use]
 pub fn walks_into(name: &str) -> bool {
     if SKIPPED_ICON_FOLDERS.contains(&name) {
@@ -106,8 +84,18 @@ const NEVER_UNDER: &[&str] = &[
 ];
 
 const NEAR_THE_TOP: &[&str] = &[
-    "public", "static", "assets", "app", "src", "icons", "images", "img", ".github", "docs",
-    "resources", "res",
+    "public",
+    "static",
+    "assets",
+    "app",
+    "src",
+    "icons",
+    "images",
+    "img",
+    ".github",
+    "docs",
+    "resources",
+    "res",
 ];
 
 fn pixels_named(stem: &str) -> Option<u32> {
@@ -131,8 +119,6 @@ fn size_fit(pixels: Option<u32>) -> i32 {
     }
 }
 
-/// How likely `candidate` is the project's icon: higher is likelier, `None`
-/// when it is not one at all.
 #[must_use]
 pub fn rank(candidate: &IconCandidate) -> Option<i32> {
     if candidate.bytes == 0 || candidate.bytes > MAX_ICON_FILE_BYTES {
@@ -176,7 +162,9 @@ pub fn rank(candidate: &IconCandidate) -> Option<i32> {
             Kind::Ico => 72,
             Kind::Jpeg | Kind::Webp => 70,
         }
-    } else if matches!(stem, "icon" | "app-icon" | "appicon" | "app_icon") || stem.starts_with("icon-") {
+    } else if matches!(stem, "icon" | "app-icon" | "appicon" | "app_icon")
+        || stem.starts_with("icon-")
+    {
         84 + size_fit(pixels)
     } else if stem == "logo" || stem.starts_with("logo-") || stem.starts_with("logo_") {
         78 + size_fit(pixels)
@@ -188,12 +176,14 @@ pub fn rank(candidate: &IconCandidate) -> Option<i32> {
     let near = parts
         .first()
         .is_some_and(|first| NEAR_THE_TOP.contains(first));
-    let depth_cost = i32::try_from(parts.len()).unwrap_or(i32::MAX).saturating_sub(1).max(0);
+    let depth_cost = i32::try_from(parts.len())
+        .unwrap_or(i32::MAX)
+        .saturating_sub(1)
+        .max(0);
     let dark = stem.contains("dark") || stem.contains("white") || stem.contains("mono");
     Some(base + i32::from(near) * 3 - depth_cost - i32::from(dark) * 3)
 }
 
-/// The likeliest icon among `candidates`, the same whatever order they come in.
 #[must_use]
 pub fn choose(candidates: &[IconCandidate]) -> Option<&IconCandidate> {
     candidates
@@ -229,7 +219,12 @@ mod tests {
     #[test]
     fn an_app_icon_wins_over_a_favicon_and_a_logo() {
         assert_eq!(
-            chosen(&["public/favicon.ico", "docs/logo.png", "src-tauri/icons/icon.png"]).as_deref(),
+            chosen(&[
+                "public/favicon.ico",
+                "docs/logo.png",
+                "src-tauri/icons/icon.png"
+            ])
+            .as_deref(),
             Some("src-tauri/icons/icon.png")
         );
     }
@@ -258,7 +253,10 @@ mod tests {
 
     #[test]
     fn pictures_under_tests_examples_or_dependencies_are_never_icons() {
-        assert_eq!(chosen(&["tests/fixtures/logo.png", "examples/app/favicon.svg"]), None);
+        assert_eq!(
+            chosen(&["tests/fixtures/logo.png", "examples/app/favicon.svg"]),
+            None
+        );
         assert_eq!(chosen(&["third_party/lib/icon.png"]), None);
     }
 
@@ -311,10 +309,16 @@ mod tests {
         loop {
             let shuffled: Vec<IconCandidate> = order.iter().map(|&at| base[at].clone()).collect();
             assert_eq!(choose(&shuffled).cloned(), expected);
-            let Some(i) = (0..order.len() - 1).rev().find(|&i| order[i] < order[i + 1]) else {
+            let Some(i) = (0..order.len() - 1)
+                .rev()
+                .find(|&i| order[i] < order[i + 1])
+            else {
                 break;
             };
-            let j = (i + 1..order.len()).rev().find(|&j| order[i] < order[j]).unwrap_or(i);
+            let j = (i + 1..order.len())
+                .rev()
+                .find(|&j| order[i] < order[j])
+                .unwrap_or(i);
             order.swap(i, j);
             order[i + 1..].reverse();
         }

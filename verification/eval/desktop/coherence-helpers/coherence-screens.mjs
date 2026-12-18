@@ -2036,7 +2036,7 @@ export const screens = [
     ],
   },
   {
-    name: "new-channel",
+    name: "new-project",
     page: "/desktop.html",
     ready: css.workspace,
     size: { width: 1440, height: 900 },
@@ -2044,7 +2044,7 @@ export const screens = [
       const head = page.locator(`${css.sidebar} .workspace-section-head`).first()
       await head.hover()
       await head.locator(".workspace-section-add").click()
-      await page.locator(css.newChannel).waitFor()
+      await page.locator(css.newProject).waitFor()
     },
     sources: ["src/desktop/workspace/ui/channel-creation/"],
   },
@@ -2304,7 +2304,7 @@ async function openProjectNewTab(page) {
   await chooseIssuesLayout(page)
   await page.locator(css.issuesProjectRow).first().click()
   await page.locator(css.projectPage).waitFor()
-  await page.locator(".project-tabs-add").first().click()
+  await page.locator(".issues-add").first().click()
   await page.locator(".project-new-tab-field input").waitFor()
 }
 
@@ -2313,10 +2313,10 @@ async function openProjectBrowser(page) {
   await answerBrowserPane(page)
   await page.locator(".project-new-tab-field input").fill("example.com")
   await page.keyboard.press("Enter")
-  const address = page.locator('.project-browser input[aria-label="Web address"]')
+  const address = page.locator('.project-browser button[aria-label="Web address"]')
   await address.waitFor()
   await page.waitForFunction(
-    (input) => input?.value === "https://example.com/",
+    (button) => button?.getAttribute("data-url") === "https://example.com/",
     await address.elementHandle(),
   )
 }

@@ -116,13 +116,6 @@ impl ConversationService {
             })
     }
 
-    /// The picture most likely `id`'s own icon, found in its folder and then
-    /// its resources, for whoever may use the channel. `None` when none of
-    /// them holds one.
-    ///
-    /// # Errors
-    /// `Forbidden` when the caller has no such channel or may not use it;
-    /// `NotConfigured` when this gateway keeps no channel folders.
     pub async fn channel_icon(
         &self,
         caller: &ConversationCaller,

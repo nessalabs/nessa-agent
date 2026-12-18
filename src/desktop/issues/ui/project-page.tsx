@@ -224,14 +224,15 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       if (command === "newTab") dispatch(issuesActions.newTabAdded({ project }))
       else if (command === "parkTab") {
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)
-        const tab = (shown?.project === project && !shown.parked && shown.tab) || undefined
+        const tab =
+          (shown?.project === project && !shown.parked && shown.tab) || undefined
         if (!canPark(tab)) return false
         dispatch(issuesActions.tabParked({ project, tab: tab.id }))
-      }
-      else if (command === "closeTab") {
+      } else if (command === "closeTab") {
         if (event.repeat) return
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)
-        if (shown === null || shown.project !== project || shown.tab === null) return false
+        if (shown === null || shown.project !== project || shown.tab === null)
+          return false
         const before = document.activeElement
         const held = before !== null && before !== document.body
         if (shown.parked) dispatch(issuesActions.parkedClosed({ key: shown.parked.key }))
@@ -245,7 +246,9 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       } else {
         const shown = shownTabOf((now as unknown as WithIssues).issues.places)
         if (shown?.project === project && shown.tab !== null)
-          addresses.current.get(shown.parked ? shown.parked.key : shown.tab.id)?.focusAddress()
+          addresses.current
+            .get(shown.parked ? shown.parked.key : shown.tab.id)
+            ?.focusAddress()
       }
     },
     { over: true },
@@ -375,7 +378,12 @@ function BrowserTab({
           dispatch(
             parkedKey
               ? issuesActions.parkedRetitled({ key: parkedKey, url: "", title: null })
-              : issuesActions.browserMoved({ project, tab: tab.id, url: "", title: null }),
+              : issuesActions.browserMoved({
+                  project,
+                  tab: tab.id,
+                  url: "",
+                  title: null,
+                }),
           )
         return
       }
@@ -670,7 +678,10 @@ export function ProjectTabList({
       ?.scrollIntoView({ block: "nearest", inline: "nearest" })
   }, [list, front, ids.length])
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    if (!(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "tab")
+    if (
+      !(event.target instanceof HTMLElement) ||
+      event.target.getAttribute("role") !== "tab"
+    )
       return
     const at = ids.indexOf(front)
     const next =
@@ -806,11 +817,11 @@ function ProjectTabButton({
                 onDrop: () => onPark(tab.id),
                 onMove: (x, y) => onReorder?.(tab.id, x, y) ?? false,
                 elsewhere: portable(tab)
-                    ? {
-                        zone: "[data-recents-zone]",
-                        onDrop: () => onSpinOff(tab.id),
-                      }
-                    : undefined,
+                  ? {
+                      zone: "[data-recents-zone]",
+                      onDrop: () => onSpinOff(tab.id),
+                    }
+                  : undefined,
               })
           : undefined
       }
@@ -1369,7 +1380,9 @@ export function TabButton({
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {
             event.stopPropagation()
-            setPanesAt(panesAt ? null : (stackIcon.current?.getBoundingClientRect() ?? null))
+            setPanesAt(
+              panesAt ? null : (stackIcon.current?.getBoundingClientRect() ?? null),
+            )
           }}
         >
           {layout ? <PaneStack layout={layout} /> : icon}

@@ -1229,7 +1229,11 @@ impl ChannelFolders for LocalChannelFolders {
         self.copies.receive(key, folder.as_path(), chunk)
     }
 
-    fn icon_candidates(&self, index: usize, root: &ChannelPath) -> Vec<crate::domain::IconCandidate> {
+    fn icon_candidates(
+        &self,
+        index: usize,
+        root: &ChannelPath,
+    ) -> Vec<crate::domain::IconCandidate> {
         match Self::resolve(root) {
             Ok((folder, metadata)) if metadata.is_dir() && !self.refused(&folder) => {
                 super::project_icons::candidates(index, &folder)

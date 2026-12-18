@@ -8,7 +8,7 @@ import { readFileSync } from "node:fs"
 import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { Provider } from "react-redux"
-import { afterEach, beforeEach, describe, expect, it, onTestFinished } from "vitest"
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from "vitest"
 import { FoldMark } from "./column-paint"
 import { isMac } from "../../../adapters/platform"
 import { chordEvent } from "../../../model/keyboard"
@@ -860,7 +860,7 @@ describe("the sidebar's Places view", () => {
     ["three columns", ThreeColumns],
     ["sessions in the sidebar", SessionsInSidebar],
   ] as const)
-    it(`puts a New channel flow left open under the place, keys and all, in ${name}`, async () => {
+    it(`opens the New project dialog over the place in ${name}`, async () => {
       let next = 0
       const { store, root } = await render(
         Layout,
@@ -875,7 +875,6 @@ describe("the sidebar's Places view", () => {
           channels: {} as ChannelSource,
         }),
       )
-      const mark = () => host.querySelector<HTMLButtonElement>(".sidebar-view-toggle")
       await act(async () => {
         store.dispatch(
           workspaceActions.channelCreationOpened({
@@ -884,19 +883,16 @@ describe("the sidebar's Places view", () => {
           }),
         )
       })
-      const flow = () => host.querySelector<HTMLElement>(".new-channel")
-      expect(flow()).not.toBeNull()
-      await act(async () => mark()?.click())
-      expect(mark()?.dataset.view).toBe("places")
-      expect(flow()?.hasAttribute("inert")).toBe(true)
+      const dialog = () => document.querySelector<HTMLElement>(".new-project")
+      await vi.waitFor(() => expect(dialog()).not.toBeNull())
       await act(async () => {
-        window.dispatchEvent(
+        document.activeElement?.dispatchEvent(
           new KeyboardEvent("keydown", { key: "Escape", bubbles: true }),
         )
       })
-      expect(store.getState().workspace.channelCreation).not.toBeNull()
-      await act(async () => mark()?.click())
-      expect(flow()?.hasAttribute("inert")).toBe(false)
+      await vi.waitFor(() =>
+        expect(store.getState().workspace.channelCreation).toBeNull(),
+      )
       await act(async () => root.unmount())
     })
 })

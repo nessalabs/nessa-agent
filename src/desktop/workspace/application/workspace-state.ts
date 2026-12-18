@@ -33,7 +33,6 @@ import {
 import type {
   ChannelDraft,
   ChannelFailure,
-  ChannelStep,
   OwnerOption,
   ResourceKind,
 } from "../model/channel-draft"
@@ -383,16 +382,11 @@ export interface WorkspaceState {
 
 /**
  * The "New channel" flow over the content region, named by the opening that
- * made it: an answer for any other opening is let go. It asks one step at a
- * time; an answered step folds into a line that asks it again when clicked.
+ * made it: an answer for any other opening is let go.
  */
 export interface ChannelCreation {
   readonly opening: string
   readonly draft: ChannelDraft
-  /** The step being asked; null once every step is answered. */
-  readonly asking: ChannelStep | null
-  /** The steps answered, in the order they were. */
-  readonly answered: readonly ChannelStep[]
   /**
    * The id the next Create sends: kept while the draft stays as it was sent,
    * so asking again after no answer makes one channel; any change to the

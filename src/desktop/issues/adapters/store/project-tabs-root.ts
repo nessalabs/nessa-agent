@@ -81,7 +81,8 @@ export function drawnConversation(places: PlacesState): Drawn | null {
   if (tab === null) return { kind: "lead", project }
   if (tab.kind === "chats" && tab.peek !== null)
     return { kind: "chat", project, sessionId: tab.peek }
-  if (tab.kind === "terminal") return { kind: "terminal", project, terminalId: tab.terminalId }
+  if (tab.kind === "terminal")
+    return { kind: "terminal", project, terminalId: tab.terminalId }
   return tab.kind === "chat" ? { kind: "chat", project, sessionId: tab.sessionId } : null
 }
 
@@ -215,24 +216,28 @@ function forgetGone(before: Root, after: Root): Root {
   }
   if (workspace.sessions !== before.workspace.sessions) {
     const gone = new Set(
-      [...Object.values(places.projects).flatMap(chatSessions), ...parkedSessions(places)]
-        .filter(
-          (id) =>
-            Object.hasOwn(before.workspace.sessions, id) &&
-            !Object.hasOwn(workspace.sessions, id) &&
-            !Object.hasOwn(workspace.drafts, id),
-        ),
+      [
+        ...Object.values(places.projects).flatMap(chatSessions),
+        ...parkedSessions(places),
+      ].filter(
+        (id) =>
+          Object.hasOwn(before.workspace.sessions, id) &&
+          !Object.hasOwn(workspace.sessions, id) &&
+          !Object.hasOwn(workspace.drafts, id),
+      ),
     )
     if (gone.size > 0) places = sessionsGone(places, gone)
   }
   if (workspace.terminals !== before.workspace.terminals) {
     const gone = new Set(
-      [...Object.values(places.projects).flatMap(terminalTabs), ...parkedTerminals(places)]
-        .filter(
-          (id) =>
-            Object.hasOwn(before.workspace.terminals, id) &&
-            !Object.hasOwn(workspace.terminals, id),
-        ),
+      [
+        ...Object.values(places.projects).flatMap(terminalTabs),
+        ...parkedTerminals(places),
+      ].filter(
+        (id) =>
+          Object.hasOwn(before.workspace.terminals, id) &&
+          !Object.hasOwn(workspace.terminals, id),
+      ),
     )
     if (gone.size > 0) places = terminalsGone(places, gone)
   }
@@ -248,7 +253,10 @@ export function tabKeyOf(places: PlacesState): string | null {
   return shownTab(places)?.key ?? null
 }
 
-function liveLayout(layout: PaneLayout | null, workspace: WorkspaceState): PaneLayout | null {
+function liveLayout(
+  layout: PaneLayout | null,
+  workspace: WorkspaceState,
+): PaneLayout | null {
   if (layout === null) return null
   let kept = layout
   for (const pane of panesOf(layout)) {
@@ -284,7 +292,9 @@ function swapPanes(before: Root, after: Root): Root {
     return { ...after, issues: { ...after.issues, places: { ...places, tabPanes } } }
   }
   const tabPanes =
-    from === null ? places.tabPanes : { ...places.tabPanes, [from]: before.workspace.panes }
+    from === null
+      ? places.tabPanes
+      : { ...places.tabPanes, [from]: before.workspace.panes }
   if (to === null)
     return tabPanes === places.tabPanes
       ? after

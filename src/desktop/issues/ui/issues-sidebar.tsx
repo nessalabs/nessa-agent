@@ -82,7 +82,11 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   const ids = useMemo(() => channels.map((channel) => channel.id), [channels])
   const { pins } = usePinnedProjects(ids)
   const shownProject = shown.kind === "project" ? shown.project : null
-  const groups = projectGroups(sidebarProjects(pins, channels, shownProject), computers, filter)
+  const groups = projectGroups(
+    sidebarProjects(pins, channels, shownProject),
+    computers,
+    filter,
+  )
   const sidebar = useSidebarView()
   const current = sidebar && sidebar.state.view !== "tasks" ? null : placeOf(shown)
   const general = useGeneralShown() && current !== null
@@ -211,19 +215,15 @@ function ProjectGroupRows({
   return (
     <>
       {heading ? (
-        <div
-          className="issues-side-head"
-          data-computer={computer?.kind}
-          data-plain=""
-        >
+        <div className="issues-side-head" data-computer={computer?.kind} data-plain="">
           <span>
-              <SectionFold
-                id={headId}
-                label={name}
-                open={!folded}
-                onToggle={() => setFolded((was) => !was)}
-              />
-            </span>
+            <SectionFold
+              id={headId}
+              label={name}
+              open={!folded}
+              onToggle={() => setFolded((was) => !was)}
+            />
+          </span>
           {status ? <span className="issues-side-status">{status}</span> : null}
           {add ? (
             <IconButton

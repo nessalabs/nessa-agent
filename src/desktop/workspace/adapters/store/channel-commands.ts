@@ -8,7 +8,6 @@
  * ```ts
  * store.dispatch(openChannelCreation())
  * store.dispatch(draftChannel({ change: { name: "Design review" } }))
- * store.dispatch(answerChannelStep())
  * await store.dispatch(createChannel())
  * ```
  */
@@ -17,12 +16,7 @@ import {
   channelFailure,
   type OwnerPeople,
 } from "../../application/ports"
-import {
-  canCreate,
-  type ChannelDraft,
-  type ChannelStep,
-  type OwnerOption,
-} from "../../model/channel-draft"
+import { canCreate, type ChannelDraft, type OwnerOption } from "../../model/channel-draft"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import type { ChannelOwner } from "../../model/workspace-index"
 import { gatewayStartsOn } from "../../application/workspace-state"
@@ -38,8 +32,6 @@ const {
   channelResourceRemoved,
   channelDropLanded,
   channelDropSettled,
-  channelStepAsked,
-  channelStepAnswered,
   channelCreating,
   channelCreationFailed,
   channelMade,
@@ -167,22 +159,6 @@ export function draftChannel({
   return (dispatch, getState) => {
     const opening = openingOf(getState())
     if (opening) dispatch(channelDrafted({ opening, change }))
-  }
-}
-
-/** Asks a step again: an answered line clicked. */
-export function askChannelStep({ step }: { step: ChannelStep }): WorkspaceCommand {
-  return (dispatch, getState) => {
-    const opening = openingOf(getState())
-    if (opening) dispatch(channelStepAsked({ opening, step }))
-  }
-}
-
-/** Answers the step being asked and goes on to the next. */
-export function answerChannelStep(): WorkspaceCommand {
-  return (dispatch, getState) => {
-    const opening = openingOf(getState())
-    if (opening) dispatch(channelStepAnswered({ opening }))
   }
 }
 

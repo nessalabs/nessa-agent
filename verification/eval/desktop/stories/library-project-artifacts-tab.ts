@@ -56,7 +56,7 @@ export default story(
       .getByText(projectName, { exact: true })
       .first()
       .click()
-    await page.locator(".project-tabs-add").first().click()
+    await page.locator(".issues-add").first().click()
     await page.getByRole("button", { name: "Artifacts", exact: true }).click()
     await page.locator(`[data-project-artifacts]`).waitFor()
     await waitForCards(page, ["inside.md"], abort, "only the project's own artifact")

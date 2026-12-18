@@ -4,8 +4,9 @@ import { closeChannelCreation } from "../../adapters/store/commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectChannelCreation } from "../../adapters/store/selectors"
 
-export const newChannelSurface = lazySurface("New project", () =>
-  import("./new-project-dialog"),
+export const newChannelSurface = lazySurface(
+  "New project",
+  () => import("./new-project-dialog"),
 )
 
 export function NewChannelHost() {

@@ -21,7 +21,10 @@ export function serializePinnedProjects(pins: PinnedProjects): string {
   return JSON.stringify(pins ?? [])
 }
 
-export function pinnedIds(pins: PinnedProjects, projects: readonly string[]): readonly string[] {
+export function pinnedIds(
+  pins: PinnedProjects,
+  projects: readonly string[],
+): readonly string[] {
   return pins ?? projects.slice(0, firstRun)
 }
 

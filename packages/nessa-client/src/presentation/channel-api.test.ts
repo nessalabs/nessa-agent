@@ -295,7 +295,9 @@ describe("the person's channels", () => {
       .mockResolvedValueOnce({ icon: null })
     const api = createChannelApi({ request })
     expect(await api.icon({ channelId: "ch_abcdefgh27" })).toEqual(icon)
-    expect(request).toHaveBeenLastCalledWith("channel.icon", { channelId: "ch_abcdefgh27" })
+    expect(request).toHaveBeenLastCalledWith("channel.icon", {
+      channelId: "ch_abcdefgh27",
+    })
     expect(await api.icon({ channelId: "default" })).toBeNull()
   })
 

@@ -16,7 +16,9 @@ export class ProjectIcons {
   private readonly asked = new Set<string>()
   private readonly listeners = new Set<() => void>()
 
-  constructor(private readonly hueOf: (src: string) => Promise<number | null> = imageHue) {}
+  constructor(
+    private readonly hueOf: (src: string) => Promise<number | null> = imageHue,
+  ) {}
 
   subscribe = (listener: () => void) => {
     this.listeners.add(listener)
@@ -48,9 +50,8 @@ export function useProjectIcon(project: string | undefined): ProjectIcon | undef
   useEffect(() => {
     if (project && load) projectIcons.ask(project, load)
   }, [project, load])
-  return useSyncExternalStore(projectIcons.subscribe, () =>
-    project ? projectIcons.peek(project) : undefined,
-  )
+  const read = () => (project ? projectIcons.peek(project) : undefined)
+  return useSyncExternalStore(projectIcons.subscribe, read, read)
 }
 
 function imageHue(src: string): Promise<number | null> {
@@ -88,7 +89,11 @@ export function dominantHue(rgba: ArrayLike<number>): number | null {
     const chroma = max - min
     if (chroma < 0.08 || alpha < 0.5) continue
     const hue =
-      max === r ? ((g - b) / chroma) % 6 : max === g ? (b - r) / chroma + 2 : (r - g) / chroma + 4
+      max === r
+        ? ((g - b) / chroma) % 6
+        : max === g
+          ? (b - r) / chroma + 2
+          : (r - g) / chroma + 4
     const angle = (hue * 60 * Math.PI) / 180
     const w = chroma * alpha
     x += Math.cos(angle) * w

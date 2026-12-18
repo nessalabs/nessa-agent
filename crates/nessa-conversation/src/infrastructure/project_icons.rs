@@ -1,7 +1,3 @@
-//! Finding a channel's icon on disk: walk each root a bounded way, never
-//! following a link out of it, list the pictures, and read the one the
-//! domain ranks first. What counts as an icon is
-//! `crate::domain::rank_icon`'s; this only reads.
 use crate::domain::{
     looks_like_picture, walks_into, IconCandidate, MAX_ICON_DEPTH, MAX_ICON_ENTRIES,
     MAX_ICON_FILE_BYTES,
@@ -112,13 +108,19 @@ mod tests {
         let outside = tempfile::tempdir().expect("another folder");
         write(root.path(), "icon.png", b"inside");
         write(outside.path(), "secret.png", b"outside");
-        assert_eq!(read(root.path(), "icon.png").as_deref(), Some(&b"inside"[..]));
+        assert_eq!(
+            read(root.path(), "icon.png").as_deref(),
+            Some(&b"inside"[..])
+        );
         assert_eq!(read(root.path(), "../secret.png"), None);
         assert_eq!(read(root.path(), "missing.png"), None);
         #[cfg(unix)]
         {
-            std::os::unix::fs::symlink(outside.path().join("secret.png"), root.path().join("link.png"))
-                .expect("a link");
+            std::os::unix::fs::symlink(
+                outside.path().join("secret.png"),
+                root.path().join("link.png"),
+            )
+            .expect("a link");
             assert_eq!(read(root.path(), "link.png"), None);
         }
     }
