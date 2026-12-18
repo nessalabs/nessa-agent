@@ -436,12 +436,37 @@ function AddAdmin({
     useCallback(() => admin.people(query, null), [admin, query]),
     `add-admin:${query}`,
   )
-  const rows =
-    shown.kind === "read"
-      ? shown.value.people.filter(
-          (person) => person.standing === "active" && !taken.includes(person.person),
-        )
-      : []
+  const [extra, setExtra] = useState<{
+    readonly query: string
+    readonly people: readonly DirectoryPerson[]
+    readonly after: string | null
+  }>()
+  const [more, setMore] = useState(false)
+  const asked = useRef(0)
+  const added = extra && extra.query === query ? extra : undefined
+  const everyone: readonly DirectoryPerson[] =
+    shown.kind === "read" ? [...shown.value.people, ...(added?.people ?? [])] : []
+  const after = shown.kind === "read" ? (added ? added.after : shown.value.after) : null
+  const rows = everyone.filter(
+    (person) => person.standing === "active" && !taken.includes(person.person),
+  )
+  const showMore = () => {
+    if (after === null) return
+    const ticket = asked.current
+    const asking = query
+    const base = added?.people ?? []
+    setMore(true)
+    admin.people(asking, after).then(
+      (next) => {
+        if (asked.current !== ticket) return
+        setExtra({ query: asking, people: [...base, ...next.people], after: next.after })
+        setMore(false)
+      },
+      () => {
+        if (asked.current === ticket) setMore(false)
+      },
+    )
+  }
   return (
     <DialogStep
       title="Add an enterprise admin"
@@ -456,9 +481,14 @@ function AddAdmin({
           placeholder="Find someone"
           aria-label="Find someone"
           value={query}
-          onValueChange={setQuery}
+          onValueChange={(value) => {
+            asked.current += 1
+            setMore(false)
+            setExtra(undefined)
+            setQuery(value)
+          }}
         />
-        {shown.kind === "read" && rows.length === 0 ? (
+        {shown.kind === "read" && rows.length === 0 && after === null ? (
           <p className="teams-empty">No match.</p>
         ) : null}
         <RadioList
@@ -477,6 +507,11 @@ function AddAdmin({
             ),
           }))}
         />
+        {after !== null ? (
+          <button type="button" className="teams-more" disabled={more} onClick={showMore}>
+            Show {PEOPLE_PAGE} more
+          </button>
+        ) : null}
       </div>
     </DialogStep>
   )

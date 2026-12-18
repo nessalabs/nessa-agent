@@ -256,3 +256,16 @@ it("[ENTORG-030|test|show-more-drops-old-query] a page that arrives after the se
   expect(text()).toContain("Only zed")
   expect(text()).not.toContain("Late arrival")
 })
+
+it("[ENTORG-031|test|add-picker-follows-pages] the admin picker offers the next page when the first has nobody eligible", async () => {
+  const people = vi.fn(async (_query: string, after: string | null) =>
+    after
+      ? { people: [person("p9", "Zoe Later")], after: null }
+      : { people: [person("p1", "Maya")], after: "c1" },
+  )
+  await show(fake({ people }), <Sections isAdmin />)
+  await click(host.querySelector('button[aria-label="Add enterprise admin"]'))
+  expect(document.body.textContent).not.toContain("No match.")
+  await click(button("Show 32 more", document.querySelector("[role=dialog]") ?? document))
+  expect(document.querySelector("[role=dialog]")?.textContent).toContain("Zoe Later")
+})
