@@ -487,3 +487,9 @@
 :root[data-motion="reduced"] .workspace-status[data-status="running"]::before {
   animation: none;
 }
+
+body:has(.artifact-view) :is(.workspace-titlebar-navigation, .workspace-titlebar-extra) {
+  opacity: 0.3;
+  pointer-events: none;
+  transition: opacity var(--desktop-fast) var(--desktop-ease);
+}

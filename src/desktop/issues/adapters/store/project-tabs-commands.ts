@@ -55,7 +55,11 @@ export function closeTab(project: string, tab: string): WorkspaceCommand {
 }
 
 export function newChatTab(project: string): WorkspaceCommand {
-  return (dispatch) => void dispatch(newSession({ channelId: project, fresh: true }))
+  return (dispatch) => {
+    const sessionId = dispatch(newSession({ channelId: project, fresh: true }))
+    if (sessionId && isGeneral(project))
+      dispatch(placesActions.looseChatAdded({ sessionId }))
+  }
 }
 
 export function pickChat(
@@ -123,6 +127,7 @@ export function askInNewChat(
     if (isGeneral(project) && closing) {
       const sessionId = dispatch(newSession({ channelId: project, fresh: true }))
       if (!sessionId) return
+      dispatch(placesActions.looseChatAdded({ sessionId }))
       const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
         .places
       for (const [home, tabs] of Object.entries(places.projects)) {

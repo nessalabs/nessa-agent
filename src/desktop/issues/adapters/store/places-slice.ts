@@ -21,6 +21,7 @@ export interface PlacesState {
   readonly sorts: Readonly<Record<string, ChatsSort>>
   readonly parking: Parking
   readonly tabPanes: Readonly<Record<string, PaneLayout | null>>
+  readonly looseChats: readonly string[]
 }
 
 const initialState: PlacesState = {
@@ -31,6 +32,7 @@ const initialState: PlacesState = {
   sorts: {},
   parking: noParking,
   tabPanes: {},
+  looseChats: [],
 }
 
 export function chatsSortOf(state: PlacesState, project: string): ChatsSort {
@@ -261,6 +263,10 @@ const placesSlice = createSlice({
             state.shown,
           )
         : state,
+    looseChatAdded: (state, { payload }: PayloadAction<{ sessionId: string }>) =>
+      state.looseChats.includes(payload.sessionId)
+        ? state
+        : { ...state, looseChats: [payload.sessionId, ...state.looseChats] },
     spaceMerged: (state, { payload }: PayloadAction<{ from: string; into: string }>) =>
       tabsMovedBetween(
         state,

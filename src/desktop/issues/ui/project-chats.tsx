@@ -33,6 +33,7 @@ import {
   type IssuesState,
 } from "../adapters/store/issues-store"
 import { inNewTab } from "./open-issue"
+import { isGeneral } from "../model/general-tabs"
 import "./project-chats.css"
 
 type WithIssues = { issues: IssuesState }
@@ -62,7 +63,18 @@ export function ProjectChats({
   const sort = useWorkspaceSelector((root) =>
     selectChatsSort(root as unknown as WithIssues, project),
   )
-  const all = useMemo(() => Object.values(sessions), [sessions])
+  const loose = useWorkspaceSelector(
+    (root) => (root as unknown as WithIssues).issues.places.looseChats,
+  )
+  const general = isGeneral(project)
+  const all = useMemo(() => {
+    const list = Object.values(sessions)
+    const held = new Set(loose)
+    if (!general) return list.filter((session) => !held.has(session.id))
+    return list
+      .filter((session) => held.has(session.id))
+      .map((session) => ({ ...session, channelId: project }))
+  }, [sessions, general, loose, project])
   const [surface, setSurface] = useState<HTMLElement | null>(null)
   return (
     <ChatsList

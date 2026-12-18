@@ -205,6 +205,11 @@ export function NewTab({
               {general ? (
                 <>
                   <Tile
+                    icon={<DesktopIcon name="search" />}
+                    label="Chats"
+                    onOpen={() => choose({ kind: "chats" })}
+                  />
+                  <Tile
                     icon={<PlaceGlyph name="issues" />}
                     label="Tasks"
                     onOpen={() => {
