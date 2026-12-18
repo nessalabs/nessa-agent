@@ -582,7 +582,7 @@ async fn an_issue_past_its_comment_window_reads_its_latest_comments() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn a_reply_over_the_message_bound_is_unavailable() {
+async fn a_comment_too_big_for_a_reply_is_left_out_of_the_item() {
     let (world, app, data) = world().await;
     let issue = {
         let mut world = world.lock().unwrap();
@@ -593,10 +593,11 @@ async fn a_reply_over_the_message_bound_is_unavailable() {
     let session = Session::new(&app, data.path(), signed_in(TOKEN));
     session.open(A).await.unwrap();
     let (changes, _) = session.drain(A, Value::Null).await;
-    assert_eq!(
-        session.read(A, &issue, &version_of(&changes, &issue)).await,
-        Err("unavailable".into())
-    );
+    let read = session
+        .read(A, &issue, &version_of(&changes, &issue))
+        .await
+        .unwrap();
+    assert_eq!(read["content"]["comments"], serde_json::json!([]));
 }
 
 #[tokio::test(flavor = "multi_thread")]
@@ -657,4 +658,31 @@ async fn a_write_never_acts_for_a_sign_in_that_replaced_the_one_it_started_with(
     let world = world.lock().unwrap();
     assert!(world.posted.is_empty());
     assert_eq!(store.current().unwrap().account.id, 8);
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_issue_whose_comments_outgrow_a_reply_reads_its_latest_that_fit() {
+    let (world, app, data) = world().await;
+    let heavy = {
+        let mut world = world.lock().unwrap();
+        let heavy = world.add_issue(101, "Heavy");
+        for n in 0..20 {
+            world.add_comment(&heavy, &format!("{n:02}{}", "x".repeat(30_000)));
+        }
+        heavy
+    };
+    let session = Session::new(&app, data.path(), signed_in(TOKEN));
+    session.open(A).await.unwrap();
+    let (changes, _) = session.drain(A, Value::Null).await;
+    let read = session
+        .read(A, &heavy, &version_of(&changes, &heavy))
+        .await
+        .unwrap();
+    assert!(read["content"].to_string().len() <= 320 * 1024);
+    let comments = read["content"]["comments"].as_array().unwrap();
+    assert!(!comments.is_empty() && comments.len() < 20);
+    assert!(comments.last().unwrap()["body"]
+        .as_str()
+        .unwrap()
+        .starts_with("19"));
 }
