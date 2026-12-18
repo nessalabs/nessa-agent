@@ -2140,6 +2140,7 @@ export const screens = [
         .locator('button[aria-label="Add enterprise admin"]:not([disabled])')
         .click()
       await page.locator(".enterprise-dialog").waitFor()
+      await page.getByRole("radio").first().click()
     },
     sources: [
       "src/desktop/settings/enterprise/ui/admin-sections.tsx",
