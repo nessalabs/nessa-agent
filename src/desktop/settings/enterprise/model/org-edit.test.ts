@@ -128,6 +128,25 @@ describe("organization edits, every order up to five steps", () => {
     })
   })
 
+  it("[ENTORG-015|property|next-change-on-saved] builds every change on what is shown, at the newest revision known", () => {
+    const saving = orgEditReducer(noOrgEdit, {
+      type: "toggle",
+      read: read(4, true),
+      key: "sharingOut",
+    })
+    const saved = orgEditReducer(saving, { type: "saved", seq: 1, revision: 5 })
+    const next = orgEditReducer(saved, {
+      type: "toggle",
+      read: read(4, true),
+      key: "listed",
+    })
+    expect(next.saving).toEqual({
+      seq: 2,
+      revision: 5,
+      rule: { listed: false, sharingOut: false, sharingIn: true },
+    })
+  })
+
   it("keeps the refusal of a save until the next save starts", () => {
     const saving = orgEditReducer(noOrgEdit, {
       type: "toggle",

@@ -1,10 +1,10 @@
-import { useCallback, useContext, useMemo, useState } from "react"
+import { useCallback, useContext, useEffect, useMemo, useState } from "react"
 import { useVisibilityPoll } from "../../../../clock"
 import { useAnsweredTeamRead, type Shown } from "../../../teams"
 import { DesktopIcon } from "../../../ui/icons"
 import { LOCAL_GATEWAY_ID, useActiveWorkspace } from "../../../workspace"
 import { enterpriseFailure, type EnterpriseGateway } from "../adapters/enterprise-gateway"
-import { enterprisePage, statusEvery } from "../model/enterprise-page"
+import { enterprisePage, opensPage, statusEvery } from "../model/enterprise-page"
 import { EnterpriseContext } from "./enterprise-context"
 import { EnterpriseOrgPage } from "./enterprise-org-page"
 import { EnterprisePage } from "./enterprise-page"
@@ -51,8 +51,17 @@ function Enterprise({
   const [opened, setOpened] = useState<string | undefined>(undefined)
   const org =
     page.kind === "enterprise" && opened !== undefined
-      ? page.organizations.find((entry) => entry.organizationId === opened && entry.yours)
+      ? page.organizations.find(
+          (entry) => entry.organizationId === opened && opensPage(entry),
+        )
       : undefined
+  useEffect(() => {
+    if (opened !== undefined && !org) setOpened(undefined)
+  }, [opened, org])
+  const left = useCallback(() => {
+    setOpened(undefined)
+    void answered()
+  }, [answered])
   return (
     <div className="settings-enterprise" data-settings-enterprise="">
       {page.kind === "enterprise" && org ? (
@@ -62,7 +71,7 @@ function Enterprise({
           enterpriseName={page.name}
           org={org}
           onBack={() => setOpened(undefined)}
-          onLeft={readNow}
+          onLeft={left}
         />
       ) : (
         <EnterprisePage page={page} onOpen={setOpened} />

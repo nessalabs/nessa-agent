@@ -1,9 +1,10 @@
 import { ReadFailure, TeamMark } from "../../../teams"
 import { DesktopIcon } from "../../../ui/icons"
-import type {
-  EnterpriseOrganization,
-  EnterprisePage as Page,
-  ViewLine,
+import {
+  opensPage,
+  type EnterpriseOrganization,
+  type EnterprisePage as Page,
+  type ViewLine,
 } from "../model/enterprise-page"
 import "../../../teams/ui/teams.css"
 import "./enterprise.css"
@@ -61,7 +62,7 @@ function OrganizationRow({
       </span>
     </>
   )
-  return org.yours && org.state !== "left" ? (
+  return opensPage(org) ? (
     <div className="teams-row" role="listitem" data-organization={org.organizationId}>
       <button
         type="button"

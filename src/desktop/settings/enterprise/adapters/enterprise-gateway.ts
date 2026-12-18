@@ -34,6 +34,7 @@ const leaveCodes: Readonly<Record<string, LeaveRefusal>> = {
   enterprise_refused: "refused",
   enterprise_publication_too_large: "tooLarge",
   enterprise_unavailable: "unavailable",
+  enterprise_not_configured: "unavailable",
   forbidden: "forbidden",
 }
 

@@ -62,24 +62,32 @@ export const noOrgEdit: OrgEdit = {
   leave: { kind: "idle" },
 }
 
-export function shownRule(read: OrgRuleRead, edit: OrgEdit): OrgRule {
-  if (edit.saving) return edit.saving.rule
+export function ruleBase(
+  read: OrgRuleRead,
+  edit: OrgEdit,
+): { readonly revision: number; readonly rule: OrgRule } {
+  if (edit.saving) return { revision: edit.saving.revision, rule: edit.saving.rule }
   return edit.settled && read.revision < edit.settled.revision
-    ? edit.settled.rule
-    : read.rule
+    ? edit.settled
+    : { revision: read.revision, rule: read.rule }
 }
+
+export const shownRule = (read: OrgRuleRead, edit: OrgEdit): OrgRule =>
+  ruleBase(read, edit).rule
 
 export function orgEditReducer(edit: OrgEdit, event: OrgEditEvent): OrgEdit {
   switch (event.type) {
     case "toggle": {
       if (edit.saving) return edit
       const seq = edit.seq + 1
-      const rule = { ...event.read.rule, [event.key]: !event.read.rule[event.key] }
+      const base = ruleBase(event.read, edit)
+      const rule = { ...base.rule, [event.key]: !base.rule[event.key] }
       return {
         ...edit,
         seq,
         ruleRefusal: undefined,
-        saving: { seq, revision: event.read.revision, rule },
+        leave: edit.leave.kind === "refused" ? { kind: "idle" } : edit.leave,
+        saving: { seq, revision: base.revision, rule },
       }
     }
     case "saved":
@@ -107,7 +115,7 @@ export function orgEditReducer(edit: OrgEdit, event: OrgEditEvent): OrgEdit {
     case "leaveConfirm": {
       if (edit.leave.kind !== "confirming") return edit
       const seq = edit.seq + 1
-      return { ...edit, seq, leave: { kind: "asking", seq } }
+      return { ...edit, seq, ruleRefusal: undefined, leave: { kind: "asking", seq } }
     }
     case "leaveAnswered":
       if (edit.leave.kind !== "asking" || edit.leave.seq !== event.seq) return edit

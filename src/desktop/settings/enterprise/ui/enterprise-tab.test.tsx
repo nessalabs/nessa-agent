@@ -9,6 +9,7 @@ import type { OrgRuleRead } from "../model/org-edit"
 import { EnterpriseProvider } from "./enterprise-context"
 import { EnterpriseTab } from "./enterprise-tab"
 
+let dialogTimers = false
 let root: Root
 let host: HTMLDivElement
 
@@ -22,7 +23,8 @@ beforeEach(() => {
 
 afterEach(() => {
   act(() => root.unmount())
-  act(() => vi.runOnlyPendingTimers())
+  if (dialogTimers) act(() => vi.runOnlyPendingTimers())
+  dialogTimers = false
   host.remove()
   expect(vi.getTimerCount()).toBe(0)
   vi.useRealTimers()
@@ -52,6 +54,14 @@ const ofOne: EnterpriseStatusResult = {
   complete: true,
   view: { revision: 1, issuedAtMs: 0, ageMs: 0, maxAgeMs: 600_000, fresh: true },
 }
+
+const leaving = (): EnterpriseStatusResult => ({
+  ...served(0, true),
+  organizations: [
+    { organizationId: "org-nessa", name: "Nessa", state: "leaving", yours: true },
+    { organizationId: "org-orbit", name: "Orbit", state: "leaving", yours: false },
+  ],
+})
 
 const quietRule: OrgRuleRead = {
   revision: 3,
@@ -231,7 +241,8 @@ const menuItems = () =>
   )
 
 async function openMenu() {
-  const trigger = document.querySelector<HTMLElement>('[aria-label="More for Nessa"]')
+  dialogTimers = true
+  const trigger = document.querySelector<HTMLElement>('[aria-label="Nessa actions"]')
   await act(async () => {
     trigger?.focus()
     trigger?.dispatchEvent(new KeyboardEvent("keydown", { key: "Enter", bubbles: true }))
@@ -270,9 +281,19 @@ it("[ENTORG-015|test|org-page] opens only your own organization and shows its ru
   expect(host.querySelector('[data-organization="org-orbit"] button')).toBeNull()
 })
 
-it("[ENTORG-015|test|rule-saved] saves a changed rule at the revision read, keeps it shown while saving, and reads it again", async () => {
+it("[ENTORG-015|test|rule-saved] saves a changed rule at the revision read, keeps it shown until a read catches up, and builds the next change on it", async () => {
   let finish: (revision: number) => void = () => undefined
+  let release: (read: OrgRuleRead) => void = () => undefined
+  let reads = 0
   const gateway = await openOwnOrganization({
+    rule: vi.fn(() => {
+      reads += 1
+      return reads === 1
+        ? Promise.resolve(quietRule)
+        : new Promise<OrgRuleRead>((resolve) => {
+            release = resolve
+          })
+    }),
     setRule: vi.fn(
       () =>
         new Promise<number>((resolve) => {
@@ -286,12 +307,33 @@ it("[ENTORG-015|test|rule-saved] saves a changed rule at the revision read, keep
     sharingOut: true,
     sharingIn: true,
   })
-  expect(switches()[2]).toEqual(["Accept shares from other organizations", "true"])
   await click(named("Show in people search"))
   expect(gateway.setRule).toHaveBeenCalledTimes(1)
   await act(async () => finish(4))
-  await act(async () => {})
-  expect(gateway.rule).toHaveBeenCalledTimes(2)
+  expect(switches()).toEqual([
+    ["Show in people search", "true"],
+    ["Share with other organizations", "true"],
+    ["Accept shares from other organizations", "true"],
+  ])
+  await click(named("Show in people search"))
+  expect(gateway.setRule).toHaveBeenLastCalledWith(4, {
+    listed: false,
+    sharingOut: true,
+    sharingIn: true,
+  })
+  await act(async () => finish(5))
+  await act(async () =>
+    release({
+      revision: 5,
+      chosen: true,
+      rule: { listed: false, sharingOut: true, sharingIn: true },
+    }),
+  )
+  expect(switches()).toEqual([
+    ["Show in people search", "false"],
+    ["Share with other organizations", "true"],
+    ["Accept shares from other organizations", "true"],
+  ])
 })
 
 it("[ENTORG-015|test|rule-refused] says why a rule change was refused and reads the rule again", async () => {
@@ -308,7 +350,10 @@ it("[ENTORG-015|test|rule-refused] says why a rule change was refused and reads 
 })
 
 it("[ENTORG-015|test|leave-asked] leaves only after the confirmation, once, and reads the status again", async () => {
-  const gateway = await openOwnOrganization()
+  const answers = [served(0, true), leaving()]
+  const gateway = await open(async () => answers.shift() ?? leaving())
+  await click((button) => button.closest('[data-organization="org-nessa"]') !== null)
+  await act(async () => {})
   await leaveFromMenu()
   expect(gateway.leave).not.toHaveBeenCalled()
   await click(named("Cancel"))
@@ -318,6 +363,8 @@ it("[ENTORG-015|test|leave-asked] leaves only after the confirmation, once, and 
   await act(async () => {})
   expect(gateway.leave).toHaveBeenCalledTimes(1)
   expect(gateway.status).toHaveBeenCalledTimes(2)
+  expect(host.querySelector('[data-enterprise="org"]')).toBeNull()
+  expect(rows()).toEqual(["Nessa Yours Leaving", "Orbit Leaving"])
 })
 
 it("[ENTORG-015|test|leave-refused] says why the enterprise could not be left and offers it again", async () => {
@@ -329,8 +376,27 @@ it("[ENTORG-015|test|leave-refused] says why the enterprise could not be left an
   await leaveFromMenu()
   await click(named("Leave"))
   await act(async () => {})
-  expect(text()).toContain("Can’t reach the enterprise right now. Check again shortly.")
+  expect(text()).toContain("Can’t reach the enterprise right now.")
   await openMenu()
   expect(menuItems()).toContain("Leave enterprise…")
   expect(gateway.leave).toHaveBeenCalledTimes(1)
+})
+
+it("[ENTORG-015|test|leave-refused] shows the newest refusal when a refused save is followed by a refused leave", async () => {
+  await openOwnOrganization({
+    setRule: vi.fn(async () => {
+      throw new NessaRpcError("forbidden", "no")
+    }),
+    leave: vi.fn(async () => {
+      throw new NessaRpcError("enterprise_unavailable", "down")
+    }),
+  })
+  await click(named("Show in people search"))
+  await act(async () => {})
+  expect(text()).toContain("Only an admin can change this.")
+  await leaveFromMenu()
+  await click(named("Leave"))
+  await act(async () => {})
+  expect(text()).toContain("Can’t reach the enterprise right now.")
+  expect(text()).not.toContain("Only an admin can change this.")
 })

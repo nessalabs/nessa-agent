@@ -19,37 +19,30 @@ import {
 import { Actions, Confirm, Section, type Action } from "./parts"
 import "./enterprise.css"
 
-const ruleRows: readonly {
-  readonly key: RuleKey
-  readonly label: string
-  readonly off: string
-  readonly on: string
-}[] = [
-  { key: "listed", label: "Show in people search", on: "Shown", off: "Hidden" },
-  { key: "sharingOut", label: "Share with other organizations", on: "On", off: "Off" },
-  {
-    key: "sharingIn",
-    label: "Accept shares from other organizations",
-    on: "On",
-    off: "Off",
-  },
+const ruleRows: readonly { readonly key: RuleKey; readonly label: string }[] = [
+  { key: "listed", label: "Show in people search" },
+  { key: "sharingOut", label: "Share with other organizations" },
+  { key: "sharingIn", label: "Accept shares from other organizations" },
 ]
+
+const retry = "That didn’t go through. Try again."
+const unreachable = "Can’t reach the enterprise right now."
 
 const ruleText: Readonly<Record<RuleRefusal, string>> = {
   conflict: "The rule changed just now. Try again.",
   capacity: "This organization can’t keep more changes.",
-  unavailable: "That didn’t go through. Try again.",
-  forbidden: "Only an admin of this organization changes this.",
-  failed: "That didn’t go through. Try again.",
+  unavailable: retry,
+  forbidden: "Only an admin can change this.",
+  failed: retry,
 }
 
 const leaveText: Readonly<Record<LeaveRefusal, string>> = {
-  ofOne: "This organization is the whole enterprise.",
+  ofOne: "Create an enterprise first.",
   refused: "The enterprise didn’t accept that. Try again later.",
   tooLarge: "This organization has more people than one update holds.",
-  unavailable: "Can’t reach the enterprise right now. Check again shortly.",
-  forbidden: "Only an admin of this organization leaves the enterprise.",
-  failed: "That didn’t go through. Try again.",
+  unavailable: unreachable,
+  forbidden: "Only an admin can change this.",
+  failed: retry,
 }
 
 export function EnterpriseOrgPage({
@@ -138,7 +131,7 @@ export function EnterpriseOrgPage({
           </nav>
           <p className="enterprise-meta">{meta}</p>
         </div>
-        <Actions label={`More for ${org.name}`} actions={actions} />
+        <Actions label={`${org.name} actions`} actions={actions} />
       </header>
       {refusal ? (
         <p className="teams-refusal" role="status">

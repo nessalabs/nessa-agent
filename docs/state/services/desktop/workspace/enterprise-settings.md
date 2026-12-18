@@ -121,7 +121,7 @@ stateDiagram-v2
         NotAsked --> Confirming: Leave enterprise…
         Confirming --> NotAsked: Cancel
         Confirming --> Asking: Leave / ask n
-        Asking --> Asked: answered n / read the status again
+        Asking --> Asked: answered n / back to the enterprise page, read the status again
         Asking --> Refused: refused n / say why
         Refused --> Confirming: Leave enterprise… again
         Asking --> Asking: answer for another number / dropped
