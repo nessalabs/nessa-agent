@@ -636,15 +636,6 @@
   width: 300px;
   max-height: min(440px, calc(100vh - 80px));
   padding: 10px 6px 6px;
-  transform-origin: var(--caret-x, 50%) top;
-  animation: project-park-menu-in var(--desktop-fast) var(--issues-ease);
-}
-
-@keyframes project-park-menu-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px) scale(0.98);
-  }
 }
 
 .project-park-menu-head {
@@ -943,7 +934,6 @@ body.is-parking * {
 }
 
 :root[data-motion="reduced"] .project-park-hint,
-:root[data-motion="reduced"] .project-park-menu,
 :root[data-motion="reduced"] .project-drop-tab,
 :root[data-motion="reduced"] .project-drop-park {
   animation: none;

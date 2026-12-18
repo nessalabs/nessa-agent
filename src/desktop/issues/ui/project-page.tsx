@@ -1207,6 +1207,7 @@ function TabPanesMenu({
   return createPortal(
     <PopoverSurface
       className="project-park-menu project-tab-panes"
+      data-cover="park-menu"
       role="dialog"
       aria-label={title}
       style={caretAt(at, Math.max(8, at.left - 10))}
@@ -1525,6 +1526,7 @@ function ParkedDock({
       {listOpen && at ? (
         <PopoverSurface
           className="project-park-menu"
+          data-cover="park-menu"
           role="dialog"
           aria-label="Parked"
           style={caretAt(at, Math.max(8, at.right - 300))}

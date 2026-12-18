@@ -892,6 +892,7 @@ const covers: Record<string, string> = {
   "browser-page": "workspace-browser-cover",
   "artifact-rail": "artifact-rail",
   "address-rows": "browser-address-rows",
+  "park-menu": "project-park-menu",
 }
 
 it("names every cover the window draws, so each is held to the rule below", () => {
