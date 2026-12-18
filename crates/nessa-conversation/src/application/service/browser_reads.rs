@@ -1,15 +1,19 @@
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use nessa_auth::domain::OwnerRef;
 use nessa_protocol::conversation::domain::ConversationApprovalMode;
 use nessa_sdk::application::agent_execution::permissions::{IdlePermissionRules, PermissionRules};
-use serde_json::Value;
+use serde_json::{json, Value};
+use tokio::sync::watch;
 
+use super::browser_card::{ask_browser_card, BrowserCard};
 use super::ConversationService;
+use crate::application::app_reviews::ReviewAsk;
 use crate::application::{
-    load_conversation, perform_browser_tool, AgentToolSource, BrowserAnswer,
-    BrowserPolicyEvaluator, BrowserPorts, BrowserReadAudit, BrowserReadBridge, BrowserTurn,
-    ConversationCaller, RulePrincipal,
+    load_conversation, perform_browser_tool, AgentToolSource, BrowserAnswer, BrowserCardAnswer,
+    BrowserPolicyEvaluator, BrowserPorts, BrowserReadAudit, BrowserReadBridge, BrowserReadReview,
+    BrowserTurn, ConversationCaller, ReadReviewShown, RulePrincipal,
 };
 use crate::domain::{ChatAccess, Conversation, GrantInitiator};
 
@@ -42,6 +46,7 @@ impl ConversationService {
         tool: &str,
         call: &str,
         arguments: Value,
+        stop: watch::Receiver<bool>,
     ) -> Result<BrowserAnswer, &'static str> {
         let Some(binding) = self.inner.browser_reads.get() else {
             return Err("browser_unavailable");
@@ -71,11 +76,16 @@ impl ConversationService {
             Some(rules) => rules.as_ref(),
             None => &idle,
         };
+        let review = LiveReadReview {
+            service: self.clone(),
+            stop,
+        };
         let ports = BrowserPorts {
             bridge: binding.bridge.as_ref(),
             audit: binding.audit.as_ref(),
             policy: binding.policy.as_ref(),
             rules,
+            review: &review,
         };
         let turn = BrowserTurn {
             principal: principal_of(&record, &caller),
@@ -99,6 +109,49 @@ impl ConversationService {
             }
         }
         record.id().to_string()
+    }
+}
+
+struct LiveReadReview {
+    service: ConversationService,
+    stop: watch::Receiver<bool>,
+}
+
+#[async_trait]
+impl BrowserReadReview for LiveReadReview {
+    async fn ask(&self, turn: &BrowserTurn, shown: ReadReviewShown) -> BrowserCardAnswer {
+        let Some(live) = self.service.live(&turn.conversation).await else {
+            return BrowserCardAnswer::NotShown {
+                cause: "conversation_not_running",
+            };
+        };
+        let ask = if shown.tab.is_some() {
+            ReviewAsk::BrowserRead
+        } else {
+            ReviewAsk::BrowserTabs
+        };
+        let arguments = match &shown.tab {
+            Some(tab) => json!({"site": shown.sites.first(), "tab": tab}),
+            None => json!({"sites": shown.sites}),
+        }
+        .to_string();
+        ask_browser_card(
+            Arc::clone(&live.app_reviews),
+            live.app_epoch,
+            BrowserCard {
+                ask,
+                execution: turn.execution.clone(),
+                call: turn.call.clone(),
+                tool: shown.tool,
+                arguments,
+            },
+            self.stop.clone(),
+        )
+        .await
+    }
+
+    fn stopped(&self) -> bool {
+        *self.stop.borrow()
     }
 }
 

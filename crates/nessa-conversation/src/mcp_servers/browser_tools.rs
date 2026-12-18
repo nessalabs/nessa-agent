@@ -190,7 +190,7 @@ pub(super) async fn run_read(
                 logical: call.clone(),
                 command,
             },
-            stop,
+            stop.clone(),
         )
         .await
     {
@@ -198,7 +198,7 @@ pub(super) async fn run_read(
         Err(error) => return failed(&super::conversation_tools::code(error)),
     };
     match service
-        .browser_tool(&admitted, &tool, &call, arguments)
+        .browser_tool(&admitted, &tool, &call, arguments, stop)
         .await
     {
         Ok(BrowserAnswer::Json(value)) => text_answer(value),

@@ -186,7 +186,7 @@ fn basis_for(
         caller(request.facts.principal),
         request.facts.workspace,
         request.facts.source,
-        tool.name(),
+        tool.rule_tool(),
         Some(site.as_str()),
     ) {
         return match settled.effect() {
@@ -226,7 +226,7 @@ fn remembered_still(
         caller(principal),
         workspace,
         source,
-        grant.tool().name(),
+        grant.tool().rule_tool(),
         Some(site.as_str()),
     ) {
         Some(settled)

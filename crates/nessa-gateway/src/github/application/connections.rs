@@ -68,7 +68,7 @@ pub struct GithubLease {
 }
 
 impl GithubLease {
-    #[cfg(test)]
+    #[cfg(all(test, unix))]
     pub(crate) fn for_tests(account: GithubAccount, token: AccessToken) -> Self {
         Self {
             generation: 1,

@@ -614,19 +614,22 @@ mod tests {
                 Decision::Deny,
             ));
         }
-        for tool in ["browser_tabs", "browser_read", "browser_screenshot"] {
-            rows.push(Row::new(
-                format!("owner grant {tool} for one site"),
-                Ask {
-                    who: RulePrincipal::Owner,
-                    change: RuleChange::Grant,
-                    tool,
-                    site: wiki,
-                },
-                Decision::Allow,
-            ));
-        }
-        for tool in ["browser_navigate", "browser_act"] {
+        rows.push(Row::new(
+            "owner grant browser_read for one site",
+            Ask {
+                who: RulePrincipal::Owner,
+                change: RuleChange::Grant,
+                tool: "browser_read",
+                site: wiki,
+            },
+            Decision::Allow,
+        ));
+        for tool in [
+            "browser_tabs",
+            "browser_screenshot",
+            "browser_navigate",
+            "browser_act",
+        ] {
             rows.push(Row::new(
                 format!("owner grant {tool} for one site"),
                 Ask {
