@@ -78,24 +78,36 @@ function handToComposer() {
 export function QuickSwitcher({
   mode,
   channelId,
+  only,
   onClose,
   onPick,
 }: {
   mode: SwitcherMode
   /** The channel a new session would start in. */
   channelId: string
+  only?: string
   onClose: () => void
   /** `beside` when the command key was held, or the switcher opened to split. */
   onPick: (row: SwitcherRow, beside: boolean) => void
 }) {
-  const sessions = useWorkspaceSelector(selectListedSessions)
+  const listed = useWorkspaceSelector(selectListedSessions)
+  const sessions = useMemo(
+    () =>
+      only === undefined ? listed : listed.filter((each) => each.channelId === only),
+    [listed, only],
+  )
   const channels = useWorkspaceSelector(selectChannels)
   // Terminals are offered only in a window that can open them.
   const terminalSource = useTerminalSource()
   const terminalEntries = useWorkspaceSelector((state) => state.workspace.terminals)
   const terminals = useMemo(
-    () => (terminalSource ? Object.values(terminalEntries) : null),
-    [terminalSource, terminalEntries],
+    () =>
+      terminalSource
+        ? Object.values(terminalEntries).filter(
+            (each) => only === undefined || each.channelId === only,
+          )
+        : null,
+    [terminalSource, terminalEntries, only],
   )
   const [query, setQuery] = useState("")
   const [active, setActive] = useState(0)

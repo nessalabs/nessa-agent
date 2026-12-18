@@ -55,7 +55,7 @@ import { PlaceGlyph, StatusRing } from "./issue-glyphs"
 import { useOpenThread } from "./issue-detail"
 import { IssuesView, type OpenIssue } from "./issues-view"
 import { useFollowProject } from "./issues-context"
-import { ThreadAvatar } from "./thread-avatar"
+import nessaMark from "../../../../src-tauri/icons/nessa-icon.svg"
 import { ProjectChats } from "./project-chats"
 import { ProjectHistory } from "./project-history"
 import { fitWidth, heldAfterClose, shownWidth, tabWidth } from "../model/tab-width"
@@ -68,6 +68,8 @@ import {
 } from "../model/parked-tabs"
 import { panesOf, type PaneLayout } from "../../split-panes/model/pane-layout"
 import { paneItemOf } from "../../workspace/model/pane-item"
+import { agentForProvider } from "../../model/composer-options"
+import { agentChoice } from "../../../onboarding/model/onboarding"
 import { workspaceActions } from "../../workspace/adapters/store/slice"
 import { dragToZone, useParkDrag } from "./parked-drag"
 import {
@@ -547,14 +549,7 @@ function TabStrip({
         id={leadTab}
         selected={front === leadTab}
         label={name}
-        icon={
-          <ThreadAvatar
-            className="project-tab-avatar"
-            sessionId={lead ?? project}
-            name={name}
-            working={leadWorking}
-          />
-        }
+        icon={<CoordinatorMark size={18} working={leadWorking} />}
         onSelect={choose}
       />
       {tabs.map((tab) => (
@@ -926,13 +921,98 @@ function useTabLayout(project: string, id: string, selected: boolean): PaneLayou
   })
 }
 
+function PaneStack({ layout }: { layout: PaneLayout }) {
+  const all = panesOf(layout)
+  const focused = all.find((pane) => pane.key === layout.focused) ?? all[0]
+  const shown = [focused, ...all.filter((pane) => pane !== focused)].slice(0, 3)
+  const ordered = [...shown].sort((x, y) => x.key - y.key)
+  return (
+    <span className="project-tab-stack">
+      {ordered.map((pane) => (
+        <span
+          key={pane.key}
+          className="project-tab-stack-face"
+          data-depth={shown.indexOf(pane)}
+        >
+          <PaneFace item={pane.item} />
+        </span>
+      ))}
+    </span>
+  )
+}
+
+function CoordinatorMark({
+  size = 16,
+  working = false,
+}: {
+  size?: number
+  working?: boolean
+}) {
+  return (
+    <span className="project-coordinator" data-working={working || undefined}>
+      <img
+        className="project-coordinator-mark"
+        src={nessaMark}
+        alt=""
+        width={size}
+        height={size}
+        draggable={false}
+      />
+    </span>
+  )
+}
+
+function PaneFace({ item }: { item: string }) {
+  const parsed = paneItemOf(item)
+  const coordinator = useWorkspaceSelector((root) => {
+    if (parsed?.kind !== "session") return false
+    const session = Object.hasOwn(root.workspace.sessions, parsed.sessionId)
+      ? root.workspace.sessions[parsed.sessionId]
+      : undefined
+    return session
+      ? leadOf(root.workspace, session.channelId) === parsed.sessionId
+      : false
+  })
+  const model = useWorkspaceSelector((root) =>
+    parsed?.kind === "session" && Object.hasOwn(root.workspace.sessions, parsed.sessionId)
+      ? root.workspace.sessions[parsed.sessionId]?.model
+      : undefined,
+  )
+  const terminal = useWorkspaceSelector((root) =>
+    parsed?.kind === "terminal" &&
+    Object.hasOwn(root.workspace.terminals, parsed.terminalId)
+      ? root.workspace.terminals[parsed.terminalId]
+      : undefined,
+  )
+  if (coordinator) return <CoordinatorMark />
+  if (parsed?.kind === "terminal")
+    return <TerminalIcon agent={terminalAgentOf(terminal)} size={16} />
+  return model ? <AgentTile model={model} size={16} /> : <DesktopIcon name="newSession" />
+}
+
+function caretAt(at: DOMRect, left: number): React.CSSProperties {
+  return {
+    top: at.bottom + 10,
+    left,
+    ["--caret-x" as string]: `${at.left + at.width / 2 - left}px`,
+  }
+}
+
+const statusWords = {
+  running: "Working",
+  "needs-you": "Needs you",
+  idle: "Idle",
+} as const
+
 function TabPanesMenu({
+  title,
   layout,
   at,
   selected,
   onSelectTab,
   onDone,
 }: {
+  title: string
   layout: PaneLayout
   at: DOMRect
   selected: boolean
@@ -950,21 +1030,27 @@ function TabPanesMenu({
           const session = Object.hasOwn(workspace.sessions, item.sessionId)
             ? workspace.sessions[item.sessionId]
             : undefined
+          const agent = session ? agentForProvider(session.model.provider) : undefined
+          const agentName = agent ? (agentChoice(agent)?.name ?? agent) : null
           return {
             key: pane.key,
-            title: session?.title ?? "New chat",
-            detail: session ? "Chat" : "Draft",
+            item: pane.item,
+            title: session?.title.trim() ? session.title : "New chat",
+            detail: session
+              ? [agentName, statusWords[session.status]].filter(Boolean).join(" · ")
+              : "Not started",
           }
         }
         if (item?.kind === "terminal")
-          return { key: pane.key, title: "Terminal", detail: "" }
-        return { key: pane.key, title: "Pane", detail: "" }
+          return { key: pane.key, item: pane.item, title: "Terminal", detail: "Terminal" }
+        return { key: pane.key, item: pane.item, title: "Pane", detail: "" }
       }),
     shallowEqualRows,
   )
   useEffect(() => {
     const away = (event: PointerEvent) => {
-      if (!(event.target as HTMLElement).closest(".project-tab-panes")) onDone()
+      if (!(event.target as HTMLElement).closest(".project-tab-panes, .project-tab-icon"))
+        onDone()
     }
     const escape = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") onDone()
@@ -977,54 +1063,60 @@ function TabPanesMenu({
     }
   }, [onDone])
   const needle = query.trim().toLowerCase()
+  const shown = rows.filter(
+    (row) => !needle || `${row.title} ${row.detail}`.toLowerCase().includes(needle),
+  )
   return createPortal(
     <PopoverSurface
       className="project-park-menu project-tab-panes"
       role="menu"
-      aria-label="In this tab"
-      style={{ top: at.bottom + 8, left: Math.max(8, at.left - 8) }}
+      aria-label={title}
+      style={caretAt(at, Math.max(8, at.left - 10))}
     >
       <div className="project-park-menu-head">
-        <p className="project-park-menu-title">In this tab</p>
+        <p className="project-park-menu-title">{title}</p>
+        <span className="project-park-menu-hint">{rows.length} side by side</span>
       </div>
-      {rows.length > 3 ? (
-        <input
-          className="project-park-search"
-          placeholder="Search this tab"
-          aria-label="Search this tab"
-          value={query}
-          autoFocus
-          onChange={(event) => setQuery(event.target.value)}
-        />
-      ) : null}
+      <input
+        className="project-park-search"
+        placeholder="Search this tab"
+        aria-label="Search this tab"
+        value={query}
+        autoFocus
+        onChange={(event) => setQuery(event.target.value)}
+      />
       <div className="project-park-rows">
-        {rows
-          .filter((row) => !needle || row.title.toLowerCase().includes(needle))
-          .map((row) => (
-            <div
-              key={row.key}
-              className="project-park-row"
-              role="menuitem"
-              data-selected={(selected && layout.focused === row.key) || undefined}
+        {shown.map((row) => (
+          <div
+            key={row.key}
+            className="project-park-row"
+            role="menuitem"
+            data-selected={(selected && layout.focused === row.key) || undefined}
+          >
+            <button
+              type="button"
+              className="project-park-row-open"
+              onClick={() => {
+                if (!selected) onSelectTab()
+                dispatch(workspaceActions.focusPane({ pane: row.key }))
+                onDone()
+              }}
             >
-              <button
-                type="button"
-                className="project-park-row-open"
-                onClick={() => {
-                  if (!selected) onSelectTab()
-                  dispatch(workspaceActions.focusPane({ pane: row.key }))
-                  onDone()
-                }}
-              >
-                <span className="project-park-row-text">
-                  <span className="project-park-row-title">{row.title}</span>
-                  {row.detail ? (
-                    <span className="project-park-row-line">{row.detail}</span>
-                  ) : null}
-                </span>
-              </button>
-            </div>
-          ))}
+              <span className="project-park-tile project-park-tile-agent">
+                <PaneFace item={row.item} />
+              </span>
+              <span className="project-park-row-text">
+                <span className="project-park-row-title">{row.title}</span>
+                {row.detail ? (
+                  <span className="project-park-row-line">{row.detail}</span>
+                ) : null}
+              </span>
+            </button>
+          </div>
+        ))}
+        {shown.length === 0 ? (
+          <p className="project-park-empty">Nothing matches</p>
+        ) : null}
       </div>
     </PopoverSurface>,
     document.body,
@@ -1144,10 +1236,11 @@ export function TabButton({
             : undefined
         }
       >
-        {icon}
+        {layout && paneCount > 1 ? <PaneStack layout={layout} /> : icon}
       </span>
       {panesAt && layout ? (
         <TabPanesMenu
+          title="In this tab"
           layout={layout}
           at={panesAt}
           selected={selected}
@@ -1323,7 +1416,7 @@ function ParkedDock({
           className="project-park-menu"
           role="menu"
           aria-label="Parked"
-          style={{ top: at.bottom + 8, left: Math.max(8, at.right - 300) }}
+          style={caretAt(at, Math.max(8, at.right - 300))}
         >
           <div className="project-park-menu-head">
             <p className="project-park-menu-title">Parked</p>

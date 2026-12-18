@@ -10,3 +10,4 @@ export { selectIssuesOfThread, type ThreadIssue } from "./adapters/store/issues-
 export { ThreadAvatar } from "./ui/thread-avatar"
 export { useNeedsYouLink } from "./ui/needs-you-link"
 export { DescriptionCut, WholeComment } from "./ui/issue-texts"
+export { useShownProject } from "./ui/shown-project"

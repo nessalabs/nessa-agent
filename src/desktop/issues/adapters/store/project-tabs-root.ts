@@ -46,6 +46,7 @@ const movesTabs = isAnyOf(
   placesActions.parkedShown,
   placesActions.parkedHidden,
   placesActions.parkedUnparked,
+  placesActions.splitToTab,
 )
 
 const opens = isAnyOf(
@@ -275,8 +276,40 @@ function swapPanes(before: Root, after: Root): Root {
   }
 }
 
+function splitOf(action: Action): PaneItem | null {
+  if (workspaceActions.openedBeside.match(action))
+    return { kind: "session", sessionId: action.payload.sessionId }
+  if (workspaceActions.openedTerminalBeside.match(action))
+    return { kind: "terminal", terminalId: action.payload.terminalId }
+  if (workspaceActions.sessionDropped.match(action) && action.payload.zone !== "center")
+    return { kind: "session", sessionId: action.payload.sessionId }
+  return null
+}
+
+function newDraftBeside(action: Action, project: string): FollowedTarget | null {
+  if (!workspaceActions.draftCreated.match(action)) return null
+  const { beside, channelId, draftId } = action.payload
+  if (beside === undefined || (channelId ?? project) !== project) return null
+  return { kind: "chat", project, lead: false, sessionId: draftId }
+}
+
+function coordinatorAlone(state: Root, action: Action): Action {
+  const drawn = drawnConversation(state.issues.places)
+  if (drawn === null) return action
+  const draft = drawn.kind === "lead" ? newDraftBeside(action, drawn.project) : null
+  if (draft !== null) return placesActions.splitToTab(draft)
+  const item = splitOf(action)
+  if (item === null) return action
+  const target = whereIs(state.workspace, item)
+  if (target === null || target.project !== drawn.project) return action
+  const toLead = target.kind === "chat" && target.lead
+  if (drawn.kind === "lead" ? toLead : !toLead) return action
+  return placesActions.splitToTab(target)
+}
+
 function projectTabs(reducer: RootReducer): RootReducer {
-  return (state, action) => {
+  return (state, given) => {
+    const action = state?.issues === undefined ? given : coordinatorAlone(state, given)
     const reduced = reducer(state, action)
     if (state?.issues === undefined) return reduced
     const gone = forgetGone(state, reduced)

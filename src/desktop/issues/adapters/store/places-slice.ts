@@ -193,6 +193,8 @@ const placesSlice = createSlice({
         parking: parkingModel.park(state.parking, payload.project, tab),
       }
     },
+    splitToTab: (state, { payload }: PayloadAction<FollowedTarget>) =>
+      followed(state, payload),
     parkedShown: (state, { payload }: PayloadAction<{ key: string }>) => {
       const parking = parkingModel.showParked(state.parking, payload.key)
       return parking === state.parking ? state : { ...state, parking }

@@ -128,28 +128,54 @@
 
 .project-tab-icon[data-stacked] {
   cursor: pointer;
-  position: relative;
-  isolation: isolate;
   margin-right: 8px;
 }
 
-.project-tab-icon[data-stacked="3"]::before,
-.project-tab-icon[data-stacked]::after {
+.project-tab-stack {
+  position: relative;
+  display: block;
+  width: 18px;
+  height: 18px;
+}
+
+.project-tab-stack-face {
   position: absolute;
-  z-index: -1;
   inset: 0;
-  border: 1px solid color-mix(in oklab, var(--foreground) 22%, transparent);
+  display: grid;
+  place-items: center;
   border-radius: 5px;
-  background: color-mix(in oklab, var(--foreground) 12%, var(--background));
-  content: "";
+  background: var(--issues-raised-fill, var(--panel));
+  box-shadow: 0 0 0 1.5px var(--issues-surface, var(--background));
+  transform-origin: 30% 90%;
+  transition:
+    transform 240ms cubic-bezier(0.32, 0.72, 0, 1),
+    opacity 240ms ease;
 }
 
-.project-tab-icon[data-stacked="3"]::before {
-  transform: translateX(8px) rotate(12deg);
+.project-tab-stack-face[data-depth="0"] {
+  z-index: 3;
 }
 
-.project-tab-icon[data-stacked]::after {
-  transform: translateX(4px) rotate(6deg);
+.project-tab-stack-face[data-depth="1"] {
+  z-index: 2;
+  opacity: 0.85;
+  transform: translateX(5px) rotate(9deg) scale(0.9);
+}
+
+.project-tab-stack-face[data-depth="2"] {
+  z-index: 1;
+  opacity: 0.7;
+  transform: translateX(9px) rotate(16deg) scale(0.82);
+}
+
+:root[data-motion="reduced"] .project-tab-stack-face {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .project-tab-stack-face {
+    transition: none;
+  }
 }
 
 .project-tab-icon svg {
@@ -628,7 +654,7 @@
   width: 300px;
   max-height: min(440px, calc(100vh - 80px));
   padding: 10px 6px 6px;
-  transform-origin: top right;
+  transform-origin: var(--caret-x, 50%) top;
   animation: project-park-menu-in var(--desktop-fast) var(--issues-ease);
 }
 
@@ -704,18 +730,60 @@
   display: grid;
   flex: none;
   place-items: center;
-  width: 36px;
-  height: 36px;
+  width: 28px;
+  height: 28px;
   border: 1px solid var(--issues-line);
-  border-radius: 8px;
+  border-radius: 7px;
   background: var(--issues-surface);
 }
 
 .project-park-tile .project-park-icon,
 .project-park-tile .project-park-icon svg,
 .project-park-tile .project-park-icon img {
-  width: 18px;
-  height: 18px;
+  width: 16px;
+  height: 16px;
+}
+
+.project-park-menu::before {
+  position: absolute;
+  top: -6px;
+  left: calc(var(--caret-x, 24px) - 6px);
+  width: 12px;
+  height: 12px;
+  border-top: inherit;
+  border-left: inherit;
+  border-top-left-radius: 3px;
+  background: inherit;
+  transform: rotate(45deg);
+  content: "";
+}
+
+.project-coordinator {
+  position: relative;
+  display: block;
+}
+
+.project-coordinator[data-working]::after {
+  position: absolute;
+  right: -2px;
+  bottom: -2px;
+  width: 6px;
+  height: 6px;
+  border-radius: 50%;
+  background: var(--nessa-chat-accent-ink);
+  box-shadow: 0 0 0 1.5px var(--issues-surface, var(--background));
+  content: "";
+}
+
+.project-coordinator-mark {
+  display: block;
+  border-radius: 4px;
+}
+
+.project-park-empty {
+  padding: 12px 8px;
+  color: var(--desktop-muted);
+  font-size: 12px;
 }
 
 .project-park-row-text {
@@ -894,4 +962,8 @@ body.is-parking * {
 .project-browser-sample-note {
   margin-top: 10px;
   font-size: 12px;
+}
+
+.project-tab-panes .project-park-row-open {
+  padding-right: 6px;
 }

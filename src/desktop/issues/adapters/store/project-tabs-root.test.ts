@@ -454,7 +454,7 @@ describe("project tabs against random runs", () => {
     check(store, "fell back to lead after last terminal gone")
   })
 
-  it("keeps chat and terminal side by side when opened beside each other in a project", async () => {
+  it("opens a split from the coordinator as a tab of its own, and keeps chat and terminal side by side elsewhere", async () => {
     const store = await start()
     const room = { width: 1400, height: 900, spare: 240 }
     store.dispatch(showProject("desktop"))
@@ -467,11 +467,15 @@ describe("project tabs against random runs", () => {
       kind: "project",
       project: "desktop",
     })
-    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe(leadTab)
+    expect(tabsOf(store.getState().issues.places, "desktop").front).toBe(
+      terminalTabId(first.id),
+    )
     const panes = store.getState().workspace.panes!
-    expect(paneIds(panes)).toContain(lead("desktop"))
+    expect(paneIds(panes)).not.toContain(lead("desktop"))
     expect(paneShowingItem(panes, terminalItem(first.id))).toBeDefined()
-    check(store, "terminal opened beside lead")
+    check(store, "terminal beside lead opened as its own tab")
+    store.dispatch(showLead("desktop"))
+    expect(paneIds(store.getState().workspace.panes)).toEqual([lead("desktop")])
 
     fromNewTab(store, "desktop", { kind: "terminal", terminalId: first.id })
     expect(tabsOf(store.getState().issues.places, "desktop").front).toBe(
