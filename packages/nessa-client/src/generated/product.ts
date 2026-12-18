@@ -56,6 +56,7 @@ export interface EnterpriseStatusResult {
   organizations: EnterpriseOrganization[]
   /** False when the view lists more organizations than organizations holds. */
   complete: boolean
+  /** The signed view of the enterprise this gateway holds, and how old it is. */
   view: EnterpriseViewAge
 }
 /** Whether the organization's people show in the enterprise directory. Hidden stops discovery only: people already working together keep working. */
@@ -6192,6 +6193,23 @@ export interface ChannelFolderReadResult {
   /** The piece's bytes, base64 with padding: at most x-channelRules.copyChunkBytes of them. */
   data: string
 }
+/** Find a channel's icon (channel.icon): the picture its folder and resources most likely use as the project's own, an app icon, a web manifest or favicon, or a logo. Answered to whoever may use the channel. */
+export interface ChannelIconParams {
+  /** The channel whose icon is asked for. */
+  channelId: string
+}
+/** A channel's icon, fitted to at most 128 px a side. */
+export interface ChannelIcon {
+  /** What the bytes are, read from the bytes themselves. */
+  mediaType: "image/png" | "image/jpeg" | "image/svg+xml"
+  /** The picture's bytes, base64 with padding: at most 65,536 of them. */
+  data: string
+}
+/** The channel's icon, or null when its folder and resources hold none that looks like one. */
+export interface ChannelIconResult {
+  /** The icon found, or null. */
+  icon: ChannelIcon | null
+}
 /** Take one piece of a pack into a twin's folder (channel.folderSeed), on the twin's gateway. Pieces are taken in order: one that does not start where the staged bytes end is not taken, and the answer says where they end. With the last piece, when the staged bytes have the digest named, the files land in the twin's folder, never over one it holds already; from then on every piece is answered seeded, so the copy lands once. Only a twin made in a folder of its own (twinOf, folderMade) takes one; any other channel is refused invalid_request. Taken only from the channel's owner. */
 export interface ChannelFolderSeedParams {
   /** Stable action identifier retained for retries of one logical command. */
@@ -9497,7 +9515,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 329,
+  maxReadyMethods: 330,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -9918,6 +9936,7 @@ export const ProductMethod = {
   ChannelSetHome: "channel.setHome",
   ChannelFolderPack: "channel.folderPack",
   ChannelFolderRead: "channel.folderRead",
+  ChannelIcon: "channel.icon",
   ChannelFolderSeed: "channel.folderSeed",
   ReplyStyleRead: "replyStyle.read",
   ReplyStyleSet: "replyStyle.set",
@@ -10272,6 +10291,7 @@ export const productReadyMethods = [
   "channel.setHome",
   "channel.folderPack",
   "channel.folderRead",
+  "channel.icon",
   "channel.folderSeed",
   "replyStyle.read",
   "replyStyle.set",
@@ -10605,6 +10625,7 @@ export const productMethodGrants = {
   "channel.setHome": "conversation.write",
   "channel.folderPack": "conversation.write",
   "channel.folderRead": "conversation.write",
+  "channel.icon": "conversation.write",
   "channel.folderSeed": "conversation.write",
   "replyStyle.read": "conversation.write",
   "replyStyle.set": "conversation.write",

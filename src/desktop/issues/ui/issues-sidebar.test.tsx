@@ -151,14 +151,15 @@ const listRow = (title: string) =>
   )
 
 describe("the Issues sidebar", () => {
-  it("counts open tasks per project and in all", async () => {
+  it("counts open tasks in all, and lists projects without counts", async () => {
     const { root } = await render()
-    expect(rows()).toEqual([
+    expect(rows().slice(0, 6)).toEqual([
       "Tasks, 3",
+      "Projects",
       "Library",
-      "desktop, 2 open",
+      "desktop",
       "empty",
-      "gateway, 1 open",
+      "gateway",
     ])
     await act(async () => root.unmount())
   })
@@ -187,8 +188,6 @@ describe("the Issues sidebar", () => {
       await settle(20)
     })
     expect(rows().slice(0, 1)).toEqual(["Tasks, 3"])
-    expect(row("desktop")?.getAttribute("aria-label")).toBe("desktop, 1 open")
-    expect(row("gateway")?.getAttribute("aria-label")).toBe("gateway, 2 open")
     await act(async () => root.unmount())
   })
 
@@ -217,8 +216,8 @@ describe("the Issues sidebar", () => {
       kind: "project",
       project: "gateway",
     })
-    expect(current()).toEqual(["gateway, 1 open"])
-    expect(tabs()).toEqual([{ label: "gateway lead", selected: true }])
+    expect(current()).toEqual(["gateway"])
+    expect(tabs()).toEqual([])
     await act(async () => row("Tasks")?.click())
     expect(selectIssuesShown(store.getState())).toEqual({ kind: "all" })
     await act(async () => root.unmount())
@@ -321,11 +320,11 @@ describe("the Issues sidebar", () => {
         new KeyboardEvent("keydown", { key: name, bubbles: true }),
       )
     await act(async () => key("ArrowDown"))
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("Projects")
+    await act(async () => key("ArrowDown"))
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Library")
     await act(async () => key("ArrowDown"))
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("desktop, 2 open")
-    await act(async () => key("End"))
-    expect(document.activeElement?.getAttribute("aria-label")).toBe("gateway, 1 open")
+    expect(document.activeElement?.getAttribute("aria-label")).toBe("desktop")
     await act(async () => key("Home"))
     expect(document.activeElement?.getAttribute("aria-label")).toBe("Tasks, 3")
     await act(async () => root.unmount())
@@ -341,7 +340,7 @@ describe("a project's tabs", () => {
       await settle(20)
     })
     expect(tabs()).toEqual([
-      { label: "desktop lead", selected: false },
+      { label: "desktop", selected: false },
       { label: "Tasks", selected: true },
     ])
     await act(async () =>
@@ -350,7 +349,7 @@ describe("a project's tabs", () => {
       ),
     )
     expect(tabs()).toEqual([
-      { label: "desktop lead", selected: false },
+      { label: "desktop", selected: false },
       { label: "Tasks", selected: true },
       { label: "One", selected: false },
     ])
@@ -364,7 +363,7 @@ describe("a project's tabs", () => {
     await act(async () =>
       host.querySelector<HTMLElement>("[aria-label='Close One']")?.click(),
     )
-    expect(tabs().map((tab) => tab.label)).toEqual(["desktop lead", "Tasks"])
+    expect(tabs().map((tab) => tab.label)).toEqual(["desktop", "Tasks"])
     await act(async () => root.unmount())
   })
 
@@ -376,13 +375,13 @@ describe("a project's tabs", () => {
       await settle(20)
     })
     await act(async () => row("gateway")?.click())
-    expect(tabs()).toEqual([{ label: "gateway lead", selected: true }])
+    expect(tabs()).toEqual([])
     await act(async () => row("desktop")?.click())
     expect(tabs().find((tab) => tab.selected)?.label).toBe("Tasks")
     await act(async () =>
       row("desktop")?.dispatchEvent(new MouseEvent("dblclick", { bubbles: true })),
     )
-    expect(tabs().find((tab) => tab.selected)?.label).toBe("desktop lead")
+    expect(tabs().find((tab) => tab.selected)?.label).toBe("desktop")
     await act(async () => root.unmount())
   })
 })

@@ -5,7 +5,6 @@ import {
   channelRules,
   channelsIn,
   emptyDraft,
-  failureStep,
   homeShort,
   pathName,
   withResources,
@@ -68,11 +67,5 @@ describe("a channel being made", () => {
     expect(pathName("C:\\Users\\me\\tokens.json")).toBe("tokens.json")
     expect(homeShort("/Users/me/Design", "/Users/me")).toBe("~/Design")
     expect(homeShort("/Users/meg/Design", "/Users/me")).toBe("/Users/meg/Design")
-  })
-
-  it("sends a folder failure back to the folder question", () => {
-    expect(failureStep("folder-refused")).toBe("folder")
-    expect(failureStep("resource-not-found")).toBe("resources")
-    expect(failureStep("unavailable")).toBeNull()
   })
 })

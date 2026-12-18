@@ -26,6 +26,11 @@ export function templateOf(engine: SearchEngine): string {
   )
 }
 
+export function engineLabel(engine: SearchEngine): string {
+  if (engine.id === "custom") return "Web"
+  return searchEngines.find((entry) => entry.id === engine.id)?.label ?? "Web"
+}
+
 export function parseSearchEngine(stored: unknown): SearchEngine {
   const text = typeof stored === "string" ? stored : null
   if (!text) return google

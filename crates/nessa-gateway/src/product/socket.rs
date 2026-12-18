@@ -3149,6 +3149,7 @@ async fn dispatch_authorized(
         | ProductMethod::ChannelFolderPack
         | ProductMethod::ChannelFolderRead
         | ProductMethod::ChannelFolderSeed
+        | ProductMethod::ChannelIcon
         | ProductMethod::OwnerTransfer => super::channel::dispatch(state, session, frame).await,
         ProductMethod::OwnerChoices | ProductMethod::OwnerPeople => {
             super::owners::dispatch(state, session, method, frame).await

@@ -50,14 +50,14 @@ export async function openProjectTasks(page: Page): Promise<void> {
   await chooseLayout(page, "Issues")
   await page
     .locator(
-      ".issues-side :is([aria-labelledby^='issues-side-projects'], [aria-label='Projects']) [data-row]",
+      ".issues-side :is([aria-labelledby^='issues-side-projects'], [aria-label='Projects']) [data-row]:not([aria-label='Projects'])",
     )
     .first()
     .click({ timeout: 15_000 })
   await page.locator(".project-page").waitFor({ timeout: 10_000 })
   const tasks = page.locator(".project-page .issues-view[data-project]")
   if ((await tasks.count()) === 0) {
-    await page.getByRole("button", { name: "New tab", exact: true }).click()
+    await page.locator(".issues-add").first().click()
     await page
       .locator(".project-new-tab-tile", {
         has: page.locator(".project-new-tab-tile-label", { hasText: /^Tasks$/ }),

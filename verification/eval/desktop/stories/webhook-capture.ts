@@ -44,7 +44,10 @@ export default story(
       "a new integration credential answers its secret once",
     )
     const credentialId = issued.credential.id
-    const again = await owner.credentials.issue({ ...request, requestId: issued.requestId })
+    const again = await owner.credentials.issue({
+      ...request,
+      requestId: issued.requestId,
+    })
     assert.equal(
       "secretUnavailable" in again && again.secretUnavailable === true,
       true,

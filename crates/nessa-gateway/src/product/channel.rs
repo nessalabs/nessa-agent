@@ -41,10 +41,11 @@ use nessa_protocol::product::generated::{
     ApprovalMode, Channel as WireChannel, ChannelCreateParams, ChannelCreateResult,
     ChannelErrorCode, ChannelFolderPack, ChannelFolderPackParams, ChannelFolderPackResult,
     ChannelFolderReadParams, ChannelFolderReadResult, ChannelFolderSeedParams,
-    ChannelFolderSeedResult, ChannelListParams, ChannelListResult, ChannelPlace as WirePlace,
-    ChannelSetCoordinatorParams, ChannelSetCoordinatorResult, ChannelSetHomeParams,
-    ChannelSetHomeResult, ChannelTwin as WireTwin, ChannelTwinOf as WireTwinOf,
-    OwnerTransferParams, OwnerTransferResult, WorkOwner,
+    ChannelFolderSeedResult, ChannelIcon, ChannelIconParams, ChannelIconResult, ChannelListParams,
+    ChannelListResult, ChannelPlace as WirePlace, ChannelSetCoordinatorParams,
+    ChannelSetCoordinatorResult, ChannelSetHomeParams, ChannelSetHomeResult,
+    ChannelTwin as WireTwin, ChannelTwinOf as WireTwinOf, OwnerTransferParams, OwnerTransferResult,
+    WorkOwner,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use std::path::PathBuf;
@@ -318,6 +319,22 @@ pub(super) async fn dispatch(
                         data: base64::engine::general_purpose::STANDARD.encode(piece),
                     },
                 ),
+                Err(error) => refused(&frame.id, error),
+            }
+        }
+        "channel.icon" => {
+            let Some(channel) = serde_json::from_value::<ChannelIconParams>(frame.params)
+                .ok()
+                .and_then(|params| ChannelId::new(&params.channel_id).ok())
+            else {
+                return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
+            };
+            let caller = super::conversation::caller(session, frame.id.clone());
+            match service
+                .channel_icon(&caller, &channel, |bytes| fitted_icon(&bytes))
+                .await
+            {
+                Ok(icon) => success(&frame.id, &ChannelIconResult { icon }),
                 Err(error) => refused(&frame.id, error),
             }
         }
@@ -637,3 +654,79 @@ fn refused(request_id: &str, error: ChannelError) -> OutgoingMessage {
 #[cfg(test)]
 #[path = "../../tests/product/channel.rs"]
 mod tests;
+
+const ICON_BYTES: u64 = 64 * 1024;
+const ICON_EDGE_PX: u32 = 128;
+
+fn fitted_icon(bytes: &[u8]) -> Option<ChannelIcon> {
+    let engine = base64::engine::general_purpose::STANDARD;
+    if is_svg(bytes) {
+        return (bytes.len() as u64 <= ICON_BYTES).then(|| ChannelIcon {
+            media_type: "image/svg+xml".to_owned(),
+            data: engine.encode(bytes),
+        });
+    }
+    let limits = nessa_images::Limits::new(
+        vec![nessa_images::Encoding::Png, nessa_images::Encoding::Jpeg],
+        ICON_BYTES,
+        ICON_EDGE_PX,
+    )
+    .ok()?;
+    let fitted = nessa_images::normalize(bytes, &limits).ok()?;
+    if !matches!(
+        fitted.encoding,
+        nessa_images::Encoding::Png | nessa_images::Encoding::Jpeg
+    ) {
+        return None;
+    }
+    Some(ChannelIcon {
+        media_type: fitted.encoding.media_type().to_owned(),
+        data: engine.encode(&fitted.bytes),
+    })
+}
+
+fn is_svg(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(1024)];
+    let text = match std::str::from_utf8(head) {
+        Ok(text) => text,
+        Err(error) => std::str::from_utf8(&head[..error.valid_up_to()]).unwrap_or_default(),
+    };
+    let text = text.trim_start_matches('\u{feff}').trim_start();
+    ["<svg", "<?xml", "<!--", "<!DOCTYPE svg"]
+        .iter()
+        .any(|start| text.starts_with(start))
+        && text.contains("<svg")
+}
+
+#[cfg(test)]
+mod icon_tests {
+    use super::*;
+
+    #[test]
+    fn the_icon_bound_is_the_schema_one() {
+        let schema: serde_json::Value =
+            serde_json::from_str(include_str!("../../../../protocol/product/v1.json")).unwrap();
+        let data = schema
+            .pointer("/$defs/ChannelIcon/properties/data/maxLength")
+            .or_else(|| schema.pointer("/definitions/ChannelIcon/properties/data/maxLength"))
+            .and_then(serde_json::Value::as_u64)
+            .unwrap();
+        assert_eq!(ICON_BYTES.div_ceil(3) * 4, data);
+    }
+
+    #[test]
+    fn an_svg_passes_as_it_is_and_a_large_one_is_no_icon() {
+        let small = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>"#;
+        let icon = fitted_icon(small).expect("a small svg is an icon");
+        assert_eq!(icon.media_type, "image/svg+xml");
+        let mut large = b"<svg>".to_vec();
+        large.resize(70_000, b' ');
+        assert!(fitted_icon(&large).is_none());
+    }
+
+    #[test]
+    fn something_that_is_no_picture_is_no_icon() {
+        assert!(fitted_icon(b"not a picture").is_none());
+        assert!(!is_svg(b"<html><svg/></html>"));
+    }
+}

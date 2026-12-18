@@ -29,22 +29,22 @@ import {
   openDownload,
   resetPermissions,
   revealDownload,
+  listHistory,
   searchHistory,
   showBrowserMenu,
   travelHistory,
   type DownloadRow,
   type PermissionAsk,
   type PermissionRow,
-  type Visit,
 } from "./browser-everyday"
 import { DownloadList } from "./browser-downloads"
 import { BrowserMenu } from "./browser-menu"
 import { ClearBrowsingDialog } from "./clear-browsing"
 import { openSettings } from "../settings"
-import { HistoryList } from "./browser-history"
+import { AddressBar, type AddressControls } from "./address-bar"
 import { PermissionMemory, PermissionPrompt } from "./browser-permission"
 import { registerBrowserSurface } from "./browser-session"
-import { templateOf, useSearchEngine } from "./search-engine"
+import { engineLabel, templateOf, useSearchEngine } from "./search-engine"
 import { browserFailureMessage } from "./browser-failure"
 import { PasskeyFallback } from "./passkey-fallback"
 import { browserPlace, browserViewport, type BrowserPlace } from "./browser-viewport"
@@ -165,6 +165,7 @@ export function BrowserSurface({
   onOpenTab,
   onPrivateChange,
   onOpenHistory,
+  onAsk,
   ...region
 }: HTMLAttributes<HTMLElement> & {
   active: boolean
@@ -184,6 +185,7 @@ export function BrowserSurface({
   onOpenTab?: (url: string, priv?: boolean) => void
   onPrivateChange?: (priv: boolean) => void
   onOpenHistory?: () => void
+  onAsk?: (query: string) => void
 }) {
   const [draft, setDraft] = useState(initialUrl)
   const [page, setPage] = useState<BrowserPage | null>(null)
@@ -207,17 +209,17 @@ export function BrowserSurface({
   const [downloads, setDownloads] = useState<DownloadRow[]>([])
   const [permission, setPermission] = useState<PermissionAsk | null>(null)
   const [remembered, setRemembered] = useState<PermissionRow[]>([])
-  const [visits, setVisits] = useState<Visit[]>([])
-  const [omitted, setOmitted] = useState(0)
-  const [highlight, setHighlight] = useState(-1)
+  const [label, setLabel] = useState<{ title: string | null; favicon: string | null }>({
+    title: null,
+    favicon: null,
+  })
   const [priv, setPriv] = useState(privateTab)
   const privateRef = useRef(privateTab)
   const slot = useRef<HTMLDivElement>(null)
-  const input = useRef<HTMLInputElement>(null)
+  const address = useRef<AddressControls>(null)
   const owner = useRef<string | null>(null)
   const native = useRef(false)
   const navigation = useRef(0)
-  const editing = useRef(false)
   const opening = useRef(false)
   const current = useRef("")
   const favicon = useRef<string | null>(null)
@@ -382,13 +384,15 @@ export function BrowserSurface({
     [followZoom],
   )
   const report = useCallback(
-    (url: string) =>
+    (url: string) => {
+      setLabel({ title: title.current, favicon: favicon.current })
       onLocationChange({
         url,
         favicon: favicon.current,
         title: title.current,
         audible: audible.current,
-      }),
+      })
+    },
     [onLocationChange],
   )
   const prepareCover = useCallback(() => {
@@ -399,8 +403,7 @@ export function BrowserSurface({
     controlRef,
     () => ({
       focusAddress() {
-        input.current?.focus()
-        input.current?.select()
+        address.current?.edit()
       },
       takePicture() {
         void takePicture()
@@ -548,10 +551,6 @@ export function BrowserSurface({
         }
         await followZoom(key, url)
         if (!visible.current) await previewPane(key, { kind: "place", bounds: null })
-        editing.current = false
-        setVisits([])
-        setHighlight(-1)
-        input.current?.blur()
         setReady(true)
       } catch (cause) {
         fail(key, cause)
@@ -599,7 +598,7 @@ export function BrowserSurface({
         setError("")
       }
       current.current = observed.url
-      if (!editing.current) setDraft(observed.url)
+      setDraft(observed.url)
       return moved
     },
     [coverStep, followZoom, report],
@@ -655,7 +654,7 @@ export function BrowserSurface({
           resume.current = ""
           void visit(target)
         })
-      } else input.current?.focus()
+      } else address.current?.edit()
     }
     if (!ready) return
     let stopped = false
@@ -756,27 +755,10 @@ export function BrowserSurface({
     if (!url || owner.current !== key) return
     await previewPane(key, { kind: "navigate", url })
   }
-  async function lookup(value: string) {
-    const key = owner.current
-    const query = value.trim()
-    if (!key || !query) {
-      setVisits([])
-      setHighlight(-1)
-      return
-    }
-    const found = await searchHistory(key, query)
-    if (owner.current !== key || !editing.current) return
-    setVisits(found?.visits ?? [])
-    setOmitted(found?.omitted ?? 0)
-    setHighlight(-1)
-  }
   function leavePage() {
     setDownloads([])
     setRemembered([])
     setPermission(null)
-    setVisits([])
-    setOmitted(0)
-    setHighlight(-1)
   }
   function togglePrivate() {
     if (!privateRef.current && current.current && onOpenTab) {
@@ -860,110 +842,76 @@ export function BrowserSurface({
           disabled={!ready}
           onClick={() => command("reload")}
         />
-        <form
-          onSubmit={(event) => {
-            event.preventDefault()
-            void visit(draft)
+        <AddressBar
+          controlRef={address}
+          url={draft}
+          title={label.title}
+          favicon={label.favicon}
+          template={templateOf(engine)}
+          engine={engineLabel(engine)}
+          placeholder={
+            cloud
+              ? "Search or enter a web or cloud localhost address"
+              : "Search or enter a web address"
+          }
+          find={async (query) => {
+            const key = owner.current
+            if (!key) return []
+            if (!query)
+              return privateRef.current ? [] : ((await listHistory(""))?.rows ?? [])
+            return (await searchHistory(key, query))?.visits ?? []
           }}
-        >
-          <input
-            ref={input}
-            aria-label="Web address"
-            placeholder={
-              cloud
-                ? "Search or enter a web or cloud localhost address"
-                : "Search or enter a web address"
-            }
-            type="text"
-            inputMode="url"
-            autoCapitalize="none"
-            autoComplete="off"
-            spellCheck={false}
-            value={draft}
-            onFocus={() => {
-              editing.current = true
-            }}
-            onBlur={() => {
-              editing.current = false
-            }}
-            onChange={(event) => {
-              const value = event.target.value
-              setDraft(value)
-              if (editing.current) void lookup(value)
-            }}
-            onKeyDown={(event) => {
-              if (event.key === "Escape") {
-                setVisits([])
-                setDraft(current.current)
-                input.current?.blur()
-                return
-              }
-              if (event.key === "ArrowDown" && visits.length > 0) {
-                event.preventDefault()
-                setHighlight((at) => Math.min(at + 1, visits.length - 1))
-              }
-              if (event.key === "ArrowUp" && visits.length > 0) {
-                event.preventDefault()
-                setHighlight((at) => Math.max(at - 1, 0))
-              }
-              if (event.key === "Enter" && highlight >= 0 && visits[highlight]) {
-                event.preventDefault()
-                void visit(visits[highlight].url)
-              }
-            }}
-          />
-          <HistoryList
-            visits={visits}
-            omitted={omitted}
-            active={highlight}
-            onPick={(url) => void visit(url)}
-          />
-        </form>
-        {popupOpen ? (
-          <IconButton
-            icon="close"
-            label="Close sign-in"
-            onClick={() => {
-              const key = owner.current
-              if (key) void previewPane(key, { kind: "closePopup" })
-            }}
-          />
-        ) : null}
-        <IconButton
-          icon="downloads"
-          label="Downloads"
-          aria-haspopup="dialog"
-          onPointerEnter={prepareCover}
-          onClick={openDownloads}
-        />
-        <IconButton
-          icon="privateBrowsing"
-          label={priv ? "Leave private browsing" : "Private browsing"}
-          aria-pressed={priv}
-          className="workspace-browser-private"
-          onClick={togglePrivate}
-        />
-        <BrowserMenu
-          ready={ready}
-          zoom={zoom}
+          onGo={(url) => void visit(url)}
+          {...(onAsk ? { onAsk } : {})}
           onPrepare={prepareCover}
-          onZoom={(factor) => {
-            if (!privateRef.current) rememberZoom(current.current, factor)
-            const key = owner.current
-            zoomRef.current = factor
-            setZoom(factor)
-            if (key && native.current) void previewPane(key, { kind: "zoom", factor })
-          }}
-          onPrint={() => {
-            const key = owner.current
-            if (key && native.current) void previewPane(key, { kind: "print" })
-          }}
-          onDownloads={openDownloads}
-          {...(onOpenHistory ? { onHistory: onOpenHistory } : {})}
-          onClearData={() => setClearOpen(true)}
-          onOpenInBrowser={() => command("openInBrowser")}
-          onSettings={() => openSettings("browser")}
         />
+        <span className="workspace-browser-actions" data-private={priv || undefined}>
+          {popupOpen ? (
+            <IconButton
+              icon="close"
+              label="Close sign-in"
+              onClick={() => {
+                const key = owner.current
+                if (key) void previewPane(key, { kind: "closePopup" })
+              }}
+            />
+          ) : null}
+          <IconButton
+            icon="downloads"
+            label="Downloads"
+            aria-haspopup="dialog"
+            onPointerEnter={prepareCover}
+            onClick={openDownloads}
+          />
+          <IconButton
+            icon="privateBrowsing"
+            label={priv ? "Leave private browsing" : "Private browsing"}
+            aria-pressed={priv}
+            className="workspace-browser-private"
+            onClick={togglePrivate}
+          />
+          <BrowserMenu
+            ready={ready}
+            zoom={zoom}
+            onPrepare={prepareCover}
+            onZoom={(factor) => {
+              if (!privateRef.current) rememberZoom(current.current, factor)
+              const key = owner.current
+              zoomRef.current = factor
+              setZoom(factor)
+              if (key && native.current) void previewPane(key, { kind: "zoom", factor })
+            }}
+            onPrint={() => {
+              const key = owner.current
+              if (key && native.current) void previewPane(key, { kind: "print" })
+            }}
+            onDownloads={openDownloads}
+            {...(onOpenHistory ? { onHistory: onOpenHistory } : {})}
+            onClearData={() => setClearOpen(true)}
+            onOpenInBrowser={() => command("openInBrowser")}
+            onSettings={() => openSettings("browser")}
+          />
+        </span>
       </div>
       {clearOpen ? <ClearBrowsingDialog onClose={() => setClearOpen(false)} /> : null}
       {downloadsOpen ? (

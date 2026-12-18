@@ -139,7 +139,10 @@ html:not(.dark) .workspace-switcher {
 }
 
 .workspace-result > .desktop-list-row-leading {
-  width: 16px;
+  display: grid;
+  place-content: center start;
+  place-items: center start;
+  width: 22px;
   color: var(--desktop-muted);
 }
 

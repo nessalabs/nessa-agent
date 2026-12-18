@@ -138,6 +138,7 @@ mod directory_policy;
 pub use directory_files::LocalDirectoryFiles;
 pub use directory_grants::{directory_grants_path, SqliteDirectoryGrants};
 mod folder_copies;
+mod project_icons;
 pub use directory_policy::CedarDirectoryPolicyEvaluator;
 mod scheduled_messages;
 mod share_rows;

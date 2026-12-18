@@ -104,6 +104,52 @@
   min-width: 0;
 }
 
+.issues-side-fold {
+  display: inline-flex;
+  align-items: center;
+  gap: 4px;
+  padding: 0;
+  border: 0;
+  background: none;
+  color: inherit;
+  font: inherit;
+}
+
+.issues-side-fold svg {
+  transition: transform var(--desktop-fast) var(--desktop-ease);
+}
+
+.issues-side-fold[aria-expanded="false"] svg {
+  transform: rotate(-90deg);
+}
+
+.issues-side-fold:hover {
+  color: var(--foreground);
+}
+
+.issues-side-clear {
+  flex: none;
+  margin-left: auto;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--desktop-faint);
+  font: inherit;
+  opacity: 0;
+  transition:
+    opacity var(--desktop-fast) var(--desktop-ease),
+    color var(--desktop-fast) var(--desktop-ease);
+}
+
+.issues-side-clear:hover {
+  color: var(--foreground);
+}
+
+.issues-side-head:hover .issues-side-clear,
+.issues-side-head:focus-within .issues-side-clear {
+  opacity: 1;
+}
+
 .issues-side-add {
   opacity: 0;
   transition: opacity var(--desktop-fast) ease;
@@ -114,7 +160,7 @@
 }
 
 @media (hover: hover) {
-  .issues-side-head:hover {
+  .issues-side-head:not([data-plain]):hover {
     background: var(--desktop-hover);
   }
 
@@ -188,4 +234,52 @@
 
 .issues-computer-menu {
   min-width: var(--radix-dropdown-menu-trigger-width);
+}
+
+.issues-side-slot {
+  display: inline-grid;
+  flex: none;
+  place-items: center;
+  width: var(--issues-side-icon);
+  height: var(--issues-side-icon);
+}
+
+.issues-side-slot > svg {
+  width: var(--issues-side-icon);
+  height: var(--issues-side-icon);
+}
+
+.issues-side-new,
+.issues-side-more {
+  color: var(--desktop-muted);
+}
+
+.issues-side-space-end {
+  display: grid;
+  place-items: center;
+}
+
+.issues-side-space-end > * {
+  grid-area: 1 / 1;
+}
+
+.issues-side-space-count {
+  min-width: 16px;
+  color: var(--muted-foreground);
+  font-size: 11px;
+  font-variant-numeric: tabular-nums;
+  text-align: center;
+}
+
+[data-slot="sidebar-menu-item-row"]:not(:hover, :has(:focus-visible))
+  .issues-side-space-end
+  .desktop-icon-button,
+[data-slot="sidebar-menu-item-row"]:is(:hover, :has(:focus-visible))
+  .issues-side-space-count {
+  visibility: hidden;
+}
+
+.issues-add {
+  flex: none;
+  gap: 6px;
 }

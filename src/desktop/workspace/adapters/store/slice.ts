@@ -23,7 +23,6 @@ import type { ModelCatalog } from "../../../model/model-catalog"
 import type {
   ChannelDraft,
   ChannelFailure,
-  ChannelStep,
   OwnerOption,
   ResourceKind,
 } from "../../model/channel-draft"
@@ -697,12 +696,6 @@ const workspaceSlice = createSlice({
         unread: number
       }>,
     ) => channelCreation.channelDropSettled(state, payload),
-    channelStepAsked: (
-      state,
-      { payload }: Payload<{ opening: string; step: ChannelStep }>,
-    ) => channelCreation.channelStepAsked(state, payload),
-    channelStepAnswered: (state, { payload }: Payload<{ opening: string }>) =>
-      channelCreation.channelStepAnswered(state, payload),
     channelCreating: (
       state,
       { payload }: Payload<{ opening: string; requestId: string }>,

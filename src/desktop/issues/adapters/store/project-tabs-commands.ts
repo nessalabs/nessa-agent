@@ -1,14 +1,47 @@
 import {
   newSession,
+  sendMessage,
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
+import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import type { NewTabChoice } from "../../model/project-tabs"
-import { placesActions } from "./places-slice"
+import { placesActions, type PlacesState } from "./places-slice"
 import { leadOf } from "./project-tabs-root"
+import { generalSpaceOf, isGeneral } from "../../model/general-tabs"
+import {
+  defaultChannelOf,
+  type WorkspaceState,
+} from "../../../workspace/application/workspace-state"
 
 export function showProject(project: string): WorkspaceCommand {
   return (dispatch, _getState, { newId }) =>
     void dispatch(placesActions.projectShown({ project, draftId: newId() }))
+}
+
+export function openGeneralSpace(): WorkspaceCommand {
+  return (dispatch, _getState, { newId }) => {
+    const project = generalSpaceOf(newId())
+    dispatch(placesActions.projectShown({ project, draftId: newId() }))
+    dispatch(placesActions.newTabAdded({ project }))
+  }
+}
+
+export function spinOffTab(project: string, tab: string): WorkspaceCommand {
+  return (dispatch, _getState, { newId }) =>
+    void dispatch(
+      placesActions.tabSpunOff({ project, tab, into: generalSpaceOf(newId()) }),
+    )
+}
+
+export function parkSpace(space: string, into: string): WorkspaceCommand {
+  return (dispatch, getState) => {
+    const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
+      .places
+    const tabs = places.projects[space]?.tabs ?? []
+    dispatch(placesActions.spaceMerged({ from: space, into }))
+    for (const tab of tabs)
+      dispatch(placesActions.tabParked({ project: into, tab: tab.id }))
+  }
 }
 
 export function showLead(project: string): WorkspaceCommand {
@@ -26,8 +59,48 @@ export function closeTab(project: string, tab: string): WorkspaceCommand {
     void dispatch(placesActions.tabClosed({ project, tab, draftId: newId() }))
 }
 
+export function channelOfPlace(workspace: WorkspaceState, project: string): string {
+  return isGeneral(project) ? defaultChannelOf(workspace) : project
+}
+
 export function newChatTab(project: string): WorkspaceCommand {
-  return (dispatch) => void dispatch(newSession({ channelId: project, fresh: true }))
+  return (dispatch, getState, { newId }) => {
+    const channelId = channelOfPlace(getState().workspace, project)
+    const sessionId = dispatch(newSession({ channelId, fresh: true }))
+    if (!sessionId || !isGeneral(project)) return
+    dispatch(placesActions.newTabAdded({ project }))
+    const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
+      .places
+    const tab = places.projects[project]?.front ?? ""
+    keepInGeneral(dispatch, places, newId, project, tab, sessionId)
+  }
+}
+
+function keepInGeneral(
+  dispatch: Parameters<WorkspaceCommand>[0],
+  places: PlacesState,
+  newId: () => string,
+  project: string,
+  tab: string,
+  sessionId: string,
+) {
+  for (const [home, tabs] of Object.entries(places.projects)) {
+    if (isGeneral(home)) continue
+    const held = tabs.tabs.find(
+      (each) => each.kind === "chat" && each.sessionId === sessionId,
+    )
+    if (held)
+      dispatch(placesActions.tabClosed({ project: home, tab: held.id, draftId: newId() }))
+  }
+  dispatch(
+    placesActions.newTabChosen({
+      project,
+      tab,
+      choice: { kind: "chat", sessionId },
+      draftId: newId(),
+    }),
+  )
+  dispatch(placesActions.tabSelected({ project, tab, draftId: newId() }))
 }
 
 export function pickChat(
@@ -79,4 +152,44 @@ export function newChatInNewTab(project: string, tab: string): WorkspaceCommand 
     dispatch(placesActions.tabClosed({ project, tab, draftId: newId() }))
     dispatch(newSession({ channelId: project, fresh: true }))
   }
+}
+
+export function unparkTab(project: string, key: string): WorkspaceCommand {
+  return (dispatch, _getState, { newId }) =>
+    void dispatch(placesActions.parkedUnparked({ project, key, draftId: newId() }))
+}
+
+export function askInNewChat(
+  project: string,
+  text: string,
+  closing?: string,
+): WorkspaceCommand {
+  return (dispatch, getState, { newId }) => {
+    if (isGeneral(project) && closing) {
+      const channelId = channelOfPlace(getState().workspace, project)
+      const sessionId = dispatch(newSession({ channelId, fresh: true }))
+      if (!sessionId) return
+      const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
+        .places
+      keepInGeneral(dispatch, places, newId, project, closing, sessionId)
+      dispatch(askOrKeep(sessionId, text))
+      return
+    }
+    const channelId = channelOfPlace(getState().workspace, project)
+    const sessionId = dispatch(newSession({ channelId, fresh: true }))
+    if (!sessionId) return
+    if (closing)
+      dispatch(placesActions.tabClosed({ project, tab: closing, draftId: newId() }))
+    dispatch(askOrKeep(sessionId, text))
+  }
+}
+
+function askOrKeep(sessionId: string, text: string): WorkspaceCommand {
+  return (dispatch) =>
+    void dispatch(sendMessage({ sessionId, text, initiator: "person" })).then(
+      (outcome) => {
+        if (outcome === "not-asked")
+          dispatch(workspaceActions.setComposerText({ sessionId, text }))
+      },
+    )
 }

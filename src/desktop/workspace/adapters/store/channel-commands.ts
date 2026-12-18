@@ -8,7 +8,6 @@
  * ```ts
  * store.dispatch(openChannelCreation())
  * store.dispatch(draftChannel({ change: { name: "Design review" } }))
- * store.dispatch(answerChannelStep())
  * await store.dispatch(createChannel())
  * ```
  */
@@ -17,12 +16,7 @@ import {
   channelFailure,
   type OwnerPeople,
 } from "../../application/ports"
-import {
-  canCreate,
-  type ChannelDraft,
-  type ChannelStep,
-  type OwnerOption,
-} from "../../model/channel-draft"
+import { canCreate, type ChannelDraft, type OwnerOption } from "../../model/channel-draft"
 import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
 import type { ChannelOwner } from "../../model/workspace-index"
 import { gatewayStartsOn } from "../../application/workspace-state"
@@ -38,8 +32,6 @@ const {
   channelResourceRemoved,
   channelDropLanded,
   channelDropSettled,
-  channelStepAsked,
-  channelStepAnswered,
   channelCreating,
   channelCreationFailed,
   channelMade,
@@ -170,22 +162,6 @@ export function draftChannel({
   }
 }
 
-/** Asks a step again: an answered line clicked. */
-export function askChannelStep({ step }: { step: ChannelStep }): WorkspaceCommand {
-  return (dispatch, getState) => {
-    const opening = openingOf(getState())
-    if (opening) dispatch(channelStepAsked({ opening, step }))
-  }
-}
-
-/** Answers the step being asked and goes on to the next. */
-export function answerChannelStep(): WorkspaceCommand {
-  return (dispatch, getState) => {
-    const opening = openingOf(getState())
-    if (opening) dispatch(channelStepAnswered({ opening }))
-  }
-}
-
 /** Takes one file or folder off the channel. */
 export function removeChannelResource({ path }: { path: string }): WorkspaceCommand {
   return (dispatch, getState) => {
@@ -311,5 +287,16 @@ export function createChannel(): WorkspaceCommand<Promise<string | undefined>> {
       dispatch(channelCreationFailed({ opening, failure: channelFailure(error) }))
       return undefined
     }
+  }
+}
+
+export function readProjectIcon({
+  channelId,
+}: {
+  channelId: string
+}): WorkspaceCommand<Promise<string | null>> {
+  return async (_dispatch, _getState, { channels }) => {
+    if (!channels?.readIcon) return null
+    return channels.readIcon(channelId)
   }
 }

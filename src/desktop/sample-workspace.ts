@@ -9,6 +9,9 @@ import {
   type SubagentSource,
 } from "./subagents"
 import { sampleSubagentSource } from "./subagents/sample"
+import { answerOutsideApp } from "./browser/browser-everyday"
+import { sampleBrowserJournal } from "./browser/sample-journal"
+import nessaMark from "../../src-tauri/icons/nessa-icon.svg"
 import { sampleIssues } from "./issues/adapters/in-memory/sample-issues"
 import {
   inMemoryChannels,
@@ -56,6 +59,7 @@ export type SampleWorkspace = (timers: SampleTimers) => SampleParts
 
 export const sampleWorkspace: SampleWorkspace = ({ now, after }) => {
   learnFixtureAgents()
+  answerOutsideApp(sampleBrowserJournal(now))
   const source = inMemorySource({ now, after })
   return {
     source,
@@ -74,7 +78,10 @@ export const sampleWorkspace: SampleWorkspace = ({ now, after }) => {
         conversation: fixtureConversation(source.appMessage),
       }),
     sharing: inMemorySharing({ now }),
-    channels: inMemoryChannels({ add: (channel) => source.addChannel(channel) }),
+    channels: inMemoryChannels({
+      add: (channel) => source.addChannel(channel),
+      icons: { "desktop-app": nessaMark },
+    }),
     issues: sampleIssues(now),
     decisions: sampleDecisions({ now, live: source.ownerDecisions }),
     changes: sampleChanges(),
@@ -86,3 +93,4 @@ export const sampleWorkspace: SampleWorkspace = ({ now, after }) => {
     terminals: inMemoryTerminals({ now }),
   }
 }
+export { seedParkingMock } from "./issues/fixture/parking-mock"

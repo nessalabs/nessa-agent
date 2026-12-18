@@ -35,7 +35,7 @@ lead chat starts on the gateway that holds the issue (project-place-starts:
 
 ## Requirements
 
-- **PROJ-001**: A project opens on its lead tab, which has no close; one click on the project brings back the tab last in front there, also after visiting another project, and a double click goes to the lead with the caret in its composer.
+- **PROJ-001**: A project opens on its lead, the chat with its coordinator; a project with only its coordinator shows no tabs, and once another tab opens the lead is the first tab and has no close. One click on the project brings back the tab last in front there, also after visiting another project, and a double click goes to the lead with the caret in its composer.
   Required scenarios: click-brings-back-the-last-front-tab, double-click-puts-the-caret-in-the-lead
   Tier: full
 - **PROJ-002**: A New tab opens at the end of the row with the caret in its field; what is chosen in it (Tasks, Chats, a new chat, a browser, or a typed address) takes its place, and a kind already open is brought forward instead, so no tab is ever open twice.
@@ -77,6 +77,21 @@ lead chat starts on the gateway that holds the issue (project-place-starts:
 - **PROJ-014** [model]: In the model of the project's home moving and the coordinator chat beginning on different places, a draft is kept on the home last read, a chat started from a draft starts there, and a window that has read the chats shows a coordinator chat that began.
   Model rules: desktop-workspace-project-place-starts#DraftAtHome, desktop-workspace-project-place-starts#StartsAtHome, desktop-workspace-project-place-starts#ShownBegun
   Tier: pr
+- **PROJ-015**: A tab dragged onto the pill at the strip's right end, or parked with ⌥⌘P, leaves the strip and stays on that project's pill; clicking it on the pill shows it in place, with no strip tab in front, until another place is chosen; dragging it onto the strip moves it back, a chat or terminal to its own project; a parked chat or terminal that ends leaves the pill (Saurav, 2026-12-17: "park the browser at the top", parked items per project) ([project tab places](../../../docs/state/services/desktop/workspace/project-tab-places.md)).
+  Required scenarios: park-key-moves-the-tab-to-the-pill
+  Check: `src/desktop/issues/adapters/store/places-parking.test.ts`.
+  Tier: full
+- **PROJ-016** [model]: In the model of two projects' strips, the parked items and the one shown, chats ending and one extra chat split into a layout, a tab is in at most one place, a project's front tab is its lead or in its strip, a parked item is shown only in the project it was parked from, the layout on screen belongs to the shown tab, and no layout, strip or parked item holds a chat that ended.
+  Model rules: desktop-workspace-project-tab-places#OneHome, desktop-workspace-project-tab-places#FrontExists, desktop-workspace-project-tab-places#ShownScoped, desktop-workspace-project-tab-places#LiveIsShown, desktop-workspace-project-tab-places#ViewAlive, desktop-workspace-project-tab-places#ParkingAlive
+  Tier: pr
+- **PROJ-017**: The sidebar lists only pinned projects, and the shown one; until a person pins or unpins one, the first four are pinned, and a project the person makes is pinned. Projects, at the top of the sidebar, lists every project as a folder tinted by its icon's colour, and its pin adds the project to the sidebar or takes it off (Saurav, 2026-12-18).
+  Required scenarios: unpin-and-pin-from-projects
+  Check: `src/desktop/issues/model/pinned-projects.test.ts`.
+  Tier: full
+- **PROJ-018**: A project's icon is a picture the gateway finds inside the project's folder and resources: an app icon, then a site icon, then a logo, ranked by name and size, never through a link that leads outside them and never a picture over 1 MiB; the window shows it fitted to 128 px, and a project with none shows its initial (Saurav, 2026-12-18: icons are found server side).
+  Required scenarios: icon-from-the-project-folder
+  Check: `cargo test -p nessa-conversation --lib project_icon` (ranking) and `project_icons` (`reads_only_inside_the_root`), `cargo test -p nessa-gateway --lib icon_tests`.
+  Tier: full
 
 ## Chaos envelope
 

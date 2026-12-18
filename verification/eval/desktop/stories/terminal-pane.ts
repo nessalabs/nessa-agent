@@ -209,7 +209,12 @@ export default story(
       "Open beside terminal option has an icon",
     )
     assert.ok(
-      (await dialog.locator('[role="option"] .workspace-agent-tile').count()) > 0,
+      (await dialog
+        .getByRole("option")
+        .filter({ hasNotText: newName })
+        .filter({ hasNotText: /^New terminal/ })
+        .locator(".app-face[data-agent]")
+        .count()) > 0,
       "Open beside chat options show agent tiles",
     )
     const freshOption = dialog.getByRole("option", { name: /^New terminal in #/ })

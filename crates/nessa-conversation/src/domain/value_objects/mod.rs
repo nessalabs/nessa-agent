@@ -10,6 +10,7 @@ mod channel_place;
 mod cloud;
 pub use cloud::Cloud;
 mod conversation_deletion;
+mod project_icon;
 mod reply_style;
 mod setting_level;
 mod settings_scope;
@@ -40,6 +41,11 @@ pub use workspace_window::{
     WindowRefusal, WindowShowing, WorkspaceWindow, MAX_PANEL_TABS,
 };
 
+pub use project_icon::{
+    choose as choose_icon, find as find_icon, looks_like_picture, rank as rank_icon, walks_into,
+    IconCandidate, MAX_ICON_DEPTH, MAX_ICON_ENTRIES, MAX_ICON_FILE_BYTES, MAX_ICON_ROOTS,
+    MAX_ICON_TRIES,
+};
 pub use reply_style::{
     ReplyStyle, ReplyStyleSettings, RoleStyles, StyleRole, StyleText, MAX_REPLY_STYLE_BYTES,
 };

@@ -115,4 +115,67 @@ impl ConversationService {
                 other => ChannelError::Copy(other),
             })
     }
+
+    pub async fn channel_icon<T, F>(
+        &self,
+        caller: &ConversationCaller,
+        id: &ChannelId,
+        fit: F,
+    ) -> Result<Option<T>, ChannelError>
+    where
+        T: Send + 'static,
+        F: Fn(Vec<u8>) -> Option<T> + Send + 'static,
+    {
+        let _admission = self.admit().await.map_err(|_| ChannelError::Unavailable)?;
+        let roots = self.icon_roots(caller, id).await?;
+        let folders = self.copy_folders()?;
+        tokio::task::spawn_blocking(move || {
+            crate::domain::find_icon(
+                &roots,
+                |index, root| folders.icon_candidates(index, root),
+                |root, relative| folders.read_icon(root, relative),
+                fit,
+            )
+        })
+        .await
+        .map_err(|_| ChannelError::Unavailable)
+    }
+
+    async fn icon_roots(
+        &self,
+        caller: &ConversationCaller,
+        id: &ChannelId,
+    ) -> Result<Vec<ChannelPath>, ChannelError> {
+        if id.is_default() {
+            self.admit_channel(
+                caller,
+                AccessAction::ChannelUse,
+                AccessResource::Channel {
+                    id: None,
+                    owner: &caller.owner(),
+                },
+            )?;
+            let folder = self
+                .inner
+                .workspace
+                .as_ref()
+                .ok_or(ChannelError::NotConfigured)?;
+            let path =
+                ChannelPath::new(PathBuf::from(folder)).map_err(|_| ChannelError::NotConfigured)?;
+            return Ok(vec![path]);
+        }
+        self.channel_store().ok_or(ChannelError::Forbidden)?;
+        let found = match self
+            .channel_for_action(caller, id, AccessAction::ChannelUse)
+            .await
+        {
+            Ok(found) => found,
+            Err(ConversationError::Unavailable) => return Err(ChannelError::Unavailable),
+            Err(ConversationError::ChannelNotFound) => return Err(ChannelError::Forbidden),
+            Err(error) => return Err(error.into()),
+        };
+        let mut roots = vec![found.folder().path.clone()];
+        roots.extend(found.resources().paths().iter().cloned());
+        Ok(roots)
+    }
 }

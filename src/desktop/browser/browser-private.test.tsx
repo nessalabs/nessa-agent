@@ -10,6 +10,7 @@ import type { DownloadRow } from "./browser-everyday"
 
 const ticks = 0
 const clockNow = () => ticks
+const historyAsks = vi.fn()
 const downloadHandlers: Array<
   (event: { private: boolean; rows: DownloadRow[] }) => void
 > = []
@@ -27,6 +28,10 @@ vi.mock("./browser-everyday", async () => {
     await vi.importActual<typeof import("./browser-everyday")>("./browser-everyday")
   return {
     ...actual,
+    listHistory: async (query: string) => {
+      historyAsks(query)
+      return { rows: [], more: false }
+    },
     listenDownloads: async (
       handler: (event: { private: boolean; rows: DownloadRow[] }) => void,
     ) => {
@@ -57,6 +62,7 @@ beforeEach(() => {
   invoke.mockReset()
   invoke.mockResolvedValue(null)
   downloadHandlers.length = 0
+  historyAsks.mockReset()
   host = document.createElement("main")
   document.body.append(host)
   root = createRoot(host)
@@ -131,4 +137,23 @@ it("opens a new private tab from a page and turns an empty tab private in place"
   await act(async () => privateButton()?.click())
   expect(opened).toEqual([["", true]])
   expect(changes).toEqual([true])
+})
+
+it("never lists regular history in a private tab's address bar", async () => {
+  const openAddress = async () => {
+    const rest = host.querySelector<HTMLButtonElement>('button[aria-label="Web address"]')
+    if (!rest) throw Error("Web address is missing")
+    await act(async () => rest.click())
+  }
+  await act(async () => show(<BrowserView initialUrl="https://example.com/page" />, root))
+  await openAddress()
+  expect(historyAsks).toHaveBeenCalledWith("")
+  historyAsks.mockReset()
+  await act(async () => root.unmount())
+  root = createRoot(host)
+  await act(async () =>
+    show(<BrowserView initialUrl="https://example.com/secret" privateTab />, root),
+  )
+  await openAddress()
+  expect(historyAsks).not.toHaveBeenCalled()
 })

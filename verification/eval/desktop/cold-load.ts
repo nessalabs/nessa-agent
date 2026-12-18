@@ -88,7 +88,7 @@ export async function browserTabColdLoad(
   )
 
   const panel = page.locator(PANEL)
-  const field = panel.getByRole("textbox", { name: "Web address" })
+  const field = panel.locator('[aria-label="Web address"]')
   const openBrowserTab = async () => {
     await page
       .locator(FOCUSED_PANE)

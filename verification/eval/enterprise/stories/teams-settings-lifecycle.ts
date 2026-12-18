@@ -8,6 +8,7 @@ import {
   story,
   waitFor,
 } from "../../src/index.ts"
+import { openNewProject } from "../../desktop/pages/new-project.ts"
 import {
   createTeamProjectInWindow,
   deleteSelectedTeam,
@@ -65,17 +66,8 @@ export default story(
         .waitFor({ timeout: 10_000 })
       await closeSettings(page, abort)
 
-      const flow = page.locator(".new-channel")
-      const head = page.locator(".workspace-sidebar .workspace-section-head").first()
-      await head.hover({ timeout: 10_000 })
-      await head.locator(".workspace-section-add").click({ timeout: 10_000 })
-      await page
-        .locator('.new-channel-field[data-step="name"]')
-        .fill(`outside-check-${seed}`)
-      await page.keyboard.press("Enter")
-      await flow
-        .locator('.new-channel-asked[data-step="owner"]')
-        .waitFor({ timeout: 10_000 })
+      const flow = await openNewProject(page, 10_000)
+      await flow.getByRole("textbox", { name: "Name" }).fill(`outside-check-${seed}`)
       const outsideOffers = await waitFor(
         () => flow.locator('[role="radio"]').allTextContents(),
         (offers) => offers.length > 1,

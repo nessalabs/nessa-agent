@@ -5,25 +5,39 @@ import {
   selectInFront,
 } from "../../../workspace/adapters/store/selectors"
 import {
+  isDefaultChannel,
   paneIds,
   paneShowingItem,
+  withPanes,
   type WorkspaceState,
 } from "../../../workspace/application/workspace-state"
 import {
+  paneItemKey,
   paneItemOf,
   terminalItem,
   type PaneItem,
 } from "../../../workspace/model/pane-item"
-import { chatSessions, frontTab, leadTab, terminalTabs } from "../../model/project-tabs"
+import { chatSessions, leadTab, terminalTabs } from "../../model/project-tabs"
+import {
+  paneCount,
+  panesOf,
+  paneShowing,
+  removePane,
+  singlePane,
+  type PaneLayout,
+} from "../../../split-panes/model/pane-layout"
 import { parseQualifiedId } from "../../../workspace/model/gateway-id"
+import { draftShown } from "../../../workspace/application/usecases/panes"
 import type { IssuesState } from "./issues-store"
 import {
   followed,
   placesActions,
   projectsGone,
   sessionsGone,
+  parkedSessions,
+  parkedTerminals,
   sessionsRenamed,
-  tabsOf,
+  shownTab,
   terminalsGone,
   type FollowedTarget,
   type PlacesState,
@@ -41,6 +55,11 @@ const movesTabs = isAnyOf(
   placesActions.newTabChosen,
   placesActions.chatPicked,
   placesActions.chatPeeked,
+  placesActions.tabParked,
+  placesActions.parkedShown,
+  placesActions.parkedHidden,
+  placesActions.parkedUnparked,
+  placesActions.splitToTab,
 )
 
 const opens = isAnyOf(
@@ -61,16 +80,15 @@ type Drawn =
   | { readonly kind: "terminal"; readonly project: string; readonly terminalId: string }
 
 export function drawnConversation(places: PlacesState): Drawn | null {
-  if (places.shown.kind !== "project") return null
-  const project = places.shown.project
-  const tabs = tabsOf(places, project)
-  if (tabs.front === leadTab) return { kind: "lead", project }
-  const tab = frontTab(tabs)
-  if (tab?.kind === "chats" && tab.peek !== null)
+  const shown = shownTab(places)
+  if (shown === null) return null
+  const { project, tab } = shown
+  if (tab === null) return { kind: "lead", project }
+  if (tab.kind === "chats" && tab.peek !== null)
     return { kind: "chat", project, sessionId: tab.peek }
-  if (tab?.kind === "terminal")
+  if (tab.kind === "terminal")
     return { kind: "terminal", project, terminalId: tab.terminalId }
-  return tab?.kind === "chat" ? { kind: "chat", project, sessionId: tab.sessionId } : null
+  return tab.kind === "chat" ? { kind: "chat", project, sessionId: tab.sessionId } : null
 }
 
 function channelOfItem(workspace: WorkspaceState, item: string): string | undefined {
@@ -92,7 +110,11 @@ function focusedPaneItem(root: Root): PaneItem | null {
 function whereIs(workspace: WorkspaceState, item: PaneItem): FollowedTarget | null {
   if (item.kind === "session") {
     const project = channelOfItem(workspace, item.sessionId)
-    if (project === undefined || !workspace.channels.some((each) => each.id === project))
+    if (
+      project === undefined ||
+      isDefaultChannel(project) ||
+      !workspace.channels.some((each) => each.id === project)
+    )
       return null
     return {
       kind: "chat",
@@ -203,26 +225,28 @@ function forgetGone(before: Root, after: Root): Root {
   }
   if (workspace.sessions !== before.workspace.sessions) {
     const gone = new Set(
-      Object.values(places.projects)
-        .flatMap(chatSessions)
-        .filter(
-          (id) =>
-            Object.hasOwn(before.workspace.sessions, id) &&
-            !Object.hasOwn(workspace.sessions, id) &&
-            !Object.hasOwn(workspace.drafts, id),
-        ),
+      [
+        ...Object.values(places.projects).flatMap(chatSessions),
+        ...parkedSessions(places),
+      ].filter(
+        (id) =>
+          Object.hasOwn(before.workspace.sessions, id) &&
+          !Object.hasOwn(workspace.sessions, id) &&
+          !Object.hasOwn(workspace.drafts, id),
+      ),
     )
     if (gone.size > 0) places = sessionsGone(places, gone)
   }
   if (workspace.terminals !== before.workspace.terminals) {
     const gone = new Set(
-      Object.values(places.projects)
-        .flatMap(terminalTabs)
-        .filter(
-          (id) =>
-            Object.hasOwn(before.workspace.terminals, id) &&
-            !Object.hasOwn(workspace.terminals, id),
-        ),
+      [
+        ...Object.values(places.projects).flatMap(terminalTabs),
+        ...parkedTerminals(places),
+      ].filter(
+        (id) =>
+          Object.hasOwn(before.workspace.terminals, id) &&
+          !Object.hasOwn(workspace.terminals, id),
+      ),
     )
     if (gone.size > 0) places = terminalsGone(places, gone)
   }
@@ -234,11 +258,171 @@ function draftOf(action: Action): string | undefined {
   return typeof payload?.draftId === "string" ? payload.draftId : undefined
 }
 
+export function tabKeyOf(places: PlacesState): string | null {
+  return shownTab(places)?.key ?? null
+}
+
+function liveLayout(
+  layout: PaneLayout | null,
+  workspace: WorkspaceState,
+): PaneLayout | null {
+  if (layout === null) return null
+  let kept = layout
+  for (const pane of panesOf(layout)) {
+    const item = paneItemOf(pane.item)
+    const gone =
+      item?.kind === "session" &&
+      !Object.hasOwn(workspace.sessions, item.sessionId) &&
+      !Object.hasOwn(workspace.drafts, item.sessionId)
+    if (!gone) continue
+    if (paneCount(kept) === 1) return null
+    kept = removePane(kept, pane.key)
+  }
+  return kept
+}
+
+function projectOfKey(key: string): string {
+  return key.slice(0, key.lastIndexOf("/"))
+}
+
+function tabIdOf(key: string): string {
+  return key.slice(key.lastIndexOf("/") + 1)
+}
+
+export function placeKeys(places: PlacesState): ReadonlySet<string> {
+  const keys = new Set<string>()
+  for (const [project, tabs] of Object.entries(places.projects)) {
+    keys.add(`${project}/${leadTab}`)
+    for (const tab of tabs.tabs) keys.add(`${project}/${tab.id}`)
+  }
+  for (const each of places.parking.parked) keys.add(each.key)
+  return keys
+}
+
+function movedTo(
+  key: string,
+  was: ReadonlySet<string>,
+  now: ReadonlySet<string>,
+): string | null {
+  const id = tabIdOf(key)
+  if (id === leadTab || now.has(key)) return null
+  const arrived = [...now].filter((each) => !was.has(each) && tabIdOf(each) === id)
+  return arrived.length === 1 ? (arrived[0] ?? null) : null
+}
+
+export function followLayouts(
+  layouts: WorkspaceState["tabLayouts"],
+  was: ReadonlySet<string>,
+  now: ReadonlySet<string>,
+): WorkspaceState["tabLayouts"] {
+  let changed = false
+  const next: Record<string, PaneLayout | null> = {}
+  for (const [key, layout] of Object.entries(layouts)) {
+    if (now.has(key)) {
+      next[key] = layout
+      continue
+    }
+    changed = true
+    const into = movedTo(key, was, now)
+    if (into !== null && !Object.hasOwn(layouts, into)) next[into] = layout
+  }
+  return changed ? next : layouts
+}
+
+function changeTab(
+  after: Root,
+  workspace: WorkspaceState,
+  now: ReadonlySet<string>,
+  leaving: { readonly key: string | null; readonly layout: PaneLayout | null },
+  to: string | null,
+  shown: (saved: PaneLayout | null) => PaneLayout | null,
+): Root {
+  const tabLayouts =
+    leaving.key !== null && now.has(leaving.key)
+      ? { ...workspace.tabLayouts, [leaving.key]: leaving.layout }
+      : workspace.tabLayouts
+  const saved =
+    to !== null && Object.hasOwn(tabLayouts, to)
+      ? liveLayout(tabLayouts[to] ?? null, workspace)
+      : null
+  const chrome = workspace.chrome
+  const sidebar = chrome.sidebar.folded ? { open: false, folded: false } : chrome.sidebar
+  return {
+    ...after,
+    workspace: withPanes(
+      { ...workspace, tabLayouts, chrome: { ...chrome, sidebar } },
+      shown(saved),
+    ),
+  }
+}
+
+function swapPanes(before: Root, after: Root): Root {
+  const was = placeKeys(before.issues.places)
+  const now = placeKeys(after.issues.places)
+  const held = followLayouts(after.workspace.tabLayouts, was, now)
+  const from = tabKeyOf(before.issues.places)
+  const to = tabKeyOf(after.issues.places)
+  const workspace =
+    held === after.workspace.tabLayouts
+      ? after.workspace
+      : { ...after.workspace, tabLayouts: held }
+  if (from === to || (from !== null && to !== null && movedTo(from, was, now) === to))
+    return workspace === after.workspace ? after : { ...after, workspace }
+  const leaving = { key: from, layout: before.workspace.panes }
+  if (to === null) {
+    const tabLayouts =
+      from !== null && now.has(from)
+        ? { ...workspace.tabLayouts, [from]: before.workspace.panes }
+        : workspace.tabLayouts
+    return { ...after, workspace: { ...workspace, tabLayouts } }
+  }
+  return changeTab(after, workspace, now, leaving, to, (saved) => saved)
+}
+
+function splitOf(action: Action): PaneItem | null {
+  if (workspaceActions.openedBeside.match(action))
+    return { kind: "session", sessionId: action.payload.sessionId }
+  if (workspaceActions.openedTerminalBeside.match(action))
+    return { kind: "terminal", terminalId: action.payload.terminalId }
+  if (workspaceActions.sessionDropped.match(action) && action.payload.zone !== "center")
+    return { kind: "session", sessionId: action.payload.sessionId }
+  return null
+}
+
+function newDraftBeside(
+  workspace: WorkspaceState,
+  action: Action,
+  project: string,
+): FollowedTarget | null {
+  if (!workspaceActions.draftCreated.match(action)) return null
+  const { beside, channelId, draftId, model, restore } = action.payload
+  if (beside === undefined || (channelId ?? project) !== project) return null
+  const sessionId = draftShown(workspace, { draftId, channelId, model, restore })
+  return sessionId === null ? null : { kind: "chat", project, lead: false, sessionId }
+}
+
+function coordinatorAlone(state: Root, action: Action): Action {
+  const drawn = drawnConversation(state.issues.places)
+  if (drawn === null) return action
+  const draft =
+    drawn.kind === "lead" ? newDraftBeside(state.workspace, action, drawn.project) : null
+  if (draft !== null) return placesActions.splitToTab(draft)
+  const item = splitOf(action)
+  if (item === null) return action
+  const target = whereIs(state.workspace, item)
+  if (target === null || target.project !== drawn.project) return action
+  const toLead = target.kind === "chat" && target.lead
+  if (drawn.kind === "lead" ? toLead : !toLead) return action
+  return placesActions.splitToTab(target)
+}
+
 function projectTabs(reducer: RootReducer): RootReducer {
-  return (state, action) => {
+  return (state, given) => {
+    const action = state?.issues === undefined ? given : coordinatorAlone(state, given)
     const reduced = reducer(state, action)
     if (state?.issues === undefined) return reduced
-    const next = forgetGone(state, reduced)
+    const gone = forgetGone(state, reduced)
+    const next = swapPanes(state, gone)
     const drawnBefore = drawnConversation(state.issues.places)
     const drawn = drawnConversation(next.issues.places)
     const focused = focusedPaneItem(next)
@@ -252,11 +436,44 @@ function projectTabs(reducer: RootReducer): RootReducer {
     } else if (drawnBefore === null) return next
     else if (drawn !== null && stillShown(next, drawn)) return next
     else if (!paneMoved && next.workspace.panes === state.workspace.panes) return next
-    return withPlaces(
+    const moved = withPlaces(
       next,
       followed(next.issues.places, focused ? whereIs(next.workspace, focused) : null),
     )
+    return followPanes(state, next, moved, focused)
   }
+}
+
+function leftBehind(panes: PaneLayout | null, item: string): PaneLayout | null {
+  const pane = panes ? paneShowing(panes, item) : undefined
+  if (!panes || !pane) return panes
+  return paneCount(panes) === 1 ? null : removePane(panes, pane.key)
+}
+
+function followPanes(
+  before: Root,
+  shown: Root,
+  after: Root,
+  focused: PaneItem | null,
+): Root {
+  const from = tabKeyOf(shown.issues.places)
+  const to = tabKeyOf(after.issues.places)
+  if (from === null || from === to || focused === null) return after
+  if (to !== null && projectOfKey(from) === projectOfKey(to)) return after
+  const now = placeKeys(after.issues.places)
+  const workspace = {
+    ...after.workspace,
+    tabLayouts: followLayouts(
+      after.workspace.tabLayouts,
+      placeKeys(shown.issues.places),
+      now,
+    ),
+  }
+  const item = paneItemKey(focused)
+  const leaving = { key: from, layout: leftBehind(before.workspace.panes, item) }
+  return changeTab(after, workspace, now, leaving, to, (saved) =>
+    saved !== null && paneShowing(saved, item) ? saved : singlePane(item),
+  )
 }
 
 export function withProjectTabs<R>(reducer: R): R {

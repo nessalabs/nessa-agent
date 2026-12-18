@@ -43,6 +43,10 @@ export function frontTab(state: ProjectTabs): ProjectTab | null {
   return state.tabs.find((tab) => tab.id === state.front) ?? null
 }
 
+export function shownFront(state: ProjectTabs, leadless: boolean): ProjectTab | null {
+  return frontTab(state) ?? (leadless ? (state.tabs.at(-1) ?? null) : null)
+}
+
 function has(state: ProjectTabs, id: string): boolean {
   return state.tabs.some((tab) => tab.id === id)
 }
@@ -68,6 +72,15 @@ export function neighbourOf(tabs: readonly ProjectTab[], id: string): string {
 export function select(state: ProjectTabs, id: string): ProjectTabs {
   if (id !== leadTab && !has(state, id)) return state
   return state.front === id ? state : { ...state, front: id }
+}
+
+export function moveTab(state: ProjectTabs, id: string, index: number): ProjectTabs {
+  const from = state.tabs.findIndex((tab) => tab.id === id)
+  if (from < 0) return state
+  const to = Math.max(0, Math.min(state.tabs.length - 1, index))
+  if (to === from) return state
+  const rest = state.tabs.filter((tab) => tab.id !== id)
+  return { ...state, tabs: [...rest.slice(0, to), state.tabs[from], ...rest.slice(to)] }
 }
 
 export function toLead(state: ProjectTabs): ProjectTabs {
@@ -293,4 +306,8 @@ export function dropTerminal(state: ProjectTabs, terminalId: string): ProjectTab
 
 export function terminalTabs(state: ProjectTabs): readonly string[] {
   return state.tabs.flatMap((tab) => (tab.kind === "terminal" ? [tab.terminalId] : []))
+}
+
+export function portable(tab: ProjectTab): boolean {
+  return tab.kind === "browser" || tab.kind === "chat" || tab.kind === "terminal"
 }

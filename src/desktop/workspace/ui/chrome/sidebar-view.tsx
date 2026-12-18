@@ -268,8 +268,7 @@ export function PlacesList({ view }: { view: SidebarView }) {
  * overview and the New channel flow only come with work brought in front,
  * which turns the window back to Tasks.
  */
-const besideTheSidebar =
-  ".workspace-content, .workspace-overview-layer, .new-channel, .workspace-panel"
+const besideTheSidebar = ".workspace-content, .workspace-overview-layer, .workspace-panel"
 
 /**
  * The place's page, over the content beside the sidebar while Places

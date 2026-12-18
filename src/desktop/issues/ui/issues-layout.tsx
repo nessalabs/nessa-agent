@@ -8,6 +8,7 @@ import {
 } from "../adapters/store/issues-store"
 import { IssuesContent } from "./issues-view"
 import { IssuesSidebar } from "./issues-sidebar"
+import { TitlebarNewTab } from "./general-tabs"
 
 const region: SidebarRegion = {
   sidebar: {
@@ -22,6 +23,7 @@ const region: SidebarRegion = {
   rightPanel: false,
   showAgents: () => issuesActions.allShown(),
   titlebarNewSession: false,
+  titlebarExtra: TitlebarNewTab,
   newItem: () => issuesActions.newTaskAsked(),
   activeChannel: (state) => {
     const shown = selectIssuesShown(state as { issues: IssuesState })

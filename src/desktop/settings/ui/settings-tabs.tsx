@@ -46,6 +46,7 @@ import {
   useBesidePreference,
   useDriftPreference,
   useGreetingPreference,
+  useNewTabRecentsPreference,
   usePictureInConversationsPreference,
   useRunningFirstPreference,
   useSubagentsPreview,
@@ -147,6 +148,9 @@ function AppearancePage() {
       <Section id="motion">
         <MotionTab />
       </Section>
+      <Section id="new-tab">
+        <NewTabTab />
+      </Section>
     </>
   )
 }
@@ -245,6 +249,20 @@ function HeaderTab() {
         <Toggle
           checked={greeting === "on"}
           onChange={(on) => setGreeting(on ? "on" : "off")}
+        />
+      </Row>
+    </Group>
+  )
+}
+
+function NewTabTab() {
+  const [recents, setRecents] = useNewTabRecentsPreference()
+  return (
+    <Group title="New tab">
+      <Row id="new-tab-recents">
+        <Toggle
+          checked={recents === "on"}
+          onChange={(on) => setRecents(on ? "on" : "off")}
         />
       </Row>
     </Group>

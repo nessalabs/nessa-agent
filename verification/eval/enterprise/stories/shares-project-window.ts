@@ -172,7 +172,7 @@ export default story(
         "the shared project offers only Chats and Tasks tabs",
       )
       assert.equal(
-        await opened.locator(".project-tabs-add").count(),
+        await opened.locator(".issues-add").count(),
         0,
         "the shared project does not offer New tab",
       )

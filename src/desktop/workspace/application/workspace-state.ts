@@ -33,7 +33,6 @@ import {
 import type {
   ChannelDraft,
   ChannelFailure,
-  ChannelStep,
   OwnerOption,
   ResourceKind,
 } from "../model/channel-draft"
@@ -379,20 +378,12 @@ export interface WorkspaceState {
   readonly panesByWorkspace: Readonly<
     Record<string, { readonly panes: PaneLayout | null; readonly view: SessionView }>
   >
+  readonly tabLayouts: Readonly<Record<string, PaneLayout | null>>
 }
 
-/**
- * The "New channel" flow over the content region, named by the opening that
- * made it: an answer for any other opening is let go. It asks one step at a
- * time; an answered step folds into a line that asks it again when clicked.
- */
 export interface ChannelCreation {
   readonly opening: string
   readonly draft: ChannelDraft
-  /** The step being asked; null once every step is answered. */
-  readonly asking: ChannelStep | null
-  /** The steps answered, in the order they were. */
-  readonly answered: readonly ChannelStep[]
   /**
    * The id the next Create sends: kept while the draft stays as it was sent,
    * so asking again after no answer makes one channel; any change to the
@@ -602,6 +593,7 @@ export const initialWorkspace: WorkspaceState = {
   activeGatewayId: LOCAL_GATEWAY_ID,
   organizationGatewayIds: [],
   panesByWorkspace: {},
+  tabLayouts: {},
 }
 
 /**
@@ -709,6 +701,14 @@ export function gatewayStartsOn(
   return held.length > 0 && !held.some((channel) => channel.agents)
     ? defaultModel(gatewayModels(state, gatewayId))
     : undefined
+}
+
+export function defaultChannelOf(state: WorkspaceState): string {
+  return qualifyEntityId(state.activeGatewayId, DEFAULT_CHANNEL_ID)
+}
+
+export function isDefaultChannel(channelId: string): boolean {
+  return parseQualifiedId(channelId).rawId === DEFAULT_CHANNEL_ID
 }
 
 /** The model a draft starts on: the one picked for it, else its channel's as it is now. */
@@ -1013,6 +1013,7 @@ export function withPanes(
   const kept = new Set([
     ...paneIds(panes),
     ...Object.values(state.panesByWorkspace).flatMap((saved) => paneIds(saved.panes)),
+    ...Object.values(state.tabLayouts).flatMap((saved) => paneIds(saved)),
     ...Object.keys(state.composerText),
     ...Object.keys(state.composerImages),
   ])

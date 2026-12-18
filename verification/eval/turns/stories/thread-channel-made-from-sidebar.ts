@@ -10,6 +10,7 @@ import {
 import { tmpdir } from "node:os"
 import { basename, join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
+import { fillNewProject, openNewProject } from "../../desktop/pages/new-project.ts"
 import { chat, chooseRowAction } from "../pages/chat.ts"
 import { STEP_MS, replyText, waitForTurn } from "../turns.ts"
 
@@ -56,92 +57,44 @@ export default story(
         readonly notes?: string
         readonly resource?: string
       }) => {
-        const head = window.page
-          .locator(".workspace-sidebar .workspace-section-head")
-          .first()
-        await head.hover({ timeout: STEP_MS })
-        await head.locator(".workspace-section-add").click({ timeout: STEP_MS })
-
-        const flow = window.page.locator(".new-channel")
-        const asking = (stepName: string) =>
-          window.page
-            .locator(`.new-channel-asked[data-step="${stepName}"]`)
-            .waitFor({ state: "visible", timeout: STEP_MS })
-
-        await asking("name")
-        assert.equal(await flow.locator(".new-channel-head p").count(), 0)
-        await window.page
-          .locator('.new-channel-field[data-step="name"]')
-          .fill(options.name)
-        await window.page.keyboard.press("Enter")
-
-        await asking("folder")
+        const flow = await openNewProject(window.page, STEP_MS)
+        assert.equal(await flow.getByRole("radio").count(), 0, "one owner asks nothing")
+        await fillNewProject(
+          flow,
+          {
+            name: options.name,
+            ...(options.notes === undefined ? {} : { notes: options.notes }),
+          },
+          STEP_MS,
+        )
         const folderChoice = options.refusedFolder ?? options.folder
         if (folderChoice !== undefined) {
           await host.queuePicks({ folders: [folderChoice] })
           await flow
-            .getByRole("button", { name: "Choose a folder…" })
+            .getByRole("button", { name: "Choose a folder" })
             .click({ timeout: STEP_MS })
           await flow
-            .getByRole("button", { name: "Use this folder" })
-            .click({ timeout: STEP_MS })
-        } else {
-          await flow
-            .getByRole("button", { name: "Make one for me" })
-            .click({ timeout: STEP_MS })
+            .locator(".new-project-where b", { hasText: basename(folderChoice) })
+            .waitFor({ state: "visible", timeout: STEP_MS })
         }
-
-        await asking("coordinator")
-        assert.equal(
-          await flow.locator("[data-new-channel-coordinator]").inputValue(),
-          "on",
-        )
-        await flow.locator(".new-channel-placement").focus()
-        await window.page.keyboard.press("Enter")
-
-        await asking("issues")
-        assert.equal(
-          await flow.locator("[data-new-channel-issues]").inputValue(),
-          "nessa",
-        )
-        await flow
-          .locator(".new-channel-placement:has([data-new-channel-issues])")
-          .focus()
-        await window.page.keyboard.press("Enter")
-
-        await asking("model")
-        await window.page.keyboard.press("Enter")
-
-        await asking("notes")
-        if (options.notes !== undefined) {
-          await window.page
-            .locator('.new-channel-field[data-step="notes"]')
-            .fill(options.notes)
-        }
-        await window.page.keyboard.press("Enter")
-
-        await asking("resources")
         if (options.resource !== undefined) {
           await host.queuePicks({ resources: [[options.resource]] })
+          await flow.getByRole("button", { name: "Files" }).click({ timeout: STEP_MS })
           await flow
-            .getByRole("button", { name: "Add files…" })
-            .click({ timeout: STEP_MS })
-          await flow
-            .locator(".new-channel-resources li", { hasText: basename(options.resource) })
+            .locator(".new-project-resource", { hasText: basename(options.resource) })
             .waitFor({ state: "visible", timeout: STEP_MS })
         }
 
-        const createButton = flow.getByRole("button", { name: /^Create channel/ })
+        const createButton = flow.getByRole("button", { name: /^Create project/ })
         await createButton.click({ timeout: STEP_MS })
 
         if (options.refusedFolder !== undefined) {
-          await asking("folder")
           await flow
-            .locator('.new-channel-asked[data-step="folder"]')
+            .locator(".new-project-failure")
             .getByText("Agents can’t work there", { exact: false })
             .waitFor({ state: "visible", timeout: STEP_MS })
           await flow
-            .getByRole("button", { name: "Make one for me" })
+            .getByRole("button", { name: "Use a new folder" })
             .click({ timeout: STEP_MS })
           await createButton.click({ timeout: STEP_MS })
         }

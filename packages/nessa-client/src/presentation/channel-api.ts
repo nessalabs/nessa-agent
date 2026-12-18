@@ -13,6 +13,9 @@ import type {
   ChannelFolderReadResult,
   ChannelFolderSeedParams,
   ChannelFolderSeedResult,
+  ChannelIcon,
+  ChannelIconParams,
+  ChannelIconResult,
   ChannelListResult,
   ChannelSetCoordinatorParams,
   ChannelSetCoordinatorResult,
@@ -86,6 +89,7 @@ export type ChannelApi = {
   folderSeed(
     params: Omit<ChannelFolderSeedParams, "data"> & { readonly data: Uint8Array },
   ): Promise<ChannelFolderSeedResult>
+  icon(params: ChannelIconParams): Promise<ChannelIcon | null>
 }
 
 export function createChannelApi(port: RpcRequester): ChannelApi {
@@ -135,6 +139,13 @@ export function createChannelApi(port: RpcRequester): ChannelApi {
       } catch {
         throw new Error("Invalid channel read response")
       }
+    },
+    icon: async (params) => {
+      const answer = (await session.request(
+        ProductMethod.ChannelIcon,
+        params,
+      )) as ChannelIconResult
+      return answer.icon
     },
     folderSeed: async (params) => {
       if (params.data.length > channelRules.copyChunkBytes)

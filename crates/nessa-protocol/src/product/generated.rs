@@ -6567,6 +6567,23 @@ pub struct ChannelFolderReadResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelIconParams {
+    pub channel_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelIcon {
+    pub media_type: String,
+    pub data: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelIconResult {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub icon: Option<ChannelIcon>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChannelFolderSeedParams {
     pub request_id: String,
     pub channel_id: String,
@@ -10855,6 +10872,7 @@ pub mod product_method {
     pub const CHANNEL_SET_HOME: &str = "channel.setHome";
     pub const CHANNEL_FOLDER_PACK: &str = "channel.folderPack";
     pub const CHANNEL_FOLDER_READ: &str = "channel.folderRead";
+    pub const CHANNEL_ICON: &str = "channel.icon";
     pub const CHANNEL_FOLDER_SEED: &str = "channel.folderSeed";
     pub const REPLY_STYLE_READ: &str = "replyStyle.read";
     pub const REPLY_STYLE_SET: &str = "replyStyle.set";
@@ -11214,7 +11232,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 329
+                items.len() <= 330
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -11421,6 +11439,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "channel.setHome",
     "channel.folderPack",
     "channel.folderRead",
+    "channel.icon",
     "channel.folderSeed",
     "replyStyle.read",
     "replyStyle.set",
@@ -11818,6 +11837,7 @@ pub enum ProductMethod {
     ChannelSetHome,
     ChannelFolderPack,
     ChannelFolderRead,
+    ChannelIcon,
     ChannelFolderSeed,
     ReplyStyleRead,
     ReplyStyleSet,
@@ -12153,6 +12173,7 @@ impl ProductMethod {
         ProductMethod::ChannelSetHome,
         ProductMethod::ChannelFolderPack,
         ProductMethod::ChannelFolderRead,
+        ProductMethod::ChannelIcon,
         ProductMethod::ChannelFolderSeed,
         ProductMethod::ReplyStyleRead,
         ProductMethod::ReplyStyleSet,
@@ -12495,6 +12516,7 @@ impl ProductMethod {
             "channel.setHome" => Some(ProductMethod::ChannelSetHome),
             "channel.folderPack" => Some(ProductMethod::ChannelFolderPack),
             "channel.folderRead" => Some(ProductMethod::ChannelFolderRead),
+            "channel.icon" => Some(ProductMethod::ChannelIcon),
             "channel.folderSeed" => Some(ProductMethod::ChannelFolderSeed),
             "replyStyle.read" => Some(ProductMethod::ReplyStyleRead),
             "replyStyle.set" => Some(ProductMethod::ReplyStyleSet),
@@ -12836,6 +12858,7 @@ impl ProductMethod {
             ProductMethod::ChannelSetHome => "channel.setHome",
             ProductMethod::ChannelFolderPack => "channel.folderPack",
             ProductMethod::ChannelFolderRead => "channel.folderRead",
+            ProductMethod::ChannelIcon => "channel.icon",
             ProductMethod::ChannelFolderSeed => "channel.folderSeed",
             ProductMethod::ReplyStyleRead => "replyStyle.read",
             ProductMethod::ReplyStyleSet => "replyStyle.set",
@@ -13173,6 +13196,7 @@ impl ProductMethod {
             ProductMethod::ChannelSetHome => Some("conversation.write"),
             ProductMethod::ChannelFolderPack => Some("conversation.write"),
             ProductMethod::ChannelFolderRead => Some("conversation.write"),
+            ProductMethod::ChannelIcon => Some("conversation.write"),
             ProductMethod::ChannelFolderSeed => Some("conversation.write"),
             ProductMethod::ReplyStyleRead => Some("conversation.write"),
             ProductMethod::ReplyStyleSet => Some("conversation.write"),
@@ -13511,6 +13535,7 @@ impl ProductMethod {
             ProductMethod::ChannelSetHome => false,
             ProductMethod::ChannelFolderPack => false,
             ProductMethod::ChannelFolderRead => false,
+            ProductMethod::ChannelIcon => false,
             ProductMethod::ChannelFolderSeed => false,
             ProductMethod::ReplyStyleRead => false,
             ProductMethod::ReplyStyleSet => false,
@@ -13847,6 +13872,7 @@ impl ProductMethod {
             ProductMethod::ChannelSetHome => ProductLane::Requests,
             ProductMethod::ChannelFolderPack => ProductLane::Requests,
             ProductMethod::ChannelFolderRead => ProductLane::Requests,
+            ProductMethod::ChannelIcon => ProductLane::Requests,
             ProductMethod::ChannelFolderSeed => ProductLane::Requests,
             ProductMethod::ReplyStyleRead => ProductLane::Requests,
             ProductMethod::ReplyStyleSet => ProductLane::Requests,
@@ -14202,6 +14228,7 @@ impl ProductMethod {
             ProductMethod::ChannelSetHome => Some(&["ChannelSetHomeResult"]),
             ProductMethod::ChannelFolderPack => Some(&["ChannelFolderPackResult"]),
             ProductMethod::ChannelFolderRead => Some(&["ChannelFolderReadResult"]),
+            ProductMethod::ChannelIcon => Some(&["ChannelIconResult"]),
             ProductMethod::ChannelFolderSeed => Some(&["ChannelFolderSeedResult"]),
             ProductMethod::ReplyStyleRead => Some(&["ReplyStyles"]),
             ProductMethod::ReplyStyleSet => Some(&["ReplyStyles"]),
@@ -14949,6 +14976,9 @@ impl ProductMethod {
             ProductMethod::ChannelFolderRead => ProductParams::ChannelFolderRead(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ChannelIcon => ProductParams::ChannelIcon(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ChannelFolderSeed => ProductParams::ChannelFolderSeed(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -15625,6 +15655,7 @@ pub enum ProductParams {
     ChannelSetHome(ChannelSetHomeParams),
     ChannelFolderPack(ChannelFolderPackParams),
     ChannelFolderRead(ChannelFolderReadParams),
+    ChannelIcon(ChannelIconParams),
     ChannelFolderSeed(ChannelFolderSeedParams),
     ReplyStyleRead(ReplyStyleReadParams),
     ReplyStyleSet(ReplyStyleSetParams),
@@ -15983,6 +16014,7 @@ impl ProductParams {
             ProductParams::ChannelSetHome(_) => ProductMethod::ChannelSetHome,
             ProductParams::ChannelFolderPack(_) => ProductMethod::ChannelFolderPack,
             ProductParams::ChannelFolderRead(_) => ProductMethod::ChannelFolderRead,
+            ProductParams::ChannelIcon(_) => ProductMethod::ChannelIcon,
             ProductParams::ChannelFolderSeed(_) => ProductMethod::ChannelFolderSeed,
             ProductParams::ReplyStyleRead(_) => ProductMethod::ReplyStyleRead,
             ProductParams::ReplyStyleSet(_) => ProductMethod::ReplyStyleSet,

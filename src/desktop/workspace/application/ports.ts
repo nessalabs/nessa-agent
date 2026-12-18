@@ -531,6 +531,7 @@ export interface ChannelSource {
   ): Promise<Channel>
   packFolder?(channelId: string, requestId: string): Promise<FolderPack>
   readPack?(channelId: string, digest: string, offset: number): Promise<Uint8Array>
+  readIcon?(channelId: string): Promise<string | null>
   /**
    * Who the person may give a channel on `gatewayId` to (`owner.choices`):
    * themself, then each team they reach. Absent where channels have no

@@ -1,0 +1,95 @@
+import assert from "node:assert/strict"
+import { randomUUID } from "node:crypto"
+import { mkdtempSync, mkdirSync, writeFileSync } from "node:fs"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
+import { crc32, deflateSync } from "node:zlib"
+import { story, waitFor } from "../../src/index.ts"
+import { asApp } from "../client.ts"
+import { agentWorld, LEAD_AGENT } from "../world.ts"
+import { WITH_WINDOW, chooseLayout, ownerWindow } from "../window/issues-view.ts"
+import { PROJECT_CARD, PROJECTS_PLACE } from "../window/projects.ts"
+
+function chunk(kind: string, data: Buffer): Buffer {
+  const head = Buffer.alloc(8)
+  head.writeUInt32BE(data.length, 0)
+  head.write(kind, 4, "ascii")
+  const sum = Buffer.alloc(4)
+  sum.writeUInt32BE(crc32(Buffer.concat([head.subarray(4), data])) >>> 0, 0)
+  return Buffer.concat([head, data, sum])
+}
+
+function squarePng(size: number): Buffer {
+  const header = Buffer.alloc(13)
+  header.writeUInt32BE(size, 0)
+  header.writeUInt32BE(size, 4)
+  header.set([8, 2, 0, 0, 0], 8)
+  const row = Buffer.alloc(1 + size * 3)
+  for (let x = 0; x < size; x += 1) row.set([220, 90, 40], 1 + x * 3)
+  const pixels = Buffer.concat(Array.from({ length: size }, () => row))
+  return Buffer.concat([
+    Buffer.from([137, 80, 78, 71, 13, 10, 26, 10]),
+    chunk("IHDR", header),
+    chunk("IDAT", deflateSync(pixels)),
+    chunk("IEND", Buffer.alloc(0)),
+  ])
+}
+
+export default story(
+  {
+    rule: "PROJ-018",
+    scenario: "icon-from-the-project-folder",
+    needs: WITH_WINDOW,
+    world: agentWorld(),
+  },
+  async ({ people, abort }) => {
+    const folder = mkdtempSync(join(tmpdir(), "nessa-icon-"))
+    mkdirSync(join(folder, "public"))
+    writeFileSync(join(folder, "public", "favicon.png"), squarePng(64))
+    writeFileSync(join(folder, "README.md"), "# Iconic\n")
+    const name = `Iconic ${randomUUID().slice(0, 6)}`
+    await asApp(people, async (client) => {
+      const lead = (await client.agents.list()).agents.find(
+        (each) => each.agent === LEAD_AGENT,
+      )
+      assert.ok(lead, `the gateway has no ${LEAD_AGENT} agent configured`)
+      const made = await client.channels.create({
+        requestId: randomUUID(),
+        name,
+        agent: LEAD_AGENT,
+        model: lead.defaultModel,
+        coordinator: false,
+        folder,
+      })
+      const icon = await client.channels.icon({ channelId: made.channelId })
+      assert.equal(icon?.mediaType, "image/png", "the gateway finds the folder's favicon")
+    })
+
+    const window = await ownerWindow(people)
+    const page = window.page
+    await chooseLayout(page, "Issues")
+    await page.locator(PROJECTS_PLACE).click({ timeout: 15_000 })
+    const card = page.locator(PROJECT_CARD, {
+      has: page.getByText(name, { exact: true }),
+    })
+    await card.waitFor({ timeout: 15_000 })
+    const drawn = await waitFor(
+      () =>
+        card
+          .locator(".projects-folder img")
+          .first()
+          .getAttribute("src", { timeout: 1_000 })
+          .catch(() => null),
+      (src) => src?.startsWith("data:image/png") ?? false,
+      abort,
+      "the project's card to draw the icon the gateway found",
+    )
+    assert.ok(drawn)
+    assert.equal(
+      await card.getAttribute("data-neutral"),
+      null,
+      "an orange icon tints the folder",
+    )
+    assert.deepEqual(window.errors(), [])
+  },
+)

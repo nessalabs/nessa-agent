@@ -374,21 +374,23 @@ export async function overviewFold(
   return failures
 }
 
-export async function newChannelFold(
+export async function newProjectOpen(
   page: Page,
   abort: AbortSignal,
 ): Promise<readonly string[]> {
   const head = page.locator("#workspace-sidebar .workspace-section-head").first()
   await head.hover()
-  await head.locator(".workspace-section-add").click()
-  await waitFor(
-    () => page.locator(".new-channel").count(),
-    (count) => count > 0,
-    abort,
-    "New channel cover to open",
-  )
-  await waitAnimationsSettled(page, abort, "New channel open animations to settle")
-  const failures: string[] = [...(await foldAndUnfold(page, abort, "New channel"))]
+  const opened = await sampled(page, async () => {
+    await head.locator(".workspace-section-add").click()
+    await waitFor(
+      () => page.locator(".new-project").count(),
+      (count) => count > 0,
+      abort,
+      "New project dialog to open",
+    )
+    await waitAnimationsSettled(page, abort, "New project open animations to settle")
+  })
+  const failures: string[] = opened.map((line) => `open: ${line}`)
   const left = await sampled(page, async () => {
     await page.keyboard.press("Escape")
     await waitFor(
@@ -403,14 +405,14 @@ export async function newChannelFold(
                 Number.isFinite(Number(animation.effect?.getComputedTiming().endTime)),
             ).length
           return {
-            open: document.querySelectorAll(".new-channel").length,
+            open: document.querySelectorAll(".new-project").length,
             running,
             frames: win.__evalSeeThrough?.frames ?? 0,
           }
         }),
       (state) => state.open === 0 && state.running === 0 && state.frames >= 6,
       abort,
-      "Escape to leave New channel",
+      "Escape to leave New project",
     )
   })
   failures.push(...left.map((line) => `leave: ${line}`))

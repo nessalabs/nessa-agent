@@ -37,6 +37,7 @@ export {
   selectCreating,
   selectIssuesShown,
   selectProjectTabs,
+  shownTab,
   type IssuesShown,
 } from "./places-slice"
 export { selectGithubSheet } from "./github-sheet-slice"

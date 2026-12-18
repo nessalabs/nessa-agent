@@ -6,7 +6,8 @@ import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
 
 const PANE_ACTIONS = 'button[aria-label="Pane Actions"]'
-const ADDRESS_BAR = 'input[aria-label="Web address"]'
+const ADDRESS_BAR = 'button[aria-label="Web address"]'
+const ADDRESS_FIELD = 'input[aria-label="Web address"]'
 
 export default story(
   {
@@ -88,10 +89,13 @@ export default story(
         abort,
         "browser tab address bar to render",
       )
-      await bar.fill(previewUrl)
-      await bar.press("Enter")
+      await bar.click()
+      const field = page.locator(ADDRESS_FIELD).first()
+      await field.fill(previewUrl)
+      await field.press("Enter")
       await waitFor(
-        async () => ((await bar.count()) > 0 ? bar.inputValue() : ""),
+        async () =>
+          (await bar.count()) > 0 ? ((await bar.getAttribute("data-url")) ?? "") : "",
         (value) => value.includes(`127.0.0.1:${address.port}`),
         abort,
         "browser tab address bar to hold submitted preview URL",
