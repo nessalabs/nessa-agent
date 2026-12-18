@@ -59,6 +59,17 @@
   gap: 6px;
   margin: 12px 0;
   pointer-events: none;
+  transition: bottom var(--desktop-base) var(--desktop-out);
+}
+
+:root[data-motion="reduced"] .decision-chat-pill-dock {
+  transition: none;
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .decision-chat-pill-dock {
+    transition: none;
+  }
 }
 
 .decision-chat-pill-dock > * {
