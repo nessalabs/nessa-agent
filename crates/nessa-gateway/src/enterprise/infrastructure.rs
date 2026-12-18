@@ -50,20 +50,11 @@ impl AuthorityFeed for InProcessFeed {
 pub struct InProcessApply {
     authority: Authority,
     store: Arc<dyn EnterpriseStore>,
-    clock: Arc<dyn Clock>,
 }
 
 impl InProcessApply {
-    pub fn new(
-        authority: Authority,
-        store: Arc<dyn EnterpriseStore>,
-        clock: Arc<dyn Clock>,
-    ) -> Self {
-        Self {
-            authority,
-            store,
-            clock,
-        }
+    pub fn new(authority: Authority, store: Arc<dyn EnterpriseStore>) -> Self {
+        Self { authority, store }
     }
 
     async fn holder(&self, organization: &OrganizationId) -> Result<EnterpriseId, ApplyAnswer> {
@@ -85,10 +76,9 @@ impl AuthorityApply for InProcessApply {
             Err(answer) => return answer,
         };
         let actor = Actor::Organization(organization.clone());
-        let now_ms = self.clock.unix_milliseconds();
         match self
             .authority
-            .apply_current(&enterprise, &actor, &change, now_ms)
+            .apply_current(&enterprise, &actor, &change)
             .await
         {
             StoreAnswer::Committed(_) => ApplyAnswer::Committed,
@@ -112,10 +102,9 @@ impl AuthorityApply for InProcessApply {
             Err(_) => return BindAnswer::Unreachable,
         };
         let actor = Actor::Organization(organization.clone());
-        let now_ms = self.clock.unix_milliseconds();
         match self
             .authority
-            .bind(&enterprise, &actor, binding, email, display_name, now_ms)
+            .bind(&enterprise, &actor, binding, email, display_name)
             .await
         {
             Ok(person) => BindAnswer::Bound(person),

@@ -31,6 +31,7 @@ fn commit(record: EnterpriseRecord, actor: Actor, change: Change) -> EnterpriseR
         actor: &actor,
         permission,
         now_ms: 0,
+        max_age_ms: DEFAULT_MAX_AGE_MS,
         holder: &solo,
     };
     match decide(&record, record.revision(), &change, &facts) {

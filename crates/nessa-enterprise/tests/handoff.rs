@@ -5,7 +5,7 @@ use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::application::{Authority, EnterpriseIdSource, EnterpriseStore, StoreAnswer};
 use nessa_enterprise::domain::{
     Acceptance, Actor, Change, EnterpriseId, InviteId, JoiningPeople, JoiningPerson, Milliseconds,
-    OrgName, OrgPublication, PersonId, Refusal, Standing, DEFAULT_MAX_AGE_MS,
+    OrgName, OrgPublication, PersonId, Refusal, Standing, DEFAULT_MAX_AGE_MS, LEAVE_MARGIN_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -34,6 +34,7 @@ impl EnterpriseIdSource for Counter {
 struct World {
     store: Arc<MemoryAuthority>,
     authority: Authority,
+    clock: Arc<TestClock>,
     e: EnterpriseId,
 }
 
@@ -57,28 +58,21 @@ fn committed(answer: StoreAnswer) {
 }
 
 async fn world() -> World {
-    let store = Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS));
+    let clock = Arc::new(TestClock::default());
+    let store = Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS, clock.clone()));
     committed(
         store
-            .found(served("ent-e", person(1), "sub-1"), &Actor::Authority, 0)
+            .found(served("ent-e", person(1), "sub-1"), &Actor::Authority)
             .await,
     );
     committed(
         store
-            .found(
-                of_one("solo-o1", &org("o1"), SEED_ONE),
-                &Actor::Authority,
-                0,
-            )
+            .found(of_one("solo-o1", &org("o1"), SEED_ONE), &Actor::Authority)
             .await,
     );
     committed(
         store
-            .found(
-                of_one("solo-o2", &org("o2"), SEED_TWO),
-                &Actor::Authority,
-                0,
-            )
+            .found(of_one("solo-o2", &org("o2"), SEED_TWO), &Actor::Authority)
             .await,
     );
     let authority = Authority::new(
@@ -89,6 +83,7 @@ async fn world() -> World {
     World {
         store,
         authority,
+        clock,
         e: enterprise("ent-e"),
     }
 }
@@ -96,7 +91,7 @@ async fn world() -> World {
 impl World {
     async fn apply(&self, enterprise: &EnterpriseId, actor: &Actor, change: Change) -> StoreAnswer {
         self.authority
-            .apply_current(enterprise, actor, &change, 0)
+            .apply_current(enterprise, actor, &change)
             .await
     }
 
@@ -185,16 +180,18 @@ impl World {
 
     async fn finish(&self, organization: &OrganizationId) -> EnterpriseId {
         let next = self.authority.ids().enterprise_id();
+        self.clock.set(DEFAULT_MAX_AGE_MS + LEAVE_MARGIN_MS + 1);
         committed(
-            self.apply(
-                &self.e,
-                &Actor::Authority,
-                Change::FinishLeave {
-                    organization: organization.clone(),
-                    next_of_one: next.clone(),
-                },
-            )
-            .await,
+            self.authority
+                .apply_current(
+                    &self.e,
+                    &Actor::Authority,
+                    &Change::FinishLeave {
+                        organization: organization.clone(),
+                        next_of_one: next.clone(),
+                    },
+                )
+                .await,
         );
         next
     }

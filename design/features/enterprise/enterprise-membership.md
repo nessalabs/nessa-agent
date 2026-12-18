@@ -66,6 +66,9 @@ nessa-agent#1884.
   Required scenarios: rule-set-by-admin, rule-reaches-the-enterprise-by-publication
 - **ENTORG-019**: `enterprise.leave`, by an organization admin, records in the registry who asked (and, once answered, what came of it; a leave whose outcome could not be recorded is answered `enterprise_unavailable`, not `leaving`), publishes first and records the leave, answering `leaving`; asking again, also after a restart, answers the state the enterprise record shows and changes nothing, because the link keeps no lifecycle state of its own; a publication that did not commit sends no leave; an enterprise of one cannot be left.
   Required scenarios: leave-publishes-first, binds-while-leaving, leave-again-unchanged, leave-again-after-restart, no-leave-without-publication, of-one-cannot-leave, leave-timeout-reads-the-state, leave-committed-then-timed-out-answers-leaving, leave-records-who-asked, leave-unsettled-is-not-reported-done
+- **ENTORG-020** [model]: The authority finishes an organization's leave once, and only when no view that shows the organization Joined can still be fresh: only strictly after the due time stamped at the Leave or RemoveOrg commit (that commit's time read by the store under its write row, which every view read also takes, plus the maximum age then in force, plus twice the clock skew). A replica that lost the lease finishes nothing, and the due time survives a restart, a change of leader and a change of the maximum age because the record holds it. A second Leave or RemoveOrg while Leaving answers `Unchanged` and writes nothing.
+  Model rules: enterprise-authority-leave-finish#NoFreshJoinedAtFinish, enterprise-authority-leave-finish#FinishedOnce, enterprise-authority-leave-finish#DeposedNeverFinishes, enterprise-authority-leave-finish#RepeatLeaveChangesNothing
+  Required scenarios: repeat-leave-unchanged-memory, repeat-leave-unchanged-sqlite, repeat-leave-unchanged-postgres, remove-while-leaving-unchanged-memory, remove-while-leaving-unchanged-sqlite, remove-while-leaving-unchanged-postgres, finish-before-due-refused-memory, finish-before-due-refused-sqlite, finish-before-due-refused-postgres, finish-past-due-commits-memory, finish-past-due-commits-sqlite, finish-past-due-commits-postgres, due-kept-when-max-age-changes-sqlite, due-kept-when-max-age-changes-postgres, due-counts-from-the-commit-memory, due-counts-from-the-commit-sqlite, due-counts-from-the-commit-postgres, view-waits-for-the-write-row-sqlite, view-waits-for-the-write-row-postgres, due-read-once-the-row-is-held-sqlite, due-read-once-the-row-is-held-postgres, leave-waits-for-a-view-holding-the-row-sqlite, leave-waits-for-a-view-holding-the-row-postgres, leave-at-the-last-instant-memory
 
 ## Plan
 
@@ -80,6 +83,8 @@ nessa-agent#1884.
 - [x] `model` AuthorityKeyRotation with negative controls: the keyring written by compare-and-set under the fence, an unbroken kept chain, falling behind reported (E1b).
 - [x] `authority` view signer on the `nessa-secrets` rotating signer (DSEC-008) and key rotation, verified with `receive` on the organization side (E1b).
 - [ ] `authority` `nessa enterprise rotate-key` records each rotation (from, to, keyring revisions, initiator) in the authority's audit (E1c).
+- [x] `model` AuthorityLeaveFinish with negative controls: the due time stamped in the record at the leave, finish only past it, views stamped before their read (E1c, PR ENT-1c-i).
+- [x] `authority` the leave due time and repeat leave `Unchanged` on every store (E1c, PR ENT-1c-i).
 - [ ] `authority` `nessa enterprise serve`, embedded composition (E1c).
 - [ ] `org-link` the organization's journal records each authority key rotation its view cache follows (from, to); until then the gateway logs it (E1c).
 - [x] `org-link-cache` the view cache, the maximum-age gate, `SiblingTrust.vouches`, the link's refresh and `enterprise.status` from the gateway's embedded enterprise of one (E2, PR ENT-2b). A gateway without native enrollment has no organization key yet, so it answers `enterprise_not_configured`; scenario fresh-local-gateway stays open until the gateway key is restored outside native enrollment.
@@ -180,6 +185,16 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   in `link_tests.rs`; the registry's own checks in
   `crates/nessa-auth/src/adapters/local/registry/org_rules_tests.rs` and the
   Cedar table in `policy_table_tests.rs`.
+- ENTORG-020: model `AuthorityLeaveFinish` (probe
+  `scripts/state-docs/probes/authority-leave-finish.mjs`: every control breaks
+  its rule); `spec_entorg_020_*_{memory,sqlite,postgres}` in
+  `crates/nessa-enterprise/tests/authority.rs` (a store that commits later
+  than the leave was asked still stamps from the commit; a view read waits
+  while a write holds the write row; a leave queued behind a write or a view
+  holding the row stamps from a reading taken once the row is free); `prop_entorg_003` checks the
+  repeat-leave `Unchanged`, the `leave_not_due` step and that only the leave
+  stamps the due time, at instants either side of it and under two maximum
+  ages.
 - ENTORG-019: `spec_entorg_019_*` in `link_tests.rs` (a fake registry fence
   records that every call of a leave ran while it was held; the finished leave
   is read from the enterprise of one it made);

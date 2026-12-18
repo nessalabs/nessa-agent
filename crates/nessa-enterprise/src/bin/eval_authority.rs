@@ -7,6 +7,7 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_enterprise::application::{
@@ -151,8 +152,8 @@ struct FaultyStore {
 
 #[async_trait]
 impl EnterpriseStore for FaultyStore {
-    async fn found(&self, record: EnterpriseRecord, actor: &Actor, now_ms: u64) -> StoreAnswer {
-        self.inner.found(record, actor, now_ms).await
+    async fn found(&self, record: EnterpriseRecord, actor: &Actor) -> StoreAnswer {
+        self.inner.found(record, actor).await
     }
 
     async fn read(&self, enterprise: &EnterpriseId) -> StoreRead<Option<EnterpriseRecord>> {
@@ -202,6 +203,14 @@ struct Host {
     boot: String,
 }
 
+struct WallClock;
+
+impl Clock for WallClock {
+    fn unix_milliseconds(&self) -> u64 {
+        wall_ms()
+    }
+}
+
 fn wall_ms() -> u64 {
     let wall = clock::wall_now()
         .duration_since(UNIX_EPOCH)
@@ -211,10 +220,6 @@ fn wall_ms() -> u64 {
 }
 
 impl Host {
-    fn now_ms(&self) -> u64 {
-        wall_ms()
-    }
-
     fn issued_at_ms(&self) -> u64 {
         let age = u64::try_from(self.faults.view_age_ms.load(Ordering::SeqCst)).unwrap_or(0);
         wall_ms().saturating_sub(age)
@@ -296,7 +301,6 @@ async fn holder(host: &Host, organization: &OrganizationId) -> Result<Enterprise
 }
 
 async fn answer(host: &Host, caller: OrganizationId, call: Call) -> Answer {
-    let now_ms = host.now_ms();
     let as_org = Actor::Organization(caller.clone());
     match call {
         Call::View {
@@ -311,7 +315,7 @@ async fn answer(host: &Host, caller: OrganizationId, call: Call) -> Answer {
             let change = Change::Publish { publication };
             written(
                 host.authority
-                    .apply_current(&enterprise, &as_org, &change, now_ms)
+                    .apply_current(&enterprise, &as_org, &change)
                     .await,
                 ErrorCode::Busy,
             )
@@ -321,7 +325,7 @@ async fn answer(host: &Host, caller: OrganizationId, call: Call) -> Answer {
             let change = Change::Join { acceptance };
             written(
                 host.authority
-                    .apply_current(&enterprise, &as_org, &change, now_ms)
+                    .apply_current(&enterprise, &as_org, &change)
                     .await,
                 ErrorCode::Busy,
             )
@@ -334,7 +338,7 @@ async fn answer(host: &Host, caller: OrganizationId, call: Call) -> Answer {
             let change = Change::Leave { organization };
             written(
                 host.authority
-                    .apply_current(&enterprise, &as_org, &change, now_ms)
+                    .apply_current(&enterprise, &as_org, &change)
                     .await,
                 ErrorCode::Busy,
             )
@@ -343,7 +347,7 @@ async fn answer(host: &Host, caller: OrganizationId, call: Call) -> Answer {
             binding,
             email,
             display_name,
-        } => bind(host, &caller, binding, email, display_name, now_ms).await,
+        } => bind(host, &caller, binding, email, display_name).await,
         Call::Offer {
             subject,
             offer_revision,
@@ -359,7 +363,7 @@ async fn answer(host: &Host, caller: OrganizationId, call: Call) -> Answer {
             };
             written(
                 host.authority
-                    .apply_current(&enterprise, &as_org, &change, now_ms)
+                    .apply_current(&enterprise, &as_org, &change)
                     .await,
                 ErrorCode::Busy,
             )
@@ -379,7 +383,7 @@ async fn answer(host: &Host, caller: OrganizationId, call: Call) -> Answer {
             };
             written(
                 host.authority
-                    .apply_current(&enterprise, &as_org, &change, now_ms)
+                    .apply_current(&enterprise, &as_org, &change)
                     .await,
                 ErrorCode::Busy,
             )
@@ -398,13 +402,7 @@ async fn answer(host: &Host, caller: OrganizationId, call: Call) -> Answer {
             let change = admin_change(host, change);
             written(
                 host.authority
-                    .apply(
-                        &host.enterprise,
-                        expected,
-                        &Actor::Person(person),
-                        &change,
-                        now_ms,
-                    )
+                    .apply(&host.enterprise, expected, &Actor::Person(person), &change)
                     .await,
                 ErrorCode::Conflict,
             )
@@ -439,7 +437,6 @@ async fn bind(
     binding: Binding,
     email: Option<nessa_enterprise::domain::VerifiedEmail>,
     display_name: PersonName,
-    now_ms: u64,
 ) -> Answer {
     let enterprise = match holder(host, caller).await {
         Ok(found) => found,
@@ -448,7 +445,7 @@ async fn bind(
     let actor = Actor::Organization(caller.clone());
     match host
         .authority
-        .bind(&enterprise, &actor, binding, email, display_name, now_ms)
+        .bind(&enterprise, &actor, binding, email, display_name)
         .await
     {
         Ok(person) => Answer::Bound(person),
@@ -650,7 +647,10 @@ async fn pass(host: &Host) -> Pass {
 }
 
 async fn found(options: &Options, faults: Arc<Faults>) -> Result<Host, String> {
-    let memory = Arc::new(MemoryAuthority::new(options.max_age_ms));
+    let memory = Arc::new(MemoryAuthority::new(
+        options.max_age_ms,
+        Arc::new(WallClock),
+    ));
     let ids = Arc::new(SeededIds {
         seed: options.seed,
         next: AtomicU64::new(0),
@@ -675,7 +675,6 @@ async fn found(options: &Options, faults: Arc<Faults>) -> Result<Host, String> {
                 },
             }),
             &Actor::Authority,
-            0,
         )
         .await
         .committed()?;
@@ -696,7 +695,6 @@ async fn found(options: &Options, faults: Arc<Faults>) -> Result<Host, String> {
                     origin: None,
                 }),
                 &Actor::Authority,
-                0,
             )
             .await
             .committed()?;

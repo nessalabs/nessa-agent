@@ -89,6 +89,8 @@ pub fn apply_in<T: StoreTransaction>(
     expected: Revision,
     change: &Change,
     facts: &StoreFacts<'_>,
+    now_ms: u64,
+    max_age_ms: u64,
 ) -> Result<StoreAnswer, T::Error> {
     let Some(record) = tx.current(enterprise)? else {
         return Ok(StoreAnswer::UnknownEnterprise);
@@ -101,7 +103,8 @@ pub fn apply_in<T: StoreTransaction>(
         &ChangeFacts {
             actor: facts.actor,
             permission: facts.permission,
-            now_ms: facts.now_ms,
+            now_ms,
+            max_age_ms,
             holder: &|organization: &OrganizationId| asked.holder(organization),
         },
     );
@@ -112,7 +115,7 @@ pub fn apply_in<T: StoreTransaction>(
         actor: facts.actor,
         change,
         permission: facts.permission,
-        at_ms: facts.now_ms,
+        at_ms: now_ms,
     };
     let refusal = match decision {
         Decision::Committed(commit) => match &commit.create {

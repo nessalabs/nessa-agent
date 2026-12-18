@@ -1,8 +1,8 @@
 use crate::domain::{
     Acceptance, Actor, AdminSet, Admins, AuditCause, AuditEntry, AuditOutcome, Change,
     EnterpriseId, EnterpriseName, EnterpriseRecord, ImpossibleAudit, Invite, InviteId, InviteState,
-    OrgName, OrgRow, OrgState, Permission, PersonId, PersonRecord, Recovery, Refusal, ShareSubject,
-    Standing, VerifiedEmail, MAX_ENTERPRISE_ADMINS,
+    Milliseconds, OrgName, OrgRow, OrgState, Permission, PersonId, PersonRecord, Recovery, Refusal,
+    ShareSubject, Standing, VerifiedEmail, MAX_ENTERPRISE_ADMINS,
 };
 use crate::infrastructure::wire::{
     acceptance_of, binding, counter, domain, identity, instant, milliseconds, org_keys,
@@ -42,6 +42,7 @@ struct StoredOrg {
     keys: Vec<String>,
     origin: Option<String>,
     state: String,
+    leave_due_at_ms: Option<u64>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -408,6 +409,7 @@ fn stored_record(record: &EnterpriseRecord) -> StoredRecord {
                 keys: wire_keys(&row.keys),
                 origin: origin_text(row.origin.as_ref()),
                 state: row.state.as_str().to_owned(),
+                leave_due_at_ms: row.leave_due_at_ms.map(Milliseconds::get),
             })
             .collect(),
         invites: record
@@ -450,6 +452,13 @@ fn record(stored: StoredRecord) -> Decoded<EnterpriseRecord> {
     let orgs = keyed(
         stored.orgs.into_iter().map(|row| {
             let organization = organization(row.organization)?;
+            let state = parse_enum(&OrgState::ALL, &row.state, OrgState::as_str)?;
+            let leave_due_at_ms = row.leave_due_at_ms.map(instant).transpose()?;
+            if leave_due_at_ms.is_some() != (state == OrgState::Leaving) {
+                return Err(CodecError(
+                    "orgs: a leave due time is kept exactly while Leaving".into(),
+                ));
+            }
             Ok((
                 organization.clone(),
                 OrgRow {
@@ -457,7 +466,8 @@ fn record(stored: StoredRecord) -> Decoded<EnterpriseRecord> {
                     name: domain(OrgName::new(row.name))?,
                     keys: org_keys(row.keys)?,
                     origin: origin(row.origin)?,
-                    state: parse_enum(&OrgState::ALL, &row.state, OrgState::as_str)?,
+                    state,
+                    leave_due_at_ms,
                 },
             ))
         }),
@@ -1035,6 +1045,7 @@ mod tests {
                         keys: keys(4),
                         origin: HttpOrigin::parse("https://o1.example"),
                         state: OrgState::Leaving,
+                        leave_due_at_ms: Some(Milliseconds::new(9).unwrap()),
                     },
                 ),
                 (
@@ -1045,6 +1056,7 @@ mod tests {
                         keys: keys(5),
                         origin: None,
                         state: OrgState::Joined,
+                        leave_due_at_ms: None,
                     },
                 ),
             ]),
@@ -1219,6 +1231,7 @@ mod tests {
                 keys: keys(6),
                 origin: None,
                 state: OrgState::Left,
+                leave_due_at_ms: None,
             },
         );
         record.people.insert(
@@ -1472,6 +1485,28 @@ mod tests {
             serde_json::from_slice(&encode_record(&full()).unwrap()).unwrap();
         stored["people"][0]["standing"] = serde_json::json!("gone");
         assert!(decode_record(&serde_json::to_vec(&stored).unwrap()).is_err());
+    }
+
+    #[test]
+    fn a_stored_org_keeps_a_leave_due_time_exactly_while_leaving() {
+        let stored: serde_json::Value =
+            serde_json::from_slice(&encode_record(&every_value()).unwrap()).unwrap();
+        let orgs = stored["orgs"].as_array().unwrap().clone();
+        for (index, row) in orgs.iter().enumerate() {
+            let leaving = row["state"] == "leaving";
+            let mut changed = stored.clone();
+            changed["orgs"][index]["leaveDueAtMs"] = if leaving {
+                serde_json::Value::Null
+            } else {
+                serde_json::json!(9)
+            };
+            assert!(
+                decode_record(&serde_json::to_vec(&changed).unwrap()).is_err(),
+                "a {} row with leaveDueAtMs {}",
+                row["state"],
+                changed["orgs"][index]["leaveDueAtMs"]
+            );
+        }
     }
 
     #[test]

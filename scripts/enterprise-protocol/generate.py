@@ -17,6 +17,7 @@ REFUSALS = [
     "identity_source_mismatch",
     "enterprise_not_joined",
     "org_not_leaving",
+    "leave_not_due",
     "person_unknown",
     "person_removed",
     "person_id_taken",

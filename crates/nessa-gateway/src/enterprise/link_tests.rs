@@ -21,7 +21,7 @@ use nessa_enterprise::domain::{
     EnterpriseOfOne, EnterpriseRecord, EnterpriseView, Founder, IdentitySource, InviteId, Issuer,
     JoiningPeople, MembershipSource, Milliseconds, OrgKeys, OrgName, OrgState, PersonId,
     PinnedKeys, Refusal, ServedEnterprise, Subject, VerifiedEmail, DEFAULT_MAX_AGE_MS,
-    MAX_PUBLISHED_PEOPLE,
+    LEAVE_MARGIN_MS, MAX_PUBLISHED_PEOPLE,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -242,6 +242,12 @@ impl AuthorityApply for Recorded {
 
 struct Clocked(AtomicU64);
 
+#[derive(Clone)]
+struct Stored {
+    store: Arc<MemoryAuthority>,
+    clock: Arc<Clocked>,
+}
+
 impl Clock for Clocked {
     fn unix_milliseconds(&self) -> u64 {
         self.0.load(Ordering::SeqCst)
@@ -277,8 +283,9 @@ fn founder() -> Actor {
     Actor::Person(PersonId::from_random([1; 17]))
 }
 
-async fn of_one_world(organization: &OrganizationId) -> Arc<MemoryAuthority> {
-    let store = Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS));
+async fn of_one_world(organization: &OrganizationId) -> Stored {
+    let clock = Arc::new(Clocked(AtomicU64::new(10)));
+    let store = Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS, clock.clone()));
     committed(
         store
             .found(
@@ -292,15 +299,15 @@ async fn of_one_world(organization: &OrganizationId) -> Arc<MemoryAuthority> {
                     origin: None,
                 }),
                 &Actor::Authority,
-                0,
             )
             .await,
     );
-    store
+    Stored { store, clock }
 }
 
-async fn served_world(organization: &OrganizationId) -> Arc<MemoryAuthority> {
-    let store = of_one_world(organization).await;
+async fn served_world(organization: &OrganizationId) -> Stored {
+    let stored = of_one_world(organization).await;
+    let store = stored.store.clone();
     committed(
         store
             .found(
@@ -316,7 +323,6 @@ async fn served_world(organization: &OrganizationId) -> Arc<MemoryAuthority> {
                     },
                 }),
                 &Actor::Authority,
-                0,
             )
             .await,
     );
@@ -332,7 +338,6 @@ async fn served_world(organization: &OrganizationId) -> Arc<MemoryAuthority> {
                     organization_name: OrgName::new("Org").unwrap(),
                     expires_at_ms: Milliseconds::new(1_000).unwrap(),
                 },
-                0,
             )
             .await,
     );
@@ -352,26 +357,25 @@ async fn served_world(organization: &OrganizationId) -> Arc<MemoryAuthority> {
                         people: JoiningPeople::new(Vec::new()).unwrap(),
                     },
                 },
-                0,
             )
             .await,
     );
-    store
+    stored
 }
 
-async fn world(store: Arc<MemoryAuthority>, held: &str, people: &[u8]) -> World {
-    let mut world = linked(store, held).await;
+async fn world(stored: Stored, held: &str, people: &[u8]) -> World {
+    let mut world = linked(stored, held).await;
     world.registry = Registry::new(snapshot(1, people));
     world
 }
 
-async fn linked(store: Arc<MemoryAuthority>, held: &str) -> World {
+async fn linked(stored: Stored, held: &str) -> World {
+    let Stored { store, clock } = stored;
     let organization = org("o1");
-    let clock = Arc::new(Clocked(AtomicU64::new(10)));
     let signer = Arc::new(AuthoritySigner::ephemeral("o1").unwrap());
     let fenced = Arc::new(AtomicBool::new(false));
     let apply = Arc::new(Recorded {
-        inner: InProcessApply::new(authority_over(&store), store.clone(), clock.clone()),
+        inner: InProcessApply::new(authority_over(&store), store.clone()),
         calls: Mutex::new(Vec::new()),
         fenced: fenced.clone(),
         busy_publish: AtomicBool::new(false),
@@ -451,6 +455,9 @@ impl World {
     }
 
     async fn finish(&self) -> EnterpriseView {
+        self.clock
+            .0
+            .fetch_add(DEFAULT_MAX_AGE_MS + LEAVE_MARGIN_MS + 1, Ordering::SeqCst);
         committed(
             self.authority
                 .apply_current(
@@ -460,7 +467,6 @@ impl World {
                         organization: org("o1"),
                         next_of_one: enterprise("next-o1"),
                     },
-                    self.clock.unix_milliseconds(),
                 )
                 .await,
         );
@@ -721,7 +727,6 @@ async fn spec_entorg_017_removed_person_left_out() {
                 &enterprise("ent-e"),
                 &founder(),
                 &Change::Remove { person: removed },
-                0,
             )
             .await,
     );

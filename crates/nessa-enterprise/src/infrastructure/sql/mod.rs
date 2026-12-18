@@ -10,8 +10,10 @@ use crate::domain::{
     Actor, AuditEntry, Change, EnterpriseId, EnterpriseRecord, HeldMark, Permission, Revision,
 };
 use async_trait::async_trait;
+use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::OrganizationId;
-use nessa_sql::{params, SqlError, SqlSchema, SqlStore, Tx};
+use nessa_sql::{params, Dialect, SqlError, SqlSchema, SqlStore, Tx};
+use std::sync::Arc;
 
 pub const SCHEMA: SqlSchema = SqlSchema {
     name: "enterprise",
@@ -74,6 +76,7 @@ CREATE INDEX enterprise_audit_by_enterprise ON enterprise_audit(enterprise, entr
 pub struct SqlEnterpriseStore {
     store: SqlStore,
     max_age_ms: u64,
+    clock: Arc<dyn Clock>,
 }
 
 fn corrupt(error: CodecError) -> SqlError {
@@ -115,6 +118,31 @@ fn take_write_row(tx: &mut dyn Tx) -> Result<(), SqlError> {
         params![],
     )?;
     if taken != 1 {
+        return Err(SqlError::Invalid(
+            "the enterprise write row is missing".into(),
+        ));
+    }
+    Ok(())
+}
+
+fn hold_write_row(tx: &mut dyn Tx, dialect: Dialect) -> Result<(), SqlError> {
+    let held = match dialect {
+        Dialect::Postgres => {
+            tx.query(
+                "SELECT writes FROM enterprise_writes WHERE singleton = 1 FOR SHARE",
+                params![],
+            )?
+            .len()
+                == 1
+        }
+        Dialect::Sqlite => {
+            tx.execute(
+                "UPDATE enterprise_writes SET writes = writes WHERE singleton = 1",
+                params![],
+            )? == 1
+        }
+    };
+    if !held {
         return Err(SqlError::Invalid(
             "the enterprise write row is missing".into(),
         ));
@@ -285,12 +313,15 @@ fn current(
 struct Facts {
     actor: Actor,
     permission: Permission,
-    now_ms: u64,
 }
 
 impl SqlEnterpriseStore {
-    pub fn new(store: SqlStore, max_age_ms: u64) -> Self {
-        Self { store, max_age_ms }
+    pub fn new(store: SqlStore, max_age_ms: u64, clock: Arc<dyn Clock>) -> Self {
+        Self {
+            store,
+            max_age_ms,
+            clock,
+        }
     }
 
     async fn blocking<T: Send + 'static>(
@@ -314,11 +345,13 @@ impl SqlEnterpriseStore {
 
 #[async_trait]
 impl EnterpriseStore for SqlEnterpriseStore {
-    async fn found(&self, record: EnterpriseRecord, actor: &Actor, now_ms: u64) -> StoreAnswer {
+    async fn found(&self, record: EnterpriseRecord, actor: &Actor) -> StoreAnswer {
         let actor = actor.clone();
+        let clock = self.clock.clone();
         self.blocking(move |store| {
             store.write(|tx| {
                 take_write_row(tx)?;
+                let now_ms = clock.unix_milliseconds();
                 found_in(&mut Writer(tx), &record, &actor, now_ms)
             })
         })
@@ -350,11 +383,13 @@ impl EnterpriseStore for SqlEnterpriseStore {
         let facts = Facts {
             actor: facts.actor.clone(),
             permission: facts.permission,
-            now_ms: facts.now_ms,
         };
+        let max_age_ms = self.max_age_ms;
+        let clock = self.clock.clone();
         self.blocking(move |store| {
             store.write(|tx| {
                 take_write_row(tx)?;
+                let now_ms = clock.unix_milliseconds();
                 apply_in(
                     &mut Writer(tx),
                     &enterprise,
@@ -363,8 +398,9 @@ impl EnterpriseStore for SqlEnterpriseStore {
                     &StoreFacts {
                         actor: &facts.actor,
                         permission: facts.permission,
-                        now_ms: facts.now_ms,
                     },
+                    now_ms,
+                    max_age_ms,
                 )
             })
         })
@@ -419,7 +455,9 @@ impl EnterpriseFeed for SqlEnterpriseStore {
         let organization = organization.clone();
         let max_age_ms = self.max_age_ms;
         self.blocking(move |store| {
+            let dialect = store.dialect();
             store.read(|tx| {
+                hold_write_row(tx, dialect)?;
                 view_in(
                     &mut Writer(tx),
                     &organization,

@@ -4217,6 +4217,19 @@
       "decoder": true
     },
     {
+      "name": "error leave_not_due",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "leave_not_due",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
       "name": "error person_unknown",
       "def": "Response",
       "value": {

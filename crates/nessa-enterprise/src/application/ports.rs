@@ -35,12 +35,11 @@ pub type StoreRead<T> = Result<T, StoreUnavailable>;
 pub struct StoreFacts<'a> {
     pub actor: &'a Actor,
     pub permission: Permission,
-    pub now_ms: u64,
 }
 
 #[async_trait]
 pub trait EnterpriseStore: Send + Sync {
-    async fn found(&self, record: EnterpriseRecord, actor: &Actor, now_ms: u64) -> StoreAnswer;
+    async fn found(&self, record: EnterpriseRecord, actor: &Actor) -> StoreAnswer;
 
     async fn read(&self, enterprise: &EnterpriseId) -> StoreRead<Option<EnterpriseRecord>>;
 

@@ -112,7 +112,10 @@ bind and carries the person, and a Leaving organization cannot publish.
 
 The authority finishes a leave no sooner than the view's maximum age after it
 committed (contracts section 10). The link refreshes its view and makes a pass
-well within that time, so by the finish it has bound every member it has.
+well within that time, so by the finish it has bound every member it has. The
+authority's wait is
+[`NoFreshJoinedAtFinish`](authority-leave-finish.md#rules), the source of
+this model's `FinishAfterMaxAge`.
 
 ## Rules
 
