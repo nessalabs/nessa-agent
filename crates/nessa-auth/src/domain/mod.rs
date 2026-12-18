@@ -26,6 +26,7 @@ mod email;
 mod error;
 mod group;
 mod identifiers;
+pub(crate) mod lower_hex;
 mod models;
 mod namespace;
 mod org_rule;

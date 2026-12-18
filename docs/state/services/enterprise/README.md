@@ -30,6 +30,7 @@ diagramLinks:
   KeyRotation: "enterprise-authority-key-rotation"
   LinkLeave: "enterprise-org-link-leave"
   LeaveFinish: "enterprise-authority-leave-finish"
+  CallerProof: "enterprise-caller-proof"
   RotationAudit: "enterprise-authority-rotation-audit"
 ---
 
@@ -72,6 +73,7 @@ flowchart TB
     Faults["Judge an authority's answers while it is paused, refusing writes or raced"]
     LinkLeave["Publish an organization's members and leave without losing anyone"]
     LeaveFinish["Finish an organization's leave once no view still says it is joined"]
+    CallerProof["Accept a call to the served authority only from who it proves to be"]
     KeyRotation --> View
     OrgSet --> View
     Publication --> View
@@ -88,6 +90,7 @@ flowchart TB
     LinkLeave --> Carry
     LinkLeave --> LeaveFinish
     LeaveFinish --> OrgSet
+    CallerProof --> OrgSet
 ```
 
 ## Browse this area
@@ -107,6 +110,7 @@ flowchart TB
 - [Rotate the key the enterprise authority signs views with](authority-key-rotation.md) (proposed)
 - [Publish an organization's members and leave without losing anyone](org-link-leave.md) (proposed)
 - [Finish an organization's leave once no view still says it is joined](authority-leave-finish.md) (proposed)
+- [Accept a call to the served authority only from who it proves to be](caller-proof.md) (proposed)
 - [Record every rotation of the authority's key, with who asked](authority-rotation-audit.md) (proposed)
 
 ## Model coverage
