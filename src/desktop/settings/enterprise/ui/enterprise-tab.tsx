@@ -49,7 +49,7 @@ function Enterprise({
   )
   return (
     <div className="settings-enterprise" data-settings-enterprise="">
-      <EnterprisePage page={page} />
+      <EnterprisePage page={page} reread={readNow} />
     </div>
   )
 }

@@ -20,3 +20,45 @@
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
 }
+
+.enterprise-start {
+  display: flex;
+  gap: 8px;
+  margin-top: 18px;
+}
+
+.enterprise-fingerprint {
+  font-family: var(--font-mono);
+}
+
+.enterprise-link {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+}
+
+.enterprise-link code {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  padding: 6px 10px;
+  border: 0.5px solid color-mix(in oklab, var(--foreground) 9%, transparent);
+  border-radius: var(--desktop-radius-sm);
+  background: color-mix(in oklab, var(--foreground) 3%, transparent);
+  font-family: var(--font-mono);
+  font-size: var(--desktop-text-footnote);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.enterprise-input {
+  width: 100%;
+}
+
+.enterprise-org-tag {
+  color: var(--desktop-muted);
+}
+
+.enterprise-people-head {
+  margin-top: 22px;
+}

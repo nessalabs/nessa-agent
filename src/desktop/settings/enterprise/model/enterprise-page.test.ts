@@ -128,7 +128,7 @@ function expected(steps: readonly Step[]): EnterprisePage {
     return { kind: "failed", retry }
   }
   const stale = failed === undefined ? {} : { stale: retry }
-  if (value.ofOne) return { kind: "ofOne", name: value.name, ...stale }
+  if (value.ofOne) return { kind: "ofOne", name: value.name, role: value.role, ...stale }
   const minutes = Math.floor(value.view.ageMs / 60_000)
   return {
     kind: "enterprise",

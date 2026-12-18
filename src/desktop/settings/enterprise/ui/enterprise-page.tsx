@@ -5,6 +5,7 @@ import type {
   EnterprisePage as Page,
   ViewLine,
 } from "../model/enterprise-page"
+import { AdminSections, JoinStart } from "./admin-sections"
 import "../../../teams/ui/teams.css"
 import "./enterprise.css"
 
@@ -57,7 +58,7 @@ function OrganizationRow({ org }: { org: EnterpriseOrganization }) {
   )
 }
 
-export function EnterprisePage({ page }: { page: Page }) {
+export function EnterprisePage({ page, reread }: { page: Page; reread: () => void }) {
   switch (page.kind) {
     case "reading":
       return <p className="settings-empty-line" role="status" />
@@ -79,6 +80,7 @@ export function EnterprisePage({ page }: { page: Page }) {
         <div className="teams-page enterprise-page" data-enterprise="of-one">
           <Header name={page.name} meta="Just this organization" />
           {page.stale ? <ReadFailure text={staleText} retry={page.stale} flush /> : null}
+          {page.role === "admin" ? <JoinStart onJoined={reread} /> : null}
         </div>
       )
     case "enterprise": {
@@ -104,6 +106,7 @@ export function EnterprisePage({ page }: { page: Page }) {
               )}
             </div>
           </div>
+          <AdminSections isAdmin={page.role === "admin"} />
         </div>
       )
     }

@@ -5,6 +5,8 @@ import "@fontsource-variable/geist-mono"
 import "../../../styles.css"
 import "../../ui/settings.css"
 import { EnterpriseProvider } from "../ui/enterprise-context"
+import { EnterpriseAdminProvider } from "../ui/enterprise-admin-context"
+import { previewAdmin } from "./preview-admin"
 import { EnterpriseTab } from "../ui/enterprise-tab"
 import { EnterprisePage } from "../ui/enterprise-page"
 import { enterprisePage } from "../model/enterprise-page"
@@ -124,11 +126,14 @@ function Preview() {
                 },
                 enterpriseFailure,
               )}
+              reread={() => {}}
             />
           </div>
         ) : (
           <EnterpriseProvider gateway={gateway}>
-            <EnterpriseTab />
+            <EnterpriseAdminProvider admin={previewAdmin}>
+              <EnterpriseTab />
+            </EnterpriseAdminProvider>
           </EnterpriseProvider>
         )}
       </div>
