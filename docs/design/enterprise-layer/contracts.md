@@ -645,7 +645,18 @@ old one. An organization that fetched no view in that window fails TLS
   --founder-subject`: an operator one-shot under the lease that founds one
   served enterprise through `EnterpriseStore::found` with `Actor::Authority`
   and prints the `Founded` answer as JSON on stdout. It refuses an id already
-  used. A product process never founds on start.
+  used. A product process never founds on start. A new enterprise holds no
+  organization, so no admin can relay a change yet (section 6, step 6 needs
+  the admin to be a member of the relaying organization): `found
+  --first-organization-name <name>` therefore also commits the first invite in
+  the same run, as `Actor::Authority` with the operator as initiator in its
+  audit, and prints its invite token and fingerprint. The founder's own
+  organization joins with that token (`enterprise.join`); its join lists the
+  founder, who resolves through the founder binding to the founder's person,
+  and from then on the founder relays admin changes through that organization.
+  `nessa enterprise invite --organization-name <name>` (same lease and audit)
+  issues another invite while no admin can, for example after the last admin's
+  organization left.
 - `nessa enterprise rotate-key`: runs only with every serve replica stopped
   (the leader and every standby); it takes the lease with
   `leader::lead_now(Wait::No)` and otherwise fails with "another replica leads
