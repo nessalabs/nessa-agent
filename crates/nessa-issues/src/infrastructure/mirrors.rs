@@ -907,6 +907,34 @@ fn set_scopes(
             return Ok(Err(refused));
         }
     }
+    let pending: Vec<(String, String)> = {
+        let mut statement = transaction
+            .prepare(
+                "SELECT DISTINCT registration, scope FROM provider_adoptions \
+                 WHERE organization_id = ?1 AND owner_kind = ?2 AND owner_id = ?3 \
+                 AND project = ?4 AND closed_at IS NULL \
+                 AND (registration <> ?5 OR scope NOT IN (SELECT value FROM json_each(?6)))",
+            )
+            .map_err(failed)?;
+        let rows = statement
+            .query_map(
+                params![org, kind, id, project, registration, json_list(attested)],
+                |r| Ok((r.get(0)?, r.get(1)?)),
+            )
+            .map_err(failed)?
+            .collect::<Result<Vec<_>, _>>()
+            .map_err(failed)?;
+        rows
+    };
+    for (other, scope) in pending {
+        let holder = MirrorBinding {
+            registration: other,
+            ..binding.clone()
+        };
+        if let Err(refused) = close_adoptions(&transaction, &holder, &scope, at, &mut effect)? {
+            return Ok(Err(refused));
+        }
+    }
     for scope in attested {
         transaction
             .execute(

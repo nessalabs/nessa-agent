@@ -27,21 +27,28 @@ EXTENDS Naturals, FiniteSets, TLC
 \* KeepHandle = FALSE (a move mints a new handle),
 \* AdoptAnywhere = TRUE (a put adopts any pending issue of its scope,
 \* whatever the number), CloseEarly = TRUE (a scan's final commit closes the
-\* pending adoptions of every scope, not only its own).
+\* pending adoptions of every scope, not only its own), ReleasePending =
+\* FALSE (losing access to a scope withdraws its links but leaves its pending
+\* adoptions showing).
+\*
+\* Access to a scope can be revoked after the switch (`Revoke`). The scope's
+\* shared mirrors are withdrawn and its pending adoptions close in the same
+\* step, since no scan of that scope can ever finish to close them.
 CONSTANTS Items, Scopes, Legacy, MaxMoves, None
 
 \* The design as built. The probes flip each one.
 KeepHandle == TRUE
 AdoptAnywhere == FALSE
 CloseEarly == FALSE
+ReleasePending == TRUE
 Nums == 1..(Cardinality(Items) + MaxMoves)
 Handles == Items \X (0..MaxMoves)
 Addr == Scopes \X Nums
 
 VARIABLES addr, gen, moves, next, legacyAt, cut, pending, links, mints,
-          idOf, scanning, epoch, inflight, dirty, owed, closed, broken
+          idOf, scanning, epoch, inflight, dirty, owed, closed, broken, revoked
 vars == <<addr, gen, moves, next, legacyAt, cut, pending, links, mints,
-          idOf, scanning, epoch, inflight, dirty, owed, closed, broken>>
+          idOf, scanning, epoch, inflight, dirty, owed, closed, broken, revoked>>
 
 ScopeOf(a) == IF a = None THEN None ELSE a[1]
 HandleOf(i) == IF KeepHandle THEN <<i, 0>> ELSE <<i, gen[i]>>
@@ -70,8 +77,9 @@ Init ==
   /\ owed = [s \in Scopes |-> FALSE]
   /\ closed = {}
   /\ broken = [i \in Items |-> FALSE]
+  /\ revoked = {}
 
-Gateway == <<cut, pending, links, mints, idOf, scanning, epoch, inflight, closed>>
+Gateway == <<cut, pending, links, mints, idOf, scanning, epoch, inflight, closed, revoked>>
 
 \* GitHub transfers item i to scope s: a new node id and the next number
 \* there. The scope it left logs nothing, so the provider owes it a scan. An
@@ -113,40 +121,40 @@ Cutover ==
   /\ scanning' = [s \in Scopes |-> TRUE]
   /\ epoch' = [s \in Scopes |-> epoch[s] + 1]
   /\ UNCHANGED <<addr, gen, moves, next, legacyAt, links, mints, idOf, inflight, dirty,
-                 owed, closed, broken>>
+                 owed, closed, broken, revoked>>
 
 FetchScan ==
   \E s \in Scopes:
-    /\ cut /\ scanning[s]
+    /\ cut /\ scanning[s] /\ s \notin revoked
     /\ ~\E p \in inflight: p.scope = s /\ p.kind = "scan"
     /\ inflight' = inflight \cup
          {[kind |-> "scan", scope |-> s, epoch |-> epoch[s],
            puts |-> {<<i, HandleOf(i), addr[i]>> : i \in {j \in Items: ScopeOf(addr[j]) = s}}]}
     /\ owed' = [owed EXCEPT ![s] = FALSE]
     /\ UNCHANGED <<addr, gen, moves, next, legacyAt, cut, pending, links, mints, idOf,
-                   scanning, epoch, dirty, closed, broken>>
+                   scanning, epoch, dirty, closed, broken, revoked>>
 
 \* A change page puts one item at its address now.
 FetchChange ==
   \E i \in Items:
     /\ cut /\ addr[i] # None /\ dirty[i]
     /\ LET s == addr[i][1] IN
-       /\ ~scanning[s]
+       /\ ~scanning[s] /\ s \notin revoked
        /\ ~\E p \in inflight: p.scope = s
        /\ inflight' = inflight \cup
             {[kind |-> "change", scope |-> s, epoch |-> epoch[s],
               puts |-> {<<i, HandleOf(i), addr[i]>>}]}
     /\ UNCHANGED <<addr, gen, moves, next, legacyAt, cut, pending, links, mints, idOf,
-                   scanning, epoch, dirty, owed, closed, broken>>
+                   scanning, epoch, dirty, owed, closed, broken, revoked>>
 
 \* The provider answers cursorExpired for a scope it owes a scan.
 Owed ==
   \E s \in Scopes:
-    /\ cut /\ owed[s] /\ ~scanning[s]
+    /\ cut /\ owed[s] /\ ~scanning[s] /\ s \notin revoked
     /\ scanning' = [scanning EXCEPT ![s] = TRUE]
     /\ epoch' = [epoch EXCEPT ![s] = @ + 1]
     /\ UNCHANGED <<addr, gen, moves, next, legacyAt, cut, pending, links, mints, idOf,
-                   inflight, dirty, owed, closed, broken>>
+                   inflight, dirty, owed, closed, broken, revoked>>
 
 \* Which pending issue a put at address a adopts.
 Claim(a) ==
@@ -156,6 +164,7 @@ Claim(a) ==
   ELSE None
 
 Current(p) ==
+  /\ p.scope \notin revoked
   /\ p.epoch = epoch[p.scope]
   /\ IF p.kind = "scan" THEN scanning[p.scope] ELSE ~scanning[p.scope]
 
@@ -192,7 +201,7 @@ Commit ==
                   /\ idOf' = IF idOf[i] = None THEN [idOf EXCEPT ![i] = issue] ELSE idOf
                   \* A known handle put here from another scope: that scope
                   \* is scanned again under a new epoch (provider-scopes rule 1).
-                  /\ IF known /\ from # None /\ from # s
+                  /\ IF known /\ from # None /\ from # s /\ from \notin revoked
                        THEN /\ scanning' = [scanning EXCEPT ![from] = TRUE]
                             /\ epoch' = [epoch EXCEPT ![from] = @ + 1]
                        ELSE UNCHANGED <<scanning, epoch>>
@@ -225,7 +234,7 @@ Commit ==
                                   THEN idFor(CHOOSE x \in p.puts: x[1] = j)
                                   ELSE idOf[j]]
                   /\ LET left == {links[x[2]].at : x \in {y \in p.puts:
-                                    links[y[2]].issue # None /\ links[y[2]].at \notin {None, s}}}
+                                    links[y[2]].issue # None /\ links[y[2]].at \notin {None, s}}} \ revoked
                      IN /\ scanning' = [x \in Scopes |->
                                           IF x \in left THEN TRUE
                                           ELSE IF x = s THEN FALSE ELSE scanning[x]]
@@ -233,9 +242,29 @@ Commit ==
     /\ dirty' = [j \in Items |->
                    IF Current(p) /\ \E x \in p.puts: x[1] = j /\ x[3] = addr[j]
                      THEN FALSE ELSE dirty[j]]
-    /\ UNCHANGED <<addr, gen, moves, next, legacyAt, cut, owed, broken>>
+    /\ UNCHANGED <<addr, gen, moves, next, legacyAt, cut, owed, broken, revoked>>
 
-Next == Move \/ Leave \/ Cutover \/ FetchScan \/ FetchChange \/ Owed \/ Commit
+\* The provider answers `revoked` for scope s and the gateway confirms its own
+\* sign-in still holds: the scope leaves the set, its shared mirrors are
+\* withdrawn and its pending adoptions close in the same transaction.
+Revoke ==
+  \E s \in Scopes:
+    /\ cut /\ s \notin revoked
+    /\ revoked' = revoked \cup {s}
+    /\ links' = [h \in Handles |->
+                   IF links[h].at = s /\ links[h].shared
+                     THEN [links[h] EXCEPT !.shared = FALSE] ELSE links[h]]
+    /\ LET gone == {b \in Addr: b[1] = s /\ pending[b] # None} IN
+       /\ pending' = IF ReleasePending
+                       THEN [b \in Addr |-> IF b \in gone THEN None ELSE pending[b]]
+                       ELSE pending
+       /\ closed' = IF ReleasePending THEN closed \cup {pending[b] : b \in gone} ELSE closed
+    /\ scanning' = [scanning EXCEPT ![s] = FALSE]
+    /\ epoch' = [epoch EXCEPT ![s] = @ + 1]
+    /\ UNCHANGED <<addr, gen, moves, next, legacyAt, cut, mints, idOf, inflight, dirty,
+                   owed, broken>>
+
+Next == Move \/ Leave \/ Cutover \/ FetchScan \/ FetchChange \/ Owed \/ Commit \/ Revoke
 
 Spec == Init /\ [][Next]_vars
 
@@ -260,10 +289,17 @@ LegacyIdsKept ==
   \A i \in Legacy: (~broken[i] /\ idOf[i] # None) => idOf[i] = i
 
 \* A pending adoption closes only once a full scan of its own scope finished
-\* without the item at its legacy address, and a closed legacy issue is never
-\* linked again.
+\* without the item at its legacy address, or access to that scope was
+\* revoked, and a closed legacy issue is never linked again.
 ClosedOnlyOnEvidence ==
-  \A i \in closed: addr[i] # legacyAt[i] /\ ~Adopted(i)
+  \A i \in closed: (addr[i] # legacyAt[i] \/ legacyAt[i][1] \in revoked) /\ ~Adopted(i)
+
+\* Nothing of a revoked scope stays shown: no shared mirror, no pending
+\* adoption still reading as the GitHub issue it was.
+RevokedShowsNothing ==
+  \A s \in revoked:
+    /\ \A b \in Addr: b[1] = s => pending[b] = None
+    /\ ~\E h \in Handles: links[h].shared /\ links[h].at = s
 
 OneMirrorPerIssue ==
   \A k1, k2 \in Handles:
@@ -273,14 +309,14 @@ OneMirrorPerIssue ==
 \* mirror per item, where the item is, and no adoption left pending.
 CaughtUp ==
   /\ cut /\ inflight = {}
-  /\ \A s \in Scopes: ~scanning[s] /\ ~owed[s]
-  /\ \A i \in Items: ~dirty[i]
+  /\ \A s \in Scopes \ revoked: ~scanning[s] /\ ~owed[s]
+  /\ \A i \in Items: ScopeOf(addr[i]) \notin revoked => ~dirty[i]
 
 CaughtUpMatchesGithub ==
   CaughtUp =>
     /\ \A a \in Addr: pending[a] = None
     /\ \A i \in Items:
-         IF addr[i] = None
+         IF addr[i] = None \/ addr[i][1] \in revoked
            THEN ~\E k \in Handles: k[1] = i /\ links[k].shared
            ELSE \E k \in Handles: k[1] = i /\ links[k].shared /\ links[k].at = addr[i][1]
 

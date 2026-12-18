@@ -246,6 +246,32 @@ async fn spec_provider_017_scan_end_closes_only_unclaimed_adoptions() {
 }
 
 #[tokio::test]
+async fn spec_provider_017_a_revoked_scope_closes_its_pending_adoptions() {
+    let world = world().await;
+    let claimed = world.legacy(3, Status::Todo, Some("todo")).await;
+    let pending = world.legacy(9, Status::Todo, Some("todo")).await;
+    world.scope_row().await;
+    let put = world.put("node-3", 3, "Still here", Status::Todo).await;
+    world.page(true, vec![put]).await;
+    let released = world
+        .store
+        .mirror_scopes(world.binding.clone(), Vec::new(), 30)
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(released.withdrawn, 2, "the link and the pending adoption");
+    let closed = world.issue(&pending).await;
+    assert_eq!(closed.title.as_str(), WITHDRAWN_TITLE);
+    assert_eq!(closed.status, Status::Canceled);
+    assert_eq!(world.issue(&claimed).await.title.as_str(), WITHDRAWN_TITLE);
+    world.scope_row().await;
+    let late = world.put("node-9", 9, "Came back", Status::Todo).await;
+    let effect = world.page(false, vec![late]).await;
+    assert_eq!(effect.opened.len(), 1, "a closed adoption is never claimed");
+    assert_ne!(world.linked("node-9").await, Some(pending));
+}
+
+#[tokio::test]
 async fn an_adopted_issue_keeps_the_status_its_lead_set_when_github_did_not_move() {
     let world = world().await;
     let kept = world.legacy(3, Status::Backlog, Some("todo")).await;

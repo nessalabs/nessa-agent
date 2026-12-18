@@ -23,4 +23,10 @@ export const probes = [
     expectedRules: ["ClosedOnlyOnEvidence"],
     mutate: flip("CloseEarly", "FALSE", "TRUE"),
   },
+  {
+    document: "gateway-provider-cutover",
+    name: "Losing access to a repository leaves its pending adoptions showing",
+    expectedRules: ["RevokedShowsNothing"],
+    mutate: flip("ReleasePending", "TRUE", "FALSE"),
+  },
 ]

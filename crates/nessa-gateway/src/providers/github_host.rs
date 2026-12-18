@@ -10,7 +10,7 @@ use nessa_issues::application::{
     github_scope, GithubMirrors, MirrorBinding, MirrorStore, MirrorsFuture, ProviderWriteJournal,
     RunEnd, SyncOutcome, SyncReport, WallClock,
 };
-use nessa_sdk::application::agent_execution::providers::HarnessProcess;
+use nessa_sdk::application::agent_execution::providers::{HarnessControl, HarnessProcess};
 use nessa_sdk::infrastructure::clock::Clock as McpClock;
 use nessa_timer::clock::timeout;
 use std::collections::HashMap;
@@ -111,7 +111,7 @@ pub struct BuiltInGithub {
     run: String,
     clock: Arc<dyn McpClock>,
     wall: Arc<dyn WallClock>,
-    turns: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<()>>>>,
+    turns: Mutex<HashMap<PathBuf, Arc<tokio::sync::Mutex<Tenant>>>>,
 }
 
 impl BuiltInGithub {
@@ -152,7 +152,7 @@ impl BuiltInGithub {
         self.data.join(name)
     }
 
-    fn turn(&self, directory: &Path) -> Arc<tokio::sync::Mutex<()>> {
+    fn turn(&self, directory: &Path) -> Arc<tokio::sync::Mutex<Tenant>> {
         self.turns
             .lock()
             .unwrap_or_else(PoisonError::into_inner)
@@ -173,13 +173,16 @@ impl BuiltInGithub {
             Wait::Person => EXCHANGE_TIMEOUT,
             Wait::Sync => MCP_EXCHANGE_TIMEOUT,
         };
-        let held = timeout(bound, self.turn(&directory).lock_owned())
+        let mut held = timeout(bound, self.turn(&directory).lock_owned())
             .await
             .map_err(|_| NotStarted::Busy)?;
+        if !held.release().await {
+            return Err(NotStarted::Failed);
+        }
         let HarnessProcess {
             input,
             output,
-            mut control,
+            control,
         } = self.processes.start(&directory, lease)?;
         match Client::open(input, output, self.clock.clone()).await {
             Ok(client) => Ok(Opened {
@@ -188,7 +191,9 @@ impl BuiltInGithub {
                 _held: held,
             }),
             Err(_) => {
-                let _ = control.cleanup(CLEANUP_GRACE, CLEANUP_KILL).await;
+                let mut held = held;
+                *held = Tenant::Unreleased(control);
+                held.release().await;
                 Err(NotStarted::Failed)
             }
         }
@@ -377,17 +382,40 @@ impl BuiltInGithub {
 
 pub(crate) struct Opened {
     pub(crate) client: Client,
-    control: Box<dyn nessa_sdk::application::agent_execution::providers::HarnessControl>,
-    _held: tokio::sync::OwnedMutexGuard<()>,
+    control: Box<dyn HarnessControl>,
+    _held: tokio::sync::OwnedMutexGuard<Tenant>,
+}
+
+#[derive(Default)]
+pub(crate) enum Tenant {
+    #[default]
+    Idle,
+    Unreleased(Box<dyn HarnessControl>),
+}
+
+impl Tenant {
+    async fn release(&mut self) -> bool {
+        let Self::Unreleased(control) = self else {
+            return true;
+        };
+        if control.cleanup(CLEANUP_GRACE, CLEANUP_KILL).await.is_err() {
+            return false;
+        }
+        *self = Self::Idle;
+        true
+    }
 }
 
 impl Opened {
-    pub(crate) async fn finish(mut self) -> bool {
-        self.client.close().await;
-        self.control
-            .cleanup(CLEANUP_GRACE, CLEANUP_KILL)
-            .await
-            .is_ok()
+    pub(crate) async fn finish(self) -> bool {
+        let Self {
+            client,
+            control,
+            _held: mut held,
+        } = self;
+        client.close().await;
+        *held = Tenant::Unreleased(control);
+        held.release().await
     }
 }
 

@@ -12,13 +12,36 @@ struct Scripted {
     world: PathBuf,
     node: PathBuf,
     started: AtomicUsize,
+    stuck: Arc<AtomicUsize>,
+}
+
+struct Stuck {
+    process: Box<dyn HarnessControl>,
+    left: Arc<AtomicUsize>,
+}
+
+impl HarnessControl for Stuck {
+    fn cleanup(
+        &mut self,
+        grace: std::time::Duration,
+        kill_timeout: std::time::Duration,
+    ) -> nessa_sdk::application::agent_execution::providers::HarnessCleanupFuture<'_> {
+        let left = self.left.load(Ordering::SeqCst);
+        if left > 0 {
+            self.left.store(left - 1, Ordering::SeqCst);
+            return Box::pin(async {
+                Err(nessa_sdk::application::agent_execution::agents::AgentError::CleanupUncertain)
+            });
+        }
+        self.process.cleanup(grace, kill_timeout)
+    }
 }
 
 impl ProviderProcesses for Scripted {
     fn start(&self, data: &Path, _lease: &GithubLease) -> Result<HarnessProcess, NotStarted> {
         assert!(data.is_dir(), "each owner's provider has its own directory");
         self.started.fetch_add(1, Ordering::SeqCst);
-        crate::core::infrastructure::process::start(
+        let process = crate::core::infrastructure::process::start(
             &self.node,
             &[Path::new(env!("CARGO_MANIFEST_DIR"))
                 .join("../../scripts/providers/mcp-scripted-provider.mjs")
@@ -26,7 +49,15 @@ impl ProviderProcesses for Scripted {
             &self.world,
             Vec::new(),
         )
-        .map_err(|_| NotStarted::Failed)
+        .map_err(|_| NotStarted::Failed)?;
+        Ok(HarnessProcess {
+            input: process.input,
+            output: process.output,
+            control: Box::new(Stuck {
+                process: process.control,
+                left: self.stuck.clone(),
+            }),
+        })
     }
 }
 
@@ -186,6 +217,7 @@ async fn spec_provider_017_the_built_in_provider_adopts_a_legacy_mirror_and_reco
         world,
         node,
         started: AtomicUsize::new(0),
+        stuck: Arc::default(),
     });
     let host = BuiltInGithub::new(
         processes.clone(),
@@ -257,6 +289,7 @@ async fn spec_provider_026_built_in_github_comment_goes_once() {
             world: world.clone(),
             node,
             started: AtomicUsize::new(0),
+            stuck: Arc::default(),
         }),
         SignIns::new(true, Renewed::Valid),
         directory.path().join("providers/github"),
@@ -373,6 +406,7 @@ impl Revoking {
                 world: self.world.clone(),
                 node: self.node.clone(),
                 started: AtomicUsize::new(0),
+                stuck: Arc::default(),
             }),
             sign_ins,
             self.providers.clone(),
@@ -523,4 +557,62 @@ fn offers() -> crate::providers::slot_reads::SlotJob {
         scope: github_scope(7),
         answer: None,
     }
+}
+
+fn lease() -> GithubLease {
+    GithubLease::for_tests(
+        crate::github::domain::GithubAccount {
+            id: 1,
+            login: "octo".to_owned(),
+        },
+        crate::github::domain::AccessToken::new("token".to_owned()).unwrap(),
+    )
+}
+
+#[tokio::test]
+async fn an_owner_whose_provider_was_not_confirmed_stopped_starts_no_second_one() {
+    let Some(node) = node() else {
+        return;
+    };
+    let world = revoking(node).await;
+    let processes = Arc::new(Scripted {
+        world: world.world.clone(),
+        node: world.node.clone(),
+        started: AtomicUsize::new(0),
+        stuck: Arc::new(AtomicUsize::new(2)),
+    });
+    let host = BuiltInGithub::new(
+        processes.clone(),
+        SignIns::new(true, Renewed::Valid),
+        world.providers.clone(),
+        world.store.clone(),
+        world.store.clone(),
+        Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        Arc::new(Wall),
+    );
+    let opened = host
+        .open(&owner(), Wait::Person, &lease())
+        .await
+        .ok()
+        .unwrap();
+    assert!(!opened.finish().await, "the first cleanup is not confirmed");
+    assert!(
+        matches!(
+            host.open(&owner(), Wait::Person, &lease()).await,
+            Err(NotStarted::Failed)
+        ),
+        "an unconfirmed cleanup that fails again refuses the next open"
+    );
+    assert_eq!(processes.started.load(Ordering::SeqCst), 1);
+    let opened = host
+        .open(&owner(), Wait::Person, &lease())
+        .await
+        .ok()
+        .unwrap();
+    assert_eq!(
+        processes.started.load(Ordering::SeqCst),
+        2,
+        "a confirmed cleanup lets the next provider start"
+    );
+    assert!(opened.finish().await);
 }

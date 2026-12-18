@@ -24,10 +24,10 @@ model:
   config: tla/services/gateway/ProviderCutover.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-17T21:29:18.783Z
+  date: 2026-12-18T00:50:02.197Z
   config: tla/services/gateway/ProviderCutover.cfg
-  modelDigest: 8dd83deceddd35802bd23da6851f024626932d6f132483b22991d014a1b2d4ee
-  states: 258
+  modelDigest: f546ba509ebe5159783c7960e847a604ffbf0025a93345df355c92ed46f4849b
+  states: 1025
   held:
     - TypeOK
     - AdoptOnlyOwn
@@ -35,6 +35,7 @@ modelCheck:
     - LegacyIdsKept
     - ClosedOnlyOnEvidence
     - OneMirrorPerIssue
+    - RevokedShowsNothing
     - CaughtUpMatchesGithub
   broke: []
   unchecked: []
@@ -56,6 +57,7 @@ stateDiagram-v2
   Legacy --> Pending: switch transaction (source version + 1, scan every scope)
   Pending --> Adopted: first put at its repository and number
   Pending --> Closed: its own scope's scan finished without it
+  Pending --> Closed: access to its scope was revoked
   Adopted --> Adopted: put in another scope of the registration (transfer)
   Adopted --> Withdrawn: scan or removal says it left
   Withdrawn --> Adopted: a later put of the same handle
@@ -92,6 +94,14 @@ stateDiagram-v2
    connected. A `revoked` answer withdraws mirrors only after the gateway
    checks its own token (`renew`): a token it has since refreshed reruns the
    sync with the new one, and a sign-in that is gone withdraws nothing.
+   Each owner runs at most one provider process: one that was not confirmed
+   stopped keeps the owner's turn, and the next run retries its cleanup
+   before it starts another.
+7. **Losing access closes what is pending.** When a scope leaves the
+   attested set (a confirmed `revoked`), the same transaction that withdraws
+   its shared mirrors closes its pending adoptions, since no scan of that
+   scope can finish to close them. A pending adoption is held to the same
+   release rule as a link.
 
 ## Known limit
 
@@ -109,4 +119,5 @@ two scopes, both items legacy, one move. Negative controls: `KeepHandle =
 FALSE` (a transfer mints a new handle) breaks `IdsKeptAcrossMoves`;
 `AdoptAnywhere = TRUE` (adopt any pending issue of the scope) breaks
 `AdoptOnlyOwn`; `CloseEarly = TRUE` (a scan closes every scope's adoptions)
-breaks `ClosedOnlyOnEvidence`.
+breaks `ClosedOnlyOnEvidence`; `ReleasePending = FALSE` (losing access
+withdraws links but leaves pending adoptions) breaks `RevokedShowsNothing`.
