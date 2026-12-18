@@ -464,7 +464,10 @@ impl AuthorityCalls {
                         &change,
                     )
                     .await;
-                if matches!(answer, StoreAnswer::Committed(_)) {
+                if matches!(
+                    answer,
+                    StoreAnswer::Committed(_) | StoreAnswer::Unchanged | StoreAnswer::Unavailable
+                ) {
                     if let (Some(wake), Change::RemoveOrg { organization }) =
                         (&self.leave_wake, &change)
                     {
@@ -552,7 +555,10 @@ impl AuthorityCalls {
             .authority
             .apply_current(&enterprise, &Actor::Organization(caller.clone()), &change)
             .await;
-        if matches!(answer, StoreAnswer::Committed(_)) {
+        if matches!(
+            answer,
+            StoreAnswer::Committed(_) | StoreAnswer::Unchanged | StoreAnswer::Unavailable
+        ) {
             if let (Some(wake), Change::Leave { organization }) = (&self.leave_wake, &change) {
                 wake.arm(enterprise, organization.clone());
             }

@@ -713,3 +713,130 @@ async fn finisher_backs_off_on_store_clock_skew_and_recovers() {
     );
     handle.abort();
 }
+
+#[tokio::test(start_paused = true)]
+async fn finisher_reconciles_committed_but_unacknowledged_leave() {
+    struct UnacknowledgedLeaveStore {
+        inner: Arc<MemoryAuthority>,
+    }
+
+    #[async_trait::async_trait]
+    impl EnterpriseStore for UnacknowledgedLeaveStore {
+        async fn found(
+            &self,
+            record: nessa_enterprise::domain::EnterpriseRecord,
+            actor: &Actor,
+        ) -> StoreAnswer {
+            self.inner.found(record, actor).await
+        }
+        async fn read(
+            &self,
+            enterprise: &EnterpriseId,
+        ) -> nessa_enterprise::application::StoreRead<
+            Option<nessa_enterprise::domain::EnterpriseRecord>,
+        > {
+            self.inner.read(enterprise).await
+        }
+        async fn holder_of(
+            &self,
+            organization: &OrganizationId,
+        ) -> nessa_enterprise::application::StoreRead<Option<EnterpriseId>> {
+            self.inner.holder_of(organization).await
+        }
+        async fn apply(
+            &self,
+            enterprise: &EnterpriseId,
+            expected: Revision,
+            change: &Change,
+            facts: nessa_enterprise::application::StoreFacts<'_>,
+        ) -> StoreAnswer {
+            let answer = self.inner.apply(enterprise, expected, change, facts).await;
+            if matches!(change, Change::Leave { .. }) && matches!(answer, StoreAnswer::Committed(_))
+            {
+                return StoreAnswer::Unavailable;
+            }
+            answer
+        }
+        async fn audit(
+            &self,
+            enterprise: &EnterpriseId,
+        ) -> nessa_enterprise::application::StoreRead<Vec<nessa_enterprise::domain::AuditEntry>>
+        {
+            self.inner.audit(enterprise).await
+        }
+        async fn record_at(
+            &self,
+            enterprise: &EnterpriseId,
+            revision: Revision,
+        ) -> nessa_enterprise::application::StoreRead<
+            Option<nessa_enterprise::domain::EnterpriseRecord>,
+        > {
+            self.inner.record_at(enterprise, revision).await
+        }
+        async fn leaving(
+            &self,
+        ) -> nessa_enterprise::application::StoreRead<
+            Vec<(EnterpriseId, OrganizationId, Milliseconds)>,
+        > {
+            self.inner.leaving().await
+        }
+    }
+
+    let clock = PausedClock::new(BASE_MS);
+    let inner = Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS, clock.clone()));
+    let store: Arc<dyn EnterpriseStore> = Arc::new(UnacknowledgedLeaveStore {
+        inner: inner.clone(),
+    });
+    let policy = Arc::new(CedarEnterprisePolicy::new().unwrap());
+    let ids = SeqIds::new();
+    let enterprise_id = enterprise("ent-unack");
+    let org_id = org("org-unack");
+
+    let (_admin, _rev) =
+        seed_joined_org(&store, &policy, &ids, &enterprise_id, &org_id, BASE_MS).await;
+
+    let authority = Arc::new(Authority::new(store.clone(), policy.clone(), ids.clone()));
+    let (finisher, wake) = LeaveFinisher::new(authority, store.clone(), ids.clone(), clock.clone());
+    let calls = AuthorityCalls::in_process(store.clone(), inner, policy, ids, Arc::new(NoopSigner))
+        .with_leave_wake(wake);
+
+    let handle = tokio::spawn(finisher.run());
+    yield_many().await;
+
+    let answer = calls
+        .answer(
+            &Caller::Organization(org_id.clone()),
+            Call::Leave {
+                organization: org_id.clone(),
+            },
+            clock.get(),
+        )
+        .await;
+    assert!(matches!(answer, Answer::Error { .. }));
+    yield_many().await;
+
+    let due_ms = store
+        .read(&enterprise_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .org(&org_id)
+        .unwrap()
+        .leave_due_at_ms()
+        .unwrap()
+        .get();
+
+    clock.advance_ms(due_ms - clock.get() + 1).await;
+    yield_many().await;
+
+    assert_eq!(
+        store
+            .read(&enterprise_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .org_state(&org_id),
+        Some(OrgState::Left)
+    );
+    handle.abort();
+}
