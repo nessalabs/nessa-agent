@@ -1,3 +1,4 @@
+import { narrowCardFindings, readCardParts } from "../pages/agent-card-geometry.ts"
 import { selectionScreens, settleChat, turnOutcomesPage } from "./model-selection.mjs"
 import { awsSetupPage, openAwsSetup } from "./aws-setup-fixture.mjs"
 import { seededSearch } from "./seeded-load.mjs"
@@ -1976,6 +1977,22 @@ export const screens = [
     ],
   },
   {
+    name: "agent-card-not-signed-in-narrow",
+    page: "/__lightbox/?state=agents-setup-and-recovery-cards--not-signed-in",
+    ready: ".agent-mark-card-mark",
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.keyboard.press("1")
+    },
+    check: async (page) =>
+      narrowCardFindings(await readCardParts(page.locator(".agent-mark-card").first())),
+    sources: [
+      "src/provider-authentication/ui/agent-mark-card.tsx",
+      "src/provider-authentication/ui/agent-mark-card.css",
+      "src/provider-authentication/ui/agent-mark-card.states.tsx",
+    ],
+  },
+  {
     name: "setup-agent-picker",
     page: "/setup-preview.html",
     ready: ".nessa-setup-window",
@@ -2085,11 +2102,89 @@ export const screens = [
       "src/desktop/settings/enterprise/ui/enterprise-page.tsx",
       "src/desktop/settings/enterprise/ui/enterprise-tab.tsx",
       "src/desktop/settings/enterprise/ui/enterprise-context.tsx",
+      "src/desktop/settings/enterprise/ui/admin-sections.tsx",
+      "src/desktop/settings/enterprise/ui/dialog-step.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise-admin-context.tsx",
+      "src/desktop/settings/enterprise/ui/join-dialog.tsx",
+      "src/desktop/settings/enterprise/model/admin-refusals.ts",
+      "src/desktop/settings/enterprise/fixture/preview-admin.ts",
       "src/desktop/settings/enterprise/ui/enterprise.css",
       "src/desktop/settings/enterprise/fixture/preview.tsx",
       "src/desktop/settings/enterprise/fixture/states.ts",
       "src/desktop/teams/ui/read-failure.tsx",
       "src/desktop/settings/enterprise/model/enterprise-page.ts",
+    ],
+  })),
+  {
+    name: "enterprise-invite-dialog",
+    page: "/enterprise-preview.html?state=admin",
+    ready: "[data-settings-enterprise] > *",
+    size: { width: 760, height: 900 },
+    open: async (page) => {
+      await page.locator('button[aria-label="Invite an organization"]').click()
+      await page.locator(".enterprise-dialog").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/enterprise/ui/admin-sections.tsx",
+      "src/desktop/settings/enterprise/ui/dialog-step.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise.css",
+    ],
+  },
+  {
+    name: "enterprise-addadmin-dialog",
+    page: "/enterprise-preview.html?state=admin",
+    ready: "[data-settings-enterprise] > *",
+    size: { width: 760, height: 900 },
+    open: async (page) => {
+      await page
+        .locator('button[aria-label="Add enterprise admin"]:not([disabled])')
+        .click()
+      await page.locator(".enterprise-dialog").waitFor()
+      await page.getByRole("radio").first().click()
+    },
+    sources: [
+      "src/desktop/settings/enterprise/ui/admin-sections.tsx",
+      "src/desktop/settings/enterprise/ui/dialog-step.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise.css",
+    ],
+  },
+  {
+    name: "enterprise-join-dialog",
+    page: "/enterprise-preview.html?state=ofOne",
+    ready: "[data-settings-enterprise] > *",
+    size: { width: 760, height: 900 },
+    open: async (page) => {
+      await page.getByRole("button", { name: "Join an enterprise…" }).click()
+      await page.locator(".enterprise-dialog").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/enterprise/ui/join-dialog.tsx",
+      "src/desktop/settings/enterprise/ui/dialog-step.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise.css",
+    ],
+  },
+  ...["org", "org-leave"].map((view) => ({
+    name: `enterprise-${view}`,
+    page: "/enterprise-preview.html?state=served",
+    ready: "[data-settings-enterprise] > *",
+    size: { width: 760, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-organization] button.teams-item").first().click()
+      await page.locator('[data-enterprise="org"]').waitFor()
+      await page.getByRole("switch").first().waitFor()
+      if (view === "org") return
+      await page.getByRole("button", { name: /actions$/ }).click()
+      await page.getByRole("menuitem", { name: "Leave enterprise…" }).click()
+      await page.getByRole("dialog").waitFor()
+    },
+    sources: [
+      "enterprise-preview.html",
+      "src/desktop/settings/enterprise/ui/enterprise-org-page.tsx",
+      "src/desktop/settings/enterprise/ui/parts.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise-tab.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise.css",
+      "src/desktop/settings/enterprise/fixture/preview.tsx",
+      "src/desktop/settings/enterprise/model/org-edit.ts",
     ],
   })),
   teams("list", ["teams-list.tsx"]),

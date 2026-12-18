@@ -25,6 +25,15 @@ pub enum Upstream {
     Unavailable,
 }
 
+pub const NODES_PER_ASK: usize = 100;
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub enum Whereabouts {
+    Here,
+    MovedTo { repository: u64, number: u64 },
+    Gone,
+}
+
 #[async_trait]
 pub trait GithubIssues: Send + Sync {
     fn authority(&self) -> Result<Generation, Upstream>;
@@ -36,7 +45,18 @@ pub trait GithubIssues: Send + Sync {
         since: Option<i64>,
         after: Option<&str>,
     ) -> Result<IssuePage, Upstream>;
-    async fn issue(&self, at: Generation, handle: &str) -> Result<Option<GithubIssue>, Upstream>;
+    async fn issue(&self, at: Generation, node: &str) -> Result<Option<GithubIssue>, Upstream>;
+    async fn repositories_of(
+        &self,
+        at: Generation,
+        nodes: &[String],
+    ) -> Result<Vec<Option<u64>>, Upstream>;
+    async fn whereabouts(
+        &self,
+        at: Generation,
+        repository: u64,
+        number: u64,
+    ) -> Result<Whereabouts, Upstream>;
     async fn add_comment(
         &self,
         at: Generation,
@@ -65,4 +85,21 @@ pub trait IntentRecords: Send + Sync {
     fn read(&self, intent: &str) -> Result<Option<IntentRecord>, RecordUnavailable>;
     fn claim(&self, intent: &str) -> Result<Claim, RecordUnavailable>;
     fn write(&self, intent: &str, record: &IntentRecord) -> Result<(), RecordUnavailable>;
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct Placed {
+    pub number: u64,
+    pub handle: String,
+    pub node: String,
+}
+
+pub trait Lineage: Send + Sync {
+    fn handle_of(&self, node: &str) -> Result<Option<String>, RecordUnavailable>;
+    fn node_of(&self, handle: &str) -> Result<Option<String>, RecordUnavailable>;
+    fn follow(&self, node: &str, handle: &str) -> Result<(), RecordUnavailable>;
+    fn place(&self, repository: u64, placed: &Placed) -> Result<(), RecordUnavailable>;
+    fn placed(&self, repository: u64) -> Result<Vec<Placed>, RecordUnavailable>;
+    fn repositories(&self) -> Result<Vec<u64>, RecordUnavailable>;
+    fn unplace(&self, repository: u64, number: u64) -> Result<(), RecordUnavailable>;
 }

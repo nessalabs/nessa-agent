@@ -29,8 +29,8 @@ use nessa_auth::application::credential_admin::{
 };
 use nessa_auth::application::dto::{CredentialGrantDto, MembershipStateDto, ResourceDto};
 use nessa_auth::application::ports::{
-    AccessError, AccessSnapshot, CredentialEvidence, CredentialVerifier, Decision, PortFuture,
-    SessionEvidence, VerifiedCredential,
+    AccessError, AccessRefusal, AccessSnapshot, CredentialEvidence, CredentialVerifier, Decision,
+    PortFuture, SessionEvidence, VerifiedCredential,
 };
 use nessa_auth::application::session::{
     AuthenticateSession, AuthenticatedSession, ReadCurrentSession, ResumeSession, ScopedAppSession,
@@ -479,14 +479,7 @@ where
                         .await
                         .map_err(|_| (frame.id.clone(), "temporarily_unavailable"))?;
                 }
-                return Err((
-                    frame.id,
-                    if retryable_access_error(error) {
-                        "temporarily_unavailable"
-                    } else {
-                        "unauthorized"
-                    },
-                ));
+                return Err((frame.id, admission_code(error)));
             }
         };
         return Ok((frame.id, Entered::Person(identity), handshake));
@@ -499,8 +492,7 @@ where
                 Entered::Guest(identity, Box::new(journal)),
                 handshake,
             )),
-            Err(AccessError::Unavailable) => Err((frame.id, "temporarily_unavailable")),
-            Err(_) => Err((frame.id, "unauthorized")),
+            Err(error) => Err((frame.id, admission_code(error))),
         };
     }
     let evidence = CredentialEvidence::new(params.credential.into_bytes())
@@ -516,10 +508,10 @@ where
     .await;
     let session = match session {
         Ok(session) => Entered::Person(session),
-        Err(refused) if !retryable_access_error(refused.error) => {
+        Err(refused) if !refused.error.is_momentary() => {
             match super::app_session::authenticate(state, &evidence).await {
                 Some(Ok(app)) => Entered::App(Box::new(app)),
-                Some(Err(app_error)) if retryable_access_error(app_error) => {
+                Some(Err(app_error)) if app_error.is_momentary() => {
                     return Err((frame.id, "temporarily_unavailable"));
                 }
                 _ => {
@@ -2551,7 +2543,7 @@ async fn answer_request(
     let session_of_socket = session;
     let (session, standing) = match current_identity(state, session).await {
         Ok(current) => current,
-        Err(_) => return failure(&frame.id, "unauthorized"),
+        Err(error) => return failure(&frame.id, admission_code(error)),
     };
     if !valid_product_request(frame) {
         return failure(&frame.id, "invalid_request");
@@ -2566,11 +2558,8 @@ async fn answer_request(
         if frame.params != json!({}) {
             return failure(&frame.id, "invalid_request");
         }
-        if ensure_browser_session_present(state, &session)
-            .await
-            .is_err()
-        {
-            return failure(&frame.id, "unauthorized");
+        if let Err(error) = ensure_browser_session_present(state, &session).await {
+            return failure(&frame.id, admission_code(error));
         }
         return bounded_success(&frame.id, &session_ready(state, &session, &standing));
     }
@@ -2615,9 +2604,9 @@ pub(super) async fn admit_grant(
     match authorize(state, session, action_name).await {
         Ok(Decision::Allow) => ensure_browser_session_present(state, session)
             .await
-            .map_err(|_| "unauthorized"),
+            .map_err(admission_code),
         Ok(Decision::Deny) => Err("forbidden"),
-        Err(_) => Err("unauthorized"),
+        Err(error) => Err(admission_code(error)),
     }
 }
 
@@ -2646,8 +2635,6 @@ pub(super) async fn admit_now(
     Ok(current)
 }
 
-/// The session as it stands now, as a request finds it before it is
-/// dispatched: refused `unauthorized` when it is no longer current.
 pub(super) async fn current_session_now(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
@@ -2655,7 +2642,7 @@ pub(super) async fn current_session_now(
     current_identity(state, session)
         .await
         .map(|(current, _)| current)
-        .map_err(|_| "unauthorized")
+        .map_err(admission_code)
 }
 
 async fn authorize(
@@ -3237,6 +3224,12 @@ async fn dispatch_authorized(
         ProductMethod::EnterpriseLeave => super::enterprise::leave(state, session, frame).await,
         ProductMethod::OrgPolicyGet => super::enterprise::rule(state, session, frame).await,
         ProductMethod::OrgPolicySet => super::enterprise::set_rule(state, session, frame).await,
+        ProductMethod::DirectorySearch => {
+            super::enterprise::directory_search(state, session, frame).await
+        }
+        ProductMethod::DirectoryTeams => {
+            super::enterprise::directory_teams(state, session, frame).await
+        }
         ProductMethod::OrgLink
         | ProductMethod::OrgUnlink
         | ProductMethod::OrgLinkStatus
@@ -4168,18 +4161,25 @@ async fn send_text<S: Sink<Message> + Unpin>(socket: &mut S, text: String) -> Re
 
 /// The one mapping from an access error to how a live connection closes.
 pub(super) fn close_reason(error: AccessError) -> SessionCloseReason {
-    match error {
-        AccessError::CredentialRevoked => SessionCloseReason::CredentialRevoked,
-        AccessError::CredentialExpired => SessionCloseReason::CredentialExpired,
-        AccessError::Unavailable | AccessError::StaleRevision => {
-            SessionCloseReason::TemporaryUnavailable
-        }
-        _ => SessionCloseReason::AuthorizationLost,
+    match error.refusal() {
+        None => SessionCloseReason::TemporaryUnavailable,
+        Some(AccessRefusal::CredentialRevoked) => SessionCloseReason::CredentialRevoked,
+        Some(AccessRefusal::CredentialExpired) => SessionCloseReason::CredentialExpired,
+        Some(
+            AccessRefusal::InvalidCredential
+            | AccessRefusal::Denied
+            | AccessRefusal::InactiveMembership
+            | AccessRefusal::IdentityMismatch,
+        ) => SessionCloseReason::AuthorizationLost,
     }
 }
 
-pub(super) fn retryable_access_error(error: AccessError) -> bool {
-    matches!(error, AccessError::Unavailable | AccessError::StaleRevision)
+pub(super) const fn admission_code(error: AccessError) -> &'static str {
+    if error.is_momentary() {
+        "temporarily_unavailable"
+    } else {
+        "unauthorized"
+    }
 }
 
 pub(super) async fn close_session<S: Sink<Message> + Unpin>(
@@ -7610,7 +7610,6 @@ mod tests {
             (AccessError::CredentialExpired, "unauthorized"),
             (AccessError::InactiveMembership, "unauthorized"),
             (AccessError::IdentityMismatch, "unauthorized"),
-            (AccessError::Unsupported, "unverifiable"),
         ] {
             for method in [
                 "conversation.recordsHead",
@@ -9700,7 +9699,7 @@ mod tests {
             _: Option<String>,
             _: u64,
         ) -> PortFuture<'a, Option<(String, BrowserSessionState)>> {
-            Box::pin(async { Err(AccessError::Unsupported) })
+            Box::pin(async { Err(AccessError::Unavailable) })
         }
         fn get<'a>(&'a self, _: String) -> PortFuture<'a, Option<BrowserSessionState>> {
             Box::pin(async move {
@@ -9728,7 +9727,7 @@ mod tests {
             _: Option<(String, BrowserSessionState)>,
             _: u64,
         ) -> PortFuture<'a, ()> {
-            Box::pin(async { Err(AccessError::Unsupported) })
+            Box::pin(async { Err(AccessError::Unavailable) })
         }
         fn renew<'a>(
             &'a self,
@@ -9736,7 +9735,7 @@ mod tests {
             _: u64,
             _: CredentialId,
         ) -> PortFuture<'a, BrowserSessionState> {
-            Box::pin(async { Err(AccessError::Unsupported) })
+            Box::pin(async { Err(AccessError::Unavailable) })
         }
     }
 
@@ -9792,11 +9791,7 @@ mod tests {
 
     #[tokio::test]
     async fn passive_browser_presence_preserves_retryable_store_failures() {
-        for error in [
-            AccessError::Unavailable,
-            AccessError::StaleRevision,
-            AccessError::Unsupported,
-        ] {
+        for error in [AccessError::Unavailable, AccessError::StaleRevision] {
             // Current identity reads twice; the third read rechecks presence.
             for fail_at in [3, 1] {
                 for method in [
@@ -11078,6 +11073,135 @@ mod tests {
             assert_eq!(
                 call(&state, "agentAccount.list", json!({})).await,
                 Err("account_store_unavailable".into())
+            );
+        }
+    }
+
+    struct FailingAccess(AccessError);
+    impl AccessReader for FailingAccess {
+        fn read<'a>(&'a self, _: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
+            let error = self.0;
+            Box::pin(async move { Err(error) })
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_ndev_062_a_store_outage_is_answered_as_a_wait() {
+        for error in [AccessError::Unavailable, AccessError::StaleRevision] {
+            let (mut state, _) = fixture(MembershipRole::Admin);
+            let session = authenticate(&state).await;
+            state.access = Arc::new(FailingAccess(error));
+            assert_eq!(
+                current_session_now(&state, &session).await.err(),
+                Some("temporarily_unavailable"),
+                "{error:?}"
+            );
+            assert_eq!(
+                admit_now(&state, &session, "pairing.pending").await.err(),
+                Some("temporarily_unavailable"),
+                "{error:?}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_ndev_062_a_policy_outage_is_answered_as_a_wait() {
+        let (mut state, _) = fixture(MembershipRole::Admin);
+        let session = authenticate(&state).await;
+        state.policy = Arc::new(UnavailablePolicy);
+        assert_eq!(
+            admit_grant(&state, &session, "pairing.pending").await,
+            Err("temporarily_unavailable")
+        );
+    }
+
+    #[tokio::test]
+    async fn spec_ndev_062_a_browser_session_store_outage_is_answered_as_a_wait() {
+        for fail_at in [1, 3] {
+            let (mut state, _) = fixture(MembershipRole::Admin);
+            let session = authenticate(&state).await;
+            let origin = "https://127.0.0.1:1443";
+            state.browser.sessions = Some(Arc::new(FailingPresenceStore {
+                inner: PresenceStore {
+                    present: Arc::new(AtomicBool::new(true)),
+                    session: BrowserSessionState::new(
+                        session.context().credential_id().clone(),
+                        BrowserSessionOrigin::new(origin.to_owned()).unwrap(),
+                        100,
+                    )
+                    .unwrap(),
+                },
+                reads: AtomicU64::new(0),
+                fail_at,
+                error: AccessError::Unavailable,
+            }));
+            state.browser.session_id = Some("a".repeat(64));
+            state.browser.session_origin = Some(origin.to_owned());
+            assert_eq!(
+                admit_now(&state, &session, "pairing.pending").await.err(),
+                Some("temporarily_unavailable"),
+                "browser read {fail_at}"
+            );
+        }
+    }
+
+    #[tokio::test]
+    async fn spec_ndev_062_a_refused_credential_is_answered_unauthorized() {
+        for error in [
+            AccessError::InvalidCredential,
+            AccessError::CredentialRevoked,
+            AccessError::CredentialExpired,
+            AccessError::InactiveMembership,
+            AccessError::IdentityMismatch,
+        ] {
+            let (mut state, _) = fixture(MembershipRole::Admin);
+            let session = authenticate(&state).await;
+            state.access = Arc::new(FailingAccess(error));
+            assert_eq!(
+                admit_now(&state, &session, "pairing.pending").await.err(),
+                Some("unauthorized"),
+                "{error:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn spec_ndev_063_every_admission_code_comes_from_the_one_classifier() {
+        for error in [
+            AccessError::InvalidCredential,
+            AccessError::Denied,
+            AccessError::CredentialRevoked,
+            AccessError::CredentialExpired,
+            AccessError::InactiveMembership,
+            AccessError::IdentityMismatch,
+            AccessError::StaleRevision,
+            AccessError::Unavailable,
+        ] {
+            let waits = error.is_momentary();
+            assert_eq!(
+                admission_code(error) == "temporarily_unavailable",
+                waits,
+                "{error:?}"
+            );
+            assert_eq!(
+                close_reason(error) == SessionCloseReason::TemporaryUnavailable,
+                waits,
+                "{error:?}"
+            );
+        }
+    }
+
+    #[test]
+    fn spec_ndev_062_a_phone_check_that_could_not_be_verified_stays_a_wait_in_record_reads() {
+        for (code, refusal) in [
+            ("temporarily_unavailable", ReadRefusal::Unverifiable),
+            ("unauthorized", ReadRefusal::Unauthorized),
+            ("forbidden", ReadRefusal::Forbidden),
+        ] {
+            assert_eq!(
+                super::super::owner_phone::refusal_of_code(code),
+                refusal,
+                "{code}"
             );
         }
     }

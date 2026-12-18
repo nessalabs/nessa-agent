@@ -68,6 +68,7 @@ export default story(
           assert.ok(version, `Missing ${name} in Cargo.lock`)
           return `${name} = "=${version}"`
         })
+        .concat(`nessa-timer = { path = ${JSON.stringify(join(ROOT, "crates/nessa-timer"))} }`)
         .join("\n")
 
       const stateHarness = hasState

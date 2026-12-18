@@ -12,8 +12,10 @@ fn reactions(counts: &[ReactionCount]) -> Value {
     )
 }
 
+pub const CONTENT_BYTES: usize = 320 * 1024;
+
 pub fn content(issue: &GithubIssue) -> Value {
-    json!({
+    let mut whole = json!({
         "kind": "issue",
         "title": issue.title,
         "body": issue.body,
@@ -23,16 +25,30 @@ pub fn content(issue: &GithubIssue) -> Value {
             "labels": issue.labels.iter().map(|label| label.name.as_str()).collect::<Vec<_>>(),
         },
         "assignees": issue.assignees,
-        "comments": issue.comments.iter().map(|comment| json!({
+        "comments": [],
+        "reviewHandles": [],
+        "url": issue.url,
+        "reactions": reactions(&issue.reactions),
+    });
+    let mut left = CONTENT_BYTES.saturating_sub(whole.to_string().len());
+    let mut kept = Vec::new();
+    for comment in issue.comments.iter().rev() {
+        let shown = json!({
             "comment": comment.id,
             "author": comment.author,
             "body": comment.body,
             "reactions": reactions(&comment.reactions),
-        })).collect::<Vec<_>>(),
-        "reviewHandles": [],
-        "url": issue.url,
-        "reactions": reactions(&issue.reactions),
-    })
+        });
+        let size = shown.to_string().len() + 1;
+        if size > left {
+            break;
+        }
+        left -= size;
+        kept.push(shown);
+    }
+    kept.reverse();
+    whole["comments"] = Value::Array(kept);
+    whole
 }
 
 pub fn native(issue: &GithubIssue) -> Value {

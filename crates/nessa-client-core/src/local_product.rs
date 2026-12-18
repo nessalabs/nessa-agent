@@ -524,6 +524,7 @@ pub enum ExchangeError {
 fn refusal(code: &str) -> LocalProductError {
     match code {
         "unauthorized" => LocalProductError::Unauthorized,
+        "temporarily_unavailable" => LocalProductError::Unavailable,
         "forbidden" => LocalProductError::Denied,
         "credential_capacity" => LocalProductError::Capacity,
         code => match serde_json::from_value::<VaultErrorCode>(Value::String(code.to_owned())) {
@@ -536,7 +537,10 @@ fn refusal(code: &str) -> LocalProductError {
 fn preserved_error(error: &LocalProductError) -> bool {
     matches!(
         error,
-        LocalProductError::Vault(_) | LocalProductError::Unauthorized | LocalProductError::Denied
+        LocalProductError::Vault(_)
+            | LocalProductError::Unauthorized
+            | LocalProductError::Unavailable
+            | LocalProductError::Denied
     )
 }
 
@@ -552,8 +556,9 @@ fn unconfirmed_change() -> ExchangeError {
 
 /// The passphrase-change settlement, one decision for every caller.
 ///
-/// A decoded status confirms the change. So does a vault, unauthorized, or
-/// forbidden refusal: those are the handler's answer. Any other failure after
+/// A decoded status confirms the change. So does a vault, unauthorized,
+/// temporarily unavailable or forbidden refusal: those are the handler's or
+/// admission's answer, and admission answers before the handler runs. Any other failure after
 /// the request was sent is unconfirmed. The caller then retires the connection
 /// and reports `vault_change_not_confirmed`.
 fn passphrase_change_unconfirmed(method: &str, failed: bool, preserved: bool) -> bool {
@@ -611,6 +616,9 @@ pub enum LocalProductError {
     Correlation,
     /// Authentication was refused.
     Unauthorized,
+    /// The gateway could not check the credential or its access now; asking
+    /// again later can pass.
+    Unavailable,
     /// Current policy refused the operation.
     Denied,
     /// The credential registry is full.

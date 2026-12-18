@@ -1,0 +1,444 @@
+use crate::application::{
+    Authority, BindAnswer, EnterpriseFeed, EnterpriseIdSource, EnterprisePolicyEvaluator,
+    EnterpriseSigner, EnterpriseStore, SignedView, StoreAnswer, ViewAnswer,
+};
+use crate::domain::{
+    Acceptance, Actor, AdminSet, Binding, Change, EnterpriseId, HeldMark, IdentitySource, InviteId,
+    Milliseconds, OrgName, OrgPolicy, OrgPublication, PersonId, Refusal, Revision, ShareSubject,
+    VerifiedEmail, SIGNATURE_BYTES,
+};
+use nessa_auth::domain::{OrganizationId, PersonName};
+use std::sync::Arc;
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ErrorCode {
+    Refused(Refusal),
+    Conflict,
+    UnknownEnterprise,
+    Busy,
+    Unavailable,
+    Malformed,
+}
+
+impl ErrorCode {
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Refused(refusal) => refusal.as_str(),
+            Self::Conflict => "conflict",
+            Self::UnknownEnterprise => "unknown_enterprise",
+            Self::Busy => "busy",
+            Self::Unavailable => "unavailable",
+            Self::Malformed => "malformed",
+        }
+    }
+
+    pub fn all() -> Vec<Self> {
+        Refusal::ALL
+            .into_iter()
+            .map(Self::Refused)
+            .chain([
+                Self::Conflict,
+                Self::UnknownEnterprise,
+                Self::Busy,
+                Self::Unavailable,
+                Self::Malformed,
+            ])
+            .collect()
+    }
+
+    pub fn parse(text: &str) -> Option<Self> {
+        Self::all().into_iter().find(|code| code.as_str() == text)
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AdminChange {
+    Invite {
+        organization_name: OrgName,
+        expires_at_ms: Milliseconds,
+    },
+    WithdrawInvite {
+        invite: InviteId,
+    },
+    RemoveOrg {
+        organization: OrganizationId,
+    },
+    SetPolicy {
+        policy: OrgPolicy,
+    },
+    SetIdentity {
+        identity: IdentitySource,
+    },
+    SetAdmins {
+        admins: AdminSet,
+    },
+    Rename {
+        person: PersonId,
+        display_name: PersonName,
+    },
+    Suspend {
+        person: PersonId,
+    },
+    Restore {
+        person: PersonId,
+    },
+    Remove {
+        person: PersonId,
+    },
+    RecoverAdmin {
+        organization: OrganizationId,
+        person: PersonId,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Call {
+    View {
+        organization: OrganizationId,
+        after: Option<HeldMark>,
+    },
+    Publish {
+        publication: OrgPublication,
+    },
+    Join {
+        acceptance: Acceptance,
+        proof: [u8; SIGNATURE_BYTES],
+    },
+    Leave {
+        organization: OrganizationId,
+    },
+    Bind {
+        binding: Binding,
+        email: Option<VerifiedEmail>,
+        display_name: PersonName,
+    },
+    Offer {
+        subject: ShareSubject,
+        offer_revision: Revision,
+    },
+    WithdrawOffer {
+        subject: ShareSubject,
+        offer_revision: Revision,
+    },
+    Admin {
+        session: String,
+        expected: Revision,
+        change: AdminChange,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Answer {
+    View(SignedView),
+    NotModified,
+    Committed(Revision),
+    Unchanged,
+    Bound(PersonId),
+    Error { code: ErrorCode, message: String },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum Caller {
+    Organization(OrganizationId),
+    Admin {
+        person: PersonId,
+        via: OrganizationId,
+        enterprise: EnterpriseId,
+    },
+}
+
+#[derive(Clone, Copy)]
+enum Target {
+    Named,
+    Held,
+}
+
+pub struct AuthorityCalls {
+    authority: Authority,
+    store: Arc<dyn EnterpriseStore>,
+    feed: Arc<dyn EnterpriseFeed>,
+    policy: Arc<dyn EnterprisePolicyEvaluator>,
+    signer: Arc<dyn EnterpriseSigner>,
+}
+
+fn refused(refusal: Refusal) -> Answer {
+    error(ErrorCode::Refused(refusal), refusal.as_str())
+}
+
+fn error(code: ErrorCode, message: &str) -> Answer {
+    Answer::Error {
+        code,
+        message: message.to_owned(),
+    }
+}
+
+fn unread() -> Answer {
+    error(
+        ErrorCode::Unavailable,
+        "the authority's store could not be read",
+    )
+}
+
+fn unwritten() -> Answer {
+    error(
+        ErrorCode::Unavailable,
+        "the store could not write the change with its audit",
+    )
+}
+
+fn written(answer: StoreAnswer, conflict: ErrorCode, target: Target) -> Answer {
+    match answer {
+        StoreAnswer::Committed(revision) => Answer::Committed(revision),
+        StoreAnswer::Unchanged => Answer::Unchanged,
+        StoreAnswer::Conflict => error(conflict, conflict.as_str()),
+        StoreAnswer::Refused(refusal) => refused(refusal),
+        StoreAnswer::UnknownEnterprise => match target {
+            Target::Named => error(ErrorCode::UnknownEnterprise, "no such enterprise"),
+            Target::Held => error(
+                ErrorCode::Unavailable,
+                "the enterprise holding the organization changed before the change committed",
+            ),
+        },
+        StoreAnswer::Unavailable => unwritten(),
+    }
+}
+
+fn not_for(caller: &Caller) -> Answer {
+    let wanted = match caller {
+        Caller::Organization(_) => "an admin change needs an admin caller",
+        Caller::Admin { .. } => "an admin caller sends only admin changes",
+    };
+    error(ErrorCode::Malformed, wanted)
+}
+
+impl AuthorityCalls {
+    pub fn new(
+        store: Arc<dyn EnterpriseStore>,
+        feed: Arc<dyn EnterpriseFeed>,
+        policy: Arc<dyn EnterprisePolicyEvaluator>,
+        ids: Arc<dyn EnterpriseIdSource>,
+        signer: Arc<dyn EnterpriseSigner>,
+    ) -> Self {
+        Self {
+            authority: Authority::new(store.clone(), policy.clone(), ids),
+            store,
+            feed,
+            policy,
+            signer,
+        }
+    }
+
+    pub fn authority(&self) -> &Authority {
+        &self.authority
+    }
+
+    pub async fn answer(&self, caller: &Caller, call: Call, now_ms: u64) -> Answer {
+        match (caller, call) {
+            (
+                Caller::Admin {
+                    person, enterprise, ..
+                },
+                Call::Admin {
+                    expected, change, ..
+                },
+            ) => {
+                let change = self.admin_change(change);
+                written(
+                    self.authority
+                        .apply(
+                            enterprise,
+                            expected,
+                            &Actor::Person(person.clone()),
+                            &change,
+                        )
+                        .await,
+                    ErrorCode::Conflict,
+                    Target::Named,
+                )
+            }
+            (Caller::Organization(organization), call) => {
+                self.for_organization(organization, call, now_ms).await
+            }
+            (Caller::Admin { .. }, _) => not_for(caller),
+        }
+    }
+
+    async fn for_organization(&self, caller: &OrganizationId, call: Call, now_ms: u64) -> Answer {
+        match call {
+            Call::View {
+                organization,
+                after,
+            } => self.view(caller, &organization, after, now_ms).await,
+            Call::Publish { publication } => {
+                self.held_change(caller, Change::Publish { publication })
+                    .await
+            }
+            Call::Join { acceptance, .. } => {
+                let enterprise = acceptance.enterprise.clone();
+                let change = Change::Join { acceptance };
+                written(
+                    self.authority
+                        .apply_current(&enterprise, &Actor::Organization(caller.clone()), &change)
+                        .await,
+                    ErrorCode::Busy,
+                    Target::Named,
+                )
+            }
+            Call::Leave { organization } => {
+                self.held_change(caller, Change::Leave { organization })
+                    .await
+            }
+            Call::Bind {
+                binding,
+                email,
+                display_name,
+            } => self.bind(caller, binding, email, display_name).await,
+            Call::Offer {
+                subject,
+                offer_revision,
+            } => {
+                let change = Change::Offer {
+                    resource_org: caller.clone(),
+                    subject,
+                    offer_revision,
+                };
+                self.held_change(caller, change).await
+            }
+            Call::WithdrawOffer {
+                subject,
+                offer_revision,
+            } => {
+                let change = Change::WithdrawOffer {
+                    resource_org: caller.clone(),
+                    subject,
+                    offer_revision,
+                };
+                self.held_change(caller, change).await
+            }
+            Call::Admin { .. } => not_for(&Caller::Organization(caller.clone())),
+        }
+    }
+
+    async fn holder(&self, organization: &OrganizationId) -> Result<EnterpriseId, Answer> {
+        match self.store.holder_of(organization).await {
+            Ok(Some(enterprise)) => Ok(enterprise),
+            Ok(None) => Err(error(
+                ErrorCode::UnknownEnterprise,
+                "the organization is not held",
+            )),
+            Err(_) => Err(unread()),
+        }
+    }
+
+    async fn held_change(&self, caller: &OrganizationId, change: Change) -> Answer {
+        let enterprise = match self.holder(caller).await {
+            Ok(found) => found,
+            Err(answer) => return answer,
+        };
+        written(
+            self.authority
+                .apply_current(&enterprise, &Actor::Organization(caller.clone()), &change)
+                .await,
+            ErrorCode::Busy,
+            Target::Held,
+        )
+    }
+
+    fn admin_change(&self, change: AdminChange) -> Change {
+        match change {
+            AdminChange::Invite {
+                organization_name,
+                expires_at_ms,
+            } => Change::Invite {
+                invite: self.authority.ids().invite_id(),
+                organization_name,
+                expires_at_ms,
+            },
+            AdminChange::WithdrawInvite { invite } => Change::WithdrawInvite { invite },
+            AdminChange::RemoveOrg { organization } => Change::RemoveOrg { organization },
+            AdminChange::SetPolicy { policy } => Change::SetPolicy { policy },
+            AdminChange::SetIdentity { identity } => Change::SetIdentity { identity },
+            AdminChange::SetAdmins { admins } => Change::SetAdmins { admins },
+            AdminChange::Rename {
+                person,
+                display_name,
+            } => Change::Rename {
+                person,
+                display_name,
+            },
+            AdminChange::Suspend { person } => Change::Suspend { person },
+            AdminChange::Restore { person } => Change::Restore { person },
+            AdminChange::Remove { person } => Change::Remove { person },
+            AdminChange::RecoverAdmin {
+                organization,
+                person,
+            } => Change::RecoverAdmin {
+                organization,
+                person,
+            },
+        }
+    }
+
+    async fn view(
+        &self,
+        caller: &OrganizationId,
+        organization: &OrganizationId,
+        after: Option<HeldMark>,
+        now_ms: u64,
+    ) -> Answer {
+        let enterprise = match self.holder(caller).await {
+            Ok(found) => found,
+            Err(answer) => return answer,
+        };
+        let record = match self.store.read(&enterprise).await {
+            Ok(Some(record)) => record,
+            Ok(None) | Err(_) => return unread(),
+        };
+        let actor = Actor::Organization(caller.clone());
+        if !self.policy.may_view(&actor, organization, &record) {
+            return refused(Refusal::NotPermitted);
+        }
+        match self.feed.view(organization, after, now_ms).await {
+            ViewAnswer::View(view) => match self.signer.sign(*view).await {
+                Ok(signed) => Answer::View(signed),
+                Err(_) => error(
+                    ErrorCode::Unavailable,
+                    "the authority could not sign the view",
+                ),
+            },
+            ViewAnswer::NotModified => Answer::NotModified,
+            ViewAnswer::NotHeld => {
+                error(ErrorCode::UnknownEnterprise, "the organization is not held")
+            }
+            ViewAnswer::Unavailable => unread(),
+        }
+    }
+
+    async fn bind(
+        &self,
+        caller: &OrganizationId,
+        binding: Binding,
+        email: Option<VerifiedEmail>,
+        display_name: PersonName,
+    ) -> Answer {
+        let enterprise = match self.holder(caller).await {
+            Ok(found) => found,
+            Err(answer) => return answer,
+        };
+        let actor = Actor::Organization(caller.clone());
+        match self
+            .authority
+            .bind(&enterprise, &actor, binding, email, display_name)
+            .await
+        {
+            Ok(person) => Answer::Bound(person),
+            Err(BindAnswer::Refused(refusal)) => refused(refusal),
+            Err(BindAnswer::Busy) => error(ErrorCode::Busy, "retries ran out under contention"),
+            Err(BindAnswer::UnknownEnterprise) => error(
+                ErrorCode::Unavailable,
+                "the enterprise holding the organization changed before the change committed",
+            ),
+            Err(BindAnswer::Unavailable) => unwritten(),
+        }
+    }
+}

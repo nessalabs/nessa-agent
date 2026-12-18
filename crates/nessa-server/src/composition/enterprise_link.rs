@@ -63,11 +63,11 @@ pub(super) async fn of_one(start: OfOne<'_>) -> Option<Arc<EnterpriseLink>> {
         }
     };
     let enterprise = record.id().clone();
-    let authority = Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS));
-    match authority
-        .found(record, &Actor::Authority, start.clock.unix_milliseconds())
-        .await
-    {
+    let authority = Arc::new(MemoryAuthority::new(
+        DEFAULT_MAX_AGE_MS,
+        start.clock.clone(),
+    ));
+    match authority.found(record, &Actor::Authority).await {
         StoreAnswer::Committed(_) => {}
         StoreAnswer::Refused(refusal) => {
             tracing::warn!(
@@ -105,7 +105,6 @@ pub(super) async fn of_one(start: OfOne<'_>) -> Option<Arc<EnterpriseLink>> {
     let apply = Arc::new(InProcessApply::new(
         Authority::new(authority.clone(), Arc::new(policy), Arc::new(RandomIds)),
         authority.clone(),
-        start.clock.clone(),
     ));
     let feed = Arc::new(InProcessFeed::new(
         authority,

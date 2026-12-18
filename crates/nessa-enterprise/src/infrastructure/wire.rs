@@ -1,12 +1,12 @@
-use crate::application::SignedView;
+use crate::application::{AdminChange, Answer, Call, ErrorCode, SignedView};
 use crate::domain::{
     Acceptance, AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseName,
     EnterpriseView, HeldMark, IdentitySource, InviteId, Issuer, JoiningPeople, JoiningPerson,
     Membership, MembershipSource, Milliseconds, OrgEntry, OrgKeys, OrgName, OrgPolicy,
-    OrgPublication, OrgState, PersonId, PersonRecord, PublicationParts, Recovery, Refusal,
-    Revision, ShareSubject, Sharing, Standing, Subject, TeamEntry, TeamMembers, VerifiedEmail,
-    ViewOffer, ViewParts, MAX_ENTERPRISE_ADMINS, MAX_KEPT_ROTATIONS, MAX_NEEDS,
-    MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, SIGNATURE_BYTES,
+    OrgPublication, OrgState, PersonId, PersonRecord, PublicationParts, Recovery, Revision,
+    ShareSubject, Sharing, Standing, Subject, TeamEntry, TeamMembers, VerifiedEmail, ViewOffer,
+    ViewParts, MAX_ENTERPRISE_ADMINS, MAX_KEPT_ROTATIONS, MAX_NEEDS, MAX_PUBLISHED_PEOPLE,
+    MAX_PUBLISHED_TEAMS, SIGNATURE_BYTES,
 };
 use crate::domain::{AuthorityRotation, SignedRotation};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
@@ -71,137 +71,10 @@ fn malformed(what: impl std::fmt::Display) -> WireError {
     WireError(what.to_string())
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ErrorCode {
-    Refused(Refusal),
-    Conflict,
-    UnknownEnterprise,
-    Busy,
-    Unavailable,
-    Malformed,
-}
-
-impl ErrorCode {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Refused(refusal) => refusal.as_str(),
-            Self::Conflict => "conflict",
-            Self::UnknownEnterprise => "unknown_enterprise",
-            Self::Busy => "busy",
-            Self::Unavailable => "unavailable",
-            Self::Malformed => "malformed",
-        }
-    }
-
-    pub fn all() -> Vec<Self> {
-        Refusal::ALL
-            .into_iter()
-            .map(Self::Refused)
-            .chain([
-                Self::Conflict,
-                Self::UnknownEnterprise,
-                Self::Busy,
-                Self::Unavailable,
-                Self::Malformed,
-            ])
-            .collect()
-    }
-
-    fn parse(text: &str) -> Option<Self> {
-        Self::all().into_iter().find(|code| code.as_str() == text)
-    }
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum AdminChange {
-    Invite {
-        organization_name: OrgName,
-        expires_at_ms: Milliseconds,
-    },
-    WithdrawInvite {
-        invite: InviteId,
-    },
-    RemoveOrg {
-        organization: OrganizationId,
-    },
-    SetPolicy {
-        policy: OrgPolicy,
-    },
-    SetIdentity {
-        identity: IdentitySource,
-    },
-    SetAdmins {
-        admins: AdminSet,
-    },
-    Rename {
-        person: PersonId,
-        display_name: PersonName,
-    },
-    Suspend {
-        person: PersonId,
-    },
-    Restore {
-        person: PersonId,
-    },
-    Remove {
-        person: PersonId,
-    },
-    RecoverAdmin {
-        organization: OrganizationId,
-        person: PersonId,
-    },
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Call {
-    View {
-        organization: OrganizationId,
-        after: Option<HeldMark>,
-    },
-    Publish {
-        publication: OrgPublication,
-    },
-    Join {
-        acceptance: Acceptance,
-        proof: [u8; SIGNATURE_BYTES],
-    },
-    Leave {
-        organization: OrganizationId,
-    },
-    Bind {
-        binding: Binding,
-        email: Option<VerifiedEmail>,
-        display_name: PersonName,
-    },
-    Offer {
-        subject: ShareSubject,
-        offer_revision: Revision,
-    },
-    WithdrawOffer {
-        subject: ShareSubject,
-        offer_revision: Revision,
-    },
-    Admin {
-        session: String,
-        expected: Revision,
-        change: AdminChange,
-    },
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Request {
     pub id: String,
     pub call: Call,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum Answer {
-    View(SignedView),
-    NotModified,
-    Committed(Revision),
-    Unchanged,
-    Bound(PersonId),
-    Error { code: ErrorCode, message: String },
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -316,7 +189,7 @@ struct WireAcceptance {
     proof: String,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(tag = "kind", rename_all = "camelCase", deny_unknown_fields)]
 enum WireAdminChange {
     #[serde(rename_all = "camelCase")]
@@ -661,7 +534,7 @@ fn decode_bytes<const N: usize>(text: &str, what: &str) -> Result<[u8; N], WireE
         .map_err(|_| malformed(format!("{what}: must be {N} bytes")))
 }
 
-fn encode_bytes(bytes: &[u8]) -> String {
+pub(crate) fn encode_bytes(bytes: &[u8]) -> String {
     URL_SAFE_NO_PAD.encode(bytes)
 }
 
@@ -681,7 +554,7 @@ fn wire_rotation(signed: &SignedRotation) -> WireRotation {
     }
 }
 
-fn device_key(text: &str, what: &str) -> Result<DeviceKey, WireError> {
+pub(crate) fn device_key(text: &str, what: &str) -> Result<DeviceKey, WireError> {
     decode_bytes::<{ DeviceKey::LENGTH }>(text, what).map(DeviceKey::new)
 }
 
@@ -962,6 +835,65 @@ fn acceptance(wire: WireAcceptance) -> Result<(Acceptance, [u8; SIGNATURE_BYTES]
         people: wire.people,
     })?;
     Ok((accepted, proof))
+}
+
+fn wire_admin_change(change: &AdminChange) -> WireAdminChange {
+    match change {
+        AdminChange::Invite {
+            organization_name,
+            expires_at_ms,
+        } => WireAdminChange::Invite {
+            organization_name: organization_name.as_str().to_owned(),
+            expires_at_ms: expires_at_ms.get(),
+        },
+        AdminChange::WithdrawInvite { invite } => WireAdminChange::WithdrawInvite {
+            invite: invite.as_str().to_owned(),
+        },
+        AdminChange::RemoveOrg { organization } => WireAdminChange::RemoveOrg {
+            organization: organization.as_str().to_owned(),
+        },
+        AdminChange::SetPolicy { policy } => WireAdminChange::SetPolicy {
+            policy: wire_policy(*policy),
+        },
+        AdminChange::SetIdentity { identity } => WireAdminChange::SetIdentity {
+            identity: wire_identity(identity),
+        },
+        AdminChange::SetAdmins { admins } => WireAdminChange::SetAdmins {
+            admins: admins
+                .people()
+                .iter()
+                .map(|person| person.as_str().to_owned())
+                .collect(),
+        },
+        AdminChange::Rename {
+            person,
+            display_name,
+        } => WireAdminChange::Rename {
+            person: person.as_str().to_owned(),
+            display_name: display_name.as_str().to_owned(),
+        },
+        AdminChange::Suspend { person } => WireAdminChange::Suspend {
+            person: person.as_str().to_owned(),
+        },
+        AdminChange::Restore { person } => WireAdminChange::Restore {
+            person: person.as_str().to_owned(),
+        },
+        AdminChange::Remove { person } => WireAdminChange::Remove {
+            person: person.as_str().to_owned(),
+        },
+        AdminChange::RecoverAdmin {
+            organization,
+            person,
+        } => WireAdminChange::RecoverAdmin {
+            organization: organization.as_str().to_owned(),
+            person: person.as_str().to_owned(),
+        },
+    }
+}
+
+pub fn admin_change_value(change: &AdminChange) -> Value {
+    serde_json::to_value(wire_admin_change(change))
+        .unwrap_or_else(|error| unreachable!("an admin change always encodes: {error}"))
 }
 
 fn admin_change(wire: WireAdminChange) -> Result<AdminChange, WireError> {

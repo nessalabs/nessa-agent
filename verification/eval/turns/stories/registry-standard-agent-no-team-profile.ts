@@ -6,7 +6,7 @@ export default story(
   {
     rule: "AGENT-039",
     scenario: "registry-standard-agent-no-team-profile",
-    needs: ["world.local", "agent.mock"],
+    needs: ["world.local", "catalog.agents", "agent.mock"],
     world: {
       gateway: gateway.local(),
       agents: { codex: mock.codex() },

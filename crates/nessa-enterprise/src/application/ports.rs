@@ -1,14 +1,22 @@
 use crate::domain::{
-    Actor, AuditEntry, AuthorityRotation, Change, EnterpriseId, EnterpriseRecord, EnterpriseView,
-    HeldMark, InviteId, Permission, PersonId, PinnedKeys, Refusal, Revision, SignedRotation,
-    ViewApplied, SIGNATURE_BYTES,
+    Actor, AuditEntry, AuditNumber, AuthorityAppend, AuthorityHistory, AuthorityRotation, Change,
+    EnterpriseId, EnterpriseRecord, EnterpriseView, HeldMark, ImpossibleAuthorityAudit, InviteId,
+    Operator, Permission, PersonId, PinnedKeys, Refusal, Revision, SignedRotation, ViewApplied,
+    SIGNATURE_BYTES,
 };
 use async_trait::async_trait;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::OrganizationId;
+use nessa_deployment::application::Initiator;
 
 pub trait EnterprisePolicyEvaluator: Send + Sync {
     fn evaluate(&self, actor: &Actor, change: &Change, record: &EnterpriseRecord) -> bool;
+    fn may_view(
+        &self,
+        actor: &Actor,
+        organization: &OrganizationId,
+        record: &EnterpriseRecord,
+    ) -> bool;
 }
 
 pub trait EnterpriseIdSource: Send + Sync {
@@ -35,12 +43,11 @@ pub type StoreRead<T> = Result<T, StoreUnavailable>;
 pub struct StoreFacts<'a> {
     pub actor: &'a Actor,
     pub permission: Permission,
-    pub now_ms: u64,
 }
 
 #[async_trait]
 pub trait EnterpriseStore: Send + Sync {
-    async fn found(&self, record: EnterpriseRecord, actor: &Actor, now_ms: u64) -> StoreAnswer;
+    async fn found(&self, record: EnterpriseRecord, actor: &Actor) -> StoreAnswer;
 
     async fn read(&self, enterprise: &EnterpriseId) -> StoreRead<Option<EnterpriseRecord>>;
 
@@ -114,4 +121,23 @@ pub trait SignedViewCheck: Send + Sync {
         signed: &SignedView,
         pinned: &PinnedKeys,
     ) -> Received;
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AuditAppended {
+    Appended(Vec<AuditNumber>),
+    Refused(ImpossibleAuthorityAudit),
+    Deposed,
+    Unavailable,
+}
+
+#[async_trait]
+pub trait AuthorityAudit: Send + Sync {
+    async fn append(&self, appends: Vec<AuthorityAppend>) -> AuditAppended;
+
+    async fn read(&self) -> StoreRead<AuthorityHistory>;
+}
+
+pub fn operator_of(initiator: &Initiator) -> Operator {
+    Operator::named(initiator.as_str())
 }

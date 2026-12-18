@@ -743,6 +743,8 @@ export {
 } from "./application/guest-reach.js"
 export {
   EnterpriseErrorCode,
+  EnterpriseLeaveErrorCode,
+  OrgPolicyErrorCode,
   OrgErrorCode,
   OrgLinkErrorCode,
   ShareErrorCode,

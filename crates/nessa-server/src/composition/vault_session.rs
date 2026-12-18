@@ -123,6 +123,10 @@ pub(super) fn serve() -> Result<(), RunError> {
             Err(LocalProductError::Unauthorized | LocalProductError::Denied) => {
                 output(&json!({"ok":false,"code":"vault_forbidden"}))?
             }
+            Err(LocalProductError::Unavailable) => {
+                output(&json!({"ok":false,"code":"vault_unavailable"}))?;
+                return Err(problem());
+            }
             Err(_) => {
                 let code = if method == "vault.changePassphrase" {
                     "vault_change_not_confirmed"

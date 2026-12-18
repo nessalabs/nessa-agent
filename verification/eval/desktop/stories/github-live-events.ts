@@ -170,7 +170,7 @@ export default story(
           `live events help popover to open at ${width}px`,
         )
         assert.equal(await popup.locator("li").count(), 5)
-        assert.ok(((await popup.textContent()) ?? "").includes("Cloudflare relay"))
+        assert.ok(((await popup.textContent()) ?? "").includes("Nessa’s relay"))
         const bounds = await popup.boundingBox()
         assert.ok(
           bounds &&

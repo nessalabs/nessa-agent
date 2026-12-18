@@ -1,5 +1,8 @@
 mod audit;
+mod authority_audit;
+mod caller_proof;
 mod change;
+mod directory;
 mod publication;
 mod record;
 mod values;
@@ -7,9 +10,21 @@ mod view;
 mod visitor;
 
 pub use audit::{AuditCause, AuditEntry, AuditOutcome, AuditedRequest, ImpossibleAudit};
+pub use authority_audit::{
+    AuditNumber, AuthorityAppend, AuthorityAuditEntry, AuthorityEvent, AuthorityHistory,
+    ImpossibleAuthorityAudit, NotMade, Operator, RotationAsk,
+};
+pub use caller_proof::{
+    AuthorityAddress, CallerProof, Digest, Nonce, Observed, DIGEST_BYTES, NONCE_BYTES,
+};
 pub use change::{
     decide, found, holder_among, Acceptance, Action, Actor, Change, ChangeFacts, Commit, Decision,
     JoiningPeople, JoiningPerson, OrgHolder, Permission, Refusal,
+};
+pub use directory::{
+    directory_page, directory_teams, DirectoryCursor, DirectoryPage, DirectoryQuery,
+    DirectoryRefused, DirectoryRow, DirectoryTeam, DIRECTORY_PAGE, MAX_CURSOR_BYTES,
+    MAX_QUERY_CHARS, MAX_ROW_ORGANIZATIONS,
 };
 pub use publication::{
     accept_needs, OrgKeys, OrgPublication, PublicationParts, ShareSubject, MAX_NEEDS,
@@ -17,7 +32,7 @@ pub use publication::{
 };
 pub use record::{
     Admins, EnterpriseOfOne, EnterpriseRecord, Founder, Invite, InviteState, InviteStatus, OrgRow,
-    PersonRecord, Recovery, ServedEnterprise,
+    PersonRecord, Recovery, ServedEnterprise, LEAVE_MARGIN_MS,
 };
 pub use values::{
     AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseName, IdentitySource, InviteId,
@@ -27,7 +42,7 @@ pub use values::{
 };
 pub(crate) use view::{apply_view, CheckedChain};
 pub use view::{
-    fresh, not_modified, view_for, AuthorityRotation, Dropped, EnterpriseView, HeldMark,
+    fresh, names_to, not_modified, view_for, AuthorityRotation, Dropped, EnterpriseView, HeldMark,
     Membership, OrgEntry, PinnedKeys, SignedRotation, TeamEntry, TeamMembers, ViewApplied,
     ViewOffer, ViewParts, DEFAULT_MAX_AGE_MS, MAX_KEPT_ROTATIONS, SIGNATURE_BYTES,
 };

@@ -29,6 +29,11 @@ diagramLinks:
   Faults: "enterprise-authority-under-faults"
   KeyRotation: "enterprise-authority-key-rotation"
   LinkLeave: "enterprise-org-link-leave"
+  LeaveFinish: "enterprise-authority-leave-finish"
+  Directory: "enterprise-directory-paging"
+  Renames: "enterprise-directory-renames"
+  CallerProof: "enterprise-caller-proof"
+  RotationAudit: "enterprise-authority-rotation-audit"
 ---
 
 # Enterprises above organizations
@@ -61,12 +66,18 @@ flowchart TB
     Shares["Share work with a sibling organization's people and teams"]
     StoreWrite["Write an enterprise change to the authority's SQL store"]
     KeyRotation["Rotate the key the enterprise authority signs views with"]
+    RotationAudit["Record every rotation of the authority's key, with who asked"]
+    RotationAudit --> KeyRotation
     StoreWrite --> OrgSet
     StoreWrite --> People
     Carry["Keep everyone an organization bound when it leaves"]
     Standing["Keep standing decisions when an organization joins"]
     Faults["Judge an authority's answers while it is paused, refusing writes or raced"]
     LinkLeave["Publish an organization's members and leave without losing anyone"]
+    LeaveFinish["Finish an organization's leave once no view still says it is joined"]
+    Directory["Search the enterprise directory a page at a time while views change"]
+    Renames["Search the enterprise directory while people are renamed"]
+    CallerProof["Accept a call to the served authority only from who it proves to be"]
     KeyRotation --> View
     OrgSet --> View
     Publication --> View
@@ -81,6 +92,11 @@ flowchart TB
     Faults --> OrgSet
     LinkLeave --> Publication
     LinkLeave --> Carry
+    LinkLeave --> LeaveFinish
+    LeaveFinish --> OrgSet
+    View --> Directory
+    Directory --> Renames
+    CallerProof --> OrgSet
 ```
 
 ## Browse this area
@@ -99,6 +115,11 @@ flowchart TB
 - [Judge an authority's answers while it is paused, refusing writes or raced](authority-under-faults.md) (proposed)
 - [Rotate the key the enterprise authority signs views with](authority-key-rotation.md) (proposed)
 - [Publish an organization's members and leave without losing anyone](org-link-leave.md) (proposed)
+- [Finish an organization's leave once no view still says it is joined](authority-leave-finish.md) (proposed)
+- [Search the enterprise directory a page at a time while views change](directory-paging.md) (proposed)
+- [Search the enterprise directory while people are renamed](directory-renames.md) (proposed)
+- [Accept a call to the served authority only from who it proves to be](caller-proof.md) (proposed)
+- [Record every rotation of the authority's key, with who asked](authority-rotation-audit.md) (proposed)
 
 ## Model coverage
 

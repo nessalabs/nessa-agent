@@ -114,6 +114,7 @@ import { probes as modelChangeSettle } from "./probes/model-change-settle.mjs"
 import { probes as agentAccountSignIn } from "./probes/agent-account-sign-in.mjs"
 import { probes as agentAccountKeys } from "./probes/agent-account-keys.mjs"
 import { probes as accountIntroducedPhone } from "./probes/account-introduced-phone.mjs"
+import { probes as admissionAnswers } from "./probes/admission-answers.mjs"
 import { probes as githubInstallationTokens } from "./probes/github-installation-tokens.mjs"
 import { probes as githubAppRegistration } from "./probes/github-app-registration.mjs"
 import { probes as deploymentSecrets } from "./probes/deployment-secrets.mjs"
@@ -129,6 +130,7 @@ import { probes as sandboxBoatKey } from "./probes/sandbox-boat-key.mjs"
 import { probes as sandboxEc2Key } from "./probes/sandbox-ec2-key.mjs"
 import { probes as awsTeamGatewaySetup } from "./probes/aws-team-gateway-setup.mjs"
 import { probes as sandboxProviderKey } from "./probes/sandbox-provider-key.mjs"
+import { probes as providerCutover } from "./probes/provider-cutover.mjs"
 import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
 import { probes as sandboxRuns } from "./probes/sandbox-runs.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
@@ -154,6 +156,11 @@ import { probes as enterpriseLeaveCarry } from "./probes/leave-carry.mjs"
 import { probes as enterpriseOrgLinkLeave } from "./probes/org-link-leave.mjs"
 import { probes as enterpriseJoinStanding } from "./probes/join-standing.mjs"
 import { probes as enterpriseAuthorityKeyRotation } from "./probes/authority-key-rotation.mjs"
+import { probes as enterpriseAuthorityRotationAudit } from "./probes/authority-rotation-audit.mjs"
+import { probes as enterpriseAuthorityLeaveFinish } from "./probes/authority-leave-finish.mjs"
+import { probes as enterpriseDirectoryPaging } from "./probes/directory-paging.mjs"
+import { probes as enterpriseDirectoryRenames } from "./probes/directory-renames.mjs"
+import { probes as enterpriseCallerProof } from "./probes/caller-proof.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
@@ -268,6 +275,7 @@ const probes = [
   ...agentAccountSignIn,
   ...agentAccountKeys,
   ...accountIntroducedPhone,
+  ...admissionAnswers,
   ...githubInstallationTokens,
   ...githubAppRegistration,
   ...deploymentSecrets,
@@ -283,6 +291,7 @@ const probes = [
   ...sandboxEc2Key,
   ...awsTeamGatewaySetup,
   ...sandboxProviderKey,
+  ...providerCutover,
   ...sandboxRunner,
   ...sandboxRuns,
   ...hostedRestore,
@@ -310,6 +319,11 @@ const probes = [
   ...enterpriseOrgLinkLeave,
   ...enterpriseJoinStanding,
   ...enterpriseAuthorityKeyRotation,
+  ...enterpriseAuthorityRotationAudit,
+  ...enterpriseAuthorityLeaveFinish,
+  ...enterpriseDirectoryPaging,
+  ...enterpriseDirectoryRenames,
+  ...enterpriseCallerProof,
   ...agentRuntimes,
   ...desktopAgentRuntimes,
   ...desktopAgentEnable,

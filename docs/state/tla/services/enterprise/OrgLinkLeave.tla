@@ -195,7 +195,9 @@ Deliver(m) ==
 \* it committed, and in that time the link ends every pass the registry
 \* asks for (it is reachable, and each pass ends or gives up well within
 \* the maximum age). The model keeps that consequence, not the clock: a
-\* leave finishes only once the link has nothing left to do.
+\* leave finishes only once the link has nothing left to do. That the
+\* authority waits so long is AuthorityLeaveFinish's NoFreshJoinedAtFinish
+\* (enterprise-authority-leave-finish#NoFreshJoinedAtFinish).
 Settled ==
   /\ phase = "idle" /\ rev <= done
   /\ \A m \in net : m.kind # "bind"

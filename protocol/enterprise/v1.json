@@ -1263,6 +1263,7 @@
         "identity_source_mismatch",
         "enterprise_not_joined",
         "org_not_leaving",
+        "leave_not_due",
         "person_unknown",
         "person_removed",
         "person_id_taken",
@@ -1508,6 +1509,127 @@
       "additionalProperties": false,
       "description": "An Ed25519 signature made from a fixed test seed over the named signing case under the domain, so any implementation can check its framing and canonical bytes against an independent signer."
     },
+    "Digest": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{43}$",
+      "description": "A SHA-256 digest, base64url without padding."
+    },
+    "Nonce": {
+      "type": "string",
+      "pattern": "^[A-Za-z0-9_-]{22}$",
+      "description": "16 random bytes, base64url without padding."
+    },
+    "CallerClaim": {
+      "type": "object",
+      "properties": {
+        "tag": {
+          "const": "nessa-enterprise-caller/v1"
+        },
+        "channel": {
+          "$ref": "#/$defs/Digest"
+        },
+        "audience": {
+          "$ref": "#/$defs/Origin"
+        },
+        "organization": {
+          "$ref": "#/$defs/OrganizationId"
+        },
+        "request": {
+          "$ref": "#/$defs/Digest"
+        },
+        "issuedAtMs": {
+          "$ref": "#/$defs/Milliseconds"
+        },
+        "nonce": {
+          "$ref": "#/$defs/Nonce"
+        },
+        "intent": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/Digest"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        }
+      },
+      "required": [
+        "audience",
+        "channel",
+        "intent",
+        "issuedAtMs",
+        "nonce",
+        "organization",
+        "request",
+        "tag"
+      ],
+      "additionalProperties": false,
+      "description": "What one call to a served authority is good for (contracts section 6, Caller proof): the claim is SHA-256 of these canonical bytes (see Signing), and an organization key signs it in an enterprise-call statement (nessa_enterprise::infrastructure::caller_proof)."
+    },
+    "CallerProofCase": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "value": {
+          "$ref": "#/$defs/CallerClaim"
+        },
+        "canonical": {
+          "type": "string"
+        },
+        "claim": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "canonical",
+        "claim",
+        "name",
+        "value"
+      ],
+      "additionalProperties": false
+    },
+    "AdminIntentCase": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "enterprise": {
+          "$ref": "#/$defs/EnterpriseId"
+        },
+        "audience": {
+          "$ref": "#/$defs/Origin"
+        },
+        "change": {
+          "$ref": "#/$defs/AdminChange"
+        },
+        "expectedRevision": {
+          "$ref": "#/$defs/Revision"
+        },
+        "canonical": {
+          "type": "string"
+        },
+        "intent": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "audience",
+        "canonical",
+        "change",
+        "enterprise",
+        "expectedRevision",
+        "intent",
+        "name"
+      ],
+      "additionalProperties": false,
+      "description": "admin_intent: SHA-256 of the canonical bytes of {tag: nessa-enterprise-admin-intent/v1, enterprise, audience, change} followed by expectedRevision as 8 bytes big-endian; an admin's ID token carries it, base64url, as its nonce."
+    },
     "Vectors": {
       "type": "object",
       "properties": {
@@ -1525,9 +1647,25 @@
         },
         "knownAnswer": {
           "$ref": "#/$defs/KnownAnswer"
+        },
+        "callerProofs": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/CallerProofCase"
+          },
+          "minItems": 1
+        },
+        "adminIntents": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/AdminIntentCase"
+          },
+          "minItems": 1
         }
       },
       "required": [
+        "adminIntents",
+        "callerProofs",
         "knownAnswer",
         "signing",
         "version",

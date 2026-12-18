@@ -114,6 +114,7 @@ pub struct ProductRouteState {
     pub accounts: AccountRoutes,
     pub terminals: TerminalRoutes,
     pub(crate) provider_probe: Option<Arc<Probe>>,
+    pub(crate) github_provider: Option<Arc<crate::providers::github_host::BuiltInGithub>>,
     #[cfg(test)]
     pub(crate) provider_slots: Option<Arc<dyn crate::providers::slots::ProviderSlots>>,
     pub(crate) slot_pages: Option<Arc<std::sync::Mutex<crate::providers::slot_pages::SlotPages>>>,
@@ -494,6 +495,7 @@ impl ProductRouteState {
             terminals: TerminalRoutes::default(),
             issues: None,
             provider_probe: None,
+            github_provider: None,
             #[cfg(test)]
             provider_slots: None,
             slot_pages: None,
@@ -511,6 +513,14 @@ impl ProductRouteState {
         connections: Arc<dyn super::preview::PreviewConnections>,
     ) -> Self {
         self.preview_connections = Some(connections);
+        self
+    }
+
+    pub fn with_github_provider(
+        mut self,
+        github: Arc<crate::providers::github_host::BuiltInGithub>,
+    ) -> Self {
+        self.github_provider = Some(github);
         self
     }
 

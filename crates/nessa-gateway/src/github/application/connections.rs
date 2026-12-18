@@ -22,8 +22,8 @@ use super::ports::{
     GithubAuditEvent, GithubAuditRecord, GithubCaller, GithubReadFailure, GithubTokenStore,
 };
 use crate::github::domain::{
-    AccessToken, ConnectEnd, GithubReadKind, GithubRepository, GithubSignIn, GithubStatus,
-    GithubUserRead, GithubWriteKind,
+    AccessToken, ConnectEnd, GithubAccount, GithubReadKind, GithubRepository, GithubSignIn,
+    GithubStatus, GithubUserRead, GithubWriteKind,
 };
 use crate::timer::{within, Moment, Timer};
 
@@ -59,6 +59,34 @@ pub struct GithubWriteOutcome {
 }
 
 /// The sign-in, and what changes it.
+#[derive(Clone, Debug)]
+pub struct GithubLease {
+    generation: u64,
+    serial: u64,
+    pub account: GithubAccount,
+    pub token: AccessToken,
+}
+
+impl GithubLease {
+    #[cfg(all(test, unix))]
+    pub(crate) fn for_tests(account: GithubAccount, token: AccessToken) -> Self {
+        Self {
+            generation: 1,
+            serial: 1,
+            account,
+            token,
+        }
+    }
+}
+
+#[derive(Clone, Debug)]
+pub enum Renewed {
+    Valid,
+    Refreshed(GithubLease),
+    Gone,
+    Unknown,
+}
+
 pub struct GithubConnections {
     inner: Arc<Inner>,
 }
@@ -215,6 +243,14 @@ impl GithubConnections {
     /// Project a token only from the current unlock generation. Like `status`,
     /// this can perform one blocking stale-attempt cleanup audit.
     pub fn token(&self) -> Option<AccessToken> {
+        self.account_token().map(|(_, token)| token)
+    }
+
+    pub fn account_token(&self) -> Option<(GithubAccount, AccessToken)> {
+        self.lease().map(|lease| (lease.account, lease.token))
+    }
+
+    pub fn lease(&self) -> Option<GithubLease> {
         if self.inner.retire_stale().is_err() {
             tracing::error!("GitHub vault cleanup audit failed");
         }
@@ -223,8 +259,59 @@ impl GithubConnections {
             return None;
         }
         match &*state {
-            State::Connected { sign_in, .. } => Some(sign_in.token.clone()),
+            State::Connected {
+                generation,
+                serial,
+                sign_in,
+                ..
+            } => Some(GithubLease {
+                generation: *generation,
+                serial: *serial,
+                account: sign_in.account.clone(),
+                token: sign_in.token.clone(),
+            }),
             _ => None,
+        }
+    }
+
+    pub fn holds(&self, lease: &GithubLease) -> bool {
+        self.inner
+            .current_token(lease.generation, Some(lease.serial))
+            .is_ok()
+    }
+
+    pub async fn renew(&self, lease: &GithubLease) -> Renewed {
+        let Ok((_, held)) = self
+            .inner
+            .current_token(lease.generation, Some(lease.serial))
+        else {
+            return Renewed::Gone;
+        };
+        if held != lease.token {
+            return self.renewed(lease);
+        }
+        let checked = self.read_user(GithubUserRead::Installations).await;
+        if !self.holds(lease) {
+            return Renewed::Gone;
+        }
+        match checked {
+            Ok(_) => self.renewed(lease),
+            Err(GithubReadError::NotConnected)
+            | Err(GithubReadError::Api(GithubReadFailure::Unauthorized)) => Renewed::Gone,
+            Err(_) => Renewed::Unknown,
+        }
+    }
+
+    fn renewed(&self, lease: &GithubLease) -> Renewed {
+        match self.lease() {
+            Some(fresh) if fresh.generation == lease.generation && fresh.serial == lease.serial => {
+                if fresh.token == lease.token {
+                    Renewed::Valid
+                } else {
+                    Renewed::Refreshed(fresh)
+                }
+            }
+            _ => Renewed::Gone,
         }
     }
 

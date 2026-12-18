@@ -1,4 +1,11 @@
 export * from "./api.ts"
+export {
+  browserRuntimeDir,
+  startBrowserHost,
+  type BrowserHost,
+  type BrowserHostState,
+  type FakeTab,
+} from "./browser-host.ts"
 export { chaos } from "./chaos.ts"
 export { clock, mock, person, realCli } from "./fixtures.ts"
 export {

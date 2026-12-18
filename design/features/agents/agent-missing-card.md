@@ -90,7 +90,8 @@ reinstalls what they already have. That case gets its own few words.
   **Sign in** as the one strong action when the host can open the
   sign-in, and quiet **Retry** and **Close**. The key form, when offered,
   sits inside the card under the title row, and every action stays inside
-  the card.
+  the card. On a narrow card the buttons take one full row in equal widths
+  and Close sits in the top corner beside the title.
   Required scenarios: no-swap, sign-in-button, sign-in-card-in-chat, card-actions-wrap-full-width
 
 - **AGENTMISS-003**: When the host found an agent's program but refused it
@@ -116,8 +117,9 @@ reinstalls what they already have. That case gets its own few words.
   (`sign-in-card-in-chat`: the host cannot open the sign-in, so the key form
   shows inside the card) and `verification/eval/desktop/stories/agent-card-wrap.ts`
   (`card-actions-wrap-full-width`: in Chromium and WebKit the actions share the
-  title's row in a wide pane, and at 260 px they move under it and span its
-  width, inside the card); `[AGENTMISS-002|test|sign-in-button]` in
+  title's row in a wide pane with Close after them, and at 260 px they move
+  under it and span its width, inside the card, the buttons equally wide and
+  Close in the top corner on the title's first line, clear of the title); `[AGENTMISS-002|test|sign-in-button]` in
   `src/onboarding/ui/selected-agent-setup.test.tsx` (Sign in is the
   one strong action; the test gateway offers no sign-in account, so the window
   story cannot reach the button).

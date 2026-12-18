@@ -203,6 +203,8 @@ fn navigate_act_an_unsited_browser_tool_and_a_site_on_bash_are_not_stored() {
         ("browser_read", None),
         ("browser_screenshot", None),
         ("browser_tabs", None),
+        ("browser_screenshot", Some("wiki.corp.example")),
+        ("browser_tabs", Some("wiki.corp.example")),
         ("Bash", Some("wiki.corp.example")),
         ("browser_read", Some("localhost")),
         ("browser_read", Some("app.localhost")),

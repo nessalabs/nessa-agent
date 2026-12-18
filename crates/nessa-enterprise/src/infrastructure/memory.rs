@@ -1,13 +1,17 @@
 use crate::application::{
-    apply_in, found_in, holder_of_in, view_in, EnterpriseFeed, EnterpriseStore, StoreAnswer,
-    StoreFacts, StoreRead, StoreTransaction, StoreUnavailable, ViewAnswer, Writes,
+    apply_in, found_in, holder_of_in, view_in, AuditAppended, AuthorityAudit, EnterpriseFeed,
+    EnterpriseStore, StoreAnswer, StoreFacts, StoreRead, StoreTransaction, StoreUnavailable,
+    ViewAnswer, Writes,
 };
 use crate::domain::{
-    Actor, AuditEntry, Change, EnterpriseId, EnterpriseRecord, HeldMark, Revision,
+    Actor, AuditEntry, AuthorityAppend, AuthorityAuditEntry, AuthorityHistory, Change,
+    EnterpriseId, EnterpriseRecord, HeldMark, Revision,
 };
 use async_trait::async_trait;
+use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::OrganizationId;
 use std::collections::BTreeMap;
+use std::sync::Arc;
 use tokio::sync::Mutex;
 
 #[derive(Default)]
@@ -15,6 +19,7 @@ struct State {
     enterprises: BTreeMap<EnterpriseId, EnterpriseRecord>,
     audit: BTreeMap<EnterpriseId, Vec<AuditEntry>>,
     versions: BTreeMap<(EnterpriseId, Revision), EnterpriseRecord>,
+    authority_audit: AuthorityHistory,
 }
 
 #[derive(Debug)]
@@ -100,21 +105,24 @@ fn settled<T>(answer: Result<T, Broken>, failed: T) -> T {
 pub struct MemoryAuthority {
     state: Mutex<State>,
     max_age_ms: u64,
+    clock: Arc<dyn Clock>,
 }
 
 impl MemoryAuthority {
-    pub fn new(max_age_ms: u64) -> Self {
+    pub fn new(max_age_ms: u64, clock: Arc<dyn Clock>) -> Self {
         Self {
             state: Mutex::new(State::default()),
             max_age_ms,
+            clock,
         }
     }
 }
 
 #[async_trait]
 impl EnterpriseStore for MemoryAuthority {
-    async fn found(&self, record: EnterpriseRecord, actor: &Actor, now_ms: u64) -> StoreAnswer {
+    async fn found(&self, record: EnterpriseRecord, actor: &Actor) -> StoreAnswer {
         let mut state = self.state.lock().await;
+        let now_ms = self.clock.unix_milliseconds();
         settled(
             found_in(&mut *state, &record, actor, now_ms),
             StoreAnswer::Unavailable,
@@ -138,8 +146,17 @@ impl EnterpriseStore for MemoryAuthority {
         facts: StoreFacts<'_>,
     ) -> StoreAnswer {
         let mut state = self.state.lock().await;
+        let now_ms = self.clock.unix_milliseconds();
         settled(
-            apply_in(&mut *state, enterprise, expected, change, &facts),
+            apply_in(
+                &mut *state,
+                enterprise,
+                expected,
+                change,
+                &facts,
+                now_ms,
+                self.max_age_ms,
+            ),
             StoreAnswer::Unavailable,
         )
     }
@@ -189,5 +206,27 @@ impl EnterpriseFeed for MemoryAuthority {
             ),
             ViewAnswer::Unavailable,
         )
+    }
+}
+
+#[async_trait]
+impl AuthorityAudit for MemoryAuthority {
+    async fn append(&self, appends: Vec<AuthorityAppend>) -> AuditAppended {
+        let mut state = self.state.lock().await;
+        let at_ms = self.clock.unix_milliseconds();
+        let mut next = state.authority_audit.clone();
+        let mut numbers = Vec::new();
+        for append in appends {
+            match next.append(AuthorityAuditEntry::stamped(append, at_ms)) {
+                Ok(number) => numbers.push(number),
+                Err(impossible) => return AuditAppended::Refused(impossible),
+            }
+        }
+        state.authority_audit = next;
+        AuditAppended::Appended(numbers)
+    }
+
+    async fn read(&self) -> StoreRead<AuthorityHistory> {
+        Ok(self.state.lock().await.authority_audit.clone())
     }
 }

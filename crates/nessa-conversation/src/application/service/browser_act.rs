@@ -19,11 +19,11 @@ use nessa_sdk::domain::agent_execution::executions::Initiator;
 use serde_json::{json, Value};
 use tokio::sync::{broadcast, watch};
 
+use super::browser_card::{ask_browser_card, BrowserCard};
 use super::running::running_turn;
 use super::ConversationService;
-use crate::application::app_reviews::{
-    fits, new_review_id, ReviewAsk, ReviewEnd, APP_REVIEW_DEADLINE,
-};
+use crate::application::app_reviews::{ReviewAsk, APP_REVIEW_DEADLINE};
+use crate::application::BrowserCardAnswer;
 use crate::application::RulePrincipal;
 use crate::application::{
     open_browser_bridge, recheck_browser_send, BridgeRefusal, BrowserFacts, BrowserPolicyEvaluator,
@@ -173,7 +173,7 @@ impl ActClock for RuntimeActClock {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PersonAnswer {
-    Allow,
+    Allow { by: RulePrincipal },
     Deny,
     Stop,
     Unasked,
@@ -655,6 +655,10 @@ impl BrowserActs {
             self.release(flight);
             return Err("always_ask".to_owned());
         }
+        let PersonAnswer::Allow { by: answerer } = answer else {
+            self.release(flight);
+            return Err("not_asked".to_owned());
+        };
         let grant = match grant.answer() {
             Ok(grant) => grant,
             Err(_) => {
@@ -676,7 +680,7 @@ impl BrowserActs {
             self.rules.as_ref(),
             BrowserSend {
                 facts: BrowserFacts {
-                    principal: effect.principal,
+                    principal: answerer,
                     site: &effect.site,
                     agent_access: sites.access,
                     gateway_local: sites.gateway_local,
@@ -1149,40 +1153,26 @@ impl ConversationService {
             "url": effect.url.as_ref().map(|url| PublishedSite::from_page(url).as_str().to_owned()),
         })
         .to_string();
-        let apps = Arc::clone(&live.app_reviews);
-        let epoch = live.app_epoch;
+        let card = ask_browser_card(
+            Arc::clone(&live.app_reviews),
+            live.app_epoch,
+            BrowserCard {
+                ask: ReviewAsk::BrowserEffect,
+                execution: execution_id,
+                call: call_id,
+                tool: tool_name,
+                arguments: shown,
+            },
+            stop.clone(),
+        );
         let ask = async move {
-            let app = crate::application::McpAppRef {
-                execution_id,
-                tool_id: call_id,
-                instance_id: "nessa-agents".to_owned(),
-            };
-            let review = new_review_id();
-            if !fits(
-                &review,
-                ReviewAsk::BrowserEffect,
-                &app,
-                "nessa-agents",
-                tool_name,
-                &shown,
-            ) {
-                return PersonAnswer::Unasked;
-            }
-            let Ok(waiting) = apps.open(
-                epoch,
-                review,
-                ReviewAsk::BrowserEffect,
-                &app,
-                "nessa-agents",
-                tool_name,
-                &shown,
-            ) else {
-                return PersonAnswer::Stop;
-            };
-            match waiting.ended(APP_REVIEW_DEADLINE).await {
-                ReviewEnd::Allowed(_) | ReviewEnd::AllowedForApp(_) => PersonAnswer::Allow,
-                ReviewEnd::Denied(_) => PersonAnswer::Deny,
-                ReviewEnd::Expired | ReviewEnd::Withdrawn { .. } => PersonAnswer::Stop,
+            match card.await {
+                BrowserCardAnswer::Allow { by } | BrowserCardAnswer::AllowSite { by } => {
+                    PersonAnswer::Allow { by: by.principal() }
+                }
+                BrowserCardAnswer::Deny { .. } => PersonAnswer::Deny,
+                BrowserCardAnswer::Ended { .. } => PersonAnswer::Stop,
+                BrowserCardAnswer::NotShown { .. } => PersonAnswer::Unasked,
             }
         };
         acts.perform(effect, stop, ask).await
@@ -1371,7 +1361,9 @@ mod tests {
         let allowed = asked_host
             .perform(effect("full", 1), &mut stop, async move {
                 count.fetch_add(1, Ordering::SeqCst);
-                PersonAnswer::Allow
+                PersonAnswer::Allow {
+                    by: RulePrincipal::Owner,
+                }
             })
             .await
             .unwrap();
@@ -1396,9 +1388,15 @@ mod tests {
         assert_eq!(asked_host.runs(), 1);
         assert_eq!(asked.load(Ordering::SeqCst), 2);
 
-        let again = run(&asked_host, effect("full", 1), PersonAnswer::Allow)
-            .await
-            .unwrap();
+        let again = run(
+            &asked_host,
+            effect("full", 1),
+            PersonAnswer::Allow {
+                by: RulePrincipal::Owner,
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(again["outcome"], "ok");
         assert_eq!(asked_host.runs(), 1);
         assert_eq!(asked.load(Ordering::SeqCst), 2);
@@ -1410,7 +1408,9 @@ mod tests {
         let refused = bypass
             .perform(effect("skip", 1), &mut stop, async move {
                 seen.fetch_add(1, Ordering::SeqCst);
-                PersonAnswer::Allow
+                PersonAnswer::Allow {
+                    by: RulePrincipal::Owner,
+                }
             })
             .await;
         assert_eq!(refused.unwrap_err(), "always_ask");
@@ -1428,16 +1428,24 @@ mod tests {
         let outcome = host
             .perform(effect("late", 9), &mut stop, async move {
                 count.fetch_add(1, Ordering::SeqCst);
-                PersonAnswer::Allow
+                PersonAnswer::Allow {
+                    by: RulePrincipal::Owner,
+                }
             })
             .await
             .unwrap();
         assert_eq!(outcome["outcome"], "unconfirmed");
         assert_eq!(asked.load(Ordering::SeqCst), 0);
         assert_eq!(host.runs(), 0);
-        let again = run(&host, effect("late", 9), PersonAnswer::Allow)
-            .await
-            .unwrap();
+        let again = run(
+            &host,
+            effect("late", 9),
+            PersonAnswer::Allow {
+                by: RulePrincipal::Owner,
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(again["outcome"], "unconfirmed");
         assert_eq!(host.runs(), 0);
     }
@@ -1445,9 +1453,15 @@ mod tests {
     #[tokio::test]
     async fn spec_bact_002_a_document_mismatch_is_refused() {
         let host = host(ask_review(), Arc::new(IdlePermissionRules));
-        let outcome = run(&host, effect("stale", 9), PersonAnswer::Allow)
-            .await
-            .unwrap();
+        let outcome = run(
+            &host,
+            effect("stale", 9),
+            PersonAnswer::Allow {
+                by: RulePrincipal::Owner,
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(outcome["outcome"], "refused");
         assert_eq!(outcome["reason"], "document_mismatch");
         assert_eq!(host.runs(), 0);
@@ -1462,18 +1476,30 @@ mod tests {
     async fn spec_bact_004_a_lost_effect_is_unconfirmed() {
         let host = host(ask_review(), Arc::new(IdlePermissionRules));
         host.lose_next(PageFault::After);
-        let outcome = run(&host, effect("lost", 1), PersonAnswer::Allow)
-            .await
-            .unwrap();
+        let outcome = run(
+            &host,
+            effect("lost", 1),
+            PersonAnswer::Allow {
+                by: RulePrincipal::Owner,
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(outcome["outcome"], "unconfirmed");
         assert_eq!(host.runs(), 1);
         assert!(host
             .audits()
             .iter()
             .any(|row| row.after == "unconfirmed" && row.ran));
-        let again = run(&host, effect("lost", 1), PersonAnswer::Allow)
-            .await
-            .unwrap();
+        let again = run(
+            &host,
+            effect("lost", 1),
+            PersonAnswer::Allow {
+                by: RulePrincipal::Owner,
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(again["outcome"], "unconfirmed");
         assert_eq!(host.runs(), 1);
     }
@@ -1487,10 +1513,16 @@ mod tests {
             .perform(effect("race", 1), &mut stop, async move {
                 let (_tx, mut stop) = watch::channel(false);
                 let again = other
-                    .perform(effect("race", 1), &mut stop, async { PersonAnswer::Allow })
+                    .perform(effect("race", 1), &mut stop, async {
+                        PersonAnswer::Allow {
+                            by: RulePrincipal::Owner,
+                        }
+                    })
                     .await;
                 assert_eq!(again.unwrap_err(), "request_in_flight");
-                PersonAnswer::Allow
+                PersonAnswer::Allow {
+                    by: RulePrincipal::Owner,
+                }
             })
             .await
             .unwrap();
@@ -1508,7 +1540,9 @@ mod tests {
         let outcome = host
             .perform(effect("stop", 9), &mut stop, async move {
                 count.fetch_add(1, Ordering::SeqCst);
-                PersonAnswer::Allow
+                PersonAnswer::Allow {
+                    by: RulePrincipal::Owner,
+                }
             })
             .await
             .unwrap();
@@ -1661,7 +1695,15 @@ mod tests {
         let mut call = effect("wired", 1);
         call.url = Some(PageUrl::parse("https://wiki.corp.example/a?token=secret#frag").unwrap());
         let mut signals = host.subscribe();
-        let outcome = run(&host, call, PersonAnswer::Allow).await.unwrap();
+        let outcome = run(
+            &host,
+            call,
+            PersonAnswer::Allow {
+                by: RulePrincipal::Owner,
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(outcome["outcome"], "ok");
         assert!(!outcome.to_string().contains("secret"), "{outcome}");
         assert!(!outcome.to_string().contains('?'), "{outcome}");
@@ -1702,7 +1744,15 @@ mod tests {
             .unwrap(),
         );
         let mut signals = host.subscribe();
-        let outcome = run(&host, call, PersonAnswer::Allow).await.unwrap();
+        let outcome = run(
+            &host,
+            call,
+            PersonAnswer::Allow {
+                by: RulePrincipal::Owner,
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(outcome["outcome"], "ok");
         assert_eq!(outcome["steps"], 1);
         assert_eq!(host.runs(), 1);
@@ -1721,7 +1771,15 @@ mod tests {
             .unwrap(),
         );
         let mut signals = host.subscribe();
-        let outcome = run(&host, lost, PersonAnswer::Allow).await.unwrap();
+        let outcome = run(
+            &host,
+            lost,
+            PersonAnswer::Allow {
+                by: RulePrincipal::Owner,
+            },
+        )
+        .await
+        .unwrap();
         assert_eq!(outcome["outcome"], "unconfirmed");
         assert_eq!(host.runs(), 1);
         assert!(host.active_tabs().is_empty());
@@ -1736,7 +1794,14 @@ mod tests {
             true,
             true,
         ));
-        let refused = run(&off, effect("off", 1), PersonAnswer::Allow).await;
+        let refused = run(
+            &off,
+            effect("off", 1),
+            PersonAnswer::Allow {
+                by: RulePrincipal::Owner,
+            },
+        )
+        .await;
         assert_eq!(refused.unwrap_err(), "browser_off");
         assert_eq!(off.runs(), 0);
         let denied = wired(scripted(
@@ -1744,7 +1809,14 @@ mod tests {
             false,
             true,
         ));
-        let refused = run(&denied, effect("denied", 1), PersonAnswer::Allow).await;
+        let refused = run(
+            &denied,
+            effect("denied", 1),
+            PersonAnswer::Allow {
+                by: RulePrincipal::Owner,
+            },
+        )
+        .await;
         assert_eq!(refused.unwrap_err(), "host_denied");
         assert_eq!(denied.runs(), 0);
         let private = wired(scripted(
@@ -1752,7 +1824,14 @@ mod tests {
             true,
             false,
         ));
-        let refused = run(&private, effect("private", 1), PersonAnswer::Allow).await;
+        let refused = run(
+            &private,
+            effect("private", 1),
+            PersonAnswer::Allow {
+                by: RulePrincipal::Owner,
+            },
+        )
+        .await;
         assert_eq!(refused.unwrap_err(), "unknown_tab");
         assert_eq!(private.runs(), 0);
         let shared_link = Arc::new(scripted(
@@ -1771,7 +1850,14 @@ mod tests {
         );
         let mut call = effect("shared", 1);
         call.principal = RulePrincipal::Grant;
-        let refused = run(&shared, call, PersonAnswer::Allow).await;
+        let refused = run(
+            &shared,
+            call,
+            PersonAnswer::Allow {
+                by: RulePrincipal::Owner,
+            },
+        )
+        .await;
         assert_eq!(refused.unwrap_err(), "use_refused");
         assert_eq!(shared.runs(), 0);
         assert!(shared_link
@@ -1780,5 +1866,15 @@ mod tests {
             .unwrap()
             .iter()
             .all(|op| op != "navigate" && op != "act"));
+        let refused = run(
+            &shared,
+            effect("guest", 1),
+            PersonAnswer::Allow {
+                by: RulePrincipal::Grant,
+            },
+        )
+        .await;
+        assert_eq!(refused.unwrap_err(), "use_refused");
+        assert_eq!(shared.runs(), 0);
     }
 }

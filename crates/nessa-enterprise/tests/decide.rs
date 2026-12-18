@@ -6,12 +6,14 @@ use nessa_enterprise::domain::{
     decide, Acceptance, Actor, AdminSet, Admins, Change, ChangeFacts, Commit, Decision,
     EnterpriseRecord, InviteStatus, JoiningPeople, JoiningPerson, Milliseconds, OrgHolder, OrgName,
     OrgPolicy, OrgState, Permission, PersonId, Refusal, Revision, ShareSubject, Standing,
+    LEAVE_MARGIN_MS,
 };
 use std::collections::{BTreeMap, BTreeSet, HashSet, VecDeque};
 
 const EXPIRES: u64 = 1_000;
 const BEFORE: u64 = 0;
 const AFTER: u64 = 2_000;
+const MAX_AGES: [u64; 2] = [1_000, 7_000];
 const MAX_DEPTH: usize = 5;
 
 fn pa() -> PersonId {
@@ -364,7 +366,7 @@ fn run(
     actor: &Actor,
     change: &Change,
     permission: Permission,
-    now_ms: u64,
+    (now_ms, max_age_ms): (u64, u64),
     holder: &dyn Fn(&OrganizationId) -> OrgHolder,
 ) -> Decision {
     decide(
@@ -375,9 +377,20 @@ fn run(
             actor,
             permission,
             now_ms,
+            max_age_ms,
             holder,
         },
     )
+}
+
+fn instants(record: &EnterpriseRecord) -> Vec<u64> {
+    let mut instants = vec![BEFORE, AFTER];
+    for row in record.orgs() {
+        if let Some(due) = row.leave_due_at_ms() {
+            instants.extend([due.get(), due.get() + 1]);
+        }
+    }
+    instants
 }
 
 fn after_steps(mut record: EnterpriseRecord, steps: Vec<(Actor, Change)>) -> EnterpriseRecord {
@@ -393,7 +406,7 @@ fn after_steps(mut record: EnterpriseRecord, steps: Vec<(Actor, Change)>) -> Ent
             &actor,
             &change,
             permission,
-            BEFORE,
+            (BEFORE, MAX_AGES[0]),
             &holder,
         ) {
             Decision::Committed(commit) => record = commit.record,
@@ -465,13 +478,17 @@ fn reachable() -> Vec<EnterpriseRecord> {
                 checked_at: record.revision(),
             };
             let holder = |organization: &OrganizationId| true_holder(&record, organization);
+            let now_ms = match change {
+                Change::FinishLeave { .. } => instants(&record).into_iter().max().unwrap_or(BEFORE),
+                _ => BEFORE,
+            };
             if let Decision::Committed(commit) = run(
                 &record,
                 record.revision(),
                 actor,
                 change,
                 permission,
-                BEFORE,
+                (now_ms, MAX_AGES[0]),
                 &holder,
             ) {
                 let Commit {
@@ -495,6 +512,22 @@ enum Expect {
     Commit,
     Unchanged,
     Refused(Refusal),
+}
+
+impl Expect {
+    fn or_unchanged(self, unchanged: bool) -> Self {
+        match self {
+            Self::Commit if unchanged => Self::Unchanged,
+            other => other,
+        }
+    }
+
+    fn then_refused(self, fails: bool, refusal: Refusal) -> Self {
+        match self {
+            Self::Commit if fails => Self::Refused(refusal),
+            other => other,
+        }
+    }
 }
 
 fn first(steps: &[(bool, Refusal)]) -> Option<Refusal> {
@@ -629,12 +662,11 @@ fn oracle(
             )
         }
         Change::Leave { organization } | Change::RemoveOrg { organization } => refused(
-            first(&[
-                (record.is_of_one(), Refusal::EnterpriseOfOne),
-                (!record.is_joined(organization), Refusal::NotJoined),
-            ]),
+            first(&[(record.is_of_one(), Refusal::EnterpriseOfOne)]),
             Expect::Commit,
-        ),
+        )
+        .or_unchanged(record.org_state(organization) == Some(OrgState::Leaving))
+        .then_refused(!record.is_joined(organization), Refusal::NotJoined),
         Change::FinishLeave {
             organization,
             next_of_one,
@@ -643,6 +675,13 @@ fn oracle(
                 (
                     record.org_state(organization) != Some(OrgState::Leaving),
                     Refusal::NotLeaving,
+                ),
+                (
+                    record
+                        .org(organization)
+                        .and_then(|row| row.leave_due_at_ms())
+                        .is_none_or(|due| now_ms <= due.get()),
+                    Refusal::LeaveNotDue,
                 ),
                 (next_of_one == record.id(), Refusal::EnterpriseIdTaken),
             ]),
@@ -930,11 +969,25 @@ fn holds_after_commit(
             );
             assert_eq!(alone.offers().count(), 0);
             let carried = before.carry_of(organization);
+            let facts = |person: &nessa_enterprise::domain::PersonRecord| {
+                (
+                    person.id().clone(),
+                    person.bindings().cloned().collect::<Vec<_>>(),
+                    person.email().cloned(),
+                    person.display_name().clone(),
+                    person.standing(),
+                )
+            };
             for member in &carried {
                 assert_eq!(
-                    alone.person(member),
-                    before.person(member),
+                    alone.person(member).map(facts),
+                    before.person(member).map(facts),
                     "person ids are never remapped"
+                );
+                assert_eq!(
+                    alone.person(member).map(|person| person.changed_at()),
+                    before.person(member).map(|_| Revision::FIRST),
+                    "the new record's history starts at its first revision"
                 );
             }
             assert!(
@@ -1234,6 +1287,43 @@ fn holders(record: &EnterpriseRecord, change: &Change) -> Vec<OrgHolder> {
     }
 }
 
+fn holds_leave_due(
+    before: &EnterpriseRecord,
+    after: &EnterpriseRecord,
+    change: &Change,
+    now_ms: u64,
+    max_age_ms: u64,
+) {
+    for row in after.orgs() {
+        let due = row.leave_due_at_ms();
+        assert_eq!(
+            due.is_some(),
+            row.state() == OrgState::Leaving,
+            "a leave due time is kept exactly while Leaving after {change:?}"
+        );
+        let started_here = matches!(
+            change,
+            Change::Leave { organization } | Change::RemoveOrg { organization }
+                if organization == row.organization()
+        );
+        let was = before
+            .org(row.organization())
+            .and_then(|kept| kept.leave_due_at_ms());
+        if started_here {
+            assert_eq!(
+                due.map(|due| due.get()),
+                Some(now_ms + max_age_ms + LEAVE_MARGIN_MS),
+                "a leave's due time is its commit time plus the maximum age then in force plus the margin"
+            );
+        } else if due.is_some() {
+            assert_eq!(
+                due, was,
+                "only the commit that starts a leave stamps its due time"
+            );
+        }
+    }
+}
+
 fn check_all(records: &[EnterpriseRecord], person_rule: bool) -> usize {
     let mut checked = 0;
     for record in records {
@@ -1254,7 +1344,10 @@ fn check_all(records: &[EnterpriseRecord], person_rule: bool) -> usize {
             }
             for holder in holders(record, &change) {
                 let lookup = |_: &OrganizationId| holder.clone();
-                for now_ms in [BEFORE, AFTER] {
+                for (now_ms, max_age_ms) in instants(record)
+                    .into_iter()
+                    .flat_map(|now_ms| MAX_AGES.map(|max_age_ms| (now_ms, max_age_ms)))
+                {
                     let fresh = record.revision();
                     let cases = [
                         (previous, fresh, true),
@@ -1268,7 +1361,13 @@ fn check_all(records: &[EnterpriseRecord], person_rule: bool) -> usize {
                             checked_at,
                         };
                         let decision = run(
-                            record, expected, &actor, &change, permission, now_ms, &lookup,
+                            record,
+                            expected,
+                            &actor,
+                            &change,
+                            permission,
+                            (now_ms, max_age_ms),
+                            &lookup,
                         );
                         checked += 1;
                         if expected != fresh || checked_at != fresh {
@@ -1288,6 +1387,7 @@ fn check_all(records: &[EnterpriseRecord], person_rule: bool) -> usize {
                         match (oracle(record, &actor, &change, &holder, now_ms), &decision) {
                             (Expect::Commit, Decision::Committed(after)) => {
                                 holds_after_commit(record, after, &change, &holder);
+                                holds_leave_due(record, &after.record, &change, now_ms, max_age_ms);
                                 holds_carry_exactly(record, &after.record, &actor, &change);
                             }
                             (Expect::Unchanged, Decision::Unchanged) => {}
@@ -1392,7 +1492,7 @@ fn an_org_joins_only_while_no_other_enterprise_holds_it() {
             &actor,
             &change,
             permission,
-            BEFORE,
+            (BEFORE, MAX_AGES[0]),
             &holder,
         ) {
             Decision::Committed(next) => current = next.record,
@@ -1419,9 +1519,25 @@ fn an_org_joins_only_while_no_other_enterprise_holds_it() {
             &Actor::Organization(o1()),
             &again,
             permission,
-            BEFORE,
+            (BEFORE, MAX_AGES[0]),
             &alone
         ),
         Decision::Refused(Refusal::OrganizationNotFree)
     );
+}
+
+#[test]
+fn spec_entdir_007_person_stamps_never_pass_the_record() {
+    let records = reachable();
+    assert!(records
+        .iter()
+        .any(|record| record.is_of_one() && record.people().count() > 1));
+    for record in &records {
+        for person in record.people() {
+            assert!(
+                person.changed_at() <= record.revision(),
+                "a person changed after the record's own revision would refuse every later directory page"
+            );
+        }
+    }
 }

@@ -24,17 +24,30 @@ pub enum Flag {
     /// The Library listing's drain does not run, so a chat marked owed stays
     /// owed: a fault between a commit and its drain.
     ArtifactDrainHeld,
+    /// The access registry that product admission reads answers that it
+    /// cannot answer now: a session store outage.
+    AccessUnavailable,
+    /// Cedar, as product admission asks it, answers that it cannot evaluate
+    /// now: a policy store outage.
+    PolicyUnavailable,
 }
 
 impl Flag {
     /// Every flag.
-    pub const ALL: [Flag; 2] = [Flag::StoreFenceOff, Flag::ArtifactDrainHeld];
+    pub const ALL: [Flag; 4] = [
+        Flag::StoreFenceOff,
+        Flag::ArtifactDrainHeld,
+        Flag::AccessUnavailable,
+        Flag::PolicyUnavailable,
+    ];
 
     /// The flag's name in `faults.json`.
     pub fn name(self) -> &'static str {
         match self {
             Flag::StoreFenceOff => "store-fence-off",
             Flag::ArtifactDrainHeld => "artifact-drain-held",
+            Flag::AccessUnavailable => "access-unavailable",
+            Flag::PolicyUnavailable => "policy-unavailable",
         }
     }
 

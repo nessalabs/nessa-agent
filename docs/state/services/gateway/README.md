@@ -53,7 +53,6 @@ flowchart TB
 
 - [GitHub reads](github-reads.md)
 - [Share one GitHub budget and answer cache per sign-in](github-read-budget.md)
-- [Start a GitHub issue scan on GitHub's clock](issue-scan-clock.md)
 - [Background tasks](background-tasks.md)
 - [External event admission](external-events.md)
 - [Attachments and content](attachments/README.md)
@@ -86,6 +85,7 @@ models link back to the source that owns those decisions.
 - [Pair a device through current receiver holding](device-pairing.md)
 - [Pair a phone introduced by its Nessa Cloud account](account-introduced-phone.md)
 - [Tell the owner which phones are waiting](pairing-waiting.md)
+- [Answer a store outage as a wait, not a sign-out](admission-answers.md)
 - [Pair a gateway as the same person and recover attribution](same-person.md)
 - [Release a native connection pool slot](pool-membership.md)
 - [Install the gateway's release on a new cloud box](cloud-box-install.md)

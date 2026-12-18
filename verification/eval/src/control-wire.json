@@ -6,13 +6,18 @@
   "faults": {
     "jitter": { "seed": 7, "maxMs": 40 },
     "slowStore": { "seed": 7, "maxMs": 40 },
-    "flags": ["store-fence-off", "artifact-drain-held"],
+    "flags": [
+      "store-fence-off",
+      "artifact-drain-held",
+      "access-unavailable",
+      "policy-unavailable"
+    ],
     "frames": { "delayMs": [0, 40] },
     "seq": 1
   },
   "ack": {
     "pid": 4242,
-    "features": ["sim-clock", "slow-store", "flags", "login-shell", "model-choices"],
+    "features": ["sim-clock", "slow-store", "flags", "login-shell", "model-choices", "catalog-agents"],
     "clock": 2,
     "faults": 1,
     "refused": []

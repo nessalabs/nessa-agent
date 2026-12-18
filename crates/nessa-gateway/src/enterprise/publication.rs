@@ -104,6 +104,37 @@ pub fn listed_as_ours(
         .collect()
 }
 
+pub struct Members {
+    pub listed: BTreeMap<PrincipalId, PersonId>,
+    pub unlisted: Vec<MemberBinding>,
+}
+
+pub fn members_of(
+    view: &EnterpriseView,
+    organization: &OrganizationId,
+    own: &OwnFacts,
+    people: &[RegistryPerson],
+) -> Members {
+    let ours = listed_as_ours(view, organization);
+    let mut members = Members {
+        listed: BTreeMap::new(),
+        unlisted: Vec::new(),
+    };
+    for person in people {
+        let Ok(member) = member_binding(view.identity(), own, person) else {
+            tracing::warn!("a member's sign-in does not make an enterprise binding");
+            continue;
+        };
+        match ours.get(&member.binding) {
+            Some(found) => {
+                members.listed.insert(member.principal, found.clone());
+            }
+            None => members.unlisted.push(member),
+        }
+    }
+    members
+}
+
 pub fn asked_teams(view: &EnterpriseView, organization: &OrganizationId) -> BTreeSet<GroupId> {
     view.offers()
         .iter()

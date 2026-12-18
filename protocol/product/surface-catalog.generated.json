@@ -1922,6 +1922,20 @@
       "destructive": false
     },
     {
+      "name": "directory.search",
+      "params": "DirectorySearchParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "directory.teams",
+      "params": "DirectoryTeamsParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "org.linkStatus",
       "params": null,
       "grant": "conversation.write",

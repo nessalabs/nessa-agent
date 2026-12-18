@@ -278,8 +278,8 @@ export default story(
           )
           const localPeopleText = (await localPeople.textContent()) ?? ""
           assert.ok(
-            localPeopleText.includes("local workspace") &&
-              localPeopleText.includes("no one else to add"),
+            localPeopleText.includes("This Mac is just for you.") &&
+              localPeopleText.includes("Join an organization to invite people."),
             `People on This Mac explains why invites are unavailable: ${localPeopleText}`,
           )
           await localPeople.locator("[data-join-organization]").waitFor({

@@ -43,6 +43,8 @@ pub struct IssueComment {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct GithubIssue {
     pub handle: String,
+    pub node: String,
+    pub transferred_from: Option<u64>,
     pub repository: u64,
     pub repository_name: String,
     pub number: u64,

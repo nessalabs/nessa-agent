@@ -64,7 +64,7 @@ pub(super) async fn project_admission(
 ) -> Result<(AuthenticatedSession, Option<Box<AccessSnapshot>>), &'static str> {
     let (current, Standing::Registry(before)) = current_identity(state, session)
         .await
-        .map_err(|_| "unauthorized")?
+        .map_err(super::socket::admission_code)?
     else {
         return Err("forbidden");
     };
@@ -130,7 +130,7 @@ pub(super) async fn project_admission(
     match purpose {
         Purpose::Board(version, registration, _) => {
             if view.state != SourceState::Armed
-                || view.kind != SourceKind::Provider(registration)
+                || view.kind.mirrored_by() != Some(registration.to_string())
                 || view.row.as_ref().map(|row| row.version) != Some(version)
             {
                 return Err("issue_source_stale");
@@ -153,7 +153,7 @@ pub(super) async fn project_admission(
     }
     let (latest, Standing::Registry(after)) = current_identity(state, &current)
         .await
-        .map_err(|_| "unauthorized")?
+        .map_err(super::socket::admission_code)?
     else {
         return Err("forbidden");
     };
@@ -295,7 +295,13 @@ pub(super) async fn guarded(
     let access = state
         .admission_hold(session.context().credential_id())
         .await
-        .map_err(|_| "forbidden")?
+        .map_err(|error| {
+            if error.is_momentary() {
+                "temporarily_unavailable"
+            } else {
+                "forbidden"
+            }
+        })?
         .ok_or("temporarily_unavailable")?;
     if launch.is_some() && !unchanged(launch, &access.snapshot) {
         return Err("forbidden");

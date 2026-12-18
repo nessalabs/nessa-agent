@@ -1,7 +1,7 @@
 use super::state::{GuestRoutes, ProductRouteState};
 use crate::guest_bridge::application::BridgeEnd;
 use nessa_auth::adapters::guest_roster::GuestSlot;
-use nessa_auth::application::ports::AccessError;
+use nessa_auth::application::ports::{AccessError, AccessRefusal};
 use nessa_auth::application::session::{
     AuthenticatedSession, RefusedSignIn, SessionEnd, SessionEvent, SessionJournal, SessionKind,
     SessionRecord,
@@ -177,15 +177,17 @@ pub(super) fn refused_sign_in(state: &ProductRouteState, refused: &RefusedSignIn
 }
 
 const fn refusal_code(error: AccessError) -> Option<&'static str> {
-    match error {
-        AccessError::InvalidCredential => Some("invalid_credential"),
-        AccessError::Denied => Some("denied"),
-        AccessError::CredentialRevoked => Some("credential_revoked"),
-        AccessError::CredentialExpired => Some("credential_expired"),
-        AccessError::InactiveMembership => Some("inactive_membership"),
-        AccessError::IdentityMismatch => Some("identity_mismatch"),
-        AccessError::StaleRevision | AccessError::Unavailable | AccessError::Unsupported => None,
-    }
+    let Some(refusal) = error.refusal() else {
+        return None;
+    };
+    Some(match refusal {
+        AccessRefusal::InvalidCredential => "invalid_credential",
+        AccessRefusal::Denied => "denied",
+        AccessRefusal::CredentialRevoked => "credential_revoked",
+        AccessRefusal::CredentialExpired => "credential_expired",
+        AccessRefusal::InactiveMembership => "inactive_membership",
+        AccessRefusal::IdentityMismatch => "identity_mismatch",
+    })
 }
 
 fn spawn_record(journal: Arc<dyn SessionJournal>, record: SessionRecord) {

@@ -1,11 +1,14 @@
 use super::publication::{OrgKeys, OrgPublication, ShareSubject};
 use super::values::{
-    Binding, EnterpriseId, EnterpriseName, IdentitySource, InviteId, OrgName, OrgPolicy, OrgState,
-    PersonId, Revision, Standing, VerifiedEmail,
+    Binding, EnterpriseId, EnterpriseName, IdentitySource, InviteId, Milliseconds, OrgName,
+    OrgPolicy, OrgState, PersonId, Revision, Standing, VerifiedEmail,
 };
+use nessa_auth::domain::org_statement::CLOCK_SKEW_MS;
 use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
+
+pub const LEAVE_MARGIN_MS: u64 = 2 * CLOCK_SKEW_MS;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct PersonRecord {
@@ -68,9 +71,14 @@ pub struct OrgRow {
     pub(crate) keys: OrgKeys,
     pub(crate) origin: Option<HttpOrigin>,
     pub(crate) state: OrgState,
+    pub(crate) leave_due_at_ms: Option<Milliseconds>,
 }
 
 impl OrgRow {
+    pub fn leave_due_at_ms(&self) -> Option<Milliseconds> {
+        self.leave_due_at_ms
+    }
+
     pub fn organization(&self) -> &OrganizationId {
         &self.organization
     }
@@ -278,6 +286,7 @@ impl EnterpriseRecord {
             keys: start.keys,
             origin: start.origin,
             state: OrgState::Joined,
+            leave_due_at_ms: None,
         };
         Self {
             id: start.id,
@@ -310,7 +319,15 @@ impl EnterpriseRecord {
         let people: BTreeMap<PersonId, PersonRecord> = carried
             .iter()
             .filter_map(|person| served.people.get(person))
-            .map(|found| (found.id.clone(), found.clone()))
+            .map(|found| {
+                (
+                    found.id.clone(),
+                    PersonRecord {
+                        changed_at: Revision::FIRST,
+                        ..found.clone()
+                    },
+                )
+            })
             .collect();
         Self {
             id: id.clone(),

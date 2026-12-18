@@ -216,6 +216,19 @@ pub(crate) enum MirrorOutcome {
     Unavailable,
 }
 
+impl MirrorOutcome {
+    pub(crate) fn recorded(self) -> Option<nessa_issues::application::SyncOutcome> {
+        use nessa_issues::application::SyncOutcome;
+        match self {
+            Self::Complete => Some(SyncOutcome::Complete),
+            Self::Paging => Some(SyncOutcome::Paging),
+            Self::Revoked => Some(SyncOutcome::Unauthorized),
+            Self::Unavailable => Some(SyncOutcome::Unreachable),
+            Self::SourceMoved => None,
+        }
+    }
+}
+
 pub(super) async fn exchange(
     input: impl AsyncWrite + Unpin + Send + 'static,
     output: impl AsyncRead + Unpin + Send + 'static,
@@ -255,6 +268,7 @@ pub(super) async fn exchange(
                 scopes: &source.scopes,
                 at: mirror.at,
                 admitted: scope.map(|scope| scope.admitted),
+                confirm_revoked: None,
                 check_only: mirror.check_only,
             };
             let audit = mirror.audit.insert(MirrorAudit::default());
@@ -300,6 +314,7 @@ pub(crate) struct MirrorRun<'a, 'b> {
     pub scopes: &'a [String],
     pub at: i64,
     pub admitted: Option<&'b (dyn Fn() -> futures_util::future::BoxFuture<'b, bool> + Sync)>,
+    pub confirm_revoked: Option<&'b (dyn Fn() -> futures_util::future::BoxFuture<'b, bool> + Sync)>,
     pub check_only: bool,
 }
 
@@ -393,6 +408,12 @@ impl MirrorRun<'_, '_> {
     }
 
     async fn release(&self, revoked: &[String], audit: &mut MirrorAudit) {
+        if let Some(confirm) = self.confirm_revoked {
+            if !confirm().await {
+                audit.outcome = MirrorOutcome::Unavailable;
+                return;
+            }
+        }
         let kept = self
             .scopes
             .iter()

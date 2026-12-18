@@ -130,16 +130,17 @@ impl AdmitDelivery<'_> {
         &self,
         target: &Target,
     ) -> Result<AccessHold, AdmissionFailure> {
-        let credential = self
-            .credentials
-            .hold(&target.credential)
-            .await
-            .map_err(|error| match error {
-                AccessError::Unavailable | AccessError::StaleRevision => {
-                    AdmissionFailure::Unavailable
-                }
-                _ => AdmissionFailure::Refused,
-            })?;
+        let credential =
+            self.credentials
+                .hold(&target.credential)
+                .await
+                .map_err(|error: AccessError| {
+                    if error.is_momentary() {
+                        AdmissionFailure::Unavailable
+                    } else {
+                        AdmissionFailure::Refused
+                    }
+                })?;
         validate_target_snapshot(
             &credential.snapshot,
             target,

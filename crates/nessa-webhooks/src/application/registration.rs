@@ -268,18 +268,12 @@ impl RegisterWebhook<'_> {
             .admission
             .hold(credential.id())
             .await
-            .map_err(|error| match error {
-                AccessError::Unavailable
-                | AccessError::StaleRevision
-                | AccessError::Unsupported => {
+            .map_err(|error: AccessError| {
+                if error.is_momentary() {
                     RegistrationFailure::Auth(CredentialAdminError::Unavailable)
+                } else {
+                    RegistrationFailure::Stopped
                 }
-                AccessError::InvalidCredential
-                | AccessError::Denied
-                | AccessError::CredentialRevoked
-                | AccessError::CredentialExpired
-                | AccessError::InactiveMembership
-                | AccessError::IdentityMismatch => RegistrationFailure::Stopped,
             })?;
         let revocation = hold
             .snapshot

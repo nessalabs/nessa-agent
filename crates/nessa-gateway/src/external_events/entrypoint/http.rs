@@ -12,7 +12,6 @@ use axum::{
 };
 use base64::{engine::general_purpose::STANDARD, Engine};
 use hmac::{Hmac, Mac};
-use nessa_auth::application::ports::AccessError;
 use nessa_sdk::application::agent_execution::commands::MutationFailure;
 use serde::Deserialize;
 use serde_json::json;
@@ -167,7 +166,7 @@ async fn receive(State(state): State<Arc<Ingress>>, request: Request<Body>) -> R
             Json(json!({"executionId": receipt.execution_id, "status": "dispatched"})),
         )
             .into_response(),
-        Err(AdmissionFailure::Access(AccessError::Unavailable)) => {
+        Err(AdmissionFailure::Access(error)) if error.is_momentary() => {
             failure(StatusCode::SERVICE_UNAVAILABLE, "authority_unavailable")
         }
         Err(AdmissionFailure::Access(_)) => failure(StatusCode::FORBIDDEN, "forbidden"),

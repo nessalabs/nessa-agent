@@ -22,7 +22,6 @@ use crate::conversation::application::{
     RequestShape,
 };
 use nessa_auth::application::group_admin::{OwnerReach, ReachedGroup, ReachingPerson};
-use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{AppNamespace, Owner, OwnerRef};
 use nessa_protocol::product::generated::{
@@ -65,10 +64,10 @@ pub(super) async fn dispatch(
     };
     let reach = match groups.owners(context.organization_id(), you).await {
         Ok(reach) => reach,
-        Err(AccessError::Denied | AccessError::InactiveMembership) => {
-            return failure(&frame.id, ChannelErrorCode::Forbidden.as_str())
+        Err(error) if error.is_momentary() => {
+            return failure(&frame.id, ChannelErrorCode::TemporarilyUnavailable.as_str())
         }
-        Err(_) => return failure(&frame.id, ChannelErrorCode::TemporarilyUnavailable.as_str()),
+        Err(_) => return failure(&frame.id, ChannelErrorCode::Forbidden.as_str()),
     };
     let yours = WorkOwner {
         kind: "person".to_owned(),

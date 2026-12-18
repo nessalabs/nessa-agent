@@ -2,6 +2,7 @@ mod common;
 
 use common::*;
 use nessa_deployment::Epoch;
+use nessa_enterprise::application::Answer;
 use nessa_enterprise::application::{EnterpriseSigner, SignedView};
 use nessa_enterprise::domain::AuthorityRotation;
 use nessa_enterprise::domain::{
@@ -9,7 +10,7 @@ use nessa_enterprise::domain::{
     MAX_KEPT_ROTATIONS,
 };
 use nessa_enterprise::infrastructure::signer::{receive, AuthoritySigner};
-use nessa_enterprise::infrastructure::wire::{decode_response, encode_response, Answer, Response};
+use nessa_enterprise::infrastructure::wire::{decode_response, encode_response, Response};
 use nessa_secrets::application::{
     rotating_signer_key, KeyWraps, SealedReads, SealedRow, SealedRows, SecretError, SecretStore,
     SignerError,

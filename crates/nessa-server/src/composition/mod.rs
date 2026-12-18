@@ -79,8 +79,6 @@ mod issue_notes;
 #[cfg(unix)]
 mod issue_tools;
 mod issues;
-#[cfg(all(unix, feature = "github-issue-provider"))]
-pub use issues::provider::run_github_issue_provider;
 #[cfg(unix)]
 mod keyed_profile;
 mod leader;

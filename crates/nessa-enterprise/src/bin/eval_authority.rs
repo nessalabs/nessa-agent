@@ -7,23 +7,23 @@ use axum::routing::{get, post};
 use axum::{Json, Router};
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_enterprise::application::{
-    Authority, BindAnswer, EnterpriseFeed, EnterpriseIdSource, EnterpriseStore, SignedView,
-    StoreAnswer, StoreFacts, StoreRead, ViewAnswer,
+    AuthorityCalls, Call, Caller, EnterpriseFeed, EnterpriseIdSource, EnterpriseSigner,
+    EnterpriseStore, StoreAnswer, StoreFacts, StoreRead, ViewAnswer,
 };
 use nessa_enterprise::domain::{
     Actor, AuditCause, AuditEntry, AuditOutcome, Binding, Change, ClientId, EnterpriseId,
     EnterpriseName, EnterpriseOfOne, EnterpriseRecord, Founder, HeldMark, IdentitySource, InviteId,
     Issuer, MembershipSource, OrgKeys, OrgName, PersonId, Refusal, Revision, ServedEnterprise,
-    Subject, DEFAULT_MAX_AGE_MS, SIGNATURE_BYTES,
+    Subject, DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
-use nessa_enterprise::infrastructure::wire::{
-    decode_request, encode_response, AdminChange, Answer, Call, ErrorCode, Request, Response,
-};
+use nessa_enterprise::infrastructure::signer::AuthoritySigner;
+use nessa_enterprise::infrastructure::wire::{decode_request, encode_response, Request, Response};
 use nessa_timer::clock;
 use serde::Deserialize;
 use serde_json::{json, Value};
@@ -151,8 +151,8 @@ struct FaultyStore {
 
 #[async_trait]
 impl EnterpriseStore for FaultyStore {
-    async fn found(&self, record: EnterpriseRecord, actor: &Actor, now_ms: u64) -> StoreAnswer {
-        self.inner.found(record, actor, now_ms).await
+    async fn found(&self, record: EnterpriseRecord, actor: &Actor) -> StoreAnswer {
+        self.inner.found(record, actor).await
     }
 
     async fn read(&self, enterprise: &EnterpriseId) -> StoreRead<Option<EnterpriseRecord>> {
@@ -189,10 +189,29 @@ impl EnterpriseStore for FaultyStore {
     }
 }
 
+struct FaultyFeed {
+    inner: Arc<dyn EnterpriseFeed>,
+    faults: Arc<Faults>,
+}
+
+#[async_trait]
+impl EnterpriseFeed for FaultyFeed {
+    async fn view(
+        &self,
+        organization: &OrganizationId,
+        after: Option<HeldMark>,
+        now_ms: u64,
+    ) -> ViewAnswer {
+        let age = u64::try_from(self.faults.view_age_ms.load(Ordering::SeqCst)).unwrap_or(0);
+        self.inner
+            .view(organization, after, now_ms.saturating_sub(age))
+            .await
+    }
+}
+
 struct Host {
-    authority: Authority,
+    calls: AuthorityCalls,
     store: Arc<dyn EnterpriseStore>,
-    feed: Arc<dyn EnterpriseFeed>,
     faults: Arc<Faults>,
     founded: Vec<EnterpriseId>,
     enterprise: EnterpriseId,
@@ -200,6 +219,14 @@ struct Host {
     orgs: Vec<(OrganizationId, EnterpriseId)>,
     max_age_ms: u64,
     boot: String,
+}
+
+struct WallClock;
+
+impl Clock for WallClock {
+    fn unix_milliseconds(&self) -> u64 {
+        wall_ms()
+    }
 }
 
 fn wall_ms() -> u64 {
@@ -210,263 +237,17 @@ fn wall_ms() -> u64 {
     u64::try_from(wall).unwrap_or(u64::MAX)
 }
 
-impl Host {
-    fn now_ms(&self) -> u64 {
-        wall_ms()
-    }
-
-    fn issued_at_ms(&self) -> u64 {
-        let age = u64::try_from(self.faults.view_age_ms.load(Ordering::SeqCst)).unwrap_or(0);
-        wall_ms().saturating_sub(age)
-    }
-}
-
-fn refused(refusal: Refusal) -> Answer {
-    error(ErrorCode::Refused(refusal), refusal.as_str())
-}
-
-fn error(code: ErrorCode, message: &str) -> Answer {
-    Answer::Error {
-        code,
-        message: message.to_owned(),
-    }
-}
-
-fn written(answer: StoreAnswer, conflict: ErrorCode) -> Answer {
-    match answer {
-        StoreAnswer::Committed(revision) => Answer::Committed(revision),
-        StoreAnswer::Unchanged => Answer::Unchanged,
-        StoreAnswer::Conflict => error(conflict, conflict.as_str()),
-        StoreAnswer::Refused(refusal) => refused(refusal),
-        StoreAnswer::UnknownEnterprise => error(ErrorCode::UnknownEnterprise, "no such enterprise"),
-        StoreAnswer::Unavailable => error(
-            ErrorCode::Unavailable,
-            "the store could not write the change with its audit",
-        ),
-    }
-}
-
-fn admin_change(host: &Host, change: AdminChange) -> Change {
-    match change {
-        AdminChange::Invite {
-            organization_name,
-            expires_at_ms,
-        } => Change::Invite {
-            invite: host.authority.ids().invite_id(),
-            organization_name,
-            expires_at_ms,
-        },
-        AdminChange::WithdrawInvite { invite } => Change::WithdrawInvite { invite },
-        AdminChange::RemoveOrg { organization } => Change::RemoveOrg { organization },
-        AdminChange::SetPolicy { policy } => Change::SetPolicy { policy },
-        AdminChange::SetIdentity { identity } => Change::SetIdentity { identity },
-        AdminChange::SetAdmins { admins } => Change::SetAdmins { admins },
-        AdminChange::Rename {
-            person,
-            display_name,
-        } => Change::Rename {
-            person,
-            display_name,
-        },
-        AdminChange::Suspend { person } => Change::Suspend { person },
-        AdminChange::Restore { person } => Change::Restore { person },
-        AdminChange::Remove { person } => Change::Remove { person },
-        AdminChange::RecoverAdmin {
-            organization,
-            person,
-        } => Change::RecoverAdmin {
-            organization,
-            person,
-        },
-    }
-}
-
-async fn holder(host: &Host, organization: &OrganizationId) -> Result<EnterpriseId, Answer> {
-    match host.store.holder_of(organization).await {
-        Ok(Some(enterprise)) => Ok(enterprise),
-        Ok(None) => Err(error(
-            ErrorCode::UnknownEnterprise,
-            "the organization is not held",
-        )),
-        Err(_) => Err(error(
-            ErrorCode::Unavailable,
-            "the authority's store could not be read",
-        )),
-    }
-}
-
-async fn answer(host: &Host, caller: OrganizationId, call: Call) -> Answer {
-    let now_ms = host.now_ms();
-    let as_org = Actor::Organization(caller.clone());
-    match call {
-        Call::View {
-            organization,
-            after,
-        } => view(host, &organization, after, host.issued_at_ms()).await,
-        Call::Publish { publication } => {
-            let enterprise = match holder(host, publication.organization()).await {
-                Ok(found) => found,
-                Err(answer) => return answer,
-            };
-            let change = Change::Publish { publication };
-            written(
-                host.authority
-                    .apply_current(&enterprise, &as_org, &change, now_ms)
-                    .await,
-                ErrorCode::Busy,
-            )
-        }
-        Call::Join { acceptance, .. } => {
-            let enterprise = acceptance.enterprise.clone();
-            let change = Change::Join { acceptance };
-            written(
-                host.authority
-                    .apply_current(&enterprise, &as_org, &change, now_ms)
-                    .await,
-                ErrorCode::Busy,
-            )
-        }
-        Call::Leave { organization } => {
-            let enterprise = match holder(host, &organization).await {
-                Ok(found) => found,
-                Err(answer) => return answer,
-            };
-            let change = Change::Leave { organization };
-            written(
-                host.authority
-                    .apply_current(&enterprise, &as_org, &change, now_ms)
-                    .await,
-                ErrorCode::Busy,
-            )
-        }
-        Call::Bind {
-            binding,
-            email,
-            display_name,
-        } => bind(host, &caller, binding, email, display_name, now_ms).await,
-        Call::Offer {
-            subject,
-            offer_revision,
-        } => {
-            let enterprise = match holder(host, &caller).await {
-                Ok(found) => found,
-                Err(answer) => return answer,
-            };
-            let change = Change::Offer {
-                resource_org: caller,
-                subject,
-                offer_revision,
-            };
-            written(
-                host.authority
-                    .apply_current(&enterprise, &as_org, &change, now_ms)
-                    .await,
-                ErrorCode::Busy,
-            )
-        }
-        Call::WithdrawOffer {
-            subject,
-            offer_revision,
-        } => {
-            let enterprise = match holder(host, &caller).await {
-                Ok(found) => found,
-                Err(answer) => return answer,
-            };
-            let change = Change::WithdrawOffer {
-                resource_org: caller,
-                subject,
-                offer_revision,
-            };
-            written(
-                host.authority
-                    .apply_current(&enterprise, &as_org, &change, now_ms)
-                    .await,
-                ErrorCode::Busy,
-            )
-        }
-        Call::Admin {
-            session,
-            expected,
-            change,
-        } => {
-            let Ok(person) = PersonId::new(session) else {
-                return error(
-                    ErrorCode::Malformed,
-                    "the stand-in reads a session as a person id",
-                );
-            };
-            let change = admin_change(host, change);
-            written(
-                host.authority
-                    .apply(
-                        &host.enterprise,
-                        expected,
-                        &Actor::Person(person),
-                        &change,
-                        now_ms,
-                    )
-                    .await,
-                ErrorCode::Conflict,
-            )
-        }
-    }
-}
-
-async fn view(
-    host: &Host,
-    organization: &OrganizationId,
-    after: Option<HeldMark>,
-    now_ms: u64,
-) -> Answer {
-    match host.feed.view(organization, after, now_ms).await {
-        ViewAnswer::View(view) => Answer::View(SignedView {
-            view,
-            signature: [0u8; SIGNATURE_BYTES],
-            rotations: Vec::new(),
-        }),
-        ViewAnswer::NotModified => Answer::NotModified,
-        ViewAnswer::NotHeld => error(ErrorCode::UnknownEnterprise, "the organization is not held"),
-        ViewAnswer::Unavailable => error(
-            ErrorCode::Unavailable,
-            "the authority's store could not be read",
-        ),
-    }
-}
-
-async fn bind(
-    host: &Host,
-    caller: &OrganizationId,
-    binding: Binding,
-    email: Option<nessa_enterprise::domain::VerifiedEmail>,
-    display_name: PersonName,
-    now_ms: u64,
-) -> Answer {
-    let enterprise = match holder(host, caller).await {
-        Ok(found) => found,
-        Err(answer) => return answer,
-    };
-    let actor = Actor::Organization(caller.clone());
-    match host
-        .authority
-        .bind(&enterprise, &actor, binding, email, display_name, now_ms)
-        .await
-    {
-        Ok(person) => Answer::Bound(person),
-        Err(BindAnswer::Refused(refusal)) => refused(refusal),
-        Err(BindAnswer::Busy) => error(ErrorCode::Busy, "retries ran out under contention"),
-        Err(BindAnswer::UnknownEnterprise) => {
-            error(ErrorCode::UnknownEnterprise, "no such enterprise")
-        }
-        Err(BindAnswer::Unavailable) => error(
-            ErrorCode::Unavailable,
-            "the store could not write the change with its audit",
-        ),
-    }
-}
-
-fn caller(headers: &HeaderMap) -> Option<OrganizationId> {
+fn caller(host: &Host, headers: &HeaderMap, call: &Call) -> Option<Caller> {
     let value = headers.get(ACTOR_HEADER)?.to_str().ok()?;
-    OrganizationId::new(value.strip_prefix(ORGANIZATION_PREFIX)?).ok()
+    let organization = OrganizationId::new(value.strip_prefix(ORGANIZATION_PREFIX)?).ok()?;
+    Some(match call {
+        Call::Admin { session, .. } => Caller::Admin {
+            person: PersonId::new(session.clone()).ok()?,
+            via: organization,
+            enterprise: host.enterprise.clone(),
+        },
+        _ => Caller::Organization(organization),
+    })
 }
 
 async fn call(
@@ -475,30 +256,24 @@ async fn call(
     body: String,
 ) -> (StatusCode, [(&'static str, String); 1], String) {
     let boot = [(BOOT_HEADER, host.boot.clone())];
+    let now_ms = wall_ms();
     let request = match decode_request(&body) {
         Ok(request) => request,
         Err(problem) => return (StatusCode::BAD_REQUEST, boot, problem.0),
     };
     let Request { id, call } = request;
-    let Some(organization) = caller(&headers) else {
+    let Some(caller) = caller(&host, &headers, &call) else {
         return (
             StatusCode::UNAUTHORIZED,
             boot,
-            format!("send {ACTOR_HEADER}: organization:<id>"),
+            format!(
+                "send {ACTOR_HEADER}: organization:<id>, and an admin session that is a person id"
+            ),
         );
     };
-    let views_another =
-        matches!(&call, Call::View { organization: viewed, .. } if *viewed != organization);
-    if views_another {
-        return (
-            StatusCode::FORBIDDEN,
-            boot,
-            format!("{} may view only itself", organization.as_str()),
-        );
-    }
     let response = Response {
         id,
-        answer: answer(&host, organization, call).await,
+        answer: host.calls.answer(&caller, call, now_ms).await,
     };
     match encode_response(&response) {
         Ok(frame) => (StatusCode::OK, boot, frame.to_string()),
@@ -650,7 +425,10 @@ async fn pass(host: &Host) -> Pass {
 }
 
 async fn found(options: &Options, faults: Arc<Faults>) -> Result<Host, String> {
-    let memory = Arc::new(MemoryAuthority::new(options.max_age_ms));
+    let memory = Arc::new(MemoryAuthority::new(
+        options.max_age_ms,
+        Arc::new(WallClock),
+    ));
     let ids = Arc::new(SeededIds {
         seed: options.seed,
         next: AtomicU64::new(0),
@@ -675,7 +453,6 @@ async fn found(options: &Options, faults: Arc<Faults>) -> Result<Host, String> {
                 },
             }),
             &Actor::Authority,
-            0,
         )
         .await
         .committed()?;
@@ -696,7 +473,6 @@ async fn found(options: &Options, faults: Arc<Faults>) -> Result<Host, String> {
                     origin: None,
                 }),
                 &Actor::Authority,
-                0,
             )
             .await
             .committed()?;
@@ -707,12 +483,17 @@ async fn found(options: &Options, faults: Arc<Faults>) -> Result<Host, String> {
         inner: memory.clone(),
         faults: faults.clone(),
     });
-    let feed: Arc<dyn EnterpriseFeed> = memory;
+    let feed: Arc<dyn EnterpriseFeed> = Arc::new(FaultyFeed {
+        inner: memory,
+        faults: faults.clone(),
+    });
     let policy = CedarEnterprisePolicy::new()?;
+    let signer = AuthoritySigner::ephemeral(options.enterprise.as_str())
+        .map_err(|error| format!("the eval authority's signer: {error}"))?;
+    let signer: Arc<dyn EnterpriseSigner> = Arc::new(Arc::new(signer));
     Ok(Host {
-        authority: Authority::new(store.clone(), Arc::new(policy), ids),
+        calls: AuthorityCalls::new(store.clone(), feed, Arc::new(policy), ids, signer),
         store,
-        feed,
         faults,
         founded,
         enterprise: options.enterprise.clone(),

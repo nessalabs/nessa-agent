@@ -1,14 +1,12 @@
-use super::publication::{
-    asked_teams, content_of, listed_as_ours, member_binding, publication_of, Content, OwnFacts,
-};
+use super::publication::{asked_teams, content_of, members_of, publication_of, Content, OwnFacts};
 use async_trait::async_trait;
 use nessa_auth::application::credential_admin::AuthRevisionSource;
 use nessa_auth::application::org_publication::{
     LeaveOutcome, LeaveRequest, OrganizationRegistry, RuleChangeError,
 };
-use nessa_auth::application::ports::RegistryFence;
+use nessa_auth::application::ports::{Clock, RegistryFence};
 use nessa_auth::domain::{
-    pairing::DeviceKey, DomainError, OrganizationId, PersonName, PrincipalId,
+    pairing::DeviceKey, DomainError, GroupId, GroupName, OrganizationId, PersonName, PrincipalId,
 };
 use nessa_enterprise::application::{SignedView, SignedViewCheck};
 use nessa_enterprise::domain::{
@@ -17,7 +15,7 @@ use nessa_enterprise::domain::{
     OrgName, OrgState, PersonId, PinnedKeys, Refusal, VerifiedEmail, ViewApplied, MAX_ID_BYTES,
     MAX_NAME_CHARS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_SUBJECT_BYTES,
 };
-use std::collections::BTreeMap;
+use std::collections::{BTreeMap, BTreeSet};
 use std::time::Duration;
 
 pub const MAX_STATUS_ORGANIZATIONS: usize = 1_000;
@@ -235,6 +233,20 @@ struct Lane {
     published: Option<(EnterpriseId, Content)>,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OwnTeam {
+    pub group: GroupId,
+    pub name: GroupName,
+    pub members: BTreeSet<PersonId>,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum OwnTeamsRefused {
+    NoView,
+    ViewTooOld,
+    RegistryUnavailable,
+}
+
 pub struct LinkPorts {
     pub feed: Arc<dyn AuthorityFeed>,
     pub apply: Arc<dyn AuthorityApply>,
@@ -281,6 +293,36 @@ impl EnterpriseLink {
     pub fn state(&self) -> Option<OrgState> {
         let view = self.cache.held()?;
         view.org(&self.organization).map(|entry| entry.state)
+    }
+
+    pub async fn own_teams(
+        &self,
+        registry: &dyn OrganizationRegistry,
+        clock: &dyn Clock,
+    ) -> Result<Vec<OwnTeam>, OwnTeamsRefused> {
+        let Ok(snapshot) = registry.snapshot(&self.organization).await else {
+            return Err(OwnTeamsRefused::RegistryUnavailable);
+        };
+        let Some(view) = self.cache.held() else {
+            return Err(OwnTeamsRefused::NoView);
+        };
+        if !fresh(&view, clock.unix_milliseconds()) {
+            return Err(OwnTeamsRefused::ViewTooOld);
+        }
+        let listed = members_of(&view, &self.organization, &self.own, &snapshot.people).listed;
+        Ok(snapshot
+            .teams
+            .into_iter()
+            .map(|team| OwnTeam {
+                members: team
+                    .members
+                    .iter()
+                    .filter_map(|principal| listed.get(principal).cloned())
+                    .collect(),
+                group: team.group,
+                name: team.name,
+            })
+            .collect())
     }
 
     pub async fn refresh(&self) -> Refreshed {
@@ -374,17 +416,9 @@ impl EnterpriseLink {
         let Some(state) = view.org(&self.organization).map(|entry| entry.state) else {
             return Passed::NoView;
         };
-        let ours = listed_as_ours(&view, &self.organization);
-        let mut people: BTreeMap<PrincipalId, PersonId> = BTreeMap::new();
-        for member in &snapshot.people {
-            let Ok(member) = member_binding(view.identity(), &self.own, member) else {
-                tracing::warn!("a member's sign-in does not make an enterprise binding");
-                continue;
-            };
-            if let Some(person) = ours.get(&member.binding) {
-                people.insert(member.principal, person.clone());
-                continue;
-            }
+        let members = members_of(&view, &self.organization, &self.own, &snapshot.people);
+        let mut people: BTreeMap<PrincipalId, PersonId> = members.listed;
+        for member in members.unlisted {
             match self
                 .apply
                 .bind(&self.organization, member.binding, None, member.name)

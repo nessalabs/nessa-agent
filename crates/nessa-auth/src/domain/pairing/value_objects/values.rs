@@ -1,4 +1,5 @@
 use super::wire_values::{DEVICE_KEY_BYTES, IDENTITY_BYTES};
+use crate::domain::lower_hex;
 use crate::domain::{
     models::{CONVERSATION_READ, ENVIRONMENT_SERVE},
     Action, AudienceId, Grant, Initiator, MembershipId, OrganizationId, Principal, PrincipalId,
@@ -93,22 +94,11 @@ impl DeviceKey {
     }
     /// The key in lowercase hex, as principal ids and statements name it.
     pub fn hex(&self) -> String {
-        self.0.iter().map(|byte| format!("{byte:02x}")).collect()
+        lower_hex::encode(&self.0)
     }
     /// The key lowercase hex names; `None` for any other text.
     pub fn from_hex(text: &str) -> Option<Self> {
-        if text.len() != DEVICE_KEY_BYTES * 2
-            || !text
-                .bytes()
-                .all(|byte| matches!(byte, b'0'..=b'9' | b'a'..=b'f'))
-        {
-            return None;
-        }
-        let mut bytes = [0u8; DEVICE_KEY_BYTES];
-        for (index, byte) in bytes.iter_mut().enumerate() {
-            *byte = u8::from_str_radix(&text[index * 2..index * 2 + 2], 16).ok()?;
-        }
-        Some(Self(bytes))
+        lower_hex::decode(text).map(Self)
     }
 }
 
