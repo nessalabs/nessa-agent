@@ -213,7 +213,6 @@ export const nessaIcons: DesktopIconFamily = {
       <Dot x={10} y={12.9} r={0.95} />
     </>,
   ),
-  // Own words: an empty speech bubble.
   ownWords: drawn(
     <path d="M4 4.5h12a1 1 0 0 1 1 1v7.5a1 1 0 0 1-1 1H9l-3.5 2.75V14H4a1 1 0 0 1-1-1V5.5a1 1 0 0 1 1-1z" />,
   ),

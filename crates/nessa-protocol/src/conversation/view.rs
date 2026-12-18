@@ -997,7 +997,6 @@ pub const MAX_ASK_DETAILS: usize = 2;
 pub const MAX_ASK_DETAIL_BYTES: usize = 120;
 /// Most bytes of an ask's background, in Markdown.
 pub const MAX_ASK_BACKGROUND_BYTES: usize = 3000;
-/// Most bytes of a choice's write-up, in Markdown.
 pub const MAX_ASK_CHOICE_DETAIL_BYTES: usize = 2000;
 /// Most steps an ask lists, and most bytes of one.
 pub const MAX_ASK_STEPS: usize = 6;
@@ -1246,8 +1245,6 @@ pub struct OwnerAskChoice {
     /// At most [`MAX_ASK_DETAILS`] lines against it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cons: Vec<String>,
-    /// The option written out, in Markdown: what it changes, how, and why
-    /// or why not. At most [`MAX_ASK_CHOICE_DETAIL_BYTES`].
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub detail: Option<String>,
 }
@@ -1274,9 +1271,6 @@ pub enum OwnerAskRefusal {
     /// It names an access to raise, but its question or choices are not the
     /// ones Nessa writes for it: a damaged row, never an agent's mistake.
     Access,
-    /// The summary, the background, a step, or a choice's pros, cons or
-    /// detail, is empty, too long, or more than its bound allows; or the whole ask is
-    /// past [`MAX_ASK_JSON_BYTES`] as JSON.
     Details,
     /// It allows an auto-pick, but the recommended choice is not marked easy
     /// to undo.
