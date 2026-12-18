@@ -319,7 +319,15 @@ impl EnterpriseRecord {
         let people: BTreeMap<PersonId, PersonRecord> = carried
             .iter()
             .filter_map(|person| served.people.get(person))
-            .map(|found| (found.id.clone(), found.clone()))
+            .map(|found| {
+                (
+                    found.id.clone(),
+                    PersonRecord {
+                        changed_at: Revision::FIRST,
+                        ..found.clone()
+                    },
+                )
+            })
             .collect();
         Self {
             id: id.clone(),
