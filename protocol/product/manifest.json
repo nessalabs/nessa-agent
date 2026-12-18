@@ -1117,6 +1117,12 @@
       "lane": "requests",
       "result": "ChannelFolderReadResult"
     },
+    "channel.icon": {
+      "params": "ChannelIconParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ChannelIconResult"
+    },
     "channel.folderSeed": {
       "params": "ChannelFolderSeedParams",
       "grant": "conversation.write",
@@ -1794,6 +1800,18 @@
       "grant": "org.policy.set",
       "lane": "requests",
       "result": "OrgPolicySetResult"
+    },
+    "directory.search": {
+      "params": "DirectorySearchParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "DirectorySearchResult"
+    },
+    "directory.teams": {
+      "params": "DirectoryTeamsParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "DirectoryTeamsResult"
     },
     "org.linkStatus": {
       "params": null,

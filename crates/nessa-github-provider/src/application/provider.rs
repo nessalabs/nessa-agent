@@ -221,10 +221,11 @@ impl GithubProvider {
             .issues(at, &repository, bookmark.since(), bookmark.after())
             .await?;
         let mut changes = Vec::with_capacity(page.issues.len());
-        for issue in &mut page.issues {
-            if issue.repository != repository.id {
-                return Err(Failure::Unavailable);
-            }
+        for issue in page
+            .issues
+            .iter_mut()
+            .filter(|issue| issue.repository == repository.id)
+        {
             issue.handle = self.handle_for(at, issue).await?;
             self.lineage
                 .place(

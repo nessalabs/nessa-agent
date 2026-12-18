@@ -6582,6 +6582,23 @@ pub struct ChannelFolderReadResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelIconParams {
+    pub channel_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelIcon {
+    pub media_type: String,
+    pub data: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ChannelIconResult {
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub icon: Option<ChannelIcon>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ChannelFolderSeedParams {
     pub request_id: String,
     pub channel_id: String,
@@ -10512,6 +10529,79 @@ pub struct ConversationSwitchAgentResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub approval_mode: Option<ApprovalMode>,
 }
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum DirectoryErrorCode {
+    #[serde(rename = "invalid_request")]
+    InvalidRequest,
+    #[serde(rename = "enterprise_not_configured")]
+    EnterpriseNotConfigured,
+    #[serde(rename = "enterprise_unavailable")]
+    EnterpriseUnavailable,
+    #[serde(rename = "directory_view_too_old")]
+    DirectoryViewTooOld,
+    #[serde(rename = "directory_cursor_stale")]
+    DirectoryCursorStale,
+}
+impl DirectoryErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InvalidRequest => "invalid_request",
+            Self::EnterpriseNotConfigured => "enterprise_not_configured",
+            Self::EnterpriseUnavailable => "enterprise_unavailable",
+            Self::DirectoryViewTooOld => "directory_view_too_old",
+            Self::DirectoryCursorStale => "directory_cursor_stale",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectorySearchParams {
+    pub query: String,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryOrganization {
+    pub organization: String,
+    pub name: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryPerson {
+    pub person: String,
+    pub name: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub email: Option<String>,
+    pub standing: String,
+    pub organizations: Vec<DirectoryOrganization>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectorySearchResult {
+    pub people: Vec<DirectoryPerson>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub after: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryTeamsParams {
+    pub organization: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryTeam {
+    pub group: String,
+    pub name: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub members: Option<Vec<String>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct DirectoryTeamsResult {
+    pub teams: Vec<DirectoryTeam>,
+    pub complete: bool,
+}
 pub const MAX_PEERS: usize = 64;
 pub const MAX_ISSUE_COUNTS_PROJECTS: usize = 1024;
 pub const MAX_CONNECTION_CONVERSATION_SUBSCRIPTIONS: usize = 8;
@@ -10798,6 +10888,7 @@ pub mod product_method {
     pub const CHANNEL_SET_HOME: &str = "channel.setHome";
     pub const CHANNEL_FOLDER_PACK: &str = "channel.folderPack";
     pub const CHANNEL_FOLDER_READ: &str = "channel.folderRead";
+    pub const CHANNEL_ICON: &str = "channel.icon";
     pub const CHANNEL_FOLDER_SEED: &str = "channel.folderSeed";
     pub const REPLY_STYLE_READ: &str = "replyStyle.read";
     pub const REPLY_STYLE_SET: &str = "replyStyle.set";
@@ -10909,6 +11000,8 @@ pub mod product_method {
     pub const ENTERPRISE_LEAVE: &str = "enterprise.leave";
     pub const ORG_POLICY_GET: &str = "org.policy.get";
     pub const ORG_POLICY_SET: &str = "org.policy.set";
+    pub const DIRECTORY_SEARCH: &str = "directory.search";
+    pub const DIRECTORY_TEAMS: &str = "directory.teams";
     pub const ORG_LINK_STATUS: &str = "org.linkStatus";
     pub const GUEST_REFRESH: &str = "guest.refresh";
     pub const GUEST_KEY: &str = "guest.key";
@@ -11155,7 +11248,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 328
+                items.len() <= 331
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -11363,6 +11456,7 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "channel.setHome",
     "channel.folderPack",
     "channel.folderRead",
+    "channel.icon",
     "channel.folderSeed",
     "replyStyle.read",
     "replyStyle.set",
@@ -11474,6 +11568,8 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "enterprise.leave",
     "org.policy.get",
     "org.policy.set",
+    "directory.search",
+    "directory.teams",
     "org.linkStatus",
     "guest.refresh",
     "guest.key",
@@ -11759,6 +11855,7 @@ pub enum ProductMethod {
     ChannelSetHome,
     ChannelFolderPack,
     ChannelFolderRead,
+    ChannelIcon,
     ChannelFolderSeed,
     ReplyStyleRead,
     ReplyStyleSet,
@@ -11870,6 +11967,8 @@ pub enum ProductMethod {
     EnterpriseLeave,
     OrgPolicyGet,
     OrgPolicySet,
+    DirectorySearch,
+    DirectoryTeams,
     OrgLinkStatus,
     GuestRefresh,
     GuestKey,
@@ -12093,6 +12192,7 @@ impl ProductMethod {
         ProductMethod::ChannelSetHome,
         ProductMethod::ChannelFolderPack,
         ProductMethod::ChannelFolderRead,
+        ProductMethod::ChannelIcon,
         ProductMethod::ChannelFolderSeed,
         ProductMethod::ReplyStyleRead,
         ProductMethod::ReplyStyleSet,
@@ -12204,6 +12304,8 @@ impl ProductMethod {
         ProductMethod::EnterpriseLeave,
         ProductMethod::OrgPolicyGet,
         ProductMethod::OrgPolicySet,
+        ProductMethod::DirectorySearch,
+        ProductMethod::DirectoryTeams,
         ProductMethod::OrgLinkStatus,
         ProductMethod::GuestRefresh,
         ProductMethod::GuestKey,
@@ -12434,6 +12536,7 @@ impl ProductMethod {
             "channel.setHome" => Some(ProductMethod::ChannelSetHome),
             "channel.folderPack" => Some(ProductMethod::ChannelFolderPack),
             "channel.folderRead" => Some(ProductMethod::ChannelFolderRead),
+            "channel.icon" => Some(ProductMethod::ChannelIcon),
             "channel.folderSeed" => Some(ProductMethod::ChannelFolderSeed),
             "replyStyle.read" => Some(ProductMethod::ReplyStyleRead),
             "replyStyle.set" => Some(ProductMethod::ReplyStyleSet),
@@ -12545,6 +12648,8 @@ impl ProductMethod {
             "enterprise.leave" => Some(ProductMethod::EnterpriseLeave),
             "org.policy.get" => Some(ProductMethod::OrgPolicyGet),
             "org.policy.set" => Some(ProductMethod::OrgPolicySet),
+            "directory.search" => Some(ProductMethod::DirectorySearch),
+            "directory.teams" => Some(ProductMethod::DirectoryTeams),
             "org.linkStatus" => Some(ProductMethod::OrgLinkStatus),
             "guest.refresh" => Some(ProductMethod::GuestRefresh),
             "guest.key" => Some(ProductMethod::GuestKey),
@@ -12774,6 +12879,7 @@ impl ProductMethod {
             ProductMethod::ChannelSetHome => "channel.setHome",
             ProductMethod::ChannelFolderPack => "channel.folderPack",
             ProductMethod::ChannelFolderRead => "channel.folderRead",
+            ProductMethod::ChannelIcon => "channel.icon",
             ProductMethod::ChannelFolderSeed => "channel.folderSeed",
             ProductMethod::ReplyStyleRead => "replyStyle.read",
             ProductMethod::ReplyStyleSet => "replyStyle.set",
@@ -12885,6 +12991,8 @@ impl ProductMethod {
             ProductMethod::EnterpriseLeave => "enterprise.leave",
             ProductMethod::OrgPolicyGet => "org.policy.get",
             ProductMethod::OrgPolicySet => "org.policy.set",
+            ProductMethod::DirectorySearch => "directory.search",
+            ProductMethod::DirectoryTeams => "directory.teams",
             ProductMethod::OrgLinkStatus => "org.linkStatus",
             ProductMethod::GuestRefresh => "guest.refresh",
             ProductMethod::GuestKey => "guest.key",
@@ -13110,6 +13218,7 @@ impl ProductMethod {
             ProductMethod::ChannelSetHome => Some("conversation.write"),
             ProductMethod::ChannelFolderPack => Some("conversation.write"),
             ProductMethod::ChannelFolderRead => Some("conversation.write"),
+            ProductMethod::ChannelIcon => Some("conversation.write"),
             ProductMethod::ChannelFolderSeed => Some("conversation.write"),
             ProductMethod::ReplyStyleRead => Some("conversation.write"),
             ProductMethod::ReplyStyleSet => Some("conversation.write"),
@@ -13221,6 +13330,8 @@ impl ProductMethod {
             ProductMethod::EnterpriseLeave => Some("credential.manage"),
             ProductMethod::OrgPolicyGet => Some("conversation.write"),
             ProductMethod::OrgPolicySet => Some("org.policy.set"),
+            ProductMethod::DirectorySearch => Some("conversation.write"),
+            ProductMethod::DirectoryTeams => Some("conversation.write"),
             ProductMethod::OrgLinkStatus => Some("conversation.write"),
             ProductMethod::GuestRefresh => Some("conversation.write"),
             ProductMethod::GuestKey => Some("credential.manage"),
@@ -13447,6 +13558,7 @@ impl ProductMethod {
             ProductMethod::ChannelSetHome => false,
             ProductMethod::ChannelFolderPack => false,
             ProductMethod::ChannelFolderRead => false,
+            ProductMethod::ChannelIcon => false,
             ProductMethod::ChannelFolderSeed => false,
             ProductMethod::ReplyStyleRead => false,
             ProductMethod::ReplyStyleSet => false,
@@ -13558,6 +13670,8 @@ impl ProductMethod {
             ProductMethod::EnterpriseLeave => false,
             ProductMethod::OrgPolicyGet => false,
             ProductMethod::OrgPolicySet => false,
+            ProductMethod::DirectorySearch => false,
+            ProductMethod::DirectoryTeams => false,
             ProductMethod::OrgLinkStatus => false,
             ProductMethod::GuestRefresh => true,
             ProductMethod::GuestKey => false,
@@ -13782,6 +13896,7 @@ impl ProductMethod {
             ProductMethod::ChannelSetHome => ProductLane::Requests,
             ProductMethod::ChannelFolderPack => ProductLane::Requests,
             ProductMethod::ChannelFolderRead => ProductLane::Requests,
+            ProductMethod::ChannelIcon => ProductLane::Requests,
             ProductMethod::ChannelFolderSeed => ProductLane::Requests,
             ProductMethod::ReplyStyleRead => ProductLane::Requests,
             ProductMethod::ReplyStyleSet => ProductLane::Requests,
@@ -13893,6 +14008,8 @@ impl ProductMethod {
             ProductMethod::EnterpriseLeave => ProductLane::Requests,
             ProductMethod::OrgPolicyGet => ProductLane::Requests,
             ProductMethod::OrgPolicySet => ProductLane::Requests,
+            ProductMethod::DirectorySearch => ProductLane::Requests,
+            ProductMethod::DirectoryTeams => ProductLane::Requests,
             ProductMethod::OrgLinkStatus => ProductLane::Requests,
             ProductMethod::GuestRefresh => ProductLane::Requests,
             ProductMethod::GuestKey => ProductLane::Requests,
@@ -14136,6 +14253,7 @@ impl ProductMethod {
             ProductMethod::ChannelSetHome => Some(&["ChannelSetHomeResult"]),
             ProductMethod::ChannelFolderPack => Some(&["ChannelFolderPackResult"]),
             ProductMethod::ChannelFolderRead => Some(&["ChannelFolderReadResult"]),
+            ProductMethod::ChannelIcon => Some(&["ChannelIconResult"]),
             ProductMethod::ChannelFolderSeed => Some(&["ChannelFolderSeedResult"]),
             ProductMethod::ReplyStyleRead => Some(&["ReplyStyles"]),
             ProductMethod::ReplyStyleSet => Some(&["ReplyStyles"]),
@@ -14247,6 +14365,8 @@ impl ProductMethod {
             ProductMethod::EnterpriseLeave => Some(&["EnterpriseLeaveResult"]),
             ProductMethod::OrgPolicyGet => Some(&["OrgPolicyGetResult"]),
             ProductMethod::OrgPolicySet => Some(&["OrgPolicySetResult"]),
+            ProductMethod::DirectorySearch => Some(&["DirectorySearchResult"]),
+            ProductMethod::DirectoryTeams => Some(&["DirectoryTeamsResult"]),
             ProductMethod::OrgLinkStatus => Some(&["OrgLinkStatusResult"]),
             ProductMethod::GuestRefresh => Some(&["GuestRefreshResult"]),
             ProductMethod::GuestKey => Some(&["GuestKeyResult"]),
@@ -14884,6 +15004,9 @@ impl ProductMethod {
             ProductMethod::ChannelFolderRead => ProductParams::ChannelFolderRead(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::ChannelIcon => ProductParams::ChannelIcon(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::ChannelFolderSeed => ProductParams::ChannelFolderSeed(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
@@ -15242,6 +15365,12 @@ impl ProductMethod {
             ProductMethod::OrgPolicySet => ProductParams::OrgPolicySet(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::DirectorySearch => ProductParams::DirectorySearch(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::DirectoryTeams => ProductParams::DirectoryTeams(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::OrgLinkStatus => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::OrgLinkStatus,
                 _ => return Err(ParamsRefused),
@@ -15555,6 +15684,7 @@ pub enum ProductParams {
     ChannelSetHome(ChannelSetHomeParams),
     ChannelFolderPack(ChannelFolderPackParams),
     ChannelFolderRead(ChannelFolderReadParams),
+    ChannelIcon(ChannelIconParams),
     ChannelFolderSeed(ChannelFolderSeedParams),
     ReplyStyleRead(ReplyStyleReadParams),
     ReplyStyleSet(ReplyStyleSetParams),
@@ -15666,6 +15796,8 @@ pub enum ProductParams {
     EnterpriseLeave,
     OrgPolicyGet,
     OrgPolicySet(OrgPolicySetParams),
+    DirectorySearch(DirectorySearchParams),
+    DirectoryTeams(DirectoryTeamsParams),
     OrgLinkStatus,
     GuestRefresh(GuestRefreshParams),
     GuestKey,
@@ -15912,6 +16044,7 @@ impl ProductParams {
             ProductParams::ChannelSetHome(_) => ProductMethod::ChannelSetHome,
             ProductParams::ChannelFolderPack(_) => ProductMethod::ChannelFolderPack,
             ProductParams::ChannelFolderRead(_) => ProductMethod::ChannelFolderRead,
+            ProductParams::ChannelIcon(_) => ProductMethod::ChannelIcon,
             ProductParams::ChannelFolderSeed(_) => ProductMethod::ChannelFolderSeed,
             ProductParams::ReplyStyleRead(_) => ProductMethod::ReplyStyleRead,
             ProductParams::ReplyStyleSet(_) => ProductMethod::ReplyStyleSet,
@@ -16031,6 +16164,8 @@ impl ProductParams {
             ProductParams::EnterpriseLeave => ProductMethod::EnterpriseLeave,
             ProductParams::OrgPolicyGet => ProductMethod::OrgPolicyGet,
             ProductParams::OrgPolicySet(_) => ProductMethod::OrgPolicySet,
+            ProductParams::DirectorySearch(_) => ProductMethod::DirectorySearch,
+            ProductParams::DirectoryTeams(_) => ProductMethod::DirectoryTeams,
             ProductParams::OrgLinkStatus => ProductMethod::OrgLinkStatus,
             ProductParams::GuestRefresh(_) => ProductMethod::GuestRefresh,
             ProductParams::GuestKey => ProductMethod::GuestKey,

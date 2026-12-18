@@ -3,54 +3,10 @@
  * time, before it asks the source to make it. A channel holds what a new
  * conversation in it starts with (its model and access), the folder its
  * agents work in, and notes and files every agent in it is told.
- *
- * The flow asks in a fixed order (`channelSteps`). An answered step folds into
- * a line that can be clicked to change it; the next unanswered one is asked.
- * Only the name must be given: a channel with no chosen folder gets one made
- * for it, and notes and resources may be left empty.
  */
 import type { AccessMode } from "./access"
 import type { Channel, ChannelOwner, ModelRef } from "./workspace-index"
 
-/** The questions, in the order they are asked. */
-export const channelSteps = [
-  "name",
-  "owner",
-  "folder",
-  "coordinator",
-  "issues",
-  "model",
-  "notes",
-  "resources",
-] as const
-export type ChannelStep = (typeof channelSteps)[number]
-
-/**
- * The questions a window asks: all of them where it has the system's pickers
- * and its gateway takes an issue source; without pickers, no folder or
- * resources, since only a picker names a path, and the channel works in a
- * folder made for it; without issue sources, the channel keeps its own.
- */
-export function channelStepsFor(
-  making: {
-    readonly pickable: boolean
-    readonly sources: boolean
-  },
-  owners: number = 0,
-): readonly ChannelStep[] {
-  return channelSteps.filter(
-    (step) =>
-      (making.pickable || (step !== "folder" && step !== "resources")) &&
-      (making.sources || step !== "issues") &&
-      (owners > 1 || step !== "owner"),
-  )
-}
-
-/**
- * One owner the gateway says the person may give a new channel to
- * (`owner.choices`): themself (`name` null), then each team they reach.
- * The window offers these as they are and never filters them.
- */
 export interface OwnerOption {
   readonly owner: ChannelOwner
   readonly name: string | null
@@ -226,39 +182,11 @@ export type ChannelFailure =
   /** A project whose issues stay with its owner: it cannot move yet. */
   | "holds-issues"
 
-/** The step a failure sends the person back to; null when it is no one step's. */
-export function failureStep(failure: ChannelFailure): ChannelStep | null {
-  switch (failure) {
-    case "folder-not-found":
-    case "folder-not-a-directory":
-    case "folder-refused":
-      return "folder"
-    case "resource-not-found":
-      return "resources"
-    case "issues-source-not-found":
-    case "issues-source-not-connected":
-    case "issues-source-unauthorized":
-    case "issues-source-unreachable":
-      return "issues"
-    case "invalid":
-    case "limit":
-    case "conflict":
-    case "forbidden":
-    case "unavailable":
-    case "place-changed":
-    case "box-not-found":
-    case "folder-too-large":
-    case "copy-lost":
-    case "holds-issues":
-      return null
-  }
-}
-
 /** What the flow says about a failure. */
 export function failureText(failure: ChannelFailure): string {
   switch (failure) {
     case "folder-not-found":
-      return "That folder isn’t there any more. Choose another, or have one made."
+      return "That folder isn’t there any more. Choose another, or use a new folder."
     case "folder-not-a-directory":
       return "That’s a file, not a folder. Choose a folder."
     case "folder-refused":
@@ -274,13 +202,13 @@ export function failureText(failure: ChannelFailure): string {
     case "issues-source-unreachable":
       return "GitHub didn’t answer. Try again, or keep issues in Nessa."
     case "limit":
-      return "You have as many channels as Nessa keeps."
+      return "You have as many projects as Nessa keeps."
     case "conflict":
-      return "This channel was already made differently. Close this and start again."
+      return "This project was already made differently. Close this and start again."
     case "invalid":
-      return "Something here isn’t one a channel can hold. Check the name and notes."
+      return "Something here isn’t one a project can hold. Check the name and instructions."
     case "forbidden":
-      return "This window can’t make channels, or give one to that team."
+      return "This window can’t make projects, or give one to that team."
     case "unavailable":
       return "Nessa didn’t answer. Try again."
     case "place-changed":

@@ -56,6 +56,7 @@ export interface EnterpriseStatusResult {
   organizations: EnterpriseOrganization[]
   /** False when the view lists more organizations than organizations holds. */
   complete: boolean
+  /** The signed view of the enterprise this gateway holds, and how old it is. */
   view: EnterpriseViewAge
 }
 /** Whether the organization's people show in the enterprise directory. Hidden stops discovery only: people already working together keep working. */
@@ -6209,6 +6210,23 @@ export interface ChannelFolderReadResult {
   /** The piece's bytes, base64 with padding: at most x-channelRules.copyChunkBytes of them. */
   data: string
 }
+/** Find a channel's icon (channel.icon): the picture its folder and resources most likely use as the project's own, an app icon, a web manifest or favicon, or a logo. Answered to whoever may use the channel. */
+export interface ChannelIconParams {
+  /** The channel whose icon is asked for. */
+  channelId: string
+}
+/** A channel's icon, fitted to at most 128 px a side. */
+export interface ChannelIcon {
+  /** What the bytes are, read from the bytes themselves. */
+  mediaType: "image/png" | "image/jpeg" | "image/svg+xml"
+  /** The picture's bytes, base64 with padding: at most 65,536 of them. */
+  data: string
+}
+/** The channel's icon, or null when its folder and resources hold none that looks like one. */
+export interface ChannelIconResult {
+  /** The icon found, or null. */
+  icon: ChannelIcon | null
+}
 /** Take one piece of a pack into a twin's folder (channel.folderSeed), on the twin's gateway. Pieces are taken in order: one that does not start where the staged bytes end is not taken, and the answer says where they end. With the last piece, when the staged bytes have the digest named, the files land in the twin's folder, never over one it holds already; from then on every piece is answered seeded, so the copy lands once. Only a twin made in a folder of its own (twinOf, folderMade) takes one; any other channel is refused invalid_request. Taken only from the channel's owner. */
 export interface ChannelFolderSeedParams {
   /** Stable action identifier retained for retries of one logical command. */
@@ -9373,6 +9391,71 @@ export interface ConversationSwitchAgentResult {
   /** Approval preset committed by this switch. */
   approvalMode?: ApprovalMode
 }
+/** Why the gateway refused a directory method; nothing changed. invalid_request: the query is longer than 128 characters or has control characters, or after is not a cursor a page answered. enterprise_not_configured: this gateway runs no organization link. enterprise_unavailable: the gateway holds no enterprise view yet, or (directory.teams of the caller's own organization) the registry could not be read. forbidden (not in this list, shared by every method): a paired device asked; the directory is for the person's own window. directory_view_too_old: the held view is older than its maximum age, so it may still list people who are no longer findable; the gateway is fetching a newer one, ask again. directory_cursor_stale: the view held now is older than the one the search's first page was read from, or a person the query matches has changed since that view (a rename moves their place in the order), so reading on could repeat or skip them; start the search again without after. */
+export const DirectoryErrorCode = {
+  InvalidRequest: "invalid_request",
+  EnterpriseNotConfigured: "enterprise_not_configured",
+  EnterpriseUnavailable: "enterprise_unavailable",
+  DirectoryViewTooOld: "directory_view_too_old",
+  DirectoryCursorStale: "directory_cursor_stale",
+} as const
+export type DirectoryErrorCode =
+  (typeof DirectoryErrorCode)[keyof typeof DirectoryErrorCode]
+/** Find people across the enterprise by name or email, a page at a time. */
+export interface DirectorySearchParams {
+  /** Text to find in a person's name or verified email, case ignored, surrounding spaces ignored; empty finds everyone. */
+  query: string
+  /** The after of the previous page, to read the next one; left out or null for the first page. A page always starts strictly after it in the view held then, so a person never comes back on a later page; every after of one search keeps the revision of the view its first page was read from, and when a person the query matches changed after that view, the page is refused with directory_cursor_stale. */
+  after?: string | null
+}
+/** An organization a person is a member of, as the held view lists it. */
+export interface DirectoryOrganization {
+  /** The organization's id. */
+  organization: string
+  /** What the organization is called. */
+  name: string
+}
+/** A person the held view holds. */
+export interface DirectoryPerson {
+  /** The person's enterprise id (PersonId). */
+  person: string
+  /** The person's name at the enterprise. */
+  name: string
+  /** The verified email the enterprise holds, or null when it holds none. */
+  email: string | null
+  /** The person's standing at the enterprise; a removed person is never listed. */
+  standing: "active" | "suspended"
+  /** The person's organizations the caller may see: the caller's own organization first, then Joined organizations that are Listed; never a Hidden one. Empty for someone the caller's organization shares with whose only organizations are Hidden. At most 32. */
+  organizations: DirectoryOrganization[]
+}
+/** One page of directory.search, sorted by name and then person id, read from the enterprise view the gateway holds: only people that view holds (the caller's organization's members, members of Joined Listed organizations, and people the caller's organization shares with). */
+export interface DirectorySearchResult {
+  /** At most 32 people; fewer when the next would not fit one frame. */
+  people: DirectoryPerson[]
+  /** Pass it back as after for the next page; null on the last page. */
+  after: string | null
+}
+/** List one organization's teams. */
+export interface DirectoryTeamsParams {
+  /** The caller's own organization, or another organization of the enterprise. */
+  organization: string
+}
+/** A team of an organization. */
+export interface DirectoryTeam {
+  /** The team's group id in its organization. */
+  group: string
+  /** The team's name. */
+  name: string
+  /** Every member, the team's sub-teams included, by enterprise id. For the caller's own organization: its members now, as its registry holds them, except one the enterprise has not bound yet. For another organization: null unless the caller's organization shares with the team. */
+  members: string[] | null
+}
+/** An organization's teams, sorted by name. The caller's own organization's teams come from its registry; another organization's only while the held view names them, which it does while that organization is Joined and Listed, so a Hidden or unknown organization answers no teams. */
+export interface DirectoryTeamsResult {
+  /** The teams that fit the answer. */
+  teams: DirectoryTeam[]
+  /** False when teams were left out because the answer would not fit one frame. */
+  complete: boolean
+}
 export const vmLifetimeSeconds = { minimum: 1, maximum: 4294967295 } as const
 export const maxIssueCountsProjects = 1024 as const
 export const nessaRelay = "relay.nessalabs.ai:443" as const
@@ -9449,7 +9532,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 328,
+  maxReadyMethods: 331,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -9871,6 +9954,7 @@ export const ProductMethod = {
   ChannelSetHome: "channel.setHome",
   ChannelFolderPack: "channel.folderPack",
   ChannelFolderRead: "channel.folderRead",
+  ChannelIcon: "channel.icon",
   ChannelFolderSeed: "channel.folderSeed",
   ReplyStyleRead: "replyStyle.read",
   ReplyStyleSet: "replyStyle.set",
@@ -9982,6 +10066,8 @@ export const ProductMethod = {
   EnterpriseLeave: "enterprise.leave",
   OrgPolicyGet: "org.policy.get",
   OrgPolicySet: "org.policy.set",
+  DirectorySearch: "directory.search",
+  DirectoryTeams: "directory.teams",
   OrgLinkStatus: "org.linkStatus",
   GuestRefresh: "guest.refresh",
   GuestKey: "guest.key",
@@ -10224,6 +10310,7 @@ export const productReadyMethods = [
   "channel.setHome",
   "channel.folderPack",
   "channel.folderRead",
+  "channel.icon",
   "channel.folderSeed",
   "replyStyle.read",
   "replyStyle.set",
@@ -10335,6 +10422,8 @@ export const productReadyMethods = [
   "enterprise.leave",
   "org.policy.get",
   "org.policy.set",
+  "directory.search",
+  "directory.teams",
   "org.linkStatus",
   "guest.refresh",
   "guest.key",
@@ -10556,6 +10645,7 @@ export const productMethodGrants = {
   "channel.setHome": "conversation.write",
   "channel.folderPack": "conversation.write",
   "channel.folderRead": "conversation.write",
+  "channel.icon": "conversation.write",
   "channel.folderSeed": "conversation.write",
   "replyStyle.read": "conversation.write",
   "replyStyle.set": "conversation.write",
@@ -10667,6 +10757,8 @@ export const productMethodGrants = {
   "enterprise.leave": "credential.manage",
   "org.policy.get": "conversation.write",
   "org.policy.set": "org.policy.set",
+  "directory.search": "conversation.write",
+  "directory.teams": "conversation.write",
   "org.linkStatus": "conversation.write",
   "guest.refresh": "conversation.write",
   "guest.key": "credential.manage",

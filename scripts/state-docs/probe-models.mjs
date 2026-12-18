@@ -67,6 +67,7 @@ import { probes as hostBundle } from "./probes/host-bundle.mjs"
 import { probes as cloudBoxInstall } from "./probes/cloud-box-install.mjs"
 import { probes as browserTabPreview } from "./probes/browser-tab-preview.mjs"
 import { probes as browserPageCover } from "./probes/browser-page-cover.mjs"
+import { probes as projectTabPlaces } from "./probes/project-tab-places.mjs"
 import { probes as browserProfile } from "./probes/browser-profile.mjs"
 import { probes as browserBridgeGrant } from "./probes/browser-bridge-grant.mjs"
 import { probes as browserBridgeEffect } from "./probes/browser-bridge-effect.mjs"
@@ -157,6 +158,8 @@ import { probes as enterpriseJoinStanding } from "./probes/join-standing.mjs"
 import { probes as enterpriseAuthorityKeyRotation } from "./probes/authority-key-rotation.mjs"
 import { probes as enterpriseAuthorityRotationAudit } from "./probes/authority-rotation-audit.mjs"
 import { probes as enterpriseAuthorityLeaveFinish } from "./probes/authority-leave-finish.mjs"
+import { probes as enterpriseDirectoryPaging } from "./probes/directory-paging.mjs"
+import { probes as enterpriseDirectoryRenames } from "./probes/directory-renames.mjs"
 import { probes as enterpriseCallerProof } from "./probes/caller-proof.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
@@ -225,6 +228,7 @@ const probes = [
   ...cloudBoxInstall,
   ...browserTabPreview,
   ...browserPageCover,
+  ...projectTabPlaces,
   ...browserProfile,
   ...browserBridgeGrant,
   ...browserBridgeEffect,
@@ -317,6 +321,8 @@ const probes = [
   ...enterpriseAuthorityKeyRotation,
   ...enterpriseAuthorityRotationAudit,
   ...enterpriseAuthorityLeaveFinish,
+  ...enterpriseDirectoryPaging,
+  ...enterpriseDirectoryRenames,
   ...enterpriseCallerProof,
   ...agentRuntimes,
   ...desktopAgentRuntimes,

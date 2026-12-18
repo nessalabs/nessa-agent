@@ -81,7 +81,9 @@ A refused send leaves the stamp and its record as they were.
 
 - **BRIDGE-001**: A `browser_*` rule with no site is not a grant, and neither
   is any remembered rule for `browser_navigate` or `browser_act`. A read rule
-  for one site does not answer another site.
+  for one site does not answer another site. Reading a site is one rule,
+  stored under `browser_read`; a rule under `browser_tabs` or
+  `browser_screenshot` is refused (BREAD-011).
   Required scenarios: acts-always-asked, rules-scoped-to-site
 - **BRIDGE-002**: `browser.use` allows only the person's own chat, only when
   agent access is on, or local-gateway-only and this gateway is local, and

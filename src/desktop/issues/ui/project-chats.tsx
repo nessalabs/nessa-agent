@@ -20,7 +20,10 @@ import {
   useWorkspaceSelector,
 } from "../../workspace/adapters/store/hooks"
 import { selectSession } from "../../workspace/adapters/store/selectors"
-import { modelsWhere } from "../../workspace/application/workspace-state"
+import {
+  isDefaultChannel,
+  modelsWhere,
+} from "../../workspace/application/workspace-state"
 import { sessionTime } from "../../workspace/model/time-labels"
 import type { SessionSummary } from "../../workspace/model/workspace-index"
 import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
@@ -33,6 +36,7 @@ import {
   type IssuesState,
 } from "../adapters/store/issues-store"
 import { inNewTab } from "./open-issue"
+import { isGeneral } from "../model/general-tabs"
 import "./project-chats.css"
 
 type WithIssues = { issues: IssuesState }
@@ -62,7 +66,14 @@ export function ProjectChats({
   const sort = useWorkspaceSelector((root) =>
     selectChatsSort(root as unknown as WithIssues, project),
   )
-  const all = useMemo(() => Object.values(sessions), [sessions])
+  const general = isGeneral(project)
+  const all = useMemo(() => {
+    const list = Object.values(sessions)
+    if (!general) return list
+    return list
+      .filter((session) => isDefaultChannel(session.channelId))
+      .map((session) => ({ ...session, channelId: project }))
+  }, [sessions, general, project])
   const [surface, setSurface] = useState<HTMLElement | null>(null)
   return (
     <ChatsList
@@ -199,7 +210,13 @@ export function ChatsList({
         {groups.length === 0 && notice ? null : groups.length === 0 ? (
           <EmptyState
             className="project-chats-empty"
-            title={query.trim() ? `No chats match “${query.trim()}”` : "No chats yet"}
+            title={
+              query.trim()
+                ? `No chats match “${query.trim()}”`
+                : isGeneral(project)
+                  ? "No recent chats yet"
+                  : "No chats yet"
+            }
           />
         ) : (
           groups.map((group) => (

@@ -16,8 +16,18 @@ forbid (
   resource is Nessa::Tool
 )
 when {
-  ["browser_tabs", "browser_read", "browser_screenshot"].contains(resource.name) &&
+  resource.name == "browser_read" &&
   !(resource has site)
+};
+
+@id("rule.grant.reads_are_one_rule")
+forbid (
+  principal,
+  action == Nessa::Action::"rule.grant",
+  resource is Nessa::Tool
+)
+when {
+  ["browser_tabs", "browser_screenshot"].contains(resource.name)
 };
 
 @id("rule.grant.browser_acts")
@@ -38,7 +48,7 @@ forbid (
 )
 when {
   resource has site &&
-  !(["browser_tabs", "browser_read", "browser_screenshot"].contains(resource.name))
+  resource.name != "browser_read"
 };
 
 @id("rule.revoke")

@@ -1,5 +1,6 @@
 import {
   memo,
+  type CSSProperties,
   type KeyboardEvent as ReactKeyboardEvent,
   type MouseEvent as ReactMouseEvent,
 } from "react"
@@ -19,6 +20,9 @@ import { requestOf, type Request } from "../../model/overview/request"
 import { sessionTime } from "../../model/time-labels"
 import { agentName, agentOf } from "../../model/workspace-index"
 import { AgentTile } from "../chrome/agent-tile"
+import { tileHeight } from "../../../ui/app-face/app-face"
+
+const requestTile = 24
 import { failureCopy, readFailureCopy } from "../failure-copy"
 import { offersChoice, optionOf, shownWhole } from "../../model/transcript"
 import { approvalReason, approvalRequest } from "../transcript/approval-request"
@@ -175,6 +179,9 @@ export const RequestRow = memo(function RequestRow({
     <li className="agents-row-item">
       <div
         className="agents-request"
+        style={
+          { "--agents-request-tile": `${tileHeight(requestTile)}px` } as CSSProperties
+        }
         data-overview-item={sessionId}
         data-phase={settling?.phase}
         data-answer={settling?.choice}
@@ -195,7 +202,7 @@ export const RequestRow = memo(function RequestRow({
           if (!onButton(event)) onOpen(sessionId)
         }}
       >
-        <AgentTile model={summary.model} size={24} />
+        <AgentTile model={summary.model} size={requestTile} />
         <span className="agents-row-text">
           <span className="agents-row-title agents-truncate">{summary.title}</span>
           {refused || unreadable || !approval || approval.origin.kind === "app" ? (

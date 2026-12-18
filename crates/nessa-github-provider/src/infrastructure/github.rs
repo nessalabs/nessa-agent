@@ -194,11 +194,10 @@ impl GithubIssues for GraphGithub {
         if nodes.is_empty() || nodes.len() > NODES_PER_ASK {
             return Err(Upstream::Unavailable);
         }
-        let data = self
+        let graph = self
             .graph(at, REPOSITORIES_OF, json!({"ids": nodes}))
-            .await?
-            .found()?;
-        let Some(data) = data else {
+            .await?;
+        let Some(data) = graph.partial()? else {
             return Ok(vec![None; nodes.len()]);
         };
         let found = data["nodes"].as_array().ok_or(Upstream::Unavailable)?;
@@ -228,7 +227,29 @@ impl GithubIssues for GraphGithub {
                 Request::Repository(&address, GithubReadKind::Issue(number)),
             )
             .await?;
-        whereabouts(response)
+        match whereabouts(response)? {
+            Landing::Seen(seen) => Ok(seen),
+            Landing::Named {
+                owner,
+                name,
+                number,
+            } => {
+                let address =
+                    GithubRepository::new(&owner, &name).map_err(|_| Upstream::Unavailable)?;
+                let response = self
+                    .authorized(
+                        at,
+                        Request::Repository(&address, GithubReadKind::Repository),
+                    )
+                    .await?;
+                let (value, _) = fresh(response)?;
+                let repository = value["id"]
+                    .as_u64()
+                    .filter(|id| *id > 0)
+                    .ok_or(Upstream::Unavailable)?;
+                Ok(Whereabouts::MovedTo { repository, number })
+            }
+        }
     }
 
     async fn add_comment(
@@ -273,6 +294,17 @@ pub(super) struct Graph {
 }
 
 impl Graph {
+    fn partial(self) -> Result<Option<Value>, Upstream> {
+        match self.envelope.get("data") {
+            Some(data) if data.is_object() && self.envelope.get("errors").is_some() => {
+                let data = data.clone();
+                self.found()?;
+                Ok(Some(data))
+            }
+            _ => self.found(),
+        }
+    }
+
     fn data(self, missing: Upstream) -> Result<Value, Upstream> {
         self.found()?.ok_or(missing)
     }
@@ -325,9 +357,9 @@ pub(super) fn graph(response: GithubResponse) -> Result<Graph, Upstream> {
     Ok(Graph { envelope, date })
 }
 
-pub(super) fn whereabouts(response: GithubResponse) -> Result<Whereabouts, Upstream> {
+pub(super) fn whereabouts(response: GithubResponse) -> Result<Landing, Upstream> {
     match response.body {
-        Ok(GithubBody::Fresh { .. }) => Ok(Whereabouts::Here),
+        Ok(GithubBody::Fresh { .. }) => Ok(Landing::Seen(Whereabouts::Here)),
         Err(GithubReadFailure::Moved) => response
             .meta
             .location
@@ -338,24 +370,42 @@ pub(super) fn whereabouts(response: GithubResponse) -> Result<Whereabouts, Upstr
             GithubReadFailure::NotFound
             | GithubReadFailure::Forbidden
             | GithubReadFailure::Unauthorized,
-        ) => Ok(Whereabouts::Gone),
+        ) => Ok(Landing::Seen(Whereabouts::Gone)),
         Err(GithubReadFailure::RateLimited) => Err(Upstream::RateLimited),
         Ok(GithubBody::NotModified) | Err(_) => Err(Upstream::Unavailable),
     }
 }
 
-fn moved_to(location: &str) -> Option<Whereabouts> {
+#[derive(Debug, PartialEq, Eq)]
+pub(super) enum Landing {
+    Seen(Whereabouts),
+    Named {
+        owner: String,
+        name: String,
+        number: u64,
+    },
+}
+
+fn moved_to(location: &str) -> Option<Landing> {
     let path = location.split(['?', '#']).next()?;
     let mut parts = path.trim_end_matches('/').rsplit('/');
     let number = decimal(parts.next()?)?;
     if parts.next()? != "issues" {
         return None;
     }
-    let repository = decimal(parts.next()?)?;
-    if parts.next()? != "repositories" {
-        return None;
+    let last = parts.next()?;
+    match parts.next()? {
+        "repositories" => Some(Landing::Seen(Whereabouts::MovedTo {
+            repository: decimal(last)?,
+            number,
+        })),
+        owner if parts.next()? == "repos" => Some(Landing::Named {
+            owner: owner.to_owned(),
+            name: last.to_owned(),
+            number,
+        }),
+        _ => None,
     }
-    Some(Whereabouts::MovedTo { repository, number })
 }
 
 fn decimal(text: &str) -> Option<u64> {
@@ -545,17 +595,27 @@ mod tests {
             whereabouts(moved(Some(
                 "https://api.github.com/repositories/42/issues/7"
             ))),
-            Ok(Whereabouts::MovedTo {
+            Ok(Landing::Seen(Whereabouts::MovedTo {
                 repository: 42,
+                number: 7
+            }))
+        );
+        assert_eq!(
+            whereabouts(moved(Some(
+                "https://api.github.com/repos/acme/api/issues/7"
+            ))),
+            Ok(Landing::Named {
+                owner: "acme".into(),
+                name: "api".into(),
                 number: 7
             })
         );
         for location in [
             None,
-            Some("https://api.github.com/repos/acme/api/issues/7"),
             Some("https://api.github.com/repositories/42/pulls/7"),
             Some("https://api.github.com/repositories/042/issues/7"),
             Some("https://api.github.com/repositories/42/issues/"),
+            Some("https://api.github.com/acme/api/issues/7"),
         ] {
             assert_eq!(
                 whereabouts(moved(location)),
@@ -563,10 +623,13 @@ mod tests {
                 "{location:?}"
             );
         }
-        assert_eq!(whereabouts(answer(Ok(json!({})))), Ok(Whereabouts::Here));
+        assert_eq!(
+            whereabouts(answer(Ok(json!({})))),
+            Ok(Landing::Seen(Whereabouts::Here))
+        );
         assert_eq!(
             whereabouts(answer(Err(GithubReadFailure::NotFound))),
-            Ok(Whereabouts::Gone)
+            Ok(Landing::Seen(Whereabouts::Gone))
         );
         assert_eq!(
             whereabouts(answer(Err(GithubReadFailure::RateLimited))),

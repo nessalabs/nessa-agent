@@ -52,6 +52,8 @@ pub struct World {
     pub posted: Vec<(String, String)>,
     pub comment_page: usize,
     pub down: bool,
+    pub still_listed: Vec<(u64, String)>,
+    pub named_redirects: bool,
     pub refreshes: u32,
     pub on_refresh: Option<Box<dyn Fn() + Send>>,
     pub on_read: Option<Box<dyn Fn() + Send>>,
@@ -303,6 +305,31 @@ async fn repository(
     }
 }
 
+async fn repository_named(
+    State(world): State<Shared>,
+    headers: HeaderMap,
+    Path((owner, name)): Path<(String, String)>,
+) -> Response {
+    let id = world
+        .lock()
+        .unwrap()
+        .repos
+        .iter()
+        .find(|r| r.name == format!("{owner}/{name}"))
+        .map(|r| r.id);
+    match id {
+        Some(id) => repository(State(world), headers, Path(id)).await,
+        None => {
+            let world = world.lock().unwrap();
+            answer(
+                &world,
+                StatusCode::NOT_FOUND,
+                json!({"message": "Not Found"}),
+            )
+        }
+    }
+}
+
 fn not_found() -> Value {
     json!({"data": {"node": null}, "errors": [{"type": "NOT_FOUND", "message": "Could not resolve to a node"}]})
 }
@@ -382,15 +409,20 @@ async fn graphql(
                     .iter()
                     .filter(|i| since.is_none_or(|since| i.updated >= since))
                     .collect();
-                let page: Vec<Value> = listed
+                let mut nodes: Vec<Value> = listed
                     .iter()
-                    .skip(after)
-                    .take(size)
                     .map(|i| issue_node(&world, repo, i, comments))
                     .collect();
+                for (_, id) in world.still_listed.iter().filter(|(at, _)| *at == repo.id) {
+                    if let Some((elsewhere, issue)) = world.find(id) {
+                        nodes.push(issue_node(&world, elsewhere, issue, comments));
+                    }
+                }
+                let total = nodes.len();
+                let page: Vec<Value> = nodes.into_iter().skip(after).take(size).collect();
                 let end = after + page.len();
                 json!({"data": {"node": {"issues": {
-                    "pageInfo": {"hasNextPage": end < listed.len(), "endCursor": end.to_string()},
+                    "pageInfo": {"hasNextPage": end < total, "endCursor": end.to_string()},
                     "nodes": page}}}})
             }
         }
@@ -406,7 +438,11 @@ async fn graphql(
                 None => Value::Null,
             })
             .collect();
-        json!({"data": {"nodes": found}})
+        if found.iter().any(Value::is_null) {
+            json!({"data": {"nodes": found}, "errors": [{"type": "NOT_FOUND", "message": "Could not resolve to a node"}]})
+        } else {
+            json!({"data": {"nodes": found}})
+        }
     } else if query.contains("__typename") {
         let id = variables["id"].as_str().unwrap_or("");
         match world.find(id) {
@@ -482,9 +518,12 @@ async fn issue_by_number(
         let mut response = answer(&world, StatusCode::MOVED_PERMANENTLY, json!({}));
         response.headers_mut().insert(
             "location",
-            HeaderValue::from_str(&format!(
-                "https://api.github.com/repositories/{to}/issues/{moved}"
-            ))
+            HeaderValue::from_str(&if world.named_redirects {
+                let name = &world.repos.iter().find(|r| r.id == *to).unwrap().name;
+                format!("https://api.github.com/repos/{name}/issues/{moved}")
+            } else {
+                format!("https://api.github.com/repositories/{to}/issues/{moved}")
+            })
             .unwrap(),
         );
         return response;
@@ -511,6 +550,7 @@ async fn issue_by_number(
 pub async fn start(world: Shared) -> String {
     let app = Router::new()
         .route("/repositories/{id}", get(repository))
+        .route("/repos/{owner}/{name}", get(repository_named))
         .route("/repositories/{id}/issues/{number}", get(issue_by_number))
         .route("/graphql", post(graphql))
         .route("/login/oauth/access_token", post(refresh))

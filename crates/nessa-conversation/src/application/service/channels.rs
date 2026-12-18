@@ -193,6 +193,16 @@ pub trait ChannelFolders: Send + Sync {
     ) -> Result<SeedState, CopyRefusal> {
         Err(CopyRefusal::Unavailable)
     }
+    fn icon_candidates(
+        &self,
+        _index: usize,
+        _root: &ChannelPath,
+    ) -> Vec<crate::domain::IconCandidate> {
+        Vec::new()
+    }
+    fn read_icon(&self, _root: &ChannelPath, _relative: &str) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

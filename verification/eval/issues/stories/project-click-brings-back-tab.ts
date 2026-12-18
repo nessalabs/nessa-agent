@@ -7,9 +7,11 @@ import { WITH_WINDOW, ownerWindow } from "../window/issues-view.ts"
 import {
   ISSUES_PROJECT_ROW,
   PROJECT_TAB,
+  clickProject,
   frontTab,
   openProject,
   openProjectTab,
+  tabIds,
   waitForFront,
 } from "../window/projects.ts"
 
@@ -29,18 +31,22 @@ export default story(
     const window = await ownerWindow(people)
     const page = window.page
     await openProject(page, name)
-    assert.equal(await waitForFront(page, "lead", abort), "lead")
+    assert.deepEqual(
+      await tabIds(page),
+      [],
+      "a project with only its coordinator shows no tabs",
+    )
+    await openProjectTab(page, "Tasks")
+    assert.equal(await waitForFront(page, "tasks", abort), "tasks")
     assert.equal(
       await page.locator(`${PROJECT_TAB}[data-tab="lead"]`).getAttribute("title"),
-      `${name} lead`,
+      name,
     )
     assert.equal(
       await page.locator(`${PROJECT_TAB}[data-tab="lead"] .project-tab-close`).count(),
       0,
       "lead tab must have no close button",
     )
-    await openProjectTab(page, "Tasks")
-    assert.equal(await waitForFront(page, "tasks", abort), "tasks")
 
     const other = page.locator(ISSUES_PROJECT_ROW).filter({ hasNotText: name }).first()
     await other.click()
@@ -52,10 +58,7 @@ export default story(
       { excluded: name, rowSelector: ISSUES_PROJECT_ROW },
       { timeout: 10_000 },
     )
-    await page
-      .locator(ISSUES_PROJECT_ROW, { has: page.getByText(name, { exact: true }) })
-      .first()
-      .click()
+    await clickProject(page, name)
     assert.equal(await waitForFront(page, "tasks", abort), "tasks")
     assert.equal(await frontTab(page), "tasks")
     assert.deepEqual(window.errors(), [])

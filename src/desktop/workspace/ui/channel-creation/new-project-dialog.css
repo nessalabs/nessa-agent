@@ -1,0 +1,198 @@
+.new-project-body {
+  display: flex;
+  flex-direction: column;
+  gap: 22px;
+  padding: 8px 0 10px;
+}
+
+.new-project-field {
+  display: flex;
+  flex-direction: column;
+  gap: 7px;
+}
+
+.new-project-label {
+  color: var(--desktop-ink-2, var(--foreground));
+  font-size: var(--desktop-text-footnote);
+  font-weight: 500;
+}
+
+.new-project-optional {
+  margin-left: 4px;
+  color: var(--desktop-muted);
+  font-weight: 400;
+}
+
+.new-project-name {
+  height: 36px;
+}
+
+.new-project-field-box,
+.new-project-issues select {
+  box-sizing: border-box;
+  width: 100%;
+  padding: 8px 12px;
+  border: 1px solid var(--input);
+  border-radius: var(--radius-md);
+  background: transparent;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--desktop-text-body);
+  line-height: 1.5;
+  outline: none;
+  transition: border-color var(--desktop-fast) var(--desktop-ease);
+}
+
+.new-project-field-box::placeholder,
+.new-project-link::placeholder {
+  color: var(--desktop-muted);
+}
+
+.new-project-field-box:focus-visible,
+.new-project-issues select:focus-visible {
+  border-color: var(--ring);
+  box-shadow: 0 0 0 1px var(--ring);
+}
+
+.new-project-issues select:focus-visible {
+  outline: var(--desktop-focus-outline);
+  outline-offset: 1px;
+}
+
+.new-project-hint {
+  margin: 6px 0 0;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.new-project-notes {
+  min-height: 128px;
+  resize: vertical;
+}
+
+.new-project-drop {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  min-height: 52px;
+  padding: 0 14px;
+  border: 1px dashed color-mix(in oklab, var(--foreground) 16%, transparent);
+  border-radius: 10px;
+  color: var(--desktop-muted);
+  transition:
+    border-color var(--desktop-fast) ease,
+    background-color var(--desktop-fast) ease;
+}
+
+.new-project-drop[data-over] {
+  border-style: solid;
+  border-color: var(--nessa-chat-accent-ink);
+  background: color-mix(in srgb, var(--nessa-chat-accent-ink) 8%, transparent);
+}
+
+.new-project-link {
+  flex: 1;
+  min-width: 0;
+  border: 0;
+  background: none;
+  color: var(--foreground);
+  font: inherit;
+  font-size: var(--desktop-text-body);
+  outline: none;
+}
+
+.new-project-resources {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+  margin: 2px 0 0;
+  padding: 0;
+  list-style: none;
+}
+
+.new-project-resource {
+  display: flex;
+  align-items: center;
+  gap: 6px;
+  height: 28px;
+  padding: 0 4px 0 10px;
+  border: 1px solid color-mix(in oklab, var(--foreground) 9%, transparent);
+  border-radius: var(--desktop-radius-pill);
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+  animation: new-project-in var(--desktop-fast) cubic-bezier(0.23, 1, 0.32, 1);
+}
+
+.new-project-resource-name {
+  max-width: 220px;
+  overflow: hidden;
+  color: var(--foreground);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.new-project-resource button {
+  display: grid;
+  place-items: center;
+  width: 20px;
+  height: 20px;
+  border-radius: 50%;
+  color: var(--desktop-muted);
+}
+
+.new-project-resource button:hover {
+  color: var(--foreground);
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+}
+
+.new-project-where {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.new-project-where b {
+  color: var(--foreground);
+  font-weight: 500;
+}
+
+.new-project-text-button {
+  margin-left: auto;
+  color: var(--desktop-ink-2, var(--foreground));
+  font-size: var(--desktop-text-footnote);
+}
+
+.new-project-text-button:hover {
+  text-decoration: underline;
+}
+
+.new-project-foot {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  width: 100%;
+}
+
+.new-project-failure {
+  flex: 1;
+  color: var(--destructive, #e5484d);
+  font-size: var(--desktop-text-footnote);
+}
+
+.new-project-kbd {
+  margin-left: 6px;
+  opacity: 0.6;
+}
+
+@keyframes new-project-in {
+  from {
+    opacity: 0;
+    transform: scale(0.96);
+  }
+}
+
+:root[data-motion="reduced"] .new-project-resource {
+  animation: none;
+}

@@ -2,6 +2,7 @@ import assert from "node:assert/strict"
 import type { Page } from "playwright"
 import { waitFor, type PersonClient } from "../../src/index.ts"
 import { STEP_MS } from "../turns.ts"
+import { createNewProject } from "../../desktop/pages/new-project.ts"
 import { chat } from "./chat.ts"
 
 export const NEW_SESSION_KEY = process.platform === "darwin" ? "Meta+n" : "Control+n"
@@ -19,98 +20,13 @@ export async function makeChannel(
   abort: AbortSignal,
 ): Promise<ListedChannel> {
   const coordinator = options.coordinator ?? true
-  const head = page.locator(".workspace-sidebar .workspace-section-head").first()
-  await head.hover({ timeout: STEP_MS })
-  await head.locator(".workspace-section-add").click({ timeout: STEP_MS })
-  const flow = page.locator(".new-channel")
-  await flow
-    .locator('.new-channel-asked[data-step="name"]')
-    .waitFor({ state: "visible", timeout: STEP_MS })
-  await flow.locator('.new-channel-field[data-step="name"]').fill(options.name)
-  await page.keyboard.press("Enter")
-
-  const currentStep = () =>
-    flow
-      .locator(".new-channel-asked[data-step]")
-      .first()
-      .getAttribute("data-step")
-      .catch(() => null)
-
-  let step = await waitFor(
-    currentStep,
-    (next) => next !== null && next !== "name",
-    abort,
-    "the new channel flow to advance past name",
-  )
-  if (step === "owner") {
-    await flow.getByRole("radio", { name: /^Just you/ }).click({ timeout: STEP_MS })
-    step = await waitFor(
-      currentStep,
-      (next) => next !== null && next !== "owner",
-      abort,
-      "the new channel flow to advance past owner",
-    )
-  }
-  if (step === "folder") {
-    await flow
-      .getByRole("button", { name: "Make one for me" })
-      .click({ timeout: STEP_MS })
-    step = await waitFor(
-      currentStep,
-      (next) => next !== null && next !== "folder",
-      abort,
-      "the new channel flow to advance past folder",
-    )
-  }
-
-  assert.equal(step, "coordinator")
-  const coordinatorChoice = flow.locator("[data-new-channel-coordinator]")
-  assert.equal(await coordinatorChoice.inputValue(), "on")
-  if (!coordinator) await coordinatorChoice.selectOption("off")
-  await flow.locator(".new-channel-placement").focus()
-  await page.keyboard.press("Enter")
-
-  step = await waitFor(
-    currentStep,
-    (next) => next !== null && next !== "coordinator",
-    abort,
-    "the new channel flow to advance past coordinator",
-  )
-  if (step === "issues") {
-    await flow.locator(".new-channel-placement:has([data-new-channel-issues])").focus()
-    await page.keyboard.press("Enter")
-    step = await waitFor(
-      currentStep,
-      (next) => next !== null && next !== "issues",
-      abort,
-      "the new channel flow to advance past issues",
-    )
-  }
-
-  assert.equal(step, "model")
-  await page.keyboard.press("Enter")
-
-  await flow
-    .locator('.new-channel-asked[data-step="notes"]')
-    .waitFor({ state: "visible", timeout: STEP_MS })
-  await page.keyboard.press("Enter")
-
-  await waitFor(
-    async () =>
-      (await flow.locator('.new-channel-asked[data-step="notes"]').count()) === 0,
-    (done) => done,
-    abort,
-    "the new channel flow to advance past notes",
-  )
-  await flow.getByRole("button", { name: /^Create channel/ }).click({ timeout: STEP_MS })
-  await flow.waitFor({ state: "detached", timeout: STEP_MS })
-
+  await createNewProject(page, { name: options.name }, STEP_MS)
   const { channels } = await client.channels.list()
-  const listed = channels.find((channel) => channel.name === options.name)
-  assert.ok(listed !== undefined, `the gateway did not list channel ${options.name}`)
-  assert.equal(listed.coordinatorOn, coordinator)
-  assert.ok(listed.coordinatorConversationId !== undefined)
-  return listed
+  const made = channels.find((channel) => channel.name === options.name)
+  assert.ok(made !== undefined, `the gateway did not list channel ${options.name}`)
+  assert.equal(made.coordinatorOn, true, "every new project starts with its coordinator")
+  assert.ok(made.coordinatorConversationId !== undefined)
+  return coordinator ? made : switchCoordinator(page, client, made, false, abort)
 }
 
 export async function switchCoordinator(

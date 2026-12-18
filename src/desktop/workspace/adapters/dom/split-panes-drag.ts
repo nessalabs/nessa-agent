@@ -14,7 +14,7 @@ export const dragCard: SplitPanesDragOptions["copyOf"] = (
   const card = document.createElement("div")
   card.className = "workspace-drag-card"
   const icon =
-    origin.querySelector(".workspace-agent-tile") ??
+    origin.querySelector(".app-face") ??
     origin.querySelector(".workspace-pane-name > svg")
   if (icon) card.append(picture(icon))
   const name = origin.querySelector(".workspace-pane-title, .desktop-list-row-label")

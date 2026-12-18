@@ -398,7 +398,7 @@ fn a_remembered_site_rule_still_sends_after_the_chat_leaves_full_access() {
     let (_dir, memory) = memory();
     remember(
         &memory,
-        "browser_screenshot",
+        "browser_read",
         Some("wiki.corp.example"),
         PermissionEffect::Allow,
     );
@@ -493,7 +493,7 @@ fn a_deny_rule_stamps_nothing() {
     let (_dir, memory) = memory();
     remember(
         &memory,
-        "browser_tabs",
+        "browser_read",
         Some("wiki.corp.example"),
         PermissionEffect::Deny,
     );
@@ -541,4 +541,38 @@ fn a_host_that_is_not_a_site_or_a_tool_the_bridge_does_not_name_stamps_nothing()
         open_at(&idle, "Bash", "wiki.corp.example", ChatAccess::Full, 1).unwrap_err(),
         BridgeRefusal::NotABrowserTool
     );
+}
+
+#[test]
+fn spec_bread_011_cedar_refuses_exactly_the_reads_that_follow_another_rule() {
+    let (_dir, memory) = memory();
+    for tool in crate::domain::BrowserTool::ALL {
+        if tool.rule_tool() == tool.name() {
+            continue;
+        }
+        let execution = ExecutionId::new("turn-1").unwrap();
+        memory.arm("conversation", &execution, true);
+        assert!(
+            memory
+                .remember(RememberRequest {
+                    workspace: "/work",
+                    source: "claude",
+                    tool: tool.name(),
+                    site: Some("wiki.corp.example"),
+                    effect: PermissionEffect::Allow,
+                    granted_by:
+                        &nessa_sdk::application::agent_execution::permissions::ActionContext::new(
+                            "owner", "surface", "request"
+                        )
+                        .unwrap(),
+                    caller: PermissionCaller::Owner,
+                    execution_id: &execution,
+                    conversation_id: "conversation",
+                })
+                .is_err(),
+            "{} settles under {}, so it may not be stored on its own",
+            tool.name(),
+            tool.rule_tool()
+        );
+    }
 }

@@ -155,6 +155,32 @@ function github(token: string) {
         title: issue.title,
       }
     },
+    async oldAddress(issue: Issue): Promise<string> {
+      const response = await fetch(
+        `${API}/repositories/${issue.repo.id}/issues/${issue.number}`,
+        {
+          redirect: "manual",
+          headers: {
+            authorization: `Bearer ${token}`,
+            accept: "application/vnd.github+json",
+            "user-agent": "nessa-provider-live-check",
+            "x-github-api-version": "2022-11-28",
+          },
+        },
+      )
+      await response.text()
+      const node = await call("POST", "/graphql", {
+        query:
+          "query($ids:[ID!]!){nodes(ids:$ids){... on Issue{id repository{databaseId}}}}",
+        variables: { ids: [issue.nodeId] },
+      })
+      const listing = await call("POST", "/graphql", {
+        query:
+          "query($r:ID!){node(id:$r){... on Repository{issues(last:5){nodes{id number repository{databaseId} timelineItems(itemTypes:[TRANSFERRED_EVENT],last:1){nodes{... on TransferredEvent{fromRepository{databaseId}}}} reactionGroups{content viewerHasReacted reactors{totalCount}} comments(last:100){nodes{id}}}}}}}",
+        variables: { r: issue.repo.nodeId },
+      })
+      return `REST ${response.status} location ${response.headers.get("location") ?? "none"}; node ${JSON.stringify(node)}; repository listing ${JSON.stringify(listing)}`
+    },
     async remove(issue: Issue) {
       await graph(
         "mutation($issue:ID!){deleteIssue(input:{issueId:$issue}){clientMutationId}}",
@@ -269,6 +295,7 @@ async function main() {
   const people: Record<string, Person> = { owner: world.person("owner") }
   const directory = join(world.server.directory, "github-live")
 
+  const gatewayLog = join(directory, "gateway.log")
   const step = async (name: string, check: () => Promise<string>) => {
     try {
       steps.push({ name, ok: true, detail: await check() })
@@ -281,14 +308,41 @@ async function main() {
     }
     const last = steps[steps.length - 1]!
     process.stdout.write(`${last.ok ? "ok  " : "FAIL"} ${name}: ${last.detail}\n`)
+    const answers = join(directory, "answers.jsonl")
+    if (!last.ok && existsSync(answers)) {
+      const failed = readFileSync(answers, "utf8").trim().split("\n").slice(-10)
+      process.stdout.write(`provider failures:\n${failed.join("\n")}\n`)
+    }
+    if (!last.ok && existsSync(gatewayLog)) {
+      const lines = readFileSync(gatewayLog, "utf8")
+        .split("\n")
+        .filter((line) => /WARN|ERROR|provider|issue/i.test(line))
+        .slice(-40)
+      process.stdout.write(`gateway log:\n${lines.join("\n")}\n`)
+    }
   }
   const calls = () =>
     existsSync(join(directory, "calls.jsonl"))
       ? readFileSync(join(directory, "calls.jsonl"), "utf8")
           .trim()
           .split("\n")
-          .map((line) => JSON.parse(line) as { tool: string; expired: boolean })
+          .map(
+            (line) =>
+              JSON.parse(line) as {
+                tool: string
+                expired: boolean
+                scope: string | null
+                handle: string | null
+              },
+          )
       : []
+  const readIn = (scope: string, handle: string) =>
+    calls().some(
+      (call) =>
+        (call.tool === "provider_read" || call.tool === "provider_visible") &&
+        call.scope === scope &&
+        call.handle === handle,
+    )
 
   let source: ProviderSource & { restart(): Promise<void> }
   const ours = (cards: readonly ProviderCard[]) =>
@@ -299,8 +353,16 @@ async function main() {
     holds: (cards: readonly ProviderCard[]) => boolean,
   ) =>
     eventually(label, async () => {
-      await source.sync(client)
-      const cards = ours(await source.board(client))
+      await source.sync(client).catch((error: unknown) => {
+        throw new Error(`sync: ${error instanceof Error ? error.message : String(error)}`)
+      })
+      const cards = ours(
+        await source.board(client).catch((error: unknown) => {
+          throw new Error(
+            `board: ${error instanceof Error ? error.message : String(error)}`,
+          )
+        }),
+      )
       return holds(cards) ? cards : undefined
     })
   const one = (cards: readonly ProviderCard[], title: string) => {
@@ -336,6 +398,7 @@ async function main() {
       program,
       scopes: [`repository-${a.id}`, `repository-${b.id}`],
       providerId: PROVIDER_ID,
+      env: { NESSA_EVAL_LOG: gatewayLog },
     })
 
     await asOwner(people, async (client) => {
@@ -453,21 +516,36 @@ async function main() {
       })
 
       const sidebarId = ids[sidebar.nodeId]!
-      let nodeKept = false
       let movedOn = false
       await step("an issue moved to the other repository is listed once", async () => {
         const before = sidebar.nodeId
+        const old = sidebar
         const moved = track(sidebar, await hub.transfer(sidebar, b))
         sidebar = moved
-        nodeKept = before === moved.nodeId
         movedOn = true
+        try {
+          process.stdout.write(
+            `old address after the move: ${await hub.oldAddress(old)}\n`,
+          )
+          process.stdout.write(
+            `new address after the move: ${await hub.oldAddress(moved)}\n`,
+          )
+        } catch (error) {
+          process.stdout.write(`old address after the move: unknown, ${String(error)}\n`)
+        }
         const cards = await synced(
           client,
-          "moved issue seen in its new repository",
-          (cards) => cards.some((card) => card.title === moved.title),
+          "moved issue read from its new repository",
+          (cards) =>
+            cards.some((card) => card.title === moved.title) &&
+            readIn(`repository-${b.id}`, before),
         )
         const copies = cards.filter((card) => card.title === moved.title)
-        return `node id ${before === moved.nodeId ? "kept" : "changed"}, ${copies.length} card(s) before a scan, issue id ${copies.some((card) => card.issueId === sidebarId) ? "kept" : "new"}`
+        if (copies.length !== 1 || copies[0]!.issueId !== sidebarId)
+          throw new Error(
+            `the moved issue shows ${copies.length} card(s) and ${copies.some((card) => card.issueId === sidebarId) ? "kept" : "lost"} its issue id`,
+          )
+        return `node id ${before === moved.nodeId ? "kept" : "changed"}, one card, issue id kept`
       })
 
       await hub.remove(login)
@@ -488,10 +566,8 @@ async function main() {
           if (expired === 0)
             throw new Error("no provider_changed call carried the expired cursor")
           const survivor = one(cards, sidebar.title)
-          if (nodeKept && survivor.issueId !== sidebarId)
-            throw new Error(
-              "GitHub kept the moved issue's node id but its mirror got a new issue id",
-            )
+          if (movedOn && survivor.issueId !== sidebarId)
+            throw new Error("the moved issue's mirror got a new issue id")
           const move = movedOn
             ? `moved issue id ${survivor.issueId === sidebarId ? "kept" : "new"}`
             : "no move to check (the move step failed)"

@@ -10,7 +10,10 @@ import {
 } from "react"
 import { SearchField } from "@nessa-ui/react/search-field"
 import type { BrowserControls } from "../../browser/browser-view"
-import { templateOf, useSearchEngine } from "../../browser/search-engine"
+import { engineLabel, templateOf, useSearchEngine } from "../../browser/search-engine"
+import { listHistory, listenHistory, type VisitRow } from "../../browser/browser-everyday"
+import { browserFavicons } from "../../browser/favicon-cache"
+import { useNewTabRecentsPreference } from "../../adapters/window-preferences"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { ListRow } from "../../ui/list-row"
 import {
@@ -28,7 +31,12 @@ import { newTabRows, type NewTabRow } from "../model/new-tab"
 import type { NewTabChoice } from "../model/project-tabs"
 import { leadOf } from "../adapters/store/project-tabs-root"
 import { modelsWhere } from "../../workspace/application/workspace-state"
-import { chooseInNewTab, newChatInNewTab } from "../adapters/store/project-tabs-commands"
+import {
+  askInNewChat,
+  channelOfPlace,
+  chooseInNewTab,
+  newChatInNewTab,
+} from "../adapters/store/project-tabs-commands"
 import {
   issuesActions,
   selectIssuesShown,
@@ -37,6 +45,9 @@ import {
   type IssuesState,
 } from "../adapters/store/issues-store"
 import { PlaceGlyph } from "./issue-glyphs"
+import { Kbd } from "@nessa-ui/react/kbd"
+import { isGeneral } from "../model/general-tabs"
+import { useSidebarView } from "../../workspace"
 import "./new-tab.css"
 
 export function NewTab({
@@ -55,10 +66,12 @@ export function NewTab({
   const sessions = useWorkspaceSelector((root) => root.workspace.sessions)
   const terminals = useWorkspaceSelector((root) => root.workspace.terminals)
   const lead = useWorkspaceSelector((root) => leadOf(root.workspace, project))
+  const channel = useWorkspaceSelector((root) => channelOfPlace(root.workspace, project))
   const models = useWorkspaceSelector((root) => modelsWhere(root.workspace, project))
   const terminalSource = useTerminalSource()
   const openTerminal = useOpenTerminal()
   const openTasks = useOpenTasks(project)
+  const sidebar = useSidebarView()
   const [at, setAt] = useState(0)
   const [openingTerminal, setOpeningTerminal] = useState(false)
   const openingTerminalRef = useRef(false)
@@ -85,21 +98,33 @@ export function NewTab({
   const all = useMemo(() => Object.values(sessions), [sessions])
   const allTerminals = useMemo(() => Object.values(terminals), [terminals])
   const [engine] = useSearchEngine()
+  const visits = useVisits(query)
+  const [showRecents] = useNewTabRecentsPreference()
+  const recent = useVisits("")
+  const general = isGeneral(project)
   const rows = useMemo(
     () =>
-      newTabRows(all, {
-        project,
-        lead,
-        query,
-        models,
-        terminals: allTerminals,
-        template: templateOf(engine),
-      }),
-    [all, allTerminals, project, lead, query, models, engine],
+      askFirst(
+        general,
+        newTabRows(all, {
+          channel,
+          lead,
+          query,
+          models,
+          terminals: allTerminals,
+          template: templateOf(engine),
+          visits,
+        }),
+      ),
+    [general, all, allTerminals, channel, lead, query, models, engine, visits],
   )
   const shown = Math.min(at, Math.max(rows.length - 1, 0))
   const choose = (choice: NewTabChoice) => dispatch(chooseInNewTab(project, tab, choice))
-  const pick = (row: NewTabRow) =>
+  const pick = (row: NewTabRow) => {
+    if (row.kind === "ask") {
+      void dispatch(askInNewChat(project, row.query, tab))
+      return
+    }
     choose(
       row.kind === "chat"
         ? { kind: "chat", sessionId: row.sessionId }
@@ -107,6 +132,7 @@ export function NewTab({
           ? { kind: "terminal", terminalId: row.terminalId }
           : { kind: "browser", url: row.url },
     )
+  }
   const rowId = (index: number) => `${list}-${index}`
   return (
     <div className="project-new-tab" data-tab={tab}>
@@ -116,8 +142,12 @@ export function NewTab({
           autoFocus
           size="lg"
           className="project-new-tab-field"
-          aria-label="Search chats or enter a web address"
-          placeholder="Search chats or enter a web address"
+          aria-label={general ? "Ask anything" : "Search chats or enter a web address"}
+          placeholder={
+            general
+              ? "Ask anything or enter a web address"
+              : "Search chats or enter a web address"
+          }
           role="combobox"
           aria-expanded={rows.length > 0}
           aria-controls={list}
@@ -157,10 +187,13 @@ export function NewTab({
                     ? `chat:${row.sessionId}`
                     : row.kind === "terminal"
                       ? `terminal:${row.terminalId}`
-                      : row.kind
+                      : row.kind === "visit"
+                        ? `visit:${row.url}`
+                        : row.kind
                 }
                 id={rowId(index)}
                 row={row}
+                engine={engineLabel(engine)}
                 selected={index === shown}
                 onPick={() => pick(row)}
                 onPoint={() => setAt(index)}
@@ -171,26 +204,55 @@ export function NewTab({
           <section className="project-new-tab-open" aria-label="Open">
             <h2 className="project-new-tab-head">Open</h2>
             <div className="project-new-tab-tiles">
-              <Tile
-                icon={<PlaceGlyph name="issues" />}
-                label="Tasks"
-                detail={`${openTasks} open`}
-                onOpen={() => choose({ kind: "tasks" })}
-              />
-              <Tile
-                icon={<DesktopIcon name="search" />}
-                label="Chats"
-                onOpen={() => choose({ kind: "chats" })}
-              />
-              <Tile
-                icon={<DesktopIcon name="library" />}
-                label="Artifacts"
-                onOpen={() => choose({ kind: "artifacts" })}
-              />
+              {general ? (
+                <>
+                  <Tile
+                    icon={<DesktopIcon name="search" />}
+                    label="Chats"
+                    onOpen={() => choose({ kind: "chats" })}
+                  />
+                  <Tile
+                    icon={<PlaceGlyph name="issues" />}
+                    label="Tasks"
+                    onOpen={() => {
+                      sidebar?.dispatch({ type: "workspaceMoved" })
+                      dispatch(issuesActions.allShown())
+                    }}
+                  />
+                  <Tile
+                    icon={<DesktopIcon name="library" />}
+                    label="Artifacts"
+                    onOpen={() => sidebar?.dispatch({ type: "showLibrary" })}
+                  />
+                </>
+              ) : (
+                <>
+                  <Tile
+                    icon={<PlaceGlyph name="issues" />}
+                    label="Tasks"
+                    count={openTasks}
+                    onOpen={() => choose({ kind: "tasks" })}
+                  />
+                  <Tile
+                    icon={<DesktopIcon name="search" />}
+                    label="Chats"
+                    onOpen={() => choose({ kind: "chats" })}
+                  />
+                  <Tile
+                    icon={<DesktopIcon name="library" />}
+                    label="Artifacts"
+                    onOpen={() => choose({ kind: "artifacts" })}
+                  />
+                </>
+              )}
               <Tile
                 icon={<DesktopIcon name="newSession" />}
                 label="New chat"
-                onOpen={() => dispatch(newChatInNewTab(project, tab))}
+                onOpen={() =>
+                  general
+                    ? field.current?.focus()
+                    : dispatch(newChatInNewTab(project, tab))
+                }
               />
               {terminalSource ? (
                 <Tile
@@ -203,7 +265,7 @@ export function NewTab({
                     openingTerminalRef.current = true
                     setOpeningTerminal(true)
                     openTerminal({
-                      channelId: project,
+                      channelId: channelOfPlace(store.getState().workspace, project),
                       isCurrent: () => {
                         if (!mountedRef.current) return false
                         const state = store.getState() as unknown as {
@@ -239,11 +301,36 @@ export function NewTab({
                 onOpen={() => choose({ kind: "browser", url: "" })}
               />
             </div>
+            {showRecents === "on" && recent.length > 0 ? (
+              <>
+                <h2 className="project-new-tab-head">Recent</h2>
+                <div className="project-new-tab-recent">
+                  {recent.slice(0, 6).map((visit) => (
+                    <ListRow
+                      key={visit.id}
+                      as="button"
+                      className="project-new-tab-row"
+                      data-row="visit"
+                      leading={<SiteIcon url={visit.url} />}
+                      title={visit.title || hostOf(visit.url)}
+                      meta={hostOf(visit.url)}
+                      onClick={() => choose({ kind: "browser", url: visit.url })}
+                    />
+                  ))}
+                </div>
+              </>
+            ) : null}
           </section>
         )}
       </div>
     </div>
   )
+}
+
+function askFirst(general: boolean, rows: readonly NewTabRow[]): readonly NewTabRow[] {
+  if (!general || rows[0]?.kind !== "search") return rows
+  const ask = rows.find((row) => row.kind === "ask")
+  return ask ? [ask, ...rows.filter((row) => row !== ask)] : rows
 }
 
 const openStatuses = new Set(["backlog", "todo", "working", "review"])
@@ -262,13 +349,13 @@ function useOpenTasks(project: string): number {
 function Tile({
   icon,
   label,
-  detail,
+  count,
   disabled,
   onOpen,
 }: {
   icon: ReactNode
   label: string
-  detail?: string
+  count?: number
   disabled?: boolean
   onOpen: () => void
 }) {
@@ -277,24 +364,73 @@ function Tile({
       type="button"
       className="project-new-tab-tile"
       disabled={disabled}
+      aria-label={count ? `${label}, ${count} open` : undefined}
       onClick={onOpen}
     >
-      <span className="project-new-tab-tile-icon">{icon}</span>
+      <span className="project-new-tab-tile-icon">
+        {icon}
+        {count ? (
+          <span className="project-new-tab-tile-count nessa-count" aria-hidden="true">
+            {count}
+          </span>
+        ) : null}
+      </span>
       <span className="project-new-tab-tile-label">{label}</span>
-      {detail ? <span className="project-new-tab-tile-detail">{detail}</span> : null}
     </button>
+  )
+}
+
+function useVisits(query: string): readonly VisitRow[] {
+  const [found, setFound] = useState<{ query: string; visits: readonly VisitRow[] }>({
+    query: "",
+    visits: [],
+  })
+  const [epoch, setEpoch] = useState(0)
+  useLayoutEffect(() => {
+    let live = true
+    let stop: (() => void) | null = null
+    void listenHistory(() => setEpoch((at) => at + 1)).then((off) => {
+      if (live) stop = off
+      else off()
+    })
+    return () => {
+      live = false
+      stop?.()
+    }
+  }, [])
+  useLayoutEffect(() => {
+    let live = true
+    const wanted = query.trim()
+    void listHistory(wanted).then((page) => {
+      if (live) setFound({ query: wanted, visits: page?.rows.slice(0, 6) ?? [] })
+    })
+    return () => {
+      live = false
+    }
+  }, [query, epoch])
+  return found.query === query.trim() ? found.visits : []
+}
+
+function SiteIcon({ url }: { url: string }) {
+  const favicon = browserFavicons.peek(url)
+  return favicon ? (
+    <img className="project-new-tab-favicon" src={favicon} alt="" />
+  ) : (
+    <DesktopIcon name="site" />
   )
 }
 
 function ResultRow({
   id,
   row,
+  engine,
   selected,
   onPick,
   onPoint,
 }: {
   id: string
   row: NewTabRow
+  engine: string
   selected: boolean
   onPick: () => void
   onPoint: () => void
@@ -320,7 +456,9 @@ function ResultRow({
           : "Terminal"
         : row.kind === "site"
           ? `Open ${hostOf(row.url)}`
-          : `Search the web for “${row.query}”`
+          : row.kind === "visit"
+            ? row.title || hostOf(row.url)
+            : row.query
   return (
     <ListRow
       id={id}
@@ -338,12 +476,27 @@ function ResultRow({
           )
         ) : row.kind === "terminal" ? (
           <TerminalIcon agent={terminalAgentOf(terminal)} size={18} />
+        ) : row.kind === "search" ? (
+          <DesktopIcon name="search" />
+        ) : row.kind === "ask" ? (
+          <DesktopIcon name="newSession" />
         ) : (
-          <DesktopIcon name="site" />
+          <SiteIcon url={row.url} />
         )
       }
       title={title}
-      meta={row.kind === "site" ? row.url : undefined}
+      meta={
+        row.kind === "site"
+          ? row.url
+          : row.kind === "visit"
+            ? `— ${hostOf(row.url)}`
+            : row.kind === "search"
+              ? `— ${engine} search`
+              : row.kind === "ask"
+                ? "— Ask in a chat"
+                : undefined
+      }
+      trailing={selected ? <Kbd className="project-new-tab-key">↵</Kbd> : undefined}
       onMouseMove={selected ? undefined : onPoint}
       onMouseDown={(event) => event.preventDefault()}
       onClick={onPick}

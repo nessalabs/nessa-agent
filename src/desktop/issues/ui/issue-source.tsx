@@ -1,4 +1,4 @@
-import { useEffect, useState, type KeyboardEvent } from "react"
+import { useEffect, useState } from "react"
 import type { GithubRepositoriesResult } from "@nessa/client"
 import { useWorkspaceSelector } from "../../workspace/adapters/store/hooks"
 import { parseQualifiedId } from "../../workspace/model/gateway-id"
@@ -79,16 +79,19 @@ function repositoryOf(id: string): string | undefined {
   return id.startsWith("github:") ? id.slice("github:".length) : undefined
 }
 
-function sourceDetail(repositories: Repositories, chosen: string | undefined): string {
-  if (chosen) return "GitHub owns the issues; Nessa keeps the work on them."
+function sourceDetail(
+  repositories: Repositories,
+  chosen: string | undefined,
+): string | undefined {
+  if (chosen) return undefined
   switch (repositories.state) {
     case "not-connected":
-      return "Nessa keeps them. Connect GitHub in Settings to mirror a repository."
+      return "Connect GitHub in Settings to use a repository."
     case "failed":
-      return "Nessa keeps them. GitHub’s repositories could not be read."
+      return "Couldn’t read GitHub repositories."
     case "reading":
     case "read":
-      return "Nessa keeps them."
+      return undefined
   }
 }
 
@@ -97,40 +100,31 @@ export function NewProjectIssueSource({
   repository,
   disabled,
   onChange,
-  onKeyDown,
 }: {
   gatewayId: string
   repository: string | undefined
   disabled: boolean
   onChange: (repository: string | undefined) => void
-  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void
 }) {
   const repositories = useRepositories(gatewayId)
   const options = sourceOptions(repositories, repository)
+  const detail = sourceDetail(repositories, repository)
   return (
-    <div
-      className="new-channel-placement"
-      data-answers
-      tabIndex={-1}
-      onKeyDown={onKeyDown}
-    >
-      <label>
-        Tasks from
-        <select
-          aria-label="Tasks from"
-          data-new-channel-issues=""
-          value={repository ? github(repository) : nessaChoice}
-          disabled={disabled}
-          onChange={(event) => onChange(repositoryOf(event.target.value))}
-        >
-          {options.map((option) => (
-            <option key={option.id} value={option.id}>
-              {option.label}
-            </option>
-          ))}
-        </select>
-      </label>
-      <p className="new-channel-hint">{sourceDetail(repositories, repository)}</p>
+    <div className="new-project-issues">
+      <select
+        aria-label="Tasks from"
+        data-new-channel-issues=""
+        value={repository ? github(repository) : nessaChoice}
+        disabled={disabled}
+        onChange={(event) => onChange(repositoryOf(event.target.value))}
+      >
+        {options.map((option) => (
+          <option key={option.id} value={option.id}>
+            {option.label}
+          </option>
+        ))}
+      </select>
+      {detail ? <p className="new-project-hint">{detail}</p> : null}
     </div>
   )
 }
@@ -202,13 +196,13 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
         label="Tasks"
         detail={
           unread && !seen
-            ? "Where its tasks come from could not be read."
+            ? "Couldn’t read where tasks come from."
             : fixed
-              ? "Nessa keeps them. This gateway can’t mirror a repository."
+              ? "This gateway can’t use GitHub."
               : external
                 ? provider
-                  ? "Manage these tasks in the provider."
-                  : "Provider unavailable. Select Nessa to disconnect."
+                  ? "Managed in the provider."
+                  : "Provider unavailable. Pick Nessa to disconnect."
                 : sourceDetail(repositories, chosen)
         }
         unavailable={busy || !seen || fixed}

@@ -3,7 +3,7 @@ import { gateway, mock, story } from "../../src/index.ts"
 import { closeSettings, settingsPanel } from "../../src/window-settings.ts"
 import {
   motionSwitch,
-  newChannelFold,
+  newProjectOpen,
   overviewFold,
   placeFold,
   settingsOpen,
@@ -52,7 +52,7 @@ export default story(
     assert.deepEqual(await settingsOpen(page, abort), [])
     assert.deepEqual(await overviewFold(page, abort), [])
     assert.equal(await page.locator(".workspace-overview-layer[data-open]").count(), 0)
-    assert.deepEqual(await newChannelFold(page, abort), [])
+    assert.deepEqual(await newProjectOpen(page, abort), [])
     assert.deepEqual(await placeFold(page, abort), [])
     assert.deepEqual(window.errors(), [])
   },

@@ -1829,6 +1829,7 @@ export const screens = [
       "src/desktop/browser/browser-surface.tsx",
       "src/desktop/browser/browser-view.css",
       "src/desktop/browser/browser-view.tsx",
+      "src/desktop/browser/sample-browser.tsx",
     ],
   },
   {
@@ -2053,7 +2054,60 @@ export const screens = [
     ],
   },
   {
-    name: "new-channel",
+    name: "projects-page",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await chooseIssuesLayout(page)
+      await page.locator(".issues-side .issues-side-row[aria-label='Projects']").click()
+      await page.locator(".projects-card").first().waitFor()
+    },
+    sources: [
+      "src/desktop/issues/ui/projects-page.",
+      "src/desktop/issues/ui/pinned-projects.",
+      "src/desktop/issues/ui/project-icons.ts",
+      "src/desktop/issues/ui/issues-sidebar.",
+      "src/desktop/issues/ui/general-tabs.tsx",
+      "src/desktop/issues/ui/issues-layout.tsx",
+      "src/desktop/ui/app-face/",
+    ],
+  },
+  {
+    name: "project-parked",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await openProjectBrowser(page)
+      await page.locator(".project-browser").click({ position: { x: 4, y: 4 } })
+      await page.keyboard.press("Alt+ControlOrMeta+p")
+      await page.locator(".project-park-pill").click()
+      await page.locator(".project-park-row").first().waitFor()
+    },
+    sources: [
+      "src/desktop/issues/model/parked-tabs.ts",
+      "src/desktop/browser/address-bar.",
+    ],
+  },
+  {
+    name: "quick-switcher",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.evaluate(() => document.activeElement?.blur())
+      await page.keyboard.press("ControlOrMeta+k")
+      await page.locator(".workspace-switcher").waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/quick-switcher/",
+      "src/desktop/workspace/ui/terminals/terminal-icon.",
+      "src/desktop/workspace/ui/chrome/agent-tile.tsx",
+    ],
+  },
+  {
+    name: "new-project",
     page: "/desktop.html",
     ready: css.workspace,
     size: { width: 1440, height: 900 },
@@ -2061,7 +2115,7 @@ export const screens = [
       const head = page.locator(`${css.sidebar} .workspace-section-head`).first()
       await head.hover()
       await head.locator(".workspace-section-add").click()
-      await page.locator(css.newChannel).waitFor()
+      await page.locator(css.newProject).waitFor()
     },
     sources: ["src/desktop/workspace/ui/channel-creation/"],
   },
@@ -2102,11 +2156,89 @@ export const screens = [
       "src/desktop/settings/enterprise/ui/enterprise-page.tsx",
       "src/desktop/settings/enterprise/ui/enterprise-tab.tsx",
       "src/desktop/settings/enterprise/ui/enterprise-context.tsx",
+      "src/desktop/settings/enterprise/ui/admin-sections.tsx",
+      "src/desktop/settings/enterprise/ui/dialog-step.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise-admin-context.tsx",
+      "src/desktop/settings/enterprise/ui/join-dialog.tsx",
+      "src/desktop/settings/enterprise/model/admin-refusals.ts",
+      "src/desktop/settings/enterprise/fixture/preview-admin.ts",
       "src/desktop/settings/enterprise/ui/enterprise.css",
       "src/desktop/settings/enterprise/fixture/preview.tsx",
       "src/desktop/settings/enterprise/fixture/states.ts",
       "src/desktop/teams/ui/read-failure.tsx",
       "src/desktop/settings/enterprise/model/enterprise-page.ts",
+    ],
+  })),
+  {
+    name: "enterprise-invite-dialog",
+    page: "/enterprise-preview.html?state=admin",
+    ready: "[data-settings-enterprise] > *",
+    size: { width: 760, height: 900 },
+    open: async (page) => {
+      await page.locator('button[aria-label="Invite an organization"]').click()
+      await page.locator(".enterprise-dialog").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/enterprise/ui/admin-sections.tsx",
+      "src/desktop/settings/enterprise/ui/dialog-step.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise.css",
+    ],
+  },
+  {
+    name: "enterprise-addadmin-dialog",
+    page: "/enterprise-preview.html?state=admin",
+    ready: "[data-settings-enterprise] > *",
+    size: { width: 760, height: 900 },
+    open: async (page) => {
+      await page
+        .locator('button[aria-label="Add enterprise admin"]:not([disabled])')
+        .click()
+      await page.locator(".enterprise-dialog").waitFor()
+      await page.getByRole("radio").first().click()
+    },
+    sources: [
+      "src/desktop/settings/enterprise/ui/admin-sections.tsx",
+      "src/desktop/settings/enterprise/ui/dialog-step.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise.css",
+    ],
+  },
+  {
+    name: "enterprise-join-dialog",
+    page: "/enterprise-preview.html?state=ofOne",
+    ready: "[data-settings-enterprise] > *",
+    size: { width: 760, height: 900 },
+    open: async (page) => {
+      await page.getByRole("button", { name: "Join an enterprise…" }).click()
+      await page.locator(".enterprise-dialog").waitFor()
+    },
+    sources: [
+      "src/desktop/settings/enterprise/ui/join-dialog.tsx",
+      "src/desktop/settings/enterprise/ui/dialog-step.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise.css",
+    ],
+  },
+  ...["org", "org-leave"].map((view) => ({
+    name: `enterprise-${view}`,
+    page: "/enterprise-preview.html?state=served",
+    ready: "[data-settings-enterprise] > *",
+    size: { width: 760, height: 900 },
+    open: async (page) => {
+      await page.locator("[data-organization] button.teams-item").first().click()
+      await page.locator('[data-enterprise="org"]').waitFor()
+      await page.getByRole("switch").first().waitFor()
+      if (view === "org") return
+      await page.getByRole("button", { name: /actions$/ }).click()
+      await page.getByRole("menuitem", { name: "Leave enterprise…" }).click()
+      await page.getByRole("dialog").waitFor()
+    },
+    sources: [
+      "enterprise-preview.html",
+      "src/desktop/settings/enterprise/ui/enterprise-org-page.tsx",
+      "src/desktop/settings/enterprise/ui/parts.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise-tab.tsx",
+      "src/desktop/settings/enterprise/ui/enterprise.css",
+      "src/desktop/settings/enterprise/fixture/preview.tsx",
+      "src/desktop/settings/enterprise/model/org-edit.ts",
     ],
   })),
   teams("list", ["teams-list.tsx"]),
@@ -2321,7 +2453,7 @@ async function openProjectNewTab(page) {
   await chooseIssuesLayout(page)
   await page.locator(css.issuesProjectRow).first().click()
   await page.locator(css.projectPage).waitFor()
-  await page.locator(".project-tabs-add").first().click()
+  await page.locator(".issues-add").first().click()
   await page.locator(".project-new-tab-field input").waitFor()
 }
 
@@ -2330,10 +2462,10 @@ async function openProjectBrowser(page) {
   await answerBrowserPane(page)
   await page.locator(".project-new-tab-field input").fill("example.com")
   await page.keyboard.press("Enter")
-  const address = page.locator('.project-browser input[aria-label="Web address"]')
+  const address = page.locator('.project-browser button[aria-label="Web address"]')
   await address.waitFor()
   await page.waitForFunction(
-    (input) => input?.value === "https://example.com/",
+    (button) => button?.getAttribute("data-url") === "https://example.com/",
     await address.elementHandle(),
   )
 }

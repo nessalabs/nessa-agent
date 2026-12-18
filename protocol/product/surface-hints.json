@@ -48,6 +48,8 @@
   "org.linkStatus": { "readOnly": true, "destructive": false },
   "enterprise.leave": { "readOnly": false, "destructive": true },
   "org.policy.get": { "readOnly": true, "destructive": false },
+  "directory.search": { "readOnly": true, "destructive": false },
+  "directory.teams": { "readOnly": true, "destructive": false },
   "org.policy.set": { "readOnly": false, "destructive": false },
   "guest.refresh": { "readOnly": false, "destructive": false },
   "guest.key": { "readOnly": false, "destructive": false },
@@ -644,6 +646,10 @@
     "destructive": false
   },
   "channel.folderRead": {
+    "readOnly": true,
+    "destructive": false
+  },
+  "channel.icon": {
     "readOnly": true,
     "destructive": false
   },

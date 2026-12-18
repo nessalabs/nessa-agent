@@ -67,6 +67,7 @@ export const TerminalPane = memo(function TerminalPane({
       data-terminal-state={gone ? "gone" : terminal?.state}
       data-terminal-agent={agent ?? undefined}
       data-program-state={status?.state}
+      data-multi={multi || undefined}
       {...focusHandlers}
     >
       <PaneFocusMark paneKey={key} multi={multi} />

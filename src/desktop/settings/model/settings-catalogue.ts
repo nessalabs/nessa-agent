@@ -25,6 +25,7 @@ export const settingsCategories = [
       { id: "theme", label: "Theme", keywords: "light colour color icons" },
       { id: "header", label: "Header", keywords: "picture image scene tint greeting" },
       { id: "motion", label: "Motion", keywords: "animation reduce movement" },
+      { id: "new-tab", label: "New tab", keywords: "recent sites history browser" },
     ],
   },
   {
@@ -367,6 +368,12 @@ export const settingsEntries = [
     tab: "header",
     label: "Show greeting",
     keywords: "hello home welcome composer",
+  },
+  {
+    id: "new-tab-recents",
+    tab: "new-tab",
+    label: "Show recent sites",
+    keywords: "history browser visited",
   },
   {
     id: "animations",

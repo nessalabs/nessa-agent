@@ -39,8 +39,13 @@ export default story(
     const address = page.locator(
       `${PROJECT_PAGE} .project-tab-body .workspace-browser:not([hidden]) input[aria-label="Web address"]`,
     )
-    await address.waitFor({ timeout: 10_000 })
+    await page
+      .locator(
+        `${PROJECT_PAGE} .project-tab-body .workspace-browser:not([hidden]) button[aria-label="Web address"]`,
+      )
+      .click({ timeout: 10_000 })
     await address.fill("example.test")
+    await address.press("Enter")
     await page.locator(`${PROJECT_TAB}[data-tab="${browserTab}"]`).focus()
     await page.keyboard.press("ControlOrMeta+l")
     await page.waitForFunction(

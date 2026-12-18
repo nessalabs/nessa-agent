@@ -397,7 +397,7 @@ it("carries only a row's title and icon, never its preview or a composer", () =>
   const pressed = document.createElement("div")
   pressed.innerHTML = renderToStaticMarkup(
     <ListRow
-      leading={<span className="workspace-agent-tile">A</span>}
+      leading={<span className="app-face">A</span>}
       title="Session d"
       trailing={<time>2m</time>}
       description="Long conversation preview"

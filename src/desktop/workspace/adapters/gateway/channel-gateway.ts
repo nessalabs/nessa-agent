@@ -31,6 +31,7 @@ export interface ChannelClient {
         | "folderPack"
         | "folderRead"
         | "folderSeed"
+        | "icon"
         | "ownerChoices"
         | "ownerPeople"
         | "transfer"
@@ -173,6 +174,13 @@ export function channelGateway(options: {
           digest,
           offset,
         })
+      })
+    },
+    async readIcon(channelId) {
+      return answered("Reading a project's icon", async ({ channels }) => {
+        if (!channels.icon) return null
+        const icon = await channels.icon({ channelId: gatewayChannelRef(channelId) })
+        return icon ? `data:${icon.mediaType};base64,${icon.data}` : null
       })
     },
     async seedFolder(channelId, piece, requestId) {

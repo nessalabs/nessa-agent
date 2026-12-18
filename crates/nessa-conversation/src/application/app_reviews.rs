@@ -87,9 +87,22 @@ fn options(
         ),
         (DENY, "Deny", ConversationPermissionOptionEffect::Deny),
     ];
+    const BROWSER_READ: [(&str, &str, ConversationPermissionOptionEffect); 3] = [
+        (ALLOW, "Allow", ConversationPermissionOptionEffect::Allow),
+        (
+            ALLOW_APP,
+            "Always allow reading this site",
+            ConversationPermissionOptionEffect::Allow,
+        ),
+        (DENY, "Deny", ConversationPermissionOptionEffect::Deny),
+    ];
     match ask {
-        ReviewAsk::RunTool | ReviewAsk::WriteFolder | ReviewAsk::BrowserEffect => &TOOL,
+        ReviewAsk::RunTool
+        | ReviewAsk::WriteFolder
+        | ReviewAsk::BrowserEffect
+        | ReviewAsk::BrowserTabs => &TOOL,
         ReviewAsk::SendMessage => &MESSAGE,
+        ReviewAsk::BrowserRead => &BROWSER_READ,
     }
 }
 /// The most app reviews one conversation has open at once, so that with the
@@ -122,6 +135,8 @@ pub enum ReviewAsk {
     /// folder policy's to decide.
     WriteFolder,
     BrowserEffect,
+    BrowserRead,
+    BrowserTabs,
 }
 
 impl ReviewAsk {
@@ -129,9 +144,11 @@ impl ReviewAsk {
     /// the one place an app's review is told apart from a tool's there.
     fn shown(self) -> ConversationPermissionAsk {
         match self {
-            Self::RunTool | Self::WriteFolder | Self::BrowserEffect => {
-                ConversationPermissionAsk::Tool
-            }
+            Self::RunTool
+            | Self::WriteFolder
+            | Self::BrowserEffect
+            | Self::BrowserRead
+            | Self::BrowserTabs => ConversationPermissionAsk::Tool,
             Self::SendMessage => ConversationPermissionAsk::Message,
         }
     }
@@ -878,6 +895,8 @@ fn review_of(
                 "A remote agent asks to write in the folder you shared".to_owned()
             }
             ReviewAsk::BrowserEffect => "An agent asks to use the browser".to_owned(),
+            ReviewAsk::BrowserRead => "An agent asks to read a browser tab".to_owned(),
+            ReviewAsk::BrowserTabs => "An agent asks to see your browser tabs".to_owned(),
         },
         tool_name: tool.to_owned(),
         arguments_json: arguments_json.to_owned(),

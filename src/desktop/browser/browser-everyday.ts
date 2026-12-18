@@ -100,8 +100,23 @@ function historyAnswer(value: unknown): HistoryAnswer | null {
   }
 }
 
+type OutsideApp = {
+  readonly answer: (query: EverydayQuery) => unknown
+  readonly listen: (name: string, handler: (payload: unknown) => void) => () => void
+}
+
+let outside: OutsideApp | null = null
+
+export function answerOutsideApp(host: OutsideApp | null): void {
+  outside = host
+}
+
+export function noteSampleVisit(url: string, title: string): void {
+  if (!inApp()) outside?.answer({ kind: "visit", url, title })
+}
+
 async function ask(query: EverydayQuery): Promise<unknown> {
-  if (!inApp()) return null
+  if (!inApp()) return outside?.answer(query) ?? null
   const { browserEveryday } = await import("../../host/window")
   return browserEveryday(query)
 }
@@ -221,7 +236,7 @@ async function listen(
   name: string,
   handler: (payload: unknown) => void,
 ): Promise<() => void> {
-  if (!inApp()) return () => undefined
+  if (!inApp()) return outside?.listen(name, handler) ?? (() => undefined)
   const { listenHostEvent } = await import("../../host/window")
   return listenHostEvent(name, handler)
 }

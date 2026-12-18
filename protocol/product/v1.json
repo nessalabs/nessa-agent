@@ -185,7 +185,10 @@
           "type": "boolean",
           "description": "False when the view lists more organizations than organizations holds."
         },
-        "view": { "$ref": "#/$defs/EnterpriseViewAge" }
+        "view": {
+          "$ref": "#/$defs/EnterpriseViewAge",
+          "description": "The signed view of the enterprise this gateway holds, and how old it is."
+        }
       }
     },
     "OrgDirectoryListing": {
@@ -849,7 +852,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 328,
+          "maxItems": 331,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -16033,6 +16036,51 @@
       },
       "required": ["data"]
     },
+    "ChannelIconParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Find a channel's icon (channel.icon): the picture its folder and resources most likely use as the project's own, an app icon, a web manifest or favicon, or a logo. Answered to whoever may use the channel.",
+      "properties": {
+        "channelId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The channel whose icon is asked for."
+        }
+      },
+      "required": ["channelId"]
+    },
+    "ChannelIcon": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A channel's icon, fitted to at most 128 px a side.",
+      "properties": {
+        "mediaType": {
+          "type": "string",
+          "enum": ["image/png", "image/jpeg", "image/svg+xml"],
+          "description": "What the bytes are, read from the bytes themselves."
+        },
+        "data": {
+          "type": "string",
+          "maxLength": 87384,
+          "description": "The picture's bytes, base64 with padding: at most 65,536 of them."
+        }
+      },
+      "required": ["mediaType", "data"]
+    },
+    "ChannelIconResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The channel's icon, or null when its folder and resources hold none that looks like one.",
+      "properties": {
+        "icon": {
+          "anyOf": [{ "$ref": "#/$defs/ChannelIcon" }, { "type": "null" }],
+          "description": "The icon found, or null."
+        }
+      },
+      "required": ["icon"]
+    },
     "ChannelFolderSeedParams": {
       "type": "object",
       "additionalProperties": false,
@@ -23811,6 +23859,195 @@
       "if": { "properties": { "applied": { "const": true } } },
       "then": { "required": ["approvalMode"] },
       "else": { "not": { "required": ["approvalMode"] } }
+    },
+    "DirectoryErrorCode": {
+      "type": "string",
+      "enum": [
+        "invalid_request",
+        "enterprise_not_configured",
+        "enterprise_unavailable",
+        "directory_view_too_old",
+        "directory_cursor_stale"
+      ],
+      "description": "Why the gateway refused a directory method; nothing changed. invalid_request: the query is longer than 128 characters or has control characters, or after is not a cursor a page answered. enterprise_not_configured: this gateway runs no organization link. enterprise_unavailable: the gateway holds no enterprise view yet, or (directory.teams of the caller's own organization) the registry could not be read. forbidden (not in this list, shared by every method): a paired device asked; the directory is for the person's own window. directory_view_too_old: the held view is older than its maximum age, so it may still list people who are no longer findable; the gateway is fetching a newer one, ask again. directory_cursor_stale: the view held now is older than the one the search's first page was read from, or a person the query matches has changed since that view (a rename moves their place in the order), so reading on could repeat or skip them; start the search again without after."
+    },
+    "DirectorySearchParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["query"],
+      "description": "Find people across the enterprise by name or email, a page at a time.",
+      "properties": {
+        "query": {
+          "type": "string",
+          "maxLength": 128,
+          "x-whole": "crates/nessa-enterprise/src/domain/directory.rs#MAX_QUERY_CHARS",
+          "description": "Text to find in a person's name or verified email, case ignored, surrounding spaces ignored; empty finds everyone."
+        },
+        "after": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 1024,
+          "x-whole": "crates/nessa-enterprise/src/domain/directory.rs#MAX_CURSOR_BYTES",
+          "description": "The after of the previous page, to read the next one; left out or null for the first page. A page always starts strictly after it in the view held then, so a person never comes back on a later page; every after of one search keeps the revision of the view its first page was read from, and when a person the query matches changed after that view, the page is refused with directory_cursor_stale."
+        }
+      }
+    },
+    "DirectoryOrganization": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["organization", "name"],
+      "description": "An organization a person is a member of, as the held view lists it.",
+      "properties": {
+        "organization": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "x-whole": "crates/nessa-auth/src/domain/identifiers.rs#MAX_IDENTIFIER_BYTES",
+          "description": "The organization's id."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_NAME_CHARS",
+          "description": "What the organization is called."
+        }
+      }
+    },
+    "DirectoryPerson": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["person", "name", "email", "standing", "organizations"],
+      "description": "A person the held view holds.",
+      "properties": {
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES",
+          "description": "The person's enterprise id (PersonId)."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-whole": "crates/nessa-auth/src/domain/person_name.rs#MAX_PERSON_NAME_CHARS",
+          "description": "The person's name at the enterprise."
+        },
+        "email": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 254,
+          "description": "The verified email the enterprise holds, or null when it holds none.",
+          "x-whole": "crates/nessa-auth/src/domain/email.rs#MAX_EMAIL_BYTES"
+        },
+        "standing": {
+          "type": "string",
+          "enum": ["active", "suspended"],
+          "description": "The person's standing at the enterprise; a removed person is never listed."
+        },
+        "organizations": {
+          "type": "array",
+          "maxItems": 32,
+          "x-whole": "crates/nessa-enterprise/src/domain/directory.rs#MAX_ROW_ORGANIZATIONS",
+          "items": { "$ref": "#/$defs/DirectoryOrganization" },
+          "description": "The person's organizations the caller may see: the caller's own organization first, then Joined organizations that are Listed; never a Hidden one. Empty for someone the caller's organization shares with whose only organizations are Hidden. At most 32."
+        }
+      }
+    },
+    "DirectorySearchResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["people", "after"],
+      "description": "One page of directory.search, sorted by name and then person id, read from the enterprise view the gateway holds: only people that view holds (the caller's organization's members, members of Joined Listed organizations, and people the caller's organization shares with).",
+      "properties": {
+        "people": {
+          "type": "array",
+          "maxItems": 32,
+          "x-whole": "crates/nessa-enterprise/src/domain/directory.rs#DIRECTORY_PAGE",
+          "items": { "$ref": "#/$defs/DirectoryPerson" },
+          "description": "At most 32 people; fewer when the next would not fit one frame."
+        },
+        "after": {
+          "type": ["string", "null"],
+          "minLength": 1,
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 1024,
+          "description": "Pass it back as after for the next page; null on the last page."
+        }
+      }
+    },
+    "DirectoryTeamsParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["organization"],
+      "description": "List one organization's teams.",
+      "properties": {
+        "organization": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "x-whole": "crates/nessa-auth/src/domain/identifiers.rs#MAX_IDENTIFIER_BYTES",
+          "description": "The caller's own organization, or another organization of the enterprise."
+        }
+      }
+    },
+    "DirectoryTeam": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["group", "name", "members"],
+      "description": "A team of an organization.",
+      "properties": {
+        "group": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "description": "The team's group id in its organization."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 80,
+          "x-whole": "crates/nessa-auth/src/domain/group.rs#MAX_GROUP_NAME_CHARS",
+          "description": "The team's name."
+        },
+        "members": {
+          "type": ["array", "null"],
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "x-utf8MaxBytes": 128,
+            "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES",
+            "description": "A member's enterprise id."
+          },
+          "description": "Every member, the team's sub-teams included, by enterprise id. For the caller's own organization: its members now, as its registry holds them, except one the enterprise has not bound yet. For another organization: null unless the caller's organization shares with the team."
+        }
+      }
+    },
+    "DirectoryTeamsResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["teams", "complete"],
+      "description": "An organization's teams, sorted by name. The caller's own organization's teams come from its registry; another organization's only while the held view names them, which it does while that organization is Joined and Listed, so a Hidden or unknown organization answers no teams.",
+      "properties": {
+        "teams": {
+          "type": "array",
+          "maxItems": 1000,
+          "x-whole": "crates/nessa-enterprise/src/domain/publication.rs#MAX_PUBLISHED_TEAMS",
+          "items": { "$ref": "#/$defs/DirectoryTeam" },
+          "description": "The teams that fit the answer."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when teams were left out because the answer would not fit one frame."
+        }
+      }
     }
   }
 }

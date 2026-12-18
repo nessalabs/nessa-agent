@@ -1,5 +1,6 @@
 use super::application::{
-    ApplyAnswer, AuthorityApply, BindAnswer, EnterpriseLink, Left, LinkPorts, Passed, ViewCache,
+    ApplyAnswer, AuthorityApply, BindAnswer, EnterpriseLink, Left, LinkPorts, OwnTeamsRefused,
+    Passed, ViewCache,
 };
 use super::infrastructure::{InProcessApply, InProcessFeed, RandomIds};
 use super::publication::OwnFacts;
@@ -98,6 +99,7 @@ struct Registry {
     settle_down: AtomicBool,
     leaves: Mutex<Vec<LeaveRequest>>,
     outcomes: Mutex<Vec<LeaveOutcome>>,
+    snapshot_takes: Mutex<Option<(Arc<Clocked>, u64)>>,
 }
 
 impl Registry {
@@ -108,6 +110,7 @@ impl Registry {
             settle_down: AtomicBool::new(false),
             leaves: Mutex::new(Vec::new()),
             outcomes: Mutex::new(Vec::new()),
+            snapshot_takes: Mutex::new(None),
         }
     }
 }
@@ -122,7 +125,11 @@ impl OrganizationRegistry for Registry {
     fn snapshot<'a>(&'a self, _: &'a OrganizationId) -> PortFuture<'a, OrganizationSnapshot> {
         let snapshot = self.snapshot.lock().unwrap().clone();
         let down = self.down.load(Ordering::SeqCst);
+        let takes = self.snapshot_takes.lock().unwrap().clone();
         Box::pin(async move {
+            if let Some((clock, ms)) = takes {
+                clock.0.fetch_add(ms, Ordering::SeqCst);
+            }
             if down {
                 Err(AccessError::Unavailable)
             } else {
@@ -832,5 +839,46 @@ async fn spec_entorg_019_leave_unsettled_is_not_reported_done() {
     assert_eq!(
         registry.outcomes.lock().unwrap().clone(),
         [LeaveOutcome::Leaving]
+    );
+}
+
+#[tokio::test]
+async fn spec_entdir_008_own_teams_from_registry() {
+    let world = world(served_world(&org("o1")).await, "ent-e", &[5, 6]).await;
+    assert_eq!(world.publish().await, Passed::Published);
+    let mut moved = snapshot(2, &[5, 6, 7]);
+    moved.teams[0].members = vec![principal(6), principal(7)];
+    world.registry.set(moved);
+    let teams = world
+        .link
+        .own_teams(&world.registry, world.clock.as_ref())
+        .await
+        .unwrap();
+    assert_eq!(teams.len(), 1);
+    assert_eq!(teams[0].name.as_str(), "Design");
+    assert_eq!(
+        teams[0].members,
+        world.person_of(&world.held(), "sub-6").into_iter().collect(),
+        "the registry's members now, by the person ids the view lists; a member not yet bound is left out"
+    );
+    let left =
+        world.held().issued_at_ms() + DEFAULT_MAX_AGE_MS - world.clock.0.load(Ordering::SeqCst);
+    *world.registry.snapshot_takes.lock().unwrap() = Some((world.clock.clone(), left + 1));
+    assert_eq!(
+        world
+            .link
+            .own_teams(&world.registry, world.clock.as_ref())
+            .await,
+        Err(OwnTeamsRefused::ViewTooOld),
+        "a view that grows too old while the registry answers names nobody"
+    );
+    *world.registry.snapshot_takes.lock().unwrap() = None;
+    world.registry.down.store(true, Ordering::SeqCst);
+    assert_eq!(
+        world
+            .link
+            .own_teams(&world.registry, world.clock.as_ref())
+            .await,
+        Err(OwnTeamsRefused::RegistryUnavailable)
     );
 }

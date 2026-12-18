@@ -74,6 +74,13 @@ impl BrowserTool {
             Self::Act => "browser_act",
         }
     }
+
+    pub const fn rule_tool(self) -> &'static str {
+        match self {
+            Self::Tabs | Self::Read | Self::Screenshot => Self::Read.name(),
+            Self::Navigate | Self::Act => self.name(),
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

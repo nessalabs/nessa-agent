@@ -287,6 +287,20 @@ describe("the person's channels", () => {
     })
   })
 
+  it("reads a channel's icon, or null when it has none", async () => {
+    const icon = { mediaType: "image/png", data: "AQID" }
+    const request = vi
+      .fn()
+      .mockResolvedValueOnce({ icon })
+      .mockResolvedValueOnce({ icon: null })
+    const api = createChannelApi({ request })
+    expect(await api.icon({ channelId: "ch_abcdefgh27" })).toEqual(icon)
+    expect(request).toHaveBeenLastCalledWith("channel.icon", {
+      channelId: "ch_abcdefgh27",
+    })
+    expect(await api.icon({ channelId: "default" })).toBeNull()
+  })
+
   it("refuses a copy answer that is not the protocol's", async () => {
     const digest = `sha256:${"a".repeat(64)}`
     for (const pack of [

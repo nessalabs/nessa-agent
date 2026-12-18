@@ -969,11 +969,25 @@ fn holds_after_commit(
             );
             assert_eq!(alone.offers().count(), 0);
             let carried = before.carry_of(organization);
+            let facts = |person: &nessa_enterprise::domain::PersonRecord| {
+                (
+                    person.id().clone(),
+                    person.bindings().cloned().collect::<Vec<_>>(),
+                    person.email().cloned(),
+                    person.display_name().clone(),
+                    person.standing(),
+                )
+            };
             for member in &carried {
                 assert_eq!(
-                    alone.person(member),
-                    before.person(member),
+                    alone.person(member).map(facts),
+                    before.person(member).map(facts),
                     "person ids are never remapped"
+                );
+                assert_eq!(
+                    alone.person(member).map(|person| person.changed_at()),
+                    before.person(member).map(|_| Revision::FIRST),
+                    "the new record's history starts at its first revision"
                 );
             }
             assert!(
@@ -1510,4 +1524,20 @@ fn an_org_joins_only_while_no_other_enterprise_holds_it() {
         ),
         Decision::Refused(Refusal::OrganizationNotFree)
     );
+}
+
+#[test]
+fn spec_entdir_007_person_stamps_never_pass_the_record() {
+    let records = reachable();
+    assert!(records
+        .iter()
+        .any(|record| record.is_of_one() && record.people().count() > 1));
+    for record in &records {
+        for person in record.people() {
+            assert!(
+                person.changed_at() <= record.revision(),
+                "a person changed after the record's own revision would refuse every later directory page"
+            );
+        }
+    }
 }

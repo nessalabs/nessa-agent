@@ -97,6 +97,13 @@ export function multiChannelGateway(backing: MultiGatewayChannelBacking): Channe
       return gateway.channels.readPack(rawId, digest, offset)
     },
 
+    async readIcon(channelId) {
+      const { gatewayId, rawId } = parseQualifiedId(channelId)
+      const gateway = resolveGateway(gatewayId)
+      if (!gateway.channels.readIcon) return null
+      return gateway.channels.readIcon(rawId)
+    },
+
     async seedFolder(channelId, piece, requestId) {
       const { gatewayId, rawId } = parseQualifiedId(channelId)
       const gateway = resolveGateway(gatewayId)

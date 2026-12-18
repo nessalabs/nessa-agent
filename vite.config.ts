@@ -9,6 +9,7 @@ import { lightbox } from "@nessalabs/lightbox/vite"
 
 import { sharedPackages, viteAliases } from "./scripts/nessa-ui-paths.mjs"
 import { limitGroupSelectors } from "./src/desktop/limit-group-selectors"
+import { preloadedWithLazyChunk } from "./src/desktop/lazy/preload-dependencies"
 import { appSandbox } from "./src/desktop/widgets/app/sandbox/serve"
 import { embedLoadFallback } from "./src/host/load-fallback.mjs"
 import { gatewayOrigin, parseStage } from "./src/env/gateway-ports"
@@ -241,6 +242,7 @@ export default defineConfig({
     target: process.env.TAURI_ENV_PLATFORM === "windows" ? "chrome105" : "safari15",
     minify: process.env.TAURI_ENV_DEBUG ? false : "esbuild",
     sourcemap: Boolean(process.env.TAURI_ENV_DEBUG),
+    modulePreload: { resolveDependencies: preloadedWithLazyChunk },
     rollupOptions: {
       input: {
         panel: resolve("index.html"),

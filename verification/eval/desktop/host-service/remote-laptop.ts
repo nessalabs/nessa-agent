@@ -17,7 +17,10 @@ export type RemoteLaptop = {
   readonly opened: string
   bundle(version: string, options?: { readonly broken?: boolean }): string
   host(...args: readonly string[]): ReturnType<typeof nessaHost>
-  call(method: string, params?: Readonly<Record<string, unknown>>): Record<string, unknown>
+  call(
+    method: string,
+    params?: Readonly<Record<string, unknown>>,
+  ): Record<string, unknown>
   stop(): Promise<void>
 }
 

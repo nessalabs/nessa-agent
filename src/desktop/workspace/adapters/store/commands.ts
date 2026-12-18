@@ -161,8 +161,6 @@ export {
 } from "./place-commands"
 export {
   addChannelResources,
-  answerChannelStep,
-  askChannelStep,
   chooseChannelFolder,
   closeChannelCreation,
   createChannel,

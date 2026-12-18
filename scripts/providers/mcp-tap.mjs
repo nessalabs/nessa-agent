@@ -12,6 +12,7 @@ if (directory === undefined || separator !== "--" || command === undefined) {
 const EXPIRE = join(directory, "expire-next")
 const CALLS = join(directory, "calls.jsonl")
 const EXPIRED_CURSOR = "expired-by-tap"
+const asked = new Map()
 
 function tapped(line) {
   let message
@@ -33,6 +34,7 @@ function tapped(line) {
     input.cursor = EXPIRED_CURSOR
     expired = true
   }
+  asked.set(message.id, { tool, scope: input.scope ?? null })
   appendFileSync(
     CALLS,
     `${JSON.stringify({ tool, scope: input.scope ?? null, handle: input.handle ?? null, expired })}\n`,
@@ -40,7 +42,24 @@ function tapped(line) {
   return expired ? JSON.stringify(message) : line
 }
 
-const child = spawn(command, args, { stdio: ["pipe", "inherit", "inherit"] })
+const ANSWERS = join(directory, "answers.jsonl")
+const child = spawn(command, args, { stdio: ["pipe", "pipe", "inherit"] })
+const answers = createInterface({ input: child.stdout, crlfDelay: Infinity })
+answers.on("line", (line) => {
+  process.stdout.write(`${line}\n`)
+  let message
+  try {
+    message = JSON.parse(line)
+  } catch {
+    return
+  }
+  const failed = message?.error ?? (message?.result?.isError ? message.result : undefined)
+  if (failed !== undefined)
+    appendFileSync(
+      ANSWERS,
+      `${JSON.stringify({ id: message.id, call: asked.get(message.id) ?? null, failed })}\n`,
+    )
+})
 const lines = createInterface({ input: process.stdin, crlfDelay: Infinity })
 lines.on("line", (line) => child.stdin.write(`${tapped(line)}\n`))
 lines.on("close", () => child.stdin.end())

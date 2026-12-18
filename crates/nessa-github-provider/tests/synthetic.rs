@@ -671,3 +671,42 @@ async fn an_issue_too_big_for_one_answer_still_syncs_with_fewer_comments() {
         .unwrap()
         .starts_with("99"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_issue_still_listed_where_it_was_before_a_transfer_is_left_to_its_new_scope() {
+    let (world, app, data) = world().await;
+    let moved = world.lock().unwrap().add_issue(101, "Move me");
+    let session = Session::new(&app, data.path(), signed_in(TOKEN));
+    session.open(A).await.unwrap();
+    session.open(B).await.unwrap();
+    let (_, cursor) = session.drain(A, Value::Null).await;
+    {
+        let mut world = world.lock().unwrap();
+        let landed = world.transfer(&moved, 202);
+        world.still_listed.push((101, landed));
+    }
+    let (in_a, _) = session.drain(A, cursor).await;
+    assert!(in_a.is_empty(), "{in_a:?}");
+    let (in_b, _) = session.drain(B, Value::Null).await;
+    assert_eq!(in_b.len(), 1);
+    assert_eq!(in_b[0]["handle"], moved.as_str());
+}
+
+#[tokio::test(flavor = "multi_thread")]
+async fn a_transfer_redirected_by_repository_name_keeps_the_handle() {
+    let (world, app, data) = world().await;
+    let moved = world.lock().unwrap().add_issue(101, "Move me");
+    world.lock().unwrap().add_issue(101, "Stay");
+    let session = Session::new(&app, data.path(), signed_in(TOKEN));
+    session.open(A).await.unwrap();
+    session.open(B).await.unwrap();
+    session.drain(A, Value::Null).await;
+    {
+        let mut world = world.lock().unwrap();
+        world.named_redirects = true;
+        world.transfer(&moved, 202);
+    }
+    let (in_b, _) = session.drain(B, Value::Null).await;
+    assert_eq!(in_b.len(), 1);
+    assert_eq!(in_b[0]["handle"], moved.as_str());
+}

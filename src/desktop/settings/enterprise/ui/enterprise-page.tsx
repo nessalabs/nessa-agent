@@ -1,10 +1,12 @@
 import { ReadFailure, TeamMark } from "../../../teams"
 import { DesktopIcon } from "../../../ui/icons"
-import type {
-  EnterpriseOrganization,
-  EnterprisePage as Page,
-  ViewLine,
+import {
+  opensPage,
+  type EnterpriseOrganization,
+  type EnterprisePage as Page,
+  type ViewLine,
 } from "../model/enterprise-page"
+import { AdminSections, InviteAction, JoinStart } from "./admin-sections"
 import "../../../teams/ui/teams.css"
 import "./enterprise.css"
 
@@ -41,10 +43,16 @@ function StaleLine({ retry }: { retry: (() => void) | undefined }) {
   return retry ? <ReadFailure text={staleText} retry={retry} /> : null
 }
 
-function OrganizationRow({ org }: { org: EnterpriseOrganization }) {
+function OrganizationRow({
+  org,
+  onOpen,
+}: {
+  org: EnterpriseOrganization
+  onOpen: (organizationId: string) => void
+}) {
   const state = stateText[org.state]
-  return (
-    <div className="teams-item" role="listitem" data-organization={org.organizationId}>
+  const body = (
+    <>
       <TeamMark name={org.name} />
       <span className="teams-row-text">
         <span className="teams-row-name">{org.name}</span>
@@ -53,11 +61,44 @@ function OrganizationRow({ org }: { org: EnterpriseOrganization }) {
         {org.yours ? <span>Yours</span> : null}
         {state ? <span>{state}</span> : null}
       </span>
+    </>
+  )
+  return opensPage(org) ? (
+    <div
+      role="listitem"
+      className="enterprise-row-item"
+      data-organization={org.organizationId}
+    >
+      <button
+        type="button"
+        className="teams-item"
+        onClick={() => onOpen(org.organizationId)}
+      >
+        {body}
+        <DesktopIcon name="chevronRight" className="teams-chevron" />
+      </button>
+    </div>
+  ) : (
+    <div className="teams-item" role="listitem" data-organization={org.organizationId}>
+      {body}
+      <DesktopIcon
+        name="chevronRight"
+        className="teams-chevron enterprise-chevron-space"
+        aria-hidden="true"
+      />
     </div>
   )
 }
 
-export function EnterprisePage({ page }: { page: Page }) {
+export function EnterprisePage({
+  page,
+  onOpen,
+  reread,
+}: {
+  page: Page
+  onOpen: (organizationId: string) => void
+  reread: () => void
+}) {
   switch (page.kind) {
     case "reading":
       return <p className="settings-empty-line" role="status" />
@@ -79,6 +120,7 @@ export function EnterprisePage({ page }: { page: Page }) {
         <div className="teams-page enterprise-page" data-enterprise="of-one">
           <Header name={page.name} meta="Just this organization" />
           {page.stale ? <ReadFailure text={staleText} retry={page.stale} flush /> : null}
+          {page.role === "admin" ? <JoinStart onJoined={reread} /> : null}
         </div>
       )
     case "enterprise": {
@@ -89,12 +131,15 @@ export function EnterprisePage({ page }: { page: Page }) {
           <div className="teams-section">
             <div className="teams-section-head">
               <h3>Organizations</h3>
+              {page.role === "admin" ? (
+                <InviteAction revision={page.revision} reread={reread} />
+              ) : null}
             </div>
             <div className="teams-card">
               <StaleLine retry={page.stale} />
               <div role="list" aria-label="Organizations">
                 {page.organizations.map((org) => (
-                  <OrganizationRow key={org.organizationId} org={org} />
+                  <OrganizationRow key={org.organizationId} org={org} onOpen={onOpen} />
                 ))}
               </div>
               {page.complete ? null : (
@@ -104,6 +149,12 @@ export function EnterprisePage({ page }: { page: Page }) {
               )}
             </div>
           </div>
+          <AdminSections
+            isAdmin={page.role === "admin"}
+            organizations={page.organizations}
+            revision={page.revision}
+            reread={reread}
+          />
         </div>
       )
     }

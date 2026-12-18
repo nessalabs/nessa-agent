@@ -1,0 +1,91 @@
+import { describe, expect, it, vi } from "vitest"
+import {
+  closedJoin,
+  joinFlow,
+  joinVersion,
+  type JoinEvent,
+  type JoinState,
+} from "./join-flow"
+import type { InspectedInvite } from "./enterprise-admin"
+
+const invite = (name: string): InspectedInvite => ({
+  enterpriseName: name,
+  organizationName: `${name}-org`,
+  expiresAtMs: 5,
+  authorityOrigin: `https://${name}.example`,
+  fingerprint: "AAAA-BBBB-CCCC-DDDD",
+})
+
+const events: JoinEvent[] = [
+  { kind: "open" },
+  { kind: "type", token: "NESSA-INVITE-1.x" },
+  { kind: "inspect" },
+  { kind: "join" },
+  { kind: "back" },
+  { kind: "close" },
+  ...[1, 2].flatMap((version): JoinEvent[] => [
+    { kind: "inspected", version, invite: invite(`e${version}`) },
+    { kind: "joined", version },
+    { kind: "failed", version, code: "invite_token_invalid" },
+    { kind: "failed", version, code: "method_not_found" },
+  ]),
+]
+
+function walk(depth: number, visit: (state: JoinState, trail: JoinEvent[]) => void) {
+  const go = (state: JoinState, trail: JoinEvent[]) => {
+    visit(state, trail)
+    if (trail.length === depth) return
+    for (const event of events) go(joinFlow(state, event), [...trail, event])
+  }
+  go(closedJoin, [])
+}
+
+vi.setConfig({ testTimeout: 30_000 })
+
+describe("[ENTORG-029|property|join-review-before-join] join flow", () => {
+  it("joins only from a review of the token that was inspected, never from a stale answer", () => {
+    walk(4, (state) => {
+      if (state.kind === "joining") expect(state.token).not.toBe("")
+      for (const version of [1, 2]) {
+        if (joinVersion(state) === version) continue
+        expect(joinFlow(state, { kind: "joined", version })).toBe(state)
+        expect(joinFlow(state, { kind: "failed", version, code: "x" })).toBe(state)
+        expect(joinFlow(state, { kind: "inspected", version, invite: invite("z") })).toBe(
+          state,
+        )
+      }
+    })
+  })
+
+  it("starts no join without a review, and no inspection without a token", () => {
+    walk(4, (state) => {
+      if (state.kind !== "review")
+        expect(joinFlow(state, { kind: "join" }).kind).not.toBe("joining")
+      if (state.kind === "token" && state.token.trim() === "")
+        expect(joinFlow(state, { kind: "inspect" })).toBe(state)
+    })
+  })
+
+  it("keeps the review the answer named, and shows a refusal on the step that asked", () => {
+    walk(5, (state) => {
+      const version = joinVersion(state)
+      if (version === undefined) return
+      const failed = joinFlow(state, { kind: "failed", version, code: "invite_expired" })
+      expect(failed.kind).toBe(state.kind === "inspecting" ? "token" : "review")
+      const missing = joinFlow(state, {
+        kind: "failed",
+        version,
+        code: "method_not_found",
+      })
+      expect(missing.kind).toBe("unavailable")
+    })
+  })
+
+  it("numbers every call above the ones before, also across a close", () => {
+    walk(5, (state, trail) => {
+      const version = joinVersion(state)
+      if (version !== undefined) expect(version).toBeLessThan(state.next)
+      expect(state.next).toBeLessThanOrEqual(trail.length + 1)
+    })
+  })
+})

@@ -1,6 +1,9 @@
+import { AppFace, projectFace } from "../../ui/app-face/app-face"
 import {
   useContext,
+  useMemo,
   useRef,
+  useState,
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
@@ -10,6 +13,7 @@ import { InstalledAppsContext } from "../../installed-apps/ui/installed-apps-con
 import { SidebarFrame, openDecisions, pageNames, useSidebarView } from "../../workspace"
 import { openChannelCreation, showContent } from "../../workspace/adapters/store/commands"
 import { IconButton } from "../../ui/icon-button"
+import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { tooltip } from "../../ui/tooltip"
 import {
   useWorkspaceDispatch,
@@ -35,12 +39,16 @@ import { projectGroups, shows, type Computer } from "../model/computers"
 import { gatewayStatusLabel, readsFrom } from "../../workspace/model/gateway-id"
 import { ComputerSwitch } from "./computer-switch"
 import { useComputers } from "./computers"
+import { GeneralTabs, SectionFold, useGeneralShown } from "./general-tabs"
+import { usePinnedProjects } from "./pinned-projects"
+import { sidebarProjects } from "../model/pinned-projects"
 import "./issues-sidebar.css"
 
-type Place = "tasks" | { project: string }
+type Place = "tasks" | "projects" | { project: string }
 
 function placeOf(shown: IssuesShown): Place | null {
   if (shown.kind === "all" || shown.kind === "page") return "tasks"
+  if (shown.kind === "projects") return "projects"
   if (shown.kind === "project") return { project: shown.project }
   return null
 }
@@ -73,14 +81,24 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   const { computers, filter, choose } = useComputers()
   const copies = every.filter(({ gatewayId }) => shows(filter, gatewayId))
   const counts = projectCounts(copies, useProjectOf())
-  const groups = projectGroups(channels, computers, filter)
+  const ids = useMemo(() => channels.map((channel) => channel.id), [channels])
+  const { pins } = usePinnedProjects(ids)
+  const shownProject = shown.kind === "project" ? shown.project : null
+  const groups = projectGroups(
+    sidebarProjects(pins, channels, shownProject),
+    computers,
+    filter,
+  )
   const sidebar = useSidebarView()
   const { mountedApps } = useContext(InstalledAppsContext)
   const current = sidebar && sidebar.state.view !== "tasks" ? null : placeOf(shown)
+  const general = useGeneralShown() && current !== null
   const tree = useRef<HTMLDivElement>(null)
   useRowFocusKept(tree, "[data-row]")
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
-    const rows = [...(tree.current?.querySelectorAll<HTMLElement>("[data-row]") ?? [])]
+    const rows = [
+      ...(tree.current?.querySelectorAll<HTMLElement>("[data-row]") ?? []),
+    ].filter((row) => !row.closest("[hidden]"))
     const at = rows.indexOf(document.activeElement as HTMLElement)
     if (at < 0) return
     const to =
@@ -131,6 +149,17 @@ export function IssuesSidebar({ open }: { open: boolean }) {
               onClick={() => openDecisions()}
             />
           ) : null}
+          <PlaceRow
+            glyph="project"
+            label="Projects"
+            current={isPlace(current, "projects")}
+            count=""
+            onClick={() => {
+              sidebar?.dispatch({ type: "workspaceMoved" })
+              dispatch(showContent({ content: "panes" }))
+              dispatch(issuesActions.projectsListShown())
+            }}
+          />
           {sidebar ? (
             <PlaceRow
               glyph="library"
@@ -161,10 +190,10 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             computer={group.computer}
             heading={group.headed ? "computer" : groups.length === 1 ? "projects" : null}
             channels={group.channels}
-            counts={counts.byProject}
             current={current}
           />
         ))}
+        <GeneralTabs active={general} />
       </div>
     </SidebarFrame>
   )
@@ -174,13 +203,11 @@ function ProjectGroupRows({
   computer,
   heading,
   channels,
-  counts,
   current,
 }: {
   computer: Computer | null
   heading: "computer" | "projects" | null
   channels: readonly { readonly id: string; readonly name: string }[]
-  counts: Readonly<Record<string, number>>
   current: Place | null
 }): ReactNode {
   const dispatch = useWorkspaceDispatch()
@@ -191,11 +218,29 @@ function ProjectGroupRows({
   const name = heading === "computer" && computer ? computer.label : "Projects"
   const addLabel = heading === "computer" ? `New project on ${name}` : "New project"
   const add = status === null && heading !== null
+  const [expanded, setExpanded] = useState(false)
+  const [folded, setFolded] = useState(false)
+  const folds = channels.length > shortList + 1
+  const shownChannels =
+    folds && !expanded
+      ? channels.filter(
+          (channel, index) =>
+            index < shortList || isPlace(current, { project: channel.id }),
+        )
+      : channels
+  const hidden = channels.length - shownChannels.length
   return (
     <>
       {heading ? (
-        <div className="issues-side-head" data-computer={computer?.kind}>
-          <span id={headId}>{name}</span>
+        <div className="issues-side-head" data-computer={computer?.kind} data-plain="">
+          <span>
+            <SectionFold
+              id={headId}
+              label={name}
+              open={!folded}
+              onToggle={() => setFolded((was) => !was)}
+            />
+          </span>
           {status ? <span className="issues-side-status">{status}</span> : null}
           {add ? (
             <IconButton
@@ -212,19 +257,23 @@ function ProjectGroupRows({
       <ul
         className="issues-side-nav"
         data-offline={status !== null || undefined}
+        hidden={folded}
         aria-labelledby={heading ? headId : undefined}
         aria-label={heading ? undefined : "Projects"}
       >
-        {channels.map((channel) => {
-          const open = counts[channel.id]
+        {shownChannels.map((channel) => {
           return (
             <PlaceRow
               key={channel.id}
               glyph="project"
+              icon={
+                <span className="issues-side-slot">
+                  <AppFace face={projectFace(channel.id, channel.name)} size={14} />
+                </span>
+              }
               label={channel.name}
               current={isPlace(current, { project: channel.id })}
-              count={open ? String(open) : ""}
-              countLabel={open ? `${open} open` : undefined}
+              count=""
               trailing={
                 <ChannelSettingsButton channelId={channel.id} name={channel.name} />
               }
@@ -241,13 +290,32 @@ function ProjectGroupRows({
             />
           )
         })}
+        {folds ? (
+          <SidebarMenuItem
+            size="xs"
+            className="issues-side-row issues-side-more"
+            data-row=""
+            aria-expanded={expanded}
+            icon={
+              <span className="issues-side-slot">
+                <DesktopIcon name={expanded ? "chevronUp" : "chevronDown"} />
+              </span>
+            }
+            onClick={() => setExpanded((was) => !was)}
+          >
+            {expanded ? "Show less" : `${hidden} more`}
+          </SidebarMenuItem>
+        ) : null}
       </ul>
     </>
   )
 }
 
+const shortList = 4
+
 function PlaceRow({
   glyph,
+  icon,
   label,
   current,
   count,
@@ -258,6 +326,7 @@ function PlaceRow({
   onDoubleClick,
 }: {
   glyph: PlaceGlyphName
+  icon?: ReactNode
   label: string
   current: boolean
   count: string
@@ -276,7 +345,7 @@ function PlaceRow({
       style={{ "--issues-count-chars": count.length } as CSSProperties}
       aria-current={current ? "page" : undefined}
       aria-label={count ? `${label}, ${countLabel ?? count}` : label}
-      icon={<PlaceGlyph name={glyph} />}
+      icon={icon ?? <PlaceGlyph name={glyph} />}
       badge={
         count ? (
           <span

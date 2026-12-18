@@ -165,50 +165,18 @@
   gap: inherit;
 }
 
+.workspace-titlebar-extra {
+  pointer-events: auto;
+  display: flex;
+  flex: none;
+  align-items: center;
+}
+
 /* The titlebar's free room: it moves the window (`data-tauri-drag-region`). */
 .workspace-titlebar-space {
   flex: 1;
   align-self: stretch;
   min-width: 0;
-}
-
-/* ——— Agent tiles and status glyphs ——— */
-
-.workspace-agent-tile {
-  display: inline-flex;
-  flex: none;
-  align-items: center;
-  justify-content: center;
-  border-radius: 28%;
-  background: linear-gradient(
-    160deg,
-    color-mix(in oklab, var(--foreground) 12%, transparent),
-    color-mix(in oklab, var(--foreground) 4%, transparent)
-  );
-  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--foreground) 16%, transparent);
-  color: var(--foreground);
-  font-weight: 650;
-  line-height: 1;
-}
-
-/* The mark's own size is the kit's utility, which any rule of the window's outranks. */
-.workspace-agent-tile svg {
-  width: 64%;
-  height: 64%;
-}
-
-/*
- * A monogram, for an agent with no shipped mark: set small and light, like a
- * letter embossed on the tile, so it sits beside the drawn marks rather than
- * shouting over them.
- */
-.workspace-agent-tile > span {
-  color: color-mix(in oklab, var(--foreground) 62%, transparent);
-  font-size: 0.86em;
-  font-weight: 600;
-  letter-spacing: -0.02em;
-  line-height: 1;
-  transform: translateY(0.02em);
 }
 
 .workspace-status {
@@ -447,7 +415,7 @@
   color: var(--foreground);
 }
 
-.workspace-drag-card .workspace-agent-tile {
+.workspace-drag-card .app-face {
   flex: none;
 }
 
@@ -479,4 +447,10 @@
 /* Less motion, as Settings › Appearance › Motion or the system asks (`data-motion`). */
 :root[data-motion="reduced"] .workspace-status[data-status="running"]::before {
   animation: none;
+}
+
+body:has(.artifact-view) :is(.workspace-titlebar-navigation, .workspace-titlebar-extra) {
+  opacity: 0.3;
+  pointer-events: none;
+  transition: opacity var(--desktop-fast) var(--desktop-ease);
 }

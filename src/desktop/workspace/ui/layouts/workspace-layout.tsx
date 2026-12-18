@@ -63,6 +63,7 @@ export interface SidebarRegion {
   readonly rightPanel?: boolean
   readonly showAgents?: () => UnknownAction
   readonly titlebarNewSession?: boolean
+  readonly titlebarExtra?: ComponentType
   readonly newItem?: () => UnknownAction
   readonly activeChannel?: (state: unknown) => string | undefined
 }
@@ -172,6 +173,11 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                         )}
                       </div>
                       <div className="workspace-titlebar-space" data-tauri-drag-region />
+                      {region.titlebarExtra && !covered && !onPage ? (
+                        <div className="workspace-titlebar-extra">
+                          <region.titlebarExtra />
+                        </div>
+                      ) : null}
                       {region.rightPanel === false || onPage ? null : (
                         <div className="workspace-titlebar-trailing">
                           {panelOpen ? (
