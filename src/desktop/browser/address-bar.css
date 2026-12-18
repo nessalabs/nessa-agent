@@ -75,14 +75,6 @@ button.browser-address:hover,
   border-radius: var(--desktop-radius-md);
   background: var(--popover);
   box-shadow: 0 16px 40px rgb(0 0 0 / 0.35);
-  animation: browser-address-in var(--desktop-fast) var(--desktop-ease);
-}
-
-@keyframes browser-address-in {
-  from {
-    opacity: 0;
-    transform: translateY(-4px);
-  }
 }
 
 .browser-address-row {

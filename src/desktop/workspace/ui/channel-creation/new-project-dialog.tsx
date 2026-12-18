@@ -257,6 +257,12 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
               ))}
             </ul>
           ) : null}
+          {flow.leftOut > 0 ? (
+            <p className="new-project-hint" role="status">
+              {flow.leftOut === 1 ? "One didn’t" : `${flow.leftOut} didn’t`} fit: a
+              project holds up to {channelRules.maxResources} files and folders.
+            </p>
+          ) : null}
         </div>
         {flow.owners.length > 1 ? (
           <div className="new-project-field">

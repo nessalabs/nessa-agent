@@ -178,7 +178,13 @@ export function AddressBar({
         }}
       />
       {open ? (
-        <div id={list} role="listbox" aria-label="Go to" className="browser-address-rows">
+        <div
+          id={list}
+          role="listbox"
+          aria-label="Go to"
+          className="browser-address-rows"
+          data-cover="address-rows"
+        >
           {rows.map((row, index) => (
             <Row
               key={`${row.kind}:${row.kind === "ask" ? row.query : row.url}`}
