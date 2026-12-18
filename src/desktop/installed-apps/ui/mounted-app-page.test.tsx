@@ -168,6 +168,34 @@ describe("prepareMountedPackage (MNTAPP-003)", () => {
     })
   })
 
+  it("resolves srcset candidates and inline style url() while ignoring HTML comments", async () => {
+    const pkg = await buildStaticPackage("srcset-and-comments", {
+      "index.html":
+        '<!doctype html><!-- <img src="old.png"><link rel="stylesheet" href="old.css"><script src="old.js"></script> --><img src="mark.svg" srcset="mark.svg 1x, mark.svg 2x"><div style="background-image: url(mark.svg)"></div>',
+      "mark.svg": '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+    })
+    const result = await prepareMountedPackage(pkg)
+    expect(result.kind).toBe("ready")
+    if (result.kind === "ready") {
+      expect(result.html).toContain('<!-- <img src="old.png">')
+      expect(result.html).toMatch(
+        /srcset="data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+ 1x, data:image\/svg\+xml;base64,[A-Za-z0-9+/=]+ 2x"/,
+      )
+      expect(result.html).toContain(
+        "style=\"background-image: url('data:image/svg+xml;base64,",
+      )
+    }
+
+    const missingSrcset = await buildStaticPackage("missing-srcset", {
+      "index.html": '<img src="mark.svg" srcset="mark.svg 1x, missing.svg 2x">',
+      "mark.svg": '<svg xmlns="http://www.w3.org/2000/svg"></svg>',
+    })
+    expect(await prepareMountedPackage(missingSrcset)).toEqual({
+      kind: "refused",
+      reason: "unresolvable_asset",
+    })
+  })
+
   it("preserves already-embedded media data URIs while refusing external or non-media sources", async () => {
     const dataImgPkg = await buildStaticPackage("data-img", {
       "index.html": '<img src="data:image/svg+xml;base64,PHN2Zz48L3N2Zz4=">',

@@ -166,6 +166,79 @@ function isInlineMediaDataUri(rawRef: string): boolean {
   )
 }
 
+function resolveMediaDataUri(
+  basePath: string,
+  rawRef: string,
+  held: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,
+): string | MountedPackageOutcome {
+  const ref = rawRef.trim()
+  if (isInlineMediaDataUri(ref)) return ref
+  const target = resolvePackageRef(basePath, ref)
+  if (!target) return { kind: "refused", reason: "unresolvable_asset" }
+  const ext = extensionOf(target)
+  if (FONT_EXTS.has(ext)) return { kind: "refused", reason: "unsupported_font_asset" }
+  const mime = Object.hasOwn(MIME_BY_EXT, ext) ? MIME_BY_EXT[ext] : undefined
+  const bytes = held.get(target)
+  if (!bytes || !mime) return { kind: "refused", reason: "unresolvable_asset" }
+  return `data:${mime};base64,${encodeBase64(bytes)}`
+}
+
+function rewriteSrcset(
+  rawSrcset: string,
+  basePath: string,
+  held: ReadonlyMap<string, Uint8Array<ArrayBuffer>>,
+): string | MountedPackageOutcome {
+  const candidates: string[] = []
+  let i = 0
+  const len = rawSrcset.length
+  while (i < len) {
+    while (i < len && (rawSrcset[i] === "," || /\s/.test(rawSrcset[i] ?? ""))) i += 1
+    if (i >= len) break
+    let url = ""
+    const rest = rawSrcset.slice(i)
+    const dataMatch = /^data:[^,\s]+,[^\s,]+/i.exec(rest)
+    if (dataMatch) {
+      url = dataMatch[0]
+      i += url.length
+    } else {
+      const start = i
+      while (i < len && !/[\s,]/.test(rawSrcset[i] ?? "")) i += 1
+      url = rawSrcset.slice(start, i)
+    }
+    while (i < len && /\s/.test(rawSrcset[i] ?? "")) i += 1
+    const descStart = i
+    while (i < len && rawSrcset[i] !== ",") i += 1
+    const desc = rawSrcset.slice(descStart, i).trim()
+    if (i < len && rawSrcset[i] === ",") i += 1
+    if (!url) continue
+    const resolved = resolveMediaDataUri(basePath, url, held)
+    if (typeof resolved !== "string") return resolved
+    candidates.push(desc ? `${resolved} ${desc}` : resolved)
+  }
+  return candidates.join(", ")
+}
+
+function rewriteTagAttr(
+  attrs: string,
+  name: string,
+  rewriteValue: (rawValue: string) => string | MountedPackageOutcome,
+): string | MountedPackageOutcome {
+  const pattern = new RegExp(
+    `(^|\\s)(${name}\\s*=\\s*)(?:"([^"]*)"|'([^']*)'|([^\\s"'=<>` + "`" + `]+))`,
+    "i",
+  )
+  const match = pattern.exec(attrs)
+  if (!match) return attrs
+  const rawValue = match[3] ?? match[4] ?? match[5] ?? ""
+  if (!rawValue.trim()) return attrs
+  const updated = rewriteValue(rawValue)
+  if (typeof updated !== "string") return updated
+  const quote = match[4] !== undefined ? "'" : '"'
+  const start = match.index
+  const end = start + match[0].length
+  return `${attrs.slice(0, start)}${match[1]}${match[2]}${quote}${updated}${quote}${attrs.slice(end)}`
+}
+
 function rewriteCssAssetUrls(
   css: string,
   basePath: string,
@@ -191,18 +264,9 @@ function rewriteCssAssetUrls(
       if (!rawRef || rawRef.startsWith("#") || isInlineMediaDataUri(rawRef)) {
         chunkOut += match[0]
       } else {
-        const target = resolvePackageRef(basePath, rawRef)
-        if (!target) return { kind: "refused", reason: "unresolvable_asset" }
-        const ext = extensionOf(target)
-        if (FONT_EXTS.has(ext)) {
-          return { kind: "refused", reason: "unsupported_font_asset" }
-        }
-        const mime = Object.hasOwn(MIME_BY_EXT, ext) ? MIME_BY_EXT[ext] : undefined
-        const bytes = held.get(target)
-        if (!bytes || !mime) {
-          return { kind: "refused", reason: "unresolvable_asset" }
-        }
-        chunkOut += `url("data:${mime};base64,${encodeBase64(bytes)}")`
+        const resolved = resolveMediaDataUri(basePath, rawRef, held)
+        if (typeof resolved !== "string") return resolved
+        chunkOut += `url("${resolved}")`
       }
       chunkCursor = start + match[0].length
     }
@@ -244,7 +308,8 @@ function rewriteOutsideRawBlocks(
   html: string,
   rewriteChunk: (chunk: string) => string | MountedPackageOutcome,
 ): string | MountedPackageOutcome {
-  const rawBlock = /<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>/gi
+  const rawBlock =
+    /<!--[\s\S]*?-->|<(?:script|style)\b[^>]*>[\s\S]*?<\/(?:script|style)>/gi
   let cursor = 0
   let out = ""
   for (const match of html.matchAll(rawBlock)) {
@@ -332,35 +397,74 @@ export async function prepareMountedPackage(
   }
 
   const mediaRewritten = rewriteOutsideRawBlocks(html, (chunk) => {
-    let next = chunk
-    const mediaPattern =
-      /(<(?:img|source|audio|video)\b[^>]*\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))/gi
-    for (const match of [...next.matchAll(mediaPattern)]) {
-      const full = match[0]
-      const src = match[2] ?? match[3] ?? match[4]
-      if (!src || isInlineMediaDataUri(src)) continue
-      const target = resolvePackageRef(manifest.entrypoint, src)
-      if (!target) return { kind: "refused", reason: "unresolvable_asset" }
-      const ext = extensionOf(target)
-      if (FONT_EXTS.has(ext)) return { kind: "refused", reason: "unsupported_font_asset" }
-      const mime = Object.hasOwn(MIME_BY_EXT, ext) ? MIME_BY_EXT[ext] : undefined
-      const bytes = held.get(target)
-      if (!bytes || !mime) return { kind: "refused", reason: "unresolvable_asset" }
-      const dataUri = `data:${mime};base64,${encodeBase64(bytes)}`
-      const quote = match[3] !== undefined ? "'" : '"'
-      const replaced = full.replace(
-        /\ssrc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/i,
-        () => ` src=${quote}${dataUri}${quote}`,
+    const mediaTagPattern = /<(img|source|audio|video)\b([^>]*?)(\/?)>/gi
+    let cursor = 0
+    let out = ""
+    for (const match of chunk.matchAll(mediaTagPattern)) {
+      const start = match.index ?? 0
+      out += chunk.slice(cursor, start)
+      const tag = match[1] ?? ""
+      let attrs = match[2] ?? ""
+      const selfClose = match[3] ?? ""
+      const withSrc = rewriteTagAttr(attrs, "src", (value) =>
+        resolveMediaDataUri(manifest.entrypoint, value, held),
       )
-      next = next.replace(full, () => replaced)
+      if (typeof withSrc !== "string") return withSrc
+      attrs = withSrc
+      const tagLower = tag.toLowerCase()
+      if (tagLower === "img" || tagLower === "source") {
+        const withSrcset = rewriteTagAttr(attrs, "srcset", (value) =>
+          rewriteSrcset(value, manifest.entrypoint, held),
+        )
+        if (typeof withSrcset !== "string") return withSrcset
+        attrs = withSrcset
+      }
+      if (tagLower === "video") {
+        const withPoster = rewriteTagAttr(attrs, "poster", (value) =>
+          resolveMediaDataUri(manifest.entrypoint, value, held),
+        )
+        if (typeof withPoster !== "string") return withPoster
+        attrs = withPoster
+      }
+      out += `<${tag}${attrs}${selfClose}>`
+      cursor = start + match[0].length
     }
-    return next
+    out += chunk.slice(cursor)
+    return out
   })
   if (typeof mediaRewritten !== "string") return mediaRewritten
   html = mediaRewritten
 
+  const inlineStyleAttrRewritten = rewriteOutsideRawBlocks(html, (chunk) => {
+    const styleAttrPattern = /(\sstyle\s*=\s*)(?:"([^"]*)"|'([^']*)')/gi
+    let cursor = 0
+    let out = ""
+    for (const match of chunk.matchAll(styleAttrPattern)) {
+      const start = match.index ?? 0
+      out += chunk.slice(cursor, start)
+      const quote = match[3] !== undefined ? "'" : '"'
+      const css = match[2] ?? match[3] ?? ""
+      if (!/url\s*\(/i.test(css)) {
+        out += match[0]
+      } else {
+        const rewrittenCss = rewriteCssAssetUrls(css, manifest.entrypoint, held)
+        if (typeof rewrittenCss !== "string") return rewrittenCss
+        const escaped =
+          quote === '"'
+            ? rewrittenCss.replace(/"/g, "'")
+            : rewrittenCss.replace(/'/g, '"')
+        out += `${match[1]}${quote}${escaped}${quote}`
+      }
+      cursor = start + match[0].length
+    }
+    out += chunk.slice(cursor)
+    return out
+  })
+  if (typeof inlineStyleAttrRewritten !== "string") return inlineStyleAttrRewritten
+  html = inlineStyleAttrRewritten
+
   const styleOrScriptPattern =
-    /(<script\b[^>]*>[\s\S]*?<\/script>)|(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi
+    /(<!--[\s\S]*?-->|<script\b[^>]*>[\s\S]*?<\/script>)|(<style\b[^>]*>)([\s\S]*?)(<\/style>)/gi
   let styleCursor = 0
   let styleOut = ""
   for (const match of html.matchAll(styleOrScriptPattern)) {
@@ -415,7 +519,7 @@ export async function prepareMountedPackage(
 
   const deferredScripts: string[] = []
   const scriptOrStylePattern =
-    /(<style\b[^>]*>[\s\S]*?<\/style>)|<script\b([^>]*)>([\s\S]*?)<\/script>/gi
+    /(<!--[\s\S]*?-->|<style\b[^>]*>[\s\S]*?<\/style>)|<script\b([^>]*)>([\s\S]*?)<\/script>/gi
   let scriptCursor = 0
   let scriptOut = ""
   for (const match of html.matchAll(scriptOrStylePattern)) {
