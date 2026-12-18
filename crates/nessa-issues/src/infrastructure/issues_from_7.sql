@@ -23,7 +23,7 @@ CREATE TABLE provider_adoptions (
     number INTEGER NOT NULL CHECK (number > 0),
     issue TEXT NOT NULL UNIQUE REFERENCES issues (id) ON DELETE CASCADE,
     item TEXT NOT NULL CHECK (length(item) BETWEEN 1 AND 2048),
-    seen TEXT CHECK (seen IN ('todo', 'done')),
+    seen TEXT CHECK (seen IN ('open', 'closed')),
     -- Set when its scope's scan closed it unclaimed; it is never claimed then.
     closed_at INTEGER,
     PRIMARY KEY (organization_id, owner_kind, owner_id, project, registration, scope, number)
@@ -32,7 +32,7 @@ INSERT OR IGNORE INTO provider_adoptions (organization_id, owner_kind, owner_id,
     scope, number, issue, item, seen)
     SELECT organization_id, owner_kind, owner_id, project, '00000000-0000-4000-8000-676974687562',
         'repository-' || repo_id, number, issue, reference,
-        CASE seen WHEN 'open' THEN 'todo' WHEN 'closed' THEN 'done' END
+        CASE WHEN seen IN ('open', 'closed') THEN seen END
     FROM issue_links WHERE role = 'mirror';
 DELETE FROM issue_links WHERE role = 'mirror';
 -- The legacy sync's own progress means nothing to the provider. The source

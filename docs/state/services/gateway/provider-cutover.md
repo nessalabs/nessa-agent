@@ -75,6 +75,9 @@ stateDiagram-v2
    pending adoption, links that handle to the pending issue instead of
    minting one, and keeps the issue's threads, decisions and history. Only the
    exact address adopts: another number in the same repository never does.
+   The adoption keeps the legacy sync's coarse open/closed view of GitHub: if
+   the item is still on the same side, the issue keeps the status set here
+   (an issue reopened here stays open); only a crossing moves it.
 3. **Close on evidence, in its own scope.** A scope's full scan, at its final
    commit, closes the pending adoptions of that scope it did not claim. A
    scan of one scope never touches another scope's adoptions.

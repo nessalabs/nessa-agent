@@ -192,7 +192,7 @@ async fn spec_provider_017_the_built_in_provider_adopts_a_legacy_mirror_and_reco
         .execute(
             "INSERT INTO provider_adoptions (organization_id, owner_kind, owner_id, project, \
              registration, scope, number, issue, item, seen) \
-             VALUES ('org', 'person', 'p', 'ch_a', ?1, ?2, 3, ?3, 'nessalabs/alpha#3', 'todo')",
+             VALUES ('org', 'person', 'p', 'ch_a', ?1, ?2, 3, ?3, 'nessalabs/alpha#3', 'open')",
             nessa_local_database::rusqlite::params![
                 GITHUB_REGISTRATION,
                 github_scope(7),

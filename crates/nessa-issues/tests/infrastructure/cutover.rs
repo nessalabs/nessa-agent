@@ -194,7 +194,7 @@ impl World {
 #[tokio::test]
 async fn spec_provider_017_first_put_at_its_address_keeps_the_issue() {
     let world = world().await;
-    let kept = world.legacy(3, Status::Todo, Some("todo")).await;
+    let kept = world.legacy(3, Status::Todo, Some("open")).await;
     world.scope_row().await;
     let put = world
         .put("node-3", 3, "Renamed on GitHub", Status::Todo)
@@ -211,7 +211,7 @@ async fn spec_provider_017_first_put_at_its_address_keeps_the_issue() {
 #[tokio::test]
 async fn spec_provider_017_another_number_never_adopts() {
     let world = world().await;
-    let kept = world.legacy(3, Status::Todo, Some("todo")).await;
+    let kept = world.legacy(3, Status::Todo, Some("open")).await;
     world.scope_row().await;
     let put = world.put("node-4", 4, "Other", Status::Todo).await;
     let effect = world.page(true, vec![put]).await;
@@ -223,8 +223,8 @@ async fn spec_provider_017_another_number_never_adopts() {
 #[tokio::test]
 async fn spec_provider_017_scan_end_closes_only_unclaimed_adoptions() {
     let world = world().await;
-    let claimed = world.legacy(3, Status::Todo, Some("todo")).await;
-    let unclaimed = world.legacy(9, Status::Todo, Some("todo")).await;
+    let claimed = world.legacy(3, Status::Todo, Some("open")).await;
+    let unclaimed = world.legacy(9, Status::Todo, Some("open")).await;
     world.scope_row().await;
     let put = world.put("node-3", 3, "Still here", Status::Todo).await;
     let effect = world.page(true, vec![put]).await;
@@ -248,8 +248,8 @@ async fn spec_provider_017_scan_end_closes_only_unclaimed_adoptions() {
 #[tokio::test]
 async fn spec_provider_017_a_revoked_scope_closes_its_pending_adoptions() {
     let world = world().await;
-    let claimed = world.legacy(3, Status::Todo, Some("todo")).await;
-    let pending = world.legacy(9, Status::Todo, Some("todo")).await;
+    let claimed = world.legacy(3, Status::Todo, Some("open")).await;
+    let pending = world.legacy(9, Status::Todo, Some("open")).await;
     world.scope_row().await;
     let put = world.put("node-3", 3, "Still here", Status::Todo).await;
     world.page(true, vec![put]).await;
@@ -274,7 +274,7 @@ async fn spec_provider_017_a_revoked_scope_closes_its_pending_adoptions() {
 #[tokio::test]
 async fn an_adopted_issue_keeps_the_status_its_lead_set_when_github_did_not_move() {
     let world = world().await;
-    let kept = world.legacy(3, Status::Backlog, Some("todo")).await;
+    let kept = world.legacy(3, Status::Backlog, Some("open")).await;
     world.scope_row().await;
     let put = world.put("node-3", 3, "Legacy", Status::Todo).await;
     world.page(false, vec![put]).await;
@@ -282,9 +282,33 @@ async fn an_adopted_issue_keeps_the_status_its_lead_set_when_github_did_not_move
 }
 
 #[tokio::test]
+async fn spec_provider_017_an_issue_reopened_here_stays_open_when_github_did_not_move() {
+    let world = world().await;
+    let kept = world.legacy(3, Status::Todo, Some("closed")).await;
+    world.scope_row().await;
+    let put = world.put("node-3", 3, "Legacy", Status::Canceled).await;
+    world.page(false, vec![put]).await;
+    assert_eq!(
+        world.issue(&kept).await.status,
+        Status::Todo,
+        "GitHub was closed before the switch and still is"
+    );
+}
+
+#[tokio::test]
+async fn spec_provider_017_an_adopted_issue_follows_github_when_it_moved() {
+    let world = world().await;
+    let kept = world.legacy(3, Status::Todo, Some("open")).await;
+    world.scope_row().await;
+    let put = world.put("node-3", 3, "Legacy", Status::Canceled).await;
+    world.page(false, vec![put]).await;
+    assert_eq!(world.issue(&kept).await.status, Status::Canceled);
+}
+
+#[tokio::test]
 async fn an_unclaimed_adoption_still_reads_as_the_mirror_it_was() {
     let world = world().await;
-    let kept = world.legacy(3, Status::Todo, Some("todo")).await;
+    let kept = world.legacy(3, Status::Todo, Some("open")).await;
     let issue = world.issue(&kept).await;
     assert_eq!(
         issue
@@ -386,7 +410,7 @@ async fn spec_provider_017_an_upgraded_store_turns_legacy_mirrors_into_adoptions
             scope(),
             3,
             kept.id.as_str().to_owned(),
-            Some("done".to_owned())
+            Some("closed".to_owned())
         )
     );
     let mirrors: i64 = connection

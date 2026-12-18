@@ -272,7 +272,7 @@ fn withdraw(
 struct Adoption {
     issue: IssueId,
     number: i64,
-    seen: Option<crate::domain::Status>,
+    closed: Option<bool>,
 }
 
 fn adoption(
@@ -301,7 +301,11 @@ fn adoption(
         Ok(Adoption {
             issue: IssueId::new(&issue).map_err(|_| unreadable("adopted issue"))?,
             number,
-            seen: seen.as_deref().and_then(crate::domain::Status::parse),
+            closed: match seen.as_deref() {
+                Some("open") => Some(false),
+                Some("closed") => Some(true),
+                _ => None,
+            },
         })
     })
     .transpose()
@@ -330,7 +334,10 @@ fn adopt(
     let taken = stored.take_from_provider(
         stored.version,
         fields.clone(),
-        adoption.seen,
+        adoption
+            .closed
+            .filter(|closed| *closed == fields.status.is_closed())
+            .map(|_| fields.status),
         at.max(stored.updated_at),
     );
     if let Ok(change) = taken {
