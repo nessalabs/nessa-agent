@@ -20,3 +20,7 @@
   color: var(--desktop-muted);
   font-size: var(--desktop-text-footnote);
 }
+
+.enterprise-row-item {
+  display: contents;
+}

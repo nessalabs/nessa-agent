@@ -382,6 +382,7 @@ it("[ENTORG-015|test|leave-refused] says why the enterprise could not be left an
   await click(named("Leave"))
   await act(async () => {})
   expect(text()).toContain("Can’t reach the enterprise right now.")
+  expect(gateway.status).toHaveBeenCalledTimes(2)
   await openMenu()
   expect(menuItems()).toContain("Leave enterprise…")
   expect(gateway.leave).toHaveBeenCalledTimes(1)
@@ -404,4 +405,43 @@ it("[ENTORG-015|test|leave-refused] shows the newest refusal when a refused save
   await act(async () => {})
   expect(text()).toContain("Can’t reach the enterprise right now.")
   expect(text()).not.toContain("Only an admin can change this.")
+})
+
+it("[ENTORG-015|test|leave-refused] reads the status again only when the leave may still land", async () => {
+  const gateway = await openOwnOrganization({
+    leave: vi.fn(async () => {
+      throw new NessaRpcError("enterprise_refused", "no")
+    }),
+  })
+  await leaveFromMenu()
+  await click(named("Leave"))
+  await act(async () => {})
+  expect(text()).toContain("The enterprise didn’t accept that. Try again later.")
+  expect(gateway.status).toHaveBeenCalledTimes(1)
+})
+
+it("[ENTORG-015|test|rule-refused] keeps the switches off while the read after a save has failed, until Try again answers", async () => {
+  let reads = 0
+  const gateway = await openOwnOrganization({
+    rule: vi.fn(async () => {
+      reads += 1
+      if (reads === 2) throw new Error("socket closed")
+      return reads === 1
+        ? quietRule
+        : { revision: 4, chosen: true, rule: { ...quietRule.rule, sharingIn: true } }
+    }),
+  })
+  await click(named("Accept shares from other organizations"))
+  await act(async () => {})
+  expect(text()).toContain("Couldn’t read the rule.")
+  await click(named("Show in people search"))
+  expect(gateway.setRule).toHaveBeenCalledTimes(1)
+  await click(named("Try again"))
+  await act(async () => {})
+  await click(named("Show in people search"))
+  expect(gateway.setRule).toHaveBeenLastCalledWith(4, {
+    listed: false,
+    sharingOut: true,
+    sharingIn: true,
+  })
 })

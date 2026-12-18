@@ -63,13 +63,18 @@ function OrganizationRow({
     </>
   )
   return opensPage(org) ? (
-    <div className="teams-row" role="listitem" data-organization={org.organizationId}>
+    <div
+      role="listitem"
+      className="enterprise-row-item"
+      data-organization={org.organizationId}
+    >
       <button
         type="button"
-        className="teams-row-main"
+        className="teams-item"
         onClick={() => onOpen(org.organizationId)}
       >
         {body}
+        <DesktopIcon name="chevronRight" className="teams-chevron" />
       </button>
     </div>
   ) : (

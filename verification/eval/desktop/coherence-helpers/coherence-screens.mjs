@@ -2115,8 +2115,9 @@ export const screens = [
     ready: "[data-settings-enterprise] > *",
     size: { width: 760, height: 900 },
     open: async (page) => {
-      await page.locator("[data-organization] .teams-row-main").first().click()
+      await page.locator("[data-organization] button.teams-item").first().click()
       await page.locator('[data-enterprise="org"]').waitFor()
+      await page.getByRole("switch").first().waitFor()
       if (view === "org") return
       await page.getByRole("button", { name: /actions$/ }).click()
       await page.getByRole("menuitem", { name: "Leave enterprise…" }).click()
