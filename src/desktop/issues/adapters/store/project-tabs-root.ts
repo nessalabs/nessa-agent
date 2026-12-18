@@ -249,11 +249,36 @@ function draftOf(action: Action): string | undefined {
   return typeof payload?.draftId === "string" ? payload.draftId : undefined
 }
 
+export function tabKeyOf(places: PlacesState): string | null {
+  if (places.shown.kind !== "project") return null
+  const parked = frontParked(places.parking)
+  if (parked) return parked.key
+  return `${places.shown.project}/${tabsOf(places, places.shown.project).front}`
+}
+
+function swapPanes(before: Root, after: Root): Root {
+  const from = tabKeyOf(before.issues.places)
+  const to = tabKeyOf(after.issues.places)
+  if (from === to || to === null) return after
+  const places = after.issues.places
+  const tabPanes =
+    from === null
+      ? places.tabPanes
+      : { ...places.tabPanes, [from]: before.workspace.panes }
+  const restored = Object.hasOwn(tabPanes, to) ? (tabPanes[to] ?? null) : null
+  return {
+    ...after,
+    workspace: { ...after.workspace, panes: restored },
+    issues: { ...after.issues, places: { ...places, tabPanes } },
+  }
+}
+
 function projectTabs(reducer: RootReducer): RootReducer {
   return (state, action) => {
     const reduced = reducer(state, action)
     if (state?.issues === undefined) return reduced
-    const next = forgetGone(state, reduced)
+    const gone = forgetGone(state, reduced)
+    const next = movesTabs(action) ? swapPanes(state, gone) : gone
     const drawnBefore = drawnConversation(state.issues.places)
     const drawn = drawnConversation(next.issues.places)
     const focused = focusedPaneItem(next)

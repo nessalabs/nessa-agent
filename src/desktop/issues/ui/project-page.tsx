@@ -66,6 +66,7 @@ import {
   type ParkedTab,
   type Parking,
 } from "../model/parked-tabs"
+import { panesOf, type PaneLayout } from "../../split-panes/model/pane-layout"
 import { dragToZone, useParkDrag } from "./parked-drag"
 import {
   closeKeys,
@@ -914,6 +915,22 @@ function useTabLabel(
   }
 }
 
+function useTabPaneCount(project: string, id: string, selected: boolean): number {
+  return useWorkspaceSelector((root) => {
+    const places = (root as unknown as WithIssues).issues.places
+    if (selected && frontParked(places.parking) === null)
+      return panesCount(root.workspace.panes)
+    const key = `${project}/${id}`
+    return Object.hasOwn(places.tabPanes, key)
+      ? panesCount(places.tabPanes[key] ?? null)
+      : 0
+  })
+}
+
+function panesCount(panes: PaneLayout | null): number {
+  return panes ? panesOf(panes).length : 0
+}
+
 export function TabButton({
   project,
   id,
@@ -949,6 +966,7 @@ export function TabButton({
   onHover?: (id: string) => void
   onUnhover?: () => void
 }) {
+  const paneCount = useTabPaneCount(project, id, selected)
   return (
     <div
       role="tab"
@@ -983,7 +1001,13 @@ export function TabButton({
         }
       }}
     >
-      <span className="project-tab-icon">{icon}</span>
+      <span
+        className="project-tab-icon"
+        data-stacked={paneCount > 1 || undefined}
+        title={paneCount > 1 ? `${paneCount} side by side` : undefined}
+      >
+        {icon}
+      </span>
       <span className="project-tab-label">{label}</span>
       {audible ? (
         <DesktopIcon

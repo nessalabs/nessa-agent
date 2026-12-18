@@ -126,6 +126,31 @@
   height: 18px;
 }
 
+.project-tab-icon[data-stacked] {
+  position: relative;
+  isolation: isolate;
+  margin-right: 8px;
+}
+
+.project-tab-icon[data-stacked]::before,
+.project-tab-icon[data-stacked]::after {
+  position: absolute;
+  z-index: -1;
+  inset: 0;
+  border: 1px solid color-mix(in oklab, var(--foreground) 22%, transparent);
+  border-radius: 5px;
+  background: color-mix(in oklab, var(--foreground) 12%, var(--background));
+  content: "";
+}
+
+.project-tab-icon[data-stacked]::before {
+  transform: translateX(8px) rotate(12deg);
+}
+
+.project-tab-icon[data-stacked]::after {
+  transform: translateX(4px) rotate(6deg);
+}
+
 .project-tab-icon svg {
   width: 15px;
   height: 15px;

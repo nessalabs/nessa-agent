@@ -4,6 +4,7 @@ import { noTabs, type NewTabChoice, type ProjectTabs } from "../../model/project
 import type { ChatsSort } from "../../model/project-chats"
 import * as parkingModel from "../../model/parked-tabs"
 import { noParking, type Parking } from "../../model/parked-tabs"
+import type { PaneLayout } from "../../../split-panes/model/pane-layout"
 
 export type IssuesShown =
   | { readonly kind: "all" }
@@ -18,6 +19,7 @@ export interface PlacesState {
   readonly creating: boolean
   readonly sorts: Readonly<Record<string, ChatsSort>>
   readonly parking: Parking
+  readonly tabPanes: Readonly<Record<string, PaneLayout | null>>
 }
 
 const initialState: PlacesState = {
@@ -27,6 +29,7 @@ const initialState: PlacesState = {
   creating: false,
   sorts: {},
   parking: noParking,
+  tabPanes: {},
 }
 
 export function chatsSortOf(state: PlacesState, project: string): ChatsSort {
