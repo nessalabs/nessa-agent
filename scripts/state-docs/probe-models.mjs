@@ -157,6 +157,8 @@ import { probes as enterpriseJoinStanding } from "./probes/join-standing.mjs"
 import { probes as enterpriseAuthorityKeyRotation } from "./probes/authority-key-rotation.mjs"
 import { probes as enterpriseAuthorityRotationAudit } from "./probes/authority-rotation-audit.mjs"
 import { probes as enterpriseAuthorityLeaveFinish } from "./probes/authority-leave-finish.mjs"
+import { probes as enterpriseIdentityLift } from "./probes/identity-lift.mjs"
+import { probes as enterpriseOfOneRestart } from "./probes/of-one-restart.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
@@ -316,6 +318,8 @@ const probes = [
   ...enterpriseAuthorityKeyRotation,
   ...enterpriseAuthorityRotationAudit,
   ...enterpriseAuthorityLeaveFinish,
+  ...enterpriseIdentityLift,
+  ...enterpriseOfOneRestart,
   ...agentRuntimes,
   ...desktopAgentRuntimes,
   ...desktopAgentEnable,

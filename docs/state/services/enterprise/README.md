@@ -31,6 +31,8 @@ diagramLinks:
   LinkLeave: "enterprise-org-link-leave"
   LeaveFinish: "enterprise-authority-leave-finish"
   RotationAudit: "enterprise-authority-rotation-audit"
+  IdentityLift: "enterprise-identity-lift"
+  OfOneRestart: "enterprise-of-one-restart"
 ---
 
 # Enterprises above organizations
@@ -72,6 +74,8 @@ flowchart TB
     Faults["Judge an authority's answers while it is paused, refusing writes or raced"]
     LinkLeave["Publish an organization's members and leave without losing anyone"]
     LeaveFinish["Finish an organization's leave once no view still says it is joined"]
+    IdentityLift["Sign a person in to an organization once the enterprise owns people"]
+    OfOneRestart["Keep an enterprise of one's people across gateway restarts"]
     KeyRotation --> View
     OrgSet --> View
     Publication --> View
@@ -88,6 +92,9 @@ flowchart TB
     LinkLeave --> Carry
     LinkLeave --> LeaveFinish
     LeaveFinish --> OrgSet
+    People --> IdentityLift
+    View --> IdentityLift
+    OfOneRestart --> IdentityLift
 ```
 
 ## Browse this area
@@ -108,6 +115,8 @@ flowchart TB
 - [Publish an organization's members and leave without losing anyone](org-link-leave.md) (proposed)
 - [Finish an organization's leave once no view still says it is joined](authority-leave-finish.md) (proposed)
 - [Record every rotation of the authority's key, with who asked](authority-rotation-audit.md) (proposed)
+- [Sign a person in to an organization once the enterprise owns people](identity-lift.md) (proposed)
+- [Keep an enterprise of one's people across gateway restarts](of-one-restart.md) (proposed)
 
 ## Model coverage
 
