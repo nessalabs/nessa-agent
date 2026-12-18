@@ -73,10 +73,6 @@ pub(super) async fn ask_browser_card(
     }
 }
 
-fn answered_by_stop(stop: &watch::Receiver<bool>) -> bool {
-    *stop.borrow()
-}
-
 pub(super) fn card_answer(end: ReviewEnd) -> BrowserCardAnswer {
     let answerer = |by: &ReviewAnswerer| {
         ActionContext::new(by.principal_id.as_str(), &by.surface_id, &by.request_id)
