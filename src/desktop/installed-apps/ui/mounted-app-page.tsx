@@ -3,16 +3,12 @@ import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { FailureArt, FailureState } from "@nessa-ui/react/failure-art"
 import { NessaRpcError } from "@nessa/client"
-import {
-  hasNativeHost,
-  openInstalledApp,
-  placeInstalledApp,
-  saveFile,
-} from "../../../host"
+import { hasNativeHost, saveFile } from "../../../host"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
 import { CopyErrorDetails } from "../../ui/copy-error-details"
 import { SandboxedDocumentFrame } from "../../widgets/app/ui/sandboxed-document-frame"
 import { useSidebarView } from "../../workspace/ui/chrome/sidebar-view"
+import { openStandaloneApp } from "../adapters/open-standalone-app"
 import { prepareMountedPackage } from "../model/mounted-package"
 import { InstalledAppsContext } from "./installed-apps-context"
 import "./mounted-app-page.css"
@@ -30,18 +26,21 @@ type MountPhase =
   | { readonly kind: "crashed" }
 
 export function MountedAppPage({ appId }: { appId: string }) {
-  const { gateway, sandbox, installable, listing } = useContext(InstalledAppsContext)
+  const { gateway, sandbox, installable, listing, requestId } =
+    useContext(InstalledAppsContext)
   const sidebar = useSidebarView()
   const [phase, setPhase] = useState<MountPhase>(() =>
     sandbox ? { kind: "loading" } : { kind: "no_sandbox" },
   )
   const [reloadNonce, setReloadNonce] = useState(0)
+  const [openingStandalone, setOpeningStandalone] = useState(false)
   const [standaloneError, setStandaloneError] = useState<string | null>(null)
   const ownerRef = useRef({ mounted: true, appId })
   ownerRef.current = { mounted: true, appId }
 
   useEffect(() => {
     ownerRef.current = { mounted: true, appId }
+    setOpeningStandalone(false)
     setStandaloneError(null)
     return () => {
       ownerRef.current = { mounted: false, appId }
@@ -120,20 +119,18 @@ export function MountedAppPage({ appId }: { appId: string }) {
   }, [appId, gateway, sandbox, reloadNonce])
 
   const handleOpenStandalone = () => {
-    if (!gateway || !installable) return
+    if (!gateway || !installable || openingStandalone) return
     const targetAppId = appId
+    setOpeningStandalone(true)
     setStandaloneError(null)
-    void gateway
-      .read(targetAppId)
-      .then(async (checked) => {
-        if (!ownerRef.current.mounted || ownerRef.current.appId !== targetAppId) return
-        await placeInstalledApp(targetAppId, checked.package, checked.review.digest)
-        if (!ownerRef.current.mounted || ownerRef.current.appId !== targetAppId) return
-        await openInstalledApp(targetAppId, checked.package, checked.review.digest)
-      })
+    void openStandaloneApp(gateway, targetAppId, requestId)
       .catch(() => {
         if (!ownerRef.current.mounted || ownerRef.current.appId !== targetAppId) return
         setStandaloneError("Could not open this app in a standalone window.")
+      })
+      .finally(() => {
+        if (!ownerRef.current.mounted || ownerRef.current.appId !== targetAppId) return
+        setOpeningStandalone(false)
       })
   }
 
@@ -197,7 +194,12 @@ export function MountedAppPage({ appId }: { appId: string }) {
               }
               action={
                 installable ? (
-                  <Button variant="outline" size="sm" onClick={handleOpenStandalone}>
+                  <Button
+                    variant="outline"
+                    size="sm"
+                    disabled={openingStandalone}
+                    onClick={handleOpenStandalone}
+                  >
                     Open standalone
                   </Button>
                 ) : undefined

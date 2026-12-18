@@ -8,6 +8,23 @@ import { prepareMountedPackage } from "../model/mounted-package"
 import { InstalledAppsContext } from "./installed-apps-context"
 import { MountedAppPage } from "./mounted-app-page"
 
+const hostMocks = vi.hoisted(() => ({
+  hasNativeHost: vi.fn(() => false),
+  saveFile: vi.fn(),
+  placeInstalledApp: vi.fn(async () => undefined),
+  openInstalledApp: vi.fn(async () => undefined),
+  stopInstalledApp: vi.fn(async () => undefined),
+  runningInstalledApps: vi.fn(async () => [] as string[]),
+  installedAppGrants: vi.fn(async () => ({
+    requested: ["localCode"],
+    granted: ["localCode"],
+  })),
+  installedAppHasCredential: vi.fn(async () => false),
+  handInstalledAppCredential: vi.fn(async () => undefined),
+}))
+
+vi.mock("../../../host", () => hostMocks)
+
 ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
 
 let activeRoot: Root | undefined
@@ -282,16 +299,25 @@ describe("MountedAppPage (MNTAPP-003)", () => {
     return activeContainer
   }
 
-  it("renders a single Open standalone action for dynamic apps", async () => {
-    const dynamicPkg = await buildStaticPackage(
+  it("renders a single Open standalone action for dynamic apps and prepares missing credentials", async () => {
+    vi.clearAllMocks()
+    const basePkg = await buildStaticPackage(
       "dynamic-app",
       { "index.html": "<h1>hi</h1>", "server.mjs": "console.log(1)" },
       "index.html",
       { entry: "server.mjs", runtime: "node" },
     )
+    const dynamicPkg: CheckedAppPackage = {
+      ...basePkg,
+      review: { ...basePkg.review, requestedCapabilities: ["read"] },
+    }
+    const issueCredential = vi.fn().mockResolvedValue({
+      credential: "cred-secret",
+      expiresAt: "2027-01-01T00:00:00Z",
+    })
     const container = await mountPage(
       "dynamic-app",
-      { read: vi.fn().mockResolvedValue(dynamicPkg) },
+      { read: vi.fn().mockResolvedValue(dynamicPkg), issueCredential },
       {
         kind: "ready",
         apps: [{ appId: "dynamic-app", packageVersion: "1.0.0", mountedSidebar: true }],
@@ -304,6 +330,29 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       (btn) => btn.textContent?.trim() === "Open standalone",
     )
     expect(standaloneButtons).toHaveLength(1)
+
+    await act(async () => {
+      standaloneButtons[0]?.click()
+    })
+    await flush()
+
+    expect(hostMocks.placeInstalledApp).toHaveBeenCalledWith(
+      "dynamic-app",
+      dynamicPkg.package,
+      dynamicPkg.review.digest,
+    )
+    expect(hostMocks.installedAppHasCredential).toHaveBeenCalledWith("dynamic-app")
+    expect(issueCredential).toHaveBeenCalledWith("dynamic-app", "req-1")
+    expect(hostMocks.handInstalledAppCredential).toHaveBeenCalledWith(
+      "dynamic-app",
+      "cred-secret",
+      "2027-01-01T00:00:00Z",
+    )
+    expect(hostMocks.openInstalledApp).toHaveBeenCalledWith(
+      "dynamic-app",
+      dynamicPkg.package,
+      dynamicPkg.review.digest,
+    )
   })
 
   it("distinguishes app_not_installed from transient unavailable errors", async () => {

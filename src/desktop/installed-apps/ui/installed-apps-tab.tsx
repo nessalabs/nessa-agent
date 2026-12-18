@@ -1,11 +1,9 @@
 import { Input } from "@nessa-ui/react/input"
 import { useContext, useEffect, useId, useState } from "react"
-import type { AppReview, AppServerRuntime, InstalledApp } from "@nessa/client"
+import type { AppServerRuntime, InstalledApp } from "@nessa/client"
 import {
   confirmAppInstall,
-  handInstalledAppCredential,
   installedAppGrants,
-  installedAppHasCredential,
   onInstalledAppsChanged,
   openInstalledApp,
   placeInstalledApp,
@@ -14,7 +12,6 @@ import {
   setInstalledAppGrant,
   stopInstalledApp,
   type DesktopGrant,
-  type HostAppPackage,
   type InstalledAppGrants,
 } from "../../../host"
 import {
@@ -25,6 +22,12 @@ import {
   Toggle,
 } from "../../settings/ui/settings-controls"
 import { refusalWords } from "../adapters/installed-apps-gateway"
+import {
+  appMayRun,
+  appSignsIn,
+  handAppCredential,
+  openStandaloneApp,
+} from "../adapters/open-standalone-app"
 import { OutsideApps } from "./outside-apps"
 import { InstalledAppsContext } from "./installed-apps-context"
 
@@ -89,11 +92,6 @@ const KINDS: readonly { id: Kind; label: string }[] = [
   { id: "node", label: "Node server" },
   { id: "bun", label: "Bun server" },
 ]
-
-/** Whether `review`'s app runs a server that signs in to Nessa. */
-function signsIn(review: AppReview): boolean {
-  return review.server !== undefined && review.requestedCapabilities.length > 0
-}
 
 /** What happened last, said under the list. */
 type Said = { readonly tone: "problem"; readonly words: string }
@@ -166,29 +164,9 @@ export function InstalledAppsTab() {
       setDraft("")
       // Its launcher: an app of its own in Applications or the menu.
       await placeInstalledApp(review.appId, pkg, review.digest)
-      if (signsIn(review) && (await mayRun(review.appId)))
-        await handCredential(review.appId, pkg, review.digest)
+      if (appSignsIn(review) && (await appMayRun(review.appId)))
+        await handAppCredential(gateway, review.appId, pkg, review.digest, requestId)
     })
-
-  // The credential goes from the gateway to the app's launcher and nowhere
-  // else; issuing again ends the one before. An app opened from the Dock or
-  // menu while this ran started with the one issuing ended, so it starts
-  // again. An app's host reads the credential only once it holds its running
-  // lock, so one not running when asked after the hand reads the new one.
-  const handCredential = async (appId: string, pkg: HostAppPackage, digest: string) => {
-    if (!gateway) return
-    const issued = await gateway.issueCredential(appId, requestId())
-    await handInstalledAppCredential(appId, issued.credential, issued.expiresAt)
-    if ((await runningInstalledApps()).includes(appId)) {
-      await stopInstalledApp(appId)
-      await openInstalledApp(appId, pkg, digest)
-    }
-  }
-
-  // A credential is handed only to a program this computer lets run: the
-  // host refuses one otherwise, and says which apps it lets run.
-  const mayRun = async (appId: string) =>
-    (await installedAppGrants(appId)).granted.includes("localCode")
 
   // A switch answered by the host. Letting an app run its own program asks
   // first (the host's own dialog), then hands it a credential; stopping it
@@ -212,28 +190,15 @@ export function InstalledAppsTab() {
     const view = await setInstalledAppGrant(appId, request, on)
     if (request === "localCode" && on && gateway && view.granted.includes("localCode")) {
       const { package: pkg, review } = await gateway.read(appId)
-      if (signsIn(review)) await handCredential(appId, pkg, review.digest)
+      if (appSignsIn(review))
+        await handAppCredential(gateway, appId, pkg, review.digest, requestId)
     }
   }
 
   const open = (appId: string) =>
     run(`open:${appId}`, async () => {
       if (!gateway) return
-      const { package: pkg, review } = await gateway.read(appId)
-      await placeInstalledApp(appId, pkg, review.digest)
-      // One missing, or ending within a month, is issued again, but never
-      // under a server that is running: issuing ends the one it signed in
-      // with. The host is asked now, not the list drawn, since an app opened
-      // from the Dock shows here only after a moment. It is renewed on the
-      // Open after it stops.
-      if (
-        signsIn(review) &&
-        (await mayRun(appId)) &&
-        !(await installedAppHasCredential(appId)) &&
-        !(await runningInstalledApps()).includes(appId)
-      )
-        await handCredential(appId, pkg, review.digest)
-      await openInstalledApp(appId, pkg, review.digest)
+      await openStandaloneApp(gateway, appId, requestId)
     })
 
   // Stop ends the app and what it is doing: its window, and every chat it
