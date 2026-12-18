@@ -54,10 +54,14 @@ export default story(
         organizationName: "Race",
         expiresAtMs: 4_102_444_800_000,
       }))
-      assert.equal(race.filter((answer) => answer.kind === "committed").length, 1)
+      assert.equal(
+        race.filter((answer) => answer.kind === "committed" || answer.kind === "invited")
+          .length,
+        1,
+      )
       assert.deepEqual(
         race
-          .filter((answer) => answer.kind !== "committed")
+          .filter((answer) => answer.kind !== "committed" && answer.kind !== "invited")
           .map((answer) => (answer.kind === "error" ? answer.code : answer.kind)),
         ["conflict", "conflict"],
       )

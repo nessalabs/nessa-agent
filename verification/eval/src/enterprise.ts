@@ -49,6 +49,12 @@ const STAND_IN_PROOF = {
 
 export type Answer =
   | { readonly kind: "committed"; readonly revision: number }
+  | {
+      readonly kind: "invited"
+      readonly revision: number
+      readonly invite: string
+      readonly token: string
+    }
   | { readonly kind: "unchanged" }
   | { readonly kind: "bound"; readonly person: string; readonly revision: number }
   | { readonly kind: "view"; readonly view: Readonly<Record<string, unknown>> }
@@ -157,6 +163,17 @@ export function readAnswer(frame: unknown): Answer {
       if (typeof revision !== "number")
         throw new MalformedAnswer("a commit without a revision")
       return { kind, revision }
+    }
+    case "invited": {
+      const revision = field(result, "revision")
+      if (typeof revision !== "number")
+        throw new MalformedAnswer("an invite without a revision")
+      return {
+        kind,
+        revision,
+        invite: text(result, "invite"),
+        token: text(result, "token"),
+      }
     }
     case "unchanged":
     case "notModified":
@@ -326,7 +343,7 @@ function inviteAt(row: EnterpriseRow, revision: number): string {
 }
 
 function committed(answer: Answer, what: string): number {
-  if (answer.kind !== "committed")
+  if (answer.kind !== "committed" && answer.kind !== "invited")
     throw new Error(`${what}: the authority answered ${JSON.stringify(answer)}`)
   return answer.revision
 }
@@ -664,7 +681,9 @@ export function tally(snapshot: RecordSnapshot): AnswerTally {
   const answers = rowsOf<AnswerRow>(snapshot, ANSWER_RECORDS)
   const answered = answers.filter((row) => row.boot !== null && row.boot === boot)
   return {
-    committedSeen: answered.filter((row) => row.answer.kind === "committed").length,
+    committedSeen: answered.filter(
+      (row) => row.answer.kind === "committed" || row.answer.kind === "invited",
+    ).length,
     refusedSeen: answered.filter(
       (row) =>
         row.method !== "enterprise.view" &&
@@ -770,7 +789,11 @@ export const oneWinnerPerRevision: Invariant = {
   check(snapshot) {
     const winners = new Map<string, number>()
     for (const row of rowsOf<AnswerRow>(snapshot, ANSWER_RECORDS)) {
-      if (row.race === undefined || row.answer.kind !== "committed") continue
+      if (
+        row.race === undefined ||
+        (row.answer.kind !== "committed" && row.answer.kind !== "invited")
+      )
+        continue
       const key = `${row.boot ?? "unanswered"}/${row.race}`
       const count = (winners.get(key) ?? 0) + 1
       if (count > 1)
@@ -848,7 +871,11 @@ export const committedRevisionsInAudit: Invariant = {
       audited.set(entry.revision, (audited.get(entry.revision) ?? 0) + 1)
     }
     for (const row of rowsOf<AnswerRow>(snapshot, ANSWER_RECORDS)) {
-      if (row.boot === null || row.boot !== boot || row.answer.kind !== "committed")
+      if (
+        row.boot === null ||
+        row.boot !== boot ||
+        (row.answer.kind !== "committed" && row.answer.kind !== "invited")
+      )
         continue
       const left = audited.get(row.answer.revision) ?? 0
       if (left === 0)

@@ -492,8 +492,13 @@ async fn found(options: &Options, faults: Arc<Faults>) -> Result<Host, String> {
     let signer = AuthoritySigner::ephemeral(options.enterprise.as_str())
         .map_err(|error| format!("the eval authority's signer: {error}"))?;
     let signer: Arc<dyn EnterpriseSigner> = Arc::new(Arc::new(signer));
+    let address = nessa_enterprise::domain::AuthorityAddress::new(
+        nessa_types::http_origin::HttpOrigin::parse("http://127.0.0.1:1")
+            .expect("eval stand-in origin"),
+        [0u8; nessa_enterprise::domain::DIGEST_BYTES],
+    );
     Ok(Host {
-        calls: AuthorityCalls::new(store.clone(), feed, Arc::new(policy), ids, signer),
+        calls: AuthorityCalls::new(store.clone(), feed, Arc::new(policy), ids, signer, address),
         store,
         faults,
         founded,

@@ -150,6 +150,10 @@ fn view(revision: u64, issued_at_ms: u64) -> EnterpriseView {
         team_members: Vec::new(),
         offers: BTreeSet::new(),
         recovery: None,
+        authority_tls_roots: nessa_enterprise::domain::AuthorityTlsRoots::single(
+            [0u8; nessa_enterprise::domain::DIGEST_BYTES],
+        ),
+        invites: Vec::new(),
     })
 }
 

@@ -8,14 +8,15 @@ use nessa_auth::domain::{
 use nessa_enterprise::application::{Answer, ErrorCode};
 use nessa_enterprise::domain::{PinnedKeys, ViewApplied};
 use nessa_enterprise::domain::{
-    Refusal, DIGEST_BYTES, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES, MAX_KEPT_ROTATIONS, MAX_NAME_CHARS,
-    MAX_NEEDS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_REVISION, MAX_SUBJECT_BYTES,
-    NONCE_BYTES, SIGNATURE_BYTES,
+    Refusal, DIGEST_BYTES, MAX_AUTHORITY_TLS_ROOTS, MAX_ENTERPRISE_ADMINS, MAX_ID_BYTES,
+    MAX_KEPT_ROTATIONS, MAX_NAME_CHARS, MAX_NEEDS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS,
+    MAX_REVISION, MAX_SUBJECT_BYTES, NONCE_BYTES, SIGNATURE_BYTES,
 };
 use nessa_enterprise::infrastructure::signer::{receive, ROTATION_DOMAIN, VIEW_DOMAIN};
 use nessa_enterprise::infrastructure::wire::{
-    canonical, decode_request, decode_response, encode_response, rotation_bytes, view_bytes,
-    Response, MAX_MESSAGE_CHARS, MAX_ORIGIN_BYTES, MAX_PERSON_BINDINGS, MAX_REQUEST_ID_BYTES,
+    canonical, decode_invite_token, decode_request, decode_response, encode_invite_token,
+    encode_response, rotation_bytes, view_bytes, Response, MAX_INVITE_TOKEN_BYTES,
+    MAX_MESSAGE_CHARS, MAX_ORIGIN_BYTES, MAX_PERSON_BINDINGS, MAX_REQUEST_ID_BYTES,
     MAX_SESSION_BYTES,
 };
 use nessa_secrets::application::SignerPublic;
@@ -40,6 +41,17 @@ struct Vectors {
     admin_intents: Vec<Value>,
     #[serde(rename = "requestDigests")]
     request_digests: Vec<RequestDigestCase>,
+    #[serde(rename = "inviteTokens")]
+    invite_tokens: Vec<InviteTokenCase>,
+}
+
+#[derive(Deserialize)]
+struct InviteTokenCase {
+    name: String,
+    token: String,
+    #[serde(rename = "inviteRef")]
+    invite_ref: String,
+    fingerprint: String,
 }
 
 #[derive(Deserialize)]
@@ -335,6 +347,10 @@ fn every_schema_bound_is_the_rust_constant_that_owns_it() {
         ),
         ("/$defs/RequestId/maxLength", count(MAX_REQUEST_ID_BYTES)),
         (
+            "/$defs/InviteToken/maxLength",
+            count(MAX_INVITE_TOKEN_BYTES),
+        ),
+        (
             "/$defs/FrameProof/properties/statement/maxLength",
             count(MAX_STATEMENT_BYTES),
         ),
@@ -349,6 +365,10 @@ fn every_schema_bound_is_the_rust_constant_that_owns_it() {
         (
             "/$defs/ViewTeamMembers/properties/members/maxItems",
             count(MAX_PUBLISHED_PEOPLE),
+        ),
+        (
+            "/$defs/EnterpriseView/properties/authorityTlsRoots/maxItems",
+            count(MAX_AUTHORITY_TLS_ROOTS),
         ),
         (
             "/$defs/Response/oneOf/1/properties/error/properties/message/maxLength",
@@ -612,4 +632,34 @@ fn spec_entorg_022_a_request_digest_is_its_frame_without_the_proof() {
         );
         assert!(seen.insert(case.request.clone()), "{}", case.name);
     }
+}
+
+#[test]
+fn invite_tokens_round_trip_and_match_the_shared_vectors() {
+    let vectors: Vectors = serde_json::from_str(VECTORS).unwrap();
+    assert!(vectors.invite_tokens.len() >= 4);
+    let mut fingerprints = BTreeSet::new();
+    for case in &vectors.invite_tokens {
+        let decoded = decode_invite_token(&case.token).expect(&case.name);
+        assert_eq!(
+            encode_invite_token(&decoded).unwrap(),
+            case.token,
+            "{}",
+            case.name
+        );
+        assert_eq!(
+            decoded.invite_ref().as_str(),
+            case.invite_ref,
+            "{}",
+            case.name
+        );
+        assert_eq!(
+            decoded.fingerprint().as_str(),
+            case.fingerprint,
+            "{}",
+            case.name
+        );
+        fingerprints.insert(case.fingerprint.clone());
+    }
+    assert_eq!(fingerprints.len(), vectors.invite_tokens.len());
 }

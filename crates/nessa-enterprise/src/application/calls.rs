@@ -3,11 +3,11 @@ use crate::application::{
     EnterpriseSigner, EnterpriseStore, SignedView, StoreAnswer, ViewAnswer,
 };
 use crate::domain::{
-    Acceptance, Actor, AdminSet, Binding, Change, EnterpriseId, HeldMark, IdentitySource, InviteId,
-    Milliseconds, OrgName, OrgPolicy, OrgPublication, PersonId, Refusal, Revision, ShareSubject,
-    VerifiedEmail,
+    Acceptance, Actor, AdminSet, AuthorityAddress, AuthorityTlsRoots, Binding, Change, Digest,
+    EnterpriseId, HeldMark, IdentitySource, InviteId, InviteRef, InviteToken, Milliseconds,
+    OrgName, OrgPolicy, OrgPublication, PersonId, Refusal, Revision, ShareSubject, VerifiedEmail,
 };
-use nessa_auth::domain::{OrganizationId, PersonName};
+use nessa_auth::domain::{DomainError, OrganizationId, PersonName};
 use std::sync::Arc;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -64,7 +64,7 @@ pub enum AdminChange {
         expires_at_ms: Milliseconds,
     },
     WithdrawInvite {
-        invite: InviteId,
+        invite: InviteRef,
     },
     RemoveOrg {
         organization: OrganizationId,
@@ -137,6 +137,11 @@ pub enum Answer {
     View(SignedView),
     NotModified,
     Committed(Revision),
+    Invited {
+        revision: Revision,
+        invite: InviteRef,
+        token: Box<InviteToken>,
+    },
     Unchanged,
     Bound {
         person: PersonId,
@@ -170,6 +175,8 @@ pub struct AuthorityCalls {
     feed: Arc<dyn EnterpriseFeed>,
     policy: Arc<dyn EnterprisePolicyEvaluator>,
     signer: Arc<dyn EnterpriseSigner>,
+    address: AuthorityAddress,
+    tls_roots: AuthorityTlsRoots,
 }
 
 fn refused(refusal: Refusal) -> Answer {
@@ -229,14 +236,28 @@ impl AuthorityCalls {
         policy: Arc<dyn EnterprisePolicyEvaluator>,
         ids: Arc<dyn EnterpriseIdSource>,
         signer: Arc<dyn EnterpriseSigner>,
+        address: AuthorityAddress,
     ) -> Self {
+        let tls_roots = AuthorityTlsRoots::single(*address.tls_root_sha256());
         Self {
             authority: Authority::new(store.clone(), policy.clone(), ids),
             store,
             feed,
             policy,
             signer,
+            address,
+            tls_roots,
         }
+    }
+
+    pub fn with_next_tls_root(mut self, next: Digest) -> Result<Self, DomainError> {
+        let current = *self.address.tls_root_sha256();
+        self.tls_roots = AuthorityTlsRoots::new(vec![current, next])?;
+        Ok(self)
+    }
+
+    pub fn address(&self) -> &AuthorityAddress {
+        &self.address
     }
 
     pub fn authority(&self) -> &Authority {
@@ -253,7 +274,118 @@ impl AuthorityCalls {
                     expected, change, ..
                 },
             ) => {
-                let change = self.admin_change(change);
+                self.admin(enterprise, person, expected, change, now_ms)
+                    .await
+            }
+            (Caller::Organization(organization), call) => {
+                self.for_organization(organization, call, now_ms).await
+            }
+            (Caller::Admin { .. }, _) => not_for(caller),
+        }
+    }
+
+    async fn admin(
+        &self,
+        enterprise: &EnterpriseId,
+        person: &PersonId,
+        expected: Revision,
+        change: AdminChange,
+        now_ms: u64,
+    ) -> Answer {
+        match change {
+            AdminChange::Invite {
+                organization_name,
+                expires_at_ms,
+            } => {
+                let Ok(issued_at_ms) = Milliseconds::new(now_ms) else {
+                    return error(ErrorCode::Malformed, "invalid clock reading");
+                };
+                let Ok(view_key) = self.signer.current_key().await else {
+                    return error(
+                        ErrorCode::Unavailable,
+                        "the authority's signing key is unavailable",
+                    );
+                };
+                let enterprise_name = match self.store.read(enterprise).await {
+                    Ok(Some(record)) => record.name().clone(),
+                    Ok(None) => return error(ErrorCode::UnknownEnterprise, "no such enterprise"),
+                    Err(_) => return unread(),
+                };
+                let invite = self.authority.ids().invite_id();
+                let change = Change::Invite {
+                    invite: invite.clone(),
+                    organization_name: organization_name.clone(),
+                    expires_at_ms,
+                };
+                let answer = self
+                    .authority
+                    .apply(
+                        enterprise,
+                        expected,
+                        &Actor::Person(person.clone()),
+                        &change,
+                    )
+                    .await;
+                match answer {
+                    StoreAnswer::Committed(revision) => {
+                        let invite_ref = InviteRef::of(&invite);
+                        let token = InviteToken {
+                            enterprise: enterprise.clone(),
+                            enterprise_name,
+                            invite,
+                            organization_name,
+                            expires_at_ms,
+                            issued_at_ms,
+                            authority: self.address.clone(),
+                            view_key,
+                        };
+                        Answer::Invited {
+                            revision,
+                            invite: invite_ref,
+                            token: Box::new(token),
+                        }
+                    }
+                    other => written(other, ErrorCode::Conflict, Target::Named),
+                }
+            }
+            AdminChange::WithdrawInvite { invite: invite_ref } => {
+                let record = match self.store.read(enterprise).await {
+                    Ok(Some(record)) => record,
+                    Ok(None) => return error(ErrorCode::UnknownEnterprise, "no such enterprise"),
+                    Err(_) => return unread(),
+                };
+                let invite = record
+                    .open_invite_by_ref(&invite_ref)
+                    .map(|inv| inv.id().clone())
+                    .unwrap_or_else(|| {
+                        let base = format!("missing-{}", invite_ref.as_str());
+                        let candidate = (0u32..1024)
+                            .filter_map(|n| {
+                                let raw = if n == 0 {
+                                    base.clone()
+                                } else {
+                                    format!("{base}-{n}")
+                                };
+                                InviteId::new(raw).ok()
+                            })
+                            .find(|id| record.invite(id).is_none());
+                        candidate.unwrap_or_else(|| self.authority.ids().invite_id())
+                    });
+                written(
+                    self.authority
+                        .apply(
+                            enterprise,
+                            expected,
+                            &Actor::Person(person.clone()),
+                            &Change::WithdrawInvite { invite },
+                        )
+                        .await,
+                    ErrorCode::Conflict,
+                    Target::Named,
+                )
+            }
+            other => {
+                let change = self.admin_change(other);
                 written(
                     self.authority
                         .apply(
@@ -267,10 +399,6 @@ impl AuthorityCalls {
                     Target::Named,
                 )
             }
-            (Caller::Organization(organization), call) => {
-                self.for_organization(organization, call, now_ms).await
-            }
-            (Caller::Admin { .. }, _) => not_for(caller),
         }
     }
 
@@ -357,15 +485,9 @@ impl AuthorityCalls {
 
     fn admin_change(&self, change: AdminChange) -> Change {
         match change {
-            AdminChange::Invite {
-                organization_name,
-                expires_at_ms,
-            } => Change::Invite {
-                invite: self.authority.ids().invite_id(),
-                organization_name,
-                expires_at_ms,
-            },
-            AdminChange::WithdrawInvite { invite } => Change::WithdrawInvite { invite },
+            AdminChange::Invite { .. } | AdminChange::WithdrawInvite { .. } => {
+                unreachable!("invite and withdraw_invite are handled in AuthorityCalls::admin")
+            }
             AdminChange::RemoveOrg { organization } => Change::RemoveOrg { organization },
             AdminChange::SetPolicy { policy } => Change::SetPolicy { policy },
             AdminChange::SetIdentity { identity } => Change::SetIdentity { identity },
@@ -410,13 +532,19 @@ impl AuthorityCalls {
             return refused(Refusal::NotPermitted);
         }
         match self.feed.view(organization, after, now_ms).await {
-            ViewAnswer::View(view) => match self.signer.sign(*view).await {
-                Ok(signed) => Answer::View(signed),
-                Err(_) => error(
-                    ErrorCode::Unavailable,
-                    "the authority could not sign the view",
-                ),
-            },
+            ViewAnswer::View(view) => {
+                match self
+                    .signer
+                    .sign(view.with_authority_tls_roots(self.tls_roots.clone()))
+                    .await
+                {
+                    Ok(signed) => Answer::View(signed),
+                    Err(_) => error(
+                        ErrorCode::Unavailable,
+                        "the authority could not sign the view",
+                    ),
+                }
+            }
             ViewAnswer::NotModified => Answer::NotModified,
             ViewAnswer::NotHeld => {
                 error(ErrorCode::UnknownEnterprise, "the organization is not held")

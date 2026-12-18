@@ -156,6 +156,13 @@ fn signer() -> Arc<dyn EnterpriseSigner> {
     Arc::new(SIGNER.clone())
 }
 
+fn test_address() -> nessa_enterprise::domain::AuthorityAddress {
+    nessa_enterprise::domain::AuthorityAddress::new(
+        nessa_types::http_origin::HttpOrigin::parse("https://authority.example").unwrap(),
+        [0x55; nessa_enterprise::domain::DIGEST_BYTES],
+    )
+}
+
 fn calls_over(store: Arc<dyn EnterpriseStore>, feed: Arc<dyn EnterpriseFeed>) -> AuthorityCalls {
     AuthorityCalls::new(
         store,
@@ -163,6 +170,7 @@ fn calls_over(store: Arc<dyn EnterpriseStore>, feed: Arc<dyn EnterpriseFeed>) ->
         policy(),
         Arc::new(Counter(AtomicU8::new(0), AtomicU8::new(0))),
         signer(),
+        test_address(),
     )
 }
 
@@ -264,33 +272,67 @@ impl Oracle {
                 Call::Admin {
                     expected, change, ..
                 },
-            ) => {
-                let change = match change {
-                    AdminChange::Invite {
-                        organization_name,
+            ) => match change {
+                AdminChange::Invite {
+                    organization_name,
+                    expires_at_ms,
+                } => {
+                    let record = match self.store.read(acting_on).await {
+                        Ok(Some(record)) => record,
+                        Ok(None) => return coded(ErrorCode::UnknownEnterprise),
+                        Err(_) => return coded(ErrorCode::Unavailable),
+                    };
+                    let invite = self.authority.ids().invite_id();
+                    let change = Change::Invite {
+                        invite: invite.clone(),
+                        organization_name: organization_name.clone(),
                         expires_at_ms,
-                    } => Change::Invite {
-                        invite: self.authority.ids().invite_id(),
-                        organization_name,
-                        expires_at_ms,
-                    },
-                    AdminChange::Rename {
-                        person,
-                        display_name,
-                    } => Change::Rename {
-                        person,
-                        display_name,
-                    },
-                    other => panic!("the programs do not send {other:?}"),
-                };
-                stored(
-                    self.authority
+                    };
+                    match self
+                        .authority
                         .apply(acting_on, expected, &Actor::Person(person.clone()), &change)
+                        .await
+                    {
+                        StoreAnswer::Committed(revision) => {
+                            let address = test_address();
+                            Answer::Invited {
+                                revision,
+                                invite: nessa_enterprise::domain::InviteRef::of(&invite),
+                                token: Box::new(nessa_enterprise::domain::InviteToken {
+                                    enterprise: acting_on.clone(),
+                                    enterprise_name: record.name().clone(),
+                                    invite,
+                                    organization_name,
+                                    expires_at_ms,
+                                    issued_at_ms: Milliseconds::new(now_ms).unwrap(),
+                                    authority: address,
+                                    view_key: self.signer.current_key().await.unwrap(),
+                                }),
+                            }
+                        }
+                        other => stored(other, ErrorCode::Conflict, false),
+                    }
+                }
+                AdminChange::Rename {
+                    person: target,
+                    display_name,
+                } => stored(
+                    self.authority
+                        .apply(
+                            acting_on,
+                            expected,
+                            &Actor::Person(person.clone()),
+                            &Change::Rename {
+                                person: target,
+                                display_name,
+                            },
+                        )
                         .await,
                     ErrorCode::Conflict,
                     false,
-                )
-            }
+                ),
+                other => panic!("the programs do not send {other:?}"),
+            },
             (
                 Caller::Organization(caller),
                 Call::View {
@@ -308,7 +350,16 @@ impl Oracle {
                     return answer;
                 }
                 match self.store.view(&organization, after, now_ms).await {
-                    ViewAnswer::View(view) => Answer::View(self.signer.sign_view(*view).unwrap()),
+                    ViewAnswer::View(view) => {
+                        let roots = nessa_enterprise::domain::AuthorityTlsRoots::single(
+                            *test_address().tls_root_sha256(),
+                        );
+                        Answer::View(
+                            self.signer
+                                .sign_view(view.with_authority_tls_roots(roots))
+                                .unwrap(),
+                        )
+                    }
                     ViewAnswer::NotModified => Answer::NotModified,
                     ViewAnswer::NotHeld => coded(ErrorCode::UnknownEnterprise),
                     ViewAnswer::Unavailable => coded(ErrorCode::Unavailable),
@@ -746,7 +797,7 @@ async fn stale_admin_conflict(kind: Kind) {
     };
     assert!(matches!(
         calls.answer(&admin_caller(), fresh, 1_000).await,
-        Answer::Committed(_)
+        Answer::Invited { .. }
     ));
     let stale = Call::Admin {
         session: String::new(),
@@ -938,7 +989,7 @@ async fn other_org_join_forbidden(kind: Kind) {
             1_000,
         )
         .await;
-    assert!(matches!(invited, Answer::Committed(_)), "{invited:?}");
+    assert!(matches!(invited, Answer::Invited { .. }), "{invited:?}");
     let before = side.audit(&enterprise("ent-e")).await.len();
     let join = Call::Join {
         acceptance: acceptance(invite("invite-0"), &org("o2"), "solo-o2"),
