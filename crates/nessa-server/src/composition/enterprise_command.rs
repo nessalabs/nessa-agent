@@ -570,20 +570,12 @@ async fn rotate_key_for_config(
     login: Option<String>,
 ) -> Result<serde_json::Value, RunError> {
     let operator = resolve_operator(login)?;
-    let leader = leader::lead_now(config).await.map_err(|error| {
-        let detail = error.to_string();
-        if detail.contains("leads this deployment")
-            || detail.contains("in use")
-            || detail.contains("namespace_in_use")
-        {
-            RunError::Agent(format!(
-                "nessa enterprise rotate-key: another replica leads this deployment; stop all serve replicas before rotating keys ({detail})"
-            ))
-        } else {
-            RunError::Agent(format!(
-                "nessa enterprise rotate-key: could not acquire lease (stop all serve replicas before rotating keys): {detail}"
-            ))
-        }
+    let leader = leader::lead_now(config).await.map_err(|error| match error {
+        RunError::NamespaceInUse(lock) => RunError::Agent(format!(
+            "nessa enterprise rotate-key: another replica leads this deployment; stop all serve replicas before rotating keys ({})",
+            lock.display()
+        )),
+        other => other,
     })?;
     let result = async {
         let clock: Arc<dyn Clock> = Arc::new(SystemClock);
