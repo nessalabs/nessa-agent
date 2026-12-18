@@ -358,18 +358,30 @@ function PlacePage({
     (place === "shared" || place === "library"
       ? pageNames[place]
       : (sidebarPlaces.find((entry) => entry.id === place)?.name ?? place))
+  if (!active) {
+    return (
+      <section
+        ref={layer}
+        className="place-view"
+        data-place={place}
+        aria-label={name}
+        hidden
+        inert
+        aria-hidden="true"
+      >
+        {children}
+      </section>
+    )
+  }
   return (
     <section
       ref={layer}
       className="place-view"
-      data-cover={active ? "place-view" : undefined}
-      data-flip={active ? "slide" : undefined}
-      data-flip-id={active ? "place-view" : undefined}
+      data-cover="place-view"
+      data-flip="slide"
+      data-flip-id="place-view"
       data-place={place}
       aria-label={name}
-      hidden={!active}
-      inert={!active || undefined}
-      aria-hidden={!active || undefined}
     >
       {children}
     </section>

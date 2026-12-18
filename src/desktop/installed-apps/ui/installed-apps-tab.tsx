@@ -1,5 +1,5 @@
 import { Input } from "@nessa-ui/react/input"
-import { useContext, useEffect, useId, useState } from "react"
+import { useContext, useEffect, useId, useRef, useState } from "react"
 import type { AppServerRuntime, InstalledApp } from "@nessa/client"
 import {
   confirmAppInstall,
@@ -108,8 +108,9 @@ export function InstalledAppsTab() {
   const [kind, setKind] = useState<Kind>("page")
   const saidId = useId()
 
+  const initialListingKind = useRef(listing.kind)
   useEffect(() => {
-    refresh()
+    if (initialListingKind.current !== "reading") refresh()
   }, [refresh])
 
   useEffect(() => {
