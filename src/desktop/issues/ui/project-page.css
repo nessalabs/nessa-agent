@@ -948,6 +948,10 @@ body.is-parking * {
   transition: none;
 }
 
+:root[data-motion="reduced"] .project-park-faces[data-tucked] {
+  transition-property: opacity;
+}
+
 :root[data-motion="reduced"] .project-park-ghost[data-landing],
 :root[data-motion="reduced"] .project-park[data-landing] .project-park-hint {
   animation: none;

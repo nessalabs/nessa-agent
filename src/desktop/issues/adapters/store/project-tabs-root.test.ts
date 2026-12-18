@@ -589,3 +589,36 @@ describe("a split stays with its tab when a chat outside projects takes its pane
     )
   })
 })
+
+describe("a split stays with its tab across a page outside the project", () => {
+  it("keeps the split when Tasks shows and the project comes back", async () => {
+    const store = await start()
+    const room = { width: 1400, height: 900, spare: 240 }
+    store.dispatch(showProject("desktop"))
+    store.dispatch(workspaceActions.openSession({ sessionId: "b" }))
+    store.dispatch(workspaceActions.openedBeside({ sessionId: "c", room }))
+    const split = paneIds(store.getState().workspace.panes)
+    expect(split).toEqual(expect.arrayContaining(["b", "c"]))
+    store.dispatch(issuesActions.allShown())
+    store.dispatch(showProject("desktop"))
+    expect(paneIds(store.getState().workspace.panes)).toEqual(split)
+  })
+
+  it("keeps an ended terminal's pane in a split it gives back", async () => {
+    const store = await start()
+    const room = { width: 1400, height: 900, spare: 240 }
+    store.dispatch(showProject("desktop"))
+    const first = shell(1, "desktop", "dev")
+    store.dispatch(workspaceActions.terminalsListed({ terminals: { [first.id]: first } }))
+    store.dispatch(workspaceActions.openSession({ sessionId: "b" }))
+    store.dispatch(workspaceActions.openedTerminalBeside({ terminalId: first.id, room }))
+    const split = store.getState().workspace.panes
+    expect(split && paneShowingItem(split, terminalItem(first.id))).toBeDefined()
+    store.dispatch(issuesActions.allShown())
+    store.dispatch(workspaceActions.terminalsListed({ terminals: {} }))
+    store.dispatch(showProject("desktop"))
+    const back = store.getState().workspace.panes
+    expect(back && paneShowingItem(back, terminalItem(first.id))).toBeDefined()
+    expect(paneIds(back)).toContain("b")
+  })
+})

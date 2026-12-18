@@ -271,10 +271,9 @@ function liveLayout(
   for (const pane of panesOf(layout)) {
     const item = paneItemOf(pane.item)
     const gone =
-      (item?.kind === "session" &&
-        !Object.hasOwn(workspace.sessions, item.sessionId) &&
-        !Object.hasOwn(workspace.drafts, item.sessionId)) ||
-      (item?.kind === "terminal" && !Object.hasOwn(workspace.terminals, item.terminalId))
+      item?.kind === "session" &&
+      !Object.hasOwn(workspace.sessions, item.sessionId) &&
+      !Object.hasOwn(workspace.drafts, item.sessionId)
     if (!gone) continue
     if (paneCount(kept) === 1) return null
     kept = removePane(kept, pane.key)
@@ -367,7 +366,7 @@ function swapPanes(before: Root, after: Root): Root {
     held === after.workspace.tabLayouts
       ? after.workspace
       : { ...after.workspace, tabLayouts: held }
-  if (from === to || (from !== null && movedTo(from, was, now) === to))
+  if (from === to || (from !== null && to !== null && movedTo(from, was, now) === to))
     return workspace === after.workspace ? after : { ...after, workspace }
   const leaving = { key: from, layout: before.workspace.panes }
   if (to === null) {
