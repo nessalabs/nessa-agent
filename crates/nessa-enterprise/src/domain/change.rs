@@ -676,13 +676,13 @@ fn start_leave(
     {
         return Ok(None);
     }
+    let row = joined_row(&mut draft, organization)?;
     let due = facts
         .now_ms
         .checked_add(facts.max_age_ms)
         .and_then(|sum| sum.checked_add(LEAVE_MARGIN_MS))
         .and_then(|sum| Milliseconds::new(sum).ok())
         .ok_or(Refusal::RevisionExhausted)?;
-    let row = joined_row(&mut draft, organization)?;
     row.state = OrgState::Leaving;
     row.leave_due_at_ms = Some(due);
     let published = draft.members_of(organization);

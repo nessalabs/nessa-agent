@@ -1472,6 +1472,41 @@ async fn spec_entorg_020_leave_waits_for_a_view_holding_the_row_postgres() {
     .await;
 }
 
+async fn leave_at_the_last_instant(world: World) {
+    let last = (1u64 << 53) - 1;
+    let leave = Change::Leave {
+        organization: org("o1"),
+    };
+    let o1 = Actor::Organization(org("o1"));
+    assert_eq!(
+        world
+            .authority
+            .apply_current(&world.e, &o1, &leave, last)
+            .await,
+        StoreAnswer::Refused(Refusal::NotJoined),
+        "an organization that is not joined is told so before any due time is worked out"
+    );
+    assert!(matches!(
+        world.join(&org("o1"), "solo-o1").await,
+        StoreAnswer::Committed(_)
+    ));
+    assert_eq!(
+        world
+            .authority
+            .apply_current(&world.e, &o1, &leave, last)
+            .await,
+        StoreAnswer::Refused(Refusal::RevisionExhausted)
+    );
+}
+
+#[tokio::test(flavor = "multi_thread", worker_threads = 4)]
+async fn spec_entorg_020_leave_at_the_last_instant_memory() {
+    on(Kind::Memory, |world| {
+        Box::pin(leave_at_the_last_instant(world))
+    })
+    .await;
+}
+
 async fn on(
     kind: Kind,
     case: fn(World) -> std::pin::Pin<Box<dyn std::future::Future<Output = ()> + Send>>,
