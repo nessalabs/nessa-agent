@@ -4373,6 +4373,22 @@
         }
 
         function triggerDownload(filename, mime, content) {
+          if (state.hostLinked && window.parent && window.parent !== window) {
+            window.parent.postMessage(
+              {
+                jsonrpc: "2.0",
+                method: "ui/save-file",
+                params: { filename: filename, mime: mime, content: content },
+              },
+              "*",
+            )
+            state.notice = {
+              tone: "success",
+              text: "Requested save for " + filename + ".",
+            }
+            render()
+            return
+          }
           try {
             var blob = new Blob([content], { type: mime })
             var url = URL.createObjectURL(blob)

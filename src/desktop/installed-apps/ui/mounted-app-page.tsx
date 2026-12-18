@@ -3,7 +3,12 @@ import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { FailureArt, FailureState } from "@nessa-ui/react/failure-art"
 import { NessaRpcError } from "@nessa/client"
-import { hasNativeHost, openInstalledApp, placeInstalledApp } from "../../../host"
+import {
+  hasNativeHost,
+  openInstalledApp,
+  placeInstalledApp,
+  saveFile,
+} from "../../../host"
 import { openInBrowser } from "../../settings/adapters/boat-gateway"
 import { CopyErrorDetails } from "../../ui/copy-error-details"
 import { SandboxedDocumentFrame } from "../../widgets/app/ui/sandboxed-document-frame"
@@ -144,6 +149,11 @@ export function MountedAppPage({ appId }: { appId: string }) {
             className="mounted-app-frame"
             injectHostTokens
             onOpenLink={(url) => void openExternalLink(url)}
+            onSaveFile={({ filename, mime, content }) =>
+              void saveFile(new Blob([content], { type: mime }), filename).catch(
+                () => undefined,
+              )
+            }
             onTimeout={() =>
               setPhase({
                 kind: "unshowable",

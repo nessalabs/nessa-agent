@@ -5,7 +5,50 @@ import { proxyFrameSandbox } from "../adapters/dom/sandbox-origin"
 import type { SandboxOrigin } from "../application/ports"
 
 export const pageOpenLink = "ui/open-link"
+export const pageSaveFile = "ui/save-file"
 export const hostContextNotification = "nessa/host-context"
+
+const MAX_EXPORT_BYTES = 2 * 1024 * 1024
+const SAFE_EXPORT_MIMES = new Set([
+  "text/csv",
+  "text/markdown",
+  "text/plain",
+  "application/json",
+])
+
+export interface ExportableFile {
+  readonly filename: string
+  readonly mime: string
+  readonly content: string
+}
+
+export function exportableFile(params: unknown): ExportableFile | undefined {
+  if (!params || typeof params !== "object") return undefined
+  const raw = params as { filename?: unknown; mime?: unknown; content?: unknown }
+  if (
+    typeof raw.filename !== "string" ||
+    typeof raw.mime !== "string" ||
+    typeof raw.content !== "string"
+  ) {
+    return undefined
+  }
+  const filename = raw.filename.trim()
+  if (
+    !filename ||
+    filename.length > 128 ||
+    /[\\/\0]/.test(filename) ||
+    filename === "." ||
+    filename === ".."
+  ) {
+    return undefined
+  }
+  const baseMime = (raw.mime.split(";")[0] ?? "").trim().toLowerCase()
+  if (!SAFE_EXPORT_MIMES.has(baseMime)) return undefined
+  if (new TextEncoder().encode(raw.content).byteLength > MAX_EXPORT_BYTES) {
+    return undefined
+  }
+  return { filename, mime: `${baseMime};charset=utf-8`, content: raw.content }
+}
 
 const noNetwork = { connect: [], resource: [], baseUri: [] } as const
 const PROXY_READY_TIMEOUT_MS = 15_000
@@ -123,6 +166,7 @@ export function SandboxedDocumentFrame({
   className = "artifact-frame",
   injectHostTokens = false,
   onOpenLink,
+  onSaveFile,
   onReady,
   onTimeout,
   onCrashed,
@@ -134,6 +178,7 @@ export function SandboxedDocumentFrame({
   className?: string
   injectHostTokens?: boolean
   onOpenLink?: (url: string) => void
+  onSaveFile?: (file: ExportableFile) => void
   onReady?: () => void
   onTimeout?: () => void
   onCrashed?: () => void
@@ -144,8 +189,8 @@ export function SandboxedDocumentFrame({
   const ready = useRef(false)
   const injectRef = useRef(injectHostTokens)
   injectRef.current = injectHostTokens
-  const callbacks = useRef({ onOpenLink, onReady, onTimeout, onCrashed })
-  callbacks.current = { onOpenLink, onReady, onTimeout, onCrashed }
+  const callbacks = useRef({ onOpenLink, onSaveFile, onReady, onTimeout, onCrashed })
+  callbacks.current = { onOpenLink, onSaveFile, onReady, onTimeout, onCrashed }
 
   useEffect(() => {
     const element = frame.current
@@ -192,6 +237,12 @@ export function SandboxedDocumentFrame({
       ) {
         const url = openableLink((message.params as { url?: unknown } | undefined)?.url)
         if (url) callbacks.current.onOpenLink?.(url)
+      } else if (
+        message.method === pageSaveFile &&
+        view.document.activeElement === element
+      ) {
+        const file = exportableFile(message.params)
+        if (file) callbacks.current.onSaveFile?.(file)
       }
     }
 

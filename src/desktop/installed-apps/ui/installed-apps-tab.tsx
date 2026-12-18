@@ -111,6 +111,10 @@ export function InstalledAppsTab() {
   const saidId = useId()
 
   useEffect(() => {
+    refresh()
+  }, [refresh])
+
+  useEffect(() => {
     let live = true
     const refreshRunning = () =>
       void runningInstalledApps().then((ids) => {

@@ -3,6 +3,7 @@ import { act } from "react"
 import { createRoot, type Root } from "react-dom/client"
 import { afterEach, describe, expect, it, vi } from "vitest"
 import { NessaRpcError, type CheckedAppPackage } from "@nessa/client"
+import { exportableFile } from "../../widgets/app/ui/sandboxed-document-frame"
 import { prepareMountedPackage } from "../model/mounted-package"
 import { InstalledAppsContext } from "./installed-apps-context"
 import { MountedAppPage } from "./mounted-app-page"
@@ -271,5 +272,33 @@ describe("MountedAppPage (MNTAPP-003)", () => {
       (btn) => btn.textContent?.trim() === "Try again",
     )
     expect(retryButtons).toHaveLength(1)
+  })
+
+  it("validates host-mediated export files and rejects unsafe filenames or MIME types", () => {
+    expect(
+      exportableFile({
+        filename: "weak-spots-anki.csv",
+        mime: "text/csv;charset=utf-8",
+        content: "Front,Back,Tags\nQ,A,bio",
+      }),
+    ).toEqual({
+      filename: "weak-spots-anki.csv",
+      mime: "text/csv;charset=utf-8",
+      content: "Front,Back,Tags\nQ,A,bio",
+    })
+    expect(
+      exportableFile({
+        filename: "../escape.csv",
+        mime: "text/csv",
+        content: "a,b",
+      }),
+    ).toBeUndefined()
+    expect(
+      exportableFile({
+        filename: "payload.html",
+        mime: "text/html",
+        content: "<script>alert(1)</script>",
+      }),
+    ).toBeUndefined()
   })
 })
