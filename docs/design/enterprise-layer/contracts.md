@@ -157,6 +157,19 @@ E3 (identity lift) adds, and owns:
   `AuthoritySigner::ensure` on the gateway's secrets and the pinned keys in the
   registry, so person ids (and from E3 principal ids) survive a restart. It
   replaces "embedded composition" in E1's plan line.
+- `SetOwnIdentity { identity }`, actor `Authority`, accepted only in an
+  enterprise of one: a durable enterprise of one applies it at start when the
+  deployment's `NESSA_IDENTITY_*` settings differ from its stored sign-in
+  source (model `OfOneRestart`, SourceFollowsSettings). `SetIdentity` stays
+  meaningless in an enterprise of one.
+- A bind answers the revision the binding stands at: `OrgBindAnswer::Bound {
+  person, revision }`, wire `{ kind: bound, person, revision }`. The
+  organization admits a first sign-in only from a held view at or after that
+  revision, so a person the directory already removed never signs in on an
+  older view (model `IdentityLift`, NoRemovedSignIn).
+- The authority answers a bind `busy` or `unavailable` until its directory
+  follower has caught up since it took over (NoStaleBind), today's
+  `caught_up` gate one level up.
 
 `needs` lists every person and team the organization shares with, so a share
 keeps working after the subject's organization hides. A need is accepted only
