@@ -675,7 +675,7 @@
     },
     "InviteRef": {
       "type": "string",
-      "pattern": "^[0-9A-HJKMNP-TV-Z]{25}[048CGKOSW]$",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{25}[048CGMRW]$",
       "description": "First 16 bytes of SHA-256(nessa-invite-ref/v1 || inviteId) in uppercase Crockford base32."
     },
     "Fingerprint": {

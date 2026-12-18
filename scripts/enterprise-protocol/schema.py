@@ -59,7 +59,7 @@ def build(codes, transport):
        obj({"kind":{"const":"remove"},"person":ref("PersonId")}),
        obj({"kind":{"const":"recoverAdmin"},"organization":ref("OrganizationId"),"person":ref("PersonId")})]},
      "RequestId":{"type":"string","minLength":1,"maxLength":64},
-     "InviteRef":{"type":"string","pattern":"^[0-9A-HJKMNP-TV-Z]{25}[048CGKOSW]$","description":"First 16 bytes of SHA-256(nessa-invite-ref/v1 || inviteId) in uppercase Crockford base32."},
+     "InviteRef":{"type":"string","pattern":"^[0-9A-HJKMNP-TV-Z]{25}[048CGMRW]$","description":"First 16 bytes of SHA-256(nessa-invite-ref/v1 || inviteId) in uppercase Crockford base32."},
      "Fingerprint":{"type":"string","pattern":"^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$","description":"First 10 bytes of SHA-256(nessa-invite-fingerprint/v1 || enterprise || viewKey || tlsRootSha256) in uppercase Crockford base32 as four groups of four."},
      "InviteToken":{"type":"string","minLength":1,"maxLength":4096,"description":"Unsigned invite token: NESSA-INVITE-1. followed by base64url(no pad) of canonical InviteTokenBody."},
      "InviteTokenAuthority":obj({"origin":ref("Origin"),"tlsRootSha256":ref("Digest")}),

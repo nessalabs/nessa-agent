@@ -648,12 +648,37 @@ fn invite_ref_parse_checks_length_alphabet_and_trailing_bits() {
     assert!(InviteRef::parse(format!("{}0", valid.as_str())).is_err());
     assert!(InviteRef::parse(valid.as_str().to_lowercase()).is_err());
     assert!(InviteRef::parse("IIIIIIIIIIIIIIIIIIIIIIIIII").is_err());
-    let mut non_canonical = valid.as_str()[..25].to_owned();
-    non_canonical.push('1');
-    assert!(InviteRef::parse(&non_canonical).is_err());
-    let mut also_non_canonical = valid.as_str()[..25].to_owned();
-    also_non_canonical.push('Z');
-    assert!(InviteRef::parse(&also_non_canonical).is_err());
+    let signer = AuthoritySigner::ephemeral("ent-e").unwrap();
+    let view_key = signer.key().unwrap();
+    for suffix in ['0', '4', '8', 'C', 'G', 'M', 'R', 'W'] {
+        let matching_id = (0u32..)
+            .map(|n| invite(&format!("inv-suffix-{n}")))
+            .find(|id| InviteRef::of(id).as_str().ends_with(suffix))
+            .unwrap();
+        let invite_ref = InviteRef::of(&matching_id);
+        assert_eq!(InviteRef::parse(invite_ref.as_str()).unwrap(), invite_ref);
+        let mut token = sample_token(view_key, ROOT_1);
+        token.invite = matching_id;
+        let wire = encode_response(&Response {
+            id: "1".to_owned(),
+            answer: Answer::Invited {
+                revision: Revision::new(2).unwrap(),
+                invite: invite_ref.clone(),
+                token: Box::new(token),
+            },
+        })
+        .unwrap();
+        let decoded = decode_response(&wire.to_string()).unwrap();
+        assert!(matches!(
+            decoded.answer,
+            Answer::Invited { invite, .. } if invite == invite_ref
+        ));
+    }
+    let prefix = &valid.as_str()[..25];
+    for bad in ['1', 'K', 'O', 'S', 'Z'] {
+        let candidate = format!("{prefix}{bad}");
+        assert!(InviteRef::parse(&candidate).is_err(), "{candidate}");
+    }
 }
 
 #[test]
