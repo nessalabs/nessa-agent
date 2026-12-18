@@ -271,17 +271,18 @@ async fn directory_link(
     state: &ProductRouteState,
     session: &AuthenticatedSession,
     request_id: &str,
-) -> Result<Arc<LinkedOrganization>, OutgoingMessage> {
+) -> Result<Arc<LinkedOrganization>, Box<OutgoingMessage>> {
     match super::read_access::paired_binding(state, session).await {
         Ok(None) => {}
-        Ok(Some(_)) => return Err(failure(request_id, "forbidden")),
-        Err(code) => return Err(failure(request_id, code)),
+        Ok(Some(_)) => return Err(Box::new(failure(request_id, "forbidden"))),
+        Err(code) => return Err(Box::new(failure(request_id, code))),
     }
-    state
-        .accounts
-        .enterprise
-        .clone()
-        .ok_or_else(|| directory_failure(request_id, DirectoryErrorCode::EnterpriseNotConfigured))
+    state.accounts.enterprise.clone().ok_or_else(|| {
+        Box::new(directory_failure(
+            request_id,
+            DirectoryErrorCode::EnterpriseNotConfigured,
+        ))
+    })
 }
 
 fn directory_person(row: &DirectoryRow<'_>) -> DirectoryPerson {
@@ -315,7 +316,7 @@ pub(super) async fn directory_search(
 ) -> OutgoingMessage {
     let linked = match directory_link(state, session, &frame.id).await {
         Ok(linked) => linked,
-        Err(refused) => return refused,
+        Err(refused) => return *refused,
     };
     let Ok(params) = serde_json::from_value::<DirectorySearchParams>(frame.params) else {
         return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest);
@@ -366,7 +367,7 @@ pub(super) async fn directory_teams(
 ) -> OutgoingMessage {
     let linked = match directory_link(state, session, &frame.id).await {
         Ok(linked) => linked,
-        Err(refused) => return refused,
+        Err(refused) => return *refused,
     };
     let Ok(params) = serde_json::from_value::<DirectoryTeamsParams>(frame.params) else {
         return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest);
