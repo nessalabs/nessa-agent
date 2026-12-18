@@ -59,6 +59,8 @@ pub struct World {
 
 pub type Shared = Arc<Mutex<World>>;
 
+const ANSWER_LIMIT: usize = 4 * 1024 * 1024;
+
 impl World {
     pub fn new() -> Self {
         Self {
@@ -235,7 +237,7 @@ fn comment_page(issue: &Issue, from: usize, size: usize) -> Value {
            "nodes": nodes})
 }
 
-fn issue_node(world: &World, repo: &Repo, issue: &Issue) -> Value {
+fn issue_node(world: &World, repo: &Repo, issue: &Issue, comments: usize) -> Value {
     let (state, reason) = match issue.closed {
         None => ("OPEN", Value::Null),
         Some(reason) => ("CLOSED", json!(reason)),
@@ -252,7 +254,7 @@ fn issue_node(world: &World, repo: &Repo, issue: &Issue) -> Value {
         "assignees": {"nodes": []},
         "reactionGroups": groups(&issue.reactions),
         "timelineItems": {"nodes": issue.from.map(|from| json!({"fromRepository": {"databaseId": from}})).into_iter().collect::<Vec<_>>()},
-        "comments": latest_comments(issue, world.comment_page),
+        "comments": latest_comments(issue, comments.min(world.comment_page)),
     })
 }
 
@@ -328,6 +330,7 @@ async fn graphql(
             hook();
         }
     }
+    let comments = variables["comments"].as_u64().unwrap_or(0) as usize;
     let body = if query.contains("addComment(") {
         let subject = variables["subject"].as_str().unwrap_or("").to_owned();
         let text = variables["body"].as_str().unwrap_or("").to_owned();
@@ -383,7 +386,7 @@ async fn graphql(
                     .iter()
                     .skip(after)
                     .take(size)
-                    .map(|i| issue_node(&world, repo, i))
+                    .map(|i| issue_node(&world, repo, i, comments))
                     .collect();
                 let end = after + page.len();
                 json!({"data": {"node": {"issues": {
@@ -408,11 +411,20 @@ async fn graphql(
         let id = variables["id"].as_str().unwrap_or("");
         match world.find(id) {
             None => not_found(),
-            Some((repo, issue)) => json!({"data": {"node": issue_node(&world, repo, issue)}}),
+            Some((repo, issue)) => {
+                json!({"data": {"node": issue_node(&world, repo, issue, comments)}})
+            }
         }
     } else {
         json!({"errors": [{"type": "UNKNOWN_QUERY"}]})
     };
+    if serde_json::to_vec(&body).map_or(0, |b| b.len()) > ANSWER_LIMIT {
+        return answer(
+            &world,
+            StatusCode::OK,
+            json!({"padding": "x".repeat(ANSWER_LIMIT)}),
+        );
+    }
     answer(&world, StatusCode::OK, body)
 }
 

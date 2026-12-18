@@ -11,13 +11,13 @@ macro_rules! issue_fields {
             "author { login } repository { databaseId nameWithOwner } milestone { title } ",
             "labels(first: 100) { nodes { name color } } assignees(first: 20) { nodes { login } } ",
             "timelineItems(itemTypes: [TRANSFERRED_EVENT], last: 1) { nodes { ... on TransferredEvent { fromRepository { databaseId } } } } ",
-            "...Reacted comments(last: 100) { nodes { id body author { login } ...Reacted } } }"
+            "...Reacted comments(last: $comments) { nodes { id body author { login } ...Reacted } } }"
         )
     };
 }
 
 pub const ISSUES: &str = concat!(
-    "query($repository: ID!, $since: DateTime, $after: String, $size: Int!) { ",
+    "query($repository: ID!, $since: DateTime, $after: String, $size: Int!, $comments: Int!) { ",
     "node(id: $repository) { ... on Repository { ",
     "issues(first: $size, after: $after, orderBy: {field: CREATED_AT, direction: ASC}, filterBy: {since: $since}) { ",
     "pageInfo { hasNextPage endCursor } nodes { ...IssueFields } } } } } ",
@@ -27,7 +27,7 @@ pub const ISSUES: &str = concat!(
 );
 
 pub const ISSUE_BY_ID: &str = concat!(
-    "query($id: ID!) { node(id: $id) { __typename ...IssueFields } } ",
+    "query($id: ID!, $comments: Int!) { node(id: $id) { __typename ...IssueFields } } ",
     issue_fields!(),
     " ",
     reacted!()

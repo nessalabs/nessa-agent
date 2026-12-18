@@ -16,6 +16,7 @@ use serde_json::{json, Value};
 use std::sync::Arc;
 
 const PAGE_SIZE: u64 = 10;
+const COMMENT_WINDOWS: [u64; 3] = [100, 10, 0];
 
 pub struct GraphGithub {
     api: Arc<dyn GithubApi>,
@@ -89,6 +90,26 @@ impl GraphGithub {
                 .await?,
         )
     }
+
+    async fn windowed(
+        &self,
+        at: Generation,
+        document: &'static str,
+        variables: Value,
+        windows: &[u64],
+    ) -> Result<Graph, Upstream> {
+        for comments in windows {
+            let mut variables = variables.clone();
+            variables["comments"] = json!(comments);
+            let response = self
+                .authorized(at, Request::Graph(document, &variables))
+                .await?;
+            if response.body != Err(GithubReadFailure::TooLarge) {
+                return graph(response);
+            }
+        }
+        Err(Upstream::Unavailable)
+    }
 }
 
 #[async_trait]
@@ -125,7 +146,12 @@ impl GithubIssues for GraphGithub {
         let mut size = PAGE_SIZE;
         let graph = loop {
             let variables = json!({"repository": repository.node, "since": since, "after": after, "size": size});
-            match self.graph(at, ISSUES, variables).await {
+            let windows = if size > 1 {
+                &COMMENT_WINDOWS[..1]
+            } else {
+                &COMMENT_WINDOWS[..]
+            };
+            match self.windowed(at, ISSUES, variables, windows).await {
                 Err(Upstream::Unavailable) if size > 1 => size = 1,
                 other => break other?,
             }
@@ -149,7 +175,7 @@ impl GithubIssues for GraphGithub {
 
     async fn issue(&self, at: Generation, node: &str) -> Result<Option<GithubIssue>, Upstream> {
         let data = self
-            .graph(at, ISSUE_BY_ID, json!({"id": node}))
+            .windowed(at, ISSUE_BY_ID, json!({"id": node}), &COMMENT_WINDOWS)
             .await?
             .found()?;
         let Some(node) = data else { return Ok(None) };

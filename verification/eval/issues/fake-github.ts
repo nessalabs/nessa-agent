@@ -78,7 +78,7 @@ export async function startFakeGithub(): Promise<FakeGithub> {
     archived: false,
   }
   const comments = new Map<number, { id: string; body: string }[]>()
-  const issueNode = (issue: SeedIssue) => ({
+  const issueNode = (issue: SeedIssue, window: number) => ({
     __typename: "Issue",
     id: `I_${issue.number}`,
     number: issue.number,
@@ -101,15 +101,17 @@ export async function startFakeGithub(): Promise<FakeGithub> {
     assignees: { nodes: [] },
     reactionGroups: [],
     timelineItems: { nodes: [] },
-    comments: latestComments(issue.number),
+    comments: latestComments(issue.number, window),
   })
-  const latestComments = (number: number) => ({
-    nodes: (comments.get(number) ?? []).slice(-100).map((each) => ({
-      id: each.id,
-      body: each.body,
-      author: { login: FAKE_LOGIN },
-      reactionGroups: [],
-    })),
+  const latestComments = (number: number, window: number) => ({
+    nodes: (window > 0 ? (comments.get(number) ?? []).slice(-window) : []).map(
+      (each) => ({
+        id: each.id,
+        body: each.body,
+        author: { login: FAKE_LOGIN },
+        reactionGroups: [],
+      }),
+    ),
   })
   const byNode = (id: unknown) =>
     typeof id === "string" && id.startsWith("I_")
@@ -120,6 +122,7 @@ export async function startFakeGithub(): Promise<FakeGithub> {
     errors: [{ type: "NOT_FOUND", message: "Could not resolve to a node" }],
   }
   const graphql = (query: string, variables: Record<string, unknown>) => {
+    const window = Number(variables.comments ?? 0) || 0
     if (query.includes("addComment(")) {
       const issue = byNode(variables.subject)
       if (!issue) return missing
@@ -143,7 +146,9 @@ export async function startFakeGithub(): Promise<FakeGithub> {
       const listed = [...issues.values()]
         .filter((each) => !since || each.updated_at >= since)
         .sort((a, b) => a.number - b.number)
-      const page = listed.slice(after, after + size).map(issueNode)
+      const page = listed
+        .slice(after, after + size)
+        .map((each) => issueNode(each, window))
       const end = after + page.length
       return {
         data: {
@@ -169,7 +174,7 @@ export async function startFakeGithub(): Promise<FakeGithub> {
     }
     if (query.includes("__typename")) {
       const issue = byNode(variables.id)
-      return issue ? { data: { node: issueNode(issue) } } : missing
+      return issue ? { data: { node: issueNode(issue, window) } } : missing
     }
     return { errors: [{ type: "UNKNOWN_QUERY" }] }
   }

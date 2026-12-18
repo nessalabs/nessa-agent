@@ -645,3 +645,29 @@ async fn an_issue_whose_comments_outgrow_a_reply_reads_its_latest_that_fit() {
         .unwrap()
         .starts_with("19"));
 }
+
+#[tokio::test(flavor = "multi_thread")]
+async fn an_issue_too_big_for_one_answer_still_syncs_with_fewer_comments() {
+    let (world, app, data) = world().await;
+    let (heavy, light) = {
+        let mut world = world.lock().unwrap();
+        let heavy = world.add_issue(101, "Huge thread");
+        for n in 0..100 {
+            world.add_comment(&heavy, &format!("{n:02}{}", "x".repeat(50_000)));
+        }
+        let light = world.add_issue(101, "After it");
+        (heavy, light)
+    };
+    let session = Session::new(&app, data.path(), signed_in(TOKEN));
+    session.open(A).await.unwrap();
+    let (changes, _) = session.drain(A, Value::Null).await;
+    let version = version_of(&changes, &heavy);
+    assert!(!version_of(&changes, &light).is_empty());
+    let read = session.read(A, &heavy, &version).await.unwrap();
+    let comments = read["content"]["comments"].as_array().unwrap();
+    assert!(!comments.is_empty() && comments.len() <= 10);
+    assert!(comments.last().unwrap()["body"]
+        .as_str()
+        .unwrap()
+        .starts_with("99"));
+}
