@@ -160,6 +160,60 @@ pub fn accepting(credentials: &WorkloadCredentials) -> io::Result<Accepting> {
     })
 }
 
+pub fn root_spki_sha256(pem: &[u8]) -> io::Result<Digest> {
+    let certs = CertificateDer::pem_slice_iter(pem)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| invalid("root certificate", error))?;
+    let Some(root) = certs.last() else {
+        return Err(invalid("root certificate", "no certificate"));
+    };
+    spki_sha256(root)
+}
+
+pub fn accepting_with_client_roots(
+    serving_chain_pem: &[u8],
+    serving_key_pem: &[u8],
+    client_roots_pem: &[u8],
+) -> io::Result<(Accepting, Digest)> {
+    let chain = CertificateDer::pem_slice_iter(serving_chain_pem)
+        .collect::<Result<Vec<_>, _>>()
+        .map_err(|error| invalid("serving certificate", error))?;
+    let Some(root) = chain.last() else {
+        return Err(invalid("serving certificate", "no certificate"));
+    };
+    let root_spki = spki_sha256(root)?;
+    let key = PrivateKeyDer::from_pem_slice(serving_key_pem)
+        .map_err(|error| invalid("serving key", error))?;
+    let mut store = RootCertStore::empty();
+    for cert in CertificateDer::pem_slice_iter(client_roots_pem) {
+        let cert = cert.map_err(|error| invalid("client roots", error))?;
+        store
+            .add(cert)
+            .map_err(|error| invalid("client roots", error))?;
+    }
+    if store.is_empty() {
+        return Err(invalid("client roots", "no certificate"));
+    }
+    let verifier = WebPkiClientVerifier::builder_with_provider(Arc::new(store), provider())
+        .build()
+        .map_err(|error| invalid("client verifier", error))?;
+    let config = ServerConfig::builder_with_provider(provider())
+        .with_safe_default_protocol_versions()
+        .map_err(|error| invalid("protocol versions", error))?
+        .with_client_cert_verifier(verifier)
+        .with_single_cert(chain, key)
+        .map_err(|error| invalid("serving certificate", error))?;
+    let name = ServerName::try_from("localhost".to_owned())
+        .map_err(|error| invalid("server name", error))?;
+    Ok((
+        Accepting {
+            config: Arc::new(config),
+            name,
+        },
+        root_spki,
+    ))
+}
+
 pub struct DialingPeer {
     pub config: Arc<ClientConfig>,
     pub name: ServerName<'static>,

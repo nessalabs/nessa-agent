@@ -93,13 +93,23 @@ pub(crate) const ARTIFACT_COMMENTS: SqlStoreSpec = SqlStoreSpec {
     opening: |path, error| opening_sql(crate::core::Dataset::ArtifactComments, path, error),
 };
 
-const SQL_STORES: [SqlStoreSpec; 6] = [
+pub(crate) const ENTERPRISE: SqlStoreSpec = SqlStoreSpec {
+    name: "enterprise",
+    file: "enterprise-authority.sqlite3",
+    schema: nessa_enterprise::infrastructure::sql::SCHEMA,
+    opening: |path, error| {
+        RunError::Agent(format!("enterprise store at {}: {error}", path.display()))
+    },
+};
+
+const SQL_STORES: [SqlStoreSpec; 7] = [
     BROWSER_SESSIONS,
     SANDBOXES,
     TEAM_PROFILES,
     CONNECTOR_CREDENTIALS,
     SECRETS,
     ARTIFACT_COMMENTS,
+    ENTERPRISE,
 ];
 
 pub(crate) fn administration(

@@ -1,0 +1,505 @@
+use super::identity::Https;
+use super::leader::{self, Leader, ENTERPRISE, SECRETS};
+use super::local_auth::SystemClock;
+use super::stores::secrets::key_wraps;
+use crate::core::RunError;
+use nessa_auth::application::ports::Clock;
+use nessa_auth::domain::PersonName;
+use nessa_deployment::application::WorkloadIdentity;
+use nessa_enterprise::application::{
+    Authority, AuthorityCalls, EnterpriseIdSource, EnterpriseSigner, EnterpriseStore, StoreAnswer,
+};
+use nessa_enterprise::domain::{
+    Actor, AuthorityAddress, Binding, Change, ClientId, EnterpriseId, EnterpriseName, Founder,
+    IdentitySource, InviteRef, InviteToken, Issuer, MembershipSource, Milliseconds, OrgName,
+    ServedEnterprise, Subject, DEFAULT_MAX_AGE_MS,
+};
+use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
+use nessa_enterprise::infrastructure::served::caller::ServedCallerCheck;
+use nessa_enterprise::infrastructure::served::oidc::OidcAdminSessions;
+use nessa_enterprise::infrastructure::served::server::{serve_on, ServedEndpoint};
+use nessa_enterprise::infrastructure::served::tls;
+use nessa_enterprise::infrastructure::signer::AuthoritySigner;
+use nessa_enterprise::infrastructure::sql::SqlEnterpriseStore;
+use nessa_enterprise::infrastructure::wire::encode_invite_token;
+use nessa_gateway::cli::entrypoint::{
+    EnterpriseCommand, EnterpriseFoundOptions, EnterpriseInviteOptions, ENTERPRISE_HELP,
+};
+use nessa_gateway::enterprise::infrastructure::RandomIds;
+use nessa_gateway::env::Environment;
+use nessa_gateway::leader_relay::FileIdentity;
+use nessa_secrets::application::SecretStore;
+use nessa_secrets::infrastructure::SqlSealedRows;
+use nessa_types::http_origin::HttpOrigin;
+use std::io::Write;
+use std::path::PathBuf;
+use std::sync::Arc;
+use std::time::Duration;
+use tokio::net::TcpListener;
+use tokio::sync::oneshot;
+
+const DEFAULT_INVITE_TTL_SECS: u64 = 7 * 24 * 60 * 60;
+const LEASE_POLL_INTERVAL: Duration = Duration::from_millis(250);
+
+fn variable(name: &str) -> Option<String> {
+    std::env::var(name)
+        .ok()
+        .filter(|value| !value.trim().is_empty())
+}
+
+fn failed(what: &str) -> impl Fn(&dyn std::fmt::Display) -> RunError + '_ {
+    move |error| RunError::Agent(format!("nessa enterprise: {what}: {error}"))
+}
+
+fn open_enterprise_store(
+    leader: &Leader,
+    clock: Arc<dyn Clock>,
+) -> Result<Arc<SqlEnterpriseStore>, RunError> {
+    let opened = leader.sql(&ENTERPRISE).ok_or_else(|| {
+        RunError::Agent("nessa enterprise: enterprise SQL store unavailable".into())
+    })?;
+    Ok(Arc::new(SqlEnterpriseStore::new(
+        opened.store,
+        DEFAULT_MAX_AGE_MS,
+        clock,
+    )))
+}
+
+async fn open_signer(
+    config: &Environment,
+    leader: &Leader,
+) -> Result<Arc<AuthoritySigner>, RunError> {
+    let opened = leader
+        .sql(&SECRETS)
+        .ok_or_else(|| RunError::Agent("nessa enterprise: secrets store unavailable".into()))?;
+    let auth = config
+        .auth_directory
+        .clone()
+        .ok_or_else(|| RunError::Agent("nessa enterprise: no namespace directory".into()))?;
+    let config = config.clone();
+    let epoch = leader.epoch();
+    let held = leader.key_wraps();
+    tokio::task::spawn_blocking(move || {
+        let wraps = match held {
+            Some(wraps) => wraps,
+            None => key_wraps(&config, &auth)?,
+        };
+        let secrets = SecretStore::new(Arc::new(SqlSealedRows::new(opened.store)), wraps);
+        let signer = AuthoritySigner::ensure(secrets, epoch)
+            .map_err(|error| failed("authority view signer")(&error))?;
+        Ok(Arc::new(signer))
+    })
+    .await
+    .map_err(|error| failed("authority view signer task")(&error))?
+}
+
+async fn workload_credentials(
+    config: &Environment,
+) -> Result<nessa_deployment::application::WorkloadCredentials, RunError> {
+    let (directory, peer_name) = if let Some(shared) = config.shared_deployment() {
+        (
+            shared.identity_directory.clone(),
+            shared.deployment.replica_name(),
+        )
+    } else if let Some(dir) = variable("NESSA_WORKLOAD_IDENTITY_DIR") {
+        (PathBuf::from(dir), "localhost".to_owned())
+    } else {
+        return Err(RunError::Agent(
+            "nessa enterprise: workload identity directory not configured (set NESSA_WORKLOAD_IDENTITY_DIR or shared deployment)".into(),
+        ));
+    };
+    let identity = FileIdentity::new(directory, peer_name);
+    identity
+        .credentials()
+        .await
+        .map_err(|error| failed("workload credentials")(&error))
+}
+
+fn parse_public_origin() -> Result<HttpOrigin, RunError> {
+    let raw = variable("NESSA_ENTERPRISE_PUBLIC_ORIGIN").ok_or_else(|| {
+        RunError::Agent("nessa enterprise: NESSA_ENTERPRISE_PUBLIC_ORIGIN is not set".into())
+    })?;
+    HttpOrigin::parse(&raw).ok_or_else(|| {
+        RunError::Agent(format!(
+            "nessa enterprise: NESSA_ENTERPRISE_PUBLIC_ORIGIN is invalid: {raw}"
+        ))
+    })
+}
+
+fn parse_membership_source(raw: &str) -> Result<MembershipSource, RunError> {
+    match raw.to_ascii_lowercase().as_str() {
+        "token_claim" | "token-claim" | "claim" => Ok(MembershipSource::TokenClaim),
+        "roster" => Ok(MembershipSource::Roster),
+        "feed" => Ok(MembershipSource::Feed),
+        "listing" => Ok(MembershipSource::Listing),
+        _ => Err(RunError::Agent(format!(
+            "nessa enterprise: unknown membership source '{raw}' (expected claim, roster, feed, or listing)"
+        ))),
+    }
+}
+
+pub(super) async fn execute(command: EnterpriseCommand) -> Result<(), RunError> {
+    match command {
+        EnterpriseCommand::Help => {
+            let _ = std::io::stdout().write_all(ENTERPRISE_HELP.as_bytes());
+            Ok(())
+        }
+        EnterpriseCommand::Serve => serve().await,
+        EnterpriseCommand::Found(options) => found(options).await,
+        EnterpriseCommand::Invite(options) => invite(options).await,
+        EnterpriseCommand::RotateKey => Err(RunError::Agent(
+            "nessa enterprise rotate-key is not wired yet".into(),
+        )),
+    }
+}
+
+async fn wait_for_stop(leading: Arc<dyn Fn() -> bool + Send + Sync>) {
+    let ctrl_c = tokio::signal::ctrl_c();
+    tokio::pin!(ctrl_c);
+    loop {
+        tokio::select! {
+            _ = &mut ctrl_c => break,
+            () = nessa_timer::clock::sleep(LEASE_POLL_INTERVAL) => {
+                if !leading() {
+                    break;
+                }
+            }
+        }
+    }
+}
+
+async fn serve() -> Result<(), RunError> {
+    let listen = variable("NESSA_ENTERPRISE_LISTEN").ok_or_else(|| {
+        RunError::Agent("nessa enterprise serve: NESSA_ENTERPRISE_LISTEN is not set".into())
+    })?;
+    let public_origin = parse_public_origin()?;
+    let client_roots_path = variable("NESSA_ENTERPRISE_CLIENT_ROOTS").ok_or_else(|| {
+        RunError::Agent("nessa enterprise serve: NESSA_ENTERPRISE_CLIENT_ROOTS is not set".into())
+    })?;
+    let client_roots_pem = std::fs::read(&client_roots_path)
+        .map_err(|error| failed("read NESSA_ENTERPRISE_CLIENT_ROOTS")(&error))?;
+    let next_tls_root = match variable("NESSA_ENTERPRISE_NEXT_TLS_ROOT") {
+        Some(path) => {
+            let pem = std::fs::read(&path)
+                .map_err(|error| failed("read NESSA_ENTERPRISE_NEXT_TLS_ROOT")(&error))?;
+            Some(
+                tls::root_spki_sha256(&pem)
+                    .map_err(|error| failed("parse NESSA_ENTERPRISE_NEXT_TLS_ROOT")(&error))?,
+            )
+        }
+        None => None,
+    };
+
+    let config = Environment::from_system()?;
+    let credentials = workload_credentials(&config).await?;
+    let (accepting, root_spki) = tls::accepting_with_client_roots(
+        &credentials.certificate_chain_pem,
+        &credentials.private_key_pem,
+        &client_roots_pem,
+    )
+    .map_err(|error| failed("configure mTLS")(&error))?;
+
+    let leader = leader::lead(&config).await?;
+    let result = serve_leading(
+        &config,
+        &leader,
+        &listen,
+        public_origin,
+        root_spki,
+        next_tls_root,
+        accepting,
+    )
+    .await;
+    let _ = leader.release().await;
+    result
+}
+
+async fn serve_leading(
+    config: &Environment,
+    leader: &Leader,
+    listen: &str,
+    public_origin: HttpOrigin,
+    root_spki: [u8; 32],
+    next_tls_root: Option<[u8; 32]>,
+    accepting: tls::Accepting,
+) -> Result<(), RunError> {
+    let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+    let store = open_enterprise_store(leader, clock.clone())?;
+    let signer = open_signer(config, leader).await?;
+
+    let policy = Arc::new(
+        CedarEnterprisePolicy::new().map_err(|error| failed("enterprise Cedar policy")(&error))?,
+    );
+    let address = AuthorityAddress::new(public_origin.clone(), root_spki);
+    let mut calls = AuthorityCalls::new(
+        store.clone(),
+        store.clone(),
+        policy,
+        Arc::new(RandomIds),
+        Arc::new(signer),
+        address,
+    );
+    if let Some(next_root) = next_tls_root {
+        calls = calls
+            .with_next_tls_root(next_root)
+            .map_err(|error| failed("next tls root")(&error))?;
+    }
+    let fetch = Arc::new(Https::new().map_err(|error| failed("http client")(&error))?);
+    let checker = Arc::new(ServedCallerCheck::for_term(
+        public_origin,
+        store,
+        Arc::new(OidcAdminSessions::new(fetch)),
+    ));
+
+    let listener = TcpListener::bind(listen)
+        .await
+        .map_err(|error| RunError::Agent(format!("{listen}: cannot listen: {error}")))?;
+    let leading: Arc<dyn Fn() -> bool + Send + Sync> = Arc::new(leader.leading());
+    let endpoint = Arc::new(ServedEndpoint {
+        checker,
+        calls: Arc::new(calls),
+        clock,
+        leading: leading.clone(),
+    });
+
+    let (_shutdown_tx, shutdown_rx) = oneshot::channel();
+    tokio::select! {
+        () = serve_on(listener, accepting, endpoint, shutdown_rx) => {}
+        () = wait_for_stop(leading) => {}
+    }
+    Ok(())
+}
+
+struct InviteContext {
+    public_origin: HttpOrigin,
+    root_spki: [u8; 32],
+    signer: Arc<AuthoritySigner>,
+}
+
+async fn prepare_invite_context(
+    config: &Environment,
+    leader: &Leader,
+) -> Result<InviteContext, RunError> {
+    let public_origin = parse_public_origin()?;
+    let credentials = workload_credentials(config).await?;
+    let root_spki = tls::root_spki_sha256(&credentials.certificate_chain_pem)
+        .map_err(|error| failed("serving chain root SPKI")(&error))?;
+    let signer = open_signer(config, leader).await?;
+    Ok(InviteContext {
+        public_origin,
+        root_spki,
+        signer,
+    })
+}
+
+async fn issue_authority_invite(
+    context: InviteContext,
+    store: Arc<SqlEnterpriseStore>,
+    enterprise: &EnterpriseId,
+    organization_name: OrgName,
+    ttl_secs: u64,
+    clock: Arc<dyn Clock>,
+) -> Result<serde_json::Value, RunError> {
+    let view_key =
+        context.signer.current_key().await.map_err(|error| {
+            RunError::Agent(format!("nessa enterprise: signing key: {error:?}"))
+        })?;
+    let policy = Arc::new(
+        CedarEnterprisePolicy::new().map_err(|error| failed("enterprise Cedar policy")(&error))?,
+    );
+    let ids = Arc::new(RandomIds);
+    let authority = Authority::new(store.clone(), policy, ids.clone());
+    let record = EnterpriseStore::read(store.as_ref(), enterprise)
+        .await
+        .map_err(|_| RunError::Agent("nessa enterprise: store unreadable".into()))?
+        .ok_or_else(|| {
+            RunError::Agent(format!(
+                "nessa enterprise: unknown enterprise {}",
+                enterprise.as_str()
+            ))
+        })?;
+    let now_ms = clock.unix_milliseconds();
+    let issued_at_ms =
+        Milliseconds::new(now_ms).map_err(|error| failed("clock reading")(&error))?;
+    let expires_at_ms = Milliseconds::new(now_ms.saturating_add(ttl_secs.saturating_mul(1_000)))
+        .map_err(|error| failed("invite expiry")(&error))?;
+    let invite_id = ids.invite_id();
+    let change = Change::Invite {
+        invite: invite_id.clone(),
+        organization_name: organization_name.clone(),
+        expires_at_ms,
+    };
+    let issuer_admin = record
+        .admins()
+        .iter()
+        .find(|id| {
+            record
+                .person(id)
+                .is_some_and(|p| p.standing() == nessa_enterprise::domain::Standing::Active)
+        })
+        .cloned()
+        .ok_or_else(|| {
+            RunError::Agent(
+                "nessa enterprise: enterprise has no active admin to issue invite".into(),
+            )
+        })?;
+    let revision = match authority
+        .apply(
+            enterprise,
+            record.revision(),
+            &Actor::Person(issuer_admin),
+            &change,
+        )
+        .await
+    {
+        StoreAnswer::Committed(revision) => revision,
+        other => {
+            return Err(RunError::Agent(format!(
+                "nessa enterprise: invite did not commit: {other:?}"
+            )));
+        }
+    };
+    let token = InviteToken {
+        enterprise: enterprise.clone(),
+        enterprise_name: record.name().clone(),
+        invite: invite_id,
+        organization_name,
+        expires_at_ms,
+        issued_at_ms,
+        authority: AuthorityAddress::new(context.public_origin, context.root_spki),
+        view_key,
+    };
+    let invite_ref: InviteRef = token.invite_ref();
+    let fingerprint = token.fingerprint();
+    let encoded = encode_invite_token(&token).map_err(|error| {
+        RunError::Agent(format!("nessa enterprise: encode invite token: {error:?}"))
+    })?;
+    Ok(serde_json::json!({
+        "revision": revision.get(),
+        "invite": invite_ref.as_str(),
+        "token": encoded,
+        "fingerprint": fingerprint.as_str(),
+        "expiresAtMs": expires_at_ms.get(),
+    }))
+}
+
+async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
+    let enterprise_id =
+        EnterpriseId::new(options.id).map_err(|error| failed("enterprise id")(&error))?;
+    let enterprise_name =
+        EnterpriseName::new(options.name).map_err(|error| failed("enterprise name")(&error))?;
+    let issuer = Issuer::new(options.issuer).map_err(|error| failed("issuer")(&error))?;
+    let client = ClientId::new(options.client).map_err(|error| failed("client")(&error))?;
+    let membership = parse_membership_source(&options.membership)?;
+    let founder_subject =
+        Subject::new(options.founder_subject).map_err(|error| failed("founder subject")(&error))?;
+    let founder_name = PersonName::new(founder_subject.as_str())
+        .map_err(|error| failed("founder display name")(&error))?;
+    let first_org = options
+        .first_organization_name
+        .map(|name| OrgName::new(name).map_err(|error| failed("first organization name")(&error)))
+        .transpose()?;
+
+    let config = Environment::from_system()?;
+    let leader = leader::lead_now(&config).await?;
+    let result = async {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        let store = open_enterprise_store(&leader, clock.clone())?;
+        let invite_context = if first_org.is_some() {
+            Some(prepare_invite_context(&config, &leader).await?)
+        } else {
+            None
+        };
+        let founder_id = RandomIds.person_id();
+        let record = nessa_enterprise::domain::EnterpriseRecord::served(ServedEnterprise {
+            id: enterprise_id.clone(),
+            name: enterprise_name,
+            identity: IdentitySource {
+                issuer: issuer.clone(),
+                client: client.clone(),
+                membership,
+            },
+            founder: Founder {
+                person: founder_id.clone(),
+                binding: Binding {
+                    issuer,
+                    client,
+                    subject: founder_subject,
+                },
+                email: None,
+                display_name: founder_name,
+            },
+        });
+        let revision = match store.found(record, &Actor::Authority).await {
+            StoreAnswer::Committed(revision) => revision,
+            StoreAnswer::Refused(refusal) => {
+                return Err(RunError::Agent(format!(
+                    "nessa enterprise found: refused ({})",
+                    refusal.as_str()
+                )));
+            }
+            other => {
+                return Err(RunError::Agent(format!(
+                    "nessa enterprise found: failed ({other:?})"
+                )));
+            }
+        };
+        let invite_json = match (first_org, invite_context) {
+            (Some(org_name), Some(context)) => Some(
+                issue_authority_invite(
+                    context,
+                    store,
+                    &enterprise_id,
+                    org_name,
+                    options.invite_ttl_secs.unwrap_or(DEFAULT_INVITE_TTL_SECS),
+                    clock,
+                )
+                .await?,
+            ),
+            _ => None,
+        };
+        let mut output = serde_json::json!({
+            "enterprise": enterprise_id.as_str(),
+            "revision": revision.get(),
+            "founder": founder_id.as_str(),
+        });
+        if let Some(invite) = invite_json {
+            output["invite"] = invite;
+        }
+        let line = format!("{output}\n");
+        let _ = std::io::stdout().write_all(line.as_bytes());
+        Ok(())
+    }
+    .await;
+    let _ = leader.release().await;
+    result
+}
+
+async fn invite(options: EnterpriseInviteOptions) -> Result<(), RunError> {
+    let enterprise_id =
+        EnterpriseId::new(options.enterprise).map_err(|error| failed("enterprise id")(&error))?;
+    let org_name = OrgName::new(options.organization_name)
+        .map_err(|error| failed("organization name")(&error))?;
+    let config = Environment::from_system()?;
+    let leader = leader::lead_now(&config).await?;
+    let result = async {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        let store = open_enterprise_store(&leader, clock.clone())?;
+        let context = prepare_invite_context(&config, &leader).await?;
+        let output = issue_authority_invite(
+            context,
+            store,
+            &enterprise_id,
+            org_name,
+            options.ttl_secs.unwrap_or(DEFAULT_INVITE_TTL_SECS),
+            clock,
+        )
+        .await?;
+        let line = format!("{output}\n");
+        let _ = std::io::stdout().write_all(line.as_bytes());
+        Ok(())
+    }
+    .await;
+    let _ = leader.release().await;
+    result
+}

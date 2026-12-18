@@ -71,7 +71,9 @@ fn cell(arguments: &[String]) -> Result<CellCommand, String> {
 
 pub const EGRESS_HELP: &str = "nessa egress serve\n\nRuns the model egress until stopped. Agents send their model requests here with a\nturn token; the egress checks the token, admits the request against the cost limits,\nforwards it with the payer's provider key and writes one ledger row for it. Each\nrequest is priced with the price table its turn started on, which the gateway writes\nto the namespace's catalog/prices/<digest>.json before the turn starts.\n\n  NESSA_EGRESS_LISTEN          a loopback HOST:PORT to listen on (required)\n  NESSA_EGRESS_WORKLOAD_LISTEN a HOST:PORT where sandboxes reach the egress over mTLS\n  NESSA_EGRESS_ANTHROPIC_URL   the Anthropic API base (default https://api.anthropic.com)\n  NESSA_EGRESS_OPENAI_URL      the OpenAI API base (default https://api.openai.com/v1)\n  NESSA_EGRESS_CERTIFICATE_TTL_SECS how long its workload certificate lasts (default 86400)\n\nThe namespace is the one NESSA_DATA_DIR, NESSA_STAGE and NESSA_INSTANCE select.\nProvider keys, and the public half of the deployment's signing key that turn tokens\nare checked with, are read from the deployment's secrets store. The ledger is the namespace's egress/ledger.sqlite, the file the gateway reads limits\nand usage from. On NESSA_EGRESS_WORKLOAD_LISTEN a caller is the sandbox its\nworkload certificate names (issued by the deployment's sandbox root), and the egress\nanswers as egress.<deployment>.nessa.internal with a certificate from that root.\nA shared deployment (and its Postgres ledger, NESSA_LEDGER_DATABASE_URL) is still refused.\n";
 
-pub const HELP: &str = "Nessa\n\n  nessa server [--provision-local] [--vault-passphrase-file PATH] [--runtime DIR] [--web DIR]\n  nessa auth init --local [--owner-token-file PATH]\n  nessa auth token [--local] [--ttl 12h|7d|30m|60s | --no-expiry] [--credential-file PATH]\n  nessa doctor [--local] [--credential-file PATH]\n  nessa call METHOD --params JSON [--credential-file PATH | --gateway URL]\n  nessa login URL\n  nessa logout URL\n  nessa mcp [--credential-file PATH]\n  nessa issue-provider github [sign-in|sign-out]\n  nessa web link [--credential-file PATH]\n  nessa github connect OWNER/REPO --passphrase-stdin [--accept-gap]\n  nessa github events OWNER/REPO --passphrase-stdin\n  nessa github disconnect OWNER/REPO --passphrase-stdin\n  nessa limits [--json]\n  nessa relay serve --listen HOST:PORT [--org ORG --org-keys HEX[,HEX]]\n  nessa egress serve [--help]\n  nessa deployment check|recreate|adopt-restore|import-sandbox-ca [--help]\n  nessa cell serve|tenancy [--help]\n  nessa host list|add|update|status|remove|open [ALIAS] [--bundle PATH | --version V] [--uninstall [--purge]] [--json]\n  nessa service status|stage|activate|repair|drain|reopen|credential|identity|login-code|revoke|prune|uninstall --nonce N\n  nessa auth provision-surface --local --surface-id NAME [--grants ACTIONS]\n  nessa auth recover-owner --local --owner-token-file PATH\n\n`relay serve` runs a relay at HOST:PORT that a gateway and its paired readers\nboth connect out to, so a reader that cannot reach the gateway directly is\njoined to it there. The relay copies their bytes and cannot read them: what\ncrosses is the same TLS a direct connection carries. It keeps nothing and runs\nuntil stopped. With `--org` it is an organization's relay: a gateway serves there\nonly with a registration the organization's keys signed, and a reader joins only\nwith a guest session statement they signed for its own key.\n\n`limits` and `limits --json` print the effective operational limits as JSON\non stdout. A missing config file prints the defaults. An unusable config\nfile prints nothing and fails.\n\n`host add ALIAS` installs Nessa on a Linux machine this computer reaches with `ssh ALIAS`,\nas a user service there, and registers it with this computer's gateway; `host update` moves\nit to this build's release (or `--version V`, or the bundle `--bundle PATH` names), rolling\nback when the new one does not answer. `host list` names the hosts in ~/.ssh/config,\n`host status` checks one, `host open` signs this computer's browser in to it until stopped,\nand `host remove` forgets one (`--uninstall` also removes Nessa there, `--purge` its data).\nssh must sign in without asking: run `ssh ALIAS` once yourself first.\n\nLocal is the current backend. Cloud auth is not implemented.\n`server --provision-local` creates the owner, panel, and nessa-mcp credentials of the selected\nnamespace when they are absent, then serves; it never replaces existing ones.\nWithout it, `nessa server` only serves what the offline auth commands provisioned.\n`server --vault-passphrase-file PATH` unlocks (or initializes on first boot) the\nnamespace's encrypted vault from an absolute, non-symlink file before listening,\nfor headless Linux servers and containers.\n`server --runtime DIR` runs the agents a prepared desktop runtime at DIR carries\n(its Node, agent adapters and model catalog), as the desktop app does, and serves\nthe desktop window in its `web/` to a browser at http://127.0.0.1:PORT/.\n`server --web DIR` serves the window bundle at DIR instead. When it serves the window it prints a\nsign-in link; `web link` prints a fresh one. Opening the link signs that browser in as the desktop\nwindow; each link works once, within two minutes.\n`call` sends one manifest method on the signed-in gateway session and prints the\nhandler's JSON on stdout; with `--gateway URL` it calls the hosted organization gateway there.\n`login URL` signs in to a hosted organization gateway with the identity provider it names:\nit prints the provider's address, waits for you to sign in in a browser on this computer, and\nkeeps the provider's tokens in a private file for that gateway only. `logout URL` forgets them. `mcp` serves those same methods as MCP tools, using the\nnessa-mcp credential and only the grants that credential holds. Cedar on the gateway\ndecides both. A method the surface catalog excludes is not a call and not a tool.\nNESSA_HOST, NESSA_PORT, NESSA_STAGE, NESSA_DATA_DIR and NESSA_INSTANCE select the local gateway.\n`issue-provider github` serves GitHub issues as an issue provider on stdio\n(MCP, protocol/providers/mcp); the gateway starts it with NESSA_PROVIDER_DATA set\nto the provider's own directory. `sign-in` signs that provider in to GitHub with a\ndevice code and `sign-out` forgets its token; both print JSON lines on stdout.\nToken defaults to no expiry (capped by issuer expiry) and prints only the secret to stdout; pipe it to pbcopy.\n";
+pub const ENTERPRISE_HELP: &str = "nessa enterprise serve|found|invite|rotate-key [--help]\n\n  nessa enterprise serve\n  nessa enterprise found --id ID --name NAME --issuer URL --client CLIENT --membership CLAIM|ROSTER|FEED|LISTING --founder-subject SUB [--first-organization-name ORG] [--invite-ttl-secs SECS]\n  nessa enterprise invite --enterprise ID --organization-name ORG [--ttl-secs SECS]\n  nessa enterprise rotate-key\n\n  NESSA_ENTERPRISE_LISTEN        HOST:PORT to listen on over mTLS (required for serve)\n  NESSA_ENTERPRISE_PUBLIC_ORIGIN https://... public origin and caller-proof audience\n  NESSA_ENTERPRISE_CLIENT_ROOTS  path to PEM bundle of member deployments' workload roots\n  NESSA_ENTERPRISE_NEXT_TLS_ROOT optional path to PEM root to advertise during TLS rotation\n";
+
+pub const HELP: &str = "Nessa\n\n  nessa server [--provision-local] [--vault-passphrase-file PATH] [--runtime DIR] [--web DIR]\n  nessa auth init --local [--owner-token-file PATH]\n  nessa auth token [--local] [--ttl 12h|7d|30m|60s | --no-expiry] [--credential-file PATH]\n  nessa doctor [--local] [--credential-file PATH]\n  nessa call METHOD --params JSON [--credential-file PATH | --gateway URL]\n  nessa login URL\n  nessa logout URL\n  nessa mcp [--credential-file PATH]\n  nessa issue-provider github [sign-in|sign-out]\n  nessa web link [--credential-file PATH]\n  nessa github connect OWNER/REPO --passphrase-stdin [--accept-gap]\n  nessa github events OWNER/REPO --passphrase-stdin\n  nessa github disconnect OWNER/REPO --passphrase-stdin\n  nessa limits [--json]\n  nessa relay serve --listen HOST:PORT [--org ORG --org-keys HEX[,HEX]]\n  nessa egress serve [--help]\n  nessa enterprise serve|found|invite|rotate-key [--help]\n  nessa deployment check|recreate|adopt-restore|import-sandbox-ca [--help]\n  nessa cell serve|tenancy [--help]\n  nessa host list|add|update|status|remove|open [ALIAS] [--bundle PATH | --version V] [--uninstall [--purge]] [--json]\n  nessa service status|stage|activate|repair|drain|reopen|credential|identity|login-code|revoke|prune|uninstall --nonce N\n  nessa auth provision-surface --local --surface-id NAME [--grants ACTIONS]\n  nessa auth recover-owner --local --owner-token-file PATH\n\n`relay serve` runs a relay at HOST:PORT that a gateway and its paired readers\nboth connect out to, so a reader that cannot reach the gateway directly is\njoined to it there. The relay copies their bytes and cannot read them: what\ncrosses is the same TLS a direct connection carries. It keeps nothing and runs\nuntil stopped. With `--org` it is an organization's relay: a gateway serves there\nonly with a registration the organization's keys signed, and a reader joins only\nwith a guest session statement they signed for its own key.\n\n`limits` and `limits --json` print the effective operational limits as JSON\non stdout. A missing config file prints the defaults. An unusable config\nfile prints nothing and fails.\n\n`host add ALIAS` installs Nessa on a Linux machine this computer reaches with `ssh ALIAS`,\nas a user service there, and registers it with this computer's gateway; `host update` moves\nit to this build's release (or `--version V`, or the bundle `--bundle PATH` names), rolling\nback when the new one does not answer. `host list` names the hosts in ~/.ssh/config,\n`host status` checks one, `host open` signs this computer's browser in to it until stopped,\nand `host remove` forgets one (`--uninstall` also removes Nessa there, `--purge` its data).\nssh must sign in without asking: run `ssh ALIAS` once yourself first.\n\nLocal is the current backend. Cloud auth is not implemented.\n`server --provision-local` creates the owner, panel, and nessa-mcp credentials of the selected\nnamespace when they are absent, then serves; it never replaces existing ones.\nWithout it, `nessa server` only serves what the offline auth commands provisioned.\n`server --vault-passphrase-file PATH` unlocks (or initializes on first boot) the\nnamespace's encrypted vault from an absolute, non-symlink file before listening,\nfor headless Linux servers and containers.\n`server --runtime DIR` runs the agents a prepared desktop runtime at DIR carries\n(its Node, agent adapters and model catalog), as the desktop app does, and serves\nthe desktop window in its `web/` to a browser at http://127.0.0.1:PORT/.\n`server --web DIR` serves the window bundle at DIR instead. When it serves the window it prints a\nsign-in link; `web link` prints a fresh one. Opening the link signs that browser in as the desktop\nwindow; each link works once, within two minutes.\n`call` sends one manifest method on the signed-in gateway session and prints the\nhandler's JSON on stdout; with `--gateway URL` it calls the hosted organization gateway there.\n`login URL` signs in to a hosted organization gateway with the identity provider it names:\nit prints the provider's address, waits for you to sign in in a browser on this computer, and\nkeeps the provider's tokens in a private file for that gateway only. `logout URL` forgets them. `mcp` serves those same methods as MCP tools, using the\nnessa-mcp credential and only the grants that credential holds. Cedar on the gateway\ndecides both. A method the surface catalog excludes is not a call and not a tool.\nNESSA_HOST, NESSA_PORT, NESSA_STAGE, NESSA_DATA_DIR and NESSA_INSTANCE select the local gateway.\n`issue-provider github` serves GitHub issues as an issue provider on stdio\n(MCP, protocol/providers/mcp); the gateway starts it with NESSA_PROVIDER_DATA set\nto the provider's own directory. `sign-in` signs that provider in to GitHub with a\ndevice code and `sign-out` forgets its token; both print JSON lines on stdout.\nToken defaults to no expiry (capped by issuer expiry) and prints only the secret to stdout; pipe it to pbcopy.\n";
 
 /// Whether a serving process may create the local credentials it needs.
 ///
@@ -192,6 +194,7 @@ pub enum Command {
     Deployment(DeploymentCommand),
     /// Run a cell, or read and write its tenancy rows.
     Cell(CellCommand),
+    Enterprise(EnterpriseCommand),
     /// Send one manifest method on the signed-in gateway session.
     Call {
         method: String,
@@ -289,6 +292,9 @@ pub fn parse(args: &[String]) -> Result<Command, String> {
     if let [named, rest @ ..] = args {
         if named == "cell" {
             return cell(rest).map(Command::Cell);
+        }
+        if named == "enterprise" {
+            return enterprise_cmd(rest).map(Command::Enterprise);
         }
     }
     if let [deployment, rest @ ..] = args {
@@ -694,4 +700,174 @@ fn parse_server(args: &[String]) -> Result<ServerOptions, String> {
         runtime,
         web,
     })
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub enum EnterpriseCommand {
+    Help,
+    Serve,
+    Found(EnterpriseFoundOptions),
+    Invite(EnterpriseInviteOptions),
+    RotateKey,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct EnterpriseFoundOptions {
+    pub id: String,
+    pub name: String,
+    pub issuer: String,
+    pub client: String,
+    pub membership: String,
+    pub founder_subject: String,
+    pub first_organization_name: Option<String>,
+    pub invite_ttl_secs: Option<u64>,
+}
+
+#[derive(Debug, PartialEq, Eq)]
+pub struct EnterpriseInviteOptions {
+    pub enterprise: String,
+    pub organization_name: String,
+    pub ttl_secs: Option<u64>,
+}
+
+fn take_flag_value(
+    args: &[String],
+    index: &mut usize,
+    flag: &str,
+    slot: &mut Option<String>,
+) -> Result<(), String> {
+    if slot.is_some() {
+        return Err(format!("enterprise takes {flag} at most once"));
+    }
+    let value = args
+        .get(*index + 1)
+        .filter(|value| !value.is_empty())
+        .ok_or_else(|| format!("enterprise {flag} requires a value"))?;
+    *slot = Some(value.clone());
+    *index += 2;
+    Ok(())
+}
+
+fn enterprise_cmd(args: &[String]) -> Result<EnterpriseCommand, String> {
+    match args {
+        [] => Ok(EnterpriseCommand::Help),
+        [flag] if flag == "--help" || flag == "-h" => Ok(EnterpriseCommand::Help),
+        [sub, rest @ ..] if sub == "serve" => match rest {
+            [] => Ok(EnterpriseCommand::Serve),
+            [flag] if flag == "--help" || flag == "-h" => Ok(EnterpriseCommand::Help),
+            _ => Err(ENTERPRISE_HELP.into()),
+        },
+        [sub, rest @ ..] if sub == "rotate-key" => match rest {
+            [] => Ok(EnterpriseCommand::RotateKey),
+            [flag] if flag == "--help" || flag == "-h" => Ok(EnterpriseCommand::Help),
+            _ => Err(ENTERPRISE_HELP.into()),
+        },
+        [sub, rest @ ..] if sub == "found" => {
+            if matches!(rest, [flag] if flag == "--help" || flag == "-h") {
+                return Ok(EnterpriseCommand::Help);
+            }
+            let mut id = None;
+            let mut name = None;
+            let mut issuer = None;
+            let mut client = None;
+            let mut membership = None;
+            let mut founder_subject = None;
+            let mut first_organization_name = None;
+            let mut invite_ttl_secs = None;
+            let mut index = 0;
+            while index < rest.len() {
+                match rest[index].as_str() {
+                    "--id" => take_flag_value(rest, &mut index, "--id", &mut id)?,
+                    "--name" => take_flag_value(rest, &mut index, "--name", &mut name)?,
+                    "--issuer" => take_flag_value(rest, &mut index, "--issuer", &mut issuer)?,
+                    "--client" => take_flag_value(rest, &mut index, "--client", &mut client)?,
+                    "--membership" => {
+                        take_flag_value(rest, &mut index, "--membership", &mut membership)?
+                    }
+                    "--founder-subject" => take_flag_value(
+                        rest,
+                        &mut index,
+                        "--founder-subject",
+                        &mut founder_subject,
+                    )?,
+                    "--first-organization-name" => take_flag_value(
+                        rest,
+                        &mut index,
+                        "--first-organization-name",
+                        &mut first_organization_name,
+                    )?,
+                    "--invite-ttl-secs" => {
+                        if invite_ttl_secs.is_some() {
+                            return Err("enterprise takes --invite-ttl-secs at most once".into());
+                        }
+                        let mut raw = None;
+                        take_flag_value(rest, &mut index, "--invite-ttl-secs", &mut raw)?;
+                        let parsed = raw.unwrap().parse::<u64>().map_err(|_| {
+                            "enterprise --invite-ttl-secs must be a positive integer".to_owned()
+                        })?;
+                        if parsed == 0 {
+                            return Err(
+                                "enterprise --invite-ttl-secs must be greater than zero".into()
+                            );
+                        }
+                        invite_ttl_secs = Some(parsed);
+                    }
+                    _ => return Err(ENTERPRISE_HELP.into()),
+                }
+            }
+            Ok(EnterpriseCommand::Found(EnterpriseFoundOptions {
+                id: id.ok_or_else(|| ENTERPRISE_HELP.to_owned())?,
+                name: name.ok_or_else(|| ENTERPRISE_HELP.to_owned())?,
+                issuer: issuer.ok_or_else(|| ENTERPRISE_HELP.to_owned())?,
+                client: client.ok_or_else(|| ENTERPRISE_HELP.to_owned())?,
+                membership: membership.ok_or_else(|| ENTERPRISE_HELP.to_owned())?,
+                founder_subject: founder_subject.ok_or_else(|| ENTERPRISE_HELP.to_owned())?,
+                first_organization_name,
+                invite_ttl_secs,
+            }))
+        }
+        [sub, rest @ ..] if sub == "invite" => {
+            if matches!(rest, [flag] if flag == "--help" || flag == "-h") {
+                return Ok(EnterpriseCommand::Help);
+            }
+            let mut enterprise = None;
+            let mut organization_name = None;
+            let mut ttl_secs = None;
+            let mut index = 0;
+            while index < rest.len() {
+                match rest[index].as_str() {
+                    "--enterprise" => {
+                        take_flag_value(rest, &mut index, "--enterprise", &mut enterprise)?
+                    }
+                    "--organization-name" => take_flag_value(
+                        rest,
+                        &mut index,
+                        "--organization-name",
+                        &mut organization_name,
+                    )?,
+                    "--ttl-secs" => {
+                        if ttl_secs.is_some() {
+                            return Err("enterprise takes --ttl-secs at most once".into());
+                        }
+                        let mut raw = None;
+                        take_flag_value(rest, &mut index, "--ttl-secs", &mut raw)?;
+                        let parsed = raw.unwrap().parse::<u64>().map_err(|_| {
+                            "enterprise --ttl-secs must be a positive integer".to_owned()
+                        })?;
+                        if parsed == 0 {
+                            return Err("enterprise --ttl-secs must be greater than zero".into());
+                        }
+                        ttl_secs = Some(parsed);
+                    }
+                    _ => return Err(ENTERPRISE_HELP.into()),
+                }
+            }
+            Ok(EnterpriseCommand::Invite(EnterpriseInviteOptions {
+                enterprise: enterprise.ok_or_else(|| ENTERPRISE_HELP.to_owned())?,
+                organization_name: organization_name.ok_or_else(|| ENTERPRISE_HELP.to_owned())?,
+                ttl_secs,
+            }))
+        }
+        _ => Err(ENTERPRISE_HELP.into()),
+    }
 }
