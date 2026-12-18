@@ -128,10 +128,18 @@ async fn handle_request(
                         message: "this replica no longer leads".to_owned(),
                     }
                 } else {
-                    endpoint
+                    let answered = endpoint
                         .calls
                         .answer(&caller, decoded.frame.call, now_ms)
-                        .await
+                        .await;
+                    if !(endpoint.leading)() {
+                        Answer::Error {
+                            code: ErrorCode::Unavailable,
+                            message: "this replica no longer leads".to_owned(),
+                        }
+                    } else {
+                        answered
+                    }
                 }
             }
             Err(CallerRefused::Unauthenticated) => Answer::Error {

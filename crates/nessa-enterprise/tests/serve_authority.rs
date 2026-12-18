@@ -814,3 +814,102 @@ async fn oidc_admin_sessions_checks_nonce_iat_exp_and_issuer() {
         Err(SessionRefused::Unavailable)
     );
 }
+
+#[tokio::test]
+async fn leadership_lost_mid_view_returns_unavailable() {
+    struct DeposingSigner {
+        inner: Arc<AuthoritySigner>,
+        leading: Arc<AtomicBool>,
+    }
+
+    #[async_trait::async_trait]
+    impl nessa_enterprise::application::EnterpriseSigner for DeposingSigner {
+        async fn sign(
+            &self,
+            view: nessa_enterprise::domain::EnterpriseView,
+        ) -> Result<
+            nessa_enterprise::application::SignedView,
+            nessa_enterprise::application::SignerFault,
+        > {
+            let signed = self.inner.sign(view).await?;
+            self.leading.store(false, Ordering::SeqCst);
+            Ok(signed)
+        }
+
+        async fn current_key(
+            &self,
+        ) -> Result<DeviceKey, nessa_enterprise::application::SignerFault> {
+            self.inner.current_key().await
+        }
+    }
+
+    let dir = TempDir::new().unwrap();
+    let wraps = wraps();
+    let pki = make_pki();
+    let clock = Arc::new(TestClock::default());
+    clock.set(NOW);
+    let org_a = org("org-a");
+    let signer_a = Arc::new(OrgSigner::from_seed(17));
+
+    let state_dir = dir.path().join("enterprise");
+    nessa_local_storage::create_directory(&state_dir).unwrap();
+    let ent_sql =
+        SqlStore::sqlite(&state_dir.join("enterprise.sqlite3"), SCHEMA, epoch(1)).unwrap();
+    let store = Arc::new(SqlEnterpriseStore::new(
+        ent_sql,
+        DEFAULT_MAX_AGE_MS,
+        clock.clone(),
+    ));
+    let sec_sql =
+        SqlStore::sqlite(&state_dir.join("secrets.sqlite3"), SECRETS_SCHEMA, epoch(1)).unwrap();
+    let secrets = SecretStore::new(Arc::new(SqlSealedRows::new(sec_sql)), wraps);
+    let authority_signer = Arc::new(AuthoritySigner::ensure(secrets, epoch(1)).unwrap());
+    let leading = Arc::new(AtomicBool::new(true));
+    let deposing_signer = Arc::new(DeposingSigner {
+        inner: authority_signer,
+        leading: leading.clone(),
+    });
+
+    let (accepting, root_spki) = tls::accepting_with_client_roots(
+        &pki.server_chain_pem,
+        &pki.server_key_pem,
+        &pki.client_roots_pem,
+    )
+    .unwrap();
+    let address = AuthorityAddress::new(origin(), root_spki);
+    let calls = Arc::new(AuthorityCalls::new(
+        store.clone(),
+        store.clone(),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(Counter(AtomicU8::new(1))),
+        deposing_signer,
+        address,
+    ));
+    let provider = Provider::serving(&[]);
+    let checker = Arc::new(ServedCallerCheck::for_term(
+        origin(),
+        store.clone(),
+        Arc::new(OidcAdminSessions::new(provider)),
+    ));
+    let leading_flag = leading.clone();
+    let endpoint = Arc::new(ServedEndpoint {
+        checker,
+        calls,
+        clock: clock.clone(),
+        leading: Arc::new(move || leading_flag.load(Ordering::SeqCst)),
+    });
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let (tx, rx) = oneshot::channel();
+    let task = tokio::spawn(serve_on(listener, accepting, endpoint, rx));
+
+    let client = client_for(&pki, addr, signer_a.clone(), org_a.clone(), clock);
+    seed_and_join(store.as_ref(), &org_a, &signer_a, &client).await;
+
+    let fetched = client.view(&org_a, None).await;
+    assert_eq!(fetched, FeedAnswer::Unreachable);
+    assert!(!leading.load(Ordering::SeqCst));
+
+    let _ = tx.send(());
+    let _ = task.await;
+}

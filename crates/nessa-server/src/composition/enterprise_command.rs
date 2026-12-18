@@ -7,12 +7,12 @@ use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::PersonName;
 use nessa_deployment::application::WorkloadIdentity;
 use nessa_enterprise::application::{
-    Authority, AuthorityCalls, EnterpriseIdSource, EnterpriseSigner, EnterpriseStore, StoreAnswer,
+    AuthorityCalls, EnterpriseIdSource, EnterpriseStore, StoreAnswer,
 };
 use nessa_enterprise::domain::{
-    Actor, AuthorityAddress, Binding, Change, ClientId, EnterpriseId, EnterpriseName, Founder,
-    IdentitySource, InviteRef, InviteToken, Issuer, MembershipSource, Milliseconds, OrgName,
-    ServedEnterprise, Subject, DEFAULT_MAX_AGE_MS,
+    Actor, AuthorityAddress, Binding, ClientId, EnterpriseId, EnterpriseName, Founder,
+    IdentitySource, Issuer, MembershipSource, Milliseconds, OrgName, ServedEnterprise, Subject,
+    DEFAULT_MAX_AGE_MS,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::served::caller::ServedCallerCheck;
@@ -330,68 +330,46 @@ async fn issue_authority_invite(
     ttl_secs: u64,
     clock: Arc<dyn Clock>,
 ) -> Result<serde_json::Value, RunError> {
-    let view_key =
-        context.signer.current_key().await.map_err(|error| {
-            RunError::Agent(format!("nessa enterprise: signing key: {error:?}"))
-        })?;
     let policy = Arc::new(
         CedarEnterprisePolicy::new().map_err(|error| failed("enterprise Cedar policy")(&error))?,
     );
-    let ids = Arc::new(RandomIds);
-    let authority = Authority::new(store.clone(), policy, ids.clone());
-    let record = EnterpriseStore::read(store.as_ref(), enterprise)
-        .await
-        .map_err(|_| RunError::Agent("nessa enterprise: store unreadable".into()))?
-        .ok_or_else(|| {
-            RunError::Agent(format!(
-                "nessa enterprise: unknown enterprise {}",
-                enterprise.as_str()
-            ))
-        })?;
+    let address = AuthorityAddress::new(context.public_origin, context.root_spki);
+    let calls = AuthorityCalls::new(
+        store.clone(),
+        store,
+        policy,
+        Arc::new(RandomIds),
+        Arc::new(context.signer),
+        address,
+    );
     let now_ms = clock.unix_milliseconds();
-    let issued_at_ms =
-        Milliseconds::new(now_ms).map_err(|error| failed("clock reading")(&error))?;
     let expires_at_ms = Milliseconds::new(now_ms.saturating_add(ttl_secs.saturating_mul(1_000)))
         .map_err(|error| failed("invite expiry")(&error))?;
-    let invite_id = ids.invite_id();
-    let change = Change::Invite {
-        invite: invite_id.clone(),
-        organization_name: organization_name.clone(),
-        expires_at_ms,
-    };
-    let revision = match authority
-        .apply(enterprise, record.revision(), &Actor::Authority, &change)
+    match calls
+        .invite_as_authority(enterprise, organization_name, expires_at_ms, now_ms)
         .await
     {
-        StoreAnswer::Committed(revision) => revision,
-        other => {
-            return Err(RunError::Agent(format!(
-                "nessa enterprise: invite did not commit: {other:?}"
-            )));
+        nessa_enterprise::application::Answer::Invited {
+            revision,
+            invite,
+            token,
+        } => {
+            let fingerprint = token.fingerprint();
+            let encoded = encode_invite_token(&token).map_err(|error| {
+                RunError::Agent(format!("nessa enterprise: encode invite token: {error:?}"))
+            })?;
+            Ok(serde_json::json!({
+                "revision": revision.get(),
+                "invite": invite.as_str(),
+                "token": encoded,
+                "fingerprint": fingerprint.as_str(),
+                "expiresAtMs": expires_at_ms.get(),
+            }))
         }
-    };
-    let token = InviteToken {
-        enterprise: enterprise.clone(),
-        enterprise_name: record.name().clone(),
-        invite: invite_id,
-        organization_name,
-        expires_at_ms,
-        issued_at_ms,
-        authority: AuthorityAddress::new(context.public_origin, context.root_spki),
-        view_key,
-    };
-    let invite_ref: InviteRef = token.invite_ref();
-    let fingerprint = token.fingerprint();
-    let encoded = encode_invite_token(&token).map_err(|error| {
-        RunError::Agent(format!("nessa enterprise: encode invite token: {error:?}"))
-    })?;
-    Ok(serde_json::json!({
-        "revision": revision.get(),
-        "invite": invite_ref.as_str(),
-        "token": encoded,
-        "fingerprint": fingerprint.as_str(),
-        "expiresAtMs": expires_at_ms.get(),
-    }))
+        other => Err(RunError::Agent(format!(
+            "nessa enterprise: invite did not commit: {other:?}"
+        ))),
+    }
 }
 
 async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
