@@ -17,7 +17,7 @@ export default story(
   {
     rule: "AGENT-035",
     scenario: "registry-delete-owed",
-    needs: ["world.local", "agent.mock"],
+    needs: ["world.local", "catalog.agents", "agent.mock"],
     world: {
       gateway: gateway.local(),
       agents: { codex: mock.codex() },

@@ -96,6 +96,9 @@ jobs:
       - uses: ./.github/actions/eval-world
         with:
           eval-binary: ${{ matrix.tier == 'nightly' || matrix.tier == 'chaos' }}
+      - name: Build desktop eval fixtures
+        if: matrix.area == 'desktop'
+        run: cargo build -p nessa-ssh-forward --example hold
       - name: Build enterprise eval fixtures
         if: matrix.area == 'enterprise'
         run: |

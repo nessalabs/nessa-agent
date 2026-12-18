@@ -1,5 +1,8 @@
 import assert from "node:assert/strict"
+import { mkdtempSync, rmSync } from "node:fs"
 import { readFile } from "node:fs/promises"
+import { tmpdir } from "node:os"
+import { join } from "node:path"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { createChatInWindow } from "../pages/workspace.ts"
 
@@ -103,9 +106,16 @@ export default story(
       saveButton.click(),
     ])
     assert.equal(download.suggestedFilename(), PUBLISHED_NAME)
-    const savedPath = await download.path()
-    assert.ok(savedPath, "download path available")
-    const bytes = await readFile(savedPath)
+    const saved = mkdtempSync(join(tmpdir(), "nessa-eval-download-"))
+    const bytes = await (async () => {
+      try {
+        const savedPath = join(saved, PUBLISHED_NAME)
+        await download.saveAs(savedPath)
+        return await readFile(savedPath)
+      } finally {
+        rmSync(saved, { recursive: true, force: true })
+      }
+    })()
     assert.equal(bytes.toString("utf8"), PUBLISHED_BODY)
     assert.equal(
       await page.locator("a[download]").count(),

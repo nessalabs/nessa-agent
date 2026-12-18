@@ -550,6 +550,7 @@ alone leaves them absent.
 | `fault.flags` | E3 | runtime guard mutations |
 | `fault.loginShell` | E3 | a stand-in login shell the gateway captures from |
 | `catalog.modelChoices` | E3 | model choices for agents that report none (`NESSA_EVAL_MODEL_CHOICES`) |
+| `catalog.agents` | E3 | catalog agents and their stand-in programs from the control folder (`catalog-agents.json`, `programs/`) |
 | `fault.partition` | E4 | cut a replica off Postgres |
 | `fault.agent` | E4 | crash or hang one mock agent once |
 | `effects.canary` | E3 | canary MCP server and filesystem sentinel |
@@ -682,7 +683,7 @@ what changed, and then writes what it applied to `seen/<process>.json`
 renaming it:
 
 ```json
-{"pid":4242,"features":["sim-clock","slow-store","flags","login-shell","model-choices"],"clock":3,"faults":2,"refused":[]}
+{"pid":4242,"features":["sim-clock","slow-store","flags","login-shell","model-choices","catalog-agents"],"clock":3,"faults":2,"refused":[]}
 ```
 
 The world counts a process as up only once the file names the pid it started

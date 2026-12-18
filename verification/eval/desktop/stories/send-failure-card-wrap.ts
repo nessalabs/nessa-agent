@@ -2,7 +2,7 @@ import assert from "node:assert/strict"
 import type { WebSocketRoute } from "playwright"
 import { gateway, mock, story, waitFor } from "../../src/index.ts"
 import { chatRow } from "../pages/rows.ts"
-import { createChatInWindow } from "../pages/workspace.ts"
+import { commandKey, createChatInWindow } from "../pages/workspace.ts"
 import { assertBeside, assertUnder, narrow, readWrap } from "../pages/wrap.ts"
 
 const CARD = ".agents-overview-peek [data-send-failure]"
@@ -60,7 +60,7 @@ export default story(
         await page.context().routeWebSocket(/\/browser\/session$/, refusesSubmit)
         await page.reload()
         await chatRow(page, chatId).first().waitFor({ timeout: 30_000 })
-        await page.keyboard.press("ControlOrMeta+Shift+KeyA")
+        await page.keyboard.press(`${await commandKey(page)}+Shift+KeyA`)
         await page.locator("[data-overview-listed]").waitFor({ timeout: 30_000 })
         const item = page.locator(`[data-overview-item="${chatId}"]`).first()
         if ((await item.count()) === 0)

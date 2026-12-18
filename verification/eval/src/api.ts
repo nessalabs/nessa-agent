@@ -37,6 +37,7 @@ export type Capability =
   | "fault.flags"
   | "fault.loginShell"
   | "catalog.modelChoices"
+  | "catalog.agents"
   | "fault.partition"
   | "fault.agent"
   | "effects.canary"

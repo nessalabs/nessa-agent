@@ -11,7 +11,7 @@ export default story(
   {
     rule: "AGENT-037",
     scenario: "digest-change-disables",
-    needs: ["world.local", "agent.mock"],
+    needs: ["world.local", "catalog.agents", "agent.mock"],
     world: {
       gateway: gateway.local(),
       agents: { codex: mock.codex() },
