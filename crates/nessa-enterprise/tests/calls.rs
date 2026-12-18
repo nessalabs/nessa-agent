@@ -957,6 +957,10 @@ async fn other_org_join_forbidden(kind: Kind) {
     assert_eq!(after.len(), before + 1);
     assert_eq!(after[before].actor(), &Actor::Organization(org("o1")));
     assert_eq!(
+        after[before].outcome(),
+        &AuditOutcome::Refused(Refusal::NotPermitted)
+    );
+    assert_eq!(
         side.store.holder_of(&org("o2")).await.unwrap(),
         Some(enterprise("solo-o2"))
     );
@@ -967,6 +971,7 @@ async fn missing_enterprise_unknown(kind: Kind) {
         return;
     };
     let calls = calls_over(side.store.clone(), side.store.clone());
+    let before = side.audit(&enterprise("ent-e")).await;
     let join = Call::Join {
         acceptance: acceptance_into("ent-missing", invite("invite-0"), &org("o1"), "solo-o1"),
         proof: [0; nessa_enterprise::domain::SIGNATURE_BYTES],
@@ -987,6 +992,11 @@ async fn missing_enterprise_unknown(kind: Kind) {
     assert_eq!(
         code_of(calls.answer(&admin_of("ent-missing"), admin, 1_000).await),
         ErrorCode::UnknownEnterprise
+    );
+    assert_eq!(side.audit(&enterprise("ent-e")).await, before);
+    assert_eq!(
+        side.store.holder_of(&org("o1")).await.unwrap(),
+        Some(enterprise("solo-o1"))
     );
 }
 
