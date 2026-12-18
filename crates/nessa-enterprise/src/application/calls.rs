@@ -1,6 +1,6 @@
 use crate::application::{
     Authority, BindAnswer, EnterpriseFeed, EnterpriseIdSource, EnterprisePolicyEvaluator,
-    EnterpriseSigner, EnterpriseStore, SignedView, StoreAnswer, ViewAnswer,
+    EnterpriseSigner, EnterpriseStore, LeaveWake, SignedView, StoreAnswer, ViewAnswer,
 };
 use crate::domain::{
     Acceptance, Actor, AdminSet, AuthorityAddress, AuthorityTlsRoots, Binding, Change, Digest,
@@ -177,6 +177,7 @@ pub struct AuthorityCalls {
     signer: Arc<dyn EnterpriseSigner>,
     address: AuthorityAddress,
     tls_roots: AuthorityTlsRoots,
+    leave_wake: Option<LeaveWake>,
 }
 
 fn refused(refusal: Refusal) -> Answer {
@@ -247,6 +248,7 @@ impl AuthorityCalls {
             signer,
             address,
             tls_roots,
+            leave_wake: None,
         }
     }
 
@@ -273,6 +275,11 @@ impl AuthorityCalls {
         let current = *self.address.tls_root_sha256();
         self.tls_roots = AuthorityTlsRoots::new(vec![current, next])?;
         Ok(self)
+    }
+
+    pub fn with_leave_wake(mut self, wake: LeaveWake) -> Self {
+        self.leave_wake = Some(wake);
+        self
     }
 
     pub fn address(&self) -> &AuthorityAddress {
@@ -448,18 +455,23 @@ impl AuthorityCalls {
             }
             other => {
                 let change = self.admin_change(other);
-                written(
-                    self.authority
-                        .apply(
-                            enterprise,
-                            expected,
-                            &Actor::Person(person.clone()),
-                            &change,
-                        )
-                        .await,
-                    ErrorCode::Conflict,
-                    Target::Named,
-                )
+                let answer = self
+                    .authority
+                    .apply(
+                        enterprise,
+                        expected,
+                        &Actor::Person(person.clone()),
+                        &change,
+                    )
+                    .await;
+                if matches!(answer, StoreAnswer::Committed(_)) {
+                    if let (Some(wake), Change::RemoveOrg { organization }) =
+                        (&self.leave_wake, &change)
+                    {
+                        wake.arm(enterprise.clone(), organization.clone());
+                    }
+                }
+                written(answer, ErrorCode::Conflict, Target::Named)
             }
         }
     }
@@ -536,13 +548,16 @@ impl AuthorityCalls {
             Ok(found) => found,
             Err(answer) => return answer,
         };
-        written(
-            self.authority
-                .apply_current(&enterprise, &Actor::Organization(caller.clone()), &change)
-                .await,
-            ErrorCode::Busy,
-            Target::Held,
-        )
+        let answer = self
+            .authority
+            .apply_current(&enterprise, &Actor::Organization(caller.clone()), &change)
+            .await;
+        if matches!(answer, StoreAnswer::Committed(_)) {
+            if let (Some(wake), Change::Leave { organization }) = (&self.leave_wake, &change) {
+                wake.arm(enterprise, organization.clone());
+            }
+        }
+        written(answer, ErrorCode::Busy, Target::Held)
     }
 
     fn admin_change(&self, change: AdminChange) -> Change {

@@ -889,6 +889,10 @@ impl EnterpriseStore for WithoutAudit {
     ) -> StoreRead<Option<EnterpriseRecord>> {
         self.0.record_at(enterprise, revision).await
     }
+
+    async fn leaving(&self) -> StoreRead<Vec<(EnterpriseId, OrganizationId, Milliseconds)>> {
+        self.0.leaving().await
+    }
 }
 
 async fn a_store_that_cannot_write_its_audit_reports_unavailable_and_nothing_commits(w: World) {
@@ -1172,6 +1176,10 @@ impl EnterpriseStore for Delayed {
         revision: Revision,
     ) -> StoreRead<Option<EnterpriseRecord>> {
         self.inner.record_at(enterprise, revision).await
+    }
+
+    async fn leaving(&self) -> StoreRead<Vec<(EnterpriseId, OrganizationId, Milliseconds)>> {
+        self.inner.leaving().await
     }
 }
 

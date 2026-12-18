@@ -187,6 +187,18 @@ impl EnterpriseStore for FaultyStore {
     ) -> StoreRead<Option<EnterpriseRecord>> {
         self.inner.record_at(enterprise, revision).await
     }
+
+    async fn leaving(
+        &self,
+    ) -> StoreRead<
+        Vec<(
+            EnterpriseId,
+            OrganizationId,
+            nessa_enterprise::domain::Milliseconds,
+        )>,
+    > {
+        self.inner.leaving().await
+    }
 }
 
 struct FaultyFeed {

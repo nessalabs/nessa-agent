@@ -19,6 +19,8 @@ sources:
   - crates/nessa-enterprise/src/domain/record.rs
   - crates/nessa-enterprise/src/infrastructure/sql/mod.rs
   - crates/nessa-enterprise/src/infrastructure/memory.rs
+  - crates/nessa-enterprise/src/application/leave_finish.rs
+  - crates/nessa-server/src/composition/enterprise_command.rs
 diagramLinks: {}
 model:
   spec: tla/services/enterprise/AuthorityLeaveFinish.tla

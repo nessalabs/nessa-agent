@@ -43,7 +43,7 @@ nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-o
 nessa-postgres = { path = "../nessa-postgres" }
 rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
 tempfile = "3"
-tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync"] }
+tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "test-util"] }
 zeroize = "=1.9.0"
 
 [[bin]]

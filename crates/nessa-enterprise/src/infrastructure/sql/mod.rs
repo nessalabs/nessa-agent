@@ -451,6 +451,28 @@ impl EnterpriseStore for SqlEnterpriseStore {
         })
         .await
     }
+
+    async fn leaving(
+        &self,
+    ) -> StoreRead<Vec<(EnterpriseId, OrganizationId, crate::domain::Milliseconds)>> {
+        self.blocking(move |store| {
+            store.read(|tx| {
+                let rows = tx.query("SELECT body FROM enterprise_records", params![])?;
+                let mut out = Vec::new();
+                for record in decoded(&rows)? {
+                    for row in record.orgs() {
+                        if row.state() == crate::domain::OrgState::Leaving {
+                            if let Some(due) = row.leave_due_at_ms() {
+                                out.push((record.id().clone(), row.organization().clone(), due));
+                            }
+                        }
+                    }
+                }
+                Ok(out)
+            })
+        })
+        .await
+    }
 }
 
 #[async_trait]
