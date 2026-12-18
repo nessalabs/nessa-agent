@@ -22,6 +22,8 @@ export const sampleAsks: Readonly<Record<string, OwnerAsk>> = {
         undo: "easy",
         pros: ["Headers are exact", "One file changes"],
         cons: ["Resets when the gateway restarts"],
+        detail:
+          "The gateway already sees every request before an agent runs, so it keeps one counter per client and writes all three headers from it.\n\n```mermaid\nsequenceDiagram\n  participant C as Client\n  participant G as Gateway\n  participant A as Agent\n  C->>G: request\n  G->>G: count + 1\n  alt under the limit\n    G->>A: run\n    A-->>G: result\n    G-->>C: 200, RateLimit-Remaining\n  else over the limit\n    G-->>C: 429, RateLimit-Reset\n  end\n```\n\nA restart forgets the count, which only ever lets a client in early, never late.",
       },
       {
         label: "In the event store",
@@ -30,6 +32,8 @@ export const sampleAsks: Readonly<Record<string, OwnerAsk>> = {
         undo: "costly",
         pros: ["Survives restarts", "Works with several gateways"],
         cons: ["A write on every request", "Needs a schema upgrade"],
+        detail:
+          "Every request appends to the event store before it runs. The count is right across restarts and across gateways, but each request now waits on a write, and the store needs a new table. Worth it once installs run more than one gateway; today none do.",
       },
       {
         label: "At the proxy",
@@ -45,7 +49,7 @@ export const sampleAsks: Readonly<Record<string, OwnerAsk>> = {
     reason:
       "There is one gateway per install today, and a restart forgetting the count only ever lets a client in early. Moving it later is a single function.",
     background:
-      "Clients that hit the limit get a bare `429` today, so the SDK retries at once and hits it again.\n\nThe RateLimit header draft asks for three headers:\n\n- `RateLimit-Limit`, the requests allowed in the window\n- `RateLimit-Remaining`, what is left\n- `RateLimit-Reset`, seconds until the window resets\n\nAll three must come from the same count, or a client is told it has room it does not have.",
+      'Clients that hit the limit get a bare `429` today, so the SDK retries at once and hits it again.\n\nThe RateLimit header draft asks for three headers:\n\n- `RateLimit-Limit`, the requests allowed in the window\n- `RateLimit-Remaining`, what is left\n- `RateLimit-Reset`, seconds until the window resets\n\nAll three must come from the same count, or a client is told it has room it does not have.\n\n```mermaid\nxychart-beta\n  title "429s a day, last week"\n  x-axis [Mon, Tue, Wed, Thu, Fri, Sat, Sun]\n  y-axis "429s" 0 --> 1400\n  bar [310, 420, 980, 1240, 870, 160, 120]\n```',
     steps: [
       "Read the 429 path in the gateway",
       "Found three places that could own the count",

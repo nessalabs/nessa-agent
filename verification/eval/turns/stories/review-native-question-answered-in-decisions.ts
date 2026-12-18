@@ -98,7 +98,7 @@ export default story(
       const text = (await shown.innerText()).replace(/\s+/g, " ")
       assert.ok(text.includes(`${index + 1} of ${QUESTION.fields.length}`))
       await shown
-        .locator(`[data-decisions-choice="${picks[index].label}"] input`)
+        .locator(`[data-decisions-choice="${picks[index].label}"]`)
         .click({ timeout: STEP_MS })
       await shown.locator("[data-decisions-send]").click({ timeout: STEP_MS })
       if (index < QUESTION.fields.length - 1) {

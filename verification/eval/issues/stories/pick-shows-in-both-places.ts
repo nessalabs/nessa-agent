@@ -46,8 +46,10 @@ export default story(
     await openDecisionsOn(page, asked.askId, abort)
     const onAsk = page.locator(`[data-decisions-decide="${asked.askId}"]`)
     assert.equal(
-      await onAsk.locator('[data-decisions-choice="Firefox first"] input').isChecked(),
-      true,
+      await onAsk
+        .locator('[data-decisions-choice="Firefox first"]')
+        .getAttribute("aria-checked"),
+      "true",
       "pick on the issue page did not show checked in Needs you",
     )
     await page.keyboard.press("Escape")
