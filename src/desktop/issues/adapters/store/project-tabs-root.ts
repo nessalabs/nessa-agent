@@ -266,9 +266,11 @@ function swapPanes(before: Root, after: Root): Root {
       ? places.tabPanes
       : { ...places.tabPanes, [from]: before.workspace.panes }
   const restored = Object.hasOwn(tabPanes, to) ? (tabPanes[to] ?? null) : null
+  const chrome = after.workspace.chrome
+  const sidebar = chrome.sidebar.folded ? { open: false, folded: false } : chrome.sidebar
   return {
     ...after,
-    workspace: { ...after.workspace, panes: restored },
+    workspace: { ...after.workspace, panes: restored, chrome: { ...chrome, sidebar } },
     issues: { ...after.issues, places: { ...places, tabPanes } },
   }
 }

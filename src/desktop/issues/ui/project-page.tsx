@@ -67,6 +67,8 @@ import {
   type Parking,
 } from "../model/parked-tabs"
 import { panesOf, type PaneLayout } from "../../split-panes/model/pane-layout"
+import { paneItemOf } from "../../workspace/model/pane-item"
+import { workspaceActions } from "../../workspace/adapters/store/slice"
 import { dragToZone, useParkDrag } from "./parked-drag"
 import {
   closeKeys,
@@ -915,20 +917,131 @@ function useTabLabel(
   }
 }
 
-function useTabPaneCount(project: string, id: string, selected: boolean): number {
+function useTabLayout(project: string, id: string, selected: boolean): PaneLayout | null {
   return useWorkspaceSelector((root) => {
     const places = (root as unknown as WithIssues).issues.places
-    if (selected && frontParked(places.parking) === null)
-      return panesCount(root.workspace.panes)
+    if (selected && frontParked(places.parking) === null) return root.workspace.panes
     const key = `${project}/${id}`
-    return Object.hasOwn(places.tabPanes, key)
-      ? panesCount(places.tabPanes[key] ?? null)
-      : 0
+    return Object.hasOwn(places.tabPanes, key) ? (places.tabPanes[key] ?? null) : null
   })
 }
 
-function panesCount(panes: PaneLayout | null): number {
-  return panes ? panesOf(panes).length : 0
+function TabPanesMenu({
+  layout,
+  at,
+  selected,
+  onSelectTab,
+  onDone,
+}: {
+  layout: PaneLayout
+  at: DOMRect
+  selected: boolean
+  onSelectTab: () => void
+  onDone: () => void
+}) {
+  const dispatch = useWorkspaceDispatch()
+  const [query, setQuery] = useState("")
+  const rows = useWorkspaceSelector(
+    (root) =>
+      panesOf(layout).map((pane) => {
+        const item = paneItemOf(pane.item)
+        const workspace = root.workspace
+        if (item?.kind === "session") {
+          const session = Object.hasOwn(workspace.sessions, item.sessionId)
+            ? workspace.sessions[item.sessionId]
+            : undefined
+          return {
+            key: pane.key,
+            title: session?.title ?? "New chat",
+            detail: session ? "Chat" : "Draft",
+          }
+        }
+        if (item?.kind === "terminal")
+          return { key: pane.key, title: "Terminal", detail: "" }
+        return { key: pane.key, title: "Pane", detail: "" }
+      }),
+    shallowEqualRows,
+  )
+  useEffect(() => {
+    const away = (event: PointerEvent) => {
+      if (!(event.target as HTMLElement).closest(".project-tab-panes")) onDone()
+    }
+    const escape = (event: globalThis.KeyboardEvent) => {
+      if (event.key === "Escape") onDone()
+    }
+    window.addEventListener("pointerdown", away)
+    window.addEventListener("keydown", escape)
+    return () => {
+      window.removeEventListener("pointerdown", away)
+      window.removeEventListener("keydown", escape)
+    }
+  }, [onDone])
+  const needle = query.trim().toLowerCase()
+  return createPortal(
+    <PopoverSurface
+      className="project-park-menu project-tab-panes"
+      role="menu"
+      aria-label="In this tab"
+      style={{ top: at.bottom + 8, left: Math.max(8, at.left - 8) }}
+    >
+      <div className="project-park-menu-head">
+        <p className="project-park-menu-title">In this tab</p>
+      </div>
+      {rows.length > 3 ? (
+        <input
+          className="project-park-search"
+          placeholder="Search this tab"
+          aria-label="Search this tab"
+          value={query}
+          autoFocus
+          onChange={(event) => setQuery(event.target.value)}
+        />
+      ) : null}
+      <div className="project-park-rows">
+        {rows
+          .filter((row) => !needle || row.title.toLowerCase().includes(needle))
+          .map((row) => (
+            <div
+              key={row.key}
+              className="project-park-row"
+              role="menuitem"
+              data-selected={(selected && layout.focused === row.key) || undefined}
+            >
+              <button
+                type="button"
+                className="project-park-row-open"
+                onClick={() => {
+                  if (!selected) onSelectTab()
+                  dispatch(workspaceActions.focusPane({ pane: row.key }))
+                  onDone()
+                }}
+              >
+                <span className="project-park-row-text">
+                  <span className="project-park-row-title">{row.title}</span>
+                  {row.detail ? (
+                    <span className="project-park-row-line">{row.detail}</span>
+                  ) : null}
+                </span>
+              </button>
+            </div>
+          ))}
+      </div>
+    </PopoverSurface>,
+    document.body,
+  )
+}
+
+function shallowEqualRows(
+  a: readonly { key: number; title: string; detail: string }[],
+  b: readonly { key: number; title: string; detail: string }[],
+): boolean {
+  return (
+    a.length === b.length &&
+    a.every(
+      (row, i) =>
+        row.key === b[i].key && row.title === b[i].title && row.detail === b[i].detail,
+    )
+  )
 }
 
 export function TabButton({
@@ -966,7 +1079,21 @@ export function TabButton({
   onHover?: (id: string) => void
   onUnhover?: () => void
 }) {
-  const paneCount = useTabPaneCount(project, id, selected)
+  const layout = useTabLayout(project, id, selected)
+  const paneCount = layout ? panesOf(layout).length : 0
+  const stackIcon = useRef<HTMLSpanElement>(null)
+  const [panesAt, setPanesAt] = useState<DOMRect | null>(null)
+  const focusedTitle = useWorkspaceSelector((root) => {
+    if (!layout || paneCount < 2) return null
+    const pane = panesOf(layout).find((each) => each.key === layout.focused)
+    const item = pane ? paneItemOf(pane.item) : null
+    if (item?.kind === "terminal") return "Terminal"
+    if (item?.kind !== "session") return null
+    return Object.hasOwn(root.workspace.sessions, item.sessionId)
+      ? (root.workspace.sessions[item.sessionId]?.title ?? null)
+      : "New chat"
+  })
+  const shownLabel = focusedTitle ?? label
   return (
     <div
       role="tab"
@@ -981,7 +1108,7 @@ export function TabButton({
       data-audible={audible || undefined}
       data-agent={agent ? "active" : undefined}
       data-private={privateTab || undefined}
-      title={onHover ? undefined : label}
+      title={onHover ? undefined : shownLabel}
       aria-describedby={described ? cardId(project, id) : undefined}
       onPointerEnter={onHover ? () => onHover(id) : undefined}
       onPointerLeave={onUnhover}
@@ -1002,13 +1129,33 @@ export function TabButton({
       }}
     >
       <span
+        ref={stackIcon}
         className="project-tab-icon"
-        data-stacked={paneCount > 1 || undefined}
+        data-stacked={paneCount > 1 ? Math.min(paneCount, 3) : undefined}
         title={paneCount > 1 ? `${paneCount} side by side` : undefined}
+        onClick={
+          paneCount > 1
+            ? (event) => {
+                event.stopPropagation()
+                setPanesAt(
+                  panesAt ? null : (stackIcon.current?.getBoundingClientRect() ?? null),
+                )
+              }
+            : undefined
+        }
       >
         {icon}
       </span>
-      <span className="project-tab-label">{label}</span>
+      {panesAt && layout ? (
+        <TabPanesMenu
+          layout={layout}
+          at={panesAt}
+          selected={selected}
+          onSelectTab={() => onSelect(id)}
+          onDone={() => setPanesAt(null)}
+        />
+      ) : null}
+      <span className="project-tab-label">{shownLabel}</span>
       {audible ? (
         <DesktopIcon
           name="speaker"
@@ -1089,8 +1236,11 @@ function ParkedDock({
   const parkingTab = drag.kind === "tab"
   const count = parking.parked.length
   const shownParked = frontParked(parking)
-  const faces = faceGroups(parking.parked).slice(0, dockFaces)
-  const extra = count - faces.reduce((sum, group) => sum + group.size, 0)
+  const faces = faceGroups(
+    parking.parked.filter((each) => each.key !== shownParked?.key),
+  ).slice(0, dockFaces)
+  const extra =
+    count - (shownParked ? 1 : 0) - faces.reduce((sum, group) => sum + group.size, 0)
   if (count === 0 && listOpen) setListOpen(false)
   useEffect(() => {
     if (!listOpen) {
@@ -1143,18 +1293,25 @@ function ParkedDock({
           }}
         >
           {shownParked ? (
+            <ParkedFace
+              each={shownParked}
+              favicon={favicons.get(shownParked.key)}
+              selected
+            />
+          ) : null}
+          {shownParked ? (
             <ParkedFrontLabel
               each={shownParked}
               favicon={favicons.get(shownParked.key)}
             />
           ) : null}
-          <span className="project-park-faces">
-            {faces.map(({ each, keys }) => (
+          <span className="project-park-faces" data-tucked={shownParked ? "" : undefined}>
+            {faces.map(({ each }) => (
               <ParkedFace
                 key={each.key}
                 each={each}
                 favicon={favicons.get(each.key)}
-                selected={parking.front !== null && keys.includes(parking.front)}
+                selected={false}
               />
             ))}
           </span>
