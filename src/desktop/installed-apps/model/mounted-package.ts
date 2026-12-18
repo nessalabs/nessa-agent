@@ -334,10 +334,10 @@ export async function prepareMountedPackage(
   const mediaRewritten = rewriteOutsideRawBlocks(html, (chunk) => {
     let next = chunk
     const mediaPattern =
-      /(<(?:img|source|audio|video)\b[^>]*\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'))/gi
+      /(<(?:img|source|audio|video)\b[^>]*\ssrc\s*=\s*(?:"([^"]*)"|'([^']*)'|([^\s"'=<>`]+)))/gi
     for (const match of [...next.matchAll(mediaPattern)]) {
       const full = match[0]
-      const src = match[2] ?? match[3]
+      const src = match[2] ?? match[3] ?? match[4]
       if (!src || isInlineMediaDataUri(src)) continue
       const target = resolvePackageRef(manifest.entrypoint, src)
       if (!target) return { kind: "refused", reason: "unresolvable_asset" }
@@ -347,9 +347,9 @@ export async function prepareMountedPackage(
       const bytes = held.get(target)
       if (!bytes || !mime) return { kind: "refused", reason: "unresolvable_asset" }
       const dataUri = `data:${mime};base64,${encodeBase64(bytes)}`
-      const quote = match[2] !== undefined ? '"' : "'"
+      const quote = match[3] !== undefined ? "'" : '"'
       const replaced = full.replace(
-        /\ssrc\s*=\s*(?:"[^"]*"|'[^']*')/i,
+        /\ssrc\s*=\s*(?:"[^"]*"|'[^']*'|[^\s"'=<>`]+)/i,
         () => ` src=${quote}${dataUri}${quote}`,
       )
       next = next.replace(full, () => replaced)
@@ -394,7 +394,18 @@ export async function prepareMountedPackage(
       if (css === null) return { kind: "refused", reason: "invalid_manifest" }
       const rewrittenCss = rewriteCssAssetUrls(css, target, held)
       if (typeof rewrittenCss !== "string") return rewrittenCss
-      const inlined = `<style>${escapeCloseTag(rewrittenCss, "style")}</style>`
+      const styleAttrs: string[] = []
+      const media = readAttr(attrs, "media")
+      if (media) {
+        const escapedMedia = media.replace(/&/g, "&amp;").replace(/"/g, "&quot;")
+        styleAttrs.push(`media="${escapedMedia}"`)
+      }
+      if (/(?:^|\s)disabled(?:\s*=|\s|$)/i.test(attrs)) {
+        styleAttrs.push("disabled")
+      }
+      const openTag =
+        styleAttrs.length > 0 ? `<style ${styleAttrs.join(" ")}>` : "<style>"
+      const inlined = `${openTag}${escapeCloseTag(rewrittenCss, "style")}</style>`
       next = next.replace(full, () => inlined)
     }
     return next
