@@ -84,7 +84,7 @@ def build(codes, transport):
     defs["ViewTeam"]=obj({"organization":ref("OrganizationId"),"group":ref("GroupId"),"name":ref("TeamName")})
     defs["ViewTeamMembers"]=obj({"organization":ref("OrganizationId"),"group":ref("GroupId"),"members":arr(ref("PersonId"),10000,None,True)})
     defs["ViewOffer"]=obj({"resourceOrg":ref("OrganizationId"),"subject":ref("ShareSubject"),"offerRevision":ref("Counter")})
-    defs["ViewInvite"]=obj({"invite":ref("InviteRef"),"organizationName":ref("OrgName"),"issuedBy":ref("PersonId"),"expiresAtMs":ref("Milliseconds")})
+    defs["ViewInvite"]=obj({"invite":ref("InviteRef"),"organizationName":ref("OrgName"),"issuedBy":{"oneOf":[ref("PersonId"),{"type":"null"}]},"expiresAtMs":ref("Milliseconds")})
     defs["Recovery"]=obj({"organization":ref("OrganizationId"),"person":ref("PersonId"),"atRevision":ref("Revision"),"requestedBy":ref("PersonId")})
     defs["EnterpriseView"]=obj({"enterprise":ref("EnterpriseId"),"name":ref("EnterpriseName"),"ofOne":{"type":"boolean","description":"True for an enterprise of one, derived from who administers the enterprise (the organization's own admins); never stored."},"organization":ref("OrganizationId"),"revision":ref("Revision"),"issuedAtMs":ref("Milliseconds"),"maxAgeMs":ref("Milliseconds"),
       "identity":ref("IdentitySource"),"policy":ref("OrgPolicy"),"orgs":arr(ref("OrgEntry"),None,None,True),"people":arr(ref("Person"),None,None,True),"memberships":arr(ref("Membership"),None,None,True),

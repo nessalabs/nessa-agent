@@ -367,7 +367,7 @@ struct WireRecovery {
 struct WireViewInvite {
     invite: String,
     organization_name: String,
-    issued_by: String,
+    issued_by: Option<String>,
     expires_at_ms: u64,
 }
 
@@ -1330,7 +1330,7 @@ fn wire_view(view: &EnterpriseView) -> WireView {
                 .map(|invite| WireViewInvite {
                     invite: invite.invite.as_str().to_owned(),
                     organization_name: invite.organization_name.as_str().to_owned(),
-                    issued_by: invite.issued_by.as_str().to_owned(),
+                    issued_by: invite.issued_by.as_ref().map(|id| id.as_str().to_owned()),
                     expires_at_ms: invite.expires_at_ms.get(),
                 })
                 .collect()
@@ -1487,7 +1487,7 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
             Ok(ViewInvite {
                 invite: domain(InviteRef::parse(invite.invite))?,
                 organization_name: domain(OrgName::new(invite.organization_name))?,
-                issued_by: person_id(invite.issued_by)?,
+                issued_by: invite.issued_by.map(person_id).transpose()?,
                 expires_at_ms: instant(invite.expires_at_ms)?,
             })
         })

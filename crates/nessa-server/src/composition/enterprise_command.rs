@@ -329,27 +329,8 @@ async fn issue_authority_invite(
         organization_name: organization_name.clone(),
         expires_at_ms,
     };
-    let issuer_admin = record
-        .admins()
-        .iter()
-        .find(|id| {
-            record
-                .person(id)
-                .is_some_and(|p| p.standing() == nessa_enterprise::domain::Standing::Active)
-        })
-        .cloned()
-        .ok_or_else(|| {
-            RunError::Agent(
-                "nessa enterprise: enterprise has no active admin to issue invite".into(),
-            )
-        })?;
     let revision = match authority
-        .apply(
-            enterprise,
-            record.revision(),
-            &Actor::Person(issuer_admin),
-            &change,
-        )
+        .apply(enterprise, record.revision(), &Actor::Authority, &change)
         .await
     {
         StoreAnswer::Committed(revision) => revision,

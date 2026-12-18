@@ -19,7 +19,7 @@ pub const MAX_KEPT_ROTATIONS: usize = 8;
 pub struct ViewInvite {
     pub invite: InviteRef,
     pub organization_name: OrgName,
-    pub issued_by: PersonId,
+    pub issued_by: Option<PersonId>,
     pub expires_at_ms: Milliseconds,
 }
 
