@@ -98,6 +98,7 @@ export function dragToZone(
     }
   }
   const move = (at: PointerEvent) => {
+    if (at.pointerId !== pointer) return
     if (!moving && Math.hypot(at.clientX - startX, at.clientY - startY) < threshold)
       return
     if (!moving) capture()
@@ -118,6 +119,7 @@ export function dragToZone(
     })
   }
   const end = (at: PointerEvent) => {
+    if (at.pointerId !== pointer) return
     release()
     const dropped = moving && overZone(zone, at.clientX, at.clientY)
     const awayDrop =
@@ -151,7 +153,8 @@ export function dragToZone(
     if (dropped) onDrop()
     else if (awayDrop) elsewhere?.onDrop()
   }
-  const cancel = () => {
+  const cancel = (at: PointerEvent) => {
+    if (at.pointerId !== pointer) return
     release()
     set({ kind: "idle" })
   }

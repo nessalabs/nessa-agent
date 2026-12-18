@@ -41,7 +41,8 @@ use nessa_protocol::product::generated::{
     ApprovalMode, Channel as WireChannel, ChannelCreateParams, ChannelCreateResult,
     ChannelErrorCode, ChannelFolderPack, ChannelFolderPackParams, ChannelFolderPackResult,
     ChannelFolderReadParams, ChannelFolderReadResult, ChannelFolderSeedParams,
-    ChannelFolderSeedResult, ChannelListParams, ChannelListResult, ChannelPlace as WirePlace,
+    ChannelFolderSeedResult, ChannelIcon, ChannelIconParams,
+    ChannelIconResult, ChannelListParams, ChannelListResult, ChannelPlace as WirePlace,
     ChannelSetCoordinatorParams, ChannelSetCoordinatorResult, ChannelSetHomeParams,
     ChannelSetHomeResult, ChannelTwin as WireTwin, ChannelTwinOf as WireTwinOf,
     OwnerTransferParams, OwnerTransferResult, WorkOwner,
@@ -316,6 +317,24 @@ pub(super) async fn dispatch(
                     &frame.id,
                     &ChannelFolderReadResult {
                         data: base64::engine::general_purpose::STANDARD.encode(piece),
+                    },
+                ),
+                Err(error) => refused(&frame.id, error),
+            }
+        }
+        "channel.icon" => {
+            let Some(channel) = serde_json::from_value::<ChannelIconParams>(frame.params)
+                .ok()
+                .and_then(|params| ChannelId::new(&params.channel_id).ok())
+            else {
+                return failure(&frame.id, ChannelErrorCode::InvalidRequest.as_str());
+            };
+            let caller = super::conversation::caller(session, frame.id.clone());
+            match service.channel_icon(&caller, &channel).await {
+                Ok(found) => success(
+                    &frame.id,
+                    &ChannelIconResult {
+                        icon: found.and_then(|bytes| fitted_icon(&bytes)),
                     },
                 ),
                 Err(error) => refused(&frame.id, error),
@@ -637,3 +656,68 @@ fn refused(request_id: &str, error: ChannelError) -> OutgoingMessage {
 #[cfg(test)]
 #[path = "../../tests/product/channel.rs"]
 mod tests;
+
+/// The most bytes an icon is sent with, and the longest edge it is fitted to.
+const ICON_BYTES: u64 = 64 * 1024;
+const ICON_EDGE_PX: u32 = 128;
+
+/// A found picture as the wire carries it: a raster one fitted to
+/// [`ICON_EDGE_PX`] and [`ICON_BYTES`], an SVG one as it is when it is small
+/// enough. Anything else, or one that cannot be read, is no icon.
+fn fitted_icon(bytes: &[u8]) -> Option<ChannelIcon> {
+    let engine = base64::engine::general_purpose::STANDARD;
+    if is_svg(bytes) {
+        return (bytes.len() as u64 <= ICON_BYTES).then(|| ChannelIcon {
+            media_type: "image/svg+xml".to_owned(),
+            data: engine.encode(bytes),
+        });
+    }
+    let limits = nessa_images::Limits::new(
+        vec![nessa_images::Encoding::Png, nessa_images::Encoding::Jpeg],
+        ICON_BYTES,
+        ICON_EDGE_PX,
+    )
+    .ok()?;
+    let fitted = nessa_images::normalize(bytes, &limits).ok()?;
+    if !matches!(
+        fitted.encoding,
+        nessa_images::Encoding::Png | nessa_images::Encoding::Jpeg
+    ) {
+        return None;
+    }
+    Some(ChannelIcon {
+        media_type: fitted.encoding.media_type().to_owned(),
+        data: engine.encode(&fitted.bytes),
+    })
+}
+
+fn is_svg(bytes: &[u8]) -> bool {
+    let head = &bytes[..bytes.len().min(1024)];
+    let Ok(text) = std::str::from_utf8(head) else {
+        return false;
+    };
+    let text = text.trim_start_matches('\u{feff}').trim_start();
+    (text.starts_with("<svg") || text.starts_with("<?xml") || text.starts_with("<!--"))
+        && text.contains("<svg")
+}
+
+#[cfg(test)]
+mod icon_tests {
+    use super::*;
+
+    #[test]
+    fn an_svg_passes_as_it_is_and_a_large_one_is_no_icon() {
+        let small = br#"<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 1 1"/>"#;
+        let icon = fitted_icon(small).expect("a small svg is an icon");
+        assert_eq!(icon.media_type, "image/svg+xml");
+        let mut large = b"<svg>".to_vec();
+        large.resize(70_000, b' ');
+        assert!(fitted_icon(&large).is_none());
+    }
+
+    #[test]
+    fn something_that_is_no_picture_is_no_icon() {
+        assert!(fitted_icon(b"not a picture").is_none());
+        assert!(!is_svg(b"<html><svg/></html>"));
+    }
+}

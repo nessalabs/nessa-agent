@@ -2,31 +2,26 @@ import { memo, type CSSProperties } from "react"
 import { agentMarkDrawing } from "../../../onboarding/ui/agent-mark"
 import type { AgentId } from "../../../onboarding/model/onboarding"
 import { DesktopIcon } from "../icons"
-import { projectMockOn } from "../../model/project-mock"
-import nessaMark from "../../../../src-tauri/icons/nessa-icon.svg"
+import { useProjectIcon } from "./project-icons"
 import "./app-face.css"
 
 export type FaceKind =
   | { readonly kind: "agent"; readonly agent: AgentId }
   | { readonly kind: "terminal" }
   | { readonly kind: "draft" }
-  | { readonly kind: "project"; readonly name: string; readonly icon: string | null }
+  | { readonly kind: "project"; readonly id: string; readonly name: string }
 
 export function faceKey(face: FaceKind): string {
   if (face.kind === "agent") return `agent:${face.agent}`
-  if (face.kind === "project") return `project:${face.name}`
+  if (face.kind === "project") return `project:${face.id}`
   return face.kind
 }
 
-export function projectFace(name: string): FaceKind {
-  return {
-    kind: "project",
-    name,
-    icon: projectMockOn && name === "desktop-app" ? nessaMark : null,
-  }
+export function projectFace(id: string, name: string): FaceKind {
+  return { kind: "project", id, name }
 }
 
-function hueOf(name: string): number {
+export function hueOf(name: string): number {
   let hash = 0
   for (const char of name) hash = (hash * 31 + char.charCodeAt(0)) % 360
   return hash
@@ -49,12 +44,13 @@ export const AppFace = memo(function AppFace({
   }
   const live = working || undefined
   const glyph = { width: Math.round(size * 0.62), height: Math.round(size * 0.62) }
+  const icon = useProjectIcon(face.kind === "project" ? face.id : undefined)?.src
   if (face.kind === "project") {
-    if (face.icon)
+    if (icon)
       return (
         <span className="app-face" data-face="image" data-working={live} style={style}>
           <img
-            src={face.icon}
+            src={icon}
             alt=""
             draggable={false}
             style={{

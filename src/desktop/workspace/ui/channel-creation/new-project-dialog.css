@@ -174,8 +174,6 @@
   }
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .new-project-resource {
-    animation: none;
-  }
+:root[data-motion="reduced"] .new-project-resource {
+  animation: none;
 }

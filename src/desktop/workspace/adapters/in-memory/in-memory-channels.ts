@@ -22,8 +22,10 @@ export interface InMemoryChannels extends ChannelSource {
 
 export function inMemoryChannels({
   add,
+  icons = {},
 }: {
   add: (channel: Omit<Channel, "sectionId">) => Channel
+  icons?: Readonly<Record<string, string>>
 }): InMemoryChannels {
   const calls: { requestId: string; draft: ChannelDraft }[] = []
   const made = new Map<string, Channel>()
@@ -32,6 +34,9 @@ export function inMemoryChannels({
     calls,
     refuse(failure) {
       refusal = failure
+    },
+    readIcon(channelId) {
+      return Promise.resolve(Object.hasOwn(icons, channelId) ? (icons[channelId] ?? null) : null)
     },
     create(draft, requestId) {
       calls.push({ requestId, draft })

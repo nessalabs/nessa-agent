@@ -327,6 +327,36 @@ export function dropSession(
   return outcome ? arranged(opened(state, item), outcome) : state
 }
 
+function qualifiedDraft(state: WorkspaceState, channelId: string, draftId: string): string {
+  const project = channelOf(state, channelId)
+  return parseRemoteQualifiedId(draftId) !== null
+    ? draftId
+    : qualifyEntityId(
+        project ? homeGateway(project) : parseQualifiedId(channelId).gatewayId,
+        draftId,
+      )
+}
+
+/**
+ * The session a `createDraft` with these values shows: the draft kept in the
+ * channel when `restore` finds one, otherwise the new draft's own id as it is
+ * kept. `null` when no draft can be made there.
+ */
+export function draftShown(
+  state: WorkspaceState,
+  {
+    draftId,
+    channelId,
+    model,
+    restore = false,
+  }: { draftId: string; channelId?: string; model?: ModelRef; restore?: boolean },
+): string | null {
+  const home = draftHome(state, { channelId, model })
+  if (!home) return null
+  const kept = restore ? keptDraftIn(state, home.channelId) : undefined
+  return kept ?? qualifiedDraft(state, home.channelId, draftId)
+}
+
 /**
  * Starts a new session as a draft: in `target` (the focused pane), or beside
  * it when `beside` names a side. A split asked for when the workspace is full
@@ -359,14 +389,7 @@ export function createDraft(
   const side = state.panes ? beside : undefined
   const home = draftHome(state, { channelId, model })
   if (!home) return state
-  const project = channelOf(state, home.channelId)
-  const qualifiedDraftId =
-    parseRemoteQualifiedId(draftId) !== null
-      ? draftId
-      : qualifyEntityId(
-          project ? homeGateway(project) : parseQualifiedId(home.channelId).gatewayId,
-          draftId,
-        )
+  const qualifiedDraftId = qualifiedDraft(state, home.channelId, draftId)
   if (showable(state, sessionItem(qualifiedDraftId))) return state
   const kept = restore ? keptDraftIn(state, home.channelId) : undefined
   if (kept)

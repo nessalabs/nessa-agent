@@ -45,10 +45,16 @@ export function AddressBar({
   const [editing, setEditing] = useState(false)
   const [text, setText] = useState("")
   const [at, setAt] = useState(0)
-  const [visits, setVisits] = useState<readonly Visit[]>([])
+  const [found, setFound] = useState<{ query: string; visits: readonly Visit[] }>({
+    query: "",
+    visits: [],
+  })
+  const [chose, setChose] = useState(false)
   const input = useRef<HTMLInputElement>(null)
   const asked = useRef(0)
   const list = useId()
+  const query = text === url ? "" : text.trim()
+  const visits = found.query === query ? found.visits : []
   const rows = editing
     ? addressRows(text === url ? "" : text, {
         template,
@@ -62,14 +68,17 @@ export function AddressBar({
   const shown = Math.min(at, Math.max(rows.length - 1, 0))
   const lookup = (value: string) => {
     const ask = ++asked.current
-    void find(value === url ? "" : value.trim()).then((found) => {
-      if (ask === asked.current) setVisits(found)
+    const wanted = value === url ? "" : value.trim()
+    void find(wanted).then((visits) => {
+      if (ask === asked.current) setFound({ query: wanted, visits })
     })
   }
   const edit = () => {
     onPrepare?.()
     setText(url)
     setAt(0)
+    setChose(false)
+    if (editing) input.current?.select()
     setEditing(true)
     lookup(url)
   }
@@ -82,7 +91,7 @@ export function AddressBar({
   const stop = () => {
     asked.current += 1
     setEditing(false)
-    setVisits([])
+    setFound({ query: "", visits: [] })
   }
   const pick = (row: AddressRow) => {
     stop()
@@ -133,6 +142,7 @@ export function AddressBar({
         onChange={(event) => {
           setText(event.target.value)
           setAt(0)
+          setChose(false)
           lookup(event.target.value)
         }}
         onBlur={stop}
@@ -147,11 +157,12 @@ export function AddressBar({
             event.preventDefault()
             const step = event.key === "ArrowDown" ? 1 : -1
             setAt((shown + step + rows.length) % rows.length)
+            setChose(true)
           } else if (event.key === "Enter") {
             event.preventDefault()
             const row = rows[shown]
-            if (row) pick(row)
-            else if (text.trim() === url) stop()
+            if (text.trim() === url && !chose) stop()
+            else if (row) pick(row)
           }
         }}
       />

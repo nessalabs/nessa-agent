@@ -106,7 +106,7 @@ export function NewProjectIssueSource({
   repository: string | undefined
   disabled: boolean
   onChange: (repository: string | undefined) => void
-  onKeyDown: (event: KeyboardEvent<HTMLElement>) => void
+  onKeyDown?: (event: KeyboardEvent<HTMLElement>) => void
 }) {
   const repositories = useRepositories(gatewayId)
   const options = sourceOptions(repositories, repository)

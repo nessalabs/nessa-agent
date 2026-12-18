@@ -43,6 +43,16 @@ export function addressRows(
 
 const titleBreak = /\s+[·|–—-]\s+|\s+\/\s+/
 
+function letters(text: string): string {
+  return text.toLowerCase().replace(/[^\p{L}\p{N}]/gu, "")
+}
+
+function namesHost(site: string, host: string): boolean {
+  const labels = host.split(".")
+  const name = labels.length > 1 ? labels.at(-2) : labels[0]
+  return name !== undefined && letters(site) !== "" && letters(site) === letters(name)
+}
+
 export function shownAddress(
   url: string,
   title: string | null,
@@ -54,7 +64,7 @@ export function shownAddress(
   const label = title?.trim() ?? ""
   if (!label || label.toLowerCase() === host.toLowerCase()) return { host, rest: "" }
   const parts = label.split(titleBreak).filter(Boolean)
-  if (parts.length < 2) return { host: label, rest: "" }
   const site = parts.at(-1) ?? label
+  if (!namesHost(site, host)) return { host, rest: label }
   return { host: site, rest: parts.slice(0, -1).join(" / ") }
 }

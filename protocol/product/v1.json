@@ -849,7 +849,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 327,
+          "maxItems": 328,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -15985,6 +15985,51 @@
         }
       },
       "required": ["data"]
+    },
+    "ChannelIconParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "Find a channel's icon (channel.icon): the picture its folder and resources most likely use as the project's own, an app icon, a web manifest or favicon, or a logo. Answered to whoever may use the channel.",
+      "properties": {
+        "channelId": {
+          "type": "string",
+          "minLength": 7,
+          "maxLength": 13,
+          "pattern": "^(default|ch_[a-z2-7]{10})$",
+          "description": "The channel whose icon is asked for."
+        }
+      },
+      "required": ["channelId"]
+    },
+    "ChannelIcon": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "A channel's icon, fitted to at most 128 px a side.",
+      "properties": {
+        "mediaType": {
+          "type": "string",
+          "enum": ["image/png", "image/jpeg", "image/svg+xml"],
+          "description": "What the bytes are, read from the bytes themselves."
+        },
+        "data": {
+          "type": "string",
+          "maxLength": 87384,
+          "description": "The picture's bytes, base64 with padding: at most 65,536 of them."
+        }
+      },
+      "required": ["mediaType", "data"]
+    },
+    "ChannelIconResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "The channel's icon, or null when its folder and resources hold none that looks like one.",
+      "properties": {
+        "icon": {
+          "anyOf": [{ "$ref": "#/$defs/ChannelIcon" }, { "type": "null" }],
+          "description": "The icon found, or null."
+        }
+      },
+      "required": ["icon"]
     },
     "ChannelFolderSeedParams": {
       "type": "object",

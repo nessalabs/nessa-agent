@@ -11,7 +11,7 @@ import {
 import { SearchField } from "@nessa-ui/react/search-field"
 import type { BrowserControls } from "../../browser/browser-view"
 import { engineLabel, templateOf, useSearchEngine } from "../../browser/search-engine"
-import { listHistory, listenHistory, type Visit } from "../../browser/browser-everyday"
+import { listHistory, listenHistory, type Visit, type VisitRow } from "../../browser/browser-everyday"
 import { browserFavicons } from "../../browser/favicon-cache"
 import { useNewTabRecentsPreference } from "../../adapters/window-preferences"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
@@ -303,9 +303,9 @@ export function NewTab({
               <>
                 <h2 className="project-new-tab-head">Recent</h2>
                 <div className="project-new-tab-recent">
-                  {recent.slice(0, 6).map((visit, index) => (
+                  {recent.slice(0, 6).map((visit) => (
                     <ListRow
-                      key={`${index}:${visit.url}`}
+                      key={visit.id}
                       as="button"
                       className="project-new-tab-row"
                       data-row="visit"
@@ -378,8 +378,11 @@ function Tile({
   )
 }
 
-function useVisits(query: string): readonly Visit[] {
-  const [visits, setVisits] = useState<readonly Visit[]>([])
+function useVisits(query: string): readonly VisitRow[] {
+  const [found, setFound] = useState<{ query: string; visits: readonly VisitRow[] }>({
+    query: "",
+    visits: [],
+  })
   const [epoch, setEpoch] = useState(0)
   useLayoutEffect(() => {
     let live = true
@@ -395,14 +398,15 @@ function useVisits(query: string): readonly Visit[] {
   }, [])
   useLayoutEffect(() => {
     let live = true
-    void listHistory(query.trim()).then((page) => {
-      if (live) setVisits(page?.rows.slice(0, 6) ?? [])
+    const wanted = query.trim()
+    void listHistory(wanted).then((page) => {
+      if (live) setFound({ query: wanted, visits: page?.rows.slice(0, 6) ?? [] })
     })
     return () => {
       live = false
     }
   }, [query, epoch])
-  return visits
+  return found.query === query.trim() ? found.visits : []
 }
 
 function SiteIcon({ url }: { url: string }) {

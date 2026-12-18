@@ -54,6 +54,7 @@ import { IssuesList } from "./issues-list"
 import { useFollowProject, useIssues } from "./issues-context"
 import { ThreadPicker } from "./thread-picker"
 import { IssuePeek, NoRows, phaseWords, typedOutsideAField } from "./issues-parts"
+import { ProjectsPage } from "./projects-page"
 import "./issues.css"
 import { useWidth } from "./use-width"
 import { AllIssuesView } from "./issues-all"
@@ -142,6 +143,7 @@ function InsetContent({
       />
     )
   }
+  if (shown.kind === "projects") return <ProjectsPage />
   return <div className="issues-panes">{panes}</div>
 }
 

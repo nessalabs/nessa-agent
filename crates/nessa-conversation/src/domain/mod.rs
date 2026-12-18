@@ -50,6 +50,8 @@ pub use scheduled_message::{
     ObservedUsageLimit, OpenContinuation,
 };
 pub use value_objects::{
+    choose_icon, looks_like_picture, rank_icon, walks_into, IconCandidate, MAX_ICON_DEPTH,
+    MAX_ICON_ENTRIES, MAX_ICON_FILE_BYTES,
     Capabilities, Capability, Channel, ChannelDefaults, ChannelFolder, ChannelId, ChannelName,
     ChannelNotes, ChannelParts, ChannelPath, ChannelPlace, ChannelRefusal, ChannelRequest,
     ChannelResources, ChannelTwin, Cloud, ConversationDeletion, DefaultCoordinator,

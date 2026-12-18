@@ -313,3 +313,15 @@ export function createChannel(): WorkspaceCommand<Promise<string | undefined>> {
     }
   }
 }
+
+/** The project's icon as its gateway finds it, or null when it has none. */
+export function readProjectIcon({
+  channelId,
+}: {
+  channelId: string
+}): WorkspaceCommand<Promise<string | null>> {
+  return async (_dispatch, _getState, { channels }) => {
+    if (!channels?.readIcon) return null
+    return channels.readIcon(channelId)
+  }
+}

@@ -32,12 +32,20 @@ describe("addressRows", () => {
 })
 
 describe("shownAddress", () => {
-  it("shows the site's name first, then the page", () => {
+  it("shows the site's name first, then the page, only when the name is the host's", () => {
     expect(
       shownAddress("https://docs.nessalabs.com/guides/projects", "Projects · Nessa Docs"),
     ).toEqual({
-      host: "Nessa Docs",
-      rest: "Projects",
+      host: "docs.nessalabs.com",
+      rest: "Projects · Nessa Docs",
+    })
+    expect(shownAddress("https://evil.example/login", "Sign in · Google")).toEqual({
+      host: "evil.example",
+      rest: "Sign in · Google",
+    })
+    expect(shownAddress("https://evil-x.com/", "X")).toEqual({
+      host: "evil-x.com",
+      rest: "X",
     })
     expect(shownAddress("https://x.com/home", "Home / X")).toEqual({
       host: "X",

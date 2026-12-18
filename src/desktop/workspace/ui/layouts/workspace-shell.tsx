@@ -13,7 +13,11 @@
  * This component coordinates. The orchestration is `useWorkspaceWindow`; the
  * markup is `WorkspaceLayout`.
  */
+import { useCallback } from "react"
 import type { HostKind } from "../../../../host/features"
+import { ProjectIconsProvider } from "../../../ui/app-face/project-icons"
+import { readProjectIcon } from "../../adapters/store/channel-commands"
+import { useWorkspaceDispatch } from "../../adapters/store/hooks"
 import { useWorkspaceWindow } from "./use-workspace-window"
 import { WorkspaceLayout, type SidebarRegion } from "./workspace-layout"
 
@@ -28,5 +32,14 @@ export function WorkspaceShell({
   hostKind: HostKind
   browserSurface: boolean
 }) {
-  return <WorkspaceLayout {...useWorkspaceWindow({ region, hostKind, browserSurface })} />
+  const dispatch = useWorkspaceDispatch()
+  const loadIcon = useCallback(
+    (channelId: string) => dispatch(readProjectIcon({ channelId })),
+    [dispatch],
+  )
+  return (
+    <ProjectIconsProvider value={loadIcon}>
+      <WorkspaceLayout {...useWorkspaceWindow({ region, hostKind, browserSurface })} />
+    </ProjectIconsProvider>
+  )
 }

@@ -1,5 +1,6 @@
 import { AppFace, projectFace } from "../../ui/app-face/app-face"
 import {
+  useMemo,
   useRef,
   useState,
   type CSSProperties,
@@ -36,14 +37,16 @@ import { projectGroups, shows, type Computer } from "../model/computers"
 import { gatewayStatusLabel, readsFrom } from "../../workspace/model/gateway-id"
 import { ComputerSwitch } from "./computer-switch"
 import { useComputers } from "./computers"
-import { projectMockOn } from "../../model/project-mock"
 import { GeneralTabs, SectionFold, useGeneralShown } from "./general-tabs"
+import { usePinnedProjects } from "./pinned-projects"
+import { sidebarProjects } from "../model/pinned-projects"
 import "./issues-sidebar.css"
 
-type Place = "tasks" | { project: string }
+type Place = "tasks" | "projects" | { project: string }
 
 function placeOf(shown: IssuesShown): Place | null {
   if (shown.kind === "all" || shown.kind === "page") return "tasks"
+  if (shown.kind === "projects") return "projects"
   if (shown.kind === "project") return { project: shown.project }
   return null
 }
@@ -76,7 +79,10 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   const { computers, filter, choose } = useComputers()
   const copies = every.filter(({ gatewayId }) => shows(filter, gatewayId))
   const counts = projectCounts(copies, useProjectOf())
-  const groups = projectGroups(channels, computers, filter)
+  const ids = useMemo(() => channels.map((channel) => channel.id), [channels])
+  const { pins } = usePinnedProjects(ids)
+  const shownProject = shown.kind === "project" ? shown.project : null
+  const groups = projectGroups(sidebarProjects(pins, channels, shownProject), computers, filter)
   const sidebar = useSidebarView()
   const current = sidebar && sidebar.state.view !== "tasks" ? null : placeOf(shown)
   const general = useGeneralShown() && current !== null
@@ -136,6 +142,17 @@ export function IssuesSidebar({ open }: { open: boolean }) {
               onClick={() => openDecisions()}
             />
           ) : null}
+          <PlaceRow
+            glyph="project"
+            label="Projects"
+            current={isPlace(current, "projects")}
+            count=""
+            onClick={() => {
+              sidebar?.dispatch({ type: "workspaceMoved" })
+              dispatch(showContent({ content: "panes" }))
+              dispatch(issuesActions.projectsListShown())
+            }}
+          />
           {sidebar ? (
             <PlaceRow
               glyph="library"
@@ -152,11 +169,10 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             computer={group.computer}
             heading={group.headed ? "computer" : groups.length === 1 ? "projects" : null}
             channels={group.channels}
-            counts={counts.byProject}
             current={current}
           />
         ))}
-        {projectMockOn ? <GeneralTabs active={general} /> : null}
+        <GeneralTabs active={general} />
       </div>
     </SidebarFrame>
   )
@@ -166,13 +182,11 @@ function ProjectGroupRows({
   computer,
   heading,
   channels,
-  counts,
   current,
 }: {
   computer: Computer | null
   heading: "computer" | "projects" | null
   channels: readonly { readonly id: string; readonly name: string }[]
-  counts: Readonly<Record<string, number>>
   current: Place | null
 }): ReactNode {
   const dispatch = useWorkspaceDispatch()
@@ -185,7 +199,7 @@ function ProjectGroupRows({
   const add = status === null && heading !== null
   const [expanded, setExpanded] = useState(false)
   const [folded, setFolded] = useState(false)
-  const folds = projectMockOn && channels.length > shortList + 1
+  const folds = channels.length > shortList + 1
   const shownChannels =
     folds && !expanded
       ? channels.filter(
@@ -200,10 +214,9 @@ function ProjectGroupRows({
         <div
           className="issues-side-head"
           data-computer={computer?.kind}
-          data-plain={projectMockOn ? "" : undefined}
+          data-plain=""
         >
-          {projectMockOn ? (
-            <span>
+          <span>
               <SectionFold
                 id={headId}
                 label={name}
@@ -211,9 +224,6 @@ function ProjectGroupRows({
                 onToggle={() => setFolded((was) => !was)}
               />
             </span>
-          ) : (
-            <span id={headId}>{name}</span>
-          )}
           {status ? <span className="issues-side-status">{status}</span> : null}
           {add ? (
             <IconButton
@@ -235,16 +245,14 @@ function ProjectGroupRows({
         aria-label={heading ? undefined : "Projects"}
       >
         {shownChannels.map((channel) => {
-          const open = counts[channel.id]
           return (
             <PlaceRow
               key={channel.id}
               glyph="project"
-              icon={<AppFace face={projectFace(channel.name)} size={14} />}
+              icon={<AppFace face={projectFace(channel.id, channel.name)} size={14} />}
               label={channel.name}
               current={isPlace(current, { project: channel.id })}
-              count={open && !projectMockOn ? String(open) : ""}
-              countLabel={open && !projectMockOn ? `${open} open` : undefined}
+              count=""
               trailing={
                 <ChannelSettingsButton channelId={channel.id} name={channel.name} />
               }

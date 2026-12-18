@@ -25,8 +25,15 @@ export function parkedOf(parking: Parking, key: string): ParkedTab | undefined {
 
 export function park(parking: Parking, project: string, tab: ProjectTab): Parking {
   const key = parkedKey(project, tab.id)
-  if (parkedOf(parking, key)) return parking
-  return { parked: [...parking.parked, { key, project, tab }], front: parking.front }
+  const held = parkedOf(parking, key)
+  if (held?.tab === tab) return parking
+  const entry = { key, project, tab }
+  return {
+    parked: held
+      ? parking.parked.map((each) => (each.key === key ? entry : each))
+      : [...parking.parked, entry],
+    front: parking.front,
+  }
 }
 
 export function showParked(parking: Parking, key: string): Parking {
@@ -55,11 +62,13 @@ export function retitleParked(
   key: string,
   url: string,
   title: string | null,
+  privately?: boolean,
 ): Parking {
   const at = parkedOf(parking, key)
-  if (at?.tab.kind !== "browser" || (at.tab.url === url && at.tab.title === title))
-    return parking
-  const tab = { ...at.tab, url, title }
+  if (at?.tab.kind !== "browser") return parking
+  const priv = privately ?? at.tab.private
+  if (at.tab.url === url && at.tab.title === title && at.tab.private === priv) return parking
+  const tab = { ...at.tab, url, title, private: priv }
   return {
     ...parking,
     parked: parking.parked.map((each) => (each.key === key ? { ...each, tab } : each)),

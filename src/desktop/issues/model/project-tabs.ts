@@ -303,3 +303,7 @@ export function dropTerminal(state: ProjectTabs, terminalId: string): ProjectTab
 export function terminalTabs(state: ProjectTabs): readonly string[] {
   return state.tabs.flatMap((tab) => (tab.kind === "terminal" ? [tab.terminalId] : []))
 }
+
+export function portable(tab: ProjectTab): boolean {
+  return tab.kind === "browser" || tab.kind === "chat" || tab.kind === "terminal"
+}

@@ -193,6 +193,17 @@ pub trait ChannelFolders: Send + Sync {
     ) -> Result<SeedState, CopyRefusal> {
         Err(CopyRefusal::Unavailable)
     }
+    /// The pictures under folder `root` that might be its icon, found under
+    /// root number `index`; none when it cannot be read or is not one agents
+    /// may work in.
+    fn icon_candidates(&self, _index: usize, _root: &ChannelPath) -> Vec<crate::domain::IconCandidate> {
+        Vec::new()
+    }
+    /// The bytes of the picture at `relative` under `root`, when it is still
+    /// a file inside `root` of at most [`crate::domain::MAX_ICON_FILE_BYTES`].
+    fn read_icon(&self, _root: &ChannelPath, _relative: &str) -> Option<Vec<u8>> {
+        None
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]

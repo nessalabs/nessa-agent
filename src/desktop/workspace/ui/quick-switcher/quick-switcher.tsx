@@ -135,7 +135,7 @@ export function QuickSwitcher({
         }
       case "channel":
         return {
-          leading: <AppFace face={projectFace(row.channel.name)} size={16} />,
+          leading: <AppFace face={projectFace(row.channel.id, row.channel.name)} size={16} />,
           title: <Highlight text={row.channel.name} hits={row.hits} />,
           meta: row.channel.topic,
         }

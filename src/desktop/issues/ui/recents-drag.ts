@@ -47,6 +47,7 @@ export function dragRow(
   if ((event.target as HTMLElement).closest(".desktop-icon-button") !== null) return
   const startX = event.clientX
   const startY = event.clientY
+  const pointerId = event.pointerId
   const source = event.currentTarget
   let moving = false
   const hold = (native: Event) => native.preventDefault()
@@ -85,6 +86,7 @@ export function dragRow(
     onGhost(null)
   }
   const move = (at: PointerEvent) => {
+    if (at.pointerId !== pointerId) return
     if (!moving && Math.hypot(at.clientX - startX, at.clientY - startY) < threshold)
       return
     moving = true
@@ -94,6 +96,7 @@ export function dragRow(
     onGhost({ x: at.clientX, y: at.clientY, drop })
   }
   const end = (at: PointerEvent) => {
+    if (at.pointerId !== pointerId) return
     const drop = moving ? dropAt(space, at.clientX, at.clientY) : null
     release()
     if (moving) {
@@ -106,7 +109,9 @@ export function dragRow(
     }
     if (drop) onDrop(drop)
   }
-  const cancel = () => release()
+  const cancel = (at: PointerEvent) => {
+    if (at.pointerId === pointerId) release()
+  }
   window.addEventListener("pointermove", move)
   window.addEventListener("pointerup", end)
   window.addEventListener("pointercancel", cancel)

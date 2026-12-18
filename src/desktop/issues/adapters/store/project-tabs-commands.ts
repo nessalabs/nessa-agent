@@ -165,9 +165,10 @@ export function askInNewChat(
       void dispatch(sendMessage({ sessionId, text, initiator: "person" }))
       return
     }
+    const sessionId = dispatch(newSession({ channelId: project, fresh: true }))
+    if (!sessionId) return
     if (closing)
       dispatch(placesActions.tabClosed({ project, tab: closing, draftId: newId() }))
-    const sessionId = dispatch(newSession({ channelId: project, fresh: true }))
-    if (sessionId) void dispatch(sendMessage({ sessionId, text, initiator: "person" }))
+    void dispatch(sendMessage({ sessionId, text, initiator: "person" }))
   }
 }

@@ -24,14 +24,18 @@
   flex: none;
   align-items: center;
   gap: 2px;
-  opacity: 0;
   transition: opacity var(--desktop-fast) var(--desktop-ease);
 }
-.workspace-browser-toolbar:hover .workspace-browser-actions,
-.workspace-browser-toolbar:focus-within .workspace-browser-actions,
-.workspace-browser-actions[data-private],
-.workspace-browser-actions:has([aria-expanded="true"]) {
-  opacity: 1;
+@media (hover: hover) and (pointer: fine) {
+  .workspace-browser-actions {
+    opacity: 0;
+  }
+  .workspace-browser-toolbar:hover .workspace-browser-actions,
+  .workspace-browser-toolbar:focus-within .workspace-browser-actions,
+  .workspace-browser-actions[data-private],
+  .workspace-browser-actions:has([aria-expanded="true"]) {
+    opacity: 1;
+  }
 }
 .workspace-browser-page {
   flex: 1;

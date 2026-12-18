@@ -1285,6 +1285,13 @@
       "destructive": false
     },
     {
+      "name": "channel.icon",
+      "params": "ChannelIconParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
       "name": "channel.folderSeed",
       "params": "ChannelFolderSeedParams",
       "grant": "conversation.write",

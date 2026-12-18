@@ -4,7 +4,7 @@ import type { ProjectTab } from "../model/project-tabs"
 
 export type TabKind = ProjectTab["kind"] | "lead"
 
-export type TabCommand = "newTab" | "focusAddress" | "closeTab"
+export type TabCommand = "newTab" | "focusAddress" | "closeTab" | "parkTab"
 
 export type TabSurface = "window" | "browser"
 
@@ -15,6 +15,7 @@ const bind = (chord: Chord, command: TabCommand): Binding<TabCommand> => ({
 
 export const pageKeys: readonly Binding<TabCommand>[] = [
   bind({ code: "KeyT", command: true }, "newTab"),
+  bind({ code: "KeyP", command: true, alt: true }, "parkTab"),
 ]
 
 export const closeKeys: Readonly<Record<TabSurface, readonly Binding<TabCommand>[]>> = {

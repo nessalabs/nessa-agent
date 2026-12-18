@@ -134,8 +134,6 @@ button.browser-address:hover,
   font-size: 12px;
 }
 
-@media (prefers-reduced-motion: reduce) {
-  .browser-address-rows {
-    animation: none;
-  }
+:root[data-motion="reduced"] .browser-address-rows {
+  animation: none;
 }

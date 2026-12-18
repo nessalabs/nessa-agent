@@ -1111,6 +1111,12 @@
       "lane": "requests",
       "result": "ChannelFolderReadResult"
     },
+    "channel.icon": {
+      "params": "ChannelIconParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "ChannelIconResult"
+    },
     "channel.folderSeed": {
       "params": "ChannelFolderSeedParams",
       "grant": "conversation.write",

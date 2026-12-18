@@ -42,7 +42,7 @@ import {
   selectWorkspaceKeysSuspended,
 } from "../../workspace/adapters/store/selectors"
 import { shownStatus } from "../model/issue-copy"
-import { leadTab, type ProjectTab } from "../model/project-tabs"
+import { leadTab, portable, type ProjectTab } from "../model/project-tabs"
 import { leadOf } from "../adapters/store/project-tabs-root"
 import {
   askInNewChat,
@@ -56,6 +56,7 @@ import {
   issuesActions,
   selectProjectCopy,
   selectProjectTabs,
+  shownTab as shownTabOf,
   type IssuesState,
 } from "../adapters/store/issues-store"
 import { PlaceGlyph, StatusRing } from "./issue-glyphs"
@@ -74,6 +75,7 @@ import {
   parkingIn,
   type ParkedTab,
   type Parking,
+  canPark,
 } from "../model/parked-tabs"
 import { panesOf, type PaneLayout } from "../../split-panes/model/pane-layout"
 import { paneItemOf } from "../../workspace/model/pane-item"
@@ -107,7 +109,6 @@ import {
 } from "../model/tab-pages"
 import { loadProjectArtifacts } from "../../library"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
-import { projectMockOn } from "../../model/project-mock"
 import { isGeneral } from "../model/general-tabs"
 import { AddButton } from "./general-tabs"
 import "./project-page.css"
@@ -119,7 +120,7 @@ function useIssuesSelector<T>(select: (state: WithIssues) => T): T {
 }
 
 function isStripless(project: string, tabs: number, parked: number): boolean {
-  return projectMockOn && tabs <= (isGeneral(project) ? 1 : 0) && parked === 0
+  return tabs <= (isGeneral(project) ? 1 : 0) && parked === 0
 }
 
 export function useStripShown(project: string | null): boolean {
@@ -221,20 +222,31 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       )
         return false
       if (command === "newTab") dispatch(issuesActions.newTabAdded({ project }))
+      else if (command === "parkTab") {
+        const shown = shownTabOf((now as unknown as WithIssues).issues.places)
+        const tab = (shown?.project === project && !shown.parked && shown.tab) || undefined
+        if (!canPark(tab)) return false
+        dispatch(issuesActions.tabParked({ project, tab: tab.id }))
+      }
       else if (command === "closeTab") {
         if (event.repeat) return
-        const live = selectProjectTabs(now as unknown as WithIssues, project)
-        if (live.front === leadTab) return false
+        const shown = shownTabOf((now as unknown as WithIssues).issues.places)
+        if (shown === null || shown.project !== project || shown.tab === null) return false
         const before = document.activeElement
         const held = before !== null && before !== document.body
-        workspaceDispatch(closeTab(project, live.front))
+        if (shown.parked) dispatch(issuesActions.parkedClosed({ key: shown.parked.key }))
+        else workspaceDispatch(closeTab(project, shown.tab.id))
         requestAnimationFrame(() => {
           const focused = document.activeElement
           if (!held || (focused && focused !== document.body && focused.isConnected))
             return
           root.querySelector<HTMLElement>('[role="tab"][aria-selected="true"]')?.focus()
         })
-      } else addresses.current.get(state.front)?.focusAddress()
+      } else {
+        const shown = shownTabOf((now as unknown as WithIssues).issues.places)
+        if (shown?.project === project && shown.tab !== null)
+          addresses.current.get(shown.parked ? shown.parked.key : shown.tab.id)?.focusAddress()
+      }
     },
     { over: true },
   )
@@ -243,7 +255,6 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
       ref={page}
       className="project-page"
       data-project={project}
-      data-mock={projectMockOn || undefined}
       data-front={front?.kind ?? "lead"}
       data-parked-front={parked ? "" : undefined}
       data-stripless={stripless ? "" : undefined}
@@ -359,15 +370,12 @@ function BrowserTab({
   const moved = useCallback(
     (location: BrowserLocation | null) => {
       if (!location?.url) {
-        onFavicon(tab.id, undefined)
+        onFavicon(parkedKey ?? tab.id, undefined)
         if (location && location.url === "")
           dispatch(
-            issuesActions.browserMoved({
-              project,
-              tab: tab.id,
-              url: "",
-              title: null,
-            }),
+            parkedKey
+              ? issuesActions.parkedRetitled({ key: parkedKey, url: "", title: null })
+              : issuesActions.browserMoved({ project, tab: tab.id, url: "", title: null }),
           )
         return
       }
@@ -434,7 +442,16 @@ function BrowserTab({
         dispatch(issuesActions.browserOpened({ project, url, private: priv === true }))
       }
       onPrivateChange={(priv) =>
-        dispatch(issuesActions.browserPrivacy({ project, tab: tab.id, private: priv }))
+        dispatch(
+          parkedKey
+            ? issuesActions.parkedRetitled({
+                key: parkedKey,
+                url: tab.url,
+                title: tab.title ?? null,
+                private: priv,
+              })
+            : issuesActions.browserPrivacy({ project, tab: tab.id, private: priv }),
+        )
       }
       onOpenHistory={() => dispatch(issuesActions.historyOpened({ project }))}
       onAsk={ask}
@@ -546,7 +563,7 @@ function TabStrip({
       ids={
         isGeneral(project)
           ? tabs.map((tab) => tab.id)
-          : tabs.length > 0 || !projectMockOn
+          : tabs.length > 0
             ? [leadTab, ...tabs.map((tab) => tab.id)]
             : []
       }
@@ -555,31 +572,15 @@ function TabStrip({
       onChoose={choose}
       after={
         <>
-          {projectMockOn ? null : (
-            <button
-              type="button"
-              className="project-tabs-add"
-              aria-label="New tab"
-              aria-keyshortcuts={shortcutOf(pageKeys, "newTab")}
-              {...tooltip("New tab", { shortcut: chordLabel(pageKeys[0].chord, isMac) })}
-              onClick={() => dispatch(issuesActions.newTabAdded({ project }))}
-            >
-              <DesktopIcon name="add" />
-            </button>
-          )}
           <span className="project-tabs-space" data-tauri-drag-region data-park-zone="" />
           <ParkedDock project={project} parking={parking} favicons={favicons} />
-          {projectMockOn ? (
-            <>
-              {parking.parked.length > 0 ? (
-                <span className="project-tabs-rule" aria-hidden />
-              ) : null}
-              <AddButton
-                shortcut={shortcutOf(pageKeys, "newTab")}
-                onAdd={() => dispatch(issuesActions.newTabAdded({ project }))}
-              />
-            </>
+          {parking.parked.length > 0 ? (
+            <span className="project-tabs-rule" aria-hidden />
           ) : null}
+          <AddButton
+            shortcut={shortcutOf(pageKeys, "newTab")}
+            onAdd={() => dispatch(issuesActions.newTabAdded({ project }))}
+          />
           {carded ? (
             <BrowserTabCard
               project={project}
@@ -593,7 +594,7 @@ function TabStrip({
         </>
       }
     >
-      {(tabs.length > 0 || !projectMockOn) && !isGeneral(project) ? (
+      {tabs.length > 0 && !isGeneral(project) ? (
         <TabButton
           project={project}
           id={leadTab}
@@ -669,6 +670,8 @@ export function ProjectTabList({
       ?.scrollIntoView({ block: "nearest", inline: "nearest" })
   }, [list, front, ids.length])
   const onKeyDown = (event: KeyboardEvent<HTMLDivElement>) => {
+    if (!(event.target instanceof HTMLElement) || event.target.getAttribute("role") !== "tab")
+      return
     const at = ids.indexOf(front)
     const next =
       event.key === "ArrowRight"
@@ -802,11 +805,7 @@ function ProjectTabButton({
                 landOn: ".project-park",
                 onDrop: () => onPark(tab.id),
                 onMove: (x, y) => onReorder?.(tab.id, x, y) ?? false,
-                elsewhere:
-                  projectMockOn &&
-                  (tab.kind === "browser" ||
-                    tab.kind === "chat" ||
-                    tab.kind === "terminal")
+                elsewhere: portable(tab)
                     ? {
                         zone: "[data-recents-zone]",
                         onDrop: () => onSpinOff(tab.id),
@@ -1010,11 +1009,11 @@ export function useTabLabel(
   }
 }
 
-function useTabLayout(project: string, id: string, selected: boolean): PaneLayout | null {
+function useTabLayout(project: string, id: string): PaneLayout | null {
   return useWorkspaceSelector((root) => {
     const places = (root as unknown as WithIssues).issues.places
-    if (selected && frontParked(places.parking) === null) return root.workspace.panes
     const key = `${project}/${id}`
+    if (shownTabOf(places)?.key === key) return root.workspace.panes
     return Object.hasOwn(places.tabPanes, key) ? (places.tabPanes[key] ?? null) : null
   })
 }
@@ -1044,6 +1043,7 @@ function faceOf(
 
 function projectFaceOf(workspace: WorkspaceState, project: string): FaceKind {
   return projectFace(
+    project,
     workspace.channels.find((each) => each.id === project)?.name ?? project,
   )
 }
@@ -1108,7 +1108,7 @@ function ProjectFace({
     (root) =>
       root.workspace.channels.find((each) => each.id === project)?.name ?? project,
   )
-  return <AppFace face={projectFace(name)} size={size} working={working} />
+  return <AppFace face={projectFace(project, name)} size={size} working={working} />
 }
 
 function PaneFace({ item, size = 16 }: { item: string; size?: number }) {
@@ -1303,9 +1303,9 @@ export function TabButton({
   onHover?: (id: string) => void
   onUnhover?: () => void
 }) {
-  const layout = useTabLayout(project, id, selected)
+  const layout = useTabLayout(project, id)
   const paneCount = layout ? panesOf(layout).length : 0
-  const stackIcon = useRef<HTMLSpanElement>(null)
+  const stackIcon = useRef<HTMLButtonElement>(null)
   const [panesAt, setPanesAt] = useState<DOMRect | null>(null)
   const focusedTitle = useWorkspaceSelector((root) => {
     if (!layout || paneCount < 2) return null
@@ -1349,27 +1349,34 @@ export function TabButton({
         } else if ((event.key === "Delete" || event.key === "Backspace") && onClose) {
           event.preventDefault()
           onClose(id)
+        } else if (event.key === "ArrowDown" && paneCount > 1) {
+          event.preventDefault()
+          setPanesAt(stackIcon.current?.getBoundingClientRect() ?? null)
         }
       }}
     >
-      <span
-        ref={stackIcon}
-        className="project-tab-icon"
-        data-stacked={paneCount > 1 ? Math.min(paneCount, 3) : undefined}
-        title={paneCount > 1 ? `${paneCount} side by side` : undefined}
-        onClick={
-          paneCount > 1
-            ? (event) => {
-                event.stopPropagation()
-                setPanesAt(
-                  panesAt ? null : (stackIcon.current?.getBoundingClientRect() ?? null),
-                )
-              }
-            : undefined
-        }
-      >
-        {layout && paneCount > 1 ? <PaneStack layout={layout} /> : icon}
-      </span>
+      {paneCount > 1 ? (
+        <button
+          ref={stackIcon}
+          type="button"
+          className="project-tab-icon"
+          data-stacked={Math.min(paneCount, 3)}
+          aria-label={`${paneCount} side by side`}
+          aria-haspopup="menu"
+          aria-expanded={panesAt !== null}
+          tabIndex={-1}
+          {...tooltip(`${paneCount} side by side`)}
+          onPointerDown={(event) => event.stopPropagation()}
+          onClick={(event) => {
+            event.stopPropagation()
+            setPanesAt(panesAt ? null : (stackIcon.current?.getBoundingClientRect() ?? null))
+          }}
+        >
+          {layout ? <PaneStack layout={layout} /> : icon}
+        </button>
+      ) : (
+        <span className="project-tab-icon">{icon}</span>
+      )}
       {panesAt && layout ? (
         <TabPanesMenu
           title="In this tab"
@@ -1675,7 +1682,7 @@ function ParkedRow({
         dragToZone(event, {
           kind: "chip",
           label: label.text,
-          zone: ".project-tabs-list, .project-tabs-add",
+          zone: ".project-tabs-list, .project-tabs .issues-add",
           onDrop: () => {
             onPicked()
             dispatch(unparkTab(project, each.key))

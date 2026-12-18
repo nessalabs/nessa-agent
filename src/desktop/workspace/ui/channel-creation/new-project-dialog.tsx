@@ -1,103 +1,111 @@
-import { useRef, useState, type DragEvent, type KeyboardEvent } from "react"
+import { useEffect, useRef, useState, type KeyboardEvent } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { Dialog } from "@nessa-ui/react/dialog"
 import { Kbd } from "@nessa-ui/react/kbd"
 import { isMac } from "../../../adapters/platform"
+import { useFeature } from "../../../app-mode"
+import { NewProjectIssueSource } from "../../../issues"
+import { OwnerChoices, type OwnerChoice } from "../../../teams"
 import { DesktopIcon } from "../../../ui/icons"
 import type { ChannelCreation } from "../../application/workspace-state"
 import {
+  addChannelResources,
   chooseChannelFolder,
   closeChannelCreation,
   createChannel,
   draftChannel,
+  readChannelOwners,
+  removeChannelResource,
+  watchChannelDrops,
 } from "../../adapters/store/commands"
-import { useWorkspaceDispatch } from "../../adapters/store/hooks"
-import { failureText, pathName } from "../../model/channel-draft"
+import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
+import { selectChannels } from "../../adapters/store/selectors"
+import { pinProject } from "../../../issues/ui/pinned-projects"
+import {
+  canCreate,
+  channelRules,
+  failureText,
+  nameFits,
+  notesFit,
+  pathName,
+  type OwnerOption,
+} from "../../model/channel-draft"
+import { LOCAL_GATEWAY_ID } from "../../model/gateway-id"
+import { withLink } from "./project-links"
 import "./new-project-dialog.css"
-
-type Resource =
-  | { readonly kind: "file"; readonly label: string; readonly meta: string }
-  | { readonly kind: "folder"; readonly label: string; readonly meta: string }
-  | { readonly kind: "repo"; readonly label: string; readonly meta: string }
-  | { readonly kind: "link"; readonly label: string; readonly meta: string }
 
 const createChord = isMac ? "⌘↩" : "Ctrl ↩"
 
-function sizeOf(bytes: number): string {
-  if (bytes < 1024) return `${bytes} B`
-  if (bytes < 1048576) return `${Math.round(bytes / 1024)} KB`
-  return `${(bytes / 1048576).toFixed(1)} MB`
+function ownerChoices(owners: readonly OwnerOption[]): readonly OwnerChoice[] {
+  return owners.map((each) => ({
+    owner: each.owner,
+    name: each.name ?? "Just you",
+    ...(each.name === null ? {} : { people: each.people }),
+  }))
 }
 
-function linkOf(text: string): Resource | null {
-  const trimmed = text.trim()
-  if (!trimmed) return null
-  const repo = trimmed.match(/github\.com\/([\w.-]+\/[\w.-]+)/)
-  if (repo)
-    return { kind: "repo", label: repo[1].replace(/\.git$/, ""), meta: "repository" }
-  if (!/^https?:\/\//.test(trimmed) && !/^[\w-]+\.[\w.-]+/.test(trimmed)) return null
-  return { kind: "link", label: trimmed.replace(/^https?:\/\//, ""), meta: "link" }
+function useDrops(watching: boolean): boolean {
+  const dispatch = useWorkspaceDispatch()
+  const [over, setOver] = useState(false)
+  useEffect(() => {
+    if (!watching) return
+    const stop = dispatch(watchChannelDrops({ dragging: setOver }))
+    return () => {
+      stop()
+      setOver(false)
+    }
+  }, [dispatch, watching])
+  return watching && over
 }
-
-const resourceIcon = {
-  file: "file",
-  folder: "folder",
-  repo: "branch",
-  link: "site",
-} as const
 
 export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
   const dispatch = useWorkspaceDispatch()
-  const [name, setName] = useState(flow.draft.name)
-  const [instructions, setInstructions] = useState(flow.draft.notes)
-  const [resources, setResources] = useState<readonly Resource[]>([])
+  const known = useWorkspaceSelector(selectChannels).map((channel) => channel.id)
+  const { draft, creating } = flow
   const [link, setLink] = useState("")
-  const [over, setOver] = useState(false)
   const nameField = useRef<HTMLInputElement>(null)
-  const ready = name.trim().length > 0 && !flow.creating
-
-  const add = (more: readonly Resource[]) =>
-    setResources((now) => [
-      ...now,
-      ...more.filter((each) => !now.some((held) => held.label === each.label)),
-    ])
+  const teams = useFeature("teams")
+  useEffect(() => {
+    if (teams) void dispatch(readChannelOwners())
+  }, [dispatch, teams, flow.opening])
+  useEffect(() => {
+    if (!draft.coordinator) dispatch(draftChannel({ change: { coordinator: true } }))
+  }, [dispatch, draft.coordinator])
+  const over = useDrops(!creating)
+  const landing = flow.landing.length > 0
+  const ready = canCreate(draft) && !creating && !landing
 
   const create = () => {
     if (!ready) return
-    const links = resources.filter((each) => each.kind === "link" || each.kind === "repo")
-    const notes = [
-      instructions.trim(),
-      links.length ? `Links:\n${links.map((each) => `- ${each.label}`).join("\n")}` : "",
-    ]
-      .filter(Boolean)
-      .join("\n\n")
-    dispatch(draftChannel({ change: { name: name.trim(), notes, coordinator: true } }))
-    void dispatch(createChannel())
+    void dispatch(createChannel()).then((made) => {
+      if (made) pinProject(made, known)
+    })
+  }
+
+  const addLink = (text: string): boolean => {
+    const notes = withLink(draft.notes, text)
+    if (notes === null) return false
+    dispatch(draftChannel({ change: { notes } }))
+    return true
   }
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (event.nativeEvent.isComposing) return
     if (event.key === "Enter" && (isMac ? event.metaKey : event.ctrlKey)) {
       event.preventDefault()
       create()
     }
   }
 
-  const onDrop = (event: DragEvent) => {
-    event.preventDefault()
-    setOver(false)
-    const files = [...event.dataTransfer.files].map((file): Resource =>
-      file.type === "" && file.size % 4096 === 0
-        ? { kind: "folder", label: file.name, meta: "folder" }
-        : { kind: "file", label: file.name, meta: sizeOf(file.size) },
-    )
-    const dropped = linkOf(
-      event.dataTransfer.getData("text/uri-list") ||
-        event.dataTransfer.getData("text/plain"),
-    )
-    add(dropped ? [...files, dropped] : files)
-  }
-
-  const folder = flow.draft.folder
+  const folder = draft.folder
+  const picked = draft.owner ?? flow.owners[0]?.owner
+  const notice = flow.failure
+    ? failureText(flow.failure)
+    : !nameFits(draft.name)
+      ? `Names can be up to ${channelRules.maxNameChars} characters.`
+      : !notesFit(draft.notes)
+        ? `Instructions can be up to ${channelRules.maxNotesBytes / 1024} KB.`
+        : null
   return (
     <Dialog
       open
@@ -106,7 +114,7 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
       description="Every project gets a coordinator. Its threads open as tabs."
       className="new-project"
       onOpenChange={(open) => {
-        if (!open && !flow.creating) dispatch(closeChannelCreation())
+        if (!open && !creating) dispatch(closeChannelCreation())
       }}
       onKeyDown={onKeyDown}
       onOpenAutoFocus={(event) => {
@@ -116,13 +124,13 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
       footer={
         <div className="new-project-foot">
           <span className="new-project-failure" role="status">
-            {flow.failure ? failureText(flow.failure) : null}
+            {notice}
           </span>
           <Button
             variant="tinted"
             size="30"
             shape="pill"
-            disabled={flow.creating}
+            disabled={creating}
             onClick={() => dispatch(closeChannelCreation())}
           >
             Cancel
@@ -134,7 +142,7 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
             disabled={!ready}
             onClick={create}
           >
-            {flow.creating ? "Creating…" : "Create project"}
+            {creating ? "Creating…" : "Create project"}
             <Kbd className="new-project-kbd">{createChord}</Kbd>
           </Button>
         </div>
@@ -147,10 +155,15 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
             ref={nameField}
             className="new-project-input"
             placeholder="nessa-agent"
-            value={name}
-            maxLength={80}
-            onChange={(event) => setName(event.target.value)}
+            value={draft.name}
+            disabled={creating}
+            onChange={(event) =>
+              dispatch(
+                draftChannel({ change: { name: event.target.value.replace(/\n/g, " ") } }),
+              )
+            }
             onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing) return
               if (event.key === "Enter" && !event.metaKey && !event.ctrlKey) {
                 event.preventDefault()
                 create()
@@ -163,63 +176,66 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
           <textarea
             className="new-project-input new-project-notes"
             placeholder="What the coordinator should know about this project"
-            value={instructions}
+            value={draft.notes}
             rows={4}
-            onChange={(event) => setInstructions(event.target.value)}
+            disabled={creating}
+            onChange={(event) =>
+              dispatch(draftChannel({ change: { notes: event.target.value } }))
+            }
           />
         </label>
         <div className="new-project-field">
           <span className="new-project-label">
             Resources <span className="new-project-optional">optional</span>
           </span>
-          <div
-            className="new-project-drop"
-            data-over={over || undefined}
-            onDragOver={(event) => {
-              event.preventDefault()
-              setOver(true)
-            }}
-            onDragLeave={() => setOver(false)}
-            onDrop={onDrop}
-          >
+          <div className="new-project-drop" data-over={over || undefined}>
             <DesktopIcon name="attach" size={15} />
             <input
               className="new-project-link"
-              placeholder="Drop files, folders or links, or paste a link"
+              aria-label="Paste a link"
+              placeholder={landing ? "Adding what you dropped…" : "Drop files or folders, or paste a link"}
               value={link}
+              disabled={creating}
               onChange={(event) => setLink(event.target.value)}
               onKeyDown={(event) => {
-                if (event.key !== "Enter") return
+                if (event.key !== "Enter" || event.nativeEvent.isComposing) return
                 event.preventDefault()
-                const made = linkOf(link)
-                if (made) {
-                  add([made])
-                  setLink("")
-                }
+                event.stopPropagation()
+                if (addLink(link)) setLink("")
               }}
               onPaste={(event) => {
-                const made = linkOf(event.clipboardData.getData("text"))
-                if (!made) return
+                if (!addLink(event.clipboardData.getData("text"))) return
                 event.preventDefault()
-                add([made])
               }}
             />
+            <button
+              type="button"
+              className="new-project-text-button"
+              disabled={creating}
+              onClick={() => void dispatch(addChannelResources({ kind: "files" }))}
+            >
+              Files
+            </button>
+            <button
+              type="button"
+              className="new-project-text-button"
+              disabled={creating}
+              onClick={() => void dispatch(addChannelResources({ kind: "folders" }))}
+            >
+              Folders
+            </button>
           </div>
-          {resources.length > 0 ? (
+          {draft.resources.length > 0 ? (
             <ul className="new-project-resources">
-              {resources.map((each) => (
-                <li key={each.label} className="new-project-resource">
-                  <DesktopIcon name={resourceIcon[each.kind]} size={14} />
-                  <span className="new-project-resource-name">{each.label}</span>
-                  <span className="new-project-resource-meta">{each.meta}</span>
+              {draft.resources.map((path) => (
+                <li key={path} className="new-project-resource">
+                  <DesktopIcon name="file" size={14} />
+                  <span className="new-project-resource-name">{pathName(path)}</span>
                   <button
                     type="button"
-                    aria-label={`Remove ${each.label}`}
-                    onClick={() =>
-                      setResources((now) =>
-                        now.filter((held) => held.label !== each.label),
-                      )
-                    }
+                    aria-label={`Remove ${pathName(path)}`}
+                    disabled={creating}
+                    onClick={() => dispatch(removeChannelResource({ path }))}
                   >
                     <DesktopIcon name="close" size={10} />
                   </button>
@@ -227,6 +243,40 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
               ))}
             </ul>
           ) : null}
+        </div>
+        {flow.owners.length > 1 ? (
+          <div className="new-project-field">
+            <OwnerChoices
+              label="Who should own it?"
+              choices={ownerChoices(flow.owners)}
+              picked={picked}
+              disabled={creating}
+              onPick={(owner) =>
+                dispatch(
+                  draftChannel({
+                    change: { owner: owner.kind === "person" ? undefined : owner },
+                  }),
+                )
+              }
+            />
+          </div>
+        ) : null}
+        <div className="new-project-field">
+          <span className="new-project-label">Issues</span>
+          <NewProjectIssueSource
+            gatewayId={draft.gatewayId ?? LOCAL_GATEWAY_ID}
+            repository={draft.issues?.repository}
+            disabled={creating}
+            onChange={(repository) =>
+              dispatch(
+                draftChannel({
+                  change: {
+                    issues: repository ? { kind: "github", repository } : undefined,
+                  },
+                }),
+              )
+            }
+          />
         </div>
         <div className="new-project-where">
           <DesktopIcon name="folder" size={14} />
@@ -236,6 +286,7 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
           <button
             type="button"
             className="new-project-text-button"
+            disabled={creating}
             onClick={() => void dispatch(chooseChannelFolder())}
           >
             {folder ? "Change" : "Choose a folder"}

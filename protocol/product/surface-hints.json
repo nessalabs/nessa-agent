@@ -643,6 +643,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "channel.icon": {
+    "readOnly": true,
+    "destructive": false
+  },
   "channel.folderSeed": {
     "readOnly": false,
     "destructive": false

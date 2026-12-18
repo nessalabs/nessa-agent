@@ -14,17 +14,25 @@ import {
   terminalItem,
   type PaneItem,
 } from "../../../workspace/model/pane-item"
-import { chatSessions, frontTab, leadTab, terminalTabs } from "../../model/project-tabs"
-import { frontParked } from "../../model/parked-tabs"
+import { chatSessions, leadTab, terminalTabs } from "../../model/project-tabs"
+import {
+  paneCount,
+  panesOf,
+  removePane,
+  type PaneLayout,
+} from "../../../split-panes/model/pane-layout"
 import { parseQualifiedId } from "../../../workspace/model/gateway-id"
+import { draftShown } from "../../../workspace/application/usecases/panes"
 import type { IssuesState } from "./issues-store"
 import {
   followed,
   placesActions,
   projectsGone,
   sessionsGone,
+  parkedSessions,
+  parkedTerminals,
   sessionsRenamed,
-  tabsOf,
+  shownTab,
   terminalsGone,
   type FollowedTarget,
   type PlacesState,
@@ -67,26 +75,14 @@ type Drawn =
   | { readonly kind: "terminal"; readonly project: string; readonly terminalId: string }
 
 export function drawnConversation(places: PlacesState): Drawn | null {
-  if (places.shown.kind !== "project") return null
-  const project = places.shown.project
-  const parked = frontParked(places.parking)
-  if (parked?.tab.kind === "chat")
-    return { kind: "chat", project: parked.project, sessionId: parked.tab.sessionId }
-  if (parked?.tab.kind === "terminal")
-    return {
-      kind: "terminal",
-      project: parked.project,
-      terminalId: parked.tab.terminalId,
-    }
-  if (parked) return null
-  const tabs = tabsOf(places, project)
-  if (tabs.front === leadTab) return { kind: "lead", project }
-  const tab = frontTab(tabs)
-  if (tab?.kind === "chats" && tab.peek !== null)
+  const shown = shownTab(places)
+  if (shown === null) return null
+  const { project, tab } = shown
+  if (tab === null) return { kind: "lead", project }
+  if (tab.kind === "chats" && tab.peek !== null)
     return { kind: "chat", project, sessionId: tab.peek }
-  if (tab?.kind === "terminal")
-    return { kind: "terminal", project, terminalId: tab.terminalId }
-  return tab?.kind === "chat" ? { kind: "chat", project, sessionId: tab.sessionId } : null
+  if (tab.kind === "terminal") return { kind: "terminal", project, terminalId: tab.terminalId }
+  return tab.kind === "chat" ? { kind: "chat", project, sessionId: tab.sessionId } : null
 }
 
 function channelOfItem(workspace: WorkspaceState, item: string): string | undefined {
@@ -219,8 +215,7 @@ function forgetGone(before: Root, after: Root): Root {
   }
   if (workspace.sessions !== before.workspace.sessions) {
     const gone = new Set(
-      Object.values(places.projects)
-        .flatMap(chatSessions)
+      [...Object.values(places.projects).flatMap(chatSessions), ...parkedSessions(places)]
         .filter(
           (id) =>
             Object.hasOwn(before.workspace.sessions, id) &&
@@ -232,8 +227,7 @@ function forgetGone(before: Root, after: Root): Root {
   }
   if (workspace.terminals !== before.workspace.terminals) {
     const gone = new Set(
-      Object.values(places.projects)
-        .flatMap(terminalTabs)
+      [...Object.values(places.projects).flatMap(terminalTabs), ...parkedTerminals(places)]
         .filter(
           (id) =>
             Object.hasOwn(before.workspace.terminals, id) &&
@@ -251,22 +245,52 @@ function draftOf(action: Action): string | undefined {
 }
 
 export function tabKeyOf(places: PlacesState): string | null {
-  if (places.shown.kind !== "project") return null
-  const parked = frontParked(places.parking)
-  if (parked) return parked.key
-  return `${places.shown.project}/${tabsOf(places, places.shown.project).front}`
+  return shownTab(places)?.key ?? null
+}
+
+function liveLayout(layout: PaneLayout | null, workspace: WorkspaceState): PaneLayout | null {
+  if (layout === null) return null
+  let kept = layout
+  for (const pane of panesOf(layout)) {
+    const item = paneItemOf(pane.item)
+    const gone =
+      item?.kind === "session" &&
+      !Object.hasOwn(workspace.sessions, item.sessionId) &&
+      !Object.hasOwn(workspace.drafts, item.sessionId)
+    if (!gone) continue
+    if (paneCount(kept) === 1) return null
+    kept = removePane(kept, pane.key)
+  }
+  return kept
+}
+
+function tabIdOf(key: string): string {
+  return key.slice(key.lastIndexOf("/") + 1)
 }
 
 function swapPanes(before: Root, after: Root): Root {
   const from = tabKeyOf(before.issues.places)
   const to = tabKeyOf(after.issues.places)
-  if (from === to || to === null) return after
+  if (from === to) return after
   const places = after.issues.places
+  if (
+    from !== null &&
+    to !== null &&
+    tabIdOf(from) !== leadTab &&
+    tabIdOf(from) === tabIdOf(to)
+  ) {
+    const tabPanes = { ...places.tabPanes }
+    delete tabPanes[from]
+    return { ...after, issues: { ...after.issues, places: { ...places, tabPanes } } }
+  }
   const tabPanes =
-    from === null
-      ? places.tabPanes
-      : { ...places.tabPanes, [from]: before.workspace.panes }
-  const restored = Object.hasOwn(tabPanes, to) ? (tabPanes[to] ?? null) : null
+    from === null ? places.tabPanes : { ...places.tabPanes, [from]: before.workspace.panes }
+  if (to === null)
+    return tabPanes === places.tabPanes
+      ? after
+      : { ...after, issues: { ...after.issues, places: { ...places, tabPanes } } }
+  const saved = Object.hasOwn(tabPanes, to) ? (tabPanes[to] ?? null) : null
+  const restored = liveLayout(saved, after.workspace)
   const chrome = after.workspace.chrome
   const sidebar = chrome.sidebar.folded ? { open: false, folded: false } : chrome.sidebar
   return {
@@ -286,17 +310,23 @@ function splitOf(action: Action): PaneItem | null {
   return null
 }
 
-function newDraftBeside(action: Action, project: string): FollowedTarget | null {
+function newDraftBeside(
+  workspace: WorkspaceState,
+  action: Action,
+  project: string,
+): FollowedTarget | null {
   if (!workspaceActions.draftCreated.match(action)) return null
-  const { beside, channelId, draftId } = action.payload
+  const { beside, channelId, draftId, model, restore } = action.payload
   if (beside === undefined || (channelId ?? project) !== project) return null
-  return { kind: "chat", project, lead: false, sessionId: draftId }
+  const sessionId = draftShown(workspace, { draftId, channelId, model, restore })
+  return sessionId === null ? null : { kind: "chat", project, lead: false, sessionId }
 }
 
 function coordinatorAlone(state: Root, action: Action): Action {
   const drawn = drawnConversation(state.issues.places)
   if (drawn === null) return action
-  const draft = drawn.kind === "lead" ? newDraftBeside(action, drawn.project) : null
+  const draft =
+    drawn.kind === "lead" ? newDraftBeside(state.workspace, action, drawn.project) : null
   if (draft !== null) return placesActions.splitToTab(draft)
   const item = splitOf(action)
   if (item === null) return action

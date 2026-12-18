@@ -886,7 +886,6 @@ it("divides the host's room for the traffic lights by the page's zoom", () => {
 const covers: Record<string, string> = {
   settings: "settings",
   overview: "workspace-overview-layer",
-  "new-channel": "new-channel",
   "place-view": "place-view",
   connecting: "connecting-splash",
   "workspace-first-launch": "workspace-first-launch",
