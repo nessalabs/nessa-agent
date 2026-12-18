@@ -118,7 +118,11 @@ export default story(
         lineText.endsWith("responded"),
       `unexpected report line: ${JSON.stringify(lineText)}`,
     )
-    await assertReportLineLayout(window.page, reportLine, abort)
+    await assertReportLineLayout(
+      window.page,
+      reportLine.locator(".workspace-thread-report"),
+      abort,
+    )
 
     const paneText = await window.page.locator(".workspace-pane").first().innerText()
     assert.equal(/finished the turn you sent it|execution /.test(paneText), false)
@@ -193,6 +197,7 @@ async function assertReportLineLayout(page: Page, line: Locator, abort: AbortSig
   const restore = page.viewportSize()
   for (const width of [360, 1000]) {
     await page.setViewportSize({ width, height: 700 })
+    let previous = ""
     const box = await waitFor(
       () =>
         line.evaluate(async (element) => {
@@ -218,9 +223,13 @@ async function assertReportLineLayout(page: Page, line: Locator, abort: AbortSig
             pane: rect(pane).toJSON() as DOMRect,
           }
         }),
-      (measured) => measured !== undefined,
+      (measured) => {
+        const settled = measured !== undefined && JSON.stringify(measured) === previous
+        previous = JSON.stringify(measured)
+        return settled
+      },
       abort,
-      `the report line to lay out at width ${width}`,
+      `the report line to settle its layout at width ${width}`,
     )
     assert.ok(box !== undefined)
     const at = `at viewport width ${width}: ${JSON.stringify(box)}`
