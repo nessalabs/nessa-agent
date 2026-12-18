@@ -15,7 +15,7 @@ use crate::conversation::application::{
     UsageLimitPreferenceFacts, UsageLimitPreferenceGrant,
 };
 use base64::Engine as _;
-use nessa_auth::application::ports::{AccessError, AccessSnapshot};
+use nessa_auth::application::ports::AccessSnapshot;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::{GroupId, MembershipRole, OwnerRef, PrincipalId, Resource};
 use nessa_peer_gateways::infrastructure::PeerLiveRecordSelection;
@@ -540,7 +540,7 @@ async fn answer(
                 .await
                 {
                     Ok(snapshot) => snapshot,
-                    Err(AccessError::Unavailable | AccessError::Unsupported) => {
+                    Err(error) if error.is_momentary() => {
                         return Err(ConversationError::Unavailable);
                     }
                     Err(_) => return Ok(failure(&frame.id, "forbidden")),
@@ -1577,7 +1577,7 @@ async fn authenticated_rule_principal(
     }
     .execute(session)
     .await
-    .map_err(|_| "temporarily_unavailable")?;
+    .map_err(super::socket::admission_code)?;
     Ok(match snapshot.membership.role() {
         MembershipRole::Admin => RulePrincipal::Owner,
         MembershipRole::Member => RulePrincipal::Grant,

@@ -5,7 +5,7 @@ use crate::conversation::application::{
 };
 use crate::product::state::ProductRouteState;
 use nessa_auth::application::{
-    ports::{AccessError, CredentialEvidence, CredentialVerifier},
+    ports::{CredentialEvidence, CredentialVerifier},
     session::{AuthenticateSession, AuthenticatedSession, ReadCurrentSession},
 };
 use nessa_device_pairing::infrastructure::{
@@ -302,9 +302,7 @@ impl ScopeAuthorizer for Probe<'_> {
             .await
         }) {
             Ok(Ok(_)) => Access::Allowed(scope.clone()),
-            Ok(Err(AccessError::CredentialRevoked | AccessError::CredentialExpired)) => {
-                Access::Denied
-            }
+            Ok(Err(error)) if !error.is_momentary() => Access::Denied,
             _ => Access::Unverifiable,
         }
     }
@@ -336,7 +334,7 @@ impl RecordOperationAuthorizer for Probe<'_> {
             nessa_timer::clock::timeout(AUTH_BUDGET, async {
                 crate::product::owner_phone::admit_method(self.state, self.session, method)
                     .await
-                    .map_err(|_| ReadRefusal::Forbidden)?;
+                    .map_err(crate::product::owner_phone::refusal_of_code)?;
                 use_case
                     .admission
                     .execute(

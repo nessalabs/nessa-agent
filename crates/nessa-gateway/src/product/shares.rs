@@ -23,7 +23,6 @@ use crate::conversation::application::{
     ShareAsk, SharedWork, MAX_RECEIVED_PAGE,
 };
 use nessa_auth::application::group_admin::ReachingPerson;
-use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::resource_shares::{ShareRole, SharedKind};
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::org_statement::{
@@ -312,9 +311,12 @@ async fn candidates(
     let reach = groups
         .owners(organization, context.principal_id())
         .await
-        .map_err(|error| match error {
-            AccessError::Denied | AccessError::InactiveMembership => ShareErrorCode::InvalidRequest,
-            _ => ShareErrorCode::ShareStoreUnavailable,
+        .map_err(|error| {
+            if error.is_momentary() {
+                ShareErrorCode::ShareStoreUnavailable
+            } else {
+                ShareErrorCode::InvalidRequest
+            }
         })?;
     let Some(root) = reach.groups.into_iter().find(|group| group.depth == 0) else {
         return Err(ShareErrorCode::ShareStoreUnavailable);

@@ -163,7 +163,11 @@ fn non_mutation_transport_errors_keep_their_existing_meaning() {
                 .unwrap(),
         );
     }
-    for error in [LocalProductError::Unauthorized, LocalProductError::Denied] {
+    for error in [
+        LocalProductError::Unauthorized,
+        LocalProductError::Unavailable,
+        LocalProductError::Denied,
+    ] {
         assert_eq!(
             after_dispatch::<()>("vault.changePassphrase", Err(error), || {}),
             Err(error)

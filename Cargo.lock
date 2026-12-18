@@ -3906,6 +3906,7 @@ dependencies = [
  "libc",
  "nessa-auth",
  "nessa-deployment",
+ "nessa-eval-control",
  "nessa-local-storage",
  "nessa-policy-table",
  "nessa-timer",

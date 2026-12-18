@@ -11,7 +11,7 @@ use nessa_auth::{
     application::{
         authorization::AuthorizeAction,
         pairing::OwnerPhonePurposeSource,
-        ports::{AccessError, Decision},
+        ports::{AccessError, AccessRefusal, Decision},
         session::AuthenticatedSession,
     },
     domain::{Action, CredentialId, OwnerRef, Resource},
@@ -321,15 +321,15 @@ fn paired_refusal(decision: AccessDecision, refused: ReadRefusal) -> Result<(), 
 /// The refusal a passive read answers with when access was not granted:
 /// the gateway's policy for which access errors a reader may act on.
 pub fn access_refusal(error: AccessError) -> ReadRefusal {
-    match error {
-        AccessError::Denied => ReadRefusal::Forbidden,
-        AccessError::Unavailable | AccessError::StaleRevision | AccessError::Unsupported => {
-            ReadRefusal::Unverifiable
-        }
-        AccessError::InvalidCredential
-        | AccessError::CredentialRevoked
-        | AccessError::CredentialExpired
-        | AccessError::InactiveMembership
-        | AccessError::IdentityMismatch => ReadRefusal::Unauthorized,
+    match error.refusal() {
+        None => ReadRefusal::Unverifiable,
+        Some(AccessRefusal::Denied) => ReadRefusal::Forbidden,
+        Some(
+            AccessRefusal::InvalidCredential
+            | AccessRefusal::CredentialRevoked
+            | AccessRefusal::CredentialExpired
+            | AccessRefusal::InactiveMembership
+            | AccessRefusal::IdentityMismatch,
+        ) => ReadRefusal::Unauthorized,
     }
 }

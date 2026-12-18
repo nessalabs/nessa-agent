@@ -5,7 +5,6 @@ use crate::enterprise::application::{
 };
 use crate::enterprise::publication::rule_of;
 use nessa_auth::application::org_publication::{LeaveRequest, RuleChangeError, RuleChangeRequest};
-use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::{DirectoryListing, MembershipRole, OrganizationRule};
 use nessa_enterprise::domain::{OrgPolicy, OrgState, Refusal};
@@ -37,7 +36,7 @@ pub(super) async fn status(
     .await
     {
         Ok(snapshot) => snapshot,
-        Err(AccessError::Unavailable | AccessError::Unsupported) => {
+        Err(error) if error.is_momentary() => {
             return failure(&frame.id, "temporarily_unavailable");
         }
         Err(_) => return failure(&frame.id, "forbidden"),

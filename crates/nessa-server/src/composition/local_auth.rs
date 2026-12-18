@@ -915,7 +915,7 @@ pub(super) async fn product_state(
                 authority.clone()
                     as Arc<dyn crate::conversation::application::OwnerPhoneReceiverAuthority>
             }),
-            access: store,
+            access: Arc::new(AdmissionAccess(store)),
             clock: Arc::new(SystemClock),
             policy,
             uptime_clock: uptime,
@@ -3179,5 +3179,25 @@ fn bind_restored_catalogue_owner(
         Err(error) => Err(RunError::Authentication(format!(
             "the local owner could not be read: {error}"
         ))),
+    }
+}
+
+struct AdmissionAccess<A: ?Sized>(Arc<A>);
+impl<A: nessa_auth::application::ports::AccessReader + ?Sized>
+    nessa_auth::application::ports::AccessReader for AdmissionAccess<A>
+{
+    fn read<'a>(
+        &'a self,
+        credential: &'a nessa_auth::domain::CredentialId,
+    ) -> nessa_auth::application::ports::PortFuture<
+        'a,
+        nessa_auth::application::ports::AccessSnapshot,
+    > {
+        if nessa_eval_control::flag(nessa_eval_control::Flag::AccessUnavailable) {
+            return Box::pin(async {
+                Err(nessa_auth::application::ports::AccessError::Unavailable)
+            });
+        }
+        self.0.read(credential)
     }
 }

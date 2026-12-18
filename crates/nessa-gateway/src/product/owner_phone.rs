@@ -35,6 +35,14 @@ fn refusal_code(refusal: ReadRefusal) -> &'static str {
     }
 }
 
+pub(super) fn refusal_of_code(code: &'static str) -> ReadRefusal {
+    match code {
+        "temporarily_unavailable" => ReadRefusal::Unverifiable,
+        "unauthorized" => ReadRefusal::Unauthorized,
+        _ => ReadRefusal::Forbidden,
+    }
+}
+
 /// Cedar receives the published method classification and canonical facts.
 /// This decision does not replace coarse grants or authoritative target checks.
 pub(super) async fn admit_method(

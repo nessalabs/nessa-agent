@@ -41,8 +41,7 @@ pub(super) async fn answer(
     .unwrap_or(Err(AccessError::Unavailable));
     match renewed {
         Ok(_) => {}
-        Err(AccessError::Unavailable) => return failure(&frame.id, "temporarily_unavailable"),
-        Err(_) => return failure(&frame.id, "unauthorized"),
+        Err(error) => return failure(&frame.id, super::socket::admission_code(error)),
     }
     match (ReadCurrentSession {
         access: state.access.as_ref(),

@@ -165,9 +165,10 @@ impl HooksTurnAdmitter for EventBindingTurnAdmitter {
 }
 
 fn map_access_error(error: AccessError) -> TurnAdmissionError {
-    match error {
-        AccessError::Unavailable => TurnAdmissionError::TransientUnavailable,
-        _ => TurnAdmissionError::UnauthorizedCreator,
+    if error.is_momentary() {
+        TurnAdmissionError::TransientUnavailable
+    } else {
+        TurnAdmissionError::UnauthorizedCreator
     }
 }
 

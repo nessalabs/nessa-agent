@@ -217,6 +217,7 @@ A coverage run of this tree reports 305 direct models and 389 documents. The 108
 | [Approve and activate a linked device](services/gateway/device-pairing.md) | Direct model | 4 rules held; 82 states |
 | [Pair a phone introduced by its Nessa Cloud account](services/gateway/account-introduced-phone.md) | Direct model | 6 rules held; 344 states |
 | [Tell the owner which phones are waiting](services/gateway/pairing-waiting.md) | Direct model | 3 rules held; 114 states |
+| [Answer a store outage as a wait, not a sign-out](services/gateway/admission-answers.md) | Direct model | 4 rules held; 75 states |
 | [Let a remote agent use one folder on this computer](services/gateway/directory-grants.md) | Direct model | 7 rules held; 652 states |
 | [Admit a Drive turn and its tool calls](services/gateway/drive-tool-admission.md) | Direct model | 3 rules held; 80 states |
 | [External event admission](services/gateway/external-events.md) | Direct model | 2 rules held; 12 states |

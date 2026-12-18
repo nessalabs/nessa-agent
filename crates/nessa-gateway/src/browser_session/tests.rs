@@ -744,11 +744,11 @@ impl SessionStore for ReadCountingStore {
         _: Option<String>,
         _: u64,
     ) -> PortFuture<'a, Option<(String, BrowserSessionState)>> {
-        Box::pin(async { Err(AccessError::Unsupported) })
+        Box::pin(async { Err(AccessError::Unavailable) })
     }
     fn get<'a>(&'a self, _: String) -> PortFuture<'a, Option<BrowserSessionState>> {
         self.0.fetch_add(1, Ordering::SeqCst);
-        Box::pin(async { Err(AccessError::Unsupported) })
+        Box::pin(async { Err(AccessError::Unavailable) })
     }
     fn remove<'a>(
         &'a self,
@@ -757,7 +757,7 @@ impl SessionStore for ReadCountingStore {
         _: RemovalReason,
         _: Option<CredentialId>,
     ) -> PortFuture<'a, ()> {
-        Box::pin(async { Err(AccessError::Unsupported) })
+        Box::pin(async { Err(AccessError::Unavailable) })
     }
     fn renew<'a>(
         &'a self,
@@ -765,7 +765,7 @@ impl SessionStore for ReadCountingStore {
         _: u64,
         _: CredentialId,
     ) -> PortFuture<'a, BrowserSessionState> {
-        Box::pin(async { Err(AccessError::Unsupported) })
+        Box::pin(async { Err(AccessError::Unavailable) })
     }
     fn abandon_login<'a>(
         &'a self,
@@ -773,7 +773,7 @@ impl SessionStore for ReadCountingStore {
         _: Option<(String, BrowserSessionState)>,
         _: u64,
     ) -> PortFuture<'a, ()> {
-        Box::pin(async { Err(AccessError::Unsupported) })
+        Box::pin(async { Err(AccessError::Unavailable) })
     }
 }
 
@@ -1050,14 +1050,17 @@ async fn check_preserves_session_on_unavailable_and_reclaims_confirmed_invalid()
     let login = entrypoint::login(State(state.clone()), headers(), body).await;
     let cookie = login.headers()[header::SET_COOKIE].to_str().unwrap();
 
-    let mut unavailable = state.clone();
-    unavailable.access = Arc::new(FailingAccess(AccessError::Unavailable));
-    assert_eq!(
-        entrypoint::check(State(unavailable), with_cookie(cookie))
-            .await
-            .status(),
-        StatusCode::SERVICE_UNAVAILABLE
-    );
+    for error in [AccessError::Unavailable, AccessError::StaleRevision] {
+        let mut unavailable = state.clone();
+        unavailable.access = Arc::new(FailingAccess(error));
+        assert_eq!(
+            entrypoint::check(State(unavailable), with_cookie(cookie))
+                .await
+                .status(),
+            StatusCode::SERVICE_UNAVAILABLE,
+            "{error:?}"
+        );
+    }
     assert_eq!(
         entrypoint::check(State(state.clone()), with_cookie(cookie))
             .await
@@ -1301,7 +1304,7 @@ impl SessionStore for RenewingStore {
         _: Option<String>,
         _: u64,
     ) -> PortFuture<'a, Option<(String, BrowserSessionState)>> {
-        Box::pin(async { Err(AccessError::Unsupported) })
+        Box::pin(async { Err(AccessError::Unavailable) })
     }
     fn get<'a>(&'a self, _: String) -> PortFuture<'a, Option<BrowserSessionState>> {
         Box::pin(async { Ok(Some(self.session.clone())) })
@@ -1313,7 +1316,7 @@ impl SessionStore for RenewingStore {
         _: RemovalReason,
         _: Option<CredentialId>,
     ) -> PortFuture<'a, ()> {
-        Box::pin(async { Err(AccessError::Unsupported) })
+        Box::pin(async { Err(AccessError::Unavailable) })
     }
     fn renew<'a>(
         &'a self,
@@ -1334,7 +1337,7 @@ impl SessionStore for RenewingStore {
         _: Option<(String, BrowserSessionState)>,
         _: u64,
     ) -> PortFuture<'a, ()> {
-        Box::pin(async { Err(AccessError::Unsupported) })
+        Box::pin(async { Err(AccessError::Unavailable) })
     }
 }
 
@@ -1396,7 +1399,7 @@ impl SessionStore for HostileStore {
         _: Option<String>,
         _: u64,
     ) -> PortFuture<'a, Option<(String, BrowserSessionState)>> {
-        Box::pin(async { Err(AccessError::Unsupported) })
+        Box::pin(async { Err(AccessError::Unavailable) })
     }
     fn get<'a>(&'a self, _: String) -> PortFuture<'a, Option<BrowserSessionState>> {
         Box::pin(async { Ok(Some(self.session.clone())) })
@@ -1419,7 +1422,7 @@ impl SessionStore for HostileStore {
         _: u64,
         _: CredentialId,
     ) -> PortFuture<'a, BrowserSessionState> {
-        Box::pin(async { Err(AccessError::Unsupported) })
+        Box::pin(async { Err(AccessError::Unavailable) })
     }
     fn abandon_login<'a>(
         &'a self,
@@ -1427,7 +1430,7 @@ impl SessionStore for HostileStore {
         _: Option<(String, BrowserSessionState)>,
         _: u64,
     ) -> PortFuture<'a, ()> {
-        Box::pin(async { Err(AccessError::Unsupported) })
+        Box::pin(async { Err(AccessError::Unavailable) })
     }
 }
 

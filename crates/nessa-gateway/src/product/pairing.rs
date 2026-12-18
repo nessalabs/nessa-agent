@@ -14,7 +14,7 @@ use nessa_auth::{
     application::{
         dto::{CredentialGrantDto, ResourceDto},
         pairing::{OwnerDecision, PairingStoreError},
-        ports::AccessError,
+        ports::AccessRefusal,
         session::AuthenticatedSession,
     },
     domain::pairing::{
@@ -274,9 +274,7 @@ pub(super) fn waiting_admission(code: &'static str) -> WaitingRefusal {
 
 pub(super) fn waiting_refusal(error: &PairingRuntimeError) -> WaitingRefusal {
     match error {
-        PairingRuntimeError::Owner(OwnerError::Authorization(error))
-            if super::socket::retryable_access_error(*error) =>
-        {
+        PairingRuntimeError::Owner(OwnerError::Authorization(error)) if error.is_momentary() => {
             WaitingRefusal::Retry
         }
         PairingRuntimeError::Owner(OwnerError::Authorization(_))
@@ -469,19 +467,20 @@ fn initiator_kind(kind: PairingInitiatorKind) -> WireInitiator {
 pub(super) fn refusal(error: PairingRuntimeError) -> &'static str {
     let code = match error {
         PairingRuntimeError::Owner(OwnerError::Authorization(error)) => {
-            return match error {
-                AccessError::Denied => "forbidden",
+            return match error.refusal() {
+                None => PairingErrorCode::PairingUnavailable.as_str(),
+                Some(AccessRefusal::Denied) => "forbidden",
                 // Another owner's invitation answers as an unknown one, so its
                 // existence is not disclosed (design row O3).
-                AccessError::IdentityMismatch => PairingErrorCode::PairingNotFound.as_str(),
-                AccessError::Unavailable | AccessError::StaleRevision => {
-                    PairingErrorCode::PairingUnavailable.as_str()
+                Some(AccessRefusal::IdentityMismatch) => {
+                    PairingErrorCode::PairingNotFound.as_str()
                 }
-                AccessError::InvalidCredential
-                | AccessError::CredentialRevoked
-                | AccessError::CredentialExpired
-                | AccessError::InactiveMembership
-                | AccessError::Unsupported => "unauthorized",
+                Some(
+                    AccessRefusal::InvalidCredential
+                    | AccessRefusal::CredentialRevoked
+                    | AccessRefusal::CredentialExpired
+                    | AccessRefusal::InactiveMembership,
+                ) => "unauthorized",
             };
         }
         PairingRuntimeError::Owner(OwnerError::Enrollment(error))
@@ -535,6 +534,7 @@ fn domain_refusal(error: PairingError) -> PairingErrorCode {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use nessa_auth::application::ports::AccessError;
 
     fn authorization(error: AccessError) -> PairingRuntimeError {
         PairingRuntimeError::Owner(OwnerError::Authorization(error))
@@ -577,7 +577,6 @@ mod tests {
             authorization(AccessError::InactiveMembership),
             authorization(AccessError::IdentityMismatch),
             authorization(AccessError::InvalidCredential),
-            authorization(AccessError::Unsupported),
             PairingRuntimeError::ShuttingDown,
         ] {
             assert_eq!(waiting_refusal(&error), WaitingRefusal::Stop, "{error:?}");

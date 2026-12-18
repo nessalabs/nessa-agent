@@ -7,7 +7,7 @@ parent: gateway
 summary: Each owner connection's pairing.waiting forwarder sends the open
   introductions whenever they change, retries a read that can pass with a
   growing wait, and stops only on a standing refusal or a closed connection.
-sourceRevision: "1088ac9ce7e3ca326e71c7b57861a98ea5c6351b"
+sourceRevision: "6c8d311f2396da86aee1edb60705f4e12b32b28c"
 sources:
   - crates/nessa-gateway/src/product/pairing_waiting.rs
   - crates/nessa-gateway/src/product/pairing.rs
@@ -24,9 +24,9 @@ model:
     Close: The owner's connection closes.
 diagramLinks: {}
 modelCheck:
-  sourceRevision: "1088ac9ce7e3ca326e71c7b57861a98ea5c6351b"
+  sourceRevision: "6c8d311f2396da86aee1edb60705f4e12b32b28c"
   checker: tlc-1.7.4
-  date: 2026-12-17T06:44:00.700Z
+  date: 2026-12-17T21:30:08.028Z
   config: tla/services/gateway/PairingWaiting.cfg
   modelDigest: f0ac0ec68985be4a7e846fb8ab77afd3a8adb82dcdb966825b198efcafc90421
   states: 114
@@ -65,21 +65,23 @@ stateDiagram-v2
 A failed read can pass or it stops the stream, and each half has one owner.
 The read's admission answers a code, and the forwarder retries only
 `temporarily_unavailable`, the code every subscription retries
-(`subscription::target`, `subscription::events`); today admission answers it
-when the owner-phone check could not verify the phone. Every other admission
+(`subscription::target`, `subscription::events`); admission answers it when the
+owner-phone check could not verify the phone, and when the session store or
+Cedar could not answer. Every other admission
 code (`unauthorized`, `forbidden`) stops the stream. The read itself is
 classified by `waiting_refusal`: a busy registry, a store's stale revision and
 an owner authorization that could not be evaluated (`AccessError::Unavailable`
-or `StaleRevision`, through `retryable_access_error`) are retried; a policy
-decision that refuses the session, a revoked, expired, mismatched or
-unsupported credential, an inactive membership and a gateway that is shutting
+or `StaleRevision`, the errors `AccessError::refusal` lets pass) are retried; a policy
+decision that refuses the session, a revoked, expired or mismatched
+credential, an inactive membership and a gateway that is shutting
 down stop the stream. Before #2159 an owner authorization that could not be
 evaluated stopped the stream as if the owner had lost access, and the window
 heard nothing more until it connected again.
 
-Admission itself still answers `unauthorized` when Cedar or the session store
-cannot answer, as it does for every request and subscription; that is #2295
-and out of this page's scope.
+Since #2295 admission answers `temporarily_unavailable` when Cedar or the
+session store cannot answer, so the forwarder waits that out too; which
+failures pass is owned by `AccessError::refusal`
+([answer a store outage as a wait](admission-answers.md)).
 
 ## The retry wait
 

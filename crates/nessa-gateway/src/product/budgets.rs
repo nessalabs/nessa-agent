@@ -3,7 +3,6 @@ use std::sync::Arc;
 use super::socket::{failure, failure_with_details, success};
 use super::state::ProductRouteState;
 use nessa_auth::application::group_admin::GroupsView;
-use nessa_auth::application::ports::AccessError;
 use nessa_auth::application::session::AuthenticatedSession;
 use nessa_auth::domain::{GroupId, GroupStatus, PrincipalId};
 use nessa_model_egress::application::{
@@ -235,7 +234,7 @@ async fn subject_exists(
             };
             match groups()?.owners(organization, &person).await {
                 Ok(_) => Ok(true),
-                Err(AccessError::Unavailable) => Err("budget_store_unavailable"),
+                Err(error) if error.is_momentary() => Err("budget_store_unavailable"),
                 Err(_) => Ok(false),
             }
         }

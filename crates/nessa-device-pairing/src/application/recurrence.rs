@@ -8,7 +8,7 @@ use super::receivers::ReceiverError;
 use nessa_auth::{
     application::{
         pairing::{PairingStoreError, PrivateStateError},
-        ports::AccessError,
+        ports::{AccessError, AccessRefusal},
     },
     domain::pairing::PairingError,
 };
@@ -67,15 +67,14 @@ pub fn receiver_error_recurs(error: ReceiverError) -> bool {
 /// expired session or an inactive membership can: by signing in again, or an
 /// admin re-enabling the membership.
 pub fn access_error_recurs(error: AccessError) -> bool {
-    match error {
-        AccessError::Denied
-        | AccessError::InvalidCredential
-        | AccessError::CredentialRevoked
-        | AccessError::IdentityMismatch
-        | AccessError::Unsupported => true,
-        AccessError::Unavailable
-        | AccessError::StaleRevision
-        | AccessError::CredentialExpired
-        | AccessError::InactiveMembership => false,
+    match error.refusal() {
+        None => false,
+        Some(
+            AccessRefusal::Denied
+            | AccessRefusal::InvalidCredential
+            | AccessRefusal::CredentialRevoked
+            | AccessRefusal::IdentityMismatch,
+        ) => true,
+        Some(AccessRefusal::CredentialExpired | AccessRefusal::InactiveMembership) => false,
     }
 }

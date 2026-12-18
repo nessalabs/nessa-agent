@@ -140,10 +140,14 @@ owns the chart. The desktop approval is
   Required scenarios: introductions-are-audited-with-the-device-as-initiator
 - **NDEV-059**: Two identical asks from the same phone and key at once are both answered with the one record that commits; neither is answered `unavailable` or audited as refused.
   Required scenarios: two-identical-asks-at-once-share-one-record
-- **NDEV-060**: A failed `pairing.waiting` read is retried when it can pass (a busy or stale registry, an owner authorization that could not be evaluated, or an admission answered `temporarily_unavailable`) and stops the stream on a standing refusal (a refused, revoked, expired, mismatched or unsupported session, or a gateway shutting down).
+- **NDEV-060**: A failed `pairing.waiting` read is retried when it can pass (a busy or stale registry, an owner authorization that could not be evaluated, or an admission answered `temporarily_unavailable`) and stops the stream on a standing refusal (a refused, revoked, expired or mismatched session, or a gateway shutting down).
   Required scenarios: a-passing-store-or-policy-failure-is-retried, a-standing-refusal-stops, an-admission-that-could-not-be-verified-is-retried, a-refused-admission-stops
 - **NDEV-061**: Failed `pairing.waiting` reads in a row wait 1, 2, 4, 8 and 16 seconds, then 30 seconds each; a good read starts again from one second.
   Required scenarios: failures-in-a-row-wait-longer-up-to-the-cap, a-good-read-starts-the-wait-again-from-one-second
+- **NDEV-062**: When the session store, the browser-session store or Cedar cannot answer now, request admission answers `temporarily_unavailable`, so a window or a phone's pairing stream waits and asks again; a refused credential is still answered `unauthorized`.
+  Required scenarios: a-store-outage-is-answered-as-a-wait, a-policy-outage-is-answered-as-a-wait, a-browser-session-store-outage-is-answered-as-a-wait, a-phone-check-that-could-not-be-verified-stays-a-wait-in-record-reads, a-refused-credential-is-answered-unauthorized, the-window-stays-signed-in-through-a-store-outage
+- **NDEV-063**: One classifier, `AccessError::refusal`, splits every access error into one that passes (the authority could not answer now) and one that stands; every admission code and connection close reason follows it.
+  Required scenarios: the-classifier-splits-every-access-error, every-admission-code-comes-from-the-one-classifier
 
 ## Plan
 
@@ -154,12 +158,13 @@ owns the chart. The desktop approval is
 - [x] `server` Compose the directory and bind introductions when native pairing is composed (NDEV-053, NDEV-054).
 - [x] `model` Model racing introductions and the `pairing.waiting` forwarder, with negative controls (`AccountIntroducedPhone.tla`, `PairingWaiting.tla`; #2159).
 - [x] `follow-ups` Answer a racing identical ask with its record, retry policy errors in `pairing.waiting` with a growing wait (NDEV-059 to NDEV-061; #2159).
+- [x] `admission` Answer a store or Cedar outage `temporarily_unavailable` at every admission, through one classifier of access errors (NDEV-062, NDEV-063; `AdmissionAnswers.tla`; #2295).
 
 ## Verification
 
 - Protocol: `crates/nessa-protocol/tests/nessa_cloud_vectors.rs` and `tests/pairing/wire/introduction.rs`.
 - Auth: `crates/nessa-auth/tests/domain/pairing/introduction.rs` and `src/adapters/local/registry/pairing/introductions_tests.rs`.
 - Native connection: `crates/nessa-server/tests/device_pairing/infrastructure/{introduction,listener}.rs`.
-- Gateway: `crates/nessa-gateway/tests/nessa_cloud/{phone_introduction,directory}.rs`, `tests/product/socket/vault.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060).
-- Models: [`AccountIntroducedPhone.tla`](../../../docs/state/tla/services/gateway/AccountIntroducedPhone.tla) and [`PairingWaiting.tla`](../../../docs/state/tla/services/gateway/PairingWaiting.tla), with their negative controls in `scripts/state-docs/probes/account-introduced-phone.mjs`.
+- Gateway: `crates/nessa-gateway/tests/nessa_cloud/{phone_introduction,directory}.rs`, `tests/product/socket/vault.rs`, `src/product/pairing_waiting.rs` (NDEV-057, NDEV-061) and `src/product/pairing.rs` (NDEV-060), `src/product/socket.rs` (NDEV-062, NDEV-063); auth: `src/application/ports.rs` (NDEV-063).
+- Models: [`AccountIntroducedPhone.tla`](../../../docs/state/tla/services/gateway/AccountIntroducedPhone.tla) and [`PairingWaiting.tla`](../../../docs/state/tla/services/gateway/PairingWaiting.tla) and [`AdmissionAnswers.tla`](../../../docs/state/tla/services/gateway/AdmissionAnswers.tla), with their negative controls in `scripts/state-docs/probes/account-introduced-phone.mjs` and `admission-answers.mjs`.
 - End to end: `crates/nessa-server/tests/device_pairing/account_introduction.rs`.

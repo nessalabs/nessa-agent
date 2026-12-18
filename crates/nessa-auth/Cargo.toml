@@ -11,6 +11,7 @@ contract-tests = []
 
 [dependencies]
 nessa-deployment = { path = "../nessa-deployment" }
+nessa-eval-control = { path = "../nessa-eval-control" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-timer = { path = "../nessa-timer" }
 nessa-types = { path = "../nessa-types" }
