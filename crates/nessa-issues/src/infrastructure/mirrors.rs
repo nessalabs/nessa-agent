@@ -634,6 +634,22 @@ fn apply(
                         }
                         effect.followed += 1;
                         adopted.issue
+                    } else if binding.registration == GITHUB_REGISTRATION
+                        && fields.status.is_closed()
+                    {
+                        place(
+                            transaction,
+                            binding,
+                            page,
+                            handle,
+                            item,
+                            version,
+                            None,
+                            false,
+                            Some(extras),
+                            effect,
+                        )?;
+                        return Ok(Ok(()));
                     } else {
                         let new =
                             match github_reference(&binding.registration, extras.native.as_deref())

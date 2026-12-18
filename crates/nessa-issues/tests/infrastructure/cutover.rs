@@ -306,6 +306,24 @@ async fn spec_provider_017_an_adopted_issue_follows_github_when_it_moved() {
 }
 
 #[tokio::test]
+async fn spec_provider_017_a_closed_github_issue_never_opens_a_mirror() {
+    let world = world().await;
+    world.scope_row().await;
+    let closed = world.put("node-5", 5, "Old history", Status::Done).await;
+    let effect = world.page(true, vec![closed]).await;
+    assert!(effect.opened.is_empty(), "history stays on GitHub");
+    assert_eq!(world.linked("node-5").await, None);
+    let reopened = world.put("node-5", 5, "Back again", Status::Todo).await;
+    let effect = world.page(false, vec![reopened]).await;
+    assert_eq!(
+        effect.opened.len(),
+        1,
+        "reopening it on GitHub brings it in"
+    );
+    assert_eq!(world.linked("node-5").await, Some(effect.opened[0].clone()));
+}
+
+#[tokio::test]
 async fn an_unclaimed_adoption_still_reads_as_the_mirror_it_was() {
     let world = world().await;
     let kept = world.legacy(3, Status::Todo, Some("open")).await;

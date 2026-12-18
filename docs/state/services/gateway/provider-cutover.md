@@ -80,6 +80,8 @@ stateDiagram-v2
    pending adoption, links that handle to the pending issue instead of
    minting one, and keeps the issue's threads, decisions and history. Only the
    exact address adopts: another number in the same repository never does.
+   A put of an item already closed on GitHub, with no link and no pending
+   adoption, records its handle unshared and opens nothing.
    The adoption keeps the legacy sync's coarse open/closed view of GitHub: if
    the item is still on the same side, the issue keeps the status set here
    (an issue reopened here stays open); only a crossing moves it.
@@ -110,6 +112,24 @@ stateDiagram-v2
    its shared mirrors closes its pending adoptions, since no scan of that
    scope can finish to close them. A pending adoption is held to the same
    release rule as a link.
+
+## What the legacy GitHub sync did, and where it lives now
+
+Every effect of the deleted sync (`GithubIssueSource`, its scan and sweep),
+with its owner after the switch.
+
+| Legacy effect | After the switch |
+| --- | --- |
+| An issue already closed on GitHub never opened a mirror | Kept: a closed GitHub put with no link or adoption records the handle unshared; reopening it on GitHub opens the mirror (`spec_provider_017_a_closed_github_issue_never_opens_a_mirror`) |
+| GitHub moved a mirror's status only when it crossed open/closed since last seen | Kept: adoptions carry the coarse `seen`; after adoption the link's seen status (P1) |
+| The mirror listed its own GitHub reference once in linked work | Kept, derived: read from the provider link, never stored (rule 1) |
+| A repository rename renamed the project's source | Kept: each page commit carries GitHub's name (rule 1) |
+| Listing never loaded comments, so no issue could stop a scan | Kept: a thread past 1,100 comments is read as its latest window |
+| Title and body taken from GitHub; local edits to them refused | Unchanged (`MirrorField`) |
+| Labels were never taken from GitHub | Changed: the provider owns labels (P1); a migrated mirror's labels become GitHub's at adoption |
+| Out-of-order updates dropped by `updatedAt` | Replaced by page epochs and the source-version fence (rule 5) |
+| `TooManyChanges` cap on one scan | Replaced by provider paging and `cursorExpired` rescans |
+| Its own token and read budget | Replaced by the gateway sign-in lease (rule 6) |
 
 ## Known limit
 
