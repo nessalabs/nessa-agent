@@ -1,5 +1,6 @@
 use super::graph_queries::{
-    ADD_COMMENT, ADD_REACTION, COMMENTS, ISSUES, ISSUE_BY_ID, REMOVE_REACTION, REPOSITORIES_OF,
+    ADD_COMMENT, ADD_REACTION, COMMENTS, ISSUES, ISSUE_BY_ID, LATEST_COMMENTS, REMOVE_REACTION,
+    REPOSITORIES_OF,
 };
 use crate::application::ports::{
     GithubIssues, IssuePage, Repository, Upstream, Whereabouts, NODES_PER_ASK,
@@ -113,7 +114,36 @@ impl GraphGithub {
                 .extend(nodes.iter().cloned());
             info = page["pageInfo"].clone();
         }
-        Err(Upstream::Unavailable)
+        self.latest(at, issue).await
+    }
+
+    async fn latest(&self, at: Generation, mut issue: Value) -> Result<GithubIssue, Upstream> {
+        let mut kept: Vec<Value> = Vec::new();
+        let mut before: Option<String> = None;
+        for _ in 0..=MORE_COMMENT_PAGES {
+            let answer = self
+                .graph(
+                    at,
+                    LATEST_COMMENTS,
+                    json!({"id": issue["id"], "before": before}),
+                )
+                .await?
+                .data(Upstream::Unavailable)?;
+            let page = &answer["node"]["comments"];
+            let nodes = page["nodes"].as_array().ok_or(Upstream::Unavailable)?;
+            kept.splice(0..0, nodes.iter().cloned());
+            if page["pageInfo"]["hasPreviousPage"] != true {
+                break;
+            }
+            before = Some(
+                page["pageInfo"]["startCursor"]
+                    .as_str()
+                    .ok_or(Upstream::Unavailable)?
+                    .to_owned(),
+            );
+        }
+        issue["comments"]["nodes"] = Value::Array(kept);
+        parse_issue(&issue).ok_or(Upstream::Unavailable)
     }
 }
 

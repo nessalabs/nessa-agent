@@ -48,6 +48,13 @@ pub const COMMENTS: &str = concat!(
     reacted!()
 );
 
+pub const LATEST_COMMENTS: &str = concat!(
+    "query($id: ID!, $before: String) { node(id: $id) { ... on Issue { comments(last: 100, before: $before) { ",
+    "pageInfo { hasPreviousPage startCursor } nodes { id body author { login } ...Reacted }",
+    " } } } } ",
+    reacted!()
+);
+
 pub const ADD_COMMENT: &str = "mutation($subject: ID!, $body: String!) { addComment(input: {subjectId: $subject, body: $body}) { commentEdge { node { id } } } }";
 
 pub const ADD_REACTION: &str = "mutation($subject: ID!, $content: ReactionContent!) { addReaction(input: {subjectId: $subject, content: $content}) { reaction { content } } }";

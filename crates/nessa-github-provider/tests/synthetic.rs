@@ -541,7 +541,7 @@ async fn a_sign_out_during_a_refresh_stays_signed_out() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
-async fn an_issue_reads_up_to_its_last_permitted_comment_page() {
+async fn an_issue_past_its_comment_window_reads_its_latest_comments() {
     let (world, app, data) = world().await;
     let (fits, over) = {
         let mut world = world.lock().unwrap();
@@ -565,16 +565,20 @@ async fn an_issue_reads_up_to_its_last_permitted_comment_page() {
         .await
         .unwrap();
     assert_eq!(read["content"]["comments"].as_array().unwrap().len(), 22);
-    assert_eq!(
-        session
-            .call("provider_changed", json!({"scope": B, "cursor": null}))
-            .await,
-        Err("unavailable".into())
-    );
-    assert_eq!(
-        session.read(B, &over, "any").await,
-        Err("unavailable".into())
-    );
+    let (changes, _) = session.drain(B, Value::Null).await;
+    let read = session
+        .read(B, &over, &version_of(&changes, &over))
+        .await
+        .unwrap();
+    let bodies: Vec<&str> = read["content"]["comments"]
+        .as_array()
+        .unwrap()
+        .iter()
+        .map(|comment| comment["body"].as_str().unwrap())
+        .collect();
+    assert_eq!(bodies.len(), 22, "the latest window, not a failed scan");
+    assert_eq!(bodies.first(), Some(&"comment 1"));
+    assert_eq!(bodies.last(), Some(&"comment 22"));
 }
 
 #[tokio::test(flavor = "multi_thread")]

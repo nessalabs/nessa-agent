@@ -399,6 +399,22 @@ async fn graphql(
             })
             .collect();
         json!({"data": {"nodes": found}})
+    } else if query.contains("comments(last: 100, before") {
+        let id = variables["id"].as_str().unwrap_or("");
+        match world.find(id) {
+            None => not_found(),
+            Some((_, issue)) => {
+                let end: usize = variables["before"]
+                    .as_str()
+                    .and_then(|b| b.parse().ok())
+                    .unwrap_or(issue.comments.len());
+                let start = end.saturating_sub(world.comment_page);
+                let page = comment_page(issue, start, end - start);
+                json!({"data": {"node": {"comments": {
+                    "pageInfo": {"hasPreviousPage": start > 0, "startCursor": start.to_string()},
+                    "nodes": page["nodes"]}}}})
+            }
+        }
     } else if query.contains("comments(first: 100, after") {
         let id = variables["id"].as_str().unwrap_or("");
         let from: usize = variables["after"]
