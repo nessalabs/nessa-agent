@@ -1,68 +1,27 @@
 use super::publication::{asked_teams, content_of, members_of, publication_of, Content, OwnFacts};
-use async_trait::async_trait;
 use nessa_auth::application::credential_admin::AuthRevisionSource;
 use nessa_auth::application::org_publication::{
     LeaveOutcome, LeaveRequest, OrganizationRegistry, RuleChangeError,
 };
 use nessa_auth::application::ports::{Clock, RegistryFence};
 use nessa_auth::domain::{
-    pairing::DeviceKey, DomainError, GroupId, GroupName, OrganizationId, PersonName, PrincipalId,
+    pairing::DeviceKey, DomainError, GroupId, GroupName, OrganizationId, PrincipalId,
 };
-use nessa_enterprise::application::{SignedView, SignedViewCheck};
+use nessa_enterprise::application::{
+    ApplyAnswer, AuthorityApply, AuthorityFeed, FeedAnswer, OrgBindAnswer, SignedView,
+    SignedViewCheck,
+};
 use nessa_enterprise::domain::{
-    fresh, sibling_facts, Binding, Change, ClientId, Dropped, EnterpriseId, EnterpriseName,
-    EnterpriseOfOne, EnterpriseView, HeldMark, IdentitySource, Issuer, MembershipSource, OrgKeys,
-    OrgName, OrgState, PersonId, PinnedKeys, Refusal, VerifiedEmail, ViewApplied, MAX_ID_BYTES,
-    MAX_NAME_CHARS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_SUBJECT_BYTES,
+    fresh, sibling_facts, Change, ClientId, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne,
+    EnterpriseView, HeldMark, IdentitySource, Issuer, MembershipSource, OrgKeys, OrgName, OrgState,
+    PersonId, PinnedKeys, Refusal, ViewApplied, MAX_ID_BYTES, MAX_NAME_CHARS, MAX_PUBLISHED_PEOPLE,
+    MAX_PUBLISHED_TEAMS, MAX_SUBJECT_BYTES,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 pub const MAX_STATUS_ORGANIZATIONS: usize = 1_000;
-use std::sync::{Arc, Mutex, PoisonError};
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum FeedAnswer {
-    View(Box<SignedView>),
-    NotModified,
-    NotHeld,
-    Unreachable,
-}
-
-#[async_trait]
-pub trait AuthorityFeed: Send + Sync {
-    async fn view(&self, organization: &OrganizationId, after: Option<HeldMark>) -> FeedAnswer;
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ApplyAnswer {
-    Committed,
-    Unchanged,
-    Refused(Refusal),
-    Busy,
-    Unreachable,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum BindAnswer {
-    Bound(PersonId),
-    Refused(Refusal),
-    Busy,
-    Unreachable,
-}
-
-#[async_trait]
-pub trait AuthorityApply: Send + Sync {
-    async fn apply(&self, organization: &OrganizationId, change: Change) -> ApplyAnswer;
-
-    async fn bind(
-        &self,
-        organization: &OrganizationId,
-        binding: Binding,
-        email: Option<VerifiedEmail>,
-        display_name: PersonName,
-    ) -> BindAnswer;
-}
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Offered {
@@ -424,13 +383,13 @@ impl EnterpriseLink {
                 .bind(&self.organization, member.binding, None, member.name)
                 .await
             {
-                BindAnswer::Bound(person) => {
+                OrgBindAnswer::Bound(person) => {
                     people.insert(member.principal, person);
                 }
-                BindAnswer::Refused(Refusal::PersonRemoved) => {}
-                BindAnswer::Refused(refusal) => return Passed::Refused(refusal),
-                BindAnswer::Busy => return Passed::Busy,
-                BindAnswer::Unreachable => return Passed::Unreachable,
+                OrgBindAnswer::Refused(Refusal::PersonRemoved) => {}
+                OrgBindAnswer::Refused(refusal) => return Passed::Refused(refusal),
+                OrgBindAnswer::Busy => return Passed::Busy,
+                OrgBindAnswer::Unreachable => return Passed::Unreachable,
             }
         }
         if state != OrgState::Joined {

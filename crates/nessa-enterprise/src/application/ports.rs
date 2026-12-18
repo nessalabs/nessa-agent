@@ -1,12 +1,13 @@
+use crate::application::calls::{Answer, ErrorCode};
 use crate::domain::{
-    Actor, AuditEntry, AuditNumber, AuthorityAppend, AuthorityHistory, AuthorityRotation, Change,
-    EnterpriseId, EnterpriseRecord, EnterpriseView, HeldMark, ImpossibleAuthorityAudit, InviteId,
-    Operator, Permission, PersonId, PinnedKeys, Refusal, Revision, SignedRotation, ViewApplied,
-    SIGNATURE_BYTES,
+    Acceptance, Actor, AuditEntry, AuditNumber, AuthorityAppend, AuthorityHistory,
+    AuthorityRotation, Binding, Change, EnterpriseId, EnterpriseRecord, EnterpriseView, HeldMark,
+    ImpossibleAuthorityAudit, InviteId, Operator, Permission, PersonId, PinnedKeys, Refusal,
+    Revision, SignedRotation, VerifiedEmail, ViewApplied, SIGNATURE_BYTES,
 };
 use async_trait::async_trait;
 use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::OrganizationId;
+use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_deployment::application::Initiator;
 
 pub trait EnterprisePolicyEvaluator: Send + Sync {
@@ -140,4 +141,218 @@ pub trait AuthorityAudit: Send + Sync {
 
 pub fn operator_of(initiator: &Initiator) -> Operator {
     Operator::named(initiator.as_str())
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum FeedAnswer {
+    View(Box<SignedView>),
+    NotModified,
+    NotHeld,
+    Unreachable,
+}
+
+#[async_trait]
+pub trait AuthorityFeed: Send + Sync {
+    async fn view(&self, organization: &OrganizationId, after: Option<HeldMark>) -> FeedAnswer;
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum ApplyAnswer {
+    Committed,
+    Unchanged,
+    Refused(Refusal),
+    Busy,
+    Unreachable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum OrgBindAnswer {
+    Bound(PersonId),
+    Refused(Refusal),
+    Busy,
+    Unreachable,
+}
+
+#[async_trait]
+pub trait AuthorityApply: Send + Sync {
+    async fn apply(&self, organization: &OrganizationId, change: Change) -> ApplyAnswer;
+
+    async fn bind(
+        &self,
+        organization: &OrganizationId,
+        binding: Binding,
+        email: Option<VerifiedEmail>,
+        display_name: PersonName,
+    ) -> OrgBindAnswer;
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum JoinAnswer {
+    Joined {
+        enterprise: EnterpriseId,
+        revision: Revision,
+    },
+    Refused(Refusal),
+    Busy,
+    Unreachable,
+}
+
+#[async_trait]
+pub trait JoinTarget: Send + Sync {
+    async fn join(&self, acceptance: Acceptance) -> JoinAnswer;
+}
+
+pub fn feed_answer(answer: Answer) -> FeedAnswer {
+    match answer {
+        Answer::View(signed) => FeedAnswer::View(Box::new(signed)),
+        Answer::NotModified => FeedAnswer::NotModified,
+        Answer::Error {
+            code: ErrorCode::UnknownEnterprise,
+            ..
+        } => FeedAnswer::NotHeld,
+        Answer::Error {
+            code: ErrorCode::Refused(refusal),
+            ..
+        } => {
+            tracing::warn!(code = refusal.as_str(), "enterprise feed refused");
+            FeedAnswer::Unreachable
+        }
+        Answer::Error {
+            code: ErrorCode::Unauthenticated,
+            ..
+        } => {
+            tracing::warn!(code = "unauthenticated", "enterprise feed unauthenticated");
+            FeedAnswer::Unreachable
+        }
+        Answer::Error { .. }
+        | Answer::Committed(_)
+        | Answer::Invited { .. }
+        | Answer::Unchanged
+        | Answer::Bound { .. } => FeedAnswer::Unreachable,
+    }
+}
+
+pub fn apply_answer(answer: Answer) -> ApplyAnswer {
+    match answer {
+        Answer::Committed(_) => ApplyAnswer::Committed,
+        Answer::Unchanged => ApplyAnswer::Unchanged,
+        Answer::Error {
+            code: ErrorCode::Refused(refusal),
+            ..
+        } => ApplyAnswer::Refused(refusal),
+        Answer::Error {
+            code: ErrorCode::Unauthenticated,
+            ..
+        } => {
+            tracing::warn!(code = "unauthenticated", "enterprise apply unauthenticated");
+            ApplyAnswer::Refused(Refusal::NotPermitted)
+        }
+        Answer::Error {
+            code: ErrorCode::Conflict | ErrorCode::Busy,
+            ..
+        } => ApplyAnswer::Busy,
+        Answer::Error {
+            code: ErrorCode::UnknownEnterprise,
+            ..
+        } => ApplyAnswer::Refused(Refusal::NotJoined),
+        Answer::Error { .. }
+        | Answer::View(_)
+        | Answer::NotModified
+        | Answer::Invited { .. }
+        | Answer::Bound { .. } => ApplyAnswer::Unreachable,
+    }
+}
+
+pub fn bind_answer(answer: Answer) -> OrgBindAnswer {
+    match answer {
+        Answer::Bound { person, .. } => OrgBindAnswer::Bound(person),
+        Answer::Error {
+            code: ErrorCode::Refused(refusal),
+            ..
+        } => OrgBindAnswer::Refused(refusal),
+        Answer::Error {
+            code: ErrorCode::Unauthenticated,
+            ..
+        } => {
+            tracing::warn!(code = "unauthenticated", "enterprise bind unauthenticated");
+            OrgBindAnswer::Refused(Refusal::NotPermitted)
+        }
+        Answer::Error {
+            code: ErrorCode::Conflict | ErrorCode::Busy,
+            ..
+        } => OrgBindAnswer::Busy,
+        Answer::Error {
+            code: ErrorCode::UnknownEnterprise,
+            ..
+        } => OrgBindAnswer::Refused(Refusal::NotJoined),
+        Answer::Error { .. }
+        | Answer::View(_)
+        | Answer::NotModified
+        | Answer::Committed(_)
+        | Answer::Invited { .. }
+        | Answer::Unchanged => OrgBindAnswer::Unreachable,
+    }
+}
+
+pub fn organization_call(
+    organization: &OrganizationId,
+    change: Change,
+) -> Option<crate::application::Call> {
+    use crate::application::Call;
+    match change {
+        Change::Publish { publication } => Some(Call::Publish { publication }),
+        Change::Join { acceptance } => Some(Call::Join { acceptance }),
+        Change::Leave { organization } => Some(Call::Leave { organization }),
+        Change::Offer {
+            resource_org,
+            subject,
+            offer_revision,
+        } if resource_org == *organization => Some(Call::Offer {
+            subject,
+            offer_revision,
+        }),
+        Change::WithdrawOffer {
+            resource_org,
+            subject,
+            offer_revision,
+        } if resource_org == *organization => Some(Call::WithdrawOffer {
+            subject,
+            offer_revision,
+        }),
+        _ => None,
+    }
+}
+
+pub fn join_answer(enterprise: EnterpriseId, answer: Answer) -> JoinAnswer {
+    match answer {
+        Answer::Committed(revision) => JoinAnswer::Joined {
+            enterprise,
+            revision,
+        },
+        Answer::Error {
+            code: ErrorCode::Refused(refusal),
+            ..
+        } => JoinAnswer::Refused(refusal),
+        Answer::Error {
+            code: ErrorCode::Unauthenticated,
+            ..
+        } => {
+            tracing::warn!(code = "unauthenticated", "enterprise join unauthenticated");
+            JoinAnswer::Refused(Refusal::NotPermitted)
+        }
+        Answer::Error {
+            code: ErrorCode::UnknownEnterprise,
+            ..
+        } => JoinAnswer::Refused(Refusal::AcceptanceStale),
+        Answer::Error {
+            code: ErrorCode::Busy,
+            ..
+        } => JoinAnswer::Busy,
+        Answer::Error { .. }
+        | Answer::View(_)
+        | Answer::NotModified
+        | Answer::Invited { .. }
+        | Answer::Unchanged
+        | Answer::Bound { .. } => JoinAnswer::Unreachable,
+    }
 }

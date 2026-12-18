@@ -184,7 +184,7 @@ pub(crate) struct WireJoiningPerson {
     binding: WireBinding,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct WireAcceptance {
     invite: String,
@@ -1018,11 +1018,135 @@ fn envelope(
     Ok((id, object))
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(deny_unknown_fields)]
 struct WireFrameProof {
     statement: String,
     nonce: String,
+}
+
+fn wire_acceptance(acceptance: &Acceptance) -> WireAcceptance {
+    WireAcceptance {
+        invite: acceptance.invite.as_str().to_owned(),
+        enterprise: acceptance.enterprise.as_str().to_owned(),
+        organization: acceptance.organization.as_str().to_owned(),
+        current_enterprise: acceptance.current_enterprise.as_str().to_owned(),
+        keys: wire_keys(&acceptance.keys),
+        origin: acceptance.origin.as_ref().map(|o| o.as_str().to_owned()),
+        people: wire_joining(acceptance),
+    }
+}
+
+pub fn unproven_request(id: &str, call: &Call) -> Value {
+    let (method, params) = match call {
+        Call::View {
+            organization,
+            after,
+        } => {
+            let mut map = Map::new();
+            map.insert(
+                "organization".to_owned(),
+                Value::String(organization.as_str().to_owned()),
+            );
+            if let Some(mark) = after {
+                map.insert(
+                    "after".to_owned(),
+                    serde_json::to_value(WireHeldMark {
+                        enterprise: mark.enterprise.as_str().to_owned(),
+                        revision: mark.revision.get(),
+                        issued_at_ms: mark.issued_at_ms,
+                    })
+                    .expect("WireHeldMark serializes"),
+                );
+            }
+            ("enterprise.view", Value::Object(map))
+        }
+        Call::Publish { publication } => (
+            "enterprise.publish",
+            serde_json::json!({ "publication": wire_publication(publication) }),
+        ),
+        Call::Join { acceptance } => (
+            "enterprise.join",
+            serde_json::json!({ "acceptance": wire_acceptance(acceptance) }),
+        ),
+        Call::Leave { organization } => (
+            "enterprise.leave",
+            serde_json::json!({ "organization": organization.as_str() }),
+        ),
+        Call::Bind {
+            binding,
+            email,
+            display_name,
+        } => {
+            let mut map = Map::new();
+            map.insert(
+                "binding".to_owned(),
+                serde_json::to_value(wire_binding(binding)).expect("WireBinding serializes"),
+            );
+            if let Some(email) = email {
+                map.insert("email".to_owned(), Value::String(email.as_str().to_owned()));
+            }
+            map.insert(
+                "displayName".to_owned(),
+                Value::String(display_name.as_str().to_owned()),
+            );
+            ("enterprise.person.bind", Value::Object(map))
+        }
+        Call::Offer {
+            subject,
+            offer_revision,
+        } => (
+            "enterprise.offer",
+            serde_json::json!({
+                "subject": wire_subject(subject),
+                "offerRevision": offer_revision.get(),
+            }),
+        ),
+        Call::WithdrawOffer {
+            subject,
+            offer_revision,
+        } => (
+            "enterprise.withdrawOffer",
+            serde_json::json!({
+                "subject": wire_subject(subject),
+                "offerRevision": offer_revision.get(),
+            }),
+        ),
+        Call::Admin {
+            session,
+            expected,
+            change,
+        } => (
+            "enterprise.admin",
+            serde_json::json!({
+                "session": session,
+                "expectedRevision": expected.get(),
+                "change": wire_admin_change(change),
+            }),
+        ),
+    };
+    serde_json::json!({
+        "id": id,
+        "method": method,
+        "params": params,
+    })
+}
+
+pub fn encode_request(id: &str, call: &Call, proof: &FrameProof) -> Result<Value, WireError> {
+    let mut frame = unproven_request(id, call);
+    let Some(object) = frame.as_object_mut() else {
+        return Err(malformed("request frame"));
+    };
+    object.insert(
+        "proof".to_owned(),
+        serde_json::to_value(WireFrameProof {
+            statement: proof.statement.clone(),
+            nonce: encode_bytes(&proof.nonce),
+        })
+        .map_err(|_| malformed("proof"))?,
+    );
+    decode_request(&frame.to_string())?;
+    Ok(frame)
 }
 
 pub fn decode_request(text: &str) -> Result<Request, WireError> {

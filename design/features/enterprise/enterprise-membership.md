@@ -86,6 +86,9 @@ nessa-agent#1884.
 - **ENTORG-023**: An invite token names its enterprise, invite, organization name, expiry, the authority's address with the hash of its TLS root, and the view key current when it was made. It is not signed: its integrity comes from the channel the admins hand it over, checked by a fingerprint of its enterprise, view key and TLS root that both admins' screens show. An organization that reads it pins exactly that key, root and enterprise, so a first view under another key is dropped (`UnknownKey`), a server under another root fails TLS, and a view signed after later rotations is followed (`receive`). The organization then follows the TLS roots the latest verified view names (`authorityTlsRoots`), and views name open invites only by `InviteRef`, never the raw invite id. A token past its bounds is refused.
   Required scenarios: token-round-trip, token-pins-its-key, first-view-other-key-dropped, token-after-rotation-followed, invite-answer-carries-token, fingerprint-changes-with-key-or-root, tls-root-followed-from-view, out-of-bounds-token-refused
 
+- **ENTORG-024**: The organization's link reaches a served authority only through one client, which answers as the in-process adapters do for the same authority answer: retries outlasted by contention are `Busy`, an unavailable store, a holder lost after lookup and any broken transport are `Unreachable`, a missing holder is `NotJoined` or `NotHeld`, and every refusal is `Refused` with its code. The link's own rules hold over it unchanged.
+  Required scenarios: same-answers-as-in-process, transport-down-unreachable, busy-after-retries, holder-gone-after-lookup-unreachable, malformed-answer-unreachable, unauthenticated-refused, pinned-from-invite, wrong-tls-root-unreachable, join-port-mapping
+
 - **ENTORG-026** [model]: The authority's audit records every rotation of its view key with who asked for it. A rotate-key run appends RotationAsked naming its operator and the key it read before it rotates, and KeyRotated naming that ask after; a rotation a crashed run left is settled at the next run's start against the newest open ask from the same key, keeping that ask's operator, or recorded as found with no operator, and every ask still open is settled as deposed. The store gives each entry its number and time, appends only under its fence (SQLite and Postgres answer `Deposed` to a writer whose epoch was raised past; the in-memory store has no fence), and refuses an entry that would make an impossible history: a settlement naming a missing or settled ask, another operator or another starting key, an ask with no operator, a found rotation with an operator but no ask, a second rotation from a key already audited, or a KeyRotated whose keyring revision does not move forward. A batch of entries, such as a reconcile plan, is written whole or not at all. This holds assuming every run reconciles before it rotates, so a rotation leaves the keyring's kept chain only after it is audited.
   Model rules: enterprise-authority-rotation-audit#EveryRotationAudited, enterprise-authority-rotation-audit#InitiatorNeverInvented, enterprise-authority-rotation-audit#EveryRotationAttributed, enterprise-authority-rotation-audit#AuditNamesOnlyMade, enterprise-authority-rotation-audit#DeposedNeverAudits, enterprise-authority-rotation-audit#SettledOnce
   Required scenarios: ask-then-rotated-memory, ask-then-rotated-sqlite, ask-then-rotated-postgres, impossible-refused-memory, impossible-refused-sqlite, impossible-refused-postgres, kept-after-reopen-sqlite, kept-after-reopen-postgres, deposed-appends-nothing-sqlite, deposed-appends-nothing-postgres, reconcile-settles-a-crashed-run-memory, reconcile-settles-a-crashed-run-sqlite, reconcile-settles-a-crashed-run-postgres, codec-round-trip
@@ -116,7 +119,7 @@ nessa-agent#1884.
 - [x] `authority` caller proof: domain, vectors and model `CallerProof` (ENT-1c-ii-b, ENTORG-027).
 - [x] `authority` the caller proof on the wire, checked by `CallerCheck` (ENT-1c-iii, ENTORG-022).
 - [x] `authority` invite token, its fingerprint, `InviteRef` and the view's TLS roots (ENT-1c-iv, ENTORG-023).
-- [ ] `org-link` the organization ports move into `nessa-enterprise` with one answer mapping, the join port and the served client (ENT-1c-v, ENTORG-024).
+- [x] `org-link` the organization ports move into `nessa-enterprise` with one answer mapping, the join port and the served client (ENT-1c-v, ENTORG-024).
 - [ ] `org-link` the organization's journal records each authority key rotation its view cache follows (from, to); until then the gateway logs it (ENT-2d).
 - [x] `org-link-cache` the view cache, the maximum-age gate, `SiblingTrust.vouches`, the link's refresh and `enterprise.status` from the gateway's embedded enterprise of one (E2, PR ENT-2b). A gateway without native enrollment has no organization key yet, so it answers `enterprise_not_configured`; scenario fresh-local-gateway stays open until the gateway key is restored outside native enrollment.
 - [x] `org-link` publication, `org.policy.*` and `enterprise.leave` from the organization side over the in-process authority (ENT-2c).
@@ -267,6 +270,13 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   and signed views carrying `authorityTlsRoots` and open `invites` by
   `InviteRef`; `tests/wire.rs` and `scripts/enterprise-vectors.test.mjs` verify
   the shared `inviteTokens` vectors in Rust and Node.
+- ENTORG-024: `spec_entorg_024_*` in `crates/nessa-enterprise/tests/served.rs`
+  run `ServedAuthority` over a loopback mTLS server (using `served::tls` with
+  rcgen certificates and `ServedCallerCheck`) and verify identical answer
+  mapping to `InProcessApply`/`InProcessFeed` (which share the same mapping
+  functions over `AuthorityCalls::answer`), unreachable on transport/TLS/malformed
+  faults, busy after retries, holder-gone-after-lookup unreachable, unauthenticated
+  refused, invite-token pinning, wrong TLS root rejected, and `JoinTarget` mapping.
 - ENTORG-027: model `CallerProof`
   (`docs/state/services/enterprise/caller-proof.md`; probe
   `scripts/state-docs/probes/caller-proof.mjs`: each of the seven controls

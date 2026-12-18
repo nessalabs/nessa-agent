@@ -1,33 +1,23 @@
-use super::application::{ApplyAnswer, AuthorityApply, AuthorityFeed, BindAnswer, FeedAnswer};
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_enterprise::application::{
-    Authority, BindAnswer as StoreBind, EnterpriseFeed, EnterpriseIdSource, EnterpriseSigner,
-    EnterpriseStore, StoreAnswer, ViewAnswer,
+    apply_answer, bind_answer, feed_answer, ApplyAnswer, AuthorityApply, AuthorityCalls,
+    AuthorityFeed, Call, Caller, EnterpriseIdSource, FeedAnswer, OrgBindAnswer,
 };
 use nessa_enterprise::domain::{
-    Actor, Binding, Change, EnterpriseId, HeldMark, InviteId, PersonId, VerifiedEmail,
+    Binding, Change, EnterpriseId, HeldMark, InviteId, PersonId, Refusal, VerifiedEmail,
 };
 use std::sync::Arc;
 
 pub struct InProcessFeed {
-    authority: Arc<dyn EnterpriseFeed>,
-    signer: Arc<dyn EnterpriseSigner>,
+    calls: Arc<AuthorityCalls>,
     clock: Arc<dyn Clock>,
 }
 
 impl InProcessFeed {
-    pub fn new(
-        authority: Arc<dyn EnterpriseFeed>,
-        signer: Arc<dyn EnterpriseSigner>,
-        clock: Arc<dyn Clock>,
-    ) -> Self {
-        Self {
-            authority,
-            signer,
-            clock,
-        }
+    pub fn new(calls: Arc<AuthorityCalls>, clock: Arc<dyn Clock>) -> Self {
+        Self { calls, clock }
     }
 }
 
@@ -35,58 +25,45 @@ impl InProcessFeed {
 impl AuthorityFeed for InProcessFeed {
     async fn view(&self, organization: &OrganizationId, after: Option<HeldMark>) -> FeedAnswer {
         let now_ms = self.clock.unix_milliseconds();
-        match self.authority.view(organization, after, now_ms).await {
-            ViewAnswer::View(view) => match self.signer.sign(*view).await {
-                Ok(signed) => FeedAnswer::View(Box::new(signed)),
-                Err(_) => FeedAnswer::Unreachable,
-            },
-            ViewAnswer::NotModified => FeedAnswer::NotModified,
-            ViewAnswer::NotHeld => FeedAnswer::NotHeld,
-            ViewAnswer::Unavailable => FeedAnswer::Unreachable,
-        }
+        feed_answer(
+            self.calls
+                .answer(
+                    &Caller::Organization(organization.clone()),
+                    Call::View {
+                        organization: organization.clone(),
+                        after,
+                    },
+                    now_ms,
+                )
+                .await,
+        )
     }
 }
 
 pub struct InProcessApply {
-    authority: Authority,
-    store: Arc<dyn EnterpriseStore>,
+    calls: Arc<AuthorityCalls>,
+    clock: Arc<dyn Clock>,
 }
 
 impl InProcessApply {
-    pub fn new(authority: Authority, store: Arc<dyn EnterpriseStore>) -> Self {
-        Self { authority, store }
-    }
-
-    async fn holder(&self, organization: &OrganizationId) -> Result<EnterpriseId, ApplyAnswer> {
-        match self.store.holder_of(organization).await {
-            Ok(Some(enterprise)) => Ok(enterprise),
-            Ok(None) => Err(ApplyAnswer::Refused(
-                nessa_enterprise::domain::Refusal::NotJoined,
-            )),
-            Err(_) => Err(ApplyAnswer::Unreachable),
-        }
+    pub fn new(calls: Arc<AuthorityCalls>, clock: Arc<dyn Clock>) -> Self {
+        Self { calls, clock }
     }
 }
 
 #[async_trait]
 impl AuthorityApply for InProcessApply {
     async fn apply(&self, organization: &OrganizationId, change: Change) -> ApplyAnswer {
-        let enterprise = match self.holder(organization).await {
-            Ok(enterprise) => enterprise,
-            Err(answer) => return answer,
+        let Some(call) = nessa_enterprise::application::organization_call(organization, change)
+        else {
+            return ApplyAnswer::Refused(Refusal::NotPermitted);
         };
-        let actor = Actor::Organization(organization.clone());
-        match self
-            .authority
-            .apply_current(&enterprise, &actor, &change)
-            .await
-        {
-            StoreAnswer::Committed(_) => ApplyAnswer::Committed,
-            StoreAnswer::Unchanged => ApplyAnswer::Unchanged,
-            StoreAnswer::Refused(refusal) => ApplyAnswer::Refused(refusal),
-            StoreAnswer::Conflict => ApplyAnswer::Busy,
-            StoreAnswer::UnknownEnterprise | StoreAnswer::Unavailable => ApplyAnswer::Unreachable,
-        }
+        let now_ms = self.clock.unix_milliseconds();
+        apply_answer(
+            self.calls
+                .answer(&Caller::Organization(organization.clone()), call, now_ms)
+                .await,
+        )
     }
 
     async fn bind(
@@ -95,23 +72,21 @@ impl AuthorityApply for InProcessApply {
         binding: Binding,
         email: Option<VerifiedEmail>,
         display_name: PersonName,
-    ) -> BindAnswer {
-        let enterprise = match self.holder(organization).await {
-            Ok(enterprise) => enterprise,
-            Err(ApplyAnswer::Refused(refusal)) => return BindAnswer::Refused(refusal),
-            Err(_) => return BindAnswer::Unreachable,
-        };
-        let actor = Actor::Organization(organization.clone());
-        match self
-            .authority
-            .bind(&enterprise, &actor, binding, email, display_name)
-            .await
-        {
-            Ok((person, _)) => BindAnswer::Bound(person),
-            Err(StoreBind::Refused(refusal)) => BindAnswer::Refused(refusal),
-            Err(StoreBind::Busy) => BindAnswer::Busy,
-            Err(StoreBind::UnknownEnterprise | StoreBind::Unavailable) => BindAnswer::Unreachable,
-        }
+    ) -> OrgBindAnswer {
+        let now_ms = self.clock.unix_milliseconds();
+        bind_answer(
+            self.calls
+                .answer(
+                    &Caller::Organization(organization.clone()),
+                    Call::Bind {
+                        binding,
+                        email,
+                        display_name,
+                    },
+                    now_ms,
+                )
+                .await,
+        )
     }
 }
 

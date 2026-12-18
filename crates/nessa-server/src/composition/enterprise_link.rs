@@ -1,6 +1,6 @@
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{pairing::DeviceKey, OrganizationId};
-use nessa_enterprise::application::{Authority, EnterpriseStore, StoreAnswer};
+use nessa_enterprise::application::{AuthorityCalls, EnterpriseStore, StoreAnswer};
 use nessa_enterprise::domain::{
     Actor, EnterpriseRecord, MembershipSource, PinnedKeys, DEFAULT_MAX_AGE_MS,
 };
@@ -102,15 +102,15 @@ pub(super) async fn of_one(start: OfOne<'_>) -> Option<Arc<EnterpriseLink>> {
             return None;
         }
     };
-    let apply = Arc::new(InProcessApply::new(
-        Authority::new(authority.clone(), Arc::new(policy), Arc::new(RandomIds)),
+    let calls = Arc::new(AuthorityCalls::in_process(
         authority.clone(),
-    ));
-    let feed = Arc::new(InProcessFeed::new(
         authority,
+        Arc::new(policy),
+        Arc::new(RandomIds),
         Arc::new(Arc::new(signer)),
-        start.clock.clone(),
     ));
+    let apply = Arc::new(InProcessApply::new(calls.clone(), start.clock.clone()));
+    let feed = Arc::new(InProcessFeed::new(calls, start.clock.clone()));
     let cache = Arc::new(ViewCache::new(
         PinnedKeys::new(enterprise, start.organization.clone(), [authority_key]),
         Arc::new(Ed25519ViewCheck),
@@ -123,4 +123,51 @@ pub(super) async fn of_one(start: OfOne<'_>) -> Option<Arc<EnterpriseLink>> {
     ));
     link.refresh().await;
     Some(link)
+}
+
+#[allow(dead_code)]
+pub(super) struct Served {
+    pub organization: OrganizationId,
+    pub token: nessa_enterprise::domain::InviteToken,
+    pub identity: Arc<dyn nessa_deployment::application::WorkloadIdentity>,
+    pub signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner>,
+    pub clock: Arc<dyn Clock>,
+    pub own: OwnFacts,
+}
+
+#[allow(dead_code)]
+pub(super) async fn served(start: Served) -> Arc<EnterpriseLink> {
+    let cache = Arc::new(ViewCache::new(
+        start.token.pins(start.organization.clone()),
+        Arc::new(Ed25519ViewCheck),
+    ));
+    let initial_root = *start.token.authority.tls_root_sha256();
+    let pin_cache = cache.clone();
+    let pins = nessa_enterprise::infrastructure::served::tls::TlsRootPins::dynamic(move || {
+        pin_cache
+            .held()
+            .map(|view| view.authority_tls_roots().clone())
+            .unwrap_or_else(|| nessa_enterprise::domain::AuthorityTlsRoots::single(initial_root))
+    });
+    let client = Arc::new(
+        nessa_enterprise::infrastructure::served::client::ServedAuthority::new(
+            start.token.authority.clone(),
+            pins,
+            start.identity,
+            start.signer,
+            start.organization.clone(),
+            start.clock,
+        ),
+    );
+    let link = Arc::new(EnterpriseLink::new(
+        start.organization,
+        LinkPorts {
+            feed: client.clone(),
+            apply: client,
+        },
+        cache,
+        start.own,
+    ));
+    link.refresh().await;
+    link
 }

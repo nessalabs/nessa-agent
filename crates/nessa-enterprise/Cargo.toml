@@ -7,29 +7,40 @@ publish = false
 description = "The enterprise above organizations: person ids it mints, the organizations it holds, the views it signs for each, and the one write rule every authority store runs (nessa-agent#1884)."
 
 [features]
-eval = ["dep:axum", "dep:nessa-timer", "tokio/net", "tokio/rt-multi-thread", "tokio/macros"]
+eval = ["dep:axum", "tokio/rt-multi-thread", "tokio/macros"]
 
 [dependencies]
 async-trait = "0.1"
 axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"], optional = true }
-nessa-timer = { path = "../nessa-timer", optional = true }
 base64 = "0.22"
+cedar-policy = { version = "=4.12.0", default-features = false }
+getrandom = "0.3"
+http = "1"
+http-body-util = "0.1"
+hyper = { version = "1", features = ["client", "http1"] }
+hyper-util = { version = "0.1", features = ["tokio"] }
+jsonschema = { version = "0.60.2", default-features = false }
 nessa-auth = { path = "../nessa-auth" }
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-secrets = { path = "../nessa-secrets" }
 nessa-sql = { path = "../nessa-sql" }
+nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 nessa-types = { path = "../nessa-types" }
-cedar-policy = { version = "=4.12.0", default-features = false }
-jsonschema = { version = "0.60.2", default-features = false }
+rustls = { version = "0.23", default-features = false, features = ["ring", "std", "tls12"] }
+rustls-webpki = { version = "0.103", default-features = false, features = ["ring", "std"] }
 serde = { version = "1", features = ["derive"] }
 serde_json = "1"
 sha2 = "0.10"
-tokio = { version = "1", features = ["rt", "sync"] }
+tokio = { version = "1", features = ["net", "rt", "sync"] }
+tokio-rustls = { version = "0.26", default-features = false, features = ["ring", "tls12"] }
 tracing = "0.1"
+x509-parser = "0.18"
 
 [dev-dependencies]
+hyper = { version = "1", features = ["server", "http1"] }
 nessa-local-storage = { path = "../nessa-local-storage", features = ["physical-operation"] }
 nessa-postgres = { path = "../nessa-postgres" }
+rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "pem", "ring"] }
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync"] }
 zeroize = "=1.9.0"
