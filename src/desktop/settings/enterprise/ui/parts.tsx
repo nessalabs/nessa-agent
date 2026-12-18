@@ -81,10 +81,22 @@ export function Confirm({
       }}
       footer={
         <>
-          <Button variant="tinted" size="30" disabled={busy} onClick={onCancel}>
+          <Button
+            variant="tinted"
+            size="30"
+            shape="pill"
+            disabled={busy}
+            onClick={onCancel}
+          >
             Cancel
           </Button>
-          <Button variant="inverse" size="30" disabled={busy} onClick={onConfirm}>
+          <Button
+            variant="inverse"
+            size="30"
+            shape="pill"
+            disabled={busy}
+            onClick={onConfirm}
+          >
             {confirm}
           </Button>
         </>

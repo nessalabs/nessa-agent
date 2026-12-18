@@ -80,6 +80,11 @@ function OrganizationRow({
   ) : (
     <div className="teams-item" role="listitem" data-organization={org.organizationId}>
       {body}
+      <DesktopIcon
+        name="chevronRight"
+        className="teams-chevron enterprise-chevron-space"
+        aria-hidden="true"
+      />
     </div>
   )
 }
