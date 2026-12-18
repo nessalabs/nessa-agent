@@ -1792,7 +1792,10 @@ it("keeps an agent's ask on its row, and refuses one past the schema's bounds", 
       "a choice write-up past its bound",
       {
         ...ask,
-        choices: [{ ...ask.choices[0], detail: "d".repeat(choiceDetailBytes + 1) }, ask.choices[1]],
+        choices: [
+          { ...ask.choices[0], detail: "d".repeat(choiceDetailBytes + 1) },
+          ask.choices[1],
+        ],
       },
     ],
     [
