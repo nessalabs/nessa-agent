@@ -78,6 +78,7 @@ import {
   type ParkedTab,
   type Parking,
   canPark,
+  heldBrowsers,
 } from "../model/parked-tabs"
 import { panesOf, type PaneLayout } from "../../split-panes/model/pane-layout"
 import { paneItemOf } from "../../workspace/model/pane-item"
@@ -149,24 +150,12 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   const bodyProject = parked ? parked.project : project
   const stripless = isStripless(project, state.tabs.length, parking.parked.length)
   useEffect(() => {
-    const tabs = state.tabs.flatMap((tab) =>
-      tab.kind === "browser"
-        ? [
-            {
-              id: tab.id,
-              title: tab.title ?? "",
-              url: tab.url,
-              front: tab.id === front?.id,
-              private: tab.private === true,
-            },
-          ]
-        : [],
-    )
+    const tabs = heldBrowsers(state.tabs, parking, front?.id ?? null)
     void publishBrowserTabs(project, tabs)
     return () => {
       void publishBrowserTabs(project, [])
     }
-  }, [project, front?.id, state.tabs])
+  }, [project, front?.id, state.tabs, parking])
   const openTask: OpenIssue = useCallback(
     (issueId, inTab) =>
       dispatch(
@@ -445,7 +434,7 @@ function BrowserTab({
       onPicture={pictured}
       onPageGone={gone}
       controlRef={controlRef}
-      tabId={parkedKey ?? tab.id}
+      tabId={tab.id}
       privateTab={tab.private === true}
       onOpenTab={(url, priv) =>
         dispatch(issuesActions.browserOpened({ project, url, private: priv === true }))

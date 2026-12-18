@@ -104,3 +104,31 @@ export function renameParkedSession(parking: Parking, from: string, to: string):
     front: parking.front === at.key ? key : parking.front,
   }
 }
+
+export interface HeldBrowser {
+  readonly id: string
+  readonly title: string
+  readonly url: string
+  readonly front: boolean
+  readonly private: boolean
+}
+
+export function heldBrowsers(
+  tabs: readonly ProjectTab[],
+  parking: Parking,
+  front: string | null,
+): HeldBrowser[] {
+  return [...tabs, ...parking.parked.map((each) => each.tab)].flatMap((tab) =>
+    tab.kind === "browser"
+      ? [
+          {
+            id: tab.id,
+            title: tab.title ?? "",
+            url: tab.url,
+            front: tab.id === front,
+            private: tab.private === true,
+          },
+        ]
+      : [],
+  )
+}

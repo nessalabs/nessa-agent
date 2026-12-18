@@ -1,7 +1,7 @@
 import { describe, expect, it } from "vitest"
 import { leadTab } from "../../model/project-tabs"
 import { spacesOf } from "../../model/general-tabs"
-import { canPark } from "../../model/parked-tabs"
+import { canPark, heldBrowsers, parkingIn } from "../../model/parked-tabs"
 import {
   defaultChannelOf,
   initialWorkspace,
@@ -272,5 +272,35 @@ describe("parked tabs stay one copy", () => {
     state = sessionsRenamed(state, new Map([["a:d", "b:d"]]))
     expect(state.parking.parked.map((each) => each.key)).toEqual(["p/chat:b:d"])
     expect(state.parking.front).toBe("p/chat:b:d")
+  })
+})
+
+describe("browsers agents can reach", () => {
+  it("publishes parked browsers with the strip's, under their own tab ids", () => {
+    let state = placesReducer(
+      undefined,
+      placesActions.projectShown({ project: "p", draftId: "d" }),
+    )
+    state = placesReducer(
+      state,
+      placesActions.browserOpened({ project: "p", url: "https://a.test" }),
+    )
+    state = placesReducer(
+      state,
+      placesActions.browserOpened({ project: "p", url: "https://b.test" }),
+    )
+    const [first, second] = state.projects.p?.tabs ?? []
+    if (!first || !second) throw new Error("two browsers expected")
+    state = placesReducer(state, placesActions.tabParked({ project: "p", tab: first.id }))
+    const parking = parkingIn(state.parking, "p")
+    expect(
+      heldBrowsers(state.projects.p?.tabs ?? [], parking, first.id).map((each) => [
+        each.id,
+        each.front,
+      ]),
+    ).toEqual([
+      [second.id, false],
+      [first.id, true],
+    ])
   })
 })
