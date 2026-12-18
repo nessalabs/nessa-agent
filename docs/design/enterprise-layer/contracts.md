@@ -67,7 +67,9 @@ Invite              { id: InviteId, enterprise, organization_name, issued_by: Pe
 Acceptance          { invite: InviteId, enterprise: EnterpriseId, organization,
                       current_enterprise: EnterpriseId, keys, origin,
                       people: [{ person: PersonId, binding: Binding }] }
-                    (the proof, a signature by one of `keys`, travels beside it on the wire)
+                    (until ENT-1c-iii a proof by one of `keys` travels beside it; from then
+                    the frame's caller proof, signed by a key the store holds for
+                    `current_enterprise`, section 6, is the only one)
 ShareSubject        Person(PersonId) | Team { organization: OrganizationId, group: GroupId }
 OrgPublication      { organization, revision: u64, policy: Option<OrgPolicy>,
                       members: [PersonId], admins: [PersonId], teams: [{ group: GroupId, name }],
@@ -98,7 +100,76 @@ VisitorStatement    a new `StatementKind::VisitorSession` of the Track G `OrgSta
                       enterprise: EnterpriseId, view_revision: Revision,
                       registry_revision: u64, groups }
                     signed by the home organization, at most 5 minutes
+AuthorityAddress    { origin: HttpOrigin, tls_root_sha256: [u8; 32] }: where a served
+                    authority answers, and the SHA-256 of the SubjectPublicKeyInfo of the
+                    root its serving chain ends at (ENT-1c-ii-b)
+CallerProof         { channel, audience, organization, request, issued_at_ms, nonce,
+                      intent? }: what one call to a served authority is good for (section 6,
+                    "Caller proof"); `claim()` is the SHA-256 of its canonical bytes
+InviteToken         { enterprise, enterprise_name, invite, organization_name, expires_at_ms,
+                      issued_at_ms, authority: AuthorityAddress, view_key }: unsigned
+                    (section 10, "Invite token"); `pins()` and `fingerprint()` (ENT-1c-iv)
+InviteRef           first 16 bytes of SHA-256(`nessa-invite-ref/v1` ‖ invite id), Crockford
+                    base32 (the invite id as its UTF-8 bytes, no length prefix): names an open invite in a view without carrying the invite id,
+                    which is a bearer secret until used (ENT-1c-iv)
+AuthorityAuditEntry { at_ms, initiator: Option<Initiator>, event }: one per authority, not
+                    per enterprise, since one keyring signs for every enterprise it serves.
+                    event: RotationAsked { from } | KeyRotated { asked, epoch, from, to,
+                    before, after } | RotationNotMade { asked, reason: Moved | Deposed |
+                    Unavailable } | RotationFound { epoch?, from, to }. `restored` refuses a
+                    history where a KeyRotated names an ask that is missing, settled twice or
+                    has another `from` (ENT-1c-viii)
 ```
+
+`EnterpriseView` gains, signed with the rest of the view:
+- `authority_tls_roots: [sha256]`, 1 or 2 entries: the root the authority serves
+  under now, and the next one while a TLS root rotation is under way (section
+  10). The organization's client accepts a server chain ending at any root the
+  latest verified view names, and the invite token's root until the first view
+  (ENT-1c-iv).
+- `invites: [{ invite: InviteRef, organization_name, issued_by: PersonId,
+  expires_at_ms }]`, the enterprise's open invites, so an enterprise admin's
+  screen lists them (every member organization's gateway sees which names are
+  invited; `enterprise.invites` answers only enterprise admins); never the invite id (ENT-1c-iv). On the wire,
+  `AdminChange::WithdrawInvite` names the `InviteRef`; `AuthorityCalls` resolves
+  it to the one open invite of the record with that ref and hands the domain's
+  unchanged `Change::WithdrawInvite { invite }` to the authority. No open invite
+  with that ref is `invite_unknown`.
+- `admins: [PersonId]`, the enterprise admins, in every organization's view
+  (E3). In an enterprise of one it is derived from the organization's admins, as
+  rule 7 says, never stored.
+
+E3 (identity lift) adds, and owns:
+- `PersonRecord.provider_role: Option<Admin | Member>`: the role the sign-in
+  provider states for that binding (WorkOS, Cognito, a token claim), an
+  attribute like `email`. The enterprise never turns it into a role: the
+  organization's registry alone does, and only while its role source is the
+  provider, which only an enterprise of one allows (rule 13 keeps a solo
+  organization as today). In a served enterprise roles are set by the
+  organization's admins (`person.setRole`).
+- The sign-in source's sync facts in the enterprise record (directory feed or
+  listing cursor, last resync time), written only by authority changes
+  `SyncPerson { binding, standing, provider_role?, cursor }` and
+  `Resync { listed, cursor, taken_at_ms }` with `Actor::Authority`. A feed or
+  listing writes standing, name, email and `provider_role`, never a role.
+- The embedded enterprise of one made durable (plan D9), as ENT-3's first pull
+  request: the gateway's own SQL store (`SqlEnterpriseStore`),
+  `AuthoritySigner::ensure` on the gateway's secrets and the pinned keys in the
+  registry, so person ids (and from E3 principal ids) survive a restart. It
+  replaces "embedded composition" in E1's plan line.
+- `SetOwnIdentity { identity }`, actor `Authority`, accepted only in an
+  enterprise of one: a durable enterprise of one applies it at start when the
+  deployment's `NESSA_IDENTITY_*` settings differ from its stored sign-in
+  source (model `OfOneRestart`, SourceFollowsSettings). `SetIdentity` stays
+  meaningless in an enterprise of one.
+- A bind answers the revision the binding stands at: `OrgBindAnswer::Bound {
+  person, revision }`, wire `{ kind: bound, person, revision }`. The
+  organization admits a first sign-in only from a held view at or after that
+  revision, so a person the directory already removed never signs in on an
+  older view (model `IdentityLift`, NoRemovedSignIn).
+- The authority answers a bind `busy` or `unavailable` until its directory
+  follower has caught up since it took over (NoStaleBind), today's
+  `caught_up` gate one level up.
 
 `needs` lists every person and team the organization shares with, so a share
 keeps working after the subject's organization hides. A need is accepted only
@@ -163,20 +234,54 @@ Track G does today, and the new cross-organization permits add the
 
 | Port | Side | Calls | Answers |
 |---|---|---|---|
-| `EnterpriseStore` | authority | `found(record, actor, now)`, `read(enterprise)`, `holder_of(org)`, `apply(enterprise, expected_revision, change, facts)`; reads answer `StoreUnavailable` when the store cannot be read, so a store that is down is never reported as an unknown enterprise; a publication is the change `Publish`. It persists the commit `decide` returns (record, retired and created enterprise of one) in one transaction, and refuses a created id that is taken (`enterprise_id_taken`); `found` creates an enterprise with the domain's `found` check and answers `Committed(revision)`, `Refused(enterprise_id_taken | org_already_in_enterprise)` or `Unavailable`. Every store runs the same steps, `application::transaction` (`apply_in`, `found_in`, `holder_of_in`, `view_in`), over its own `StoreTransaction`: it reads, decides, picks the audit entries and settles the answer once, and a store only says how to read records, whether an id was used, and how to write a commit. Which enterprise holds an organization is the pure rule `holder_among(org, records)` over the records that name it, sorted by id. A retire names the revision the decision read, and the store refuses it if the record moved. Every founding, commit and refusal appends its `AuditEntry` values in the same transaction, so no change is reported without its evidence and a failed audit write fails the commit (`Unchanged` and `Conflict` change no record, version or entry): a join also appends `RetiredInto` to the retired enterprise of one, and a finished leave appends `SplitFrom` to the enterprise of one it makes, both naming the same request. `audit(enterprise)` reads them back, and `record_at(enterprise, revision)` returns the record as it stood at any revision an entry names, so each entry's `before` and resulting revisions show what changed. A store that cannot write a change together with its entries answers `Unavailable` and commits nothing; the authority reports it (`unavailable` on the wire) and never reports success. The in-memory store writes both under one lock and cannot fail that way, and it keeps nothing past the process: durability is the SQL store (`infrastructure::sql`, SQLite or Postgres through `nessa-sql`), which takes the store's one write row first, checks the fence, reads what `decide` needs (the record and every record that names an organization the change asks about) and writes the record, its version, the retired and created enterprises, the organization index and the entries in that same transaction (model `AuthorityStoreWrite`). Records and audit entries are stored as one JSON body each by `infrastructure::sql::codec`, which reuses the wire's value shapes. An enterprise id is never used twice: an id that ever held a record or an entry is taken (`enterprise_id_taken`), so a retired enterprise keeps its log alone | `Committed(revision)`, `Unchanged`, `Conflict`, `Refused(reason)`, `UnknownEnterprise`, `Unavailable` |
-| `EnterpriseFeed` | authority | `view(org, after: { enterprise, revision, issued_at_ms }?, now)`; `watch(org)` in E1 | `View`, `NotModified` (only when `after` names the organization's current enterprise and its current revision, and was issued less than half the maximum age ago, so a quiet enterprise re-signs before a view ages out: `not_modified` in `view.rs`), `NotHeld`, `Unavailable` (the store could not be read) |
+| `EnterpriseStore` | authority | `found(record, actor, now)`, `read(enterprise)`, `holder_of(org)`, `apply(enterprise, expected_revision, change, facts)`, and from ENT-1c-vii `leaving()`, each Leaving row's `(enterprise, organization, leave_due_at_ms)` as the record holds it, for the finisher to rebuild its queue from; reads answer `StoreUnavailable` when the store cannot be read, so a store that is down is never reported as an unknown enterprise; a publication is the change `Publish`. It persists the commit `decide` returns (record, retired and created enterprise of one) in one transaction, and refuses a created id that is taken (`enterprise_id_taken`); `found` creates an enterprise with the domain's `found` check and answers `Committed(revision)`, `Refused(enterprise_id_taken | org_already_in_enterprise)` or `Unavailable`. Every store runs the same steps, `application::transaction` (`apply_in`, `found_in`, `holder_of_in`, `view_in`), over its own `StoreTransaction`: it reads, decides, picks the audit entries and settles the answer once, and a store only says how to read records, whether an id was used, and how to write a commit. Which enterprise holds an organization is the pure rule `holder_among(org, records)` over the records that name it, sorted by id. A retire names the revision the decision read, and the store refuses it if the record moved. Every founding, commit and refusal appends its `AuditEntry` values in the same transaction, so no change is reported without its evidence and a failed audit write fails the commit (`Unchanged` and `Conflict` change no record, version or entry): a join also appends `RetiredInto` to the retired enterprise of one, and a finished leave appends `SplitFrom` to the enterprise of one it makes, both naming the same request. `audit(enterprise)` reads them back, and `record_at(enterprise, revision)` returns the record as it stood at any revision an entry names, so each entry's `before` and resulting revisions show what changed. A store that cannot write a change together with its entries answers `Unavailable` and commits nothing; the authority reports it (`unavailable` on the wire) and never reports success. The in-memory store writes both under one lock and cannot fail that way, and it keeps nothing past the process: durability is the SQL store (`infrastructure::sql`, SQLite or Postgres through `nessa-sql`), which takes the store's one write row first, checks the fence, reads what `decide` needs (the record and every record that names an organization the change asks about) and writes the record, its version, the retired and created enterprises, the organization index and the entries in that same transaction (model `AuthorityStoreWrite`). Records and audit entries are stored as one JSON body each by `infrastructure::sql::codec`, which reuses the wire's value shapes. An enterprise id is never used twice: an id that ever held a record or an entry is taken (`enterprise_id_taken`), so a retired enterprise keeps its log alone | `Committed(revision)`, `Unchanged`, `Conflict`, `Refused(reason)`, `UnknownEnterprise`, `Unavailable` |
+| `EnterpriseFeed` | authority | `view(org, after: { enterprise, revision, issued_at_ms }?, now)`; `watch(org)` comes after E1, which polls (the link refreshes at a quarter of the view's maximum age, and a caller proof made per request does not cover a long-lived stream; its own issue is opened first) | `View`, `NotModified` (only when `after` names the organization's current enterprise and its current revision, and was issued less than half the maximum age ago, so a quiet enterprise re-signs before a view ages out: `not_modified` in `view.rs`), `NotHeld`, `Unavailable` (the store could not be read) |
 | `EnterprisePolicyEvaluator` | authority | `evaluate(actor, change, record)` | allow or refuse, from Cedar |
 | `EnterpriseIdSource` | authority | `person_id()`, `enterprise_id()`, `invite_id()` | a fresh id |
 | `EnterpriseSigner` | authority | `sign(view)`, `current_key()`; signs the canonical bytes of the view (schema `Signing`, checked against the known Ed25519 answer in the vectors; a signed view is sent exactly as its canonical bytes, every list in the order the encoder writes it, and `decode_response` refuses a view that would decode to other bytes than were sent) under `SigningDomain` `nessa-enterprise-view/v1`, rotations over the canonical bytes of `{ from, to }` under `nessa-enterprise-rotation/v1`. `AuthoritySigner` sits on `nessa_secrets::RotatingSigner`, made with a fixed `RotationPolicy` (that domain, that body, `MAX_KEPT_ROTATIONS` kept): the private key and the kept rotations in one reserved deployment secret (`rotating-signer`, which no caller of the secret store can read, write or remove and a verify-only KMS grant cannot decrypt), written by compare-and-set under the deployment fence and opened again only when its revision moves. Rotation is not on the port: `AuthoritySigner::rotate(epoch, from)` answers no rotation when the keyring no longer holds `from` or moved before the write, and otherwise `KeyRotated { epoch, rotation, before, after }` (the keyring revisions), which `nessa enterprise rotate-key` (E1c) records with its initiator in the authority's audit | `SignedView { view, signature, rotations }`; `SignerFault::Unavailable` (the store or key service did not answer, or the leader was deposed) or `SignerFault::Damaged` (the keyring is missing or does not open) |
 | `ViewCache` | organization | `held()`, `offer(signed view)` (through the `SignedViewCheck` port, whose `Ed25519ViewCheck` adapter is `signer::receive`, keeping the pinned keys it answers) | `Applied`, `Dropped(reason)` |
 | `PersonDirectory` | organization | `resolve(binding)`, `person(id)`, `search(query, after)`, `teams(org)` | reads the held view only |
 | `SiblingTrust` | organization | `vouches(signer, person, now)` | `Keys(..)`, `NotSibling`, `NotMember`, `ViewTooOld` |
-| `AuthorityFeed` | organization | `view(org, after?)`: the gateway's side of `EnterpriseFeed`, signed | `View(signed)`, `NotModified`, `NotHeld`, `Unreachable` |
-| `AuthorityApply` | organization | `apply(org, change)` with the organization as actor (`Publish`, `Leave`, later `Join`), `bind(org, binding, email?, displayName)` | `Committed`, `Unchanged`, `Refused(reason)`, `Busy` (contention outlasted the retries), `Unreachable` (store or transport down); `bind` answers `Bound(person)` in place of `Committed`/`Unchanged` |
+| `AuthorityFeed` | organization (port in `nessa_enterprise::application::ports` from ENT-1c-v; the gateway uses it with no alias) | `view(org, after?)`: the gateway's side of `EnterpriseFeed`, signed | `View(signed)`, `NotModified`, `NotHeld`, `Unreachable` |
+| `AuthorityApply` | organization (same move) | `apply(org, change)` with the organization as actor (`Publish`, `Leave`), `bind(org, binding, email?, displayName)` | `ApplyAnswer`: `Committed`, `Unchanged`, `Refused(reason)`, `Busy` (contention outlasted the retries), `Unreachable` (store or transport down); `bind` answers `OrgBindAnswer` (today's gateway `BindAnswer`, renamed in the move): `Bound(person)` in place of `Committed`/`Unchanged` |
+| `JoinTarget` | organization (same file, ENT-1c-v) | `join(acceptance)`: the caller hands over the acceptance only; the implementation signs the caller proof with the organization's own statement signer | `JoinAnswer`: `Joined { enterprise, revision }`, `Refused(reason)`, `Busy`, `Unreachable` |
+| `CallerCheck` | authority (ENT-1c-iii) | `check(observed_channel, frame, now)`: section 6's check in its order, with the audience (`AuthorityAddress.origin`) given at construction and the nonce seen set inside the adapter, one per term | `Caller`, or `CallerRefused` (`unauthenticated` or `session_invalid` on the wire; `unavailable` when the store cannot be read) |
+| `AuthorityAudit` | authority (ENT-1c-viii) | `append(entry)`, `read()`, over the same fenced store as enterprise writes (SQL table `authority_audit`) | appended; `Deposed` when the store's fence moved past the writer's epoch, so a replica or one-shot that lost the lease appends nothing; `Unavailable` |
 | `OrganizationRegistry` | organization (`nessa-auth`) | `snapshot(org)`: registry revision, active people (admin or not, external subject, name), active teams with their closure members, rule; `set_rule(org, initiator, base revision, rule?)`, `note_leave(org, initiator, at)` and `settle_leave(org, noted revision, outcome)` (who asked to leave and what came of it: leaving, refused with its code, or unanswered) | a snapshot, or the new revision; `NotMember`, `RevisionConflict { revision }`, `Capacity`, `Unavailable` |
 
 The embedded authority (enterprise of one) implements the authority ports in
 the gateway process and has no wire.
+
+One mapping from an authority answer to an organization's answer. The wire's
+`Answer` (`nessa_enterprise::application::Answer`) is turned into
+`ApplyAnswer`, `OrgBindAnswer`, `FeedAnswer` and `JoinAnswer` by one set of
+functions in `nessa_enterprise::application` (ENT-1c-v), which the served
+client, the in-process adapters and the admin relay (ENT-2d) all call; `InProcessApply` and
+`InProcessFeed` become thin adapters over `AuthorityCalls::answer` with
+`Caller::Organization`, and keep no holder lookup, store-answer mapping or
+signing of their own. The mapping:
+
+| Authority answer | Apply / bind | Feed | Join | Admin relay (product answer) |
+|---|---|---|---|---|
+| `committed` | `Committed` | | `Joined { enterprise, revision }` | `{ revision }` |
+| `unchanged` | `Unchanged` | | | `{ revision }` (the current one) |
+| `invited` | | | | `{ revision, invite, token, fingerprint, expiresAtMs }` |
+| `bound` | `Bound(person)` | | | |
+| `view` / `notModified` | | `View(signed)` / `NotModified` | | |
+| a refusal code, `forbidden` included | `Refused(refusal)` | `Unreachable`, logged with the code (the held view then ages out under rule 5; it is never read as the organization being let go) | `Refused(refusal)` | `enterprise_refused { refusal }` |
+| `unauthenticated` | `Refused(NotPermitted)`, logged with the code | `Unreachable`, logged | `Refused(NotPermitted)` | `enterprise_unavailable`, logged (the gateway's own proof failed; signing in again would not help) |
+| `session_invalid` | | | | `enterprise_sign_in_required` |
+| `conflict` | `Busy` | | | `revision_conflict` (prepare again, which needs a new token) |
+| `unknown_enterprise` | `Refused(NotJoined)` | `NotHeld` | `Refused(AcceptanceStale)` (the invite's enterprise is not served there) | `enterprise_unavailable` |
+| `busy` | `Busy` | `Unreachable` | `Busy` | `enterprise_unavailable` |
+| `unavailable`, `malformed`, any transport fault (connect, TLS, timeout, a non-200 answer, a frame that does not decode), and any answer of the wrong kind for the call | `Unreachable` | `Unreachable` | `Unreachable` | `enterprise_unavailable` |
+
+`AuthorityCalls` answers `unknown_enterprise` only when nothing holds the
+caller, and `unavailable` when the holder is gone after lookup, so the table
+gives the in-process and served adapters the same answer for the same store
+answer. No client retries: retries are owned once, by the authority. A join
+whose answer was lost and is sent again answers `Refused(OrganizationNotFree)`;
+the port reports it as it is and the caller settles it by its next view.
 
 The organization's link (`nessa-gateway` `enterprise::application::EnterpriseLink`,
 as built in ENT-2c) reaches its authority only through `AuthorityFeed` and
@@ -233,8 +338,8 @@ Model: [`AuthorityLeaveFinish`](../../state/services/enterprise/authority-leave-
 ## 6. Wire between an organization gateway and a served authority
 
 New schema `protocol/enterprise/v1.json`, with vectors. The caller is an
-organization gateway over mutual TLS with its workload identity, plus an
-organization statement for calls that act for the organization.
+organization gateway over mutual TLS with its workload identity, and every call
+carries a caller proof signed by an organization key (below, "Caller proof").
 
 As built in E0b (`nessa-enterprise::infrastructure::wire`, schema and vectors
 agree with the Rust decoder; a case the schema cannot express is named so in
@@ -242,39 +347,131 @@ the vectors):
 
 - `enterprise.view { organization, after?: { enterprise, revision, issuedAtMs } }` answers `{ kind: view, view, signature, rotations: [{ from, to, signature }] }` (at most `MAX_KEPT_ROTATIONS` rotations, oldest first, one unbroken chain to the signing key) or `{ kind: notModified }`
 - `enterprise.publish { publication }`
-- `enterprise.join { acceptance }` (the acceptance carries its `proof`), `enterprise.leave { organization }`
+- `enterprise.join { acceptance }` (until ENT-1c-iii the acceptance carries its own `proof`; from then the frame's caller proof is the only one), `enterprise.leave { organization }`
 - `enterprise.person.bind { binding, email?, displayName }` (first sign-in) answers `{ kind: bound, person }`
 - `enterprise.offer { subject, offerRevision }`, `enterprise.withdrawOffer { subject, offerRevision }`, where `subject` is a `ShareSubject`
-- `enterprise.admin { session, expectedRevision, change }`: an enterprise admin's change, relayed by their own organization gateway with their session. There is no separate admin sign-in.
-- Writes answer `{ kind: committed, revision }` or `{ kind: unchanged }`. Errors carry one code: a refusal below, `conflict`, `unknown_enterprise`, `busy` (retries ran out under contention), `unavailable` (the store could not write the change with its audit, so nothing was committed) or `malformed`.
-- One owner, `nessa_enterprise::application::AuthorityCalls`, turns a call into an authority call for a `Caller` (an organization, or an admin acting on a named enterprise through their organization). A call acting for an organization goes to the enterprise that holds the caller, whatever organization the call names (Cedar then refuses a change to another organization there, in the caller's own audit): `unknown_enterprise` only when nothing holds the caller, `unavailable` when that cannot be read, and `unavailable` again when the holder found is gone before the change commits (retired or split between the two reads). `busy` when the authority's retries (`MAX_ATTEMPTS`) run out; `conflict` for an admin's stale `expectedRevision`, never retried. A view of another organization answers `forbidden` from Cedar (`org.own_link`, action `view`, checked against the record of the enterprise holding the caller), outside the audit log like every view. The view's time is read before any store read; the view is signed by the authority's `EnterpriseSigner`. Invite ids are minted at the authority. A join goes to the enterprise its acceptance names and an admin change to the enterprise in `Caller::Admin`; there `unknown_enterprise` means that enterprise does not exist. `Caller` is the only source of who calls: the admin's `session` on the wire is read only by the caller check, never by `AuthorityCalls`, and a call whose kind does not match the caller's is `malformed`. `AuthorityCalls` does not check a join's proof; the caller check does (E1).
+- `enterprise.admin { session, expectedRevision, change }`: an enterprise admin's change, relayed by their own organization gateway with their session. There is no separate admin sign-in. From ENT-1c-iii `session` is a fresh ID token from the enterprise's sign-in source whose `nonce` is `base64url(admin_intent(enterprise, audience, change, expectedRevision))` (below). `change: invite` answers `{ kind: invited, revision, invite: InviteRef, token }` (the invite id travels only inside `token`), the invite token of section 10 (ENT-1c-iv); `change: withdrawInvite` names an `InviteRef`.
+- From ENT-1c-iii every request frame carries `proof: { statement, nonce }` beside `id`, `method` and `params`, `join` included. Bounds, each owned by a Rust constant: `session` 8 KiB (`MAX_SESSION_BYTES`, sized for an ID token), `statement` 16 KiB (nessa-auth's), `nonce` 16 bytes.
+- Writes answer `{ kind: committed, revision }` or `{ kind: unchanged }`. Errors carry one code: a refusal below, `conflict`, `unknown_enterprise`, `busy` (retries ran out under contention), `unavailable` (the store could not write the change with its audit, so nothing was committed), `malformed`, or from ENT-1c-iii `unauthenticated` (the proof or statement is missing, bad, expired or replayed, or was made for another channel, authority or request) and `session_invalid` (an admin's ID token is missing, bad, expired, from another sign-in source, made for another change, or names a person who is not an Active member of the relaying organization). Neither is `forbidden`: `forbidden` is a proven caller that Cedar refused.
+- One owner, `nessa_enterprise::application::AuthorityCalls`, turns a call into an authority call for a `Caller` (an organization, or an admin acting on a named enterprise through their organization). A call acting for an organization goes to the enterprise that holds the caller, whatever organization the call names (Cedar then refuses a change to another organization there, in the caller's own audit): `unknown_enterprise` only when nothing holds the caller, `unavailable` when that cannot be read, and `unavailable` again when the holder found is gone before the change commits (retired or split between the two reads). `busy` when the authority's retries (`MAX_ATTEMPTS`) run out; `conflict` for an admin's stale `expectedRevision`, never retried. A view of another organization answers `forbidden` from Cedar (`org.own_link`, action `view`, checked against the record of the enterprise holding the caller), outside the audit log like every view. The view's time is read before any store read; the view is signed by the authority's `EnterpriseSigner`. Invite ids are minted at the authority. A join goes to the enterprise its acceptance names and an admin change to the enterprise in `Caller::Admin`; there `unknown_enterprise` means that enterprise does not exist. `Caller` is the only source of who calls: the admin's `session` on the wire is read only by the caller check, never by `AuthorityCalls`, and a call whose kind does not match the caller's is `malformed`. `AuthorityCalls` does not check a proof; `CallerCheck` does, before it (below). From ENT-1c-iv `AuthorityCalls` takes the authority's `AuthorityAddress` at construction and builds the invite token from it.
 - The decoder parses strictly, then checks every frame against this schema before it decodes, so a shape the schema refuses (a list where an object belongs, a bound passed) is `malformed` in Rust too. It alone also refuses an object that names a key twice, at any depth (JSON Schema cannot say this). The encoder checks each response it builds by decoding it back, so the authority never sends a frame its reader would refuse.
 - Shape rules both readers hold: an optional request field is left out, never null; an optional field of a record (origin, policy, email, recovery) is always present and null when absent; no list holds the same item twice, and the decoder alone also refuses two items with one key (a team or organization twice, a person under two standings or listed twice in a join); every millisecond and counter is at most 2^53-1; bounds (keys 4, admins 64, bindings 16, members and needs 10000, teams 1000, names 64 characters, team names 80, origin 2048 bytes, error message 1024 characters) are owned by Rust constants: `scripts/enterprise-protocol/generate.py` writes the schema and vectors (a scripts test fails when the committed files differ from its output), and a Rust test lists each schema bound beside the constant that owns it and fails on any bound without an owner or with another value, and the vectors test one past each.
+
+### Caller proof (ENT-1c-ii-b, checked from ENT-1c-iii)
+
+How the served authority knows who calls. One signed claim binds every fact
+the authority acts on, and the authority rebuilds the claim from what it
+observed itself, so a proof is good only for the exact connection, authority,
+organization, request and admin change it was made for.
+
+`CallerProof` (`nessa_enterprise::domain::caller_proof`):
+
+| Field | Value | Taken at the check from |
+|---|---|---|
+| `channel` | SHA-256 of the SubjectPublicKeyInfo of the client leaf certificate on this TLS connection | the verified peer chain of the connection the frame came on |
+| `audience` | the authority's `HttpOrigin` (`AuthorityAddress.origin`, also in the invite token) | serve's own `NESSA_ENTERPRISE_PUBLIC_ORIGIN` |
+| `organization` | the organization that acts (for a join, the joining organization) | the statement envelope |
+| `request` | SHA-256 of the canonical bytes of `{ id, method, params }`, the frame without `proof` | the decoded frame |
+| `issuedAtMs` | the statement's issue time | the statement envelope |
+| `nonce` | 16 random bytes, new per call | the frame's `proof.nonce` |
+| `intent` | `enterprise.admin` only: `admin_intent(enterprise, audience, change, expectedRevision)` = SHA-256 of the canonical bytes of `{ tag: nessa-enterprise-admin-intent/v1, enterprise, audience, change }` followed by `expectedRevision` as 8 bytes big-endian, so a token is good for one change, at one revision, in one enterprise, at one authority; absent otherwise | the decoded `admin` params |
+
+`caller_proof_bytes` is the view's canonical encoding with the domain tag
+`nessa-enterprise-caller/v1` as its first field; `claim()` is its SHA-256.
+`admin_intent` is the one owner of the intent hash, used by serve's check and by
+the relaying gateway when it asks for the admin's ID token. The generator's
+vectors hold the canonical bytes and claims (each field changed alone, intent
+present and absent), checked in Rust and Node.
+
+Carrier: the organization signs the claim through its existing statement
+envelope, `StatementKind::EnterpriseCall { claim: [u8; 32] }` in nessa-auth,
+which lives at most `MAX_CALL_LIFE_MS` (60 s) and knows nothing of the fields
+behind the 32 bytes. Organization and issue time are read from the envelope,
+not repeated in the frame. The acceptance is part of a join's `params`, so the
+request hash covers it: a join has no separate proof.
+
+`CallerCheck` runs one order:
+
+1. **Channel.** TLS has verified the peer chain against
+   `NESSA_ENTERPRISE_CLIENT_ROOTS` and that the leaf names a gateway workload;
+   no client certificate means no handshake. Serve takes the leaf's SPKI hash.
+2. **Envelope.** The statement opens, is of kind `EnterpriseCall`, is current,
+   and `until - issued <= MAX_CALL_LIFE_MS`.
+3. **Key.** The signer is in the key set the store holds for the acting
+   organization: for any call but `join`, the `OrgRow.keys` of the record that
+   holds it, in state Joined or Leaving; for `join`, the `OrgRow.keys` of the
+   enterprise of one that holds `acceptance.organization`, which must be
+   `acceptance.current_enterprise`. Never `acceptance.keys`: those are what the
+   join installs. No holder, or one of the wrong kind, is `unauthenticated`; a
+   store that cannot be read is `unavailable`.
+4. **Claim.** The statement's claim equals `CallerProof::expected(observed,
+   statement, nonce).claim()`; this compares channel, audience, request and
+   intent.
+5. **Nonce.** `(organization, nonce)` was not accepted before in this replica's
+   term. The seen set is in memory and drops an entry at `until` plus the clock
+   skew. A new leader starts empty: within the 60 s life a replay to it can come
+   only over the same channel (step 4), and every organization write answers the
+   same when repeated (publish, bind, offer, leave), so a replay re-reads or
+   re-answers and never writes twice.
+6. **Admin session.** For `enterprise.admin`, the ID token verifies against the
+   holding record's `IdentitySource` (signature by its JWKS, `exp`, `iat` within
+   10 minutes) with `nonce == base64url(intent)`, and the person is resolved by
+   `Binding { issuer, client, sub }` in that record and must be an Active
+   member of the organization that signed the proof (`via`), so a token one
+   gateway relayed cannot be relayed by another. Any failure here is
+   `session_invalid`.
+
+The result is `Caller::Organization(org)` or `Caller::Admin { person, via,
+enterprise }`. Whether that caller may act stays in Cedar. Until ENT-2d decides
+how a joining organization's enterprise of one reaches the served store, a real
+organization's join answers `unauthenticated` (fail closed); the eval build
+seeds the fixture organizations' enterprises of one (section 10). Model
+`CallerProof` (`docs/state/services/enterprise/caller-proof.md`): ChannelBound,
+AudienceBound, OrganizationBound, AdminIntentBound, JoinKeyHeldByStore,
+OnceWithinTerm, one negative control each.
 
 ## 7. Product methods
 
 | Method | Who | Change |
 |---|---|---|
-| `enterprise.status` | any member | new: id, name, your role, organizations you can see, view revision and age |
-| `enterprise.orgs`, `enterprise.invite`, `enterprise.withdrawInvite`, `enterprise.removeOrg`, `enterprise.setPolicy`, `enterprise.setIdentity`, `enterprise.admins.set` | enterprise admin | new |
+| `enterprise.status` | any member | new: id, name, your role, organizations you can see (at most 1000, `complete` false past that; there is no separate `enterprise.orgs`), view revision and age. From E3 `role` in a served enterprise comes from the view's `admins` |
+| `enterprise.invite { organizationName, expiresAtMs }` + admin fields | enterprise admin | new (ENT-2d relay): `{ revision, invite: InviteRef, token, fingerprint, expiresAtMs }`; `token` is the section 10 invite token, a secret to hand over; `fingerprint` is `InviteToken::fingerprint()`, computed by the gateway, never re-derived by a client |
+| `enterprise.invites` | enterprise admin | new (ENT-1c-iv puts them in the view): `{ invites: [{ invite: InviteRef, organizationName, issuedBy: { person, name }, expiresAtMs }] }`, from the held view |
+| `enterprise.withdrawInvite { invite: InviteRef }`, `enterprise.removeOrg { organization }`, `enterprise.setPolicy { policy }`, `enterprise.setIdentity { identity }`, `enterprise.admins.set { admins: [PersonId] }`, each + admin fields | enterprise admin | new: `{ revision }` |
+| `enterprise.admins` | any member | new (E3, once the view names admins): `{ admins: [{ person, name, organization }] }` |
+| `enterprise.prepareAdmin { method, params }` | enterprise admin | new (ENT-2d relay): `{ expectedRevision, nonce, issuer, clientId }` for a served enterprise, so the client asks the enterprise's sign-in source for an ID token with that `nonce` (`base64url(admin_intent)`, the intent of the change the gateway builds from exactly that method and params); `{ expectedRevision, nonce: null }` in an enterprise of one, whose admin changes the organization admin makes with no token |
 | `enterprise.leave` | organization admin (grant `credential.manage`, as `org.unlink`) | new (ENT-2c): records who asked, publishes, then records the leave; answers `{ state: leaving }`, or `enterprise_of_one`, `enterprise_refused { refusal }`, `enterprise_publication_too_large`, `enterprise_unavailable` |
 | `org.policy.get` | any member | new (ENT-2c): `{ revision, rule, chosen }`; while none is chosen, `rule` is the enterprise's own policy from the held view (`EnterpriseRecord::policy_of` applies it to an organization that publishes none) |
 | `org.policy.set { revision, rule? }` | organization admin (Cedar `org.policy.set`) | new (ENT-2c): the registry keeps the rule and who set it; `revision_conflict`, `org_policy_capacity`, `org_policy_unavailable`; the enterprise sees it at the next publication |
-| `enterprise.join` | organization admin | new (ENT-2d) |
-| `directory.search { query, after }` | any member | new; pages of 32 |
-| `directory.teams { organization }` | any member | new |
+| `enterprise.inspectInvite { token }` | organization admin | new (ENT-2d): reads the token only, no network: `{ enterprise, enterpriseName, organizationName, expiresAtMs, authorityOrigin, fingerprint }`, or `invite_token_invalid` |
+| `enterprise.repin { token }` | organization admin (grant `credential.manage`) | new (ENT-2d): for an organization already in the token's enterprise that missed a TLS root rotation: pins the token's root and view key again and changes no membership; `{ revision }` from the first view under the new pins, or `invite_token_invalid`, `enterprise_unavailable` |
+| `enterprise.join { token }` | organization admin (grant `credential.manage`) | new (ENT-2d): the gateway builds the acceptance from its registry and calls `JoinTarget`; `{ state: joined, enterprise, revision }`, or `enterprise_refused { refusal }`, `invite_token_invalid`, `enterprise_unavailable` (`Busy` or `Unreachable`) |
+| `directory.search { query, after? }` | any member | new (ENT-5); pages of 32: `{ people: [{ person, name, email, standing, organizations: [{ organization, name }] }], after }`, `email` null when the view holds none, `after` null on the last page; only people the held view may send (section 3) |
+| `directory.teams { organization }` | any member | new (ENT-5): `{ teams: [{ group, name, members: [PersonId] }] }`; another organization's teams only while it is Joined and Listed |
 | `visitor.statement { toward, windowKey }` | any member | new |
-| `person.rename`, `person.remove`, `person.restore` | enterprise admin | moved up; same shapes |
-| `person.suspend` | enterprise admin | new |
+| `enterprise.person.rename { person, name }`, `enterprise.person.suspend { person }`, `enterprise.person.remove { person }`, `enterprise.person.restore { person }`, each + admin fields | enterprise admin | new (E3): standing and name at the enterprise; `person` is the `PersonId`; `{ revision }`. The organization's `person.rename` goes away in E3 (a name is the enterprise's) |
+| `enterprise.people { query, after?, standing? }` | enterprise admin | new (E3): every person the enterprise holds, Suspended and Removed included, pages of 32, `{ people: [{ person, name, email, standing, organizations }], after }`; read through the relay as an admin read (E3 defines its wire call), because a view sends only the people section 3 allows |
 | `person.recoverAdmin { organization, person, atRevision }` | enterprise admin | new; a signed request the organization applies if no admin in its own registry now is Active in a view at or after `atRevision` (an enterprise revision: roles are the organization's, standing is the enterprise's, so no registry revision is carried; `PersonLifecycle` `RecoverOnNamedRev`); audited by both |
-| `person.invite`, `person.invites`, `person.withdrawInvite`, `person.setRole`, `person.membership` | organization admin | stay |
+| `person.invite`, `person.invites`, `person.withdrawInvite`, `person.setRole`, `person.membership`, `person.remove`, `person.restore` | organization admin | stay: membership and role in the organization's registry; `person.remove` ends a membership locally (rule 5) and never changes the person's enterprise standing |
 | `share.candidates` | as today | answers across the enterprise, each row tagged with its organization |
 | `share.grant` | as today | subject: a person (`PersonId`) or a team (`organizationId` + group) |
+
+Admin fields: every enterprise admin method takes `expectedRevision` and, in a
+served enterprise, `idToken`, the token `enterprise.prepareAdmin` asked for
+(left out in an enterprise of one). The gateway relays them as
+`enterprise.admin { session: idToken, expectedRevision, change }`. Its answers
+are the "Admin relay" column of section 5's mapping table. Who runs the sign-in for the token: the desktop starts it (OIDC
+authorization code with PKCE, `prompt=none` first); its screen is ENT-6b's and
+the relay ENT-2d's.
+
+Founding a served enterprise is the operator command `nessa enterprise found`
+(section 10; hosting is self-host only for now). There is no product method for
+it in E1: the desktop's "Create enterprise…" explains the command.
 
 New refusals: `enterprise_not_joined`, `enterprise_view_too_old`,
 `sibling_sharing_off`, `identity_source_mismatch`, `org_already_in_enterprise`,
 `invite_spent`, `acceptance_stale`, `enterprise_last_admin`,
-`org_has_admin` (for `person.recoverAdmin`). The authority's own refusals, as
+`org_has_admin` (for `person.recoverAdmin`), `enterprise_sign_in_required`, `invite_token_invalid`. The audit log keeps an invite's id inside its `Change::Invite`; the audit is read only by the authority and its operator, never sent to an organization. The authority's own refusals, as
 built in E0b: `forbidden`, `enterprise_of_one`, `invite_unknown`,
 `invite_expired`, `org_not_leaving`, `leave_not_due` (a finish before the leave's due time, ENT-1c), `person_unknown`, `person_removed`,
 `person_id_taken`, `person_not_member` (recovery names someone who is not an
@@ -340,7 +537,20 @@ and `ENT-n:` titles, stress placeholders; done). The phase table
 | E6b Desktop build | the mocked screens | E6a approved |
 | E7 Deploy | AWS: authority and shared user pool on the first stack; hosted composition | E1, E3 |
 
-**Eval stand-in until E1.** E8 serves the in-memory authority over the
+**ENT-1c, the rest of E1.** Each piece builds against the contracts above and
+adds its rule to `design/features/enterprise/enterprise-membership.md` when it
+lands: ENT-1c-ii-b the caller proof's domain, vectors and model (ENTORG-027);
+ENT-1c-iii the proof on the wire and `CallerCheck` (ENTORG-022); ENT-1c-iv the
+invite token, `InviteRef`, the view's `authorityTlsRoots` and `invites`
+(ENTORG-023); ENT-1c-v the port move, the one answer mapping, `JoinTarget` and
+the served client (ENTORG-024); ENT-1c-vi `serve` and `found` (ENTORG-025);
+ENT-1c-vii the leave finisher (ENTORG-020's scenarios); ENT-1c-viii the
+rotation audit and `rotate-key` (ENTORG-026); ENT-1c-ix the eval cutover. The
+organization journal's record of followed rotations moves to ENT-2d (plan D10);
+the durable enterprise of one is E3's (section 2). A
+rule number goes to the pull request that merges first.
+
+**Eval stand-in until ENT-1c-ix.** E8 serves the in-memory authority over the
 section 6 wire on loopback for the eval suite: binary `nessa-enterprise-eval`
 (`crates/nessa-enterprise/src/bin/eval_authority.rs`, feature `eval`),
 started by the `enterprise` fixture in `verification/eval/src/enterprise.ts`.
@@ -377,6 +587,110 @@ The two handoff rules found in the E0b review are held since E2 (PR
 organization bound or handed over (`enterprise-leave-carry`, ENTORG-011),
 and a join never undoes a standing decision (`enterprise-join-standing`,
 ENTORG-012). Section 3 states both.
+
+### Invite token (ENT-1c-iv)
+
+`NESSA-INVITE-1.` followed by the base64url (no padding) of the canonical JSON
+body `{ v: 1, enterprise, enterpriseName, invite, organizationName,
+expiresAtMs, issuedAtMs, authority: { origin, tlsRootSha256 }, viewKey }`,
+written by the view's canonical encoder and read by its strict decoder; bounds
+owned by Rust constants (origin 2048 bytes, the whole token at most 4 KiB), in
+the generator's schema (`$defs/inviteToken`) and vectors.
+
+The token is not signed (Saurav, 2026-12-17): a signature by the key it carries
+adds nothing, since whoever swaps the key can sign again. Its integrity is the
+channel the two admins hand it over, trusted on first use. To make a swap
+visible, both admins' screens show `InviteToken::fingerprint()`: the first 10
+bytes of SHA-256(`nessa-invite-fingerprint/v1` ‖ enterprise ‖ viewKey ‖
+tlsRootSha256), the enterprise id as UTF-8 bytes with no length prefix (the 32-byte fields after it fix the split), in Crockford base32 as four groups of four characters. The
+enterprise admin sees it beside the invite answer, the organization admin on the
+join screen before accepting; comparing it (a call, another chat) is optional.
+The invite id is random and works as a bearer secret until the invite is used,
+withdrawn or expires, so the token is handled as a secret.
+
+An organization that reads a token pins exactly that view key, TLS root and
+enterprise (`InviteToken::pins()`): a first view under another key is dropped
+(`UnknownKey`), a server under another root fails TLS, and a view signed after
+later rotations is followed by `receive`. From its first verified view on, the
+organization follows the TLS roots the latest view names
+(`authorityTlsRoots`). TLS root rotation: the operator sets
+`NESSA_ENTERPRISE_NEXT_TLS_ROOT`, so views name both roots; waits at least the
+maximum age; switches serve's serving chain to the new root; then removes the
+old one. An organization that fetched no view in that window fails TLS
+(`Unreachable`) and needs a new token from its enterprise admin, read with `enterprise.repin`.
+
+### `nessa enterprise` commands (ENT-1c-vi, ENT-1c-viii)
+
+- `nessa enterprise serve`: one served authority. It takes the deployment lease
+  (`leader::lead_with(Wait::UntilFree)`); other replicas stand by. Store: SQLite
+  in the deployment's state, or Postgres through `NESSA_DEPLOYMENT_DATABASE_URL`.
+  Signer: `AuthoritySigner::ensure` on the deployment secrets. Settings:
+  `NESSA_ENTERPRISE_LISTEN` (address), `NESSA_ENTERPRISE_PUBLIC_ORIGIN` (the
+  `AuthorityAddress.origin`, also the caller proof's audience: one origin
+  setting), `NESSA_ENTERPRISE_CLIENT_ROOTS` (PEM bundle of member deployments'
+  workload roots), optional `NESSA_ENTERPRISE_NEXT_TLS_ROOT` (PEM). The serving
+  chain comes from the deployment's workload credentials, and its root's SPKI
+  hash is `AuthorityAddress.tls_root_sha256`. `POST /call` decodes the frame,
+  runs `CallerCheck` with the connection's leaf hash, then `AuthorityCalls`.
+  HTTP answers: a body that is not a request frame is 400 with a plain-text
+  reason; a response that does not encode is 500; every decoded request gets a
+  200 frame with its id, so `unauthenticated`, `forbidden` and `unavailable` (a
+  store fault, or the lease lost mid-call) are frames. A missing or untrusted
+  client certificate fails the handshake. Losing the lease closes the listener.
+  Each term start begins the leave finisher (ENT-1c-vii), reconciles the
+  rotation audit and empties the nonce seen set. Serve neither reads nor
+  refuses `NESSA_IDENTITY_*`; section 1's refusal is a served enterprise's
+  gateway's.
+- `nessa enterprise found --id --name --issuer --client --membership
+  --founder-subject`: an operator one-shot under the lease that founds one
+  served enterprise through `EnterpriseStore::found` with `Actor::Authority`
+  and prints the `Founded` answer as JSON on stdout. It refuses an id already
+  used. A product process never founds on start. A new enterprise holds no
+  organization, so no admin can relay a change yet (section 6, step 6 needs
+  the admin to be a member of the relaying organization): `found
+  --first-organization-name <name>` therefore also commits the first invite in
+  the same run, as `Actor::Authority` with the operator as initiator in its
+  audit, and prints its invite token and fingerprint. The founder's own
+  organization joins with that token (`enterprise.join`); its join lists the
+  founder, who resolves through the founder binding to the founder's person,
+  and from then on the founder relays admin changes through that organization.
+  `nessa enterprise invite --organization-name <name>` (same lease and audit)
+  issues another invite while no admin can, for example after the last admin's
+  organization left.
+- `nessa enterprise rotate-key`: runs only with every serve replica stopped
+  (the leader and every standby); it takes the lease with
+  `leader::lead_now(Wait::No)` and otherwise fails with "another replica leads
+  this deployment", writing nothing. Initiator:
+  `Initiator::operator(account_name::login())`; no login refuses. It
+  reconciles, appends `RotationAsked { from }` (a failed or deposed append stops
+  it: nothing rotates), calls `AuthoritySigner::rotate(epoch, from)`, appends
+  `KeyRotated` or `RotationNotMade::Moved` (a lease lost after the ask appends
+  nothing: the next reconcile settles the ask `Deposed`), and prints the
+  evidence as JSON. Reconcile matches each kept rotation with no `KeyRotated`
+  to the newest open `RotationAsked` with the same `from`, keeping its
+  initiator, or records `RotationFound` with no initiator. Model: the existing
+  `AuthorityKeyRotation` gains EveryRotationAudited, InitiatorNeverInvented,
+  AuditNamesOnlyMade, DeposedNeverAudits.
+
+### Serve in the eval world (ENT-1c-ix, replacing the stand-in above)
+
+- Store fault: flag `enterprise-store-unavailable` in `nessa-eval-control`'s
+  `Flag::ALL`; the SQL store's `apply` (binds included) and `found` answer `Unavailable` while it
+  is set (one place in `infrastructure/sql`, a no-op outside an eval build).
+- Records: `GET /eval/records` and `GET /eval/health` on the loopback listener
+  `NESSA_ENTERPRISE_EVAL_LISTEN`, compiled only into the eval build, keeping the
+  stand-in's shapes (whole passes until two agree, `boot`) and adding
+  `authority_audit`. The `x-nessa-eval-boot` header on `/call` is eval-only too.
+- Stale views follow the world's clock (a warp past the maximum age), not a
+  hook.
+- The fixture makes a workload CA, a client certificate and an Ed25519 key per
+  fixture organization, signs every call with a caller proof, dials over mTLS
+  and pins the server root from the invite token. Admin calls carry an ID token
+  from the eval OIDC issuer with `nonce = base64url(intent)`.
+- The fixture organizations' enterprises of one are seeded by `nessa enterprise
+  found --of-one <org>=<key>`, which exists only in the eval build until ENT-2d
+  decides how a joining organization's enterprise of one reaches the served
+  store; ENT-2d deletes the flag.
 
 ### Crate layout
 
