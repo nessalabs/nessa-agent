@@ -52,6 +52,7 @@ pub struct World {
     pub posted: Vec<(String, String)>,
     pub comment_page: usize,
     pub down: bool,
+    pub still_listed: Vec<(u64, String)>,
     pub refreshes: u32,
     pub on_refresh: Option<Box<dyn Fn() + Send>>,
     pub on_read: Option<Box<dyn Fn() + Send>>,
@@ -382,15 +383,20 @@ async fn graphql(
                     .iter()
                     .filter(|i| since.is_none_or(|since| i.updated >= since))
                     .collect();
-                let page: Vec<Value> = listed
+                let mut nodes: Vec<Value> = listed
                     .iter()
-                    .skip(after)
-                    .take(size)
                     .map(|i| issue_node(&world, repo, i, comments))
                     .collect();
+                for (_, id) in world.still_listed.iter().filter(|(at, _)| *at == repo.id) {
+                    if let Some((elsewhere, issue)) = world.find(id) {
+                        nodes.push(issue_node(&world, elsewhere, issue, comments));
+                    }
+                }
+                let total = nodes.len();
+                let page: Vec<Value> = nodes.into_iter().skip(after).take(size).collect();
                 let end = after + page.len();
                 json!({"data": {"node": {"issues": {
-                    "pageInfo": {"hasNextPage": end < listed.len(), "endCursor": end.to_string()},
+                    "pageInfo": {"hasNextPage": end < total, "endCursor": end.to_string()},
                     "nodes": page}}}})
             }
         }
