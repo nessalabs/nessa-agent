@@ -1,20 +1,29 @@
+use super::owners::{within_frame, FRAME_ROOM};
 use super::socket::{failure, failure_with_details, success};
 use super::state::ProductRouteState;
 use crate::enterprise::application::{
-    status_of, Asked, EnterpriseStatus, Left, Passed, MAX_STATUS_ORGANIZATIONS,
+    status_of, Asked, EnterpriseStatus, Left, LinkedOrganization, OwnTeamsRefused, Passed,
+    MAX_STATUS_ORGANIZATIONS,
 };
 use crate::enterprise::publication::rule_of;
 use nessa_auth::application::org_publication::{LeaveRequest, RuleChangeError, RuleChangeRequest};
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
-use nessa_auth::domain::{DirectoryListing, MembershipRole, OrganizationRule};
-use nessa_enterprise::domain::{OrgPolicy, OrgState, Refusal};
+use nessa_auth::domain::{DirectoryListing, MembershipRole, OrganizationId, OrganizationRule};
+use nessa_enterprise::domain::{
+    directory_page, directory_teams as listed_teams, DirectoryCursor, DirectoryQuery,
+    DirectoryRefused, DirectoryRow, OrgPolicy, OrgState, PersonId, Refusal, DIRECTORY_PAGE,
+    MAX_PUBLISHED_TEAMS,
+};
 use nessa_protocol::product::generated::{
+    DirectoryErrorCode, DirectoryOrganization, DirectoryPerson, DirectorySearchParams,
+    DirectorySearchResult, DirectoryTeam, DirectoryTeamsParams, DirectoryTeamsResult,
     EnterpriseErrorCode, EnterpriseLeaveErrorCode, EnterpriseLeaveResult, EnterpriseOrganization,
     EnterpriseRole, EnterpriseStatusResult, EnterpriseViewAge, OrgDirectoryListing,
     OrgPolicyErrorCode, OrgPolicyGetResult, OrgPolicySetParams, OrgPolicySetResult, OrgRule,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
 use serde_json::json;
+use std::sync::Arc;
 
 pub(super) async fn status(
     state: &ProductRouteState,
@@ -251,3 +260,159 @@ pub(super) async fn set_rule(
 #[cfg(test)]
 #[path = "enterprise_tests.rs"]
 mod tests;
+
+const CURSOR_ROOM: usize = nessa_enterprise::domain::MAX_CURSOR_BYTES + 32;
+
+fn directory_failure(request_id: &str, code: DirectoryErrorCode) -> OutgoingMessage {
+    failure(request_id, code.as_str())
+}
+
+async fn directory_link(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    request_id: &str,
+) -> Result<Arc<LinkedOrganization>, Box<OutgoingMessage>> {
+    match super::read_access::paired_binding(state, session).await {
+        Ok(None) => {}
+        Ok(Some(_)) => return Err(Box::new(failure(request_id, "forbidden"))),
+        Err(code) => return Err(Box::new(failure(request_id, code))),
+    }
+    state.accounts.enterprise.clone().ok_or_else(|| {
+        Box::new(directory_failure(
+            request_id,
+            DirectoryErrorCode::EnterpriseNotConfigured,
+        ))
+    })
+}
+
+fn directory_person(row: &DirectoryRow<'_>) -> DirectoryPerson {
+    DirectoryPerson {
+        person: row.person.id().as_str().to_owned(),
+        name: row.person.display_name().as_str().to_owned(),
+        email: row.person.email().map(|email| email.as_str().to_owned()),
+        standing: row.person.standing().as_str().to_owned(),
+        organizations: row
+            .organizations
+            .iter()
+            .map(|entry| DirectoryOrganization {
+                organization: entry.organization.as_str().to_owned(),
+                name: entry.name.as_str().to_owned(),
+            })
+            .collect(),
+    }
+}
+
+fn person_ids<'a>(members: impl IntoIterator<Item = &'a PersonId>) -> Vec<String> {
+    members
+        .into_iter()
+        .map(|person| person.as_str().to_owned())
+        .collect()
+}
+
+pub(super) async fn directory_search(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let linked = match directory_link(state, session, &frame.id).await {
+        Ok(linked) => linked,
+        Err(refused) => return *refused,
+    };
+    let Ok(params) = serde_json::from_value::<DirectorySearchParams>(frame.params) else {
+        return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest);
+    };
+    let Ok(query) = DirectoryQuery::new(&params.query) else {
+        return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest);
+    };
+    let after = match params.after.as_deref().map(DirectoryCursor::parse) {
+        None => None,
+        Some(Ok(cursor)) => Some(cursor),
+        Some(Err(_)) => return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest),
+    };
+    let Some(view) = linked.link.cache().held() else {
+        return directory_failure(&frame.id, DirectoryErrorCode::EnterpriseUnavailable);
+    };
+    let page = match directory_page(
+        &view,
+        &query,
+        after.as_ref(),
+        state.clock.unix_milliseconds(),
+    ) {
+        Ok(page) => page,
+        Err(DirectoryRefused::ViewTooOld) => {
+            return directory_failure(&frame.id, DirectoryErrorCode::DirectoryViewTooOld)
+        }
+        Err(DirectoryRefused::CursorStale) => {
+            return directory_failure(&frame.id, DirectoryErrorCode::DirectoryCursorStale)
+        }
+    };
+    let rows: Vec<DirectoryPerson> = page.people.iter().map(directory_person).collect();
+    let (people, whole) = within_frame(rows, DIRECTORY_PAGE, FRAME_ROOM - CURSOR_ROOM);
+    let after = if whole {
+        page.after.as_ref().map(DirectoryCursor::encode)
+    } else {
+        people
+            .len()
+            .checked_sub(1)
+            .and_then(|last| page.people.get(last))
+            .map(|row| row.key.encode())
+    };
+    success(&frame.id, &DirectorySearchResult { people, after })
+}
+
+pub(super) async fn directory_teams(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let linked = match directory_link(state, session, &frame.id).await {
+        Ok(linked) => linked,
+        Err(refused) => return *refused,
+    };
+    let Ok(params) = serde_json::from_value::<DirectoryTeamsParams>(frame.params) else {
+        return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest);
+    };
+    let Ok(organization) = OrganizationId::new(params.organization) else {
+        return directory_failure(&frame.id, DirectoryErrorCode::InvalidRequest);
+    };
+    let mut teams: Vec<DirectoryTeam> = if organization == *linked.link.organization() {
+        match linked
+            .link
+            .own_teams(linked.registry.as_ref(), state.clock.as_ref())
+            .await
+        {
+            Ok(own) => own
+                .into_iter()
+                .map(|team| DirectoryTeam {
+                    group: team.group.as_str().to_owned(),
+                    name: team.name.as_str().to_owned(),
+                    members: Some(person_ids(&team.members)),
+                })
+                .collect(),
+            Err(OwnTeamsRefused::ViewTooOld) => {
+                return directory_failure(&frame.id, DirectoryErrorCode::DirectoryViewTooOld)
+            }
+            Err(OwnTeamsRefused::NoView | OwnTeamsRefused::RegistryUnavailable) => {
+                return directory_failure(&frame.id, DirectoryErrorCode::EnterpriseUnavailable)
+            }
+        }
+    } else {
+        let Some(view) = linked.link.cache().held() else {
+            return directory_failure(&frame.id, DirectoryErrorCode::EnterpriseUnavailable);
+        };
+        let Ok(listed) = listed_teams(&view, &organization, state.clock.unix_milliseconds()) else {
+            return directory_failure(&frame.id, DirectoryErrorCode::DirectoryViewTooOld);
+        };
+        listed
+            .iter()
+            .map(|found| DirectoryTeam {
+                group: found.team.group.as_str().to_owned(),
+                name: found.team.name.as_str().to_owned(),
+                members: found.members.map(person_ids),
+            })
+            .collect()
+    };
+    teams.sort_by(|a, b| (&a.name, &a.group).cmp(&(&b.name, &b.group)));
+    let (teams, complete) = within_frame(teams, MAX_PUBLISHED_TEAMS, FRAME_ROOM);
+    success(&frame.id, &DirectoryTeamsResult { teams, complete })
+}

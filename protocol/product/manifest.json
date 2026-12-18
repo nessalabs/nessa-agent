@@ -1789,6 +1789,18 @@
       "lane": "requests",
       "result": "OrgPolicySetResult"
     },
+    "directory.search": {
+      "params": "DirectorySearchParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "DirectorySearchResult"
+    },
+    "directory.teams": {
+      "params": "DirectoryTeamsParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "DirectoryTeamsResult"
+    },
     "org.linkStatus": {
       "params": null,
       "grant": "conversation.write",

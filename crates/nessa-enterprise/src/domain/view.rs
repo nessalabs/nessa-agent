@@ -160,6 +160,17 @@ impl EnterpriseView {
             .is_some_and(|entry| entry.state == OrgState::Joined)
     }
 
+    pub fn names(&self, organization: &OrganizationId) -> bool {
+        self.org(organization).is_some_and(|entry| {
+            names_to(
+                &self.parts.organization,
+                organization,
+                entry.state,
+                entry.effective_policy,
+            )
+        })
+    }
+
     pub fn person(&self, person: &PersonId) -> Option<&PersonRecord> {
         self.parts.people.iter().find(|record| record.id == *person)
     }
@@ -219,6 +230,15 @@ pub fn not_modified(
     })
 }
 
+pub fn names_to(
+    viewer: &OrganizationId,
+    organization: &OrganizationId,
+    state: OrgState,
+    policy: OrgPolicy,
+) -> bool {
+    organization == viewer || (state == OrgState::Joined && policy.directory == Directory::Listed)
+}
+
 pub fn view_for(
     record: &EnterpriseRecord,
     organization: &OrganizationId,
@@ -233,7 +253,6 @@ pub fn view_for(
         .filter(|row| row.state == OrgState::Joined)
         .map(|row| &row.organization)
         .collect();
-    let listed = |other: &OrganizationId| record.policy_of(other).directory == Directory::Listed;
     let needed = needed_people(record, organization);
     let mut memberships = BTreeSet::new();
     for member in record.members_of(organization) {
@@ -247,7 +266,12 @@ pub fn view_for(
         .copied()
         .filter(|other| *other != organization)
     {
-        let open = listed(other);
+        let open = names_to(
+            organization,
+            other,
+            OrgState::Joined,
+            record.policy_of(other),
+        );
         for member in record.members_of(other) {
             if open || needed.contains(&member) {
                 memberships.insert(Membership {
@@ -266,11 +290,15 @@ pub fn view_for(
         .filter(|person| sent.contains(&person.id))
         .cloned()
         .collect();
-    let named_orgs = |other: &OrganizationId| {
-        other == organization || (joined.contains(&other) && listed(other))
-    };
     let mut teams = Vec::new();
-    for row in record.orgs().filter(|row| named_orgs(&row.organization)) {
+    for row in record.orgs().filter(|row| {
+        names_to(
+            organization,
+            &row.organization,
+            row.state,
+            record.policy_of(&row.organization),
+        )
+    }) {
         if let Some(publication) = record.publication(&row.organization) {
             for (group, name) in &publication.teams {
                 teams.push(TeamEntry {

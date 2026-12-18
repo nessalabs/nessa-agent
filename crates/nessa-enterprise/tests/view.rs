@@ -3,11 +3,12 @@ mod common;
 use common::*;
 use nessa_auth::domain::OrganizationId;
 use nessa_enterprise::domain::{
-    decide, fresh, not_modified, share_path, view_for, visitor_facts, vouch_facts, Acceptance,
-    Actor, Change, ChangeFacts, Decision, Directory, EnterpriseId, EnterpriseRecord,
+    decide, directory_page, directory_teams, fresh, not_modified, share_path, view_for,
+    visitor_facts, vouch_facts, Acceptance, Actor, Change, ChangeFacts, Decision, Directory,
+    DirectoryCursor, DirectoryQuery, DirectoryRefused, EnterpriseId, EnterpriseRecord,
     EnterpriseView, HeldMark, HeldStatements, JoiningPeople, Milliseconds, OrgHolder, OrgKeys,
     OrgName, OrgPolicy, OrgState, Permission, PersonId, Recovery, Revision, ShareSubject, Sharing,
-    VisitorClaim, DEFAULT_MAX_AGE_MS,
+    Standing, VisitorClaim, DEFAULT_MAX_AGE_MS, DIRECTORY_PAGE,
 };
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::BTreeSet;
@@ -719,4 +720,602 @@ fn a_view_names_its_enterprise_and_says_whether_it_is_of_one() {
     let view = view_for(&served, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
     assert!(!view.of_one());
     assert_eq!(view.name().as_str(), "Acme");
+}
+
+fn everyone(view: &EnterpriseView, query: &str) -> Vec<(PersonId, Vec<OrganizationId>)> {
+    let query = DirectoryQuery::new(query).unwrap();
+    let mut found = Vec::new();
+    let mut after: Option<DirectoryCursor> = None;
+    loop {
+        let page = directory_page(view, &query, after.as_ref(), NOW).unwrap();
+        assert!(page.people.len() <= DIRECTORY_PAGE);
+        for row in &page.people {
+            found.push((
+                row.person.id().clone(),
+                row.organizations
+                    .iter()
+                    .map(|entry| entry.organization.clone())
+                    .collect(),
+            ));
+        }
+        match page.after {
+            Some(next) => {
+                assert_eq!(page.people.len(), DIRECTORY_PAGE);
+                after = Some(DirectoryCursor::parse(&next.encode()).unwrap());
+            }
+            None => return found,
+        }
+    }
+}
+
+fn found_ids(view: &EnterpriseView, query: &str) -> BTreeSet<PersonId> {
+    everyone(view, query)
+        .into_iter()
+        .map(|(id, _)| id)
+        .collect()
+}
+
+fn organizations_of(view: &EnterpriseView, person: &PersonId) -> Option<Vec<OrganizationId>> {
+    everyone(view, "")
+        .into_iter()
+        .find(|(id, _)| id == person)
+        .map(|(_, organizations)| organizations)
+}
+
+fn contract_search(view: &EnterpriseView) -> Vec<(PersonId, Vec<OrganizationId>)> {
+    let own = view.organization().clone();
+    let mut rows: Vec<(String, PersonId, Vec<OrganizationId>)> = view
+        .people()
+        .iter()
+        .filter(|person| person.standing() != Standing::Removed)
+        .map(|person| {
+            let mut organizations: Vec<OrganizationId> = view
+                .memberships()
+                .iter()
+                .filter(|row| row.person == *person.id())
+                .map(|row| row.organization.clone())
+                .filter(|organization| {
+                    *organization == own
+                        || view.org(organization).is_some_and(|entry| {
+                            entry.state == OrgState::Joined
+                                && entry.effective_policy.directory == Directory::Listed
+                        })
+                })
+                .collect();
+            organizations.sort_by_key(|organization| {
+                (
+                    *organization != own,
+                    view.orgs()
+                        .iter()
+                        .position(|entry| entry.organization == *organization),
+                )
+            });
+            (
+                person.display_name().as_str().to_lowercase(),
+                person.id().clone(),
+                organizations,
+            )
+        })
+        .collect();
+    rows.sort();
+    rows.into_iter()
+        .map(|(_, person, organizations)| (person, organizations))
+        .collect()
+}
+
+#[test]
+fn prop_entdir_004() {
+    let mut checked = 0;
+    for o2 in [Directory::Listed, Directory::Hidden] {
+        for o3 in [Directory::Listed, Directory::Hidden] {
+            for o3_leaving in [false, true] {
+                for offers in subsets(&subjects()) {
+                    let case = Case {
+                        o2,
+                        o3,
+                        o3_leaving,
+                        offers: offers.clone(),
+                        needs: offers.clone(),
+                    };
+                    let record = build(&case);
+                    for x in ["o1", "o2", "o3"] {
+                        let view = view_for(&record, &org(x), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+                        let found = everyone(&view, "");
+                        assert_eq!(found, contract_search(&view), "search for {x}");
+                        for (person, _) in &found {
+                            assert!(view.person(person).is_some(), "only people the view holds");
+                        }
+                        checked += 1;
+                    }
+                }
+            }
+        }
+    }
+    assert_eq!(checked, 2 * 2 * 2 * 16 * 3);
+}
+
+fn listed_case(o2: Directory) -> Case {
+    Case {
+        o2,
+        o3: Directory::Listed,
+        o3_leaving: false,
+        offers: Vec::new(),
+        needs: Vec::new(),
+    }
+}
+
+#[test]
+fn spec_entdir_004_finds_sibling_person() {
+    let view = view_for(
+        &build(&listed_case(Directory::Listed)),
+        &org("o1"),
+        NOW,
+        DEFAULT_MAX_AGE_MS,
+    )
+    .unwrap();
+    assert_eq!(organizations_of(&view, &p(2)), Some(vec![org("o2")]));
+    assert_eq!(
+        organizations_of(&view, &p(4)),
+        Some(vec![org("o2"), org("o3")])
+    );
+    assert_eq!(
+        organizations_of(&view, &p(1)).unwrap().first(),
+        Some(&org("o1")),
+        "the caller's own organization comes first"
+    );
+}
+
+#[test]
+fn spec_entdir_004_hidden_org_not_found() {
+    let view = view_for(
+        &build(&listed_case(Directory::Hidden)),
+        &org("o1"),
+        NOW,
+        DEFAULT_MAX_AGE_MS,
+    )
+    .unwrap();
+    assert_eq!(organizations_of(&view, &p(2)), None);
+    assert_eq!(
+        organizations_of(&view, &p(4)),
+        Some(vec![org("o3")]),
+        "a person of a Hidden and a Listed organization shows only the Listed one"
+    );
+}
+
+#[test]
+fn spec_entdir_004_needed_person_still_shown() {
+    let subject = ShareSubject::Person(p(2));
+    let case = Case {
+        offers: vec![subject.clone()],
+        needs: vec![subject],
+        ..listed_case(Directory::Hidden)
+    };
+    let view = view_for(&build(&case), &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    assert_eq!(
+        organizations_of(&view, &p(2)),
+        Some(Vec::new()),
+        "a person the organization shares with stays findable, without their Hidden organization"
+    );
+}
+
+fn crowd(count: u8, seed: u64) -> EnterpriseRecord {
+    let mut record = joined(&["o1"]);
+    let mut state = seed;
+    let mut members = vec![p(1)];
+    for n in 0..count {
+        state = state
+            .wrapping_mul(6_364_136_223_846_793_005)
+            .wrapping_add(1);
+        let id = PersonId::from_random({
+            let mut bytes = [0u8; 17];
+            bytes[..8].copy_from_slice(&state.to_le_bytes());
+            bytes[16] = n;
+            bytes
+        });
+        let name = if n % 7 == 0 {
+            "Same Name".to_owned()
+        } else {
+            format!("Person {:04}", state % 10_000)
+        };
+        record = commit(
+            record,
+            Actor::Organization(org("o1")),
+            Change::Bind {
+                binding: binding(&format!("crowd-{seed}-{n}")),
+                email: None,
+                display_name: named(&name),
+                minted: id.clone(),
+            },
+        );
+        members.push(id);
+    }
+    commit(
+        record,
+        Actor::Organization(org("o1")),
+        Change::Publish {
+            publication: Published {
+                members,
+                ..Published::new(1)
+            }
+            .build(&org("o1"), seed_of("o1")),
+        },
+    )
+}
+
+#[test]
+fn spec_entdir_004_pages_of_32() {
+    for seed in [1, 7, 42] {
+        let view = view_for(&crowd(70, seed), &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+        let found = everyone(&view, "");
+        assert_eq!(found, contract_search(&view));
+        let unique: BTreeSet<_> = found.iter().map(|(id, _)| id.clone()).collect();
+        assert_eq!(
+            unique.len(),
+            found.len(),
+            "nobody comes back on a later page"
+        );
+        assert!(found.len() > 2 * DIRECTORY_PAGE);
+        assert_eq!(found_ids(&view, "same name").len(), 10);
+    }
+}
+
+#[test]
+fn spec_entdir_004_stale_view_refused() {
+    let view = view_for(
+        &build(&listed_case(Directory::Listed)),
+        &org("o1"),
+        NOW,
+        DEFAULT_MAX_AGE_MS,
+    )
+    .unwrap();
+    let query = DirectoryQuery::new("").unwrap();
+    assert!(directory_page(&view, &query, None, NOW + DEFAULT_MAX_AGE_MS).is_ok());
+    assert_eq!(
+        directory_page(&view, &query, None, NOW + DEFAULT_MAX_AGE_MS + 1).err(),
+        Some(DirectoryRefused::ViewTooOld)
+    );
+    assert_eq!(
+        directory_teams(&view, &org("o2"), NOW + DEFAULT_MAX_AGE_MS + 1).err(),
+        Some(DirectoryRefused::ViewTooOld)
+    );
+}
+
+#[test]
+fn spec_entdir_004_query_matches_name_or_email() {
+    let view = view_for(&crowd(10, 3), &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    assert_eq!(
+        found_ids(&view, "  SAME name "),
+        found_ids(&view, "same name")
+    );
+    assert!(found_ids(&view, "nobody-has-this").is_empty());
+    let accented = commit(
+        crowd(10, 3),
+        Actor::Organization(org("o1")),
+        Change::Bind {
+            binding: binding("accented"),
+            email: Some(
+                nessa_enterprise::domain::VerifiedEmail::parse("JÉRÔME@Example.com").unwrap(),
+            ),
+            display_name: named("Someone Else"),
+            minted: PersonId::from_random([7; 17]),
+        },
+    );
+    let mut members: Vec<PersonId> = view
+        .people()
+        .iter()
+        .map(|person| person.id().clone())
+        .collect();
+    members.push(PersonId::from_random([7; 17]));
+    let accented = commit(
+        accented,
+        Actor::Organization(org("o1")),
+        Change::Publish {
+            publication: Published {
+                members,
+                ..Published::new(2)
+            }
+            .build(&org("o1"), seed_of("o1")),
+        },
+    );
+    let view = view_for(&accented, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    assert!(
+        found_ids(&view, "jérôme@example").contains(&PersonId::from_random([7; 17])),
+        "an email is matched with the same case folding as the query"
+    );
+    assert!(DirectoryQuery::new(&"a".repeat(129)).is_err());
+    assert!(DirectoryQuery::new("a\u{7}").is_err());
+    assert!(DirectoryCursor::parse("zz.pe_x").is_err());
+    assert!(DirectoryCursor::parse("no-dot").is_err());
+    assert!(DirectoryCursor::parse("0.61.pe_x").is_err());
+    assert!(DirectoryCursor::parse("+1.61.pe_x").is_err());
+    assert!(DirectoryCursor::parse("1.zz.pe_x").is_err());
+}
+
+fn republish(
+    record: EnterpriseRecord,
+    name: &str,
+    revision: u64,
+    directory: Directory,
+) -> EnterpriseRecord {
+    let members = if name == "o2" {
+        vec![p(2), p(4)]
+    } else {
+        vec![p(1), p(3), p(4)]
+    };
+    let team = if name == "o2" {
+        (group("t2"), vec![p(4)])
+    } else {
+        (group("t3"), vec![p(3), p(4)])
+    };
+    commit(
+        record,
+        Actor::Organization(org(name)),
+        Change::Publish {
+            publication: Published {
+                policy: policy(directory),
+                members,
+                teams: vec![team],
+                origin: origin_of(name),
+                ..Published::new(revision)
+            }
+            .build(&org(name), seed_of(name)),
+        },
+    )
+}
+
+#[test]
+fn spec_entdir_005_hide_removes_from_search() {
+    let record = build(&listed_case(Directory::Listed));
+    let before = view_for(&record, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    assert!(found_ids(&before, "").contains(&p(2)));
+    assert!(!directory_teams(&before, &org("o2"), NOW)
+        .unwrap()
+        .is_empty());
+    let hidden = republish(record, "o2", 2, Directory::Hidden);
+    let after = view_for(&hidden, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    assert!(!found_ids(&after, "").contains(&p(2)));
+    assert!(directory_teams(&after, &org("o2"), NOW).unwrap().is_empty());
+}
+
+#[test]
+fn spec_entdir_005_hide_keeps_shares() {
+    let subject = ShareSubject::Person(p(2));
+    let case = Case {
+        offers: vec![subject.clone()],
+        needs: vec![subject.clone()],
+        ..listed_case(Directory::Listed)
+    };
+    let hidden = republish(build(&case), "o2", 2, Directory::Hidden);
+    assert!(
+        hidden.offer(&org("o1"), &subject).is_some(),
+        "hiding ends no offer"
+    );
+    assert!(hidden
+        .publication(&org("o1"))
+        .unwrap()
+        .needs()
+        .contains(&subject));
+    let view = view_for(&hidden, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    assert!(found_ids(&view, "").contains(&p(2)));
+}
+
+#[test]
+fn spec_entdir_005_list_again() {
+    let record = republish(
+        build(&listed_case(Directory::Listed)),
+        "o2",
+        2,
+        Directory::Hidden,
+    );
+    let again = republish(record, "o2", 3, Directory::Listed);
+    let view = view_for(&again, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    assert_eq!(organizations_of(&view, &p(2)), Some(vec![org("o2")]));
+    assert_eq!(directory_teams(&view, &org("o2"), NOW).unwrap().len(), 1);
+}
+
+#[test]
+fn spec_entdir_007_view_changes_between_pages() {
+    for seed in [5, 11] {
+        let record = crowd(70, seed);
+        let first = view_for(&record, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+        let query = DirectoryQuery::new("").unwrap();
+        let page = directory_page(&first, &query, None, NOW).unwrap();
+        let sent: BTreeSet<PersonId> = page
+            .people
+            .iter()
+            .map(|row| row.person.id().clone())
+            .collect();
+        let cursor = page.after.clone().unwrap();
+        let mut members: Vec<PersonId> = first
+            .people()
+            .iter()
+            .map(|person| person.id().clone())
+            .filter(|id| !sent.contains(id) || seed % 2 == 0)
+            .collect();
+        members.retain(|id| *id != page.people[3].person.id().clone() || seed % 2 == 1);
+        let moved = commit(
+            record,
+            Actor::Organization(org("o1")),
+            Change::Publish {
+                publication: Published {
+                    members,
+                    ..Published::new(2)
+                }
+                .build(&org("o1"), seed_of("o1")),
+            },
+        );
+        let second = view_for(&moved, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+        let mut rest = Vec::new();
+        let mut after = Some(cursor);
+        while let Some(at) = after {
+            let next = directory_page(&second, &query, Some(&at), NOW).unwrap();
+            rest.extend(next.people.iter().map(|row| row.person.id().clone()));
+            after = next.after;
+        }
+        for person in &rest {
+            assert!(!sent.contains(person), "nobody comes back on a later page");
+            assert!(
+                second.person(person).is_some(),
+                "a later page reads only the held view"
+            );
+        }
+        let stable: BTreeSet<PersonId> = first
+            .people()
+            .iter()
+            .filter(|person| second.person(person.id()).is_some())
+            .map(|person| person.id().clone())
+            .collect();
+        let all: BTreeSet<PersonId> = sent.iter().chain(rest.iter()).cloned().collect();
+        assert!(stable.is_subset(&all), "everyone both views held is found");
+    }
+}
+
+#[test]
+fn spec_entdir_008_sibling_teams_only_while_listed() {
+    let team = ShareSubject::Team {
+        organization: org("o3"),
+        group: group("t3"),
+    };
+    let case = Case {
+        offers: vec![team.clone()],
+        needs: vec![team],
+        ..listed_case(Directory::Listed)
+    };
+    let view = view_for(&build(&case), &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    let o3 = directory_teams(&view, &org("o3"), NOW).unwrap();
+    assert_eq!(o3.len(), 1);
+    assert_eq!(
+        o3[0].members.cloned(),
+        Some([p(3), p(4)].into_iter().collect()),
+        "members of a team the organization shares with"
+    );
+    let o2 = directory_teams(&view, &org("o2"), NOW).unwrap();
+    assert_eq!(o2.len(), 1);
+    assert_eq!(
+        o2[0].members, None,
+        "a Listed team's name, but not its members"
+    );
+    let leaving = Case {
+        o3_leaving: true,
+        ..listed_case(Directory::Listed)
+    };
+    let view = view_for(&build(&leaving), &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    assert!(directory_teams(&view, &org("o3"), NOW).unwrap().is_empty());
+    assert!(directory_teams(&view, &org("nowhere"), NOW)
+        .unwrap()
+        .is_empty());
+}
+
+#[test]
+fn spec_entdir_004_removed_never_listed() {
+    let record = build(&listed_case(Directory::Listed));
+    let suspended = commit(
+        record,
+        Actor::Person(p(1)),
+        Change::Suspend { person: p(3) },
+    );
+    let removed = commit(
+        suspended,
+        Actor::Person(p(1)),
+        Change::Remove { person: p(2) },
+    );
+    let view = view_for(&removed, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    assert!(
+        view.person(&p(2)).is_some(),
+        "the view still holds the removed person"
+    );
+    let found = found_ids(&view, "");
+    assert!(!found.contains(&p(2)), "a removed person is never listed");
+    assert!(
+        found.contains(&p(3)),
+        "a suspended person is listed with their standing"
+    );
+}
+
+#[test]
+fn spec_entdir_007_rename_between_pages() {
+    let query = DirectoryQuery::new("").unwrap();
+    for (seed, to_front) in [(5, false), (11, true)] {
+        let record = crowd(70, seed);
+        let first = view_for(&record, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+        let page = directory_page(&first, &query, None, NOW).unwrap();
+        let cursor = page.after.clone().unwrap();
+        let renamed = if to_front {
+            first
+                .people()
+                .iter()
+                .rev()
+                .find(|person| person.standing() != Standing::Removed)
+                .map(|person| person.id().clone())
+                .unwrap()
+        } else {
+            page.people[0].person.id().clone()
+        };
+        let name = if to_front { "aaa first" } else { "zzz last" };
+        let moved = commit(
+            record,
+            Actor::Person(p(1)),
+            Change::Rename {
+                person: renamed.clone(),
+                display_name: named(name),
+            },
+        );
+        let second = view_for(&moved, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+        assert_eq!(
+            directory_page(&second, &query, Some(&cursor), NOW).map(|_| ()),
+            Err(DirectoryRefused::CursorStale),
+            "a rename can move a person past the cursor or before it, so the old cursor is refused"
+        );
+        let mut seen: Vec<PersonId> = Vec::new();
+        let mut after: Option<DirectoryCursor> = None;
+        loop {
+            let next = directory_page(&second, &query, after.as_ref(), NOW).unwrap();
+            seen.extend(next.people.iter().map(|row| row.person.id().clone()));
+            match next.after {
+                Some(at) => after = Some(at),
+                None => break,
+            }
+        }
+        let unique: BTreeSet<PersonId> = seen.iter().cloned().collect();
+        assert_eq!(
+            unique.len(),
+            seen.len(),
+            "a search started again sends nobody twice"
+        );
+        assert!(unique.contains(&renamed), "and finds the renamed person");
+    }
+}
+
+#[test]
+fn spec_entdir_007_change_outside_the_query_keeps_the_cursor() {
+    let record = crowd(100, 5);
+    let first = view_for(&record, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    let query = DirectoryQuery::new("person").unwrap();
+    let page = directory_page(&first, &query, None, NOW).unwrap();
+    let cursor = page.after.clone().unwrap();
+    let outside = first
+        .people()
+        .iter()
+        .find(|person| person.display_name().as_str() == "Same Name")
+        .map(|person| person.id().clone())
+        .unwrap();
+    let moved = commit(
+        record,
+        Actor::Person(p(1)),
+        Change::Rename {
+            person: outside,
+            display_name: named("Other Name"),
+        },
+    );
+    let second = view_for(&moved, &org("o1"), NOW, DEFAULT_MAX_AGE_MS).unwrap();
+    let next = directory_page(&second, &query, Some(&cursor), NOW)
+        .expect("a change to someone the query does not match cannot repeat or skip anyone");
+    assert!(second.revision() > first.revision());
+    assert!(
+        next.after
+            .unwrap()
+            .encode()
+            .starts_with(&format!("{}.", first.revision().get())),
+        "every cursor of one search keeps the revision its first page was read from, so someone changed while out of view is caught when they come back"
+    );
 }

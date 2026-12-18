@@ -157,6 +157,8 @@ import { probes as enterpriseJoinStanding } from "./probes/join-standing.mjs"
 import { probes as enterpriseAuthorityKeyRotation } from "./probes/authority-key-rotation.mjs"
 import { probes as enterpriseAuthorityRotationAudit } from "./probes/authority-rotation-audit.mjs"
 import { probes as enterpriseAuthorityLeaveFinish } from "./probes/authority-leave-finish.mjs"
+import { probes as enterpriseDirectoryPaging } from "./probes/directory-paging.mjs"
+import { probes as enterpriseDirectoryRenames } from "./probes/directory-renames.mjs"
 import { probes as enterpriseCallerProof } from "./probes/caller-proof.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
@@ -317,6 +319,8 @@ const probes = [
   ...enterpriseAuthorityKeyRotation,
   ...enterpriseAuthorityRotationAudit,
   ...enterpriseAuthorityLeaveFinish,
+  ...enterpriseDirectoryPaging,
+  ...enterpriseDirectoryRenames,
   ...enterpriseCallerProof,
   ...agentRuntimes,
   ...desktopAgentRuntimes,
