@@ -104,9 +104,10 @@ stateDiagram-v2
    connected. A `revoked` answer withdraws mirrors only after the gateway
    checks its own token (`renew`): a token it has since refreshed reruns the
    sync with the new one, and a sign-in that is gone withdraws nothing.
-   Each owner runs at most one provider process: one that was not confirmed
-   stopped keeps the owner's turn, and the next run retries its cleanup
-   before it starts another.
+   Each owner runs at most one provider process: the owner's turn holds the
+   process from the moment it starts until its cleanup is confirmed, so one
+   that was not confirmed stopped, or whose run was dropped, makes the next
+   run retry its cleanup before it starts another.
 7. **Losing access closes what is pending.** When a scope leaves the
    attested set (a confirmed `revoked`), the same transaction that withdraws
    its shared mirrors closes its pending adoptions, since no scan of that

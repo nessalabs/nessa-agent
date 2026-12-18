@@ -184,15 +184,13 @@ impl BuiltInGithub {
             output,
             control,
         } = self.processes.start(&directory, lease)?;
+        *held = Tenant::Unreleased(control);
         match Client::open(input, output, self.clock.clone()).await {
             Ok(client) => Ok(Opened {
                 client,
-                control,
                 _held: held,
             }),
             Err(_) => {
-                let mut held = held;
-                *held = Tenant::Unreleased(control);
                 held.release().await;
                 Err(NotStarted::Failed)
             }
@@ -382,7 +380,6 @@ impl BuiltInGithub {
 
 pub(crate) struct Opened {
     pub(crate) client: Client,
-    control: Box<dyn HarnessControl>,
     _held: tokio::sync::OwnedMutexGuard<Tenant>,
 }
 
@@ -410,11 +407,9 @@ impl Opened {
     pub(crate) async fn finish(self) -> bool {
         let Self {
             client,
-            control,
             _held: mut held,
         } = self;
         client.close().await;
-        *held = Tenant::Unreleased(control);
         held.release().await
     }
 }

@@ -616,3 +616,47 @@ async fn an_owner_whose_provider_was_not_confirmed_stopped_starts_no_second_one(
     );
     assert!(opened.finish().await);
 }
+
+#[tokio::test]
+async fn an_owner_whose_provider_turn_was_dropped_confirms_it_stopped_before_another() {
+    let Some(node) = node() else {
+        return;
+    };
+    let world = revoking(node).await;
+    let processes = Arc::new(Scripted {
+        world: world.world.clone(),
+        node: world.node.clone(),
+        started: AtomicUsize::new(0),
+        stuck: Arc::new(AtomicUsize::new(1)),
+    });
+    let host = BuiltInGithub::new(
+        processes.clone(),
+        SignIns::new(true, Renewed::Valid),
+        world.providers.clone(),
+        world.store.clone(),
+        world.store.clone(),
+        Arc::new(nessa_sdk::infrastructure::clock::RuntimeClock::new()),
+        Arc::new(Wall),
+    );
+    drop(
+        host.open(&owner(), Wait::Person, &lease())
+            .await
+            .ok()
+            .unwrap(),
+    );
+    assert!(
+        matches!(
+            host.open(&owner(), Wait::Person, &lease()).await,
+            Err(NotStarted::Failed)
+        ),
+        "a dropped turn leaves its process to be confirmed stopped first"
+    );
+    assert_eq!(processes.started.load(Ordering::SeqCst), 1);
+    let opened = host
+        .open(&owner(), Wait::Person, &lease())
+        .await
+        .ok()
+        .unwrap();
+    assert_eq!(processes.started.load(Ordering::SeqCst), 2);
+    assert!(opened.finish().await);
+}
