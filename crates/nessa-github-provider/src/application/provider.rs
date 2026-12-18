@@ -64,6 +64,8 @@ const CAPABILITIES: [&str; 4] = ["read", "comment", "react", "poll"];
 
 pub type Answer = Result<Value, Failure>;
 
+const TRANSFER_HOPS: usize = 8;
+
 pub struct GithubProvider {
     github: Arc<dyn GithubIssues>,
     intents: Arc<dyn IntentRecords>,
@@ -99,6 +101,28 @@ impl GithubProvider {
         else {
             return Ok(issue.node.clone());
         };
+        let mut sources = vec![from];
+        sources.extend(
+            self.lineage
+                .repositories()
+                .map_err(|_| Failure::Unavailable)?
+                .into_iter()
+                .filter(|repository| *repository != from && *repository != issue.repository),
+        );
+        for source in sources {
+            if let Some(handle) = self.followed_from(at, issue, source).await? {
+                return Ok(handle);
+            }
+        }
+        Ok(issue.node.clone())
+    }
+
+    async fn followed_from(
+        &self,
+        at: Generation,
+        issue: &GithubIssue,
+        from: u64,
+    ) -> Result<Option<String>, Failure> {
         let placed: Vec<Placed> = self
             .lineage
             .placed(from)
@@ -113,7 +137,7 @@ impl GithubProvider {
                 if repository == Some(from) {
                     continue;
                 }
-                match self.github.whereabouts(at, from, placed.number).await? {
+                match self.landed(at, from, placed.number).await? {
                     Whereabouts::MovedTo { repository, number }
                         if repository == issue.repository && number == issue.number =>
                     {
@@ -121,7 +145,7 @@ impl GithubProvider {
                             .follow(&issue.node, &placed.handle)
                             .and_then(|()| self.lineage.unplace(from, placed.number))
                             .map_err(|_| Failure::Unavailable)?;
-                        return Ok(placed.handle.clone());
+                        return Ok(Some(placed.handle.clone()));
                     }
                     Whereabouts::Gone => self
                         .lineage
@@ -131,7 +155,26 @@ impl GithubProvider {
                 }
             }
         }
-        Ok(issue.node.clone())
+        Ok(None)
+    }
+
+    async fn landed(
+        &self,
+        at: Generation,
+        repository: u64,
+        number: u64,
+    ) -> Result<Whereabouts, Failure> {
+        let mut seen = self.github.whereabouts(at, repository, number).await?;
+        for _ in 0..TRANSFER_HOPS {
+            let Whereabouts::MovedTo { repository, number } = seen else {
+                break;
+            };
+            match self.github.whereabouts(at, repository, number).await? {
+                Whereabouts::Here => break,
+                next => seen = next,
+            }
+        }
+        Ok(seen)
     }
 
     pub fn describe(&self) -> Answer {

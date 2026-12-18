@@ -114,6 +114,23 @@ impl Lineage for LineageFiles {
         )
     }
 
+    fn repositories(&self) -> Result<Vec<u64>, RecordUnavailable> {
+        let entries = std::fs::read_dir(&self.places).map_err(|_| RecordUnavailable)?;
+        let mut repositories = Vec::new();
+        for entry in entries {
+            let entry = entry.map_err(|_| RecordUnavailable)?;
+            if let Some(repository) = entry
+                .file_name()
+                .to_str()
+                .and_then(|name| name.parse::<u64>().ok())
+            {
+                repositories.push(repository);
+            }
+        }
+        repositories.sort_unstable();
+        Ok(repositories)
+    }
+
     fn placed(&self, repository: u64) -> Result<Vec<Placed>, RecordUnavailable> {
         let directory = self.repository(repository);
         let entries = match std::fs::read_dir(&directory) {

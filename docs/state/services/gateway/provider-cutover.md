@@ -79,7 +79,8 @@ stateDiagram-v2
 4. **A transfer keeps the handle.** When GitHub transfers an issue to another
    repository of the same registration, it gives the issue a new node id and
    number. The provider keeps the item's first handle (it follows the old
-   address's redirect to the new issue), so the put in the new scope moves a
+   address's redirects, through repositories nobody watched, to the new
+   issue), so the put in the new scope moves a
    known link and the issue keeps its id ([provider scopes](provider-scopes.md)
    rule 1). A transfer to a repository outside the registration is a removal.
 5. **Stale pages drop.** A page commits only under the epoch it was fetched

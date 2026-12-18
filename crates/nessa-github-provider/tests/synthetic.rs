@@ -390,6 +390,28 @@ async fn spec_provider_017_github_transfer_keeps_the_handle() {
 }
 
 #[tokio::test(flavor = "multi_thread")]
+async fn spec_provider_017_github_transfer_through_an_unwatched_repository_keeps_the_handle() {
+    let (world, app, data) = world().await;
+    world.lock().unwrap().add_repo(303, "acme/docs");
+    let moved = world.lock().unwrap().add_issue(101, "Move me twice");
+    let session = Session::new(&app, data.path(), signed_in(TOKEN));
+    session.open(A).await.unwrap();
+    session.open("repository-303").await.unwrap();
+    session.drain(A, Value::Null).await;
+
+    let through = world.lock().unwrap().transfer(&moved, 202);
+    world.lock().unwrap().transfer(&through, 303);
+
+    let (in_c, _) = session.drain("repository-303", Value::Null).await;
+    assert_eq!(in_c.len(), 1, "{in_c:?}");
+    assert_eq!(
+        in_c[0]["handle"],
+        moved.as_str(),
+        "a transfer through a repository nobody watched still keeps the first handle"
+    );
+}
+
+#[tokio::test(flavor = "multi_thread")]
 async fn losing_the_repository_or_the_token_revokes_and_an_outage_is_unavailable() {
     let (world, app, data) = world().await;
     let issue = world.lock().unwrap().add_issue(101, "Uploads fail");

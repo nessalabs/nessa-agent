@@ -100,5 +100,6 @@ pub trait Lineage: Send + Sync {
     fn follow(&self, node: &str, handle: &str) -> Result<(), RecordUnavailable>;
     fn place(&self, repository: u64, placed: &Placed) -> Result<(), RecordUnavailable>;
     fn placed(&self, repository: u64) -> Result<Vec<Placed>, RecordUnavailable>;
+    fn repositories(&self) -> Result<Vec<u64>, RecordUnavailable>;
     fn unplace(&self, repository: u64, number: u64) -> Result<(), RecordUnavailable>;
 }
