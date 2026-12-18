@@ -12,6 +12,7 @@ use tokio::sync::mpsc;
 
 const INITIAL_RETRY_BACKOFF_MS: u64 = 50;
 const MAX_RETRY_BACKOFF_MS: u64 = 5_000;
+const REDISCOVERY_INTERVAL: Duration = Duration::from_secs(30);
 
 #[derive(Clone)]
 pub struct LeaveWake {
@@ -62,6 +63,7 @@ impl LeaveFinisher {
         let mut pending: BTreeMap<(EnterpriseId, OrganizationId), PendingEntry> = BTreeMap::new();
         let mut rebuild_at: Option<Instant> = Some(nessa_timer::clock::now());
         let mut rebuild_backoff_ms = INITIAL_RETRY_BACKOFF_MS;
+        let mut rebuild_retrying = false;
         let mut wake_closed = false;
 
         loop {
@@ -82,10 +84,16 @@ impl LeaveFinisher {
                                         backoff_ms: INITIAL_RETRY_BACKOFF_MS,
                                     });
                             }
-                            rebuild_at = None;
+                            rebuild_retrying = false;
                             rebuild_backoff_ms = INITIAL_RETRY_BACKOFF_MS;
+                            rebuild_at = if wake_closed {
+                                None
+                            } else {
+                                Some(nessa_timer::clock::now() + REDISCOVERY_INTERVAL)
+                            };
                         }
                         Err(StoreUnavailable) => {
+                            rebuild_retrying = true;
                             rebuild_at = Some(
                                 nessa_timer::clock::now()
                                     + Duration::from_millis(rebuild_backoff_ms),
@@ -129,12 +137,16 @@ impl LeaveFinisher {
                                         &mut pending,
                                         &mut rebuild_at,
                                         &mut rebuild_backoff_ms,
+                                        &mut rebuild_retrying,
                                         enterprise,
                                         organization,
                                     ).await;
                                 }
                                 None => {
                                     wake_closed = true;
+                                    if !rebuild_retrying {
+                                        rebuild_at = None;
+                                    }
                                 }
                             }
                         }
@@ -151,6 +163,7 @@ impl LeaveFinisher {
                                 &mut pending,
                                 &mut rebuild_at,
                                 &mut rebuild_backoff_ms,
+                                &mut rebuild_retrying,
                                 enterprise,
                                 organization,
                             )
@@ -168,6 +181,7 @@ impl LeaveFinisher {
         pending: &mut BTreeMap<(EnterpriseId, OrganizationId), PendingEntry>,
         rebuild_at: &mut Option<Instant>,
         rebuild_backoff_ms: &mut u64,
+        rebuild_retrying: &mut bool,
         enterprise: EnterpriseId,
         organization: OrganizationId,
     ) {
@@ -194,7 +208,8 @@ impl LeaveFinisher {
                 pending.remove(&(enterprise, organization));
             }
             Err(StoreUnavailable) => {
-                if rebuild_at.is_none() {
+                if !*rebuild_retrying {
+                    *rebuild_retrying = true;
                     *rebuild_at = Some(
                         nessa_timer::clock::now() + Duration::from_millis(*rebuild_backoff_ms),
                     );

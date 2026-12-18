@@ -840,3 +840,61 @@ async fn finisher_reconciles_committed_but_unacknowledged_leave() {
     );
     handle.abort();
 }
+
+#[tokio::test(start_paused = true)]
+async fn finisher_rediscovers_leave_committed_after_caller_cancellation() {
+    let clock = PausedClock::new(BASE_MS);
+    let store: Arc<dyn EnterpriseStore> =
+        Arc::new(MemoryAuthority::new(DEFAULT_MAX_AGE_MS, clock.clone()));
+    let policy = Arc::new(CedarEnterprisePolicy::new().unwrap());
+    let ids = SeqIds::new();
+    let enterprise_id = enterprise("ent-cancelled");
+    let org_id = org("org-cancelled");
+
+    let (_admin, _rev) =
+        seed_joined_org(&store, &policy, &ids, &enterprise_id, &org_id, BASE_MS).await;
+
+    let authority = Arc::new(Authority::new(store.clone(), policy, ids.clone()));
+    let (finisher, _wake) =
+        LeaveFinisher::new(authority.clone(), store.clone(), ids, clock.clone());
+    let handle = tokio::spawn(finisher.run());
+    yield_many().await;
+
+    assert!(matches!(
+        authority
+            .apply_current(
+                &enterprise_id,
+                &Actor::Organization(org_id.clone()),
+                &Change::Leave {
+                    organization: org_id.clone(),
+                },
+            )
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+
+    let due_ms = store
+        .read(&enterprise_id)
+        .await
+        .unwrap()
+        .unwrap()
+        .org(&org_id)
+        .unwrap()
+        .leave_due_at_ms()
+        .unwrap()
+        .get();
+
+    clock.advance_ms(due_ms - clock.get() + 31_000).await;
+    yield_many().await;
+
+    assert_eq!(
+        store
+            .read(&enterprise_id)
+            .await
+            .unwrap()
+            .unwrap()
+            .org_state(&org_id),
+        Some(OrgState::Left)
+    );
+    handle.abort();
+}
