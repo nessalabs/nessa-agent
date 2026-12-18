@@ -40,8 +40,8 @@
 }
 
 .projects-card {
-  --folder-l: 0.74;
-  --folder-c: 0.11;
+  --folder-l: 0.72;
+  --folder-c: 0.075;
   position: relative;
 }
 
@@ -79,6 +79,7 @@
   width: 100%;
   aspect-ratio: 1.32;
   perspective: 420px;
+  container-type: inline-size;
 }
 
 .projects-folder-back {
@@ -110,15 +111,14 @@
     oklch(var(--folder-l) var(--folder-c) var(--folder-hue, 250))
   );
   box-shadow:
-    inset 0 1px 0 rgb(255 255 255 / 35%),
-    0 1px 2px rgb(0 0 0 / 12%);
+    inset 0 1px 0 rgb(255 255 255 / 30%),
+    inset 0 -1px 0 rgb(0 0 0 / 8%),
+    0 -1px 0 rgb(0 0 0 / 10%),
+    0 6px 14px -8px rgb(0 0 0 / 45%);
   transform-origin: 50% 100%;
   transition: transform var(--desktop-fast) var(--desktop-ease);
 }
 
-.projects-folder-front .app-face {
-  box-shadow: 0 2px 6px rgb(0 0 0 / 22%);
-}
 
 .projects-card-open:hover .projects-folder-front {
   transform: rotateX(-16deg);
@@ -136,29 +136,27 @@
   white-space: nowrap;
 }
 
-.projects-card-pin {
-  position: absolute;
-  top: 4px;
-  right: 4px;
-  opacity: 0;
-  transition: opacity var(--desktop-fast) var(--desktop-ease);
-}
 
-.projects-card:hover .projects-card-pin,
-.projects-card-pin:focus-visible,
-.projects-card[data-pinned] .projects-card-pin {
-  opacity: 1;
-}
 
 .projects-page-empty {
   margin-top: 60px;
 }
 
-.projects-card[data-pinned] .projects-card-pin {
-  color: var(--foreground);
+.projects-folder-letter {
+  color: oklch(calc(var(--folder-l) - 0.17) calc(var(--folder-c) + 0.02) var(--folder-hue, 250));
+  font-size: clamp(26px, 20cqi, 40px);
+  font-weight: 600;
+  line-height: 1;
+  letter-spacing: -0.02em;
+  text-shadow: 0 1px 0 oklch(calc(var(--folder-l) + 0.12) var(--folder-c) var(--folder-hue, 250));
 }
 
-.projects-folder-front .app-face[data-face="monogram"] {
-  background: oklch(0.99 0.005 var(--face-hue));
-  color: oklch(0.52 0.13 var(--face-hue));
+.projects-folder-icon {
+  width: 34%;
+  aspect-ratio: 1;
+  border-radius: 22%;
+  object-fit: cover;
+  box-shadow:
+    0 0 0 0.5px rgb(0 0 0 / 18%),
+    0 2px 6px -2px rgb(0 0 0 / 35%);
 }

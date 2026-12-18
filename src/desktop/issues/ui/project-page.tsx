@@ -54,6 +54,7 @@ import {
 } from "../adapters/store/project-tabs-commands"
 import { SampleBrowser } from "../../browser/sample-browser"
 import { projectMockOn } from "../../model/project-mock"
+import { NewTabMark } from "../../ui/app-face/new-tab-mark"
 import {
   issuesActions,
   selectProjectCopy,
@@ -958,7 +959,7 @@ export function useTabLabel(
   )
   if (tab.kind === "tasks" || tab.kind === "chats" || tab.kind === "artifacts")
     return placeTabLabel(tab.kind)
-  if (tab.kind === "new") return { text: "New tab", icon: <DesktopIcon name="newTab" /> }
+  if (tab.kind === "new") return { text: "New tab", icon: <NewTabMark /> }
   if (tab.kind === "history")
     return { text: "History", icon: <DesktopIcon name="history" /> }
   if (tab.kind === "task") {

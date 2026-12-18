@@ -4,6 +4,7 @@
   --issues-side-gap: 10px;
   --issues-side-radius: 8px;
   --issues-side-icon: 15px;
+  --issues-side-slot: 22px;
   --issues-side-text: 13.5px;
   --issues-side-count: 11px;
   --issues-ask: oklch(0.52 0.09 228);
@@ -48,6 +49,13 @@
     [data-slot="sidebar-menu-item-row"] > [data-size]
   ).issues-side-row[data-active="true"] {
   font-weight: 400;
+}
+
+.workspace-sidebar
+  .issues-side
+  [data-slot="sidebar-menu-item-row"]:is(:hover, :has(:focus-visible))
+  > .issues-side-row[data-space] {
+  padding-right: calc(var(--issues-side-pad) + var(--desktop-control-size));
 }
 
 .workspace-sidebar .issues-side [data-slot="sidebar-menu-item-trailing"] {
@@ -240,7 +248,7 @@
   display: inline-grid;
   flex: none;
   place-items: center;
-  width: var(--issues-side-icon);
+  width: var(--issues-side-slot);
   height: var(--issues-side-icon);
 }
 

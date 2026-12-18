@@ -68,23 +68,26 @@ export function WorkspaceSwitcher({
     : "Connected"
 
   return (
-    <div className="workspace-switcher">
+    <div className="gateway-switcher">
       <DropdownMenu>
         <DropdownMenuTrigger asChild>
           <button
             type="button"
-            className="workspace-switcher-trigger"
+            className="gateway-switcher-trigger"
             aria-label={`Workspace: ${activeWorkspace.activeLabel}`}
             data-workspace-switcher=""
             data-active-workspace={activeWorkspace.activeWorkspaceId}
           >
-            <span className="workspace-switcher-glyph" aria-hidden="true">
-              <span className="workspace-switcher-dot" data-status={activeStatus} />
+            <span className="gateway-switcher-glyph" aria-hidden="true">
+              <DesktopIcon name="workspace" size={15} />
+              {activeStatus === "Connected" ? null : (
+                <span className="gateway-switcher-dot" data-status={activeStatus} />
+              )}
             </span>
-            <span className="workspace-switcher-label">
+            <span className="gateway-switcher-label">
               {activeWorkspace.activeLabel}
             </span>
-            <span className="workspace-switcher-chevron" aria-hidden="true">
+            <span className="gateway-switcher-chevron" aria-hidden="true">
               <DesktopIcon name="chevronDown" size={14} />
             </span>
           </button>
@@ -92,7 +95,7 @@ export function WorkspaceSwitcher({
         <DropdownMenuContent
           align="start"
           sideOffset={4}
-          className="workspace-switcher-menu"
+          className="gateway-switcher-menu"
           data-workspace-switcher-menu=""
         >
           <MenuLabel>Workspaces</MenuLabel>
@@ -106,20 +109,20 @@ export function WorkspaceSwitcher({
                 data-workspace-active={active ? "true" : undefined}
                 onSelect={() => controller.switchWorkspace(ws.gatewayId)}
               >
-                <span className="workspace-switcher-option">
+                <span className="gateway-switcher-option">
                   <span
-                    className="workspace-switcher-dot"
+                    className="gateway-switcher-dot"
                     data-status={statusLabel}
                     aria-hidden="true"
                   />
-                  <span className="workspace-switcher-option-text">
-                    <span className="workspace-switcher-option-name">{ws.label}</span>
-                    <span className="workspace-switcher-option-status">
+                  <span className="gateway-switcher-option-text">
+                    <span className="gateway-switcher-option-name">{ws.label}</span>
+                    <span className="gateway-switcher-option-status">
                       {statusLabel}
                     </span>
                   </span>
                   {active ? (
-                    <span className="workspace-switcher-check" aria-hidden="true">
+                    <span className="gateway-switcher-check" aria-hidden="true">
                       <DesktopIcon name="check" size={14} />
                     </span>
                   ) : null}

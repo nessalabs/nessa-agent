@@ -14,6 +14,7 @@ import type { WindowArrangement } from "../../model/shown-window"
 import { DesktopAmbient } from "../../../ui/ambient-light"
 import { IconButton } from "../../../ui/icon-button"
 import { WorkspaceTitlebar } from "../chrome/workspace-titlebar"
+import { TitlebarExtra } from "../chrome/titlebar-extra"
 import { PanelMaximize, PanelToggle, WorkspacePanel } from "../chrome/right-panel"
 import { OverviewLayer } from "../overview/overview-layer"
 import { PaneGrid } from "../panes/pane-grid"
@@ -174,9 +175,7 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                       </div>
                       <div className="workspace-titlebar-space" data-tauri-drag-region />
                       {region.titlebarExtra && !covered && !onPage ? (
-                        <div className="workspace-titlebar-extra">
-                          <region.titlebarExtra />
-                        </div>
+                        <TitlebarExtra view={region.titlebarExtra} />
                       ) : null}
                       {region.rightPanel === false || onPage ? null : (
                         <div className="workspace-titlebar-trailing">

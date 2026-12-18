@@ -133,6 +133,13 @@
   );
 }
 
+.workspace-window[data-titlebar-extra] .workspace-pane-header {
+  padding-right: calc(
+    var(--desktop-control-inset) + max(0, 1 - (var(--cn) - 1 - var(--ci))) *
+      max(0, 1 - var(--ri)) * (var(--workspace-titlebar-extra) + var(--desktop-gutter))
+  );
+}
+
 /*
  * In the window's corner, with nothing beside it, the header steps past the
  * window controls — and so it does where a drag's preview would put it

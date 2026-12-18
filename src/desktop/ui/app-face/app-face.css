@@ -49,3 +49,9 @@
   box-shadow: 0 0 0 1px var(--issues-surface, var(--background));
   content: "";
 }
+
+.new-tab-mark {
+  --new-tab-mark-ground: var(--background);
+  flex: none;
+  color: var(--foreground);
+}

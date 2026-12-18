@@ -27,7 +27,7 @@ import {
 } from "../model/tooltip-placement"
 
 /** How long the pointer rests on a control before its tooltip shows. */
-const restMs = 500
+const restMs = 1000
 /** How long after one tooltip hides the next shows at once. */
 const warmMs = 300
 /** The traffic lights' box at the zoom the host last applied (`window-zoom.ts` puts it on the root). */

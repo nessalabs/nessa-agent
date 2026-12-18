@@ -3,6 +3,7 @@ import {
   useMemo,
   useRef,
   useState,
+  type ComponentPropsWithRef,
   type CSSProperties,
   type KeyboardEvent,
   type ReactNode,
@@ -38,6 +39,7 @@ import { gatewayStatusLabel, readsFrom } from "../../workspace/model/gateway-id"
 import { ComputerSwitch } from "./computer-switch"
 import { useComputers } from "./computers"
 import { GeneralTabs, SectionFold, useGeneralShown } from "./general-tabs"
+import { ProjectContextMenu } from "./project-menu"
 import { usePinnedProjects } from "./pinned-projects"
 import { sidebarProjects } from "../model/pinned-projects"
 import "./issues-sidebar.css"
@@ -80,7 +82,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
   const copies = every.filter(({ gatewayId }) => shows(filter, gatewayId))
   const counts = projectCounts(copies, useProjectOf())
   const ids = useMemo(() => channels.map((channel) => channel.id), [channels])
-  const { pins } = usePinnedProjects(ids)
+  const { pins, pinnedNow, toggle } = usePinnedProjects(ids)
   const shownProject = shown.kind === "project" ? shown.project : null
   const groups = projectGroups(
     sidebarProjects(pins, channels, shownProject),
@@ -128,7 +130,7 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             glyph="issues"
             label="Tasks"
             current={isPlace(current, "tasks")}
-            count={counts.known ? String(counts.total) : ""}
+            count={counts.known && counts.total > 0 ? String(counts.total) : ""}
             onClick={() => {
               sidebar?.dispatch({ type: "workspaceMoved" })
               dispatch(showContent({ content: "panes" }))
@@ -174,6 +176,8 @@ export function IssuesSidebar({ open }: { open: boolean }) {
             heading={group.headed ? "computer" : groups.length === 1 ? "projects" : null}
             channels={group.channels}
             current={current}
+            pinnedNow={pinnedNow}
+            onPin={toggle}
           />
         ))}
         <GeneralTabs active={general} />
@@ -187,11 +191,15 @@ function ProjectGroupRows({
   heading,
   channels,
   current,
+  pinnedNow,
+  onPin,
 }: {
   computer: Computer | null
   heading: "computer" | "projects" | null
   channels: readonly { readonly id: string; readonly name: string }[]
   current: Place | null
+  pinnedNow: (project: string) => boolean
+  onPin: (project: string) => void
 }): ReactNode {
   const dispatch = useWorkspaceDispatch()
   const sidebar = useSidebarView()
@@ -246,31 +254,37 @@ function ProjectGroupRows({
       >
         {shownChannels.map((channel) => {
           return (
-            <PlaceRow
+            <ProjectContextMenu
               key={channel.id}
-              glyph="project"
-              icon={
-                <span className="issues-side-slot">
-                  <AppFace face={projectFace(channel.id, channel.name)} size={14} />
-                </span>
-              }
-              label={channel.name}
-              current={isPlace(current, { project: channel.id })}
-              count=""
-              trailing={
-                <ChannelSettingsButton channelId={channel.id} name={channel.name} />
-              }
-              onClick={() => {
-                sidebar?.dispatch({ type: "workspaceMoved" })
-                dispatch(showContent({ content: "panes" }))
-                dispatch(showProject(channel.id))
-              }}
-              onDoubleClick={() => {
-                sidebar?.dispatch({ type: "workspaceMoved" })
-                dispatch(showLead(channel.id))
-                requestAnimationFrame(() => focusComposer())
-              }}
-            />
+              id={channel.id}
+              pinned={pinnedNow(channel.id)}
+              onPin={() => onPin(channel.id)}
+            >
+              <PlaceRow
+                glyph="project"
+                icon={
+                  <span className="issues-side-slot">
+                    <AppFace face={projectFace(channel.id, channel.name)} size={16} />
+                  </span>
+                }
+                label={channel.name}
+                current={isPlace(current, { project: channel.id })}
+                count=""
+                trailing={
+                  <ChannelSettingsButton channelId={channel.id} name={channel.name} />
+                }
+                onClick={() => {
+                  sidebar?.dispatch({ type: "workspaceMoved" })
+                  dispatch(showContent({ content: "panes" }))
+                  dispatch(showProject(channel.id))
+                }}
+                onDoubleClick={() => {
+                  sidebar?.dispatch({ type: "workspaceMoved" })
+                  dispatch(showLead(channel.id))
+                  requestAnimationFrame(() => focusComposer())
+                }}
+              />
+            </ProjectContextMenu>
           )
         })}
         {folds ? (
@@ -307,7 +321,8 @@ function PlaceRow({
   trailing,
   onClick,
   onDoubleClick,
-}: {
+  ...rest
+}: Omit<ComponentPropsWithRef<"button">, "onClick" | "onDoubleClick"> & {
   glyph: PlaceGlyphName
   icon?: ReactNode
   label: string
@@ -328,7 +343,13 @@ function PlaceRow({
       style={{ "--issues-count-chars": count.length } as CSSProperties}
       aria-current={current ? "page" : undefined}
       aria-label={count ? `${label}, ${countLabel ?? count}` : label}
-      icon={icon ?? <PlaceGlyph name={glyph} />}
+      icon={
+        icon ?? (
+          <span className="issues-side-slot">
+            <PlaceGlyph name={glyph} />
+          </span>
+        )
+      }
       badge={
         count ? (
           <span
@@ -342,6 +363,7 @@ function PlaceRow({
       }
       trailing={trailing}
       showTrailingOnHover={trailing !== undefined}
+      {...rest}
       onClick={onClick}
       onDoubleClick={onDoubleClick}
     >
