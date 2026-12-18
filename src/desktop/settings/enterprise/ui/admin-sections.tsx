@@ -252,7 +252,7 @@ export function PeopleList({ admin }: { admin: EnterpriseAdmin }) {
       <div className="teams-section-head">
         <h3>People</h3>
       </div>
-      <div className="teams-list-head enterprise-people-head">
+      <div className="teams-list-head">
         <SearchField
           size="sm"
           className="teams-people-search"
