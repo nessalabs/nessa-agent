@@ -381,10 +381,6 @@ export interface WorkspaceState {
   readonly tabLayouts: Readonly<Record<string, PaneLayout | null>>
 }
 
-/**
- * The "New channel" flow over the content region, named by the opening that
- * made it: an answer for any other opening is let go.
- */
 export interface ChannelCreation {
   readonly opening: string
   readonly draft: ChannelDraft

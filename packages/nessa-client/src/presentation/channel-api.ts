@@ -89,10 +89,6 @@ export type ChannelApi = {
   folderSeed(
     params: Omit<ChannelFolderSeedParams, "data"> & { readonly data: Uint8Array },
   ): Promise<ChannelFolderSeedResult>
-  /**
-   * The picture the channel's folder and resources most likely use as the
-   * project's own icon, fitted to 128 px, or null when they hold none.
-   */
   icon(params: ChannelIconParams): Promise<ChannelIcon | null>
 }
 

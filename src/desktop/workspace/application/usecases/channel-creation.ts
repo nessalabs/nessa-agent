@@ -1,12 +1,3 @@
-/**
- * The "New channel" flow, as pure transitions over the workspace. It opens
- * as a dialog, and a Create asks the source to make the channel; once made, the channel joins
- * the index and opens, with a new session's home in it.
- *
- * Every transition names the opening it acts in, so an answer that comes
- * after the flow closed, or opened again, changes nothing. While a Create is
- * on its way the draft is held: what was sent is what the source answers.
- */
 import {
   channelName,
   emptyDraft,
@@ -138,9 +129,6 @@ export function channelResourcesAdded(
   }
 }
 
-/**
- * A drop landed, named `drop`; its paths come later.
- */
 export function channelDropLanded(
   state: WorkspaceState,
   { opening, drop }: { opening: string; drop: string },
@@ -153,12 +141,6 @@ export function channelDropLanded(
   }
 }
 
-/**
- * A drop's paths came. They are added, as a pick's are, only when the drop
- * landed on this flow, and the `unread`
- * ones the host never looked at count as not fitting; either way the drop
- * stops holding Create.
- */
 export function channelDropSettled(
   state: WorkspaceState,
   {
@@ -228,10 +210,6 @@ export function channelCreating(
   }
 }
 
-/**
- * A Create made nothing; the refusal is said beside Create. The request id
- * is kept: the same draft sent again is the same channel.
- */
 export function channelCreationFailed(
   state: WorkspaceState,
   { opening, failure }: { opening: string; failure: ChannelFailure },

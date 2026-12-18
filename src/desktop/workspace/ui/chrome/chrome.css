@@ -179,8 +179,6 @@
   min-width: 0;
 }
 
-/* ——— Status glyphs ——— */
-
 .workspace-status {
   position: relative;
   display: inline-flex;
