@@ -313,7 +313,7 @@ function projectTabs(reducer: RootReducer): RootReducer {
     const reduced = reducer(state, action)
     if (state?.issues === undefined) return reduced
     const gone = forgetGone(state, reduced)
-    const next = movesTabs(action) ? swapPanes(state, gone) : gone
+    const next = swapPanes(state, gone)
     const drawnBefore = drawnConversation(state.issues.places)
     const drawn = drawnConversation(next.issues.places)
     const focused = focusedPaneItem(next)

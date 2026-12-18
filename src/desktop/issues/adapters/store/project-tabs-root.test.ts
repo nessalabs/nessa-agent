@@ -490,4 +490,30 @@ describe("project tabs against random runs", () => {
     expect(paneIds(panesAfterChat)).toContain("b")
     check(store, "chat opened beside terminal")
   })
+
+  it("keeps a tab's split when another way of changing the front tab opens a browser", async () => {
+    const store = await start()
+    const room = { width: 1400, height: 900, spare: 240 }
+    store.dispatch(showProject("desktop"))
+    store.dispatch(showLead("desktop"))
+    const first = shell(1, "desktop", "dev")
+    store.dispatch(workspaceActions.terminalsListed({ terminals: { [first.id]: first } }))
+    fromNewTab(store, "desktop", { kind: "terminal", terminalId: first.id })
+    store.dispatch(workspaceActions.openedBeside({ sessionId: "b", room }))
+    const split = paneIds(store.getState().workspace.panes)
+    expect(split).toContain("b")
+
+    store.dispatch(
+      issuesActions.browserOpened({ project: "desktop", url: "https://example.com" }),
+    )
+    store.dispatch(
+      issuesActions.tabSelected({
+        project: "desktop",
+        tab: terminalTabId(first.id),
+        draftId: "d1",
+      }),
+    )
+    expect(paneIds(store.getState().workspace.panes)).toEqual(split)
+    check(store, "split kept across a browser opened")
+  })
 })

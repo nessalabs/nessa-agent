@@ -275,30 +275,24 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
             onOpen={(url) => dispatch(issuesActions.browserOpened({ project, url }))}
           />
         ) : null}
-        {state.tabs.map((tab) =>
+        {[
+          ...state.tabs.map((tab) => ({ tab, project, parkedKey: undefined })),
+          ...parking.parked.map((each) => ({
+            tab: each.tab,
+            project: each.project,
+            parkedKey: each.key,
+          })),
+        ].map(({ tab, project: home, parkedKey: key }) =>
           tab.kind === "browser" ? (
             <BrowserTab
               key={tab.id}
-              project={project}
+              project={home}
               tab={tab}
-              active={!parked && tab.id === state.front}
+              parkedKey={key}
+              active={key ? parked?.key === key : !parked && tab.id === state.front}
               onFavicon={faviconMoved}
               onPage={pageEvent}
-              controlRef={addressRef(tab.id)}
-            />
-          ) : null,
-        )}
-        {parking.parked.map((each) =>
-          each.tab.kind === "browser" ? (
-            <BrowserTab
-              key={each.key}
-              project={each.project}
-              tab={each.tab}
-              parkedKey={each.key}
-              active={parked?.key === each.key}
-              onFavicon={faviconMoved}
-              onPage={pageEvent}
-              controlRef={addressRef(each.key)}
+              controlRef={addressRef(key ?? tab.id)}
             />
           ) : null,
         )}
