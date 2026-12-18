@@ -168,6 +168,15 @@ describe("prepareMountedPackage (MNTAPP-003)", () => {
       kind: "refused",
       reason: "unresolvable_asset",
     })
+
+    const disabledCss = await buildStaticPackage("disabled-css-app", {
+      "index.html": '<link rel="stylesheet" disabled href="./hidden.css">',
+      "hidden.css": "body { display: none; }",
+    })
+    expect(await prepareMountedPackage(disabledCss)).toEqual({
+      kind: "refused",
+      reason: "unresolvable_asset",
+    })
   })
 
   it("resolves srcset, inline style url(), and fallback-text scripts while ignoring comments and textarea", async () => {

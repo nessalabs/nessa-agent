@@ -338,6 +338,9 @@ function rewriteContainer(
     const href = el.getAttribute("href")
     if (!href || !href.trim()) continue
     if (relTokens.includes("stylesheet")) {
+      if (el.hasAttribute("disabled") || relTokens.includes("alternate")) {
+        return { kind: "refused", reason: "unresolvable_asset" }
+      }
       const target = resolvePackageRef(entrypoint, href)
       if (!target) return { kind: "refused", reason: "unresolvable_asset" }
       const bytes = held.get(target)
