@@ -1,5 +1,6 @@
 mod audit;
 mod authority_audit;
+mod caller_proof;
 mod change;
 mod directory;
 mod publication;
@@ -12,6 +13,9 @@ pub use audit::{AuditCause, AuditEntry, AuditOutcome, AuditedRequest, Impossible
 pub use authority_audit::{
     AuditNumber, AuthorityAppend, AuthorityAuditEntry, AuthorityEvent, AuthorityHistory,
     ImpossibleAuthorityAudit, NotMade, Operator, RotationAsk,
+};
+pub use caller_proof::{
+    AuthorityAddress, CallerProof, Digest, Nonce, Observed, DIGEST_BYTES, NONCE_BYTES,
 };
 pub use change::{
     decide, found, holder_among, Acceptance, Action, Actor, Change, ChangeFacts, Commit, Decision,

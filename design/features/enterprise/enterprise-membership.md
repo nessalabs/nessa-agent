@@ -75,6 +75,9 @@ nessa-agent#1884.
 - **ENTORG-026** [model]: The authority's audit records every rotation of its view key with who asked for it. A rotate-key run appends RotationAsked naming its operator and the key it read before it rotates, and KeyRotated naming that ask after; a rotation a crashed run left is settled at the next run's start against the newest open ask from the same key, keeping that ask's operator, or recorded as found with no operator, and every ask still open is settled as deposed. The store gives each entry its number and time, appends only under its fence (SQLite and Postgres answer `Deposed` to a writer whose epoch was raised past; the in-memory store has no fence), and refuses an entry that would make an impossible history: a settlement naming a missing or settled ask, another operator or another starting key, an ask with no operator, a found rotation with an operator but no ask, a second rotation from a key already audited, or a KeyRotated whose keyring revision does not move forward. A batch of entries, such as a reconcile plan, is written whole or not at all. This holds assuming every run reconciles before it rotates, so a rotation leaves the keyring's kept chain only after it is audited.
   Model rules: enterprise-authority-rotation-audit#EveryRotationAudited, enterprise-authority-rotation-audit#InitiatorNeverInvented, enterprise-authority-rotation-audit#EveryRotationAttributed, enterprise-authority-rotation-audit#AuditNamesOnlyMade, enterprise-authority-rotation-audit#DeposedNeverAudits, enterprise-authority-rotation-audit#SettledOnce
   Required scenarios: ask-then-rotated-memory, ask-then-rotated-sqlite, ask-then-rotated-postgres, impossible-refused-memory, impossible-refused-sqlite, impossible-refused-postgres, kept-after-reopen-sqlite, kept-after-reopen-postgres, deposed-appends-nothing-sqlite, deposed-appends-nothing-postgres, reconcile-settles-a-crashed-run-memory, reconcile-settles-a-crashed-run-sqlite, reconcile-settles-a-crashed-run-postgres, codec-round-trip
+- **ENTORG-027** [model]: The served authority acts only on a caller proof that a key the store already holds for the acting organization signed, over this connection's client certificate, this authority's origin, this exact request, a fresh nonce and, for an enterprise admin, this exact change at this revision in this enterprise at this authority, relayed by an organization the admin is a member of. A join is signed by a key of the joining organization's current enterprise of one as the store holds it, never by a key the acceptance brings. The claim's canonical bytes and the admin intent are the same in Rust and Node, each field changed alone changes them, and every admin change encodes as it decodes.
+  Model rules: enterprise-caller-proof#ChannelBound, enterprise-caller-proof#OrganizationBound, enterprise-caller-proof#AdminIntentBound, enterprise-caller-proof#AdminRelayedByOwnOrg, enterprise-caller-proof#OnceWithinTerm
+  Required scenarios: claim-bytes-match-the-shared-vectors, each-field-changed-alone-changes-the-claim, admin-intent-matches-the-shared-vectors, every-admin-change-encodes-as-it-decodes
 
 ## Plan
 
@@ -96,7 +99,8 @@ nessa-agent#1884.
 - [ ] `authority` serve finishes leaves when they are due, under the lease (ENT-1c-vii, ENTORG-020's scenarios).
 - [ ] `stress` the eval world runs serve and the stand-in is deleted (ENT-1c-ix).
 - [x] `contracts` the contracts every remaining E1 piece builds against: caller proof, invite token and fingerprint, the organization ports' move and their one answer mapping, the `nessa enterprise` commands, the rotation audit entry, serve's eval surface, and the product methods for invite, join, admins, people and the directory (contracts sections 2, 5, 6, 7 and 10, PR ENT-1c-c).
-- [ ] `authority` caller proof: domain, vectors and model `CallerProof` (ENT-1c-ii-b, ENTORG-027), then on the wire with `CallerCheck` (ENT-1c-iii, ENTORG-022).
+- [x] `authority` caller proof: domain, vectors and model `CallerProof` (ENT-1c-ii-b, ENTORG-027).
+- [ ] `authority` the caller proof on the wire, checked by `CallerCheck` (ENT-1c-iii, ENTORG-022).
 - [ ] `authority` invite token, its fingerprint, `InviteRef` and the view's TLS roots (ENT-1c-iv, ENTORG-023).
 - [ ] `org-link` the organization ports move into `nessa-enterprise` with one answer mapping, the join port and the served client (ENT-1c-v, ENTORG-024).
 - [ ] `org-link` the organization's journal records each authority key rotation its view cache follows (from, to); until then the gateway logs it (ENT-2d).
@@ -222,6 +226,17 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   another organization or a missing enterprise, and admin callers sometimes
   act on a missing enterprise, so routing by a named organization or taking
   the actor from anything but the caller fails the property.
+- ENTORG-027: model `CallerProof`
+  (`docs/state/services/enterprise/caller-proof.md`; probe
+  `scripts/state-docs/probes/caller-proof.mjs`: each of the seven controls
+  breaks only its own rule, and four witnesses are reached);
+  `spec_entorg_027_*` in `crates/nessa-enterprise/tests/caller_proof.rs`
+  rebuild every claim and admin intent in `protocol/enterprise/vectors.json`
+  (`callerProofs`, `adminIntents`) and check that each field changed alone
+  changes the claim; `scripts/enterprise-vectors.test.mjs` rebuilds the same
+  vectors in Node. The statement that carries the claim is nessa-auth's
+  `StatementKind::EnterpriseCall` (at most 60 seconds), checked in
+  `adapters/org_statement_tests.rs`. The check itself runs from ENT-1c-iii.
 - ENTORG-019: `spec_entorg_019_*` in `link_tests.rs` (a fake registry fence
   records that every call of a leave ran while it was held; the finished leave
   is read from the enterprise of one it made);
