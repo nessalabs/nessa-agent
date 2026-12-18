@@ -143,8 +143,8 @@
   inset: 0;
   display: grid;
   place-items: center;
-  border-radius: 5px;
-  background: var(--issues-raised-fill, var(--panel));
+  border-radius: 26%;
+  background: none;
   box-shadow: 0 0 0 1.5px var(--issues-surface, var(--background));
   transform-origin: 30% 90%;
   transition:
@@ -495,8 +495,8 @@
 .project-park-row-open:focus-visible,
 .project-park-close:focus-visible,
 .project-park-search:focus-visible {
-  outline: var(--desktop-focus-outline);
-  outline-offset: 1px;
+  border-color: var(--issues-line-2);
+  outline: none;
 }
 
 .project-park-faces {
@@ -732,7 +732,6 @@
   place-items: center;
   width: 28px;
   height: 28px;
-  border: 1px solid var(--issues-line);
   border-radius: 7px;
   background: var(--issues-surface);
 }

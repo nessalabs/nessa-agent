@@ -70,6 +70,15 @@ export function select(state: ProjectTabs, id: string): ProjectTabs {
   return state.front === id ? state : { ...state, front: id }
 }
 
+export function moveTab(state: ProjectTabs, id: string, index: number): ProjectTabs {
+  const from = state.tabs.findIndex((tab) => tab.id === id)
+  if (from < 0) return state
+  const to = Math.max(0, Math.min(state.tabs.length - 1, index))
+  if (to === from) return state
+  const rest = state.tabs.filter((tab) => tab.id !== id)
+  return { ...state, tabs: [...rest.slice(0, to), state.tabs[from], ...rest.slice(to)] }
+}
+
 export function toLead(state: ProjectTabs): ProjectTabs {
   return select(state, leadTab)
 }

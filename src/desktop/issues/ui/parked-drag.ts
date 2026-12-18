@@ -49,11 +49,13 @@ export function dragToZone(
     label,
     zone,
     onDrop,
+    onMove,
   }: {
     kind: "tab" | "chip"
     label: string
     zone: string
     onDrop: () => void
+    onMove?: (x: number, y: number) => boolean
   },
 ) {
   if (event.button !== 0) return
@@ -66,6 +68,11 @@ export function dragToZone(
     if (!moving && Math.hypot(at.clientX - startX, at.clientY - startY) < threshold)
       return
     moving = true
+    if (onMove?.(at.clientX, at.clientY) === true) {
+      document.body.classList.remove("is-parking")
+      set({ kind: "idle" })
+      return
+    }
     document.body.classList.add("is-parking")
     set({
       kind,

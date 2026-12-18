@@ -89,6 +89,13 @@ const placesSlice = createSlice({
       change(state, payload.project, tabsModel.toLead),
     tabSelected: (state, { payload }: PayloadAction<Opening & { tab: string }>) =>
       change(state, payload.project, (tabs) => tabsModel.select(tabs, payload.tab)),
+    tabMoved: (
+      state,
+      { payload }: PayloadAction<Project & { tab: string; index: number }>,
+    ) =>
+      change(state, payload.project, (tabs) =>
+        tabsModel.moveTab(tabs, payload.tab, payload.index),
+      ),
     tabClosed: (state, { payload }: PayloadAction<Opening & { tab: string }>) =>
       change(state, payload.project, (tabs) => tabsModel.close(tabs, payload.tab)),
     newTabAdded: (state, { payload }: PayloadAction<Project>) => {

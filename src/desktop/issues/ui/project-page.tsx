@@ -55,6 +55,10 @@ import { PlaceGlyph, StatusRing } from "./issue-glyphs"
 import { useOpenThread } from "./issue-detail"
 import { IssuesView, type OpenIssue } from "./issues-view"
 import { useFollowProject } from "./issues-context"
+import { AppFace, faceKey, type FaceKind } from "./app-face"
+import type { WorkspaceState } from "../../workspace/application/workspace-state"
+import { projectMockOn } from "../../model/project-mock"
+import { agentOf } from "../../workspace/model/workspace-index"
 import nessaMark from "../../../../src-tauri/icons/nessa-icon.svg"
 import { ProjectChats } from "./project-chats"
 import { ProjectHistory } from "./project-history"
@@ -87,9 +91,7 @@ function surfaceOf(page: HTMLElement | null): TabSurface {
     ? "browser"
     : "window"
 }
-import { AgentTile } from "../../workspace/ui/chrome/agent-tile"
 import { terminalAgentOf } from "../../workspace/model/terminal"
-import { TerminalIcon } from "../../workspace/ui/terminals/terminal-icon"
 import { PopoverSurface } from "@nessa-ui/react/popover-surface"
 import { noCard, shownTab, stepCard, tabCard } from "../model/tab-card"
 import {
@@ -543,7 +545,7 @@ function TabStrip({
         id={leadTab}
         selected={front === leadTab}
         label={name}
-        icon={<CoordinatorMark size={18} working={leadWorking} />}
+        icon={<ProjectFace project={project} working={leadWorking} />}
         onSelect={choose}
       />
       {tabs.map((tab) => (
@@ -559,6 +561,12 @@ function TabStrip({
           onSelect={choose}
           onClose={shut}
           onPark={(id) => dispatch(issuesActions.tabParked({ project, tab: id }))}
+          onReorder={(id, x, y) => {
+            const index = reorderIndex(id, x, y)
+            if (index === null) return false
+            dispatch(issuesActions.tabMoved({ project, tab: id, index }))
+            return true
+          }}
           closeChord={closeChord}
           onHover={tab.kind === "browser" ? hover : undefined}
           onUnhover={tab.kind === "browser" ? () => step({ kind: "leave" }) : undefined}
@@ -686,6 +694,7 @@ function ProjectTabButton({
   onSelect,
   onClose,
   onPark,
+  onReorder,
   closeChord,
   onHover,
   onUnhover,
@@ -693,6 +702,7 @@ function ProjectTabButton({
   project: string
   tab: ProjectTab
   onPark?: (id: string) => void
+  onReorder?: (id: string, x: number, y: number) => boolean
   favicon: string | null | undefined
   fresh: boolean
   selected: boolean
@@ -732,6 +742,7 @@ function ProjectTabButton({
                 label: label.text,
                 zone: "[data-park-zone]",
                 onDrop: () => onPark(tab.id),
+                onMove: (x, y) => onReorder?.(tab.id, x, y) ?? false,
               })
           : undefined
       }
@@ -740,6 +751,21 @@ function ProjectTabButton({
       onUnhover={onUnhover}
     />
   )
+}
+
+function reorderIndex(id: string, x: number, y: number): number | null {
+  const list = document.querySelector<HTMLElement>(".project-tabs-list")
+  if (!list) return null
+  const band = list.getBoundingClientRect()
+  if (y < band.top - 14 || y > band.bottom + 14) return null
+  const others = [...list.querySelectorAll<HTMLElement>("[data-tab]")].filter(
+    (node) => node.dataset.tab !== leadTab && node.dataset.tab !== id,
+  )
+  const before = others.filter((node) => {
+    const rect = node.getBoundingClientRect()
+    return x > rect.left + rect.width / 2
+  })
+  return before.length
 }
 
 function cardId(project: string, tab: string): string {
@@ -876,18 +902,27 @@ function useTabLabel(
     const text = session?.title.trim() ? session.title : "New chat"
     return {
       text,
-      icon: session ? (
-        <AgentTile model={session.model} size={18} />
-      ) : (
-        <DesktopIcon name="newSession" />
+      icon: (
+        <AppFace
+          face={
+            session ? { kind: "agent", agent: agentOf(session.model) } : { kind: "draft" }
+          }
+          size={18}
+        />
       ),
     }
   }
   if (tab.kind === "terminal") {
-    const text = terminal?.title.trim() ? terminal.title : "Terminal"
+    const text = withoutPath(terminal?.title ?? "") || "Terminal"
+    const agent = terminalAgentOf(terminal)
     return {
       text,
-      icon: <TerminalIcon agent={terminalAgentOf(terminal)} size={18} />,
+      icon: (
+        <AppFace
+          face={agent ? { kind: "agent", agent } : { kind: "terminal" }}
+          size={18}
+        />
+      ),
     }
   }
   const icon =
@@ -915,73 +950,110 @@ function useTabLayout(project: string, id: string, selected: boolean): PaneLayou
   })
 }
 
+function faceOf(
+  root: WithIssues & { workspace: WorkspaceState },
+  item: string,
+): FaceKind {
+  const parsed = paneItemOf(item)
+  const workspace = root.workspace
+  if (parsed?.kind === "terminal") {
+    const terminal = Object.hasOwn(workspace.terminals, parsed.terminalId)
+      ? workspace.terminals[parsed.terminalId]
+      : undefined
+    const agent = terminalAgentOf(terminal)
+    return agent ? { kind: "agent", agent } : { kind: "terminal" }
+  }
+  if (parsed?.kind !== "session") return { kind: "draft" }
+  const session = Object.hasOwn(workspace.sessions, parsed.sessionId)
+    ? workspace.sessions[parsed.sessionId]
+    : undefined
+  if (!session) return { kind: "draft" }
+  if (leadOf(workspace, session.channelId) === parsed.sessionId)
+    return projectFaceOf(workspace, session.channelId)
+  return { kind: "agent", agent: agentOf(session.model) }
+}
+
+function projectFaceOf(workspace: WorkspaceState, project: string): FaceKind {
+  const name = workspace.channels.find((each) => each.id === project)?.name ?? project
+  return { kind: "project", name, icon: projectIcon(name) }
+}
+
+function withoutPath(title: string): string {
+  return title
+    .split(/\s+/)
+    .filter((word) => !/^(~|\/|\.{1,2}\/)/.test(word) && !word.includes("/"))
+    .join(" ")
+    .trim()
+}
+
+function projectIcon(name: string): string | null {
+  return projectMockOn && name === "desktop-app" ? nessaMark : null
+}
+
+function usePaneFaces(items: readonly string[]): FaceKind[] {
+  const joined = useIssuesSelector((root) =>
+    items
+      .map((item) =>
+        JSON.stringify(faceOf(root as WithIssues & { workspace: WorkspaceState }, item)),
+      )
+      .join("\n"),
+  )
+  return useMemo(
+    () =>
+      joined === "" ? [] : joined.split("\n").map((each) => JSON.parse(each) as FaceKind),
+    [joined],
+  )
+}
+
 function PaneStack({ layout }: { layout: PaneLayout }) {
   const all = panesOf(layout)
   const focused = all.find((pane) => pane.key === layout.focused) ?? all[0]
   const shown = [focused, ...all.filter((pane) => pane !== focused)].slice(0, 3)
-  const ordered = [...shown].sort((x, y) => x.key - y.key)
+  const faces = usePaneFaces(shown.map((pane) => pane.item))
+  const seen = new Map<string, number>()
+  const cards = faces.map((face, depth) => {
+    const kind = faceKey(face)
+    const nth = seen.get(kind) ?? 0
+    seen.set(kind, nth + 1)
+    return { key: `${kind}#${nth}`, face, depth }
+  })
+  const ordered = [...cards].sort((x, y) => (x.key < y.key ? -1 : x.key > y.key ? 1 : 0))
   return (
     <span className="project-tab-stack">
-      {ordered.map((pane) => (
-        <span
-          key={pane.key}
-          className="project-tab-stack-face"
-          data-depth={shown.indexOf(pane)}
-        >
-          <PaneFace item={pane.item} />
+      {ordered.map((card) => (
+        <span key={card.key} className="project-tab-stack-face" data-depth={card.depth}>
+          <AppFace face={card.face} size={16} />
         </span>
       ))}
     </span>
   )
 }
 
-function CoordinatorMark({
-  size = 16,
+function ProjectFace({
+  project,
+  size = 18,
   working = false,
 }: {
+  project: string
   size?: number
   working?: boolean
 }) {
+  const name = useWorkspaceSelector(
+    (root) =>
+      root.workspace.channels.find((each) => each.id === project)?.name ?? project,
+  )
   return (
-    <span className="project-coordinator" data-working={working || undefined}>
-      <img
-        className="project-coordinator-mark"
-        src={nessaMark}
-        alt=""
-        width={size}
-        height={size}
-        draggable={false}
-      />
-    </span>
+    <AppFace
+      face={{ kind: "project", name, icon: projectIcon(name) }}
+      size={size}
+      working={working}
+    />
   )
 }
 
-function PaneFace({ item }: { item: string }) {
-  const parsed = paneItemOf(item)
-  const coordinator = useWorkspaceSelector((root) => {
-    if (parsed?.kind !== "session") return false
-    const session = Object.hasOwn(root.workspace.sessions, parsed.sessionId)
-      ? root.workspace.sessions[parsed.sessionId]
-      : undefined
-    return session
-      ? leadOf(root.workspace, session.channelId) === parsed.sessionId
-      : false
-  })
-  const model = useWorkspaceSelector((root) =>
-    parsed?.kind === "session" && Object.hasOwn(root.workspace.sessions, parsed.sessionId)
-      ? root.workspace.sessions[parsed.sessionId]?.model
-      : undefined,
-  )
-  const terminal = useWorkspaceSelector((root) =>
-    parsed?.kind === "terminal" &&
-    Object.hasOwn(root.workspace.terminals, parsed.terminalId)
-      ? root.workspace.terminals[parsed.terminalId]
-      : undefined,
-  )
-  if (coordinator) return <CoordinatorMark />
-  if (parsed?.kind === "terminal")
-    return <TerminalIcon agent={terminalAgentOf(terminal)} size={16} />
-  return model ? <AgentTile model={model} size={16} /> : <DesktopIcon name="newSession" />
+function PaneFace({ item, size = 16 }: { item: string; size?: number }) {
+  const [face] = usePaneFaces([item])
+  return face ? <AppFace face={face} size={size} /> : null
 }
 
 function caretAt(at: DOMRect, left: number): React.CSSProperties {
@@ -1035,8 +1107,17 @@ function TabPanesMenu({
               : "Not started",
           }
         }
-        if (item?.kind === "terminal")
-          return { key: pane.key, item: pane.item, title: "Terminal", detail: "Terminal" }
+        if (item?.kind === "terminal") {
+          const terminal = Object.hasOwn(workspace.terminals, item.terminalId)
+            ? workspace.terminals[item.terminalId]
+            : undefined
+          return {
+            key: pane.key,
+            item: pane.item,
+            title: withoutPath(terminal?.title ?? "") || "Terminal",
+            detail: "Terminal",
+          }
+        }
         return { key: pane.key, item: pane.item, title: "Pane", detail: "" }
       }),
     shallowEqualRows,
@@ -1069,7 +1150,6 @@ function TabPanesMenu({
     >
       <div className="project-park-menu-head">
         <p className="project-park-menu-title">{title}</p>
-        <span className="project-park-menu-hint">{rows.length} side by side</span>
       </div>
       <input
         className="project-park-search"
@@ -1096,9 +1176,7 @@ function TabPanesMenu({
                 onDone()
               }}
             >
-              <span className="project-park-tile project-park-tile-agent">
-                <PaneFace item={row.item} />
-              </span>
+              <PaneFace item={row.item} size={26} />
               <span className="project-park-row-text">
                 <span className="project-park-row-title">{row.title}</span>
                 {row.detail ? (
