@@ -79,16 +79,19 @@ function repositoryOf(id: string): string | undefined {
   return id.startsWith("github:") ? id.slice("github:".length) : undefined
 }
 
-function sourceDetail(repositories: Repositories, chosen: string | undefined): string {
-  if (chosen) return "GitHub owns the issues; Nessa keeps the work on them."
+function sourceDetail(
+  repositories: Repositories,
+  chosen: string | undefined,
+): string | undefined {
+  if (chosen) return undefined
   switch (repositories.state) {
     case "not-connected":
-      return "Nessa keeps them. Connect GitHub in Settings to mirror a repository."
+      return "Connect GitHub in Settings to use a repository."
     case "failed":
-      return "Nessa keeps them. GitHub’s repositories could not be read."
+      return "Couldn’t read GitHub repositories."
     case "reading":
     case "read":
-      return "Nessa keeps them."
+      return undefined
   }
 }
 
@@ -107,6 +110,7 @@ export function NewProjectIssueSource({
 }) {
   const repositories = useRepositories(gatewayId)
   const options = sourceOptions(repositories, repository)
+  const detail = sourceDetail(repositories, repository)
   return (
     <div
       className="new-channel-placement"
@@ -130,7 +134,7 @@ export function NewProjectIssueSource({
           ))}
         </select>
       </label>
-      <p className="new-channel-hint">{sourceDetail(repositories, repository)}</p>
+      {detail ? <p className="new-channel-hint">{detail}</p> : null}
     </div>
   )
 }
@@ -202,13 +206,13 @@ export function IssueSourceSetting({ channelId }: { channelId: string }) {
         label="Tasks"
         detail={
           unread && !seen
-            ? "Where its tasks come from could not be read."
+            ? "Couldn’t read where tasks come from."
             : fixed
-              ? "Nessa keeps them. This gateway can’t mirror a repository."
+              ? "This gateway can’t use GitHub."
               : external
                 ? provider
-                  ? "Manage these tasks in the provider."
-                  : "Provider unavailable. Select Nessa to disconnect."
+                  ? "Managed in the provider."
+                  : "Provider unavailable. Pick Nessa to disconnect."
                 : sourceDetail(repositories, chosen)
         }
         unavailable={busy || !seen || fixed}
