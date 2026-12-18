@@ -396,9 +396,10 @@ fn full_access_is_rechecked_when_the_chat_leaves_it() {
 #[test]
 fn a_remembered_site_rule_still_sends_after_the_chat_leaves_full_access() {
     let (_dir, memory) = memory();
+    // One reading rule covers the site's picture too.
     remember(
         &memory,
-        "browser_screenshot",
+        "browser_read",
         Some("wiki.corp.example"),
         PermissionEffect::Allow,
     );
@@ -491,9 +492,10 @@ fn the_organization_and_the_allowlist_and_a_shared_chat_refuse_use() {
 #[test]
 fn a_deny_rule_stamps_nothing() {
     let (_dir, memory) = memory();
+    // The reading rule answers the tab list as well.
     remember(
         &memory,
-        "browser_tabs",
+        "browser_read",
         Some("wiki.corp.example"),
         PermissionEffect::Deny,
     );

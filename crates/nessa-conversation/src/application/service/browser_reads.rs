@@ -1,15 +1,21 @@
 use std::sync::Arc;
 
+use async_trait::async_trait;
 use nessa_auth::domain::OwnerRef;
 use nessa_protocol::conversation::domain::ConversationApprovalMode;
-use nessa_sdk::application::agent_execution::permissions::{IdlePermissionRules, PermissionRules};
-use serde_json::Value;
+use nessa_sdk::application::agent_execution::permissions::{
+    ActionContext, IdlePermissionRules, PermissionRules,
+};
+use serde_json::{json, Value};
 
 use super::ConversationService;
+use crate::application::app_reviews::{
+    fits, new_review_id, ReviewAsk, ReviewEnd, APP_REVIEW_DEADLINE,
+};
 use crate::application::{
     load_conversation, perform_browser_tool, AgentToolSource, BrowserAnswer,
-    BrowserPolicyEvaluator, BrowserPorts, BrowserReadAudit, BrowserReadBridge, BrowserTurn,
-    ConversationCaller, RulePrincipal,
+    BrowserPolicyEvaluator, BrowserPorts, BrowserReadAudit, BrowserReadBridge, BrowserReadReview,
+    BrowserTurn, ConversationCaller, McpAppRef, ReadReviewAnswer, ReadReviewShown, RulePrincipal,
 };
 use crate::domain::{ChatAccess, Conversation, GrantInitiator};
 
@@ -71,11 +77,15 @@ impl ConversationService {
             Some(rules) => rules.as_ref(),
             None => &idle,
         };
+        let review = LiveReadReview {
+            service: self.clone(),
+        };
         let ports = BrowserPorts {
             bridge: binding.bridge.as_ref(),
             audit: binding.audit.as_ref(),
             policy: binding.policy.as_ref(),
             rules,
+            review: &review,
         };
         let turn = BrowserTurn {
             principal: principal_of(&record, &caller),
@@ -99,6 +109,65 @@ impl ConversationService {
             }
         }
         record.id().to_string()
+    }
+}
+
+/// Shows a read's card on the conversation's running turn, the same way
+/// an act's card is shown, and waits for the person's answer.
+struct LiveReadReview {
+    service: ConversationService,
+}
+
+#[async_trait]
+impl BrowserReadReview for LiveReadReview {
+    async fn ask(&self, turn: &BrowserTurn, shown: ReadReviewShown) -> ReadReviewAnswer {
+        let Some(live) = self.service.live(&turn.conversation).await else {
+            return ReadReviewAnswer::Ended;
+        };
+        let ask = if shown.tab.is_some() {
+            ReviewAsk::BrowserRead
+        } else {
+            ReviewAsk::BrowserTabs
+        };
+        // What the card shows under its head: the one site a read names, or
+        // every site a tab list would add.
+        let arguments = match &shown.tab {
+            Some(tab) => json!({"site": shown.sites.first(), "tab": tab}),
+            None => json!({"sites": shown.sites}),
+        }
+        .to_string();
+        let app = McpAppRef {
+            execution_id: turn.execution.clone(),
+            tool_id: turn.call.clone(),
+            instance_id: "nessa-agents".to_owned(),
+        };
+        let review = new_review_id();
+        if !fits(&review, ask, &app, "nessa-agents", shown.tool, &arguments) {
+            return ReadReviewAnswer::Ended;
+        }
+        let Ok(waiting) = live.app_reviews.open(
+            live.app_epoch,
+            review,
+            ask,
+            &app,
+            "nessa-agents",
+            shown.tool,
+            &arguments,
+        ) else {
+            return ReadReviewAnswer::Ended;
+        };
+        match waiting.ended(APP_REVIEW_DEADLINE).await {
+            ReviewEnd::AllowedForApp(by) if by.owner => {
+                match ActionContext::new(by.principal_id.as_str(), &by.surface_id, &by.request_id)
+                {
+                    Ok(by) => ReadReviewAnswer::AllowSite { by },
+                    Err(_) => ReadReviewAnswer::Allow,
+                }
+            }
+            ReviewEnd::Allowed(_) | ReviewEnd::AllowedForApp(_) => ReadReviewAnswer::Allow,
+            ReviewEnd::Denied(_) => ReadReviewAnswer::Deny,
+            ReviewEnd::Expired | ReviewEnd::Withdrawn { .. } => ReadReviewAnswer::Ended,
+        }
     }
 }
 

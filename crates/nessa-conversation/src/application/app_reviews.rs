@@ -87,9 +87,24 @@ fn options(
         ),
         (DENY, "Deny", ConversationPermissionOptionEffect::Deny),
     ];
+    // A read is the one browser review that may be remembered, and only
+    // for the site it names; the `rule.grant` forbids own that scope.
+    const BROWSER_READ: [(&str, &str, ConversationPermissionOptionEffect); 3] = [
+        (ALLOW, "Allow", ConversationPermissionOptionEffect::Allow),
+        (
+            ALLOW_APP,
+            "Always allow reading this site",
+            ConversationPermissionOptionEffect::Allow,
+        ),
+        (DENY, "Deny", ConversationPermissionOptionEffect::Deny),
+    ];
     match ask {
-        ReviewAsk::RunTool | ReviewAsk::WriteFolder | ReviewAsk::BrowserEffect => &TOOL,
+        ReviewAsk::RunTool
+        | ReviewAsk::WriteFolder
+        | ReviewAsk::BrowserEffect
+        | ReviewAsk::BrowserTabs => &TOOL,
         ReviewAsk::SendMessage => &MESSAGE,
+        ReviewAsk::BrowserRead => &BROWSER_READ,
     }
 }
 /// The most app reviews one conversation has open at once, so that with the
@@ -121,7 +136,16 @@ pub enum ReviewAsk {
     /// through Nessa's directory tool. Whose answer allows it is the
     /// folder policy's to decide.
     WriteFolder,
+    /// Opening a page, or acting on one, in the in-app browser. Always
+    /// asked, never remembered.
     BrowserEffect,
+    /// Reading a browser tab (its list, its text, or a picture of it) in a
+    /// chat whose access mode does not cover reads. Its remember choice is
+    /// "always allow reading this site".
+    BrowserRead,
+    /// Listing browser tabs on sites the chat's mode and rules do not
+    /// cover. Asked once per list, naming those sites; never remembered.
+    BrowserTabs,
 }
 
 impl ReviewAsk {
@@ -129,7 +153,11 @@ impl ReviewAsk {
     /// the one place an app's review is told apart from a tool's there.
     fn shown(self) -> ConversationPermissionAsk {
         match self {
-            Self::RunTool | Self::WriteFolder | Self::BrowserEffect => {
+            Self::RunTool
+            | Self::WriteFolder
+            | Self::BrowserEffect
+            | Self::BrowserRead
+            | Self::BrowserTabs => {
                 ConversationPermissionAsk::Tool
             }
             Self::SendMessage => ConversationPermissionAsk::Message,
@@ -152,7 +180,8 @@ pub struct ReviewAnswerer {
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum ReviewEnd {
     Allowed(ReviewAnswerer),
-    /// Allowed, and every later message of the same app too.
+    /// Allowed, with the review's remember choice: every later message of
+    /// the same app, or every later read of the site a browser read named.
     AllowedForApp(ReviewAnswerer),
     Denied(ReviewAnswerer),
     Expired,
@@ -878,6 +907,8 @@ fn review_of(
                 "A remote agent asks to write in the folder you shared".to_owned()
             }
             ReviewAsk::BrowserEffect => "An agent asks to use the browser".to_owned(),
+            ReviewAsk::BrowserRead => "An agent asks to read a browser tab".to_owned(),
+            ReviewAsk::BrowserTabs => "An agent asks to see your browser tabs".to_owned(),
         },
         tool_name: tool.to_owned(),
         arguments_json: arguments_json.to_owned(),
