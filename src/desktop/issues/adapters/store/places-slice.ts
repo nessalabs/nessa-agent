@@ -218,7 +218,9 @@ const placesSlice = createSlice({
       const at = parkingModel.parkedOf(state.parking, payload.key)
       if (!at) return state
       const home =
-        at.tab.kind === "chat" || at.tab.kind === "terminal" ? at.project : payload.project
+        at.tab.kind === "chat" || at.tab.kind === "terminal"
+          ? at.project
+          : payload.project
       const tab = at.tab
       return {
         ...change(state, home, (tabs) =>

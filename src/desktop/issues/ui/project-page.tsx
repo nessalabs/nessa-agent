@@ -103,7 +103,9 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   const parking = useIssuesSelector((root) => root.issues.places.parking)
   const parked = frontParked(parking)
   const dispatch = useDispatch()
-  const front = parked ? parked.tab : (state.tabs.find((tab) => tab.id === state.front) ?? null)
+  const front = parked
+    ? parked.tab
+    : (state.tabs.find((tab) => tab.id === state.front) ?? null)
   const bodyProject = parked ? parked.project : project
   useEffect(() => {
     const tabs = state.tabs.flatMap((tab) =>
@@ -366,7 +368,9 @@ function BrowserTab({
     return (
       <div className="project-browser project-browser-sample" hidden={!active}>
         <DesktopIcon name="site" size={22} />
-        <p className="project-browser-sample-title">{tab.title ?? hostOf(tab.url) ?? tab.url}</p>
+        <p className="project-browser-sample-title">
+          {tab.title ?? hostOf(tab.url) ?? tab.url}
+        </p>
         <p className="project-browser-sample-host">{tab.url}</p>
         <p className="project-browser-sample-note">
           The live page draws here in the app. Still running while parked.
@@ -1025,7 +1029,8 @@ function ParkedDock({
   useEffect(() => {
     if (!stackOpen) return
     const away = (event: PointerEvent) => {
-      if (!(event.target as HTMLElement).closest(".project-park-stack-wrap")) setStackOpen(false)
+      if (!(event.target as HTMLElement).closest(".project-park-stack-wrap"))
+        setStackOpen(false)
     }
     const escape = (event: globalThis.KeyboardEvent) => {
       if (event.key === "Escape") setStackOpen(false)
@@ -1071,7 +1076,9 @@ function ParkedDock({
             <PopoverSurface
               className="project-park-menu"
               role="menu"
-              style={at ? { top: at.bottom + 6, left: Math.max(8, at.right - 240) } : undefined}
+              style={
+                at ? { top: at.bottom + 6, left: Math.max(8, at.right - 240) } : undefined
+              }
             >
               {rest.map((each) => (
                 <ParkedChip
@@ -1096,7 +1103,10 @@ function ParkedDock({
       ) : null}
       {drag.kind !== "idle"
         ? createPortal(
-            <div className="project-park-ghost" style={{ left: drag.x + 12, top: drag.y + 10 }}>
+            <div
+              className="project-park-ghost"
+              style={{ left: drag.x + 12, top: drag.y + 10 }}
+            >
               {drag.label}
             </div>,
             document.body,

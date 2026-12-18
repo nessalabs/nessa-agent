@@ -33,7 +33,8 @@ function linkOf(text: string): Resource | null {
   const trimmed = text.trim()
   if (!trimmed) return null
   const repo = trimmed.match(/github\.com\/([\w.-]+\/[\w.-]+)/)
-  if (repo) return { kind: "repo", label: repo[1].replace(/\.git$/, ""), meta: "repository" }
+  if (repo)
+    return { kind: "repo", label: repo[1].replace(/\.git$/, ""), meta: "repository" }
   if (!/^https?:\/\//.test(trimmed) && !/^[\w-]+\.[\w.-]+/.test(trimmed)) return null
   return { kind: "link", label: trimmed.replace(/^https?:\/\//, ""), meta: "link" }
 }
@@ -84,13 +85,15 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
   const onDrop = (event: DragEvent) => {
     event.preventDefault()
     setOver(false)
-    const files = [...event.dataTransfer.files].map(
-      (file): Resource =>
-        file.type === "" && file.size % 4096 === 0
-          ? { kind: "folder", label: file.name, meta: "folder" }
-          : { kind: "file", label: file.name, meta: sizeOf(file.size) },
+    const files = [...event.dataTransfer.files].map((file): Resource =>
+      file.type === "" && file.size % 4096 === 0
+        ? { kind: "folder", label: file.name, meta: "folder" }
+        : { kind: "file", label: file.name, meta: sizeOf(file.size) },
     )
-    const dropped = linkOf(event.dataTransfer.getData("text/uri-list") || event.dataTransfer.getData("text/plain"))
+    const dropped = linkOf(
+      event.dataTransfer.getData("text/uri-list") ||
+        event.dataTransfer.getData("text/plain"),
+    )
     add(dropped ? [...files, dropped] : files)
   }
 
@@ -213,7 +216,9 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
                     type="button"
                     aria-label={`Remove ${each.label}`}
                     onClick={() =>
-                      setResources((now) => now.filter((held) => held.label !== each.label))
+                      setResources((now) =>
+                        now.filter((held) => held.label !== each.label),
+                      )
                     }
                   >
                     <DesktopIcon name="close" size={10} />
@@ -226,8 +231,7 @@ export default function NewProjectDialog({ flow }: { flow: ChannelCreation }) {
         <div className="new-project-where">
           <DesktopIcon name="folder" size={14} />
           <span>
-            Agents work in{" "}
-            <b>{folder ? pathName(folder) : "a new folder"}</b>
+            Agents work in <b>{folder ? pathName(folder) : "a new folder"}</b>
           </span>
           <button
             type="button"

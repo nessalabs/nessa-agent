@@ -63,7 +63,8 @@ export function dragToZone(
   const source = event.currentTarget
   let moving = false
   const move = (at: PointerEvent) => {
-    if (!moving && Math.hypot(at.clientX - startX, at.clientY - startY) < threshold) return
+    if (!moving && Math.hypot(at.clientX - startX, at.clientY - startY) < threshold)
+      return
     moving = true
     document.body.classList.add("is-parking")
     set({

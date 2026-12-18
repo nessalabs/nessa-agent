@@ -72,7 +72,11 @@ export function drawnConversation(places: PlacesState): Drawn | null {
   if (parked?.tab.kind === "chat")
     return { kind: "chat", project: parked.project, sessionId: parked.tab.sessionId }
   if (parked?.tab.kind === "terminal")
-    return { kind: "terminal", project: parked.project, terminalId: parked.tab.terminalId }
+    return {
+      kind: "terminal",
+      project: parked.project,
+      terminalId: parked.tab.terminalId,
+    }
   if (parked) return null
   const tabs = tabsOf(places, project)
   if (tabs.front === leadTab) return { kind: "lead", project }
