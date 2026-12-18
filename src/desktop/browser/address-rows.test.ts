@@ -32,7 +32,7 @@ describe("addressRows", () => {
 })
 
 describe("shownAddress", () => {
-  it("shows the site's name first, then the page, only when the name is the host's", () => {
+  it("always names the page by its real host, and drops a site name that only repeats it", () => {
     expect(
       shownAddress("https://docs.nessalabs.com/guides/projects", "Projects · Nessa Docs"),
     ).toEqual({
@@ -48,11 +48,19 @@ describe("shownAddress", () => {
       rest: "X",
     })
     expect(shownAddress("https://x.com/home", "Home / X")).toEqual({
-      host: "X",
+      host: "x.com",
       rest: "Home",
     })
     expect(shownAddress("https://www.youtube.com/", "YouTube")).toEqual({
-      host: "YouTube",
+      host: "youtube.com",
+      rest: "",
+    })
+    expect(shownAddress("https://google.example/", "Google")).toEqual({
+      host: "google.example",
+      rest: "",
+    })
+    expect(shownAddress("https://google.com/", "Google")).toEqual({
+      host: "google.com",
       rest: "",
     })
     expect(shownAddress("https://nessalabs.com/", null)).toEqual({

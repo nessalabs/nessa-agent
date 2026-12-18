@@ -3,6 +3,7 @@ import {
   sendMessage,
   type WorkspaceCommand,
 } from "../../../workspace/adapters/store/commands"
+import { workspaceActions } from "../../../workspace/adapters/store/slice"
 import type { NewTabChoice } from "../../model/project-tabs"
 import { placesActions, type PlacesState } from "./places-slice"
 import { leadOf } from "./project-tabs-root"
@@ -171,7 +172,7 @@ export function askInNewChat(
       const places = (getState() as unknown as { issues: { places: PlacesState } }).issues
         .places
       keepInGeneral(dispatch, places, newId, project, closing, sessionId)
-      void dispatch(sendMessage({ sessionId, text, initiator: "person" }))
+      dispatch(askOrKeep(sessionId, text))
       return
     }
     const channelId = channelOfPlace(getState().workspace, project)
@@ -179,6 +180,16 @@ export function askInNewChat(
     if (!sessionId) return
     if (closing)
       dispatch(placesActions.tabClosed({ project, tab: closing, draftId: newId() }))
-    void dispatch(sendMessage({ sessionId, text, initiator: "person" }))
+    dispatch(askOrKeep(sessionId, text))
   }
+}
+
+function askOrKeep(sessionId: string, text: string): WorkspaceCommand {
+  return (dispatch) =>
+    void dispatch(sendMessage({ sessionId, text, initiator: "person" })).then(
+      (outcome) => {
+        if (outcome === "not-asked")
+          dispatch(workspaceActions.setComposerText({ sessionId, text }))
+      },
+    )
 }

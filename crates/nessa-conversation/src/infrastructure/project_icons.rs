@@ -50,6 +50,23 @@ pub(super) fn candidates(index: usize, root: &Path) -> Vec<IconCandidate> {
     found
 }
 
+pub(super) fn file_candidate(index: usize, file: &Path, bytes: u64) -> Option<IconCandidate> {
+    let name = file.file_name()?.to_str()?;
+    looks_like_picture(name).then(|| IconCandidate {
+        root: index,
+        relative: name.to_owned(),
+        bytes,
+    })
+}
+
+pub(super) fn read_file(file: &Path, relative: &str) -> Option<Vec<u8>> {
+    let name = file.file_name()?.to_str()?;
+    if relative != name || !looks_like_picture(name) {
+        return None;
+    }
+    read_picture(file)
+}
+
 pub(super) fn read(root: &Path, relative: &str) -> Option<Vec<u8>> {
     if relative
         .split('/')
@@ -62,10 +79,14 @@ pub(super) fn read(root: &Path, relative: &str) -> Option<Vec<u8>> {
     if !path.starts_with(&root) {
         return None;
     }
-    if !std::fs::metadata(&path).ok()?.is_file() {
+    read_picture(&path)
+}
+
+fn read_picture(path: &Path) -> Option<Vec<u8>> {
+    if !std::fs::symlink_metadata(path).ok()?.is_file() {
         return None;
     }
-    let file = open_without_waiting(&path)?;
+    let file = open_without_waiting(path)?;
     if !file.metadata().ok()?.is_file() {
         return None;
     }
@@ -118,6 +139,21 @@ mod tests {
             .collect();
         found.sort();
         assert_eq!(found, [".github/logo.png", "public/favicon.svg"]);
+    }
+
+    #[test]
+    fn a_picture_named_as_a_resource_is_its_own_candidate_and_nothing_beside_it() {
+        let root = tempfile::tempdir().expect("a folder");
+        write(root.path(), "logo.png", b"logo");
+        write(root.path(), "secret.png", b"beside");
+        write(root.path(), "notes.txt", b"x");
+        let logo = root.path().join("logo.png");
+        let found = file_candidate(2, &logo, 4).expect("a candidate");
+        assert_eq!((found.root, found.relative.as_str()), (2, "logo.png"));
+        assert!(file_candidate(0, &root.path().join("notes.txt"), 1).is_none());
+        assert_eq!(read_file(&logo, "logo.png").as_deref(), Some(&b"logo"[..]));
+        assert_eq!(read_file(&logo, "secret.png"), None);
+        assert_eq!(read_file(&logo, "../secret.png"), None);
     }
 
     #[test]

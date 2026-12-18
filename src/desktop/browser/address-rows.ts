@@ -66,5 +66,5 @@ export function shownAddress(
   const parts = label.split(titleBreak).filter(Boolean)
   const site = parts.at(-1) ?? label
   if (!namesHost(site, host)) return { host, rest: label }
-  return { host: site, rest: parts.slice(0, -1).join(" / ") }
+  return { host, rest: parts.slice(0, -1).join(" / ") }
 }

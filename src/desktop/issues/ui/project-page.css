@@ -79,6 +79,12 @@
     width 180ms var(--issues-ease);
 }
 
+.project-tab-icon:focus-visible {
+  outline: none;
+  border-radius: var(--desktop-radius-sm);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--foreground) 35%, transparent);
+}
+
 .project-tab:focus-visible {
   outline: none;
   box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 35%, transparent);

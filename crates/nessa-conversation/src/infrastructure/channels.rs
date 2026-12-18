@@ -1238,16 +1238,27 @@ impl ChannelFolders for LocalChannelFolders {
             Ok((folder, metadata)) if metadata.is_dir() && !self.refused(&folder) => {
                 super::project_icons::candidates(index, &folder)
             }
+            Ok((file, metadata)) if metadata.is_file() && !self.refused(&file) => {
+                super::project_icons::file_candidate(index, &file, metadata.len())
+                    .into_iter()
+                    .collect()
+            }
             _ => Vec::new(),
         }
     }
 
     fn read_icon(&self, root: &ChannelPath, relative: &str) -> Option<Vec<u8>> {
-        let (folder, metadata) = Self::resolve(root).ok()?;
-        if !metadata.is_dir() || self.refused(&folder) {
+        let (path, metadata) = Self::resolve(root).ok()?;
+        if self.refused(&path) {
             return None;
         }
-        super::project_icons::read(&folder, relative)
+        if metadata.is_file() {
+            return super::project_icons::read_file(&path, relative);
+        }
+        if !metadata.is_dir() {
+            return None;
+        }
+        super::project_icons::read(&path, relative)
     }
 }
 

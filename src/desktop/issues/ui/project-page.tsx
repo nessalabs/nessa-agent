@@ -596,6 +596,7 @@ function TabStrip({
       {tabs.length > 0 && !isGeneral(project) ? (
         <TabButton
           project={project}
+          holdsPanes
           id={leadTab}
           selected={front === leadTab}
           label={name}
@@ -786,6 +787,7 @@ function ProjectTabButton({
   return (
     <TabButton
       project={project}
+      holdsPanes
       id={tab.id}
       selected={selected}
       fresh={fresh}
@@ -1011,8 +1013,9 @@ export function useTabLabel(
   }
 }
 
-function useTabLayout(project: string, id: string): PaneLayout | null {
+function useTabLayout(project: string, id: string, holds: boolean): PaneLayout | null {
   return useWorkspaceSelector((root) => {
+    if (!holds) return null
     const places = (root as unknown as WithIssues).issues.places
     const key = `${project}/${id}`
     if (shownTabOf(places)?.key === key) return root.workspace.panes
@@ -1283,6 +1286,7 @@ export function TabButton({
   described = false,
   agent = false,
   privateTab = false,
+  holdsPanes = false,
   onSelect,
   onClose,
   onDragStart,
@@ -1301,13 +1305,14 @@ export function TabButton({
   described?: boolean
   agent?: boolean
   privateTab?: boolean
+  holdsPanes?: boolean
   onSelect: (id: string) => void
   onClose?: (id: string) => void
   closeChord?: string
   onHover?: (id: string) => void
   onUnhover?: () => void
 }) {
-  const layout = useTabLayout(project, id)
+  const layout = useTabLayout(project, id, holdsPanes)
   const paneCount = layout ? panesOf(layout).length : 0
   const stackIcon = useRef<HTMLButtonElement>(null)
   const [panesAt, setPanesAt] = useState<DOMRect | null>(null)
@@ -1329,7 +1334,11 @@ export function TabButton({
       tabIndex={selected ? 0 : -1}
       aria-selected={selected}
       aria-controls={selected ? panelId(project) : undefined}
-      aria-keyshortcuts={onClose ? "Delete" : undefined}
+      aria-keyshortcuts={
+        [onClose ? "Delete" : "", paneCount > 1 ? "ArrowDown" : ""]
+          .filter(Boolean)
+          .join(" ") || undefined
+      }
       className="project-tab"
       data-tab={id}
       data-fresh={fresh || undefined}
@@ -1368,7 +1377,7 @@ export function TabButton({
           aria-label={`${paneCount} side by side`}
           aria-haspopup="dialog"
           aria-expanded={panesAt !== null}
-          tabIndex={-1}
+          tabIndex={selected ? 0 : -1}
           {...tooltip(`${paneCount} side by side`)}
           onPointerDown={(event) => event.stopPropagation()}
           onClick={(event) => {

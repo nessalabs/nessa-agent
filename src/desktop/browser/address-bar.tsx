@@ -50,6 +50,7 @@ export function AddressBar({
     visits: [],
   })
   const [chose, setChose] = useState(false)
+  const [asks, setAsks] = useState(0)
   const input = useRef<HTMLInputElement>(null)
   const asked = useRef(0)
   const list = useId()
@@ -82,7 +83,7 @@ export function AddressBar({
     setText(url)
     setAt(0)
     setChose(false)
-    if (editing) input.current?.select()
+    setAsks((count) => count + 1)
     setEditing(true)
     lookup(url)
   }
@@ -95,7 +96,7 @@ export function AddressBar({
     }
     input.current?.focus()
     input.current?.select()
-  }, [editing])
+  }, [editing, asks])
   const stop = () => {
     asked.current += 1
     setEditing(false)
