@@ -450,18 +450,19 @@ function BrowserTab({
       onOpenTab={(url, priv) =>
         dispatch(issuesActions.browserOpened({ project, url, private: priv === true }))
       }
-      onPrivateChange={(priv) =>
-        dispatch(
-          parkedKey
-            ? issuesActions.parkedRetitled({
-                key: parkedKey,
-                url: tab.url,
-                title: tab.title ?? null,
-                private: priv,
-              })
-            : issuesActions.browserPrivacy({ project, tab: tab.id, private: priv }),
-        )
-      }
+      onPrivateChange={(priv) => {
+        const url = priv ? tab.url : ""
+        const title = priv ? (tab.title ?? null) : null
+        if (parkedKey) {
+          dispatch(
+            issuesActions.parkedRetitled({ key: parkedKey, url, title, private: priv }),
+          )
+          return
+        }
+        dispatch(issuesActions.browserPrivacy({ project, tab: tab.id, private: priv }))
+        if (!priv)
+          dispatch(issuesActions.browserMoved({ project, tab: tab.id, url, title }))
+      }}
       onOpenHistory={() => dispatch(issuesActions.historyOpened({ project }))}
       onAsk={ask}
       aria-label={tab.title ?? "Browser"}

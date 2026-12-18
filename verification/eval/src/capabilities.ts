@@ -59,7 +59,12 @@ export type CapabilityEnv = {
 }
 
 export type EvalFeature =
-  "sim-clock" | "slow-store" | "flags" | "login-shell" | "model-choices" | "catalog-agents"
+  | "sim-clock"
+  | "slow-store"
+  | "flags"
+  | "login-shell"
+  | "model-choices"
+  | "catalog-agents"
 
 export type CapabilityEntry = {
   readonly phase: Phase
@@ -744,7 +749,8 @@ export const registry: Readonly<Record<Capability, CapabilityEntry>> = {
   },
   "catalog.agents": {
     phase: "E3",
-    means: "catalog agents and their stand-in programs from the control folder (catalog-agents.json, programs/)",
+    means:
+      "catalog agents and their stand-in programs from the control folder (catalog-agents.json, programs/)",
     evalFeature: "catalog-agents",
     absence: evalWorld,
   },

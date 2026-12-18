@@ -857,7 +857,8 @@ export function BrowserSurface({
           find={async (query) => {
             const key = owner.current
             if (!key) return []
-            if (!query) return (await listHistory(""))?.rows ?? []
+            if (!query)
+              return privateRef.current ? [] : ((await listHistory(""))?.rows ?? [])
             return (await searchHistory(key, query))?.visits ?? []
           }}
           onGo={(url) => void visit(url)}
