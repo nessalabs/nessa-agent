@@ -1378,7 +1378,6 @@
           "items": {
             "$ref": "#/$defs/PersonId"
           },
-          "maxItems": 10000,
           "uniqueItems": true
         },
         "admins": {

@@ -1443,7 +1443,13 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
             })
         })
         .collect::<Result<_, WireError>>()?;
-    let carried = people(wire.carried, MAX_PUBLISHED_PEOPLE, "carried")?;
+    let mut carried = BTreeSet::new();
+    for raw in wire.carried {
+        let id = person_id(raw)?;
+        if !carried.insert(id) {
+            return Err(WireError("duplicate entry in carried".to_owned()));
+        }
+    }
     let admins = people(wire.admins, MAX_PUBLISHED_PEOPLE, "admins")?;
     let teams = wire
         .teams

@@ -367,10 +367,6 @@ fn every_schema_bound_is_the_rust_constant_that_owns_it() {
             count(MAX_PUBLISHED_PEOPLE),
         ),
         (
-            "/$defs/EnterpriseView/properties/carried/maxItems",
-            count(MAX_PUBLISHED_PEOPLE),
-        ),
-        (
             "/$defs/EnterpriseView/properties/admins/maxItems",
             count(MAX_PUBLISHED_PEOPLE),
         ),

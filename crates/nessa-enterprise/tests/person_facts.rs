@@ -555,3 +555,69 @@ async fn admin_rename_to_current_provider_name_persists_override() {
         Some("Bob Provider")
     );
 }
+
+#[tokio::test]
+async fn disabling_follower_reconciles_unlisted_people() {
+    let store = Arc::new(MemoryAuthority::new(
+        DEFAULT_MAX_AGE_MS,
+        Arc::new(FixedClock(1_000)),
+    ));
+    let policy = Arc::new(CedarEnterprisePolicy::new().unwrap());
+    let ids = Arc::new(SeqIds(AtomicU64::new(10)));
+    let authority = Arc::new(Authority::new(store.clone(), policy, ids.clone()));
+    let sync = AuthorityDirectorySync::new(authority.clone(), ids);
+    let solo = EnterpriseId::new("ent-reconcile").unwrap();
+    let o1 = org("org-reconcile");
+    let record = EnterpriseRecord::of_one(EnterpriseOfOne {
+        id: solo.clone(),
+        name: EnterpriseName::new("Reconcile").unwrap(),
+        identity: identity(MembershipSource::Feed),
+        organization: o1.clone(),
+        organization_name: OrgName::new("Org Reconcile").unwrap(),
+        keys: OrgKeys::new(vec![DeviceKey::new([4u8; DeviceKey::LENGTH])]).unwrap(),
+        origin: None,
+    });
+    assert!(matches!(
+        store.found(record, &Actor::Authority).await,
+        StoreAnswer::Committed(_)
+    ));
+    assert!(matches!(
+        sync.sync_person(
+            &solo,
+            DirectoryPersonFact {
+                binding: binding("carol"),
+                listed: false,
+                provider_role: Some(ProviderRole::Admin),
+                email: Some(email("carol@example.com")),
+                display_name: name("Carol"),
+            },
+            None,
+        )
+        .await,
+        StoreAnswer::Committed(_)
+    ));
+    let before = store.read(&solo).await.unwrap().unwrap();
+    let carol = before.resolve(&binding("carol")).unwrap().id().clone();
+    assert_eq!(
+        before.person(&carol).unwrap().standing(),
+        Standing::Suspended
+    );
+
+    assert!(matches!(
+        authority
+            .apply_current(
+                &solo,
+                &Actor::Authority,
+                &Change::SetOwnIdentity {
+                    identity: identity(MembershipSource::Roster),
+                },
+            )
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    let after = store.read(&solo).await.unwrap().unwrap();
+    let carol_after = after.person(&carol).unwrap();
+    assert!(carol_after.provider_listed());
+    assert_eq!(carol_after.provider_role(), None);
+    assert_eq!(carol_after.standing(), Standing::Active);
+}

@@ -642,6 +642,15 @@ fn set_policy(mut draft: EnterpriseRecord, policy: OrgPolicy) -> Step {
     write(draft)
 }
 
+fn reconcile_disabled_follower(draft: &mut EnterpriseRecord) {
+    if !draft.identity.membership.has_follower() {
+        for person in draft.people.values_mut() {
+            person.provider_listed = true;
+            person.provider_role = None;
+        }
+    }
+}
+
 fn set_identity(mut draft: EnterpriseRecord, identity: &IdentitySource) -> Step {
     if draft.is_of_one() {
         return Err(Refusal::EnterpriseOfOne);
@@ -651,6 +660,7 @@ fn set_identity(mut draft: EnterpriseRecord, identity: &IdentitySource) -> Step 
     }
     draft.identity = identity.clone();
     draft.directory = DirectoryState::default();
+    reconcile_disabled_follower(&mut draft);
     write(draft)
 }
 
@@ -663,6 +673,7 @@ fn set_own_identity(mut draft: EnterpriseRecord, identity: &IdentitySource) -> S
     }
     draft.identity = identity.clone();
     draft.directory = DirectoryState::default();
+    reconcile_disabled_follower(&mut draft);
     write(draft)
 }
 
