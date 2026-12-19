@@ -1490,6 +1490,30 @@ mod tests {
         }
     }
 
+    struct FullSkips;
+
+    impl BrowserPolicyEvaluator for FullSkips {
+        fn use_browser(
+            &self,
+            _: BrowserUse<'_>,
+        ) -> Result<BrowserDecision, BrowserPolicyUnavailable> {
+            Ok(BrowserDecision::Allow {
+                rules: vec!["browser.use.on".to_owned()],
+            })
+        }
+        fn skip_review(
+            &self,
+            ask: BrowserReview,
+        ) -> Result<BrowserDecision, BrowserPolicyUnavailable> {
+            let rules = vec!["browser.skip_review.full".to_owned()];
+            Ok(if ask.mode == ChatAccess::Full {
+                BrowserDecision::Allow { rules }
+            } else {
+                BrowserDecision::Refuse { rules }
+            })
+        }
+    }
+
     struct AllowSkip;
 
     impl BrowserPolicyEvaluator for AllowSkip {
@@ -1682,9 +1706,7 @@ mod tests {
 
     #[tokio::test]
     async fn spec_bridge_002_an_action_that_skipped_its_card_stops_when_the_chat_moves_to_ask() {
-        let cedar: Arc<dyn BrowserPolicyEvaluator> =
-            Arc::new(crate::infrastructure::CedarBrowserPolicyEvaluator::validated().unwrap());
-        let host = host(cedar, Arc::new(IdlePermissionRules))
+        let host = host(Arc::new(FullSkips), Arc::new(IdlePermissionRules))
             .with_modes(vec![ChatAccess::Full, ChatAccess::Ask]);
         let asked = Arc::new(AtomicUsize::new(0));
         let count = Arc::clone(&asked);
