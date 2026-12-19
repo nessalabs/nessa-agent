@@ -684,8 +684,6 @@ fn capability_set(capabilities: Capabilities) -> Result<RestrictedExpression, Un
     Ok(RestrictedExpression::new_set(names))
 }
 
-/// A time in Unix milliseconds as a Cedar long; past `i64::MAX` it is
-/// unrepresentable, and the policy is not asked.
 fn long(value: u64) -> Result<RestrictedExpression, Unavailable> {
     i64::try_from(value)
         .map(RestrictedExpression::new_long)
@@ -816,7 +814,7 @@ fn context(
         ));
     }
     if let Some(settle) = ask.request.settle {
-        let mut fields = vec![("actor", string(settle.actor))];
+        let mut fields = vec![("actor", string(settle.actor.as_str()))];
         if let Some(pick) = settle.auto_pick {
             let mut facts = vec![
                 (

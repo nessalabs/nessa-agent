@@ -2,8 +2,8 @@
 \* How an agent's ask to its owner ends, for one chat. Every writer goes
 \* through decision.settle: a message the person types in the chat, an
 \* answer from the decision page (the pill, which names the ask it answers),
-\* and auto-pick, which answers with the recommended choice once its wait
-\* is over. Settling is two steps under the chat's summary lock: the
+\* a spoken answer from a voice call, and auto-pick, which answers with
+\* the recommended choice once its wait is over. Settling is two steps under the chat's summary lock: the
 \* answer is bound (the ask is pending), then the send to the agent is
 \* confirmed (the ask is decided and the decision log row is written) or
 \* refused before the agent took it (the ask waits again). The lock is
@@ -14,8 +14,9 @@
 \* chat withdraws it; both are one step under the same lock.
 \*
 \* Not modelled: the agent's turn queue (a confirmed answer is a message
-\* the agent will read), screening by a decision helper and voice calls
-\* (later phases), and the window's hold before a send (DecisionAnswerHold).
+\* the agent will read), screening by a decision helper and the voice
+\* session across the queue (later phases), and the window's hold before a
+\* send (DecisionAnswerHold).
 EXTENDS Naturals, FiniteSets
 
 CONSTANTS Asks, EasyAsks
@@ -24,7 +25,7 @@ VARIABLES st, by, lock, holder, newest, due, confirmed, bad
 vars == <<st, by, lock, holder, newest, due, confirmed, bad>>
 
 Ids == 1..Asks
-Writers == {"chat", "pill", "auto"}
+Writers == {"chat", "pill", "voice", "auto"}
 Final == {"decided", "replaced", "withdrawn"}
 Live == {"waiting", "pending"}
 

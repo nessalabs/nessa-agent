@@ -822,8 +822,6 @@ impl SubmitFailure {
             Self::Asked(error) => Reach::of_asked(error),
         }
     }
-    /// The ask it named was no longer one this writer may settle, so
-    /// nothing was asked of the agent.
     pub(super) fn is_ask_changed(&self) -> bool {
         matches!(self, Self::NotAsked(ConversationError::AskChanged))
     }
@@ -5565,8 +5563,6 @@ impl ConversationService {
             if writer.is_app() && !known && !idle {
                 return Err(ConversationError::TurnRunning.into());
             }
-            // The writer this message settles the waiting ask as, if any
-            // (`decision.settle`): a person's own message, or auto-pick's.
             let spoken = sent_from.as_ref().is_some_and(|from| from.spoken);
             let settler = writer
                 .is_person()
@@ -6251,7 +6247,6 @@ impl ConversationService {
     }
 
     /// Whether a question on `record` asked of `asked_of` is shown to
-    /// `caller`, as the policy decides (`decision.settle`). One that cannot be
     /// decided is not shown. Showing only: an answer takes the
     /// [`AskedOf`] itself.
     pub(super) fn ask_is_for(

@@ -23,6 +23,7 @@
 //! docs/state/tla/services/gateway/AppPrincipalGate.tla and
 //! AppPrincipalTeardown.tla.
 use super::{ConversationCaller, ConversationError, ConversationService};
+use crate::application::load_conversation;
 use nessa_auth::application::ports::PortFuture;
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
@@ -212,9 +213,6 @@ impl ConversationService {
     }
 
     /// The ask in `id` that auto-pick will answer, if one waits: the
-    /// agent's last ask, allowed an automatic answer, not paused, with
-    /// auto-pick on for `caller`'s principal. Its answer arrives from the
-    /// service, without a credential, as a message to a chat at work.
     async fn auto_pick_waiting(
         &self,
         caller: &ConversationCaller,
@@ -225,22 +223,28 @@ impl ConversationService {
             .load(id)
             .await?
             .and_then(|summary| summary.ask().cloned())
-            .filter(|ask| ask.auto_pick_allowed())
         else {
+            return Ok(None);
+        };
+        let Some(record) = load_conversation(self.inner.metadata.as_ref(), id).await? else {
             return Ok(None);
         };
         let settings = summaries
             .decision_settings(&caller.organization_id, &caller.principal_id)
             .await?;
-        if !settings.auto_pick {
-            return Ok(None);
-        }
         let paused = summaries
             .decisions(id)
             .await?
+            .decisions
             .into_iter()
             .any(|decision| decision.ask.ask_id == ask.ask_id && decision.auto_pick_paused);
-        Ok((!paused).then_some(ask.ask_id))
+        let person = ConversationCaller {
+            person: None,
+            ..caller.clone()
+        };
+        Ok(self
+            .auto_pick_due(&record, &ask, &person, settings, paused)?
+            .map(|_| ask.ask_id))
     }
 
     /// Every conversation `caller`'s principal keeps: each record of its

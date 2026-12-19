@@ -46,7 +46,7 @@ Sources:
   Required scenarios: chat-reply-settles, pill-answer-settles, second-writer-finds-it-settled
 - **DSET-002**: Auto-pick is admitted by `decision.settle` only when the agent allowed it, the recommended choice is easy to undo, the owner's auto-pick setting is on, the ask is not paused, and the wait counted from `shownAtMs` has passed.
   Required scenarios: auto-pick-when-due, auto-pick-refused-early, auto-pick-refused-hard-choice
-- **DSET-003**: An answer that the agent's chat refused before taking it is taken back and the ask waits again; one whose fate is unknown after a restart is settled from the saved turn.
+- **DSET-003**: An answer that the agent's chat refused before taking it is left undelivered and the ask waits again; one whose fate is unknown after a restart is settled from the saved turn.
   Required scenarios: refused-send-waits-again, restart-repairs-from-turn
 - **DSET-004**: A decided outcome records who settled it (`settledBy`: chat, pill, voice, auto_pick) and the choice.
   Required scenarios: by-recorded-for-each-writer

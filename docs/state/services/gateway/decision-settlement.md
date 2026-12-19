@@ -30,10 +30,10 @@ model:
 modelCheck:
   sourceRevision: "7b98d4982b7b624601fbf73eb72c7916a77a31da"
   checker: tlc-1.7.4
-  date: 2026-12-19T02:52:48.089Z
+  date: 2026-12-19T03:34:09.841Z
   config: tla/services/gateway/DecisionSettlement.cfg
-  modelDigest: f6f737f9cb13f6b4254adc9923c3cc10f10f99a683ddee39c2e26fa8574fae48
-  states: 244
+  modelDigest: e838751e56a12266f72e75a068bb778d7be3a6b508b387f4561bac721fd4d728
+  states: 422
   held:
     - OneConfirmedOutcome
     - OutcomeMatchesLog
@@ -59,7 +59,7 @@ stateDiagram-v2
     [*] --> Waiting: ask_owner / ask kept on the summary, shown now
     Waiting --> Pending: settle(chat | pill | auto-pick) [decision.settle allows] / answer bound, summary lock held
     Pending --> Decided: the agent took the answer / log row with by and choice
-    Pending --> Waiting: refused before the agent took it / answer taken back
+    Pending --> Waiting: refused before the agent took it / answer left undelivered
     Pending --> Pending: gateway restarts / lock dropped, binding kept
     Pending --> Decided: next writer or repair reads the saved turn [delivered]
     Pending --> Waiting: next writer or repair reads the saved turn [not delivered]
@@ -85,16 +85,17 @@ stateDiagram-v2
   paused, and the wait has passed, counted from `shownAtMs`. Until a
   decision helper screens asks, an ask is shown when it is kept, so
   `shownAtMs` equals `askedAtMs`.
-- **Who settled it.** A decided outcome records `by`: `chat` for a typed
+- **Who settled it.** A decided outcome records `settledBy`: `chat` for a typed
   message, `pill` for an answer naming its ask from the decision page,
-  `voice` for one from a voice call, `auto_pick` for auto-pick. `rethink`
-  and `helper` are reserved for later phases, as is the `returned`
-  outcome.
+  `voice` for one from a voice call, `auto_pick` for auto-pick. The policy refuses any other writer.
+  Later phases add their own writers and outcomes.
 - **Restart.** A restart drops the lock with an answer bound. The next
   writer, or the repair that runs when the chat is read, reads the saved
   turn: delivered means decided, not delivered means it waits again.
 - **The log.** Every settled ask keeps its row in the decision log for its
-  chat, with no cap; deleting the chat deletes them.
+  chat, with no cap; deleting the chat deletes them. One read of
+  `conversation.decisions` lists the newest 100 and says `complete: false`
+  when older rows exist beyond them.
 
 ## Rules the model checks
 

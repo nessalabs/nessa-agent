@@ -2263,7 +2263,8 @@ async fn spec_dset_003_a_failed_decision_write_recovers_the_admitted_answer() {
     let decisions = service
         .decisions(target.clone(), caller("read"))
         .await
-        .unwrap();
+        .unwrap()
+        .decisions;
     assert!(
         matches!(&decisions[0].outcome, Some(OwnerDecisionOutcome::Decided {text, settled_by: DecisionActor::Pill, ..}) if text == "Wait")
     );
@@ -2421,7 +2422,8 @@ async fn an_unwritten_answer_blocks_another_request_after_reopen() {
     let decisions = service
         .decisions(target.clone(), caller("read"))
         .await
-        .unwrap();
+        .unwrap()
+        .decisions;
     let answered = decisions
         .iter()
         .find(|decision| decision.ask.ask_id == "a".repeat(32))
@@ -2508,7 +2510,8 @@ async fn a_saved_ordinary_answer_is_recovered_before_another_card_reply() {
         .service
         .decisions(app.id.clone(), caller("read"))
         .await
-        .unwrap();
+        .unwrap()
+        .decisions;
     assert!(
         matches!(&decisions[0].outcome, Some(OwnerDecisionOutcome::Decided {text, ..}) if text == "Already answered")
     );
@@ -2775,7 +2778,8 @@ async fn an_injected_answer_recovers_its_record_time_despite_a_failed_audit() {
     let decisions = service
         .decisions(target.clone(), caller("read"))
         .await
-        .unwrap();
+        .unwrap()
+        .decisions;
     assert!(
         matches!(&decisions[0].outcome, Some(OwnerDecisionOutcome::Decided { text, at_ms: 1_700_000_000_500, .. }) if text == "Wait")
     );
@@ -2807,7 +2811,6 @@ async fn an_unconfirmed_steer_blocks_card_replies_and_auto_pick() {
         choice.undo = Some(AskUndo::Easy);
     }
     question.check().unwrap();
-    assert!(question.auto_pick_allowed());
     let previous = service.inner.summaries.load(&target).await.unwrap();
     service
         .inner

@@ -89,7 +89,10 @@ fn asked_attributes(event: Event, conversation: &ConversationId, ask: &OwnerAsk)
             "decision.undo_classes",
             format!("{undo}{}", if differs { ",differ" } else { "" }),
         )
-        .attr("decision.auto_pick.allowed", ask.auto_pick_allowed())
+        .attr(
+            "decision.auto_pick.allowed",
+            ask.auto_pick == Some(nessa_protocol::conversation::view::AutoPick::Allowed),
+        )
 }
 
 /// How `settled` ended.

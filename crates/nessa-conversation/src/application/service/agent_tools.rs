@@ -4,14 +4,14 @@ use super::running::running_turn;
 use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
 use crate::application::{
     AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource, AccessSubject,
-    AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource, RequestShape,
-    ThreadAccess,
+    AgentToolAudit, AgentToolAuditRecord, AgentToolRequest, AgentToolSource, DecisionsRead,
+    RequestShape, ThreadAccess,
 };
 use nessa_auth::domain::PrincipalId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationSummary,
 };
-use nessa_protocol::conversation::view::{DecisionSettings, OwnerAsk, OwnerDecision, RaisedAccess};
+use nessa_protocol::conversation::view::{DecisionSettings, OwnerAsk, RaisedAccess};
 use nessa_sdk::application::agent_execution::sessions::SubmissionEffect;
 use nessa_sdk::domain::agent_execution::executions::Initiator;
 use std::sync::Arc;
@@ -197,8 +197,6 @@ impl ConversationService {
         raising: Option<RaisedAccess>,
     ) -> Result<AccessRequestOutcome, ConversationError> {
         ask.asked_at_ms = self.inner.clock.unix_milliseconds();
-        // Shown as it is kept: nothing screens an ask before the person sees
-        // it yet. Auto-pick's wait counts from here, never from the agent.
         ask.shown_at_ms = Some(ask.asked_at_ms);
         ask.check().map_err(|_| ConversationError::InvalidInput)?;
         let _writes = self.inner.records.summary_writes().lock(conversation).await;
@@ -255,7 +253,7 @@ impl ConversationService {
         &self,
         conversation: ConversationId,
         caller: ConversationCaller,
-    ) -> Result<Vec<OwnerDecision>, ConversationError> {
+    ) -> Result<DecisionsRead, ConversationError> {
         let _admission = self.admit().await?;
         caller.actor()?;
         let record = load_conversation(self.inner.metadata.as_ref(), &conversation)
@@ -263,29 +261,44 @@ impl ConversationService {
             .ok_or(ConversationError::NotFound)?;
         self.access().admit(&record, &caller)?;
         self.repair_decision(&conversation, None).await?;
-        let decisions = self.inner.summaries.decisions(&conversation).await?;
+        let read = self.inner.summaries.decisions(&conversation).await?;
         let access = self.access();
-        let mut mine = Vec::with_capacity(decisions.len());
-        for decision in decisions {
+        let mut decisions = Vec::with_capacity(read.decisions.len());
+        for decision in read.decisions {
             if access
                 .asked_of(&record, decision.ask.asked_of.as_deref(), &caller)?
                 .is_some()
             {
-                mine.push(decision);
+                decisions.push(decision);
             }
         }
-        let mut decisions = mine;
         if decisions.iter().any(|decision| decision.outcome.is_none()) {
             let settings = self
                 .inner
                 .summaries
                 .decision_settings(&caller.organization_id, caller.answerer())
                 .await?;
+            let answerer = ConversationCaller {
+                principal_id: caller.answerer().clone(),
+                person: None,
+                ..caller.clone()
+            };
             for decision in &mut decisions {
-                decision.auto_pick_due_at_ms = decision.auto_pick_due(settings);
+                if decision.outcome.is_none() {
+                    decision.auto_pick_due_at_ms = self.auto_pick_due(
+                        &record,
+                        &decision.ask,
+                        &answerer,
+                        settings,
+                        decision.auto_pick_paused,
+                    )?;
+                }
             }
         }
-        Ok(decisions)
+        Ok(DecisionsRead {
+            decisions,
+            complete: read.complete,
+        })
     }
 
     /// How the caller's decisions behave, as they last set it.
@@ -350,6 +363,7 @@ impl ConversationService {
             .summaries
             .decisions(&conversation)
             .await?
+            .decisions
             .into_iter()
             .find(|decision| decision.ask.ask_id == ask_id && decision.outcome.is_none());
         let Some(waiting) = waiting else {

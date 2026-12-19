@@ -1735,7 +1735,8 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
     }
     throw new Error("Invalid conversation decision state")
   })
-  return { decisions }
+  if (typeof item.complete !== "boolean") throw new Error("Invalid conversation decisions complete")
+  return { decisions, complete: item.complete }
 }
 
 /**

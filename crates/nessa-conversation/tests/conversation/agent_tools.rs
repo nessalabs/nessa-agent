@@ -2312,7 +2312,8 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
         let decisions = service
             .decisions(source.clone(), caller("decisions"))
             .await
-            .unwrap();
+            .unwrap()
+            .decisions;
         assert_eq!(decisions.len(), 2);
         assert_eq!(decisions[0].ask.ask_id, replaced.ask_id);
         assert!(matches!(
@@ -2382,10 +2383,6 @@ async fn ran(provider: &ProviderFactory, execution: &str) {
     .unwrap_or_else(|_| panic!("the agent never ran {execution}"));
 }
 
-/// DSET-001 and DSET-004: a typed reply, an answer from the decision page
-/// and a spoken one each settle the waiting ask through the one settle
-/// path, which records who settled it; a second answer to the same ask
-/// finds it settled and is refused.
 #[cfg(unix)]
 #[tokio::test]
 async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() {
@@ -2434,7 +2431,8 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
                     let decisions = service
                         .decisions(source.clone(), caller("decisions"))
                         .await
-                        .unwrap();
+                        .unwrap()
+                        .decisions;
                     if let Some(outcome) = decisions
                         .into_iter()
                         .find(|decision| decision.ask.ask_id == ask_id)
@@ -2472,31 +2470,23 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
         )
     };
 
-    // chat-reply-settles
     record_ask(&service, metadata.as_ref(), &source, &ask("a")).await;
     settled_send(&service, &source, "typed", "Keep").await;
     assert_eq!(by(settled("a").await), (DecisionActor::Chat, Some(1)));
 
-    // pill-answer-settles
     record_ask(&service, metadata.as_ref(), &source, &ask("b")).await;
     answer("pill", "b", "Rename", None).await.unwrap();
     assert_eq!(by(settled("b").await), (DecisionActor::Pill, Some(0)));
-    // second-writer-finds-it-settled: the same ask answered again is
-    // refused, and the first answer stands.
     assert!(matches!(
         answer("pill-again", "b", "Keep", None).await,
         Err(ConversationError::AskChanged)
     ));
     assert_eq!(by(settled("b").await), (DecisionActor::Pill, Some(0)));
 
-    // by-recorded-for-each-writer: a spoken answer is the voice call's.
     record_ask(&service, metadata.as_ref(), &source, &ask("c")).await;
     answer("spoken", "c", "Keep", Some(true)).await.unwrap();
     assert_eq!(by(settled("c").await), (DecisionActor::Voice, Some(1)));
 
-    // DSET-003 refused-send-waits-again: an answer bound to the ask whose
-    // turn the agent never took does not settle it; the ask still waits,
-    // and the next answer settles it as its own.
     record_ask(&service, metadata.as_ref(), &source, &ask("d")).await;
     let live = service.resolve(&source, &caller("create")).await.unwrap();
     let actor = live
@@ -2529,6 +2519,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
         .decisions(source.clone(), caller("decisions"))
         .await
         .unwrap()
+        .decisions
         .into_iter()
         .find(|decision| decision.ask.ask_id == "d".repeat(32))
         .unwrap();
@@ -2584,6 +2575,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
         .decisions(source.clone(), caller("decisions"))
         .await
         .unwrap()
+        .decisions
         .remove(0);
     assert!(held.auto_pick_paused);
     assert_eq!(held.auto_pick_due_at_ms, None);
@@ -2593,6 +2585,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
             .decisions(source.clone(), caller("decisions"))
             .await
             .unwrap()
+            .decisions
             .remove(0)
             .outcome,
         None
@@ -2669,6 +2662,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
                 .decisions(source, caller("decisions"))
                 .await
                 .unwrap()
+                .decisions
                 .remove(0)
         }
     };
@@ -2714,6 +2708,29 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         .pause_auto_pick(source.clone(), caller("late-pause"), &ask.ask_id, true)
         .await
         .unwrap());
+    let late = service
+        .submit(
+            source.clone(),
+            caller("late-pill"),
+            "late-pill".into(),
+            SubmittedMessage {
+                expected_ask_id: Some(ask.ask_id.clone()),
+                ..message("Keep")
+            },
+            SubmissionMode::Queue,
+        )
+        .await;
+    assert!(
+        matches!(late, Err(ConversationError::AskChanged)),
+        "{late:?}"
+    );
+    assert!(matches!(
+        decision(service.clone()).await.outcome,
+        Some(OwnerDecisionOutcome::Decided {
+            settled_by: DecisionActor::AutoPick,
+            ..
+        })
+    ));
 
     // A pick read as due, whose ask the owner answered before it was sent,
     // sends nothing: the owner's answer stands and the agent gets only it.
@@ -3757,7 +3774,7 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         reason: "It matches the issue.".into(),
         // Not yet due, so nothing answers it during the test.
         asked_at_ms: u64::MAX / 2,
-        shown_at_ms: None,
+        shown_at_ms: Some(4_000_000_000_000),
         access: None,
         summary: None,
         auto_pick: Some(AutoPick::Allowed),
@@ -3780,6 +3797,7 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         .decisions(source.clone(), caller("decisions"))
         .await
         .unwrap()
+        .decisions
         .remove(0);
     assert!(decision.auto_pick_paused);
     assert_eq!(busy(service.clone()).await, 0);

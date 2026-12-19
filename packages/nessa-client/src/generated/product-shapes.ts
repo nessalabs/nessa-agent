@@ -1869,7 +1869,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ConversationDecisionsParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"}},"required":["conversationId"]}',
   ConversationDecisionsResult:
-    '{"type":["object"],"additionalProperties":false,"properties":{"decisions":{"type":["array"],"maxItems":100,"items":{"$ref":"OwnerDecision"}}},"required":["decisions"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"decisions":{"type":["array"],"maxItems":100,"items":{"$ref":"OwnerDecision"}},"complete":{"type":["boolean"]}},"required":["decisions","complete"]}',
   ConversationDeleteParams:
     '{"type":["object"],"additionalProperties":false,"properties":{"conversationId":{"type":["string"],"minLength":36,"maxLength":36,"pattern":"^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$"},"requestId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256}},"required":["conversationId","requestId"]}',
   ConversationDisposition: '{"type":["string"],"enum":["queued","injected","settled"]}',

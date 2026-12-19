@@ -1917,12 +1917,13 @@ it("reads a chat's decisions newest first, and refuses an outcome the ask could 
       },
       { ask: ask(first), outcome: { state: "replaced", by: second, atMs: 7 } },
     ],
+    complete: true,
   }
   const request = vi.fn().mockResolvedValue(listed)
   const api = createConversationApi({ request }, () => "unused")
   await expect(api.decisions(conversationId)).resolves.toEqual(listed)
   expect(request.mock.calls[0]).toEqual(["conversation.decisions", { conversationId }])
-  const waiting = { decisions: [{ ask: ask(first) }] }
+  const waiting = { decisions: [{ ask: ask(first) }], complete: false }
   await expect(
     createConversationApi(
       { request: vi.fn().mockResolvedValue(waiting) },
@@ -1931,7 +1932,7 @@ it("reads a chat's decisions newest first, and refuses an outcome the ask could 
   ).resolves.toEqual(waiting)
   const reading = (decisions: unknown[]) =>
     createConversationApi(
-      { request: vi.fn().mockResolvedValue({ decisions }) },
+      { request: vi.fn().mockResolvedValue({ decisions, complete: true }) },
       () => "unused",
     ).decisions(conversationId)
   for (const [name, bad] of [
@@ -1988,7 +1989,7 @@ it("reads auto-pick on a decision, refuses it where it could not be, and pauses 
   }
   const reading = (decisions: unknown[]) =>
     createConversationApi(
-      { request: vi.fn().mockResolvedValue({ decisions }) },
+      { request: vi.fn().mockResolvedValue({ decisions, complete: true }) },
       () => "unused",
     ).decisions(conversationId)
   const picked = {
@@ -2005,7 +2006,7 @@ it("reads auto-pick on a decision, refuses it where it could not be, and pauses 
     [{ ask, outcome: { ...picked, choice: 1, settledBy: "pill" } }],
     [{ ask, outcome: { state: "withdrawn", atMs: 3 } }],
   ])
-    await expect(reading(decisions)).resolves.toEqual({ decisions })
+    await expect(reading(decisions)).resolves.toEqual({ decisions, complete: true })
   const { autoPick: _, ...unallowed } = ask
   for (const [name, bad] of [
     ["due while paused", [{ ask, autoPickPaused: true, autoPickDueAtMs: 1 }]],

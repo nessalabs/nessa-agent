@@ -5766,8 +5766,6 @@ fn a_conversation_row_is_as_wide_as_the_columns_it_names() {
     );
 }
 
-/// DSET-005: every settled ask of a conversation stays in its decision log;
-/// only a read of it is bounded.
 #[tokio::test]
 async fn spec_dset_005_more_than_a_hundred_decisions_are_kept() {
     use nessa_protocol::conversation::view::{RaisedAccess, MAX_DECISIONS_LISTED};
@@ -5799,7 +5797,16 @@ async fn spec_dset_005_more_than_a_hundred_decisions_are_kept() {
         .unwrap();
     assert_eq!(kept, i64::try_from(asks).unwrap());
     let listed = ConversationSummaries::decisions(&store, &id).await.unwrap();
-    assert_eq!(listed.len(), MAX_DECISIONS_LISTED);
-    // Newest first: the oldest is the one left out of the read.
-    assert_eq!(listed[0].ask.ask_id, format!("{:032x}", asks - 1));
+    assert_eq!(listed.decisions.len(), MAX_DECISIONS_LISTED);
+    assert!(!listed.complete, "the read says older decisions are kept");
+    assert_eq!(listed.decisions[0].ask.ask_id, format!("{:032x}", asks - 1));
+    raw(&path)
+        .execute(
+            "DELETE FROM owner_decisions WHERE conversation_id = ?1 AND ask_id = ?2",
+            params![id.to_string(), format!("{:032x}", 0)],
+        )
+        .unwrap();
+    let whole = ConversationSummaries::decisions(&store, &id).await.unwrap();
+    assert_eq!(whole.decisions.len(), MAX_DECISIONS_LISTED);
+    assert!(whole.complete);
 }

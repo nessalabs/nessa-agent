@@ -2858,6 +2858,7 @@ pub struct DecisionSettings {
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct ConversationDecisionsResult {
     pub decisions: Vec<OwnerDecision>,
+    pub complete: bool,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

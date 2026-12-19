@@ -7201,7 +7201,7 @@
         },
         "paused": {
           "type": "boolean",
-          "description": "True pauses it, false resumes it, counting from when it was asked."
+          "description": "True pauses it, false resumes it, counting from when it was shown."
         }
       },
       "required": ["conversationId", "askId", "paused"]
@@ -7237,7 +7237,7 @@
           "type": "integer",
           "minimum": 60,
           "maximum": 86400,
-          "description": "How long an ask waits for an answer first, from when it was asked."
+          "description": "How long an ask waits for an answer first, from when it was shown."
         }
       },
       "required": ["autoPick", "autoPickAfterSeconds"]
@@ -7245,17 +7245,21 @@
     "ConversationDecisionsResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "A conversation's decisions, newest first: at most 100, an older one going when a newer one is asked.",
+      "description": "A conversation's decisions asked of the caller, newest first: read from the newest 100 the gateway keeps. Every decision is kept until the conversation is deleted.",
       "properties": {
         "decisions": {
-          "x-whole": "crates/nessa-protocol/src/conversation/view.rs#MAX_DECISIONS_LISTED",
           "type": "array",
           "maxItems": 100,
           "items": { "$ref": "#/$defs/OwnerDecision" },
           "description": "Newest first, by when each was asked."
+        },
+        "complete": {
+          "x-continues": "decisions",
+          "type": "boolean",
+          "description": "False when the conversation keeps older decisions than this answer read."
         }
       },
-      "required": ["decisions"]
+      "required": ["decisions", "complete"]
     },
     "ConversationDeleteParams": {
       "type": "object",

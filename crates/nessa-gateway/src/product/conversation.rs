@@ -1378,7 +1378,7 @@ async fn answer(
             }
             "conversation.decisions" => {
                 let params = target_params!(ConversationDecisionsParams);
-                let decisions = service
+                let read = service
                     .decisions(
                         conversation_id(&params.conversation_id)?,
                         caller(frame.id.clone()),
@@ -1387,7 +1387,8 @@ async fn answer(
                 Ok(success(
                     &frame.id,
                     &ConversationDecisionsResult {
-                        decisions: decisions.into_iter().map(wire_decision).collect(),
+                        decisions: read.decisions.into_iter().map(wire_decision).collect(),
+                        complete: read.complete,
                     },
                 ))
             }

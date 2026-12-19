@@ -23,7 +23,7 @@ pub use export::{
 
 use super::catalogue_changes::CatalogueChanges;
 
-use crate::application::{AnswerAttempt, WaitingAutoPick};
+use crate::application::{AnswerAttempt, DecisionsRead, WaitingAutoPick};
 use crate::application::{
     CatalogueChangeWatch, CatalogueDescriptor, CatalogueHead, CatalogueKey, CataloguePage,
     CataloguePageRequest, CatalogueValue, ChangeCursor, Changed, ChangedConversations,
@@ -1925,8 +1925,6 @@ fn to_json(value: &impl serde::Serialize) -> Result<String, ConversationError> {
 /// transaction that records it: the ask it waits on, as a decision still
 /// waiting, and the ask it took down, with how. The settled one is written
 /// first, so the order rows are written in is the order they were asked in:
-/// decisions are listed by it (`rowid`), never by the wall clock, which can
-/// step back. Every decision is kept until its conversation is deleted.
 fn record_decisions(
     transaction: &rusqlite::Transaction<'_>,
     id: &ConversationId,
@@ -2117,7 +2115,7 @@ impl ConversationSummaries for LocalConversationStore {
             Ok(())
         })
     }
-    fn decisions(&self, id: &ConversationId) -> ConversationFuture<'_, Vec<OwnerDecision>> {
+    fn decisions(&self, id: &ConversationId) -> ConversationFuture<'_, DecisionsRead> {
         let id = id.clone();
         self.run(move |connection| {
             let mut statement = connection
@@ -2129,7 +2127,7 @@ impl ConversationSummaries for LocalConversationStore {
                 .map_err(failed)?;
             let rows = statement
                 .query_map(
-                    params![id.to_string(), MAX_DECISIONS_LISTED as i64],
+                    params![id.to_string(), MAX_DECISIONS_LISTED as i64 + 1],
                     |row| {
                         Ok((
                             row.get::<_, String>(0)?,
@@ -2140,7 +2138,12 @@ impl ConversationSummaries for LocalConversationStore {
                 )
                 .map_err(failed)?;
             let mut decisions = Vec::new();
-            for row in rows {
+            let mut complete = true;
+            for (index, row) in rows.enumerate() {
+                if index == MAX_DECISIONS_LISTED {
+                    complete = false;
+                    break;
+                }
                 let (ask, outcome, paused) = row.map_err(failed)?;
                 // A row that does not read back as what was written is left
                 // out, as a damaged summary's ask is: one bad row never hides
@@ -2170,7 +2173,10 @@ impl ConversationSummaries for LocalConversationStore {
                     auto_pick_due_at_ms: None,
                 });
             }
-            Ok(decisions)
+            Ok(DecisionsRead {
+                decisions,
+                complete,
+            })
         })
     }
     fn asks_waiting(&self) -> ConversationFuture<'_, Vec<(ConversationId, PrincipalId)>> {

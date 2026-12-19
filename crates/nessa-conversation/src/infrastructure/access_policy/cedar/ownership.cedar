@@ -71,7 +71,6 @@ when {
 // person's own conversation a question that names no one is its owner's; on
 // a group's every question names the member it is for. A question a shared
 // turn asked names the person it is shared with, never the owner
-// (`share.decision_settle`).
 @id("owner.decision_settle")
 permit (
     principal is NessaConversation::Person,

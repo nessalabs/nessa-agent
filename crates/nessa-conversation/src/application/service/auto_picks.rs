@@ -3,17 +3,9 @@
 //! wait is answered for them with that choice.
 //!
 //! The gateway owns the deadline, not a window: the wait counts from when the
-//! ask was shown, so it fires with every window closed and, after a restart,
-//! at once for one that came due while the gateway was down. Auto-pick is
-//! one of `decision.settle`'s writers (`settle.rs`): it sends the
-//! recommended choice as the owner's own message, from [`AUTO_PICK_SURFACE`]
-//! under the ask's own action id ([`auto_pick_action`]), naming the ask it
-//! answers, through the same submission a person's answer takes. The policy
-//! decides there, under the summary lock, whether it may still pick; one
-//! that did not reach the agent leaves the ask waiting, to be tried later.
 use super::{
-    ConversationCaller, ConversationError, ConversationService, Reach, SubmissionMode,
-    SubmittedMessage, Writer,
+    load_conversation, ConversationCaller, ConversationError, ConversationService, Reach,
+    SubmissionMode, SubmittedMessage, Writer,
 };
 use crate::application::WaitingAutoPick;
 use crate::timer::clock;
@@ -76,8 +68,18 @@ impl ConversationService {
         }
         let mut next = MOST_BETWEEN_LOOKS;
         for waiting in waiting {
-            let Some(due) = waiting.ask.auto_pick_due(waiting.settings) else {
-                continue;
+            let due = match self.waiting_due(&waiting).await {
+                Ok(Some(due)) => due,
+                Ok(None) => continue,
+                Err(error) => {
+                    tracing::warn!(
+                        conversation = %waiting.conversation,
+                        ?error,
+                        "whether auto-pick may answer could not be decided"
+                    );
+                    next = next.min(READ_RETRY);
+                    continue;
+                }
             };
             let retry = self.auto_pick_retry_at(&waiting.ask.ask_id);
             let at = due.max(retry.unwrap_or(0));
@@ -103,11 +105,25 @@ impl ConversationService {
         next
     }
 
-    /// Send `waiting`'s recommended choice as its owner's message, naming
-    /// its ask, if `decision.settle` still lets auto-pick settle it. One the
-    /// policy refuses now (answered, paused, not due, settings changed) is
-    /// left alone; one the agent's chat refused before taking it waits, to
-    /// be tried later; one it may have stands.
+    async fn waiting_due(
+        &self,
+        waiting: &WaitingAutoPick,
+    ) -> Result<Option<u64>, ConversationError> {
+        let Some(record) =
+            load_conversation(self.inner.metadata.as_ref(), &waiting.conversation).await?
+        else {
+            return Ok(None);
+        };
+        let person = ConversationCaller {
+            organization_id: waiting.organization.clone(),
+            principal_id: waiting.owner.clone(),
+            surface_id: AUTO_PICK_SURFACE.to_owned(),
+            action_id: auto_pick_action(&waiting.ask.ask_id),
+            person: None,
+        };
+        self.auto_pick_due(&record, &waiting.ask, &person, waiting.settings, false)
+    }
+
     pub(crate) async fn auto_pick(
         &self,
         waiting: &WaitingAutoPick,

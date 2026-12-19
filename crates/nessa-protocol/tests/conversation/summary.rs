@@ -550,61 +550,21 @@ fn an_ask_kept_before_details_reads_back() {
     assert_eq!(ask, asked("0123456789abcdef0123456789abcdef", 5));
 }
 
-/// An ask is picked for its owner only when the agent allowed it and its
-/// recommended choice is easy to undo, while it waits unpaused and the
-/// owner's auto-pick is on; the pick's text names that choice the way an
-/// answer does, and says why it was sent.
 #[test]
-fn auto_pick_is_due_only_for_an_allowed_easy_choice_and_names_it() {
-    use crate::conversation::view::{DecisionSettings, OwnerDecision};
+fn auto_pick_deadline_counts_from_shown_and_the_pick_names_its_choice() {
+    use crate::conversation::view::DecisionSettings;
     let mut ask = asked("a", 10_000);
     let on = DecisionSettings {
         auto_pick: true,
         auto_pick_after_seconds: 300,
     };
-    let decision = |ask: &OwnerAsk| OwnerDecision {
-        ask: ask.clone(),
-        outcome: None,
-        auto_pick_paused: false,
-        auto_pick_due_at_ms: None,
-    };
-    assert_eq!(decision(&ask).auto_pick_due(on), None);
-    ask.auto_pick = Some(AutoPick::Allowed);
-    ask.choices[0].undo = Some(AskUndo::Costly);
-    assert_eq!(decision(&ask).auto_pick_due(on), None);
-    ask.choices[0].undo = Some(AskUndo::Easy);
-    // The wait counts from when the ask was shown, so one never shown is
-    // never due.
-    assert_eq!(decision(&ask).auto_pick_due(on), None);
+    assert_eq!(ask.auto_pick_deadline(on), None);
     ask.shown_at_ms = Some(10_000);
-    assert_eq!(decision(&ask).auto_pick_due(on), Some(310_000));
+    assert_eq!(ask.auto_pick_deadline(on), Some(310_000));
     ask.shown_at_ms = Some(70_000);
-    assert_eq!(decision(&ask).auto_pick_due(on), Some(370_000));
-    ask.shown_at_ms = Some(10_000);
-    assert_eq!(
-        decision(&ask).auto_pick_due(DecisionSettings {
-            auto_pick: false,
-            ..on
-        }),
-        None
-    );
-    let paused = OwnerDecision {
-        auto_pick_paused: true,
-        ..decision(&ask)
-    };
-    assert_eq!(paused.auto_pick_due(on), None);
-    let answered = OwnerDecision {
-        outcome: Some(OwnerDecisionOutcome::answered(
-            &ask,
-            "No",
-            20_000,
-            DecisionActor::Chat,
-        )),
-        ..decision(&ask)
-    };
-    assert_eq!(answered.auto_pick_due(on), None);
-    ask.auto_pick = Some(AutoPick::Never);
-    assert_eq!(decision(&ask).auto_pick_due(on), None);
+    assert_eq!(ask.auto_pick_deadline(on), Some(370_000));
+    ask.auto_pick = Some(AutoPick::Allowed);
+    ask.choices[0].undo = Some(AskUndo::Easy);
 
     let text = ask.auto_pick_text(300).unwrap();
     assert_eq!(

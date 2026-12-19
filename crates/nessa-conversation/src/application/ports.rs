@@ -736,9 +736,7 @@ pub trait ConversationSummaries: Send + Sync {
     /// gone is not an error.
     fn erase(&self, id: &ConversationId) -> ConversationFuture<'_, ()>;
     /// What the conversation's agents asked the owner and what became of
-    /// each, newest first: the ones each [`Self::record`] asked and settled,
-    /// at most [`MAX_DECISIONS_LISTED`]. Gone with the summary.
-    fn decisions(&self, id: &ConversationId) -> ConversationFuture<'_, Vec<OwnerDecision>>;
+    fn decisions(&self, id: &ConversationId) -> ConversationFuture<'_, DecisionsRead>;
     /// Every decision still waiting whose auto-pick nobody paused, with its
     /// conversation's owner and their settings: what auto-pick looks at.
     fn auto_picks_waiting(&self) -> ConversationFuture<'_, Vec<WaitingAutoPick>>;
@@ -773,9 +771,13 @@ pub trait ConversationSummaries: Send + Sync {
 pub struct AnswerAttempt {
     pub execution: ExecutionId,
     pub actor: ActionContext,
-    /// The writer `decision.settle` admitted: what the ask is settled as
-    /// once the agent has the answer.
     pub settled_by: DecisionActor,
+}
+
+#[derive(Clone, Debug, Default, PartialEq, Eq)]
+pub struct DecisionsRead {
+    pub decisions: Vec<OwnerDecision>,
+    pub complete: bool,
 }
 
 /// A decision auto-pick may answer: still waiting, not paused, with who owns

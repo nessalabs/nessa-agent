@@ -44,6 +44,9 @@ use nessa_auth::domain::{
 };
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::conversation::view::{
+    AskUndo, AutoPick, DecisionActor, DecisionSettings, OwnerAsk,
+};
 use std::collections::HashMap;
 
 /// Who is asking.
@@ -464,21 +467,15 @@ pub struct RequestShape<'a> {
     /// The gateway binds team chats to team profiles.
     pub team_profiles: bool,
     pub thread_access: Option<ThreadAccess>,
-    /// For `decision.settle`, who is settling and, for auto-pick, the facts
-    /// its rule reads.
     pub settle: Option<SettleFact>,
 }
 
-/// Who is settling an ask, as `decision.settle` reads it.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SettleFact {
-    /// The writer's word: `chat`, `pill`, `voice`, `auto_pick`, ...
-    pub actor: &'static str,
+    pub actor: DecisionActor,
     pub auto_pick: Option<AutoPickFact>,
 }
 
-/// What auto-pick's rule reads about the ask, the person's settings and
-/// the time, all as they are under the summary lock.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct AutoPickFact {
     pub agent_allowed: bool,
@@ -487,8 +484,21 @@ pub struct AutoPickFact {
     pub setting_on: bool,
     pub paused: bool,
     pub now_ms: u64,
-    /// When the wait is over; `None` when it has no end (not shown yet).
     pub due_ms: Option<u64>,
+}
+
+impl AutoPickFact {
+    pub fn of(ask: &OwnerAsk, settings: DecisionSettings, paused: bool, now_ms: u64) -> Self {
+        Self {
+            agent_allowed: ask.auto_pick == Some(AutoPick::Allowed),
+            recommended_easy: ask.recommended_undo() == Some(AskUndo::Easy),
+            access: ask.access.is_some(),
+            setting_on: settings.auto_pick,
+            paused,
+            now_ms,
+            due_ms: ask.auto_pick_deadline(settings),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -829,9 +839,6 @@ impl<'a> OwnerAccess<'a> {
     }
 
     /// The policy's yes when a question on `conversation` asked of
-    /// `asked_of` is `caller`'s to see and answer (`decision.settle`, with no
-    /// writer named), `None` when it is not. The only way to an [`AskedOf`]
-    /// besides [`Self::may_settle`].
     ///
     /// # Errors
     /// `Unavailable` when the policy could not decide.
@@ -844,12 +851,6 @@ impl<'a> OwnerAccess<'a> {
         self.settle(conversation, asked_of, caller, None)
     }
 
-    /// The policy's yes when `caller`, as the writer `fact` names, may
-    /// settle the question on `conversation` asked of `asked_of`
-    /// (`decision.settle`).
-    ///
-    /// # Errors
-    /// `Unavailable` when the policy could not decide.
     pub fn may_settle(
         &self,
         conversation: &Conversation,

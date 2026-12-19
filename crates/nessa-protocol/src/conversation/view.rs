@@ -1027,8 +1027,6 @@ pub struct OwnerAsk {
     pub reason: String,
     /// When it was asked, in Unix milliseconds.
     pub asked_at_ms: u64,
-    /// When it was shown to the person, in Unix milliseconds; auto-pick's
-    /// wait counts from here. `None` while it is not shown yet.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub shown_at_ms: Option<u64>,
     /// Set when the ask is an agent's request to raise the chat's access
@@ -1418,27 +1416,11 @@ impl OwnerAsk {
         Ok(())
     }
 
-    /// Whether its recommended choice may be picked for the person when
-    /// nobody answers in time: it is not an access ask, the agent allowed
-    /// it, and that choice is easy to undo.
-    pub fn auto_pick_allowed(&self) -> bool {
-        self.auto_pickable()
-            && self.auto_pick == Some(AutoPick::Allowed)
-            && self.recommended_is_easy_to_undo()
-    }
-
-    /// When auto-pick's wait under `settings` is over: counted from when
-    /// the ask was shown, so an ask not shown yet has none. `None` too when
-    /// auto-pick is off. Whether it may then pick is `decision.settle`'s.
-    pub fn auto_pick_due(&self, settings: DecisionSettings) -> Option<u64> {
-        if !settings.auto_pick || !self.auto_pick_allowed() {
-            return None;
-        }
+    pub fn auto_pick_deadline(&self, settings: DecisionSettings) -> Option<u64> {
         self.shown_at_ms
             .map(|shown| shown.saturating_add(u64::from(settings.auto_pick_after_seconds) * 1000))
     }
 
-    /// The recommended choice's undo, as the policy reads it.
     pub fn recommended_undo(&self) -> Option<AskUndo> {
         self.choices
             .get(usize::from(self.recommended))
@@ -1460,8 +1442,6 @@ pub const DEFAULT_AUTO_PICK_SECONDS: u32 = 5 * 60;
 
 /// How an owner's decisions behave, kept for them on the gateway: whether an
 /// ask the agent allowed it on is answered with its recommended choice after
-/// `auto_pick_after_seconds` with no answer
-/// ([`OwnerAsk::auto_pick_allowed`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DecisionSettings {
     pub auto_pick: bool,
@@ -1496,8 +1476,6 @@ pub const MAX_DECISION_ANSWER_BYTES: usize = 1024;
 /// control character is written `\u00XX`), and still fits.
 pub const MAX_DECISION_OUTCOME_JSON_BYTES: usize = 8192;
 
-/// Most decisions `conversation.decisions` lists, newest first. The
-/// decision log keeps every one; this bounds one answer.
 pub const MAX_DECISIONS_LISTED: usize = 100;
 
 /// One question an agent asked the owner, and what became of it: still
@@ -1520,17 +1498,6 @@ pub struct OwnerDecision {
     pub auto_pick_due_at_ms: Option<u64>,
 }
 
-impl OwnerDecision {
-    /// When auto-pick answers this decision under `settings`: still waiting,
-    /// allowed by its agent, not paused, and auto-pick on.
-    pub fn auto_pick_due(&self, settings: DecisionSettings) -> Option<u64> {
-        if self.outcome.is_some() || self.auto_pick_paused {
-            return None;
-        }
-        self.ask.auto_pick_due(settings)
-    }
-}
-
 /// How an ask stopped waiting.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(
@@ -1548,7 +1515,6 @@ pub enum OwnerDecisionOutcome {
         /// `". "` and a note.
         choice: Option<u8>,
         at_ms: u64,
-        /// Who settled it, through `decision.settle`.
         settled_by: DecisionActor,
     },
     /// A newer ask, `by`, took its place before anyone answered.
@@ -1559,7 +1525,6 @@ pub enum OwnerDecisionOutcome {
 }
 
 impl OwnerDecisionOutcome {
-    /// `ask` answered by `settled_by` with a message saying `text` at `at_ms`.
     pub fn answered(ask: &OwnerAsk, text: &str, at_ms: u64, settled_by: DecisionActor) -> Self {
         let said = text.trim();
         // The label said in full, else the longest one the text opens with
@@ -1599,22 +1564,18 @@ impl OwnerDecisionOutcome {
 /// and in the decision it settles.
 pub const AUTO_PICK_SURFACE: &str = "auto-pick";
 
-/// Who settled an ask through `decision.settle`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum DecisionActor {
-    /// A message the person typed in the chat.
     Chat,
-    /// An answer from the decision page that names its ask.
     Pill,
-    /// An answer from a voice call that names its ask.
     Voice,
-    /// The recommended choice, sent for the person once the wait was over.
     AutoPick,
 }
 
 impl DecisionActor {
-    /// Its word on the wire and in the policy.
+    pub const ALL: [DecisionActor; 4] = [Self::Chat, Self::Pill, Self::Voice, Self::AutoPick];
+
     pub fn as_str(self) -> &'static str {
         match self {
             Self::Chat => "chat",

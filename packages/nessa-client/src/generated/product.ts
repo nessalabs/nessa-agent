@@ -2711,7 +2711,7 @@ export interface ConversationPauseAutoPickParams {
   conversationId: string
   /** The waiting ask. */
   askId: string
-  /** True pauses it, false resumes it, counting from when it was asked. */
+  /** True pauses it, false resumes it, counting from when it was shown. */
   paused: boolean
 }
 /** Whether it changed: false when the ask is no longer waiting, or was already so. */
@@ -2725,13 +2725,15 @@ export interface ConversationDecisionSettingsParams {}
 export interface DecisionSettings {
   /** Whether the recommended choice is picked when nobody answers in time. */
   autoPick: boolean
-  /** How long an ask waits for an answer first, from when it was asked. */
+  /** How long an ask waits for an answer first, from when it was shown. */
   autoPickAfterSeconds: number
 }
-/** A conversation's decisions, newest first: at most 100, an older one going when a newer one is asked. */
+/** A conversation's decisions asked of the caller, newest first: read from the newest 100 the gateway keeps. Every decision is kept until the conversation is deleted. */
 export interface ConversationDecisionsResult {
   /** Newest first, by when each was asked. */
   decisions: OwnerDecision[]
+  /** False when the conversation keeps older decisions than this answer read. */
+  complete: boolean
 }
 /** Delete a conversation permanently: stop it, ask its agent to delete the agent's own session, record who deleted it, and erase its history, uploads and summary. Audit evidence is retained. The identity is never reused: its owner's later commands on it answer conversation_deleted, except deleting it again, and anyone else is told conversation_not_found. A repeat of the deciding request — the same principal, surface and requestId — is answered applied true, any other delete by its owner applied false; either repeat first carries on an erasure that has not finished. conversation_erasure_incomplete and audit_unavailable mean the conversation is deleted and its erasure did not finish; deleting again, and each gateway start, tries again. Any other error from a delete means only that it is not known whether the conversation was deleted: list it, or delete again. */
 export interface ConversationDeleteParams {

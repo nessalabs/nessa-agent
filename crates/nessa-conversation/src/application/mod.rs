@@ -331,11 +331,11 @@ pub use ports::{
     ConversationFileLinkCause, ConversationFileLinkState, ConversationFuture, ConversationListing,
     ConversationModeApplication, ConversationModeAudit, ConversationModeAuditPhase,
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
-    ConversationRepository, ConversationSummaries, CreationCount, HeldRange, HeldRangeError,
-    ListedConversation, ListedConversations, ObservationCursor, ObservedConversations,
-    OwnerTransfer, RuntimeReadiness, SentFrom, SubmittedArtifact, SubmittedFile, SubmittedImage,
-    SubmittedMessage, SubmittedUpload, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns,
-    WaitingAutoPick,
+    ConversationRepository, ConversationSummaries, CreationCount, DecisionsRead, HeldRange,
+    HeldRangeError, ListedConversation, ListedConversations, ObservationCursor,
+    ObservedConversations, OwnerTransfer, RuntimeReadiness, SentFrom, SubmittedArtifact,
+    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UnfinishedDeletions,
+    UnfinishedMark, UnfinishedTurns, WaitingAutoPick,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{

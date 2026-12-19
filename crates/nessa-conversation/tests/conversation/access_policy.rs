@@ -23,6 +23,7 @@ use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{
     ConversationApprovalMode, ConversationId, ConversationModelId,
 };
+use nessa_protocol::conversation::view::DecisionActor;
 use std::sync::atomic::{AtomicUsize, Ordering};
 
 #[test]
@@ -3360,8 +3361,6 @@ mod shares_policy;
 #[path = "sandboxes_policy.rs"]
 mod sandboxes_policy;
 
-/// DSET-002: `decision.settle` admits auto-pick only when every condition
-/// holds, and the person's own writers whatever auto-pick's are.
 #[test]
 fn spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy() {
     use crate::application::{AutoPickFact, SettleFact};
@@ -3384,38 +3383,34 @@ fn spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy() {
         now_ms: 400_000,
         due_ms: Some(310_000),
     };
-    let settles = |actor: &'static str, auto_pick: Option<AutoPickFact>| {
+    let settles = |actor: DecisionActor, auto_pick: Option<AutoPickFact>| {
         access
             .may_settle(&record, None, &caller, SettleFact { actor, auto_pick })
             .unwrap()
             .is_some()
     };
-    // auto-pick-when-due
-    assert!(settles("auto_pick", Some(due)));
+    assert!(settles(DecisionActor::AutoPick, Some(due)));
     assert!(settles(
-        "auto_pick",
+        DecisionActor::AutoPick,
         Some(AutoPickFact {
             now_ms: 310_000,
             ..due
         })
     ));
-    // auto-pick-refused-early: before the wait from shownAtMs is over, or
-    // with no end to it because the ask was never shown.
     assert!(!settles(
-        "auto_pick",
+        DecisionActor::AutoPick,
         Some(AutoPickFact {
             now_ms: 309_999,
             ..due
         })
     ));
     assert!(!settles(
-        "auto_pick",
+        DecisionActor::AutoPick,
         Some(AutoPickFact {
             due_ms: None,
             ..due
         })
     ));
-    // auto-pick-refused-hard-choice, and each other condition alone.
     for refused in [
         AutoPickFact {
             recommended_easy: false,
@@ -3438,12 +3433,17 @@ fn spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy() {
             ..due
         },
     ] {
-        assert!(!settles("auto_pick", Some(refused)), "{refused:?}");
+        assert!(
+            !settles(DecisionActor::AutoPick, Some(refused)),
+            "{refused:?}"
+        );
     }
-    assert!(!settles("auto_pick", None));
-    // The person's writers are not held to auto-pick's conditions.
-    for actor in ["chat", "pill", "voice"] {
-        assert!(settles(actor, None), "{actor}");
+    assert!(!settles(DecisionActor::AutoPick, None));
+    for actor in DecisionActor::ALL
+        .into_iter()
+        .filter(|actor| *actor != DecisionActor::AutoPick)
+    {
+        assert!(settles(actor, None), "{actor:?}");
         assert!(
             settles(
                 actor,
@@ -3452,7 +3452,7 @@ fn spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy() {
                     ..due
                 })
             ),
-            "{actor}"
+            "{actor:?}"
         );
     }
 }

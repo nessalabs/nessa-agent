@@ -204,9 +204,6 @@ impl ConversationSummary {
             settled: None,
         }
     }
-    /// The same summary with ask `ask_id` settled as decided by
-    /// `settled_by` with a message saying `text` at `at_ms`. Auto-pick sends
-    /// the recommended choice and nothing else. Any other ask stays.
     #[must_use]
     pub fn answering(
         mut self,
