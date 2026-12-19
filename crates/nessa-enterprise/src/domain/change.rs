@@ -530,7 +530,11 @@ fn invite_org(
     expires_at_ms: u64,
     facts: &ChangeFacts<'_>,
 ) -> Step {
-    let issued_by = facts.actor.person()?.clone();
+    let issued_by = match facts.actor {
+        Actor::Person(person) => Some(person.clone()),
+        Actor::Authority => None,
+        Actor::Organization(_) => return Err(Refusal::NotPermitted),
+    };
     if draft.is_of_one() {
         return Err(Refusal::EnterpriseOfOne);
     }

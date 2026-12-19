@@ -89,6 +89,9 @@ nessa-agent#1884.
 - **ENTORG-024**: The organization's link reaches a served authority only through one client, which answers as the in-process adapters do for the same authority answer: retries outlasted by contention are `Busy`, an unavailable store, a holder lost after lookup and any broken transport are `Unreachable`, a missing holder is `NotJoined` or `NotHeld`, and every refusal is `Refused` with its code. The link's own rules hold over it unchanged.
   Required scenarios: same-answers-as-in-process, transport-down-unreachable, busy-after-retries, holder-gone-after-lookup-unreachable, malformed-answer-unreachable, unauthenticated-refused, pinned-from-invite, wrong-tls-root-unreachable, join-port-mapping
 
+- **ENTORG-025**: `nessa enterprise serve` keeps every record, audit entry and key across a restart. Only the replica that holds the deployment lease answers writes or signs views; a replica that lost it answers `unavailable` and writes nothing. A frame it cannot decode gets no frame back; a caller it cannot prove is `unauthenticated`; a proven caller Cedar refuses is `forbidden`. `nessa enterprise found` founds an enterprise once and refuses an id already used.
+  Required scenarios: restart-keeps-records, deposed-replica-writes-nothing, standby-takes-over, found-once, views-signed-by-the-keyring, http-answers-per-case
+
 - **ENTORG-026** [model]: The authority's audit records every rotation of its view key with who asked for it. A rotate-key run appends RotationAsked naming its operator and the key it read before it rotates, and KeyRotated naming that ask after; a rotation a crashed run left is settled at the next run's start against the newest open ask from the same key, keeping that ask's operator, or recorded as found with no operator, and every ask still open is settled as deposed. The store gives each entry its number and time, appends only under its fence (SQLite and Postgres answer `Deposed` to a writer whose epoch was raised past; the in-memory store has no fence), and refuses an entry that would make an impossible history: a settlement naming a missing or settled ask, another operator or another starting key, an ask with no operator, a found rotation with an operator but no ask, a second rotation from a key already audited, or a KeyRotated whose keyring revision does not move forward. A batch of entries, such as a reconcile plan, is written whole or not at all. This holds assuming every run reconciles before it rotates, so a rotation leaves the keyring's kept chain only after it is audited.
   Model rules: enterprise-authority-rotation-audit#EveryRotationAudited, enterprise-authority-rotation-audit#InitiatorNeverInvented, enterprise-authority-rotation-audit#EveryRotationAttributed, enterprise-authority-rotation-audit#AuditNamesOnlyMade, enterprise-authority-rotation-audit#DeposedNeverAudits, enterprise-authority-rotation-audit#SettledOnce
   Required scenarios: ask-then-rotated-memory, ask-then-rotated-sqlite, ask-then-rotated-postgres, impossible-refused-memory, impossible-refused-sqlite, impossible-refused-postgres, kept-after-reopen-sqlite, kept-after-reopen-postgres, deposed-appends-nothing-sqlite, deposed-appends-nothing-postgres, reconcile-settles-a-crashed-run-memory, reconcile-settles-a-crashed-run-sqlite, reconcile-settles-a-crashed-run-postgres, codec-round-trip
@@ -112,7 +115,7 @@ nessa-agent#1884.
 - [ ] `authority` `nessa enterprise rotate-key` records each rotation (from, to, keyring revisions, initiator) in the authority's audit (ENT-1c-viii-b).
 - [x] `model` AuthorityLeaveFinish with negative controls: the due time stamped in the record at the leave, finish only past it, views stamped before their read (E1c, PR ENT-1c-i).
 - [x] `authority` the leave due time and repeat leave `Unchanged` on every store (E1c, PR ENT-1c-i).
-- [ ] `authority` `nessa enterprise serve` and `nessa enterprise found` (ENT-1c-vi, ENTORG-025); the embedded enterprise of one on the gateway's SQL store is E3's first pull request (contracts section 2).
+- [x] `authority` `nessa enterprise serve` and `nessa enterprise found` (ENT-1c-vi, ENTORG-025); the embedded enterprise of one on the gateway's SQL store is E3's first pull request (contracts section 2).
 - [ ] `authority` serve finishes leaves when they are due, under the lease (ENT-1c-vii, ENTORG-020's scenarios).
 - [ ] `stress` the eval world runs serve and the stand-in is deleted (ENT-1c-ix).
 - [x] `contracts` the contracts every remaining E1 piece builds against: caller proof, invite token and fingerprint, the organization ports' move and their one answer mapping, the `nessa enterprise` commands, the rotation audit entry, serve's eval surface, and the product methods for invite, join, admins, people and the directory (contracts sections 2, 5, 6, 7 and 10, PR ENT-1c-c).
@@ -277,6 +280,16 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   functions over `AuthorityCalls::answer`), unreachable on transport/TLS/malformed
   faults, busy after retries, holder-gone-after-lookup unreachable, unauthenticated
   refused, invite-token pinning, wrong TLS root rejected, and `JoinTarget` mapping.
+- ENTORG-025: `spec_entorg_025_*` in `crates/nessa-enterprise/tests/serve_authority.rs`
+  run `serve_on` over fenced `SqlEnterpriseStore` (SQLite) and persistent
+  `AuthoritySigner::ensure` keyrings with mTLS client certificates, verifying
+  record/audit/key persistence across restart, deposed replica refusal and
+  zero writes under both the SQL epoch fence and lease-loss flag, standby
+  takeover at a higher epoch, found-once refusal on duplicate enterprise id,
+  views signed by the persistent keyring, raw HTTP 400 on undecodable frames,
+  HTTP 200 error frames for `unauthenticated`/`forbidden`/`unavailable`, mTLS
+  rejection of untrusted client certs, and `OidcAdminSessions` nonce, `azp`,
+  `nbf`, and 10-minute `iat` verification.
 - ENTORG-027: model `CallerProof`
   (`docs/state/services/enterprise/caller-proof.md`; probe
   `scripts/state-docs/probes/caller-proof.mjs`: each of the seven controls

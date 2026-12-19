@@ -1256,7 +1256,14 @@
           "$ref": "#/$defs/OrgName"
         },
         "issuedBy": {
-          "$ref": "#/$defs/PersonId"
+          "oneOf": [
+            {
+              "$ref": "#/$defs/PersonId"
+            },
+            {
+              "type": "null"
+            }
+          ]
         },
         "expiresAtMs": {
           "$ref": "#/$defs/Milliseconds"

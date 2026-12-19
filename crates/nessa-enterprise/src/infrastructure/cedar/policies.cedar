@@ -60,3 +60,10 @@ permit (
     action == NessaEnterprise::Action::"finishLeave",
     resource is NessaEnterprise::Organization
 );
+
+@id("authority.invite")
+permit (
+    principal is NessaEnterprise::Authority,
+    action == NessaEnterprise::Action::"invite",
+    resource is NessaEnterprise::Enterprise
+);

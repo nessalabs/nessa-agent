@@ -131,7 +131,7 @@ pub enum InviteStatus {
 pub struct Invite {
     pub(crate) id: InviteId,
     pub(crate) organization_name: OrgName,
-    pub(crate) issued_by: PersonId,
+    pub(crate) issued_by: Option<PersonId>,
     pub(crate) expires_at_ms: u64,
     pub(crate) state: InviteState,
 }
@@ -145,8 +145,8 @@ impl Invite {
         &self.organization_name
     }
 
-    pub fn issued_by(&self) -> &PersonId {
-        &self.issued_by
+    pub fn issued_by(&self) -> Option<&PersonId> {
+        self.issued_by.as_ref()
     }
 
     pub fn expires_at_ms(&self) -> u64 {

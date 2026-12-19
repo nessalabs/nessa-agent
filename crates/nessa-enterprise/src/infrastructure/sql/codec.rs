@@ -50,7 +50,7 @@ struct StoredOrg {
 struct StoredInvite {
     id: String,
     organization_name: String,
-    issued_by: String,
+    issued_by: Option<String>,
     expires_at_ms: u64,
     state: String,
 }
@@ -418,7 +418,7 @@ fn stored_record(record: &EnterpriseRecord) -> StoredRecord {
             .map(|invite| StoredInvite {
                 id: text(&invite.id),
                 organization_name: text(&invite.organization_name),
-                issued_by: text(&invite.issued_by),
+                issued_by: invite.issued_by.as_ref().map(text),
                 expires_at_ms: invite.expires_at_ms,
                 state: invite.state.as_str().to_owned(),
             })
@@ -481,7 +481,7 @@ fn record(stored: StoredRecord) -> Decoded<EnterpriseRecord> {
                 Invite {
                     id,
                     organization_name: domain(OrgName::new(invite.organization_name))?,
-                    issued_by: person_id(invite.issued_by)?,
+                    issued_by: invite.issued_by.map(person_id).transpose()?,
                     expires_at_ms: milliseconds(invite.expires_at_ms)?,
                     state: parse_enum(&InviteState::ALL, &invite.state, InviteState::as_str)?,
                 },
@@ -1065,7 +1065,7 @@ mod tests {
                 Invite {
                     id: InviteId::new("inv-1").unwrap(),
                     organization_name: OrgName::new("Org three").unwrap(),
-                    issued_by: pid(1),
+                    issued_by: Some(pid(1)),
                     expires_at_ms: 1_000,
                     state: InviteState::Withdrawn,
                 },
@@ -1217,7 +1217,7 @@ mod tests {
                 Invite {
                     id,
                     organization_name: OrgName::new("Org").unwrap(),
-                    issued_by: pid(1),
+                    issued_by: Some(pid(1)),
                     expires_at_ms: 9,
                     state,
                 },

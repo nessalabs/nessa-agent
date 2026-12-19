@@ -84,10 +84,10 @@ pub(super) struct HostedSignIn {
 /// One HTTPS client; loopback HTTP is allowed so a test provider can run
 /// beside the gateway.
 #[derive(Clone)]
-struct Https(reqwest::Client);
+pub(super) struct Https(reqwest::Client);
 
 impl Https {
-    fn new() -> Result<Self, String> {
+    pub(super) fn new() -> Result<Self, String> {
         install_tls_backend();
         reqwest::Client::builder()
             .connect_timeout(CALL_TIMEOUT / 2)

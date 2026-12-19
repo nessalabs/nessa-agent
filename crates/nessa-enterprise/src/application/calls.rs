@@ -283,6 +283,90 @@ impl AuthorityCalls {
         &self.authority
     }
 
+    pub async fn invite_as_authority(
+        &self,
+        enterprise: &EnterpriseId,
+        organization_name: OrgName,
+        expires_at_ms: Milliseconds,
+        now_ms: u64,
+    ) -> Answer {
+        self.issue_invite(
+            enterprise,
+            &Actor::Authority,
+            None,
+            organization_name,
+            expires_at_ms,
+            now_ms,
+        )
+        .await
+    }
+
+    async fn issue_invite(
+        &self,
+        enterprise: &EnterpriseId,
+        actor: &Actor,
+        expected: Option<Revision>,
+        organization_name: OrgName,
+        expires_at_ms: Milliseconds,
+        now_ms: u64,
+    ) -> Answer {
+        let Ok(issued_at_ms) = Milliseconds::new(now_ms) else {
+            return error(ErrorCode::Malformed, "invalid clock reading");
+        };
+        let Ok(view_key) = self.signer.current_key().await else {
+            return error(
+                ErrorCode::Unavailable,
+                "the authority's signing key is unavailable",
+            );
+        };
+        let enterprise_name = match self.store.read(enterprise).await {
+            Ok(Some(record)) => record.name().clone(),
+            Ok(None) => return error(ErrorCode::UnknownEnterprise, "no such enterprise"),
+            Err(_) => return unread(),
+        };
+        let invite = self.authority.ids().invite_id();
+        let change = Change::Invite {
+            invite: invite.clone(),
+            organization_name: organization_name.clone(),
+            expires_at_ms,
+        };
+        let (answer, conflict_code) = match expected {
+            Some(revision) => (
+                self.authority
+                    .apply(enterprise, revision, actor, &change)
+                    .await,
+                ErrorCode::Conflict,
+            ),
+            None => (
+                self.authority
+                    .apply_current(enterprise, actor, &change)
+                    .await,
+                ErrorCode::Busy,
+            ),
+        };
+        match answer {
+            StoreAnswer::Committed(revision) => {
+                let invite_ref = InviteRef::of(&invite);
+                let token = InviteToken {
+                    enterprise: enterprise.clone(),
+                    enterprise_name,
+                    invite,
+                    organization_name,
+                    expires_at_ms,
+                    issued_at_ms,
+                    authority: self.address.clone(),
+                    view_key,
+                };
+                Answer::Invited {
+                    revision,
+                    invite: invite_ref,
+                    token: Box::new(token),
+                }
+            }
+            other => written(other, conflict_code, Target::Named),
+        }
+    }
+
     pub async fn answer(&self, caller: &Caller, call: Call, now_ms: u64) -> Answer {
         match (caller, call) {
             (
@@ -316,56 +400,15 @@ impl AuthorityCalls {
                 organization_name,
                 expires_at_ms,
             } => {
-                let Ok(issued_at_ms) = Milliseconds::new(now_ms) else {
-                    return error(ErrorCode::Malformed, "invalid clock reading");
-                };
-                let Ok(view_key) = self.signer.current_key().await else {
-                    return error(
-                        ErrorCode::Unavailable,
-                        "the authority's signing key is unavailable",
-                    );
-                };
-                let enterprise_name = match self.store.read(enterprise).await {
-                    Ok(Some(record)) => record.name().clone(),
-                    Ok(None) => return error(ErrorCode::UnknownEnterprise, "no such enterprise"),
-                    Err(_) => return unread(),
-                };
-                let invite = self.authority.ids().invite_id();
-                let change = Change::Invite {
-                    invite: invite.clone(),
-                    organization_name: organization_name.clone(),
+                self.issue_invite(
+                    enterprise,
+                    &Actor::Person(person.clone()),
+                    Some(expected),
+                    organization_name,
                     expires_at_ms,
-                };
-                let answer = self
-                    .authority
-                    .apply(
-                        enterprise,
-                        expected,
-                        &Actor::Person(person.clone()),
-                        &change,
-                    )
-                    .await;
-                match answer {
-                    StoreAnswer::Committed(revision) => {
-                        let invite_ref = InviteRef::of(&invite);
-                        let token = InviteToken {
-                            enterprise: enterprise.clone(),
-                            enterprise_name,
-                            invite,
-                            organization_name,
-                            expires_at_ms,
-                            issued_at_ms,
-                            authority: self.address.clone(),
-                            view_key,
-                        };
-                        Answer::Invited {
-                            revision,
-                            invite: invite_ref,
-                            token: Box::new(token),
-                        }
-                    }
-                    other => written(other, ErrorCode::Conflict, Target::Named),
-                }
+                    now_ms,
+                )
+                .await
             }
             AdminChange::WithdrawInvite { invite: invite_ref } => {
                 let record = match self.store.read(enterprise).await {
