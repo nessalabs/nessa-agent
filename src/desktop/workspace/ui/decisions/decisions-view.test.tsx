@@ -115,7 +115,12 @@ async function open(
         {
           ask: item,
           askedAtMs: 1,
-          outcome: { state: "decided", atMs: 2, text: sent.text },
+          outcome: {
+            state: "decided",
+            settledBy: "chat" as const,
+            atMs: 2,
+            text: sent.text,
+          },
         },
       ]
     },
@@ -300,7 +305,12 @@ it.each(["waiting", "replaced", "missing", "auto", "different", "withdrawn"] as 
         {
           ask: ask("three", "no"),
           askedAtMs: 2,
-          outcome: { state: "decided", atMs: 3, text: "No one" },
+          outcome: {
+            state: "decided",
+            settledBy: "chat" as const,
+            atMs: 3,
+            text: "No one",
+          },
         },
         ...(state === "missing"
           ? []
@@ -312,7 +322,8 @@ it.each(["waiting", "replaced", "missing", "auto", "different", "withdrawn"] as 
                   state === "auto" || state === "different"
                     ? {
                         state: "decided" as const,
-                        ...(state === "auto" ? { auto: true as const } : {}),
+                        settledBy:
+                          state === "auto" ? ("auto_pick" as const) : ("chat" as const),
                         atMs: 2,
                         text: state === "auto" ? "No one" : "Yes one",
                       }
@@ -572,7 +583,12 @@ function manualDecision() {
             {
               ask: ask("one", "easy"),
               askedAtMs: 1,
-              outcome: { state: "decided" as const, atMs: 2, text: "No one" },
+              outcome: {
+                state: "decided" as const,
+                settledBy: "chat" as const,
+                atMs: 2,
+                text: "No one",
+              },
             },
           ]
         : [],
@@ -719,9 +735,9 @@ it.each([
               askedAtMs: 1,
               outcome: {
                 state: "decided" as const,
+                settledBy: path === "auto" ? ("auto_pick" as const) : ("chat" as const),
                 atMs: 2,
                 text: path === "different words" ? "Yes one" : "No one",
-                ...(path === "auto" ? { auto: true as const } : {}),
               },
             },
           ],

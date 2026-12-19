@@ -127,6 +127,7 @@ impl ConversationService {
     ) -> Result<OwnerAsk, VoiceReadFailure> {
         self.decisions(id.clone(), caller.clone())
             .await?
+            .decisions
             .into_iter()
             .find(|decision| decision.outcome.is_none() && decision.ask.ask_id == ask_id)
             .map(|decision| decision.ask)

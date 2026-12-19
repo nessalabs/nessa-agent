@@ -56,6 +56,11 @@ fn the_list_schema_states_the_bounds_the_summary_rules_keep() {
             .as_u64(),
         Some(MAX_CATALOGUE_ENTRIES as u64)
     );
+    assert_eq!(
+        schema["$defs"]["ConversationDecisionsResult"]["properties"]["decisions"]["maxItems"]
+            .as_u64(),
+        Some(nessa_protocol::conversation::view::MAX_DECISIONS_LISTED as u64)
+    );
 }
 
 #[test]

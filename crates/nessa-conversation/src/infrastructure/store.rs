@@ -23,7 +23,7 @@ pub use export::{
 
 use super::catalogue_changes::CatalogueChanges;
 
-use crate::application::{AnswerAttempt, WaitingAutoPick};
+use crate::application::{AnswerAttempt, DecisionsRead, WaitingAutoPick};
 use crate::application::{
     CatalogueChangeWatch, CatalogueDescriptor, CatalogueHead, CatalogueKey, CataloguePage,
     CataloguePageRequest, CatalogueValue, ChangeCursor, Changed, ChangedConversations,
@@ -55,7 +55,8 @@ use nessa_protocol::conversation::domain::{
     ConversationTitle,
 };
 use nessa_protocol::conversation::view::{
-    DecisionSettings, OwnerAsk, OwnerDecision, OwnerDecisionOutcome, MAX_DECISIONS_KEPT,
+    DecisionActor, DecisionSettings, OwnerAsk, OwnerDecision, OwnerDecisionOutcome,
+    MAX_DECISIONS_LISTED,
 };
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::domain::agent_execution::executions::ExecutionId;
@@ -1920,12 +1921,6 @@ fn to_json(value: &impl serde::Serialize) -> Result<String, ConversationError> {
     serde_json::to_string(value).map_err(|_| ConversationError::InvalidInput)
 }
 
-/// Keep in `id`'s decisions what `summary` asks and settles, in the
-/// transaction that records it: the ask it waits on, as a decision still
-/// waiting, and the ask it took down, with how. The settled one is written
-/// first, so the order rows are written in is the order they were asked in:
-/// decisions are listed and trimmed by it (`rowid`), never by the wall clock,
-/// which can step back. Only the newest [`MAX_DECISIONS_KEPT`] are kept.
 fn record_decisions(
     transaction: &rusqlite::Transaction<'_>,
     id: &ConversationId,
@@ -1950,16 +1945,6 @@ fn record_decisions(
             )
             .map_err(failed)?;
     }
-    if let (true, Some(ask)) = (summary.reopened(), summary.ask()) {
-        // Auto-pick's answer that never reached the agent is taken back.
-        transaction
-            .cached_execute(
-                "UPDATE owner_decisions SET outcome = NULL, auto_pick_paused_at_ms = NULL
-                 WHERE conversation_id = ?1 AND ask_id = ?2",
-                params![id.to_string(), ask.ask_id],
-            )
-            .map_err(failed)?;
-    }
     if let Some(ask) = summary.ask() {
         transaction
             .cached_execute(
@@ -1972,16 +1957,6 @@ fn record_decisions(
                     stored_time(ask.asked_at_ms)?,
                     to_json(ask)?,
                 ],
-            )
-            .map_err(failed)?;
-    }
-    if summary.ask().is_some() || summary.settled().is_some() {
-        transaction
-            .cached_execute(
-                "DELETE FROM owner_decisions WHERE conversation_id = ?1 AND ask_id NOT IN (
-                     SELECT ask_id FROM owner_decisions WHERE conversation_id = ?1
-                     ORDER BY rowid DESC LIMIT ?2)",
-                params![id.to_string(), MAX_DECISIONS_KEPT as i64],
             )
             .map_err(failed)?;
     }
@@ -2004,6 +1979,7 @@ impl ConversationSummaries for LocalConversationStore {
                 actor.principal_id(),
                 actor.surface_id(),
                 actor.request_id(),
+                attempt.settled_by,
             ))?;
             let changed = connection
                 .cached_execute(
@@ -2036,13 +2012,19 @@ impl ConversationSummaries for LocalConversationStore {
                 .map_err(failed)?;
             saved
                 .map(|saved| {
-                    let (execution, principal, surface, request): (String, String, String, String) =
-                        serde_json::from_str(&saved).map_err(|_| ConversationError::Metadata)?;
+                    let (execution, principal, surface, request, settled_by): (
+                        String,
+                        String,
+                        String,
+                        String,
+                        DecisionActor,
+                    ) = serde_json::from_str(&saved).map_err(|_| ConversationError::Metadata)?;
                     Ok(AnswerAttempt {
                         execution: ExecutionId::new(execution)
                             .map_err(|_| ConversationError::Metadata)?,
                         actor: ActionContext::new(principal, surface, request)
                             .map_err(|_| ConversationError::Metadata)?,
+                        settled_by,
                     })
                 })
                 .transpose()
@@ -2129,7 +2111,7 @@ impl ConversationSummaries for LocalConversationStore {
             Ok(())
         })
     }
-    fn decisions(&self, id: &ConversationId) -> ConversationFuture<'_, Vec<OwnerDecision>> {
+    fn decisions(&self, id: &ConversationId) -> ConversationFuture<'_, DecisionsRead> {
         let id = id.clone();
         self.run(move |connection| {
             let mut statement = connection
@@ -2140,16 +2122,24 @@ impl ConversationSummaries for LocalConversationStore {
                 )
                 .map_err(failed)?;
             let rows = statement
-                .query_map(params![id.to_string(), MAX_DECISIONS_KEPT as i64], |row| {
-                    Ok((
-                        row.get::<_, String>(0)?,
-                        row.get::<_, Option<String>>(1)?,
-                        row.get::<_, bool>(2)?,
-                    ))
-                })
+                .query_map(
+                    params![id.to_string(), MAX_DECISIONS_LISTED as i64 + 1],
+                    |row| {
+                        Ok((
+                            row.get::<_, String>(0)?,
+                            row.get::<_, Option<String>>(1)?,
+                            row.get::<_, bool>(2)?,
+                        ))
+                    },
+                )
                 .map_err(failed)?;
             let mut decisions = Vec::new();
-            for row in rows {
+            let mut complete = true;
+            for (index, row) in rows.enumerate() {
+                if index == MAX_DECISIONS_LISTED {
+                    complete = false;
+                    break;
+                }
                 let (ask, outcome, paused) = row.map_err(failed)?;
                 // A row that does not read back as what was written is left
                 // out, as a damaged summary's ask is: one bad row never hides
@@ -2179,7 +2169,10 @@ impl ConversationSummaries for LocalConversationStore {
                     auto_pick_due_at_ms: None,
                 });
             }
-            Ok(decisions)
+            Ok(DecisionsRead {
+                decisions,
+                complete,
+            })
         })
     }
     fn asks_waiting(&self) -> ConversationFuture<'_, Vec<(ConversationId, PrincipalId)>> {

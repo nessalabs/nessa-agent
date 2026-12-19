@@ -2310,6 +2310,8 @@ export interface OwnerAsk {
   reason: string
   /** When it was asked, in Unix milliseconds. */
   askedAtMs: number
+  /** When it was shown to the person, in Unix milliseconds; auto-pick's wait counts from here. Absent while it is not shown yet. */
+  shownAtMs?: number
   /** Present when the ask is an agent's request to raise the chat's access (request_access). The question and the choices are Nessa's own: Approve, which a client carries out as the person's own conversation.setApprovalMode to mode before sending the label, and Not now, the recommended one. A client draws it as the red access card, and nothing may pick for the person. */
   access?: OwnerAskAccess
   /** One line under the question with what the card is about. */
@@ -2358,7 +2360,7 @@ export interface OwnerDecision {
   /** While it waits: when auto-pick sends the recommended choice for the owner, in Unix milliseconds. Absent when it will not: the agent did not allow it, the owner turned auto-pick off, or paused it. */
   autoPickDueAtMs?: number
 }
-/** How an ask stopped waiting: decided by the owner's message, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation. */
+/** How an ask stopped waiting: decided, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation. */
 export const OwnerDecisionState = {
   Decided: "decided",
   Replaced: "replaced",
@@ -2366,18 +2368,18 @@ export const OwnerDecisionState = {
 } as const
 export type OwnerDecisionState =
   (typeof OwnerDecisionState)[keyof typeof OwnerDecisionState]
-/** How an ask stopped waiting. A decided one carries the owner's message as text, and choice when that message names one; a replaced one carries by; a withdrawn one carries neither. */
+/** How an ask stopped waiting. A decided one carries the answer as text, choice when it names one, and settledBy; a replaced one carries by; a withdrawn one carries none of them. */
 export interface OwnerDecisionOutcome {
   /** Decided, replaced or withdrawn. */
   state: OwnerDecisionState
-  /** Decided: the owner's message, trimmed and cut on a character boundary to 1024 bytes. The whole message is in the conversation. */
+  /** The answer as sent, trimmed and cut on a character boundary to 1024 bytes. The whole message is in the conversation. */
   text?: string
   /** Decided: index into the ask's choices of the one the message names, its label or its label then ". " and a note. Absent when the message is the owner's own words. */
   choice?: number
   /** Replaced: the askId of the ask that took its place. */
   by?: string
-  /** Decided: auto-pick sent the recommended choice for the owner, because nobody answered in time. Absent when the owner answered. */
-  auto?: true
+  /** Decided: who settled it through decision.settle. chat is a message typed in the chat; pill and voice an answer naming its ask from the decision page or a voice call; auto_pick the recommended choice sent once the wait was over. */
+  settledBy?: "chat" | "pill" | "voice" | "auto_pick"
   /** When it stopped waiting, in Unix milliseconds. */
   atMs: number
 }
@@ -2709,7 +2711,7 @@ export interface ConversationPauseAutoPickParams {
   conversationId: string
   /** The waiting ask. */
   askId: string
-  /** True pauses it, false resumes it, counting from when it was asked. */
+  /** True pauses it, false resumes it, counting from when it was shown. */
   paused: boolean
 }
 /** Whether it changed: false when the ask is no longer waiting, or was already so. */
@@ -2723,13 +2725,15 @@ export interface ConversationDecisionSettingsParams {}
 export interface DecisionSettings {
   /** Whether the recommended choice is picked when nobody answers in time. */
   autoPick: boolean
-  /** How long an ask waits for an answer first, from when it was asked. */
+  /** How long an ask waits for an answer first, from when it was shown. */
   autoPickAfterSeconds: number
 }
-/** A conversation's decisions, newest first: at most 100, an older one going when a newer one is asked. */
+/** A conversation's decisions asked of the caller, newest first: read from the newest 100 the gateway keeps. Every decision is kept until the conversation is deleted. */
 export interface ConversationDecisionsResult {
   /** Newest first, by when each was asked. */
   decisions: OwnerDecision[]
+  /** False when the conversation keeps older decisions than this answer read. */
+  complete: boolean
 }
 /** Delete a conversation permanently: stop it, ask its agent to delete the agent's own session, record who deleted it, and erase its history, uploads and summary. Audit evidence is retained. The identity is never reused: its owner's later commands on it answer conversation_deleted, except deleting it again, and anyone else is told conversation_not_found. A repeat of the deciding request — the same principal, surface and requestId — is answered applied true, any other delete by its owner applied false; either repeat first carries on an erasure that has not finished. conversation_erasure_incomplete and audit_unavailable mean the conversation is deleted and its erasure did not finish; deleting again, and each gateway start, tries again. Any other error from a delete means only that it is not known whether the conversation was deleted: list it, or delete again. */
 export interface ConversationDeleteParams {

@@ -51,6 +51,7 @@ mod reply_styles;
 mod resource_shares;
 mod running;
 mod scheduled_messages;
+mod settle;
 mod settled_turns;
 mod submission_settlement;
 pub use artifact_comments::{
@@ -155,8 +156,8 @@ use nessa_protocol::conversation::view::{
     ConversationObservationCursor, ConversationPermission, ConversationQuestion,
     ConversationQuestionEntry, ConversationReorderOutcome, ConversationReviewEntry,
     ConversationReviewKind, ConversationRuntime, ConversationSelectionView,
-    ConversationStartupFailure, ConversationStartupFailureCode, ConversationView, ListedPlan,
-    SubmissionReceipt, AUTO_PICK_SURFACE,
+    ConversationStartupFailure, ConversationStartupFailureCode, ConversationView, DecisionActor,
+    ListedPlan, SubmissionReceipt,
 };
 use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
 use nessa_sdk::application::agent_execution::commands::MutationPlan;
@@ -821,6 +822,9 @@ impl SubmitFailure {
             Self::Asked(error) => Reach::of_asked(error),
         }
     }
+    pub(super) fn is_ask_changed(&self) -> bool {
+        matches!(self, Self::NotAsked(ConversationError::AskChanged))
+    }
     /// The answer, whatever it got to: a task that failed, or the gateway
     /// retiring, is [`ConversationError::Unavailable`].
     fn into_error(self) -> ConversationError {
@@ -1359,15 +1363,6 @@ struct Inner {
     /// Asks auto-pick could not send, with when to try again and how many
     /// tries failed: kept here only, so a restart tries each at once.
     auto_pick_failures: std::sync::Mutex<HashMap<String, (u64, u32)>>,
-    /// Conversations with an auto-pick recorded and not yet sent, and
-    /// whether a person wrote there since (`auto_picks.rs`).
-    picks_in_flight: std::sync::Mutex<HashMap<ConversationId, bool>>,
-    /// Person messages on their way in, by conversation: one already on its
-    /// way when a pick is recorded counts as written after it.
-    persons_writing: std::sync::Mutex<HashMap<ConversationId, usize>>,
-    /// Picks that never reached the agent and could not be taken back yet,
-    /// by ask: tried again on auto-pick's next look.
-    auto_pick_takebacks: std::sync::Mutex<HashMap<String, auto_picks::RecordedPick>>,
     /// One open `decision` span per waiting ask (`decision_traces.rs`).
     decision_traces: decision_traces::DecisionTraces,
     /// Settlement plans that did not commit. The schedule database holds the
@@ -2047,9 +2042,6 @@ impl ConversationService {
                 schedule_wakeup: Arc::new(Notify::new()),
                 auto_pick_wakeup: Notify::new(),
                 auto_pick_failures: std::sync::Mutex::default(),
-                picks_in_flight: std::sync::Mutex::default(),
-                persons_writing: std::sync::Mutex::default(),
-                auto_pick_takebacks: std::sync::Mutex::default(),
                 decision_traces: decision_traces::DecisionTraces::default(),
                 reconcile_retry_owed: std::sync::Mutex::default(),
                 submit_retry_owed: std::sync::Mutex::default(),
@@ -5571,35 +5563,43 @@ impl ConversationService {
             if writer.is_app() && !known && !idle {
                 return Err(ConversationError::TurnRunning.into());
             }
-            let personal = caller.surface_id != AUTO_PICK_SURFACE && writer.is_person();
-            let _ordinary_writing =
-                (personal && expected_ask_id.is_none()).then(|| service.person_writing(&id));
-            let answered = match &origin {
-                Some(origin) if personal => match service
-                    .waiting_ask_answered(
+            let spoken = sent_from.as_ref().is_some_and(|from| from.spoken);
+            let settler = writer
+                .is_person()
+                .then(|| {
+                    settle::settle_actor(
+                        origin.as_ref().and_then(|o| o.as_ref()),
+                        expected_ask_id.as_deref(),
+                        spoken,
+                    )
+                })
+                .flatten();
+            let settling = match settler {
+                Some(settler) => match service
+                    .settle_waiting_ask(
                         &id,
-                        origin.as_ref(),
+                        settler,
                         &caller,
                         initiation.initiator(),
                         expected_ask_id.as_deref(),
                     )
                     .await
                 {
-                    Ok(answer) => answer,
-                    Err(error) if expected_ask_id.is_some() => return Err(error.into()),
-                    Err(error) => {
-                        tracing::warn!(%id, ?error, "the waiting ask could not be read");
-                        None
-                    }
+                    Ok(settling) => settling,
+                    Err(error) => return Err(error.into()),
                 },
-                _ => None,
+                None => None,
             };
-            if expected_ask_id.is_some() && answered.is_none() {
+            if expected_ask_id.is_some() && settling.is_none() {
                 return Err(ConversationError::AskChanged.into());
             }
-            let (answered, mut answer_writes) =
-                answered.map(turn_origins::AnsweredAsk::into_parts).unzip();
-            if let Some(ask) = answered.as_deref() {
+            let (answered, mut answer_writes) = settling
+                .map(|settling| {
+                    let (ask, settler, writes) = settling.into_parts();
+                    ((ask, settler), writes)
+                })
+                .unzip();
+            if let Some((ask, settler)) = answered.as_ref() {
                 service
                     .inner
                     .summaries
@@ -5609,13 +5609,11 @@ impl ConversationService {
                         AnswerAttempt {
                             execution: execution.clone(),
                             actor: actor.clone(),
+                            settled_by: *settler,
                         },
                     )
                     .await?;
             }
-            let _answer_writing = expected_ask_id
-                .as_ref()
-                .map(|_| service.person_writing(&id));
             // Past every refusal that takes nothing (M10's recheck above, and
             // `turn_running`): a message admitted while idle takes what is
             // held, and from here they are its own. A release or an end finds
@@ -5791,7 +5789,14 @@ impl ConversationService {
             // the list never shows the message and the question still up.
             if !known && !writer.is_internal() {
                 service
-                    .summarize_message(&id, &message, answered.as_deref(), answer_writes)
+                    .summarize_message(
+                        &id,
+                        &message,
+                        answered
+                            .as_ref()
+                            .map(|(ask, settler)| (ask.as_str(), *settler)),
+                        answer_writes,
+                    )
                     .await;
             }
             match delivery {
@@ -6237,10 +6242,6 @@ impl ConversationService {
         OwnerAccess::new(self.inner.access_policy.as_ref())
     }
 
-    /// Whether a question on `record` asked of `asked_of` is shown to
-    /// `caller`, as the policy decides (`ask.answer`). One that cannot be
-    /// decided is not shown. Showing only: an answer takes the
-    /// [`AskedOf`] itself.
     pub(super) fn ask_is_for(
         &self,
         record: &Conversation,
@@ -6393,7 +6394,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         message: &UserMessage,
-        answered: Option<&str>,
+        answered: Option<(&str, DecisionActor)>,
         writes: Option<OwnedMutexGuard<()>>,
     ) {
         let at_ms = self.inner.clock.unix_milliseconds();
@@ -6405,7 +6406,12 @@ impl ConversationService {
         self.change_summary(id, writes, |previous| {
             Some(
                 ConversationSummary::after_message(previous, message.text_str(), first_file, at_ms)
-                    .answering(answered, message.text_str(), false, at_ms),
+                    .answering(
+                        answered.map(|(ask, _)| ask),
+                        message.text_str(),
+                        answered.map_or(DecisionActor::Chat, |(_, settler)| settler),
+                        at_ms,
+                    ),
             )
         })
         .await;

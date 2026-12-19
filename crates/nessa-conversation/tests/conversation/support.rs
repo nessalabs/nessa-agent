@@ -1510,12 +1510,6 @@ impl ConversationSummaries for MemorySummaries {
                 use nessa_protocol::conversation::view::OwnerDecision;
                 let mut decisions = self.decisions.lock().unwrap();
                 let kept = decisions.entry(id.clone()).or_default();
-                if let (true, Some(ask)) = (summary.reopened(), summary.ask()) {
-                    if let Some(kept) = kept.iter_mut().find(|kept| kept.ask.ask_id == ask.ask_id) {
-                        kept.outcome = None;
-                        kept.auto_pick_paused = false;
-                    }
-                }
                 if let Some(ask) = summary.ask() {
                     if !kept.iter().any(|kept| kept.ask.ask_id == ask.ask_id) {
                         kept.push(OwnerDecision {
@@ -1554,15 +1548,20 @@ impl ConversationSummaries for MemorySummaries {
     fn decisions(
         &self,
         id: &ConversationId,
-    ) -> ConversationFuture<'_, Vec<nessa_protocol::conversation::view::OwnerDecision>> {
-        let kept = self
+    ) -> ConversationFuture<'_, crate::application::DecisionsRead> {
+        let decisions = self
             .decisions
             .lock()
             .unwrap()
             .get(id)
             .map(|kept| kept.iter().rev().cloned().collect())
             .unwrap_or_default();
-        Box::pin(async move { Ok(kept) })
+        Box::pin(async move {
+            Ok(crate::application::DecisionsRead {
+                decisions,
+                complete: true,
+            })
+        })
     }
     fn asks_waiting(
         &self,
