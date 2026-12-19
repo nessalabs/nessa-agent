@@ -1,9 +1,4 @@
 // @vitest-environment jsdom
-/**
- * A browser ask drawn where the person sees it: the slim bar above the
- * agent's tab answers the same review as the chat card, and a step whose
- * result records an answer folds to one line read from that result.
- */
 import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
@@ -95,7 +90,6 @@ it("[BROWSER-038|test|bar-answers-the-card] the bar on the agent's tab answers t
     "person",
     "once",
   ])
-  // The review is gone from the chat once answered: the card and the bar go together.
   await act(async () => {
     store.dispatch(
       workspaceActions.transcriptLoaded({

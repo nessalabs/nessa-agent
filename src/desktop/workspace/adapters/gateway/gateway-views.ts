@@ -507,7 +507,6 @@ const approvalOrigins: {
   }),
 }
 
-/** What a browser review asks, as the window keeps it. */
 function browserAsk(asked: NonNullable<ConversationPermission["browser"]>): BrowserAsk {
   return {
     tool: asked.tool,

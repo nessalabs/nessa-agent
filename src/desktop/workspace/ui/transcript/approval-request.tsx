@@ -270,11 +270,6 @@ export function ApprovalActions({
   onAnswer: (option: ApprovalOption, at: number) => void
   /** Each answer's tooltip, where the card offers one (its shortcut, say). */
   tips?: Partial<Record<ApprovalChoice, TooltipAttributes>>
-  /**
-   * Draw the always answer in the review's own words, where those words say
-   * what the remembered rule covers ("Always allow using expenses.test"),
-   * as a browser card's do; otherwise every card says "Always allow".
-   */
   alwaysNamed?: boolean
 }) {
   const denies = options.filter((option) => option.choice === "deny")

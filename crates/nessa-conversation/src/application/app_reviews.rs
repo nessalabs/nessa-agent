@@ -536,8 +536,6 @@ impl AppReviews {
         self.admit_review(epoch, permission_id, app, review)
     }
 
-    /// [`Self::open`] for a review of one of Nessa's browser tools, which
-    /// also shows `browser`: what the tool would read, open or do.
     #[allow(clippy::too_many_arguments)]
     pub fn open_browser(
         self: &Arc<Self>,
@@ -916,7 +914,6 @@ pub fn fits(
     )) <= MAX_APP_REVIEW_BYTES
 }
 
-/// [`fits`] for a browser review that also shows `browser`.
 pub fn fits_browser(
     permission_id: &str,
     ask: ReviewAsk,
@@ -940,7 +937,6 @@ pub fn fits_browser(
     )) <= MAX_APP_REVIEW_BYTES
 }
 
-/// The domain tool a browser review is about, the one table both ways.
 pub const fn domain_browser_tool(tool: ConversationBrowserTool) -> BrowserTool {
     match tool {
         ConversationBrowserTool::BrowserTabs => BrowserTool::Tabs,
@@ -951,7 +947,6 @@ pub const fn domain_browser_tool(tool: ConversationBrowserTool) -> BrowserTool {
     }
 }
 
-/// The typed tool for a domain tool, as a review carries it.
 pub const fn conversation_browser_tool(tool: BrowserTool) -> ConversationBrowserTool {
     match tool {
         BrowserTool::Tabs => ConversationBrowserTool::BrowserTabs,
@@ -962,21 +957,15 @@ pub const fn conversation_browser_tool(tool: BrowserTool) -> ConversationBrowser
     }
 }
 
-/// The tool name a browser review shows, the same name the agent called.
 pub const fn browser_tool_name(tool: ConversationBrowserTool) -> &'static str {
     domain_browser_tool(tool).name()
 }
 
-/// A browser review's answers, worded with what a remembered allow saves:
-/// the tool's use of the one site the gateway would keep. The tab list
-/// offers no remembered allow, as no rule may keep one.
 fn browser_options(
     ask: ReviewAsk,
     browser: &ConversationBrowserAsk,
 ) -> Vec<(&'static str, String, ConversationPermissionOptionEffect)> {
     let tool = domain_browser_tool(browser.tool);
-    // Worded from the rule the allow would save (`BrowserTool::rule_tool`):
-    // a screenshot saves the read rule, so it says reading too.
     let saved = tool.rule_tool();
     let verb = if saved == BrowserTool::Read.name() {
         "reading"
@@ -1049,8 +1038,6 @@ fn review_of(
     }
 }
 
-/// `review` as a browser review: its answers worded from what a remembered
-/// allow saves, and `browser` shown.
 fn browser_review(
     review: ConversationPermission,
     ask: ReviewAsk,

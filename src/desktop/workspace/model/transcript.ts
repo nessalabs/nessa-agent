@@ -60,11 +60,6 @@ export interface StepPart {
   readonly diff?: StepDiff
   readonly steps?: readonly StepPart[]
   readonly stepsCut?: boolean
-  /**
-   * A browser tool call that asked the person first: which tool, how its
-   * result says the ask was answered, and the site it was about. The folded
-   * line under the step reads only this.
-   */
   readonly browser?: {
     readonly tool: BrowserTool
     readonly answered: BrowserAnswered
@@ -504,7 +499,6 @@ export interface Approval {
   readonly ask: ApprovalAsk
   /** Present when this review answers itself if nobody does. */
   readonly deadline?: ApprovalDeadline
-  /** Present for a review of one of Nessa's browser tools: what it asks. */
   readonly browser?: BrowserAsk
 }
 

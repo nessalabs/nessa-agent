@@ -1347,8 +1347,6 @@ pub fn site_host(url: &PageUrl) -> Option<String> {
     Site::parse(&host).map(|_| host)
 }
 
-/// The site an answered act was about, beside its answer, so the folded line
-/// names the site the review checked rather than the agent's arguments.
 fn with_site(mut value: Value, site: Option<String>) -> Value {
     if let (Some(site), Some(object)) = (site, value.as_object_mut()) {
         object

@@ -561,47 +561,32 @@ pub struct ConversationPermission {
     /// Present when this review answers itself if nobody does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deadline: Option<ConversationPermissionDeadline>,
-    /// Present for a review of one of Nessa's browser tools: what it would
-    /// read, open or do, as the gateway checks it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub browser: Option<ConversationBrowserAsk>,
 }
-/// What a browser review asks, typed, so a surface words it without reading
-/// `arguments_json`.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationBrowserAsk {
     pub tool: ConversationBrowserTool,
-    /// The site a remembered allow would cover, as the gateway saves it.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub site: Option<String>,
-    /// For `browser_tabs`: the sites whose tabs the agent would see.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub sites: Vec<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub tab: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub document: Option<String>,
-    /// For `browser_navigate` and `browser_act`: the effect's request id, the
-    /// one the host keeps what the card showed under.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub request: Option<String>,
-    /// For `browser_navigate`: the page to open, without query or fragment.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<ConversationBrowserStep>,
-    /// For `browser_read`, `browser_screenshot` and `browser_tabs`: the tabs
-    /// the agent would be shown, as the gateway's own tab listing gives them
-    /// (cleaned title and site), at most `MAX_BROWSER_CARD_TABS`.
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tabs: Vec<ConversationBrowserTab>,
 }
-/// The most tabs a browser card lists; the rest are counted in the head.
 pub const MAX_BROWSER_CARD_TABS: usize = 16;
-/// The most characters of a tab's title a browser card shows.
 pub const MAX_BROWSER_TAB_TITLE_CHARS: usize = 120;
-/// One tab a browser card shows: its cleaned title and its site.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationBrowserTab {
@@ -617,8 +602,6 @@ pub enum ConversationBrowserTool {
     BrowserNavigate,
     BrowserAct,
 }
-/// One step of a `browser_act` review. Typed or chosen text is clipped to
-/// `MAX_BROWSER_STEP_TEXT_CHARS` characters, `omitted` counting the rest.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationBrowserStep {

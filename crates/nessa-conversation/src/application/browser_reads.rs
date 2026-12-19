@@ -46,8 +46,6 @@ pub enum BrowserAnswer {
     },
 }
 
-/// How the person answered the card a call waited on, as its result says
-/// it: the one record a surface folds the card into.
 pub fn asked_word(choice: ReviewChoice) -> Option<&'static str> {
     choice.asked()
 }
@@ -59,8 +57,6 @@ pub fn with_asked(mut value: Value, asked: Option<&'static str>) -> Value {
     value
 }
 
-/// How a refusal code says the ask went, for a tool result that carries no
-/// answer of its own: a denial, or a review that ended unanswered.
 pub fn asked_of_refusal(code: &str) -> Option<&'static str> {
     match code {
         "denied" => ReviewChoice::Denied.asked(),
@@ -144,8 +140,6 @@ impl ReviewChoice {
         }
     }
 
-    /// How a tool result tells the agent and the window the ask was
-    /// answered; a review never shown records none.
     pub const fn asked(self) -> Option<&'static str> {
         match self {
             Self::Allowed => Some("allowed_once"),
@@ -190,12 +184,9 @@ pub struct ReadReviewShown {
     pub tool: &'static str,
     pub tab: Option<String>,
     pub sites: Vec<String>,
-    /// The tabs the card shows, from the same snapshot the gateway checks.
     pub tabs: Vec<ConversationBrowserTab>,
 }
 
-/// A tab as a card shows it: the title the host published, clipped, and the
-/// host the grant is about. A title the listing would refuse is left out.
 fn card_tab(title: &str, host: &str) -> Option<ConversationBrowserTab> {
     if title.chars().any(char::is_control) {
         return None;

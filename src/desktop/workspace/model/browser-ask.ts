@@ -17,11 +17,6 @@ export interface BrowserStep {
   readonly deltaY?: number
 }
 
-/**
- * What a browser review asks, as the gateway checks it. `site` is the one a
- * remembered allow would keep; `sites` the tab list's; `tab`, `document` and
- * `request` the page and the effect an act is about.
- */
 export interface BrowserAsk {
   readonly tool: BrowserTool
   readonly site?: string
@@ -31,22 +26,18 @@ export interface BrowserAsk {
   readonly request?: string
   readonly url?: string
   readonly steps: readonly BrowserStep[]
-  /** The tabs the agent would be shown, as the gateway's own listing gave them. */
   readonly tabs: readonly BrowserCardTab[]
 }
 
-/** One tab a card shows: its cleaned title and its site. */
 export interface BrowserCardTab {
   readonly title: string
   readonly site: string
 }
 
-/** The host of an address, or `null` for text that is not one. */
 export function hostOf(url: string): string | null {
   return URL.canParse(url) ? new URL(url).hostname : null
 }
 
-/** What the page said element N is, for the person. */
 export interface BrowserElement {
   readonly element: number
   readonly role: string
@@ -59,10 +50,8 @@ export type BrowserSaid = readonly (string | { readonly name: string })[]
 
 const named = (name: string) => ({ name })
 
-/** How a card answered, as the browser tool's result records it. */
 export type BrowserAnswered = "allowed_once" | "allowed_always" | "denied" | "ended"
 
-/** The element numbers an act's steps name, once each, in order. */
 export function namedElements(ask: BrowserAsk): readonly number[] {
   const seen: number[] = []
   for (const step of ask.steps) {
@@ -72,7 +61,6 @@ export function namedElements(ask: BrowserAsk): readonly number[] {
   return seen
 }
 
-/** What element `n` is called on the card: the page's name, or its number. */
 export function elementName(
   n: number,
   elements: ReadonlyMap<number, BrowserElement> | undefined,
@@ -90,10 +78,6 @@ const weight: Readonly<Record<BrowserStepKind, number>> = {
   waitForLoad: 0,
 }
 
-/**
- * What an act does, in a few words, naming its most serious step: a click
- * or key press is never hidden behind "fill in a form".
- */
 export function actPhrase(
   ask: BrowserAsk,
   elements: ReadonlyMap<number, BrowserElement> | undefined,
@@ -117,7 +101,6 @@ export function actPhrase(
   return ["wait for the page"]
 }
 
-/** The card's head: the agent, then what it wants, then where. */
 export function browserHead(
   ask: BrowserAsk,
   agent: string,
@@ -144,7 +127,6 @@ export function browserHead(
   }
 }
 
-/** One step of an act as a row: its verb and what it touches. */
 export function stepRow(
   step: BrowserStep,
   elements: ReadonlyMap<number, BrowserElement> | undefined,
@@ -181,7 +163,6 @@ export function stepRow(
   }
 }
 
-/** What the tool does, for the line a card folds into. */
 function toolPhrase(tool: BrowserTool): string {
   switch (tool) {
     case "browser_tabs":
@@ -197,11 +178,6 @@ function toolPhrase(tool: BrowserTool): string {
   }
 }
 
-/**
- * The line a card folds into once the browser tool's result says how it was
- * answered. Only that result decides it: an answer given anywhere, on the
- * phone or in the bar on the tab, folds every card the same way.
- */
 export function foldedLine(
   tool: BrowserTool,
   answered: BrowserAnswered,
@@ -222,10 +198,6 @@ export function foldedLine(
   }
 }
 
-/**
- * The answer a browser tool's result records, if it records one. The gateway
- * writes `asked` on every result whose ask was shown, refusals included.
- */
 export function answeredOf(result: unknown): BrowserAnswered | undefined {
   if (typeof result !== "object" || result === null) return undefined
   const record = result as Record<string, unknown>
@@ -246,7 +218,6 @@ const tools: readonly BrowserTool[] = [
   "browser_act",
 ]
 
-/** Whether `name` is one of Nessa's browser tools. */
 export function isBrowserTool(name: string): name is BrowserTool {
   return (tools as readonly string[]).includes(name)
 }

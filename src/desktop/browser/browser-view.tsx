@@ -40,7 +40,6 @@ export type BrowserProps = HTMLAttributes<HTMLElement> & {
   onPrivateChange?: (priv: boolean) => void
   onOpenHistory?: () => void
   onAsk?: (query: string) => void
-  /** Drawn above the page, in the flow, so the native page sits below it: an agent's ask about this tab. */
   pageAsk?: ReactNode
 }
 

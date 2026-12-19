@@ -126,8 +126,6 @@ struct Shown {
     answer: DescribeAnswer,
 }
 
-/// What a card asks the host to describe: elements of one tab's document,
-/// for the act `request` the card is about.
 #[derive(Clone, Debug, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct DescribeQuery {
@@ -137,14 +135,11 @@ pub struct DescribeQuery {
     pub elements: Vec<u32>,
 }
 
-/// What a describe query does: run the script, or answer with what the same
-/// request was shown first.
 pub enum DescribeStep {
     Run(DescribeRun),
     Replay(DescribeAnswer),
 }
 
-/// What the person is shown of each element. The print stays here.
 #[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
 #[serde(rename_all = "camelCase", tag = "kind")]
 pub enum DescribeAnswer {
@@ -163,7 +158,6 @@ pub struct ShownElement {
     pub hidden: bool,
 }
 
-/// A describe the host can run: the view to run it in and its script.
 pub(super) struct DescribeRun {
     pub key: String,
     pub script: String,
@@ -191,10 +185,6 @@ impl AgentDesk {
         }
     }
 
-    /// The describe a card asked for, when its tab still shows the document
-    /// it names. A request already described answers with what was shown
-    /// first, so every surface of one card shows the same elements and the
-    /// act checks those. `None` answers the card with no labels.
     pub(super) fn describe_run(&self, query: &DescribeQuery) -> Option<DescribeStep> {
         let tab = TabId::parse(&query.tab).ok()?;
         let document = DocumentToken::parse(&query.document).ok()?;
@@ -219,9 +209,6 @@ impl AgentDesk {
         }))
     }
 
-    /// Keep what the page said for `run` and answer the card. The prints are
-    /// kept only while the tab still shows the same document, and only for
-    /// the one act request the card is about.
     pub(super) fn described(&mut self, run: &DescribeRun, raw: &str) -> DescribeAnswer {
         let Some(Described::Elements { found, .. }) = accept_described(raw) else {
             return DescribeAnswer::Unavailable;

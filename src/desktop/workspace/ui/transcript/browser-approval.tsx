@@ -25,7 +25,6 @@ import { Saying } from "./said"
 
 import "./browser-approval.css"
 
-/** A site's letter, drawn here: asking the site for its icon would reach it before anything is allowed. */
 function SiteLetter({ site }: { site: string }) {
   return (
     <span className="workspace-approval-browser-letter" aria-hidden="true">
@@ -44,7 +43,6 @@ function PageRow({ tab }: { tab: BrowserCardTab }) {
   )
 }
 
-/** The tabs the gateway listed for the card, then any site it named with no tab row. */
 function TabRows({
   tabs,
   sites,
@@ -117,7 +115,6 @@ function StepRows({
   )
 }
 
-/** The head of a browser card, worded from what the gateway checks. */
 export function BrowserApprovalHead({
   review,
   ask,
@@ -131,7 +128,6 @@ export function BrowserApprovalHead({
   return <Saying said={browserHead(ask, agent, elements)} />
 }
 
-/** What a browser card shows of what it asks: the page, the tabs, the address, or the steps. */
 export function BrowserApprovalBody({
   review,
   ask,
@@ -164,11 +160,6 @@ export function BrowserApprovalBody({
   }
 }
 
-/**
- * One line for each browser step that asked first, under its steps and shown
- * whether they are open or not: what the person answered, read only from the
- * step's result, so a card answered anywhere folds to the same words.
- */
 export function BrowserFoldedLines({
   sessionId,
   steps,
@@ -204,12 +195,6 @@ export function BrowserFoldedLines({
   )
 }
 
-/**
- * Every open browser ask about `tabId`, across the chats this window has
- * loaded, as one slim bar each above that tab's page. A bar answers the same
- * review its chat card does, with the same answers, so answering either one
- * answers both; nothing here takes focus or waits before it can be pressed.
- */
 export function BrowserTabAsks({ tabId }: { tabId: string }) {
   const transcripts = useWorkspaceSelector((state) => state.workspace.transcripts)
   const asks = useMemo(
@@ -253,8 +238,6 @@ function BrowserTabAsk({
     selectAnswer(state, sessionId, approval.id),
   )
   const viewer = useViewer(sessionId)
-  // Only the chat's owner answers its reviews, as on its card; a shared
-  // chat's tab ids name someone else's tabs.
   if (!offers("conversation", viewer).own) return null
   if (answeredElsewhere(answer, approval.id)) return null
   const agent = model ? agentOf(model) : undefined

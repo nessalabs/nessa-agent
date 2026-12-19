@@ -5,7 +5,6 @@ import {
   type BrowserElement,
 } from "../../model/browser-ask"
 
-/** Read what the host answered for a describe, keeping only what it may say. */
 export function describedElements(
   value: unknown,
 ): ReadonlyMap<number, BrowserElement> | null {
@@ -51,12 +50,6 @@ function describeOnce(
   return made
 }
 
-/**
- * What the page calls the elements an act names, asked of the host once per
- * review and shared by the card, its head and the bar on the tab; the host
- * answers a repeat with what it showed first. A late answer for a review no
- * longer shown is dropped.
- */
 export function useDescribedElements(
   review: string,
   ask: BrowserAsk | undefined,

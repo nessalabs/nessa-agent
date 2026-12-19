@@ -149,10 +149,6 @@ const threadTools = new Set([
 
 const prefixedAgentTool = /^mcp__nessa[-_]agents__([a-z_]+)$/
 
-/**
- * Which of Nessa's agent tools a call is: from the harness's MCP record when it
- * passed one on, else from the call's title, bare or with the harness's prefix.
- */
 function agentTool(tool: ConversationTool): string | undefined {
   return tool.mcp
     ? tool.mcp.server === NESSA_AGENT_TOOLS
@@ -262,16 +258,9 @@ export function toolStep(
   }
 }
 
-/**
- * How a Nessa browser tool's result says its ask was answered. Only the
- * result decides it, so an answer given on the phone, in the bar on the tab or
- * on the card folds the same way; a call that never asked has none.
- */
 export function browserAnswer(tool: ConversationTool): StepPart["browser"] {
   const name = agentTool(tool)
   if (name === undefined || !isBrowserTool(name)) return undefined
-  // The structured result when the harness passed it on; else the result's
-  // text, bare or in the harness's content wrapping.
   const result =
     tool.structuredContent !== undefined
       ? jsonObject(tool.structuredContent)
@@ -283,7 +272,6 @@ export function browserAnswer(tool: ConversationTool): StepPart["browser"] {
   return { tool: name, answered, ...(site ? { site } : {}) }
 }
 
-/** The JSON object in the first text item of a result wrapped as MCP content. */
 function wrappedObject(text: string | undefined): Record<string, unknown> | undefined {
   if (!text) return undefined
   try {
@@ -306,7 +294,6 @@ function browserSite(record: Record<string, unknown> | undefined): string | unde
   return typeof url === "string" && url !== "" ? hostOrSelf(url) : undefined
 }
 
-/** A page's host where `text` is an address ("https://wiki.test/" is wiki.test); a bare host as it is. */
 function hostOrSelf(text: string): string | undefined {
   if (!URL.canParse(text)) return text
   return new URL(text).hostname || undefined
