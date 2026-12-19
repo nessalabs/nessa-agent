@@ -142,7 +142,8 @@ uses the screen Nessa opened on.
 Only the probe decides: `AXIsProcessTrusted` for Accessibility (live) and
 `CGPreflightScreenCaptureAccess` for Screen Recording, which stays false until
 Nessa is reopened. A drop that macOS accepts at a point on the located list
-(the point macOS reports when the drag ends, not the last move) moves the card
+(the point macOS reports when the drag ends, not the last move; the list is
+where the last watch located it, at most about 0.4 s old) moves the card
 to Dropped ("Added…") and then
 closes the guide after the same pause as a grant; it is never evidence of a
 grant. A drop that another place accepts (a Finder folder, the Desktop) puts the
