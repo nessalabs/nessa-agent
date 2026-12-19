@@ -1,6 +1,7 @@
 use crate::install::Refusal;
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
+#[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Cause {
     SshFailed,
     NeedsInteractiveAuth,

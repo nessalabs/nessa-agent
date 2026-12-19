@@ -44,10 +44,29 @@ export function replayTrace(adapter, trace) {
     }
   }
   const actions = ["Init"]
+  const actionField = adapter.actionField ?? "lastAction"
   for (let i = 0; i < states.length - 1; i += 1) {
+    const prev = states[i]
+    const next = states[i + 1]
+    const hasActionTag =
+      typeof adapter.stepByAction === "function" &&
+      next !== null &&
+      typeof next === "object" &&
+      Object.hasOwn(next, actionField) &&
+      next[actionField] !== undefined &&
+      next[actionField] !== null
     let stepped
+    let actionName
     try {
-      stepped = adapter.step(states[i], states[i + 1], impl, states, i)
+      if (hasActionTag) {
+        const tag = next[actionField]
+        stepped = adapter.stepByAction(tag, prev, next, impl, states, i)
+        actionName =
+          stepped.action ?? (typeof tag === "string" ? tag : JSON.stringify(tag))
+      } else {
+        stepped = adapter.step(prev, next, impl, states, i)
+        actionName = stepped.action
+      }
     } catch (error) {
       return {
         ok: false,
@@ -59,14 +78,14 @@ export function replayTrace(adapter, trace) {
       }
     }
     impl = stepped.state
-    actions.push(stepped.action)
+    actions.push(actionName)
     const actual = adapter.observe(impl)
-    const expected = adapter.expect(states[i + 1])
+    const expected = adapter.expect(next)
     if (!isDeepStrictEqual(actual, expected)) {
       return {
         ok: false,
         failedAt: i + 1,
-        action: stepped.action,
+        action: actionName,
         expected,
         actual,
         actions,
@@ -145,6 +164,7 @@ export async function verifyNegativeControls(adapter, simulation) {
       ...adapter,
       ...(control.init ? { init: control.init } : {}),
       ...(control.step ? { step: control.step } : {}),
+      ...(control.stepByAction ? { stepByAction: control.stepByAction } : {}),
       ...(control.observe ? { observe: control.observe } : {}),
     }
     let caught = null

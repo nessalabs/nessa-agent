@@ -1,17 +1,15 @@
 use std::time::Duration;
 
 use nessa_deployment::StoreIncarnation;
+use nessa_sandbox_core::lifecycle as core;
+pub use nessa_sandbox_core::lifecycle::{HelloRefusal, ResetRefusal, WakeRefusal};
 
 use super::{
-    Generation, InstanceKey, InstanceNonce, InstanceState, Listed, ProviderKind, SandboxId,
-    SandboxRecord, SandboxState, SnapshotRef,
+    InstanceKey, InstanceNonce, InstanceState, Listed, ProviderKind, SandboxId, SandboxRecord,
+    SnapshotRef,
 };
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct Decide {
-    pub store: StoreIncarnation,
-    pub now_ms: u64,
-}
+pub type Decide = core::Decide<StoreIncarnation>;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum Wake {
@@ -22,14 +20,6 @@ pub enum Wake {
     AlreadyLive,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum WakeRefusal {
-    Stopping,
-    Destroyed,
-    RollForwardFirst,
-    GenerationExhausted,
-}
-
 pub fn wake(
     sandbox: &SandboxId,
     current: Option<&SandboxRecord>,
@@ -37,56 +27,14 @@ pub fn wake(
     spec_digest: [u8; 32],
     at: Decide,
 ) -> Result<Wake, WakeRefusal> {
-    let waking = SandboxState::Waking {
-        asked_at_ms: at.now_ms,
-        attempt: 1,
-    };
-    let Some(record) = current else {
-        return Ok(Wake::Ask {
-            next: Box::new(SandboxRecord {
-                sandbox: sandbox.clone(),
-                conversation: sandbox.conversation().to_owned(),
-                store: at.store,
-                generation: Generation::FIRST,
-                state: waking,
-                snapshot: None,
-                provider,
-                spec_digest,
-                last_active_ms: at.now_ms,
-            }),
-            restore_from: None,
-        });
-    };
-    if record.store != at.store {
-        return Err(WakeRefusal::RollForwardFirst);
-    }
-    match record.state {
-        SandboxState::Waking { .. } | SandboxState::Awake { .. } => Ok(Wake::AlreadyLive),
-        SandboxState::Stopping { .. } => Err(WakeRefusal::Stopping),
-        SandboxState::Destroying => Err(WakeRefusal::Destroyed),
-        SandboxState::Asleep => Ok(Wake::Ask {
-            next: Box::new(SandboxRecord {
-                generation: record
-                    .generation
-                    .next()
-                    .map_err(|_| WakeRefusal::GenerationExhausted)?,
-                state: waking,
-                provider,
-                spec_digest,
-                last_active_ms: at.now_ms,
-                ..record.clone()
-            }),
-            restore_from: record.snapshot.clone(),
-        }),
-    }
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum HelloRefusal {
-    ForeignIncarnation,
-    ForeignGeneration,
-    Superseded,
-    Destroyed,
+    let current = current.map(SandboxRecord::to_core);
+    core::wake(sandbox, current.as_ref(), provider, spec_digest, at).map(|result| match result {
+        core::WakeCore::Ask { next, restore_from } => Wake::Ask {
+            next: Box::new(SandboxRecord::from(*next)),
+            restore_from,
+        },
+        core::WakeCore::AlreadyLive => Wake::AlreadyLive,
+    })
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -101,63 +49,18 @@ pub fn hello(
     instance: InstanceNonce,
     at: Decide,
 ) -> Hello {
-    if key.store != at.store {
-        return Hello::Refuse(HelloRefusal::ForeignIncarnation);
-    }
-    let Some(record) = current else {
-        return Hello::Refuse(HelloRefusal::Destroyed);
-    };
-    if record.store != at.store {
-        return Hello::Refuse(HelloRefusal::Superseded);
-    }
-    if record.state == SandboxState::Destroying {
-        return Hello::Refuse(HelloRefusal::Destroyed);
-    }
-    if key.generation > record.generation {
-        return Hello::Refuse(HelloRefusal::ForeignGeneration);
-    }
-    if key.generation < record.generation {
-        return Hello::Refuse(HelloRefusal::Superseded);
-    }
-    match record.state {
-        SandboxState::Waking { .. } => Hello::Accept {
-            next: Box::new(SandboxRecord {
-                state: SandboxState::Awake {
-                    instance,
-                    since_ms: at.now_ms,
-                },
-                last_active_ms: at.now_ms,
-                ..record.clone()
-            }),
+    let current = current.map(SandboxRecord::to_core);
+    let key = key.to_core();
+    match core::hello(current.as_ref(), &key, instance, at) {
+        core::HelloCore::Accept { next } => Hello::Accept {
+            next: Box::new(SandboxRecord::from(*next)),
         },
-        SandboxState::Awake {
-            instance: bound, ..
-        } if bound == instance => Hello::Accept {
-            next: Box::new(SandboxRecord {
-                last_active_ms: at.now_ms,
-                ..record.clone()
-            }),
-        },
-        SandboxState::Awake { .. }
-        | SandboxState::Asleep
-        | SandboxState::Stopping { .. }
-        | SandboxState::Destroying => Hello::Refuse(HelloRefusal::Superseded),
+        core::HelloCore::Refuse(refusal) => Hello::Refuse(refusal),
     }
 }
 
 pub fn wake_timeout(record: &SandboxRecord, budget: Duration, at: Decide) -> Option<SandboxRecord> {
-    match record.state {
-        SandboxState::Waking { asked_at_ms, .. }
-            if record.store == at.store
-                && at.now_ms.saturating_sub(asked_at_ms) >= millis(budget) =>
-        {
-            Some(SandboxRecord {
-                state: SandboxState::Asleep,
-                ..record.clone()
-            })
-        }
-        _ => None,
-    }
+    core::wake_timeout(&record.to_core(), budget, at).map(SandboxRecord::from)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -171,39 +74,18 @@ pub fn commit_snapshot(
     snapshot: SnapshotRef,
     at: Decide,
 ) -> Option<Stopping> {
-    let serving = matches!(asked.state, SandboxState::Awake { .. })
-        && asked.store == at.store
-        && snapshot.generation == asked.generation;
-    serving.then(|| Stopping {
-        replaced: asked.snapshot.clone(),
-        next: SandboxRecord {
-            state: SandboxState::Stopping {
-                asked_at_ms: at.now_ms,
-            },
-            snapshot: Some(snapshot),
-            ..asked.clone()
-        },
+    core::commit_snapshot(&asked.to_core(), snapshot, at).map(|stopping| Stopping {
+        next: SandboxRecord::from(stopping.next),
+        replaced: stopping.replaced,
     })
 }
 
 pub fn give_up(lost: &SandboxRecord, at: Decide) -> Option<SandboxRecord> {
-    let serving = matches!(lost.state, SandboxState::Awake { .. }) && lost.store == at.store;
-    serving.then(|| SandboxRecord {
-        state: SandboxState::Stopping {
-            asked_at_ms: at.now_ms,
-        },
-        ..lost.clone()
-    })
+    core::give_up(&lost.to_core(), at).map(SandboxRecord::from)
 }
 
 pub fn settle(record: &SandboxRecord, state: InstanceState) -> Option<SandboxRecord> {
-    let disk_gone = state == InstanceState::Gone;
-    let serving_lost = matches!(record.state, SandboxState::Awake { .. }) && disk_gone;
-    let stopping = matches!(record.state, SandboxState::Stopping { .. }) && state.at_rest();
-    (stopping || serving_lost).then(|| SandboxRecord {
-        state: SandboxState::Asleep,
-        ..record.clone()
-    })
+    core::settle(&record.to_core(), state).map(SandboxRecord::from)
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -213,33 +95,12 @@ pub struct Reset {
     pub retire: InstanceKey,
 }
 
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ResetRefusal {
-    Stopping,
-    Destroyed,
-    RollForwardFirst,
-}
-
 pub fn reset(record: &SandboxRecord, at: Decide) -> Result<Reset, ResetRefusal> {
-    if record.store != at.store {
-        return Err(ResetRefusal::RollForwardFirst);
-    }
-    match record.state {
-        SandboxState::Stopping { .. } => Err(ResetRefusal::Stopping),
-        SandboxState::Destroying => Err(ResetRefusal::Destroyed),
-        SandboxState::Asleep | SandboxState::Waking { .. } | SandboxState::Awake { .. } => {
-            Ok(Reset {
-                retire: record.instance_key(),
-                discarded: record.snapshot.clone(),
-                next: SandboxRecord {
-                    state: SandboxState::Asleep,
-                    snapshot: None,
-                    last_active_ms: at.now_ms,
-                    ..record.clone()
-                },
-            })
-        }
-    }
+    core::reset(&record.to_core(), at).map(|reset| Reset {
+        next: SandboxRecord::from(reset.next),
+        discarded: reset.discarded,
+        retire: InstanceKey::from(reset.retire),
+    })
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -254,66 +115,30 @@ pub fn destroy(
     provider: ProviderKind,
     at: Decide,
 ) -> Destroy {
-    let Some(record) = current else {
-        return Destroy {
-            discarded: None,
-            next: Some(SandboxRecord {
-                sandbox: sandbox.clone(),
-                conversation: sandbox.conversation().to_owned(),
-                store: at.store,
-                generation: Generation::FIRST,
-                state: SandboxState::Destroying,
-                snapshot: None,
-                provider,
-                spec_digest: [0; 32],
-                last_active_ms: at.now_ms,
-            }),
-        };
-    };
+    let current = current.map(SandboxRecord::to_core);
+    let destroyed = core::destroy(sandbox, current.as_ref(), provider, at);
     Destroy {
-        discarded: record.snapshot.clone(),
-        next: (record.state != SandboxState::Destroying || record.snapshot.is_some()).then(|| {
-            SandboxRecord {
-                state: SandboxState::Destroying,
-                snapshot: None,
-                ..record.clone()
-            }
-        }),
+        next: destroyed.next.map(SandboxRecord::from),
+        discarded: destroyed.discarded,
     }
 }
 
 pub fn runner_lost(record: &SandboxRecord, absent: Duration, budget: Duration, at: Decide) -> bool {
-    matches!(record.state, SandboxState::Awake { .. })
-        && record.store == at.store
-        && absent >= budget
-        && at.now_ms.saturating_sub(record.last_active_ms) >= millis(budget)
+    core::runner_lost(&record.to_core(), absent, budget, at)
 }
 
 pub fn roll_forward(record: &SandboxRecord, at: Decide) -> Option<SandboxRecord> {
-    (record.store != at.store && record.state != SandboxState::Destroying).then(|| SandboxRecord {
-        store: at.store,
-        state: SandboxState::Asleep,
-        ..record.clone()
-    })
+    core::roll_forward(&record.to_core(), at).map(SandboxRecord::from)
 }
 
 pub fn serving_key(record: &SandboxRecord) -> Option<InstanceKey> {
-    matches!(
-        record.state,
-        SandboxState::Waking { .. } | SandboxState::Awake { .. } | SandboxState::Stopping { .. }
-    )
-    .then(|| record.instance_key())
+    core::serving_key(&record.to_core()).map(InstanceKey::from)
 }
 
 pub fn orphans<'a>(record: Option<&SandboxRecord>, listed: &'a [Listed]) -> Vec<&'a Listed> {
-    let serving = record.and_then(serving_key);
+    let serving = record.and_then(|rec| core::serving_key(&rec.to_core()));
     listed
         .iter()
-        .filter(|instance| Some(&instance.key) != serving.as_ref())
-        .filter(|instance| instance.state != InstanceState::Gone)
+        .filter(|instance| core::is_orphan(serving.as_ref(), &instance.key.to_core(), instance.state))
         .collect()
-}
-
-fn millis(duration: Duration) -> u64 {
-    u64::try_from(duration.as_millis()).unwrap_or(u64::MAX)
 }

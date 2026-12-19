@@ -1,0 +1,10 @@
+[package]
+name = "nessa-egress-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure pricing, budget-limit, and usage-normalization decisions: no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

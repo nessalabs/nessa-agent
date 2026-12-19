@@ -21796,7 +21796,7 @@
           "maximum": 9007199254740991
         },
         "limits": {
-          "x-whole": "crates/nessa-model-egress/src/domain/budget.rs#MAX_COST_LIMITS",
+          "x-whole": "crates/nessa-egress-core/src/budget.rs#MAX_COST_LIMITS",
           "type": "array",
           "maxItems": 1024,
           "items": { "$ref": "#/$defs/BudgetLimitView" }

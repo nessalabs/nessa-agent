@@ -4239,6 +4239,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-egress-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-enterprise"
 version = "0.1.0"
 dependencies = [
@@ -4249,6 +4253,7 @@ dependencies = [
  "jsonschema",
  "nessa-auth",
  "nessa-deployment",
+ "nessa-enterprise-core",
  "nessa-local-storage",
  "nessa-postgres",
  "nessa-secrets",
@@ -4262,6 +4267,10 @@ dependencies = [
  "tokio",
  "tracing",
 ]
+
+[[package]]
+name = "nessa-enterprise-core"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-eval-control"
@@ -4569,6 +4578,7 @@ dependencies = [
  "hyper-util",
  "nessa-agent-launch",
  "nessa-deployment",
+ "nessa-egress-core",
  "nessa-local-storage",
  "nessa-model-egress",
  "nessa-postgres",
@@ -4710,6 +4720,7 @@ dependencies = [
  "nessa-local-storage",
  "nessa-protocol",
  "nessa-sandbox",
+ "nessa-sandbox-core",
  "nessa-sql",
  "nessa-timer",
  "rcgen",
@@ -4728,6 +4739,10 @@ dependencies = [
  "x509-parser",
  "zeroize",
 ]
+
+[[package]]
+name = "nessa-sandbox-core"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-sandbox-runner"

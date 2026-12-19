@@ -1161,6 +1161,26 @@ jobs:
         run: |
           node scripts/state-docs/replay-models.mjs --install > replay.json || { cat replay.json; exit 1; }
           jq '{ok, tracesPerModel, depth, models: [.models[] | {name, seed, traces, stepsReplayed, ok, controls: [.controls[] | {name, caught}]}]}' replay.json
+      - name: Cache Kani verifier
+        if: ${{ steps.scope.outputs.kani_crates != '' }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.kani
+            ~/.cargo/bin/cargo-kani
+            ~/.cargo/bin/kani
+          key: kani-verifier-0.68.0-${{ runner.os }}
+      - name: Kani proofs
+        if: ${{ steps.scope.outputs.kani_crates != '' }}
+        timeout-minutes: 10
+        env:
+          REVISION: ${{ github.sha }}
+          KANI_ONLY: "1"
+          KANI_CRATES: ${{ steps.scope.outputs.kani_crates }}
+          EVIDENCE_DIR: ${{ runner.temp }}/rule-evidence
+        run: scripts/spec-evidence.sh
+      - uses: Swatinem/rust-cache@v2
+        if: ${{ steps.scope.outputs.evidence == 'true' }}
       - uses: taiki-e/install-action@v2
         if: ${{ steps.scope.outputs.evidence == 'true' }}
         continue-on-error: true
@@ -1174,10 +1194,11 @@ jobs:
         env:
           REVISION: ${{ github.sha }}
           PROBES: probes.json
+          SKIP_KANI: "1"
           EVIDENCE_DIR: ${{ runner.temp }}/rule-evidence
         run: scripts/spec-evidence.sh
       - name: Keep the rule evidence for the rule coverage page
-        if: ${{ !cancelled() && steps.scope.outputs.evidence == 'true' }}
+        if: ${{ !cancelled() && (steps.scope.outputs.evidence == 'true' || steps.scope.outputs.kani_crates != '') }}
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:

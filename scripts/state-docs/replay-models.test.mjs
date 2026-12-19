@@ -228,3 +228,86 @@ test("replay-models CLI validates arguments, unknown models, and duplicate name+
   assert.equal(bothNameAndId.code, 2)
   assert.equal(JSON.parse(bothNameAndId.stdout).error, "replay-unavailable")
 })
+
+test("replayTrace dispatches via stepByAction when lastAction is present and falls back to step when absent", async () => {
+  const stepCalls = []
+  const adapter = {
+    name: "ActionTaggedCounter",
+    init: (state) => ({ count: state.count }),
+    observe: (impl) => ({ count: impl.count }),
+    expect: (state) => ({ count: state.count }),
+    stepByAction: (action, _prev, _next, impl) => {
+      if (action === "Inc") return { state: { count: impl.count + 1 } }
+      if (action === "Reset") return { state: { count: 0 }, action: "Reset:explicit" }
+      throw new Error(`unexpected action ${action}`)
+    },
+    step: (_prev, next, impl) => {
+      stepCalls.push(next.count)
+      return { state: { count: next.count }, action: `fallback:${impl.count}->${next.count}` }
+    },
+    negativeControls: [
+      {
+        name: "ignores-reset",
+        description: "Reset leaves count unchanged",
+        stepByAction: (action, _prev, _next, impl) => {
+          if (action === "Inc") return { state: { count: impl.count + 1 } }
+          if (action === "Reset") return { state: impl }
+          throw new Error(`unexpected action ${action}`)
+        },
+      },
+    ],
+  }
+
+  const trace = {
+    index: 0,
+    states: [
+      { count: 0, lastAction: "Init" },
+      { count: 1, lastAction: "Inc" },
+      { count: 2 },
+      { count: 0, lastAction: "Reset" },
+    ],
+  }
+
+  const passed = replayTrace(adapter, trace)
+  assert.equal(passed.ok, true)
+  assert.equal(passed.stepsReplayed, 3)
+  assert.deepEqual(passed.actions, ["Init", "Inc", "fallback:1->2", "Reset:explicit"])
+  assert.deepEqual(stepCalls, [2])
+
+  const controls = await verifyNegativeControls(adapter, {
+    seed: 99,
+    traces: [trace],
+  })
+  assert.equal(controls.length, 1)
+  assert.equal(controls[0].caught, true)
+  assert.equal(controls[0].failure.action, "Reset")
+  assert.equal(controls[0].failure.failedAt, 3)
+})
+
+test("replayTrace respects custom adapter.actionField for action-tagged transitions", () => {
+  const adapter = {
+    name: "CustomFieldModel",
+    actionField: "op",
+    init: (state) => ({ value: state.value }),
+    observe: (impl) => ({ value: impl.value }),
+    expect: (state) => ({ value: state.value }),
+    stepByAction: (action, _prev, _next, impl) => {
+      if (action.kind === "Add") {
+        return { state: { value: impl.value + action.delta } }
+      }
+      throw new Error(`unknown op ${JSON.stringify(action)}`)
+    },
+  }
+
+  const result = replayTrace(adapter, {
+    index: 0,
+    states: [
+      { value: 1, op: { kind: "Init" } },
+      { value: 4, op: { kind: "Add", delta: 3 } },
+    ],
+  })
+
+  assert.equal(result.ok, true)
+  assert.deepEqual(result.actions, ["Init", JSON.stringify({ kind: "Add", delta: 3 })])
+})
+

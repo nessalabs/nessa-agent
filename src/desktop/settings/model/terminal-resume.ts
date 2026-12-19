@@ -46,8 +46,11 @@ export type RefusedPart = "program" | "folder" | "args" | "count"
 
 /** The gateway refused the rules it was sent and kept the ones it had. */
 export class RuleRefused extends Error {
-  constructor(readonly part: RefusedPart) {
+  readonly part: RefusedPart
+
+  constructor(part: RefusedPart) {
     super(`Terminal resume rule refused (${part})`)
+    this.part = part
     this.name = "RuleRefused"
   }
 }

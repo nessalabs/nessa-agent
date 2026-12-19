@@ -125,8 +125,11 @@ export type ArtifactCommitOutcome =
   | { readonly kind: "unknown" }
 
 export class ArtifactRefused extends Error {
-  constructor(readonly refusal: ArtifactRefusal) {
+  readonly refusal: ArtifactRefusal
+
+  constructor(refusal: ArtifactRefusal) {
     super(`Artifact refused: ${refusal}`)
+    this.refusal = refusal
     this.name = "ArtifactRefused"
   }
 }
