@@ -805,9 +805,13 @@ fn oracle(
                     }
                     Actor::Organization(_) | Actor::Person(_) | Actor::Authority => false,
                 };
-                let profile_changed = !record.identity().membership.has_follower()
-                    && (found.provider_email() != email.as_ref()
-                        || found.provider_name() != display_name);
+                let email_update = email
+                    .as_ref()
+                    .is_some_and(|next| found.provider_email() != Some(next));
+                let name_update = found.provider_name() != display_name
+                    && (email.is_some() || found.provider_email().is_none());
+                let profile_changed =
+                    !record.identity().membership.has_follower() && (email_update || name_update);
                 if found.standing() == Standing::Removed {
                     Expect::Refused(Refusal::PersonRemoved)
                 } else if newly_carried || profile_changed {

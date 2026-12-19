@@ -269,11 +269,21 @@ impl Recovery {
     }
 }
 
-#[derive(Clone, Debug, Default, Eq, PartialEq)]
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DirectoryState {
     pub cursor: Option<FeedCursor>,
     pub resynced_at_ms: Option<Milliseconds>,
     pub caught_up: bool,
+}
+
+impl Default for DirectoryState {
+    fn default() -> Self {
+        Self {
+            cursor: None,
+            resynced_at_ms: None,
+            caught_up: true,
+        }
+    }
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

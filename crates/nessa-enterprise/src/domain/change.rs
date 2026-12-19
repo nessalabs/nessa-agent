@@ -916,9 +916,18 @@ fn bind(
         let mut changed = false;
         if !draft.identity.membership.has_follower() {
             if let Some(record) = draft.people.get_mut(&person) {
-                if record.provider_email != *email || record.provider_name != *display_name {
-                    record.provider_email = email.clone();
-                    record.provider_name = display_name.clone();
+                let email_update = email
+                    .as_ref()
+                    .is_some_and(|next| record.provider_email.as_ref() != Some(next));
+                let name_update = record.provider_name != *display_name
+                    && (email.is_some() || record.provider_email.is_none());
+                if email_update || name_update {
+                    if let Some(next_email) = email {
+                        record.provider_email = Some(next_email.clone());
+                    }
+                    if name_update {
+                        record.provider_name = display_name.clone();
+                    }
                     record.changed_at = changed_at;
                     changed = true;
                 }
