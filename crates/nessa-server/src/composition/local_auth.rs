@@ -2419,15 +2419,16 @@ async fn conversations(
         )
         .map_err(|error| RunError::Agent(error.to_string()))?,
     ));
+    let browser_audit = Arc::new(
+        crate::conversation::infrastructure::DurableBrowserAudit::new(
+            root.join("audit").join("browser"),
+            clock.clone(),
+        )
+        .map_err(|error| RunError::Agent(error.to_string()))?,
+    );
     service.bind_browser_reads(
         Arc::new(crate::conversation::infrastructure::BrowserBridgeClient::open()),
-        Arc::new(
-            crate::conversation::infrastructure::DurableBrowserReadAudit::new(
-                root.join("audit").join("browser-reads"),
-                clock.clone(),
-            )
-            .map_err(|error| RunError::Agent(error.to_string()))?,
-        ),
+        browser_audit.clone(),
         Arc::new(
             crate::conversation::infrastructure::CedarBrowserPolicyEvaluator::validated()
                 .map_err(|_| RunError::Agent("browser policy did not load".to_owned()))?,
@@ -2608,6 +2609,7 @@ async fn conversations(
     service.bind_browser_acts(
         Arc::new(browser_policy),
         permission_memory.clone(),
+        browser_audit,
         Arc::new(crate::conversation::infrastructure::BrowserBridgeClient::open()),
     );
     service.bind_folder_files(Arc::new(

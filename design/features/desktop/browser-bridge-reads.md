@@ -9,9 +9,10 @@ fragment never leaves the host. A read is the document the grant was checked
 against, shortened to the bridge caps, and a screenshot already fits the byte
 and edge caps or it is not returned. Navigate and act are not these tools.
 
-Reads follow the chat's access mode (Saurav, 2026-12-18). Full access reads
-without asking. In Ask or Auto, a read with no remembered rule for its site
-shows a card: **Allow** (this read), **Always allow reading this site**, or
+Reads follow the chat's access mode (Saurav, 2026-12-18). Full access and
+Auto read without asking (Auto since 2026-12-19, when every browser tool
+moved onto the access level). In Ask, a read with no remembered rule for its
+site shows a card: **Allow** (this read), **Always allow reading this site**, or
 **Deny**. Listing tabs asks once, naming the sites the list would add.
 
 The grant chart and the effect chart already say when a read may run: a

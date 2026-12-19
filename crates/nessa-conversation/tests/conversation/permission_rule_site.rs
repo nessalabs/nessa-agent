@@ -195,11 +195,11 @@ fn two_sites_stay_two_rules_and_the_same_site_replaces() {
 }
 
 #[test]
-fn navigate_act_an_unsited_browser_tool_and_a_site_on_bash_are_not_stored() {
+fn an_unsited_browser_tool_and_a_site_on_bash_are_not_stored() {
     let (_dir, memory) = open();
     for (tool, site) in [
-        ("browser_navigate", Some("wiki.corp.example")),
-        ("browser_act", Some("wiki.corp.example")),
+        ("browser_navigate", None),
+        ("browser_act", None),
         ("browser_read", None),
         ("browser_screenshot", None),
         ("browser_tabs", None),
@@ -218,6 +218,49 @@ fn navigate_act_an_unsited_browser_tool_and_a_site_on_bash_are_not_stored() {
     }
     assert!(memory.list(RulePrincipal::Owner).unwrap().is_empty());
     assert!(lock(&memory.rules).store.audits().unwrap().is_empty());
+}
+
+#[test]
+fn spec_bridge_001_opening_and_acting_remember_one_tool_on_one_site() {
+    let (_dir, memory) = open();
+    let act = remember(
+        &memory,
+        "browser_act",
+        Some("expenses.test"),
+        PermissionEffect::Allow,
+    )
+    .unwrap();
+    let navigate = remember(
+        &memory,
+        "browser_navigate",
+        Some("wiki.test"),
+        PermissionEffect::Allow,
+    )
+    .unwrap();
+    let settle = |tool: &str, site: &str| {
+        memory
+            .settle(PermissionCaller::Owner, "/work", "claude", tool, Some(site))
+            .map(|settled| settled.reference().rule_id().to_owned())
+    };
+    assert_eq!(
+        settle("browser_act", "expenses.test").as_deref(),
+        Some(act.reference().rule_id())
+    );
+    assert_eq!(
+        settle("browser_navigate", "wiki.test").as_deref(),
+        Some(navigate.reference().rule_id())
+    );
+    assert!(settle("browser_act", "wiki.test").is_none());
+    assert!(settle("browser_navigate", "expenses.test").is_none());
+    assert!(settle("browser_read", "expenses.test").is_none());
+    let audits = lock(&memory.rules).store.audits().unwrap();
+    let granted = audits
+        .iter()
+        .find(|audit| audit.rule_id == act.reference().rule_id())
+        .unwrap();
+    assert_eq!(granted.site, "expenses.test");
+    assert_eq!(granted.after_effect, "allow");
+    assert_eq!(granted.principal_id, "owner");
 }
 
 #[test]
@@ -328,7 +371,7 @@ fn a_smuggled_site_on_bash_is_listed_and_does_not_settle() {
 }
 
 #[test]
-fn a_smuggled_navigate_rule_is_listed_and_does_not_settle() {
+fn a_smuggled_tabs_rule_is_listed_and_does_not_settle() {
     let (directory, memory) = open();
     drop(memory);
     let path = path_of(&directory);
@@ -338,7 +381,7 @@ fn a_smuggled_navigate_rule_is_listed_and_does_not_settle() {
             id, revision, workspace, source, tool, site, effect,
             granted_principal, granted_surface, granted_request
          ) VALUES (
-            'pr_nav', '1', '/work', 'claude', 'browser_navigate', 'wiki.corp.example', 'allow',
+            'pr_tabs', '1', '/work', 'claude', 'browser_tabs', 'wiki.corp.example', 'allow',
             'owner', 'surface', 'request'
          )",
         [],
@@ -351,17 +394,17 @@ fn a_smuggled_navigate_rule_is_listed_and_does_not_settle() {
             PermissionCaller::Owner,
             "/work",
             "claude",
-            "browser_navigate",
+            "browser_tabs",
             Some("wiki.corp.example"),
         )
         .is_none());
     let listed = memory.list(RulePrincipal::Owner).unwrap();
     assert_eq!(listed.len(), 1);
-    assert_eq!(listed[0].id, "pr_nav");
-    assert_eq!(listed[0].tool, "browser_navigate");
+    assert_eq!(listed[0].id, "pr_tabs");
+    assert_eq!(listed[0].tool, "browser_tabs");
     assert_eq!(listed[0].site.as_deref(), Some("wiki.corp.example"));
     assert!(memory
-        .revoke("pr_nav", RulePrincipal::Owner, &actor())
+        .revoke("pr_tabs", RulePrincipal::Owner, &actor())
         .unwrap());
     assert!(memory.list(RulePrincipal::Owner).unwrap().is_empty());
     let audits = lock(&memory.rules).store.audits().unwrap();
@@ -371,6 +414,6 @@ fn a_smuggled_navigate_rule_is_listed_and_does_not_settle() {
     assert_eq!(audits[0].after_effect, "absent");
     assert_eq!(audits[0].principal_id, "owner");
     assert_eq!(audits[0].request_id, "request");
-    assert_eq!(audits[0].rule_id, "pr_nav");
+    assert_eq!(audits[0].rule_id, "pr_tabs");
     assert_eq!(audits[0].site, "wiki.corp.example");
 }

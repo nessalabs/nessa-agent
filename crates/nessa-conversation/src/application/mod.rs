@@ -176,10 +176,11 @@ pub use agent_tools::{
 mod app_call_policy;
 mod browser_policy;
 mod browser_reads;
+pub(crate) use browser_reads::{audit_record, audited_answerer, remember_browser_site, RuleScope};
 pub use browser_reads::{
-    perform_browser_tool, AuditedAnswerer, BrowserAnswer, BrowserCardAnswer, BrowserPorts,
-    BrowserReadAudit, BrowserReadAuditOutcome, BrowserReadAuditRecord, BrowserReadBridge,
-    BrowserReadReview, BrowserTurn, CardAnswerer, ReadReviewShown, ReviewChoice,
+    perform_browser_tool, AuditedAnswerer, AuditedBasis, BrowserAnswer, BrowserAudit,
+    BrowserAuditOutcome, BrowserAuditRecord, BrowserCardAnswer, BrowserPorts, BrowserReadBridge,
+    BrowserReadReview, BrowserTurn, CardAnswerer, ChatAccessNow, ReadReviewShown, ReviewChoice,
 };
 mod connector_use_audit;
 pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};

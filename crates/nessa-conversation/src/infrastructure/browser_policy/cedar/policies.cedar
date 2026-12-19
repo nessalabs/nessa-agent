@@ -29,15 +29,25 @@ forbid (
   resource is Nessa::Site
 );
 
-@id("browser.skip_review.full_read")
+@id("browser.skip_review.full")
 permit (
   principal,
   action == Nessa::Action::"browser.skipReview",
   resource is Nessa::BrowserTool
 )
 when {
-  context.approvalMode == "full" &&
-  ["browser_tabs", "browser_read", "browser_screenshot"].contains(resource.name)
+  context.approvalMode == "full"
+};
+
+@id("browser.skip_review.auto_look")
+permit (
+  principal,
+  action == Nessa::Action::"browser.skipReview",
+  resource is Nessa::BrowserTool
+)
+when {
+  context.approvalMode == "auto" &&
+  ["browser_tabs", "browser_read", "browser_screenshot", "browser_navigate"].contains(resource.name)
 };
 
 @id("browser.skip_review.shared_chat")

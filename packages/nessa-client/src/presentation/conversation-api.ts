@@ -842,6 +842,7 @@ function rememberedRules(
       const row = record(rule)
       const effect = row && field(row, "effect")
       const source = row && field(row, "source")
+      const site = row && field(row, "site")
       if (
         !row ||
         typeof field(row, "id") !== "string" ||
@@ -849,6 +850,7 @@ function rememberedRules(
         typeof field(row, "workspace") !== "string" ||
         typeof source !== "string" ||
         typeof field(row, "tool") !== "string" ||
+        (site !== undefined && typeof site !== "string") ||
         (effect !== "allow" && effect !== "deny")
       )
         throw new TypeError("Invalid permission rule")
@@ -858,6 +860,7 @@ function rememberedRules(
         workspace: field(row, "workspace") as string,
         source: source as PermissionRule["source"],
         tool: field(row, "tool") as string,
+        ...(typeof site === "string" ? { site } : {}),
         effect,
       }
       return listed
