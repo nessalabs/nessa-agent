@@ -2922,6 +2922,7 @@ fn input_fits_a_page(conversation_id: &str, message: &ConversationMessage) -> bo
     input.parts.clear();
     input.retained_text = 0;
     input.starts_at = None;
+    input.plan = None;
     page.messages.push(input);
     encoded_len(&page) <= MAX_VIEW_BYTES
 }

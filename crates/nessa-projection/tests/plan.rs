@@ -492,3 +492,43 @@ fn a_turn_given_up_for_size_takes_its_plan_and_its_page_brings_it_back() {
         .collect();
     assert_eq!(brought, read);
 }
+
+#[test]
+fn a_long_message_with_a_long_plan_keeps_its_message_on_an_earlier_page() {
+    let mut snapshot = chat(&["turn-0"]);
+    snapshot.invocations[0].request.user_message =
+        UserMessage::text_only(PromptText::new("y".repeat(50_000)).unwrap());
+    let texts: Vec<String> = (0..60)
+        .map(|step| format!("{step} {}", "x".repeat(190)))
+        .collect();
+    snapshot.plan = Some(record(
+        "turn-0",
+        1,
+        &steps(
+            &texts
+                .iter()
+                .map(|text| (text.as_str(), "pending"))
+                .collect::<Vec<_>>(),
+        ),
+    ));
+    let view = view_of(&snapshot);
+    assert!(!view.truncated, "the person's message is not lost");
+    assert!(view.earlier);
+    let listed = &view.messages[0];
+    assert!(listed.starts_at.is_some());
+    assert!(listed.plan.is_some());
+    let page = earlier_turns(
+        "conversation",
+        &snapshot,
+        Arc::new(NoMcpToolUis),
+        &ConversationBound::Point(ConversationPoint {
+            execution_id: listed.execution_id.clone(),
+            at: listed.starts_at,
+        }),
+        None,
+        &Default::default(),
+    )
+    .unwrap();
+    assert_eq!(page.messages[0].user_text.len(), 50_000);
+    assert!(page.messages[0].plan.is_none());
+}

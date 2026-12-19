@@ -666,7 +666,9 @@ export function transcriptFrom(
   )
   const listed = new Set(view.messages.map((turn) => turn.executionId))
   const plans = view.messages.flatMap((turn) => (turn.plan ? [turn.plan] : []))
-  const plannedTurns = new Set(plans.map((plan) => plan.executionId))
+  const plannedTurns = new Set(
+    view.messages.flatMap((turn) => (turn.plan ? [turn.executionId] : [])),
+  )
   const published = placePublished(view.artifacts, listed)
   // The inputs still waiting that the view lists apart from its turns: drawn
   // after every turn, as the panel draws them.
