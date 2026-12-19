@@ -1163,6 +1163,20 @@ pub(super) async fn product_state(
                                 as Arc<dyn nessa_deployment::application::WorkloadIdentity>
                         })
                 });
+            let registry_members: Vec<nessa_auth::domain::PrincipalId> =
+                nessa_auth::application::org_publication::OrganizationRegistry::snapshot(
+                    org_registry.as_ref(),
+                    &organization,
+                )
+                .await
+                .map(|snapshot| {
+                    snapshot
+                        .people
+                        .into_iter()
+                        .map(|person| person.principal)
+                        .collect()
+                })
+                .unwrap_or_default();
             let enterprise = super::enterprise_link::of_one(
                 super::enterprise_link::OfOne {
                     organization: &organization,
@@ -1171,6 +1185,7 @@ pub(super) async fn product_state(
                     hosted: config.hosted_identity(),
                     gateway: product.gateway.id().as_str(),
                     clock: product.clock.clone(),
+                    registry_members: &registry_members,
                 },
                 leader,
                 config,
@@ -1178,6 +1193,11 @@ pub(super) async fn product_state(
                 prepared.statement_signer(),
             )
             .await?;
+            org_registry.set_person_standings(Arc::new(
+                nessa_gateway::enterprise::application::ViewCachePersonStandings::new(
+                    enterprise.link.cache().clone(),
+                ),
+            ));
             leader.scheduler().spawn(
                 "enterprise_view",
                 Box::pin(nessa_gateway::enterprise::application::keep_fresh(

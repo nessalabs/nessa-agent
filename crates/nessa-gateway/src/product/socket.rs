@@ -1387,6 +1387,10 @@ async fn serve_authenticated<S>(
     let expiry = expired(&state, &session);
     tokio::pin!(expiry);
     let mut guest_changes = guest_changes(&state, &session);
+    let mut view_changes = state
+        .enterprise
+        .as_ref()
+        .map(|enterprise| enterprise.link.cache().subscribe_views());
     // Admission retains a response slot through the physical write (a record's
     // until the writer takes it to send, row R64), so a stalled sink
     // does not stop this owner from receiving or dispatching controls.
@@ -1519,6 +1523,14 @@ async fn serve_authenticated<S>(
             changed = async { guest_changes.as_mut().expect("guest changes selected while present").changed().await }, if guest_changes.is_some() && refresh.is_none() => {
                 if changed.is_err() {
                     guest_changes = None;
+                } else {
+                    refresh = Some(Box::pin(current_identity(&state, &session)));
+                }
+                None
+            }
+            changed = async { view_changes.as_mut().expect("view changes selected while present").changed().await }, if view_changes.is_some() && refresh.is_none() => {
+                if changed.is_err() {
+                    view_changes = None;
                 } else {
                     refresh = Some(Box::pin(current_identity(&state, &session)));
                 }

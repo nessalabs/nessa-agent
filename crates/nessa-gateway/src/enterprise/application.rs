@@ -76,10 +76,12 @@ pub struct ViewCache {
     held: Mutex<Held>,
     check: Arc<dyn SignedViewCheck>,
     store: Option<Arc<dyn LinkStateStore>>,
+    view_revisions: tokio::sync::watch::Sender<u64>,
 }
 
 impl ViewCache {
     pub fn new(pinned: PinnedKeys, check: Arc<dyn SignedViewCheck>) -> Self {
+        let (view_revisions, _) = tokio::sync::watch::channel(0);
         Self {
             held: Mutex::new(Held {
                 pinned,
@@ -92,6 +94,7 @@ impl ViewCache {
             }),
             check,
             store: None,
+            view_revisions,
         }
     }
 
@@ -129,6 +132,11 @@ impl ViewCache {
             last_view: initial_signed.clone(),
         };
         store.save(&state)?;
+        let initial_rev = initial_view
+            .as_ref()
+            .map(|view| view.revision().get())
+            .unwrap_or(0);
+        let (view_revisions, _) = tokio::sync::watch::channel(initial_rev);
         Ok(Self {
             held: Mutex::new(Held {
                 pinned: initial_pinned,
@@ -141,7 +149,12 @@ impl ViewCache {
             }),
             check,
             store: Some(store),
+            view_revisions,
         })
+    }
+
+    pub fn subscribe_views(&self) -> tokio::sync::watch::Receiver<u64> {
+        self.view_revisions.subscribe()
     }
 
     fn persist_state(&self, state: &PersistedLinkState) -> Result<(), String> {
@@ -233,11 +246,13 @@ impl ViewCache {
                             "the enterprise authority's view key rotated"
                         );
                     }
+                    let applied_rev = view.revision().get();
                     held.pinned = received.pinned;
                     held.view = Some(*view);
                     held.signed = Some(signed.clone());
                     held.tls_root_override = None;
                     held.provisional = false;
+                    let _ = self.view_revisions.send(applied_rev);
                     Offered::Applied
                 }
                 ViewApplied::Dropped(Dropped::NotNewer) => {
@@ -399,6 +414,40 @@ impl ViewCache {
                 let _ = self.persist_state(&state);
             }
         });
+    }
+}
+
+pub struct ViewCachePersonStandings {
+    cache: Arc<ViewCache>,
+}
+
+impl ViewCachePersonStandings {
+    pub fn new(cache: Arc<ViewCache>) -> Self {
+        Self { cache }
+    }
+}
+
+impl nessa_auth::application::ports::PersonStandings for ViewCachePersonStandings {
+    fn standing(
+        &self,
+        principal: &PrincipalId,
+    ) -> (nessa_auth::application::ports::PersonStanding, Option<u64>) {
+        use nessa_auth::application::ports::PersonStanding;
+        use nessa_enterprise::domain::Standing;
+        let Some(view) = self.cache.held() else {
+            return (PersonStanding::Unlisted, None);
+        };
+        let rev = Some(view.revision().get());
+        let Ok(person_id) = PersonId::new(principal.as_str()) else {
+            return (PersonStanding::Unlisted, rev);
+        };
+        let standing = match view.person(&person_id).map(|person| person.standing()) {
+            Some(Standing::Active) => PersonStanding::Active,
+            Some(Standing::Suspended) => PersonStanding::Suspended,
+            Some(Standing::Removed) => PersonStanding::Removed,
+            None => PersonStanding::Unlisted,
+        };
+        (standing, rev)
     }
 }
 
