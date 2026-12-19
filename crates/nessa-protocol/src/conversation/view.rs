@@ -1027,6 +1027,10 @@ pub struct OwnerAsk {
     pub reason: String,
     /// When it was asked, in Unix milliseconds.
     pub asked_at_ms: u64,
+    /// When it was shown to the person, in Unix milliseconds; auto-pick's
+    /// wait counts from here. `None` while it is not shown yet.
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_at_ms: Option<u64>,
     /// Set when the ask is an agent's request to raise the chat's access
     /// (`request_access`): the gateway wrote the question and the choices,
     /// and a client draws it as the red access card.
@@ -1211,6 +1215,7 @@ impl RaisedAccess {
             recommended: 1,
             reason,
             asked_at_ms: 0,
+            shown_at_ms: None,
             access: Some(self),
             summary: None,
             auto_pick: None,
@@ -1404,6 +1409,7 @@ impl OwnerAsk {
         if let Some(access) = self.access {
             let mut written = access.ask(self.ask_id.clone(), self.reason.clone());
             written.asked_at_ms = self.asked_at_ms;
+            written.shown_at_ms = self.shown_at_ms;
             written.asked_of = self.asked_of.clone();
             if written != *self {
                 return Err(OwnerAskRefusal::Access);
@@ -1419,6 +1425,24 @@ impl OwnerAsk {
         self.auto_pickable()
             && self.auto_pick == Some(AutoPick::Allowed)
             && self.recommended_is_easy_to_undo()
+    }
+
+    /// When auto-pick's wait under `settings` is over: counted from when
+    /// the ask was shown, so an ask not shown yet has none. `None` too when
+    /// auto-pick is off. Whether it may then pick is `decision.settle`'s.
+    pub fn auto_pick_due(&self, settings: DecisionSettings) -> Option<u64> {
+        if !settings.auto_pick || !self.auto_pick_allowed() {
+            return None;
+        }
+        self.shown_at_ms
+            .map(|shown| shown.saturating_add(u64::from(settings.auto_pick_after_seconds) * 1000))
+    }
+
+    /// The recommended choice's undo, as the policy reads it.
+    pub fn recommended_undo(&self) -> Option<AskUndo> {
+        self.choices
+            .get(usize::from(self.recommended))
+            .and_then(|choice| choice.undo)
     }
 
     fn recommended_is_easy_to_undo(&self) -> bool {
@@ -1471,9 +1495,10 @@ pub const MAX_DECISION_ANSWER_BYTES: usize = 1024;
 /// [`MAX_DECISION_ANSWER_BYTES`] can take six times that once escaped (a
 /// control character is written `\u00XX`), and still fits.
 pub const MAX_DECISION_OUTCOME_JSON_BYTES: usize = 8192;
-/// Most decisions a conversation keeps, newest first; an older one goes when
-/// a newer one is asked.
-pub const MAX_DECISIONS_KEPT: usize = 100;
+
+/// Most decisions `conversation.decisions` lists, newest first. The
+/// decision log keeps every one; this bounds one answer.
+pub const MAX_DECISIONS_LISTED: usize = 100;
 
 /// One question an agent asked the owner, and what became of it: still
 /// waiting, answered by the owner's next message, or replaced by a newer ask
@@ -1499,15 +1524,10 @@ impl OwnerDecision {
     /// When auto-pick answers this decision under `settings`: still waiting,
     /// allowed by its agent, not paused, and auto-pick on.
     pub fn auto_pick_due(&self, settings: DecisionSettings) -> Option<u64> {
-        (self.outcome.is_none()
-            && !self.auto_pick_paused
-            && settings.auto_pick
-            && self.ask.auto_pick_allowed())
-        .then(|| {
-            self.ask
-                .asked_at_ms
-                .saturating_add(u64::from(settings.auto_pick_after_seconds) * 1000)
-        })
+        if self.outcome.is_some() || self.auto_pick_paused {
+            return None;
+        }
+        self.ask.auto_pick_due(settings)
     }
 }
 
@@ -1528,10 +1548,8 @@ pub enum OwnerDecisionOutcome {
         /// `". "` and a note.
         choice: Option<u8>,
         at_ms: u64,
-        /// Sent for the owner with the recommended choice when nobody
-        /// answered in time ([`AUTO_PICK_SURFACE`]), not typed or tapped.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        auto: bool,
+        /// Who settled it, through `decision.settle`.
+        settled_by: DecisionActor,
     },
     /// A newer ask, `by`, took its place before anyone answered.
     Replaced { by: String, at_ms: u64 },
@@ -1541,8 +1559,8 @@ pub enum OwnerDecisionOutcome {
 }
 
 impl OwnerDecisionOutcome {
-    /// `ask` answered by a message saying `text` at `at_ms`.
-    pub fn answered(ask: &OwnerAsk, text: &str, at_ms: u64) -> Self {
+    /// `ask` answered by `settled_by` with a message saying `text` at `at_ms`.
+    pub fn answered(ask: &OwnerAsk, text: &str, at_ms: u64, settled_by: DecisionActor) -> Self {
         let said = text.trim();
         // The label said in full, else the longest one the text opens with
         // and goes on from: "Keep. Then delete" is not "Keep" said with a note.
@@ -1571,7 +1589,7 @@ impl OwnerDecisionOutcome {
             text: said[..end].to_owned(),
             choice: choice.and_then(|index| u8::try_from(index).ok()),
             at_ms,
-            auto: false,
+            settled_by,
         }
     }
 }
@@ -1580,6 +1598,32 @@ impl OwnerDecisionOutcome {
 /// what tells it apart from one they typed or tapped, in the turn's origin
 /// and in the decision it settles.
 pub const AUTO_PICK_SURFACE: &str = "auto-pick";
+
+/// Who settled an ask through `decision.settle`.
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecisionActor {
+    /// A message the person typed in the chat.
+    Chat,
+    /// An answer from the decision page that names its ask.
+    Pill,
+    /// An answer from a voice call that names its ask.
+    Voice,
+    /// The recommended choice, sent for the person once the wait was over.
+    AutoPick,
+}
+
+impl DecisionActor {
+    /// Its word on the wire and in the policy.
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Chat => "chat",
+            Self::Pill => "pill",
+            Self::Voice => "voice",
+            Self::AutoPick => "auto_pick",
+        }
+    }
+}
 
 impl OwnerAsk {
     /// The message auto-pick sends for the owner after `after_seconds` with no

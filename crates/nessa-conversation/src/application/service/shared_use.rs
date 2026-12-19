@@ -547,7 +547,7 @@ impl ConversationService {
     /// Whether the permission review the turn `execution` waits on is for
     /// the one answering, when a share started that turn or admitted the one
     /// answering: asked of the policy as a question of that turn is
-    /// (`ask.answer`), so only the person a share let start it answers it,
+    /// (`decision.settle`), so only the person a share let start it answers it,
     /// and only while a share still lets them. Any other review is answered
     /// as before.
     pub(super) async fn review_is_for(

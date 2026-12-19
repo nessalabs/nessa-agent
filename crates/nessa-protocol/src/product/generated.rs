@@ -2420,6 +2420,8 @@ pub struct OwnerAsk {
     pub reason: String,
     pub asked_at_ms: u64,
     #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
     pub access: Option<OwnerAskAccess>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub summary: Option<String>,
@@ -2494,7 +2496,7 @@ pub struct OwnerDecisionOutcome {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub by: Option<String>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
-    pub auto: Option<bool>,
+    pub settled_by: Option<String>,
     pub at_ms: u64,
 }
 #[derive(Deserialize, Serialize)]

@@ -2830,6 +2830,7 @@ fn wire_ask(ask: nessa_protocol::conversation::view::OwnerAsk) -> OwnerAsk {
         recommended: u64::from(ask.recommended),
         reason: ask.reason,
         asked_at_ms: ask.asked_at_ms,
+        shown_at_ms: ask.shown_at_ms,
         access: ask.access.map(|access| OwnerAskAccess {
             mode: access.mode().as_str().to_owned(),
             grants: access.grants().map(str::to_owned).to_vec(),
@@ -2862,13 +2863,13 @@ fn wire_decision(decision: nessa_protocol::conversation::view::OwnerDecision) ->
                 text,
                 choice,
                 at_ms,
-                auto,
+                settled_by,
             } => OwnerDecisionOutcome {
                 state: OwnerDecisionState::Decided,
                 text: Some(text),
                 choice: choice.map(u64::from),
                 by: None,
-                auto: auto.then_some(true),
+                settled_by: Some(settled_by.as_str().to_owned()),
                 at_ms,
             },
             Outcome::Replaced { by, at_ms } => OwnerDecisionOutcome {
@@ -2876,7 +2877,7 @@ fn wire_decision(decision: nessa_protocol::conversation::view::OwnerDecision) ->
                 text: None,
                 choice: None,
                 by: Some(by),
-                auto: None,
+                settled_by: None,
                 at_ms,
             },
             Outcome::Withdrawn { at_ms } => OwnerDecisionOutcome {
@@ -2884,7 +2885,7 @@ fn wire_decision(decision: nessa_protocol::conversation::view::OwnerDecision) ->
                 text: None,
                 choice: None,
                 by: None,
-                auto: None,
+                settled_by: None,
                 at_ms,
             },
         }),

@@ -2310,6 +2310,8 @@ export interface OwnerAsk {
   reason: string
   /** When it was asked, in Unix milliseconds. */
   askedAtMs: number
+  /** When it was shown to the person, in Unix milliseconds; auto-pick's wait counts from here. Absent while it is not shown yet. */
+  shownAtMs?: number
   /** Present when the ask is an agent's request to raise the chat's access (request_access). The question and the choices are Nessa's own: Approve, which a client carries out as the person's own conversation.setApprovalMode to mode before sending the label, and Not now, the recommended one. A client draws it as the red access card, and nothing may pick for the person. */
   access?: OwnerAskAccess
   /** One line under the question with what the card is about. */
@@ -2358,7 +2360,7 @@ export interface OwnerDecision {
   /** While it waits: when auto-pick sends the recommended choice for the owner, in Unix milliseconds. Absent when it will not: the agent did not allow it, the owner turned auto-pick off, or paused it. */
   autoPickDueAtMs?: number
 }
-/** How an ask stopped waiting: decided by the owner's message, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation. */
+/** How an ask stopped waiting: decided, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation. */
 export const OwnerDecisionState = {
   Decided: "decided",
   Replaced: "replaced",
@@ -2366,18 +2368,18 @@ export const OwnerDecisionState = {
 } as const
 export type OwnerDecisionState =
   (typeof OwnerDecisionState)[keyof typeof OwnerDecisionState]
-/** How an ask stopped waiting. A decided one carries the owner's message as text, and choice when that message names one; a replaced one carries by; a withdrawn one carries neither. */
+/** How an ask stopped waiting. A decided one carries the answer as text, choice when it names one, and settledBy; a replaced one carries by; a withdrawn one carries none of them. */
 export interface OwnerDecisionOutcome {
   /** Decided, replaced or withdrawn. */
   state: OwnerDecisionState
-  /** Decided: the owner's message, trimmed and cut on a character boundary to 1024 bytes. The whole message is in the conversation. */
+  /** The answer as sent, trimmed and cut on a character boundary to 1024 bytes. The whole message is in the conversation. */
   text?: string
   /** Decided: index into the ask's choices of the one the message names, its label or its label then ". " and a note. Absent when the message is the owner's own words. */
   choice?: number
   /** Replaced: the askId of the ask that took its place. */
   by?: string
-  /** Decided: auto-pick sent the recommended choice for the owner, because nobody answered in time. Absent when the owner answered. */
-  auto?: true
+  /** Decided: who settled it through decision.settle. chat is a message typed in the chat; pill and voice an answer naming its ask from the decision page or a voice call; auto_pick the recommended choice sent once the wait was over. */
+  settledBy?: "chat" | "pill" | "voice" | "auto_pick"
   /** When it stopped waiting, in Unix milliseconds. */
   atMs: number
 }

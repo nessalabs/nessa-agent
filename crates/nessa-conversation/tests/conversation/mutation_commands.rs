@@ -16,7 +16,9 @@ use crate::{
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationSummary;
-use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerDecisionOutcome, RaisedAccess};
+use nessa_protocol::conversation::view::{
+    AskUndo, AutoPick, DecisionActor, OwnerDecisionOutcome, RaisedAccess,
+};
 use nessa_sdk::application::agent_execution::permissions::{
     PermissionRules, RememberError, RememberRequest, SettledRule,
 };
@@ -2125,6 +2127,7 @@ async fn a_replacement_during_preparation_refuses_the_answer() {
     let pending = AnswerAttempt {
         execution: record.request.execution_id.clone(),
         actor: record.actor.clone(),
+        settled_by: DecisionActor::Chat,
     };
     service
         .inner
@@ -2235,7 +2238,7 @@ async fn ask(service: &ConversationService, target: &ConversationId, key: &str) 
 }
 
 #[tokio::test]
-async fn a_failed_decision_write_recovers_the_admitted_answer() {
+async fn spec_dset_003_a_failed_decision_write_recovers_the_admitted_answer() {
     let directory = tempfile::tempdir().unwrap();
     let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
     let app = AppFixture::new().await;
@@ -2262,7 +2265,7 @@ async fn a_failed_decision_write_recovers_the_admitted_answer() {
         .await
         .unwrap();
     assert!(
-        matches!(&decisions[0].outcome, Some(OwnerDecisionOutcome::Decided {text, auto: false, ..}) if text == "Wait")
+        matches!(&decisions[0].outcome, Some(OwnerDecisionOutcome::Decided {text, settled_by: DecisionActor::Pill, ..}) if text == "Wait")
     );
     assert!(matches!(
         send("fresh").await,
@@ -2542,6 +2545,7 @@ async fn a_cold_history_gap_cannot_clear_a_bound_answer() {
     let attempt = AnswerAttempt {
         execution: ExecutionId::new("original").unwrap(),
         actor: caller("original").actor().unwrap(),
+        settled_by: DecisionActor::Chat,
     };
     service
         .inner
@@ -2610,6 +2614,7 @@ async fn a_bound_answer_requires_matching_saved_evidence() {
         let attempt = AnswerAttempt {
             execution: ExecutionId::new("refused").unwrap(),
             actor: caller("original").actor().unwrap(),
+            settled_by: DecisionActor::Chat,
         };
         let ask_id = "a".repeat(32);
         service

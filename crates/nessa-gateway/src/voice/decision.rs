@@ -222,6 +222,7 @@ mod tests {
             recommended: 1,
             reason: "nothing is lost".into(),
             asked_at_ms: 1,
+            shown_at_ms: None,
             access: None,
             summary: Some("Events fail when the database is busy.".into()),
             auto_pick: None,

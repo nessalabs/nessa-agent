@@ -1677,8 +1677,14 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
     const atMs = time(outcome, "atMs")
     if (outcome.state === "decided") {
       if (outcome.by !== undefined) throw new Error("Invalid conversation decision")
-      if (outcome.auto !== undefined && outcome.auto !== true)
-        throw new Error("Invalid conversation decision auto")
+      const settledBy = outcome.settledBy
+      if (
+        settledBy !== "chat" &&
+        settledBy !== "pill" &&
+        settledBy !== "voice" &&
+        settledBy !== "auto_pick"
+      )
+        throw new Error("Invalid conversation decision settledBy")
       const said = text(outcome, "text", 1024)
       const choice = outcome.choice
       if (
@@ -1689,15 +1695,18 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
       )
         throw new Error("Invalid conversation decision choice")
       // Auto-pick sends the recommended choice, and only where it was allowed.
-      if (outcome.auto && (choice !== ask.recommended || ask.autoPick !== "allowed"))
-        throw new Error("Invalid conversation decision auto")
+      if (
+        settledBy === "auto_pick" &&
+        (choice !== ask.recommended || ask.autoPick !== "allowed")
+      )
+        throw new Error("Invalid conversation decision settledBy")
       return {
         ask,
         outcome: {
           state: "decided",
           text: said,
           ...(choice === undefined ? {} : { choice: choice as number }),
-          ...(outcome.auto ? { auto: true as const } : {}),
+          settledBy,
           atMs,
         },
       }
@@ -1706,13 +1715,23 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
       if (
         outcome.text !== undefined ||
         outcome.choice !== undefined ||
-        outcome.auto !== undefined
+        outcome.settledBy !== undefined
       )
         throw new Error("Invalid conversation decision")
       const by = text(outcome, "by", 32, false)
       if (!validOwnerAskId(by) || by === ask.askId)
         throw new Error("Invalid conversation decision")
       return { ask, outcome: { state: "replaced", by, atMs } }
+    }
+    if (outcome.state === "withdrawn") {
+      if (
+        outcome.text !== undefined ||
+        outcome.choice !== undefined ||
+        outcome.by !== undefined ||
+        outcome.settledBy !== undefined
+      )
+        throw new Error("Invalid conversation decision")
+      return { ask, outcome: { state: "withdrawn", atMs } }
     }
     throw new Error("Invalid conversation decision state")
   })

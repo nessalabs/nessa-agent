@@ -251,9 +251,9 @@ mod workspace_windows;
 pub use crate::domain::ReceiverBinding;
 pub use access_policy::{
     setting_change, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
-    AccessSubject, AskedOf, ConnectorFact, ConversationAccessPolicyEvaluator, EgressAsk,
-    GrantedConversationRead, OwnerAccess, PairedAccess, PairedParty, PairedRefusal, ProfileFact,
-    RequestShape, SandboxEgressPolicyEvaluator, ShareTarget, ThreadAccess,
+    AccessSubject, AskedOf, AutoPickFact, ConnectorFact, ConversationAccessPolicyEvaluator,
+    EgressAsk, GrantedConversationRead, OwnerAccess, PairedAccess, PairedParty, PairedRefusal,
+    ProfileFact, RequestShape, SandboxEgressPolicyEvaluator, SettleFact, ShareTarget, ThreadAccess,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,

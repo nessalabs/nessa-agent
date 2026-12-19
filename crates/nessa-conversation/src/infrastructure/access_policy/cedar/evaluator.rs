@@ -24,12 +24,13 @@ use std::{
 
 const SCHEMA: &str = include_str!("schema.json");
 /// The bundle, one file per kind of party: owners, sharing, paired readers.
-pub(crate) const POLICIES: [&str; 5] = [
+pub(crate) const POLICIES: [&str; 6] = [
     include_str!("ownership.cedar"),
     include_str!("shares.cedar"),
     include_str!("readers.cedar"),
     include_str!("profiles.cedar"),
     include_str!("sandboxes.cedar"),
+    include_str!("decisions.cedar"),
 ];
 
 /// The checked-in conversation access policy, strictly validated.
@@ -683,6 +684,14 @@ fn capability_set(capabilities: Capabilities) -> Result<RestrictedExpression, Un
     Ok(RestrictedExpression::new_set(names))
 }
 
+/// A time in Unix milliseconds as a Cedar long; past `i64::MAX` it is
+/// unrepresentable, and the policy is not asked.
+fn long(value: u64) -> Result<RestrictedExpression, Unavailable> {
+    i64::try_from(value)
+        .map(RestrictedExpression::new_long)
+        .map_err(|error| Unavailable::at("a context time", error))
+}
+
 fn record(
     fields: impl IntoIterator<Item = (&'static str, RestrictedExpression)>,
 ) -> Result<RestrictedExpression, Unavailable> {
@@ -806,6 +815,30 @@ fn context(
             ])?,
         ));
     }
+    if let Some(settle) = ask.request.settle {
+        let mut fields = vec![("actor", string(settle.actor))];
+        if let Some(pick) = settle.auto_pick {
+            let mut facts = vec![
+                (
+                    "agentAllowed",
+                    RestrictedExpression::new_bool(pick.agent_allowed),
+                ),
+                (
+                    "recommendedEasy",
+                    RestrictedExpression::new_bool(pick.recommended_easy),
+                ),
+                ("access", RestrictedExpression::new_bool(pick.access)),
+                ("settingOn", RestrictedExpression::new_bool(pick.setting_on)),
+                ("paused", RestrictedExpression::new_bool(pick.paused)),
+                ("nowMs", long(pick.now_ms)?),
+            ];
+            if let Some(due) = pick.due_ms {
+                facts.push(("dueMs", long(due)?));
+            }
+            fields.push(("autoPick", record(facts)?));
+        }
+        pairs.push(("settle".to_owned(), record(fields)?));
+    }
     if let Some(owner) = ask.request.chat_owner {
         pairs.push((
             "chat".to_owned(),
@@ -859,7 +892,7 @@ const SHARED_ACTIONS: [AccessAction; 7] = [
     AccessAction::ArtifactComment,
     AccessAction::Drive,
     AccessAction::ShareDrive,
-    AccessAction::AskAnswer,
+    AccessAction::Settle,
 ];
 
 /// The Nessa tools a turn a share started may call, each decided by the
@@ -878,7 +911,7 @@ const SHARED_TURN_ACTIONS: [AccessAction; 6] = [
 /// credential decides with it.
 const BILLED_ACTIONS: [AccessAction; 8] = [
     AccessAction::Drive,
-    AccessAction::AskAnswer,
+    AccessAction::Settle,
     AccessAction::ReadTurns,
     AccessAction::AskOwner,
     AccessAction::PublishFile,

@@ -1,9 +1,9 @@
 //! A conversation's summary rules, tested without storage, a runtime, or an agent.
 use super::{ConversationPreview, ConversationSummary, ConversationTitle};
 use crate::conversation::view::{
-    AskEffort, AskUndo, AutoPick, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome, MAX_ASK_CHOICES,
-    MAX_ASK_CHOICE_DETAIL_BYTES, MAX_ASK_DETAILS, MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES,
-    MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_BYTES, MAX_DECISION_ANSWER_BYTES,
+    AskEffort, AskUndo, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
+    MAX_ASK_CHOICES, MAX_ASK_CHOICE_DETAIL_BYTES, MAX_ASK_DETAILS, MAX_ASK_DETAIL_BYTES,
+    MAX_ASK_LABEL_BYTES, MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_BYTES, MAX_DECISION_ANSWER_BYTES,
     MAX_DECISION_OUTCOME_JSON_BYTES,
 };
 
@@ -281,6 +281,7 @@ fn asked(ask_id: &str, at_ms: u64) -> crate::conversation::view::OwnerAsk {
         recommended: 0,
         reason: "It is ready.".into(),
         asked_at_ms: at_ms,
+        shown_at_ms: None,
         access: None,
         summary: None,
         auto_pick: None,
@@ -314,7 +315,9 @@ fn recovering_an_answer_preserves_a_newer_summary_and_the_original_answer_time()
     let asking = ConversationSummary::after_asking(None, asked("a", 10));
     let replied = ConversationSummary::after_reply(Some(&asking), "Later reply", 50).unwrap();
     for summary in [asking, replied] {
-        let answered = summary.clone().answering(Some("a"), "Yes", false, 30);
+        let answered = summary
+            .clone()
+            .answering(Some("a"), "Yes", DecisionActor::Chat, 30);
         assert_eq!(answered.preview(), summary.preview());
         assert_eq!(answered.updated_at_ms(), summary.updated_at_ms().max(30));
         assert!(matches!(
@@ -328,14 +331,18 @@ fn recovering_an_answer_preserves_a_newer_summary_and_the_original_answer_time()
 fn an_ask_goes_only_with_the_message_that_answers_it() {
     let asking = ConversationSummary::after_asking(None, asked("a", 10));
     // A message that answers nothing, or answers an earlier ask, keeps it.
-    let kept = ConversationSummary::after_message(Some(&asking), "hm", None, 20)
-        .answering(None, "hm", false, 20);
+    let kept = ConversationSummary::after_message(Some(&asking), "hm", None, 20).answering(
+        None,
+        "hm",
+        DecisionActor::Chat,
+        20,
+    );
     assert!(kept.ask().is_some());
     assert!(kept.settled().is_none());
     let stale = ConversationSummary::after_message(Some(&asking), "hm", None, 20).answering(
         Some("earlier"),
         "hm",
-        false,
+        DecisionActor::Chat,
         20,
     );
     assert!(stale.ask().is_some());
@@ -343,7 +350,7 @@ fn an_ask_goes_only_with_the_message_that_answers_it() {
     let answered = ConversationSummary::after_message(Some(&asking), "Yes", None, 30).answering(
         Some("a"),
         "Yes",
-        false,
+        DecisionActor::Pill,
         30,
     );
     assert!(answered.ask().is_none());
@@ -355,7 +362,7 @@ fn an_ask_goes_only_with_the_message_that_answers_it() {
             text: "Yes".into(),
             choice: Some(0),
             at_ms: 30,
-            auto: false,
+            settled_by: DecisionActor::Pill,
         }
     );
     // Settling is the change's alone: what is made of the summary next does
@@ -368,7 +375,7 @@ fn an_ask_goes_only_with_the_message_that_answers_it() {
 }
 
 #[test]
-fn a_withdrawn_ask_stops_waiting_and_another_ask_stays() {
+fn spec_dset_006_a_withdrawn_ask_stops_waiting_and_another_ask_stays() {
     let waiting = ConversationSummary::after_asking(None, asked("a", 10));
     let other = waiting.clone().withdrawing("b", 15);
     assert!(other.settled().is_none());
@@ -384,7 +391,7 @@ fn a_withdrawn_ask_stops_waiting_and_another_ask_stays() {
 }
 
 #[test]
-fn a_newer_ask_settles_the_one_it_replaces() {
+fn spec_dset_006_a_newer_ask_settles_the_one_it_replaces() {
     let first = ConversationSummary::after_asking(None, asked("a", 10));
     assert!(first.settled().is_none());
     let second = ConversationSummary::after_asking(Some(&first), asked("b", 20));
@@ -408,7 +415,7 @@ fn a_newer_ask_settles_the_one_it_replaces() {
 #[test]
 fn an_answer_names_the_choice_it_is_and_keeps_a_bounded_text() {
     let ask = asked("a", 10);
-    let answer = |text: &str| OwnerDecisionOutcome::answered(&ask, text, 5);
+    let answer = |text: &str| OwnerDecisionOutcome::answered(&ask, text, 5, DecisionActor::Chat);
     let choice = |outcome: OwnerDecisionOutcome| match outcome {
         OwnerDecisionOutcome::Decided { choice, .. } => choice,
         OwnerDecisionOutcome::Replaced { .. } | OwnerDecisionOutcome::Withdrawn { .. } => {
@@ -424,7 +431,14 @@ fn an_answer_names_the_choice_it_is_and_keeps_a_bounded_text() {
     let mut nested = asked("b", 10);
     nested.choices[0].label = "Keep".into();
     nested.choices[1].label = "Keep. Then delete".into();
-    let said = |text: &str| choice(OwnerDecisionOutcome::answered(&nested, text, 5));
+    let said = |text: &str| {
+        choice(OwnerDecisionOutcome::answered(
+            &nested,
+            text,
+            5,
+            DecisionActor::Chat,
+        ))
+    };
     assert_eq!(said("Keep. Then delete"), Some(1));
     assert_eq!(said("Keep. Then delete. Today."), Some(1));
     assert_eq!(said("Keep. For now."), Some(0));
@@ -441,31 +455,32 @@ fn an_answer_names_the_choice_it_is_and_keeps_a_bounded_text() {
 }
 
 #[test]
-fn an_auto_pick_taken_back_waits_again_unless_something_was_asked_since() {
+fn an_auto_pick_settles_on_the_recommended_choice_and_names_who_settled() {
     let ask = asked("a", 10);
-    let waiting = ConversationSummary::after_asking(None, ask.clone());
+    let waiting = ConversationSummary::after_asking(None, ask);
     let picked = ConversationSummary::after_message(Some(&waiting), "Yes.", None, 20).answering(
         Some("a"),
-        "Yes. Picked for you",
-        true,
+        "Something else. Picked for you",
+        DecisionActor::AutoPick,
         20,
     );
     assert!(picked.ask().is_none());
-    let back = ConversationSummary::reopening(Some(&picked), ask.clone()).unwrap();
-    assert_eq!(back.ask().map(|ask| ask.ask_id.as_str()), Some("a"));
-    assert!(back.reopened());
-    assert!(back.settled().is_none());
-    assert_eq!(back.title(), picked.title());
-    let newer = ConversationSummary::after_asking(Some(&picked), asked("b", 30));
-    assert!(ConversationSummary::reopening(Some(&newer), ask.clone()).is_none());
-    assert!(ConversationSummary::reopening(None, ask).is_none());
+    match &picked.settled().expect("the pick settles the ask").outcome {
+        OwnerDecisionOutcome::Decided {
+            choice, settled_by, ..
+        } => {
+            assert_eq!(*choice, Some(0));
+            assert_eq!(*settled_by, DecisionActor::AutoPick);
+        }
+        other => panic!("a pick is decided, got {other:?}"),
+    }
 }
 
 #[test]
 fn an_answer_of_control_characters_still_fits_where_decisions_are_kept() {
     let ask = asked("a", 10);
     let worst = "\u{1}".repeat(MAX_DECISION_ANSWER_BYTES * 2);
-    let outcome = OwnerDecisionOutcome::answered(&ask, &worst, u64::MAX);
+    let outcome = OwnerDecisionOutcome::answered(&ask, &worst, u64::MAX, DecisionActor::Voice);
     let json = serde_json::to_string(&outcome).unwrap();
     assert!(
         json.len() <= MAX_DECISION_OUTCOME_JSON_BYTES,
@@ -499,6 +514,7 @@ fn the_largest_ask_fits_where_asks_are_kept() {
         recommended: 0,
         reason: quoted(MAX_ASK_LINE_BYTES),
         asked_at_ms: u64::MAX,
+        shown_at_ms: None,
         access: None,
         summary: Some(quoted(MAX_ASK_LINE_BYTES)),
         auto_pick: Some(AutoPick::Never),
@@ -557,7 +573,14 @@ fn auto_pick_is_due_only_for_an_allowed_easy_choice_and_names_it() {
     ask.choices[0].undo = Some(AskUndo::Costly);
     assert_eq!(decision(&ask).auto_pick_due(on), None);
     ask.choices[0].undo = Some(AskUndo::Easy);
+    // The wait counts from when the ask was shown, so one never shown is
+    // never due.
+    assert_eq!(decision(&ask).auto_pick_due(on), None);
+    ask.shown_at_ms = Some(10_000);
     assert_eq!(decision(&ask).auto_pick_due(on), Some(310_000));
+    ask.shown_at_ms = Some(70_000);
+    assert_eq!(decision(&ask).auto_pick_due(on), Some(370_000));
+    ask.shown_at_ms = Some(10_000);
     assert_eq!(
         decision(&ask).auto_pick_due(DecisionSettings {
             auto_pick: false,
@@ -571,7 +594,12 @@ fn auto_pick_is_due_only_for_an_allowed_easy_choice_and_names_it() {
     };
     assert_eq!(paused.auto_pick_due(on), None);
     let answered = OwnerDecision {
-        outcome: Some(OwnerDecisionOutcome::answered(&ask, "No", 20_000)),
+        outcome: Some(OwnerDecisionOutcome::answered(
+            &ask,
+            "No",
+            20_000,
+            DecisionActor::Chat,
+        )),
         ..decision(&ask)
     };
     assert_eq!(answered.auto_pick_due(on), None);
@@ -583,7 +611,7 @@ fn auto_pick_is_due_only_for_an_allowed_easy_choice_and_names_it() {
         text,
         "Yes. Picked for you on “Ship it?”: no answer in 5 minutes."
     );
-    match OwnerDecisionOutcome::answered(&ask, &text, 1) {
+    match OwnerDecisionOutcome::answered(&ask, &text, 1, DecisionActor::AutoPick) {
         OwnerDecisionOutcome::Decided { choice, .. } => assert_eq!(choice, Some(0)),
         OwnerDecisionOutcome::Replaced { .. } | OwnerDecisionOutcome::Withdrawn { .. } => {
             panic!("a pick is decided")

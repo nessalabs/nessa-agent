@@ -5765,3 +5765,41 @@ fn a_conversation_row_is_as_wide_as_the_columns_it_names() {
         StoredConversation::WIDTH
     );
 }
+
+/// DSET-005: every settled ask of a conversation stays in its decision log;
+/// only a read of it is bounded.
+#[tokio::test]
+async fn spec_dset_005_more_than_a_hundred_decisions_are_kept() {
+    use nessa_protocol::conversation::view::{RaisedAccess, MAX_DECISIONS_LISTED};
+    let Opened {
+        _directory,
+        path,
+        store,
+    } = opened();
+    let id = new_id();
+    store.create(owned(&id)).await.unwrap();
+    let asks = MAX_DECISIONS_LISTED + 1;
+    let mut summary: Option<ConversationSummary> = None;
+    for index in 0..asks {
+        let next = ConversationSummary::after_asking(
+            summary.as_ref(),
+            RaisedAccess::Auto.ask(format!("{index:032x}"), "Run the tests.".into()),
+        );
+        ConversationSummaries::record(&store, &id, next.clone())
+            .await
+            .unwrap();
+        summary = Some(next);
+    }
+    let kept: i64 = raw(&path)
+        .query_row(
+            "SELECT COUNT(*) FROM owner_decisions WHERE conversation_id = ?1",
+            [id.to_string()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(kept, i64::try_from(asks).unwrap());
+    let listed = ConversationSummaries::decisions(&store, &id).await.unwrap();
+    assert_eq!(listed.len(), MAX_DECISIONS_LISTED);
+    // Newest first: the oldest is the one left out of the read.
+    assert_eq!(listed[0].ask.ask_id, format!("{:032x}", asks - 1));
+}

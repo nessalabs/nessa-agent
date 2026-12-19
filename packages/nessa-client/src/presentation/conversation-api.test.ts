@@ -1913,7 +1913,7 @@ it("reads a chat's decisions newest first, and refuses an outcome the ask could 
     decisions: [
       {
         ask: ask(second),
-        outcome: { state: "decided", text: "Wait. Monday.", choice: 1, atMs: 9 },
+        outcome: { state: "decided", text: "Wait. Monday.", choice: 1, settledBy: "chat", atMs: 9 },
       },
       { ask: ask(first), outcome: { state: "replaced", by: second, atMs: 7 } },
     ],
@@ -1995,13 +1995,15 @@ it("reads auto-pick on a decision, refuses it where it could not be, and pauses 
     state: "decided",
     text: "Rename. Picked for you: no answer in 5 minutes.",
     choice: 0,
-    auto: true,
+    settledBy: "auto_pick",
     atMs: 9,
   }
   for (const decisions of [
     [{ ask, autoPickDueAtMs: 300_005 }],
     [{ ask, autoPickPaused: true }],
     [{ ask, outcome: picked }],
+    [{ ask, outcome: { ...picked, choice: 1, settledBy: "pill" } }],
+    [{ ask, outcome: { state: "withdrawn", atMs: 3 } }],
   ])
     await expect(reading(decisions)).resolves.toEqual({ decisions })
   const { autoPick: _, ...unallowed } = ask
@@ -2012,13 +2014,15 @@ it("reads auto-pick on a decision, refuses it where it could not be, and pauses 
     ["due once decided", [{ ask, outcome: picked, autoPickDueAtMs: 1 }]],
     ["picked not the recommended", [{ ask, outcome: { ...picked, choice: 1 } }]],
     ["picked where not allowed", [{ ask: unallowed, outcome: picked }]],
-    ["auto false", [{ ask, outcome: { ...picked, auto: false } }]],
+    ["no settler", [{ ask, outcome: { ...picked, settledBy: undefined } }]],
+    ["an unknown settler", [{ ask, outcome: { ...picked, settledBy: "robot" } }]],
+    ["a withdrawal settled", [{ ask, outcome: { state: "withdrawn", settledBy: "chat", atMs: 3 } }]],
     [
       "a replacement picked",
       [
         {
           ask,
-          outcome: { state: "replaced", by: "f".repeat(32), auto: true, atMs: 1 },
+          outcome: { state: "replaced", by: "f".repeat(32), settledBy: "auto_pick", atMs: 1 },
         },
       ],
     ],

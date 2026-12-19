@@ -122,7 +122,7 @@ impl ConversationService {
         let next = summary.clone().answering(
             Some(&ask.ask_id),
             invocation.request.user_message.text_str(),
-            false,
+            attempt.settled_by,
             at_ms,
         );
         self.record_summary(id, next).await?;
@@ -197,6 +197,9 @@ impl ConversationService {
         raising: Option<RaisedAccess>,
     ) -> Result<AccessRequestOutcome, ConversationError> {
         ask.asked_at_ms = self.inner.clock.unix_milliseconds();
+        // Shown as it is kept: nothing screens an ask before the person sees
+        // it yet. Auto-pick's wait counts from here, never from the agent.
+        ask.shown_at_ms = Some(ask.asked_at_ms);
         ask.check().map_err(|_| ConversationError::InvalidInput)?;
         let _writes = self.inner.records.summary_writes().lock(conversation).await;
         let record = match load_conversation(self.inner.metadata.as_ref(), conversation).await? {

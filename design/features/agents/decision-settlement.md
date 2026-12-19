@@ -1,0 +1,67 @@
+# Feature: One way to settle an agent's ask
+
+## User intent
+
+When an agent asks its owner a question, exactly one thing ends it, and the
+record says what: the person's typed reply, their answer from the decision
+page, auto-pick after its wait, a newer ask, or the person losing the chat.
+Later work (one voice session across the Decisions queue, a decision helper
+that screens asks, project rules) adds writers to this same path instead of
+writing beside it. People see no change in this phase.
+
+Sources:
+
+- Decisions v2 plan, approved by Saurav on 2026-12-19:
+  claude.ai/artifact/6uJepYhuew6Z4R3Azhk8FE (phase 1).
+- Mock: claude.ai/artifact/ESJ59NjkM6TWbqLpRaTJai.
+- [Settle an agent's ask](../../../docs/state/services/gateway/decision-settlement.md):
+  the statechart and its TLA+ model `DecisionSettlement`.
+- Issue: nessa-agent#2380.
+
+## Observations and assumptions
+
+- The chat's summary owns whether an ask still waits; every change to it is
+  written under the chat's summary lock (`summary_writes`).
+- The person's send path already holds that lock from the check through the
+  submission result, and records the bound answer as the decision row's
+  `answer_attempt`; a restart is repaired from the saved turn
+  (`recover_answer`).
+- Auto-pick used to answer first on its own path and take the answer back
+  when the send failed. It now sends through the person's path.
+- An ask is shown when it is kept until a decision helper screens asks
+  (phase 5), so `shownAtMs` equals `askedAtMs` here.
+- Alpha: stored decision rows are reset, not migrated.
+
+## Out of scope, decided
+
+- Sending an ask back (`returned`, the Rethink writer) and the decision
+  helper's writer come with the phases that produce them, as new values of
+  the same `settledBy` field and `decision.settle` action.
+- The decision log stays per chat in this phase; the project view of it is
+  phase 4's.
+
+## Requirements
+
+- **DSET-001**: Every writer that sends an answer to an agent's ask (a typed chat message, the decision page, a voice call, auto-pick) settles it through the one settle path under the chat's summary lock, asking the Cedar action `decision.settle`, and the ask has at most one confirmed outcome.
+  Required scenarios: chat-reply-settles, pill-answer-settles, second-writer-finds-it-settled
+- **DSET-002**: Auto-pick is admitted by `decision.settle` only when the agent allowed it, the recommended choice is easy to undo, the owner's auto-pick setting is on, the ask is not paused, and the wait counted from `shownAtMs` has passed.
+  Required scenarios: auto-pick-when-due, auto-pick-refused-early, auto-pick-refused-hard-choice
+- **DSET-003**: An answer that the agent's chat refused before taking it is taken back and the ask waits again; one whose fate is unknown after a restart is settled from the saved turn.
+  Required scenarios: refused-send-waits-again, restart-repairs-from-turn
+- **DSET-004**: A decided outcome records who settled it (`settledBy`: chat, pill, voice, auto_pick) and the choice.
+  Required scenarios: by-recorded-for-each-writer
+- **DSET-005**: The decision log keeps every settled ask of a chat, with no per-chat cap, until the chat is deleted.
+  Required scenarios: more-than-a-hundred-kept
+- **DSET-006**: A newer ask replaces a live one and losing the chat withdraws it, each in one write under the summary lock.
+  Required scenarios: newer-ask-replaces, lost-access-withdraws
+
+## Checks
+
+| Rule | Scenario | Check |
+| --- | --- | --- |
+| DSET-001 | chat-reply-settles, pill-answer-settles, second-writer-finds-it-settled | `spec_dset_001_every_writer_settles_through_one_path_and_names_itself`; model `DecisionSettlement` (OneConfirmedOutcome, OneWriterAtATime) |
+| DSET-002 | auto-pick-when-due, auto-pick-refused-early, auto-pick-refused-hard-choice | `spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy` (Cedar), `spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_paused`; model AutoPickOnlyWhenAllowed |
+| DSET-003 | refused-send-waits-again, restart-repairs-from-turn | `spec_dset_001_...` (bound answer never taken), `spec_dset_003_a_failed_decision_write_recovers_the_admitted_answer`; model OutcomeMatchesLog |
+| DSET-004 | by-recorded-for-each-writer | `spec_dset_001_...` (chat, pill, voice), `spec_dset_002_a_due_ask_...` (auto_pick) |
+| DSET-005 | more-than-a-hundred-kept | `spec_dset_005_more_than_a_hundred_decisions_are_kept` |
+| DSET-006 | newer-ask-replaces, lost-access-withdraws | `spec_dset_006_a_newer_ask_settles_the_one_it_replaces`, `spec_dset_006_a_withdrawn_ask_stops_waiting_and_another_ask_stays`; model OneLiveAsk |

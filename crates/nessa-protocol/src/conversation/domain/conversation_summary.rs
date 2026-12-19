@@ -1,4 +1,4 @@
-use crate::conversation::view::{OwnerAsk, OwnerDecisionOutcome};
+use crate::conversation::view::{DecisionActor, OwnerAsk, OwnerDecisionOutcome};
 
 /// What a conversation is called in a list of conversations.
 ///
@@ -124,9 +124,6 @@ pub struct ConversationSummary {
     /// the summary: the write that records this change keeps it in the
     /// conversation's decisions, in the same transaction.
     settled: Option<SettledAsk>,
-    /// This change puts its ask back to waiting: the answer auto-pick
-    /// recorded for it could not be sent ([`Self::reopening`]). Not stored.
-    reopened: bool,
 }
 
 /// An ask that stopped waiting, and how.
@@ -164,7 +161,6 @@ impl ConversationSummary {
             archived,
             ask: None,
             settled: None,
-            reopened: false,
         })
     }
     /// This summary with `ask` waiting on it, as read back from storage.
@@ -173,7 +169,6 @@ impl ConversationSummary {
         Self {
             ask,
             settled: None,
-            reopened: false,
             ..self
         }
     }
@@ -207,24 +202,25 @@ impl ConversationSummary {
             archived: false,
             ask: previous.and_then(|summary| summary.ask.clone()),
             settled: None,
-            reopened: false,
         }
     }
+    /// The same summary with ask `ask_id` settled as decided by
+    /// `settled_by` with a message saying `text` at `at_ms`. Auto-pick sends
+    /// the recommended choice and nothing else. Any other ask stays.
     #[must_use]
-    pub fn answering(mut self, ask_id: Option<&str>, text: &str, auto: bool, at_ms: u64) -> Self {
+    pub fn answering(
+        mut self,
+        ask_id: Option<&str>,
+        text: &str,
+        settled_by: DecisionActor,
+        at_ms: u64,
+    ) -> Self {
         if ask_id.is_some() && self.ask.as_ref().map(|ask| ask.ask_id.as_str()) == ask_id {
             if let Some(ask) = self.ask.take() {
                 self.updated_at_ms = self.updated_at_ms.max(at_ms);
-                let mut outcome = OwnerDecisionOutcome::answered(&ask, text, at_ms);
-                if let OwnerDecisionOutcome::Decided {
-                    auto: picked,
-                    choice,
-                    ..
-                } = &mut outcome
-                {
-                    *picked = auto;
-                    // Auto-pick sends the recommended choice and nothing else.
-                    if auto {
+                let mut outcome = OwnerDecisionOutcome::answered(&ask, text, at_ms, settled_by);
+                if let OwnerDecisionOutcome::Decided { choice, .. } = &mut outcome {
+                    if settled_by == DecisionActor::AutoPick {
                         *choice = Some(ask.recommended);
                     }
                 }
@@ -273,7 +269,6 @@ impl ConversationSummary {
             archived: false,
             ask: Some(ask),
             settled,
-            reopened: false,
         }
     }
     /// After the agent replied, or `None` when the reply said nothing a
@@ -289,7 +284,6 @@ impl ConversationSummary {
             archived: previous.is_some_and(|summary| summary.archived),
             ask: previous.and_then(|summary| summary.ask.clone()),
             settled: None,
-            reopened: false,
         })
     }
     /// After somebody archived the conversation, or unarchived it. Nothing
@@ -303,7 +297,6 @@ impl ConversationSummary {
         Self {
             archived,
             settled: None,
-            reopened: false,
             ..self.clone()
         }
     }
@@ -317,7 +310,6 @@ impl ConversationSummary {
         Self {
             title: Some(title),
             settled: None,
-            reopened: false,
             ..self.clone()
         }
     }
@@ -333,7 +325,6 @@ impl ConversationSummary {
             // Asked of the source's owner, in the source.
             ask: None,
             settled: None,
-            reopened: false,
         }
     }
     pub fn title(&self) -> Option<&ConversationTitle> {
@@ -353,30 +344,6 @@ impl ConversationSummary {
     /// What an agent asked the owner and is still waiting on.
     pub fn ask(&self) -> Option<&OwnerAsk> {
         self.ask.as_ref()
-    }
-    /// After auto-pick recorded its answer to `ask` and could not send it:
-    /// `ask` waits again on `previous` (the summary as it is, or as it was
-    /// before the pick), and its decision with it. `None` when something
-    /// else was asked since, which then waits instead.
-    pub fn reopening(previous: Option<&Self>, ask: OwnerAsk) -> Option<Self> {
-        let previous = previous?;
-        if previous
-            .ask
-            .as_ref()
-            .is_some_and(|waiting| waiting.ask_id != ask.ask_id)
-        {
-            return None;
-        }
-        Some(Self {
-            ask: Some(ask),
-            settled: None,
-            reopened: true,
-            ..previous.clone()
-        })
-    }
-    /// Whether this change puts its ask back to waiting ([`Self::reopening`]).
-    pub fn reopened(&self) -> bool {
-        self.reopened
     }
     /// The ask this change settled, for the conversation's decisions.
     pub fn settled(&self) -> Option<&SettledAsk> {

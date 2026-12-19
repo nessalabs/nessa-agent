@@ -589,11 +589,15 @@ impl MutationTarget for SubmitTarget {
                         self.initiation.initiator(),
                     )
                     .await?;
+                let Some(settler) = super::settle::settle_actor(Some(&origin), Some(&ask), false)
+                else {
+                    return Ok(MutationPlan::AskChanged);
+                };
                 let answer = self
                     .service
-                    .waiting_ask_answered(
+                    .settle_waiting_ask(
                         &self.id,
-                        Some(&origin),
+                        settler,
                         &self.caller,
                         self.initiation.initiator(),
                         Some(&ask),

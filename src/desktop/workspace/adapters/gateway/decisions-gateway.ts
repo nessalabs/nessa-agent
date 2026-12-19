@@ -79,7 +79,7 @@ function outcomeFrom(outcome: OwnerDecision["outcome"]): DecisionOutcome {
     state: "decided",
     text: outcome.text ?? "",
     ...(outcome.choice === undefined ? {} : { choice: outcome.choice }),
-    ...(outcome.auto ? { auto: true as const } : {}),
+    ...(outcome.settledBy === "auto_pick" ? { auto: true as const } : {}),
     atMs: outcome.atMs,
   }
 }

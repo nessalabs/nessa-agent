@@ -2683,7 +2683,7 @@ fn a_groups_work_is_reached_through_its_members_closure_read_now() {
                 principal: &who,
                 app_namespace: &AppNamespace::DEFAULT,
             },
-            action: AccessAction::AskAnswer,
+            action: AccessAction::Settle,
             resource: AccessResource::Conversation {
                 id: None,
                 owner,
@@ -3160,7 +3160,7 @@ fn a_shared_turns_question_is_answered_only_by_its_person() {
     };
     let answers = |policy: &CedarConversationAccessPolicy, who: &str, asked_of: &str| {
         let (org, who) = (organization("org"), principal(who));
-        let mut ask = AccessAsk::person(AccessAction::AskAnswer, &chat, &org, &who);
+        let mut ask = AccessAsk::person(AccessAction::Settle, &chat, &org, &who);
         ask.resource = AccessResource::asked(&chat, Some(asked_of));
         allowed(&policy.evaluate(&ask))
     };
@@ -3359,3 +3359,100 @@ mod shares_policy;
 
 #[path = "sandboxes_policy.rs"]
 mod sandboxes_policy;
+
+/// DSET-002: `decision.settle` admits auto-pick only when every condition
+/// holds, and the person's own writers whatever auto-pick's are.
+#[test]
+fn spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy() {
+    use crate::application::{AutoPickFact, SettleFact};
+    let policy = policy();
+    let access = OwnerAccess::new(&policy);
+    let record = conversation("org", "owner", false);
+    let caller = crate::application::ConversationCaller {
+        organization_id: organization("org"),
+        principal_id: principal("owner"),
+        surface_id: "auto-pick".into(),
+        action_id: "pick".into(),
+        person: None,
+    };
+    let due = AutoPickFact {
+        agent_allowed: true,
+        recommended_easy: true,
+        access: false,
+        setting_on: true,
+        paused: false,
+        now_ms: 400_000,
+        due_ms: Some(310_000),
+    };
+    let settles = |actor: &'static str, auto_pick: Option<AutoPickFact>| {
+        access
+            .may_settle(&record, None, &caller, SettleFact { actor, auto_pick })
+            .unwrap()
+            .is_some()
+    };
+    // auto-pick-when-due
+    assert!(settles("auto_pick", Some(due)));
+    assert!(settles(
+        "auto_pick",
+        Some(AutoPickFact {
+            now_ms: 310_000,
+            ..due
+        })
+    ));
+    // auto-pick-refused-early: before the wait from shownAtMs is over, or
+    // with no end to it because the ask was never shown.
+    assert!(!settles(
+        "auto_pick",
+        Some(AutoPickFact {
+            now_ms: 309_999,
+            ..due
+        })
+    ));
+    assert!(!settles(
+        "auto_pick",
+        Some(AutoPickFact {
+            due_ms: None,
+            ..due
+        })
+    ));
+    // auto-pick-refused-hard-choice, and each other condition alone.
+    for refused in [
+        AutoPickFact {
+            recommended_easy: false,
+            ..due
+        },
+        AutoPickFact {
+            agent_allowed: false,
+            ..due
+        },
+        AutoPickFact {
+            access: true,
+            ..due
+        },
+        AutoPickFact {
+            setting_on: false,
+            ..due
+        },
+        AutoPickFact {
+            paused: true,
+            ..due
+        },
+    ] {
+        assert!(!settles("auto_pick", Some(refused)), "{refused:?}");
+    }
+    assert!(!settles("auto_pick", None));
+    // The person's writers are not held to auto-pick's conditions.
+    for actor in ["chat", "pill", "voice"] {
+        assert!(settles(actor, None), "{actor}");
+        assert!(
+            settles(
+                actor,
+                Some(AutoPickFact {
+                    paused: true,
+                    ..due
+                })
+            ),
+            "{actor}"
+        );
+    }
+}
