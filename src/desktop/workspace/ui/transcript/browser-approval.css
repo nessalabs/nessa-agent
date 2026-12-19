@@ -108,6 +108,7 @@
 
 .workspace-browser-ask {
   display: flex;
+  flex-wrap: wrap;
   align-items: center;
   gap: 10px;
   margin: 8px 10px 0;
@@ -119,12 +120,25 @@
 }
 
 .workspace-browser-ask p {
-  flex: 1;
+  flex: 1 1 12rem;
   min-width: 0;
   margin: 0;
+  padding: 0;
+  font-size: var(--desktop-text-body);
   overflow: hidden;
   text-overflow: ellipsis;
   white-space: nowrap;
+}
+
+.workspace-browser-ask .workspace-approval-answers {
+  flex: none;
+  margin-left: auto;
+  container-type: normal;
+}
+
+.workspace-browser-ask .workspace-approval-actions,
+.workspace-browser-ask .workspace-approval-allow {
+  flex-wrap: nowrap;
 }
 
 .workspace-browser-ask .workspace-button {
