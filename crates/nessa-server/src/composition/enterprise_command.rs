@@ -459,29 +459,23 @@ async fn register_of_one_in_store(
         .try_into()
         .map_err(|_| RunError::Agent("nessa enterprise: of-one key must be 32 bytes".into()))?;
     let device_key = nessa_auth::domain::pairing::DeviceKey::new(key_bytes);
-    let of_one_id = match explicit_of_one {
-        Some(raw) => EnterpriseId::new(raw.to_owned())
-            .map_err(|error| failed("of-one enterprise id")(&error))?,
-        None => EnterpriseId::new(format!("of-one-{}", org_id.as_str()))
-            .map_err(|error| failed("of-one enterprise id")(&error))?,
-    };
-    let of_one_name = EnterpriseName::new(org_id.as_str())
-        .map_err(|error| failed("of-one enterprise name")(&error))?;
-    let of_one_org_name =
-        OrgName::new(org_id.as_str()).map_err(|error| failed("of-one org name")(&error))?;
-    let of_one_keys = nessa_enterprise::domain::OrgKeys::new(vec![device_key])
-        .map_err(|error| failed("of-one org keys")(&error))?;
-    let of_one_record = nessa_enterprise::domain::EnterpriseRecord::of_one(
-        nessa_enterprise::domain::EnterpriseOfOne {
-            id: of_one_id.clone(),
-            name: of_one_name,
-            identity: identity.clone(),
-            organization: org_id.clone(),
-            organization_name: of_one_org_name,
-            keys: of_one_keys,
-            origin: None,
+    let mut start = nessa_gateway::enterprise::application::of_one_start(
+        &nessa_gateway::enterprise::application::OfOneSettings {
+            organization: &org_id,
+            organization_name: None,
+            key: device_key,
+            sign_in: None,
+            gateway: org_id.as_str(),
         },
-    );
+    )
+    .map_err(|error| failed("of-one record")(&error))?;
+    if let Some(raw) = explicit_of_one {
+        start.id = EnterpriseId::new(raw.to_owned())
+            .map_err(|error| failed("of-one enterprise id")(&error))?;
+    }
+    start.identity = identity.clone();
+    let of_one_id = start.id.clone();
+    let of_one_record = nessa_enterprise::domain::EnterpriseRecord::of_one(start);
     match store.found(of_one_record, &Actor::Authority).await {
         StoreAnswer::Committed(_) => Ok((org_id, of_one_id)),
         StoreAnswer::Refused(refusal) => Err(RunError::Agent(format!(
@@ -924,5 +918,13 @@ mod tests {
                 .unwrap();
         assert_eq!(custom_id.as_str(), "solo-custom");
         assert_eq!(store.holder_of(&org_beta).await.unwrap(), Some(custom_id));
+
+        let long_org = "a".repeat(65);
+        let (org_long, long_of_one) =
+            register_of_one_in_store(&store, &long_org, &key, None, &identity)
+                .await
+                .unwrap();
+        assert_eq!(org_long.as_str(), long_org);
+        assert_eq!(store.holder_of(&org_long).await.unwrap(), Some(long_of_one));
     }
 }
