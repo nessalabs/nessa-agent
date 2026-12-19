@@ -2061,6 +2061,80 @@ export const screens = [
     ],
   },
   {
+    name: "browser-tab-bar-narrow",
+    page: "/__lightbox/?state=transcript-browser-ask--tab-bar",
+    ready: ".workspace-browser-ask",
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.keyboard.press("1")
+    },
+    check: async (page) =>
+      page
+        .locator(".workspace-browser-ask")
+        .first()
+        .evaluate((row) => {
+          const icon = row.querySelector(".workspace-approval-mark")
+          const text = row.querySelector("p")
+          if (!icon || !text) return ["The icon or the words are missing"]
+          const range = document.createRange()
+          range.selectNodeContents(text)
+          const lines = [...range.getClientRects()]
+          const first = lines.reduce(
+            (top, line) => (line.top < top.top ? line : top),
+            lines[0],
+          )
+          const mark = icon.getBoundingClientRect()
+          const centre = mark.top + mark.height / 2
+          return centre >= first.top && centre <= first.bottom
+            ? []
+            : [
+                `The icon centre ${centre} is off the first line ${first.top}-${first.bottom}`,
+              ]
+        }),
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/browser-approval.states.tsx",
+    ],
+  },
+  {
+    name: "browser-folded-line-narrow",
+    page: "/__lightbox/?state=transcript-browser-ask--folded-after-answers",
+    ready: ".workspace-approval-folded",
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.keyboard.press("1")
+    },
+    check: async (page) =>
+      page
+        .locator(".workspace-approval-folded")
+        .first()
+        .evaluate((row) => {
+          const icon = row.querySelector("svg")
+          const text = row.querySelector("span")
+          if (!icon || !text) return ["The icon or the words are missing"]
+          const range = document.createRange()
+          range.selectNodeContents(text)
+          const lines = [...range.getClientRects()]
+          const first = lines.reduce(
+            (top, line) => (line.top < top.top ? line : top),
+            lines[0],
+          )
+          const mark = icon.getBoundingClientRect()
+          const centre = mark.top + mark.height / 2
+          return centre >= first.top && centre <= first.bottom
+            ? []
+            : [
+                `The icon centre ${centre} is off the first line ${first.top}-${first.bottom}`,
+              ]
+        }),
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/browser-approval.states.tsx",
+    ],
+  },
+  {
     name: "browser-folded-line",
     page: "/__lightbox/?state=transcript-browser-ask--folded-after-answers",
     ready: ".workspace-approval-folded",

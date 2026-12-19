@@ -256,7 +256,7 @@ function BrowserTabAsk({
       data-review={approval.id}
     >
       {agent ? (
-        <span className="workspace-browser-ask-mark">
+        <span className="workspace-approval-mark">
           <AgentMark id={agent} name={agentName(agent)} />
         </span>
       ) : null}

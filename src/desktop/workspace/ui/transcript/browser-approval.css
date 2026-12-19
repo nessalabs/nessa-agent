@@ -88,7 +88,7 @@
 
 .workspace-approval-folded {
   display: flex;
-  align-items: center;
+  align-items: flex-start;
   gap: 8px;
   margin: 0;
   padding: 2px 0;
@@ -99,6 +99,7 @@
   flex: none;
   width: 14px;
   height: 14px;
+  margin-block-start: calc((1lh - 14px) / 2);
 }
 
 .workspace-approval-folded bdi {
@@ -109,7 +110,7 @@
 .workspace-browser-ask {
   display: flex;
   flex-wrap: wrap;
-  align-items: center;
+  align-items: flex-start;
   gap: 10px;
   margin: 8px 10px 0;
   padding: 6px 6px 6px 10px;
@@ -123,9 +124,14 @@
   flex: 1 1 12rem;
   min-width: 0;
   margin: 0;
-  padding: 0;
+  padding: calc((26px - 1lh) / 2) 0;
   font-size: var(--desktop-text-body);
   overflow-wrap: anywhere;
+}
+
+.workspace-browser-ask bdi {
+  color: var(--desktop-ink-2);
+  font-weight: 500;
 }
 
 .workspace-browser-ask .workspace-approval-answers {
@@ -150,14 +156,8 @@
   color: var(--desktop-muted);
 }
 
-.workspace-browser-ask-mark {
-  flex: none;
-  display: grid;
-  place-items: center;
-  width: 22px;
-  height: 22px;
-  border-radius: 7px;
-  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+.workspace-browser-ask .workspace-approval-mark {
+  margin-block-start: 2px;
 }
 
 .workspace-approval-browser-more {
