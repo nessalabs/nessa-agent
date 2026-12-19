@@ -41,12 +41,8 @@ test("desktop dev forwards literal Tauri arguments through the Node pnpm entry",
   context.after(() => rmSync(directory, { recursive: true, force: true }))
   const events = join(directory, "events")
   const pnpm = join(directory, "pnpm.mjs")
-  const cargo = join(directory, process.platform === "win32" ? "cargo.cmd" : "cargo")
-  writeFileSync(
-    cargo,
-    process.platform === "win32" ? "@exit /b 0\r\n" : "#!/bin/sh\nexit 0\n",
-  )
-  if (process.platform !== "win32") chmodSync(cargo, 0o755)
+  const cargo = join(directory, "cargo.mjs")
+  writeFileSync(cargo, "process.exit(0)\n")
   writeFileSync(
     pnpm,
     `import { writeFileSync } from "node:fs"
