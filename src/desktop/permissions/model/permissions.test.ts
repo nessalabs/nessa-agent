@@ -5,6 +5,7 @@ import {
   OFFERED_PERMISSIONS,
   guideSentence,
   offeredPermissions,
+  permissionName,
   statusWords,
 } from "./permissions"
 
@@ -35,6 +36,13 @@ describe("permission guide words", () => {
           expect(sentence.length).toBeGreaterThan(0)
           expect(sentence.length).toBeLessThanOrEqual(40)
         }
+  })
+
+  it("names each permission and its granted sentence from the catalog", () => {
+    expect(permissionName("screen-recording")).toBe("Screen & System Audio Recording")
+    expect(guideSentence("accessibility", "granted", "immediately")).toBe(
+      "Nessa can use Accessibility",
+    )
   })
 
   it("shows no status off macOS", () => {

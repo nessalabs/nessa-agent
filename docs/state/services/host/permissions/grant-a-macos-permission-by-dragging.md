@@ -61,6 +61,12 @@ Reopen. Nessa never calls a grant API and never changes a permission itself.
 No feature needs either permission today, so setup asks for neither and the
 Settings rows stay hidden (`NEEDED_PERMISSIONS` is empty).
 
+Each guided permission is one entry in
+[`protocol/defaults/macos-permissions.json`](../../../../../protocol/defaults/macos-permissions.json):
+the privacy list it opens, whether it takes effect now or after a relaunch, the
+native check that reads it, and the words the card shows. The host and the page
+both read that file. The machine below is the same for every entry.
+
 ```mermaid card=lifecycle
 stateDiagram-v2
     [*] --> Closed

@@ -1,5 +1,12 @@
 import { describe, expect, it } from "vitest"
-import { parseDragFailure, parseGrantStatus, parseGuideView } from "./permission-grant"
+import {
+  PERMISSIONS,
+  parseDragFailure,
+  parseGrantStatus,
+  parseGuideView,
+  permissionEntry,
+  readPermissionCatalog,
+} from "./permission-grant"
 
 const view = {
   attempt: 3,
@@ -41,5 +48,37 @@ describe("permission guide wire", () => {
   it("reads drag refusals by name", () => {
     expect(parseDragFailure("no-app-bundle")).toBe("no-app-bundle")
     expect(parseDragFailure("boom")).toBeNull()
+  })
+
+  it("reads every guided permission from the one catalog", () => {
+    expect(PERMISSIONS).toEqual(["screen-recording", "accessibility"])
+    expect(permissionEntry("screen-recording")).toMatchObject({
+      settingsPane: "Privacy_ScreenCapture",
+      takesEffect: "after-relaunch",
+    })
+    expect(permissionEntry("camera")).toBeUndefined()
+  })
+
+  it("adds a permission from one catalog entry and refuses a bad one", () => {
+    const entry = {
+      id: "input-monitoring",
+      settingsPane: "Privacy_ListenEvent",
+      takesEffect: "immediately",
+      probe: "accessibility",
+      name: "Input Monitoring",
+      granted: "Nessa can see your keys",
+    }
+    expect(readPermissionCatalog([entry])).toEqual([
+      {
+        id: "input-monitoring",
+        settingsPane: "Privacy_ListenEvent",
+        takesEffect: "immediately",
+        name: "Input Monitoring",
+        granted: "Nessa can see your keys",
+      },
+    ])
+    expect(() => readPermissionCatalog([entry, entry])).toThrow()
+    expect(() => readPermissionCatalog([{ ...entry, settingsPane: "General" }])).toThrow()
+    expect(() => readPermissionCatalog([{ ...entry, takesEffect: "later" }])).toThrow()
   })
 })

@@ -1,5 +1,4 @@
-export const PERMISSIONS = ["screen-recording", "accessibility"] as const
-export type Permission = (typeof PERMISSIONS)[number]
+import catalog from "../../protocol/defaults/macos-permissions.json"
 
 export const GRANT_STATUSES = [
   "granted",
@@ -17,6 +16,49 @@ export type GuideTarget = (typeof GUIDE_TARGETS)[number]
 
 export const TAKES_EFFECT = ["immediately", "after-relaunch"] as const
 export type TakesEffect = (typeof TAKES_EFFECT)[number]
+
+export type Permission = string
+
+export interface PermissionEntry {
+  readonly id: Permission
+  readonly settingsPane: string
+  readonly takesEffect: TakesEffect
+  readonly name: string
+  readonly granted: string
+}
+
+export function readPermissionCatalog(
+  entries: readonly Record<string, unknown>[],
+): readonly PermissionEntry[] {
+  const seen = new Set<string>()
+  return entries.map((entry) => {
+    const { id, settingsPane, takesEffect, name, granted } = entry
+    if (
+      typeof id !== "string" ||
+      seen.has(id) ||
+      typeof settingsPane !== "string" ||
+      !settingsPane.startsWith("Privacy_") ||
+      !oneOf(TAKES_EFFECT, takesEffect) ||
+      typeof name !== "string" ||
+      typeof granted !== "string"
+    )
+      throw new Error(`macos-permissions.json has a bad entry: ${String(id)}`)
+    seen.add(id)
+    return { id, settingsPane, takesEffect, name, granted }
+  })
+}
+
+export const PERMISSION_CATALOG: readonly PermissionEntry[] = readPermissionCatalog(
+  catalog.permissions,
+)
+
+export const PERMISSIONS: readonly Permission[] = PERMISSION_CATALOG.map(
+  (entry) => entry.id,
+)
+
+export function permissionEntry(permission: Permission): PermissionEntry | undefined {
+  return PERMISSION_CATALOG.find((entry) => entry.id === permission)
+}
 
 export const DRAG_FAILURES = [
   "not-guiding",

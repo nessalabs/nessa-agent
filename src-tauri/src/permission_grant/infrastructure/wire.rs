@@ -37,27 +37,34 @@ impl WireDragPicture {
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Deserialize, Serialize)]
-#[serde(rename_all = "kebab-case")]
-pub(crate) enum WirePermission {
-    ScreenRecording,
-    Accessibility,
+#[serde(try_from = "String", into = "&'static str")]
+pub(crate) struct WirePermission(Permission);
+
+impl TryFrom<String> for WirePermission {
+    type Error = String;
+
+    fn try_from(id: String) -> Result<Self, Self::Error> {
+        super::catalog::permission(&id)
+            .map(WirePermission)
+            .ok_or_else(|| format!("unknown permission {id}"))
+    }
+}
+
+impl From<WirePermission> for &'static str {
+    fn from(permission: WirePermission) -> Self {
+        permission.0.id()
+    }
 }
 
 impl From<WirePermission> for Permission {
     fn from(permission: WirePermission) -> Self {
-        match permission {
-            WirePermission::ScreenRecording => Permission::ScreenRecording,
-            WirePermission::Accessibility => Permission::Accessibility,
-        }
+        permission.0
     }
 }
 
 impl From<Permission> for WirePermission {
     fn from(permission: Permission) -> Self {
-        match permission {
-            Permission::ScreenRecording => WirePermission::ScreenRecording,
-            Permission::Accessibility => WirePermission::Accessibility,
-        }
+        WirePermission(permission)
     }
 }
 
@@ -144,14 +151,14 @@ impl From<GuideView> for WireGuideView {
 mod tests {
     use super::{WireDragPicture, WireGuideView, WirePermission};
     use crate::permission_grant::domain::{
-        GuideView, Permission, Point, Rect, Stage, TakesEffect, Target,
+        samples, GuideView, Permission, Point, Rect, Stage, TakesEffect, Target,
     };
 
     #[test]
     fn spec_permgrant_005_view_reaches_the_page_in_its_wire_shape() {
         let view = GuideView {
             attempt: 2,
-            permission: Permission::ScreenRecording,
+            permission: samples::SCREEN_RECORDING,
             takes_effect: TakesEffect::AfterRelaunch,
             stage: Stage::Dragging,
             target: Target::Hot,
@@ -175,11 +182,14 @@ mod tests {
 
     #[test]
     fn spec_permgrant_005_permission_names_round_trip() {
-        for permission in Permission::ALL {
+        for &permission in super::super::catalog::permissions() {
             let name = serde_json::to_value(WirePermission::from(permission)).unwrap();
             let back: WirePermission = serde_json::from_value(name).unwrap();
             assert_eq!(Permission::from(back), permission);
         }
+        let unknown: Result<WirePermission, _> =
+            serde_json::from_value(serde_json::json!("camera"));
+        assert!(unknown.is_err());
     }
 
     #[test]

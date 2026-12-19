@@ -46,8 +46,11 @@ export {
   GRANT_STATUSES,
   GUIDE_STAGES,
   GUIDE_TARGETS,
+  PERMISSION_CATALOG,
   PERMISSIONS,
   parseGuideView,
+  permissionEntry,
+  readPermissionCatalog,
   TAKES_EFFECT,
   type DragFailure,
   type GrantStatus,
@@ -57,6 +60,7 @@ export {
   type GuideTarget,
   type GuideView,
   type Permission,
+  type PermissionEntry,
   type TakesEffect,
 } from "./permission-grant"
 export {

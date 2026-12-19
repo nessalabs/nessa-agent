@@ -1,0 +1,21 @@
+{
+  "note": "macOS permissions Nessa can guide a person through by dragging it into a System Settings privacy list. Adding one is one entry: settingsPane is the anchor after com.apple.preference.security?, takesEffect is immediately or after-relaunch, probe names a native check the host knows (screen-capture, accessibility), name is the list's title in System Settings, granted is the sentence shown once it is allowed.",
+  "permissions": [
+    {
+      "id": "screen-recording",
+      "settingsPane": "Privacy_ScreenCapture",
+      "takesEffect": "after-relaunch",
+      "probe": "screen-capture",
+      "name": "Screen & System Audio Recording",
+      "granted": "Nessa can record your screen"
+    },
+    {
+      "id": "accessibility",
+      "settingsPane": "Privacy_Accessibility",
+      "takesEffect": "immediately",
+      "probe": "accessibility",
+      "name": "Accessibility",
+      "granted": "Nessa can use Accessibility"
+    }
+  ]
+}

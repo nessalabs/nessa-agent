@@ -3,7 +3,7 @@ import type { GrantStatus, Permission } from "../../../host"
 import { Group, ItemRow } from "../../settings/ui/settings-controls"
 import { hostGrants } from "../adapters/host-grants"
 import type { GrantPort } from "../model/grant-port"
-import { OFFERED_PERMISSIONS, PERMISSION_NAMES, statusWords } from "../model/permissions"
+import { OFFERED_PERMISSIONS, permissionName, statusWords } from "../model/permissions"
 
 type Statuses = Readonly<Partial<Record<Permission, GrantStatus>>>
 
@@ -62,7 +62,7 @@ export function PermissionGrantRows({
         return (
           <ItemRow
             key={permission}
-            label={PERMISSION_NAMES[permission]}
+            label={permissionName(permission)}
             detail={statusWords(status)}
             data-permission={permission}
             control={

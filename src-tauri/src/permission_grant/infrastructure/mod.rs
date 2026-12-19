@@ -1,3 +1,4 @@
+mod catalog;
 pub(crate) mod commands;
 #[cfg(target_os = "macos")]
 mod macos;

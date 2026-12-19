@@ -50,9 +50,11 @@ Saurav (2026-12-19):
   Checked by the `spec_permgrant_005_*` tests and `permission-grant.test.ts`.
 - **PERMGRANT-006**: Off macOS, opening the guide does nothing and the rows show nothing.
   Checked by `spec_permgrant_006_off_macos_opening_does_nothing`.
+- **PERMGRANT-007**: Every guided permission comes from one catalog, `protocol/defaults/macos-permissions.json`: its id, the System Settings privacy list it opens, when it takes effect, the native check that reads it, its name and its granted sentence. The host and the page both read that file, so adding a permission is one entry, plus one native check only when no existing check fits. A duplicate id, a pane that is not a `Privacy_` list or an unknown check or timing is refused.
+  Checked by the `spec_permgrant_007_*` tests and the catalog tests in `permission-grant.test.ts`.
 
 ## Verification
 
-- TLA+: `docs/state/tla/services/host/permissions/PermissionGrantGuide.tla` (1265 states, 4 invariants). Four negative controls are in `scripts/state-docs/probes/permission-grant-guide.mjs`, and all four are caught.
+- TLA+: `docs/state/tla/services/host/permissions/PermissionGrantGuide.tla` (1414 states, 5 invariants). Four negative controls are in `scripts/state-docs/probes/permission-grant-guide.mjs`, and all four are caught.
 - Look: the `permission-guide` coherence screen (`grant-preview.html`) shows every stage, the drag picture and both target states.
 - No PR for this work (Saurav). It is not checked on a real Mac yet.

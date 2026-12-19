@@ -233,7 +233,7 @@ mod tests {
         PermissionProbe, Scheduler, SettingsFailure, SystemSettings,
     };
     use crate::permission_grant::domain::{
-        Guide, GuideView, Permission, Point, Rect, SettingsWindow, Stage, Target,
+        samples, Guide, GuideView, Permission, Point, Rect, SettingsWindow, Stage, Target,
     };
 
     struct FakeProbe(Mutex<GrantStatus>);
@@ -368,7 +368,7 @@ mod tests {
     fn spec_permgrant_006_off_macos_opening_does_nothing() {
         let world = world(GrantStatus::NotApplicable);
         assert_eq!(
-            world.session.open(Permission::ScreenRecording),
+            world.session.open(samples::SCREEN_RECORDING),
             GrantStatus::NotApplicable
         );
         assert!(world.settings.opened.lock().unwrap().is_empty());
@@ -379,10 +379,10 @@ mod tests {
     #[test]
     fn spec_permgrant_003_open_shows_the_card_and_opens_the_list() {
         let world = world(GrantStatus::NotGranted);
-        world.session.open(Permission::ScreenRecording);
+        world.session.open(samples::SCREEN_RECORDING);
         assert_eq!(
             *world.settings.opened.lock().unwrap(),
-            vec![Permission::ScreenRecording]
+            vec![samples::SCREEN_RECORDING]
         );
         let shown = last(&world).unwrap();
         assert_eq!(shown.stage, Stage::Waiting);
@@ -393,7 +393,7 @@ mod tests {
     #[test]
     fn spec_permgrant_003_a_settings_window_missing_for_a_moment_keeps_the_card() {
         let world = world(GrantStatus::NotGranted);
-        world.session.open(Permission::Accessibility);
+        world.session.open(samples::ACCESSIBILITY);
         *world.settings.window.lock().unwrap() = Some(WINDOW);
         world.scheduler.tick();
         let beside = last(&world).unwrap().card;
@@ -424,7 +424,7 @@ mod tests {
     #[test]
     fn spec_permgrant_003_dragging_over_the_list_lights_the_target() {
         let world = world(GrantStatus::NotGranted);
-        world.session.open(Permission::Accessibility);
+        world.session.open(samples::ACCESSIBILITY);
         *world.settings.window.lock().unwrap() = Some(WINDOW);
         world.scheduler.tick();
         let attempt = world.session.begin_drag().unwrap();
@@ -441,7 +441,7 @@ mod tests {
     #[test]
     fn spec_permgrant_004_a_grant_seen_by_the_probe_settles_and_hides() {
         let world = world(GrantStatus::NotGranted);
-        world.session.open(Permission::Accessibility);
+        world.session.open(samples::ACCESSIBILITY);
         *world.probe.0.lock().unwrap() = GrantStatus::Granted;
         assert_eq!(world.scheduler.tick(), vec![true]);
         assert_eq!(last(&world).unwrap().stage, Stage::Granted);
@@ -454,14 +454,14 @@ mod tests {
     fn spec_permgrant_004_a_failed_open_still_guides() {
         let world = world(GrantStatus::NotGranted);
         world.settings.refuse.store(true, Ordering::SeqCst);
-        world.session.open(Permission::Accessibility);
+        world.session.open(samples::ACCESSIBILITY);
         assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
     }
 
     #[test]
     fn an_unchanged_view_is_not_shown_again() {
         let world = world(GrantStatus::NotGranted);
-        world.session.open(Permission::Accessibility);
+        world.session.open(samples::ACCESSIBILITY);
         let before = world.surface.0.lock().unwrap().len();
         world.scheduler.tick();
         world.scheduler.tick();
@@ -471,8 +471,8 @@ mod tests {
     #[test]
     fn reopening_stops_the_old_watch() {
         let world = world(GrantStatus::NotGranted);
-        world.session.open(Permission::Accessibility);
-        world.session.open(Permission::ScreenRecording);
+        world.session.open(samples::ACCESSIBILITY);
+        world.session.open(samples::SCREEN_RECORDING);
         assert_eq!(world.scheduler.scheduled.load(Ordering::SeqCst), 2);
         assert_eq!(world.scheduler.tick(), vec![false, true]);
     }
@@ -480,7 +480,7 @@ mod tests {
     #[test]
     fn closing_hides_and_stops_watching() {
         let world = world(GrantStatus::NotGranted);
-        world.session.open(Permission::Accessibility);
+        world.session.open(samples::ACCESSIBILITY);
         world.session.close();
         assert_eq!(world.surface.0.lock().unwrap().last(), Some(&None));
         assert_eq!(world.scheduler.tick(), vec![false]);
@@ -514,7 +514,7 @@ mod tests {
     #[test]
     fn spec_permgrant_003_a_native_drag_reports_into_its_own_attempt() {
         let world = world(GrantStatus::NotGranted);
-        world.session.open(Permission::Accessibility);
+        world.session.open(samples::ACCESSIBILITY);
         *world.settings.window.lock().unwrap() = Some(WINDOW);
         world.scheduler.tick();
         let held = HeldDrag(Mutex::new(None));
@@ -529,11 +529,11 @@ mod tests {
     #[test]
     fn spec_permgrant_003_a_drag_from_a_closed_guide_lands_nowhere() {
         let world = world(GrantStatus::NotGranted);
-        world.session.open(Permission::Accessibility);
+        world.session.open(samples::ACCESSIBILITY);
         let held = HeldDrag(Mutex::new(None));
         world.session.drag(&held, None).unwrap();
         let listener = held.0.lock().unwrap().take().unwrap();
-        world.session.open(Permission::ScreenRecording);
+        world.session.open(samples::SCREEN_RECORDING);
         listener.ended(true);
         assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
     }
@@ -541,7 +541,7 @@ mod tests {
     #[test]
     fn spec_permgrant_003_a_drag_that_cannot_start_returns_the_hand() {
         let world = world(GrantStatus::NotGranted);
-        world.session.open(Permission::Accessibility);
+        world.session.open(samples::ACCESSIBILITY);
         assert_eq!(
             world.session.drag(&RefusedDrag, None),
             Err(DragFailure::NoAppBundle)

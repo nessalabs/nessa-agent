@@ -1,42 +1,79 @@
 use super::placement::{card_frame, target_area, Point, Rect};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum Permission {
-    ScreenRecording,
-    Accessibility,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub(crate) enum TakesEffect {
     Immediately,
     AfterRelaunch,
 }
 
-impl Permission {
-    #[cfg(test)]
-    pub(crate) const ALL: [Permission; 2] =
-        [Permission::ScreenRecording, Permission::Accessibility];
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) enum Probe {
+    ScreenCapture,
+    Accessibility,
+}
 
-    pub(crate) fn settings_anchor(self) -> &'static str {
-        match self {
-            Permission::ScreenRecording => "Privacy_ScreenCapture",
-            Permission::Accessibility => "Privacy_Accessibility",
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
+pub(crate) struct Permission {
+    id: &'static str,
+    settings_pane: &'static str,
+    takes_effect: TakesEffect,
+    probe: Probe,
+}
+
+impl Permission {
+    pub(crate) const fn new(
+        id: &'static str,
+        settings_pane: &'static str,
+        takes_effect: TakesEffect,
+        probe: Probe,
+    ) -> Self {
+        Self {
+            id,
+            settings_pane,
+            takes_effect,
+            probe,
         }
+    }
+
+    pub(crate) fn id(self) -> &'static str {
+        self.id
     }
 
     pub(crate) fn settings_url(self) -> String {
         format!(
             "x-apple.systempreferences:com.apple.preference.security?{}",
-            self.settings_anchor()
+            self.settings_pane
         )
     }
 
     pub(crate) fn takes_effect(self) -> TakesEffect {
-        match self {
-            Permission::ScreenRecording => TakesEffect::AfterRelaunch,
-            Permission::Accessibility => TakesEffect::Immediately,
-        }
+        self.takes_effect
     }
+
+    pub(crate) fn probe(self) -> Probe {
+        self.probe
+    }
+}
+
+#[cfg(test)]
+pub(crate) mod samples {
+    use super::{Permission, Probe, TakesEffect};
+
+    pub(crate) const SCREEN_RECORDING: Permission = Permission::new(
+        "screen-recording",
+        "Privacy_ScreenCapture",
+        TakesEffect::AfterRelaunch,
+        Probe::ScreenCapture,
+    );
+
+    pub(crate) const ACCESSIBILITY: Permission = Permission::new(
+        "accessibility",
+        "Privacy_Accessibility",
+        TakesEffect::Immediately,
+        Probe::Accessibility,
+    );
+
+    pub(crate) const ALL: [Permission; 2] = [SCREEN_RECORDING, ACCESSIBILITY];
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, PartialOrd, Ord, Hash, Default)]
@@ -361,7 +398,7 @@ mod tests {
 
     fn alphabet() -> Vec<Event> {
         let mut events = Vec::new();
-        for permission in Permission::ALL {
+        for permission in samples::ALL {
             for already_granted in [false, true] {
                 events.push(open(permission, already_granted));
             }
@@ -489,13 +526,13 @@ mod tests {
 
     #[test]
     fn spec_permgrant_003_open_guides() {
-        let (guide, effects) = run(&[open(Permission::ScreenRecording, false)]);
+        let (guide, effects) = run(&[open(samples::SCREEN_RECORDING, false)]);
         assert_eq!(
             effects,
             vec![
                 Effect::OpenSettings {
                     attempt: attempt(1),
-                    permission: Permission::ScreenRecording
+                    permission: samples::SCREEN_RECORDING
                 },
                 Effect::Watch {
                     attempt: attempt(1)
@@ -508,7 +545,7 @@ mod tests {
     #[test]
     fn spec_permgrant_003_drag_over_list() {
         let (guide, _) = run(&[
-            open(Permission::Accessibility, false),
+            open(samples::ACCESSIBILITY, false),
             Event::SettingsSeen {
                 attempt: attempt(1),
                 window: Some(WINDOW),
@@ -527,7 +564,7 @@ mod tests {
     #[test]
     fn spec_permgrant_003_drag_off_list() {
         let (guide, _) = run(&[
-            open(Permission::Accessibility, false),
+            open(samples::ACCESSIBILITY, false),
             Event::SettingsSeen {
                 attempt: attempt(1),
                 window: Some(WINDOW),
@@ -550,7 +587,7 @@ mod tests {
     #[test]
     fn spec_permgrant_003_drag_without_settings_has_no_hot_target() {
         let (guide, _) = run(&[
-            open(Permission::Accessibility, false),
+            open(samples::ACCESSIBILITY, false),
             Event::DragBegan {
                 attempt: attempt(1),
             },
@@ -565,7 +602,7 @@ mod tests {
     #[test]
     fn spec_permgrant_003_drop_hands_over_to_macos_and_leaves() {
         let (guide, effects) = run(&[
-            open(Permission::ScreenRecording, false),
+            open(samples::SCREEN_RECORDING, false),
             Event::DragBegan {
                 attempt: attempt(1),
             },
@@ -591,7 +628,7 @@ mod tests {
         });
         assert_eq!(left.guide(), Guide::Closed);
         let (reopened, _) = run(&[
-            open(Permission::ScreenRecording, false),
+            open(samples::SCREEN_RECORDING, false),
             Event::DragBegan {
                 attempt: attempt(1),
             },
@@ -599,7 +636,7 @@ mod tests {
                 attempt: attempt(1),
                 accepted: true,
             },
-            open(Permission::Accessibility, false),
+            open(samples::ACCESSIBILITY, false),
             Event::Settle {
                 attempt: attempt(1),
             },
@@ -610,7 +647,7 @@ mod tests {
     #[test]
     fn spec_permgrant_003_refused_drop_rests() {
         let (guide, _) = run(&[
-            open(Permission::ScreenRecording, false),
+            open(samples::SCREEN_RECORDING, false),
             Event::DragBegan {
                 attempt: attempt(1),
             },
@@ -625,7 +662,7 @@ mod tests {
     #[test]
     fn spec_permgrant_004_grant_observed_closes_guide() {
         let (granted, effects) = run(&[
-            open(Permission::Accessibility, false),
+            open(samples::ACCESSIBILITY, false),
             Event::Probed {
                 attempt: attempt(1),
                 granted: true,
@@ -649,7 +686,7 @@ mod tests {
 
     #[test]
     fn spec_permgrant_004_already_granted_opens_nothing() {
-        let (guide, effects) = run(&[open(Permission::Accessibility, true)]);
+        let (guide, effects) = run(&[open(samples::ACCESSIBILITY, true)]);
         assert!(matches!(guide.guide(), Guide::Granted { card: None, .. }));
         assert_eq!(
             effects,
@@ -662,8 +699,8 @@ mod tests {
     #[test]
     fn spec_permgrant_004_stale_probe_never_grants_the_next_permission() {
         let (guide, _) = run(&[
-            open(Permission::Accessibility, false),
-            open(Permission::ScreenRecording, false),
+            open(samples::ACCESSIBILITY, false),
+            open(samples::SCREEN_RECORDING, false),
             Event::Probed {
                 attempt: attempt(1),
                 granted: true,
@@ -675,8 +712,8 @@ mod tests {
     #[test]
     fn spec_permgrant_004_stale_settle_keeps_the_newer_grant() {
         let (guide, _) = run(&[
-            open(Permission::Accessibility, true),
-            open(Permission::ScreenRecording, true),
+            open(samples::ACCESSIBILITY, true),
+            open(samples::SCREEN_RECORDING, true),
             Event::Settle {
                 attempt: attempt(1),
             },
@@ -684,32 +721,20 @@ mod tests {
         assert!(matches!(
             guide.guide(),
             Guide::Granted {
-                permission: Permission::ScreenRecording,
+                permission: samples::SCREEN_RECORDING,
                 ..
             }
         ));
     }
 
     #[test]
-    fn screen_recording_takes_effect_after_relaunch() {
-        assert_eq!(
-            Permission::ScreenRecording.takes_effect(),
-            TakesEffect::AfterRelaunch
-        );
-        assert_eq!(
-            Permission::Accessibility.takes_effect(),
-            TakesEffect::Immediately
-        );
-    }
-
-    #[test]
     fn each_permission_opens_its_own_privacy_list() {
         assert_eq!(
-            Permission::ScreenRecording.settings_url(),
+            samples::SCREEN_RECORDING.settings_url(),
             "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
         );
         assert_eq!(
-            Permission::Accessibility.settings_url(),
+            samples::ACCESSIBILITY.settings_url(),
             "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
         );
     }

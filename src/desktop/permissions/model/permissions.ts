@@ -1,5 +1,6 @@
 import {
   PERMISSIONS,
+  permissionEntry,
   type GrantStatus,
   type GuideStage,
   type Permission,
@@ -16,14 +17,8 @@ export const OFFERED_PERMISSIONS = offeredPermissions(
   import.meta.env.VITE_NESSA_PERMISSION_GUIDE,
 )
 
-export const PERMISSION_NAMES: Readonly<Record<Permission, string>> = {
-  "screen-recording": "Screen & System Audio Recording",
-  accessibility: "Accessibility",
-}
-
-const GRANTED_SENTENCES: Readonly<Record<Permission, string>> = {
-  "screen-recording": "Nessa can record your screen",
-  accessibility: "Nessa can use Accessibility",
+export function permissionName(permission: Permission): string {
+  return permissionEntry(permission)?.name ?? permission
 }
 
 export function guideSentence(
@@ -41,7 +36,7 @@ export function guideSentence(
         ? "Added. macOS may ask to reopen Nessa"
         : "Added. Switch Nessa on if it's off"
     case "granted":
-      return GRANTED_SENTENCES[permission]
+      return permissionEntry(permission)?.granted ?? "Allowed"
   }
 }
 
