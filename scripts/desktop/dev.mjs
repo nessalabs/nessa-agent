@@ -53,7 +53,7 @@ try {
   if (notice) console.error(notice)
   const environment = desktopStageEnvironment(process.env, stage)
   const panel = spawnSync(
-    "cargo",
+    process.env.CARGO ?? "cargo",
     devPanelBuildArguments(
       parseBuildArguments(splitRunnerArguments(process.argv.slice(2)).own),
     ),
@@ -65,7 +65,7 @@ try {
   if (panel.error) throw panel.error
   if (panel.status !== 0) throw new Error("Nessa Panel did not build")
   console.error(
-    "Nessa Panel was rebuilt. A Nessa Panel left running from an earlier run keeps its old code: quit it from the menu bar to use the new build.",
+    "Nessa Panel was rebuilt. A Nessa Panel left running from an earlier run keeps its old code: quit it from the menu bar, then quit and reopen Nessa so it starts the new build.",
   )
   const result = spawnSync(
     process.execPath,
