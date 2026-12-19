@@ -117,7 +117,7 @@ nessa-agent#1884.
 - [x] `authority` the leave due time and repeat leave `Unchanged` on every store (E1c, PR ENT-1c-i).
 - [x] `authority` `nessa enterprise serve` and `nessa enterprise found` (ENT-1c-vi, ENTORG-025); the embedded enterprise of one on the gateway's SQL store is E3's first pull request (contracts section 2).
 - [x] `authority` serve finishes leaves when they are due, under the lease (ENT-1c-vii, ENTORG-020's scenarios).
-- [ ] `stress` the eval world runs serve and the stand-in is deleted (ENT-1c-ix).
+- [x] `stress` the eval world runs serve and the stand-in is deleted (ENT-1c-ix).
 - [x] `contracts` the contracts every remaining E1 piece builds against: caller proof, invite token and fingerprint, the organization ports' move and their one answer mapping, the `nessa enterprise` commands, the rotation audit entry, serve's eval surface, and the product methods for invite, join, admins, people and the directory (contracts sections 2, 5, 6, 7 and 10, PR ENT-1c-c).
 - [x] `authority` caller proof: domain, vectors and model `CallerProof` (ENT-1c-ii-b, ENTORG-027).
 - [x] `authority` the caller proof on the wire, checked by `CallerCheck` (ENT-1c-iii, ENTORG-022).

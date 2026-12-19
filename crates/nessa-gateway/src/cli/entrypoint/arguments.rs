@@ -721,6 +721,7 @@ pub struct EnterpriseFoundOptions {
     pub founder_subject: String,
     pub first_organization_name: Option<String>,
     pub invite_ttl_secs: Option<u64>,
+    pub of_ones: Vec<(String, String)>,
 }
 
 #[derive(Debug, PartialEq, Eq)]
@@ -774,6 +775,7 @@ fn enterprise_cmd(args: &[String]) -> Result<EnterpriseCommand, String> {
             let mut founder_subject = None;
             let mut first_organization_name = None;
             let mut invite_ttl_secs = None;
+            let mut of_ones = Vec::new();
             let mut index = 0;
             while index < rest.len() {
                 match rest[index].as_str() {
@@ -812,6 +814,18 @@ fn enterprise_cmd(args: &[String]) -> Result<EnterpriseCommand, String> {
                         }
                         invite_ttl_secs = Some(parsed);
                     }
+                    "--of-one" => {
+                        let mut raw = None;
+                        take_flag_value(rest, &mut index, "--of-one", &mut raw)?;
+                        let raw = raw.unwrap();
+                        let Some((org, key)) = raw.split_once('=') else {
+                            return Err("enterprise --of-one must be <org>=<key>".into());
+                        };
+                        if org.is_empty() || key.is_empty() {
+                            return Err("enterprise --of-one must be <org>=<key>".into());
+                        }
+                        of_ones.push((org.to_owned(), key.to_owned()));
+                    }
                     _ => return Err(ENTERPRISE_HELP.into()),
                 }
             }
@@ -824,6 +838,7 @@ fn enterprise_cmd(args: &[String]) -> Result<EnterpriseCommand, String> {
                 founder_subject: founder_subject.ok_or_else(|| ENTERPRISE_HELP.to_owned())?,
                 first_organization_name,
                 invite_ttl_secs,
+                of_ones,
             }))
         }
         [sub, rest @ ..] if sub == "invite" => {

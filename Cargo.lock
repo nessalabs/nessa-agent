@@ -4244,7 +4244,6 @@ name = "nessa-enterprise"
 version = "0.1.0"
 dependencies = [
  "async-trait",
- "axum",
  "base64 0.22.1",
  "cedar-policy",
  "getrandom 0.3.4",
@@ -4255,6 +4254,7 @@ dependencies = [
  "jsonschema",
  "nessa-auth",
  "nessa-deployment",
+ "nessa-eval-control",
  "nessa-local-storage",
  "nessa-postgres",
  "nessa-secrets",

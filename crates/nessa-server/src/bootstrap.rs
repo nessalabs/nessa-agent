@@ -57,7 +57,11 @@ fn run_protected() -> std::process::ExitCode {
         }
     };
     #[cfg(feature = "eval")]
-    let _control = match crate::composition::eval_control(matches!(command, Command::Server(_))) {
+    let _control = match crate::composition::eval_control(matches!(
+        command,
+        Command::Server(_)
+            | Command::Enterprise(nessa_gateway::cli::entrypoint::EnterpriseCommand::Serve)
+    )) {
         Ok(control) => control,
         Err(reason) => {
             tracing::error!(%reason, "eval control");

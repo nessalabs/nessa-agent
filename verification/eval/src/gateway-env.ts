@@ -134,10 +134,10 @@ export function postgresUrl(host: HostEnvironment): string | undefined {
   return undefined
 }
 
-export const AUTHORITY_BUILD = "cargo build -p nessa-enterprise --features eval --bins"
+export const AUTHORITY_BUILD = EVAL_BUILD_COMMAND
 
 export function authorityExecutable(host: HostEnvironment, root: string): string {
-  return host.NESSA_ENTERPRISE_EVAL ?? join(root, "target/debug/nessa-enterprise-eval")
+  return host.NESSA_ENTERPRISE_EVAL ?? gatewayExecutable(undefined, host, root, "eval")
 }
 
 export function fakeKmsExecutable(host: HostEnvironment, root: string): string {

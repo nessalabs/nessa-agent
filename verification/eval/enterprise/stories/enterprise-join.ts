@@ -1,7 +1,7 @@
 import { enterprise, enterpriseOf, story } from "../../src/index.ts"
 
 export const placeholder =
-  "E1 and E2 fill the assertions: the two organization gateways join the served authority through the product methods and see each other in their views"
+  "ENT-2d fills the assertions: the two organization gateways join the served authority through the product methods and see each other in their views"
 
 export default story(
   {

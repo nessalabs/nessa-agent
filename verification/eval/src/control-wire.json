@@ -10,7 +10,8 @@
       "store-fence-off",
       "artifact-drain-held",
       "access-unavailable",
-      "policy-unavailable"
+      "policy-unavailable",
+      "enterprise-store-unavailable"
     ],
     "frames": { "delayMs": [0, 40] },
     "seq": 1

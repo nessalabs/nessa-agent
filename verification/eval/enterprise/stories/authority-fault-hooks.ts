@@ -1,24 +1,42 @@
 import assert from "node:assert/strict"
-import {
-  enterprise,
-  enterpriseOf,
-  NotReachedError,
-  story,
-  type AuthorityAnswer,
-} from "../../src/index.ts"
+import { enterprise, enterpriseOf, story, type AuthorityAnswer } from "../../src/index.ts"
+import type { AuthorityAuditRow } from "../../src/enterprise.ts"
 
-function issuedAt(answer: AuthorityAnswer): number {
+function viewMark(answer: AuthorityAnswer): {
+  readonly revision: number
+  readonly issuedAtMs: number
+} {
   assert.equal(answer.kind, "view", `expected a view, got ${JSON.stringify(answer)}`)
-  const issued = answer.kind === "view" ? answer.view.issuedAtMs : undefined
-  assert.equal(typeof issued, "number")
-  return issued as number
+  const revision = answer.kind === "view" ? answer.view.revision : undefined
+  const issuedAtMs = answer.kind === "view" ? answer.view.issuedAtMs : undefined
+  assert.equal(typeof revision, "number")
+  assert.equal(typeof issuedAtMs, "number")
+  return { revision: revision as number, issuedAtMs: issuedAtMs as number }
+}
+
+function checkRotationAudit(
+  entries: readonly AuthorityAuditRow[],
+  from: string,
+  to: string,
+): { readonly holds: boolean; readonly why?: string } {
+  const rotated = entries.find(
+    (entry) =>
+      entry.event.kind === "keyRotated" &&
+      entry.event.from === from &&
+      entry.event.to === to,
+  )
+  if (rotated === undefined)
+    return { holds: false, why: "no matching keyRotated entry in authority audit" }
+  if (typeof rotated.initiator !== "string" || rotated.initiator.length === 0)
+    return { holds: false, why: "keyRotated entry has no initiator" }
+  return { holds: true }
 }
 
 export default story(
   {
     rule: "ENTCHAOS-002",
     scenario: "authority-fault-hooks",
-    needs: ["world.local", "enterprise.authority"],
+    needs: ["world.local", "enterprise.authority", "fault.flags", "clock.warp.wall"],
     world: { gateway: enterprise({ secondOrg: true }) },
   },
   async ({ world }) => {
@@ -74,14 +92,39 @@ export default story(
       assert.equal(await harness.revision(), before + 1)
       assert.equal((await harness.publish(a.organization, 1)).kind, "committed")
 
-      const fresh = issuedAt(await harness.view(a.organization))
-      await harness.issueStaleViews()
-      const old = issuedAt(await harness.view(a.organization))
+      const firstMark = viewMark(await harness.view(a.organization))
+      assert.equal((await harness.view(a.organization, firstMark)).kind, "notModified")
+      const halfWarp = Math.floor(harness.maxAgeMs / 2) + 1_000
+      await world.clock.warp("wall", halfWarp)
+      const refreshed = viewMark(await harness.view(a.organization, firstMark))
       assert.ok(
-        fresh - old > harness.maxAgeMs,
-        `a view held past its maximum age was issued ${fresh - old} ms earlier`,
+        refreshed.issuedAtMs - firstMark.issuedAtMs >= halfWarp - 500,
+        `refreshed view issuedAtMs did not follow warped clock (${refreshed.issuedAtMs} vs ${firstMark.issuedAtMs})`,
       )
-      await harness.issueFreshViews()
+
+      const ownChannel = await harness.replay(
+        a.organization,
+        a.organization,
+        "enterprise.view",
+        { organization: a.organization },
+      )
+      assert.equal(
+        ownChannel.kind,
+        "view",
+        `positive replay control on own channel failed: ${JSON.stringify(ownChannel)}`,
+      )
+      const revBeforeReplay = await harness.revision()
+      const replayed = await harness.replay(
+        a.organization,
+        b.organization,
+        "enterprise.view",
+        { organization: a.organization },
+      )
+      assert.deepEqual(
+        replayed.kind === "error" ? replayed.code : replayed.kind,
+        "unauthenticated",
+      )
+      assert.equal(await harness.revision(), revBeforeReplay)
 
       await harness.authorityDown()
       const silent = await harness.publish(b.organization, 1)
@@ -93,7 +136,25 @@ export default story(
         `the paused publish is decided once the authority runs: ${JSON.stringify(late)}`,
       )
 
-      await assert.rejects(harness.rotateSigner(), NotReachedError)
+      const rotated = await harness.rotateSigner()
+      assert.equal(rotated.status, "rotated")
+      assert.match(rotated.initiator, /^operator:.+/)
+      assert.ok(
+        typeof rotated.from === "string" &&
+          typeof rotated.to === "string" &&
+          rotated.from !== rotated.to,
+      )
+      const audit = await harness.authorityAudit()
+      assert.deepEqual(checkRotationAudit(audit, rotated.from, rotated.to), {
+        holds: true,
+      })
+      const plantedNoInitiator: readonly AuthorityAuditRow[] = audit.map((entry) =>
+        entry.event.kind === "keyRotated" ? { ...entry, initiator: null } : entry,
+      )
+      assert.equal(
+        checkRotationAudit(plantedNoInitiator, rotated.from, rotated.to).holds,
+        false,
+      )
     } finally {
       await harness.calm()
     }

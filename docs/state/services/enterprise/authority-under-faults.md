@@ -13,7 +13,7 @@ sources:
   - docs/state/tla/services/enterprise/AuthorityUnderFaults.tla
   - docs/design/enterprise-layer/contracts.md
   - verification/eval/src/enterprise.ts
-  - crates/nessa-enterprise/src/bin/eval_authority.rs
+  - crates/nessa-enterprise/src/infrastructure/served/eval_records.rs
 diagramLinks: {}
 model:
   spec: tla/services/enterprise/AuthorityUnderFaults.tla

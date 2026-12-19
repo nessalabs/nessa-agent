@@ -70,6 +70,7 @@ export type HostedIdentityProvider = {
   remove(user: string): void
   expireEvents(): void
   token(user: string): string
+  idToken(user: string, nonce?: string): string
   signInAs(user: string): void
   issueRefreshTokens(issue: boolean): void
   activeMembers(): readonly HostedMembership[]
@@ -111,7 +112,12 @@ export async function startHostedOidc(
   const memberships = new Map<string, HostedMembership>()
   const codes = new Map<
     string,
-    { readonly user: string; readonly challenge: string; readonly redirect: string }
+    {
+      readonly user: string
+      readonly challenge: string
+      readonly redirect: string
+      readonly nonce?: string
+    }
   >()
   const refreshable = new Map<string, string>()
   const profiles = new Map<string, HostedProfile>()
@@ -175,7 +181,7 @@ export async function startHostedOidc(
     }
   }
 
-  const idToken = (user: string) =>
+  const idToken = (user: string, nonce?: string) =>
     signJwt("JWT", {
       iss: base,
       sub: user,
@@ -184,6 +190,7 @@ export async function startHostedOidc(
       ...(provider === "workos"
         ? {}
         : { azp: HOSTED_OIDC_CLIENT, ...organizationClaims(user) }),
+      ...(nonce === undefined ? {} : { nonce }),
       ...times(),
     })
 
@@ -199,10 +206,10 @@ export async function startHostedOidc(
       ...times(),
     })
 
-  const mintTokens = (user: string): HostedTokens => {
+  const mintTokens = (user: string, nonce?: string): HostedTokens => {
     const tokens: HostedTokens = {
       token_type: "Bearer",
-      id_token: idToken(user),
+      id_token: idToken(user, nonce),
       access_token: accessToken(user),
       expires_in: tokenLifetime,
       ...(issueRefresh
@@ -274,7 +281,8 @@ export async function startHostedOidc(
             return
           }
           const code = base64url(randomBytes(18))
-          codes.set(code, { user: chosenUser, challenge, redirect: redirectUri })
+          const nonce = query.get("nonce") ?? undefined
+          codes.set(code, { user: chosenUser, challenge, redirect: redirectUri, nonce })
           const back = new URL(redirectUri)
           back.searchParams.set("code", code)
           back.searchParams.set("state", query.get("state") ?? "")
@@ -300,7 +308,7 @@ export async function startHostedOidc(
               sendJson(response, 400, { error: "invalid_grant" })
               return
             }
-            sendJson(response, 200, mintTokens(held.user))
+            sendJson(response, 200, mintTokens(held.user, held.nonce))
             return
           }
           if (grantType === "refresh_token" && throttled > 0) {
@@ -480,6 +488,7 @@ export async function startHostedOidc(
       events.length = 0
     },
     token: (user) => accessToken(user),
+    idToken: (user, nonce) => idToken(user, nonce),
     signInAs(user) {
       defaultUser = user
     },

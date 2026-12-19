@@ -1,5 +1,14 @@
-import { createHash } from "node:crypto"
-import { existsSync, readFileSync } from "node:fs"
+import {
+  createHash,
+  generateKeyPairSync,
+  type KeyObject,
+  randomBytes,
+  sign,
+  X509Certificate,
+} from "node:crypto"
+import { existsSync, mkdirSync, readFileSync, writeFileSync } from "node:fs"
+import { request as httpsRequest } from "node:https"
+import { dirname, join } from "node:path"
 import type {
   Action,
   CheckContext,
@@ -15,17 +24,22 @@ import type {
   RecordSource,
   World,
 } from "./api.ts"
-import { NotReachedError } from "./api.ts"
 import { repoRoot } from "./capabilities.ts"
 import {
   AUTHORITY_BUILD,
   authorityExecutable,
   freePort,
   type HostEnvironment,
+  signedOutEnvironment,
   STOP_GRACE_MS,
 } from "./gateway-env.ts"
 import { waitHealthy } from "./gateway-health.ts"
 import { gateway, type LocalGatewayOptions } from "./gateway.ts"
+import {
+  HOSTED_OIDC_CLIENT,
+  type HostedIdentityProvider,
+  startHostedOidc,
+} from "./hosted-oidc.ts"
 import { loadClient } from "./person.ts"
 import { mergeRecordSources } from "./records.ts"
 import { realTimer } from "./time.ts"
@@ -35,17 +49,20 @@ export const SECOND_ORG_PROCESS = "second-org"
 export const AUTHORITY_RECORDS = "enterprise.authority"
 export const ANSWER_RECORDS = "enterprise.answers"
 export const EVAL_ISSUER = "https://sign-in.eval.example"
-export const EVAL_CLIENT = "nessa-eval"
+export const EVAL_CLIENT = HOSTED_OIDC_CLIENT
 export const SERVED_ENTERPRISE = "ent-eval"
 export const CALL_TIMEOUT_MS = 5_000
 export const PAUSED_CALL_TIMEOUT_MS = 400
 export const INVITE_LIFETIME_MS = 86_400_000
 
-const ACTOR_HEADER = "x-nessa-eval-actor"
-const STAND_IN_PROOF = {
-  statement: "stand-in",
-  nonce: Buffer.alloc(16).toString("base64url"),
-}
+const FOUNDER_SUBJECT = "founder"
+const CALL_STATEMENT_LIFE_MS = 60_000
+const CALLER_TAG = "nessa-enterprise-caller/v1"
+const ADMIN_INTENT_TAG = "nessa-enterprise-admin-intent/v1"
+const ORG_STATEMENT_PREFIX = Buffer.from("nessa-org-statement-v1\0", "utf8")
+const ENTERPRISE_CALL_KIND = Buffer.from("enterprise-call\0", "utf8")
+const STORE_UNAVAILABLE_FLAG = "enterprise-store-unavailable"
+const BOOT_HEADER = "x-nessa-eval-boot"
 
 export type Answer =
   | { readonly kind: "committed"; readonly revision: number }
@@ -74,6 +91,8 @@ export type AnswerRow = {
 export type AuditRow = {
   readonly outcome: "founded" | "committed" | "refused" | "splitFrom" | "retiredInto"
   readonly revision?: number
+  readonly atMs?: number
+  readonly change?: string | null
   readonly refusal?: string
   readonly invite?: string | null
 }
@@ -81,13 +100,35 @@ export type AuditRow = {
 export type EnterpriseRow = {
   readonly enterprise: string
   readonly revision: number | null
-  readonly orgs: readonly { readonly organization: string; readonly state: string }[]
+  readonly orgs: readonly {
+    readonly organization: string
+    readonly state: string
+    readonly leaveDueAtMs?: number | null
+  }[]
   readonly audit: readonly AuditRow[]
+}
+
+export type AuthorityAuditRow = {
+  readonly atMs: number
+  readonly initiator: string | null
+  readonly event: Readonly<Record<string, unknown>>
 }
 
 export type AuthorityRow = EnterpriseRow & {
   readonly boot: string
   readonly refusals: readonly string[]
+}
+
+export type RotationResult = {
+  readonly status: string
+  readonly asked: number
+  readonly settled: number
+  readonly epoch?: number
+  readonly from?: string
+  readonly to?: string
+  readonly before?: number
+  readonly after?: number
+  readonly initiator: string
 }
 
 export type FixtureOrg = {
@@ -111,6 +152,25 @@ export type EnterpriseOptions = {
   readonly host?: HostEnvironment
 }
 
+type OrgCredential = {
+  readonly organization: string
+  readonly ofOne: string
+  readonly key: string
+  readonly publicHex: string
+  readonly privateKey: KeyObject
+  readonly certPem: Buffer
+  readonly keyPem: Buffer
+  readonly channelHash: Buffer
+}
+
+type PreparedInvite = {
+  readonly organization: string
+  readonly invite: string
+  readonly token: string
+  readonly revision: number
+  readonly inviteRef: string
+}
+
 type Health = {
   readonly boot: string
   readonly enterprise: string
@@ -121,17 +181,30 @@ type Health = {
 }
 
 type Authority = {
-  readonly callUrl: string
+  readonly executable: string
+  readonly run: ProcessContext["run"]
+  readonly baseEnv: Readonly<Record<string, string>>
+  readonly origin: string
+  readonly callPort: number
   readonly controlUrl: string
-  readonly keys: ReadonlyMap<string, string>
+  readonly serverCaPem: Buffer
+  readonly orgs: ReadonlyMap<string, OrgCredential>
+  readonly orgList: readonly OrgCredential[]
+  readonly founder: string
+  readonly idp: HostedIdentityProvider
+  readonly initialInvites: readonly PreparedInvite[]
   readonly joined: boolean
   readonly answers: AnswerRow[]
   readonly secondOrg: SecondOrg | undefined
+  wallNow: () => number
+  bindWallClock: (fn: () => number) => void
   health: Health | undefined
   boot: string | undefined
   seq: number
   races: number
   paused: boolean
+  storeFlagSet: boolean
+  joinedDone: boolean
 }
 
 const authorities = new Map<string, Authority>()
@@ -195,18 +268,257 @@ export function readAnswer(frame: unknown): Answer {
   }
 }
 
-function wallMs(): number {
+function realWallMs(): number {
   const wallNow = realTimer().wallNow
   if (wallNow === undefined) throw new Error("the real timer has no wall clock")
   return wallNow()
 }
 
-function keyOf(index: number): string {
-  return Buffer.alloc(32, index + 1).toString("base64url")
+function canonical(value: unknown): string {
+  if (Array.isArray(value)) return `[${value.map(canonical).join(",")}]`
+  if (value !== null && typeof value === "object") {
+    return `{${Object.keys(value as Record<string, unknown>)
+      .sort()
+      .map(
+        (key) =>
+          `${JSON.stringify(key)}:${canonical((value as Record<string, unknown>)[key])}`,
+      )
+      .join(",")}}`
+  }
+  return JSON.stringify(value)
 }
 
-function seedOf(worldId: string): number {
-  return createHash("sha256").update(worldId).digest().readUInt32BE(0)
+function sha256(bytes: Uint8Array | string): Buffer {
+  return createHash("sha256").update(bytes).digest()
+}
+
+function certSpkiSha256(pem: Buffer): Buffer {
+  const spki = new X509Certificate(pem).publicKey.export({
+    type: "spki",
+    format: "der",
+  })
+  return sha256(spki)
+}
+
+function adminIntentBytes(
+  enterprise: string,
+  audience: string,
+  change: unknown,
+  expectedRevision: number,
+): Buffer {
+  const body = canonical({
+    tag: ADMIN_INTENT_TAG,
+    enterprise,
+    audience,
+    change,
+  })
+  const rev = Buffer.alloc(8)
+  rev.writeBigUInt64BE(BigInt(expectedRevision))
+  return sha256(Buffer.concat([Buffer.from(body, "utf8"), rev]))
+}
+
+function signEnterpriseCall(
+  org: OrgCredential,
+  audience: string,
+  requestDigest: Buffer,
+  issuedAtMs: number,
+  intent: Buffer | null,
+): { readonly statement: string; readonly nonce: string } {
+  const nonce = randomBytes(16)
+  const claimBody = canonical({
+    tag: CALLER_TAG,
+    channel: org.channelHash.toString("base64url"),
+    audience,
+    organization: org.organization,
+    request: requestDigest.toString("base64url"),
+    issuedAtMs,
+    nonce: nonce.toString("base64url"),
+    intent: intent === null ? null : intent.toString("base64url"),
+  })
+  const claim = sha256(Buffer.from(claimBody, "utf8"))
+  const payload = Buffer.from(
+    JSON.stringify({
+      v: 1,
+      kind: "enterprise-call",
+      organization: org.organization,
+      signer: org.publicHex,
+      issuedAtMs,
+      untilMs: issuedAtMs + CALL_STATEMENT_LIFE_MS,
+      claim: claim.toString("hex"),
+    }),
+    "utf8",
+  )
+  const message = Buffer.concat([ORG_STATEMENT_PREFIX, ENTERPRISE_CALL_KIND, payload])
+  const signature = sign(null, message, org.privateKey)
+  return {
+    statement: `${payload.toString("base64url")}.${signature.toString("base64url")}`,
+    nonce: nonce.toString("base64url"),
+  }
+}
+
+function decodeInviteToken(token: string): {
+  readonly invite: string
+  readonly tlsRootSha256: string
+} {
+  const prefix = "NESSA-INVITE-1."
+  if (!token.startsWith(prefix)) throw new Error(`unexpected invite token: ${token}`)
+  const parsed = JSON.parse(
+    Buffer.from(token.slice(prefix.length), "base64url").toString("utf8"),
+  ) as Record<string, unknown>
+  const authority = field(parsed, "authority")
+  return {
+    invite: text(parsed, "invite"),
+    tlsRootSha256: text(authority, "tlsRootSha256"),
+  }
+}
+
+function generateOrgKeys(
+  organization: string,
+  certPem: Buffer,
+  keyPem: Buffer,
+): OrgCredential {
+  const { publicKey, privateKey } = generateKeyPairSync("ed25519")
+  const jwk = publicKey.export({ format: "jwk" })
+  if (typeof jwk.x !== "string") throw new Error("ed25519 jwk missing x")
+  const raw = Buffer.from(jwk.x, "base64url")
+  return {
+    organization,
+    ofOne: `of-one-${organization}`,
+    key: raw.toString("base64url"),
+    publicHex: raw.toString("hex"),
+    privateKey,
+    certPem,
+    keyPem,
+    channelHash: certSpkiSha256(certPem),
+  }
+}
+
+function writeMtlsBundle(
+  directory: string,
+  orgNames: readonly string[],
+  run: ProcessContext["run"],
+  path: string,
+): {
+  readonly serverDir: string
+  readonly caPath: string
+  readonly caPem: Buffer
+  readonly certs: ReadonlyMap<
+    string,
+    { readonly certPem: Buffer; readonly keyPem: Buffer }
+  >
+} {
+  mkdirSync(directory, { recursive: true, mode: 0o700 })
+  const serverDir = join(directory, "server")
+  mkdirSync(serverDir, { recursive: true, mode: 0o700 })
+  const env = { PATH: path }
+  const openssl = (cwd: string, ...args: string[]) => {
+    const result = run(
+      "sh",
+      ["-c", 'cd "$1" && shift && exec "$@"', "sh", cwd, "openssl", ...args],
+      env,
+    )
+    if (result.status !== 0)
+      throw new Error(`openssl ${args[0]} failed: ${result.stderr}`)
+  }
+  const ec = ["-newkey", "ec", "-pkeyopt", "ec_paramgen_curve:prime256v1", "-nodes"]
+  openssl(
+    directory,
+    "req",
+    "-x509",
+    ...ec,
+    "-keyout",
+    "ca.key",
+    "-out",
+    "ca.pem",
+    "-days",
+    "30",
+    "-subj",
+    "/CN=eval enterprise CA",
+  )
+  const caPath = join(directory, "ca.pem")
+  const caKeyPath = join(directory, "ca.key")
+  const caPem = readFileSync(caPath)
+
+  openssl(
+    serverDir,
+    "req",
+    ...ec,
+    "-keyout",
+    "key.pem",
+    "-out",
+    "leaf.csr",
+    "-subj",
+    "/CN=127.0.0.1",
+  )
+  writeFileSync(
+    join(serverDir, "leaf.ext"),
+    "subjectAltName=IP:127.0.0.1,DNS:localhost\nextendedKeyUsage=serverAuth,clientAuth\nbasicConstraints=CA:FALSE\n",
+  )
+  openssl(
+    serverDir,
+    "x509",
+    "-req",
+    "-in",
+    "leaf.csr",
+    "-CA",
+    caPath,
+    "-CAkey",
+    caKeyPath,
+    "-CAcreateserial",
+    "-out",
+    "leaf.pem",
+    "-days",
+    "30",
+    "-extfile",
+    "leaf.ext",
+  )
+  const serverLeaf = readFileSync(join(serverDir, "leaf.pem"))
+  writeFileSync(join(serverDir, "cert.pem"), Buffer.concat([serverLeaf, caPem]))
+  writeFileSync(join(serverDir, "ca.pem"), caPem)
+
+  const certs = new Map<string, { readonly certPem: Buffer; readonly keyPem: Buffer }>()
+  for (const name of orgNames) {
+    const orgDir = join(directory, name)
+    mkdirSync(orgDir, { recursive: true, mode: 0o700 })
+    openssl(
+      orgDir,
+      "req",
+      ...ec,
+      "-keyout",
+      "key.pem",
+      "-out",
+      "leaf.csr",
+      "-subj",
+      `/CN=${name}`,
+    )
+    writeFileSync(
+      join(orgDir, "leaf.ext"),
+      `subjectAltName=DNS:${name}\nextendedKeyUsage=clientAuth\nbasicConstraints=CA:FALSE\n`,
+    )
+    openssl(
+      orgDir,
+      "x509",
+      "-req",
+      "-in",
+      "leaf.csr",
+      "-CA",
+      caPath,
+      "-CAkey",
+      caKeyPath,
+      "-CAcreateserial",
+      "-out",
+      "cert.pem",
+      "-days",
+      "30",
+      "-extfile",
+      "leaf.ext",
+    )
+    certs.set(name, {
+      certPem: readFileSync(join(orgDir, "cert.pem")),
+      keyPem: readFileSync(join(orgDir, "key.pem")),
+    })
+  }
+  return { serverDir, caPath, caPem, certs }
 }
 
 async function control(
@@ -227,49 +539,133 @@ async function control(
   return response.json()
 }
 
-const BOOT_HEADER = "x-nessa-eval-boot"
-
 class FrameRefused extends Error {}
 
-async function send(
+function postMtls(
+  port: number,
+  ca: Buffer,
+  cert: Buffer,
+  key: Buffer,
+  body: string,
+  timeoutMs: number,
+): Promise<{
+  readonly status: number
+  readonly boot: string | null
+  readonly body: string
+}> {
+  return new Promise((resolve, reject) => {
+    const req = httpsRequest(
+      {
+        hostname: "127.0.0.1",
+        port,
+        path: "/call",
+        method: "POST",
+        ca,
+        cert,
+        key,
+        rejectUnauthorized: true,
+        headers: {
+          "content-type": "application/json",
+          "content-length": Buffer.byteLength(body),
+        },
+        timeout: timeoutMs,
+      },
+      (res) => {
+        const chunks: Buffer[] = []
+        res.on("data", (chunk: Buffer) => chunks.push(chunk))
+        res.on("end", () => {
+          const rawBoot = res.headers[BOOT_HEADER]
+          const boot =
+            typeof rawBoot === "string"
+              ? rawBoot
+              : Array.isArray(rawBoot)
+                ? (rawBoot[0] ?? null)
+                : null
+          resolve({
+            status: res.statusCode ?? 0,
+            boot,
+            body: Buffer.concat(chunks).toString("utf8"),
+          })
+        })
+        res.on("error", reject)
+      },
+    )
+    req.on("timeout", () => {
+      req.destroy(new Error(`mTLS request timed out after ${timeoutMs}ms`))
+    })
+    req.on("error", reject)
+    req.end(body)
+  })
+}
+
+function orgOf(authority: Authority, organization: string): OrgCredential {
+  const org = authority.orgs.get(organization)
+  if (org === undefined) throw new Error(`unknown fixture organization ${organization}`)
+  return org
+}
+
+function buildSignedFrame(
   authority: Authority,
-  organization: string,
+  signerOrg: OrgCredential,
+  seq: number,
   method: string,
   params: unknown,
+  intent: Buffer | null,
+): string {
+  const id = String(seq)
+  const digest = sha256(Buffer.from(canonical({ id, method, params }), "utf8"))
+  const proof = signEnterpriseCall(
+    signerOrg,
+    authority.origin,
+    digest,
+    authority.wallNow(),
+    intent,
+  )
+  return JSON.stringify({ id, method, params, proof })
+}
+
+async function sendSigned(
+  authority: Authority,
+  signerOrganization: string,
+  transportOrganization: string,
+  method: string,
+  params: unknown,
+  intent: Buffer | null,
   race?: number,
 ): Promise<Answer> {
   authority.seq += 1
   const seq = authority.seq
   const timeout = authority.paused ? PAUSED_CALL_TIMEOUT_MS : CALL_TIMEOUT_MS
   const lostIn = authority.boot
+  const signerOrg = orgOf(authority, signerOrganization)
+  const transportOrg = orgOf(authority, transportOrganization)
+  const bodyText = buildSignedFrame(authority, signerOrg, seq, method, params, intent)
   let boot: string | null = null
   let answer: Answer
   let failure: unknown
   try {
-    const response = await fetch(`${authority.callUrl}/call`, {
-      method: "POST",
-      headers: {
-        "content-type": "application/json",
-        [ACTOR_HEADER]: `organization:${organization}`,
-      },
-      body: JSON.stringify({ id: String(seq), method, params, proof: STAND_IN_PROOF }),
-      signal: AbortSignal.timeout(timeout),
-    })
-    const body = await response.text()
-    if (!response.ok)
+    const response = await postMtls(
+      authority.callPort,
+      authority.serverCaPem,
+      transportOrg.certPem,
+      transportOrg.keyPem,
+      bodyText,
+      timeout,
+    )
+    if (response.status < 200 || response.status >= 300)
       throw new FrameRefused(
-        `the authority refused the frame (${response.status}): ${body}`,
+        `the authority refused the frame (${response.status}): ${response.body}`,
       )
     let frame: unknown
     try {
-      frame = JSON.parse(body)
+      frame = JSON.parse(response.body)
     } catch (error) {
       throw new MalformedAnswer(
         `the authority sent a frame that is not JSON: ${String(error)}`,
       )
     }
     answer = readAnswer(frame)
-    boot = response.headers.get(BOOT_HEADER)
+    boot = response.boot
     if (boot === null) throw new MalformedAnswer(`the authority sent no ${BOOT_HEADER}`)
     authority.boot = boot
   } catch (error) {
@@ -291,10 +687,43 @@ async function send(
   return answer
 }
 
+function send(
+  authority: Authority,
+  organization: string,
+  method: string,
+  params: unknown,
+  race?: number,
+): Promise<Answer> {
+  return sendSigned(authority, organization, organization, method, params, null, race)
+}
+
+function sendAdmin(
+  authority: Authority,
+  via: string,
+  expectedRevision: number,
+  change: unknown,
+  race?: number,
+): Promise<Answer> {
+  const intent = adminIntentBytes(
+    SERVED_ENTERPRISE,
+    authority.origin,
+    change,
+    expectedRevision,
+  )
+  const session = authority.idp.idToken(FOUNDER_SUBJECT, intent.toString("base64url"))
+  return sendSigned(
+    authority,
+    via,
+    via,
+    "enterprise.admin",
+    { session, expectedRevision, change },
+    intent,
+    race,
+  )
+}
+
 async function readHealth(authority: Authority): Promise<Health> {
   const health = await control(authority, "/eval/health")
-  const orgs = field(health, "orgs")
-  if (!Array.isArray(orgs)) throw new Error("the authority listed no organizations")
   const refusals = field(health, "refusals")
   if (!Array.isArray(refusals) || !refusals.every((code) => typeof code === "string"))
     throw new Error("the authority listed no refusal codes")
@@ -302,24 +731,31 @@ async function readHealth(authority: Authority): Promise<Health> {
   if (typeof maxAgeMs !== "number") throw new Error("the authority sent no maxAgeMs")
   return {
     boot: text(health, "boot"),
-    enterprise: text(health, "enterprise"),
-    founder: text(health, "founder"),
+    enterprise: SERVED_ENTERPRISE,
+    founder: authority.founder,
     refusals: refusals as string[],
     maxAgeMs,
-    orgs: orgs.map((org: unknown) => ({
-      organization: text(org, "organization"),
-      ofOne: text(org, "ofOne"),
+    orgs: authority.orgList.map((org) => ({
+      organization: org.organization,
+      ofOne: org.ofOne,
     })),
   }
 }
 
-async function authorityRecords(
-  authority: Authority,
-): Promise<{ readonly boot: string; readonly enterprises: readonly EnterpriseRow[] }> {
+async function authorityRecords(authority: Authority): Promise<{
+  readonly boot: string
+  readonly enterprises: readonly EnterpriseRow[]
+  readonly authorityAudit: readonly AuthorityAuditRow[]
+}> {
   const records = await control(authority, "/eval/records")
   const listed = field(records, "enterprises")
   if (!Array.isArray(listed)) throw new Error("the authority sent no enterprises")
-  return { boot: text(records, "boot"), enterprises: listed as readonly EnterpriseRow[] }
+  const audit = field(records, "authorityAudit")
+  return {
+    boot: text(records, "boot"),
+    enterprises: listed as readonly EnterpriseRow[],
+    authorityAudit: Array.isArray(audit) ? (audit as readonly AuthorityAuditRow[]) : [],
+  }
 }
 
 async function authorityRows(authority: Authority): Promise<readonly EnterpriseRow[]> {
@@ -333,69 +769,56 @@ function servedRow(rows: readonly EnterpriseRow[], enterprise: string): Enterpri
   return row
 }
 
-function inviteAt(row: EnterpriseRow, revision: number): string {
-  const invite = row.audit.find(
-    (entry) => entry.outcome === "committed" && entry.revision === revision,
-  )?.invite
-  if (typeof invite !== "string")
-    throw new Error(`the invite committed at revision ${revision} left no audit entry`)
-  return invite
-}
-
 function committed(answer: Answer, what: string): number {
   if (answer.kind !== "committed" && answer.kind !== "invited")
     throw new Error(`${what}: the authority answered ${JSON.stringify(answer)}`)
   return answer.revision
 }
 
-async function invite(authority: Authority, health: Health, via: string, name: string) {
-  const row = servedRow(await authorityRows(authority), health.enterprise)
-  const revision = committed(
-    await send(authority, via, "enterprise.admin", {
-      session: health.founder,
-      expectedRevision: row.revision,
-      change: {
-        kind: "invite",
-        organizationName: name,
-        expiresAtMs: wallMs() + INVITE_LIFETIME_MS,
-      },
-    }),
-    `invite ${name}`,
-  )
-  return inviteAt(servedRow(await authorityRows(authority), health.enterprise), revision)
-}
-
 async function joinAll(authority: Authority, health: Health): Promise<void> {
-  for (const org of health.orgs) {
-    const id = await invite(authority, health, org.organization, org.organization)
+  for (const prepared of authority.initialInvites) {
+    const org = orgOf(authority, prepared.organization)
     committed(
       await send(authority, org.organization, "enterprise.join", {
         acceptance: {
-          invite: id,
+          invite: prepared.invite,
           enterprise: health.enterprise,
           organization: org.organization,
           currentEnterprise: org.ofOne,
-          keys: [authority.keys.get(org.organization)],
+          keys: [org.key],
           origin: null,
           people: [],
         },
       }),
       `join ${org.organization}`,
     )
+    committed(
+      await send(authority, org.organization, "enterprise.publish", {
+        publication: {
+          organization: org.organization,
+          revision: 1,
+          policy: null,
+          members: [health.founder],
+          admins: [],
+          teams: [],
+          teamMembers: [],
+          needs: [],
+          keys: [org.key],
+          origin: null,
+        },
+      }),
+      `publish founder for ${org.organization}`,
+    )
   }
 }
 
-function authoritySpec(
-  authority: Authority,
-  executable: string,
-  args: readonly string[],
-): ProcessSpec {
+function authoritySpec(authority: Authority): ProcessSpec {
   return {
     name: AUTHORITY_PROCESS,
     needs: [],
-    command: executable,
-    args,
-    env: {},
+    command: authority.executable,
+    args: ["enterprise", "serve"],
+    env: authority.baseEnv,
     startTimeoutMs: 30_000,
     graceMs: STOP_GRACE_MS,
     async ready(_child, abort) {
@@ -405,7 +828,10 @@ function authoritySpec(
       const health = await readHealth(authority)
       authority.health = health
       authority.boot = health.boot
-      if (authority.joined) await joinAll(authority, health)
+      if (authority.joined && !authority.joinedDone) {
+        authority.joinedDone = true
+        await joinAll(authority, health)
+      }
     },
   }
 }
@@ -461,6 +887,7 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
         throw new Error(`no enterprise authority at ${executable} (${AUTHORITY_BUILD})`)
       const prepared = await first.prepare(context)
       let second: PreparedHarness | undefined
+      let idp: HostedIdentityProvider | undefined
       try {
         if (options.secondOrg)
           second = await gateway
@@ -470,49 +897,161 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
               process: SECOND_ORG_PROCESS,
             })
             .prepare({ ...context, agents: [] })
+        const authorityDir = join(dirname(context.controlDir), AUTHORITY_PROCESS)
+        mkdirSync(authorityDir, { recursive: true, mode: 0o700 })
+        const tlsDir = join(authorityDir, "tls")
+        const orgNames = Array.from(
+          { length: options.orgs ?? 2 },
+          (_, index) => `org-${String.fromCharCode(97 + index)}`,
+        )
+        const bundle = writeMtlsBundle(tlsDir, orgNames, context.run, host.PATH ?? "")
+        const orgList = orgNames.map((name) => {
+          const pair = bundle.certs.get(name)
+          if (pair === undefined) throw new Error(`missing client cert for ${name}`)
+          return generateOrgKeys(name, pair.certPem, pair.keyPem)
+        })
         const callPort = await freePort()
         const controlPort = await freePort()
-        const orgs = Array.from({ length: options.orgs ?? 2 }, (_, index) => ({
-          organization: `org-${String.fromCharCode(97 + index)}`,
-          key: keyOf(index),
-        }))
+        const origin = `https://127.0.0.1:${callPort}`
+        const evalBoot = `boot-${context.worldId}`
+
+        let wallClock = realWallMs
+        idp = await startHostedOidc({
+          provider: "oidc",
+          organization: false,
+          timer: {
+            ...realTimer(),
+            now: () => wallClock(),
+            wallNow: () => wallClock(),
+          },
+        })
+
+        const baseEnv: Record<string, string> = {
+          ...signedOutEnvironment(authorityDir, host),
+          NESSA_STAGE: "ci",
+          NESSA_DATA_DIR: authorityDir,
+          NESSA_INSTANCE: AUTHORITY_PROCESS,
+          NESSA_ENTERPRISE_IDENTITY_DIR: bundle.serverDir,
+          NESSA_ENTERPRISE_LISTEN: `127.0.0.1:${callPort}`,
+          NESSA_ENTERPRISE_PUBLIC_ORIGIN: origin,
+          NESSA_ENTERPRISE_CLIENT_ROOTS: bundle.caPath,
+          NESSA_ENTERPRISE_EVAL_LISTEN: `127.0.0.1:${controlPort}`,
+          NESSA_ENTERPRISE_EVAL_BOOT: evalBoot,
+          NESSA_EVAL_CONTROL: context.controlDir,
+          NESSA_EVAL_PROCESS: AUTHORITY_PROCESS,
+          ...(options.maxAgeMs === undefined
+            ? {}
+            : { NESSA_ENTERPRISE_MAX_AGE_MS: String(options.maxAgeMs) }),
+        }
+
+        const foundResult = context.run(
+          executable,
+          [
+            "enterprise",
+            "found",
+            "--id",
+            SERVED_ENTERPRISE,
+            "--name",
+            "Eval Enterprise",
+            "--issuer",
+            idp.issuer,
+            "--client",
+            HOSTED_OIDC_CLIENT,
+            "--membership",
+            "claim",
+            "--founder-subject",
+            FOUNDER_SUBJECT,
+            ...orgList.flatMap((org) => ["--of-one", `${org.organization}=${org.key}`]),
+          ],
+          baseEnv,
+        )
+        if (foundResult.status !== 0)
+          throw new Error(`nessa enterprise found failed: ${foundResult.stderr}`)
+        const founded = JSON.parse(foundResult.stdout) as Record<string, unknown>
+        const founder = text(founded, "founder")
+
+        const joined = options.joined ?? true
+        const initialInvites: PreparedInvite[] = []
+        const initialAnswers: AnswerRow[] = []
+        let seq = 0
+        if (joined) {
+          const expectedRoot = certSpkiSha256(bundle.caPem).toString("base64url")
+          for (const org of orgList) {
+            const inviteResult = context.run(
+              executable,
+              [
+                "enterprise",
+                "invite",
+                "--enterprise",
+                SERVED_ENTERPRISE,
+                "--organization-name",
+                org.organization,
+              ],
+              baseEnv,
+            )
+            if (inviteResult.status !== 0)
+              throw new Error(
+                `nessa enterprise invite ${org.organization} failed: ${inviteResult.stderr}`,
+              )
+            const invited = JSON.parse(inviteResult.stdout) as Record<string, unknown>
+            const revision = field(invited, "revision")
+            if (typeof revision !== "number")
+              throw new Error(`invite returned no revision: ${inviteResult.stdout}`)
+            const inviteRef = text(invited, "invite")
+            const token = text(invited, "token")
+            const decoded = decodeInviteToken(token)
+            if (decoded.tlsRootSha256 !== expectedRoot)
+              throw new Error("invite token TLS root hash does not match authority CA")
+            initialInvites.push({
+              organization: org.organization,
+              invite: decoded.invite,
+              token,
+              revision,
+              inviteRef,
+            })
+            seq += 1
+            initialAnswers.push({
+              seq,
+              boot: evalBoot,
+              method: "enterprise.admin",
+              answer: { kind: "invited", revision, invite: inviteRef, token },
+            })
+          }
+        }
+
         const authority: Authority = {
-          callUrl: `http://127.0.0.1:${callPort}`,
+          executable,
+          run: context.run,
+          baseEnv,
+          origin,
+          callPort,
           controlUrl: `http://127.0.0.1:${controlPort}`,
-          keys: new Map(orgs.map((org) => [org.organization, org.key])),
-          joined: options.joined ?? true,
-          answers: [],
+          serverCaPem: bundle.caPem,
+          orgs: new Map(orgList.map((org) => [org.organization, org])),
+          orgList,
+          founder,
+          idp,
+          initialInvites,
+          joined,
+          answers: initialAnswers,
           secondOrg: second === undefined ? undefined : secondOrgHandle(second),
+          wallNow: () => wallClock(),
+          bindWallClock: (fn) => {
+            wallClock = fn
+            authority.wallNow = fn
+          },
           health: undefined,
-          boot: undefined,
-          seq: 0,
+          boot: evalBoot,
+          seq,
           races: 0,
           paused: false,
+          storeFlagSet: false,
+          joinedDone: false,
         }
-        const args = [
-          "--call-port",
-          String(callPort),
-          "--control-port",
-          String(controlPort),
-          "--seed",
-          String(seedOf(context.worldId)),
-          "--enterprise",
-          SERVED_ENTERPRISE,
-          "--founder-subject",
-          "founder",
-          "--issuer",
-          EVAL_ISSUER,
-          "--client",
-          EVAL_CLIENT,
-          ...(options.maxAgeMs === undefined
-            ? []
-            : ["--max-age-ms", String(options.maxAgeMs)]),
-          ...orgs.flatMap((org) => ["--org", `${org.organization}=${org.key}`]),
-        ]
         authorities.set(context.controlDir, authority)
         const dispose = async () => {
           authorities.delete(context.controlDir)
-          await Promise.allSettled([prepared.dispose(), second?.dispose()])
+          await Promise.allSettled([prepared.dispose(), second?.dispose(), idp?.close()])
         }
         return {
           ...prepared,
@@ -520,12 +1059,12 @@ export function enterprise(options: EnterpriseOptions = {}): HarnessVariant {
           processes: [
             ...prepared.processes,
             ...(second?.processes ?? []),
-            authoritySpec(authority, executable, args),
+            authoritySpec(authority),
           ],
           dispose,
         }
       } catch (error) {
-        await Promise.allSettled([prepared.dispose(), second?.dispose()])
+        await Promise.allSettled([prepared.dispose(), second?.dispose(), idp?.close()])
         throw error
       }
     },
@@ -539,18 +1078,30 @@ export type EnterpriseHarness = {
   readonly orgs: readonly FixtureOrg[]
   readonly secondOrg: SecondOrg | undefined
   call(organization: string, method: string, params: unknown): Promise<Answer>
+  replay(
+    fromOrganization: string,
+    overOrganization: string,
+    method: string,
+    params: unknown,
+  ): Promise<Answer>
   admin(via: string, expectedRevision: number, change: unknown): Promise<Answer>
-  view(organization: string): Promise<Answer>
+  view(
+    organization: string,
+    after?: { readonly revision: number; readonly issuedAtMs: number },
+  ): Promise<Answer>
   publish(organization: string, revision: number): Promise<Answer>
+  leave(organization: string): Promise<Answer>
   revision(): Promise<number>
   rows(): Promise<readonly EnterpriseRow[]>
+  authorityAudit(): Promise<readonly AuthorityAuditRow[]>
   answers(): readonly AnswerRow[]
   authorityDown(): Promise<void>
   authorityUp(): Promise<void>
+  restartAuthority(): Promise<void>
   storeUnavailable(on: boolean): Promise<void>
   issueStaleViews(): Promise<void>
   issueFreshViews(): Promise<void>
-  rotateSigner(): Promise<never>
+  rotateSigner(): Promise<RotationResult>
   race(via: string, writers: number, change: () => unknown): Promise<readonly Answer[]>
   calm(): Promise<void>
 }
@@ -561,6 +1112,7 @@ export function enterpriseOf(world: World): EnterpriseHarness {
     throw new Error(
       "the world has no enterprise authority (use enterprise() as its gateway)",
     )
+  authority.bindWallClock(() => world.clock.wallNow())
   const current = () => {
     if (authority.health === undefined) throw new Error("the authority has not started")
     return authority.health
@@ -572,38 +1124,55 @@ export function enterpriseOf(world: World): EnterpriseHarness {
     maxAgeMs: health.maxAgeMs,
     orgs: health.orgs.map((org) => ({
       ...org,
-      key: authority.keys.get(org.organization) ?? "",
+      key: authority.orgs.get(org.organization)?.key ?? "",
     })),
     secondOrg: authority.secondOrg,
     call: (organization, method, params) => send(authority, organization, method, params),
+    replay: (fromOrganization, overOrganization, method, params) =>
+      sendSigned(authority, fromOrganization, overOrganization, method, params, null),
     admin: (via, expectedRevision, change) =>
-      send(authority, via, "enterprise.admin", {
-        session: current().founder,
-        expectedRevision,
-        change,
-      }),
-    view: (organization) =>
-      send(authority, organization, "enterprise.view", { organization }),
+      sendAdmin(authority, via, expectedRevision, change),
+    view: (organization, after) =>
+      send(
+        authority,
+        organization,
+        "enterprise.view",
+        after === undefined
+          ? { organization }
+          : {
+              organization,
+              after: {
+                enterprise: current().enterprise,
+                revision: after.revision,
+                issuedAtMs: after.issuedAtMs,
+              },
+            },
+      ),
     publish: (organization, revision) =>
       send(authority, organization, "enterprise.publish", {
         publication: {
           organization,
-          revision,
+          revision: revision + 1,
           policy: null,
-          members: [],
+          members: [current().founder],
           admins: [],
           teams: [],
           teamMembers: [],
           needs: [],
-          keys: [authority.keys.get(organization)],
+          keys: [orgOf(authority, organization).key],
           origin: null,
         },
       }),
+    leave: (organization) =>
+      send(authority, organization, "enterprise.leave", { organization }),
     async revision() {
       const row = servedRow(await authorityRows(authority), current().enterprise)
       return row.revision ?? 0
     },
     rows: () => authorityRows(authority),
+    async authorityAudit() {
+      return (await authorityRecords(authority)).authorityAudit
+    },
     answers: () => authority.answers,
     async authorityDown() {
       await world.faults.pause(AUTHORITY_PROCESS)
@@ -613,20 +1182,35 @@ export function enterpriseOf(world: World): EnterpriseHarness {
       await world.faults.resume(AUTHORITY_PROCESS)
       authority.paused = false
     },
+    async restartAuthority() {
+      await world.faults.kill(AUTHORITY_PROCESS, "SIGTERM")
+      await world.faults.restart(AUTHORITY_PROCESS)
+      authority.paused = false
+    },
     async storeUnavailable(on) {
-      await control(authority, "/eval/faults", { unavailable: on })
+      if (on) {
+        await world.faults.flags.set([STORE_UNAVAILABLE_FLAG])
+        authority.storeFlagSet = true
+      } else {
+        await world.faults.flags.clear()
+        authority.storeFlagSet = false
+      }
     },
     async issueStaleViews() {
-      await control(authority, "/eval/faults", { viewAgeMs: current().maxAgeMs + 1_000 })
+      await world.clock.warp("wall", current().maxAgeMs + 1_000)
     },
-    async issueFreshViews() {
-      await control(authority, "/eval/faults", { viewAgeMs: 0 })
-    },
+    async issueFreshViews() {},
     async rotateSigner() {
-      throw new NotReachedError(
-        ["enterprise.signer"],
-        "the stand-in authority signs nothing until E1's EnterpriseSigner",
-      )
+      await world.faults.kill(AUTHORITY_PROCESS, "SIGTERM")
+      const result = authority.run(authority.executable, ["enterprise", "rotate-key"], {
+        ...authority.baseEnv,
+        USER: "eval-operator",
+      })
+      await world.faults.restart(AUTHORITY_PROCESS)
+      authority.paused = false
+      if (result.status !== 0)
+        throw new Error(`nessa enterprise rotate-key failed: ${result.stderr}`)
+      return JSON.parse(result.stdout) as RotationResult
     },
     async race(via, writers, change) {
       const expectedRevision = await harness.revision()
@@ -634,19 +1218,13 @@ export function enterpriseOf(world: World): EnterpriseHarness {
       const race = authority.races
       return Promise.all(
         Array.from({ length: writers }, () =>
-          send(
-            authority,
-            via,
-            "enterprise.admin",
-            { session: current().founder, expectedRevision, change: change() },
-            race,
-          ),
+          sendAdmin(authority, via, expectedRevision, change(), race),
         ),
       )
     },
     async calm() {
       if (authority.paused) await harness.authorityUp()
-      await control(authority, "/eval/faults", { unavailable: false, viewAgeMs: 0 })
+      if (authority.storeFlagSet) await harness.storeUnavailable(false)
     },
   }
   return harness
@@ -921,12 +1499,17 @@ async function publishNext(harness: EnterpriseHarness, world: World, random: Ran
   await harness.publish(organization, nextPublication(world, organization))
 }
 
-function raceInvites(harness: EnterpriseHarness, random: Random, writers: number) {
+function raceInvites(
+  harness: EnterpriseHarness,
+  world: World,
+  random: Random,
+  writers: number,
+) {
   const via = random.pick(harness.orgs).organization
   return harness.race(via, writers, () => ({
     kind: "invite",
     organizationName: `race-${random.int(1_000_000)}`,
-    expiresAtMs: wallMs() + INVITE_LIFETIME_MS,
+    expiresAtMs: world.clock.wallNow() + INVITE_LIFETIME_MS,
   }))
 }
 
@@ -939,28 +1522,35 @@ const AUTHORITY_FAULTS: readonly AuthorityFault[] = [
       await harness.authorityUp()
     }
   },
-  async (harness, _world, random) => {
+  async (harness, world, random) => {
     await harness.storeUnavailable(true)
     try {
-      await raceInvites(harness, random, 2)
+      await raceInvites(harness, world, random, 2)
     } finally {
       await harness.storeUnavailable(false)
     }
   },
-  async (harness, _world, random) => {
-    await harness.issueStaleViews()
-    try {
-      const answer = await harness.view(random.pick(harness.orgs).organization)
-      const issued = answer.kind === "view" ? answer.view.issuedAtMs : undefined
-      if (typeof issued !== "number")
-        throw new Error(
-          `a stale view was asked for but the authority answered ${JSON.stringify(answer)}`,
-        )
-      if (wallMs() - issued <= harness.maxAgeMs)
-        throw new Error(`a stale view was issued only ${wallMs() - issued} ms ago`)
-    } finally {
-      await harness.issueFreshViews()
-    }
+  async (harness, world, random) => {
+    const org = random.pick(harness.orgs).organization
+    const held = await harness.view(org)
+    if (held.kind !== "view") return
+    const revision = held.view.revision
+    const issuedAtMs = held.view.issuedAtMs
+    if (typeof revision !== "number" || typeof issuedAtMs !== "number") return
+    await world.clock.warp("wall", Math.floor(harness.maxAgeMs / 2) + 1_000)
+    const fresh = await harness.view(org, { revision, issuedAtMs })
+    if (fresh.kind !== "view")
+      throw new Error(
+        `expected a fresh view after warping past half max age, got ${JSON.stringify(fresh)}`,
+      )
+    const nextIssued = fresh.view.issuedAtMs
+    if (typeof nextIssued !== "number" || nextIssued <= issuedAtMs)
+      throw new Error(
+        `fresh view after warp did not advance issuedAtMs (${String(nextIssued)} <= ${issuedAtMs})`,
+      )
+  },
+  async (harness) => {
+    await harness.restartAuthority()
   },
 ]
 
@@ -968,7 +1558,12 @@ export const authorityActions: readonly Action[] = [
   {
     name: "enterprise-writers-race",
     async run(context, random) {
-      await raceInvites(enterpriseOf(context.world), random, 2 + random.int(2))
+      await raceInvites(
+        enterpriseOf(context.world),
+        context.world,
+        random,
+        2 + random.int(2),
+      )
     },
   },
   {

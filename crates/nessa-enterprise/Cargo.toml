@@ -7,11 +7,10 @@ publish = false
 description = "The enterprise above organizations: person ids it mints, the organizations it holds, the views it signs for each, and the one write rule every authority store runs (nessa-agent#1884)."
 
 [features]
-eval = ["dep:axum", "tokio/rt-multi-thread", "tokio/macros"]
+eval = ["nessa-eval-control/active"]
 
 [dependencies]
 async-trait = "0.1"
-axum = { version = "0.8", default-features = false, features = ["http1", "tokio", "json"], optional = true }
 base64 = "0.22"
 cedar-policy = { version = "=4.12.0", default-features = false }
 getrandom = "0.3"
@@ -22,6 +21,7 @@ hyper-util = { version = "0.1", features = ["tokio", "http1", "server"] }
 jsonschema = { version = "0.60.2", default-features = false }
 nessa-auth = { path = "../nessa-auth" }
 nessa-deployment = { path = "../nessa-deployment" }
+nessa-eval-control = { path = "../nessa-eval-control" }
 nessa-secrets = { path = "../nessa-secrets" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
@@ -45,11 +45,6 @@ rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", 
 tempfile = "3"
 tokio = { version = "1", features = ["macros", "rt", "rt-multi-thread", "sync", "test-util"] }
 zeroize = "=1.9.0"
-
-[[bin]]
-name = "nessa-enterprise-eval"
-path = "src/bin/eval_authority.rs"
-required-features = ["eval"]
 
 [lints]
 workspace = true
