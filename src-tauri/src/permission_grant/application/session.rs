@@ -379,6 +379,12 @@ mod tests {
             width: 715.0,
             height: 600.0,
         },
+        screen: Rect {
+            x: 0.0,
+            y: 25.0,
+            width: 1512.0,
+            height: 920.0,
+        },
     };
 
     #[test]

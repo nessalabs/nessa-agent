@@ -30,7 +30,7 @@ impl Rect {
         }
     }
 
-    fn right(self) -> f64 {
+    pub(crate) fn right(self) -> f64 {
         self.x + self.width
     }
 
@@ -46,6 +46,12 @@ impl Rect {
         point.x >= self.x && point.x < self.right() && point.y >= self.y && point.y < self.bottom()
     }
 
+    fn overlap(self, other: Self) -> f64 {
+        let width = self.right().min(other.right()) - self.x.max(other.x);
+        let height = self.bottom().min(other.bottom()) - self.y.max(other.y);
+        width.max(0.0) * height.max(0.0)
+    }
+
     fn inset(self, by: f64) -> Option<Self> {
         let rect = Self::new(
             self.x + by,
@@ -55,6 +61,21 @@ impl Rect {
         );
         (rect.width > 0.0 && rect.height > 0.0).then_some(rect)
     }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct Display {
+    pub(crate) frame: Rect,
+    pub(crate) visible: Rect,
+}
+
+pub(crate) fn display_holding(window: Rect, displays: &[Display]) -> Option<Rect> {
+    displays
+        .iter()
+        .map(|display| (window.overlap(display.frame), display.visible))
+        .filter(|(shared, _)| *shared > 0.0)
+        .max_by(|(one, _), (other, _)| one.total_cmp(other))
+        .map(|(_, visible)| visible)
 }
 
 pub(crate) fn target_area(settings: Rect) -> Option<Rect> {
@@ -117,6 +138,44 @@ mod tests {
         width: 1512.0,
         height: 920.0,
     };
+
+    const LEFT: Display = Display {
+        frame: Rect {
+            x: 0.0,
+            y: 0.0,
+            width: 1512.0,
+            height: 982.0,
+        },
+        visible: SCREEN,
+    };
+    const RIGHT: Display = Display {
+        frame: Rect {
+            x: 1512.0,
+            y: 0.0,
+            width: 1920.0,
+            height: 1080.0,
+        },
+        visible: Rect {
+            x: 1512.0,
+            y: 25.0,
+            width: 1920.0,
+            height: 1055.0,
+        },
+    };
+
+    #[test]
+    fn a_window_belongs_to_the_display_holding_most_of_it() {
+        let displays = [LEFT, RIGHT];
+        let mostly_right = Rect::new(1300.0, 100.0, 715.0, 600.0);
+        assert_eq!(
+            display_holding(mostly_right, &displays),
+            Some(RIGHT.visible)
+        );
+        let mostly_left = Rect::new(1000.0, 100.0, 715.0, 600.0);
+        assert_eq!(display_holding(mostly_left, &displays), Some(LEFT.visible));
+        let nowhere = Rect::new(-2000.0, 100.0, 715.0, 600.0);
+        assert_eq!(display_holding(nowhere, &displays), None);
+    }
 
     #[test]
     fn the_target_is_the_settings_content_pane() {

@@ -61,7 +61,7 @@ pub(crate) fn view(guide: Guide) -> Option<GuideView> {
                 permission: guiding.permission,
                 stage,
                 target,
-                card: Some(card_frame(settings, guiding.screen)),
+                card: Some(card_frame(settings, guiding.card_screen())),
                 target_area: area.filter(|_| target != Target::Hidden),
             })
         }

@@ -86,13 +86,14 @@ MoveDrag(over) ==
        ELSE UNCHANGED guide
   /\ UNCHANGED <<latest, granted, inFlight, drag, evidence, drops>>
 
-EndDrag(accepted) ==
+EndDrag(accepted, onList) ==
   /\ drag.of # 0
+  /\ (Current(drag.of) /\ guide.over) => onList
   /\ drag' = NoDrag
-  /\ granted' = IF accepted THEN [granted EXCEPT ![drag.perm] = TRUE] ELSE granted
-  /\ drops' = IF accepted THEN drops \cup {drag.of} ELSE drops
+  /\ granted' = IF accepted /\ onList THEN [granted EXCEPT ![drag.perm] = TRUE] ELSE granted
+  /\ drops' = IF accepted /\ onList THEN drops \cup {drag.of} ELSE drops
   /\ IF Current(drag.of) /\ guide.hand = "Dragging"
-       THEN guide' = [guide EXCEPT !.hand = IF accepted THEN "Dropped" ELSE "Resting", !.over = FALSE]
+       THEN guide' = [guide EXCEPT !.hand = IF accepted /\ guide.over THEN "Dropped" ELSE "Resting", !.over = FALSE]
        ELSE UNCHANGED guide
   /\ UNCHANGED <<latest, inFlight, evidence>>
 
@@ -114,7 +115,7 @@ Next ==
   \/ \E m \in inFlight : Deliver(m)
   \/ BeginDrag
   \/ \E over \in BOOLEAN : MoveDrag(over)
-  \/ \E accepted \in BOOLEAN : EndDrag(accepted)
+  \/ \E accepted, onList \in BOOLEAN : EndDrag(accepted, onList)
   \/ \E p \in Perms : Revoke(p)
   \/ Close
 

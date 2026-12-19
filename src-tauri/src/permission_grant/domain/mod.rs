@@ -7,5 +7,7 @@ pub(crate) use guide::samples;
 pub(crate) use guide::{
     Attempt, Effect, Event, GrantGuide, Guide, Hand, Permission, Probe, SettingsWindow,
 };
+#[cfg(target_os = "macos")]
+pub(crate) use placement::{display_holding, Display};
 pub(crate) use placement::{Point, Rect};
 pub(crate) use view::{view, GuideView, Stage, Target};

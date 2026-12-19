@@ -77,6 +77,7 @@ impl Attempt {
 #[derive(Clone, Copy, Debug, PartialEq)]
 pub(crate) struct SettingsWindow {
     pub(crate) frame: Rect,
+    pub(crate) screen: Rect,
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -168,6 +169,10 @@ fn over(window: Option<SettingsWindow>, at: Point) -> bool {
 impl Guiding {
     fn with_hand(self, hand: Hand) -> Self {
         Self { hand, ..self }
+    }
+
+    pub(crate) fn card_screen(&self) -> Rect {
+        self.settings.map_or(self.screen, |window| window.screen)
     }
 }
 
@@ -280,19 +285,18 @@ impl GrantGuide {
                 Some(_) | None => (self, Vec::new()),
             },
             Event::DragEnded { attempt, accepted } => match self.guiding(attempt) {
-                Some(guiding) if matches!(guiding.hand, Hand::Dragging { .. }) => (
-                    self.to(Guide::Guiding(guiding.with_hand(if accepted {
-                        Hand::Dropped
-                    } else {
-                        Hand::Resting
-                    }))),
-                    if accepted {
-                        vec![Effect::SettleLater { attempt }]
-                    } else {
-                        Vec::new()
-                    },
-                ),
-                Some(_) | None => (self, Vec::new()),
+                Some(guiding) => match guiding.hand {
+                    Hand::Dragging { over_target } if accepted && over_target => (
+                        self.to(Guide::Guiding(guiding.with_hand(Hand::Dropped))),
+                        vec![Effect::SettleLater { attempt }],
+                    ),
+                    Hand::Dragging { .. } => (
+                        self.to(Guide::Guiding(guiding.with_hand(Hand::Resting))),
+                        Vec::new(),
+                    ),
+                    Hand::Resting | Hand::Dropped => (self, Vec::new()),
+                },
+                None => (self, Vec::new()),
             },
             Event::Probed { attempt, granted } => match self.guiding(attempt) {
                 Some(guiding) if granted => (
@@ -301,7 +305,7 @@ impl GrantGuide {
                         permission: guiding.permission,
                         card: Some(card_frame(
                             guiding.settings.map(|window| window.frame),
-                            guiding.screen,
+                            guiding.card_screen(),
                         )),
                     }),
                     vec![Effect::SettleLater { attempt }],
@@ -343,6 +347,22 @@ mod tests {
             width: 715.0,
             height: 600.0,
         },
+        screen: SCREEN,
+    };
+    const SECOND_SCREEN: Rect = Rect {
+        x: 1512.0,
+        y: 0.0,
+        width: 1920.0,
+        height: 1080.0,
+    };
+    const WINDOW_ON_SECOND: SettingsWindow = SettingsWindow {
+        frame: Rect {
+            x: 2000.0,
+            y: 200.0,
+            width: 715.0,
+            height: 600.0,
+        },
+        screen: SECOND_SCREEN,
     };
     const ON_LIST: Point = Point { x: 700.0, y: 400.0 };
     const OFF_LIST: Point = Point { x: 310.0, y: 400.0 };
@@ -383,7 +403,7 @@ mod tests {
         }
         for raw in 0..=3 {
             let attempt = attempt(raw);
-            for window in [None, Some(WINDOW)] {
+            for window in [None, Some(WINDOW), Some(WINDOW_ON_SECOND)] {
                 events.push(Event::SettingsSeen { attempt, window });
             }
             events.push(Event::DragBegan { attempt });
@@ -495,7 +515,8 @@ mod tests {
                 if let Some(Hand::Dropped) = hand(next) {
                     let dropped_here = matches!(hand(*state), Some(Hand::Dropped))
                         && state.current() == next.current()
-                        || matches!(*event, Event::DragEnded { attempt, accepted: true } if state.current() == Some(attempt));
+                        || matches!(*event, Event::DragEnded { attempt, accepted: true } if state.current() == Some(attempt))
+                            && hand(*state) == Some(Hand::Dragging { over_target: true });
                     assert!(dropped_here, "{state:?} dropped on {event:?}");
                 }
             }
@@ -577,18 +598,31 @@ mod tests {
         assert_eq!(hand(guide), Some(Hand::Dragging { over_target: false }));
     }
 
-    #[test]
-    fn spec_permgrant_003_drop_hands_over_to_macos_and_leaves() {
-        let (guide, effects) = run(&[
-            open(samples::SCREEN_RECORDING, false),
+    fn drag_onto_list(permission: Permission) -> Vec<Event> {
+        vec![
+            open(permission, false),
+            Event::SettingsSeen {
+                attempt: attempt(1),
+                window: Some(WINDOW),
+            },
             Event::DragBegan {
                 attempt: attempt(1),
             },
-            Event::DragEnded {
+            Event::DragMoved {
                 attempt: attempt(1),
-                accepted: true,
+                at: ON_LIST,
             },
-        ]);
+        ]
+    }
+
+    #[test]
+    fn spec_permgrant_003_drop_hands_over_to_macos_and_leaves() {
+        let mut events = drag_onto_list(samples::SCREEN_RECORDING);
+        events.push(Event::DragEnded {
+            attempt: attempt(1),
+            accepted: true,
+        });
+        let (guide, effects) = run(&events);
         assert_eq!(hand(guide), Some(Hand::Dropped));
         assert_eq!(
             effects,
@@ -605,11 +639,8 @@ mod tests {
             attempt: attempt(1),
         });
         assert_eq!(left.guide(), Guide::Closed);
-        let (reopened, _) = run(&[
-            open(samples::SCREEN_RECORDING, false),
-            Event::DragBegan {
-                attempt: attempt(1),
-            },
+        let mut reopening = drag_onto_list(samples::SCREEN_RECORDING);
+        reopening.extend([
             Event::DragEnded {
                 attempt: attempt(1),
                 accepted: true,
@@ -619,7 +650,72 @@ mod tests {
                 attempt: attempt(1),
             },
         ]);
+        let (reopened, _) = run(&reopening);
         assert!(matches!(reopened.guide(), Guide::Guiding(_)));
+    }
+
+    #[test]
+    fn spec_permgrant_003_a_drop_taken_somewhere_else_rests() {
+        let mut off_list = drag_onto_list(samples::SCREEN_RECORDING);
+        off_list.extend([
+            Event::DragMoved {
+                attempt: attempt(1),
+                at: OFF_LIST,
+            },
+            Event::DragEnded {
+                attempt: attempt(1),
+                accepted: true,
+            },
+        ]);
+        let without_settings = [
+            open(samples::SCREEN_RECORDING, false),
+            Event::DragBegan {
+                attempt: attempt(1),
+            },
+            Event::DragEnded {
+                attempt: attempt(1),
+                accepted: true,
+            },
+        ];
+        for events in [off_list.as_slice(), without_settings.as_slice()] {
+            let (guide, effects) = run(events);
+            assert_eq!(hand(guide), Some(Hand::Resting));
+            assert!(effects.is_empty());
+        }
+    }
+
+    #[test]
+    fn spec_permgrant_003_the_card_follows_settings_to_another_display() {
+        let (guide, _) = run(&[
+            open(samples::ACCESSIBILITY, false),
+            Event::SettingsSeen {
+                attempt: attempt(1),
+                window: Some(WINDOW_ON_SECOND),
+            },
+        ]);
+        let Guide::Guiding(guiding) = guide.guide() else {
+            panic!("{guide:?}");
+        };
+        assert_eq!(guiding.card_screen(), SECOND_SCREEN);
+        let (granted, _) = guide.apply(Event::Probed {
+            attempt: attempt(1),
+            granted: true,
+        });
+        let Guide::Granted {
+            card: Some(card), ..
+        } = granted.guide()
+        else {
+            panic!("{granted:?}");
+        };
+        assert!(card.x >= SECOND_SCREEN.x && card.right() <= SECOND_SCREEN.right());
+        let (lost, _) = guide.apply(Event::SettingsSeen {
+            attempt: attempt(1),
+            window: None,
+        });
+        let Guide::Guiding(home) = lost.guide() else {
+            panic!("{lost:?}");
+        };
+        assert_eq!(home.card_screen(), SCREEN);
     }
 
     #[test]

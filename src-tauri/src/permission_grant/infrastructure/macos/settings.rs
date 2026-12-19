@@ -4,12 +4,12 @@ use objc2::msg_send;
 use objc2::rc::Retained;
 use objc2::runtime::AnyObject;
 use objc2_app_kit::{NSRunningApplication, NSScreen, NSWorkspace};
-use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSString, NSURL};
+use objc2_foundation::{NSArray, NSDictionary, NSNumber, NSRect, NSString, NSURL};
 use tauri::AppHandle;
 
 use super::main_thread::{on_main, primary_height};
 use crate::permission_grant::application::{SettingsFailure, SystemSettings};
-use crate::permission_grant::domain::{Permission, Rect, SettingsWindow};
+use crate::permission_grant::domain::{display_holding, Display, Permission, Rect, SettingsWindow};
 
 const SETTINGS_BUNDLE: &str = "com.apple.systempreferences";
 const ON_SCREEN_ONLY: u32 = 1;
@@ -95,21 +95,49 @@ impl SystemSettings for Settings {
                     .then_some(frame)
             })
             .max_by(|one, other| (one.width * one.height).total_cmp(&(other.width * other.height)))
-            .map(|frame| SettingsWindow { frame })
+            .map(|frame| SettingsWindow {
+                frame,
+                screen: display_holding(frame, &self.displays())
+                    .unwrap_or_else(|| self.home_screen()),
+            })
     }
 
     fn home_screen(&self) -> Rect {
         on_main(&self.app, |marker| {
             let height = primary_height(marker)?;
-            let visible = NSScreen::mainScreen(marker)?.visibleFrame();
-            Some(Rect::new(
-                visible.origin.x,
-                height - (visible.origin.y + visible.size.height),
-                visible.size.width,
-                visible.size.height,
+            Some(top_left(
+                height,
+                NSScreen::mainScreen(marker)?.visibleFrame(),
             ))
         })
         .flatten()
         .unwrap_or(Rect::new(0.0, 0.0, 1440.0, 900.0))
+    }
+}
+
+fn top_left(primary_height: f64, rect: NSRect) -> Rect {
+    Rect::new(
+        rect.origin.x,
+        primary_height - (rect.origin.y + rect.size.height),
+        rect.size.width,
+        rect.size.height,
+    )
+}
+
+impl Settings {
+    fn displays(&self) -> Vec<Display> {
+        on_main(&self.app, |marker| {
+            let Some(height) = primary_height(marker) else {
+                return Vec::new();
+            };
+            NSScreen::screens(marker)
+                .iter()
+                .map(|screen| Display {
+                    frame: top_left(height, screen.frame()),
+                    visible: top_left(height, screen.visibleFrame()),
+                })
+                .collect()
+        })
+        .unwrap_or_default()
     }
 }
