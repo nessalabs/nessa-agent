@@ -570,15 +570,4 @@ impl EnterpriseRecord {
     pub fn directory_caught_up(&self) -> bool {
         !self.identity.membership.has_follower() || self.directory.caught_up
     }
-
-    pub fn resolved_admins(&self) -> BTreeSet<PersonId> {
-        match &self.admins {
-            Admins::Named(admins) => admins.clone(),
-            Admins::OfOrganization(organization) => self
-                .publications
-                .get(organization)
-                .map(|publication| publication.admins.clone())
-                .unwrap_or_default(),
-        }
-    }
 }

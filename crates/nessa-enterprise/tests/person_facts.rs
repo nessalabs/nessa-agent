@@ -417,3 +417,141 @@ async fn prop_entid_009_view_lists_carried_without_membership_and_of_one_lists_e
         Some(ProviderRole::Admin)
     );
 }
+
+#[tokio::test]
+async fn follower_backed_first_time_bind_does_not_mark_unlisted_person_active() {
+    let store = Arc::new(MemoryAuthority::new(
+        DEFAULT_MAX_AGE_MS,
+        Arc::new(FixedClock(1_000)),
+    ));
+    let policy = Arc::new(CedarEnterprisePolicy::new().unwrap());
+    let ids = Arc::new(SeqIds(AtomicU64::new(10)));
+    let authority = Arc::new(Authority::new(store.clone(), policy, ids.clone()));
+    let sync = AuthorityDirectorySync::new(authority.clone(), ids);
+    let solo = EnterpriseId::new("ent-solo-bind").unwrap();
+    let o1 = org("org-solo-bind");
+    let record = EnterpriseRecord::of_one(EnterpriseOfOne {
+        id: solo.clone(),
+        name: EnterpriseName::new("Solo Bind").unwrap(),
+        identity: identity(MembershipSource::Feed),
+        organization: o1.clone(),
+        organization_name: OrgName::new("Org Solo").unwrap(),
+        keys: OrgKeys::new(vec![DeviceKey::new([3u8; DeviceKey::LENGTH])]).unwrap(),
+        origin: None,
+    });
+    assert!(matches!(
+        store.found(record, &Actor::Authority).await,
+        StoreAnswer::Committed(_)
+    ));
+    assert!(matches!(
+        sync.resync(&solo, vec![], None, Milliseconds::new(1_000).unwrap())
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    let (person, _) = authority
+        .bind(
+            &solo,
+            &Actor::Organization(o1.clone()),
+            binding("unlisted-user"),
+            Some(email("unlisted@example.com")),
+            name("Spoofed Name"),
+        )
+        .await
+        .unwrap();
+    let rec = store.read(&solo).await.unwrap().unwrap();
+    let p = rec.person(&person).unwrap();
+    assert!(!p.provider_listed());
+    assert_eq!(p.standing(), Standing::Suspended);
+    assert_eq!(p.email(), None);
+    assert_ne!(p.display_name().as_str(), "Spoofed Name");
+    let view = view_for(&rec, &o1, 1_100, DEFAULT_MAX_AGE_MS).unwrap();
+    assert_eq!(
+        view.person(&person).unwrap().standing(),
+        Standing::Suspended
+    );
+}
+
+#[tokio::test]
+async fn admin_rename_to_current_provider_name_persists_override() {
+    let store = Arc::new(MemoryAuthority::new(
+        DEFAULT_MAX_AGE_MS,
+        Arc::new(FixedClock(1_000)),
+    ));
+    let policy = Arc::new(CedarEnterprisePolicy::new().unwrap());
+    let ids = Arc::new(SeqIds(AtomicU64::new(10)));
+    let authority = Arc::new(Authority::new(store.clone(), policy, ids.clone()));
+    let sync = AuthorityDirectorySync::new(authority.clone(), ids);
+    let enterprise = EnterpriseId::new("ent-rename-keep").unwrap();
+    let founder_id = pid(1);
+    let record = EnterpriseRecord::served(ServedEnterprise {
+        id: enterprise.clone(),
+        name: EnterpriseName::new("Rename Keep").unwrap(),
+        identity: identity(MembershipSource::Feed),
+        founder: Founder {
+            person: founder_id.clone(),
+            binding: binding("founder"),
+            email: Some(email("founder@example.com")),
+            display_name: name("Founder"),
+        },
+    });
+    assert!(matches!(
+        store
+            .found(record, &Actor::Person(founder_id.clone()))
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    assert!(matches!(
+        sync.sync_person(
+            &enterprise,
+            DirectoryPersonFact {
+                binding: binding("bob"),
+                listed: true,
+                provider_role: Some(ProviderRole::Member),
+                email: Some(email("bob@example.com")),
+                display_name: name("Bob Provider"),
+            },
+            None,
+        )
+        .await,
+        StoreAnswer::Committed(_)
+    ));
+    let rec = store.read(&enterprise).await.unwrap().unwrap();
+    let bob = rec.resolve(&binding("bob")).unwrap().id().clone();
+    assert!(matches!(
+        authority
+            .apply_current(
+                &enterprise,
+                &Actor::Person(founder_id),
+                &Change::Rename {
+                    person: bob.clone(),
+                    display_name: name("Bob Provider"),
+                },
+            )
+            .await,
+        StoreAnswer::Committed(_)
+    ));
+    assert!(matches!(
+        sync.sync_person(
+            &enterprise,
+            DirectoryPersonFact {
+                binding: binding("bob"),
+                listed: true,
+                provider_role: Some(ProviderRole::Member),
+                email: Some(email("bob@example.com")),
+                display_name: name("Bob Changed"),
+            },
+            None,
+        )
+        .await,
+        StoreAnswer::Committed(_)
+    ));
+    let after = store.read(&enterprise).await.unwrap().unwrap();
+    assert_eq!(
+        after.person(&bob).unwrap().display_name().as_str(),
+        "Bob Provider"
+    );
+    assert_eq!(
+        after.person(&bob).unwrap().admin_name().map(|n| n.as_str()),
+        Some("Bob Provider")
+    );
+}

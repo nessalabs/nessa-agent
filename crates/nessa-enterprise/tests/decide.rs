@@ -428,13 +428,13 @@ fn two_joined() -> EnterpriseRecord {
             },
         )
     };
-    let bind = |subject: &str, minted: PersonId| {
+    let bind = |subject: &str, minted: PersonId, name: &str| {
         (
             Actor::Organization(o1()),
             Change::Bind {
                 binding: binding(subject),
                 email: None,
-                display_name: named("Someone"),
+                display_name: named(name),
                 minted,
             },
         )
@@ -456,8 +456,8 @@ fn two_joined() -> EnterpriseRecord {
                     acceptance: acceptance("i2", &o2(), vec![]),
                 },
             ),
-            bind("sub-b", pb()),
-            bind("sub-c", pc()),
+            bind("sub-b", pb(), "B"),
+            bind("sub-c", pc(), "C"),
         ],
     )
 }
@@ -791,7 +791,10 @@ fn oracle(
             }
         }
         Change::Bind {
-            binding, minted, ..
+            binding,
+            email,
+            display_name,
+            minted,
         } => {
             if !record.identity().holds(binding) {
                 Expect::Refused(Refusal::IdentitySourceMismatch)
@@ -802,9 +805,12 @@ fn oracle(
                     }
                     Actor::Organization(_) | Actor::Person(_) | Actor::Authority => false,
                 };
+                let profile_changed = !record.identity().membership.has_follower()
+                    && (found.provider_email() != email.as_ref()
+                        || found.provider_name() != display_name);
                 if found.standing() == Standing::Removed {
                     Expect::Refused(Refusal::PersonRemoved)
-                } else if newly_carried {
+                } else if newly_carried || profile_changed {
                     Expect::Commit
                 } else {
                     Expect::Unchanged
@@ -823,7 +829,7 @@ fn oracle(
             Some(found) if found.standing() == Standing::Removed => {
                 Expect::Refused(Refusal::PersonRemoved)
             }
-            Some(found) if found.display_name() == display_name => Expect::Unchanged,
+            Some(found) if found.admin_name() == Some(display_name) => Expect::Unchanged,
             Some(_) => Expect::Commit,
         },
         Change::Suspend { person } => standing_expect(record, person, Standing::Suspended),

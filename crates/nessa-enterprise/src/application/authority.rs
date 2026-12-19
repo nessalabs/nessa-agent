@@ -94,19 +94,30 @@ impl Authority {
         email: Option<VerifiedEmail>,
         display_name: PersonName,
     ) -> Result<(PersonId, Revision), BindAnswer> {
-        match self.store.read(enterprise).await {
-            Ok(Some(record)) if !record.directory_caught_up() => return Err(BindAnswer::Busy),
-            Ok(Some(_)) => {}
-            Ok(None) => return Err(BindAnswer::UnknownEnterprise),
-            Err(StoreUnavailable) => return Err(BindAnswer::Unavailable),
-        }
         let change = Change::Bind {
             binding: binding.clone(),
             email,
             display_name,
             minted: self.ids.person_id(),
         };
-        let committed = match self.apply_current(enterprise, actor, &change).await {
+        let mut answer = StoreAnswer::Conflict;
+        for _ in 0..MAX_ATTEMPTS {
+            let record = match self.store.read(enterprise).await {
+                Ok(Some(record)) => record,
+                Ok(None) => return Err(BindAnswer::UnknownEnterprise),
+                Err(StoreUnavailable) => return Err(BindAnswer::Unavailable),
+            };
+            if !record.directory_caught_up() {
+                return Err(BindAnswer::Busy);
+            }
+            answer = self
+                .apply(enterprise, record.revision(), actor, &change)
+                .await;
+            if answer != StoreAnswer::Conflict {
+                break;
+            }
+        }
+        let committed = match answer {
             StoreAnswer::Committed(revision) => Some(revision),
             StoreAnswer::Unchanged => None,
             StoreAnswer::Conflict => return Err(BindAnswer::Busy),

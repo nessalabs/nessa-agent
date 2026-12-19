@@ -524,7 +524,7 @@ pub fn view_for(
         people,
         memberships,
         carried,
-        admins: record.resolved_admins(),
+        admins: record.admins(),
         teams,
         team_members,
         offers,

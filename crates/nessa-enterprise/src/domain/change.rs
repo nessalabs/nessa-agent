@@ -930,8 +930,21 @@ fn bind(
             .or_default()
             .insert(minted.clone());
     }
-    draft.people.insert(
-        minted.clone(),
+    let new_person = if draft.identity.membership.has_follower() {
+        let fallback_name = PersonName::new(minted.as_str())
+            .unwrap_or_else(|_| PersonName::new("Member").expect("static fallback name is valid"));
+        PersonRecord::from_split_parts(
+            minted.clone(),
+            BTreeSet::from([binding.clone()]),
+            false,
+            None,
+            None,
+            fallback_name,
+            Standing::Active,
+            None,
+            changed_at,
+        )
+    } else {
         PersonRecord::from_parts(
             minted.clone(),
             BTreeSet::from([binding.clone()]),
@@ -939,8 +952,9 @@ fn bind(
             display_name.clone(),
             Standing::Active,
             changed_at,
-        ),
-    );
+        )
+    };
+    draft.people.insert(minted.clone(), new_person);
     write(draft)
 }
 
@@ -958,9 +972,7 @@ fn living_person<'a>(
 fn rename(mut draft: EnterpriseRecord, person: &PersonId, display_name: &PersonName) -> Step {
     let changed_at = draft.revision;
     let found = living_person(&mut draft, person)?;
-    if found.admin_name.as_ref() == Some(display_name)
-        || (found.admin_name.is_none() && found.provider_name == *display_name)
-    {
+    if found.admin_name.as_ref() == Some(display_name) {
         return Ok(None);
     }
     found.admin_name = Some(display_name.clone());
