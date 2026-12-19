@@ -712,6 +712,7 @@ export const screens = [
       "src/desktop/workspace/ui/decisions/decisions-helper.tsx",
       "src/desktop/workspace/ui/decisions/decision-pill.tsx",
       "src/desktop/workspace/ui/decisions/decision-doc.tsx",
+      "src/desktop/workspace/ui/decisions/decision-ports.tsx",
     ],
   })),
   ...["listening", "picked", "dropped", "card"].map((state) => ({
