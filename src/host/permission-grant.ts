@@ -26,6 +26,14 @@ export const DRAG_FAILURES = [
 ] as const
 export type DragFailure = (typeof DRAG_FAILURES)[number]
 
+export interface GuideDragPicture {
+  readonly png: string
+  readonly width: number
+  readonly height: number
+  readonly grabX: number
+  readonly grabY: number
+}
+
 export interface GuideRect {
   readonly x: number
   readonly y: number

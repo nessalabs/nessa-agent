@@ -20,6 +20,9 @@ pub(crate) struct WireDragPicture {
 
 impl WireDragPicture {
     pub(crate) fn picture(self) -> Option<DragPicture> {
+        if self.png.len() > DragPicture::LARGEST_PNG.div_ceil(3) * 4 {
+            return None;
+        }
         let png = BASE64.decode(self.png).ok()?;
         DragPicture::new(
             png,
@@ -201,5 +204,14 @@ mod tests {
         }))
         .unwrap();
         assert!(broken.picture().is_none());
+        let huge: WireDragPicture = serde_json::from_value(serde_json::json!({
+            "png": "A".repeat(800 * 1024),
+            "width": 118.0,
+            "height": 44.0,
+            "grabX": 20.0,
+            "grabY": 22.0
+        }))
+        .unwrap();
+        assert!(huge.picture().is_none());
     }
 }

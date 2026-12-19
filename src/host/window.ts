@@ -32,6 +32,7 @@ import {
   parseGuideView,
   type DragFailure,
   type GrantStatus,
+  type GuideDragPicture,
   type GuideView,
   type Permission,
 } from "./permission-grant"
@@ -2294,15 +2295,6 @@ export async function closePermissionGrant(): Promise<void> {
   if (!inTauri) return
   const { invoke } = await import("@tauri-apps/api/core")
   await invoke("permission_grant_close")
-}
-
-/** The picture the native drag carries, and where in it the pointer holds it. */
-export interface GuideDragPicture {
-  readonly png: string
-  readonly width: number
-  readonly height: number
-  readonly grabX: number
-  readonly grabY: number
 }
 
 export async function dragPermissionGuide(

@@ -119,9 +119,19 @@ impl GuideDrag for NativeDrag {
         let path = NSString::from_str(path);
         let url = NSURL::fileURLWithPath(&path);
         let location = native.mouseLocationOutsideOfEventStream();
+        let held = view.convertPoint_fromView(location, None);
+        let flipped = view.isFlipped();
         let (image, frame) = picture
-            .and_then(|picture| picture_image(picture, location))
-            .unwrap_or_else(|| icon_image(&path, location));
+            .and_then(|picture| {
+                let image = picture_image(picture, held, flipped);
+                if image.is_none() {
+                    tracing::warn!(
+                        "permission guide drag picture unreadable; dragging the app icon"
+                    );
+                }
+                image
+            })
+            .unwrap_or_else(|| icon_image(&path, held));
         let item = NSDraggingItem::initWithPasteboardWriter(
             NSDraggingItem::alloc(),
             ProtocolObject::from_ref(&*url),
@@ -157,25 +167,33 @@ impl GuideDrag for NativeDrag {
     }
 }
 
-fn picture_image(picture: &DragPicture, location: NSPoint) -> Option<(Retained<NSImage>, NSRect)> {
+fn picture_image(
+    picture: &DragPicture,
+    held: NSPoint,
+    flipped: bool,
+) -> Option<(Retained<NSImage>, NSRect)> {
     let data = NSData::with_bytes(&picture.png);
     let image = NSImage::initWithData(NSImage::alloc(), &data)?;
     image.setSize(NSSize::new(picture.width, picture.height));
     let frame = NSRect::new(
         NSPoint::new(
-            location.x - picture.grab.x,
-            location.y - (picture.height - picture.grab.y),
+            held.x - picture.grab.x,
+            if flipped {
+                held.y - picture.grab.y
+            } else {
+                held.y - (picture.height - picture.grab.y)
+            },
         ),
         NSSize::new(picture.width, picture.height),
     );
     Some((image, frame))
 }
 
-fn icon_image(path: &NSString, location: NSPoint) -> (Retained<NSImage>, NSRect) {
+fn icon_image(path: &NSString, held: NSPoint) -> (Retained<NSImage>, NSRect) {
     let icon = NSWorkspace::sharedWorkspace().iconForFile(path);
     icon.setSize(NSSize::new(ICON_SIZE, ICON_SIZE));
     let frame = NSRect::new(
-        NSPoint::new(location.x - ICON_SIZE / 2.0, location.y - ICON_SIZE / 2.0),
+        NSPoint::new(held.x - ICON_SIZE / 2.0, held.y - ICON_SIZE / 2.0),
         NSSize::new(ICON_SIZE, ICON_SIZE),
     );
     (icon, frame)

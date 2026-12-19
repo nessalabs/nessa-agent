@@ -39,7 +39,13 @@ pub(crate) fn permission_guide_drag(
     deps: State<'_, HostDependencies>,
 ) -> Result<(), DragFailure> {
     let grants = &deps.permission_grants;
-    let picture = picture.and_then(WireDragPicture::picture);
+    let picture = picture.and_then(|wire| {
+        let picture = wire.picture();
+        if picture.is_none() {
+            tracing::warn!("permission guide drag picture refused; dragging the app icon");
+        }
+        picture
+    });
     grants.session.drag(grants.drag.as_ref(), picture.as_ref())
 }
 

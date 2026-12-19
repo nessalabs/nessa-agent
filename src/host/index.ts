@@ -52,6 +52,7 @@ export {
   type DragFailure,
   type GrantStatus,
   type GuideRect,
+  type GuideDragPicture,
   type GuideStage,
   type GuideTarget,
   type GuideView,
@@ -61,7 +62,6 @@ export {
 export {
   closePermissionGrant,
   dragPermissionGuide,
-  type GuideDragPicture,
   onPermissionGuideView,
   openPermissionGrant,
   permissionGrantStatus,

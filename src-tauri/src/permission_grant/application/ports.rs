@@ -63,7 +63,7 @@ pub(crate) struct DragPicture {
 
 impl DragPicture {
     const LARGEST_SIDE: f64 = 400.0;
-    const LARGEST_PNG: usize = 512 * 1024;
+    pub(crate) const LARGEST_PNG: usize = 512 * 1024;
 
     pub(crate) fn new(png: Vec<u8>, width: f64, height: f64, grab: Point) -> Option<Self> {
         let side = 1.0..=Self::LARGEST_SIDE;

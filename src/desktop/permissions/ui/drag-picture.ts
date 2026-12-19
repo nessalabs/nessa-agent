@@ -5,18 +5,32 @@ const PAD = 16
 const TILT = (-3 * Math.PI) / 180
 const LIFT = 1.03
 const RING_ALPHA = 0.14
+const SHADOW_BLUR = 14
+const SHADOW_DROP = 6
 
-export function dragPicture({ chip, x, y }: Grab): GuideDragPicture | null {
+export function dragPicture(grab: Grab): GuideDragPicture | null {
+  try {
+    return paintPicture(grab)
+  } catch (error: unknown) {
+    console.warn("The Nessa pill could not be drawn for the drag", error)
+    return null
+  }
+}
+
+function paintPicture({ chip, x, y }: Grab): GuideDragPicture | null {
   const avatar = chip.querySelector("img")
-  const name = chip.querySelector(".grant-name")
-  if (!avatar || !name || !avatar.complete) return null
+  const name = chip.querySelector<HTMLElement>(".grant-name")
+  const disc = avatar?.parentElement
+  if (!avatar || !name || !disc || avatar.naturalWidth === 0) {
+    console.warn("The Nessa pill is not ready to be drawn for the drag")
+    return null
+  }
   const style = getComputedStyle(chip)
   const nameStyle = getComputedStyle(name)
-  const box = chip.getBoundingClientRect()
-  const spot = avatar.getBoundingClientRect()
-  const word = name.getBoundingClientRect()
-  const width = box.width + PAD * 2
-  const height = box.height + PAD * 2
+  const pill = { width: chip.offsetWidth, height: chip.offsetHeight }
+  const spot = { left: disc.offsetLeft, top: disc.offsetTop, size: disc.offsetWidth }
+  const width = pill.width + PAD * 2
+  const height = pill.height + PAD * 2
   const scale = Math.max(2, window.devicePixelRatio)
   const canvas = document.createElement("canvas")
   canvas.width = Math.round(width * scale)
@@ -27,40 +41,50 @@ export function dragPicture({ chip, x, y }: Grab): GuideDragPicture | null {
   paint.translate(width / 2, height / 2)
   paint.rotate(TILT)
   paint.scale(LIFT, LIFT)
-  paint.translate(-box.width / 2, -box.height / 2)
+  paint.translate(-pill.width / 2, -pill.height / 2)
   paint.save()
   paint.shadowColor = "rgba(0, 0, 0, 0.4)"
-  paint.shadowBlur = 14
-  paint.shadowOffsetY = 6
+  paint.shadowBlur = SHADOW_BLUR * scale
+  paint.shadowOffsetY = SHADOW_DROP * scale
   paint.fillStyle = style.backgroundColor
   paint.beginPath()
-  paint.roundRect(0, 0, box.width, box.height, box.height / 2)
+  paint.roundRect(0, 0, pill.width, pill.height, pill.height / 2)
   paint.fill()
   paint.restore()
+  const radius = spot.size / 2
+  const centreX = spot.left + radius
+  const centreY = spot.top + radius
   paint.save()
   paint.beginPath()
-  const radius = spot.width / 2
-  const left = spot.left - box.left
-  const top = spot.top - box.top
-  paint.arc(left + radius, top + radius, radius, 0, Math.PI * 2)
+  paint.arc(centreX, centreY, radius, 0, Math.PI * 2)
   paint.clip()
   paint.fillStyle = "white"
   paint.fill()
-  paint.drawImage(avatar, left, top, spot.width, spot.height)
+  paint.drawImage(avatar, spot.left, spot.top, spot.size, spot.size)
   paint.restore()
   paint.save()
   paint.strokeStyle = nameStyle.color
   paint.globalAlpha = RING_ALPHA
   paint.lineWidth = 1
   paint.beginPath()
-  paint.arc(left + radius, top + radius, radius + 0.5, 0, Math.PI * 2)
+  paint.arc(centreX, centreY, radius + 0.5, 0, Math.PI * 2)
   paint.stroke()
   paint.restore()
   paint.fillStyle = nameStyle.color
   paint.font = `${nameStyle.fontWeight} ${nameStyle.fontSize} ${nameStyle.fontFamily}`
   paint.textBaseline = "middle"
-  paint.fillText(name.textContent ?? "", word.left - box.left, box.height / 2)
+  paint.fillText(name.textContent ?? "", name.offsetLeft, pill.height / 2)
   const png = canvas.toDataURL("image/png").split(",")[1]
   if (!png) return null
-  return { png, width, height, grabX: x + PAD, grabY: y + PAD }
+  const held = heldAt(x - pill.width / 2, y - pill.height / 2)
+  return { png, width, height, grabX: held.x + width / 2, grabY: held.y + height / 2 }
+}
+
+function heldAt(x: number, y: number): { x: number; y: number } {
+  const cos = Math.cos(TILT)
+  const sin = Math.sin(TILT)
+  return {
+    x: LIFT * (x * cos - y * sin),
+    y: LIFT * (x * sin + y * cos),
+  }
 }

@@ -59,6 +59,7 @@ html:has(.grant-page) body {
 }
 
 .grant-chip {
+  position: relative;
   display: flex;
   height: 40px;
   box-sizing: border-box;
