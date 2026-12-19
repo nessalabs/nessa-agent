@@ -2322,12 +2322,16 @@ export interface OwnerAsk {
   background?: string
   /** What the agent did to get to the question, one line each, in order. */
   steps?: string[]
+  /** What the agent took for granted in asking, each with where it comes from. A client lists them so the person can say one is not true and send the ask back (Rethink). */
   assumptions?: OwnerAskAssumption[]
   /** In a group's conversation, the person the ask is for: who started the turn that asked it. Only that person is shown it. Absent in a person's own conversation. */
   askedOf?: string
 }
+/** One thing an agent assumed when it asked. */
 export interface OwnerAskAssumption {
+  /** The assumption, in one line. */
   text: string
+  /** guess when the agent supposed it; fact when it found it (a file, a setting, a log). */
   basis: "guess" | "fact"
 }
 /** The access an agent asked to raise a chat to, and what approving allows. */
@@ -2365,6 +2369,7 @@ export interface OwnerDecision {
   /** While it waits: when auto-pick sends the recommended choice for the owner, in Unix milliseconds. Absent when it will not: the agent did not allow it, the owner turned auto-pick off, or paused it. */
   autoPickDueAtMs?: number
 }
+/** How an ask stopped waiting: decided, returned to the agent by the person (Rethink) because the question rests on something that is not so, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation. */
 export const OwnerDecisionState = {
   Decided: "decided",
   Returned: "returned",
@@ -2373,15 +2378,19 @@ export const OwnerDecisionState = {
 } as const
 export type OwnerDecisionState =
   (typeof OwnerDecisionState)[keyof typeof OwnerDecisionState]
+/** How an ask stopped waiting. A decided one carries the answer as text, choice when it names one, and settledBy; a returned one carries the person's words as reason and settledBy; a replaced one carries by; a withdrawn one carries none of them. */
 export interface OwnerDecisionOutcome {
+  /** Decided, returned, replaced or withdrawn. */
   state: OwnerDecisionState
   /** The answer as sent, trimmed and cut on a character boundary to 1024 bytes. The whole message is in the conversation. */
   text?: string
+  /** Returned: the person's message sending it back, trimmed and cut on a character boundary to 1024 bytes. */
   reason?: string
   /** Decided: index into the ask's choices of the one the message names, its label or its label then ". " and a note. Absent when the message is the owner's own words. */
   choice?: number
   /** Replaced: the askId of the ask that took its place. */
   by?: string
+  /** Decided or returned: who settled it through decision.settle; only pill returns. chat is a message typed in the chat; pill and voice an answer naming its ask from the decision page or a voice call; auto_pick the recommended choice sent once the wait was over. */
   settledBy?: "chat" | "pill" | "voice" | "auto_pick"
   /** When it stopped waiting, in Unix milliseconds. */
   atMs: number
@@ -2484,6 +2493,7 @@ export interface ConversationSendParams {
   spoken?: boolean
   /** The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup. */
   expectedAskId?: string
+  /** With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup. */
   returnsAsk?: true
   /** Refuse a new send or steer with selection_changed if this selection no longer matches. */
   expectedSelection?: ConversationExpectedSelection
@@ -2557,6 +2567,7 @@ export interface ConversationReceiptParams {
   executionId?: string
   /** The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup. */
   expectedAskId?: string
+  /** With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup. */
   returnsAsk?: true
   /** Original submit or steer text. Required for those operations, omitted for create and stop. */
   text?: string
