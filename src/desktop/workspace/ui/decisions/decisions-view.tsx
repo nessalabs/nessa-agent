@@ -711,6 +711,11 @@ function DecisionPage({
   }, [noting, ownOpen, viewer.moved])
 
   const onKeyDown = (event: KeyboardEvent) => {
+    if (
+      typing(event) &&
+      !(event.target instanceof Node && pageRef.current?.contains(event.target))
+    )
+      return
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
       event.preventDefault()
       decide()

@@ -700,6 +700,25 @@ it("[DSCR-010|test|helper-rows] answers the helper gave can be changed, and asks
   expect(document.querySelector("[data-decisions-helper-rows]")).toBeNull()
 })
 
+it("[DSCR-010|test|helper-rows] Cmd+Enter while typing a change of plan does not answer the decision on the page", async () => {
+  const source = await open({ insights: insightsWithRule(), holdMs: 60_000 })
+  await click("[data-decisions-helper-change]")
+  await type("[data-decisions-change-input]", "Keep the old layout")
+  await act(async () => {
+    find("[data-decisions-change-input]").dispatchEvent(
+      new KeyboardEvent("keydown", {
+        key: "Enter",
+        metaKey: true,
+        bubbles: true,
+        cancelable: true,
+      }),
+    )
+  })
+  await act(async () => settle(10))
+  expect(document.querySelector("[data-decisions-undo]")).toBeNull()
+  expect(sends(source)).toEqual([])
+})
+
 it("[DSCR-011|test|pill-folds] the pill folds to Decide on scroll down and opens on scroll up, a click, or a key", async () => {
   await open({ insights: insightsWithRule() })
   const scroller = find(".decisions-view-scroll")
