@@ -557,9 +557,10 @@ impl BrowserActs {
                     "requestId": effect.request.as_str(),
                     "reason": "request_conflict",
                 });
-                let record = self.record_of(&effect);
-                self.write(&record, BrowserAuditOutcome::Requested).await?;
-                return Ok(self.close(record, value).await);
+                return match self.not_started(&effect, "request_conflict").await {
+                    Ok(()) => Ok(value),
+                    Err(_) => Ok(unrecorded(value)),
+                };
             }
         };
         self.drive(&effect, &mut guard.flight, access, stop, ask)
@@ -587,11 +588,19 @@ impl BrowserActs {
     }
 
     async fn refuse_unreserved(&self, effect: &BrowserEffect, code: &str) -> String {
-        let record = self.record_of(effect);
-        if let Err(failed) = self.write(&record, BrowserAuditOutcome::Requested).await {
-            return failed;
+        match self.not_started(effect, code).await {
+            Ok(()) => code.to_owned(),
+            Err(failed) => failed,
         }
-        self.refuse(record, code.to_owned()).await
+    }
+
+    async fn not_started(&self, effect: &BrowserEffect, code: &str) -> Result<(), String> {
+        let record = self.record_of(effect);
+        self.write(&record, BrowserAuditOutcome::Requested).await?;
+        let refused = BrowserAuditOutcome::NotStarted {
+            code: code.to_owned(),
+        };
+        self.write(&record, refused).await
     }
 
     async fn drive(
@@ -1918,6 +1927,14 @@ mod tests {
             .unwrap();
         assert_eq!(outcome["outcome"], "ok");
         assert_eq!(host.runs(), 1);
+        let rows = host.audits();
+        assert!(rows.iter().any(|row| row.outcome
+            == BrowserAuditOutcome::NotStarted {
+                code: "request_in_flight".to_owned()
+            }));
+        assert!(rows
+            .iter()
+            .any(|row| row.outcome == BrowserAuditOutcome::Delivered));
     }
 
     #[tokio::test]

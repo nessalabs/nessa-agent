@@ -68,7 +68,7 @@ fn act_record(outcome: BrowserAuditOutcome) -> BrowserAuditRecord {
 }
 
 #[tokio::test]
-async fn spec_bridge_003_a_replay_of_the_same_call_keeps_the_first_outcome_and_its_own_row() {
+async fn spec_bridge_003_a_retry_of_the_same_call_keeps_the_first_outcome_and_its_own_rows() {
     let folder = tempfile::tempdir().unwrap();
     let root = folder.path().join("browser");
     let audit = DurableBrowserAudit::new(
@@ -78,6 +78,12 @@ async fn spec_bridge_003_a_replay_of_the_same_call_keeps_the_first_outcome_and_i
     .unwrap();
     audit
         .record(act_record(BrowserAuditOutcome::Requested))
+        .await
+        .unwrap();
+    audit
+        .record(act_record(BrowserAuditOutcome::NotStarted {
+            code: "request_in_flight".into(),
+        }))
         .await
         .unwrap();
     audit
@@ -99,7 +105,8 @@ async fn spec_bridge_003_a_replay_of_the_same_call_keeps_the_first_outcome_and_i
         .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
         .collect();
     names.sort();
-    assert_eq!(names.len(), 3, "{names:?}");
+    assert_eq!(names.len(), 4, "{names:?}");
+    assert!(names.iter().any(|name| name.ends_with("-not-started.json")));
     assert!(names.iter().any(|name| name.ends_with("-outcome.json")));
     assert!(names.iter().any(|name| name.ends_with("-replayed.json")));
 }

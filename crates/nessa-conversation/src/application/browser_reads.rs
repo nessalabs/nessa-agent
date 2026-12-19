@@ -55,6 +55,9 @@ pub enum BrowserAuditOutcome {
     Replayed {
         stored: String,
     },
+    NotStarted {
+        code: String,
+    },
     Delivered,
     Refused {
         code: String,
