@@ -12,6 +12,7 @@ import {
   useSaveHeldFile,
   type HeldFileSaving,
 } from "./held-files"
+import "./published-files.css"
 
 /**
  * Whether a published file is shown as a picture in its card: a type this
@@ -66,7 +67,7 @@ export function PublishedFiles({
           />
         </li>
       ) : others.length > 1 ? (
-        <li key="files" className="w-[340px] max-w-full">
+        <li key="files" className="w-(--nessa-file-card) max-w-full">
           <Card
             role="group"
             aria-label={`${others.length} files`}
@@ -121,7 +122,7 @@ function PublishedFileCard({
     <Card
       role="group"
       aria-label={`${file.name}, ${size}`}
-      className="w-[340px] max-w-full gap-0 overflow-hidden py-0 shadow-none"
+      className="w-(--nessa-file-card) max-w-full gap-0 overflow-hidden py-0 shadow-none"
       data-published-file={file.name}
       title={`${file.name}, ${size}`}
     >

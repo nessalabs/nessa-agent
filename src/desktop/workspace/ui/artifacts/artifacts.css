@@ -7,7 +7,7 @@
 
 .artifact-chip {
   display: inline-flex;
-  width: min(100%, 340px);
+  width: min(100%, var(--nessa-file-card));
   align-items: center;
   gap: 12px;
   padding: 8px 14px 8px 8px;
@@ -85,7 +85,7 @@
 }
 
 .artifact-chips[data-grouped] {
-  width: min(100%, 340px);
+  width: min(100%, var(--nessa-file-card));
   flex-direction: column;
   flex-wrap: nowrap;
   gap: 0;

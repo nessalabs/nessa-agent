@@ -189,7 +189,11 @@ function GeneralRow({
       className="issues-side-row"
       data-row=""
       isActive={current}
-      style={{ "--issues-count-chars": 0 } as CSSProperties}
+      style={
+        {
+          "--issues-count-chars": more > 0 ? String(more + 1).length : 0,
+        } as CSSProperties
+      }
       aria-current={current ? "page" : undefined}
       icon={
         <span className="issues-side-slot">
