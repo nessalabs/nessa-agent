@@ -1,7 +1,7 @@
 import type { Feature, State } from "@nessalabs/lightbox"
 import { useEffect, useState, type ReactNode } from "react"
 import { Provider } from "react-redux"
-import { loadWorkspace, openSession } from "../../adapters/store/commands"
+import { approve, loadWorkspace, openSession } from "../../adapters/store/commands"
 import { workspaceActions } from "../../adapters/store/slice"
 import { emptyTranscript, type Approval, type StepPart } from "../../model/transcript"
 import { fakeSource, settle, testIndex, testStore } from "../../testing"
@@ -54,9 +54,11 @@ const answered: StepPart[] = [
 
 function WithStore({
   approvals,
+  refused = false,
   children,
 }: {
   approvals: Approval[]
+  refused?: boolean
   children: ReactNode
 }) {
   const [store, setStore] = useState<ReturnType<typeof testStore>>()
@@ -79,12 +81,26 @@ function WithStore({
       made.dispatch(openSession({ sessionId }))
       made.dispatch(workspaceActions.transcriptLoaded({ transcript }))
       await settle()
+      if (refused && approvals[0]) {
+        source.refuse("approve", "unavailable")
+        void made.dispatch(
+          approve({
+            sessionId,
+            approvalId: approvals[0].id,
+            scope: "once",
+            initiator: "person",
+            optionId: "allow",
+            shownIn: "browser-tab",
+          }),
+        )
+        await settle(20)
+      }
       if (!gone) setStore(made)
     })()
     return () => {
       gone = true
     }
-  }, [approvals])
+  }, [approvals, refused])
   if (!store) return null
   return <Provider store={store}>{children}</Provider>
 }
@@ -131,6 +147,28 @@ export const TabBar: State = {
       "Keeps its own text box inside the browser",
       !!head && getComputedStyle(head).paddingLeft === "0px",
     )
+  },
+}
+
+export const TabBarAnswerRefused: State = {
+  render: () => (
+    <WithStore approvals={[actAsk]} refused>
+      <div className="workspace-browser" style={{ minHeight: 160 }}>
+        <div className="workspace-browser-toolbar">
+          <IconButton icon="back" label="Back" disabled />
+          <IconButton icon="forward" label="Forward" disabled />
+        </div>
+        <BrowserTabAsks tabId="tab-1" />
+      </div>
+    </WithStore>
+  ),
+  play: async ({ canvas, check }) => {
+    for (let tries = 0; tries < 100; tries++) {
+      if (canvas.querySelector(".workspace-browser-ask-failure")) break
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    const failure = canvas.querySelector(".workspace-browser-ask-failure")
+    check("Says why the answer was refused", (failure?.textContent ?? "").length > 0)
   },
 }
 

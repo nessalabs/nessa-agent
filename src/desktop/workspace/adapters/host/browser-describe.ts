@@ -44,6 +44,10 @@ function describeOnce(
   const made = import("../../../../host/window")
     .then(({ browserDescribe }) => browserDescribe(query))
     .then(describedElements, () => null)
+    .then((elements) => {
+      if (elements === null && asked.get(review) === made) asked.delete(review)
+      return elements
+    })
   asked.set(review, made)
   const oldest = asked.keys().next().value
   if (asked.size > KEPT_ASKS && oldest !== undefined) asked.delete(oldest)

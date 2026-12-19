@@ -1781,6 +1781,14 @@ async fn spec_browser_038_a_read_that_fails_after_the_answer_keeps_the_answer() 
     .await;
     assert_eq!(failed.code, "unconfirmed");
     assert_eq!(failed.asked, Some("allowed_once"));
+    assert!(
+        failed
+            .site
+            .as_deref()
+            .is_some_and(|site| site.contains("wiki.corp.example")),
+        "a failed read still names the site it was about: {:?}",
+        failed.site
+    );
 }
 
 #[tokio::test]

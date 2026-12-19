@@ -21,6 +21,7 @@ import {
   type BrowserElement,
 } from "../../model/browser-ask"
 import { ApprovalActions } from "./approval-request"
+import { failureCopy } from "../failure-copy"
 import { Saying } from "./said"
 
 import "./browser-approval.css"
@@ -268,6 +269,14 @@ function BrowserTabAsk({
           ask={ask}
           agent={agent ? agentName(agent) : "The agent"}
         />
+        {answer?.failure ? (
+          <div
+            className="workspace-approval-failure workspace-browser-ask-failure"
+            role="status"
+          >
+            {failureCopy(answer.failure)}
+          </div>
+        ) : null}
       </div>
       <ApprovalActions
         options={approval.options}
@@ -280,6 +289,7 @@ function BrowserTabAsk({
                   approvalId: approval.id,
                   initiator: "person",
                   optionId: option.id,
+                  shownIn: "browser-tab",
                 })
               : approve({
                   sessionId,
@@ -287,6 +297,7 @@ function BrowserTabAsk({
                   scope: option.choice,
                   initiator: "person",
                   optionId: option.id,
+                  shownIn: "browser-tab",
                 }),
           )
         }

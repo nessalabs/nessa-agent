@@ -170,3 +170,41 @@ it("[BROWSER-038|test|bar-answers-the-card] draws no bar for a chat someone shar
   expect(host.querySelector(".workspace-browser-ask")).toBeNull()
   root.unmount()
 })
+
+it("[BROWSER-038|test|bar-answers-the-card] the bar answers while its chat is in no pane, and says why an answer failed", async () => {
+  const source = fakeSource()
+  const transcript = { ...emptyTranscript(sessionId), revision: 1, approvals: [actAsk] }
+  source.transcripts.set(sessionId, transcript)
+  const store = testStore(source)
+  await store.dispatch(loadWorkspace())
+  store.dispatch(workspaceActions.transcriptLoaded({ transcript }))
+  await settle()
+  source.refuse("approve", "unavailable")
+  const root = createRoot(host)
+  await act(async () =>
+    root.render(
+      <Provider store={store}>
+        <BrowserTabAsks tabId="tab-1" />
+      </Provider>,
+    ),
+  )
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>(".workspace-approval-once")?.click()
+    await settle(20)
+  })
+  expect(source.calls.filter((call) => call[0] === "approve")).toHaveLength(1)
+  const failure = host.querySelector(".workspace-browser-ask-failure")
+  expect(failure?.getAttribute("role")).toBe("status")
+  expect(failure?.textContent).toBe("Nessa couldn’t confirm this just now.")
+  expect(
+    host.querySelector<HTMLButtonElement>(".workspace-approval-once")?.disabled,
+  ).toBe(false)
+  source.refuse("approve", undefined)
+  await act(async () => {
+    host.querySelector<HTMLButtonElement>(".workspace-approval-once")?.click()
+    await settle(20)
+  })
+  expect(source.calls.filter((call) => call[0] === "approve")).toHaveLength(2)
+  expect(host.querySelector(".workspace-browser-ask-failure")).toBeNull()
+  await act(async () => root.unmount())
+})

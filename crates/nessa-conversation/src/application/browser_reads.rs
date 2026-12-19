@@ -45,6 +45,7 @@ pub enum BrowserAnswer {
         mime: &'static str,
         bytes: Vec<u8>,
         asked: Option<&'static str>,
+        site: Option<String>,
     },
 }
 
@@ -59,15 +60,38 @@ pub fn answer_word(
 }
 
 #[derive(Debug, Default)]
-pub struct BrowserAnswered(std::sync::Mutex<Option<&'static str>>);
+pub struct BrowserAnswered {
+    word: std::sync::Mutex<Option<&'static str>>,
+    site: std::sync::Mutex<Option<String>>,
+}
 
 impl BrowserAnswered {
     pub fn set(&self, word: Option<&'static str>) {
-        *self.0.lock().unwrap_or_else(|poison| poison.into_inner()) = word;
+        *self
+            .word
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = word;
     }
 
     pub fn get(&self) -> Option<&'static str> {
-        *self.0.lock().unwrap_or_else(|poison| poison.into_inner())
+        *self
+            .word
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    pub fn at(&self, site: &str) {
+        *self
+            .site
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = Some(site.to_owned());
+    }
+
+    pub fn site(&self) -> Option<String> {
+        self.site
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clone()
     }
 }
 
@@ -890,6 +914,7 @@ async fn prepare(
         }
     };
     record.site = Some(at.site.as_str().to_owned());
+    turn.answered.at(at.site.as_str());
     let (grant, at, principal) = if matches!(grant.basis(), crate::domain::GrantBasis::Review) {
         let shown = ReadReviewShown {
             tool,
@@ -924,6 +949,7 @@ async fn prepare(
         return Err(refuse(ports.audit, record, "stopped").await.unwrap_err());
     }
     record.site = Some(at.site.as_str().to_owned());
+    turn.answered.at(at.site.as_str());
     record.policies = grant.record().use_rules().to_vec();
     record.basis = Some(AuditedBasis::of(grant.basis(), at.mode));
     Ok((
@@ -1030,6 +1056,7 @@ async fn shoot(
             mime: image.mime(),
             bytes: image.image().bytes().to_vec(),
             asked: None,
+            site: None,
         },
         nessa_browser_contracts::ShotWire::Refused { code, .. } => {
             return refuse(ports.audit, record, agent_code(&code)).await;
@@ -1057,13 +1084,16 @@ pub async fn perform_browser_tool(
     let asked = turn.answered.get();
     match done {
         Ok(BrowserAnswer::Json(value)) => Ok(BrowserAnswer::Json(with_asked(value, asked))),
-        Ok(BrowserAnswer::Image { mime, bytes, .. }) => {
-            Ok(BrowserAnswer::Image { mime, bytes, asked })
-        }
+        Ok(BrowserAnswer::Image { mime, bytes, .. }) => Ok(BrowserAnswer::Image {
+            mime,
+            bytes,
+            asked,
+            site: turn.answered.site(),
+        }),
         Err(code) => Err(BrowserFailed {
             code: code.to_owned(),
             asked,
-            site: None,
+            site: turn.answered.site(),
         }),
     }
 }

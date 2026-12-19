@@ -163,3 +163,7 @@
   color: var(--desktop-faint);
   font-size: var(--desktop-text-caption);
 }
+
+.workspace-approval-failure.workspace-browser-ask-failure {
+  padding-inline: 0;
+}

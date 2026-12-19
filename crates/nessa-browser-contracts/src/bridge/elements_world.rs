@@ -42,8 +42,17 @@ function nessaRole(node){return String(node.getAttribute("role")||node.tagName||
 function nessaLabels(node){
   return [nessaLabel(node).slice(0,200),nessaTrim(node.getAttribute("aria-label")).slice(0,200)];
 }
+function nessaNodeId(node){
+  var key="__nessaNodes";
+  if(!Object.prototype.hasOwnProperty.call(globalThis,key)){
+    Object.defineProperty(globalThis,key,{value:{ids:new WeakMap(),next:1}});
+  }
+  var held=globalThis[key];
+  if(!held.ids.has(node)){held.ids.set(node,held.next);held.next+=1;}
+  return String(held.ids.get(node));
+}
 function nessaPrint(node){
-  return [String(node.tagName||""),nessaRole(node),nessaName(node)].concat(nessaLabels(node)).join("\u0001");
+  return [String(node.tagName||""),nessaRole(node),nessaName(node)].concat(nessaLabels(node),[nessaNodeId(node)]).join("\u0001");
 }
 function nessaHidden(node){
   if(!node.getBoundingClientRect)return true;
@@ -173,12 +182,23 @@ mod tests {
         assert!(script
             .contains("nessaLabels(node).filter(function(label){return label&&label!==name;})"));
         assert!(
-            script.contains(".concat(nessaLabels(node))"),
+            script.contains(".concat(nessaLabels(node),[nessaNodeId(node)])"),
             "the act check sees a label change too"
         );
     }
 
     use super::*;
+
+    #[test]
+    fn spec_browser_039_a_print_names_the_node_itself() {
+        let script = describe_world_script(DocumentToken::from_number(7), &[1]);
+        let id = script.find("function nessaNodeId").unwrap();
+        assert!(script[id..].contains("new WeakMap()"));
+        assert!(
+            script[id..].contains("Object.prototype.hasOwnProperty.call(globalThis,key)"),
+            "ids live in the world that holds the document, so they are scoped to it"
+        );
+    }
 
     #[test]
     fn spec_browser_039_describe_needs_the_document_and_never_binds_one() {

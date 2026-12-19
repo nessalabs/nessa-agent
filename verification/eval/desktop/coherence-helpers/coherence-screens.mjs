@@ -2109,6 +2109,52 @@ export const screens = [
     ],
   },
   {
+    name: "browser-tab-bar-refused",
+    page: "/__lightbox/?state=transcript-browser-ask--tab-bar-answer-refused",
+    ready: ".workspace-browser-ask-failure",
+    size: { width: 1280, height: 800 },
+    check: async (page) =>
+      page
+        .locator(".workspace-browser-ask")
+        .first()
+        .evaluate((row) => {
+          const failure = row.querySelector(".workspace-browser-ask-failure")
+          const head = row.querySelector(".workspace-browser-ask-head > :first-child")
+          if (!failure || !head) return ["The head or the failure line is missing"]
+          const left = (node) => {
+            const range = document.createRange()
+            range.selectNodeContents(node)
+            return Math.min(...[...range.getClientRects()].map((line) => line.left))
+          }
+          const found = []
+          if (Math.abs(left(failure) - left(head)) > 0.5)
+            found.push("The failure line does not start where the head text starts")
+          const size = (node) => parseFloat(getComputedStyle(node).fontSize)
+          if (size(failure) > size(head))
+            found.push("The failure line is larger than the head text")
+          return found
+        }),
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/browser-approval.states.tsx",
+    ],
+  },
+  {
+    name: "browser-tab-bar-refused-narrow",
+    page: "/__lightbox/?state=transcript-browser-ask--tab-bar-answer-refused",
+    ready: ".workspace-browser-ask-failure",
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.keyboard.press("1")
+    },
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/browser-approval.states.tsx",
+    ],
+  },
+  {
     name: "browser-folded-line-narrow",
     page: "/__lightbox/?state=transcript-browser-ask--folded-after-answers",
     ready: ".workspace-approval-folded",

@@ -33,7 +33,7 @@ pub(super) fn definitions() -> [Value; 5] {
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "url": {"type": "string", "minLength": 1, "description": "The http or https page to open."},
+                    "url": {"type": "string", "minLength": 1, "maxLength": 2048, "description": "The http or https page to open."},
                     "tab": {"type": "string", "description": "The tab, web:N."},
                     "document": {"type": "string", "description": "The document token the person is shown, doc:N."},
                     "requestId": {"type": "string", "description": "Reuse it to recover the stored answer. A new effect needs a new id."},
@@ -122,6 +122,19 @@ pub(super) fn definitions() -> [Value; 5] {
     ]
 }
 
+const MAX_NAVIGATE_URL_BYTES: usize = 2_048;
+
+fn navigate_url(text: &str) -> Result<PageUrl, &'static str> {
+    if text.len() > MAX_NAVIGATE_URL_BYTES {
+        return Err("invalid_request");
+    }
+    let url = PageUrl::parse(text).map_err(|_| "invalid_request")?;
+    if url.as_str().len() > MAX_NAVIGATE_URL_BYTES {
+        return Err("invalid_request");
+    }
+    Ok(url)
+}
+
 pub(super) async fn run_effect(
     service: ConversationService,
     source: ConversationId,
@@ -133,7 +146,7 @@ pub(super) async fn run_effect(
     let request = match tool {
         name if name == BrowserTool::Navigate.name() => {
             let args: NavigateArgs = parse(arguments)?;
-            let url = PageUrl::parse(&args.url).map_err(|_| "invalid_request".to_owned())?;
+            let url = navigate_url(&args.url)?;
             let site = site_host(&url).ok_or_else(|| "invalid_site".to_owned())?;
             BrowserRequest {
                 tool: BrowserTool::Navigate,
@@ -203,7 +216,12 @@ pub(super) async fn run_read(
         .await
     {
         Ok(BrowserAnswer::Json(value)) => text_answer(value),
-        Ok(BrowserAnswer::Image { mime, bytes, asked }) => image_answer(mime, &bytes, asked),
+        Ok(BrowserAnswer::Image {
+            mime,
+            bytes,
+            asked,
+            site,
+        }) => image_answer(mime, &bytes, asked, site.as_deref()),
         Err(failure) => failed_with(&failure),
     }
 }
@@ -347,11 +365,14 @@ fn text_answer(value: Value) -> Value {
     }
 }
 
-fn image_answer(mime: &str, bytes: &[u8], asked: Option<&str>) -> Value {
+fn image_answer(mime: &str, bytes: &[u8], asked: Option<&str>, site: Option<&str>) -> Value {
     let data = base64::engine::general_purpose::STANDARD.encode(bytes);
     let mut described = json!({"mime": mime, "bytes": bytes.len()});
     if let Some(asked) = asked {
         described["asked"] = Value::from(asked);
+    }
+    if let Some(site) = site {
+        described["site"] = Value::from(site);
     }
     let envelope = json!({
         "content": [{"type": "image", "mimeType": mime, "data": data}],
@@ -385,4 +406,24 @@ pub(super) fn failed_with(failure: &BrowserFailed) -> Value {
         "structuredContent": value,
         "isError": true,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn spec_browser_037_a_navigate_address_stays_within_the_published_url_bound() {
+        let path = |bytes: usize| format!("https://a.example/{}", "p".repeat(bytes));
+        let at_cap = path(super::MAX_NAVIGATE_URL_BYTES - "https://a.example/".len());
+        assert_eq!(at_cap.len(), super::MAX_NAVIGATE_URL_BYTES);
+        assert!(super::navigate_url(&at_cap).is_ok());
+        let over = path(super::MAX_NAVIGATE_URL_BYTES);
+        assert_eq!(super::navigate_url(&over).err(), Some("invalid_request"));
+        let grows = format!("https://a.example/{}x", "é".repeat(400));
+        assert!(grows.len() < super::MAX_NAVIGATE_URL_BYTES);
+        assert_eq!(
+            super::navigate_url(&grows).err(),
+            Some("invalid_request"),
+            "the parsed address is held to the bound, not only the text sent"
+        );
+    }
 }
