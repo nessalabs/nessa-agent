@@ -102,7 +102,7 @@
   margin-block-start: calc((1lh - 14px) / 2);
 }
 
-.workspace-approval-folded bdi {
+.workspace-approval-folded bdi[data-target] {
   color: var(--desktop-ink-2);
   font-weight: 500;
 }
@@ -112,7 +112,7 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 10px;
-  margin: 8px 6px 0;
+  margin: 8px 6px;
   padding: 6px 6px 6px 10px;
   border-radius: var(--desktop-radius-sm);
   background: color-mix(in srgb, var(--nessa-chat-accent-ink) 12%, transparent);
@@ -128,7 +128,7 @@
   overflow-wrap: anywhere;
 }
 
-.workspace-browser-ask bdi {
+.workspace-browser-ask bdi[data-target] {
   font-weight: 600;
 }
 

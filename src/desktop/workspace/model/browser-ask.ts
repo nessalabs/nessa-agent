@@ -47,9 +47,12 @@ export interface BrowserElement {
   readonly hidden: boolean
 }
 
-export type BrowserSaid = readonly (string | { readonly name: string })[]
+export type BrowserSaid = readonly (
+  string | { readonly name: string; readonly target?: true }
+)[]
 
 const named = (name: string) => ({ name })
+const target = (name: string) => ({ name, target: true as const })
 
 export type BrowserAnswered = "allowed_once" | "allowed_always" | "denied" | "ended"
 
@@ -92,9 +95,9 @@ export function actPhrase(
     const [click] = clicks
     const [press] = presses
     if (click && clicks.length === 1 && presses.length === 0)
-      return [...lead, "click ", named(elementName(click.element ?? 0, elements))]
+      return [...lead, "click ", target(elementName(click.element ?? 0, elements))]
     if (press && presses.length === 1 && clicks.length === 0)
-      return [...lead, "press ", named(press.key ?? "a key")]
+      return [...lead, "press ", target(press.key ?? "a key")]
     return [...lead, `take ${ask.steps.length} steps`]
   }
   if (top === 2) return ["fill in a form"]
@@ -109,15 +112,16 @@ export function browserHead(
 ): BrowserSaid {
   const who = named(agent)
   const site = ask.site ? [named(ask.site)] : []
+  const aimed = ask.site ? [target(ask.site)] : []
   switch (ask.tool) {
     case "browser_tabs":
       return [who, " wants to see your open tabs"]
     case "browser_read":
-      return [who, " wants to read ", ...(site.length ? site : ["a tab"])]
+      return [who, " wants to read ", ...(aimed.length ? aimed : ["a tab"])]
     case "browser_screenshot":
-      return [who, " wants to see ", ...(site.length ? site : ["a tab"])]
+      return [who, " wants to see ", ...(aimed.length ? aimed : ["a tab"])]
     case "browser_navigate":
-      return [who, " wants to open ", ...(site.length ? site : ["a page"])]
+      return [who, " wants to open ", ...(aimed.length ? aimed : ["a page"])]
     case "browser_act":
       return [
         who,
@@ -186,7 +190,7 @@ export function foldedLine(
   site?: string,
 ): BrowserSaid {
   const phrase = toolPhrase(tool)
-  const where = tool !== "browser_tabs" && site ? [" ", named(site)] : []
+  const where = tool !== "browser_tabs" && site ? [" ", target(site)] : []
   switch (answered) {
     case "allowed_once":
       return ["You allowed ", named(agent), ` to ${phrase}`, ...where, " once"]
