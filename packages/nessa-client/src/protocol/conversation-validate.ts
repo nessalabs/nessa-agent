@@ -1541,6 +1541,7 @@ function ownerAsk(value: unknown): OwnerAsk {
     recommended: recommended as number,
     reason: text(ask, "reason", 200, false),
     askedAtMs: time(ask, "askedAtMs"),
+    ...(ask.shownAtMs === undefined ? {} : { shownAtMs: time(ask, "shownAtMs") }),
     ...(ask.access === undefined ? {} : { access: askAccess(ask.access) }),
     ...(Object.hasOwn(ask, "summary")
       ? { summary: text(ask, "summary", 200, false) }
@@ -1735,7 +1736,8 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
     }
     throw new Error("Invalid conversation decision state")
   })
-  if (typeof item.complete !== "boolean") throw new Error("Invalid conversation decisions complete")
+  if (typeof item.complete !== "boolean")
+    throw new Error("Invalid conversation decisions complete")
   return { decisions, complete: item.complete }
 }
 

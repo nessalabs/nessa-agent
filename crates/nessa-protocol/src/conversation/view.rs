@@ -1304,13 +1304,6 @@ impl OwnerAskRefusal {
 }
 
 impl OwnerAsk {
-    /// Whether something other than the person may answer it for them, as a
-    /// deadline does: never an access ask, whose Approve only the person
-    /// gives.
-    pub fn auto_pickable(&self) -> bool {
-        self.access.is_none()
-    }
-
     /// Whether every part fits. Checked when it is asked and again when it
     /// is read back, so a damaged row is never shown.
     ///
@@ -1440,8 +1433,6 @@ pub const MAX_AUTO_PICK_SECONDS: u32 = 24 * 60 * 60;
 /// The wait until the owner sets one: five minutes.
 pub const DEFAULT_AUTO_PICK_SECONDS: u32 = 5 * 60;
 
-/// How an owner's decisions behave, kept for them on the gateway: whether an
-/// ask the agent allowed it on is answered with its recommended choice after
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DecisionSettings {
     pub auto_pick: bool,

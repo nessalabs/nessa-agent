@@ -364,20 +364,22 @@ function DecisionDetail({
       {outcome.state === "decided" ? (
         <div
           className="decisions-detail-banner"
-          data-auto={outcome.auto || undefined}
+          data-auto={outcome.settledBy === "auto_pick" || undefined}
           data-decided=""
         >
           <p className="decisions-detail-banner-head">
             <b>{answeredHead(decision)}</b>
             <span className="decisions-dialog-line">{dayAndTime(outcome.atMs, now)}</span>
           </p>
-          {outcome.auto ? (
+          {outcome.settledBy === "auto_pick" ? (
             <p className="decisions-dialog-line" data-auto-picked="">
               No answer in time, so the recommended choice was sent.
             </p>
           ) : null}
           {/* What was said, unless it was only the choice's label or the pick's own words. */}
-          {!outcome.auto && outcome.text && outcome.text !== answerLabel(decision) ? (
+          {outcome.settledBy !== "auto_pick" &&
+          outcome.text &&
+          outcome.text !== answerLabel(decision) ? (
             <blockquote className="decisions-dialog-said">{outcome.text}</blockquote>
           ) : null}
           <ChangeAnswer sessionId={sessionId} decision={decision} />
@@ -421,7 +423,7 @@ function DecisionDetail({
                 ) : null}
                 {!answering && on ? (
                   <Badge variant="secondary" className="decisions-choice-badge">
-                    {outcome.state === "decided" && outcome.auto
+                    {outcome.state === "decided" && outcome.settledBy === "auto_pick"
                       ? "Auto-picked"
                       : "Chosen"}
                   </Badge>

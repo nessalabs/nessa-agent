@@ -212,7 +212,6 @@ impl ConversationService {
         !matches!(self.auto_pick_waiting(caller, id).await, Ok(None))
     }
 
-    /// The ask in `id` that auto-pick will answer, if one waits: the
     async fn auto_pick_waiting(
         &self,
         caller: &ConversationCaller,

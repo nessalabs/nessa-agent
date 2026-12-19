@@ -8,6 +8,8 @@
 import type { OwnerAsk } from "./workspace-index"
 import { clockTime, dayLabel } from "../../model/day-label"
 
+export type DecisionWriter = "chat" | "pill" | "voice" | "auto_pick"
+
 export type DecisionOutcome =
   | { readonly state: "waiting" }
   | {
@@ -16,8 +18,7 @@ export type DecisionOutcome =
       readonly text: string
       /** Index into the ask's choices of the one the message names; absent for the person's own words. */
       readonly choice?: number
-      /** Auto-pick sent the recommended choice because nobody answered in time. */
-      readonly auto?: true
+      readonly settledBy: DecisionWriter
       readonly atMs: number
     }
   | { readonly state: "replaced"; readonly atMs: number }
@@ -98,7 +99,7 @@ export function decisionLine(decision: Decision, now: number): string {
       return `Waiting on you · asked ${ago(decision.askedAtMs, now)}`
     }
     case "decided":
-      return `${outcome.auto ? "Auto-picked " : ""}${answerLabel(decision)} · ${ago(outcome.atMs, now)}`
+      return `${outcome.settledBy === "auto_pick" ? "Auto-picked " : ""}${answerLabel(decision)} · ${ago(outcome.atMs, now)}`
     case "replaced":
       return "Replaced by a newer question"
     case "withdrawn":
@@ -112,7 +113,7 @@ export function stateLabel(outcome: DecisionOutcome): string {
     case "waiting":
       return "Waiting on you"
     case "decided":
-      return outcome.auto ? "Auto-picked" : "Decided"
+      return outcome.settledBy === "auto_pick" ? "Auto-picked" : "Decided"
     case "replaced":
       return "Replaced"
     case "withdrawn":
@@ -164,14 +165,14 @@ export function decisionsByDay(
 export function listLine(decision: Decision, now: number): string {
   const outcome = decision.outcome
   if (outcome.state !== "decided") return decisionLine(decision, now)
-  return `${outcome.auto ? "Auto-picked " : ""}${answerLabel(decision)} · ${clockTime(outcome.atMs)}`
+  return `${outcome.settledBy === "auto_pick" ? "Auto-picked " : ""}${answerLabel(decision)} · ${clockTime(outcome.atMs)}`
 }
 
 /** The head of an answered decision's banner: what was chosen and how. */
 export function answeredHead(decision: Decision): string | undefined {
   const outcome = decision.outcome
   if (outcome.state !== "decided") return undefined
-  if (outcome.auto) return `Auto-picked ${answerLabel(decision)}`
+  if (outcome.settledBy === "auto_pick") return `Auto-picked ${answerLabel(decision)}`
   return outcome.choice === undefined
     ? "You answered in your own words"
     : `You chose ${answerLabel(decision)}`

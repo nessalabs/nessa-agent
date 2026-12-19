@@ -1781,6 +1781,10 @@ it("keeps an agent's ask on its row, and refuses one past the schema's bounds", 
   expect((await listing({ ...summary, ask }).list()).conversations).toEqual([
     { ...summary, ask },
   ])
+  const shown = { ...ask, shownAtMs: 7 }
+  expect((await listing({ ...summary, ask: shown }).list()).conversations).toEqual([
+    { ...summary, ask: shown },
+  ])
   for (const [name, bad] of [
     ["one choice", { ...ask, choices: [ask.choices[0]] }],
     ["the same label twice", { ...ask, choices: [ask.choices[0], ask.choices[0]] }],
@@ -1913,7 +1917,13 @@ it("reads a chat's decisions newest first, and refuses an outcome the ask could 
     decisions: [
       {
         ask: ask(second),
-        outcome: { state: "decided", text: "Wait. Monday.", choice: 1, settledBy: "chat", atMs: 9 },
+        outcome: {
+          state: "decided",
+          text: "Wait. Monday.",
+          choice: 1,
+          settledBy: "chat",
+          atMs: 9,
+        },
       },
       { ask: ask(first), outcome: { state: "replaced", by: second, atMs: 7 } },
     ],
@@ -2017,13 +2027,21 @@ it("reads auto-pick on a decision, refuses it where it could not be, and pauses 
     ["picked where not allowed", [{ ask: unallowed, outcome: picked }]],
     ["no settler", [{ ask, outcome: { ...picked, settledBy: undefined } }]],
     ["an unknown settler", [{ ask, outcome: { ...picked, settledBy: "robot" } }]],
-    ["a withdrawal settled", [{ ask, outcome: { state: "withdrawn", settledBy: "chat", atMs: 3 } }]],
+    [
+      "a withdrawal settled",
+      [{ ask, outcome: { state: "withdrawn", settledBy: "chat", atMs: 3 } }],
+    ],
     [
       "a replacement picked",
       [
         {
           ask,
-          outcome: { state: "replaced", by: "f".repeat(32), settledBy: "auto_pick", atMs: 1 },
+          outcome: {
+            state: "replaced",
+            by: "f".repeat(32),
+            settledBy: "auto_pick",
+            atMs: 1,
+          },
         },
       ],
     ],

@@ -15,12 +15,3 @@ unless {
     context.settle.autoPick has dueMs &&
     context.settle.autoPick.nowMs >= context.settle.autoPick.dueMs
 };
-
-@id("decision.known_writers_only")
-forbid (
-    principal,
-    action == NessaConversation::Action::"decision.settle",
-    resource
-)
-when { context has settle }
-unless { ["chat", "pill", "voice", "auto_pick"].contains(context.settle.actor) };

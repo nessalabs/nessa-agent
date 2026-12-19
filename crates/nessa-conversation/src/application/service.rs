@@ -5586,11 +5586,8 @@ impl ConversationService {
                     .await
                 {
                     Ok(settling) => settling,
-                    Err(error) if expected_ask_id.is_some() => return Err(error.into()),
-                    Err(error) => {
-                        tracing::warn!(%id, ?error, "the waiting ask could not be read");
-                        None
-                    }
+                    Err(ConversationError::Metadata) if expected_ask_id.is_none() => None,
+                    Err(error) => return Err(error.into()),
                 },
                 None => None,
             };
@@ -6246,9 +6243,6 @@ impl ConversationService {
         OwnerAccess::new(self.inner.access_policy.as_ref())
     }
 
-    /// Whether a question on `record` asked of `asked_of` is shown to
-    /// decided is not shown. Showing only: an answer takes the
-    /// [`AskedOf`] itself.
     pub(super) fn ask_is_for(
         &self,
         record: &Conversation,

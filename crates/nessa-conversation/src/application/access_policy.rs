@@ -838,10 +838,6 @@ impl<'a> OwnerAccess<'a> {
         }
     }
 
-    /// The policy's yes when a question on `conversation` asked of
-    ///
-    /// # Errors
-    /// `Unavailable` when the policy could not decide.
     pub fn asked_of(
         &self,
         conversation: &Conversation,

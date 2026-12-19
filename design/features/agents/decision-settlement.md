@@ -38,7 +38,9 @@ Sources:
   helper's writer come with the phases that produce them, as new values of
   the same `settledBy` field and `decision.settle` action.
 - The decision log stays per chat in this phase; the project view of it is
-  phase 4's.
+  phase 4's. `conversation.decisions` lists the newest 100 of a chat and
+  says `complete: false` when older rows exist; the window shows that
+  newest 100, as it did before, and paging the log comes with phase 4.
 
 ## Requirements
 
@@ -46,7 +48,7 @@ Sources:
   Required scenarios: chat-reply-settles, pill-answer-settles, second-writer-finds-it-settled
 - **DSET-002**: Auto-pick is admitted by `decision.settle` only when the agent allowed it, the recommended choice is easy to undo, the owner's auto-pick setting is on, the ask is not paused, and the wait counted from `shownAtMs` has passed.
   Required scenarios: auto-pick-when-due, auto-pick-refused-early, auto-pick-refused-hard-choice
-- **DSET-003**: An answer that the agent's chat refused before taking it is left undelivered and the ask waits again; one whose fate is unknown after a restart is settled from the saved turn.
+- **DSET-003**: An answer that the agent's chat refused before taking it is left undelivered and the ask waits again; one whose fate is unknown after a restart is settled from the saved turn before another answer or a withdrawal, and while the saved turn cannot say, those are refused and tried again. A chat reply is refused when the policy or the saved turn cannot settle its waiting ask, rather than sent beside it; a summary that cannot be read leaves the reply to go, as before.
   Required scenarios: refused-send-waits-again, restart-repairs-from-turn
 - **DSET-004**: A decided outcome records who settled it (`settledBy`: chat, pill, voice, auto_pick) and the choice.
   Required scenarios: by-recorded-for-each-writer
@@ -60,8 +62,8 @@ Sources:
 | Rule | Scenario | Check |
 | --- | --- | --- |
 | DSET-001 | chat-reply-settles, pill-answer-settles, second-writer-finds-it-settled | `spec_dset_001_every_writer_settles_through_one_path_and_names_itself`; model `DecisionSettlement` (OneConfirmedOutcome, OneWriterAtATime) |
-| DSET-002 | auto-pick-when-due, auto-pick-refused-early, auto-pick-refused-hard-choice | `spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy` (Cedar), `spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_paused`; model AutoPickOnlyWhenAllowed |
+| DSET-002 | auto-pick-when-due, auto-pick-refused-early, auto-pick-refused-hard-choice | `spec_dset_002_auto_pick_settles_only_when_due_allowed_and_easy` (Cedar facts), `spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_paused` (service: deadline from `shownAtMs` not `askedAtMs`, a pause that lands after the look holds the pick, a person's answer after the pick is refused); model AutoPickOnlyWhenAllowed with probes for a look that missed a pause and for dropped conditions |
 | DSET-003 | refused-send-waits-again, restart-repairs-from-turn | `spec_dset_001_...` (bound answer never taken), `spec_dset_003_a_failed_decision_write_recovers_the_admitted_answer`; model OutcomeMatchesLog |
 | DSET-004 | by-recorded-for-each-writer | `spec_dset_001_...` (chat, pill, voice), `spec_dset_002_a_due_ask_...` (auto_pick) |
 | DSET-005 | more-than-a-hundred-kept | `spec_dset_005_more_than_a_hundred_decisions_are_kept` |
-| DSET-006 | newer-ask-replaces, lost-access-withdraws | `spec_dset_006_a_newer_ask_settles_the_one_it_replaces`, `spec_dset_006_a_withdrawn_ask_stops_waiting_and_another_ask_stays`; model OneLiveAsk |
+| DSET-006 | newer-ask-replaces, lost-access-withdraws | `spec_dset_006_a_newer_ask_settles_the_one_it_replaces`, `spec_dset_006_a_withdrawn_ask_stops_waiting_and_another_ask_stays` (domain), `spec_dset_006_lost_access_withdraws_only_a_waiting_ask_of_that_person` (service); model OneLiveAsk |

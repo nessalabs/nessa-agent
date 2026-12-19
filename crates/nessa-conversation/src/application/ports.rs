@@ -735,7 +735,6 @@ pub trait ConversationSummaries: Send + Sync {
     /// waits on it. Durable before it returns; a summary that is already
     /// gone is not an error.
     fn erase(&self, id: &ConversationId) -> ConversationFuture<'_, ()>;
-    /// What the conversation's agents asked the owner and what became of
     fn decisions(&self, id: &ConversationId) -> ConversationFuture<'_, DecisionsRead>;
     /// Every decision still waiting whose auto-pick nobody paused, with its
     /// conversation's owner and their settings: what auto-pick looks at.

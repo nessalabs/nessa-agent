@@ -598,7 +598,6 @@ fn an_access_ask_holds_only_the_words_nessa_writes_for_it() {
     };
     for access in [RaisedAccess::Auto, RaisedAccess::Full] {
         assert_eq!(ask(access).check(), Ok(()));
-        assert!(!ask(access).auto_pickable());
         // A row whose question or choices were changed is not Nessa's card.
         let mut reworded = ask(access);
         reworded.question = "Can I have a treat?".into();
@@ -613,8 +612,6 @@ fn an_access_ask_holds_only_the_words_nessa_writes_for_it() {
     assert!(RaisedAccess::Auto.held_at(ConversationApprovalMode::Auto));
     assert!(!RaisedAccess::Full.held_at(ConversationApprovalMode::Auto));
     assert_eq!(RaisedAccess::of(ConversationApprovalMode::Ask), None);
-    // An ordinary ask may be picked for the person.
-    assert!(asked("b".repeat(32).as_str(), 1).auto_pickable());
     // The wire form names the access in lower case, and an ask without one
     // reads as before.
     let wire = serde_json::to_value(ask(RaisedAccess::Full)).unwrap();

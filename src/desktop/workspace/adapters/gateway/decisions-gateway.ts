@@ -75,11 +75,13 @@ function outcomeFrom(outcome: OwnerDecision["outcome"]): DecisionOutcome {
   if (!outcome) return { state: "waiting" }
   if (outcome.state === "replaced") return { state: "replaced", atMs: outcome.atMs }
   if (outcome.state === "withdrawn") return { state: "withdrawn", atMs: outcome.atMs }
+  if (outcome.settledBy === undefined)
+    throw new Error("A decided outcome names who settled it.")
   return {
     state: "decided",
     text: outcome.text ?? "",
     ...(outcome.choice === undefined ? {} : { choice: outcome.choice }),
-    ...(outcome.settledBy === "auto_pick" ? { auto: true as const } : {}),
+    settledBy: outcome.settledBy,
     atMs: outcome.atMs,
   }
 }

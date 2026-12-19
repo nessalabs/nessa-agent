@@ -1,8 +1,6 @@
 //! Auto-pick: an ask the agent allowed it on (`autoPick: allowed`, its
 //! recommended choice easy to undo) that nobody answered within its owner's
 //! wait is answered for them with that choice.
-//!
-//! The gateway owns the deadline, not a window: the wait counts from when the
 use super::{
     load_conversation, ConversationCaller, ConversationError, ConversationService, Reach,
     SubmissionMode, SubmittedMessage, Writer,
@@ -151,9 +149,14 @@ impl ConversationService {
         else {
             return Ok(());
         };
+        let settings = self
+            .inner
+            .summaries
+            .decision_settings(&waiting.organization, &waiting.owner)
+            .await?;
         let text = waiting
             .ask
-            .auto_pick_text(waiting.settings.auto_pick_after_seconds)
+            .auto_pick_text(settings.auto_pick_after_seconds)
             .ok_or(ConversationError::InvalidInput)?;
         let (caller, initiation) = standing.opened(asked);
         let sent = self

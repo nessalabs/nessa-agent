@@ -90,7 +90,7 @@ fn asked_attributes(event: Event, conversation: &ConversationId, ask: &OwnerAsk)
             format!("{undo}{}", if differs { ",differ" } else { "" }),
         )
         .attr(
-            "decision.auto_pick.allowed",
+            "decision.auto_pick.agent_allowed",
             ask.auto_pick == Some(nessa_protocol::conversation::view::AutoPick::Allowed),
         )
 }
@@ -391,7 +391,7 @@ mod tests {
             }
         );
         for (key, value) in [
-            ("decision.auto_pick.allowed", Value::from(true)),
+            ("decision.auto_pick.agent_allowed", Value::from(true)),
             ("decision.auto_pick.on", true.into()),
             ("decision.auto_pick.after_s", 300_u64.into()),
             ("agent.provider", "claude".into()),

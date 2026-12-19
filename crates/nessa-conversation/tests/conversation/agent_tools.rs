@@ -2784,8 +2784,6 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         ..ask.clone()
     };
     record_ask(&service, metadata.as_ref(), &source, &fifth).await;
-    // Picked and sent, the owner's next message is a message after it, not
-    // a second answer.
     service.pick_due().await;
     ran(&provider, "auto-pick-abababababababababababababababab").await;
     settled_send(&service, &source, "after-the-pick", "Keep").await;
@@ -2801,6 +2799,120 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
         ),
         "{:?}",
         after.outcome
+    );
+
+    let sixth = OwnerAsk {
+        ask_id: "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd".into(),
+        asked_at_ms: 6_000,
+        shown_at_ms: Some(7_000),
+        ..ask.clone()
+    };
+    record_ask(&service, metadata.as_ref(), &source, &sixth).await;
+    assert_eq!(
+        decision(service.clone()).await.auto_pick_due_at_ms,
+        Some(307_000)
+    );
+    let looked = ConversationSummaries::auto_picks_waiting(metadata.as_ref())
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|waiting| waiting.ask.ask_id == sixth.ask_id)
+        .expect("the sixth ask is due");
+    assert!(service
+        .pause_auto_pick(
+            source.clone(),
+            caller("pause-after-look"),
+            &sixth.ask_id,
+            true
+        )
+        .await
+        .unwrap());
+    let sent = provider.executions.lock().unwrap().len();
+    service.auto_pick(&looked).await.unwrap();
+    assert_eq!(provider.executions.lock().unwrap().len(), sent);
+    let held = decision(service.clone()).await;
+    assert_eq!(held.ask.ask_id, sixth.ask_id);
+    assert_eq!(held.outcome, None);
+    assert!(held.auto_pick_paused);
+    retire(service, storage, metadata).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_dset_006_lost_access_withdraws_only_a_waiting_ask_of_that_person() {
+    use nessa_protocol::conversation::view::{
+        AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let source = id();
+    opened(&service, &provider, &source).await;
+    settled_send(&service, &source, "first-turn", "first ask").await;
+    let choice = |label: &str| OwnerAskChoice {
+        label: label.into(),
+        consequence: format!("{label} it."),
+        undo: Some(AskUndo::Easy),
+        effort: None,
+        pros: Vec::new(),
+        cons: Vec::new(),
+        detail: None,
+    };
+    let ask = |key: &str| OwnerAsk {
+        ask_id: key.repeat(32),
+        question: "Rename the branch?".into(),
+        choices: vec![choice("Rename"), choice("Keep")],
+        recommended: 0,
+        reason: "It matches the issue.".into(),
+        asked_at_ms: 1_000,
+        shown_at_ms: Some(1_000),
+        access: None,
+        summary: None,
+        auto_pick: None,
+        background: None,
+        steps: Vec::new(),
+        asked_of: Some("person".into()),
+    };
+    let newest = |service: ConversationService| {
+        let source = source.clone();
+        async move {
+            service
+                .decisions(source, caller("decisions"))
+                .await
+                .unwrap()
+                .decisions
+                .remove(0)
+        }
+    };
+
+    record_ask(&service, metadata.as_ref(), &source, &ask("a")).await;
+    service
+        .withdraw_asks_of(&source, "someone-else")
+        .await
+        .unwrap();
+    assert_eq!(newest(service.clone()).await.outcome, None);
+    service.withdraw_asks_of(&source, "person").await.unwrap();
+    assert!(matches!(
+        newest(service.clone()).await.outcome,
+        Some(OwnerDecisionOutcome::Withdrawn { .. })
+    ));
+
+    record_ask(&service, metadata.as_ref(), &source, &ask("b")).await;
+    settled_send(&service, &source, "answer-b", "Keep").await;
+    service.withdraw_asks_of(&source, "person").await.unwrap();
+    let kept = newest(service.clone()).await;
+    assert_eq!(kept.ask.ask_id, "b".repeat(32));
+    assert!(
+        matches!(
+            kept.outcome,
+            Some(OwnerDecisionOutcome::Decided {
+                settled_by: DecisionActor::Chat,
+                ..
+            })
+        ),
+        "{:?}",
+        kept.outcome
     );
     retire(service, storage, metadata).await;
 }
@@ -2909,7 +3021,7 @@ async fn an_access_request_is_nessas_card_with_the_agents_reason() {
     );
     // Not now is recommended, and nothing may pick for the person.
     assert_eq!(kept.recommended, 1);
-    assert!(!kept.auto_pickable());
+    assert!(kept.access.is_some());
     assert_eq!(kept.reason, "The toolchain installs outside the project.");
     assert!(kept.check().is_ok());
 

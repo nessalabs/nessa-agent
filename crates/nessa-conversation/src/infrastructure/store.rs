@@ -1921,10 +1921,6 @@ fn to_json(value: &impl serde::Serialize) -> Result<String, ConversationError> {
     serde_json::to_string(value).map_err(|_| ConversationError::InvalidInput)
 }
 
-/// Keep in `id`'s decisions what `summary` asks and settles, in the
-/// transaction that records it: the ask it waits on, as a decision still
-/// waiting, and the ask it took down, with how. The settled one is written
-/// first, so the order rows are written in is the order they were asked in:
 fn record_decisions(
     transaction: &rusqlite::Transaction<'_>,
     id: &ConversationId,

@@ -544,11 +544,6 @@ impl ConversationService {
         self.inner.shared_turns.notify_one();
     }
 
-    /// Whether the permission review the turn `execution` waits on is for
-    /// the one answering, when a share started that turn or admitted the one
-    /// answering: asked of the policy as a question of that turn is
-    /// and only while a share still lets them. Any other review is answered
-    /// as before.
     pub(super) async fn review_is_for(
         &self,
         id: &ConversationId,
@@ -752,7 +747,7 @@ impl ConversationService {
     /// Take down what the chat's agents asked `person` and is still
     /// waiting: they can no longer answer it. Written as every summary is,
     /// under the summary lock.
-    async fn withdraw_asks_of(
+    pub(super) async fn withdraw_asks_of(
         &self,
         id: &ConversationId,
         person: &str,
@@ -768,11 +763,10 @@ impl ConversationService {
         else {
             return Ok(());
         };
-        if !matches!(
-            self.recover_answer(id, Some(&summary), &_writes).await?,
-            AnswerState::Waiting
-        ) {
-            return Ok(());
+        match self.recover_answer(id, Some(&summary), &_writes).await? {
+            AnswerState::Waiting => {}
+            AnswerState::Answered => return Ok(()),
+            AnswerState::Unconfirmed => return Err(ConversationError::Unavailable),
         }
         let next = summary.withdrawing(&ask.ask_id, self.inner.clock.unix_milliseconds());
         let settled = next.settled().cloned();
