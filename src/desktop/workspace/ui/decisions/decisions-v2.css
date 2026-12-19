@@ -189,7 +189,7 @@
 }
 
 .decision-pill-dock[data-folded] .decision-pill {
-  clip-path: inset(0 calc(50% - 52px) round 999px);
+  clip-path: inset(0 calc(50% - 52px) round var(--desktop-radius-pill));
   opacity: 0;
   transform: translateY(4px);
   pointer-events: none;
@@ -199,7 +199,7 @@
   transition:
     clip-path 220ms var(--decisions-ease),
     transform 220ms var(--decisions-ease),
-    opacity 160ms ease;
+    opacity var(--desktop-medium) ease;
 }
 
 .decisions-view .decision-pill-unfold {
@@ -223,7 +223,7 @@
   color: var(--decisions-ink);
   font-size: 13.5px;
   font-weight: 500;
-  transition: transform var(--desktop-fast) var(--decisions-ease);
+  transition: transform var(--desktop-medium) var(--decisions-ease);
 }
 
 .decisions-view .decision-pill-unfold:active {
@@ -242,7 +242,7 @@
   }
 
   .decision-pill-dock .decision-pill {
-    transition: opacity 160ms ease;
+    transition: opacity var(--desktop-medium) ease;
   }
 }
 
@@ -615,7 +615,7 @@
     0 12px 32px rgba(0, 0, 0, 0.14),
     0 1px 2px rgba(0, 0, 0, 0.06);
   transform-origin: top right;
-  animation: decisions-overview-pop 160ms var(--decisions-ease);
+  animation: decisions-overview-pop var(--desktop-medium) var(--decisions-ease);
 }
 
 @keyframes decisions-overview-pop {
@@ -751,7 +751,7 @@
 }
 
 .decisions-overview-bar:focus-visible {
-  outline: 2px solid var(--decisions-ink);
+  outline: var(--desktop-focus-outline);
   outline-offset: 2px;
 }
 
