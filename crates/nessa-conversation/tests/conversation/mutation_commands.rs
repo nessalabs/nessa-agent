@@ -16,7 +16,9 @@ use crate::{
 };
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationSummary;
-use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerDecisionOutcome, RaisedAccess};
+use nessa_protocol::conversation::view::{
+    AskUndo, AutoPick, DecisionActor, OwnerDecisionOutcome, RaisedAccess,
+};
 use nessa_sdk::application::agent_execution::permissions::{
     PermissionRules, RememberError, RememberRequest, SettledRule,
 };
@@ -2125,6 +2127,7 @@ async fn a_replacement_during_preparation_refuses_the_answer() {
     let pending = AnswerAttempt {
         execution: record.request.execution_id.clone(),
         actor: record.actor.clone(),
+        settled_by: DecisionActor::Chat,
     };
     service
         .inner
@@ -2235,7 +2238,7 @@ async fn ask(service: &ConversationService, target: &ConversationId, key: &str) 
 }
 
 #[tokio::test]
-async fn a_failed_decision_write_recovers_the_admitted_answer() {
+async fn spec_dset_003_a_failed_decision_write_recovers_the_admitted_answer() {
     let directory = tempfile::tempdir().unwrap();
     let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
     let app = AppFixture::new().await;
@@ -2260,9 +2263,10 @@ async fn a_failed_decision_write_recovers_the_admitted_answer() {
     let decisions = service
         .decisions(target.clone(), caller("read"))
         .await
-        .unwrap();
+        .unwrap()
+        .decisions;
     assert!(
-        matches!(&decisions[0].outcome, Some(OwnerDecisionOutcome::Decided {text, auto: false, ..}) if text == "Wait")
+        matches!(&decisions[0].outcome, Some(OwnerDecisionOutcome::Decided {text, settled_by: DecisionActor::Pill, ..}) if text == "Wait")
     );
     assert!(matches!(
         send("fresh").await,
@@ -2275,6 +2279,97 @@ async fn a_failed_decision_write_recovers_the_admitted_answer() {
     );
     service.shutdown().await.unwrap();
     storage.shutdown().await.unwrap();
+}
+
+#[tokio::test]
+async fn spec_dset_003_a_retried_auto_pick_settles_the_answer_it_already_admitted() {
+    use crate::application::{ConversationSummaries, WaitingAutoPick};
+    use nessa_protocol::conversation::view::{
+        AskUndo, AutoPick, DecisionSettings, OwnerAsk, OwnerAskChoice,
+    };
+    let app = AppFixture::new().await;
+    let service = &app.service;
+    let target = &app.id;
+    let owner = caller("fixture");
+    let choice = |label: &str| OwnerAskChoice {
+        label: label.into(),
+        consequence: format!("{label} it."),
+        undo: Some(AskUndo::Easy),
+        effort: None,
+        pros: Vec::new(),
+        cons: Vec::new(),
+        detail: None,
+    };
+    let ask = OwnerAsk {
+        ask_id: "e".repeat(32),
+        question: "Rename the branch?".into(),
+        choices: vec![choice("Rename"), choice("Keep")],
+        recommended: 0,
+        reason: "It matches the issue.".into(),
+        asked_at_ms: 1_000,
+        shown_at_ms: Some(1_000),
+        access: None,
+        summary: None,
+        auto_pick: Some(AutoPick::Allowed),
+        background: None,
+        steps: Vec::new(),
+        asked_of: Some(owner.principal_id.as_str().to_owned()),
+    };
+    {
+        let _writes = service.inner.records.summary_writes().lock(target).await;
+        let kept = ConversationSummaries::load(app.summaries.as_ref(), target)
+            .await
+            .unwrap();
+        ConversationSummaries::record(
+            app.summaries.as_ref(),
+            target,
+            ConversationSummary::after_asking(kept.as_ref(), ask.clone()),
+        )
+        .await
+        .unwrap();
+    }
+    let waiting = WaitingAutoPick {
+        conversation: target.clone(),
+        organization: owner.organization_id.clone(),
+        owner: owner.principal_id.clone(),
+        ask: ask.clone(),
+        settings: DecisionSettings::default(),
+    };
+    let outcome = || {
+        app.summaries.decisions.lock().unwrap()[target]
+            .iter()
+            .find(|kept| kept.ask.ask_id == ask.ask_id)
+            .and_then(|kept| kept.outcome.clone())
+    };
+    app.summaries
+        .fail_next_decision
+        .store(true, Ordering::SeqCst);
+    let _ = service.auto_pick(&waiting).await;
+    assert!(!app.summaries.fail_next_decision.load(Ordering::SeqCst));
+    assert_eq!(outcome(), None);
+    service.auto_pick(&waiting).await.unwrap();
+    assert!(
+        matches!(
+            outcome(),
+            Some(OwnerDecisionOutcome::Decided {
+                choice: Some(0),
+                settled_by: DecisionActor::AutoPick,
+                ..
+            })
+        ),
+        "{:?}",
+        outcome()
+    );
+    let picks = app
+        .provider
+        .executions
+        .lock()
+        .unwrap()
+        .iter()
+        .filter(|execution| execution.starts_with("auto-pick-"))
+        .count();
+    assert_eq!(picks, 1);
+    service.shutdown().await.unwrap();
 }
 
 fn assert_settled_answer(metadata: &LocalConversationStore, target: &ConversationId, ask_id: &str) {
@@ -2418,7 +2513,8 @@ async fn an_unwritten_answer_blocks_another_request_after_reopen() {
     let decisions = service
         .decisions(target.clone(), caller("read"))
         .await
-        .unwrap();
+        .unwrap()
+        .decisions;
     let answered = decisions
         .iter()
         .find(|decision| decision.ask.ask_id == "a".repeat(32))
@@ -2505,7 +2601,8 @@ async fn a_saved_ordinary_answer_is_recovered_before_another_card_reply() {
         .service
         .decisions(app.id.clone(), caller("read"))
         .await
-        .unwrap();
+        .unwrap()
+        .decisions;
     assert!(
         matches!(&decisions[0].outcome, Some(OwnerDecisionOutcome::Decided {text, ..}) if text == "Already answered")
     );
@@ -2542,6 +2639,7 @@ async fn a_cold_history_gap_cannot_clear_a_bound_answer() {
     let attempt = AnswerAttempt {
         execution: ExecutionId::new("original").unwrap(),
         actor: caller("original").actor().unwrap(),
+        settled_by: DecisionActor::Chat,
     };
     service
         .inner
@@ -2610,6 +2708,7 @@ async fn a_bound_answer_requires_matching_saved_evidence() {
         let attempt = AnswerAttempt {
             execution: ExecutionId::new("refused").unwrap(),
             actor: caller("original").actor().unwrap(),
+            settled_by: DecisionActor::Chat,
         };
         let ask_id = "a".repeat(32);
         service
@@ -2770,7 +2869,8 @@ async fn an_injected_answer_recovers_its_record_time_despite_a_failed_audit() {
     let decisions = service
         .decisions(target.clone(), caller("read"))
         .await
-        .unwrap();
+        .unwrap()
+        .decisions;
     assert!(
         matches!(&decisions[0].outcome, Some(OwnerDecisionOutcome::Decided { text, at_ms: 1_700_000_000_500, .. }) if text == "Wait")
     );
@@ -2802,7 +2902,6 @@ async fn an_unconfirmed_steer_blocks_card_replies_and_auto_pick() {
         choice.undo = Some(AskUndo::Easy);
     }
     question.check().unwrap();
-    assert!(question.auto_pick_allowed());
     let previous = service.inner.summaries.load(&target).await.unwrap();
     service
         .inner

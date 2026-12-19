@@ -144,7 +144,9 @@ export function DecisionAnswersProvider({
     async (sessionId: string, askId: string, text: string) => {
       const decisions = await readNow(sessionId)
       const outcome = decisions?.find((one) => one.ask.askId === askId)?.outcome
-      return outcome?.state === "decided" && !outcome.auto && outcome.text === text.trim()
+      return outcome?.state === "decided" &&
+        outcome.settledBy !== "auto_pick" &&
+        outcome.text === text.trim()
         ? ("sent" as const)
         : ("unconfirmed" as const)
     },

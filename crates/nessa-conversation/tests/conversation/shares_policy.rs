@@ -482,7 +482,7 @@ const ROWS: &[Row] = &[
         today: true,
         ..kai(
             "answered-by-its-person",
-            AccessAction::AskAnswer,
+            AccessAction::Settle,
             ShareRole::Use,
         )
     },
@@ -490,7 +490,7 @@ const ROWS: &[Row] = &[
         asked_of: Some("ana"),
         ..kai(
             "answered-by-its-person",
-            AccessAction::AskAnswer,
+            AccessAction::Settle,
             ShareRole::Use,
         )
     },
@@ -499,7 +499,7 @@ const ROWS: &[Row] = &[
         api_key: Some(false),
         ..kai(
             "answered-by-its-person",
-            AccessAction::AskAnswer,
+            AccessAction::Settle,
             ShareRole::Use,
         )
     },
@@ -508,7 +508,7 @@ const ROWS: &[Row] = &[
         share: Some((ShareRole::Use, Ends::Passed)),
         ..kai(
             "answered-by-its-person",
-            AccessAction::AskAnswer,
+            AccessAction::Settle,
             ShareRole::Use,
         )
     },
@@ -517,7 +517,7 @@ const ROWS: &[Row] = &[
         deleted: true,
         ..kai(
             "answered-by-its-person",
-            AccessAction::AskAnswer,
+            AccessAction::Settle,
             ShareRole::Use,
         )
     },
@@ -526,7 +526,7 @@ const ROWS: &[Row] = &[
         asker: Asker::Elsewhere("kai"),
         ..kai(
             "answered-by-its-person",
-            AccessAction::AskAnswer,
+            AccessAction::Settle,
             ShareRole::Use,
         )
     },
@@ -535,7 +535,7 @@ const ROWS: &[Row] = &[
         asker: Asker::Person("boss"),
         ..kai(
             "answered-by-its-person",
-            AccessAction::AskAnswer,
+            AccessAction::Settle,
             ShareRole::Use,
         )
     },
@@ -753,7 +753,7 @@ const ROWS: &[Row] = &[
         asker: Asker::OtherApp("kai"),
         ..kai(
             "answered-by-its-person",
-            AccessAction::AskAnswer,
+            AccessAction::Settle,
             ShareRole::Use,
         )
     },
@@ -762,7 +762,7 @@ const ROWS: &[Row] = &[
         asker: Asker::Person("ana"),
         ..kai(
             "answered-by-its-person",
-            AccessAction::AskAnswer,
+            AccessAction::Settle,
             ShareRole::Use,
         )
     },
@@ -1082,11 +1082,11 @@ const MUTANTS: &[(&str, &str, &str, &str)] = &[
     ("share.has_drive", "drive-needs-use-and-a-key", "    principal.appNamespace == resource.appNamespace &&\n", ""),
     ("share.has_drive", "drive-needs-use-and-a-key", "    !resource.deleted &&\n", ""),
     ("share.has_drive", "drive-needs-use-and-a-key", "    principal in context.share.subject &&\n", ""),
-    ("share.ask_answer", "answered-by-its-person", "    resource.askedOf == principal.id &&\n", ""),
-    ("share.ask_answer", "answered-by-its-person", "    context.agentCredential == \"api_key\" &&\n", ""),
-    ("share.ask_answer", "answered-by-its-person", "context.nowMs < context.share.endsAtMs", "true"),
-    ("share.ask_answer", "answered-by-its-person", "    principal.organization == resource.organization &&\n", ""),
-    ("share.ask_answer", "answered-by-its-person", "    !resource.deleted &&\n", ""),
+    ("share.decision_settle", "answered-by-its-person", "    resource.askedOf == principal.id &&\n", ""),
+    ("share.decision_settle", "answered-by-its-person", "    context.agentCredential == \"api_key\" &&\n", ""),
+    ("share.decision_settle", "answered-by-its-person", "context.nowMs < context.share.endsAtMs", "true"),
+    ("share.decision_settle", "answered-by-its-person", "    principal.organization == resource.organization &&\n", ""),
+    ("share.decision_settle", "answered-by-its-person", "    !resource.deleted &&\n", ""),
     ("share.member_only", "former-member-holds-nothing", "!(context has memberNow && context.memberNow)", "!(context has memberNow)"),
     ("share.turn_tools", "turn-tools-follow-the-share", "    context.agentCredential == \"api_key\" &&\n", ""),
     ("share.turn_tools", "turn-tools-follow-the-share", "contains(\"drive\")", "contains(\"comment\")"),
@@ -1117,8 +1117,8 @@ const MUTANTS: &[(&str, &str, &str, &str)] = &[
     ("share.comment", "comment-needs-comment", "    principal.organization == resource.organization &&\n", ""),
     ("share.comment", "comment-needs-comment", "    principal.appNamespace == resource.appNamespace &&\n", ""),
     ("share.drive", "drive-needs-use-and-a-key", "    principal in context.share.subject &&\n", ""),
-    ("share.ask_answer", "answered-by-its-person", "    principal.appNamespace == resource.appNamespace &&\n", ""),
-    ("share.ask_answer", "answered-by-its-person", "    principal in context.share.subject &&\n", ""),
+    ("share.decision_settle", "answered-by-its-person", "    principal.appNamespace == resource.appNamespace &&\n", ""),
+    ("share.decision_settle", "answered-by-its-person", "    principal in context.share.subject &&\n", ""),
     ("share.turn_tools", "turn-tools-follow-the-share", "    principal.organization == resource.organization &&\n", ""),
     ("share.turn_tools", "turn-tools-follow-the-share", "    principal in context.share.subject &&\n", ""),
     ("owner.shares", "owner-shares", "    principal.organization == resource.organization &&\n", ""),

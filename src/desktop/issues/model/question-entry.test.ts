@@ -17,7 +17,13 @@ const ask = (askId: string): OwnerAsk => ({
 const decided = (askId: string, atMs: number, auto = false): Decision => ({
   ask: ask(askId),
   askedAtMs: 0,
-  outcome: { state: "decided", text: "Hold", choice: 1, atMs, ...(auto ? { auto } : {}) },
+  outcome: {
+    state: "decided",
+    text: "Hold",
+    choice: 1,
+    atMs,
+    settledBy: auto ? ("auto_pick" as const) : ("pill" as const),
+  },
 })
 
 const question = (

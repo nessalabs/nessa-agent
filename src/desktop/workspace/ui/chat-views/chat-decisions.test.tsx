@@ -97,12 +97,25 @@ function decision(askId: string, askedAt: number, outcome: DecisionOutcome): Dec
 const settled: readonly Decision[] = [
   decision("d3", 75, {
     state: "decided",
+    settledBy: "chat" as const,
     text: "Not yet. Ask me Monday.",
     atMs: 80 * minute,
   }),
   decision("d2", 70, { state: "replaced", atMs: 75 * minute }),
-  decision("d1", 60, { state: "decided", text: "Ship", choice: 0, atMs: 61 * minute }),
-  decision("d4", 50, { state: "decided", text: "Wait", choice: 1, atMs: 52 * minute }),
+  decision("d1", 60, {
+    state: "decided",
+    settledBy: "chat" as const,
+    text: "Ship",
+    choice: 0,
+    atMs: 61 * minute,
+  }),
+  decision("d4", 50, {
+    state: "decided",
+    settledBy: "chat" as const,
+    text: "Wait",
+    choice: 1,
+    atMs: 52 * minute,
+  }),
 ]
 
 /** A source that answers with `list()` as it is when asked, and counts the reads and pauses. */
@@ -488,7 +501,7 @@ describe("Decisions in the focus view", () => {
         state: "decided",
         text: "Ship. Picked for you on “Question auto?”: no answer in 5 minutes.",
         choice: 0,
-        auto: true,
+        settledBy: "auto_pick" as const,
         atMs: 95 * minute,
       }),
     ])
@@ -526,7 +539,7 @@ describe("Decisions in the focus view", () => {
         state: "decided",
         text: "Ship. Picked for you on “Question auto?”: no answer in 5 minutes.",
         choice: 0,
-        auto: true,
+        settledBy: "auto_pick" as const,
         atMs: 95 * minute,
       }),
     ])
@@ -544,7 +557,7 @@ describe("Decisions in the focus view", () => {
         state: "decided",
         text: "Ship. Picked for you on “Question auto?”: no answer in 5 minutes.",
         choice: 0,
-        auto: true,
+        settledBy: "auto_pick" as const,
         atMs: 95 * minute,
       }),
     ])

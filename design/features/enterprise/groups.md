@@ -35,7 +35,7 @@ Source: [Group access](../../../docs/state/services/auth/auth-group-access.md):
   revision drops the group" (Stream page row, rule `NoAccessAfterRemoval`).
 - "A question, approval or decision from a group's turn goes to the person who
   started the turn, never to the group. Cedar decides who a question is for
-  (`ask.answer`, with the person it was asked of): the list row, the decisions
+  (`decision.settle`, with the person it was asked of): the list row, the decisions
   list and the answer a new message gives all ask it, so another member's
   message leaves the question waiting" (Ask row, rule `AskToInitiator`).
 - "`conversation.observe` walks the same owners one catalogue at a time: the

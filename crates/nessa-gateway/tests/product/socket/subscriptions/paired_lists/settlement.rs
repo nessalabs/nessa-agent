@@ -56,7 +56,7 @@ impl ConversationSummaries for HeldReplySummary {
     fn decisions(
         &self,
         id: &ConversationId,
-    ) -> ConversationFuture<'_, Vec<nessa_protocol::conversation::view::OwnerDecision>> {
+    ) -> ConversationFuture<'_, crate::conversation::application::DecisionsRead> {
         ConversationSummaries::decisions(self.store.as_ref(), id)
     }
 

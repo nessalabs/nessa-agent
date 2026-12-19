@@ -2954,14 +2954,19 @@ mod tests {
         assert_eq!(kept.choices[0].pros, ["Fits"]);
         assert_eq!(kept.choices[0].undo, Some(AskUndo::Easy));
         assert_eq!(kept.choices[0].effort, Some(AskEffort::Small));
-        assert!(kept.auto_pick_allowed());
+        assert_eq!(
+            kept.auto_pick,
+            Some(nessa_protocol::conversation::view::AutoPick::Allowed)
+        );
 
         let plain = ask(json!({}), json!({})).unwrap();
         assert_eq!(plain.auto_pick, None);
-        assert!(!plain.auto_pick_allowed());
-        assert!(!ask(json!({"autoPick": "never"}), json!({"undo": "easy"}))
-            .unwrap()
-            .auto_pick_allowed());
+        assert_eq!(
+            ask(json!({"autoPick": "never"}), json!({"undo": "easy"}))
+                .unwrap()
+                .auto_pick,
+            Some(nessa_protocol::conversation::view::AutoPick::Never)
+        );
 
         for undo in [json!({}), json!({"undo": "costly"}), json!({"undo": "no"})] {
             assert_eq!(
