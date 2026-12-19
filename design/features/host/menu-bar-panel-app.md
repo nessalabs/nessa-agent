@@ -144,7 +144,10 @@ through Nessa's state, as decided in round 4, and a direct debug launch no
 longer shows the panel by itself, because the panel is now summoned like the
 release build. The install-ended rule is pinned by the replica's transition
 tests and the link tests, not the model, which does not model a failed
-install.
+install. Codex then found the panel had lost the shared app menu, so ⌘W
+reached AppKit's default Close Window and hid the panel instead of closing a
+tab; both apps now install the same menu, whose Close Tab forwards to the
+page.
 
 Keeping one process and switching it to a regular app was rejected: summoning
 the panel then activates the app and pulls the desktop window forward.
