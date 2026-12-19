@@ -1153,7 +1153,7 @@ pub(super) async fn product_state(
                 leader.scheduler().spawn(
                     "enterprise_view",
                     Box::pin(nessa_gateway::enterprise::application::keep_fresh(
-                        enterprise.clone(),
+                        enterprise.link.clone(),
                         nessa_gateway::enterprise::application::LinkRegistry {
                             registry: org_registry.clone(),
                             revisions: org_registry.clone(),
@@ -1163,9 +1163,14 @@ pub(super) async fn product_state(
                 );
                 product = product.with_enterprise(Arc::new(
                     nessa_gateway::enterprise::application::LinkedOrganization {
-                        link: enterprise,
+                        link: enterprise.link,
                         registry: org_registry.clone(),
                         fence: org_registry.clone(),
+                        codec: Some(Arc::new(
+                            nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
+                        )),
+                        join_target: None,
+                        admin_relay: Some(enterprise.admin_relay),
                     },
                 ));
             }

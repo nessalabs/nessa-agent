@@ -155,6 +155,206 @@ pub struct EnterpriseLeaveResult {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseTokenParams {
+    pub token: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseInspectInviteResult {
+    pub enterprise: String,
+    pub enterprise_name: String,
+    pub organization_name: String,
+    pub expires_at_ms: u64,
+    pub authority_origin: String,
+    pub fingerprint: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseJoinResult {
+    pub state: String,
+    pub enterprise: String,
+    pub revision: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseRevisionResult {
+    pub revision: u64,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum EnterpriseJoinErrorCode {
+    #[serde(rename = "invite_token_invalid")]
+    InviteTokenInvalid,
+    #[serde(rename = "enterprise_refused")]
+    EnterpriseRefused,
+}
+impl EnterpriseJoinErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::InviteTokenInvalid => "invite_token_invalid",
+            Self::EnterpriseRefused => "enterprise_refused",
+        }
+    }
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum EnterpriseAdminErrorCode {
+    #[serde(rename = "enterprise_refused")]
+    EnterpriseRefused,
+    #[serde(rename = "enterprise_sign_in_required")]
+    EnterpriseSignInRequired,
+    #[serde(rename = "revision_conflict")]
+    RevisionConflict,
+}
+impl EnterpriseAdminErrorCode {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::EnterpriseRefused => "enterprise_refused",
+            Self::EnterpriseSignInRequired => "enterprise_sign_in_required",
+            Self::RevisionConflict => "revision_conflict",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseInviteIssuer {
+    pub person: String,
+    pub name: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseOpenInvite {
+    pub invite: String,
+    pub organization_name: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub issued_by: Option<EnterpriseInviteIssuer>,
+    pub expires_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseInvitesResult {
+    pub invites: Vec<EnterpriseOpenInvite>,
+    pub complete: bool,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum EnterpriseMembershipSource {
+    #[serde(rename = "token_claim")]
+    TokenClaim,
+    #[serde(rename = "roster")]
+    Roster,
+    #[serde(rename = "feed")]
+    Feed,
+    #[serde(rename = "listing")]
+    Listing,
+}
+impl EnterpriseMembershipSource {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::TokenClaim => "token_claim",
+            Self::Roster => "roster",
+            Self::Feed => "feed",
+            Self::Listing => "listing",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseIdentitySource {
+    pub issuer: String,
+    pub client: String,
+    pub membership: EnterpriseMembershipSource,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterprisePrepareAdminPayload {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub organization_name: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub expires_at_ms: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub invite: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub organization: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub policy: Option<OrgRule>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub identity: Option<EnterpriseIdentitySource>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub admins: Option<Vec<String>>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterprisePrepareAdminParams {
+    pub method: String,
+    pub params: EnterprisePrepareAdminPayload,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterprisePrepareAdminResult {
+    pub expected_revision: u64,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub nonce: Option<String>,
+    pub issuer: String,
+    pub client_id: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseInviteParams {
+    pub organization_name: String,
+    pub expires_at_ms: u64,
+    pub expected_revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_token: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseInviteResult {
+    pub revision: u64,
+    pub invite: String,
+    pub token: String,
+    pub fingerprint: String,
+    pub expires_at_ms: u64,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseWithdrawInviteParams {
+    pub invite: String,
+    pub expected_revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_token: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseRemoveOrgParams {
+    pub organization: String,
+    pub expected_revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_token: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseSetPolicyParams {
+    pub policy: OrgRule,
+    pub expected_revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_token: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseSetIdentityParams {
+    pub identity: EnterpriseIdentitySource,
+    pub expected_revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_token: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterpriseAdminsSetParams {
+    pub admins: Vec<String>,
+    pub expected_revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_token: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SharedResourceRef {
     pub kind: String,
     pub id: String,
@@ -11119,6 +11319,17 @@ pub mod product_method {
     pub const ORG_UNLINK: &str = "org.unlink";
     pub const ENTERPRISE_STATUS: &str = "enterprise.status";
     pub const ENTERPRISE_LEAVE: &str = "enterprise.leave";
+    pub const ENTERPRISE_INSPECT_INVITE: &str = "enterprise.inspectInvite";
+    pub const ENTERPRISE_JOIN: &str = "enterprise.join";
+    pub const ENTERPRISE_REPIN: &str = "enterprise.repin";
+    pub const ENTERPRISE_INVITES: &str = "enterprise.invites";
+    pub const ENTERPRISE_PREPARE_ADMIN: &str = "enterprise.prepareAdmin";
+    pub const ENTERPRISE_INVITE: &str = "enterprise.invite";
+    pub const ENTERPRISE_WITHDRAW_INVITE: &str = "enterprise.withdrawInvite";
+    pub const ENTERPRISE_REMOVE_ORG: &str = "enterprise.removeOrg";
+    pub const ENTERPRISE_SET_POLICY: &str = "enterprise.setPolicy";
+    pub const ENTERPRISE_SET_IDENTITY: &str = "enterprise.setIdentity";
+    pub const ENTERPRISE_ADMINS_SET: &str = "enterprise.admins.set";
     pub const ORG_POLICY_GET: &str = "org.policy.get";
     pub const ORG_POLICY_SET: &str = "org.policy.set";
     pub const DIRECTORY_SEARCH: &str = "directory.search";
@@ -11369,7 +11580,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 331
+                items.len() <= 342
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -11687,6 +11898,17 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "org.unlink",
     "enterprise.status",
     "enterprise.leave",
+    "enterprise.inspectInvite",
+    "enterprise.join",
+    "enterprise.repin",
+    "enterprise.invites",
+    "enterprise.prepareAdmin",
+    "enterprise.invite",
+    "enterprise.withdrawInvite",
+    "enterprise.removeOrg",
+    "enterprise.setPolicy",
+    "enterprise.setIdentity",
+    "enterprise.admins.set",
     "org.policy.get",
     "org.policy.set",
     "directory.search",
@@ -12086,6 +12308,17 @@ pub enum ProductMethod {
     OrgUnlink,
     EnterpriseStatus,
     EnterpriseLeave,
+    EnterpriseInspectInvite,
+    EnterpriseJoin,
+    EnterpriseRepin,
+    EnterpriseInvites,
+    EnterprisePrepareAdmin,
+    EnterpriseInvite,
+    EnterpriseWithdrawInvite,
+    EnterpriseRemoveOrg,
+    EnterpriseSetPolicy,
+    EnterpriseSetIdentity,
+    EnterpriseAdminsSet,
     OrgPolicyGet,
     OrgPolicySet,
     DirectorySearch,
@@ -12423,6 +12656,17 @@ impl ProductMethod {
         ProductMethod::OrgUnlink,
         ProductMethod::EnterpriseStatus,
         ProductMethod::EnterpriseLeave,
+        ProductMethod::EnterpriseInspectInvite,
+        ProductMethod::EnterpriseJoin,
+        ProductMethod::EnterpriseRepin,
+        ProductMethod::EnterpriseInvites,
+        ProductMethod::EnterprisePrepareAdmin,
+        ProductMethod::EnterpriseInvite,
+        ProductMethod::EnterpriseWithdrawInvite,
+        ProductMethod::EnterpriseRemoveOrg,
+        ProductMethod::EnterpriseSetPolicy,
+        ProductMethod::EnterpriseSetIdentity,
+        ProductMethod::EnterpriseAdminsSet,
         ProductMethod::OrgPolicyGet,
         ProductMethod::OrgPolicySet,
         ProductMethod::DirectorySearch,
@@ -12767,6 +13011,17 @@ impl ProductMethod {
             "org.unlink" => Some(ProductMethod::OrgUnlink),
             "enterprise.status" => Some(ProductMethod::EnterpriseStatus),
             "enterprise.leave" => Some(ProductMethod::EnterpriseLeave),
+            "enterprise.inspectInvite" => Some(ProductMethod::EnterpriseInspectInvite),
+            "enterprise.join" => Some(ProductMethod::EnterpriseJoin),
+            "enterprise.repin" => Some(ProductMethod::EnterpriseRepin),
+            "enterprise.invites" => Some(ProductMethod::EnterpriseInvites),
+            "enterprise.prepareAdmin" => Some(ProductMethod::EnterprisePrepareAdmin),
+            "enterprise.invite" => Some(ProductMethod::EnterpriseInvite),
+            "enterprise.withdrawInvite" => Some(ProductMethod::EnterpriseWithdrawInvite),
+            "enterprise.removeOrg" => Some(ProductMethod::EnterpriseRemoveOrg),
+            "enterprise.setPolicy" => Some(ProductMethod::EnterpriseSetPolicy),
+            "enterprise.setIdentity" => Some(ProductMethod::EnterpriseSetIdentity),
+            "enterprise.admins.set" => Some(ProductMethod::EnterpriseAdminsSet),
             "org.policy.get" => Some(ProductMethod::OrgPolicyGet),
             "org.policy.set" => Some(ProductMethod::OrgPolicySet),
             "directory.search" => Some(ProductMethod::DirectorySearch),
@@ -13110,6 +13365,17 @@ impl ProductMethod {
             ProductMethod::OrgUnlink => "org.unlink",
             ProductMethod::EnterpriseStatus => "enterprise.status",
             ProductMethod::EnterpriseLeave => "enterprise.leave",
+            ProductMethod::EnterpriseInspectInvite => "enterprise.inspectInvite",
+            ProductMethod::EnterpriseJoin => "enterprise.join",
+            ProductMethod::EnterpriseRepin => "enterprise.repin",
+            ProductMethod::EnterpriseInvites => "enterprise.invites",
+            ProductMethod::EnterprisePrepareAdmin => "enterprise.prepareAdmin",
+            ProductMethod::EnterpriseInvite => "enterprise.invite",
+            ProductMethod::EnterpriseWithdrawInvite => "enterprise.withdrawInvite",
+            ProductMethod::EnterpriseRemoveOrg => "enterprise.removeOrg",
+            ProductMethod::EnterpriseSetPolicy => "enterprise.setPolicy",
+            ProductMethod::EnterpriseSetIdentity => "enterprise.setIdentity",
+            ProductMethod::EnterpriseAdminsSet => "enterprise.admins.set",
             ProductMethod::OrgPolicyGet => "org.policy.get",
             ProductMethod::OrgPolicySet => "org.policy.set",
             ProductMethod::DirectorySearch => "directory.search",
@@ -13449,6 +13715,17 @@ impl ProductMethod {
             ProductMethod::OrgUnlink => Some("credential.manage"),
             ProductMethod::EnterpriseStatus => Some("conversation.write"),
             ProductMethod::EnterpriseLeave => Some("credential.manage"),
+            ProductMethod::EnterpriseInspectInvite => Some("credential.manage"),
+            ProductMethod::EnterpriseJoin => Some("credential.manage"),
+            ProductMethod::EnterpriseRepin => Some("credential.manage"),
+            ProductMethod::EnterpriseInvites => Some("credential.manage"),
+            ProductMethod::EnterprisePrepareAdmin => Some("conversation.write"),
+            ProductMethod::EnterpriseInvite => Some("conversation.write"),
+            ProductMethod::EnterpriseWithdrawInvite => Some("conversation.write"),
+            ProductMethod::EnterpriseRemoveOrg => Some("conversation.write"),
+            ProductMethod::EnterpriseSetPolicy => Some("conversation.write"),
+            ProductMethod::EnterpriseSetIdentity => Some("conversation.write"),
+            ProductMethod::EnterpriseAdminsSet => Some("conversation.write"),
             ProductMethod::OrgPolicyGet => Some("conversation.write"),
             ProductMethod::OrgPolicySet => Some("org.policy.set"),
             ProductMethod::DirectorySearch => Some("conversation.write"),
@@ -13789,6 +14066,17 @@ impl ProductMethod {
             ProductMethod::OrgUnlink => false,
             ProductMethod::EnterpriseStatus => false,
             ProductMethod::EnterpriseLeave => false,
+            ProductMethod::EnterpriseInspectInvite => false,
+            ProductMethod::EnterpriseJoin => false,
+            ProductMethod::EnterpriseRepin => false,
+            ProductMethod::EnterpriseInvites => false,
+            ProductMethod::EnterprisePrepareAdmin => false,
+            ProductMethod::EnterpriseInvite => false,
+            ProductMethod::EnterpriseWithdrawInvite => false,
+            ProductMethod::EnterpriseRemoveOrg => false,
+            ProductMethod::EnterpriseSetPolicy => false,
+            ProductMethod::EnterpriseSetIdentity => false,
+            ProductMethod::EnterpriseAdminsSet => false,
             ProductMethod::OrgPolicyGet => false,
             ProductMethod::OrgPolicySet => false,
             ProductMethod::DirectorySearch => false,
@@ -14127,6 +14415,17 @@ impl ProductMethod {
             ProductMethod::OrgUnlink => ProductLane::Requests,
             ProductMethod::EnterpriseStatus => ProductLane::Requests,
             ProductMethod::EnterpriseLeave => ProductLane::Requests,
+            ProductMethod::EnterpriseInspectInvite => ProductLane::Requests,
+            ProductMethod::EnterpriseJoin => ProductLane::Requests,
+            ProductMethod::EnterpriseRepin => ProductLane::Requests,
+            ProductMethod::EnterpriseInvites => ProductLane::Requests,
+            ProductMethod::EnterprisePrepareAdmin => ProductLane::Requests,
+            ProductMethod::EnterpriseInvite => ProductLane::Requests,
+            ProductMethod::EnterpriseWithdrawInvite => ProductLane::Requests,
+            ProductMethod::EnterpriseRemoveOrg => ProductLane::Requests,
+            ProductMethod::EnterpriseSetPolicy => ProductLane::Requests,
+            ProductMethod::EnterpriseSetIdentity => ProductLane::Requests,
+            ProductMethod::EnterpriseAdminsSet => ProductLane::Requests,
             ProductMethod::OrgPolicyGet => ProductLane::Requests,
             ProductMethod::OrgPolicySet => ProductLane::Requests,
             ProductMethod::DirectorySearch => ProductLane::Requests,
@@ -14484,6 +14783,17 @@ impl ProductMethod {
             ProductMethod::OrgUnlink => Some(&["OrgUnlinkResult"]),
             ProductMethod::EnterpriseStatus => Some(&["EnterpriseStatusResult"]),
             ProductMethod::EnterpriseLeave => Some(&["EnterpriseLeaveResult"]),
+            ProductMethod::EnterpriseInspectInvite => Some(&["EnterpriseInspectInviteResult"]),
+            ProductMethod::EnterpriseJoin => Some(&["EnterpriseJoinResult"]),
+            ProductMethod::EnterpriseRepin => Some(&["EnterpriseRevisionResult"]),
+            ProductMethod::EnterpriseInvites => Some(&["EnterpriseInvitesResult"]),
+            ProductMethod::EnterprisePrepareAdmin => Some(&["EnterprisePrepareAdminResult"]),
+            ProductMethod::EnterpriseInvite => Some(&["EnterpriseInviteResult"]),
+            ProductMethod::EnterpriseWithdrawInvite => Some(&["EnterpriseRevisionResult"]),
+            ProductMethod::EnterpriseRemoveOrg => Some(&["EnterpriseRevisionResult"]),
+            ProductMethod::EnterpriseSetPolicy => Some(&["EnterpriseRevisionResult"]),
+            ProductMethod::EnterpriseSetIdentity => Some(&["EnterpriseRevisionResult"]),
+            ProductMethod::EnterpriseAdminsSet => Some(&["EnterpriseRevisionResult"]),
             ProductMethod::OrgPolicyGet => Some(&["OrgPolicyGetResult"]),
             ProductMethod::OrgPolicySet => Some(&["OrgPolicySetResult"]),
             ProductMethod::DirectorySearch => Some(&["DirectorySearchResult"]),
@@ -15479,6 +15789,40 @@ impl ProductMethod {
                 Value::Object(fields) if fields.is_empty() => ProductParams::EnterpriseLeave,
                 _ => return Err(ParamsRefused),
             },
+            ProductMethod::EnterpriseInspectInvite => ProductParams::EnterpriseInspectInvite(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::EnterpriseJoin => ProductParams::EnterpriseJoin(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::EnterpriseRepin => ProductParams::EnterpriseRepin(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::EnterpriseInvites => match params {
+                Value::Object(fields) if fields.is_empty() => ProductParams::EnterpriseInvites,
+                _ => return Err(ParamsRefused),
+            },
+            ProductMethod::EnterprisePrepareAdmin => ProductParams::EnterprisePrepareAdmin(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::EnterpriseInvite => ProductParams::EnterpriseInvite(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::EnterpriseWithdrawInvite => ProductParams::EnterpriseWithdrawInvite(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::EnterpriseRemoveOrg => ProductParams::EnterpriseRemoveOrg(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::EnterpriseSetPolicy => ProductParams::EnterpriseSetPolicy(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::EnterpriseSetIdentity => ProductParams::EnterpriseSetIdentity(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::EnterpriseAdminsSet => ProductParams::EnterpriseAdminsSet(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::OrgPolicyGet => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::OrgPolicyGet,
                 _ => return Err(ParamsRefused),
@@ -15915,6 +16259,17 @@ pub enum ProductParams {
     OrgUnlink,
     EnterpriseStatus,
     EnterpriseLeave,
+    EnterpriseInspectInvite(EnterpriseTokenParams),
+    EnterpriseJoin(EnterpriseTokenParams),
+    EnterpriseRepin(EnterpriseTokenParams),
+    EnterpriseInvites,
+    EnterprisePrepareAdmin(EnterprisePrepareAdminParams),
+    EnterpriseInvite(EnterpriseInviteParams),
+    EnterpriseWithdrawInvite(EnterpriseWithdrawInviteParams),
+    EnterpriseRemoveOrg(EnterpriseRemoveOrgParams),
+    EnterpriseSetPolicy(EnterpriseSetPolicyParams),
+    EnterpriseSetIdentity(EnterpriseSetIdentityParams),
+    EnterpriseAdminsSet(EnterpriseAdminsSetParams),
     OrgPolicyGet,
     OrgPolicySet(OrgPolicySetParams),
     DirectorySearch(DirectorySearchParams),
@@ -16283,6 +16638,17 @@ impl ProductParams {
             ProductParams::OrgUnlink => ProductMethod::OrgUnlink,
             ProductParams::EnterpriseStatus => ProductMethod::EnterpriseStatus,
             ProductParams::EnterpriseLeave => ProductMethod::EnterpriseLeave,
+            ProductParams::EnterpriseInspectInvite(_) => ProductMethod::EnterpriseInspectInvite,
+            ProductParams::EnterpriseJoin(_) => ProductMethod::EnterpriseJoin,
+            ProductParams::EnterpriseRepin(_) => ProductMethod::EnterpriseRepin,
+            ProductParams::EnterpriseInvites => ProductMethod::EnterpriseInvites,
+            ProductParams::EnterprisePrepareAdmin(_) => ProductMethod::EnterprisePrepareAdmin,
+            ProductParams::EnterpriseInvite(_) => ProductMethod::EnterpriseInvite,
+            ProductParams::EnterpriseWithdrawInvite(_) => ProductMethod::EnterpriseWithdrawInvite,
+            ProductParams::EnterpriseRemoveOrg(_) => ProductMethod::EnterpriseRemoveOrg,
+            ProductParams::EnterpriseSetPolicy(_) => ProductMethod::EnterpriseSetPolicy,
+            ProductParams::EnterpriseSetIdentity(_) => ProductMethod::EnterpriseSetIdentity,
+            ProductParams::EnterpriseAdminsSet(_) => ProductMethod::EnterpriseAdminsSet,
             ProductParams::OrgPolicyGet => ProductMethod::OrgPolicyGet,
             ProductParams::OrgPolicySet(_) => ProductMethod::OrgPolicySet,
             ProductParams::DirectorySearch(_) => ProductMethod::DirectorySearch,

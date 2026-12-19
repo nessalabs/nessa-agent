@@ -455,13 +455,34 @@ export type ProductShapeName =
   | "DirectoryTeamsResult"
   | "ElicitationForwardingSupport"
   | "EmptyResult"
+  | "EnterpriseAdminErrorCode"
+  | "EnterpriseAdminsSetParams"
   | "EnterpriseErrorCode"
+  | "EnterpriseIdentitySource"
+  | "EnterpriseInspectInviteResult"
+  | "EnterpriseInviteIssuer"
+  | "EnterpriseInviteParams"
+  | "EnterpriseInviteResult"
+  | "EnterpriseInvitesResult"
+  | "EnterpriseJoinErrorCode"
+  | "EnterpriseJoinResult"
   | "EnterpriseLeaveErrorCode"
   | "EnterpriseLeaveResult"
+  | "EnterpriseMembershipSource"
+  | "EnterpriseOpenInvite"
   | "EnterpriseOrganization"
+  | "EnterprisePrepareAdminParams"
+  | "EnterprisePrepareAdminPayload"
+  | "EnterprisePrepareAdminResult"
+  | "EnterpriseRemoveOrgParams"
+  | "EnterpriseRevisionResult"
   | "EnterpriseRole"
+  | "EnterpriseSetIdentityParams"
+  | "EnterpriseSetPolicyParams"
   | "EnterpriseStatusResult"
+  | "EnterpriseTokenParams"
   | "EnterpriseViewAge"
+  | "EnterpriseWithdrawInviteParams"
   | "ExistingCredentialResult"
   | "FileLines"
   | "FileRef"
@@ -1273,6 +1294,17 @@ export const productMethodResults: Readonly<Record<string, readonly string[] | n
   "org.unlink": ["OrgUnlinkResult"],
   "enterprise.status": ["EnterpriseStatusResult"],
   "enterprise.leave": ["EnterpriseLeaveResult"],
+  "enterprise.inspectInvite": ["EnterpriseInspectInviteResult"],
+  "enterprise.join": ["EnterpriseJoinResult"],
+  "enterprise.repin": ["EnterpriseRevisionResult"],
+  "enterprise.invites": ["EnterpriseInvitesResult"],
+  "enterprise.prepareAdmin": ["EnterprisePrepareAdminResult"],
+  "enterprise.invite": ["EnterpriseInviteResult"],
+  "enterprise.withdrawInvite": ["EnterpriseRevisionResult"],
+  "enterprise.removeOrg": ["EnterpriseRevisionResult"],
+  "enterprise.setPolicy": ["EnterpriseRevisionResult"],
+  "enterprise.setIdentity": ["EnterpriseRevisionResult"],
+  "enterprise.admins.set": ["EnterpriseRevisionResult"],
   "org.policy.get": ["OrgPolicyGetResult"],
   "org.policy.set": ["OrgPolicySetResult"],
   "directory.search": ["DirectorySearchResult"],
@@ -2212,19 +2244,61 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["string"],"enum":["unknown","unsupported","supported_with_correlated_round_trip"]}',
   EmptyResult:
     '{"type":["object"],"additionalProperties":false,"properties":{},"required":[]}',
+  EnterpriseAdminErrorCode:
+    '{"type":["string"],"enum":["enterprise_refused","enterprise_sign_in_required","revision_conflict"]}',
+  EnterpriseAdminsSetParams:
+    '{"type":["object"],"additionalProperties":false,"required":["admins","expectedRevision"],"properties":{"admins":{"type":["array"],"minItems":1,"maxItems":64,"items":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128}},"expectedRevision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"idToken":{"type":["string"],"minLength":1,"maxLength":8192,"x-utf8MaxBytes":8192}}}',
   EnterpriseErrorCode:
     '{"type":["string"],"enum":["enterprise_not_configured","enterprise_unavailable"]}',
+  EnterpriseIdentitySource:
+    '{"type":["object"],"additionalProperties":false,"required":["issuer","client","membership"],"properties":{"issuer":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255},"client":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255},"membership":{"$ref":"EnterpriseMembershipSource"}}}',
+  EnterpriseInspectInviteResult:
+    '{"type":["object"],"additionalProperties":false,"required":["enterprise","enterpriseName","organizationName","expiresAtMs","authorityOrigin","fingerprint"],"properties":{"enterprise":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"enterpriseName":{"type":["string"],"minLength":1,"maxLength":64},"organizationName":{"type":["string"],"minLength":1,"maxLength":64},"expiresAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"authorityOrigin":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048},"fingerprint":{"type":["string"],"minLength":19,"maxLength":19}}}',
+  EnterpriseInviteIssuer:
+    '{"type":["object"],"additionalProperties":false,"required":["person","name"],"properties":{"person":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"name":{"type":["string"],"minLength":1,"maxLength":128}}}',
+  EnterpriseInviteParams:
+    '{"type":["object"],"additionalProperties":false,"required":["organizationName","expiresAtMs","expectedRevision"],"properties":{"organizationName":{"type":["string"],"minLength":1,"maxLength":64},"expiresAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"expectedRevision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"idToken":{"type":["string"],"minLength":1,"maxLength":8192,"x-utf8MaxBytes":8192}}}',
+  EnterpriseInviteResult:
+    '{"type":["object"],"additionalProperties":false,"required":["revision","invite","token","fingerprint","expiresAtMs"],"properties":{"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"invite":{"type":["string"],"minLength":26,"maxLength":26},"token":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096},"fingerprint":{"type":["string"],"minLength":19,"maxLength":19},"expiresAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
+  EnterpriseInvitesResult:
+    '{"type":["object"],"additionalProperties":false,"required":["invites","complete"],"properties":{"invites":{"type":["array"],"maxItems":256,"items":{"$ref":"EnterpriseOpenInvite"}},"complete":{"type":["boolean"]}}}',
+  EnterpriseJoinErrorCode:
+    '{"type":["string"],"enum":["invite_token_invalid","enterprise_refused"]}',
+  EnterpriseJoinResult:
+    '{"type":["object"],"additionalProperties":false,"required":["state","enterprise","revision"],"properties":{"state":{"type":["string"],"enum":["joined"]},"enterprise":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991}}}',
   EnterpriseLeaveErrorCode:
     '{"type":["string"],"enum":["enterprise_of_one","enterprise_refused","enterprise_publication_too_large"]}',
   EnterpriseLeaveResult:
     '{"type":["object"],"additionalProperties":false,"required":["state"],"properties":{"state":{"type":["string"],"enum":["leaving"]}}}',
+  EnterpriseMembershipSource:
+    '{"type":["string"],"enum":["token_claim","roster","feed","listing"]}',
+  EnterpriseOpenInvite:
+    '{"type":["object"],"additionalProperties":false,"required":["invite","organizationName","issuedBy","expiresAtMs"],"properties":{"invite":{"type":["string"],"minLength":26,"maxLength":26},"organizationName":{"type":["string"],"minLength":1,"maxLength":64},"issuedBy":{"anyOf":[{"$ref":"EnterpriseInviteIssuer"},{"type":["null"]}]},"expiresAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991}}}',
   EnterpriseOrganization:
     '{"type":["object"],"additionalProperties":false,"required":["organizationId","name","state","yours"],"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"name":{"type":["string"],"minLength":1,"maxLength":64},"state":{"type":["string"],"enum":["joined","leaving","left"]},"yours":{"type":["boolean"]}}}',
+  EnterprisePrepareAdminParams:
+    '{"type":["object"],"additionalProperties":false,"required":["method","params"],"properties":{"method":{"type":["string"],"enum":["enterprise.invite","enterprise.withdrawInvite","enterprise.removeOrg","enterprise.setPolicy","enterprise.setIdentity","enterprise.admins.set"]},"params":{"$ref":"EnterprisePrepareAdminPayload"}}}',
+  EnterprisePrepareAdminPayload:
+    '{"type":["object"],"additionalProperties":false,"required":[],"properties":{"organizationName":{"type":["string"],"minLength":1,"maxLength":64},"expiresAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"invite":{"type":["string"],"minLength":26,"maxLength":26},"organization":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"policy":{"$ref":"OrgRule"},"identity":{"$ref":"EnterpriseIdentitySource"},"admins":{"type":["array"],"minItems":1,"maxItems":64,"items":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128}}}}',
+  EnterprisePrepareAdminResult:
+    '{"type":["object"],"additionalProperties":false,"required":["expectedRevision","nonce","issuer","clientId"],"properties":{"expectedRevision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"nonce":{"type":["string","null"],"minLength":43,"maxLength":43},"issuer":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255},"clientId":{"type":["string"],"minLength":1,"maxLength":255,"x-utf8MaxBytes":255}}}',
+  EnterpriseRemoveOrgParams:
+    '{"type":["object"],"additionalProperties":false,"required":["organization","expectedRevision"],"properties":{"organization":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"expectedRevision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"idToken":{"type":["string"],"minLength":1,"maxLength":8192,"x-utf8MaxBytes":8192}}}',
+  EnterpriseRevisionResult:
+    '{"type":["object"],"additionalProperties":false,"required":["revision"],"properties":{"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991}}}',
   EnterpriseRole: '{"type":["string"],"enum":["admin","member"]}',
+  EnterpriseSetIdentityParams:
+    '{"type":["object"],"additionalProperties":false,"required":["identity","expectedRevision"],"properties":{"identity":{"$ref":"EnterpriseIdentitySource"},"expectedRevision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"idToken":{"type":["string"],"minLength":1,"maxLength":8192,"x-utf8MaxBytes":8192}}}',
+  EnterpriseSetPolicyParams:
+    '{"type":["object"],"additionalProperties":false,"required":["policy","expectedRevision"],"properties":{"policy":{"$ref":"OrgRule"},"expectedRevision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"idToken":{"type":["string"],"minLength":1,"maxLength":8192,"x-utf8MaxBytes":8192}}}',
   EnterpriseStatusResult:
     '{"type":["object"],"additionalProperties":false,"required":["enterpriseId","name","ofOne","role","organizations","complete","view"],"properties":{"enterpriseId":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"name":{"type":["string"],"minLength":1,"maxLength":64},"ofOne":{"type":["boolean"]},"role":{"anyOf":[{"$ref":"EnterpriseRole"},{"type":["null"]}]},"organizations":{"type":["array"],"maxItems":1000,"items":{"$ref":"EnterpriseOrganization"}},"complete":{"type":["boolean"]},"view":{"$ref":"EnterpriseViewAge"}}}',
+  EnterpriseTokenParams:
+    '{"type":["object"],"additionalProperties":false,"required":["token"],"properties":{"token":{"type":["string"],"minLength":1,"maxLength":4096,"x-utf8MaxBytes":4096}}}',
   EnterpriseViewAge:
     '{"type":["object"],"additionalProperties":false,"required":["revision","issuedAtMs","ageMs","maxAgeMs","fresh"],"properties":{"revision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"issuedAtMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"ageMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"maxAgeMs":{"type":["integer"],"minimum":0,"maximum":9007199254740991},"fresh":{"type":["boolean"]}}}',
+  EnterpriseWithdrawInviteParams:
+    '{"type":["object"],"additionalProperties":false,"required":["invite","expectedRevision"],"properties":{"invite":{"type":["string"],"minLength":26,"maxLength":26},"expectedRevision":{"type":["integer"],"minimum":1,"maximum":9007199254740991},"idToken":{"type":["string"],"minLength":1,"maxLength":8192,"x-utf8MaxBytes":8192}}}',
   ExistingCredentialResult:
     '{"type":["object"],"additionalProperties":false,"properties":{"credential":{"$ref":"ProductCredentialMetadata"},"secretUnavailable":{"type":["boolean"],"const":true}},"required":["credential","secretUnavailable"]}',
   FileLines:
@@ -2863,7 +2937,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ProductResource:
     '{"type":["object"],"additionalProperties":false,"properties":{"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"id":{"type":["string"],"minLength":1,"maxLength":256}},"required":["organizationId","id"]}',
   ProductSessionReady:
-    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"complete":{"type":["boolean"],"const":true},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":65536},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":331}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","complete","grants","methods"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"version":{"type":["integer"],"const":1},"gatewayId":{"type":["string"],"minLength":1,"maxLength":256},"buildVersion":{"type":["string"],"minLength":1,"maxLength":64},"principalId":{"type":["string"],"minLength":1,"maxLength":256},"organizationId":{"type":["string"],"minLength":1,"maxLength":256},"membershipId":{"type":["string"],"minLength":1,"maxLength":256},"credentialId":{"type":["string"],"minLength":1,"maxLength":256},"audienceId":{"type":["string"],"minLength":1,"maxLength":256},"expiresAt":{"type":["integer","null"],"minimum":0,"maximum":9007199254740991},"complete":{"type":["boolean"],"const":true},"grants":{"type":["array"],"items":{"$ref":"ProductGrant"},"maxItems":65536},"methods":{"type":["array"],"items":{"type":["string"]},"maxItems":342}},"required":["version","gatewayId","buildVersion","principalId","organizationId","membershipId","credentialId","audienceId","expiresAt","complete","grants","methods"]}',
   ProductSurface:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ProductSurfaceKind"},"instance":{"type":["string"],"minLength":1,"maxLength":256}},"required":["kind","instance"]}',
   ProductSurfaceKind: '{"type":["string"],"enum":["panel","web","desktop","cli"]}',

@@ -8,20 +8,23 @@ use nessa_auth::domain::{
     pairing::DeviceKey, DomainError, GroupId, GroupName, OrganizationId, PrincipalId,
 };
 use nessa_enterprise::application::{
-    ApplyAnswer, AuthorityApply, AuthorityFeed, FeedAnswer, OrgBindAnswer, SignedView,
-    SignedViewCheck,
+    AdminCaller, AdminChange, AdminRelayAnswer, ApplyAnswer, AuthorityAdmin, AuthorityApply,
+    AuthorityFeed, EnterpriseWireCodec, FeedAnswer, JoinAnswer, JoinTarget, OrgBindAnswer,
+    SignedView, SignedViewCheck,
 };
 use nessa_enterprise::domain::{
-    fresh, sibling_facts, Change, ClientId, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne,
-    EnterpriseView, HeldMark, IdentitySource, Issuer, MembershipSource, OrgKeys, OrgName, OrgState,
-    PersonId, PinnedKeys, Refusal, ViewApplied, MAX_ID_BYTES, MAX_NAME_CHARS, MAX_PUBLISHED_PEOPLE,
-    MAX_PUBLISHED_TEAMS, MAX_SUBJECT_BYTES,
+    fresh, sibling_facts, Acceptance, AuthorityTlsRoots, Change, ClientId, Digest, Dropped,
+    EnterpriseId, EnterpriseName, EnterpriseOfOne, EnterpriseView, HeldMark, IdentitySource,
+    InviteRef, Issuer, JoiningPeople, JoiningPerson, MembershipSource, OrgKeys, OrgName, OrgState,
+    PersonId, PinnedKeys, Refusal, Revision, ViewApplied, MAX_ID_BYTES, MAX_NAME_CHARS,
+    MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_SUBJECT_BYTES,
 };
 use std::collections::{BTreeMap, BTreeSet};
 use std::sync::{Arc, Mutex, PoisonError};
 use std::time::Duration;
 
 pub const MAX_STATUS_ORGANIZATIONS: usize = 1_000;
+pub const MAX_OPEN_INVITES: usize = 256;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Offered {
@@ -36,9 +39,16 @@ pub enum Freshness {
     TooOld,
 }
 
+pub struct SavedPins {
+    pinned: PinnedKeys,
+    view: Option<EnterpriseView>,
+    tls_root: Option<Digest>,
+}
+
 struct Held {
     pinned: PinnedKeys,
     view: Option<EnterpriseView>,
+    tls_root: Option<Digest>,
 }
 
 pub struct ViewCache {
@@ -49,7 +59,11 @@ pub struct ViewCache {
 impl ViewCache {
     pub fn new(pinned: PinnedKeys, check: Arc<dyn SignedViewCheck>) -> Self {
         Self {
-            held: Mutex::new(Held { pinned, view: None }),
+            held: Mutex::new(Held {
+                pinned,
+                view: None,
+                tls_root: None,
+            }),
             check,
         }
     }
@@ -61,6 +75,19 @@ impl ViewCache {
 
     pub fn held(&self) -> Option<EnterpriseView> {
         self.with(|held| held.view.clone())
+    }
+
+    pub fn enterprise(&self) -> EnterpriseId {
+        self.with(|held| held.pinned.enterprise().clone())
+    }
+
+    pub fn tls_roots(&self, fallback: Digest) -> AuthorityTlsRoots {
+        self.with(|held| {
+            held.view
+                .as_ref()
+                .map(|view| view.authority_tls_roots().clone())
+                .unwrap_or_else(|| AuthorityTlsRoots::single(held.tls_root.unwrap_or(fallback)))
+        })
     }
 
     pub fn mark(&self) -> Option<HeldMark> {
@@ -104,6 +131,22 @@ impl ViewCache {
 
     pub fn cross_org_open(&self, now_ms: u64) -> bool {
         self.freshness(now_ms) == Freshness::Fresh
+    }
+
+    pub fn swap_pins(&self, pinned: PinnedKeys, tls_root: Option<Digest>) -> SavedPins {
+        self.with(|held| SavedPins {
+            pinned: std::mem::replace(&mut held.pinned, pinned),
+            view: held.view.take(),
+            tls_root: std::mem::replace(&mut held.tls_root, tls_root),
+        })
+    }
+
+    pub fn restore(&self, saved: SavedPins) {
+        self.with(|held| {
+            held.pinned = saved.pinned;
+            held.view = saved.view;
+            held.tls_root = saved.tls_root;
+        });
     }
 }
 
@@ -243,6 +286,18 @@ impl EnterpriseLink {
 
     pub fn cache(&self) -> &Arc<ViewCache> {
         &self.cache
+    }
+
+    pub fn own(&self) -> &OwnFacts {
+        &self.own
+    }
+
+    pub fn swap_pins(&self, pinned: PinnedKeys, tls_root: Option<Digest>) -> SavedPins {
+        self.cache.swap_pins(pinned, tls_root)
+    }
+
+    pub fn restore_pins(&self, saved: SavedPins) {
+        self.cache.restore(saved);
     }
 
     pub fn trust(&self) -> SiblingTrust {
@@ -487,10 +542,63 @@ pub fn status_of(
     })
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InspectedInvite {
+    pub enterprise: EnterpriseId,
+    pub enterprise_name: String,
+    pub organization_name: String,
+    pub expires_at_ms: u64,
+    pub authority_origin: String,
+    pub fingerprint: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InspectInviteError {
+    InvalidToken,
+    Unavailable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum JoinOutcome {
+    Joined {
+        enterprise: EnterpriseId,
+        revision: Revision,
+    },
+    InviteTokenInvalid,
+    Refused(Refusal),
+    Unavailable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RepinOutcome {
+    Repinned { revision: Revision },
+    InviteTokenInvalid,
+    Unavailable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OpenInvite {
+    pub invite: InviteRef,
+    pub organization_name: String,
+    pub issued_by: Option<(PersonId, String)>,
+    pub expires_at_ms: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PreparedAdmin {
+    pub expected_revision: Revision,
+    pub nonce: Option<String>,
+    pub issuer: String,
+    pub client_id: String,
+}
+
 pub struct LinkedOrganization {
     pub link: Arc<EnterpriseLink>,
     pub registry: Arc<dyn OrganizationRegistry>,
     pub fence: Arc<dyn RegistryFence>,
+    pub codec: Option<Arc<dyn EnterpriseWireCodec>>,
+    pub join_target: Option<Arc<dyn JoinTarget>>,
+    pub admin_relay: Option<Arc<dyn AuthorityAdmin>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -501,6 +609,224 @@ pub enum Asked {
 }
 
 impl LinkedOrganization {
+    pub fn inspect_invite(&self, raw_token: &str) -> Result<InspectedInvite, InspectInviteError> {
+        let Some(codec) = &self.codec else {
+            return Err(InspectInviteError::Unavailable);
+        };
+        let token = codec
+            .decode_invite_token(raw_token)
+            .ok_or(InspectInviteError::InvalidToken)?;
+        Ok(InspectedInvite {
+            enterprise: token.enterprise.clone(),
+            enterprise_name: token.enterprise_name.as_str().to_owned(),
+            organization_name: token.organization_name.as_str().to_owned(),
+            expires_at_ms: token.expires_at_ms.get(),
+            authority_origin: token.authority.origin().as_str().to_owned(),
+            fingerprint: token.fingerprint().as_str().to_owned(),
+        })
+    }
+
+    pub async fn local_person(&self, principal: &PrincipalId) -> Option<PersonId> {
+        let view = self.link.cache().held()?;
+        let snapshot = self
+            .registry
+            .snapshot(self.link.organization())
+            .await
+            .ok()?;
+        let listed = members_of(
+            &view,
+            self.link.organization(),
+            self.link.own(),
+            &snapshot.people,
+        );
+        listed.listed.get(principal).cloned()
+    }
+
+    pub async fn join(&self, raw_token: &str) -> JoinOutcome {
+        let Some(codec) = &self.codec else {
+            return JoinOutcome::Unavailable;
+        };
+        let Some(token) = codec.decode_invite_token(raw_token) else {
+            return JoinOutcome::InviteTokenInvalid;
+        };
+        let Some(target) = &self.join_target else {
+            return JoinOutcome::Unavailable;
+        };
+        let Ok(_steady) = self.fence.steady().await else {
+            return JoinOutcome::Unavailable;
+        };
+        let mut lane = self.link.lane.lock().await;
+        let _ = self.link.pass(&mut lane, self.registry.as_ref()).await;
+        let Some(view) = self.link.cache().held() else {
+            return JoinOutcome::Unavailable;
+        };
+        let identity = view.identity();
+        let mut joining = Vec::new();
+        for person_record in view.people() {
+            let binding = person_record
+                .bindings()
+                .find(|binding| {
+                    binding.issuer == identity.issuer && binding.client == identity.client
+                })
+                .or_else(|| person_record.bindings().next());
+            if let Some(binding) = binding {
+                joining.push(JoiningPerson {
+                    person: person_record.id().clone(),
+                    binding: binding.clone(),
+                });
+            }
+        }
+        let Ok(people) = JoiningPeople::new(joining) else {
+            return JoinOutcome::Unavailable;
+        };
+        let acceptance = Acceptance {
+            invite: token.invite.clone(),
+            enterprise: token.enterprise.clone(),
+            organization: self.link.organization().clone(),
+            current_enterprise: view.enterprise().clone(),
+            keys: self.link.own().keys.clone(),
+            origin: self.link.own().origin.clone(),
+            people,
+        };
+        match target.join(acceptance).await {
+            JoinAnswer::Joined {
+                enterprise,
+                revision,
+            } => {
+                let _ = self.link.swap_pins(
+                    token.pins(self.link.organization().clone()),
+                    Some(*token.authority.tls_root_sha256()),
+                );
+                lane.published = None;
+                let _ = self.link.refresh().await;
+                JoinOutcome::Joined {
+                    enterprise,
+                    revision,
+                }
+            }
+            JoinAnswer::Refused(refusal) => JoinOutcome::Refused(refusal),
+            JoinAnswer::Busy | JoinAnswer::Unreachable => JoinOutcome::Unavailable,
+        }
+    }
+
+    pub async fn repin(&self, raw_token: &str) -> RepinOutcome {
+        let Some(codec) = &self.codec else {
+            return RepinOutcome::Unavailable;
+        };
+        let Some(token) = codec.decode_invite_token(raw_token) else {
+            return RepinOutcome::InviteTokenInvalid;
+        };
+        let _lane = self.link.lane.lock().await;
+        let current_enterprise = self
+            .link
+            .cache()
+            .held()
+            .map(|view| view.enterprise().clone())
+            .unwrap_or_else(|| self.link.cache().enterprise());
+        if current_enterprise != token.enterprise {
+            return RepinOutcome::Unavailable;
+        }
+        let saved = self.link.swap_pins(
+            token.pins(self.link.organization().clone()),
+            Some(*token.authority.tls_root_sha256()),
+        );
+        match self.link.refresh().await {
+            Refreshed::Applied | Refreshed::Kept => match self.link.cache().held() {
+                Some(refreshed) => RepinOutcome::Repinned {
+                    revision: refreshed.revision(),
+                },
+                None => {
+                    self.link.restore_pins(saved);
+                    RepinOutcome::Unavailable
+                }
+            },
+            Refreshed::Dropped(_) | Refreshed::NotHeld | Refreshed::Unreachable => {
+                self.link.restore_pins(saved);
+                RepinOutcome::Unavailable
+            }
+        }
+    }
+
+    pub fn invites(&self) -> Option<Vec<OpenInvite>> {
+        let view = self.link.cache().held()?;
+        Some(
+            view.invites()
+                .iter()
+                .map(|inv| {
+                    let issued_by = inv.issued_by.as_ref().map(|person| {
+                        let name = view
+                            .person(person)
+                            .map(|record| record.display_name().as_str().to_owned())
+                            .unwrap_or_else(|| person.as_str().to_owned());
+                        (person.clone(), name)
+                    });
+                    OpenInvite {
+                        invite: inv.invite.clone(),
+                        organization_name: inv.organization_name.as_str().to_owned(),
+                        issued_by,
+                        expires_at_ms: inv.expires_at_ms.get(),
+                    }
+                })
+                .collect(),
+        )
+    }
+
+    pub fn prepare_admin(&self, change: &AdminChange) -> Option<PreparedAdmin> {
+        let view = self.link.cache().held()?;
+        let expected_revision = view.revision();
+        let issuer = view.identity().issuer.as_str().to_owned();
+        let client_id = view.identity().client.as_str().to_owned();
+        if view.of_one() {
+            return Some(PreparedAdmin {
+                expected_revision,
+                nonce: None,
+                issuer,
+                client_id,
+            });
+        }
+        let audience = self.admin_relay.as_ref()?.authority_origin()?;
+        let codec = self.codec.as_ref()?;
+        let nonce =
+            codec.admin_intent_nonce(view.enterprise(), &audience, change, expected_revision);
+        Some(PreparedAdmin {
+            expected_revision,
+            nonce: Some(nonce),
+            issuer,
+            client_id,
+        })
+    }
+
+    pub async fn relay_admin(
+        &self,
+        expected: Revision,
+        caller: AdminCaller<'_>,
+        change: AdminChange,
+    ) -> AdminRelayAnswer {
+        let Some(view) = self.link.cache().held() else {
+            return AdminRelayAnswer::Unavailable;
+        };
+        let Some(relay) = &self.admin_relay else {
+            return AdminRelayAnswer::Unavailable;
+        };
+        let answer = relay
+            .relay_admin(view.enterprise(), caller, expected, change)
+            .await;
+        if matches!(
+            answer,
+            AdminRelayAnswer::Committed(_) | AdminRelayAnswer::Invited { .. }
+        ) {
+            let _ = self.link.refresh().await;
+        }
+        answer
+    }
+
+    pub fn encode_invite_token(
+        &self,
+        token: &nessa_enterprise::domain::InviteToken,
+    ) -> Option<String> {
+        self.codec.as_ref()?.encode_invite_token(token)
+    }
+
     pub async fn leave(&self, request: LeaveRequest) -> Asked {
         let organization = request.organization.clone();
         let noted = match self.registry.note_leave(request).await {

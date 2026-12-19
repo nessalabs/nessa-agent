@@ -1789,6 +1789,72 @@
       "lane": "requests",
       "result": "EnterpriseLeaveResult"
     },
+    "enterprise.inspectInvite": {
+      "params": "EnterpriseTokenParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "EnterpriseInspectInviteResult"
+    },
+    "enterprise.join": {
+      "params": "EnterpriseTokenParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "EnterpriseJoinResult"
+    },
+    "enterprise.repin": {
+      "params": "EnterpriseTokenParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.invites": {
+      "params": null,
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "EnterpriseInvitesResult"
+    },
+    "enterprise.prepareAdmin": {
+      "params": "EnterprisePrepareAdminParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EnterprisePrepareAdminResult"
+    },
+    "enterprise.invite": {
+      "params": "EnterpriseInviteParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EnterpriseInviteResult"
+    },
+    "enterprise.withdrawInvite": {
+      "params": "EnterpriseWithdrawInviteParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.removeOrg": {
+      "params": "EnterpriseRemoveOrgParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.setPolicy": {
+      "params": "EnterpriseSetPolicyParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.setIdentity": {
+      "params": "EnterpriseSetIdentityParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
+    "enterprise.admins.set": {
+      "params": "EnterpriseAdminsSetParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
     "org.policy.get": {
       "params": null,
       "grant": "conversation.write",

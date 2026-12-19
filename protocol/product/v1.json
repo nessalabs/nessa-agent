@@ -287,6 +287,562 @@
         }
       }
     },
+    "EnterpriseTokenParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["token"],
+      "description": "An invite token handed over by an enterprise admin.",
+      "properties": {
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "x-whole": "crates/nessa-enterprise/src/infrastructure/wire.rs#MAX_INVITE_TOKEN_BYTES",
+          "description": "The invite token string."
+        }
+      }
+    },
+    "EnterpriseInspectInviteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [
+        "enterprise",
+        "enterpriseName",
+        "organizationName",
+        "expiresAtMs",
+        "authorityOrigin",
+        "fingerprint"
+      ],
+      "description": "Result of enterprise.inspectInvite: decoded token fields and fingerprint, with no network call.",
+      "properties": {
+        "enterprise": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES",
+          "description": "The enterprise's id."
+        },
+        "enterpriseName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_NAME_CHARS",
+          "description": "The enterprise's name."
+        },
+        "organizationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_NAME_CHARS",
+          "description": "The name the enterprise gave the invited organization."
+        },
+        "expiresAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the invite expires, Unix milliseconds."
+        },
+        "authorityOrigin": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-utf8MaxBytes": 2048,
+          "x-whole": "crates/nessa-enterprise/src/infrastructure/wire.rs#MAX_ORIGIN_BYTES",
+          "description": "The enterprise authority's HTTP origin."
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 19,
+          "maxLength": 19,
+          "x-whole": "crates/nessa-enterprise/src/domain/invite_token.rs#FINGERPRINT_CHARS",
+          "description": "Short fingerprint of the enterprise id, view key and TLS root for optional comparison."
+        }
+      }
+    },
+    "EnterpriseJoinResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["state", "enterprise", "revision"],
+      "description": "Result of enterprise.join: the organization joined the enterprise.",
+      "properties": {
+        "state": {
+          "type": "string",
+          "enum": ["joined"],
+          "description": "The organization's state in the enterprise."
+        },
+        "enterprise": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES",
+          "description": "The enterprise's id."
+        },
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The enterprise revision at which the join committed."
+        }
+      }
+    },
+    "EnterpriseRevisionResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision"],
+      "description": "An enterprise revision returned by repin or an enterprise admin change.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The enterprise revision."
+        }
+      }
+    },
+    "EnterpriseJoinErrorCode": {
+      "type": "string",
+      "enum": ["invite_token_invalid", "enterprise_refused"],
+      "description": "Why enterprise.inspectInvite, enterprise.join or enterprise.repin was refused, beside EnterpriseErrorCode."
+    },
+    "EnterpriseAdminErrorCode": {
+      "type": "string",
+      "enum": ["enterprise_refused", "enterprise_sign_in_required", "revision_conflict"],
+      "description": "Why an enterprise admin relay method was refused, beside EnterpriseErrorCode."
+    },
+    "EnterpriseInviteIssuer": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["person", "name"],
+      "description": "The person who issued an open enterprise invite.",
+      "properties": {
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES",
+          "description": "The issuer's enterprise person id."
+        },
+        "name": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "description": "The issuer's display name (up to 64 Unicode characters), falling back to their person id (up to 128 ASCII bytes)."
+        }
+      }
+    },
+    "EnterpriseOpenInvite": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["invite", "organizationName", "issuedBy", "expiresAtMs"],
+      "description": "An open invite listed in the held enterprise view.",
+      "properties": {
+        "invite": {
+          "type": "string",
+          "minLength": 26,
+          "maxLength": 26,
+          "x-whole": "crates/nessa-enterprise/src/domain/invite_token.rs#INVITE_REF_CHARS",
+          "description": "The invite's opaque reference, never the bearer invite id."
+        },
+        "organizationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_NAME_CHARS",
+          "description": "The name the enterprise gave the invited organization."
+        },
+        "issuedBy": {
+          "anyOf": [{ "$ref": "#/$defs/EnterpriseInviteIssuer" }, { "type": "null" }],
+          "description": "The enterprise admin who issued the invite, or null when issued by the authority."
+        },
+        "expiresAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the invite expires, Unix milliseconds."
+        }
+      }
+    },
+    "EnterpriseInvitesResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["invites", "complete"],
+      "description": "Result of enterprise.invites: the enterprise's open invites from the held view.",
+      "properties": {
+        "invites": {
+          "type": "array",
+          "maxItems": 256,
+          "x-whole": "crates/nessa-gateway/src/enterprise/application.rs#MAX_OPEN_INVITES",
+          "items": { "$ref": "#/$defs/EnterpriseOpenInvite" },
+          "description": "Open invites in the held enterprise view."
+        },
+        "complete": {
+          "type": "boolean",
+          "description": "False when the held view lists more open invites than fit in one response."
+        }
+      }
+    },
+    "EnterpriseMembershipSource": {
+      "type": "string",
+      "enum": ["token_claim", "roster", "feed", "listing"],
+      "description": "How the enterprise's sign-in source determines membership."
+    },
+    "EnterpriseIdentitySource": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["issuer", "client", "membership"],
+      "description": "An enterprise's sign-in source.",
+      "properties": {
+        "issuer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_SUBJECT_BYTES",
+          "description": "The OIDC issuer URL."
+        },
+        "client": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_SUBJECT_BYTES",
+          "description": "The OIDC client id."
+        },
+        "membership": { "$ref": "#/$defs/EnterpriseMembershipSource" }
+      }
+    },
+    "EnterprisePrepareAdminPayload": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": [],
+      "description": "The method-specific parameters for the enterprise admin change to prepare, without expectedRevision or idToken.",
+      "properties": {
+        "organizationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_NAME_CHARS",
+          "description": "The invited organization's name, for enterprise.invite."
+        },
+        "expiresAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the invite expires in Unix milliseconds, for enterprise.invite."
+        },
+        "invite": {
+          "type": "string",
+          "minLength": 26,
+          "maxLength": 26,
+          "x-whole": "crates/nessa-enterprise/src/domain/invite_token.rs#INVITE_REF_CHARS",
+          "description": "The open invite's opaque reference, for enterprise.withdrawInvite."
+        },
+        "organization": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "x-whole": "crates/nessa-auth/src/domain/identifiers.rs#MAX_IDENTIFIER_BYTES",
+          "description": "The organization's id, for enterprise.removeOrg."
+        },
+        "policy": { "$ref": "#/$defs/OrgRule" },
+        "identity": { "$ref": "#/$defs/EnterpriseIdentitySource" },
+        "admins": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ENTERPRISE_ADMINS",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "x-utf8MaxBytes": 128,
+            "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES"
+          },
+          "description": "The enterprise person ids of the enterprise admins, for enterprise.admins.set."
+        }
+      }
+    },
+    "EnterprisePrepareAdminParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["method", "params"],
+      "description": "Ask the gateway for the expected revision and OIDC nonce for an enterprise admin change.",
+      "properties": {
+        "method": {
+          "type": "string",
+          "enum": [
+            "enterprise.invite",
+            "enterprise.withdrawInvite",
+            "enterprise.removeOrg",
+            "enterprise.setPolicy",
+            "enterprise.setIdentity",
+            "enterprise.admins.set"
+          ],
+          "description": "The enterprise admin method to prepare."
+        },
+        "params": { "$ref": "#/$defs/EnterprisePrepareAdminPayload" }
+      }
+    },
+    "EnterprisePrepareAdminResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["expectedRevision", "nonce", "issuer", "clientId"],
+      "description": "Result of enterprise.prepareAdmin: revision and OIDC nonce (null in an enterprise of one) for an admin change.",
+      "properties": {
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The enterprise revision the change must commit against."
+        },
+        "nonce": {
+          "type": ["string", "null"],
+          "minLength": 43,
+          "maxLength": 43,
+          "x-whole": "crates/nessa-enterprise/src/infrastructure/caller_proof.rs#ADMIN_INTENT_NONCE_CHARS",
+          "description": "Base64url admin intent nonce for the OIDC ID token, or null in an enterprise of one."
+        },
+        "issuer": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_SUBJECT_BYTES",
+          "description": "The enterprise's OIDC issuer."
+        },
+        "clientId": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 255,
+          "x-utf8MaxBytes": 255,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_SUBJECT_BYTES",
+          "description": "The enterprise's OIDC client id."
+        }
+      }
+    },
+    "EnterpriseInviteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["organizationName", "expiresAtMs", "expectedRevision"],
+      "description": "Issue an invite for an organization to join the enterprise.",
+      "properties": {
+        "organizationName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_NAME_CHARS",
+          "description": "The name for the invited organization."
+        },
+        "expiresAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the invite expires, Unix milliseconds."
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The enterprise revision the change must commit against."
+        },
+        "idToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "x-utf8MaxBytes": 8192,
+          "x-whole": "crates/nessa-enterprise/src/infrastructure/wire.rs#MAX_SESSION_BYTES",
+          "description": "The OIDC ID token proving the admin's intent in a served enterprise."
+        }
+      }
+    },
+    "EnterpriseInviteResult": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["revision", "invite", "token", "fingerprint", "expiresAtMs"],
+      "description": "Result of enterprise.invite: the new invite token and fingerprint.",
+      "properties": {
+        "revision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The enterprise revision at which the invite committed."
+        },
+        "invite": {
+          "type": "string",
+          "minLength": 26,
+          "maxLength": 26,
+          "x-whole": "crates/nessa-enterprise/src/domain/invite_token.rs#INVITE_REF_CHARS",
+          "description": "The invite's opaque reference."
+        },
+        "token": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 4096,
+          "x-utf8MaxBytes": 4096,
+          "x-whole": "crates/nessa-enterprise/src/infrastructure/wire.rs#MAX_INVITE_TOKEN_BYTES",
+          "description": "The bearer invite token to hand over to the invited organization's admin."
+        },
+        "fingerprint": {
+          "type": "string",
+          "minLength": 19,
+          "maxLength": 19,
+          "x-whole": "crates/nessa-enterprise/src/domain/invite_token.rs#FINGERPRINT_CHARS",
+          "description": "Short fingerprint of the enterprise id, view key and TLS root."
+        },
+        "expiresAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When the invite expires, Unix milliseconds."
+        }
+      }
+    },
+    "EnterpriseWithdrawInviteParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["invite", "expectedRevision"],
+      "description": "Withdraw an open enterprise invite by its InviteRef.",
+      "properties": {
+        "invite": {
+          "type": "string",
+          "minLength": 26,
+          "maxLength": 26,
+          "x-whole": "crates/nessa-enterprise/src/domain/invite_token.rs#INVITE_REF_CHARS",
+          "description": "The open invite's opaque reference."
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The enterprise revision the change must commit against."
+        },
+        "idToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "x-utf8MaxBytes": 8192,
+          "x-whole": "crates/nessa-enterprise/src/infrastructure/wire.rs#MAX_SESSION_BYTES",
+          "description": "The OIDC ID token proving the admin's intent in a served enterprise."
+        }
+      }
+    },
+    "EnterpriseRemoveOrgParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["organization", "expectedRevision"],
+      "description": "Remove a member organization from the enterprise.",
+      "properties": {
+        "organization": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 256,
+          "x-utf8MaxBytes": 256,
+          "x-whole": "crates/nessa-auth/src/domain/identifiers.rs#MAX_IDENTIFIER_BYTES",
+          "description": "The organization's id."
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The enterprise revision the change must commit against."
+        },
+        "idToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "x-utf8MaxBytes": 8192,
+          "x-whole": "crates/nessa-enterprise/src/infrastructure/wire.rs#MAX_SESSION_BYTES",
+          "description": "The OIDC ID token proving the admin's intent in a served enterprise."
+        }
+      }
+    },
+    "EnterpriseSetPolicyParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["policy", "expectedRevision"],
+      "description": "Set the enterprise's default organization policy.",
+      "properties": {
+        "policy": { "$ref": "#/$defs/OrgRule" },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The enterprise revision the change must commit against."
+        },
+        "idToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "x-utf8MaxBytes": 8192,
+          "x-whole": "crates/nessa-enterprise/src/infrastructure/wire.rs#MAX_SESSION_BYTES",
+          "description": "The OIDC ID token proving the admin's intent in a served enterprise."
+        }
+      }
+    },
+    "EnterpriseSetIdentityParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["identity", "expectedRevision"],
+      "description": "Set the enterprise's sign-in source.",
+      "properties": {
+        "identity": { "$ref": "#/$defs/EnterpriseIdentitySource" },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The enterprise revision the change must commit against."
+        },
+        "idToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "x-utf8MaxBytes": 8192,
+          "x-whole": "crates/nessa-enterprise/src/infrastructure/wire.rs#MAX_SESSION_BYTES",
+          "description": "The OIDC ID token proving the admin's intent in a served enterprise."
+        }
+      }
+    },
+    "EnterpriseAdminsSetParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["admins", "expectedRevision"],
+      "description": "Replace the enterprise's list of enterprise admins.",
+      "properties": {
+        "admins": {
+          "type": "array",
+          "minItems": 1,
+          "maxItems": 64,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ENTERPRISE_ADMINS",
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 128,
+            "x-utf8MaxBytes": 128,
+            "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES"
+          },
+          "description": "The enterprise person ids of the enterprise admins."
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The enterprise revision the change must commit against."
+        },
+        "idToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "x-utf8MaxBytes": 8192,
+          "x-whole": "crates/nessa-enterprise/src/infrastructure/wire.rs#MAX_SESSION_BYTES",
+          "description": "The OIDC ID token proving the admin's intent in a served enterprise."
+        }
+      }
+    },
     "SharedResourceRef": {
       "type": "object",
       "additionalProperties": false,
@@ -852,7 +1408,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 331,
+          "maxItems": 342,
           "description": "Registered product methods; permission is checked for every command."
         }
       },
@@ -7877,16 +8433,74 @@
       "additionalProperties": false,
       "description": "What a browser review asks. site is the site a remembered allow would cover, exactly as the gateway saves it. sites lists, for browser_tabs, the sites whose tabs the agent would see. tab and document name the tab and the page the step is checked against. url is the page browser_navigate would open, without query or fragment. steps are browser_act's steps in order.",
       "properties": {
-        "tool": { "$ref": "#/$defs/ConversationBrowserTool", "description": "The browser tool asked for." },
-        "site": { "type": "string", "minLength": 1, "maxLength": 253, "x-utf8MaxBytes": 253, "description": "The site a remembered allow would cover." },
-        "sites": { "type": "array", "maxItems": 64, "items": { "type": "string", "minLength": 1, "maxLength": 253, "x-utf8MaxBytes": 253 }, "description": "For browser_tabs: the sites whose tabs would be shown." },
-        "tab": { "type": "string", "minLength": 1, "maxLength": 64, "x-utf8MaxBytes": 64, "description": "The tab the step is about." },
-        "document": { "type": "string", "minLength": 1, "maxLength": 64, "x-utf8MaxBytes": 64, "description": "The page the step is checked against." },
-        "request": { "type": "string", "minLength": 1, "maxLength": 128, "x-utf8MaxBytes": 128, "description": "For browser_navigate and browser_act: the effect's request id, under which the host keeps what the card showed." },
-        "url": { "type": "string", "minLength": 1, "maxLength": 2048, "x-utf8MaxBytes": 2048, "description": "For browser_navigate: the page to open, without query or fragment." },
-        "steps": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/ConversationBrowserStep" }, "description": "For browser_act: the steps, in order." },
-        "tabs": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/ConversationBrowserTab" }, "description": "For browser_read, browser_screenshot and browser_tabs: the tabs the agent would be shown, as the gateway's tab listing gives them." },
-        "tabsOmitted": { "type": "integer", "minimum": 1, "maximum": 4294967295, "description": "Tabs the agent would also be shown that tabs leaves out." }
+        "tool": {
+          "$ref": "#/$defs/ConversationBrowserTool",
+          "description": "The browser tool asked for."
+        },
+        "site": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253,
+          "x-utf8MaxBytes": 253,
+          "description": "The site a remembered allow would cover."
+        },
+        "sites": {
+          "type": "array",
+          "maxItems": 64,
+          "items": {
+            "type": "string",
+            "minLength": 1,
+            "maxLength": 253,
+            "x-utf8MaxBytes": 253
+          },
+          "description": "For browser_tabs: the sites whose tabs would be shown."
+        },
+        "tab": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The tab the step is about."
+        },
+        "document": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The page the step is checked against."
+        },
+        "request": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "description": "For browser_navigate and browser_act: the effect's request id, under which the host keeps what the card showed."
+        },
+        "url": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 2048,
+          "x-utf8MaxBytes": 2048,
+          "description": "For browser_navigate: the page to open, without query or fragment."
+        },
+        "steps": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/ConversationBrowserStep" },
+          "description": "For browser_act: the steps, in order."
+        },
+        "tabs": {
+          "type": "array",
+          "maxItems": 16,
+          "items": { "$ref": "#/$defs/ConversationBrowserTab" },
+          "description": "For browser_read, browser_screenshot and browser_tabs: the tabs the agent would be shown, as the gateway's tab listing gives them."
+        },
+        "tabsOmitted": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Tabs the agent would also be shown that tabs leaves out."
+        }
       },
       "required": ["tool"]
     },
@@ -7895,14 +8509,31 @@
       "additionalProperties": false,
       "description": "One tab a browser card shows: its cleaned title, at most 120 characters, and its site.",
       "properties": {
-        "title": { "type": "string", "maxLength": 480, "x-utf8MaxBytes": 480, "description": "The tab's cleaned title, clipped." },
-        "site": { "type": "string", "minLength": 1, "maxLength": 253, "x-utf8MaxBytes": 253, "description": "The tab's site." }
+        "title": {
+          "type": "string",
+          "maxLength": 480,
+          "x-utf8MaxBytes": 480,
+          "description": "The tab's cleaned title, clipped."
+        },
+        "site": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 253,
+          "x-utf8MaxBytes": 253,
+          "description": "The tab's site."
+        }
       },
       "required": ["title", "site"]
     },
     "ConversationBrowserTool": {
       "type": "string",
-      "enum": ["browser_tabs", "browser_read", "browser_screenshot", "browser_navigate", "browser_act"],
+      "enum": [
+        "browser_tabs",
+        "browser_read",
+        "browser_screenshot",
+        "browser_navigate",
+        "browser_act"
+      ],
       "description": "One of Nessa's browser tools."
     },
     "ConversationBrowserStep": {
@@ -7910,12 +8541,41 @@
       "additionalProperties": false,
       "description": "One browser_act step. element is the element number from the agent's last read. text is what would be typed or chosen, at most 120 characters, omitted counting the characters left out. key is the key a press sends. deltaY is a scroll's pixels, positive down.",
       "properties": {
-        "kind": { "$ref": "#/$defs/ConversationBrowserStepKind", "description": "What the step does." },
-        "element": { "type": "integer", "minimum": 1, "maximum": 4294967295, "description": "The element number from the last read." },
-        "text": { "type": "string", "maxLength": 480, "x-utf8MaxBytes": 480, "description": "What would be typed or chosen, clipped." },
-        "omitted": { "type": "integer", "minimum": 1, "maximum": 4294967295, "description": "Characters of text left out." },
-        "key": { "type": "string", "minLength": 1, "maxLength": 64, "x-utf8MaxBytes": 64, "description": "The key a press sends." },
-        "deltaY": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647, "description": "A scroll's pixels, positive down." }
+        "kind": {
+          "$ref": "#/$defs/ConversationBrowserStepKind",
+          "description": "What the step does."
+        },
+        "element": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "The element number from the last read."
+        },
+        "text": {
+          "type": "string",
+          "maxLength": 480,
+          "x-utf8MaxBytes": 480,
+          "description": "What would be typed or chosen, clipped."
+        },
+        "omitted": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 4294967295,
+          "description": "Characters of text left out."
+        },
+        "key": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-utf8MaxBytes": 64,
+          "description": "The key a press sends."
+        },
+        "deltaY": {
+          "type": "integer",
+          "minimum": -2147483648,
+          "maximum": 2147483647,
+          "description": "A scroll's pixels, positive down."
+        }
       },
       "required": ["kind"]
     },
