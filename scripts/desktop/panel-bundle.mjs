@@ -71,7 +71,7 @@ export function panelBuildArguments({ target, debug }) {
   ]
 }
 
-export function devPanelBuildArguments(target) {
+export function devPanelBuildArguments({ target, release } = {}) {
   return [
     "build",
     "-p",
@@ -79,6 +79,7 @@ export function devPanelBuildArguments(target) {
     "--bin",
     PANEL_BINARY,
     "--no-default-features",
+    ...(release ? ["--release"] : []),
     ...(target ? ["--target", target] : []),
   ]
 }

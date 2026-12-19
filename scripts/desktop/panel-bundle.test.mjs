@@ -73,10 +73,14 @@ test("a panel Info.plist without a dict is refused", () => {
 })
 
 test("a dev run builds the helper for the target tauri dev was given", () => {
-  assert.deepEqual(devPanelBuildArguments("aarch64-apple-darwin").slice(-2), [
+  assert.deepEqual(devPanelBuildArguments({ target: "aarch64-apple-darwin" }).slice(-2), [
     "--target",
     "aarch64-apple-darwin",
   ])
+  assert.deepEqual(
+    devPanelBuildArguments({ release: true, target: "aarch64-apple-darwin" }).slice(-3),
+    ["--release", "--target", "aarch64-apple-darwin"],
+  )
 })
 
 test("the helper is staged and packaged under the effective cargo target directory", () => {

@@ -55,7 +55,7 @@ try {
   const panel = spawnSync(
     "cargo",
     devPanelBuildArguments(
-      parseBuildArguments(splitRunnerArguments(process.argv.slice(2)).own).target,
+      parseBuildArguments(splitRunnerArguments(process.argv.slice(2)).own),
     ),
     {
       env: environment,

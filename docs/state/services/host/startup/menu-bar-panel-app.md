@@ -130,7 +130,9 @@ newest number. When the connection closes, because Nessa quit or crashed, the
 copy goes back to "not connected": not above setup, no update (the page
 takes an offered update's notice down), and gateway startup unmanaged, which sends the page back to its own readiness probe. The panel applies
 each change and tells its page about it in one turn, so an older close cannot
-overtake a newer offer. It remembers the setup count per run of Nessa, so the
+overtake a newer offer; every message from a connection is handled in that same
+turn, after checking that the connection is still the current one, so a late
+progress or failure from an old Nessa cannot touch a newer one's install. It remembers the setup count per run of Nessa, so the
 same Nessa reconnecting does not announce a setup twice, and when the same
 Nessa returns while the panel was waiting on an install, the first state says
 whether that install is still running; if not, the page is told it stopped.

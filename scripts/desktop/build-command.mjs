@@ -92,6 +92,7 @@ export function parseBuildArguments(args) {
     stage: optionValue(args, "--stage"),
     target: optionValue(args, "--target", "-t"),
     bundles: optionValue(args, "--bundles", "-b"),
+    release: args.includes("--release") || args.includes("-r"),
   }
 }
 

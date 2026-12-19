@@ -206,9 +206,12 @@ impl Shared {
     }
 
     fn received(&self, generation: u64, message: ToPanel) {
+        let _turn = self.publication();
+        if !self.current(generation) {
+            return;
+        }
         match message {
             ToPanel::State { state } => {
-                let _turn = self.publication();
                 let applied = self.state(generation, state);
                 if applied.install_lost {
                     self.host.update_failed(INSTALL_ENDED_UNLINKED);
@@ -291,9 +294,12 @@ impl Shared {
 
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let (outbox, mut inbox) = mpsc::unbounded_channel::<ToNessa>();
-        let applied = self.connected(generation, outbox, hello.nessa.session);
-        if applied.install_lost {
-            self.host.update_failed(NESSA_RESTARTED);
+        {
+            let _turn = self.publication();
+            let applied = self.connected(generation, outbox, hello.nessa.session);
+            if applied.install_lost {
+                self.host.update_failed(NESSA_RESTARTED);
+            }
         }
         tauri::async_runtime::spawn(async move {
             while let Some(message) = inbox.recv().await {
@@ -303,9 +309,7 @@ impl Shared {
             }
         });
         while let Ok(Some(message)) = socket::read_line::<_, ToPanel>(&mut reader).await {
-            if self.current(generation) {
-                self.received(generation, message);
-            }
+            self.received(generation, message);
         }
         {
             let _turn = self.publication();
@@ -319,6 +323,7 @@ impl Shared {
         tauri::async_runtime::spawn(async move {
             nessa_timer::clock::sleep(INSTALL_GRACE).await;
             if let Some(shared) = shared.upgrade() {
+                let _turn = shared.publication();
                 if shared.generation.load(Ordering::SeqCst) == generation && shared.install_lost() {
                     shared.host.update_failed(NESSA_CLOSED);
                 }

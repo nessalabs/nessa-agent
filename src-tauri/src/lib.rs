@@ -303,7 +303,7 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                     if role == app_link::Role::Nessa
                         && matches!(refusal, startup::StartupRefusal::InstallRequired)
                     {
-                        startup::offer_install(app.handle(), &stage, executable.as_deref());
+                        startup::offer_install(app.handle(), &stage, own_executable.as_deref());
                     }
                     if role == app_link::Role::Panel {
                         app.handle().exit(1);
