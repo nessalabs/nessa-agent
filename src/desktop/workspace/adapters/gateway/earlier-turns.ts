@@ -433,9 +433,11 @@ export function withEarlier(view: ConversationView, held: EarlierTurns): ViewWit
   const reachedStart = held.forks !== undefined && !earlier
   const handoffs = view.handoffs.filter((handoff) => handoff.kind !== "fork")
   const listedPlans = new Map((view.plans ?? []).map((plan) => [plan.executionId, plan]))
+  const listed = new Set(view.messages.map((message) => message.executionId))
   const plans = messages.flatMap((message) => {
-    const plan =
-      listedPlans.get(message.executionId) ?? held.plans?.get(message.executionId)
+    const plan = listed.has(message.executionId)
+      ? listedPlans.get(message.executionId)
+      : held.plans?.get(message.executionId)
     return plan ? [plan] : []
   })
   return {
