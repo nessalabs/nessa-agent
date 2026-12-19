@@ -111,6 +111,10 @@ pick and a note.
 
 Disposition: direct model.
 
+Bounds: two asks (three, with notes, passes 5,000 states, over the probe
+runner's limit), and a note is typed only before the first hold, so a note
+after an Undo is not modelled; the viewer tests cover that order.
+
 Excluded: the hold's length (any length keeps the rules), the page's drawing,
 and question pages, whose answer goes when the last page is decided, as the
 [Needs you viewer](needs-you-viewer.md) says.

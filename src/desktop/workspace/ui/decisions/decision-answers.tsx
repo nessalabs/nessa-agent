@@ -32,6 +32,7 @@ import {
   questionAnswer,
   viewerReducer,
   type SendOutcomeWord,
+  type SentMessage,
   type ViewerEvent,
   type ViewerState,
 } from "../../model/decisions-viewer"
@@ -142,14 +143,18 @@ export function DecisionAnswersProvider({
   }, [change, listed])
 
   const confirm = useCallback(
-    async (sessionId: string, askId: string, text: string) => {
+    async (sessionId: string, askId: string, message: SentMessage) => {
       const decisions = await readNow(sessionId)
       const outcome = decisions?.find((one) => one.ask.askId === askId)?.outcome
-      return outcome?.state === "decided" &&
-        outcome.settledBy !== "auto_pick" &&
-        outcome.text === text.trim()
-        ? ("sent" as const)
-        : ("unconfirmed" as const)
+      const words = message.text.trim()
+      const landed = message.returning
+        ? outcome?.state === "returned" &&
+          outcome.settledBy === "pill" &&
+          outcome.reason === words
+        : outcome?.state === "decided" &&
+          outcome.settledBy !== "auto_pick" &&
+          outcome.text === words
+      return landed ? ("sent" as const) : ("unconfirmed" as const)
     },
     [readNow],
   )
@@ -163,9 +168,7 @@ export function DecisionAnswersProvider({
       async (sessionId, item, messageId, delivered) => {
         const message = pendingAnswer(read(), sessionId, item, messageId)
         if (!message) return
-        const outcome = await (delivered
-          ? confirm(sessionId, item, message.text)
-          : "unknown")
+        const outcome = await (delivered ? confirm(sessionId, item, message) : "unknown")
         if (lifetime.signal.aborted) return
         change({
           type: "retired",
@@ -202,7 +205,11 @@ export function DecisionAnswersProvider({
           messageText(row) === text.trim(),
       )
       if (retryId !== undefined && !retry) return Promise.resolve(false)
-      const message = { id: retry?.id ?? crypto.randomUUID(), text }
+      const message: SentMessage = {
+        id: retry?.id ?? crypto.randomUUID(),
+        text,
+        ...(returning ? { returning } : {}),
+      }
       const { before, after } = change({
         type: "send",
         sessionId,
@@ -239,7 +246,9 @@ export function DecisionAnswersProvider({
       ).then(async (result) => {
         if (!result || lifetime.signal.aborted) return false
         const word =
-          result === "sent" ? await confirm(sessionId, askId, text) : outcomeWords[result]
+          result === "sent"
+            ? await confirm(sessionId, askId, message)
+            : outcomeWords[result]
         if (lifetime.signal.aborted) return false
         change({
           type: "settled",

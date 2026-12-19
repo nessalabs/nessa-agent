@@ -64,6 +64,7 @@ export interface ViewerState {
 export interface SentMessage {
   readonly id: string
   readonly text: string
+  readonly returning?: true
 }
 
 export interface ViewerTarget {

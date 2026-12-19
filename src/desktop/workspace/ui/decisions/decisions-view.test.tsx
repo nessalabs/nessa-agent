@@ -108,7 +108,10 @@ async function open(
     decisions: async (sessionId) => {
       const item = sessions.find((row) => row.id === sessionId)?.ask
       const sent = sends(source)
-        .map(([, message]) => message as { sessionId: string; text: string })
+        .map(
+          ([, message]) =>
+            message as { sessionId: string; text: string; returnsAsk?: true },
+        )
         .filter((message) => message.sessionId === sessionId)
         .at(-1)
       if (!item || !sent) return []
@@ -116,12 +119,19 @@ async function open(
         {
           ask: item,
           askedAtMs: 1,
-          outcome: {
-            state: "decided",
-            settledBy: "chat" as const,
-            atMs: 2,
-            text: sent.text,
-          },
+          outcome: sent.returnsAsk
+            ? {
+                state: "returned" as const,
+                settledBy: "pill" as const,
+                atMs: 2,
+                reason: sent.text.trim(),
+              }
+            : {
+                state: "decided" as const,
+                settledBy: "chat" as const,
+                atMs: 2,
+                text: sent.text,
+              },
         },
       ]
     },
@@ -1292,6 +1302,12 @@ it("[DPILL-009|test|rethink-from-pill] R opens Rethink, and Send holds it as a r
     expectedAskId: "one",
     returnsAsk: true,
   })
+  expect(view().querySelector("[data-decisions-failure]")).toBeNull()
+  expect(
+    view()
+      .querySelector("[data-decisions-decide]")
+      ?.getAttribute("data-decisions-decide"),
+  ).toBe("two")
 })
 
 it("[DPILL-009|test|empty-rethink-refused] sends no Rethink without words, and Esc drops it", async () => {

@@ -138,6 +138,11 @@ export default story(
           .waitFor({ state: "visible", timeout: STEP_MS })
       })
       const back = await outcome(wrong, "returned")
+      assert.equal(
+        await page.locator(`${chat.decisionsView} [data-decisions-failure]`).count(),
+        0,
+        "the window counts the return as sent, not unconfirmed",
+      )
       assert.equal(back?.state, "returned")
       assert.equal(back?.settledBy, "pill")
       assert.equal(back?.state === "returned" ? back.reason : undefined, words)
