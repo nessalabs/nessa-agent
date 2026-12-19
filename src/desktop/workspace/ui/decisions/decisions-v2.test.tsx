@@ -814,3 +814,27 @@ it("[DSCR-012|test|rethink-mic] Rethink takes the person's spoken words into its
     "It is Monday, not Friday.",
   )
 })
+
+it("[DSCR-012|test|rethink-mic] spoken words that land after Rethink was left do not replace the answer picked since", async () => {
+  const call = new FakeCall()
+  let land = () => {}
+  call.heard = new Promise((resolve) => {
+    land = resolve
+  })
+  await open({ call })
+  await click("[data-decisions-rethink]")
+  await click("[data-decisions-mic]")
+  await click("[data-decisions-mic]")
+  await act(async () => {
+    find('[data-decisions-own="rethink"]').dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    )
+  })
+  await act(async () => settle(10))
+  expect(document.querySelector('[data-decisions-own="rethink"]')).toBeNull()
+  await click('[data-decisions-choice="No one"]')
+  await act(async () => land())
+  await act(async () => settle(10))
+  expect(document.querySelector('[data-decisions-own="rethink"]')).toBeNull()
+  expect(find('[data-decisions-option="No one"]').dataset.picked).toBe("true")
+})

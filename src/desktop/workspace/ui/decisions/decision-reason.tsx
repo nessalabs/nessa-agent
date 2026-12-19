@@ -10,14 +10,25 @@ export function useDictation(onText: (text: string) => void) {
   const [held, setHeld] = useState<Dictation>()
   const latest = useRef(onText)
   latest.current = onText
-  useEffect(() => () => held?.cancel(), [held])
+  const stopping = useRef<Dictation | undefined>(undefined)
+  useEffect(
+    () => () => {
+      if (stopping.current === held) stopping.current = undefined
+      held?.cancel()
+    },
+    [held],
+  )
   if (!source) return undefined
   const toggle = () => {
     if (!held) {
       setHeld(source.dictate())
       return
     }
+    if (stopping.current === held) return
+    stopping.current = held
     void held.stop().then((text) => {
+      if (stopping.current !== held) return
+      stopping.current = undefined
       setHeld(undefined)
       if (text.trim()) latest.current(text.trim())
     })
