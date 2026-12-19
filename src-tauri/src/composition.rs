@@ -201,6 +201,7 @@ impl HostDependencies {
         stage: String,
         browser_commands: crate::preview_pane::BrowserCommands,
         manages_gateway: bool,
+        place: crate::app_link::NessaPlace,
     ) -> Result<Self, StartupRefusal> {
         let config_root = local_data::config_root(app, &stage);
         let settings: Arc<dyn SettingsStore> = Arc::new(SettingsFile::at(config_root.clone()));
@@ -245,6 +246,7 @@ impl HostDependencies {
         let installed_apps = crate::installed_apps::native_installed_apps(
             app,
             &stage,
+            place.folder.as_deref(),
             crate::installed_apps::GatewayPlace {
                 stage: service_configuration.stage().to_owned(),
                 data_dir: service_configuration
@@ -303,10 +305,10 @@ impl HostDependencies {
         let gateway = if cfg!(debug_assertions) || !manages_gateway {
             None
         } else {
-            let runtime = app
-                .path()
-                .resource_dir()
-                .map_err(|error| StartupRefusal::Resources(error.to_string()))?
+            let runtime = place
+                .resources
+                .clone()
+                .map_err(StartupRefusal::Resources)?
                 .join("runtime");
             let clock = Arc::new(SystemMonotonicClock);
             let platform = gateway::infrastructure::platform_context(home)
@@ -366,9 +368,10 @@ impl HostDependencies {
                         .join(if cfg!(windows) { "nessa.exe" } else { "nessa" })
                 })
         } else {
-            app.path()
-                .resource_dir()
-                .map_err(|error| StartupRefusal::Resources(error.to_string()))?
+            place
+                .resources
+                .clone()
+                .map_err(StartupRefusal::Resources)?
                 .join("runtime")
                 .join(if cfg!(windows) { "nessa.exe" } else { "nessa" })
         };

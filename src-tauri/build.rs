@@ -35,6 +35,10 @@ fn main() {
         verify_frontend_stage(&known, &stage);
     }
     println!("cargo:rustc-env=NESSA_BUNDLE_STAGE={stage}");
+    let (config, override_config) = tauri_config();
+    let product = build_stage::product_name(config, override_config.as_deref())
+        .unwrap_or_else(|error| panic!("desktop bundle has no product name: {error}"));
+    println!("cargo:rustc-env=NESSA_PRODUCT_NAME={product}");
     if env::var("CARGO_CFG_TARGET_OS").as_deref() == Ok("macos") {
         println!("cargo:rustc-link-arg=-mmacosx-version-min=14.0");
     }
@@ -146,6 +150,13 @@ fn verify_frontend_stage(known: &BTreeSet<String>, bundle: &str) {
 }
 
 fn frontend_stage_record() -> PathBuf {
+    let (config, override_config) = tauri_config();
+    build_stage::frontend_stage_record(config, override_config.as_deref()).unwrap_or_else(|error| {
+        panic!("desktop bundle has no valid frontend stage record: {error}")
+    })
+}
+
+fn tauri_config() -> (Value, Option<String>) {
     let target = env::var("TARGET").expect("Cargo must provide TARGET to the build script");
     let target = Target::from_triple(&target);
     let current_dir = env::current_dir().expect("desktop crate directory must be available");
@@ -154,10 +165,7 @@ fn frontend_stage_record() -> PathBuf {
     for path in config_paths {
         println!("cargo:rerun-if-changed={}", path.display());
     }
-    let override_config = env::var("TAURI_CONFIG").ok();
-    build_stage::frontend_stage_record(config, override_config.as_deref()).unwrap_or_else(|error| {
-        panic!("desktop bundle has no valid frontend stage record: {error}")
-    })
+    (config, env::var("TAURI_CONFIG").ok())
 }
 
 fn environment_stage(name: &str) -> Option<String> {

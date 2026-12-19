@@ -161,6 +161,16 @@ Nessa linking again keeps the install in flight. Each answer goes back only on
 the connection its ask came in on. The panel's error screen restarts or
 quits the panel itself.
 
+Both apps find what Nessa ships through one place, `app_link::NessaPlace`,
+made once at startup from the running executable: Nessa's resources (the
+`runtime` folder with the `nessa` executable the gateway, vault and SSH hosts
+run) and the folder holding Nessa's executables (where `nessa-app-host` sits).
+The panel's own resource folder is never used for them: on macOS the helper's
+`Resources` holds only its icon, so it reads the enclosing app's
+`Contents/Resources`; on Linux Tauri names the resource folder after the
+product, so the panel asks for Nessa's (`NESSA_PRODUCT_NAME`, taken from the
+effective Tauri config at build time) rather than its own.
+
 Launching the other app's executable is only for starting it: Nessa launches
 the panel when it cannot connect, and the panel launches Nessa for **Open
 Nessa app** when Nessa is not connected.

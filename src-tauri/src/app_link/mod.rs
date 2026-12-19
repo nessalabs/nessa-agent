@@ -238,13 +238,7 @@ pub fn other_executables(own: &Path, to: Role) -> Vec<PathBuf> {
             .join("Contents/MacOS")
             .join(PANEL_BUNDLE_EXECUTABLE)],
         (Role::Panel, None) => vec![directory.join(format!("{PANEL_BINARY}{suffix}"))],
-        (Role::Nessa, Some(contents)) => contents
-            .parent()
-            .filter(|bundle| bundle.file_name().is_some_and(|name| name == PANEL_BUNDLE))
-            .and_then(Path::parent)
-            .filter(|items| items.ends_with("Library/LoginItems"))
-            .and_then(Path::parent)
-            .and_then(Path::parent)
+        (Role::Nessa, Some(contents)) => enclosing_contents(contents)
             .map(|outer| vec![outer.join("MacOS").join(NESSA_BUNDLE_EXECUTABLE)])
             .unwrap_or_default(),
         (Role::Nessa, None) => vec![
@@ -252,6 +246,40 @@ pub fn other_executables(own: &Path, to: Role) -> Vec<PathBuf> {
             directory.join(format!("{NESSA_BINARY}{suffix}")),
         ],
     }
+}
+
+#[derive(Clone, Debug)]
+pub struct NessaPlace {
+    pub resources: Result<PathBuf, String>,
+    pub folder: Option<PathBuf>,
+}
+
+pub fn nessa_folder(own: &Path, role: Role) -> Option<PathBuf> {
+    match role {
+        Role::Nessa => own.parent().map(Path::to_path_buf),
+        Role::Panel => other_executables(own, Role::Nessa)
+            .first()
+            .and_then(|nessa| nessa.parent())
+            .map(Path::to_path_buf),
+    }
+}
+
+pub fn shared_resources(own: Option<&Path>, nessa_resources: PathBuf) -> PathBuf {
+    own.and_then(Path::parent)
+        .and_then(mac_contents)
+        .and_then(enclosing_contents)
+        .map(|outer| outer.join("Resources"))
+        .unwrap_or(nessa_resources)
+}
+
+fn enclosing_contents(contents: &Path) -> Option<&Path> {
+    contents
+        .parent()
+        .filter(|bundle| bundle.file_name().is_some_and(|name| name == PANEL_BUNDLE))
+        .and_then(Path::parent)
+        .filter(|items| items.ends_with("Library/LoginItems"))
+        .and_then(Path::parent)
+        .and_then(Path::parent)
 }
 
 fn mac_contents(directory: &Path) -> Option<&Path> {
@@ -476,6 +504,58 @@ mod tests {
                 std::env::consts::EXE_SUFFIX
             ))]
         );
+    }
+
+    #[test]
+    fn both_roles_find_the_folder_that_holds_nessa() {
+        let helper = Path::new(
+            "/Applications/Nessa.app/Contents/Library/LoginItems/Nessa Panel.app/Contents/MacOS/Nessa Panel",
+        );
+        assert_eq!(
+            nessa_folder(helper, Role::Panel),
+            Some(PathBuf::from("/Applications/Nessa.app/Contents/MacOS"))
+        );
+        assert_eq!(
+            nessa_folder(Path::new("/usr/bin/nessa-panel"), Role::Panel),
+            Some(PathBuf::from("/usr/bin"))
+        );
+        assert_eq!(
+            nessa_folder(
+                Path::new("/Applications/Nessa.app/Contents/MacOS/Nessa"),
+                Role::Nessa
+            ),
+            Some(PathBuf::from("/Applications/Nessa.app/Contents/MacOS"))
+        );
+        assert_eq!(
+            nessa_folder(
+                Path::new("/tmp/Nessa Panel.app/Contents/MacOS/Nessa Panel"),
+                Role::Panel
+            ),
+            None
+        );
+    }
+
+    #[test]
+    fn the_helper_reads_shared_resources_from_the_enclosing_app() {
+        let helper = Path::new(
+            "/Applications/Nessa.app/Contents/Library/LoginItems/Nessa Panel.app/Contents/MacOS/Nessa Panel",
+        );
+        let own = PathBuf::from(
+            "/Applications/Nessa.app/Contents/Library/LoginItems/Nessa Panel.app/Contents/Resources",
+        );
+        assert_eq!(
+            shared_resources(Some(helper), own),
+            PathBuf::from("/Applications/Nessa.app/Contents/Resources")
+        );
+
+        let nessa = Path::new("/Applications/Nessa.app/Contents/MacOS/Nessa");
+        let resources = PathBuf::from("/Applications/Nessa.app/Contents/Resources");
+        assert_eq!(shared_resources(Some(nessa), resources.clone()), resources);
+
+        let stray = Path::new("/tmp/Nessa Panel.app/Contents/MacOS/Nessa Panel");
+        let beside = PathBuf::from("/tmp/Nessa Panel.app/Contents/Resources");
+        assert_eq!(shared_resources(Some(stray), beside.clone()), beside);
+        assert_eq!(shared_resources(None, beside.clone()), beside);
     }
 
     #[test]

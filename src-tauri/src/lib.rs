@@ -273,12 +273,18 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
                     desktop_window::DESKTOP_WINDOW,
                 ],
             );
-            let compose = || assemble_host(app.handle(), role, &stage, browser_commands.clone());
-            #[cfg(target_os = "macos")]
-            let executable = std::env::current_exe().ok();
+            let compose = || {
+                assemble_host(
+                    app.handle(),
+                    role,
+                    own_executable.as_deref(),
+                    &stage,
+                    browser_commands.clone(),
+                )
+            };
             #[cfg(target_os = "macos")]
             let composed = launch::compose_macos_launch(
-                executable.as_deref(),
+                own_executable.as_deref(),
                 !cfg!(debug_assertions),
                 startup::StartupRefusal::InstallRequired,
                 compose,
@@ -487,6 +493,7 @@ fn log_process_started() {
 fn assemble_host(
     app: &tauri::AppHandle,
     role: app_link::Role,
+    own_executable: Option<&std::path::Path>,
     stage: &str,
     browser_commands: crate::preview_pane::BrowserCommands,
 ) -> Result<HostDependencies, startup::StartupRefusal> {
@@ -511,11 +518,22 @@ fn assemble_host(
             browser_commands.use_profile(root.join("browser-profile"));
         }
     }
+    let nessa = tauri::PackageInfo {
+        name: env!("NESSA_PRODUCT_NAME").to_owned(),
+        ..app.package_info().clone()
+    };
+    let place = app_link::NessaPlace {
+        resources: tauri::utils::platform::resource_dir(&nessa, &app.env())
+            .map(|resources| app_link::shared_resources(own_executable, resources))
+            .map_err(|error| error.to_string()),
+        folder: own_executable.and_then(|own| app_link::nessa_folder(own, role)),
+    };
     HostDependencies::assemble(
         app,
         stage.to_owned(),
         browser_commands,
         role == app_link::Role::Nessa,
+        place,
     )
 }
 
