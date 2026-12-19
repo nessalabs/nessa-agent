@@ -516,15 +516,16 @@ impl BrowserActs {
         stop: &mut watch::Receiver<bool>,
         ask: impl std::future::Future<Output = BrowserCardAnswer>,
     ) -> Result<Value, String> {
-        let kind = kind_of(effect.tool).ok_or_else(|| "invalid_request".to_owned())?;
-        if effect.tool == BrowserTool::Navigate && effect.url.is_none() {
-            return Err("invalid_request".to_owned());
-        }
-        if effect.tool == BrowserTool::Act && effect.batch.is_none() {
-            return Err("invalid_request".to_owned());
+        let Some(kind) = kind_of(effect.tool) else {
+            return Err(self.refuse_unreserved(&effect, "invalid_request").await);
+        };
+        if (effect.tool == BrowserTool::Navigate && effect.url.is_none())
+            || (effect.tool == BrowserTool::Act && effect.batch.is_none())
+        {
+            return Err(self.refuse_unreserved(&effect, "invalid_request").await);
         }
         if effect.batch.as_ref().is_some_and(ActBatch::read_after) {
-            return Err("read_unavailable".to_owned());
+            return Err(self.refuse_unreserved(&effect, "read_unavailable").await);
         }
         let begun = self
             .session
@@ -541,7 +542,9 @@ impl BrowserActs {
                     closed: false,
                 },
             },
-            Begin::Busy => return Err("request_in_flight".to_owned()),
+            Begin::Busy => {
+                return Err(self.refuse_unreserved(&effect, "request_in_flight").await);
+            }
             Begin::Navigate(outcome) => {
                 return self.replay(&effect, navigate_json(&outcome)).await;
             }
@@ -549,11 +552,14 @@ impl BrowserActs {
                 return self.replay(&effect, act_json(&outcome)).await;
             }
             Begin::Conflict => {
-                return Ok(json!({
+                let value = json!({
                     "outcome": "refused",
                     "requestId": effect.request.as_str(),
                     "reason": "request_conflict",
-                }));
+                });
+                let record = self.record_of(&effect);
+                self.write(&record, BrowserAuditOutcome::Requested).await?;
+                return Ok(self.close(record, value).await);
             }
         };
         self.drive(&effect, &mut guard.flight, access, stop, ask)
@@ -563,7 +569,29 @@ impl BrowserActs {
     async fn replay(&self, effect: &BrowserEffect, value: Value) -> Result<Value, String> {
         let record = self.record_of(effect);
         self.write(&record, BrowserAuditOutcome::Requested).await?;
-        Ok(self.close(record, value).await)
+        let stored = match value.get("outcome").and_then(Value::as_str) {
+            Some("ok") => "delivered",
+            Some("unconfirmed") => "unconfirmed",
+            _ => value
+                .get("reason")
+                .and_then(Value::as_str)
+                .unwrap_or("refused"),
+        };
+        let replayed = BrowserAuditOutcome::Replayed {
+            stored: stored.to_owned(),
+        };
+        Ok(match self.write(&record, replayed).await {
+            Ok(()) => value,
+            Err(_) => unrecorded(value),
+        })
+    }
+
+    async fn refuse_unreserved(&self, effect: &BrowserEffect, code: &str) -> String {
+        let record = self.record_of(effect);
+        if let Err(failed) = self.write(&record, BrowserAuditOutcome::Requested).await {
+            return failed;
+        }
+        self.refuse(record, code.to_owned()).await
     }
 
     async fn drive(
@@ -585,9 +613,15 @@ impl BrowserActs {
             self.release(flight);
             return Err(code);
         }
-        if *stop.borrow() || deadline.has_passed(self.clock.now()) {
-            let value = self.expire(effect, flight, deadline);
-            return Ok(self.close(record, value).await);
+        if *stop.borrow() {
+            return Ok(self
+                .expired(record, effect, flight, deadline, "stopped")
+                .await);
+        }
+        if deadline.has_passed(self.clock.now()) {
+            return Ok(self
+                .expired(record, effect, flight, deadline, "deadline")
+                .await);
         }
         if let Err(code) = self.prepare(effect) {
             self.release(flight);
@@ -625,9 +659,11 @@ impl BrowserActs {
             Ok(grant) => grant,
             Err(refusal) => {
                 self.release(flight);
+                record.policies = refusal.rules();
                 return Err(self.refuse(record, refusal.code().to_owned()).await);
             }
         };
+        let stamped = mode;
         let (grant, sender) = if matches!(grant.basis(), GrantBasis::Review) {
             let asked = BrowserAuditOutcome::ReviewAsked {
                 sites: vec![audit_site(&effect.site)],
@@ -642,8 +678,12 @@ impl BrowserActs {
                 _ = stop.wait_for(|stopped| *stopped) => BrowserCardAnswer::Ended { cause: "stopped" },
                 answer = &mut ask => answer,
             };
+            let late = deadline.has_passed(self.clock.now());
             let (choice, cause, by, rule) = match &answer {
                 BrowserCardAnswer::Allow { by } => (ReviewChoice::Allowed, None, Some(by), None),
+                BrowserCardAnswer::AllowSite { by } if late => {
+                    (ReviewChoice::AllowedAlways, None, Some(by), None)
+                }
                 BrowserCardAnswer::AllowSite { by } => (
                     ReviewChoice::AllowedAlways,
                     None,
@@ -679,9 +719,13 @@ impl BrowserActs {
                 self.release(flight);
                 return Err(code);
             }
-            if deadline.has_passed(self.clock.now()) || choice == ReviewChoice::Ended {
-                let value = self.expire(effect, flight, deadline);
-                return Ok(self.close(record, value).await);
+            if let Some(cause) = cause.filter(|_| choice == ReviewChoice::Ended) {
+                return Ok(self.expired(record, effect, flight, deadline, cause).await);
+            }
+            if late {
+                return Ok(self
+                    .expired(record, effect, flight, deadline, "deadline")
+                    .await);
             }
             let sender = match (choice, by) {
                 (ReviewChoice::Allowed | ReviewChoice::AllowedAlways, Some(by)) => by.principal(),
@@ -695,17 +739,23 @@ impl BrowserActs {
                 }
                 _ => {
                     self.release(flight);
-                    return Err(self.refuse(record, "not_asked".to_owned()).await);
+                    return Err(self.refuse(record, "review_unavailable".to_owned()).await);
                 }
             };
             let Ok(grant) = grant.answer() else {
                 self.release(flight);
-                return Err(self.refuse(record, "not_asked".to_owned()).await);
+                return Err(self.refuse(record, "review_unavailable".to_owned()).await);
             };
             (grant, sender)
         } else {
             (grant, effect.principal)
         };
+        record.policies = grant.record().use_rules().to_vec();
+        record.basis = Some(AuditedBasis::of(grant.basis(), stamped));
+        if let Err(code) = self.write(&record, BrowserAuditOutcome::Granted).await {
+            self.release(flight);
+            return Err(code);
+        }
         let sites = match self.prepare(effect) {
             Ok(sites) => sites,
             Err(code) => {
@@ -717,6 +767,11 @@ impl BrowserActs {
             self.release(flight);
             return Err(self.refuse(record, "browser_unavailable".to_owned()).await);
         };
+        if *stop.borrow() {
+            return Ok(self
+                .expired(record, effect, flight, deadline, "stopped")
+                .await);
+        }
         if let Err(refusal) = recheck_browser_send(
             &grant,
             self.policy.as_ref(),
@@ -736,13 +791,8 @@ impl BrowserActs {
             },
         ) {
             self.release(flight);
+            record.policies = refusal.rules();
             return Err(self.refuse(record, refusal.code().to_owned()).await);
-        }
-        record.policies = grant.record().use_rules().to_vec();
-        record.basis = Some(AuditedBasis::of(grant.basis(), mode));
-        if let Err(code) = self.write(&record, BrowserAuditOutcome::Granted).await {
-            self.release(flight);
-            return Err(code);
         }
         flight.entered = true;
         let request = EffectRequest {
@@ -784,6 +834,33 @@ impl BrowserActs {
             .map_err(|_| "audit_failed".to_owned())
     }
 
+    async fn expired(
+        &self,
+        record: BrowserAuditRecord,
+        effect: &BrowserEffect,
+        flight: &mut Flight,
+        deadline: Deadline,
+        cause: &str,
+    ) -> Value {
+        let value = self.expire(effect, flight, deadline);
+        let ran = self
+            .session
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .ran(&effect.request)
+            .unwrap_or(false);
+        if ran {
+            return self.close(record, value).await;
+        }
+        let refused = BrowserAuditOutcome::Refused {
+            code: cause.to_owned(),
+        };
+        match self.write(&record, refused).await {
+            Ok(()) => value,
+            Err(_) => unrecorded(value),
+        }
+    }
+
     async fn refuse(&self, record: BrowserAuditRecord, code: String) -> String {
         let refused = BrowserAuditOutcome::Refused { code: code.clone() };
         match self.write(&record, refused).await {
@@ -792,7 +869,7 @@ impl BrowserActs {
         }
     }
 
-    async fn close(&self, record: BrowserAuditRecord, mut value: Value) -> Value {
+    async fn close(&self, record: BrowserAuditRecord, value: Value) -> Value {
         let outcome = match value.get("outcome").and_then(Value::as_str) {
             Some("ok") => BrowserAuditOutcome::Delivered,
             Some("unconfirmed") => BrowserAuditOutcome::Unconfirmed {
@@ -809,10 +886,10 @@ impl BrowserActs {
                 code: "browser_refused".to_owned(),
             },
         };
-        if self.write(&record, outcome).await.is_err() {
-            value["auditRecorded"] = json!(false);
+        match self.write(&record, outcome).await {
+            Ok(()) => value,
+            Err(_) => unrecorded(value),
         }
-        value
     }
 
     fn prepare(&self, effect: &BrowserEffect) -> Result<BrowserSiteSet, String> {
@@ -1005,6 +1082,11 @@ impl Drop for BrowserActs {
     }
 }
 
+fn unrecorded(mut value: Value) -> Value {
+    value["auditRecorded"] = json!(false);
+    value
+}
+
 fn audit_site(site: &str) -> String {
     site.split(['?', '#']).next().unwrap_or(site).to_owned()
 }
@@ -1054,7 +1136,7 @@ fn reason_code(reason: nessa_browser_contracts::bridge::Refusal) -> &'static str
     match reason {
         Refusal::DocumentMismatch => "document_mismatch",
         Refusal::TabNotLive => "tab_not_live",
-        Refusal::RevisionNotApplied => "revision_not_applied",
+        Refusal::RevisionNotApplied => "stale_revision",
         Refusal::UnknownTab => "unknown_tab",
         Refusal::RequestConflict => "request_conflict",
         Refusal::EmptyAct => "empty_act",
@@ -1550,6 +1632,10 @@ mod tests {
         assert_eq!(again["outcome"], "ok");
         assert_eq!(asked_host.runs(), 1);
         assert_eq!(asked.load(Ordering::SeqCst), 2);
+        assert!(asked_host.audits().iter().any(|row| row.outcome
+            == BrowserAuditOutcome::Replayed {
+                stored: "delivered".to_owned()
+            }));
 
         for (skipping, basis) in [
             (
@@ -1612,10 +1698,34 @@ mod tests {
             == BrowserAuditOutcome::Refused {
                 code: "mode_changed".to_owned()
             }));
-        assert!(host
-            .audits()
+        let phases: Vec<_> = host.audits().into_iter().map(|row| row.outcome).collect();
+        let granted = phases
             .iter()
-            .all(|row| row.outcome != BrowserAuditOutcome::Granted));
+            .position(|outcome| *outcome == BrowserAuditOutcome::Granted)
+            .unwrap();
+        assert!(matches!(
+            phases.get(granted + 1),
+            Some(BrowserAuditOutcome::Refused { .. })
+        ));
+    }
+
+    #[tokio::test]
+    async fn a_stop_after_the_person_allowed_does_not_run() {
+        let host = host(ask_review(), Arc::new(IdlePermissionRules));
+        let (tx, mut stop) = watch::channel(false);
+        let outcome = host
+            .perform(effect("late-stop", 1), &mut stop, async move {
+                tx.send(true).unwrap();
+                allow(RulePrincipal::Owner)
+            })
+            .await
+            .unwrap();
+        assert_eq!(outcome["outcome"], "unconfirmed");
+        assert_eq!(host.runs(), 0);
+        assert!(host.audits().iter().any(|row| row.outcome
+            == BrowserAuditOutcome::Refused {
+                code: "stopped".to_owned()
+            }));
     }
 
     #[tokio::test]

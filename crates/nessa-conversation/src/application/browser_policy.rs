@@ -87,6 +87,14 @@ pub enum BridgeRefusal {
 }
 
 impl BridgeRefusal {
+    pub fn rules(&self) -> Vec<String> {
+        match self {
+            Self::UseRefused { rules } => rules.clone(),
+            Self::DeniedByRule { rule_id } => vec![rule_id.clone()],
+            _ => Vec::new(),
+        }
+    }
+
     pub fn code(&self) -> &'static str {
         match self {
             Self::AwaitingReview => "awaiting_review",

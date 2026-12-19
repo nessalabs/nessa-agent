@@ -28,7 +28,7 @@ pub(super) fn definitions() -> [Value; 5] {
     [
         json!({
             "name": BrowserTool::Navigate.name(),
-            "description": "Open a page in one browser tab. Nessa asks the person every time, including when the chat is in full access and when a site rule would allow a read. Allow runs it once. Deny does not. There is no always-allow. A passed deadline answers unconfirmed and does not open the page. The same requestId returns the stored answer and does not open it again.",
+            "description": "Open a page in one browser tab. Nessa may ask the person first, depending on the chat's access level and the sites they allowed. A denied ask answers denied and does not open the page. A passed deadline answers unconfirmed and does not open the page. The same requestId returns the stored answer and does not open it again.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -44,7 +44,7 @@ pub(super) fn definitions() -> [Value; 5] {
         }),
         json!({
             "name": BrowserTool::Act.name(),
-            "description": "Click, type, press, scroll, select, or wait in one browser tab. Nessa asks the person every time. Allow runs the steps once. Deny does not. There is no always-allow. A passed deadline answers unconfirmed and does not run the steps. The same requestId returns the stored answer and does not run them again.",
+            "description": "Click, type, press, scroll, select, or wait in one browser tab. Nessa may ask the person first, depending on the chat's access level and the sites they allowed. A denied ask answers denied and does not run the steps. A passed deadline answers unconfirmed and does not run the steps. The same requestId returns the stored answer and does not run them again.",
             "inputSchema": {
                 "type": "object",
                 "properties": {

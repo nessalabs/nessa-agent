@@ -102,12 +102,14 @@ A refused send leaves the stamp and its record as they were.
   skips that tool.
   Required scenarios: host-follows-policy, mode-still-skips
 - **BRIDGE-003**: Remembering, listing, and removing a site rule record the
-  site, the effect change, and who did it. A refused grant writes nothing. A
+  site, the effect change, and who did it. A refused grant writes no rule. A
   refused send keeps the stamp's record. Every browser call, reading or
   acting, writes one audit trail: the card and who answered it, or why it was
   not shown, whether a rule was kept or why not, and the basis the call runs
   on (the card, the access level, or the rule id). An open or act whose basis
-  cannot be written does not run.
+  cannot be written does not run. The stop, the access level and the rule are
+  checked again after that row is written, right before the page is touched.
+  A repeated request id is recorded as a replay of the stored answer.
   Required scenarios: audit-history, call-basis-recorded
 
 ## Plan

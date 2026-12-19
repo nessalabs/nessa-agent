@@ -119,7 +119,10 @@ Every call writes one audit trail, reading and acting alike: the request,
 the card and who answered it (or why it was not shown), whether a rule was
 kept or why it was refused, and, before an open or act runs, the basis it
 runs on (the card, the access level, or the rule id). A basis that cannot be
-written stops the call before it runs. The rule and the access level are the gateway's own, so a change after
+written stops the call before it runs. The basis row comes before the last
+check, so a call refused there reads granted, then refused; the stop, the
+access level and the rule are read after that row, and nothing waits between
+the last check and the send. A repeated request id is recorded as a replay. The rule and the access level are the gateway's own, so a change after
 the send is ordered after it. The host refuses a grant whose revision is not
 the one it has applied. Either revision guard holds on its own. One control
 removes both.

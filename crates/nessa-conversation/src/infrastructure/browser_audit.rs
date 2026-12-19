@@ -59,6 +59,21 @@ fn kept_code(code: &str) -> &str {
     }
 }
 
+fn kept_id(text: &str) -> String {
+    let kept: String = text
+        .chars()
+        .filter(|character| {
+            character.is_ascii_alphanumeric() || *character == '-' || *character == '_'
+        })
+        .take(64)
+        .collect();
+    if kept.is_empty() {
+        "turn".to_owned()
+    } else {
+        kept
+    }
+}
+
 fn kind_of(tool: &str) -> &'static str {
     match tool {
         "browser_navigate" | "browser_act" => "browser_effect",
@@ -132,6 +147,10 @@ fn stored(record: &BrowserAuditRecord) -> Value {
             }),
         ),
         BrowserAuditOutcome::Granted => ("granted", json!({"outcome": "granted"})),
+        BrowserAuditOutcome::Replayed { stored } => (
+            "outcome",
+            json!({"outcome": "replayed", "stored": kept_code(stored)}),
+        ),
         BrowserAuditOutcome::Delivered => ("outcome", json!({"outcome": "delivered"})),
         BrowserAuditOutcome::Refused { code } => (
             "outcome",
@@ -185,10 +204,16 @@ impl BrowserAudit for DurableBrowserAudit {
             BrowserAuditOutcome::Reviewed { .. } => "reviewed",
             BrowserAuditOutcome::Granted => "granted",
             BrowserAuditOutcome::Delivered
+            | BrowserAuditOutcome::Replayed { .. }
             | BrowserAuditOutcome::Refused { .. }
             | BrowserAuditOutcome::Unconfirmed { .. } => "outcome",
         };
-        let id = format!("browser-{}-{phase}", record.operation_id);
+        let id = format!(
+            "browser-{}-{}-{}-{phase}",
+            record.conversation,
+            kept_id(&record.execution),
+            record.operation_id
+        );
         let mut value = stored(&record);
         value["recordId"] = json!(id);
         value["observedAtMs"] = json!(self.clock.unix_milliseconds());

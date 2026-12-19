@@ -52,6 +52,9 @@ pub enum BrowserAuditOutcome {
         rule: Option<Result<(), &'static str>>,
     },
     Granted,
+    Replayed {
+        stored: String,
+    },
     Delivered,
     Refused {
         code: String,
