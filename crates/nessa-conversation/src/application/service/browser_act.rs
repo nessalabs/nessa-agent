@@ -1304,6 +1304,7 @@ impl ConversationService {
             sites: Vec::new(),
             tab: Some(effect.tab.to_string()),
             document: Some(effect.document.to_string()),
+            request: Some(effect.request.as_str().to_owned()),
             url: effect
                 .url
                 .as_ref()

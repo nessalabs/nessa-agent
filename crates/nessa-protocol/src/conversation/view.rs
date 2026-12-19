@@ -582,6 +582,10 @@ pub struct ConversationBrowserAsk {
     pub tab: Option<String>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub document: Option<String>,
+    /// For `browser_navigate` and `browser_act`: the effect's request id, the
+    /// one the host keeps what the card showed under.
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request: Option<String>,
     /// For `browser_navigate`: the page to open, without query or fragment.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub url: Option<String>,

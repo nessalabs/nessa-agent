@@ -7836,6 +7836,7 @@
         "sites": { "type": "array", "maxItems": 64, "items": { "type": "string", "minLength": 1, "maxLength": 253, "x-utf8MaxBytes": 253 }, "description": "For browser_tabs: the sites whose tabs would be shown." },
         "tab": { "type": "string", "minLength": 1, "maxLength": 64, "x-utf8MaxBytes": 64, "description": "The tab the step is about." },
         "document": { "type": "string", "minLength": 1, "maxLength": 64, "x-utf8MaxBytes": 64, "description": "The page the step is checked against." },
+        "request": { "type": "string", "minLength": 1, "maxLength": 128, "x-utf8MaxBytes": 128, "description": "For browser_navigate and browser_act: the effect's request id, under which the host keeps what the card showed." },
         "url": { "type": "string", "minLength": 1, "maxLength": 2048, "x-utf8MaxBytes": 2048, "description": "For browser_navigate: the page to open, without query or fragment." },
         "steps": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/ConversationBrowserStep" }, "description": "For browser_act: the steps, in order." }
       },

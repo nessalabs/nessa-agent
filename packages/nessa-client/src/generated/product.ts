@@ -2970,6 +2970,8 @@ export interface ConversationBrowserAsk {
   tab?: string
   /** The page the step is checked against. */
   document?: string
+  /** For browser_navigate and browser_act: the effect's request id, under which the host keeps what the card showed. */
+  request?: string
   /** For browser_navigate: the page to open, without query or fragment. */
   url?: string
   /** For browser_act: the steps, in order. */
