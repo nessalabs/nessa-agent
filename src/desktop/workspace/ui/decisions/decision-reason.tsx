@@ -100,14 +100,14 @@ export function ReasonDock({
   const field = useRef<HTMLInputElement>(null)
   const kind = step.kind
   useEffect(() => {
-    if (kind === "why") field.current?.focus()
-  }, [kind])
-  useEffect(() => {
     if (kind !== "saved") return
     const timer = window.setTimeout(onDone, 1600)
     return () => window.clearTimeout(timer)
   }, [kind, onDone])
   const [shown, setShown] = useState(false)
+  useEffect(() => {
+    if (shown && kind === "why") field.current?.focus()
+  }, [shown, kind])
   const settled = read.state === "read" && helper !== undefined
   const wanted = helper?.askWhy === true
   const failed = read.state === "failed"

@@ -724,9 +724,9 @@ function DecisionPage({
           words: held.text,
           ...(held.returning ? { back: true as const } : {}),
         }
-      : mode.kind === "own" || mode.kind === "rethink" || mode.kind === "decided"
+      : mode.kind !== "choose" || (draft && "choice" in draft && !draft.fromCall)
         ? undefined
-        : draft && "choice" in draft && draft.fromCall
+        : draft && "choice" in draft
           ? {
               kind: "filled",
               label: ask.choices[draft.choice]?.label ?? "",

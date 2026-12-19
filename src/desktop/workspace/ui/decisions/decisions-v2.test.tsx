@@ -318,6 +318,21 @@ it("[DSCR-003|test|voice-sends-easy-only] a hard-to-undo pick is only filled by 
   expect(sends(source)[0]?.[1]).toMatchObject({ sessionId: "a", text: "Yes one" })
 })
 
+it("[DSCR-003|test|voice-sends-easy-only] a pick the person makes during a call keeps the normal pill, with its note and Send", async () => {
+  const call = new FakeCall()
+  const source = await open({ call })
+  await click("[data-decisions-talk-through]")
+  await act(async () => {
+    find("[data-decisions-view]").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "b", bubbles: true, cancelable: true }),
+    )
+  })
+  expect(document.querySelector('[data-decision-pill="talk"]')).toBeNull()
+  await click("[data-decisions-send]")
+  await act(async () => settle(10))
+  expect(sends(source)[0]?.[1]).toMatchObject({ sessionId: "a" })
+})
+
 it("[DSCR-004|test|transcript-toggle] the transcript opens as a column beside the page from the pill, with what was said", async () => {
   const call = new FakeCall()
   await open({ call })
@@ -345,6 +360,7 @@ it("[DSCR-005|test|why-against-recommendation] after an answer against the recom
   await click("[data-decisions-send]")
   await act(async () => settle(20))
   const why = find<HTMLInputElement>("[data-decisions-why]")
+  expect(document.activeElement).toBe(why)
   expect(why.placeholder).toBe("Why B? (optional, helps the decision helper learn)")
   await type("[data-decisions-why]", "Stopping is cheaper today.")
   await click("[data-decisions-why-save]")
