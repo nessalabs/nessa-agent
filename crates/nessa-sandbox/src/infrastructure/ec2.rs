@@ -6,7 +6,7 @@ pub mod query;
 use std::{sync::Arc, time::Duration};
 
 use async_trait::async_trait;
-use nessa_deployment::DeploymentId;
+use nessa_deployment_core::DeploymentId;
 use sha2::{Digest, Sha256};
 
 pub use nessa_aws::{

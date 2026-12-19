@@ -9,7 +9,7 @@ use std::{
 };
 
 use async_trait::async_trait;
-use nessa_deployment::{CellId, DeploymentId, StoreIncarnation};
+use nessa_deployment_core::{CellId, DeploymentId, StoreIncarnation};
 use nessa_sandbox::{
     application::{
         InstanceState, SandboxError, SandboxProvider, SecretSource, SecretValue, SnapshotRequest,

@@ -1,4 +1,4 @@
-use nessa_deployment::{DeploymentId, StoreIncarnation};
+use nessa_deployment_core::{DeploymentId, StoreIncarnation};
 use nessa_sandbox::{
     egress::DEFAULT_HOSTS, Generation, HostName, InstanceKey, InstanceNonce, RunId, SandboxId,
     SandboxIdError,

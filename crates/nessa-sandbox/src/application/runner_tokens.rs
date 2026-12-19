@@ -1,6 +1,6 @@
 use std::{fmt, sync::Arc, time::Duration};
 
-use nessa_deployment::{CellId, DeploymentId, StoreIncarnation};
+use nessa_deployment_core::{CellId, DeploymentId, StoreIncarnation};
 use nessa_protocol::sandbox_runner::{
     BootstrapClaims, Hello, RunnerToken, RunnerTokenKind, SessionClaims,
 };

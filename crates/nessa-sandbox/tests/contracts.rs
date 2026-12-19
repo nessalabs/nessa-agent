@@ -139,10 +139,10 @@ async fn the_secret_store_issuer_refuses_without_an_imported_root() {
     let key = InstanceKey {
         sandbox: nessa_sandbox::SandboxId::for_conversation("0b7c2f4e-1a2b-4c3d-8e9f-a0b1c2d3e4f5")
             .unwrap(),
-        store: nessa_deployment::StoreIncarnation::from_bytes([1; 16]),
+        store: nessa_deployment_core::StoreIncarnation::from_bytes([1; 16]),
         generation: nessa_sandbox::Generation::FIRST,
     };
-    let deployment = nessa_deployment::DeploymentId::new("acme").unwrap();
+    let deployment = nessa_deployment_core::DeploymentId::new("acme").unwrap();
     assert!(matches!(
         issuer.issue(&key, &deployment, WORKLOAD_TTL).await,
         Err(IssueError::RootUnavailable(_))

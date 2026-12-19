@@ -1,7 +1,7 @@
 use std::fmt;
 
-use nessa_deployment::{
-    application::{Applied, Revision},
+use nessa_deployment_core::{
+    Applied, Revision,
     Epoch, Fenced,
 };
 

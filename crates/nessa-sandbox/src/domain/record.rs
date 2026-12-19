@@ -1,4 +1,4 @@
-use nessa_deployment::StoreIncarnation;
+use nessa_deployment_core::StoreIncarnation;
 use nessa_sandbox_core::SandboxRecordCore;
 pub use nessa_sandbox_core::SandboxState;
 

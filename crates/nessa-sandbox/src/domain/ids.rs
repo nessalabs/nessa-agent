@@ -1,6 +1,6 @@
 use std::fmt;
 
-use nessa_deployment::{DeploymentId, StoreIncarnation};
+use nessa_deployment_core::{DeploymentId, StoreIncarnation};
 use nessa_sandbox_core::InstanceKeyCore;
 pub use nessa_sandbox_core::{
     parse_hex, Generation, InstanceNonce, ProviderInstanceId, RunId, SandboxId, SnapshotRef,

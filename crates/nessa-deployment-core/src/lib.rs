@@ -4,10 +4,12 @@ pub mod address;
 pub mod egress;
 pub mod epoch;
 pub mod error;
+pub mod initiator;
 pub mod label;
 pub mod lease;
 pub mod placement;
 pub mod replica;
+pub mod revision;
 pub mod term;
 
 #[cfg(kani)]
@@ -21,7 +23,9 @@ pub use address::{RelayAddress, MAX_ADDRESS_BYTES};
 pub use egress::EgressEndpoint;
 pub use epoch::{Epoch, Fenced};
 pub use error::IdentityError;
+pub use initiator::Initiator;
 pub use label::{CellId, DeploymentId, SlotId, MAX_LABEL_BYTES};
 pub use lease::{trusted_ttl, LeaseBelief, LeaseHolderCore, LeaseKeepAlive, LeaseStateCore};
 pub use replica::{Incarnation, ReplicaId, ReplicaIdCore};
+pub use revision::{Applied, Revision};
 pub use term::{LeaseTerm, StoreIncarnation};

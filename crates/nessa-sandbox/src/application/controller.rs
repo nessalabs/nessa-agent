@@ -6,8 +6,8 @@ use std::{
 };
 
 use async_trait::async_trait;
-use nessa_deployment::{
-    application::{Applied, Revision},
+use nessa_deployment_core::{
+    Applied, Revision,
     CellId, DeploymentId, Epoch, Fenced, StoreIncarnation,
 };
 

@@ -1,6 +1,6 @@
 use std::time::Duration;
 
-use nessa_deployment::StoreIncarnation;
+use nessa_deployment_core::StoreIncarnation;
 use nessa_sandbox_core::lifecycle as core;
 pub use nessa_sandbox_core::lifecycle::{HelloRefusal, ResetRefusal, WakeRefusal};
 

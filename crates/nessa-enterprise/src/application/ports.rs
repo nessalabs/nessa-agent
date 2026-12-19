@@ -7,7 +7,7 @@ use crate::domain::{
 use async_trait::async_trait;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::OrganizationId;
-use nessa_deployment::application::Initiator;
+use nessa_deployment_core::Initiator;
 
 pub trait EnterprisePolicyEvaluator: Send + Sync {
     fn evaluate(&self, actor: &Actor, change: &Change, record: &EnterpriseRecord) -> bool;

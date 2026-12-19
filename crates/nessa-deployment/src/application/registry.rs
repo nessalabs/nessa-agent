@@ -1,4 +1,5 @@
 use crate::Epoch;
+pub use nessa_deployment_core::{Applied, Revision};
 use std::fmt;
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -14,30 +15,10 @@ impl RegistryScope {
     }
 }
 
-#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
-pub struct Revision(u64);
-
-impl Revision {
-    pub fn new(value: u64) -> Self {
-        Self(value)
-    }
-
-    pub fn get(self) -> u64 {
-        self.0
-    }
-}
-
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct StoredDocument {
     pub revision: Revision,
     pub body: Vec<u8>,
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum Applied {
-    Committed(Revision),
-    Conflict,
-    Deposed,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

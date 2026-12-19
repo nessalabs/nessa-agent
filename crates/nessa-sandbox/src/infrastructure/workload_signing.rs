@@ -1,6 +1,6 @@
 use std::time::{Duration, UNIX_EPOCH};
 
-use nessa_deployment::DeploymentId;
+use nessa_deployment_core::DeploymentId;
 use rcgen::{
     BasicConstraints, CertificateParams, DnType, ExtendedKeyUsagePurpose, IsCa, Issuer, KeyPair,
     KeyUsagePurpose, SigningKey,

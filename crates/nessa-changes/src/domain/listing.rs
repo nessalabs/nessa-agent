@@ -1,39 +1,12 @@
 use super::blob::{hex, ObjectId};
 use super::path::RepoPath;
+use nessa_projection_core::guide::ListingView;
+use nessa_projection_core::listing::normalize_entries;
+pub use nessa_projection_core::listing::{
+    ChangeVersion, ChangedStatus, Totals, GITLINK_MODE, MAX_LISTED_FILES, MAX_PATH_BYTES,
+    MAX_UNTRACKED_FILES,
+};
 use sha2::{Digest, Sha256};
-use std::fmt;
-
-/// The most files one listing names; past it the listing is truncated.
-pub const MAX_LISTED_FILES: usize = 2000;
-/// The most untracked files one listing reads; past it the listing is
-/// truncated.
-pub const MAX_UNTRACKED_FILES: usize = 500;
-/// The longest path a listing names; a longer one is left out and the
-/// listing is truncated.
-pub const MAX_PATH_BYTES: usize = 1024;
-/// The mode of a gitlink: a submodule, or a nested repository.
-pub const GITLINK_MODE: u32 = 0o160_000;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Hash)]
-pub enum ChangedStatus {
-    Added,
-    Modified,
-    Deleted,
-    Renamed,
-    Submodule,
-}
-
-impl ChangedStatus {
-    pub const fn as_str(self) -> &'static str {
-        match self {
-            Self::Added => "added",
-            Self::Modified => "modified",
-            Self::Deleted => "deleted",
-            Self::Renamed => "renamed",
-            Self::Submodule => "submodule",
-        }
-    }
-}
 
 /// What the working tree holds at a changed path now.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -90,39 +63,6 @@ impl ChangedFile {
     }
 }
 
-/// The identity of one listing: lowercase hex SHA-256 of the base commit and
-/// its rows. Two listings with the same version list the same files at the
-/// same contents; a version says nothing about which listing is newer.
-#[derive(Debug, Clone, PartialEq, Eq, Hash)]
-pub struct ChangeVersion(String);
-
-impl ChangeVersion {
-    pub fn parse(text: &str) -> Option<Self> {
-        let ok = text.len() == 64
-            && text
-                .bytes()
-                .all(|byte| byte.is_ascii_digit() || (b'a'..=b'f').contains(&byte));
-        ok.then(|| Self(text.to_owned()))
-    }
-
-    pub fn as_str(&self) -> &str {
-        &self.0
-    }
-}
-
-impl fmt::Display for ChangeVersion {
-    fn fmt(&self, f: &mut fmt::Formatter<'_>) -> fmt::Result {
-        f.write_str(&self.0)
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct Totals {
-    pub files: u64,
-    pub additions: u64,
-    pub deletions: u64,
-}
-
 /// What changed in a repository against its base, as one listing saw it.
 /// Only [`Listing::new`] makes one, so only it makes a version.
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -146,18 +86,12 @@ impl Listing {
         mut files: Vec<ChangedFile>,
         truncated: bool,
     ) -> Self {
-        files.sort_by(|a, b| a.path.cmp(&b.path));
-        files.dedup_by(|later, earlier| later.path == earlier.path);
-        let before = files.len();
-        files.retain(|file| {
-            file.path.as_str().len() <= MAX_PATH_BYTES
-                && file
-                    .old_path
-                    .as_ref()
-                    .is_none_or(|old| old.as_str().len() <= MAX_PATH_BYTES)
-        });
-        let truncated = truncated || files.len() < before || files.len() > MAX_LISTED_FILES;
-        files.truncate(MAX_LISTED_FILES);
+        let truncated = normalize_entries(
+            &mut files,
+            truncated,
+            |file| file.path.as_str(),
+            |file| file.old_path.as_ref().map(RepoPath::as_str),
+        );
         let version = version_of(scope, base_commit.as_ref(), &files, truncated);
         Self {
             base_commit,
@@ -191,17 +125,24 @@ impl Listing {
     }
 
     pub fn totals(&self) -> Totals {
-        self.files.iter().fold(
-            Totals {
-                files: self.files.len() as u64,
-                ..Totals::default()
-            },
-            |totals, file| Totals {
-                additions: totals.additions + file.additions,
-                deletions: totals.deletions + file.deletions,
-                ..totals
-            },
+        Totals::accumulate(
+            self.files.len(),
+            self.files.iter().map(|file| (file.additions, file.deletions)),
         )
+    }
+}
+
+impl ListingView for Listing {
+    fn version(&self) -> &ChangeVersion {
+        Listing::version(self)
+    }
+
+    fn status_of(&self, path: &str) -> Option<ChangedStatus> {
+        self.file(path).map(|file| file.status)
+    }
+
+    fn file_paths(&self) -> impl Iterator<Item = &str> {
+        self.files.iter().map(|file| file.path.as_str())
     }
 }
 
@@ -245,5 +186,5 @@ fn version_of(
         };
         field(&mut hash, &new);
     }
-    ChangeVersion(hex(hash.finalize()))
+    ChangeVersion::parse(&hex(hash.finalize())).expect("SHA-256 hex is 64 lowercase hex digits")
 }

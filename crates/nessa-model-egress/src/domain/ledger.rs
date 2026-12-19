@@ -1,6 +1,6 @@
 use nessa_agent_launch::protocol::{OriginKind, Payer};
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_deployment::{Epoch, StoreIncarnation};
+use nessa_deployment_core::{Epoch, StoreIncarnation};
 
 use super::budget::CostMicros;
 

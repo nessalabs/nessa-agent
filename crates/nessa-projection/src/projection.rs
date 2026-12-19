@@ -261,21 +261,7 @@ fn unfinished_not_live(snapshot: &SessionSnapshot, live_here: &HashSet<String>) 
         .collect()
 }
 
-/// A view's place in the committed history ([`Projection::committed_cursor`]).
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct CommittedCursor {
-    /// The stored history's incarnation; positions compare only within one.
-    pub incarnation: String,
-    /// The committed position the view was folded through.
-    pub position: u64,
-    /// The history's head as that read observed it.
-    pub observed_head: u64,
-    /// How far the read this view last answered downloaded: at least
-    /// `position` when that read replaced the view, less when it was behind
-    /// the view and refused. A reader of a stale view compares it, not
-    /// `position`, to tell a read that got further from one that got nowhere.
-    pub read_through: u64,
-}
+pub use nessa_projection_core::cursor::CommittedCursor;
 
 /// Stored semantic facts are changed through their projection-owned operations.
 /// External callers can inspect the immutable view but cannot revise it directly.
@@ -454,11 +440,7 @@ fn starts_turn(record: &InvocationRecord) -> bool {
             .any(|event| event.stage == InvocationStage::Injected && event.target.is_some())
 }
 pub fn clipped(value: &str, bytes: usize) -> String {
-    let mut end = value.len().min(bytes);
-    while !value.is_char_boundary(end) {
-        end -= 1;
-    }
-    value[..end].to_owned()
+    nessa_projection_core::slice::clipped(value, bytes).to_owned()
 }
 /// The execution a steering record targets, and at which of its event
 /// offsets. Both are saved at admission, before the record is injected: text
@@ -487,37 +469,18 @@ fn injected_place(record: &InvocationRecord, restarted: bool) -> Option<(&str, u
     let target = record.ending()?.target.as_ref()?;
     Some((target.as_str(), record.target_event_offset.unwrap_or(0)))
 }
-/// The rows that leave the window when the message at `index` does, oldest
-/// first: the message, and every listed message that joined its turn. A
-/// joined message's ending is the turn it joined (MIDTURN-003), and its reply
-/// is placed inside that turn, so the window lists the two together or
-/// neither: a joined message kept without its turn reads as never ending
-/// (MIDTURN-008).
-fn leaving_together(messages: &[ConversationMessage], index: usize) -> Vec<usize> {
-    let host = messages[index].execution_id.as_str();
-    messages
-        .iter()
-        .enumerate()
-        .filter(|(at, message)| *at == index || message.steering_target.as_deref() == Some(host))
-        .map(|(at, _)| at)
-        .collect()
-}
-/// The oldest row the window may give up: not one that `stays`, nor one that
-/// joined a turn that stays, since the two leave together. The running turn
-/// stays: it is what a person stops by its id
-/// (`the_running_turn_stays_listed_past_the_recent_message_window`).
-fn oldest_leaving(
+fn window_rows(
     messages: &[ConversationMessage],
     stays: impl Fn(&ConversationMessage) -> bool,
-) -> Option<usize> {
-    messages.iter().position(|message| {
-        !stays(message)
-            && !message.steering_target.as_deref().is_some_and(|target| {
-                messages
-                    .iter()
-                    .any(|listed| listed.execution_id == target && stays(listed))
-            })
-    })
+) -> Vec<nessa_projection_core::window::WindowRow<&'_ str>> {
+    messages
+        .iter()
+        .map(|message| nessa_projection_core::window::WindowRow {
+            id: message.execution_id.as_str(),
+            steering_target: message.steering_target.as_deref(),
+            stays: stays(message),
+        })
+        .collect()
 }
 /// The rows the window gives up next: the oldest that may go with what
 /// joined it, or when every row stays (the running turn and what joined it
@@ -527,30 +490,12 @@ fn giving_up(
     messages: &[ConversationMessage],
     stays: impl Fn(&ConversationMessage) -> bool,
 ) -> Vec<usize> {
-    if let Some(oldest) = oldest_leaving(messages, stays) {
-        return leaving_together(messages, oldest);
-    }
-    messages
-        .iter()
-        .position(|message| message.steering_target.is_some())
-        .or((!messages.is_empty()).then_some(0))
-        .into_iter()
-        .collect()
+    nessa_projection_core::window::giving_up(&window_rows(messages, stays))
 }
 /// Listed messages whose joined turn the window does not list, oldest first:
 /// after a fold, those that joined a turn older than the records folded in.
 fn strays(messages: &[ConversationMessage]) -> Vec<usize> {
-    messages
-        .iter()
-        .enumerate()
-        .filter(|(_, message)| {
-            message
-                .steering_target
-                .as_deref()
-                .is_some_and(|target| !messages.iter().any(|listed| listed.execution_id == target))
-        })
-        .map(|(at, _)| at)
-        .collect()
+    nessa_projection_core::window::stray_rows(&window_rows(messages, |_| false))
 }
 /// Removes `rows` (oldest first) from `view`, calling `gone` with each row as
 /// it leaves. Rows that start the list are read again as earlier turns; any
@@ -560,12 +505,12 @@ fn cut_rows(
     rows: &[usize],
     mut gone: impl FnMut(&mut ConversationView, ConversationMessage),
 ) {
-    for (n, at) in rows.iter().enumerate() {
-        if *at == n {
-            view.earlier = true;
-        } else {
-            view.truncated = true;
-        }
+    let flags = nessa_projection_core::window::classify_cut(rows);
+    if flags.earlier {
+        view.earlier = true;
+    }
+    if flags.truncated {
+        view.truncated = true;
     }
     for at in rows.iter().rev() {
         let message = view.messages.remove(*at);
@@ -1153,7 +1098,10 @@ impl Projection {
                         nessa_sdk::application::agent_execution::sessions::published_files(
                             &snapshot.artifacts,
                         );
-                    published[published.len().saturating_sub(MAX_VIEW_ARTIFACTS)..]
+                    published[nessa_projection_core::window::tail_window_start(
+                        published.len(),
+                        MAX_VIEW_ARTIFACTS,
+                    )..]
                         .iter()
                         .map(|record| ConversationArtifact::view_of(*record))
                         .collect()
@@ -1166,7 +1114,10 @@ impl Projection {
                     u32::try_from(published.len()).unwrap_or(u32::MAX)
                 }),
                 notes: snapshot.map_or_else(Vec::new, |snapshot| {
-                    let shown = snapshot.notes.len().saturating_sub(MAX_VIEW_NOTES);
+                    let shown = nessa_projection_core::window::tail_window_start(
+                        snapshot.notes.len(),
+                        MAX_VIEW_NOTES,
+                    );
                     snapshot.notes[shown..]
                         .iter()
                         .zip(&snapshot.note_states()[shown..])
@@ -1174,7 +1125,11 @@ impl Projection {
                         .collect()
                 }),
                 handoffs: snapshot.map_or_else(Vec::new, |snapshot| {
-                    snapshot.handoffs[snapshot.handoffs.len().saturating_sub(MAX_VIEW_HANDOFFS)..]
+                    let start = nessa_projection_core::window::tail_window_start(
+                        snapshot.handoffs.len(),
+                        MAX_VIEW_HANDOFFS,
+                    );
+                    snapshot.handoffs[start..]
                         .iter()
                         .map(records::handoff)
                         .collect()
@@ -1192,9 +1147,11 @@ impl Projection {
             // window would otherwise hide it (`ensure_message` never drops it).
             // The turns between it and the window are then a gap no read of
             // earlier turns fills.
-            for record in
-                &snapshot.invocations[..snapshot.invocations.len().saturating_sub(MAX_MESSAGES)]
-            {
+            let window_start = nessa_projection_core::window::tail_window_start(
+                snapshot.invocations.len(),
+                MAX_MESSAGES,
+            );
+            for record in &snapshot.invocations[..window_start] {
                 if live_here.contains(record.request.execution_id.as_str()) {
                     let restarted = projection
                         .unfinished_at_fold
@@ -1282,14 +1239,36 @@ impl Projection {
         let downloaded = committed.downloaded();
         let observed_head = committed.observed_head();
         let snapshot = committed.snapshot();
-        if let Some((current_incarnation, current_position, current_downloaded, current_head)) =
-            &self.committed_position
-        {
-            if current_incarnation != incarnation
-                || position < *current_position
-                || downloaded < *current_downloaded
-                || observed_head < *current_head
-            {
+        let current = self.committed_position.as_ref().map(
+            |(incarnation, position, downloaded, observed_head)| {
+                (
+                    incarnation.as_str(),
+                    nessa_projection_core::cursor::CursorProgress {
+                        position: *position,
+                        downloaded: *downloaded,
+                        observed_head: *observed_head,
+                    },
+                )
+            },
+        );
+        let next_progress = nessa_projection_core::cursor::CursorProgress {
+            position,
+            downloaded,
+            observed_head,
+        };
+        match nessa_projection_core::cursor::evaluate_cursor_advance(
+            current,
+            incarnation,
+            next_progress,
+        ) {
+            nessa_projection_core::cursor::CursorDecision::Accept => {}
+            nessa_projection_core::cursor::CursorDecision::RejectDifferentIncarnation => {
+                return false;
+            }
+            nessa_projection_core::cursor::CursorDecision::RejectBehind {
+                mark_stale,
+                read_through,
+            } => {
                 // Behind this view in its own history: an earlier read got
                 // further (a receiver let go starts over), so this one does
                 // not replace it. What it saw still holds. A head past the
@@ -1298,12 +1277,9 @@ impl Projection {
                 // has got, so a reader reads on rather than waiting for a
                 // commit that already happened
                 // (`a_read_behind_the_view_that_saw_a_newer_head_marks_it_stale`).
-                if current_incarnation == incarnation {
-                    let moved = observed_head > *current_head;
-                    self.read_through = downloaded;
-                    if moved {
-                        self.transcript_state(ConversationTranscriptState::Stale);
-                    }
+                self.read_through = read_through;
+                if mark_stale {
+                    self.transcript_state(ConversationTranscriptState::Stale);
                 }
                 return false;
             }
@@ -2561,17 +2537,7 @@ pub fn question_entry(key: &str, message: &str) -> ConversationQuestionEntry {
 /// The start of `text`, cut at a character, whose JSON encoding (without its
 /// quotes) takes at most `max` bytes.
 fn clipped_encoded(text: &str, max: usize) -> &str {
-    let mut end = text.len();
-    loop {
-        while !text.is_char_boundary(end) {
-            end -= 1;
-        }
-        let encoded = serde_json::to_string(&text[..end]).map_or(usize::MAX, |e| e.len());
-        if encoded.saturating_sub(2) <= max {
-            return &text[..end];
-        }
-        end -= 1;
-    }
+    nessa_projection_core::slice::clipped_encoded(text, max)
 }
 
 /// What a person is shown of one question the agent's live invocation waits
@@ -2740,21 +2706,10 @@ pub fn bound_view_within(
             size = resized(size, before, encoded_len(&view.handoffs));
             continue;
         }
-        let listed = view.messages.len();
-        let leaving = (listed > 1)
-            .then(|| {
-                giving_up(&view.messages, |message| {
-                    message.status == ConversationMessageStatus::Running
-                })
-            })
-            .map(|rows| {
-                if rows.len() < listed {
-                    rows
-                } else {
-                    rows.into_iter().skip(1).collect()
-                }
-            })
-            .filter(|rows: &Vec<usize>| !rows.is_empty());
+        let leaving = nessa_projection_core::window::bound_eviction_rows(&window_rows(
+            &view.messages,
+            |message| message.status == ConversationMessageStatus::Running,
+        ));
         if let Some(rows) = leaving {
             cut_rows(&mut view, &rows, |view, message| {
                 size = removed(size, &message);
@@ -2929,7 +2884,7 @@ fn input_fits_a_page(conversation_id: &str, message: &ConversationMessage) -> bo
 }
 
 /// The most turns one page of earlier turns lists, as the schema allows.
-const MAX_PAGE_TURNS: usize = 128;
+const MAX_PAGE_TURNS: usize = nessa_projection_core::pagination::MAX_EARLIER_PAGE_TURNS;
 
 /// What came before `before` in `snapshot` — after `after`, when given — as
 /// `conversation.readEarlier` answers: the turns nearest `before` that fit one
@@ -2970,9 +2925,8 @@ pub fn earlier_turns(
         Some(after) => find(after)?,
         None => 0,
     };
-    if first > last {
-        return None;
-    }
+    let range = nessa_projection_core::pagination::resolve_earlier_range(records.len(), last, first)?;
+    let (first, last) = (range.first, range.last);
     let restarted = unfinished_not_live(snapshot, live);
     let mut points = steering_points(records);
     let refusals = budget_refusals(snapshot);
@@ -3098,37 +3052,51 @@ fn cut_turn(
     from: Option<ConversationPartPosition>,
     to: Option<ConversationPartPosition>,
 ) -> Option<()> {
-    let fits = |at: ConversationPartPosition, parts: &[ConversationPart]| {
-        if at.byte == 0 {
-            return at.part <= parts.len();
-        }
-        parts.get(at.part).is_some_and(|part| {
-            part.kind != "tool" && at.byte < part.text.len() && part.text.is_char_boundary(at.byte)
+    let part_meta: Vec<_> = message
+        .parts
+        .iter()
+        .map(|part| nessa_projection_core::window::PartMeta {
+            is_tool: part.kind == "tool",
+            text_len: part.text.len(),
         })
+        .collect();
+    let to_pos = |pos: ConversationPartPosition| nessa_projection_core::window::PartPosition {
+        part: pos.part,
+        byte: pos.byte,
     };
-    if from.is_some_and(|at| !fits(at, &message.parts))
-        || to.is_some_and(|at| !fits(at, &message.parts))
-    {
-        return None;
-    }
-    if from.zip(to).is_some_and(|(from, to)| from > to) {
-        return None;
-    }
-    if from.is_some() && from == to {
-        message.parts.clear();
-    } else if let Some(to) = to {
-        message.parts.truncate(to.part + usize::from(to.byte > 0));
-        if to.byte > 0 {
-            message.parts[to.part].text.truncate(to.byte);
+    let plan = nessa_projection_core::window::plan_turn_cut(
+        &part_meta,
+        from.map(to_pos),
+        to.map(to_pos),
+        |part, byte| message.parts[part].text.is_char_boundary(byte),
+    )?;
+    match plan {
+        nessa_projection_core::window::TurnCutPlan::ClearAll => {
+            message.parts.clear();
+        }
+        nessa_projection_core::window::TurnCutPlan::Slice {
+            truncate_parts,
+            truncate_part_text,
+            drain_parts,
+            drain_first_text,
+        } => {
+            if let Some(new_len) = truncate_parts {
+                message.parts.truncate(new_len);
+            }
+            if let Some((part, byte)) = truncate_part_text {
+                message.parts[part].text.truncate(byte);
+            }
+            if drain_parts > 0 {
+                message.parts.drain(..drain_parts);
+            }
+            if drain_first_text > 0 {
+                if let Some(part) = message.parts.first_mut() {
+                    part.text.drain(..drain_first_text);
+                }
+            }
         }
     }
     if let Some(from) = from {
-        message.parts.drain(..from.part.min(message.parts.len()));
-        if from.byte > 0 {
-            if let Some(part) = message.parts.first_mut() {
-                part.text.drain(..from.byte);
-            }
-        }
         message.user_text.clear();
         message.attachments.clear();
         message.files.clear();
@@ -3211,28 +3179,17 @@ fn encoded_len<T: serde::Serialize + ?Sized>(value: &T) -> usize {
 /// escaped character counts as its escape, so text full of quotes or control
 /// characters is not cut more than the view is over.
 fn encoded_prefix(text: &str, bytes: usize) -> Option<usize> {
-    let mut encoded = 0;
-    for (at, character) in text.char_indices() {
-        if encoded >= bytes {
-            return Some(at);
-        }
-        encoded += match character {
-            '"' | '\\' | '\n' | '\r' | '\t' | '\u{8}' | '\u{c}' => 2,
-            character if u32::from(character) < 0x20 => 6,
-            character => character.len_utf8(),
-        };
-    }
-    None
+    nessa_projection_core::slice::encoded_prefix(text, bytes)
 }
 
 /// A view's size after one of its entries went from `before` bytes to `after`.
 fn resized(size: usize, before: usize, after: usize) -> usize {
-    size.saturating_sub(before).saturating_add(after)
+    nessa_projection_core::slice::resized(size, before, after)
 }
 
 /// A view's size after `entry` left a list, with the comma beside it.
 fn removed<T: serde::Serialize>(size: usize, entry: &T) -> usize {
-    size.saturating_sub(encoded_len(entry).saturating_add(1))
+    nessa_projection_core::slice::removed_size(size, encoded_len(entry))
 }
 
 /// Whether `view`'s transcript still has a message, part, or linked file a

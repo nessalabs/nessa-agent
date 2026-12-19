@@ -4,7 +4,7 @@ use std::{
 };
 
 use async_trait::async_trait;
-use nessa_deployment::DeploymentId;
+use nessa_deployment_core::DeploymentId;
 use sha2::{Digest, Sha256};
 
 use crate::{

@@ -4055,6 +4055,7 @@ dependencies = [
  "base64 0.22.1",
  "jsonschema",
  "libc",
+ "nessa-projection-core",
  "nessa-protocol",
  "nessa-timer",
  "serde",
@@ -4077,6 +4078,7 @@ dependencies = [
  "nessa-local-storage",
  "nessa-projection",
  "nessa-protocol",
+ "nessa-routing-core",
  "nessa-sdk",
  "nessa-sync",
  "nessa-timer",
@@ -4140,7 +4142,7 @@ dependencies = [
  "nessa-browser-contracts",
  "nessa-changes",
  "nessa-conversation-core",
- "nessa-deployment",
+ "nessa-deployment-core",
  "nessa-device-pairing",
  "nessa-https-archives",
  "nessa-local-database",
@@ -4245,6 +4247,7 @@ dependencies = [
  "nessa-local-storage",
  "nessa-peer-gateways",
  "nessa-protocol",
+ "nessa-routing-core",
  "nessa-timer",
  "serde",
  "serde_json",
@@ -4273,7 +4276,7 @@ dependencies = [
  "cedar-policy",
  "jsonschema",
  "nessa-auth",
- "nessa-deployment",
+ "nessa-deployment-core",
  "nessa-enterprise-core",
  "nessa-local-storage",
  "nessa-postgres",
@@ -4576,7 +4579,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hmac 0.12.1",
  "nessa-auth-core",
- "nessa-deployment",
+ "nessa-deployment-core",
  "nessa-https-archives",
  "nessa-local-storage",
  "nessa-mcp-auth-core",
@@ -4608,7 +4611,7 @@ dependencies = [
  "getrandom 0.3.4",
  "hyper-util",
  "nessa-agent-launch",
- "nessa-deployment",
+ "nessa-deployment-core",
  "nessa-egress-core",
  "nessa-local-storage",
  "nessa-model-egress",
@@ -4703,6 +4706,7 @@ name = "nessa-projection"
 version = "0.1.0"
 dependencies = [
  "nessa-agent-launch",
+ "nessa-projection-core",
  "nessa-protocol",
  "nessa-sdk",
  "serde",
@@ -4710,6 +4714,10 @@ dependencies = [
  "sha2 0.10.9",
  "uuid",
 ]
+
+[[package]]
+name = "nessa-projection-core"
+version = "0.1.0"
 
 [[package]]
 name = "nessa-protocol"
@@ -4736,6 +4744,10 @@ dependencies = [
 ]
 
 [[package]]
+name = "nessa-routing-core"
+version = "0.1.0"
+
+[[package]]
 name = "nessa-sandbox"
 version = "0.1.0"
 dependencies = [
@@ -4747,7 +4759,7 @@ dependencies = [
  "getrandom 0.3.4",
  "nessa-agent-launch",
  "nessa-aws",
- "nessa-deployment",
+ "nessa-deployment-core",
  "nessa-local-storage",
  "nessa-protocol",
  "nessa-sandbox",
@@ -5025,6 +5037,7 @@ dependencies = [
  "nessa-local-database",
  "nessa-local-storage",
  "nessa-protocol",
+ "nessa-routing-core",
  "nessa-sync",
  "nessa-timer",
  "rcgen",

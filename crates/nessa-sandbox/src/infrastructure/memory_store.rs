@@ -3,8 +3,8 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 
-use nessa_deployment::{
-    application::{Applied, Revision},
+use nessa_deployment_core::{
+    Applied, Revision,
     Epoch, Fenced,
 };
 

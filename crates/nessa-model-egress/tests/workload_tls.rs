@@ -5,7 +5,7 @@ use std::time::Duration;
 use async_trait::async_trait;
 use nessa_agent_launch::protocol::TurnTokenClaims;
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_deployment::{DeploymentId, StoreIncarnation};
+use nessa_deployment_core::{DeploymentId, StoreIncarnation};
 use nessa_model_egress::application::contract_tests::prices::FixedPrices;
 use nessa_model_egress::application::contract_tests::token::{cached, claims, TestSigner};
 use nessa_model_egress::application::{
@@ -91,7 +91,7 @@ async fn world() -> World {
     let path = directory.path().join("egress").join("ledger.sqlite");
     nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
     let ledger = Ledger::over(
-        nessa_sql::SqlStore::sqlite(&path, SCHEMA, nessa_deployment::Epoch::FIRST).unwrap(),
+        nessa_sql::SqlStore::sqlite(&path, SCHEMA, nessa_deployment_core::Epoch::FIRST).unwrap(),
     );
     ledger.hold(3_600_000).await.unwrap();
     let signer = TestSigner::generate();

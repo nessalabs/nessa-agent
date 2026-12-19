@@ -8,7 +8,7 @@ use std::{
 };
 
 use async_trait::async_trait;
-use nessa_deployment::{CellId, DeploymentId, Epoch, StoreIncarnation};
+use nessa_deployment_core::{CellId, DeploymentId, Epoch, StoreIncarnation};
 use nessa_protocol::sandbox_runner::{self, Hello, RefusedReason, Secret};
 use nessa_sandbox::application::{
     EffectKind, EffectOutcome, RunHold, SandboxEffect, SandboxError, UploadEnd, UploadEndedEvent,

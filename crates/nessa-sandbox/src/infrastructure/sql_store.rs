@@ -1,5 +1,5 @@
-use nessa_deployment::{
-    application::{Applied, Revision},
+use nessa_deployment_core::{
+    Applied, Revision,
     Epoch, Fenced, StoreIncarnation,
 };
 use nessa_sql::{params, SqlError, SqlSchema, SqlStore, Tx};

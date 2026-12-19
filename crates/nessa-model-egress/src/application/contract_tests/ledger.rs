@@ -2,7 +2,7 @@ use std::sync::Arc;
 
 use nessa_agent_launch::protocol::{OriginKind, Payer, PayerKind, TurnAccounts};
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_deployment::{Epoch, StoreIncarnation};
+use nessa_deployment_core::{Epoch, StoreIncarnation};
 
 use crate::application::{
     AdmitRequest, Attribution, CostLimitStore, DayRecord, DayRecorded, EgressStore,

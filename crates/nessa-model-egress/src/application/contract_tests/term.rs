@@ -1,8 +1,8 @@
 use std::sync::mpsc::Sender;
 use std::sync::{Arc, Mutex};
 
-use nessa_deployment::application::Revision;
-use nessa_deployment::{Epoch, LeaseTerm};
+use nessa_deployment_core::Revision;
+use nessa_deployment_core::{Epoch, LeaseTerm};
 
 use super::incarnation;
 use crate::application::{EpochError, EpochView};

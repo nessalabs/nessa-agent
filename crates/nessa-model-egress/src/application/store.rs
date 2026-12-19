@@ -1,7 +1,7 @@
 use async_trait::async_trait;
 use nessa_agent_launch::protocol::{OriginKind, Payer, TurnAccounts};
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_deployment::StoreIncarnation;
+use nessa_deployment_core::StoreIncarnation;
 
 use crate::domain::{
     Admission, BudgetScope, CostMicros, LedgerOutcome, LedgerRow, LimitPeriod, PeriodKey,

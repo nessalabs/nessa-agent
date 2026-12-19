@@ -4,13 +4,15 @@
 //! journal; this port is how the enrollment use cases reach it. Every call is
 //! correlated by the enrollment's durable stage, so a retry finds the original
 //! receipt instead of pairing again.
+use super::recurrence::phase_kind;
 use nessa_auth::{
     application::pairing::{PairingStoreError, ReceiverOutcome, StageOwnership},
     domain::{
-        pairing::{AttemptId, PairingError, PairingPhase, PairingRecord},
+        pairing::{AttemptId, PairingError, PairingRecord},
         CredentialId, OrganizationId, PrincipalId, ResourceId,
     },
 };
+use nessa_routing_core::pairing::{can_dispatch_fence, can_dispatch_pair};
 
 /// What a staged enrollment asks the receiver authority for: the reserved
 /// credential, its stage correlation and generation, and the owner and
@@ -44,7 +46,10 @@ impl<'a> ReceiverDispatch<'a> {
     /// Once admitted, a late physical outcome remains owned even if the record ends.
     pub fn for_pair(ownership: &'a StageOwnership) -> Result<Self, PairingStoreError> {
         let record = ownership.current()?;
-        if record.phase() != PairingPhase::Staging || record.receiver_binding().is_some() {
+        if !can_dispatch_pair(
+            phase_kind(record.phase()),
+            record.receiver_binding().is_some(),
+        ) {
             return Err(PairingStoreError::Domain(PairingError::Ineligible));
         }
         Self::new(ownership, &record, DispatchKind::Pair)
@@ -53,7 +58,7 @@ impl<'a> ReceiverDispatch<'a> {
     pub fn for_fence(ownership: &'a StageOwnership) -> Result<Self, PairingStoreError> {
         let record = ownership.current()?;
         // PairingRecord::cleanup_pending owns the Terminal/unsettled-stage relation.
-        if !record.cleanup_pending() {
+        if !can_dispatch_fence(record.cleanup_pending(), record.receiver_binding().is_some()) {
             return Err(PairingStoreError::Domain(PairingError::Ineligible));
         }
         let (receiver, paired_epoch) = record

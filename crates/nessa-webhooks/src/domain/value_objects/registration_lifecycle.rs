@@ -42,25 +42,14 @@ impl StopObservation {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum RegistrationPhase {
-    Active,
-    ExpiryObserved,
-    Stopped,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum LifecycleError {
-    InvalidState,
-    ObservationRequired,
-}
+pub use nessa_routing_core::webhooks::{LifecycleError, RegistrationPhase};
+use nessa_routing_core::webhooks::{LifecycleChangeCore, RegistrationLifecycleCore};
 
 /// Validated replacement value. An observed expiry and a completed stop retain
 /// the same original fact; neither a later reader nor cleanup changes it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RegistrationLifecycle {
-    phase: RegistrationPhase,
-    observation: Option<StopObservation>,
+    inner: RegistrationLifecycleCore<StopObservation>,
 }
 
 /// Application maps this returned evidence into its registration audit before
@@ -68,26 +57,23 @@ pub struct RegistrationLifecycle {
 #[must_use]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LifecycleChange {
-    before: RegistrationPhase,
-    after: RegistrationPhase,
-    observation: StopObservation,
+    inner: LifecycleChangeCore<StopObservation>,
 }
 impl LifecycleChange {
     pub fn before(&self) -> RegistrationPhase {
-        self.before
+        self.inner.before()
     }
     pub fn after(&self) -> RegistrationPhase {
-        self.after
+        self.inner.after()
     }
     pub fn observation(&self) -> &StopObservation {
-        &self.observation
+        self.inner.observation()
     }
 }
 impl RegistrationLifecycle {
     pub fn active() -> Self {
         Self {
-            phase: RegistrationPhase::Active,
-            observation: None,
+            inner: RegistrationLifecycleCore::active(),
         }
     }
     /// Restore the closed relationship, not independent nullable columns.
@@ -95,38 +81,25 @@ impl RegistrationLifecycle {
         phase: RegistrationPhase,
         observation: Option<StopObservation>,
     ) -> Result<Self, LifecycleError> {
-        match (phase, &observation) {
-            (RegistrationPhase::Active, None) | (RegistrationPhase::Stopped, Some(_)) => {
-                Ok(Self { phase, observation })
-            }
-            (RegistrationPhase::ExpiryObserved, Some(fact))
-                if matches!(fact.reason(), StopReason::Expired { .. }) =>
-            {
-                Ok(Self { phase, observation })
-            }
-            _ => Err(LifecycleError::InvalidState),
-        }
+        let inner = RegistrationLifecycleCore::restore(phase, observation, |fact| {
+            matches!(fact.reason(), StopReason::Expired { .. })
+        })?;
+        Ok(Self { inner })
     }
     pub fn phase(&self) -> RegistrationPhase {
-        self.phase
+        self.inner.phase()
     }
     pub fn observation(&self) -> Option<&StopObservation> {
-        self.observation.as_ref()
+        self.inner.observation()
     }
     /// A queued delivery has not begun. Stopping refuses it atomically; a late
     /// Sending outcome may still retain Retry and is a different relationship.
     /// This is lifecycle consistency, not permission to capture or send.
     pub fn retains_queued(&self) -> bool {
-        match self.phase {
-            RegistrationPhase::Active | RegistrationPhase::ExpiryObserved => true,
-            RegistrationPhase::Stopped => false,
-        }
+        self.inner.retains_queued()
     }
     pub fn stopped(&self) -> Option<&StopObservation> {
-        match self.phase {
-            RegistrationPhase::Active | RegistrationPhase::ExpiryObserved => None,
-            RegistrationPhase::Stopped => self.observation.as_ref(),
-        }
+        self.inner.stopped()
     }
     /// Only the first read contributes a fact. A repeated read is a no-op.
     pub fn observe_expiry(
@@ -134,18 +107,15 @@ impl RegistrationLifecycle {
         reader: ExpiryObserver,
         at_ms: u64,
     ) -> (Self, Option<LifecycleChange>) {
-        match self.phase {
-            RegistrationPhase::Active => self.changed(
-                RegistrationPhase::ExpiryObserved,
-                StopObservation::new(
-                    StopReason::Expired {
-                        observed_by: reader,
-                    },
-                    at_ms,
-                ),
-            ),
-            RegistrationPhase::ExpiryObserved | RegistrationPhase::Stopped => (self.clone(), None),
-        }
+        let (inner, change) = self.inner.observe_expiry(|| {
+            StopObservation::new(
+                StopReason::Expired {
+                    observed_by: reader,
+                },
+                at_ms,
+            )
+        });
+        (Self { inner }, change.map(|inner| LifecycleChange { inner }))
     }
     /// Revocation supplies its actual actor/cause and local observation time.
     /// The original Auth command times remain in the retained record. A prior expiry fact wins
@@ -156,45 +126,14 @@ impl RegistrationLifecycle {
         cause: RevocationCause,
         at_ms: u64,
     ) -> (Self, Option<LifecycleChange>) {
-        match self.phase {
-            RegistrationPhase::Active => self.changed(
-                RegistrationPhase::Stopped,
-                StopObservation::new(StopReason::Revoked { initiator, cause }, at_ms),
-            ),
-            RegistrationPhase::ExpiryObserved => self.finish_observed(),
-            RegistrationPhase::Stopped => (self.clone(), None),
-        }
+        let (inner, change) = self.inner.stop_revoked(|| {
+            StopObservation::new(StopReason::Revoked { initiator, cause }, at_ms)
+        });
+        (Self { inner }, change.map(|inner| LifecycleChange { inner }))
     }
     /// Expiry must first have an acknowledged original observation.
     pub fn stop_observed(&self) -> Result<(Self, Option<LifecycleChange>), LifecycleError> {
-        match self.phase {
-            RegistrationPhase::Active => Err(LifecycleError::ObservationRequired),
-            RegistrationPhase::ExpiryObserved => Ok(self.finish_observed()),
-            RegistrationPhase::Stopped => Ok((self.clone(), None)),
-        }
-    }
-    fn finish_observed(&self) -> (Self, Option<LifecycleChange>) {
-        let fact = self
-            .observation
-            .as_ref()
-            .expect("validated observed lifecycle retains its fact");
-        self.changed(RegistrationPhase::Stopped, fact.clone())
-    }
-    fn changed(
-        &self,
-        after: RegistrationPhase,
-        observation: StopObservation,
-    ) -> (Self, Option<LifecycleChange>) {
-        (
-            Self {
-                phase: after,
-                observation: Some(observation.clone()),
-            },
-            Some(LifecycleChange {
-                before: self.phase,
-                after,
-                observation,
-            }),
-        )
+        let (inner, change) = self.inner.stop_observed()?;
+        Ok((Self { inner }, change.map(|inner| LifecycleChange { inner })))
     }
 }

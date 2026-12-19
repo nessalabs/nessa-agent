@@ -4,7 +4,7 @@ use nessa_agent_launch::protocol::{
     OriginKind, Payer, PayerKind, TokenRefusal, TurnAccounts, TurnTokenClaims,
 };
 use nessa_agent_launch::spec::EgressProvider;
-use nessa_deployment::{Epoch, LeaseTerm};
+use nessa_deployment_core::{Epoch, LeaseTerm};
 
 use super::incarnation;
 use crate::application::{
