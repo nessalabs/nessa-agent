@@ -1004,9 +1004,22 @@ struct FakeConnector {
 impl super::application::AuthorityConnector for FakeConnector {
     fn connect(
         &self,
-        _address: nessa_enterprise::domain::AuthorityAddress,
-        _cache: Arc<ViewCache>,
+        enterprise: EnterpriseId,
+        address: nessa_enterprise::domain::AuthorityAddress,
+        cache: Arc<ViewCache>,
     ) -> super::application::ConnectedAuthority {
+        let initial_root = *address.tls_root_sha256();
+        if cache
+            .held()
+            .as_ref()
+            .is_some_and(|view| view.enterprise() != &enterprise)
+        {
+            assert_eq!(
+                cache.tls_roots_for(&enterprise, initial_root),
+                nessa_enterprise::domain::AuthorityTlsRoots::single(initial_root),
+                "initial join must use the destination token's TLS root, not the previous enterprise's view"
+            );
+        }
         super::application::ConnectedAuthority {
             feed: self.feed.clone(),
             apply: self.apply.clone(),
@@ -1071,7 +1084,15 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
         connector: Some(connector),
         admin_relay: std::sync::RwLock::new(None),
     };
-    let (_token, raw) = sample_invite_token("ent-e", dest_key);
+    let (token, raw) = sample_invite_token("ent-e", dest_key);
+    assert_eq!(
+        linked
+            .link
+            .cache()
+            .tls_roots_for(&token.enterprise, *token.authority.tls_root_sha256()),
+        nessa_enterprise::domain::AuthorityTlsRoots::single(*token.authority.tls_root_sha256()),
+        "tls_roots_for ignores the old embedded enterprise view"
+    );
     let outcome = linked.join(&raw).await;
     assert_eq!(
         outcome,
@@ -1081,10 +1102,19 @@ async fn spec_entorg_028_join_accepts_repins_and_refreshes() {
         }
     );
     assert_eq!(join_target.seen.lock().unwrap().len(), 1);
+    let joined_view = linked.link.cache().held().unwrap();
     assert_eq!(
-        linked.link.cache().held().unwrap().enterprise(),
+        joined_view.enterprise(),
         &enterprise("ent-e"),
         "join switches feed to the newly joined authority and populates its view"
+    );
+    assert_eq!(
+        linked
+            .link
+            .cache()
+            .tls_roots_for(&enterprise("ent-e"), [0x00; 32]),
+        joined_view.authority_tls_roots().clone(),
+        "after join, tls_roots_for follows the newly verified enterprise view"
     );
     let change = AdminChange::SetPolicy {
         policy: OrgPolicy::OPEN,

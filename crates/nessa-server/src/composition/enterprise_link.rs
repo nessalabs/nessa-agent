@@ -169,10 +169,11 @@ pub(super) async fn served(start: Served<'_>) -> Result<ServedLink, ServedStartE
         start.token.pins(start.organization.clone()),
         Arc::new(Ed25519ViewCheck),
     ));
+    let served_enterprise = start.token.enterprise.clone();
     let initial_root = *start.token.authority.tls_root_sha256();
     let pin_cache = cache.clone();
     let pins = nessa_enterprise::infrastructure::served::tls::TlsRootPins::dynamic(move || {
-        pin_cache.tls_roots(initial_root)
+        pin_cache.tls_roots_for(&served_enterprise, initial_root)
     });
     let client = Arc::new(
         nessa_enterprise::infrastructure::served::client::ServedAuthority::new(
@@ -225,12 +226,13 @@ pub(super) fn served_connector(
 impl nessa_gateway::enterprise::application::AuthorityConnector for ServedAuthorityConnector {
     fn connect(
         &self,
+        enterprise: nessa_enterprise::domain::EnterpriseId,
         address: nessa_enterprise::domain::AuthorityAddress,
         cache: Arc<ViewCache>,
     ) -> nessa_gateway::enterprise::application::ConnectedAuthority {
         let initial_root = *address.tls_root_sha256();
         let pins = nessa_enterprise::infrastructure::served::tls::TlsRootPins::dynamic(move || {
-            cache.tls_roots(initial_root)
+            cache.tls_roots_for(&enterprise, initial_root)
         });
         let client = Arc::new(
             nessa_enterprise::infrastructure::served::client::ServedAuthority::new(

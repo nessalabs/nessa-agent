@@ -90,6 +90,22 @@ impl ViewCache {
         })
     }
 
+    pub fn tls_roots_for(&self, enterprise: &EnterpriseId, fallback: Digest) -> AuthorityTlsRoots {
+        self.with(|held| {
+            if let Some(view) = held
+                .view
+                .as_ref()
+                .filter(|view| view.enterprise() == enterprise)
+            {
+                return view.authority_tls_roots().clone();
+            }
+            if held.pinned.enterprise() == enterprise {
+                return AuthorityTlsRoots::single(held.tls_root.unwrap_or(fallback));
+            }
+            AuthorityTlsRoots::single(fallback)
+        })
+    }
+
     pub fn mark(&self) -> Option<HeldMark> {
         self.with(|held| {
             held.view.as_ref().map(|view| HeldMark {
@@ -622,7 +638,12 @@ pub struct ConnectedAuthority {
 }
 
 pub trait AuthorityConnector: Send + Sync {
-    fn connect(&self, address: AuthorityAddress, cache: Arc<ViewCache>) -> ConnectedAuthority;
+    fn connect(
+        &self,
+        enterprise: EnterpriseId,
+        address: AuthorityAddress,
+        cache: Arc<ViewCache>,
+    ) -> ConnectedAuthority;
 }
 
 pub struct LinkedOrganization {
@@ -727,7 +748,11 @@ impl LinkedOrganization {
             origin: self.link.own().origin.clone(),
             people,
         };
-        let connected = connector.connect(token.authority.clone(), self.link.cache().clone());
+        let connected = connector.connect(
+            token.enterprise.clone(),
+            token.authority.clone(),
+            self.link.cache().clone(),
+        );
         match connected.join.join(acceptance).await {
             JoinAnswer::Joined {
                 enterprise,
