@@ -429,14 +429,14 @@ describe("a browser tool call that asked first", () => {
     expect(
       browser(
         "browser_act",
-        { error: "denied" },
+        { error: "denied", asked: "denied" },
         JSON.stringify({ site: "expenses.test" }),
       ),
     ).toEqual({ tool: "browser_act", answered: "denied", site: "expenses.test" })
     expect(
       browser(
         "browser_navigate",
-        { error: "review_ended" },
+        { error: "review_ended", asked: "ended" },
         JSON.stringify({ url: "https://news.test/a" }),
       ),
     ).toEqual({ tool: "browser_navigate", answered: "ended", site: "news.test" })

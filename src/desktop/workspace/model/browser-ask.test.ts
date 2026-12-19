@@ -20,6 +20,7 @@ const act = (...steps: BrowserStep[]): BrowserAsk => ({
   tool: "browser_act",
   site: "expenses.test",
   sites: [],
+  tabs: [],
   tab: "web:2",
   document: "doc:7",
   request: "act-1",
@@ -38,7 +39,7 @@ const labels = new Map<number, BrowserElement>([
 
 describe("browser cards", () => {
   it("[BROWSER-037|test|card-words-per-tool] words the head from the typed ask, per tool", () => {
-    const base = { sites: [], steps: [] }
+    const base = { sites: [], tabs: [], steps: [] }
     expect(
       text(browserHead({ ...base, tool: "browser_read", site: "wiki.test" }, "Codex")),
     ).toBe("Codex wants to read wiki.test")
@@ -139,8 +140,9 @@ describe("browser cards", () => {
 
   it("[BROWSER-038|test|folded-from-result] folds from the tool result alone", () => {
     expect(answeredOf({ outcome: "ok", asked: "allowed_once" })).toBe("allowed_once")
-    expect(answeredOf({ error: "denied" })).toBe("denied")
-    expect(answeredOf({ error: "review_ended" })).toBe("ended")
+    expect(answeredOf({ error: "denied", asked: "denied" })).toBe("denied")
+    expect(answeredOf({ error: "review_ended", asked: "ended" })).toBe("ended")
+    expect(answeredOf({ error: "denied" })).toBeUndefined()
     expect(answeredOf({ outcome: "ok" })).toBeUndefined()
     expect(answeredOf(Object.create({ asked: "allowed_once" }))).toBeUndefined()
     expect(

@@ -177,7 +177,8 @@ mod app_call_policy;
 mod browser_policy;
 mod browser_reads;
 pub(crate) use browser_reads::{
-    asked_word, audit_record, audited_answerer, remember_browser_site, with_asked, RuleScope,
+    asked_of_refusal, asked_word, audit_record, audited_answerer, remember_browser_site,
+    with_asked, RuleScope,
 };
 pub use browser_reads::{
     perform_browser_tool, AuditedAnswerer, AuditedBasis, BrowserAnswer, BrowserAudit,

@@ -570,7 +570,8 @@ impl BrowserActs {
             .drive(&effect, &mut guard.flight, access, stop, ask)
             .await;
         let asked = guard.flight.asked;
-        driven.map(|value| with_asked(value, asked))
+        let site = Site::parse(&effect.site).map(|site| site.as_str().to_owned());
+        driven.map(|value| with_site(with_asked(value, asked), asked.and(site)))
     }
 
     async fn replay(&self, effect: &BrowserEffect, value: Value) -> Result<Value, String> {
@@ -727,7 +728,11 @@ impl BrowserActs {
                     (ReviewChoice::NotShown, Some(*cause), None, None)
                 }
             };
-            flight.asked = asked_word(choice);
+            flight.asked = if late {
+                ReviewChoice::Ended.asked()
+            } else {
+                asked_word(choice)
+            };
             let reviewed = BrowserAuditOutcome::Reviewed {
                 choice,
                 cause,
@@ -1302,6 +1307,7 @@ impl ConversationService {
             tool,
             site: Site::parse(&effect.site).map(|site| site.as_str().to_owned()),
             sites: Vec::new(),
+            tabs: Vec::new(),
             tab: Some(effect.tab.to_string()),
             document: Some(effect.document.to_string()),
             request: Some(effect.request.as_str().to_owned()),
@@ -1339,6 +1345,17 @@ pub fn site_host(url: &PageUrl) -> Option<String> {
     let parsed = url::Url::parse(url.as_str()).ok()?;
     let host = parsed.host_str()?.to_owned();
     Site::parse(&host).map(|_| host)
+}
+
+/// The site an answered act was about, beside its answer, so the folded line
+/// names the site the review checked rather than the agent's arguments.
+fn with_site(mut value: Value, site: Option<String>) -> Value {
+    if let (Some(site), Some(object)) = (site, value.as_object_mut()) {
+        object
+            .entry("site".to_owned())
+            .or_insert_with(|| Value::from(site));
+    }
+    value
 }
 
 #[cfg(test)]
@@ -1894,6 +1911,39 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(again["outcome"], "unconfirmed");
+        assert_eq!(host.runs(), 0);
+    }
+
+    #[tokio::test]
+    async fn spec_browser_038_an_answer_after_the_deadline_folds_as_ended() {
+        let clock = manual();
+        let moved = Arc::clone(&clock);
+        let host = Host::of(|audit| {
+            BrowserActs::new(ask_review(), Arc::new(IdlePermissionRules), clock, audit)
+        });
+        host.set_sites(BrowserSiteSet {
+            access: AgentAccess::On,
+            gateway_local: true,
+            allowed: vec![Site::parse("wiki.corp.example").unwrap()],
+            revision: 4,
+        });
+        host.insert_tab(TabId::from_number(1), DocumentToken::from_number(1));
+        let (_tx, mut stop) = watch::channel(false);
+        let outcome = host
+            .perform(effect("late-answer", 1), &mut stop, async move {
+                *moved.now.lock().unwrap() =
+                    Moment::from_origin(super::APP_REVIEW_DEADLINE + Duration::from_secs(1));
+                BrowserCardAnswer::AllowSite {
+                    by: answerer(RulePrincipal::Owner),
+                }
+            })
+            .await
+            .unwrap();
+        assert_eq!(outcome["outcome"], "unconfirmed");
+        assert_eq!(
+            outcome["asked"], "ended",
+            "no rule was saved and nothing ran"
+        );
         assert_eq!(host.runs(), 0);
     }
 

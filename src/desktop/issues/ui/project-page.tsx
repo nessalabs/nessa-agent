@@ -27,7 +27,6 @@ import { agentTabActive, subscribeAgentTabs } from "../../browser/agent-activity
 import { browserFavicons } from "../../browser/favicon-cache"
 import { useBrowserOverlay } from "../../browser/overlay-hold"
 import { hasNativeHost, publishBrowserTabs } from "../../../host/window"
-import { notePublishedTabs } from "../../browser/published-tabs"
 import { isMac } from "../../adapters/platform"
 import { shortcutOf, useKeyBindings } from "../../adapters/key-bindings"
 import { chordLabel } from "../../model/keyboard"
@@ -153,10 +152,8 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   const stripless = isStripless(project, state.tabs.length, parking.parked.length)
   useEffect(() => {
     const tabs = heldBrowsers(state.tabs, parking, front?.id ?? null)
-    notePublishedTabs(project, tabs)
     void publishBrowserTabs(project, tabs)
     return () => {
-      notePublishedTabs(project, [])
       void publishBrowserTabs(project, [])
     }
   }, [project, front?.id, state.tabs, parking])

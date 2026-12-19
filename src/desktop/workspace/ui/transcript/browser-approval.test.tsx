@@ -8,10 +8,14 @@ import { act } from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { afterEach, beforeEach, expect, it } from "vitest"
-import { loadWorkspace, openSession } from "../../adapters/store/commands"
+import {
+  followWorkspace,
+  loadWorkspace,
+  openSession,
+} from "../../adapters/store/commands"
 import { workspaceActions } from "../../adapters/store/slice"
 import { emptyTranscript, type Approval, type StepPart } from "../../model/transcript"
-import { fakeSource, settle, testStore } from "../../testing"
+import { fakeSource, settle, summary, testStore } from "../../testing"
 import { BrowserFoldedLines, BrowserTabAsks } from "./browser-approval"
 
 const sessionId = "b"
@@ -31,6 +35,7 @@ const actAsk: Approval = {
     tool: "browser_act",
     site: "expenses.test",
     sites: [],
+    tabs: [],
     tab: "tab-1",
     steps: [{ kind: "click", element: 4, omitted: 0 }],
   },
@@ -136,5 +141,38 @@ it("[BROWSER-038|test|folded-from-result] folds an answered browser step to one 
   expect(lines).toHaveLength(2)
   expect(lines[0]).toMatch(/to use expenses\.test from now on$/)
   expect(lines[1]).toMatch(/read wiki\.test$/)
+  root.unmount()
+})
+
+it("[BROWSER-038|test|bar-answers-the-card] draws no bar for a chat someone shared with the person", async () => {
+  const source = fakeSource()
+  const store = testStore(source)
+  store.dispatch(followWorkspace())
+  await store.dispatch(loadWorkspace())
+  await settle()
+  await act(async () => {
+    source.emit({
+      kind: "session",
+      session: {
+        ...summary("g", "desktop", 500, "idle", { revision: 1 }),
+        access: "use",
+      },
+    })
+    await settle()
+  })
+  store.dispatch(
+    workspaceActions.transcriptLoaded({
+      transcript: { ...emptyTranscript("g"), revision: 1, approvals: [actAsk] },
+    }),
+  )
+  const root = createRoot(host)
+  await act(async () =>
+    root.render(
+      <Provider store={store}>
+        <BrowserTabAsks tabId="tab-1" />
+      </Provider>,
+    ),
+  )
+  expect(host.querySelector(".workspace-browser-ask")).toBeNull()
   root.unmount()
 })

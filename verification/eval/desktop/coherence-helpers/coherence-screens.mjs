@@ -2017,6 +2017,39 @@ export const screens = [
     ],
   },
   {
+    name: "browser-card-read",
+    page: "/__lightbox/?state=transcript-approval-card--browser-read",
+    ready: ".workspace-approval-head",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/approval-card.states.tsx",
+    ],
+  },
+  {
+    name: "browser-card-act",
+    page: "/__lightbox/?state=transcript-approval-card--browser-act",
+    ready: ".workspace-approval-head",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/approval-card.states.tsx",
+    ],
+  },
+  {
+    name: "browser-card-tab-list",
+    page: "/__lightbox/?state=transcript-approval-card--browser-tab-list",
+    ready: ".workspace-approval-head",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/approval-card.states.tsx",
+    ],
+  },
+  {
     name: "agent-card-login-expired",
     page: "/__lightbox/?state=agents-setup-and-recovery-cards--login-expired",
     ready: ".agent-mark-card-mark",

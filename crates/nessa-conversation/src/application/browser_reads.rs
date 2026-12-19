@@ -20,6 +20,9 @@ use super::{
 };
 use crate::domain::{AgentAccess, BrowserTool, ChatAccess, GrantBasis, GrantInitiator, Site};
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::conversation::view::{
+    ConversationBrowserTab, MAX_BROWSER_CARD_TABS, MAX_BROWSER_TAB_TITLE_CHARS,
+};
 
 pub struct BrowserTurn {
     pub principal: RulePrincipal,
@@ -46,13 +49,7 @@ pub enum BrowserAnswer {
 /// How the person answered the card a call waited on, as its result says
 /// it: the one record a surface folds the card into.
 pub fn asked_word(choice: ReviewChoice) -> Option<&'static str> {
-    match choice {
-        ReviewChoice::Allowed => Some("allowed_once"),
-        ReviewChoice::AllowedAlways => Some("allowed_always"),
-        ReviewChoice::Denied => Some("denied"),
-        ReviewChoice::Ended => Some("ended"),
-        ReviewChoice::NotShown => None,
-    }
+    choice.asked()
 }
 
 pub fn with_asked(mut value: Value, asked: Option<&'static str>) -> Value {
@@ -60,6 +57,16 @@ pub fn with_asked(mut value: Value, asked: Option<&'static str>) -> Value {
         object.insert("asked".to_owned(), Value::from(asked));
     }
     value
+}
+
+/// How a refusal code says the ask went, for a tool result that carries no
+/// answer of its own: a denial, or a review that ended unanswered.
+pub fn asked_of_refusal(code: &str) -> Option<&'static str> {
+    match code {
+        "denied" => ReviewChoice::Denied.asked(),
+        "review_ended" => ReviewChoice::Ended.asked(),
+        _ => None,
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -136,6 +143,18 @@ impl ReviewChoice {
             Self::NotShown => "not_shown",
         }
     }
+
+    /// How a tool result tells the agent and the window the ask was
+    /// answered; a review never shown records none.
+    pub const fn asked(self) -> Option<&'static str> {
+        match self {
+            Self::Allowed => Some("allowed_once"),
+            Self::AllowedAlways => Some("allowed_always"),
+            Self::Denied => Some("denied"),
+            Self::Ended => Some("ended"),
+            Self::NotShown => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -171,6 +190,20 @@ pub struct ReadReviewShown {
     pub tool: &'static str,
     pub tab: Option<String>,
     pub sites: Vec<String>,
+    /// The tabs the card shows, from the same snapshot the gateway checks.
+    pub tabs: Vec<ConversationBrowserTab>,
+}
+
+/// A tab as a card shows it: the title the host published, clipped, and the
+/// host the grant is about. A title the listing would refuse is left out.
+fn card_tab(title: &str, host: &str) -> Option<ConversationBrowserTab> {
+    if title.chars().any(char::is_control) {
+        return None;
+    }
+    Some(ConversationBrowserTab {
+        title: title.chars().take(MAX_BROWSER_TAB_TITLE_CHARS).collect(),
+        site: host.to_owned(),
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -345,6 +378,7 @@ fn allowed_sites(hosts: &[String]) -> Vec<Site> {
 struct Located {
     site: PublishedSite,
     host: String,
+    title: String,
     allowed: Vec<Site>,
     access: AgentAccess,
     revision: u64,
@@ -541,6 +575,7 @@ struct Listing {
     visible: Vec<TabSummary>,
     policies: Vec<String>,
     pending: Vec<(String, crate::domain::BrowserBridgeGrant)>,
+    pending_tabs: Vec<ConversationBrowserTab>,
     held_refusal: Option<&'static str>,
     basis: Option<AuditedBasis>,
 }
@@ -560,6 +595,7 @@ fn listing(
         visible: Vec::new(),
         policies: Vec::new(),
         pending: Vec::new(),
+        pending_tabs: Vec::new(),
         held_refusal: None,
         basis: None,
     };
@@ -581,6 +617,7 @@ fn listing(
         let at = Located {
             site: site.clone(),
             host: host.to_owned(),
+            title: tab.title.clone(),
             allowed: allowed.clone(),
             access,
             revision: snapshot.revision,
@@ -598,6 +635,9 @@ fn listing(
                 None => {
                     if !out.pending.iter().any(|(pending, _)| pending == host) {
                         out.pending.push((host.to_owned(), grant));
+                    }
+                    if out.pending_tabs.len() < MAX_BROWSER_CARD_TABS {
+                        out.pending_tabs.extend(card_tab(&tab.title, host));
                     }
                     continue;
                 }
@@ -665,6 +705,7 @@ async fn list_tabs(
             tool: BrowserTool::Tabs.name(),
             tab: None,
             sites: found.pending.iter().map(|(host, _)| host.clone()).collect(),
+            tabs: std::mem::take(&mut found.pending_tabs),
         };
         let answered = review(ports, turn, &record, shown, None).await;
         if answered == Err("audit_failed") {
@@ -776,6 +817,7 @@ async fn locate(
     Ok(Located {
         site,
         host,
+        title: found.title.clone(),
         allowed,
         access,
         revision: snapshot.revision,
@@ -816,6 +858,7 @@ async fn prepare(
             tool,
             tab: Some(tab.to_string()),
             sites: vec![at.host.clone()],
+            tabs: card_tab(&at.title, &at.host).into_iter().collect(),
         };
         let answerer = match review(ports, turn, &record, shown, Some(&at.host)).await {
             Ok((answerer, word)) => {

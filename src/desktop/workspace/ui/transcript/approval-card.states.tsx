@@ -296,6 +296,7 @@ export const BrowserRead = state(
       tool: "browser_read",
       site: "wiki.test",
       sites: ["wiki.test"],
+      tabs: [{ title: "Onboarding handbook", site: "wiki.test" }],
       tab: "web:1",
       steps: [],
     },
@@ -326,6 +327,7 @@ export const BrowserAct = state(
       tool: "browser_act",
       site: "expenses.test",
       sites: [],
+      tabs: [],
       tab: "web:2",
       steps: [
         { kind: "type", element: 3, text: "Team offsite, Lisbon", omitted: 0 },
@@ -354,7 +356,16 @@ export const BrowserTabList = state(
       { id: "allow", label: "Allow once", choice: "once" },
       { id: "deny", label: "Deny", choice: "deny" },
     ],
-    browser: { tool: "browser_tabs", sites: ["wiki.test", "graphs.test"], steps: [] },
+    browser: {
+      tool: "browser_tabs",
+      sites: ["wiki.test", "graphs.test"],
+      tabs: [
+        { title: "Onboarding handbook", site: "wiki.test" },
+        { title: "Release checklist", site: "wiki.test" },
+        { title: "Weekly signups", site: "graphs.test" },
+      ],
+      steps: [],
+    },
   }),
   { tags: ["browser"] },
 )

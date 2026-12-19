@@ -10,7 +10,7 @@ use nessa_browser_contracts::{
     EffectOutcome, ElementPrints, HostAsk, Moment, NavigateAsk, NavigateReport, PageCapture,
     PageUrl, PolicyAsk, PolicyReport, PolicyRevision, PublishedSite, ReadFinish, ReadMemory,
     ReadShape, Refusal, RequestId, ShotFinish, ShotMemory, ShotWire, TabId, TimedCall, ViewReport,
-    WireRead, READ_WORLD,
+    WireRead, MAX_ACT_STEPS, READ_WORLD,
 };
 use nessa_browser_policy::{AgentAccess, BrowserPolicy};
 use serde_json::Value;
@@ -123,6 +123,7 @@ struct Shown {
     tab: TabId,
     document: DocumentToken,
     prints: ElementPrints,
+    answer: DescribeAnswer,
 }
 
 /// What a card asks the host to describe: elements of one tab's document,
@@ -134,6 +135,13 @@ pub struct DescribeQuery {
     pub document: String,
     pub request: String,
     pub elements: Vec<u32>,
+}
+
+/// What a describe query does: run the script, or answer with what the same
+/// request was shown first.
+pub enum DescribeStep {
+    Run(DescribeRun),
+    Replay(DescribeAnswer),
 }
 
 /// What the person is shown of each element. The print stays here.
@@ -184,25 +192,31 @@ impl AgentDesk {
     }
 
     /// The describe a card asked for, when its tab still shows the document
-    /// it names. `None` answers the card with no labels.
-    pub(super) fn describe_run(&self, query: &DescribeQuery) -> Option<DescribeRun> {
+    /// it names. A request already described answers with what was shown
+    /// first, so every surface of one card shows the same elements and the
+    /// act checks those. `None` answers the card with no labels.
+    pub(super) fn describe_run(&self, query: &DescribeQuery) -> Option<DescribeStep> {
         let tab = TabId::parse(&query.tab).ok()?;
         let document = DocumentToken::parse(&query.document).ok()?;
         let request = RequestId::parse(&query.request).ok()?;
-        if self.documents.get(&tab) != Some(&document) || query.elements.len() > 16 {
+        if self.documents.get(&tab) != Some(&document) || query.elements.len() > MAX_ACT_STEPS {
             return None;
+        }
+        if let Some(shown) = self.shown.get(&request) {
+            return (shown.tab == tab && shown.document == document)
+                .then(|| DescribeStep::Replay(shown.answer.clone()));
         }
         let key = self.keys.get(&tab)?.clone();
         let mut wanted: Vec<u32> = query.elements.iter().copied().filter(|n| *n > 0).collect();
         wanted.sort_unstable();
         wanted.dedup();
-        Some(DescribeRun {
+        Some(DescribeStep::Run(DescribeRun {
             key,
             script: describe_world_script(document, &wanted),
             tab,
             document,
             request,
-        })
+        }))
     }
 
     /// Keep what the page said for `run` and answer the card. The prints are
@@ -214,6 +228,13 @@ impl AgentDesk {
         };
         if self.documents.get(&run.tab) != Some(&run.document) {
             return DescribeAnswer::Unavailable;
+        }
+        if let Some(shown) = self.shown.get(&run.request) {
+            return if shown.tab == run.tab && shown.document == run.document {
+                shown.answer.clone()
+            } else {
+                DescribeAnswer::Unavailable
+            };
         }
         if self.shown.len() >= MAX_SHOWN && !self.shown.contains_key(&run.request) {
             let documents = &self.documents;
@@ -229,22 +250,26 @@ impl AgentDesk {
             .iter()
             .map(|element| (element.element, element.print.clone()))
             .collect();
+        let answer = DescribeAnswer::Elements {
+            elements: found.into_iter().map(shown_element).collect(),
+        };
         self.shown.insert(
             run.request.clone(),
             Shown {
                 tab: run.tab,
                 document: run.document,
                 prints,
+                answer: answer.clone(),
             },
         );
-        DescribeAnswer::Elements {
-            elements: found.into_iter().map(shown_element).collect(),
-        }
+        answer
     }
 
     fn prints_for(&mut self, ask: &ActAsk) -> ElementPrints {
-        match self.shown.remove(&ask.request) {
-            Some(shown) if shown.tab == ask.tab && shown.document == ask.document => shown.prints,
+        match self.shown.get(&ask.request) {
+            Some(shown) if shown.tab == ask.tab && shown.document == ask.document => {
+                shown.prints.clone()
+            }
             _ => ElementPrints::new(),
         }
     }
@@ -1838,9 +1863,9 @@ mod tests {
             desk.describe_run(&query("doc:8", "act-1")).is_none(),
             "a card about another document is not described"
         );
-        let run = desk
-            .describe_run(&query("doc:7", "act-1"))
-            .expect("described");
+        let Some(DescribeStep::Run(run)) = desk.describe_run(&query("doc:7", "act-1")) else {
+            panic!("described");
+        };
         assert_eq!(run.key, "native");
         assert!(
             run.script.contains("[3]"),
@@ -1861,6 +1886,18 @@ mod tests {
                 .contains("PRINT-OF-SUBMIT"),
             "the print never leaves the host"
         );
+        assert_eq!(
+            desk.described(
+                &run,
+                r#"{"mismatch":false,"elements":[{"element":3,"role":"BUTTON","name":"Delete","hidden":false,"print":"PRINT-OF-DELETE"}]}"#,
+            ),
+            shown,
+            "a later describe of the same card keeps what was shown first"
+        );
+        let Some(DescribeStep::Replay(again)) = desk.describe_run(&query("doc:7", "act-1")) else {
+            panic!("the bar replays the card's answer");
+        };
+        assert_eq!(again, shown);
         let Decision::Act { script, .. } = desk.handle(&act_on(document, "act-2"), live_wiki)
         else {
             panic!("another act runs");

@@ -37,6 +37,7 @@ use super::mcp_apps::{
     ContextDrop, DroppedContexts, McpAppAuditPhase, McpAppAuditRecord, McpAppInitiator, McpAppRef,
     McpAppWithdrawal,
 };
+use crate::domain::BrowserTool;
 use nessa_projection::{permission_option, review_entry, MAX_LISTED_REVIEWS};
 use nessa_protocol::conversation::view::{
     ConversationBrowserAsk, ConversationBrowserTool, ConversationPermission,
@@ -531,7 +532,6 @@ impl AppReviews {
             server,
             tool,
             arguments_json,
-            None,
         );
         self.admit_review(epoch, permission_id, app, review)
     }
@@ -549,15 +549,18 @@ impl AppReviews {
         arguments_json: &str,
         browser: ConversationBrowserAsk,
     ) -> Result<Waiting, ReviewRefusal> {
-        let review = review_of(
-            &format!("{:032x}", Uuid::new_v4().as_u128()),
-            &permission_id,
+        let review = browser_review(
+            review_of(
+                &format!("{:032x}", Uuid::new_v4().as_u128()),
+                &permission_id,
+                ask,
+                app,
+                server,
+                browser_tool_name(browser.tool),
+                arguments_json,
+            ),
             ask,
-            app,
-            server,
-            browser_tool_name(browser.tool),
-            arguments_json,
-            Some(browser),
+            browser,
         );
         self.admit_review(epoch, permission_id, app, review)
     }
@@ -910,7 +913,6 @@ pub fn fits(
         server,
         tool,
         arguments_json,
-        None,
     )) <= MAX_APP_REVIEW_BYTES
 }
 
@@ -923,27 +925,46 @@ pub fn fits_browser(
     arguments_json: &str,
     browser: &ConversationBrowserAsk,
 ) -> bool {
-    encoded_len(&review_of(
-        &"0".repeat(32),
-        permission_id,
+    encoded_len(&browser_review(
+        review_of(
+            &"0".repeat(32),
+            permission_id,
+            ask,
+            app,
+            server,
+            browser_tool_name(browser.tool),
+            arguments_json,
+        ),
         ask,
-        app,
-        server,
-        browser_tool_name(browser.tool),
-        arguments_json,
-        Some(browser.clone()),
+        browser.clone(),
     )) <= MAX_APP_REVIEW_BYTES
+}
+
+/// The domain tool a browser review is about, the one table both ways.
+pub const fn domain_browser_tool(tool: ConversationBrowserTool) -> BrowserTool {
+    match tool {
+        ConversationBrowserTool::BrowserTabs => BrowserTool::Tabs,
+        ConversationBrowserTool::BrowserRead => BrowserTool::Read,
+        ConversationBrowserTool::BrowserScreenshot => BrowserTool::Screenshot,
+        ConversationBrowserTool::BrowserNavigate => BrowserTool::Navigate,
+        ConversationBrowserTool::BrowserAct => BrowserTool::Act,
+    }
+}
+
+/// The typed tool for a domain tool, as a review carries it.
+pub const fn conversation_browser_tool(tool: BrowserTool) -> ConversationBrowserTool {
+    match tool {
+        BrowserTool::Tabs => ConversationBrowserTool::BrowserTabs,
+        BrowserTool::Read => ConversationBrowserTool::BrowserRead,
+        BrowserTool::Screenshot => ConversationBrowserTool::BrowserScreenshot,
+        BrowserTool::Navigate => ConversationBrowserTool::BrowserNavigate,
+        BrowserTool::Act => ConversationBrowserTool::BrowserAct,
+    }
 }
 
 /// The tool name a browser review shows, the same name the agent called.
 pub const fn browser_tool_name(tool: ConversationBrowserTool) -> &'static str {
-    match tool {
-        ConversationBrowserTool::BrowserTabs => "browser_tabs",
-        ConversationBrowserTool::BrowserRead => "browser_read",
-        ConversationBrowserTool::BrowserScreenshot => "browser_screenshot",
-        ConversationBrowserTool::BrowserNavigate => "browser_navigate",
-        ConversationBrowserTool::BrowserAct => "browser_act",
-    }
+    domain_browser_tool(tool).name()
 }
 
 /// A browser review's answers, worded with what a remembered allow saves:
@@ -953,20 +974,23 @@ fn browser_options(
     ask: ReviewAsk,
     browser: &ConversationBrowserAsk,
 ) -> Vec<(&'static str, String, ConversationPermissionOptionEffect)> {
-    let always = match (browser.tool, &browser.site) {
-        (ConversationBrowserTool::BrowserTabs, _) | (_, None) => None,
-        (
-            ConversationBrowserTool::BrowserRead | ConversationBrowserTool::BrowserScreenshot,
-            Some(site),
-        ) => Some(format!("Always allow reading {site}")),
-        (ConversationBrowserTool::BrowserNavigate, Some(site)) => {
-            Some(format!("Always allow opening {site}"))
-        }
-        (ConversationBrowserTool::BrowserAct, Some(site)) => {
-            Some(format!("Always allow using {site}"))
-        }
-    }
-    .filter(|_| options(ask).iter().any(|&(id, _, _)| id == ALLOW_APP));
+    let tool = domain_browser_tool(browser.tool);
+    // Worded from the rule the allow would save (`BrowserTool::rule_tool`):
+    // a screenshot saves the read rule, so it says reading too.
+    let saved = tool.rule_tool();
+    let verb = if saved == BrowserTool::Read.name() {
+        "reading"
+    } else if saved == BrowserTool::Navigate.name() {
+        "opening"
+    } else {
+        "using"
+    };
+    let always = browser
+        .site
+        .as_ref()
+        .filter(|_| tool != BrowserTool::Tabs)
+        .map(|site| format!("Always allow {verb} {site}"))
+        .filter(|_| options(ask).iter().any(|&(id, _, _)| id == ALLOW_APP));
     let mut offered = vec![(
         ALLOW,
         "Allow once".to_owned(),
@@ -991,15 +1015,7 @@ fn review_of(
     server: &str,
     tool: &str,
     arguments_json: &str,
-    browser: Option<ConversationBrowserAsk>,
 ) -> ConversationPermission {
-    let offered = match &browser {
-        Some(browser) => browser_options(ask, browser),
-        None => options(ask)
-            .iter()
-            .map(|&(id, label, effect)| (id, label.to_owned(), effect))
-            .collect(),
-    };
     ConversationPermission {
         review: key.to_owned(),
         execution_id: app.execution_id.clone(),
@@ -1019,9 +1035,9 @@ fn review_of(
         },
         tool_name: tool.to_owned(),
         arguments_json: arguments_json.to_owned(),
-        options: offered
+        options: options(ask)
             .iter()
-            .map(|(id, label, effect)| permission_option(id, label, *effect, false))
+            .map(|&(id, label, effect)| permission_option(id, label, effect, false))
             .collect(),
         origin: ConversationPermissionOrigin::App {
             server: server.to_owned(),
@@ -1029,7 +1045,24 @@ fn review_of(
         },
         ask: ask.shown(),
         deadline: None,
-        browser,
+        browser: None,
+    }
+}
+
+/// `review` as a browser review: its answers worded from what a remembered
+/// allow saves, and `browser` shown.
+fn browser_review(
+    review: ConversationPermission,
+    ask: ReviewAsk,
+    browser: ConversationBrowserAsk,
+) -> ConversationPermission {
+    ConversationPermission {
+        options: browser_options(ask, &browser)
+            .iter()
+            .map(|(id, label, effect)| permission_option(id, label, *effect, false))
+            .collect(),
+        browser: Some(browser),
+        ..review
     }
 }
 

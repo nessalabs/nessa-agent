@@ -2976,6 +2976,15 @@ export interface ConversationBrowserAsk {
   url?: string
   /** For browser_act: the steps, in order. */
   steps?: ConversationBrowserStep[]
+  /** For browser_read, browser_screenshot and browser_tabs: the tabs the agent would be shown, as the gateway's tab listing gives them. */
+  tabs?: ConversationBrowserTab[]
+}
+/** One tab a browser card shows: its cleaned title, at most 120 characters, and its site. */
+export interface ConversationBrowserTab {
+  /** The tab's cleaned title, clipped. */
+  title: string
+  /** The tab's site. */
+  site: string
 }
 /** One of Nessa's browser tools. */
 export const ConversationBrowserTool = {

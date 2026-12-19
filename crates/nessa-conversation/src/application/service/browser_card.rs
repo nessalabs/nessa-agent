@@ -25,14 +25,10 @@ pub(super) struct BrowserCard {
 }
 
 pub(super) fn browser_tool(name: &str) -> Option<ConversationBrowserTool> {
-    Some(match name {
-        "browser_tabs" => ConversationBrowserTool::BrowserTabs,
-        "browser_read" => ConversationBrowserTool::BrowserRead,
-        "browser_screenshot" => ConversationBrowserTool::BrowserScreenshot,
-        "browser_navigate" => ConversationBrowserTool::BrowserNavigate,
-        "browser_act" => ConversationBrowserTool::BrowserAct,
-        _ => return None,
-    })
+    crate::domain::BrowserTool::ALL
+        .into_iter()
+        .find(|tool| tool.name() == name)
+        .map(crate::application::app_reviews::conversation_browser_tool)
 }
 
 pub(super) fn shown_steps(steps: &[ActStep]) -> Vec<ConversationBrowserStep> {

@@ -9,7 +9,8 @@ use serde_json::{json, Value};
 use tokio::sync::watch;
 
 use crate::application::{
-    site_host, AgentToolRequest, BrowserAnswer, BrowserRequest, ConversationService,
+    asked_of_refusal, site_host, with_asked, AgentToolRequest, BrowserAnswer, BrowserRequest,
+    ConversationService,
 };
 use crate::domain::BrowserTool;
 use crate::mcp_servers::infrastructure::MAX_BUILT_IN_LINE_BYTES;
@@ -371,7 +372,7 @@ fn too_wide(envelope: &Value) -> bool {
 }
 
 fn failed(code: &str) -> Value {
-    let value = json!({"error": code});
+    let value = with_asked(json!({"error": code}), asked_of_refusal(code));
     json!({
         "content": [{"type": "text", "text": value.to_string()}],
         "structuredContent": value,

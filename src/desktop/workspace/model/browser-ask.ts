@@ -31,6 +31,19 @@ export interface BrowserAsk {
   readonly request?: string
   readonly url?: string
   readonly steps: readonly BrowserStep[]
+  /** The tabs the agent would be shown, as the gateway's own listing gave them. */
+  readonly tabs: readonly BrowserCardTab[]
+}
+
+/** One tab a card shows: its cleaned title and its site. */
+export interface BrowserCardTab {
+  readonly title: string
+  readonly site: string
+}
+
+/** The host of an address, or `null` for text that is not one. */
+export function hostOf(url: string): string | null {
+  return URL.canParse(url) ? new URL(url).hostname : null
 }
 
 /** What the page said element N is, for the person. */
@@ -209,22 +222,20 @@ export function foldedLine(
   }
 }
 
-/** The answer a browser tool's result records, if it records one. */
+/**
+ * The answer a browser tool's result records, if it records one. The gateway
+ * writes `asked` on every result whose ask was shown, refusals included.
+ */
 export function answeredOf(result: unknown): BrowserAnswered | undefined {
   if (typeof result !== "object" || result === null) return undefined
   const record = result as Record<string, unknown>
   const asked = Object.hasOwn(record, "asked") ? record["asked"] : undefined
-  if (
-    asked === "allowed_once" ||
+  return asked === "allowed_once" ||
     asked === "allowed_always" ||
     asked === "denied" ||
     asked === "ended"
-  )
-    return asked
-  const error = Object.hasOwn(record, "error") ? record["error"] : undefined
-  if (error === "denied") return "denied"
-  if (error === "review_ended") return "ended"
-  return undefined
+    ? asked
+    : undefined
 }
 
 const tools: readonly BrowserTool[] = [

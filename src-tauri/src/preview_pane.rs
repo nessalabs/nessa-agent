@@ -322,9 +322,16 @@ impl BrowserLoop {
         query: &agent::DescribeQuery,
         reply: tokio::sync::oneshot::Sender<agent::DescribeAnswer>,
     ) {
-        let Some(run) = self.agent.describe_run(query) else {
-            let _ = reply.send(agent::DescribeAnswer::Unavailable);
-            return;
+        let run = match self.agent.describe_run(query) {
+            Some(agent::DescribeStep::Run(run)) => run,
+            Some(agent::DescribeStep::Replay(answer)) => {
+                let _ = reply.send(answer);
+                return;
+            }
+            None => {
+                let _ = reply.send(agent::DescribeAnswer::Unavailable);
+                return;
+            }
         };
         let private = self
             .children

@@ -126,7 +126,12 @@ pub fn accept_described(raw: &str) -> Option<Described> {
     }
     let mut found = Vec::new();
     let mut missing = Vec::new();
-    for item in value.get("elements")?.as_array()?.iter().take(64) {
+    for item in value
+        .get("elements")?
+        .as_array()?
+        .iter()
+        .take(crate::caps::MAX_ACT_STEPS)
+    {
         let element = u32::try_from(item.get("element")?.as_u64()?).ok()?;
         if item.get("missing").and_then(serde_json::Value::as_bool) == Some(true) {
             missing.push(element);

@@ -263,6 +263,7 @@ export type ProductShapeName =
   | "ConversationBrowserAsk"
   | "ConversationBrowserStep"
   | "ConversationBrowserStepKind"
+  | "ConversationBrowserTab"
   | "ConversationBrowserTool"
   | "ConversationBudgetExhausted"
   | "ConversationCancelParams"
@@ -1834,11 +1835,13 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
   ConversationAttachmentEvidenceFailure:
     '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["string"],"const":"audit"},"message":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048}},"required":["code","message"]}',
   ConversationBrowserAsk:
-    '{"type":["object"],"additionalProperties":false,"properties":{"tool":{"$ref":"ConversationBrowserTool"},"site":{"type":["string"],"minLength":1,"maxLength":253,"x-utf8MaxBytes":253},"sites":{"type":["array"],"maxItems":64,"items":{"type":["string"],"minLength":1,"maxLength":253,"x-utf8MaxBytes":253}},"tab":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"document":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"request":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"url":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048},"steps":{"type":["array"],"maxItems":16,"items":{"$ref":"ConversationBrowserStep"}}},"required":["tool"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"tool":{"$ref":"ConversationBrowserTool"},"site":{"type":["string"],"minLength":1,"maxLength":253,"x-utf8MaxBytes":253},"sites":{"type":["array"],"maxItems":64,"items":{"type":["string"],"minLength":1,"maxLength":253,"x-utf8MaxBytes":253}},"tab":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"document":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"request":{"type":["string"],"minLength":1,"maxLength":128,"x-utf8MaxBytes":128},"url":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048},"steps":{"type":["array"],"maxItems":16,"items":{"$ref":"ConversationBrowserStep"}},"tabs":{"type":["array"],"maxItems":16,"items":{"$ref":"ConversationBrowserTab"}}},"required":["tool"]}',
   ConversationBrowserStep:
     '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ConversationBrowserStepKind"},"element":{"type":["integer"],"minimum":1,"maximum":4294967295},"text":{"type":["string"],"maxLength":480,"x-utf8MaxBytes":480},"omitted":{"type":["integer"],"minimum":1,"maximum":4294967295},"key":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"deltaY":{"type":["integer"],"minimum":-2147483648,"maximum":2147483647}},"required":["kind"]}',
   ConversationBrowserStepKind:
     '{"type":["string"],"enum":["click","type","press","scroll","select","waitForLoad"]}',
+  ConversationBrowserTab:
+    '{"type":["object"],"additionalProperties":false,"properties":{"title":{"type":["string"],"maxLength":480,"x-utf8MaxBytes":480},"site":{"type":["string"],"minLength":1,"maxLength":253,"x-utf8MaxBytes":253}},"required":["title","site"]}',
   ConversationBrowserTool:
     '{"type":["string"],"enum":["browser_tabs","browser_read","browser_screenshot","browser_navigate","browser_act"]}',
   ConversationBudgetExhausted:

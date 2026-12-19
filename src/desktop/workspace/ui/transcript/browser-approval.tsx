@@ -7,22 +7,19 @@ import { selectAnswer, selectSession } from "../../adapters/store/selectors"
 import { answeredElsewhere, answering } from "../../application/workspace-state"
 import { useDescribedElements } from "../../adapters/host/browser-describe"
 import { useRememberedSession } from "../../adapters/store/remembered-session"
+import { offers } from "../../model/viewer"
+import { useViewer } from "../panes/use-viewer"
 import { shownWhole, type Approval, type StepPart } from "../../model/transcript"
 import { agentName, agentOf } from "../../model/workspace-index"
 import {
   browserHead,
   foldedLine,
+  hostOf,
   stepRow,
   type BrowserAsk,
+  type BrowserCardTab,
   type BrowserElement,
 } from "../../model/browser-ask"
-import {
-  findPublishedTab,
-  hostOf,
-  publishedOnSites,
-  usePublishedTabs,
-  type PublishedTab,
-} from "../../../browser/published-tabs"
 import { ApprovalActions } from "./approval-request"
 import { Saying } from "./said"
 
@@ -37,36 +34,32 @@ function SiteLetter({ site }: { site: string }) {
   )
 }
 
-function PageRow({ title, address }: { title: string; address: string }) {
-  const site = hostOf(address) ?? address
+function PageRow({ tab }: { tab: BrowserCardTab }) {
   return (
     <div className="workspace-approval-browser-row">
-      <SiteLetter site={site} />
-      <bdi className="workspace-approval-browser-title">{title || site}</bdi>
-      <bdi className="workspace-approval-browser-address">
-        {address.replace(/^https?:\/\//, "")}
-      </bdi>
+      <SiteLetter site={tab.site} />
+      <bdi className="workspace-approval-browser-title">{tab.title || tab.site}</bdi>
+      <bdi className="workspace-approval-browser-address">{tab.site}</bdi>
     </div>
   )
 }
 
+/** The tabs the gateway listed for the card, then any site it named with no tab row. */
 function TabRows({
   tabs,
   sites,
 }: {
-  tabs: readonly PublishedTab[]
+  tabs: readonly BrowserCardTab[]
   sites: readonly string[]
 }) {
-  const unmatched = sites.filter((site) => !tabs.some((tab) => hostOf(tab.url) === site))
+  const unmatched = sites.filter((site) => !tabs.some((tab) => tab.site === site))
   return (
     <ul className="workspace-approval-browser-list" aria-label="Tabs it would see">
-      {tabs.map((tab) => (
-        <li key={tab.id} className="workspace-approval-browser-row">
-          <SiteLetter site={hostOf(tab.url) ?? tab.url} />
-          <bdi className="workspace-approval-browser-title">
-            {tab.title || hostOf(tab.url)}
-          </bdi>
-          <bdi className="workspace-approval-browser-address">{hostOf(tab.url)}</bdi>
+      {tabs.map((tab, index) => (
+        <li key={index} className="workspace-approval-browser-row">
+          <SiteLetter site={tab.site} />
+          <bdi className="workspace-approval-browser-title">{tab.title || tab.site}</bdi>
+          <bdi className="workspace-approval-browser-address">{tab.site}</bdi>
         </li>
       ))}
       {unmatched.map((site) => (
@@ -97,9 +90,9 @@ function StepRows({
             <span>
               {row.value !== undefined ? (
                 <>
-                  <q className="workspace-approval-browser-value">
+                  <q className="workspace-approval-program workspace-approval-browser-value">
                     <bdi>{row.value}</bdi>
-                    {row.more ? `… +${row.more} more characters` : null}
+                    {row.more ? <i>… +{row.more} more characters</i> : null}
                   </q>{" "}
                 </>
               ) : null}
@@ -146,19 +139,15 @@ export function BrowserApprovalBody({
   review: string
   ask: BrowserAsk
 }) {
-  const published = usePublishedTabs()
   const elements = useDescribedElements(review, ask)
   switch (ask.tool) {
     case "browser_tabs":
-      return <TabRows tabs={publishedOnSites(published, ask.sites)} sites={ask.sites} />
+      return <TabRows tabs={ask.tabs} sites={ask.sites} />
     case "browser_read":
     case "browser_screenshot": {
-      const tab = ask.tab ? findPublishedTab(published, ask.tab) : undefined
-      return tab ? (
-        <PageRow title={tab.title} address={tab.url.split(/[?#]/)[0] ?? tab.url} />
-      ) : ask.site ? (
-        <PageRow title={ask.site} address={ask.site} />
-      ) : null
+      const tab =
+        ask.tabs[0] ?? (ask.site ? { title: ask.site, site: ask.site } : undefined)
+      return tab ? <PageRow tab={tab} /> : null
     }
     case "browser_navigate":
       return ask.url ? (
@@ -199,7 +188,7 @@ export function BrowserFoldedLines({
         return (
           <p
             key={key}
-            className="workspace-approval-folded"
+            className="workspace-approval-folded nessa-text-2"
             data-browser-answered={browser.answered}
           >
             <DesktopIcon name={browser.answered === "denied" ? "close" : "check"} />
@@ -263,6 +252,10 @@ function BrowserTabAsk({
   const answer = useWorkspaceSelector((state) =>
     selectAnswer(state, sessionId, approval.id),
   )
+  const viewer = useViewer(sessionId)
+  // Only the chat's owner answers its reviews, as on its card; a shared
+  // chat's tab ids name someone else's tabs.
+  if (!offers("conversation", viewer).own) return null
   if (answeredElsewhere(answer, approval.id)) return null
   const agent = model ? agentOf(model) : undefined
   return (
@@ -286,7 +279,6 @@ function BrowserTabAsk({
       </p>
       <ApprovalActions
         options={approval.options}
-        alwaysNamed
         disabled={answering(answer, approval.id) || !shownWhole(approval)}
         onAnswer={(option) =>
           void dispatch(

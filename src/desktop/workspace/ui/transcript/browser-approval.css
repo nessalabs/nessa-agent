@@ -4,13 +4,15 @@
   gap: 8px;
   min-width: 0;
   padding: 8px 10px;
-  border-radius: var(--desktop-radius-md, 8px);
-  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  border-radius: var(--desktop-radius-sm);
+  background: color-mix(in oklab, var(--background) 55%, transparent);
+  box-shadow: var(--desktop-card-rim);
 }
 
 .workspace-approval-browser-list .workspace-approval-browser-row {
   padding: 3px 0;
   background: transparent;
+  box-shadow: none;
 }
 
 .workspace-approval-browser-letter {
@@ -19,11 +21,12 @@
   place-items: center;
   width: 16px;
   height: 16px;
-  border-radius: var(--desktop-radius-xs, 4px);
+  border-radius: var(--desktop-radius-xs);
   background: var(--desktop-selected);
   color: var(--desktop-ink-2);
   font-size: 10px;
   font-weight: 700;
+  line-height: 1;
 }
 
 .workspace-approval-browser-title {
@@ -53,8 +56,9 @@
   margin: 0;
   padding: 6px 10px;
   list-style: none;
-  border-radius: var(--desktop-radius-md, 8px);
-  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+  border-radius: var(--desktop-radius-sm);
+  background: color-mix(in oklab, var(--background) 55%, transparent);
+  box-shadow: var(--desktop-card-rim);
 }
 
 .workspace-approval-browser-steps li {
@@ -76,24 +80,25 @@
 
 .workspace-approval-browser-value {
   quotes: none;
-  font-family: var(--nessa-font-mono);
-  font-size: var(--desktop-text-caption);
-  padding: 0 5px;
-  border-radius: var(--desktop-radius-xs, 4px);
-  background: var(--desktop-selected);
 }
 
 .workspace-approval-browser-warn {
-  color: var(--desktop-danger, var(--desktop-muted));
+  color: var(--desktop-needs);
 }
 
 .workspace-approval-folded {
   display: flex;
   align-items: center;
   gap: 8px;
-  padding: 2px 4px;
+  margin: 0;
+  padding: 2px 0;
   color: var(--desktop-muted);
-  font-size: var(--desktop-text-footnote);
+}
+
+.workspace-approval-folded svg {
+  flex: none;
+  width: 14px;
+  height: 14px;
 }
 
 .workspace-approval-folded bdi {
@@ -107,7 +112,7 @@
   gap: 10px;
   margin: 8px 10px 0;
   padding: 6px 6px 6px 10px;
-  border-radius: var(--desktop-radius-md, 8px);
+  border-radius: var(--desktop-radius-sm);
   background: color-mix(in srgb, var(--nessa-chat-accent-ink) 12%, transparent);
   box-shadow: inset 0 0 0 0.5px
     color-mix(in srgb, var(--nessa-chat-accent-ink) 30%, transparent);

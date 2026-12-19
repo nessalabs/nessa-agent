@@ -33,9 +33,29 @@ export function describedElements(
   return found
 }
 
+const asked = new Map<string, Promise<ReadonlyMap<number, BrowserElement> | null>>()
+const KEPT_ASKS = 32
+
+function describeOnce(
+  review: string,
+  query: { tab: string; document: string; request: string; elements: number[] },
+): Promise<ReadonlyMap<number, BrowserElement> | null> {
+  const held = asked.get(review)
+  if (held) return held
+  const made = import("../../../../host/window")
+    .then(({ browserDescribe }) => browserDescribe(query))
+    .then(describedElements, () => null)
+  asked.set(review, made)
+  const oldest = asked.keys().next().value
+  if (asked.size > KEPT_ASKS && oldest !== undefined) asked.delete(oldest)
+  return made
+}
+
 /**
  * What the page calls the elements an act names, asked of the host once per
- * review. A late answer for a review no longer shown is dropped.
+ * review and shared by the card, its head and the bar on the tab; the host
+ * answers a repeat with what it showed first. A late answer for a review no
+ * longer shown is dropped.
  */
 export function useDescribedElements(
   review: string,
@@ -52,19 +72,14 @@ export function useDescribedElements(
   useEffect(() => {
     if (!tab || !document || !request || wanted === "") return
     let live = true
-    void import("../../../../host/window")
-      .then(({ browserDescribe }) =>
-        browserDescribe({
-          tab,
-          document,
-          request,
-          elements: wanted.split(",").map(Number),
-        }),
-      )
-      .then((value) => {
-        const elements = describedElements(value)
-        if (live && elements) setDescribed({ review, elements })
-      })
+    void describeOnce(review, {
+      tab,
+      document,
+      request,
+      elements: wanted.split(",").map(Number),
+    }).then((elements) => {
+      if (live && elements) setDescribed({ review, elements })
+    })
     return () => {
       live = false
     }

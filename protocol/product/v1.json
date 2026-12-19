@@ -7838,9 +7838,20 @@
         "document": { "type": "string", "minLength": 1, "maxLength": 64, "x-utf8MaxBytes": 64, "description": "The page the step is checked against." },
         "request": { "type": "string", "minLength": 1, "maxLength": 128, "x-utf8MaxBytes": 128, "description": "For browser_navigate and browser_act: the effect's request id, under which the host keeps what the card showed." },
         "url": { "type": "string", "minLength": 1, "maxLength": 2048, "x-utf8MaxBytes": 2048, "description": "For browser_navigate: the page to open, without query or fragment." },
-        "steps": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/ConversationBrowserStep" }, "description": "For browser_act: the steps, in order." }
+        "steps": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/ConversationBrowserStep" }, "description": "For browser_act: the steps, in order." },
+        "tabs": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/ConversationBrowserTab" }, "description": "For browser_read, browser_screenshot and browser_tabs: the tabs the agent would be shown, as the gateway's tab listing gives them." }
       },
       "required": ["tool"]
+    },
+    "ConversationBrowserTab": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One tab a browser card shows: its cleaned title, at most 120 characters, and its site.",
+      "properties": {
+        "title": { "type": "string", "maxLength": 480, "x-utf8MaxBytes": 480, "description": "The tab's cleaned title, clipped." },
+        "site": { "type": "string", "minLength": 1, "maxLength": 253, "x-utf8MaxBytes": 253, "description": "The tab's site." }
+      },
+      "required": ["title", "site"]
     },
     "ConversationBrowserTool": {
       "type": "string",
