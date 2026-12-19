@@ -1,11 +1,43 @@
-import { useRef, type PointerEvent as ReactPointerEvent } from "react"
-import nessaMark from "../../../../src-tauri/icons/nessa-icon.svg"
-import type { GuideView } from "../../../host"
+import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
+import nessaAvatar from "../../../../src-tauri/icons/nessa-avatar.svg"
+import type { GuideStage, GuideView } from "../../../host"
+import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons"
-import { guideWords } from "../model/permissions"
+import { guideSentence } from "../model/permissions"
 import "./grant.css"
 
 const DRAG_AFTER = 3
+
+export interface Grab {
+  readonly chip: HTMLElement
+  readonly x: number
+  readonly y: number
+}
+
+function useSettle(stage: GuideStage): number {
+  const [seen, setSeen] = useState({ stage, settles: 0 })
+  if (seen.stage !== stage) {
+    const back = seen.stage === "dragging" && stage !== "granted"
+    setSeen({ stage, settles: back ? seen.settles + 1 : seen.settles })
+  }
+  return seen.settles
+}
+
+export function NessaPill({ granted }: { granted: boolean }) {
+  return (
+    <>
+      <span className="grant-avatar">
+        <img src={nessaAvatar} alt="" draggable={false} />
+        {granted ? (
+          <span className="grant-check" aria-hidden="true">
+            <DesktopIcon name="check" />
+          </span>
+        ) : null}
+      </span>
+      <span className="grant-name">Nessa</span>
+    </>
+  )
+}
 
 export function GuideCard({
   view,
@@ -13,55 +45,67 @@ export function GuideCard({
   onClose,
 }: {
   view: GuideView
-  onDrag: () => void
+  onDrag: (grab: Grab) => void
   onClose: () => void
 }) {
-  const pressed = useRef<{ x: number; y: number } | null>(null)
-  const words = guideWords(view.permission, view.stage, view.takesEffect)
+  const pressed = useRef<{ x: number; y: number; inX: number; inY: number } | null>(null)
+  const settles = useSettle(view.stage)
+  const sentence = guideSentence(view.permission, view.stage, view.takesEffect)
   const draggable = view.stage === "waiting" || view.stage === "dropped"
-  const moved = (event: ReactPointerEvent) => {
+  const moved = (event: ReactPointerEvent<HTMLElement>) => {
     const from = pressed.current
     if (!from || (event.buttons & 1) === 0) return
     if (Math.hypot(event.clientX - from.x, event.clientY - from.y) < DRAG_AFTER) return
     pressed.current = null
-    onDrag()
+    onDrag({ chip: event.currentTarget, x: from.inX, y: from.inY })
   }
   return (
     <div
       className="grant-card"
       role="dialog"
-      aria-label={words.title}
+      aria-label={sentence}
       data-stage={view.stage}
       data-permission={view.permission}
     >
       <div
-        className="grant-badge"
-        role="img"
-        aria-label="Nessa"
-        data-draggable={draggable ? "true" : undefined}
-        onPointerDown={(event) => {
-          if (event.button !== 0 || !draggable) return
-          pressed.current = { x: event.clientX, y: event.clientY }
-        }}
-        onPointerMove={moved}
-        onPointerLeave={moved}
-        onPointerUp={() => (pressed.current = null)}
-        onPointerCancel={() => (pressed.current = null)}
+        className="grant-slot"
+        data-empty={view.stage === "dragging" ? "true" : undefined}
       >
-        <img src={nessaMark} alt="" draggable={false} />
-        {view.stage === "granted" ? (
-          <span className="grant-badge-check" aria-hidden="true">
-            <DesktopIcon name="check" />
-          </span>
-        ) : null}
+        <div
+          className="grant-chip"
+          role="img"
+          aria-label="Nessa"
+          data-draggable={draggable ? "true" : undefined}
+          data-settle={settles === 0 ? undefined : settles % 2 === 1 ? "a" : "b"}
+          onPointerDown={(event) => {
+            if (event.button !== 0 || !draggable) return
+            const box = event.currentTarget.getBoundingClientRect()
+            pressed.current = {
+              x: event.clientX,
+              y: event.clientY,
+              inX: event.clientX - box.left,
+              inY: event.clientY - box.top,
+            }
+          }}
+          onPointerMove={moved}
+          onPointerLeave={moved}
+          onPointerUp={() => (pressed.current = null)}
+          onPointerCancel={() => (pressed.current = null)}
+        >
+          <NessaPill granted={view.stage === "granted"} />
+        </div>
       </div>
-      <div className="grant-words" aria-live="polite">
-        <span className="grant-title">{words.title}</span>
-        <span className="grant-hint">{words.hint}</span>
-      </div>
-      <button type="button" className="grant-close" aria-label="Close" onClick={onClose}>
-        <DesktopIcon name="close" />
-      </button>
+      <p className="grant-sentence" aria-live="polite">
+        {sentence}
+      </p>
+      <IconButton
+        className="grant-close"
+        icon="close"
+        label="Close"
+        size="xs"
+        shape="pill"
+        onClick={onClose}
+      />
     </div>
   )
 }

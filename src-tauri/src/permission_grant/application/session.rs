@@ -2,8 +2,8 @@ use std::sync::{Arc, Mutex, Weak};
 use std::time::Duration;
 
 use crate::permission_grant::application::ports::{
-    DragFailure, DragListener, GrantStatus, GuideDrag, GuideSurface, PermissionProbe, Scheduler,
-    SystemSettings,
+    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface, PermissionProbe,
+    Scheduler, SystemSettings,
 };
 use crate::permission_grant::domain::{
     view, Attempt, Effect, Event, GrantGuide, Guide, GuideView, Hand, Permission, Point,
@@ -76,13 +76,17 @@ impl GrantSession {
         self.dispatch(Event::Close);
     }
 
-    pub(crate) fn drag(&self, drag: &dyn GuideDrag) -> Result<(), DragFailure> {
+    pub(crate) fn drag(
+        &self,
+        drag: &dyn GuideDrag,
+        picture: Option<&DragPicture>,
+    ) -> Result<(), DragFailure> {
         let attempt = self.begin_drag().ok_or(DragFailure::NotGuiding)?;
         let listener = SessionDrag {
             session: self.me.clone(),
             attempt,
         };
-        drag.start(Box::new(listener)).inspect_err(|_| {
+        drag.start(Box::new(listener), picture).inspect_err(|_| {
             self.drag_ended(attempt, false);
         })
     }
@@ -209,8 +213,8 @@ mod tests {
 
     use super::GrantSession;
     use crate::permission_grant::application::ports::{
-        DragFailure, DragListener, GrantStatus, GuideDrag, GuideSurface, PermissionProbe,
-        Scheduler, SettingsFailure, SystemSettings,
+        DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface,
+        PermissionProbe, Scheduler, SettingsFailure, SystemSettings,
     };
     use crate::permission_grant::domain::{
         Guide, GuideView, Permission, Point, Rect, SettingsWindow, Stage, Target,
@@ -438,7 +442,11 @@ mod tests {
     struct HeldDrag(Mutex<Option<Box<dyn DragListener>>>);
 
     impl GuideDrag for HeldDrag {
-        fn start(&self, listener: Box<dyn DragListener>) -> Result<(), DragFailure> {
+        fn start(
+            &self,
+            listener: Box<dyn DragListener>,
+            _: Option<&DragPicture>,
+        ) -> Result<(), DragFailure> {
             *self.0.lock().unwrap() = Some(listener);
             Ok(())
         }
@@ -447,7 +455,11 @@ mod tests {
     struct RefusedDrag;
 
     impl GuideDrag for RefusedDrag {
-        fn start(&self, _: Box<dyn DragListener>) -> Result<(), DragFailure> {
+        fn start(
+            &self,
+            _: Box<dyn DragListener>,
+            _: Option<&DragPicture>,
+        ) -> Result<(), DragFailure> {
             Err(DragFailure::NoAppBundle)
         }
     }
@@ -459,7 +471,7 @@ mod tests {
         *world.settings.window.lock().unwrap() = Some(WINDOW);
         world.scheduler.tick();
         let held = HeldDrag(Mutex::new(None));
-        world.session.drag(&held).unwrap();
+        world.session.drag(&held, None).unwrap();
         let listener = held.0.lock().unwrap().take().unwrap();
         listener.moved(Point { x: 700.0, y: 400.0 });
         assert_eq!(last(&world).unwrap().target, Target::Hot);
@@ -472,7 +484,7 @@ mod tests {
         let world = world(GrantStatus::NotGranted);
         world.session.open(Permission::Accessibility);
         let held = HeldDrag(Mutex::new(None));
-        world.session.drag(&held).unwrap();
+        world.session.drag(&held, None).unwrap();
         let listener = held.0.lock().unwrap().take().unwrap();
         world.session.open(Permission::ScreenRecording);
         listener.ended(true);
@@ -484,7 +496,7 @@ mod tests {
         let world = world(GrantStatus::NotGranted);
         world.session.open(Permission::Accessibility);
         assert_eq!(
-            world.session.drag(&RefusedDrag),
+            world.session.drag(&RefusedDrag, None),
             Err(DragFailure::NoAppBundle)
         );
         assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
@@ -495,8 +507,18 @@ mod tests {
     fn a_drag_with_no_guide_is_refused() {
         let world = world(GrantStatus::NotGranted);
         assert_eq!(
-            world.session.drag(&RefusedDrag),
+            world.session.drag(&RefusedDrag, None),
             Err(DragFailure::NotGuiding)
         );
+    }
+
+    #[test]
+    fn spec_permgrant_003_a_drag_picture_must_fit_its_grab() {
+        let grab = Point { x: 20.0, y: 22.0 };
+        assert!(DragPicture::new(vec![1], 118.0, 44.0, grab).is_some());
+        assert!(DragPicture::new(vec![1], 118.0, 44.0, Point { x: 200.0, y: 22.0 }).is_none());
+        assert!(DragPicture::new(vec![1], 4000.0, 44.0, grab).is_none());
+        assert!(DragPicture::new(Vec::new(), 118.0, 44.0, grab).is_none());
+        assert!(DragPicture::new(vec![0; 600 * 1024], 118.0, 44.0, grab).is_none());
     }
 }

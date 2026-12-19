@@ -1,5 +1,5 @@
 pub(crate) const CARD_WIDTH: f64 = 372.0;
-pub(crate) const CARD_HEIGHT: f64 = 112.0;
+pub(crate) const CARD_HEIGHT: f64 = 108.0;
 const SETTINGS_SIDEBAR: f64 = 220.0;
 const SETTINGS_TOOLBAR: f64 = 52.0;
 const TARGET_INSET: f64 = 10.0;

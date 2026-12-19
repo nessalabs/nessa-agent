@@ -7,30 +7,27 @@ export const PERMISSION_NAMES: Readonly<Record<Permission, string>> = {
   accessibility: "Accessibility",
 }
 
-export interface GuideWords {
-  readonly title: string
-  readonly hint: string
+const GRANTED_SENTENCES: Readonly<Record<Permission, string>> = {
+  "screen-recording": "Nessa can record your screen",
+  accessibility: "Nessa can use Accessibility",
 }
 
-export function guideWords(
+export function guideSentence(
   permission: Permission,
   stage: GuideStage,
   takesEffect: TakesEffect,
-): GuideWords {
+): string {
   switch (stage) {
     case "waiting":
-      return {
-        title: "Drag Nessa into the list",
-        hint: `System Settings › ${PERMISSION_NAMES[permission]}`,
-      }
+      return "Drag Nessa into the list above"
     case "dragging":
-      return { title: "Drop it on the list", hint: "Let go inside the highlighted area" }
+      return "Drop it on the list"
     case "dropped":
       return takesEffect === "after-relaunch"
-        ? { title: "Turn Nessa on", hint: "If macOS asks, choose Quit & Reopen" }
-        : { title: "Turn Nessa on", hint: "Switch Nessa on in the list" }
+        ? "If macOS asks, choose Quit & Reopen"
+        : "Switch Nessa on in the list"
     case "granted":
-      return { title: "Allowed", hint: `Nessa can use ${PERMISSION_NAMES[permission]}` }
+      return GRANTED_SENTENCES[permission]
   }
 }
 

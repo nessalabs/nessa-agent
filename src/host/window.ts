@@ -2296,11 +2296,22 @@ export async function closePermissionGrant(): Promise<void> {
   await invoke("permission_grant_close")
 }
 
-export async function dragPermissionGuide(): Promise<DragFailure | null> {
+/** The picture the native drag carries, and where in it the pointer holds it. */
+export interface GuideDragPicture {
+  readonly png: string
+  readonly width: number
+  readonly height: number
+  readonly grabX: number
+  readonly grabY: number
+}
+
+export async function dragPermissionGuide(
+  picture: GuideDragPicture | null,
+): Promise<DragFailure | null> {
   if (!inTauri) return "not-applicable"
   const { invoke } = await import("@tauri-apps/api/core")
   try {
-    await invoke("permission_guide_drag")
+    await invoke("permission_guide_drag", { picture })
     return null
   } catch (refusal: unknown) {
     return parseDragFailure(refusal) ?? "not-guiding"

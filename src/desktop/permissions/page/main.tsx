@@ -7,7 +7,10 @@ import {
   type GuideView,
 } from "../../../host"
 import { useMotionInEffect } from "../../adapters/motion-preference"
+import "@fontsource-variable/geist"
+import "@fontsource-variable/geist-mono"
 import "../../styles.css"
+import { dragPicture } from "../ui/drag-picture"
 import { DropTarget, GuideCard } from "../ui/grant-guide"
 
 type Surface = "guide" | "target"
@@ -33,14 +36,14 @@ function GrantPage({ surface }: { surface: Surface }) {
     }
   }, [])
   return (
-    <div className="grant-page" data-surface={surface}>
+    <div className="grant-page dark" data-surface={surface}>
       {view === null ? null : surface === "target" ? (
         <DropTarget view={view} />
       ) : (
         <GuideCard
           view={view}
-          onDrag={() =>
-            void dragPermissionGuide().then((failure) => {
+          onDrag={(grab) =>
+            void dragPermissionGuide(dragPicture(grab)).then((failure) => {
               if (failure) console.warn("The badge could not be dragged", failure)
             })
           }

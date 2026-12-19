@@ -613,6 +613,21 @@ export const screens = [
       "src/provider-authentication/ui/sign-in-light.tsx",
     ],
   })),
+  {
+    name: "permission-guide",
+    page: "/grant-preview.html",
+    ready: "[data-grant-ghost]",
+    size: { width: 440, height: 1100 },
+    sources: [
+      "grant-preview.html",
+      "grant.html",
+      "src/desktop/fixture/grant-preview.tsx",
+      "src/desktop/permissions/ui/grant-guide.tsx",
+      "src/desktop/permissions/ui/grant.css",
+      "src/desktop/permissions/ui/drag-picture.ts",
+      "src/desktop/permissions/page/main.tsx",
+    ],
+  },
   ...["claude", "codex"].map((name) => ({
     name: `sign-in-card-${name}`,
     page: `/sign-in-card-preview.html?agent=${name}`,

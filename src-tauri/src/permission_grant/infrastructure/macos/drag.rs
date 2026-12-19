@@ -6,15 +6,16 @@ use objc2::runtime::ProtocolObject;
 use objc2::{define_class, msg_send, AllocAnyThread, DefinedClass, MainThreadOnly};
 use objc2_app_kit::{
     NSApplication, NSDragOperation, NSDraggingContext, NSDraggingItem, NSDraggingSession,
-    NSDraggingSource, NSEvent, NSEventModifierFlags, NSEventType, NSWindow, NSWorkspace,
+    NSDraggingSource, NSEvent, NSEventModifierFlags, NSEventType, NSImage, NSWindow, NSWorkspace,
 };
 use objc2_foundation::{
-    MainThreadMarker, NSArray, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString, NSURL,
+    MainThreadMarker, NSArray, NSData, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize,
+    NSString, NSURL,
 };
 use tauri::{AppHandle, Manager};
 
 use super::main_thread::primary_height;
-use crate::permission_grant::application::{DragFailure, DragListener, GuideDrag};
+use crate::permission_grant::application::{DragFailure, DragListener, DragPicture, GuideDrag};
 use crate::permission_grant::domain::Point;
 use crate::permission_grant::infrastructure::surface::GUIDE_LABEL;
 
@@ -97,7 +98,11 @@ impl NativeDrag {
 }
 
 impl GuideDrag for NativeDrag {
-    fn start(&self, listener: Box<dyn DragListener>) -> Result<(), DragFailure> {
+    fn start(
+        &self,
+        listener: Box<dyn DragListener>,
+        picture: Option<&DragPicture>,
+    ) -> Result<(), DragFailure> {
         let bundle = self.bundle.as_ref().ok_or(DragFailure::NoAppBundle)?;
         let path = bundle.to_str().ok_or(DragFailure::NoAppBundle)?;
         let marker = MainThreadMarker::new().ok_or(DragFailure::NoGuideWindow)?;
@@ -113,21 +118,16 @@ impl GuideDrag for NativeDrag {
 
         let path = NSString::from_str(path);
         let url = NSURL::fileURLWithPath(&path);
-        let icon = NSWorkspace::sharedWorkspace().iconForFile(&path);
-        icon.setSize(NSSize::new(ICON_SIZE, ICON_SIZE));
         let location = native.mouseLocationOutsideOfEventStream();
+        let (image, frame) = picture
+            .and_then(|picture| picture_image(picture, location))
+            .unwrap_or_else(|| icon_image(&path, location));
         let item = NSDraggingItem::initWithPasteboardWriter(
             NSDraggingItem::alloc(),
             ProtocolObject::from_ref(&*url),
         );
         unsafe {
-            item.setDraggingFrame_contents(
-                NSRect::new(
-                    NSPoint::new(location.x - ICON_SIZE / 2.0, location.y - ICON_SIZE / 2.0),
-                    NSSize::new(ICON_SIZE, ICON_SIZE),
-                ),
-                Some(&icon),
-            );
+            item.setDraggingFrame_contents(frame, Some(&image));
         }
         let timestamp = NSApplication::sharedApplication(marker)
             .currentEvent()
@@ -155,4 +155,28 @@ impl GuideDrag for NativeDrag {
         ACTIVE.with(|active| active.replace(Some(source)));
         Ok(())
     }
+}
+
+fn picture_image(picture: &DragPicture, location: NSPoint) -> Option<(Retained<NSImage>, NSRect)> {
+    let data = NSData::with_bytes(&picture.png);
+    let image = NSImage::initWithData(NSImage::alloc(), &data)?;
+    image.setSize(NSSize::new(picture.width, picture.height));
+    let frame = NSRect::new(
+        NSPoint::new(
+            location.x - picture.grab.x,
+            location.y - (picture.height - picture.grab.y),
+        ),
+        NSSize::new(picture.width, picture.height),
+    );
+    Some((image, frame))
+}
+
+fn icon_image(path: &NSString, location: NSPoint) -> (Retained<NSImage>, NSRect) {
+    let icon = NSWorkspace::sharedWorkspace().iconForFile(path);
+    icon.setSize(NSSize::new(ICON_SIZE, ICON_SIZE));
+    let frame = NSRect::new(
+        NSPoint::new(location.x - ICON_SIZE / 2.0, location.y - ICON_SIZE / 2.0),
+        NSSize::new(ICON_SIZE, ICON_SIZE),
+    );
+    (icon, frame)
 }

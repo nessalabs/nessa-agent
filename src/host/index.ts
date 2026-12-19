@@ -61,6 +61,7 @@ export {
 export {
   closePermissionGrant,
   dragPermissionGuide,
+  type GuideDragPicture,
   onPermissionGuideView,
   openPermissionGrant,
   permissionGrantStatus,

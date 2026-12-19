@@ -2,7 +2,9 @@ use tauri::State;
 
 use crate::composition::HostDependencies;
 use crate::permission_grant::application::{DragFailure, GrantStatus};
-use crate::permission_grant::infrastructure::wire::{WireGuideView, WirePermission};
+use crate::permission_grant::infrastructure::wire::{
+    WireDragPicture, WireGuideView, WirePermission,
+};
 
 #[tauri::command]
 pub(crate) async fn permission_grant_status(
@@ -32,9 +34,13 @@ pub(crate) fn permission_grant_close(deps: State<'_, HostDependencies>) {
 }
 
 #[tauri::command]
-pub(crate) fn permission_guide_drag(deps: State<'_, HostDependencies>) -> Result<(), DragFailure> {
+pub(crate) fn permission_guide_drag(
+    picture: Option<WireDragPicture>,
+    deps: State<'_, HostDependencies>,
+) -> Result<(), DragFailure> {
     let grants = &deps.permission_grants;
-    grants.session.drag(grants.drag.as_ref())
+    let picture = picture.and_then(WireDragPicture::picture);
+    grants.session.drag(grants.drag.as_ref(), picture.as_ref())
 }
 
 #[tauri::command]

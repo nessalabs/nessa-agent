@@ -43,13 +43,13 @@ function pointer(type: string, init: { x: number; y: number; buttons: number }) 
 }
 
 function badgeOf(root: HTMLElement): Element {
-  const badge = root.querySelector(".grant-badge")
-  if (!badge) throw new Error("no badge")
+  const badge = root.querySelector(".grant-chip")
+  if (!badge) throw new Error("no Nessa pill")
   return badge
 }
 
 describe("GuideCard", () => {
-  it("starts the native drag once a press on the badge travels", () => {
+  it("starts the native drag once a press on the Nessa pill travels", () => {
     let drags = 0
     act(() =>
       root.render(
@@ -67,6 +67,22 @@ describe("GuideCard", () => {
       badge.dispatchEvent(pointer("pointermove", { x: 30, y: 30, buttons: 1 }))
     })
     expect(drags).toBe(1)
+  })
+
+  it("empties the holder while dragging and settles the pill when it comes back", () => {
+    const card = (stage: GuideView["stage"]) => (
+      <GuideCard view={view({ stage })} onDrag={() => {}} onClose={() => {}} />
+    )
+    act(() => root.render(card("waiting")))
+    expect(badgeOf(host).getAttribute("data-settle")).toBeNull()
+    act(() => root.render(card("dragging")))
+    expect(host.querySelector(".grant-slot")?.getAttribute("data-empty")).toBe("true")
+    act(() => root.render(card("waiting")))
+    expect(host.querySelector(".grant-slot")?.getAttribute("data-empty")).toBeNull()
+    expect(badgeOf(host).getAttribute("data-settle")).toBe("a")
+    act(() => root.render(card("dragging")))
+    act(() => root.render(card("dropped")))
+    expect(badgeOf(host).getAttribute("data-settle")).toBe("b")
   })
 
   it("says Quit & Reopen after the drop for Screen Recording", () => {

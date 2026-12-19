@@ -1,6 +1,6 @@
 use crate::permission_grant::application::{
-    DragFailure, DragListener, GrantStatus, GuideDrag, PermissionProbe, SettingsFailure,
-    SystemSettings,
+    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, PermissionProbe,
+    SettingsFailure, SystemSettings,
 };
 use crate::permission_grant::domain::{Permission, Rect, SettingsWindow};
 
@@ -31,7 +31,7 @@ impl SystemSettings for NoSettings {
 pub(crate) struct NoDrag;
 
 impl GuideDrag for NoDrag {
-    fn start(&self, _: Box<dyn DragListener>) -> Result<(), DragFailure> {
+    fn start(&self, _: Box<dyn DragListener>, _: Option<&DragPicture>) -> Result<(), DragFailure> {
         Err(DragFailure::NotApplicable)
     }
 }
