@@ -3,7 +3,27 @@ const settlement = "gateway-decision-settlement"
 export const probes = [
   {
     document: settlement,
-    name: "Let auto-pick bind on a look that missed a pause",
+    name: "Let auto-pick bind on a check it made before taking the summary lock",
+    expectedRules: ["OneWriterAtATime"],
+    mutate: (spec) =>
+      spec.replace(
+        "Bind(w, a) ==\n  /\\ ~lock\n  /\\ Allowed(w, a)\n",
+        "Bind(w, a) ==\n  /\\ (w = \"auto\" \\/ ~lock)\n  /\\ (IF w = \"auto\" THEN st[a] \\in Live /\\ a = newest /\\ a \\in EasyAsks /\\ a \\in due /\\ a \\notin held /\\ by[a] # \"auto\" ELSE Allowed(w, a))\n",
+      ),
+  },
+  {
+    document: settlement,
+    name: "Let auto-pick answer a choice that is hard to undo",
+    expectedRules: ["AutoPickOnlyWhenAllowed"],
+    mutate: (spec) =>
+      spec.replace(
+        "CASE w = \"auto\" -> a \\in EasyAsks /\\ a \\in due /\\ a \\notin held",
+        "CASE w = \"auto\" -> a \\in due /\\ a \\notin held",
+      ),
+  },
+  {
+    document: settlement,
+    name: "Let auto-pick answer an ask the person paused",
     expectedRules: ["AutoPickOnlyWhenAllowed"],
     mutate: (spec) =>
       spec.replace(

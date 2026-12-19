@@ -50,7 +50,11 @@ impl ConversationService {
         expected: Option<&str>,
     ) -> Result<Option<SettlingAsk>, ConversationError> {
         let writes = self.inner.records.summary_writes().lock(thread).await;
-        let summary = self.inner.summaries.load(thread).await?;
+        let summary = match self.inner.summaries.load(thread).await {
+            Ok(summary) => summary,
+            Err(_) if expected.is_none() && actor == DecisionActor::Chat => return Ok(None),
+            Err(error) => return Err(error),
+        };
         let Some(ask) = summary.as_ref().and_then(|summary| summary.ask()) else {
             return Ok(None);
         };

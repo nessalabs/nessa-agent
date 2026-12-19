@@ -5586,7 +5586,6 @@ impl ConversationService {
                     .await
                 {
                     Ok(settling) => settling,
-                    Err(ConversationError::Metadata) if expected_ask_id.is_none() => None,
                     Err(error) => return Err(error.into()),
                 },
                 None => None,

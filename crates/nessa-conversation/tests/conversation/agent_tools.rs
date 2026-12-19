@@ -2839,7 +2839,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
 
 #[cfg(unix)]
 #[tokio::test]
-async fn spec_dset_006_lost_access_withdraws_only_a_waiting_ask_of_that_person() {
+async fn spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person() {
     use nessa_protocol::conversation::view::{
         AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
     };
