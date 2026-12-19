@@ -70,19 +70,20 @@ for(var i=0;i<wanted.length;i++){
 return {mismatch:false,elements:described};
 })()"#;
 
-pub(crate) fn with_elements(script: &str) -> String {
-    script.replace("__NESSA_ELEMENTS__", ELEMENTS)
-}
-
 /// The script that describes elements `wanted` on the document `expected`.
 /// It never binds a token: a world that holds another, or none, answers
 /// `mismatch`.
 pub fn describe_world_script(expected: DocumentToken, wanted: &[u32]) -> String {
     let expected = serde_json::to_string(&expected.to_string()).expect("a document token is json");
     let wanted = serde_json::to_string(wanted).expect("element numbers are json");
-    with_elements(DESCRIBE)
-        .replace("__NESSA_EXPECTED__", &expected)
-        .replace("__NESSA_WANTED__", &wanted)
+    super::template::fill(
+        DESCRIBE,
+        &[
+            ("__NESSA_ELEMENTS__", ELEMENTS),
+            ("__NESSA_EXPECTED__", &expected),
+            ("__NESSA_WANTED__", &wanted),
+        ],
+    )
 }
 
 /// One described element, as the page said it.

@@ -87,10 +87,15 @@ pub fn act_world_script(
     let expected = serde_json::to_string(&expected.to_string()).expect("a document token is json");
     let steps = serde_json::to_string(&step_values(batch)).expect("act steps are json");
     let prints = serde_json::to_string(prints).expect("prints are json");
-    super::elements_world::with_elements(ACT)
-        .replace("__NESSA_EXPECTED__", &expected)
-        .replace("__NESSA_STEPS__", &steps)
-        .replace("__NESSA_PRINTS__", &prints)
+    super::template::fill(
+        ACT,
+        &[
+            ("__NESSA_ELEMENTS__", super::elements_world::ELEMENTS),
+            ("__NESSA_EXPECTED__", &expected),
+            ("__NESSA_STEPS__", &steps),
+            ("__NESSA_PRINTS__", &prints),
+        ],
+    )
 }
 
 /// Plant `expected` only on the committed page.
@@ -109,12 +114,16 @@ pub fn plant_world_script(
     let path = serde_json::to_string(path).expect("a path is json");
     let search = serde_json::to_string(search).expect("a query is json");
     let hash = serde_json::to_string(hash).expect("a fragment is json");
-    PLANT
-        .replace("__NESSA_EXPECTED__", &expected)
-        .replace("__NESSA_ORIGIN__", &origin)
-        .replace("__NESSA_PATH__", &path)
-        .replace("__NESSA_SEARCH__", &search)
-        .replace("__NESSA_HASH__", &hash)
+    super::template::fill(
+        PLANT,
+        &[
+            ("__NESSA_EXPECTED__", &expected),
+            ("__NESSA_ORIGIN__", &origin),
+            ("__NESSA_PATH__", &path),
+            ("__NESSA_SEARCH__", &search),
+            ("__NESSA_HASH__", &hash),
+        ],
+    )
 }
 
 fn step_values(batch: &ActBatch) -> Vec<serde_json::Value> {
@@ -185,5 +194,41 @@ mod tests {
         assert!(!script.contains("return {token:expected,"));
         assert!(script.contains("https://wiki.example"));
         assert!(script.contains("/docs"));
+    }
+
+    #[test]
+    fn spec_browser_039_a_typed_value_that_spells_a_placeholder_is_typed_as_is() {
+        let spelled = "__NESSA_PRINTS__ __NESSA_STEPS__ __NESSA_EXPECTED__ __NESSA_ELEMENTS__";
+        let batch =
+            ActBatch::try_new(vec![ActStep::type_text(2, spelled).unwrap()], false).unwrap();
+        for prints in [
+            ElementPrints::new(),
+            ElementPrints::from([(2, "INPUT\u{1}\u{1}Name\u{1}".to_owned())]),
+        ] {
+            let script = act_world_script(DocumentToken::from_number(4), &batch, &prints);
+            let typed = serde_json::to_string(spelled).unwrap();
+            assert!(
+                script.contains(&typed),
+                "the typed value reaches the page unchanged"
+            );
+            assert!(
+                script.contains("var prints={"),
+                "the prints placeholder is filled once"
+            );
+        }
+    }
+
+    #[test]
+    fn a_path_that_spells_a_placeholder_is_compared_as_is() {
+        let script = plant_world_script(
+            DocumentToken::from_number(2),
+            "https://wiki.example",
+            "/__NESSA_HASH__",
+            "?q=__NESSA_ORIGIN__",
+            "#part",
+        );
+        assert!(script.contains("var path=\"/__NESSA_HASH__\";"));
+        assert!(script.contains("var search=\"?q=__NESSA_ORIGIN__\";"));
+        assert!(script.contains("var hash=\"#part\";"));
     }
 }

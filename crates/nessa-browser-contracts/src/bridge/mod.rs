@@ -27,6 +27,7 @@ mod publication;
 mod read;
 mod read_world;
 mod session;
+mod template;
 mod wire;
 
 #[cfg(any(test, feature = "test-doubles"))]

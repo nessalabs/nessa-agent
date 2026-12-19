@@ -60,9 +60,14 @@ pub fn read_world_script(expected: Option<DocumentToken>, minted: DocumentToken)
         None => "null".to_owned(),
     };
     let minted = serde_json::to_string(&minted.to_string()).expect("a document token is json");
-    super::elements_world::with_elements(SCRIPT)
-        .replace("__NESSA_EXPECTED__", &expected)
-        .replace("__NESSA_MINTED__", &minted)
+    super::template::fill(
+        SCRIPT,
+        &[
+            ("__NESSA_ELEMENTS__", super::elements_world::ELEMENTS),
+            ("__NESSA_EXPECTED__", &expected),
+            ("__NESSA_MINTED__", &minted),
+        ],
+    )
 }
 
 /// The script text, so a test can see that it does not reach storage or the address.
