@@ -59,7 +59,11 @@ function nessaHidden(node){
   var box=node.getBoundingClientRect();
   if(box.width<=0||box.height<=0)return true;
   var style=getComputedStyle(node);
-  return style.visibility==="hidden"||style.display==="none"||Number(style.opacity)===0;
+  if(style.visibility==="hidden"||style.display==="none")return true;
+  for(var at=node;at&&at.nodeType===1;at=at.parentElement){
+    if(Number(getComputedStyle(at).opacity)===0)return true;
+  }
+  return false;
 }
 "#;
 
@@ -188,6 +192,14 @@ mod tests {
     }
 
     use super::*;
+
+    #[test]
+    fn spec_browser_039_a_transparent_ancestor_hides_the_element() {
+        let script = describe_world_script(DocumentToken::from_number(7), &[1]);
+        let hidden = script.find("function nessaHidden").unwrap();
+        assert!(script[hidden..].contains("at=at.parentElement"));
+        assert!(script[hidden..].contains("Number(getComputedStyle(at).opacity)===0"));
+    }
 
     #[test]
     fn spec_browser_039_a_print_names_the_node_itself() {

@@ -302,3 +302,66 @@ async fn spec_browser_037_the_longest_act_still_fits_on_a_card() {
     assert_eq!(apps.reviews().len(), 1);
     card.abort();
 }
+
+#[test]
+fn spec_browser_037_a_tab_card_drops_rows_until_the_whole_review_fits() {
+    use crate::application::app_reviews::{fits_browser, ReviewAsk, MAX_APP_REVIEW_BYTES};
+    use crate::application::McpAppRef;
+    use nessa_protocol::conversation::view::{
+        ConversationBrowserAsk, ConversationBrowserTab, ConversationBrowserTool,
+    };
+    let host = |n: usize| format!("{n:02}{}.example", "h".repeat(178));
+    let sites: Vec<String> = (0..32).map(host).collect();
+    let tabs: Vec<ConversationBrowserTab> = (0..9)
+        .map(|n| ConversationBrowserTab {
+            title: "😀".repeat(60),
+            site: host(n),
+        })
+        .collect();
+    let shown = ConversationBrowserAsk {
+        tool: ConversationBrowserTool::BrowserTabs,
+        site: None,
+        sites,
+        tabs,
+        tabs_omitted: 0,
+        tab: None,
+        document: None,
+        request: None,
+        url: None,
+        steps: Vec::new(),
+    };
+    let app = McpAppRef {
+        execution_id: "e".into(),
+        tool_id: "c".into(),
+        instance_id: super::SERVER.into(),
+    };
+    let arguments = super::shown_arguments(&shown);
+    assert!(
+        !fits_browser(
+            "r",
+            ReviewAsk::BrowserRead,
+            &app,
+            super::SERVER,
+            &arguments,
+            &shown
+        ),
+        "the whole review starts over {MAX_APP_REVIEW_BYTES} bytes"
+    );
+    let fitted = super::fitted("r", ReviewAsk::BrowserRead, &app, &arguments, shown)
+        .expect("dropping rows makes it fit");
+    assert!(fits_browser(
+        "r",
+        ReviewAsk::BrowserRead,
+        &app,
+        super::SERVER,
+        &arguments,
+        &fitted
+    ));
+    assert!(fitted.tabs.len() < 9);
+    assert_eq!(fitted.tabs.len() as u32 + fitted.tabs_omitted, 9);
+    assert_eq!(
+        fitted.sites.len(),
+        32,
+        "every site asked about stays on the card"
+    );
+}

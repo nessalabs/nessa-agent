@@ -106,6 +106,20 @@ pub(super) fn shown_arguments(shown: &ConversationBrowserAsk) -> String {
     value.to_string()
 }
 
+fn fitted(
+    review: &str,
+    ask: ReviewAsk,
+    app: &McpAppRef,
+    arguments: &str,
+    mut shown: ConversationBrowserAsk,
+) -> Option<ConversationBrowserAsk> {
+    while !fits_browser(review, ask, app, SERVER, arguments, &shown) {
+        shown.tabs.pop()?;
+        shown.tabs_omitted = shown.tabs_omitted.saturating_add(1);
+    }
+    Some(shown)
+}
+
 pub(super) async fn ask_browser_card(
     apps: Arc<AppReviews>,
     epoch: u64,
@@ -122,9 +136,9 @@ pub(super) async fn ask_browser_card(
     };
     let review = new_review_id();
     let arguments = shown_arguments(&card.shown);
-    if !fits_browser(&review, card.ask, &app, SERVER, &arguments, &card.shown) {
+    let Some(shown) = fitted(&review, card.ask, &app, &arguments, card.shown) else {
         return BrowserCardAnswer::NotShown { cause: "too_large" };
-    }
+    };
     let Ok(waiting) = apps.open_browser(
         epoch,
         review.clone(),
@@ -132,7 +146,7 @@ pub(super) async fn ask_browser_card(
         &app,
         SERVER,
         &arguments,
-        card.shown,
+        shown,
     ) else {
         return BrowserCardAnswer::NotShown {
             cause: "not_opened",
