@@ -524,6 +524,22 @@ impl PinnedKeys {
         &self.organization
     }
 
+    pub fn reaches(&self, current: &DeviceKey, rotations: &[AuthorityRotation]) -> bool {
+        let mut pinned = self.clone();
+        loop {
+            if pinned.contains(current) {
+                return true;
+            }
+            let Some(next) = rotations
+                .iter()
+                .find_map(|rotation| pinned.rotated(rotation))
+            else {
+                return false;
+            };
+            pinned = next;
+        }
+    }
+
     pub(crate) fn rotated(&self, rotation: &AuthorityRotation) -> Option<Self> {
         (self.contains(&rotation.from) && !self.known(&rotation.to)).then(|| {
             Self::restored(

@@ -345,6 +345,25 @@ Model: [`AuthorityLeaveFinish`](../../state/services/enterprise/authority-leave-
 `RepeatLeaveChangesNothing`), which `OrgLinkLeave` cites for its
 `FinishAfterMaxAge` assumption.
 
+**Durable enterprise of one and link store (ENT-3a, ENTID-011).** An embedded
+enterprise of one keeps its record and audit in `enterprise-of-one.sqlite3`
+(`SqlEnterpriseStore`), its signing keyring in `secrets.sqlite3`
+(`AuthoritySigner::ensure`), and the organization's pinned keys, pinned
+enterprise, TLS root and last signed view in `enterprise-link.sqlite3`
+(`SqlLinkStore`, re-verified on load); all three live in the leader's
+`SQL_STORES` set so they move together on leader change or restore. At startup
+the gateway refuses, naming the out-of-step store pair and recovery advice, when
+the link store's pinned enterprise differs from the record (or the record is
+missing while a link state exists), when the link store's re-verified last view
+is newer than the record's revision, or when the keyring's current key is not
+pinned or reachable via kept rotations (`PinnedKeys::reaches`). When the link
+store alone is missing on an enterprise of one, the gateway re-pins its own key
+and enterprise; when deployment sign-in settings differ from the stored record,
+the authority applies `Change::SetOwnIdentity` (enterprise of one only). Local
+`nessa auth init` founds the enterprise of one under the leader lease and binds
+the constant owner pair `(nessa-local:<gateway>, owner, owner)`. Model:
+[`OfOneRestart`](../../state/services/enterprise/of-one-restart.md).
+
 ## 6. Wire between an organization gateway and a served authority
 
 New schema `protocol/enterprise/v1.json`, with vectors. The caller is an

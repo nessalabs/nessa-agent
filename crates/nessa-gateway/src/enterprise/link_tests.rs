@@ -1439,10 +1439,13 @@ async fn spec_entorg_028_repin_updates_pins_for_same_enterprise() {
         linked.repin(&raw_same).await,
         super::application::RepinOutcome::Repinned { .. }
     ));
-    let saved = linked.link.swap_pins(
-        PinnedKeys::new(enterprise("ent-e"), org("o1"), [signer_key]),
-        Some([0x11; 32]),
-    );
+    let saved = linked
+        .link
+        .swap_pins(
+            PinnedKeys::new(enterprise("ent-e"), org("o1"), [signer_key]),
+            Some([0x11; 32]),
+        )
+        .unwrap();
     assert!(linked.link.cache().held().is_none());
     assert_eq!(
         linked.link.cache().tls_roots([0x00; 32]),
@@ -1640,4 +1643,141 @@ async fn repin_rollback_preserves_concurrently_refreshed_newer_view() {
         rev2,
         "rolling back a failed repin must not overwrite a concurrently applied newer view"
     );
+}
+
+#[tokio::test]
+async fn provisional_repin_is_not_persisted_until_matching_view_arrives() {
+    use super::application::{LinkStateStore, Offered, PersistedLinkState};
+
+    struct MemStore(Mutex<Option<PersistedLinkState>>);
+    impl LinkStateStore for MemStore {
+        fn load(&self) -> Result<Option<PersistedLinkState>, String> {
+            Ok(self.0.lock().unwrap().clone())
+        }
+        fn save(&self, state: &PersistedLinkState) -> Result<(), String> {
+            *self.0.lock().unwrap() = Some(state.clone());
+            Ok(())
+        }
+    }
+
+    let setup = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    assert_eq!(
+        setup.link.refresh().await,
+        super::application::Refreshed::Applied
+    );
+    let initial_signer = AuthoritySigner::ephemeral("ent-e").unwrap();
+    let initial_view = initial_signer.sign_view(setup.held()).unwrap();
+    let store = Arc::new(MemStore(Mutex::new(None)));
+    let initial_pins = PinnedKeys::new(
+        enterprise("ent-e"),
+        org("o1"),
+        [initial_signer.key().unwrap()],
+    );
+    let cache = ViewCache::with_store(
+        initial_pins.clone(),
+        None,
+        None,
+        Some(initial_view.clone()),
+        Arc::new(Ed25519ViewCheck),
+        store.clone(),
+    )
+    .unwrap();
+    let replacement_signer = AuthoritySigner::ephemeral("ent-e").unwrap();
+    let replacement_pins = PinnedKeys::new(
+        enterprise("ent-e"),
+        org("o1"),
+        [replacement_signer.key().unwrap()],
+    );
+    let _saved = cache.repin_same_enterprise(replacement_pins.clone(), Some([0x99; 32]));
+    let persisted = store.load().unwrap().unwrap();
+    assert_eq!(persisted.pinned, initial_pins);
+    assert_eq!(persisted.last_view, Some(initial_view.clone()));
+
+    let reopened = ViewCache::with_store(
+        persisted.pinned,
+        persisted.tls_root,
+        persisted.authority_origin,
+        persisted.last_view,
+        Arc::new(Ed25519ViewCheck),
+        store.clone(),
+    );
+    assert!(reopened.is_ok());
+
+    let signed_under_new = replacement_signer.sign_view(cache.held().unwrap()).unwrap();
+    assert_eq!(
+        cache.offer(&signed_under_new),
+        Offered::Dropped(nessa_enterprise::domain::Dropped::NotNewer)
+    );
+    let persisted_after = store.load().unwrap().unwrap();
+    assert_eq!(persisted_after.pinned, replacement_pins);
+    assert_eq!(persisted_after.last_view, Some(signed_under_new));
+    let reopened_after = ViewCache::with_store(
+        persisted_after.pinned,
+        persisted_after.tls_root,
+        persisted_after.authority_origin,
+        persisted_after.last_view,
+        Arc::new(Ed25519ViewCheck),
+        store,
+    );
+    assert!(reopened_after.is_ok());
+}
+
+#[tokio::test]
+async fn link_state_save_failure_propagates_and_keeps_previous_state() {
+    use super::application::{LinkStateStore, Offered, PersistedLinkState};
+
+    struct ToggleStore(AtomicBool);
+    impl LinkStateStore for ToggleStore {
+        fn load(&self) -> Result<Option<PersistedLinkState>, String> {
+            Ok(None)
+        }
+        fn save(&self, _state: &PersistedLinkState) -> Result<(), String> {
+            if self.0.load(Ordering::SeqCst) {
+                Err("disk full".to_owned())
+            } else {
+                Ok(())
+            }
+        }
+    }
+
+    let setup = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    assert_eq!(
+        setup.link.refresh().await,
+        super::application::Refreshed::Applied
+    );
+    let initial_signer = AuthoritySigner::ephemeral("ent-e").unwrap();
+    let initial_view = initial_signer.sign_view(setup.held()).unwrap();
+    let store = Arc::new(ToggleStore(AtomicBool::new(false)));
+    let initial_pins = PinnedKeys::new(
+        enterprise("ent-e"),
+        org("o1"),
+        [initial_signer.key().unwrap()],
+    );
+    let cache = ViewCache::with_store(
+        initial_pins,
+        None,
+        None,
+        None,
+        Arc::new(Ed25519ViewCheck),
+        store.clone(),
+    )
+    .unwrap();
+    store.0.store(true, Ordering::SeqCst);
+    assert_eq!(cache.offer(&initial_view), Offered::PersistFailed);
+    assert!(cache.held().is_none());
+
+    let new_signer = AuthoritySigner::ephemeral("ent-other").unwrap();
+    let new_pins = PinnedKeys::new(
+        enterprise("ent-other"),
+        org("o1"),
+        [new_signer.key().unwrap()],
+    );
+    assert!(cache
+        .swap_pins_with_origin(
+            new_pins,
+            Some([0x22; 32]),
+            Some("https://auth.example".to_owned()),
+        )
+        .is_err());
+    assert_eq!(cache.enterprise(), enterprise("ent-e"));
 }

@@ -161,6 +161,9 @@ enum StoredChange {
     SetIdentity {
         identity: WireIdentity,
     },
+    SetOwnIdentity {
+        identity: WireIdentity,
+    },
     SetAdmins {
         admins: Vec<String>,
     },
@@ -637,6 +640,9 @@ fn stored_change(change: &Change) -> StoredChange {
         Change::SetIdentity { identity } => StoredChange::SetIdentity {
             identity: wire_identity(identity),
         },
+        Change::SetOwnIdentity { identity } => StoredChange::SetOwnIdentity {
+            identity: wire_identity(identity),
+        },
         Change::SetAdmins { admins } => StoredChange::SetAdmins {
             admins: ids(admins.people()),
         },
@@ -732,6 +738,9 @@ fn change(stored: StoredChange) -> Decoded<Change> {
             policy: policy(&wire),
         },
         StoredChange::SetIdentity { identity: wire } => Change::SetIdentity {
+            identity: identity(wire)?,
+        },
+        StoredChange::SetOwnIdentity { identity: wire } => Change::SetOwnIdentity {
             identity: identity(wire)?,
         },
         StoredChange::SetAdmins { admins: named } => Change::SetAdmins {
@@ -1126,6 +1135,13 @@ mod tests {
             Change::SetIdentity {
                 identity: IdentitySource {
                     issuer: Issuer::new("https://other.example").unwrap(),
+                    client: ClientId::new("nessa").unwrap(),
+                    membership: MembershipSource::Roster,
+                },
+            },
+            Change::SetOwnIdentity {
+                identity: IdentitySource {
+                    issuer: Issuer::new("https://own.example").unwrap(),
                     client: ClientId::new("nessa").unwrap(),
                     membership: MembershipSource::Roster,
                 },

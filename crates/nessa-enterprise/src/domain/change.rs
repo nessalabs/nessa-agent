@@ -106,6 +106,9 @@ pub enum Change {
     SetIdentity {
         identity: IdentitySource,
     },
+    SetOwnIdentity {
+        identity: IdentitySource,
+    },
     SetAdmins {
         admins: AdminSet,
     },
@@ -157,6 +160,7 @@ pub enum Action {
     FinishLeave,
     SetPolicy,
     SetIdentity,
+    SetOwnIdentity,
     SetAdmins,
     Bind,
     Rename,
@@ -170,7 +174,7 @@ pub enum Action {
 }
 
 impl Action {
-    pub const ALL: [Self; 18] = [
+    pub const ALL: [Self; 19] = [
         Self::Invite,
         Self::WithdrawInvite,
         Self::Join,
@@ -179,6 +183,7 @@ impl Action {
         Self::FinishLeave,
         Self::SetPolicy,
         Self::SetIdentity,
+        Self::SetOwnIdentity,
         Self::SetAdmins,
         Self::Bind,
         Self::Rename,
@@ -201,6 +206,7 @@ impl Action {
             Self::FinishLeave => "finishLeave",
             Self::SetPolicy => "setPolicy",
             Self::SetIdentity => "setIdentity",
+            Self::SetOwnIdentity => "setOwnIdentity",
             Self::SetAdmins => "setAdmins",
             Self::Bind => "bind",
             Self::Rename => "rename",
@@ -226,6 +232,7 @@ impl Change {
             Self::FinishLeave { .. } => Action::FinishLeave,
             Self::SetPolicy { .. } => Action::SetPolicy,
             Self::SetIdentity { .. } => Action::SetIdentity,
+            Self::SetOwnIdentity { .. } => Action::SetOwnIdentity,
             Self::SetAdmins { .. } => Action::SetAdmins,
             Self::Bind { .. } => Action::Bind,
             Self::Rename { .. } => Action::Rename,
@@ -254,6 +261,7 @@ impl Change {
             | Self::WithdrawInvite { .. }
             | Self::SetPolicy { .. }
             | Self::SetIdentity { .. }
+            | Self::SetOwnIdentity { .. }
             | Self::SetAdmins { .. }
             | Self::Bind { .. }
             | Self::Rename { .. }
@@ -474,6 +482,7 @@ pub fn decide(
         } => finish_leave(draft, organization, next_of_one, facts.now_ms),
         Change::SetPolicy { policy } => set_policy(draft, *policy),
         Change::SetIdentity { identity } => set_identity(draft, identity),
+        Change::SetOwnIdentity { identity } => set_own_identity(draft, identity),
         Change::SetAdmins { admins } => set_admins(draft, admins.people()),
         Change::Bind {
             binding,
@@ -571,6 +580,17 @@ fn set_policy(mut draft: EnterpriseRecord, policy: OrgPolicy) -> Step {
 fn set_identity(mut draft: EnterpriseRecord, identity: &IdentitySource) -> Step {
     if draft.is_of_one() {
         return Err(Refusal::EnterpriseOfOne);
+    }
+    if draft.identity == *identity {
+        return Ok(None);
+    }
+    draft.identity = identity.clone();
+    write(draft)
+}
+
+fn set_own_identity(mut draft: EnterpriseRecord, identity: &IdentitySource) -> Step {
+    if !draft.is_of_one() {
+        return Err(Refusal::NotPermitted);
     }
     if draft.identity == *identity {
         return Ok(None);

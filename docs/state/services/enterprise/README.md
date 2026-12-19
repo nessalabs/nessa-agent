@@ -34,6 +34,10 @@ diagramLinks:
   Renames: "enterprise-directory-renames"
   CallerProof: "enterprise-caller-proof"
   RotationAudit: "enterprise-authority-rotation-audit"
+  IdentityLift: "enterprise-identity-lift"
+  OfOneRestart: "enterprise-of-one-restart"
+  PersonFacts: "enterprise-person-facts"
+  SignInCatchUp: "enterprise-sign-in-catch-up"
 ---
 
 # Enterprises above organizations
@@ -78,6 +82,10 @@ flowchart TB
     Directory["Search the enterprise directory a page at a time while views change"]
     Renames["Search the enterprise directory while people are renamed"]
     CallerProof["Accept a call to the served authority only from who it proves to be"]
+    IdentityLift["Sign a person in to an organization once the enterprise owns people"]
+    OfOneRestart["Keep an enterprise of one's people across gateway restarts"]
+    PersonFacts["Keep what the provider says apart from what admins decide"]
+    SignInCatchUp["Sign in while the enterprise's directory follower catches up"]
     KeyRotation --> View
     OrgSet --> View
     Publication --> View
@@ -97,6 +105,12 @@ flowchart TB
     View --> Directory
     Directory --> Renames
     CallerProof --> OrgSet
+    People --> IdentityLift
+    View --> IdentityLift
+    OfOneRestart --> IdentityLift
+    PersonFacts --> IdentityLift
+    People --> PersonFacts
+    IdentityLift --> SignInCatchUp
 ```
 
 ## Browse this area
@@ -120,6 +134,10 @@ flowchart TB
 - [Search the enterprise directory while people are renamed](directory-renames.md) (proposed)
 - [Accept a call to the served authority only from who it proves to be](caller-proof.md) (proposed)
 - [Record every rotation of the authority's key, with who asked](authority-rotation-audit.md) (proposed)
+- [Sign a person in to an organization once the enterprise owns people](identity-lift.md) (proposed)
+- [Keep an enterprise of one's people across gateway restarts](of-one-restart.md) (proposed)
+- [Keep what the provider says apart from what admins decide](person-facts.md) (proposed)
+- [Sign in while the enterprise's directory follower catches up](sign-in-catch-up.md) (proposed)
 
 ## Model coverage
 
