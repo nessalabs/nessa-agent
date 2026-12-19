@@ -165,8 +165,8 @@ html:has(.grant-page) body {
 
 .grant-close {
   position: absolute;
-  top: 8px;
-  right: 8px;
+  top: var(--desktop-gutter);
+  right: var(--desktop-gutter);
 }
 
 .grant-page[data-surface="target"] {
