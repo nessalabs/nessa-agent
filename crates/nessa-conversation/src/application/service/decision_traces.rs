@@ -19,7 +19,7 @@
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{ConversationId, SettledAsk};
 use nessa_protocol::conversation::view::{
-    AskUndo, DecisionSettings, OwnerAsk, OwnerDecisionOutcome,
+    AskUndo, DecisionActor, DecisionSettings, OwnerAsk, OwnerDecisionOutcome,
 };
 use nessa_telemetry::{Event, SpanRef, Telemetry};
 use std::collections::HashMap;
@@ -44,11 +44,15 @@ pub(crate) struct DecisionTraces {
 /// What a decision ended as, the way the traces say it.
 pub(crate) fn outcome_name(outcome: &OwnerDecisionOutcome) -> &'static str {
     match outcome {
-        OwnerDecisionOutcome::Decided { auto: true, .. } => "auto_picked",
+        OwnerDecisionOutcome::Decided {
+            settled_by: DecisionActor::AutoPick,
+            ..
+        } => "auto_picked",
         OwnerDecisionOutcome::Decided {
             choice: Some(_), ..
         } => "picked",
         OwnerDecisionOutcome::Decided { .. } => "own_words",
+        OwnerDecisionOutcome::Returned { .. } => "returned",
         OwnerDecisionOutcome::Replaced { .. } => "replaced",
         OwnerDecisionOutcome::Withdrawn { .. } => "withdrawn",
     }
@@ -86,7 +90,10 @@ fn asked_attributes(event: Event, conversation: &ConversationId, ask: &OwnerAsk)
             "decision.undo_classes",
             format!("{undo}{}", if differs { ",differ" } else { "" }),
         )
-        .attr("decision.auto_pick.allowed", ask.auto_pick_allowed())
+        .attr(
+            "decision.auto_pick.agent_allowed",
+            ask.auto_pick == Some(nessa_protocol::conversation::view::AutoPick::Allowed),
+        )
 }
 
 /// How `settled` ended.
@@ -98,8 +105,10 @@ fn settled_attributes(mut event: Event, settled: &SettledAsk) -> Event {
             text,
             choice,
             at_ms,
-            auto,
+            settled_by,
         } => {
+            event = event.attr("decision.settled_by", settled_by.as_str());
+            let auto = *settled_by == DecisionActor::AutoPick;
             if let Some(index) = choice {
                 let label = ask
                     .choices
@@ -112,6 +121,12 @@ fn settled_attributes(mut event: Event, settled: &SettledAsk) -> Event {
                     // Auto-pick's own words after the label are no note.
                     .attr("decision.with_note", !auto && text.trim() != label);
             }
+            *at_ms
+        }
+        OwnerDecisionOutcome::Returned {
+            at_ms, settled_by, ..
+        } => {
+            event = event.attr("decision.settled_by", settled_by.as_str());
             *at_ms
         }
         OwnerDecisionOutcome::Replaced { at_ms, .. }
@@ -127,6 +142,7 @@ fn settled_attributes(mut event: Event, settled: &SettledAsk) -> Event {
 fn settled_at(settled: &SettledAsk) -> u64 {
     match &settled.outcome {
         OwnerDecisionOutcome::Decided { at_ms, .. }
+        | OwnerDecisionOutcome::Returned { at_ms, .. }
         | OwnerDecisionOutcome::Replaced { at_ms, .. }
         | OwnerDecisionOutcome::Withdrawn { at_ms } => *at_ms,
     }
@@ -288,12 +304,14 @@ mod tests {
             detail: None,
         };
         OwnerAsk {
+            assumptions: Vec::new(),
             ask_id: ask_id.into(),
             question: "A private question?".into(),
             choices: vec![choice("Rename"), choice("Keep")],
             recommended: 0,
             reason: "A private reason.".into(),
             asked_at_ms: 1_000,
+            shown_at_ms: None,
             access: None,
             summary: None,
             auto_pick: Some(AutoPick::Allowed),
@@ -331,7 +349,7 @@ mod tests {
                     text: "Rename. Picked for you: no answer in 5 minutes.".into(),
                     choice: Some(0),
                     at_ms: 301_000,
-                    auto: true,
+                    settled_by: DecisionActor::AutoPick,
                 },
             },
         );
@@ -353,7 +371,7 @@ mod tests {
                     text: "Keep".into(),
                     choice: Some(1),
                     at_ms: 4_000,
-                    auto: false,
+                    settled_by: DecisionActor::Pill,
                 },
             },
         );
@@ -382,7 +400,7 @@ mod tests {
             }
         );
         for (key, value) in [
-            ("decision.auto_pick.allowed", Value::from(true)),
+            ("decision.auto_pick.agent_allowed", Value::from(true)),
             ("decision.auto_pick.on", true.into()),
             ("decision.auto_pick.after_s", 300_u64.into()),
             ("agent.provider", "claude".into()),

@@ -42,11 +42,6 @@ pub struct ConversationView {
     /// Questions the agent is waiting on, oldest first.
     pub questions: Vec<ConversationQuestionEntry>,
     pub tools: Vec<ConversationTool>,
-    /// The agent's plan, as its newest accepted `update_plan` call set it
-    /// (`super::plan`), however long ago. Its calls stay listed in
-    /// [`Self::tools`]; a reader draws them as this plan, not as steps. A
-    /// small entry of bounded size, never given up for the view's size.
-    /// Absent when there is none to show.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<super::plan::ConversationAgentPlan>,
     pub capabilities: ConversationCapabilities,
@@ -330,6 +325,8 @@ pub struct ConversationMessage {
     /// admission. Present on a turn of a group-owned conversation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn_facts: Option<ConversationTurnFacts>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<super::plan::ConversationAgentPlan>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -561,7 +558,76 @@ pub struct ConversationPermission {
     /// Present when this review answers itself if nobody does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deadline: Option<ConversationPermissionDeadline>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub browser: Option<ConversationBrowserAsk>,
 }
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationBrowserAsk {
+    pub tool: ConversationBrowserTool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sites: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tab: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub document: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<ConversationBrowserStep>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tabs: Vec<ConversationBrowserTab>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub tabs_omitted: u32,
+}
+pub const MAX_BROWSER_CARD_TABS: usize = 16;
+pub const MAX_BROWSER_TAB_TITLE_CHARS: usize = 120;
+pub const MAX_BROWSER_CARD_TAB_BYTES: usize = 4_000;
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationBrowserTab {
+    pub title: String,
+    pub site: String,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversationBrowserTool {
+    BrowserTabs,
+    BrowserRead,
+    BrowserScreenshot,
+    BrowserNavigate,
+    BrowserAct,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationBrowserStep {
+    pub kind: ConversationBrowserStepKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub element: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub omitted: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delta_y: Option<i32>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConversationBrowserStepKind {
+    Click,
+    Type,
+    Press,
+    Scroll,
+    Select,
+    WaitForLoad,
+}
+pub const MAX_BROWSER_STEP_TEXT_CHARS: usize = 120;
 /// What happens if nobody answers a review, and when.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
@@ -1001,6 +1067,7 @@ pub const MAX_ASK_CHOICE_DETAIL_BYTES: usize = 2000;
 /// Most steps an ask lists, and most bytes of one.
 pub const MAX_ASK_STEPS: usize = 6;
 pub const MAX_ASK_STEP_BYTES: usize = 120;
+pub const MAX_ASK_ASSUMPTIONS: usize = 4;
 /// Most bytes a whole ask takes as JSON, the bound the store holds its
 /// `ask` columns to. Every part can be within its own bound and the whole,
 /// escaped, still past this: such an ask is refused as too detailed.
@@ -1027,6 +1094,8 @@ pub struct OwnerAsk {
     pub reason: String,
     /// When it was asked, in Unix milliseconds.
     pub asked_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_at_ms: Option<u64>,
     /// Set when the ask is an agent's request to raise the chat's access
     /// (`request_access`): the gateway wrote the question and the choices,
     /// and a client draws it as the red access card.
@@ -1047,6 +1116,8 @@ pub struct OwnerAsk {
     /// What the agent did to get to the question, one line each, in order.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub steps: Vec<String>,
+    #[serde(default, skip_serializing_if = "Vec::is_empty")]
+    pub assumptions: Vec<AskAssumption>,
     /// The person it is for: who started the turn that asked it. Kept for
     /// every ask, so it stays theirs when the conversation moves to a group.
     #[serde(default, skip_serializing_if = "Option::is_none")]
@@ -1070,6 +1141,29 @@ impl AutoPick {
         match self {
             Self::Allowed => "allowed",
             Self::Never => "never",
+        }
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct AskAssumption {
+    pub text: String,
+    pub basis: AssumptionBasis,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "lowercase")]
+pub enum AssumptionBasis {
+    Guess,
+    Fact,
+}
+
+impl AssumptionBasis {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Guess => "guess",
+            Self::Fact => "fact",
         }
     }
 }
@@ -1211,11 +1305,13 @@ impl RaisedAccess {
             recommended: 1,
             reason,
             asked_at_ms: 0,
+            shown_at_ms: None,
             access: Some(self),
             summary: None,
             auto_pick: None,
             background: None,
             steps: Vec::new(),
+            assumptions: Vec::new(),
             asked_of: None,
         }
     }
@@ -1301,13 +1397,6 @@ impl OwnerAskRefusal {
 }
 
 impl OwnerAsk {
-    /// Whether something other than the person may answer it for them, as a
-    /// deadline does: never an access ask, whose Approve only the person
-    /// gives.
-    pub fn auto_pickable(&self) -> bool {
-        self.access.is_none()
-    }
-
     /// Whether every part fits. Checked when it is asked and again when it
     /// is read back, so a damaged row is never shown.
     ///
@@ -1322,6 +1411,11 @@ impl OwnerAsk {
         let mut parts = vec![self.question.as_str(), self.reason.as_str()];
         parts.extend(self.summary.as_deref());
         parts.extend(self.steps.iter().map(String::as_str));
+        parts.extend(
+            self.assumptions
+                .iter()
+                .map(|assumption| assumption.text.as_str()),
+        );
         for choice in &self.choices {
             parts.push(&choice.label);
             parts.push(&choice.consequence);
@@ -1376,9 +1470,15 @@ impl OwnerAsk {
             .is_none_or(|text| markdown(text, MAX_ASK_BACKGROUND_BYTES));
         let steps = self.steps.len() <= MAX_ASK_STEPS
             && self.steps.iter().all(|step| line(step, MAX_ASK_STEP_BYTES));
+        let assumptions = self.assumptions.len() <= MAX_ASK_ASSUMPTIONS
+            && self
+                .assumptions
+                .iter()
+                .all(|assumption| line(&assumption.text, MAX_ASK_LINE_BYTES));
         if !summary
             || !background
             || !steps
+            || !assumptions
             || !self.choices.iter().all(|choice| {
                 details(&choice.pros)
                     && details(&choice.cons)
@@ -1404,6 +1504,7 @@ impl OwnerAsk {
         if let Some(access) = self.access {
             let mut written = access.ask(self.ask_id.clone(), self.reason.clone());
             written.asked_at_ms = self.asked_at_ms;
+            written.shown_at_ms = self.shown_at_ms;
             written.asked_of = self.asked_of.clone();
             if written != *self {
                 return Err(OwnerAskRefusal::Access);
@@ -1412,13 +1513,15 @@ impl OwnerAsk {
         Ok(())
     }
 
-    /// Whether its recommended choice may be picked for the person when
-    /// nobody answers in time: it is not an access ask, the agent allowed
-    /// it, and that choice is easy to undo.
-    pub fn auto_pick_allowed(&self) -> bool {
-        self.auto_pickable()
-            && self.auto_pick == Some(AutoPick::Allowed)
-            && self.recommended_is_easy_to_undo()
+    pub fn auto_pick_deadline(&self, settings: DecisionSettings) -> Option<u64> {
+        self.shown_at_ms
+            .map(|shown| shown.saturating_add(u64::from(settings.auto_pick_after_seconds) * 1000))
+    }
+
+    pub fn recommended_undo(&self) -> Option<AskUndo> {
+        self.choices
+            .get(usize::from(self.recommended))
+            .and_then(|choice| choice.undo)
     }
 
     fn recommended_is_easy_to_undo(&self) -> bool {
@@ -1434,10 +1537,6 @@ pub const MAX_AUTO_PICK_SECONDS: u32 = 24 * 60 * 60;
 /// The wait until the owner sets one: five minutes.
 pub const DEFAULT_AUTO_PICK_SECONDS: u32 = 5 * 60;
 
-/// How an owner's decisions behave, kept for them on the gateway: whether an
-/// ask the agent allowed it on is answered with its recommended choice after
-/// `auto_pick_after_seconds` with no answer
-/// ([`OwnerAsk::auto_pick_allowed`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DecisionSettings {
     pub auto_pick: bool,
@@ -1471,9 +1570,8 @@ pub const MAX_DECISION_ANSWER_BYTES: usize = 1024;
 /// [`MAX_DECISION_ANSWER_BYTES`] can take six times that once escaped (a
 /// control character is written `\u00XX`), and still fits.
 pub const MAX_DECISION_OUTCOME_JSON_BYTES: usize = 8192;
-/// Most decisions a conversation keeps, newest first; an older one goes when
-/// a newer one is asked.
-pub const MAX_DECISIONS_KEPT: usize = 100;
+
+pub const MAX_DECISIONS_LISTED: usize = 100;
 
 /// One question an agent asked the owner, and what became of it: still
 /// waiting, answered by the owner's next message, or replaced by a newer ask
@@ -1495,22 +1593,6 @@ pub struct OwnerDecision {
     pub auto_pick_due_at_ms: Option<u64>,
 }
 
-impl OwnerDecision {
-    /// When auto-pick answers this decision under `settings`: still waiting,
-    /// allowed by its agent, not paused, and auto-pick on.
-    pub fn auto_pick_due(&self, settings: DecisionSettings) -> Option<u64> {
-        (self.outcome.is_none()
-            && !self.auto_pick_paused
-            && settings.auto_pick
-            && self.ask.auto_pick_allowed())
-        .then(|| {
-            self.ask
-                .asked_at_ms
-                .saturating_add(u64::from(settings.auto_pick_after_seconds) * 1000)
-        })
-    }
-}
-
 /// How an ask stopped waiting.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(
@@ -1528,10 +1610,12 @@ pub enum OwnerDecisionOutcome {
         /// `". "` and a note.
         choice: Option<u8>,
         at_ms: u64,
-        /// Sent for the owner with the recommended choice when nobody
-        /// answered in time ([`AUTO_PICK_SURFACE`]), not typed or tapped.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        auto: bool,
+        settled_by: DecisionActor,
+    },
+    Returned {
+        reason: String,
+        at_ms: u64,
+        settled_by: DecisionActor,
     },
     /// A newer ask, `by`, took its place before anyone answered.
     Replaced { by: String, at_ms: u64 },
@@ -1541,8 +1625,7 @@ pub enum OwnerDecisionOutcome {
 }
 
 impl OwnerDecisionOutcome {
-    /// `ask` answered by a message saying `text` at `at_ms`.
-    pub fn answered(ask: &OwnerAsk, text: &str, at_ms: u64) -> Self {
+    pub fn answered(ask: &OwnerAsk, text: &str, at_ms: u64, settled_by: DecisionActor) -> Self {
         let said = text.trim();
         // The label said in full, else the longest one the text opens with
         // and goes on from: "Keep. Then delete" is not "Keep" said with a note.
@@ -1563,15 +1646,73 @@ impl OwnerDecisionOutcome {
                 .max_by_key(|(_, choice)| choice.label.trim().len())
                 .map(|(index, _)| index)
         });
-        let mut end = said.len().min(MAX_DECISION_ANSWER_BYTES);
-        while !said.is_char_boundary(end) {
-            end -= 1;
-        }
         Self::Decided {
-            text: said[..end].to_owned(),
+            text: cut_answer(said),
             choice: choice.and_then(|index| u8::try_from(index).ok()),
             at_ms,
-            auto: false,
+            settled_by,
+        }
+    }
+
+    pub fn settled(ask: &OwnerAsk, text: &str, at_ms: u64, settlement: Settlement) -> Self {
+        match settlement.kind {
+            SettleKind::Decided => Self::answered(ask, text, at_ms, settlement.by),
+            SettleKind::Returned => Self::Returned {
+                reason: cut_answer(
+                    text.trim()
+                        .strip_prefix(RETURN_PREFIX)
+                        .unwrap_or(text.trim())
+                        .trim(),
+                ),
+                at_ms,
+                settled_by: settlement.by,
+            },
+        }
+    }
+}
+
+pub const RETURN_PREFIX: &str = "Rethink: ";
+
+pub fn return_prompt(words: &str) -> String {
+    format!("{RETURN_PREFIX}{}", words.trim())
+}
+
+fn cut_answer(said: &str) -> String {
+    let mut end = said.len().min(MAX_DECISION_ANSWER_BYTES);
+    while !said.is_char_boundary(end) {
+        end -= 1;
+    }
+    said[..end].to_owned()
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum SettleKind {
+    Decided,
+    Returned,
+}
+
+impl SettleKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Decided => "decided",
+            Self::Returned => "returned",
+        }
+    }
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Settlement {
+    pub by: DecisionActor,
+    pub kind: SettleKind,
+}
+
+impl Settlement {
+    pub fn decided(by: DecisionActor) -> Self {
+        Self {
+            by,
+            kind: SettleKind::Decided,
         }
     }
 }
@@ -1580,6 +1721,28 @@ impl OwnerDecisionOutcome {
 /// what tells it apart from one they typed or tapped, in the turn's origin
 /// and in the decision it settles.
 pub const AUTO_PICK_SURFACE: &str = "auto-pick";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecisionActor {
+    Chat,
+    Pill,
+    Voice,
+    AutoPick,
+}
+
+impl DecisionActor {
+    pub const ALL: [DecisionActor; 4] = [Self::Chat, Self::Pill, Self::Voice, Self::AutoPick];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Chat => "chat",
+            Self::Pill => "pill",
+            Self::Voice => "voice",
+            Self::AutoPick => "auto_pick",
+        }
+    }
+}
 
 impl OwnerAsk {
     /// The message auto-pick sends for the owner after `after_seconds` with no

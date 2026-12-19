@@ -254,6 +254,7 @@ export function ApprovalActions({
   onAnswer,
   tips = {},
   compact = false,
+  alwaysNamed = false,
 }: {
   /** The review's answers. Each is a button; an answer it does not list is not drawn. */
   options: readonly ApprovalOption[]
@@ -269,6 +270,7 @@ export function ApprovalActions({
   onAnswer: (option: ApprovalOption, at: number) => void
   /** Each answer's tooltip, where the card offers one (its shortcut, say). */
   tips?: Partial<Record<ApprovalChoice, TooltipAttributes>>
+  alwaysNamed?: boolean
 }) {
   const denies = options.filter((option) => option.choice === "deny")
   const always = options.filter((option) => option.choice === "always")
@@ -422,7 +424,7 @@ export function ApprovalActions({
               <button
                 type="button"
                 className="workspace-button workspace-approval-always"
-                aria-label={answerNames.always}
+                aria-label={alwaysNamed ? allowAlways.label : answerNames.always}
                 title={allowAlways.label}
                 data-answer={allowAlways.choice}
                 data-option={allowAlways.id}
@@ -431,7 +433,7 @@ export function ApprovalActions({
                 onClick={answer(allowAlways)}
               >
                 <span className="workspace-approval-long" aria-hidden="true">
-                  {answerNames.always}
+                  {alwaysNamed ? allowAlways.label : answerNames.always}
                 </span>
                 <span className="workspace-approval-short" aria-hidden="true">
                   {shortOf(answerNames.always)}

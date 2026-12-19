@@ -25,7 +25,9 @@ test("the ceiling holds at every size the window can be", () => {
   // The real bounds: the window's own configured minimum, the shipped width,
   // and the default height. At each of them the notices get at most a third,
   // which is what leaves the transcript and the pill the rest.
-  const window = JSON.parse(read("src-tauri/tauri.conf.json")).app.windows[0]
+  const window = JSON.parse(read("src-tauri/panel/tauri.conf.json")).app.windows.find(
+    (window) => window.label === "main",
+  )
   assert.equal(window.minHeight, 320)
   assert.equal(window.minWidth, 420)
   for (const height of [window.minHeight, 420, window.height]) {
@@ -44,7 +46,9 @@ test("the guess before the host reports a size is the window, not the screen", (
   // window (`platform/macos/viewport.rs`), so `100vh` in the app is the screen.
   // A third of a screen is taller than a 320px panel, which is no cap at all
   // for the frames before `windowSize()` resolves.
-  const window = JSON.parse(read("src-tauri/tauri.conf.json")).app.windows[0]
+  const window = JSON.parse(read("src-tauri/panel/tauri.conf.json")).app.windows.find(
+    (window) => window.label === "main",
+  )
   const fallbacks = declaredCapFallbacks(read("src/styles.css"))
   const hosted = fallbacks.filter((cap) => /data-host=/.test(cap.selector))
   assert.ok(hosted.length > 0, "the Tauri hosts need a fallback that is not the viewport")

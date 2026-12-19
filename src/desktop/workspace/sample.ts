@@ -13,6 +13,8 @@ export type {
   SeededWorkspaceSpec,
 } from "./adapters/in-memory/seeded-workspace"
 export { sampleDecisions } from "./adapters/in-memory/sample-decisions"
+export { sampleDecisionInsights } from "./adapters/in-memory/sample-decision-insights"
+export { sampleDecisionsCall } from "./adapters/in-memory/sample-decisions-call"
 export { sampleChanges } from "./adapters/in-memory/sample-changes"
 export {
   sampleArtifactDigest,

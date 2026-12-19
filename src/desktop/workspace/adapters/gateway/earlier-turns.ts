@@ -283,7 +283,12 @@ export function absorbed(
     else turns.set(place, was && sameHeld(was, kept) ? was : kept)
   }
   if (forks === held.forks && sameTurns(turns, held.turns)) return held
-  return { ...held, turns, ...(forks ? { forks } : {}) }
+  return {
+    turns,
+    truncated: held.truncated,
+    ...(forks ? { forks } : {}),
+    ...(held.skipped ? { skipped: held.skipped } : {}),
+  }
 }
 
 function sameHeld(a: HeldTurn, b: HeldTurn): boolean {
@@ -294,6 +299,7 @@ function sameHeld(a: HeldTurn, b: HeldTurn): boolean {
     x.executionId === y.executionId &&
     x.status === y.status &&
     x.userText === y.userText &&
+    JSON.stringify(x.plan) === JSON.stringify(y.plan) &&
     x.startsAt?.part === y.startsAt?.part &&
     x.startsAt?.byte === y.startsAt?.byte &&
     x.parts.length === y.parts.length &&

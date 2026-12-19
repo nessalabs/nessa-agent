@@ -33,11 +33,12 @@
 
 .workspace-transcript-inner {
   display: flex;
-  max-width: 700px;
+  width: var(--workspace-chat-column, 652px);
+  max-width: 100%;
   flex-direction: column;
   gap: 24px;
   margin: 0 auto;
-  padding: 8px 24px 32px;
+  padding: 8px 0 32px;
   overflow-wrap: anywhere;
   animation: workspace-fade-in var(--desktop-base) ease both;
 }
@@ -584,13 +585,6 @@
   .workspace-heading {
     gap: 4px;
     padding: 8px 0 4px;
-  }
-}
-
-/* A narrow pane reads closer to its edges. */
-@container workspace-pane (max-width: 420px) {
-  .workspace-transcript-inner {
-    padding-inline: 16px;
   }
 }
 

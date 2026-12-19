@@ -146,7 +146,7 @@ function DecisionsFocus({
   const answer = () => {
     if (!live || blocked || picked === null) return
     const text = answerText(live.ask, { choice: picked, note })
-    if (text) void send(live, text)
+    if (text) void send(live, text, { choice: picked })
   }
   const sidebar = (
     <>
@@ -364,23 +364,34 @@ function DecisionDetail({
       {outcome.state === "decided" ? (
         <div
           className="decisions-detail-banner"
-          data-auto={outcome.auto || undefined}
+          data-auto={outcome.settledBy === "auto_pick" || undefined}
           data-decided=""
         >
           <p className="decisions-detail-banner-head">
             <b>{answeredHead(decision)}</b>
             <span className="decisions-dialog-line">{dayAndTime(outcome.atMs, now)}</span>
           </p>
-          {outcome.auto ? (
+          {outcome.settledBy === "auto_pick" ? (
             <p className="decisions-dialog-line" data-auto-picked="">
               No answer in time, so the recommended choice was sent.
             </p>
           ) : null}
           {/* What was said, unless it was only the choice's label or the pick's own words. */}
-          {!outcome.auto && outcome.text && outcome.text !== answerLabel(decision) ? (
+          {outcome.settledBy !== "auto_pick" &&
+          outcome.text &&
+          outcome.text !== answerLabel(decision) ? (
             <blockquote className="decisions-dialog-said">{outcome.text}</blockquote>
           ) : null}
           <ChangeAnswer sessionId={sessionId} decision={decision} />
+        </div>
+      ) : null}
+      {outcome.state === "returned" ? (
+        <div className="decisions-detail-banner" data-returned="">
+          <p className="decisions-detail-banner-head">
+            <b>You sent it back</b>
+            <span className="decisions-dialog-line">{dayAndTime(outcome.atMs, now)}</span>
+          </p>
+          <blockquote className="decisions-dialog-said">{outcome.reason}</blockquote>
         </div>
       ) : null}
       {outcome.state === "replaced" ? (
@@ -421,7 +432,7 @@ function DecisionDetail({
                 ) : null}
                 {!answering && on ? (
                   <Badge variant="secondary" className="decisions-choice-badge">
-                    {outcome.state === "decided" && outcome.auto
+                    {outcome.state === "decided" && outcome.settledBy === "auto_pick"
                       ? "Auto-picked"
                       : "Chosen"}
                   </Badge>

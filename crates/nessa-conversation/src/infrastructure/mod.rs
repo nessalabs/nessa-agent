@@ -194,8 +194,8 @@ mod settings_audit;
 pub use settings_audit::DurableSettingsAudit;
 mod window_control_audit;
 pub use window_control_audit::DurableWindowControlAudit;
-mod browser_read_audit;
-pub use browser_read_audit::DurableBrowserReadAudit;
+mod browser_audit;
+pub use browser_audit::DurableBrowserAudit;
 #[cfg(unix)]
 mod browser_bridge_client;
 #[cfg(unix)]

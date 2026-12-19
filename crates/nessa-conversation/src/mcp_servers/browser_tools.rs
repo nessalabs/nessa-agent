@@ -9,7 +9,8 @@ use serde_json::{json, Value};
 use tokio::sync::watch;
 
 use crate::application::{
-    site_host, AgentToolRequest, BrowserAnswer, BrowserRequest, ConversationService,
+    site_host, with_asked, AgentToolRequest, BrowserAnswer, BrowserFailed, BrowserRequest,
+    ConversationService,
 };
 use crate::domain::BrowserTool;
 use crate::mcp_servers::infrastructure::MAX_BUILT_IN_LINE_BYTES;
@@ -28,11 +29,11 @@ pub(super) fn definitions() -> [Value; 5] {
     [
         json!({
             "name": BrowserTool::Navigate.name(),
-            "description": "Open a page in one browser tab. Nessa asks the person every time, including when the chat is in full access and when a site rule would allow a read. Allow runs it once. Deny does not. There is no always-allow. A passed deadline answers unconfirmed and does not open the page. The same requestId returns the stored answer and does not open it again.",
+            "description": "Open a page in one browser tab. Nessa may ask the person first, depending on the chat's access level and the sites they allowed. A denied ask answers denied and does not open the page. A passed deadline answers unconfirmed and does not open the page. The same requestId returns the stored answer and does not open it again.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
-                    "url": {"type": "string", "minLength": 1, "description": "The http or https page to open."},
+                    "url": {"type": "string", "minLength": 1, "maxLength": 2048, "description": "The http or https page to open."},
                     "tab": {"type": "string", "description": "The tab, web:N."},
                     "document": {"type": "string", "description": "The document token the person is shown, doc:N."},
                     "requestId": {"type": "string", "description": "Reuse it to recover the stored answer. A new effect needs a new id."},
@@ -44,7 +45,7 @@ pub(super) fn definitions() -> [Value; 5] {
         }),
         json!({
             "name": BrowserTool::Act.name(),
-            "description": "Click, type, press, scroll, select, or wait in one browser tab. Nessa asks the person every time. Allow runs the steps once. Deny does not. There is no always-allow. A passed deadline answers unconfirmed and does not run the steps. The same requestId returns the stored answer and does not run them again.",
+            "description": "Click, type, press, scroll, select, or wait in one browser tab. Nessa may ask the person first, depending on the chat's access level and the sites they allowed. A denied ask answers denied and does not run the steps. A passed deadline answers unconfirmed and does not run the steps. The same requestId returns the stored answer and does not run them again.",
             "inputSchema": {
                 "type": "object",
                 "properties": {
@@ -121,6 +122,19 @@ pub(super) fn definitions() -> [Value; 5] {
     ]
 }
 
+const MAX_NAVIGATE_URL_BYTES: usize = 2_048;
+
+fn navigate_url(text: &str) -> Result<PageUrl, &'static str> {
+    if text.len() > MAX_NAVIGATE_URL_BYTES {
+        return Err("invalid_request");
+    }
+    let url = PageUrl::parse(text).map_err(|_| "invalid_request")?;
+    if url.as_str().len() > MAX_NAVIGATE_URL_BYTES {
+        return Err("invalid_request");
+    }
+    Ok(url)
+}
+
 pub(super) async fn run_effect(
     service: ConversationService,
     source: ConversationId,
@@ -128,11 +142,11 @@ pub(super) async fn run_effect(
     tool: &str,
     arguments: Value,
     stop: &mut watch::Receiver<bool>,
-) -> Result<Value, String> {
+) -> Result<Value, BrowserFailed> {
     let request = match tool {
         name if name == BrowserTool::Navigate.name() => {
             let args: NavigateArgs = parse(arguments)?;
-            let url = PageUrl::parse(&args.url).map_err(|_| "invalid_request".to_owned())?;
+            let url = navigate_url(&args.url)?;
             let site = site_host(&url).ok_or_else(|| "invalid_site".to_owned())?;
             BrowserRequest {
                 tool: BrowserTool::Navigate,
@@ -147,7 +161,7 @@ pub(super) async fn run_effect(
         name if name == BrowserTool::Act.name() => {
             let args: ActArgs = parse(arguments)?;
             if args.read_after == Some(true) {
-                return Err("read_unavailable".to_owned());
+                return Err("read_unavailable".into());
             }
             crate::domain::Site::parse(&args.site).ok_or_else(|| "invalid_site".to_owned())?;
             let steps = args.steps.iter().map(step).collect::<Result<Vec<_>, _>>()?;
@@ -163,7 +177,7 @@ pub(super) async fn run_effect(
                 batch: Some(batch),
             }
         }
-        _ => return Err("invalid_request".to_owned()),
+        _ => return Err("invalid_request".into()),
     };
     service.browser_effect(&source, call, request, stop).await
 }
@@ -202,8 +216,13 @@ pub(super) async fn run_read(
         .await
     {
         Ok(BrowserAnswer::Json(value)) => text_answer(value),
-        Ok(BrowserAnswer::Image { mime, bytes }) => image_answer(mime, &bytes),
-        Err(code) => failed(code),
+        Ok(BrowserAnswer::Image {
+            mime,
+            bytes,
+            asked,
+            site,
+        }) => image_answer(mime, &bytes, asked, site.as_deref()),
+        Err(failure) => failed_with(&failure),
     }
 }
 
@@ -346,11 +365,18 @@ fn text_answer(value: Value) -> Value {
     }
 }
 
-fn image_answer(mime: &str, bytes: &[u8]) -> Value {
+fn image_answer(mime: &str, bytes: &[u8], asked: Option<&str>, site: Option<&str>) -> Value {
     let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+    let mut described = json!({"mime": mime, "bytes": bytes.len()});
+    if let Some(asked) = asked {
+        described["asked"] = Value::from(asked);
+    }
+    if let Some(site) = site {
+        described["site"] = Value::from(site);
+    }
     let envelope = json!({
         "content": [{"type": "image", "mimeType": mime, "data": data}],
-        "structuredContent": {"mime": mime, "bytes": bytes.len()},
+        "structuredContent": described,
         "isError": false,
     });
     if too_wide(&envelope) {
@@ -367,10 +393,37 @@ fn too_wide(envelope: &Value) -> bool {
 }
 
 fn failed(code: &str) -> Value {
-    let value = json!({"error": code});
+    failed_with(&BrowserFailed::from(code.to_owned()))
+}
+
+pub(super) fn failed_with(failure: &BrowserFailed) -> Value {
+    let mut value = with_asked(json!({"error": failure.code}), failure.asked);
+    if let Some(site) = &failure.site {
+        value["site"] = Value::from(site.as_str());
+    }
     json!({
         "content": [{"type": "text", "text": value.to_string()}],
         "structuredContent": value,
         "isError": true,
     })
+}
+
+#[cfg(test)]
+mod tests {
+    #[test]
+    fn spec_browser_037_a_navigate_address_stays_within_the_published_url_bound() {
+        let path = |bytes: usize| format!("https://a.example/{}", "p".repeat(bytes));
+        let at_cap = path(super::MAX_NAVIGATE_URL_BYTES - "https://a.example/".len());
+        assert_eq!(at_cap.len(), super::MAX_NAVIGATE_URL_BYTES);
+        assert!(super::navigate_url(&at_cap).is_ok());
+        let over = path(super::MAX_NAVIGATE_URL_BYTES);
+        assert_eq!(super::navigate_url(&over).err(), Some("invalid_request"));
+        let grows = format!("https://a.example/{}x", "é".repeat(400));
+        assert!(grows.len() < super::MAX_NAVIGATE_URL_BYTES);
+        assert_eq!(
+            super::navigate_url(&grows).err(),
+            Some("invalid_request"),
+            "the parsed address is held to the bound, not only the text sent"
+        );
+    }
 }

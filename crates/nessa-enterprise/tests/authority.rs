@@ -209,6 +209,7 @@ impl Timed {
         self.authority
             .bind(enterprise, actor, binding, email, display_name)
             .await
+            .map(|(person, _)| person)
     }
 }
 

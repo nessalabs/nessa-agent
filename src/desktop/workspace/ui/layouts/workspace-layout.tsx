@@ -3,7 +3,13 @@
  * and does not read the store or dispatch. A view that shows one fact —
  * the content mark, the switcher — keeps that subscription itself.
  */
-import { memo, type ComponentType, type CSSProperties, type ReactNode } from "react"
+import {
+  memo,
+  useRef,
+  type ComponentType,
+  type CSSProperties,
+  type ReactNode,
+} from "react"
 import type { UnknownAction } from "@reduxjs/toolkit"
 import { EdgePeekStrip } from "../../../ui/edge-peek-strip"
 import { ResizeEdge } from "../../../ui/resize-edge"
@@ -14,6 +20,7 @@ import type { WindowArrangement } from "../../model/shown-window"
 import { DesktopAmbient } from "../../../ui/ambient-light"
 import { IconButton } from "../../../ui/icon-button"
 import { WorkspaceTitlebar } from "../chrome/workspace-titlebar"
+import { useInlineSize } from "../../adapters/dom/width"
 import { PanelMaximize, PanelToggle, WorkspacePanel } from "../chrome/right-panel"
 import { OverviewLayer } from "../overview/overview-layer"
 import { PaneGrid } from "../panes/pane-grid"
@@ -116,6 +123,11 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
   // their buttons; a maximized panel waits under it, still maximized.
   const onPage = onPageView(sidebarView.state)
   const covered = panelMaximized && !onPage
+  const extraShown = region.titlebarExtra !== undefined && !covered && !onPage
+  const trailingShown = region.rightPanel !== false && !onPage
+  const extraSlot = useRef<HTMLDivElement>(null)
+  const extraWidth = useInlineSize(extraSlot, extraShown)
+  const TitlebarView = region.titlebarExtra
   return (
     <OverviewQuietProvider store={store} root={root}>
       <WorkspaceFrameProvider value={frame}>
@@ -131,9 +143,14 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                     data-desktop-theme={theme}
                     data-sidebar={sidebarOpen ? "open" : "closed"}
                     data-panel-maximized={panelMaximized || undefined}
+                    data-titlebar-trailing={trailingShown || undefined}
                     style={
                       {
                         "--workspace-panel-width": `${panelWidth}px`,
+                        "--workspace-titlebar-extra":
+                          extraWidth > 0
+                            ? `calc(${extraWidth}px + var(--desktop-gutter))`
+                            : "0px",
                       } as CSSProperties
                     }
                   >
@@ -173,12 +190,12 @@ export function WorkspaceLayout(model: WorkspaceWindowModel) {
                         )}
                       </div>
                       <div className="workspace-titlebar-space" data-tauri-drag-region />
-                      {region.titlebarExtra && !covered && !onPage ? (
-                        <div className="workspace-titlebar-extra">
-                          <region.titlebarExtra />
+                      {extraShown && TitlebarView ? (
+                        <div ref={extraSlot} className="workspace-titlebar-extra">
+                          <TitlebarView />
                         </div>
                       ) : null}
-                      {region.rightPanel === false || onPage ? null : (
+                      {!trailingShown ? null : (
                         <div className="workspace-titlebar-trailing">
                           {panelOpen ? (
                             <PanelMaximize

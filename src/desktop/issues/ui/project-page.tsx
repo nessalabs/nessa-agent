@@ -114,6 +114,7 @@ import { loadProjectArtifacts } from "../../library"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 import { isGeneral } from "../model/general-tabs"
 import { AddButton } from "./general-tabs"
+import { BrowserTabAsks } from "../../workspace/ui/transcript/browser-approval"
 import "./project-page.css"
 
 type WithIssues = { issues: IssuesState }
@@ -436,6 +437,7 @@ function BrowserTab({
       controlRef={controlRef}
       tabId={tab.id}
       privateTab={tab.private === true}
+      pageAsk={tab.private === true ? null : <BrowserTabAsks tabId={tab.id} />}
       onOpenTab={(url, priv) =>
         dispatch(issuesActions.browserOpened({ project, url, private: priv === true }))
       }
@@ -958,7 +960,8 @@ export function useTabLabel(
   )
   if (tab.kind === "tasks" || tab.kind === "chats" || tab.kind === "artifacts")
     return placeTabLabel(tab.kind)
-  if (tab.kind === "new") return { text: "New tab", icon: <DesktopIcon name="newTab" /> }
+  if (tab.kind === "new")
+    return { text: "New tab", icon: <AppFace face={{ kind: "newTab" }} size={16} /> }
   if (tab.kind === "history")
     return { text: "History", icon: <DesktopIcon name="history" /> }
   if (tab.kind === "task") {

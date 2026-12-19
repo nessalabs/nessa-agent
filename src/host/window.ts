@@ -71,6 +71,7 @@ const HOST_EVENTS = {
   updateAvailable: "nessa://update-available",
   updateProgress: "nessa://update-progress",
   updateFailed: "nessa://update-failed",
+  updateWithdrawn: "nessa://update-withdrawn",
   linkNotOpened: "nessa://link-not-opened",
   attachmentDropped: "nessa://attachment-dropped",
   attachmentDragging: "nessa://attachment-dragging",
@@ -170,6 +171,12 @@ export async function restartNessa(): Promise<void> {
   }
   const { invoke } = await import("@tauri-apps/api/core")
   await invoke("restart_nessa")
+}
+
+export async function openNessaApp(): Promise<void> {
+  if (!inTauri) return
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("open_nessa_app")
 }
 
 /** Quits Nessa: the way out of a refused launch that trying again cannot clear. */
@@ -563,6 +570,12 @@ export async function onUpdateAvailable(handler: (release: Release) => void) {
   return listen<Release>(HOST_EVENTS.updateAvailable, ({ payload }) => handler(payload))
 }
 
+export async function onUpdateWithdrawn(handler: () => void) {
+  if (!inTauri) return () => undefined
+  const { listen } = await import("@tauri-apps/api/event")
+  return listen(HOST_EVENTS.updateWithdrawn, () => handler())
+}
+
 /** Subscribes to the progress of the download this panel asked for. */
 export async function onUpdateProgress(handler: (progress: Downloaded) => void) {
   if (!inTauri) return () => undefined
@@ -589,10 +602,10 @@ export async function onUpdateFailed(handler: (reason: string) => void) {
  * only asks. Progress and refusal come back as events; success comes back as
  * the app restarting.
  */
-export async function installUpdate(): Promise<void> {
+export async function installUpdate(version: string): Promise<void> {
   if (!inTauri) return
   const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("install_update")
+  await invoke("install_update", { version })
 }
 
 /** One file the person chose in the host's picker. Matches `attachments::ChosenFile`. */
@@ -2100,6 +2113,17 @@ export async function listenBrowserPopup(
 export async function browserEveryday(query: unknown): Promise<unknown> {
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke("browser_everyday", { query })
+}
+
+export async function browserDescribe(query: {
+  tab: string
+  document: string
+  request: string
+  elements: readonly number[]
+}): Promise<unknown> {
+  if (!inTauri) return null
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke("browser_describe", { query }).catch(() => null)
 }
 
 export async function listenHostEvent(

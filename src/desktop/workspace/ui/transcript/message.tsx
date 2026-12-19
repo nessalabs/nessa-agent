@@ -50,6 +50,7 @@ import { named, Saying, type Said } from "./said"
 import { SetupTrace } from "./setup-trace"
 import { ThreadAskRow } from "./thread-ask-row"
 import { ToolSteps } from "./tool-steps"
+import { BrowserFoldedLines } from "./browser-approval"
 import { UnsentRow } from "./unsent-row"
 import type { DraftImage } from "../../model/draft-images"
 import type { TranscriptView } from "../../model/transcript-view"
@@ -290,7 +291,8 @@ export const Message = memo(function Message({
     groups.every(
       (group) => !Array.isArray(group) && group.kind === "text" && !group.text,
     ) &&
-    (!message.terminal || message.terminal.onMessage)
+    (!message.terminal || message.terminal.onMessage) &&
+    (message.plan === undefined || message.working === true)
   )
     return null
   return (
@@ -313,6 +315,9 @@ export const Message = memo(function Message({
                     message.working === true,
                   )}
                 />
+                {group.some((step) => step.browser) ? (
+                  <BrowserFoldedLines sessionId={sessionId} steps={group} />
+                ) : null}
               </KeptState>
             )
           // What the agent said is Markdown, whitespace and all: its line
@@ -328,14 +333,6 @@ export const Message = memo(function Message({
                 runs={{ conversationId: sessionId, messageId: message.id, part: index }}
               />
             ) : null
-          if (group.kind === "plan")
-            return (
-              <PlanInChat
-                key={index}
-                sessionId={sessionId}
-                executionId={group.executionId}
-              />
-            )
           if (group.kind === "code")
             return (
               <pre key={index} className="workspace-code">
@@ -381,6 +378,9 @@ export const Message = memo(function Message({
             )
           return null
         })}
+        {message.plan !== undefined && message.working !== true ? (
+          <PlanInChat sessionId={sessionId} executionId={message.plan} />
+        ) : null}
       </div>
       {message.terminal && !message.terminal.onMessage ? (
         <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />

@@ -176,10 +176,14 @@ pub use agent_tools::{
 mod app_call_policy;
 mod browser_policy;
 mod browser_reads;
+pub(crate) use browser_reads::{
+    answer_word, audit_record, audited_answerer, remember_browser_site, with_asked, RuleScope,
+};
 pub use browser_reads::{
-    perform_browser_tool, AuditedAnswerer, BrowserAnswer, BrowserCardAnswer, BrowserPorts,
-    BrowserReadAudit, BrowserReadAuditOutcome, BrowserReadAuditRecord, BrowserReadBridge,
-    BrowserReadReview, BrowserTurn, CardAnswerer, ReadReviewShown, ReviewChoice,
+    perform_browser_tool, AuditedAnswerer, AuditedBasis, BrowserAnswer, BrowserAnswered,
+    BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, BrowserCardAnswer, BrowserFailed,
+    BrowserPorts, BrowserReadBridge, BrowserReadReview, BrowserTurn, CardAnswerer, ChatAccessNow,
+    ReadReviewShown, ReviewChoice,
 };
 mod connector_use_audit;
 pub use connector_use_audit::{ConnectorUseAudit, ConnectorUseAuditRecord};
@@ -251,9 +255,9 @@ mod workspace_windows;
 pub use crate::domain::ReceiverBinding;
 pub use access_policy::{
     setting_change, AccessAction, AccessAsk, AccessDecision, AccessDenial, AccessResource,
-    AccessSubject, AskedOf, ConnectorFact, ConversationAccessPolicyEvaluator, EgressAsk,
-    GrantedConversationRead, OwnerAccess, PairedAccess, PairedParty, PairedRefusal, ProfileFact,
-    RequestShape, SandboxEgressPolicyEvaluator, ShareTarget, ThreadAccess,
+    AccessSubject, AskedOf, AutoPickFact, ConnectorFact, ConversationAccessPolicyEvaluator,
+    EgressAsk, GrantedConversationRead, OwnerAccess, PairedAccess, PairedParty, PairedRefusal,
+    ProfileFact, RequestShape, SandboxEgressPolicyEvaluator, SettleFact, ShareTarget, ThreadAccess,
 };
 pub use catalogue::{
     CatalogueDescriptor, CatalogueEntryAccess, CatalogueEntryAdmission, CatalogueEntryAnswer,
@@ -331,11 +335,11 @@ pub use ports::{
     ConversationFileLinkCause, ConversationFileLinkState, ConversationFuture, ConversationListing,
     ConversationModeApplication, ConversationModeAudit, ConversationModeAuditPhase,
     ConversationModeRequest, ConversationModeRequestState, ConversationOwnershipState,
-    ConversationRepository, ConversationSummaries, CreationCount, HeldRange, HeldRangeError,
-    ListedConversation, ListedConversations, ObservationCursor, ObservedConversations,
-    OwnerTransfer, RuntimeReadiness, SentFrom, SubmittedArtifact, SubmittedFile, SubmittedImage,
-    SubmittedMessage, SubmittedUpload, UnfinishedDeletions, UnfinishedMark, UnfinishedTurns,
-    WaitingAutoPick,
+    ConversationRepository, ConversationSummaries, CreationCount, DecisionsRead, HeldRange,
+    HeldRangeError, ListedConversation, ListedConversations, ObservationCursor,
+    ObservedConversations, OwnerTransfer, RuntimeReadiness, SentFrom, SubmittedArtifact,
+    SubmittedFile, SubmittedImage, SubmittedMessage, SubmittedUpload, UnfinishedDeletions,
+    UnfinishedMark, UnfinishedTurns, WaitingAutoPick,
 };
 pub use ports::{ConversationTurnOriginAudit, ConversationTurnOriginAuditRecord};
 pub use ports::{

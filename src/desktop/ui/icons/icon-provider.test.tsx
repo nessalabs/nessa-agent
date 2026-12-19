@@ -3,6 +3,7 @@
  * nearest provider, parent provider, built-in family. Rendered to markup, so
  * what is checked is what a person would get drawn.
  */
+import { createElement } from "react"
 import { renderToStaticMarkup } from "react-dom/server"
 import { describe, expect, it } from "vitest"
 import {
@@ -93,9 +94,10 @@ describe("both families", () => {
       ["lucide", lucideIcons],
     ] as const)
       for (const role of desktopIconRoles)
-        expect(renderToStaticMarkup(family[role]({})), `${name} ${role}`).toMatch(
-          /^<svg[^>]*><\w/,
-        )
+        expect(
+          renderToStaticMarkup(createElement(family[role])),
+          `${name} ${role}`,
+        ).toMatch(/^<svg[^>]*><\w/)
   })
 
   it("draw Settings' Advanced as a flask", () => {

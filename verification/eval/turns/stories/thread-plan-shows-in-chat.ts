@@ -17,6 +17,8 @@ const FINAL_PENDING = [
   "Write the summary",
 ]
 
+const HOVER_CLOSE_PAST_MS = 1_000
+
 const LONG_REPLY = Array.from(
   { length: 60 },
   (_, line) => `\n\nLine ${line + 1} of what the agent found while it worked.`,
@@ -183,48 +185,40 @@ export default story(
       const pill = tray.locator(
         '[data-slot="tray-item"][data-value="plan"] [data-slot="tray-pill"]',
       )
+      const floating = tray.getByRole("dialog", { name: "Plan" })
       const transcript = pane.locator(".workspace-transcript")
-      const cardInTranscript = async () => {
-        const cardBox = await card.boundingBox()
+      const inTranscript = async (target: typeof card) => {
+        const box = await target.boundingBox()
         const frame = await transcript.boundingBox()
         return (
-          cardBox !== null &&
+          box !== null &&
           frame !== null &&
-          cardBox.y >= frame.y - 1 &&
-          cardBox.y + cardBox.height <= frame.y + frame.height + 1
+          box.y >= frame.y - 1 &&
+          box.y + box.height <= frame.y + frame.height + 1
         )
       }
-      await transcript.evaluate((node) => {
-        node.scrollTop = node.scrollHeight
-      })
+      const sighted = (place: "seen" | "near" | "far") =>
+        waitFor(
+          () => tray.getAttribute("data-plan-sight"),
+          (seen) => seen === place,
+          abort,
+          `the plan card to be sighted as ${place}`,
+        )
+      const scrollTo = (top: "start" | "end") =>
+        transcript.evaluate((node, edge) => {
+          node.scrollTop = edge === "start" ? 0 : node.scrollHeight
+        }, top)
+      await scrollTo("end")
       await waitFor(
-        () => cardInTranscript(),
+        () => inTranscript(card),
         (inside) => inside,
         abort,
         "the plan card to sit inside the transcript",
       )
-      await window.page.waitForTimeout(300)
+      await sighted("seen")
       assert.equal(await pill.count(), 0)
 
-      await kiro.queueTurn({
-        steps: [
-          { do: "text", chunks: ["Second turn, no plan.", ...LONG_REPLY, ...LONG_REPLY] },
-          { do: "end" },
-        ],
-      })
-      const secondPrompt = "keep going without a plan"
-      const secondSeen = await sendFromDock(client, conversationId, dock, secondPrompt)
-      await waitForTurn(
-        client,
-        conversationId,
-        secondSeen,
-        secondPrompt,
-        abort,
-        "turn without a plan to complete",
-      )
-      await transcript.evaluate((node) => {
-        node.scrollTop = node.scrollHeight
-      })
+      await scrollTo("start")
       await pill.waitFor({ state: "visible", timeout: STEP_MS })
       await waitFor(
         async () =>
@@ -235,7 +229,7 @@ export default story(
             : null,
         (label) => label === "Plan 2/7",
         abort,
-        "Plan pill to show 2/7 once the plan scrolled away",
+        "Plan pill to show 2/7 once the plan is far out of view",
       )
       const composer = pane.locator(".desktop-composer").first()
       const middle = async (target: typeof pill) => {
@@ -255,33 +249,54 @@ export default story(
         1,
       )
 
+      const farTop = await transcript.evaluate((node) => node.scrollTop)
+      await window.page.clock.install()
+      await pill.hover({ timeout: STEP_MS })
+      await floating.waitFor({ state: "visible", timeout: STEP_MS })
+      assert.ok((await floating.innerText()).includes("Run the narrow test"))
+      await window.page.mouse.move(1, 1)
+      await floating.waitFor({ state: "detached", timeout: STEP_MS })
+      await pill.click({ timeout: STEP_MS })
+      await floating.waitFor({ state: "visible", timeout: STEP_MS })
+      await window.page.mouse.move(1, 1)
+      await window.page.clock.runFor(HOVER_CLOSE_PAST_MS)
+      assert.equal(await floating.count(), 1)
+      assert.equal(await transcript.evaluate((node) => node.scrollTop), farTop)
+      await window.page.keyboard.press("Escape")
+      await floating.waitFor({ state: "detached", timeout: STEP_MS })
+
+      await scrollTo("end")
+      await transcript.evaluate((node) => {
+        const shown = node.querySelector("[data-plan-live]")
+        if (!shown) return
+        const below =
+          shown.getBoundingClientRect().top - node.getBoundingClientRect().bottom
+        node.scrollTop += below - 80
+      })
+      await pill.waitFor({ state: "visible", timeout: STEP_MS })
       await pill.click({ timeout: STEP_MS })
       await waitFor(
         async () => {
-          const before = await transcript.evaluate((node) => node.scrollTop)
-          await window.page.waitForTimeout(150)
-          const after = await transcript.evaluate((node) => node.scrollTop)
-          const cardBox = await card.boundingBox()
-          const frame = await transcript.boundingBox()
-          return (
-            before === after &&
-            cardBox !== null &&
-            frame !== null &&
-            cardBox.y >= frame.y - 1 &&
-            cardBox.y + cardBox.height <= frame.y + frame.height + 1
+          const still = await transcript.evaluate(
+            (node) =>
+              new Promise<boolean>((settle) => {
+                const before = node.scrollTop
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() => settle(node.scrollTop === before)),
+                )
+              }),
           )
+          return still && (await inTranscript(card))
         },
         (landed) => landed,
         abort,
-        "the plan to be brought fully into view and the scroll to stop",
+        "a near plan to be brought fully into view and the scroll to stop",
       )
       await pill.waitFor({ state: "detached", timeout: STEP_MS })
-      assert.equal(await tray.getByRole("dialog", { name: "Plan" }).count(), 0)
+      assert.equal(await floating.count(), 0)
       assert.equal(await card.evaluate((node) => node === document.activeElement), true)
 
-      await transcript.evaluate((node) => {
-        node.scrollTop = node.scrollHeight
-      })
+      await scrollTo("start")
       await pill.waitFor({ state: "visible", timeout: STEP_MS })
       await pill.hover({ timeout: STEP_MS })
       await tray
@@ -298,13 +313,57 @@ export default story(
       )
       await openChat(window.page, otherId)
       const back = await openChat(window.page, conversationId)
+      await scrollTo("start")
       await pill.waitFor({ state: "visible", timeout: STEP_MS })
+
+      await kiro.queueTurn({
+        steps: [
+          { do: "text", chunks: ["Second turn, no plan.", ...LONG_REPLY] },
+          { do: "end" },
+        ],
+      })
+      const secondPrompt = "keep going without a plan"
+      const secondSeen = await sendFromDock(client, conversationId, back, secondPrompt)
+      const second = await waitForTurn(
+        client,
+        conversationId,
+        secondSeen,
+        secondPrompt,
+        abort,
+        "turn without a plan to complete",
+      )
+      assert.equal(second.view.plan, undefined)
+      assert.deepEqual(
+        second.view.messages.flatMap((each) =>
+          each.plan ? [each.plan.executionId] : [],
+        ),
+        [turn.executionId],
+      )
+      await scrollTo("start")
+      await tray.waitFor({ state: "detached", timeout: STEP_MS })
+      assert.equal(await pill.count(), 0)
 
       await kiro.queueTurn({
         steps: [
           {
             do: "tool",
             title: "Update plan (newer turn)",
+            call: {
+              server: "nessa-agents",
+              tool: "update_plan",
+              arguments: {
+                steps: [
+                  { text: "Read the failing test", status: "done" },
+                  { text: "Ship the fix", status: "in_progress" },
+                ],
+              },
+            },
+          },
+          { do: "tool", title: "Run the narrow test", kind: "execute", output: "ok" },
+          { do: "pause", ms: 4000 },
+          {
+            do: "tool",
+            title: "Update plan (newer turn, done)",
             call: {
               server: "nessa-agents",
               tool: "update_plan",
@@ -322,6 +381,14 @@ export default story(
       })
       const thirdPrompt = "finish the plan"
       const thirdSeen = await sendFromDock(client, conversationId, back, thirdPrompt)
+      const newer = pane.locator('[data-plan-in-chat]:has-text("Ship the fix")')
+      await newer.waitFor({ state: "attached", timeout: STEP_MS })
+      await scrollTo("end")
+      const work = pane.locator('[data-slot="tool-trace-step"]').last()
+      await work.waitFor({ state: "attached", timeout: STEP_MS })
+      const workBox = await work.boundingBox()
+      const runningBox = await newer.boundingBox()
+      assert.ok(workBox && runningBox && runningBox.y > workBox.y + workBox.height)
       const third = await waitForTurn(
         client,
         conversationId,
@@ -330,27 +397,34 @@ export default story(
         abort,
         "turn with a newer plan to complete",
       )
-      assert.ok(third.view.plan?.version.startsWith(`${third.turn.executionId}/`))
-      await waitFor(
-        async () =>
-          (await card.count()) === 1 && (await card.innerText()).includes("Ship the fix"),
-        (moved) => moved,
-        abort,
-        "the newer turn's plan to replace the old card",
+      assert.equal(third.view.plan, undefined)
+      assert.deepEqual(
+        third.view.messages.flatMap((each) => (each.plan ? [each.plan.executionId] : [])),
+        [turn.executionId, third.turn.executionId],
       )
-      assert.equal(await pane.locator("[data-plan-in-chat]").count(), 1)
+      await scrollTo("end")
       const thirdText = pane.getByText("Third turn set a newer plan.")
+      await thirdText.waitFor({ state: "visible", timeout: STEP_MS })
       const textBox = await thirdText.boundingBox()
-      const cardBox = await card.boundingBox()
-      assert.ok(textBox && cardBox && cardBox.y > textBox.y)
-      await waitFor(
-        () => cardInTranscript(),
-        (inside) => inside,
-        abort,
-        "the newer plan card to sit inside the transcript",
-      )
-      await window.page.waitForTimeout(300)
+      const doneBox = await newer.boundingBox()
+      assert.ok(textBox && doneBox && doneBox.y > textBox.y)
       assert.equal(await pill.count(), 0)
+
+      const older = pane.locator(`[data-plan-in-chat="${turn.executionId}"]`)
+      await scrollTo("start")
+      await waitFor(
+        async () => {
+          if ((await older.count()) > 0) return true
+          await transcript.evaluate((node) => {
+            node.scrollTop += node.clientHeight / 2
+          })
+          return false
+        },
+        (found) => found,
+        abort,
+        "the first turn to still show its own plan",
+      )
+      assert.ok((await older.innerText()).includes("Run the narrow test"))
       assert.deepEqual(window.errors(), [])
     } finally {
       await window.close()

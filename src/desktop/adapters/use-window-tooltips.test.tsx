@@ -42,11 +42,13 @@ const hover = (target: Element) =>
     new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse" }),
   )
 
-it("shows a control's words and chord in its surface after a rest, and hides on a press", () => {
+it("shows a control's words and chord in its surface after a one-second rest, and hides on a press", () => {
   const [close] = host.querySelectorAll("button")
   hover(close)
   expect(tooltip()?.hidden ?? true).toBe(true)
-  act(() => vi.advanceTimersByTime(600))
+  act(() => vi.advanceTimersByTime(900))
+  expect(tooltip()?.hidden ?? true).toBe(true)
+  act(() => vi.advanceTimersByTime(200))
   expect(tooltip()?.hidden).toBe(false)
   expect(tooltip()?.querySelector("span")?.textContent).toBe("Close Pane")
   expect(tooltip()?.querySelector(".desktop-tooltip-shortcut")?.textContent).toBe("⌘W")
@@ -59,7 +61,7 @@ it("shows a control's words and chord in its surface after a rest, and hides on 
   expect(tooltip()?.hidden).toBe(true)
   // Pressed, it shows nothing more until the pointer has left it.
   hover(close)
-  act(() => vi.advanceTimersByTime(600))
+  act(() => vi.advanceTimersByTime(1100))
   expect(tooltip()?.hidden).toBe(true)
 })
 
@@ -67,19 +69,19 @@ it("shows nothing for a control whose menu is open, or while a button is held", 
   const [close, add] = host.querySelectorAll("button")
   close.setAttribute("data-state", "open")
   hover(close)
-  act(() => vi.advanceTimersByTime(600))
+  act(() => vi.advanceTimersByTime(1100))
   expect(tooltip()?.hidden ?? true).toBe(true)
   add.dispatchEvent(
     new PointerEvent("pointerover", { bubbles: true, pointerType: "mouse", buttons: 1 }),
   )
-  act(() => vi.advanceTimersByTime(600))
+  act(() => vi.advanceTimersByTime(1100))
   expect(tooltip()?.hidden ?? true).toBe(true)
 })
 
 it("describes a control whose words say more than its name, and hides on Escape", () => {
   const [, add] = host.querySelectorAll("button")
   hover(add)
-  act(() => vi.advanceTimersByTime(600))
+  act(() => vi.advanceTimersByTime(1100))
   expect(tooltip()?.querySelector<HTMLElement>(".desktop-tooltip-shortcut")?.hidden).toBe(
     true,
   )
@@ -92,7 +94,7 @@ it("describes a control whose words say more than its name, and hides on Escape"
 it("shows the next at once while one has only just hidden", () => {
   const [close, add] = host.querySelectorAll("button")
   hover(close)
-  act(() => vi.advanceTimersByTime(600))
+  act(() => vi.advanceTimersByTime(1100))
   hover(add)
   act(() => vi.advanceTimersByTime(0))
   expect(tooltip()?.querySelector("span")?.textContent).toBe(

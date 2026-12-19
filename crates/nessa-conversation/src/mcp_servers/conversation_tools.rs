@@ -25,8 +25,8 @@ use crate::timer::clock;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
 use nessa_protocol::conversation::view::{
-    RaisedAccess, MAX_ASK_CHOICES, MAX_ASK_DETAILS, MAX_ASK_JSON_BYTES, MAX_ASK_LINE_BYTES,
-    MAX_ASK_QUESTION_WORDS, MIN_ASK_CHOICES,
+    RaisedAccess, MAX_ASK_ASSUMPTIONS, MAX_ASK_CHOICES, MAX_ASK_DETAILS, MAX_ASK_JSON_BYTES,
+    MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_WORDS, MIN_ASK_CHOICES, RETURN_PREFIX,
 };
 use nessa_sdk::application::agent_execution::{
     commands::{
@@ -309,7 +309,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": ASK_OWNER_TOOL,
-                "description": format!("Ask the person who owns this conversation to make one decision you cannot make for them. Give one short question (at most {MAX_ASK_QUESTION_WORDS} words; about twelve reads best), {MIN_ASK_CHOICES} to {MAX_ASK_CHOICES} choices, each a short label and one line on what happens if they pick it, the index of the choice you recommend, and one line on why. You may add a one-line summary, a background in Markdown with what the person needs to decide well (what you found, the evidence), the steps you took to get here, and for each choice how hard it is to undo, how much work it is, up to {MAX_ASK_DETAILS} pros and cons, and for a decision that needs it a Markdown write-up. Every part but the background and the write-ups is one line, the whole ask must fit {MAX_ASK_JSON_BYTES} bytes as JSON, and anything longer is refused (ask_question_too_long, ask_line_too_long, ask_choices, ask_recommended, ask_not_one_line, ask_details, ask_auto_pick): say it shorter and ask again. The person gets a notice, and the question shows as a card in this conversation wherever they look. Their answer arrives as their next message here, a tapped choice or anything else they type, so end your turn after asking. Asking again replaces the earlier question. Use it only for a choice that is theirs to make, never to report progress. Whenever you need the person to choose, use this tool rather than a question tool of your own (such as AskUserQuestion): the person answers every agent's questions in one place, and this is the one that shows there with your background and recommendation."),
+                "description": format!("Ask the person who owns this conversation to make one decision you cannot make for them. Give one short question (at most {MAX_ASK_QUESTION_WORDS} words; about twelve reads best), {MIN_ASK_CHOICES} to {MAX_ASK_CHOICES} choices, each a short label and one line on what happens if they pick it, the index of the choice you recommend, and one line on why. You may add a one-line summary, a background in Markdown with what the person needs to decide well (what you found, the evidence), the steps you took to get here, up to {MAX_ASK_ASSUMPTIONS} assumptions you made (each a guess or a fact you found; the person can say one is not true, and then your question comes back to you as a message starting \"{RETURN_PREFIX}\"), and for each choice how hard it is to undo, how much work it is, up to {MAX_ASK_DETAILS} pros and cons, and for a decision that needs it a Markdown write-up. Every part but the background and the write-ups is one line, the whole ask must fit {MAX_ASK_JSON_BYTES} bytes as JSON, and anything longer is refused (ask_question_too_long, ask_line_too_long, ask_choices, ask_recommended, ask_not_one_line, ask_details, ask_auto_pick): say it shorter and ask again. The person gets a notice, and the question shows as a card in this conversation wherever they look. Their answer arrives as their next message here, a tapped choice or anything else they type, so end your turn after asking. Asking again replaces the earlier question. Use it only for a choice that is theirs to make, never to report progress. Whenever you need the person to choose, use this tool rather than a question tool of your own (such as AskUserQuestion): the person answers every agent's questions in one place, and this is the one that shows there with your background and recommendation."),
                 "inputSchema": owner_ask_input_schema(),
                 "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
             }),
@@ -449,7 +449,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 .await
                 {
                     Ok(value) => answer(value),
-                    Err(code) => failed(&code),
+                    Err(failure) => super::browser_tools::failed_with(&failure),
                 }
             } else if super::transcript_tools::handles(&tool) {
                 match super::transcript_tools::run(service, source, call, tool, arguments, stop)
@@ -2919,6 +2919,67 @@ mod tests {
         );
     }
 
+    #[test]
+    fn spec_dset_008_an_ask_lists_up_to_four_assumptions_with_their_basis() {
+        use nessa_protocol::conversation::view::{
+            AskAssumption, AssumptionBasis, MAX_ASK_ASSUMPTIONS,
+        };
+        let ask = |assumptions: serde_json::Value| {
+            let input = json!({
+                "question": "Which cap?",
+                "choices": [
+                    {"label": "Cap at 4", "consequence": "Panes stop at four."},
+                    {"label": "No cap", "consequence": "Panes split forever."},
+                ],
+                "recommended": 0,
+                "reason": "Four fits a laptop.",
+                "assumptions": assumptions,
+            });
+            parse::<Ask>(input).map_err(|_| "parse".to_owned())?.kept()
+        };
+        let kept = ask(json!([
+            {"text": " Windows are laptop sized. ", "basis": "guess"},
+            {"text": "The pane store caps nothing today.", "basis": "fact"},
+        ]))
+        .unwrap();
+        assert_eq!(
+            kept.assumptions,
+            [
+                AskAssumption {
+                    text: "Windows are laptop sized.".into(),
+                    basis: AssumptionBasis::Guess,
+                },
+                AskAssumption {
+                    text: "The pane store caps nothing today.".into(),
+                    basis: AssumptionBasis::Fact,
+                },
+            ]
+        );
+        let one = json!({"text": "a", "basis": "guess"});
+        assert_eq!(
+            ask(json!(vec![one.clone(); MAX_ASK_ASSUMPTIONS]))
+                .unwrap()
+                .assumptions
+                .len(),
+            MAX_ASK_ASSUMPTIONS
+        );
+        for refused in [
+            json!(vec![one; MAX_ASK_ASSUMPTIONS + 1]),
+            json!([{"text": "x".repeat(MAX_ASK_LINE_BYTES + 1), "basis": "guess"}]),
+            json!([{"text": " ", "basis": "fact"}]),
+        ] {
+            assert_eq!(ask(refused).unwrap_err(), "ask_details");
+        }
+        assert_eq!(
+            ask(json!([{"text": "one\ntwo", "basis": "guess"}])).unwrap_err(),
+            "ask_not_one_line"
+        );
+        assert_eq!(
+            ask(json!([{"text": "a", "basis": "rule"}])).unwrap_err(),
+            "parse"
+        );
+    }
+
     /// An ask may say more: a summary, and per choice its undo, effort,
     /// pros and cons. Each is bounded like the rest, and an auto-pick is
     /// allowed only when the recommended choice is easy to undo.
@@ -2954,14 +3015,19 @@ mod tests {
         assert_eq!(kept.choices[0].pros, ["Fits"]);
         assert_eq!(kept.choices[0].undo, Some(AskUndo::Easy));
         assert_eq!(kept.choices[0].effort, Some(AskEffort::Small));
-        assert!(kept.auto_pick_allowed());
+        assert_eq!(
+            kept.auto_pick,
+            Some(nessa_protocol::conversation::view::AutoPick::Allowed)
+        );
 
         let plain = ask(json!({}), json!({})).unwrap();
         assert_eq!(plain.auto_pick, None);
-        assert!(!plain.auto_pick_allowed());
-        assert!(!ask(json!({"autoPick": "never"}), json!({"undo": "easy"}))
-            .unwrap()
-            .auto_pick_allowed());
+        assert_eq!(
+            ask(json!({"autoPick": "never"}), json!({"undo": "easy"}))
+                .unwrap()
+                .auto_pick,
+            Some(nessa_protocol::conversation::view::AutoPick::Never)
+        );
 
         for undo in [json!({}), json!({"undo": "costly"}), json!({"undo": "no"})] {
             assert_eq!(

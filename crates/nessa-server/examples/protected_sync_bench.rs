@@ -1083,6 +1083,7 @@ fn seed(
             lease: None,
             artifacts: Vec::new(),
             plan: None,
+            earlier_plans: Vec::new(),
             unreleased: Vec::new(),
             comments_owed: Vec::new(),
             receipts: Vec::new(),

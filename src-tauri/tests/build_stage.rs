@@ -115,3 +115,18 @@ fn contradictory_tauri_dist_overrides_are_refused() {
         Err(build_stage::BuildStageError::UnsupportedFrontendDist)
     );
 }
+
+#[test]
+fn product_name_follows_the_effective_tauri_config() {
+    let config = serde_json::json!({ "productName": "Nessa" });
+
+    assert_eq!(
+        build_stage::product_name(config.clone(), None).unwrap(),
+        "Nessa"
+    );
+    assert_eq!(
+        build_stage::product_name(config, Some(r#"{"productName":"Nessa Beta"}"#)).unwrap(),
+        "Nessa Beta"
+    );
+    assert!(build_stage::product_name(serde_json::json!({}), None).is_err());
+}

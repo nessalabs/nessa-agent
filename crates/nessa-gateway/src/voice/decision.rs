@@ -84,6 +84,15 @@ fn decision_brief(ask: &OwnerAsk, chat: &str, folder: bool) -> String {
         }
     }
     brief.push(format!("Why the agent suggests it: {}", ask.reason));
+    if !ask.assumptions.is_empty() {
+        brief.push(String::new());
+        brief.push("What the agent assumed:".into());
+        brief.extend(
+            ask.assumptions
+                .iter()
+                .map(|assumption| format!("- {} ({})", assumption.text, assumption.basis.as_str())),
+        );
+    }
     if let Some(background) = &ask.background {
         brief.push(String::new());
         brief.push("Background, from the agent:".into());
@@ -180,7 +189,7 @@ pub fn decision_tools() -> Vec<ToolSpec> {
 #[cfg(test)]
 mod tests {
     use super::*;
-    use nessa_protocol::conversation::view::OwnerAskChoice;
+    use nessa_protocol::conversation::view::{AskAssumption, AssumptionBasis, OwnerAskChoice};
 
     #[test]
     fn each_read_tool_takes_the_arguments_voice_read_takes() {
@@ -216,12 +225,17 @@ mod tests {
             detail: None,
         };
         OwnerAsk {
+            assumptions: vec![AskAssumption {
+                text: "The database stays up".into(),
+                basis: AssumptionBasis::Guess,
+            }],
             ask_id: "a".repeat(32),
             question: "Retry in place or through a queue?".into(),
             choices: vec![choice("In place"), choice("Queue")],
             recommended: 1,
             reason: "nothing is lost".into(),
             asked_at_ms: 1,
+            shown_at_ms: None,
             access: None,
             summary: Some("Events fail when the database is busy.".into()),
             auto_pick: None,
@@ -241,6 +255,7 @@ mod tests {
         assert!(brief.contains("   + cheap"));
         assert!(brief.contains("Three refunds arrived first."));
         assert!(brief.contains("- Read webhook.rs"));
+        assert!(brief.contains("- The database stays up (guess)"));
         assert!(brief.ends_with("Person: hi"));
     }
 

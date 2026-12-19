@@ -171,11 +171,21 @@
   container: workspace-docked / inline-size;
 }
 
+.workspace-conversation .workspace-transcript-inner,
+.workspace-conversation .workspace-dock {
+  --workspace-chat-column: min(
+    clamp(680px, 76cqi, 1280px),
+    100cqi - 2 * var(--workspace-dock-gutter)
+  );
+}
+
 @container workspace-docked (width >= 0) {
   /* The composer sits at the foot of the pane, a little tighter than on home. */
   .workspace-dock {
     width: 100%;
-    max-width: 752px;
+    max-width: calc(
+      var(--workspace-chat-column, 720px) + 2 * var(--workspace-dock-gutter)
+    );
     flex: none;
     margin: 0 auto;
     /* One gutter in every pane, narrow or wide (`--workspace-dock-gutter`). */
@@ -483,9 +493,4 @@
   .workspace-dock
   .desktop-composer {
   animation: none;
-}
-
-.workspace-pane-main-agent {
-  color: var(--muted-foreground);
-  white-space: nowrap;
 }

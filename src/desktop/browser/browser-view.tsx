@@ -4,6 +4,7 @@ import {
   useRef,
   useState,
   type HTMLAttributes,
+  type ReactNode,
   type Ref,
 } from "react"
 import { BrowserForwards, type BrowserForwardSource } from "./browser-forwards"
@@ -39,6 +40,7 @@ export type BrowserProps = HTMLAttributes<HTMLElement> & {
   onPrivateChange?: (priv: boolean) => void
   onOpenHistory?: () => void
   onAsk?: (query: string) => void
+  pageAsk?: ReactNode
 }
 
 export function BrowserView({
@@ -54,6 +56,7 @@ export function BrowserView({
   onPrivateChange,
   onOpenHistory,
   onAsk,
+  pageAsk,
   active = true,
   ...region
 }: BrowserProps) {
@@ -78,6 +81,7 @@ export function BrowserView({
           onPrivateChange={onPrivateChange}
           onOpenHistory={onOpenHistory}
           onAsk={onAsk}
+          pageAsk={pageAsk}
           active={active}
         />
       )}
@@ -99,6 +103,7 @@ function OwnedBrowser({
   onPrivateChange,
   onOpenHistory,
   onAsk,
+  pageAsk,
   ...region
 }: BrowserProps) {
   const [disconnect, setDisconnect] = useState(0)
@@ -198,6 +203,7 @@ function OwnedBrowser({
           onPrivateChange={onPrivateChange}
           onOpenHistory={onOpenHistory}
           {...(onAsk ? { onAsk } : {})}
+          pageAsk={pageAsk}
           resolveAddress={resolveAddress}
           onAttach={attach}
           onDetach={detach}

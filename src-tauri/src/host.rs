@@ -58,6 +58,7 @@ pub const UPDATE_PROGRESS: &str = "nessa://update-progress";
 /// update failure that reaches the screen, because it is the one somebody
 /// asked for.
 pub const UPDATE_FAILED: &str = "nessa://update-failed";
+pub const UPDATE_WITHDRAWN: &str = "nessa://update-withdrawn";
 
 /// A link the person clicked did not open, and nothing on screen changed. The
 /// payload is [`LinkNotOpened`]. Sent to the window the click happened in: a
@@ -158,7 +159,7 @@ pub enum HostStartup {
 }
 
 /// What the desktop host currently knows about gateway startup.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "state", rename_all = "kebab-case")]
 pub enum GatewayStartup {
     /// This build does not manage a packaged gateway. The surface keeps using
@@ -173,7 +174,7 @@ pub enum GatewayStartup {
 }
 
 /// Where a starting gateway is. The page turns each into a plain sentence.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum StartupStep {
     Preparing,

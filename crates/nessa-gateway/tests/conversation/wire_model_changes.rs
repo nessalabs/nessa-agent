@@ -222,6 +222,7 @@ async fn wire_control_budget(
             steering_target: None,
             status: ConversationMessageStatus::Completed,
             error: None,
+            plan: None,
         })
         .collect();
     view.permissions = (0..MAX_LISTED_REVIEWS)
@@ -467,6 +468,7 @@ fn limit_message(execution_id: &str) -> ConversationMessage {
         app: None,
         agent: None,
         steering_target: None,
+        plan: None,
         status: ConversationMessageStatus::Failed,
         error: None,
     }

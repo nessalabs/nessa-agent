@@ -182,6 +182,7 @@ export default story(
                   ? { ask, autoPickPaused: true }
                   : { ask, autoPickDueAtMs: now() + 600_000 },
               ],
+              complete: true,
             },
           }
         if (method === "conversation.pauseAutoPick") {

@@ -134,7 +134,7 @@ export function ChangeAnswer({
   const [sending, setSending] = useState(false)
   const [failed, setFailed] = useState(false)
   const outcome = decision.outcome
-  if (outcome.state !== "decided" || !outcome.auto) return null
+  if (outcome.state !== "decided" || outcome.settledBy !== "auto_pick") return null
   // Any message from the person answers the ask waiting now, so with a newer
   // one waiting a change would be taken for its answer: answer that instead.
   // The chat's row says first; the decisions read may lag it.

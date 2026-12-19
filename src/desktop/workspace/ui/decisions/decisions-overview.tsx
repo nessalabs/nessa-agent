@@ -1,0 +1,963 @@
+import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
+import { Badge } from "@nessa-ui/react/badge"
+import { Button } from "@nessa-ui/react/button"
+import { Input } from "@nessa-ui/react/input"
+import { SearchableListbox } from "@nessa-ui/react/searchable-listbox"
+import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
+import { Stat } from "@nessa-ui/react/stat"
+import { Switch } from "@nessa-ui/react/switch"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@nessa-ui/react/table"
+import { DesktopIcon } from "../../../ui/icons"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  MenuItem,
+} from "../../../ui/menu"
+import { useWorkspaceSelector } from "../../adapters/store/hooks"
+import { selectWaitingDecisions } from "../../adapters/store/selectors"
+import { questionsWaitingIn } from "../../model/waiting-decisions"
+import {
+  chartTop,
+  dayTotal,
+  helperFor,
+  helperSettingKeys,
+  inherits,
+  percent,
+  type DecisionDay,
+  type DecisionInsights,
+  type HelperSettingKey,
+  type HelperChange,
+  type ProjectRow,
+  type ProjectRule,
+  type RuleAnswer,
+  type RuleChange,
+} from "../../model/decision-insights"
+import {
+  useInsights,
+  useInsightsSource,
+  useProjectRules,
+  useProjectRulesRead,
+} from "./decision-ports"
+
+const settingWords: Readonly<
+  Record<
+    HelperSettingKey,
+    { readonly label: string; readonly detail: string; readonly short: string }
+  >
+> = {
+  screen: {
+    label: "Screen asks before they reach me",
+    detail: "The helper reads each ask and the project first, and says what it found.",
+    short: "Screens asks",
+  },
+  sendBack: {
+    label: "Send back asks the agent can decide itself",
+    detail:
+      "When a rule or the project already answers it, the agent gets it back with why.",
+    short: "Sends asks back",
+  },
+  answer: {
+    label: "Answer for me when the choice is easy to undo",
+    detail: "Only easy-to-undo choices, and you can change any answer it gives.",
+    short: "Answers for you",
+  },
+  askWhy: {
+    label: "Ask me why, and offer to make it a rule",
+    detail: "Only when you go against the recommendation, at most 3 times a session.",
+    short: "Asks you why",
+  },
+  ruleQuestions: {
+    label: "Ask rule questions where a project has none",
+    detail: "One question at a time, only after a real decision needed it.",
+    short: "Rule questions",
+  },
+}
+
+const monthNames = [
+  "Jan",
+  "Feb",
+  "Mar",
+  "Apr",
+  "May",
+  "Jun",
+  "Jul",
+  "Aug",
+  "Sep",
+  "Oct",
+  "Nov",
+  "Dec",
+]
+
+function dayName(dayMs: number): string {
+  const date = new Date(dayMs)
+  return `${monthNames[date.getUTCMonth()]} ${date.getUTCDate()}`
+}
+
+function decisionsWord(count: number): string {
+  return `${count} decision${count === 1 ? "" : "s"}`
+}
+
+export function DecisionsOverview({
+  projectId,
+  onProject,
+  onAnswer,
+}: {
+  projectId: string | null
+  onProject: (projectId: string | null) => void
+  onAnswer: (askId: string) => boolean
+}) {
+  const { read, retry } = useInsights(projectId)
+  const insights = read.insights
+  if (!insights)
+    return (
+      <section
+        className="decisions-view-page decisions-overview"
+        data-decisions-overview=""
+      >
+        {read.state === "failed" ? (
+          <p className="decisions-overview-quiet" role="status">
+            Could not read your decisions.{" "}
+            <Button variant="plain" size="28" onClick={retry}>
+              Try again
+            </Button>
+          </p>
+        ) : (
+          <p className="decisions-overview-quiet" role="status">
+            Reading your decisions…
+          </p>
+        )}
+      </section>
+    )
+  const project = insights.projects.find((each) => each.projectId === insights.projectId)
+  return (
+    <section
+      className="decisions-view-page decisions-overview"
+      data-decisions-overview={project ? project.projectId : "all"}
+      aria-busy={read.state === "reading" || undefined}
+    >
+      <div className="decisions-overview-head">
+        <h3 className="decisions-view-question decisions-overview-title">
+          {project ? `#${project.name}` : "All projects"}
+        </h3>
+        <ProjectFilter
+          projects={insights.projects}
+          value={projectId}
+          onValue={onProject}
+        />
+      </div>
+      <p className="decisions-overview-sub">
+        {`Last ${insights.days.length} days`}
+        {project
+          ? project.vision
+            ? ". Agents here read the project's vision doc and its rules."
+            : ". No vision doc yet, so rules are how agents here learn what you want."
+          : `, across ${insights.projects.length} projects.`}
+      </p>
+      {read.state === "failed" ? (
+        <p className="decisions-overview-quiet" role="status">
+          Showing what was read last.{" "}
+          <Button variant="plain" size="28" onClick={retry}>
+            Read again
+          </Button>
+        </p>
+      ) : null}
+      <Tiles insights={insights} />
+      <DayChart days={insights.days} />
+      {project ? (
+        <ProjectParts insights={insights} project={project} onAnswer={onAnswer} />
+      ) : (
+        <AllParts insights={insights} onProject={onProject} />
+      )}
+    </section>
+  )
+}
+
+function ProjectFilter({
+  projects,
+  value,
+  onValue,
+}: {
+  projects: readonly ProjectRow[]
+  value: string | null
+  onValue: (projectId: string | null) => void
+}) {
+  const [open, setOpen] = useState(false)
+  const holder = useRef<HTMLDivElement>(null)
+  const trigger = useRef<HTMLButtonElement>(null)
+  const panelId = useId()
+  const all = {
+    projectId: "",
+    name: "All projects",
+    decided: undefined as number | undefined,
+  }
+  const items = [
+    all,
+    ...projects.map((each) => ({
+      projectId: each.projectId,
+      name: `#${each.name}`,
+      decided: each.totals.decided as number | undefined,
+    })),
+  ]
+  const current = items.find((each) => each.projectId === (value ?? "")) ?? all
+  useEffect(() => {
+    if (!open) return
+    holder.current?.querySelector<HTMLInputElement>("input")?.focus()
+  }, [open])
+  const close = (refocus: boolean) => {
+    setOpen(false)
+    if (refocus) trigger.current?.focus()
+  }
+  return (
+    <div
+      ref={holder}
+      className="decisions-overview-filter"
+      data-decisions-project-filter={open ? "open" : ""}
+      onBlur={(event) => {
+        if (open && !holder.current?.contains(event.relatedTarget as Node | null))
+          close(false)
+      }}
+      onKeyDown={(event: KeyboardEvent) => {
+        if (event.key === "Escape" && open) {
+          event.preventDefault()
+          event.stopPropagation()
+          close(true)
+        }
+      }}
+    >
+      <Button
+        ref={trigger}
+        variant="plain"
+        size="28"
+        className="decisions-overview-filter-button"
+        aria-haspopup="dialog"
+        aria-expanded={open}
+        aria-controls={open ? panelId : undefined}
+        data-decisions-project-button=""
+        onClick={() => setOpen(!open)}
+      >
+        <span>{current.name}</span>
+        <DesktopIcon name="chevronDown" />
+      </Button>
+      {open ? (
+        <div
+          id={panelId}
+          role="dialog"
+          aria-label="Choose a project"
+          className="decisions-overview-filter-panel"
+        >
+          <SearchableListbox
+            items={items}
+            getItemId={(item) => item.projectId || "all"}
+            getItemKeywords={(item) => [item.name]}
+            value={current.projectId || "all"}
+            listLabel="Projects"
+            searchPlaceholder="Find a project"
+            emptyMessage="No project matches"
+            onValueChange={(_id, item) => {
+              onValue(item.projectId || null)
+              close(true)
+            }}
+            renderItem={(item) => (
+              <span className="decisions-overview-filter-row">
+                <span>{item.name}</span>
+                {item.decided !== undefined ? (
+                  <span className="decisions-overview-faint">{item.decided} decided</span>
+                ) : null}
+              </span>
+            )}
+          />
+        </div>
+      ) : null}
+    </div>
+  )
+}
+
+function Tiles({ insights }: { insights: DecisionInsights }) {
+  const { totals } = insights
+  const mine = totals.byYou
+  const against = percent(totals.against, mine)
+  const guessed = percent(totals.guessed, totals.predicted)
+  const project = insights.projectId !== null
+  const rules = useProjectRules(insights.projectId ?? undefined)
+  return (
+    <div className="decisions-overview-tiles" data-decisions-tiles="">
+      <Stat
+        size="md"
+        className="decisions-overview-tile"
+        caption="Decided"
+        value={totals.decided}
+      >
+        <span className="decisions-overview-faint">
+          {mine} by you · {totals.byHelper} by the helper
+        </span>
+      </Stat>
+      <Stat
+        size="md"
+        className="decisions-overview-tile"
+        caption="Picked otherwise"
+        value={against === undefined ? "–" : `${against}%`}
+      >
+        <span className="decisions-overview-faint">than recommended</span>
+      </Stat>
+      <Stat
+        size="md"
+        className="decisions-overview-tile"
+        caption="Helper guessed right"
+        value={guessed === undefined ? "–" : `${guessed}%`}
+      >
+        <span className="decisions-overview-faint">
+          {totals.guessed} of {totals.predicted} picks
+        </span>
+      </Stat>
+      <Stat
+        size="md"
+        className="decisions-overview-tile"
+        caption={project ? "Rules" : "Sent back to agents"}
+        value={project ? (rules?.length ?? "–") : totals.sentBack}
+      >
+        <span className="decisions-overview-faint">
+          {project ? "agents here read them" : "the agent could decide"}
+        </span>
+      </Stat>
+    </div>
+  )
+}
+
+function DayChart({ days }: { days: readonly DecisionDay[] }) {
+  const top = chartTop(days)
+  const [focus, setFocus] = useState(days.length - 1)
+  const bars = useRef<(HTMLButtonElement | null)[]>([])
+  const move = (to: number) => {
+    const next = Math.max(0, Math.min(days.length - 1, to))
+    setFocus(next)
+    bars.current[next]?.focus()
+  }
+  const shown = days[focus]
+  return (
+    <section
+      className="decisions-overview-section decisions-overview-card"
+      aria-labelledby="decisions-per-day"
+    >
+      <h4 id="decisions-per-day">Decisions per day</h4>
+      <div className="decisions-overview-legend" aria-hidden="true">
+        <span data-series="you">By you</span>
+        <span data-series="helper">By the helper</span>
+      </div>
+      <div
+        className="decisions-overview-chart"
+        role="group"
+        aria-label="Decisions per day"
+      >
+        <div className="decisions-overview-bars">
+          {days.map((day, at) => {
+            const total = dayTotal(day)
+            return (
+              <button
+                key={day.dayMs}
+                ref={(element) => {
+                  bars.current[at] = element
+                }}
+                type="button"
+                className="decisions-overview-bar"
+                tabIndex={at === focus ? 0 : -1}
+                aria-label={`${dayName(day.dayMs)}: ${total} decided, ${day.byYou} by you, ${day.byHelper} by the helper`}
+                aria-pressed={at === focus}
+                data-decisions-day={at}
+                onClick={() => setFocus(at)}
+                onKeyDown={(event) => {
+                  if (event.key === "ArrowRight") {
+                    event.preventDefault()
+                    move(at + 1)
+                  } else if (event.key === "ArrowLeft") {
+                    event.preventDefault()
+                    move(at - 1)
+                  } else if (event.key === "Home") {
+                    event.preventDefault()
+                    move(0)
+                  } else if (event.key === "End") {
+                    event.preventDefault()
+                    move(days.length - 1)
+                  }
+                }}
+              >
+                <span className="decisions-overview-stack" aria-hidden="true">
+                  <span
+                    data-series="helper"
+                    style={{ height: `${(day.byHelper / top) * 100}%` }}
+                  />
+                  <span
+                    data-series="you"
+                    style={{ height: `${(day.byYou / top) * 100}%` }}
+                  />
+                </span>
+              </button>
+            )
+          })}
+        </div>
+      </div>
+      <div className="decisions-overview-ticks" aria-hidden="true">
+        {days.length
+          ? [0, Math.floor((days.length - 1) / 2), days.length - 1].map((at) => (
+              <span key={at}>{dayName(days[at].dayMs)}</span>
+            ))
+          : null}
+      </div>
+      <p
+        className="decisions-overview-day"
+        aria-live="polite"
+        data-decisions-day-shown=""
+      >
+        {shown
+          ? `${dayName(shown.dayMs)}: ${decisionsWord(dayTotal(shown))}, ${shown.byYou} by you, ${shown.byHelper} by the helper`
+          : ""}
+      </p>
+    </section>
+  )
+}
+
+function AllParts({
+  insights,
+  onProject,
+}: {
+  insights: DecisionInsights
+  onProject: (projectId: string) => void
+}) {
+  const listed = useWorkspaceSelector(selectWaitingDecisions)
+  const waiting = (projectId: string) => questionsWaitingIn(listed, projectId)
+  return (
+    <>
+      <section
+        className="decisions-overview-section"
+        aria-labelledby="decisions-by-project"
+      >
+        <h4 id="decisions-by-project">By project</h4>
+        <Table className="decisions-overview-table" data-decisions-projects="">
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">Project</TableHead>
+              <TableHead scope="col">Decided</TableHead>
+              <TableHead scope="col">By the helper</TableHead>
+              <TableHead scope="col">Against</TableHead>
+              <TableHead scope="col">Rules</TableHead>
+              <TableHead scope="col">Waiting now</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
+            {insights.projects.map((project) => {
+              const against = percent(project.totals.against, project.totals.byYou)
+              return (
+                <TableRow
+                  key={project.projectId}
+                  data-decisions-project-row={project.projectId}
+                >
+                  <TableCell>
+                    <button
+                      type="button"
+                      className="decisions-overview-link"
+                      onClick={() => onProject(project.projectId)}
+                    >
+                      #{project.name}
+                    </button>
+                  </TableCell>
+                  <TableCell>{project.totals.decided}</TableCell>
+                  <TableCell>{project.totals.byHelper}</TableCell>
+                  <TableCell>{against === undefined ? "–" : `${against}%`}</TableCell>
+                  <TableCell>{project.totals.rules}</TableCell>
+                  <TableCell>{waiting(project.projectId)}</TableCell>
+                </TableRow>
+              )
+            })}
+          </TableBody>
+        </Table>
+      </section>
+      <HelperSection insights={insights} projectName={undefined} />
+      <NotesSection insights={insights} />
+    </>
+  )
+}
+
+function useSaving() {
+  const [failure, setFailure] = useState<Exclude<RuleAnswer, "done">>()
+  const [busy, setBusy] = useState(false)
+  const run = (promise: Promise<RuleAnswer>, after?: () => void, stale?: () => void) => {
+    setBusy(true)
+    setFailure(undefined)
+    promise.then(
+      (answer) => {
+        setBusy(false)
+        if (answer === "done") after?.()
+        else {
+          setFailure(answer)
+          if (answer === "stale") stale?.()
+        }
+      },
+      () => {
+        setBusy(false)
+        setFailure("unavailable")
+      },
+    )
+  }
+  return { busy, failed: failure !== undefined, failure, run }
+}
+
+function HelperSection({
+  insights,
+  projectName,
+}: {
+  insights: DecisionInsights
+  projectName: string | undefined
+}) {
+  const source = useInsightsSource()
+  const saving = useSaving()
+  if (!source) return null
+  const settings = helperFor(insights)
+  const inherited = projectName !== undefined && inherits(insights)
+  const set = (change: HelperChange) =>
+    saving.run(source.setHelper(insights.projectId, change, insights.helper.rev))
+  const flip = (key: HelperSettingKey, on: boolean) => set({ kind: "set", key, on })
+  return (
+    <section
+      className="decisions-overview-section"
+      aria-labelledby="decisions-helper"
+      data-decisions-helper=""
+    >
+      <h4 id="decisions-helper">
+        {projectName ? `Decision helper in #${projectName}` : "Decision helper"}
+      </h4>
+      <SettingsGroup
+        footnote={
+          saving.failed
+            ? "That did not save: the settings may have changed elsewhere. Try again."
+            : projectName
+              ? undefined
+              : "A hidden helper per project reads each ask and the project before it reaches you, and learns from your answers."
+        }
+      >
+        {projectName !== undefined ? (
+          <SettingsRow
+            label="Use the defaults from All projects"
+            control={
+              <Switch
+                checked={inherited}
+                disabled={saving.busy}
+                data-decisions-helper-inherit=""
+                onCheckedChange={(on) => set(on ? { kind: "inherit" } : { kind: "own" })}
+              />
+            }
+          />
+        ) : null}
+        {inherited ? (
+          <SettingsRow
+            label="Inherited from All projects"
+            detail="Turn off the defaults above to set this project's own."
+          >
+            <dl
+              className="decisions-overview-inherited"
+              data-decisions-helper-inherited=""
+            >
+              {helperSettingKeys.map((key) => (
+                <div key={key}>
+                  <dt>{settingWords[key].short}</dt>
+                  <dd>{settings[key] ? "On" : "Off"}</dd>
+                </div>
+              ))}
+            </dl>
+          </SettingsRow>
+        ) : (
+          helperSettingKeys.map((key) => (
+            <SettingsRow
+              key={key}
+              label={settingWords[key].label}
+              detail={settingWords[key].detail}
+              control={
+                <Switch
+                  checked={settings[key]}
+                  disabled={saving.busy}
+                  data-decisions-helper-setting={key}
+                  onCheckedChange={(on) => flip(key, on)}
+                />
+              }
+            />
+          ))
+        )}
+      </SettingsGroup>
+    </section>
+  )
+}
+
+function NotesSection({ insights }: { insights: DecisionInsights }) {
+  const source = useInsightsSource()
+  const saving = useSaving()
+  if (!source) return null
+  return (
+    <section className="decisions-overview-section" aria-labelledby="decisions-notes">
+      <h4 id="decisions-notes">How you decide, in its notes</h4>
+      {insights.notes.length === 0 ? (
+        <p className="decisions-overview-quiet">
+          No notes yet. They come from your decisions.
+        </p>
+      ) : (
+        <ul className="decisions-overview-list" data-decisions-notes="">
+          {insights.notes.map((note) => (
+            <li key={note.id}>
+              <span className="decisions-overview-item">
+                <span>{note.text}</span>
+                <span className="decisions-overview-faint">{note.source}</span>
+              </span>
+              <Button
+                variant="plain"
+                size="28"
+                disabled={saving.busy}
+                aria-label={`Delete: ${note.text}`}
+                data-decisions-note-delete={note.id}
+                onClick={() => saving.run(source.forgetNote(note.id))}
+              >
+                Delete
+              </Button>
+            </li>
+          ))}
+        </ul>
+      )}
+      {saving.failed ? (
+        <p className="decisions-overview-quiet" role="status">
+          That did not save. Try again.
+        </p>
+      ) : null}
+    </section>
+  )
+}
+
+function ProjectParts({
+  insights,
+  project,
+  onAnswer,
+}: {
+  insights: DecisionInsights
+  project: ProjectRow
+  onAnswer: (askId: string) => boolean
+}) {
+  return (
+    <>
+      <RulesSection insights={insights} project={project} />
+      <GuessesSection insights={insights} project={project} onAnswer={onAnswer} />
+      <section className="decisions-overview-section" aria-labelledby="decisions-recent">
+        <h4 id="decisions-recent">Recent decisions</h4>
+        {insights.recent.length === 0 ? (
+          <p className="decisions-overview-quiet">Nothing decided here yet.</p>
+        ) : (
+          <ul className="decisions-overview-list" data-decisions-recent="">
+            {insights.recent.map((each) => (
+              <li key={each.askId}>
+                <span className="decisions-overview-item">
+                  <span>{each.question}</span>
+                  <span className="decisions-overview-faint">
+                    {each.answer}
+                    {each.taught ? ` · ${each.taught}` : ""}
+                  </span>
+                </span>
+                <Badge
+                  variant="secondary"
+                  className="decisions-overview-tag"
+                  data-by={each.by}
+                >
+                  {each.by === "helper"
+                    ? "By the helper"
+                    : each.by === "sent-back"
+                      ? "Sent back"
+                      : each.against
+                        ? "Against the recommendation"
+                        : "By you"}
+                </Badge>
+              </li>
+            ))}
+          </ul>
+        )}
+      </section>
+      <HelperSection insights={insights} projectName={project.name} />
+    </>
+  )
+}
+
+function RulesSection({
+  insights,
+  project,
+}: {
+  insights: DecisionInsights
+  project: ProjectRow
+}) {
+  const source = useInsightsSource()
+  const saving = useSaving()
+  const [editing, setEditing] = useState<{
+    readonly id: string
+    readonly text: string
+    readonly baseRev?: number
+  }>()
+  const { rules, failed, retry } = useProjectRulesRead(project.projectId)
+  if (!source) return null
+  const change = (next: RuleChange) =>
+    saving.run(
+      source.changeRule(project.projectId, next),
+      () => setEditing(undefined),
+      () => setEditing(undefined),
+    )
+  const editRow = (id: string, save: (text: string, baseRev?: number) => void) =>
+    editing && editing.id === id ? (
+      <form
+        className="decisions-overview-edit"
+        onSubmit={(event) => {
+          event.preventDefault()
+          if (editing.text.trim()) save(editing.text.trim(), editing.baseRev)
+        }}
+      >
+        <Input
+          className="decisions-overview-input"
+          aria-label="Rule"
+          autoFocus
+          value={editing.text}
+          disabled={saving.busy}
+          onChange={(event) => setEditing({ ...editing, text: event.target.value })}
+          onKeyDown={(event) => {
+            if (event.key === "Escape") {
+              event.preventDefault()
+              event.stopPropagation()
+              setEditing(undefined)
+            }
+          }}
+        />
+        <Button type="submit" size="28" disabled={saving.busy || !editing.text.trim()}>
+          Save
+        </Button>
+        <Button
+          type="button"
+          variant="plain"
+          size="28"
+          onClick={() => setEditing(undefined)}
+        >
+          Cancel
+        </Button>
+      </form>
+    ) : null
+  const ruleRow = (rule: ProjectRule) =>
+    editRow(rule.id, (text, baseRev) =>
+      change({ kind: "edit", ruleId: rule.id, baseRev: baseRev ?? rule.rev, text }),
+    ) ?? (
+      <>
+        <span className="decisions-overview-item">
+          <span>{rule.text}</span>
+          <span className="decisions-overview-faint">{rule.source}</span>
+        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="plain"
+              size="icon-sm"
+              className="decisions-overview-more"
+              disabled={saving.busy}
+              aria-label={`More for: ${rule.text}`}
+              data-decisions-rule-menu={rule.id}
+            >
+              <DesktopIcon name="moreHorizontal" size={15} />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <MenuItem
+              onSelect={() =>
+                setEditing({ id: rule.id, text: rule.text, baseRev: rule.rev })
+              }
+            >
+              <span>Edit</span>
+            </MenuItem>
+            <MenuItem
+              data-decisions-rule-retire={rule.id}
+              onSelect={() =>
+                change({ kind: "retire", ruleId: rule.id, baseRev: rule.rev })
+              }
+            >
+              <span>Retire</span>
+            </MenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
+      </>
+    )
+  return (
+    <>
+      <section className="decisions-overview-section" aria-labelledby="decisions-rules">
+        <h4 id="decisions-rules">Rules</h4>
+        <p className="decisions-overview-quiet">
+          Every agent in #{project.name} reads these before it asks you.
+        </p>
+        {rules === undefined ? (
+          <p className="decisions-overview-quiet" role="status">
+            {failed ? (
+              <>
+                Could not read the rules.{" "}
+                <Button variant="plain" size="28" onClick={retry}>
+                  Try again
+                </Button>
+              </>
+            ) : (
+              "Reading the rules…"
+            )}
+          </p>
+        ) : rules.length === 0 ? (
+          <p className="decisions-overview-quiet" data-decisions-rules-empty="">
+            No rules yet.
+          </p>
+        ) : (
+          <ul className="decisions-overview-list" data-decisions-rules="">
+            {rules.map((rule) => (
+              <li key={rule.id} data-decisions-rule={rule.id}>
+                {ruleRow(rule)}
+              </li>
+            ))}
+          </ul>
+        )}
+        {saving.failure === "stale" ? (
+          <p className="decisions-overview-quiet" role="status">
+            That did not save: the rule changed meanwhile. The latest is shown; edit it
+            again to change it.
+          </p>
+        ) : saving.failed ? (
+          <p className="decisions-overview-quiet" role="status">
+            That did not save. Try again.
+          </p>
+        ) : null}
+      </section>
+      {insights.proposals.length ? (
+        <section
+          className="decisions-overview-section"
+          aria-labelledby="decisions-proposed"
+        >
+          <h4 id="decisions-proposed">Proposed from your decisions</h4>
+          <ul className="decisions-overview-list" data-decisions-proposals="">
+            {insights.proposals.map((proposal) => (
+              <li key={proposal.id} data-decisions-proposal={proposal.id}>
+                {editRow(proposal.id, (text) =>
+                  change({ kind: "accept", proposalId: proposal.id, text }),
+                ) ?? (
+                  <>
+                    <span className="decisions-overview-item">
+                      <span>{proposal.text}</span>
+                      <span className="decisions-overview-faint">{proposal.source}</span>
+                    </span>
+                    <span className="decisions-overview-actions">
+                      <Button
+                        size="28"
+                        className="decisions-rule-make"
+                        disabled={saving.busy}
+                        data-decisions-proposal-accept={proposal.id}
+                        onClick={() =>
+                          change({
+                            kind: "accept",
+                            proposalId: proposal.id,
+                            text: proposal.text,
+                          })
+                        }
+                      >
+                        Make it a rule
+                      </Button>
+                      <Button
+                        variant="plain"
+                        size="28"
+                        disabled={saving.busy}
+                        onClick={() =>
+                          setEditing({ id: proposal.id, text: proposal.text })
+                        }
+                      >
+                        Edit
+                      </Button>
+                      <Button
+                        variant="plain"
+                        size="28"
+                        disabled={saving.busy}
+                        data-decisions-proposal-reject={proposal.id}
+                        onClick={() =>
+                          change({ kind: "reject", proposalId: proposal.id })
+                        }
+                      >
+                        Not a rule
+                      </Button>
+                    </span>
+                  </>
+                )}
+              </li>
+            ))}
+          </ul>
+        </section>
+      ) : null}
+    </>
+  )
+}
+
+function GuessesSection({
+  insights,
+  project,
+  onAnswer,
+}: {
+  insights: DecisionInsights
+  project: ProjectRow
+  onAnswer: (askId: string) => boolean
+}) {
+  const next = insights.nextQuestion
+  const rules = useProjectRules(project.projectId)
+  const [gone, setGone] = useState<string>()
+  return (
+    <section className="decisions-overview-section" aria-labelledby="decisions-guesses">
+      <h4 id="decisions-guesses">Where agents still guess</h4>
+      {insights.guesses.length === 0 ? (
+        <p className="decisions-overview-quiet">Covered well. No guesses this month.</p>
+      ) : (
+        <ul className="decisions-overview-list" data-decisions-guesses="">
+          {insights.guesses.map((guess) => (
+            <li key={guess.text}>
+              <span className="decisions-overview-item">
+                <span>{guess.text}</span>
+              </span>
+              <span className="decisions-overview-faint">
+                guessed {guess.count} time{guess.count === 1 ? "" : "s"}
+              </span>
+            </li>
+          ))}
+        </ul>
+      )}
+      {next ? (
+        <div
+          className="decisions-overview-next"
+          data-decisions-next-question={next.askId}
+        >
+          <span className="decisions-overview-item">
+            <span className="decisions-overview-faint" role="status">
+              {gone === next.askId
+                ? "That question is no longer waiting"
+                : "Next rule question, in your queue"}
+            </span>
+            <span>{next.question}</span>
+          </span>
+          <Button
+            size="28"
+            className="decisions-rule-make"
+            disabled={gone === next.askId}
+            onClick={() => {
+              if (!onAnswer(next.askId)) setGone(next.askId)
+            }}
+          >
+            Answer
+          </Button>
+        </div>
+      ) : !project.vision && rules?.length === 0 ? (
+        <p className="decisions-overview-quiet">
+          The helper asks one rule question at a time, only after a real decision needed
+          it.
+        </p>
+      ) : null}
+    </section>
+  )
+}

@@ -45,7 +45,7 @@ export function sampleDecisions({
           state: "decided",
           text: "⌘D. Picked for you on “Which key should split a pane?”: no answer in 5 minutes.",
           choice: 0,
-          auto: true,
+          settledBy: "auto_pick",
           atMs: at(7),
         },
       },
@@ -67,7 +67,13 @@ export function sampleDecisions({
           reason: "Four keeps every pane wide enough to read code.",
         },
         askedAtMs: at(34),
-        outcome: { state: "decided", text: "Four", choice: 0, atMs: at(31) },
+        outcome: {
+          state: "decided",
+          settledBy: "chat",
+          text: "Four",
+          choice: 0,
+          atMs: at(31),
+        },
       },
       {
         ask: {
@@ -86,6 +92,7 @@ export function sampleDecisions({
         askedAtMs: at(52),
         outcome: {
           state: "decided",
+          settledBy: "chat",
           text: "Beside the target. Keep the drop line visible while dragging.",
           choice: 0,
           atMs: at(47),
@@ -131,6 +138,7 @@ export function sampleDecisions({
         askedAtMs: at(80),
         outcome: {
           state: "decided",
+          settledBy: "chat",
           text: "Whatever keeps the sidebar steady.",
           atMs: at(76),
         },

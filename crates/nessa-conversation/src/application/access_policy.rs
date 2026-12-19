@@ -44,6 +44,9 @@ use nessa_auth::domain::{
 };
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::conversation::view::{
+    AskUndo, AutoPick, DecisionActor, DecisionSettings, OwnerAsk, SettleKind,
+};
 use std::collections::HashMap;
 
 /// Who is asking.
@@ -189,7 +192,7 @@ pub enum AccessAction {
     OwnerTransfer,
     /// See and answer a question an agent asked, asked on the conversation
     /// with the person it was asked of.
-    AskAnswer,
+    Settle,
     /// Share a conversation or channel with a person or a team.
     ShareGrant,
     /// Change, revoke or list the shares of a conversation or channel.
@@ -249,7 +252,7 @@ impl AccessAction {
         Self::ChangesGuideWrite,
         Self::PlanWrite,
         Self::OwnerTransfer,
-        Self::AskAnswer,
+        Self::Settle,
         Self::ShareGrant,
         Self::ShareManage,
         Self::ProfileRead,
@@ -305,7 +308,7 @@ impl AccessAction {
             Self::ChangesGuideWrite => "changes.guide_write",
             Self::PlanWrite => "plan.write",
             Self::OwnerTransfer => "owner.transfer",
-            Self::AskAnswer => "ask.answer",
+            Self::Settle => "decision.settle",
             Self::ShareGrant => "share.grant",
             Self::ShareManage => "share.manage",
             Self::ProfileRead => "profile.read",
@@ -464,6 +467,39 @@ pub struct RequestShape<'a> {
     /// The gateway binds team chats to team profiles.
     pub team_profiles: bool,
     pub thread_access: Option<ThreadAccess>,
+    pub settle: Option<SettleFact>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct SettleFact {
+    pub actor: DecisionActor,
+    pub kind: SettleKind,
+    pub auto_pick: Option<AutoPickFact>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub struct AutoPickFact {
+    pub agent_allowed: bool,
+    pub recommended_easy: bool,
+    pub access: bool,
+    pub setting_on: bool,
+    pub paused: bool,
+    pub now_ms: u64,
+    pub due_ms: Option<u64>,
+}
+
+impl AutoPickFact {
+    pub fn of(ask: &OwnerAsk, settings: DecisionSettings, paused: bool, now_ms: u64) -> Self {
+        Self {
+            agent_allowed: ask.auto_pick == Some(AutoPick::Allowed),
+            recommended_easy: ask.recommended_undo() == Some(AskUndo::Easy),
+            access: ask.access.is_some(),
+            setting_on: settings.auto_pick,
+            paused,
+            now_ms,
+            due_ms: ask.auto_pick_deadline(settings),
+        }
+    }
 }
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -803,25 +839,40 @@ impl<'a> OwnerAccess<'a> {
         }
     }
 
-    /// The policy's yes when a question on `conversation` asked of
-    /// `asked_of` is `caller`'s to see and answer (`ask.answer`), `None`
-    /// when it is not. The only way to an [`AskedOf`].
-    ///
-    /// # Errors
-    /// `Unavailable` when the policy could not decide.
     pub fn asked_of(
         &self,
         conversation: &Conversation,
         asked_of: Option<&str>,
         caller: &ConversationCaller,
     ) -> Result<Option<AskedOf>, ConversationRefusal> {
+        self.settle(conversation, asked_of, caller, None)
+    }
+
+    pub fn may_settle(
+        &self,
+        conversation: &Conversation,
+        asked_of: Option<&str>,
+        caller: &ConversationCaller,
+        fact: SettleFact,
+    ) -> Result<Option<AskedOf>, ConversationRefusal> {
+        self.settle(conversation, asked_of, caller, Some(fact))
+    }
+
+    fn settle(
+        &self,
+        conversation: &Conversation,
+        asked_of: Option<&str>,
+        caller: &ConversationCaller,
+        fact: Option<SettleFact>,
+    ) -> Result<Option<AskedOf>, ConversationRefusal> {
         let mut ask = AccessAsk::person(
-            AccessAction::AskAnswer,
+            AccessAction::Settle,
             conversation,
             &caller.organization_id,
             caller.answerer(),
         );
         ask.resource = AccessResource::asked(conversation, asked_of);
+        ask.request.settle = fact;
         match answer(self.policy, &ask) {
             Answer::Allowed => Ok(Some(AskedOf {
                 conversation: conversation.id().clone(),

@@ -4,22 +4,25 @@ use async_trait::async_trait;
 use nessa_auth::domain::OwnerRef;
 use nessa_protocol::conversation::domain::ConversationApprovalMode;
 use nessa_sdk::application::agent_execution::permissions::{IdlePermissionRules, PermissionRules};
-use serde_json::{json, Value};
+use serde_json::Value;
 use tokio::sync::watch;
 
-use super::browser_card::{ask_browser_card, BrowserCard};
+use super::browser_card::{ask_browser_card, browser_tool, BrowserCard};
 use super::ConversationService;
 use crate::application::app_reviews::ReviewAsk;
 use crate::application::{
-    load_conversation, perform_browser_tool, AgentToolSource, BrowserAnswer, BrowserCardAnswer,
-    BrowserPolicyEvaluator, BrowserPorts, BrowserReadAudit, BrowserReadBridge, BrowserReadReview,
-    BrowserTurn, ConversationCaller, ReadReviewShown, RulePrincipal,
+    load_conversation, perform_browser_tool, AgentToolSource, BrowserAnswer, BrowserAnswered,
+    BrowserAudit, BrowserCardAnswer, BrowserFailed, BrowserPolicyEvaluator, BrowserPorts,
+    BrowserReadBridge, BrowserReadReview, BrowserTurn, ChatAccessNow, ConversationCaller,
+    ConversationError, ConversationFuture, ConversationRepository, ReadReviewShown, RulePrincipal,
 };
 use crate::domain::{ChatAccess, Conversation, GrantInitiator};
+use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::conversation::view::ConversationBrowserAsk;
 
 pub(super) struct BrowserReadBinding {
     bridge: Arc<dyn BrowserReadBridge>,
-    audit: Arc<dyn BrowserReadAudit>,
+    audit: Arc<dyn BrowserAudit>,
     policy: Arc<dyn BrowserPolicyEvaluator>,
     gateway_local: bool,
 }
@@ -28,7 +31,7 @@ impl ConversationService {
     pub fn bind_browser_reads(
         &self,
         bridge: Arc<dyn BrowserReadBridge>,
-        audit: Arc<dyn BrowserReadAudit>,
+        audit: Arc<dyn BrowserAudit>,
         policy: Arc<dyn BrowserPolicyEvaluator>,
         gateway_local: bool,
     ) {
@@ -47,29 +50,24 @@ impl ConversationService {
         call: &str,
         arguments: Value,
         stop: watch::Receiver<bool>,
-    ) -> Result<BrowserAnswer, &'static str> {
+    ) -> Result<BrowserAnswer, BrowserFailed> {
         let Some(binding) = self.inner.browser_reads.get() else {
-            return Err("browser_unavailable");
+            return Err("browser_unavailable".into());
         };
         let caller = admitted.caller();
         let conversation = admitted.conversation().clone();
         let record = load_conversation(self.inner.metadata.as_ref(), &conversation)
             .await
-            .map_err(|_| "browser_unavailable")?;
+            .map_err(|_| BrowserFailed::from("browser_unavailable"))?;
         let Some(record) = record else {
-            return Err("not_found");
+            return Err("not_found".into());
         };
         if record.deletion().is_some() {
-            return Err("browser_forbidden");
+            return Err("browser_forbidden".into());
         }
         let initiator = GrantInitiator::new(caller.principal_id.as_str(), &caller.surface_id, call)
-            .ok_or("invalid_request")?;
-        let workspace = self.workspace_of(&record).await;
-        let source = record
-            .agent()
-            .map(|agent| agent.name().to_owned())
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| "agent".to_owned());
+            .ok_or(BrowserFailed::from("invalid_request"))?;
+        let (workspace, source) = self.rule_scope(&record).await;
         let rules = self.inner.permission_rules.get().cloned();
         let idle = IdlePermissionRules;
         let rules: &dyn PermissionRules = match rules.as_ref() {
@@ -80,16 +78,21 @@ impl ConversationService {
             service: self.clone(),
             stop,
         };
+        let access = StoredChatAccess {
+            repository: Arc::clone(&self.inner.metadata),
+            conversation: conversation.clone(),
+        };
         let ports = BrowserPorts {
             bridge: binding.bridge.as_ref(),
             audit: binding.audit.as_ref(),
             policy: binding.policy.as_ref(),
             rules,
             review: &review,
+            access: &access,
         };
         let turn = BrowserTurn {
+            answered: BrowserAnswered::default(),
             principal: principal_of(&record, &caller),
-            mode: chat_access(record.approval_mode()),
             workspace,
             source,
             gateway_local: binding.gateway_local,
@@ -102,13 +105,37 @@ impl ConversationService {
         perform_browser_tool(&ports, &turn, tool, arguments).await
     }
 
-    async fn workspace_of(&self, record: &Conversation) -> String {
+    pub(super) async fn rule_scope(&self, record: &Conversation) -> (String, String) {
+        let source = record
+            .agent()
+            .map(|agent| agent.name().to_owned())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| "agent".to_owned());
         if let Ok(Some(id)) = self.channel_id_of(record.id()).await {
             if let Ok(Some(path)) = self.channel_folder(&id).await {
-                return path.to_string_lossy().into_owned();
+                return (path.to_string_lossy().into_owned(), source);
             }
         }
-        record.id().to_string()
+        (record.id().to_string(), source)
+    }
+}
+
+pub(super) struct StoredChatAccess {
+    pub(super) repository: Arc<dyn ConversationRepository>,
+    pub(super) conversation: ConversationId,
+}
+
+impl ChatAccessNow for StoredChatAccess {
+    fn mode(&self) -> ConversationFuture<'_, ChatAccess> {
+        Box::pin(async move {
+            let record = load_conversation(self.repository.as_ref(), &self.conversation)
+                .await?
+                .ok_or(ConversationError::NotFound)?;
+            if record.deletion().is_some() {
+                return Err(ConversationError::Deleted);
+            }
+            Ok(chat_access(record.approval_mode()))
+        })
     }
 }
 
@@ -130,11 +157,37 @@ impl BrowserReadReview for LiveReadReview {
         } else {
             ReviewAsk::BrowserTabs
         };
-        let arguments = match &shown.tab {
-            Some(tab) => json!({"site": shown.sites.first(), "tab": tab}),
-            None => json!({"sites": shown.sites}),
-        }
-        .to_string();
+        let Some(tool) = browser_tool(shown.tool) else {
+            return BrowserCardAnswer::NotShown {
+                cause: "not_opened",
+            };
+        };
+        let card = match shown.tab {
+            Some(tab) => ConversationBrowserAsk {
+                tool,
+                site: shown.sites.into_iter().next(),
+                sites: Vec::new(),
+                tab: Some(tab),
+                document: None,
+                request: None,
+                url: None,
+                steps: Vec::new(),
+                tabs: shown.tabs,
+                tabs_omitted: shown.tabs_omitted,
+            },
+            None => ConversationBrowserAsk {
+                tool,
+                site: None,
+                sites: shown.sites,
+                tab: None,
+                document: None,
+                request: None,
+                url: None,
+                steps: Vec::new(),
+                tabs: shown.tabs,
+                tabs_omitted: shown.tabs_omitted,
+            },
+        };
         ask_browser_card(
             Arc::clone(&live.app_reviews),
             live.app_epoch,
@@ -142,8 +195,7 @@ impl BrowserReadReview for LiveReadReview {
                 ask,
                 execution: turn.execution.clone(),
                 call: turn.call.clone(),
-                tool: shown.tool,
-                arguments,
+                shown: card,
             },
             self.stop.clone(),
         )
@@ -165,7 +217,7 @@ fn principal_of(record: &Conversation, caller: &ConversationCaller) -> RulePrinc
     }
 }
 
-fn chat_access(mode: ConversationApprovalMode) -> ChatAccess {
+pub(super) fn chat_access(mode: ConversationApprovalMode) -> ChatAccess {
     match mode {
         ConversationApprovalMode::Ask => ChatAccess::Ask,
         ConversationApprovalMode::Auto => ChatAccess::Auto,

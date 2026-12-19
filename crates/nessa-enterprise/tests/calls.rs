@@ -378,7 +378,7 @@ impl Oracle {
                     )
                     .await
                 {
-                    Ok(person) => Answer::Bound(person),
+                    Ok((person, revision)) => Answer::Bound { person, revision },
                     Err(BindAnswer::Refused(refusal)) => coded(ErrorCode::Refused(refusal)),
                     Err(BindAnswer::Busy) => coded(ErrorCode::Busy),
                     Err(BindAnswer::UnknownEnterprise | BindAnswer::Unavailable) => {
@@ -470,7 +470,6 @@ async fn step(rng: &mut Seeded, side: &Side, invites: &mut Vec<InviteId>) -> (Ca
                 Caller::Organization(caller),
                 Call::Join {
                     acceptance: acceptance_into(into, invite, &organization, &current),
-                    proof: [0; nessa_enterprise::domain::SIGNATURE_BYTES],
                 },
             )
         }
@@ -943,7 +942,6 @@ async fn other_org_join_forbidden(kind: Kind) {
     let before = side.audit(&enterprise("ent-e")).await.len();
     let join = Call::Join {
         acceptance: acceptance(invite("invite-0"), &org("o2"), "solo-o2"),
-        proof: [0; nessa_enterprise::domain::SIGNATURE_BYTES],
     };
     assert_eq!(
         code_of(
@@ -974,7 +972,6 @@ async fn missing_enterprise_unknown(kind: Kind) {
     let before = side.audit(&enterprise("ent-e")).await;
     let join = Call::Join {
         acceptance: acceptance_into("ent-missing", invite("invite-0"), &org("o1"), "solo-o1"),
-        proof: [0; nessa_enterprise::domain::SIGNATURE_BYTES],
     };
     assert_eq!(
         code_of(

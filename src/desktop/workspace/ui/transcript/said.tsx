@@ -21,7 +21,7 @@
 import { bidiControls } from "./bidi-controls.mjs"
 
 /** A sentence: its words, and the names in it that someone else chose. */
-export type Said = readonly (string | { readonly name: string })[]
+export type Said = readonly (string | { readonly name: string; readonly target?: true })[]
 
 /** A name in a sentence, to be isolated wherever it is shown. */
 export const named = (name: string) => ({ name })
@@ -138,7 +138,13 @@ export function Saying({ said }: { said: Said }) {
   return (
     <>
       {said.map((part, index) =>
-        typeof part === "string" ? part : <bdi key={index}>{shownName(part.name)}</bdi>,
+        typeof part === "string" ? (
+          part
+        ) : (
+          <bdi key={index} data-target={part.target || undefined}>
+            {shownName(part.name)}
+          </bdi>
+        ),
       )}
     </>
   )

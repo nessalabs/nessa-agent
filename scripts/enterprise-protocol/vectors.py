@@ -22,9 +22,13 @@ def build(codes):
     identity={"issuer":"https://sign-in.example","client":"nessa","membership":"tokenClaim"}
     pub={"organization":"o1","revision":2,"policy":policy,"members":[pa,pb],"admins":[pa],"teams":[{"group":"t1","name":"Design"}],
          "teamMembers":[{"group":"t1","members":[pb]}],"needs":[{"kind":"person","person":pb},{"kind":"team","organization":"o2","group":"t2"}],"keys":[k(1)],"origin":"https://o1.example"}
-    acc={"invite":"i1","enterprise":"ent-e","organization":"o1","currentEnterprise":"solo-o1","keys":[k(1),k(2)],"origin":None,"people":[{"person":pa,"binding":binding}],"proof":sig}
-    def R(name,method,params,schema=True,decoder=True,rid="1"):
-        return {"name":name,"def":"Request","value":{"id":rid,"method":method,"params":params},"schema":schema,"decoder":decoder}
+    acc={"invite":"i1","enterprise":"ent-e","organization":"o1","currentEnterprise":"solo-o1","keys":[k(1),k(2)],"origin":None,"people":[{"person":pa,"binding":binding}]}
+    proof={"statement":"e30.c2ln","nonce":b64(bytes([3])*16)}
+    def R(name,method,params,schema=True,decoder=True,rid="1",frame_proof=proof):
+        value={"id":rid,"method":method,"params":params}
+        if frame_proof is not None:
+            value["proof"]=frame_proof
+        return {"name":name,"def":"Request","value":value,"schema":schema,"decoder":decoder}
     def A(name,change,schema=True,decoder=True):
         return R(name,"enterprise.admin",{"session":"s","expectedRevision":3,"change":change},schema,decoder)
     view={"enterprise":"ent-e","name":"Acme","ofOne":False,"organization":"o1","revision":4,"issuedAtMs":1000,"maxAgeMs":600000,"identity":identity,"policy":policy,
@@ -54,7 +58,14 @@ def build(codes):
      R("publish with no key is refused","enterprise.publish",{"publication":{**pub,"keys":[]}},False,False),
      R("publish with an origin that has a path (the schema cannot say)","enterprise.publish",{"publication":{**pub,"origin":"https://o1.example/path"}},True,False),
      R("join","enterprise.join",{"acceptance":acc}),
-     R("join with a short proof is refused","enterprise.join",{"acceptance":{**acc,"proof":sig[:40]}},False,False),
+     R("join whose acceptance carries its own proof is refused","enterprise.join",{"acceptance":{**acc,"proof":sig}},False,False),
+     R("a frame without a proof is refused","enterprise.view",{"organization":"o1"},False,False,frame_proof=None),
+     R("a frame with a short nonce is refused","enterprise.view",{"organization":"o1"},False,False,frame_proof={**proof,"nonce":b64(bytes([3])*15)}),
+     R("a frame with a long nonce is refused","enterprise.view",{"organization":"o1"},False,False,frame_proof={**proof,"nonce":b64(bytes([3])*17)}),
+     R("a frame with an empty statement is refused","enterprise.view",{"organization":"o1"},False,False,frame_proof={**proof,"statement":""}),
+     R("a frame with a 16 KiB statement","enterprise.view",{"organization":"o1"},frame_proof={**proof,"statement":"a"*16384}),
+     R("a frame with a statement over 16 KiB is refused","enterprise.view",{"organization":"o1"},False,False,frame_proof={**proof,"statement":"a"*16385}),
+     R("a proof with another field is refused","enterprise.view",{"organization":"o1"},False,False,frame_proof={**proof,"extra":1}),
      R("join with the same key twice is refused","enterprise.join",{"acceptance":{**acc,"keys":[k(1),k(1)]}},False,False),
      R("join listing one person twice is refused","enterprise.join",{"acceptance":{**acc,"people":[acc["people"][0],acc["people"][0]]}},False,False),
      R("join listing one person under two bindings (the schema cannot say)","enterprise.join",{"acceptance":{**acc,"people":[acc["people"][0],{"person":pa,"binding":{**binding,"subject":"sub-2"}}]}},True,False),
@@ -84,6 +95,9 @@ def build(codes):
      R("an unknown parameter is refused","enterprise.leave",{"organization":"o1","now":True},False,False),
      R("an empty request id is refused","enterprise.leave",{"organization":"o1"},False,False,rid=""),
      A("admin invites",{"kind":"invite","organizationName":"Org Three","expiresAtMs":5000}),
+     R("admin with an empty session is refused","enterprise.admin",{"session":"","expectedRevision":1,"change":{"kind":"suspend","person":pa}},False,False),
+     R("admin with an 8 KiB session","enterprise.admin",{"session":"s"*8192,"expectedRevision":1,"change":{"kind":"suspend","person":pa}}),
+     R("admin with a session over 8 KiB is refused","enterprise.admin",{"session":"s"*8193,"expectedRevision":1,"change":{"kind":"suspend","person":pa}},False,False),
      A("admin invite expiring past 2^53-1 is refused",{"kind":"invite","organizationName":"Org Three","expiresAtMs":9007199254740992},False,False),
      A("admin naming one admin twice is refused",{"kind":"setAdmins","admins":[pa,pa]},False,False),
      A("admin withdraws an invite",{"kind":"withdrawInvite","invite":"i1"}),
@@ -119,7 +133,8 @@ def build(codes):
      S("an error message over 1024 characters is refused",{"id":"1","error":{"code":"conflict","message":"x"*1025}},False,False),
      S("committed",{"id":"1","result":{"kind":"committed","revision":5}}),
      S("unchanged",{"id":"1","result":{"kind":"unchanged"}}),
-     S("bound",{"id":"1","result":{"kind":"bound","person":pa}}),
+     S("bound",{"id":"1","result":{"kind":"bound","person":pa,"revision":4}}),
+     S("bound without a revision is refused",{"id":"1","result":{"kind":"bound","person":pa}},False,False),
      S("an unknown result kind is refused",{"id":"1","result":{"kind":"maybe"}},False,False),
      S("a response with both result and error is refused",{"id":"1","result":{"kind":"unchanged"},"error":{"code":"conflict","message":""}},False,False),
      S("an unknown error code is refused",{"id":"1","error":{"code":"teapot","message":"no"}},False,False),
@@ -167,4 +182,13 @@ def build(codes):
      I("another change",change={"kind":"suspend","person":pa}),
      I("another revision",revision=8),
     ]
-    return {"version":1,"wire":cases,"signing":signing,"knownAnswer":known,"callerProofs":caller,"adminIntents":intents}
+    def D(name,frame):
+        body=canon(frame)
+        return {"name":name,"value":frame,"canonical":body,"request":b64(hashlib.sha256(body.encode("utf-8")).digest())}
+    requests=[
+     D("a view",{"id":"1","method":"enterprise.view","params":{"organization":"o1"}}),
+     D("the same view under another id",{"id":"2","method":"enterprise.view","params":{"organization":"o1"}}),
+     D("an admin change",{"id":"1","method":"enterprise.admin","params":{"session":"s","expectedRevision":3,"change":{"kind":"suspend","person":pa}}}),
+     D("a publish with non-ASCII text",{"id":"1","method":"enterprise.publish","params":{"publication":{**pub,"teams":[{"group":"t1","name":"Zo\u00eb \u65e5\u672c"}]}}}),
+    ]
+    return {"version":1,"wire":cases,"signing":signing,"knownAnswer":known,"callerProofs":caller,"adminIntents":intents,"requestDigests":requests}

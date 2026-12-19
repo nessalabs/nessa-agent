@@ -16,7 +16,7 @@ import {
 import { useElapsed } from "../../clock"
 import { RotateCw } from "lucide-react"
 import { IconButton } from "../ui/icon-button"
-import type { HTMLAttributes } from "react"
+import type { HTMLAttributes, ReactNode } from "react"
 import { browserAddress } from "./browser-address"
 import {
   answerPermission,
@@ -166,6 +166,7 @@ export function BrowserSurface({
   onPrivateChange,
   onOpenHistory,
   onAsk,
+  pageAsk,
   ...region
 }: HTMLAttributes<HTMLElement> & {
   active: boolean
@@ -186,6 +187,7 @@ export function BrowserSurface({
   onPrivateChange?: (priv: boolean) => void
   onOpenHistory?: () => void
   onAsk?: (query: string) => void
+  pageAsk?: ReactNode
 }) {
   const [draft, setDraft] = useState(initialUrl)
   const [page, setPage] = useState<BrowserPage | null>(null)
@@ -971,6 +973,7 @@ export function BrowserSurface({
         }}
       />
       {passkeyNotice ? <PasskeyFallback onOpen={() => command("openInBrowser")} /> : null}
+      {pageAsk}
       {error && <p role="alert">{error}</p>}
       <div
         ref={slot}

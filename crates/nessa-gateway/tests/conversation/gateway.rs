@@ -883,13 +883,14 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             .ok
         );
         let none = chat_request(&state, &owner, "conversation.decisions", decisions()).await;
-        assert_eq!(none.payload, Some(json!({"decisions": []})));
+        assert_eq!(none.payload, Some(json!({"decisions": [], "complete": true})));
         let conversation =
             nessa_protocol::conversation::domain::ConversationId::new(id).unwrap();
         asks.ask_owner(
             &conversation,
             &nessa_auth::domain::PrincipalId::new("owner").unwrap(),
             OwnerAsk {
+                assumptions: Vec::new(),
                 ask_id: "0123456789abcdef0123456789abcdef".into(),
                 question: "Ship it?".into(),
                 choices: vec![
@@ -915,6 +916,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 recommended: 0,
                 reason: "Every check passed.".into(),
                 asked_at_ms: 0,
+                shown_at_ms: None,
                 access: None,
                 summary: None,
                 auto_pick: Some(AutoPick::Allowed),

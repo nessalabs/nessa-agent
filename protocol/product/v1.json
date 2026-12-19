@@ -4440,6 +4440,10 @@
         "startsAt": {
           "$ref": "#/$defs/ConversationPartPosition",
           "description": "Where the first listed part starts in the whole turn, when the view begins partway through it. The person's message and the parts before it are read with conversation.readEarlier. Absent when the turn is listed from its start."
+        },
+        "plan": {
+          "$ref": "#/$defs/ConversationAgentPlan",
+          "description": "This turn's last accepted plan: the plan as its agent left it, whatever came after, with running saying whether this turn still runs. Listed with the turn's end, so a turn whose start is on an earlier page carries it on the piece listed here, never on the earlier piece. Absent when the turn never set one or its last call cleared it."
         }
       },
       "required": [
@@ -4713,6 +4717,10 @@
         "deadline": {
           "$ref": "#/$defs/ConversationPermissionDeadline",
           "description": "Present when the review answers itself if nobody does. Absent for a review that waits for a person, including an app review."
+        },
+        "browser": {
+          "$ref": "#/$defs/ConversationBrowserAsk",
+          "description": "Present for a review of one of Nessa's browser tools: what it would read, open or do, as the gateway checks it. A surface words the card from this, never from argumentsJson."
         }
       },
       "required": [
@@ -5122,7 +5130,7 @@
         },
         "plan": {
           "$ref": "#/$defs/ConversationAgentPlan",
-          "description": "The agent's plan, as its newest accepted update_plan call on the nessa-agents server set it, however long ago. Those calls stay listed in tools (every tool part has its row); a reader draws them as this plan, not as steps. Sent whole, never given up for the view's size. Absent when the newest accepted call cleared the plan, when the plan is finished and a later turn the person started has begun, or before any."
+          "description": "The plan the person is following now: the agent's newest accepted update_plan call on the nessa-agents server, while no later turn the person started has begun and it is not finished with nothing from its turn on running. Those calls stay listed in tools (every tool part has its row); a reader draws them as plans, not as steps. Sent whole, never given up for the view's size. Absent when the newest accepted call cleared the plan, when a later turn the person started has begun, when it is finished and nothing from its turn on runs, or before any."
         },
         "capabilities": {
           "$ref": "#/$defs/ConversationCapabilities",
@@ -6075,6 +6083,12 @@
           "maximum": 9007199254740991,
           "description": "When it was asked, in Unix milliseconds."
         },
+        "shownAtMs": {
+          "type": "integer",
+          "minimum": 0,
+          "maximum": 9007199254740991,
+          "description": "When it was shown to the person, in Unix milliseconds; auto-pick's wait counts from here. Absent while it is not shown yet."
+        },
         "access": {
           "$ref": "#/$defs/OwnerAskAccess",
           "description": "Present when the ask is an agent's request to raise the chat's access (request_access). The question and the choices are Nessa's own: Approve, which a client carries out as the person's own conversation.setApprovalMode to mode before sending the label, and Not now, the recommended one. A client draws it as the red access card, and nothing may pick for the person."
@@ -6109,6 +6123,12 @@
           },
           "description": "What the agent did to get to the question, one line each, in order."
         },
+        "assumptions": {
+          "type": "array",
+          "maxItems": 4,
+          "items": { "$ref": "#/$defs/OwnerAskAssumption" },
+          "description": "What the agent took for granted in asking, each with where it comes from. A client lists them so the person can say one is not true and send the ask back (Rethink)."
+        },
         "askedOf": {
           "type": "string",
           "minLength": 1,
@@ -6118,6 +6138,26 @@
         }
       },
       "required": ["askId", "question", "choices", "recommended", "reason", "askedAtMs"]
+    },
+    "OwnerAskAssumption": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One thing an agent assumed when it asked.",
+      "properties": {
+        "text": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 200,
+          "x-utf8MaxBytes": 200,
+          "description": "The assumption, in one line."
+        },
+        "basis": {
+          "type": "string",
+          "enum": ["guess", "fact"],
+          "description": "guess when the agent supposed it; fact when it found it (a file, a setting, a log)."
+        }
+      },
+      "required": ["text", "basis"]
     },
     "OwnerAskAccess": {
       "type": "object",
@@ -6234,23 +6274,29 @@
     },
     "OwnerDecisionState": {
       "type": "string",
-      "enum": ["decided", "replaced", "withdrawn"],
-      "description": "How an ask stopped waiting: decided by the owner's message, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation."
+      "enum": ["decided", "returned", "replaced", "withdrawn"],
+      "description": "How an ask stopped waiting: decided, returned to the agent by the person (Rethink) because the question rests on something that is not so, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation."
     },
     "OwnerDecisionOutcome": {
       "type": "object",
       "additionalProperties": false,
-      "description": "How an ask stopped waiting. A decided one carries the owner's message as text, and choice when that message names one; a replaced one carries by; a withdrawn one carries neither.",
+      "description": "How an ask stopped waiting. A decided one carries the answer as text, choice when it names one, and settledBy; a returned one carries the person's words as reason and settledBy; a replaced one carries by; a withdrawn one carries none of them.",
       "properties": {
         "state": {
           "$ref": "#/$defs/OwnerDecisionState",
-          "description": "Decided, replaced or withdrawn."
+          "description": "Decided, returned, replaced or withdrawn."
         },
         "text": {
           "type": "string",
           "maxLength": 1024,
           "x-utf8MaxBytes": 1024,
-          "description": "Decided: the owner's message, trimmed and cut on a character boundary to 1024 bytes. The whole message is in the conversation."
+          "description": "The answer as sent, trimmed and cut on a character boundary to 1024 bytes. The whole message is in the conversation."
+        },
+        "reason": {
+          "type": "string",
+          "maxLength": 1024,
+          "x-utf8MaxBytes": 1024,
+          "description": "Returned: the person's message sending it back, trimmed and cut on a character boundary to 1024 bytes."
         },
         "choice": {
           "type": "integer",
@@ -6265,10 +6311,10 @@
           "pattern": "^[0-9a-f]{32}$",
           "description": "Replaced: the askId of the ask that took its place."
         },
-        "auto": {
-          "type": "boolean",
-          "const": true,
-          "description": "Decided: auto-pick sent the recommended choice for the owner, because nobody answered in time. Absent when the owner answered."
+        "settledBy": {
+          "type": "string",
+          "enum": ["chat", "pill", "voice", "auto_pick"],
+          "description": "Decided or returned: who settled it through decision.settle; only pill returns. chat is a message typed in the chat; pill and voice an answer naming its ask from the decision page or a voice call; auto_pick the recommended choice sent once the wait was over."
         },
         "atMs": {
           "type": "integer",
@@ -6573,6 +6619,11 @@
           "pattern": "^[0-9a-f]{32}$",
           "description": "The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup."
         },
+        "returnsAsk": {
+          "type": "boolean",
+          "const": true,
+          "description": "With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup."
+        },
         "expectedSelection": {
           "$ref": "#/$defs/ConversationExpectedSelection",
           "description": "Refuse a new send or steer with selection_changed if this selection no longer matches."
@@ -6727,6 +6778,11 @@
           "maxLength": 32,
           "pattern": "^[0-9a-f]{32}$",
           "description": "The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup."
+        },
+        "returnsAsk": {
+          "type": "boolean",
+          "const": true,
+          "description": "With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup."
         },
         "text": {
           "type": "string",
@@ -7195,7 +7251,7 @@
         },
         "paused": {
           "type": "boolean",
-          "description": "True pauses it, false resumes it, counting from when it was asked."
+          "description": "True pauses it, false resumes it, counting from when it was shown."
         }
       },
       "required": ["conversationId", "askId", "paused"]
@@ -7231,7 +7287,7 @@
           "type": "integer",
           "minimum": 60,
           "maximum": 86400,
-          "description": "How long an ask waits for an answer first, from when it was asked."
+          "description": "How long an ask waits for an answer first, from when it was shown."
         }
       },
       "required": ["autoPick", "autoPickAfterSeconds"]
@@ -7239,17 +7295,21 @@
     "ConversationDecisionsResult": {
       "type": "object",
       "additionalProperties": false,
-      "description": "A conversation's decisions, newest first: at most 100, an older one going when a newer one is asked.",
+      "description": "A conversation's decisions asked of the caller, newest first: read from the newest 100 the gateway keeps. Every decision is kept until the conversation is deleted.",
       "properties": {
         "decisions": {
-          "x-whole": "crates/nessa-protocol/src/conversation/view.rs#MAX_DECISIONS_KEPT",
           "type": "array",
           "maxItems": 100,
           "items": { "$ref": "#/$defs/OwnerDecision" },
           "description": "Newest first, by when each was asked."
+        },
+        "complete": {
+          "x-continues": "decisions",
+          "type": "boolean",
+          "description": "False when the conversation keeps older decisions than this answer read."
         }
       },
-      "required": ["decisions"]
+      "required": ["decisions", "complete"]
     },
     "ConversationDeleteParams": {
       "type": "object",
@@ -7811,6 +7871,58 @@
       "type": "string",
       "enum": ["tool", "message"],
       "description": "What a review asks the person to allow: running a tool (tool) — the agent's tool call, or a tool an MCP App asked to call on its own server — or an MCP App sending one message in the conversation as them (message; mcp.sendMessage, where toolName is the app's own tool and argumentsJson is {\"text\": …}, the message exactly as it would be sent). The agent's reviews are always tool."
+    },
+    "ConversationBrowserAsk": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "What a browser review asks. site is the site a remembered allow would cover, exactly as the gateway saves it. sites lists, for browser_tabs, the sites whose tabs the agent would see. tab and document name the tab and the page the step is checked against. url is the page browser_navigate would open, without query or fragment. steps are browser_act's steps in order.",
+      "properties": {
+        "tool": { "$ref": "#/$defs/ConversationBrowserTool", "description": "The browser tool asked for." },
+        "site": { "type": "string", "minLength": 1, "maxLength": 253, "x-utf8MaxBytes": 253, "description": "The site a remembered allow would cover." },
+        "sites": { "type": "array", "maxItems": 64, "items": { "type": "string", "minLength": 1, "maxLength": 253, "x-utf8MaxBytes": 253 }, "description": "For browser_tabs: the sites whose tabs would be shown." },
+        "tab": { "type": "string", "minLength": 1, "maxLength": 64, "x-utf8MaxBytes": 64, "description": "The tab the step is about." },
+        "document": { "type": "string", "minLength": 1, "maxLength": 64, "x-utf8MaxBytes": 64, "description": "The page the step is checked against." },
+        "request": { "type": "string", "minLength": 1, "maxLength": 128, "x-utf8MaxBytes": 128, "description": "For browser_navigate and browser_act: the effect's request id, under which the host keeps what the card showed." },
+        "url": { "type": "string", "minLength": 1, "maxLength": 2048, "x-utf8MaxBytes": 2048, "description": "For browser_navigate: the page to open, without query or fragment." },
+        "steps": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/ConversationBrowserStep" }, "description": "For browser_act: the steps, in order." },
+        "tabs": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/ConversationBrowserTab" }, "description": "For browser_read, browser_screenshot and browser_tabs: the tabs the agent would be shown, as the gateway's tab listing gives them." },
+        "tabsOmitted": { "type": "integer", "minimum": 1, "maximum": 4294967295, "description": "Tabs the agent would also be shown that tabs leaves out." }
+      },
+      "required": ["tool"]
+    },
+    "ConversationBrowserTab": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One tab a browser card shows: its cleaned title, at most 120 characters, and its site.",
+      "properties": {
+        "title": { "type": "string", "maxLength": 480, "x-utf8MaxBytes": 480, "description": "The tab's cleaned title, clipped." },
+        "site": { "type": "string", "minLength": 1, "maxLength": 253, "x-utf8MaxBytes": 253, "description": "The tab's site." }
+      },
+      "required": ["title", "site"]
+    },
+    "ConversationBrowserTool": {
+      "type": "string",
+      "enum": ["browser_tabs", "browser_read", "browser_screenshot", "browser_navigate", "browser_act"],
+      "description": "One of Nessa's browser tools."
+    },
+    "ConversationBrowserStep": {
+      "type": "object",
+      "additionalProperties": false,
+      "description": "One browser_act step. element is the element number from the agent's last read. text is what would be typed or chosen, at most 120 characters, omitted counting the characters left out. key is the key a press sends. deltaY is a scroll's pixels, positive down.",
+      "properties": {
+        "kind": { "$ref": "#/$defs/ConversationBrowserStepKind", "description": "What the step does." },
+        "element": { "type": "integer", "minimum": 1, "maximum": 4294967295, "description": "The element number from the last read." },
+        "text": { "type": "string", "maxLength": 480, "x-utf8MaxBytes": 480, "description": "What would be typed or chosen, clipped." },
+        "omitted": { "type": "integer", "minimum": 1, "maximum": 4294967295, "description": "Characters of text left out." },
+        "key": { "type": "string", "minLength": 1, "maxLength": 64, "x-utf8MaxBytes": 64, "description": "The key a press sends." },
+        "deltaY": { "type": "integer", "minimum": -2147483648, "maximum": 2147483647, "description": "A scroll's pixels, positive down." }
+      },
+      "required": ["kind"]
+    },
+    "ConversationBrowserStepKind": {
+      "type": "string",
+      "enum": ["click", "type", "press", "scroll", "select", "waitForLoad"],
+      "description": "What a browser_act step does."
     },
     "ConversationPermissionOriginKind": {
       "type": "string",
@@ -14705,7 +14817,7 @@
           "minLength": 1,
           "maxLength": 253,
           "x-utf8MaxBytes": 253,
-          "description": "Host this rule is scoped to. Present for a browser read of one site, and absent for every other rule."
+          "description": "Host this rule is scoped to. Present for a browser rule (reading, opening pages, or acting on one site), and absent for every other rule."
         },
         "effect": {
           "$ref": "#/$defs/PermissionRuleEffect",

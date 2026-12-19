@@ -41,8 +41,9 @@ Sources this file rests on:
   is the backstop.
 - The agent bridge is the conversation MCP tools `browser_tabs`,
   `browser_read` and `browser_screenshot`, and later `browser_navigate` and
-  `browser_act`. Reads follow the chat's access mode. Navigate and act are
-  always asked, and the card shows the destination URL.
+  `browser_act`. Every tool follows the chat's access level: Ask shows the
+  card, Auto skips it for reading and opening a page, Full access skips it.
+  The navigate card shows the destination URL.
 - Settings › Browser is short: Search with (Google, Bing, DuckDuckGo, or a
   custom URL containing `%s`), then Sign-ins, Network, and Agents (Off, This
   computer, Any gateway). While an agent uses a tab, the tab takes a light
@@ -89,14 +90,14 @@ Sources this file rests on:
   Required scenarios: mtls-custom-ca
 - **BROWSER-015**: When the org sets the allowlist, the proxy or the certificates, Settings shows them read-only with a Managed by tag. Shrinking the allowlist closes every view and reopens them on the new rules. A proxy change keeps the sign-in.
   Required scenarios: shrink-closes-and-proxy-keeps-signin
-- **BROWSER-016** [model]: Navigate and act are always asked. A remembered rule never covers an action, and Full access never covers an action.
-  Model rules: desktop-workspace-browser-bridge-grant#ActsAlwaysAsked
+- **BROWSER-016** [model]: Navigate and act follow the chat's access level. In Ask both are asked, in Auto opening a page is not, and below Full access `browser_act` is asked unless the person remembered `browser_act` on that site. A remembered rule covers one tool on one site.
+  Model rules: desktop-workspace-browser-bridge-grant#ActsAskBelowFull, desktop-workspace-browser-bridge-grant#AskAlwaysAsks
 - **BROWSER-017** [model]: A remembered allow covers one site. A rule that would cover every site fails that check. A rule that no longer stands is not used when the gateway sends. A rule with no site is refused by the later `forbid` on `rule.grant`. The model has no site-less rule.
-  Model rules: desktop-workspace-browser-bridge-grant#RulesScopedToSite
+  Model rules: desktop-workspace-browser-bridge-grant#RulesScopedToKindAndSite
 - **BROWSER-018** [model]: The grant keeps the policy revision from the decision. A site removed while the card is open is refused at send time, and the host refuses a grant whose revision it has not applied.
   Model rules: desktop-workspace-browser-bridge-grant#HostFollowsPolicy
-- **BROWSER-019** [model]: A read granted because the chat is in Full access is sent only while the chat is still in Full access.
-  Model rules: desktop-workspace-browser-bridge-grant#ModeStillFull
+- **BROWSER-019** [model]: A call that skipped the card because of the chat's access level is sent only while the access level, read again just before the send, still skips that tool.
+  Model rules: desktop-workspace-browser-bridge-grant#AskAlwaysAsks, desktop-workspace-browser-bridge-grant#ActsAskBelowFull
 - **BROWSER-020**: On a local gateway, a read of a typical page answers in under 300 ms. The read is text plus a numbered element list. A screenshot is taken only when the agent asks for one.
   Required scenarios: local-read-under-300ms
 - **BROWSER-021** [model]: An effect runs on the document the grant was approved for. The page checks the document token in the same task that acts.
@@ -131,6 +132,12 @@ Sources this file rests on:
   Required scenarios: private-button-new-tab
 - **BROWSER-036**: The browser toolbar ends in More. More holds Zoom (out, actual size, in), Print, Downloads, History, Clear browsing data, Open in default browser and Browser settings. Downloads is a large sheet, with an empty state when nothing was saved. History opens as one project tab: the profile's visits by day, newest first, searchable, each removable, each opening its page in a new tab. Clear browsing data clears history, or cookies, cache and sign-ins with the same wipe as Sign out of all. Browser settings opens Settings › Browser, and ⌘, closes Settings again onto the tab it was opened from. A private tab's visits never reach History.
   Required scenarios: more-menu-history-and-clear
+- **BROWSER-037**: A browser ask is a card in its chat that says, in the page's words, what the agent wants: "Codex wants to read wiki.test", a tab list, an address, or the steps it will take, the most serious one in the head (a click or key press is never hidden behind "fill in a form"). The card is worded from the typed ask the gateway checked, never from the tool's arguments, and its tab rows are the gateway's own listing of the tabs the agent would see. Its answers are Deny, Allow once and, where a rule can be saved, "Always allow reading|opening|using <site>" naming the same site the rule saves. The longest act a tool accepts, and a tab list's rows (kept within a byte budget and dropped further until the whole review fits, the rest counted), still fit under the gateway's cap on open reviews; an address to open is held to the same 2048-byte bound the ask publishes.
+  Required scenarios: a-card-shows-what-is-asked-and-what-always-saves, the-longest-act-still-fits-on-a-card, a-tab-card-of-long-titles-and-hosts-stays-in-its-byte-budget, a-navigate-address-stays-within-the-published-url-bound, a-tab-card-drops-rows-until-the-whole-review-fits, card-words-per-tool, act-names-most-serious-step
+- **BROWSER-038**: Once answered, the card folds to one line under the agent's steps ("You allowed Codex to use expenses.test once", "from now on", "You didn’t let Codex read wiki.test", "ended unanswered"), read only from the tool's result, so an answer given anywhere folds the same way. Each call keeps one record of how its card was answered, and every result reads it, a failed one too, so a call that fails after the answer still folds and still names the site it was about. "From now on" is said only when the site rule was saved; an always answer whose rule was not kept folds as once. While an act or open is waiting, a slim bar above the agent's own tab says the same head with the same answers; answering the bar or the card answers both, and neither takes focus or waits before it can be pressed.
+  Required scenarios: folded-from-result, bar-answers-the-card, an-answer-after-the-deadline-folds-as-ended, an-always-allow-that-was-not-kept-folds-as-once, a-failure-after-the-answer-keeps-the-answer
+- **BROWSER-039**: Card rows name each element by what the page calls it (visible text, then its label, then aria-label, placeholder, name), with a warning where the visible text and the label differ or the element is hidden. The host keeps what each card was first shown for that act request, answers every later describe of it with the same,  and the act refuses with element_changed before any step if an element no longer matches or is another node at the same number. Describing never binds a document token, needs the document the card is about, and its answer is clipped.
+  Required scenarios: a-conflicting-html-label-or-aria-label-warns, a-print-names-the-node-itself, a-transparent-ancestor-hides-the-element, describe-needs-the-document-and-never-binds-one, an-act-checks-the-shown-elements-before-any-step, an-answer-is-read-and-clipped, the-act-the-card-was-about-checks-what-the-card-showed, steps-use-page-names
 
 ## Everyday browsing
 
@@ -183,6 +190,7 @@ that chart, as that page already says.
 - [ ] `eval` P3 scenario `shrink-closes-and-proxy-keeps-signin`, and `webrtc-uses-proxy`.
 - [ ] `eval` P4: a mock agent reads a fake SSO page after approval, a navigation in between refuses, a site removed while the card is open refuses, a lost answer is unconfirmed, `local-read-under-300ms`, `published-tabs-are-title-and-site`, `browser-use-own-chats`, `browser-request-audited`, `read-omits-credentials`, and `agent-tab-accent`.
 - [x] `unit` `browser_navigate` and `browser_act` ask every time, then admission and settle (BROWSER-016, BROWSER-021 through BROWSER-024). A passed deadline is unconfirmed before a bad document token. The active tab is BROWSER-032.
+- [x] `unit` Browser cards in chat, the folded line and the bar on the agent's tab (BROWSER-037 through BROWSER-039).
 - [ ] `eval` P5: a mock agent acts after approval, a resend does not act twice, and the scenarios named on BROWSER-033.
 
 ## Adversarial review

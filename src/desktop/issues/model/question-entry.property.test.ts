@@ -68,9 +68,11 @@ function listed(world: World): WaitingDecision[] {
           sessionId: chat,
           item: world.listedAsk,
           title: "Chat",
+          channelId: "general",
           agent: "Codex",
           ask: ask(world.listedAsk),
           askedAtMs: world.listedRow,
+          blocking: true,
         },
       ]
     : []
@@ -93,9 +95,9 @@ function record(world: World, askId: string): Decision {
           ? { state: "replaced", atMs: 1 }
           : {
               state: "decided",
+              settledBy: state === "auto" ? ("auto_pick" as const) : ("chat" as const),
               text: "Ship",
               choice: 0,
-              ...(state === "auto" ? { auto: true as const } : {}),
               atMs: 1,
             },
   }
@@ -207,7 +209,7 @@ function run(seed: number, steps: number) {
         askId,
         waiting: listed(world).find((each) => each.ask.askId === askId),
         held: world.viewer.decided.includes(askId),
-        sent: world.viewer.messages[askId]?.text,
+        sent: world.viewer.messages[askId],
         record: { state: "read", decisions: world.known },
       })
       const shown = view.kind === "elsewhere" ? "open" : view.kind
@@ -222,7 +224,7 @@ function run(seed: number, steps: number) {
         askId,
         waiting: listed(world).find((each) => each.ask.askId === askId),
         held: world.viewer.decided.includes(askId),
-        sent: world.viewer.messages[askId]?.text,
+        sent: world.viewer.messages[askId],
         record: { state: "read" as const, decisions: world.known },
       })),
     ).map((row) => row.entryId)
@@ -246,9 +248,11 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
       sessionId: chat,
       item: "a1",
       title: "Chat",
+      channelId: "general",
       agent: "Codex",
       ask: ask("a1"),
       askedAtMs: 1,
+      blocking: true,
     }
     const admits = (viewer: ViewerState) =>
       viewerReducer(viewer, {
@@ -283,9 +287,11 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
       sessionId: chat,
       item: "a1",
       title: "Chat",
+      channelId: "general",
       agent: "Codex",
       ask: ask("a1"),
       askedAtMs: 1,
+      blocking: true,
     }
     let viewer = openViewer([one], undefined)
     viewer = viewerReducer(viewer, {
@@ -315,9 +321,11 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
       sessionId: chat,
       item: "a1",
       title: "Chat",
+      channelId: "general",
       agent: "Codex",
       ask: ask("a1"),
       askedAtMs: 1,
+      blocking: true,
     }
     let viewer = openViewer([one], undefined)
     viewer = viewerReducer(viewer, {
@@ -344,9 +352,11 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
       sessionId: chat,
       item: "a1",
       title: "Chat",
+      channelId: "general",
       agent: "Codex",
       ask: ask("a1"),
       askedAtMs: 1,
+      blocking: true,
     }
     let viewer = openViewer([one], undefined)
     viewer = viewerReducer(viewer, {
@@ -371,9 +381,11 @@ describe("answering a decision inside an issue (IssueDecisionAnswer.tla)", () =>
       sessionId: chat,
       item: "a1",
       title: "Chat",
+      channelId: "general",
       agent: "Codex",
       ask: ask("a1"),
       askedAtMs: 1,
+      blocking: true,
     }
     let viewer = openViewer([one], undefined)
     viewer = viewerReducer(viewer, { type: "draft", askId: "a1", draft: { own: "x" } })

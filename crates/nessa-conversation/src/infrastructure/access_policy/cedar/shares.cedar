@@ -193,10 +193,10 @@ when {
 // A question a turn asked is for the person who started it. A person who
 // started it through a share answers it while a share still lets them use
 // the chat.
-@id("share.ask_answer")
+@id("share.decision_settle")
 permit (
     principal is NessaConversation::Person,
-    action == NessaConversation::Action::"ask.answer",
+    action == NessaConversation::Action::"decision.settle",
     resource is NessaConversation::Conversation
 )
 when {

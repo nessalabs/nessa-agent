@@ -1781,6 +1781,10 @@ it("keeps an agent's ask on its row, and refuses one past the schema's bounds", 
   expect((await listing({ ...summary, ask }).list()).conversations).toEqual([
     { ...summary, ask },
   ])
+  const shown = { ...ask, shownAtMs: 7 }
+  expect((await listing({ ...summary, ask: shown }).list()).conversations).toEqual([
+    { ...summary, ask: shown },
+  ])
   for (const [name, bad] of [
     ["one choice", { ...ask, choices: [ask.choices[0]] }],
     ["the same label twice", { ...ask, choices: [ask.choices[0], ask.choices[0]] }],
@@ -1913,16 +1917,23 @@ it("reads a chat's decisions newest first, and refuses an outcome the ask could 
     decisions: [
       {
         ask: ask(second),
-        outcome: { state: "decided", text: "Wait. Monday.", choice: 1, atMs: 9 },
+        outcome: {
+          state: "decided",
+          text: "Wait. Monday.",
+          choice: 1,
+          settledBy: "chat",
+          atMs: 9,
+        },
       },
       { ask: ask(first), outcome: { state: "replaced", by: second, atMs: 7 } },
     ],
+    complete: true,
   }
   const request = vi.fn().mockResolvedValue(listed)
   const api = createConversationApi({ request }, () => "unused")
   await expect(api.decisions(conversationId)).resolves.toEqual(listed)
   expect(request.mock.calls[0]).toEqual(["conversation.decisions", { conversationId }])
-  const waiting = { decisions: [{ ask: ask(first) }] }
+  const waiting = { decisions: [{ ask: ask(first) }], complete: false }
   await expect(
     createConversationApi(
       { request: vi.fn().mockResolvedValue(waiting) },
@@ -1931,7 +1942,7 @@ it("reads a chat's decisions newest first, and refuses an outcome the ask could 
   ).resolves.toEqual(waiting)
   const reading = (decisions: unknown[]) =>
     createConversationApi(
-      { request: vi.fn().mockResolvedValue({ decisions }) },
+      { request: vi.fn().mockResolvedValue({ decisions, complete: true }) },
       () => "unused",
     ).decisions(conversationId)
   for (const [name, bad] of [
@@ -1988,22 +1999,24 @@ it("reads auto-pick on a decision, refuses it where it could not be, and pauses 
   }
   const reading = (decisions: unknown[]) =>
     createConversationApi(
-      { request: vi.fn().mockResolvedValue({ decisions }) },
+      { request: vi.fn().mockResolvedValue({ decisions, complete: true }) },
       () => "unused",
     ).decisions(conversationId)
   const picked = {
     state: "decided",
     text: "Rename. Picked for you: no answer in 5 minutes.",
     choice: 0,
-    auto: true,
+    settledBy: "auto_pick",
     atMs: 9,
   }
   for (const decisions of [
     [{ ask, autoPickDueAtMs: 300_005 }],
     [{ ask, autoPickPaused: true }],
     [{ ask, outcome: picked }],
+    [{ ask, outcome: { ...picked, choice: 1, settledBy: "pill" } }],
+    [{ ask, outcome: { state: "withdrawn", atMs: 3 } }],
   ])
-    await expect(reading(decisions)).resolves.toEqual({ decisions })
+    await expect(reading(decisions)).resolves.toEqual({ decisions, complete: true })
   const { autoPick: _, ...unallowed } = ask
   for (const [name, bad] of [
     ["due while paused", [{ ask, autoPickPaused: true, autoPickDueAtMs: 1 }]],
@@ -2012,13 +2025,23 @@ it("reads auto-pick on a decision, refuses it where it could not be, and pauses 
     ["due once decided", [{ ask, outcome: picked, autoPickDueAtMs: 1 }]],
     ["picked not the recommended", [{ ask, outcome: { ...picked, choice: 1 } }]],
     ["picked where not allowed", [{ ask: unallowed, outcome: picked }]],
-    ["auto false", [{ ask, outcome: { ...picked, auto: false } }]],
+    ["no settler", [{ ask, outcome: { ...picked, settledBy: undefined } }]],
+    ["an unknown settler", [{ ask, outcome: { ...picked, settledBy: "robot" } }]],
+    [
+      "a withdrawal settled",
+      [{ ask, outcome: { state: "withdrawn", settledBy: "chat", atMs: 3 } }],
+    ],
     [
       "a replacement picked",
       [
         {
           ask,
-          outcome: { state: "replaced", by: "f".repeat(32), auto: true, atMs: 1 },
+          outcome: {
+            state: "replaced",
+            by: "f".repeat(32),
+            settledBy: "auto_pick",
+            atMs: 1,
+          },
         },
       ],
     ],

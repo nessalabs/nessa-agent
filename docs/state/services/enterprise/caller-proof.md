@@ -17,7 +17,9 @@ sources:
   - docs/state/tla/services/enterprise/CallerProof.tla
   - docs/design/enterprise-layer/contracts.md
   - crates/nessa-enterprise/src/domain/caller_proof.rs
+  - crates/nessa-enterprise/src/application/caller.rs
   - crates/nessa-enterprise/src/infrastructure/caller_proof.rs
+  - crates/nessa-enterprise/src/infrastructure/served/caller.rs
   - crates/nessa-auth/src/domain/org_statement.rs
 diagramLinks: {}
 model:
@@ -103,7 +105,7 @@ stateDiagram-v2
     Key --> Refused: unauthenticated, or unavailable if the store cannot be read
     Claim --> Refused: unauthenticated
     Nonce --> Refused: unauthenticated
-    Session --> Refused: session_invalid
+    Session --> Refused: session_invalid, or unavailable if the verifier cannot be reached
     Accepted --> [*]
     Refused --> [*]
 ```

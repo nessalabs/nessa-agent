@@ -214,6 +214,8 @@ body {
   --desktop-fainter: color-mix(in oklab, var(--foreground) 30%, transparent);
   /* A control's hover (icon button, chip); a row's is `--desktop-hover`. */
   --desktop-hover-strong: color-mix(in oklab, var(--foreground) 8%, transparent);
+  --desktop-menu-target-ring: inset 0 0 0 1px
+    color-mix(in oklab, var(--foreground) 32%, transparent);
   --desktop-press: color-mix(in oklab, var(--foreground) 11%, transparent);
   --desktop-rim: color-mix(in oklab, var(--foreground) 7%, transparent);
   /* What waits on the person (the kit's attention colour, its one owner), and what is running. */
