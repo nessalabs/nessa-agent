@@ -1022,22 +1022,18 @@ fn set_standing(mut draft: EnterpriseRecord, person: &PersonId, standing: Standi
 }
 
 #[allow(clippy::too_many_arguments)]
-fn sync_person(
-    mut draft: EnterpriseRecord,
+fn upsert_provider_person(
+    draft: &mut EnterpriseRecord,
     binding: &Binding,
     listed: bool,
     provider_role: Option<ProviderRole>,
     email: &Option<VerifiedEmail>,
     display_name: &PersonName,
-    cursor: &Option<FeedCursor>,
     minted: &PersonId,
-) -> Step {
-    if !draft.identity.membership.has_follower() || !draft.identity.holds(binding) {
-        return Err(Refusal::IdentitySourceMismatch);
-    }
-    let changed_at = draft.revision;
-    let mut changed = false;
+    changed_at: Revision,
+) -> Result<(PersonId, bool), Refusal> {
     if let Some(id) = draft.resolve(binding).map(|person| person.id.clone()) {
+        let mut changed = false;
         if let Some(record) = draft.people.get_mut(&id) {
             if record.provider_listed != listed
                 || record.provider_role != provider_role
@@ -1052,26 +1048,53 @@ fn sync_person(
                 changed = true;
             }
         }
-    } else {
-        if draft.people.contains_key(minted) {
-            return Err(Refusal::PersonIdTaken);
-        }
-        draft.people.insert(
-            minted.clone(),
-            PersonRecord::from_split_parts(
-                minted.clone(),
-                BTreeSet::from([binding.clone()]),
-                listed,
-                provider_role,
-                email.clone(),
-                display_name.clone(),
-                Standing::Active,
-                None,
-                changed_at,
-            ),
-        );
-        changed = true;
+        return Ok((id, changed));
     }
+    if draft.people.contains_key(minted) {
+        return Err(Refusal::PersonIdTaken);
+    }
+    draft.people.insert(
+        minted.clone(),
+        PersonRecord::from_split_parts(
+            minted.clone(),
+            BTreeSet::from([binding.clone()]),
+            listed,
+            provider_role,
+            email.clone(),
+            display_name.clone(),
+            Standing::Active,
+            None,
+            changed_at,
+        ),
+    );
+    Ok((minted.clone(), true))
+}
+
+#[allow(clippy::too_many_arguments)]
+fn sync_person(
+    mut draft: EnterpriseRecord,
+    binding: &Binding,
+    listed: bool,
+    provider_role: Option<ProviderRole>,
+    email: &Option<VerifiedEmail>,
+    display_name: &PersonName,
+    cursor: &Option<FeedCursor>,
+    minted: &PersonId,
+) -> Step {
+    if !draft.identity.membership.has_follower() || !draft.identity.holds(binding) {
+        return Err(Refusal::IdentitySourceMismatch);
+    }
+    let changed_at = draft.revision;
+    let (_, mut changed) = upsert_provider_person(
+        &mut draft,
+        binding,
+        listed,
+        provider_role,
+        email,
+        display_name,
+        minted,
+        changed_at,
+    )?;
     if cursor.is_some() && draft.directory.cursor != *cursor {
         draft.directory.cursor = cursor.clone();
         changed = true;
@@ -1100,44 +1123,17 @@ fn resync(
     let changed_at = draft.revision;
     let mut seen = BTreeSet::new();
     for entry in listed {
-        if let Some(id) = draft
-            .resolve(&entry.binding)
-            .map(|person| person.id.clone())
-        {
-            if let Some(record) = draft.people.get_mut(&id) {
-                if !record.provider_listed
-                    || record.provider_role != entry.provider_role
-                    || record.provider_email != entry.email
-                    || record.provider_name != entry.display_name
-                {
-                    record.provider_listed = true;
-                    record.provider_role = entry.provider_role;
-                    record.provider_email = entry.email.clone();
-                    record.provider_name = entry.display_name.clone();
-                    record.changed_at = changed_at;
-                }
-            }
-            seen.insert(id);
-        } else {
-            if draft.people.contains_key(&entry.minted) {
-                return Err(Refusal::PersonIdTaken);
-            }
-            draft.people.insert(
-                entry.minted.clone(),
-                PersonRecord::from_split_parts(
-                    entry.minted.clone(),
-                    BTreeSet::from([entry.binding.clone()]),
-                    true,
-                    entry.provider_role,
-                    entry.email.clone(),
-                    entry.display_name.clone(),
-                    Standing::Active,
-                    None,
-                    changed_at,
-                ),
-            );
-            seen.insert(entry.minted.clone());
-        }
+        let (id, _) = upsert_provider_person(
+            &mut draft,
+            &entry.binding,
+            true,
+            entry.provider_role,
+            &entry.email,
+            &entry.display_name,
+            &entry.minted,
+            changed_at,
+        )?;
+        seen.insert(id);
     }
     let identity = draft.identity.clone();
     for (id, record) in &mut draft.people {
