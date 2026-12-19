@@ -70,12 +70,12 @@ export default story(
         "the tray never scrolls sideways in WebKit",
       )
 
-      await panelPage.keyboard.press("ArrowDown")
+      await panelPage.keyboard.press("Tab")
       const keyboard = await waitFor(
         focused,
         (state) => state !== null && state.label !== pointer?.label,
         abort,
-        "ArrowDown to move focus to the next row",
+        "Tab to move focus to the next row",
       )
       assert.notEqual(
         keyboard?.outline,
