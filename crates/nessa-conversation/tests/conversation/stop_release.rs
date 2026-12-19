@@ -255,6 +255,7 @@ impl Fixture {
                     caller,
                     action,
                     SubmittedMessage {
+                        returns_ask: false,
                         expected_ask_id: None,
                         expected_selection: None,
                         sent_from: None,

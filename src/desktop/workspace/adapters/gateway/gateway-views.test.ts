@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest"
 import { appWidget } from "../../../widgets/app/model/app-ref"
 import { fixtureListing } from "../in-memory/fixture-catalog"
 import { messageText, shownWhole, type TurnMessage } from "../../model/transcript"
+import { waitingDecisions } from "../../model/waiting-decisions"
 import {
   approvalId,
   askFrom,
@@ -1797,6 +1798,39 @@ describe("a list row as a summary", () => {
       { model, waitingOnPerson: false, onWindowClock: (ms) => ms },
     )
     expect(sameSummary(said, next)).toBe(false)
+  })
+
+  it("[DPILL-012|test|blocked-before-running] keeps an asking agent's running turn, so the queue puts a blocked agent's ask first", () => {
+    const model = { provider: "anthropic", modelId: "claude-opus-5" }
+    const ask = (askId: string) => ({
+      askId,
+      question: "Ship it?",
+      choices: [
+        { label: "Ship", consequence: "It goes out.", undo: "no" as const },
+        { label: "Wait", consequence: "It waits." },
+      ],
+      recommended: 0,
+      reason: "Checks passed.",
+      askedAtMs: 5,
+    })
+    const listed = (id: string, running: boolean, updatedAtMs: number) => ({
+      ...summaryFrom(row(id, { running, ask: ask(id.repeat(32)), updatedAtMs }), {
+        model,
+        waitingOnPerson: false,
+        onWindowClock: (ms: number) => ms,
+      }),
+      revision: 1,
+    })
+    const working = listed("a", true, 1)
+    const blocked = listed("b", false, 2)
+    expect(working).toMatchObject({ status: "needs-you", running: true })
+    expect(blocked).not.toHaveProperty("running")
+    expect(sameSummary(working, { ...working, running: undefined })).toBe(false)
+    const queue = waitingDecisions([working, blocked])
+    expect(queue.map((each) => [each.sessionId, each.blocking])).toEqual([
+      ["b", true],
+      ["a", false],
+    ])
   })
 })
 

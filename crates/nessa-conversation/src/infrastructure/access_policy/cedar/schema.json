@@ -142,6 +142,10 @@
                 "type": "String",
                 "required": true
               },
+              "kind": {
+                "type": "String",
+                "required": true
+              },
               "autoPick": {
                 "type": "Record",
                 "required": false,

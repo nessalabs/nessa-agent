@@ -121,6 +121,7 @@ export interface OutgoingMessage {
   /** The model the turn runs on, chosen in the composer. */
   readonly model: ModelRef
   readonly expectedAskId?: string
+  readonly returnsAsk?: true
   readonly selection?: ModelSelection
   readonly queued?: true
   readonly profileId?: string

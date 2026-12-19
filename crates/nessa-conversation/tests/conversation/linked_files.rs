@@ -123,6 +123,7 @@ async fn attempt(
             caller("panel", action),
             execution.into(),
             SubmittedMessage {
+                returns_ask: false,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,

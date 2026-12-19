@@ -13,7 +13,7 @@ use nessa_protocol::conversation::domain::{
 };
 #[cfg(doc)]
 use nessa_protocol::conversation::view::MAX_DECISIONS_LISTED;
-use nessa_protocol::conversation::view::{DecisionActor, DecisionSettings, OwnerDecision};
+use nessa_protocol::conversation::view::{DecisionSettings, OwnerDecision, Settlement};
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
 use nessa_sdk::application::agent_execution::sessions::PublishedFile;
@@ -770,7 +770,7 @@ pub trait ConversationSummaries: Send + Sync {
 pub struct AnswerAttempt {
     pub execution: ExecutionId,
     pub actor: ActionContext,
-    pub settled_by: DecisionActor,
+    pub settlement: Settlement,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -806,6 +806,7 @@ pub struct SubmittedImage {
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
 pub struct SubmittedMessage {
     pub expected_ask_id: Option<String>,
+    pub returns_ask: bool,
     pub expected_selection: Option<(AgentId, ConversationModelId)>,
     /// Non-image uploads held by this conversation.
     pub uploads: Vec<SubmittedUpload>,

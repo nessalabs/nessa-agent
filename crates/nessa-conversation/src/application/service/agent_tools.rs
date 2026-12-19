@@ -122,7 +122,7 @@ impl ConversationService {
         let next = summary.clone().answering(
             Some(&ask.ask_id),
             invocation.request.user_message.text_str(),
-            attempt.settled_by,
+            attempt.settlement,
             at_ms,
         );
         self.record_summary(id, next).await?;

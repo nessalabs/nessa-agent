@@ -55,7 +55,7 @@ use nessa_protocol::conversation::domain::{
     ConversationTitle,
 };
 use nessa_protocol::conversation::view::{
-    DecisionActor, DecisionSettings, OwnerAsk, OwnerDecision, OwnerDecisionOutcome,
+    DecisionSettings, OwnerAsk, OwnerDecision, OwnerDecisionOutcome, Settlement,
     MAX_DECISIONS_LISTED,
 };
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
@@ -1979,7 +1979,7 @@ impl ConversationSummaries for LocalConversationStore {
                 actor.principal_id(),
                 actor.surface_id(),
                 actor.request_id(),
-                attempt.settled_by,
+                attempt.settlement,
             ))?;
             let changed = connection
                 .cached_execute(
@@ -2012,19 +2012,19 @@ impl ConversationSummaries for LocalConversationStore {
                 .map_err(failed)?;
             saved
                 .map(|saved| {
-                    let (execution, principal, surface, request, settled_by): (
+                    let (execution, principal, surface, request, settlement): (
                         String,
                         String,
                         String,
                         String,
-                        DecisionActor,
+                        Settlement,
                     ) = serde_json::from_str(&saved).map_err(|_| ConversationError::Metadata)?;
                     Ok(AnswerAttempt {
                         execution: ExecutionId::new(execution)
                             .map_err(|_| ConversationError::Metadata)?,
                         actor: ActionContext::new(principal, surface, request)
                             .map_err(|_| ConversationError::Metadata)?,
-                        settled_by,
+                        settlement,
                     })
                 })
                 .transpose()

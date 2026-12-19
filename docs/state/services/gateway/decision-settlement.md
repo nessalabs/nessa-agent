@@ -7,7 +7,8 @@ parent: gateway
 summary: Every way an agent's ask to its owner ends goes through one settle
   path, checked by one Cedar action, decision.settle. Settling is two steps
   under the chat's summary lock (bind, then confirm or take back), so each ask
-  has one confirmed outcome and the decision log records who settled it.
+  has one confirmed outcome and the decision log records who settled it and
+  whether it was decided or sent back (Rethink, only from the pill).
 sources:
   - crates/nessa-conversation/src/application/service/settle.rs
   - crates/nessa-conversation/src/application/service/auto_picks.rs
@@ -22,24 +23,25 @@ sources:
   - crates/nessa-protocol/src/conversation/domain/conversation_summary.rs
   - crates/nessa-protocol/src/conversation/view.rs
   - design/features/agents/decision-settlement.md
-sourceRevision: "81dc271c630e395f74be3b97ea6f998925f244d4"
+sourceRevision: "ed7802319af2586591075deb91658836c34dfdf0"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DecisionSettlement.tla
   config: tla/services/gateway/DecisionSettlement.cfg
 modelCheck:
-  sourceRevision: "81dc271c630e395f74be3b97ea6f998925f244d4"
+  sourceRevision: "ed7802319af2586591075deb91658836c34dfdf0"
   checker: tlc-1.7.4
-  date: 2026-12-19T04:51:13.527Z
+  date: 2026-12-19T08:00:30.673Z
   config: tla/services/gateway/DecisionSettlement.cfg
-  modelDigest: c00451bee92c13fe768f0a6c868216f60229700232511def8639ee599c6c39cc
-  states: 796
+  modelDigest: 0f20dde85f69df392a1d94d7976d62d027816ee2042f07ba8c9a509ff73e83a2
+  states: 1236
   held:
     - OneConfirmedOutcome
     - OutcomeMatchesLog
     - OneWriterAtATime
     - OneLiveAsk
     - AutoPickOnlyWhenAllowed
+    - ReturnedOnlyByThePill
     - LockNamesThePendingAsk
   broke: []
   unchecked: []
@@ -58,16 +60,19 @@ the agent ask one Cedar action, `decision.settle`.
 stateDiagram-v2
     [*] --> Waiting: ask_owner / ask kept on the summary, shown now
     Waiting --> Pending: settle(chat | pill | voice | auto-pick) [decision.settle allows] / answer bound, summary lock held
-    Pending --> Decided: the agent took the answer / log row with settledBy and choice
+    Pending --> Decided: the agent took the answer [kind decided] / log row with settledBy and choice
+    Pending --> Returned: the agent took the message [kind returned, pill only] / log row with settledBy and reason
     Pending --> Waiting: refused before the agent took it / answer left undelivered
     Pending --> Pending: gateway restarts / lock dropped, binding kept
-    Pending --> Decided: next writer or repair reads the saved turn [delivered]
+    Pending --> Decided: next writer or repair reads the saved turn [delivered, kind decided]
+    Pending --> Returned: next writer or repair reads the saved turn [delivered, kind returned]
     Pending --> Waiting: next writer or repair reads the saved turn [not delivered]
     Waiting --> Replaced: agent asks again
     Pending --> Replaced: agent asks again after a restart
     Waiting --> Waiting: the person pauses auto-pick
     Waiting --> Withdrawn: the person it was asked of lost the chat
     Decided --> [*]
+    Returned --> [*]
     Replaced --> [*]
     Withdrawn --> [*]
 ```
@@ -90,6 +95,17 @@ stateDiagram-v2
   message, `pill` for an answer naming its ask from the decision page,
   `voice` for one from a voice call, `auto_pick` for auto-pick. The policy refuses any other writer.
   Later phases add their own writers and outcomes.
+- **Sent back.** A Rethink from the decision page says the question itself
+  is wrong. It is a settle of kind `returned` on the same path: the message
+  goes to the agent as "Rethink: " and the person's words (the gateway adds
+  the prefix, and refuses a return without words), and the log records
+  `returned` with the words as its `reason`. Only the pill sends an ask back: the message carries
+  `returnsAsk` with the ask it names, and `decision.settle` forbids a return
+  from any other writer (`decision.return_only_from_pill`). A typed message
+  that does not name the ask stays a chat answer. The bound answer keeps its
+  kind, so a restart repairs a return as returned.
+- **Assumptions.** An ask may list up to four assumptions, each a guess or a
+  fact the agent found, which the page shows with Not true beside each.
 - **Restart.** A restart drops the lock with an answer bound. The next
   writer, or the repair that runs when the chat is read, reads the saved
   turn: delivered means decided, not delivered means it waits again. A
@@ -109,11 +125,12 @@ stateDiagram-v2
 | Rule | Meaning |
 |---|---|
 | `OneConfirmedOutcome` | Each ask is confirmed at most once. |
-| `OutcomeMatchesLog` | A decided ask was confirmed once; a waiting, replaced or withdrawn one never. |
+| `OutcomeMatchesLog` | A decided or returned ask was confirmed once; a waiting, replaced or withdrawn one never. |
 | `OneWriterAtATime` | Never two answers bound at once. The model binds in one step, which is what holding the lock from the policy check to the bind gives; the probe that lets auto-pick bind on a check made before the lock breaks it. |
 | `OneLiveAsk` | At most one ask is waiting or pending, and it is the newest. |
 | `AutoPickOnlyWhenAllowed` | Auto-pick only settles an easy recommended choice whose wait is over and that the person has not paused, even when its look ran before the pause. |
 | `LockNamesThePendingAsk` | A held summary lock belongs to the one pending ask. |
+| `ReturnedOnlyByThePill` | An ask ends as returned only when the pill bound it; the probe that lets a typed chat message send an ask back breaks it. |
 
 The negative controls are in
 [decision-settlement.mjs](../../../../scripts/state-docs/probes/decision-settlement.mjs).

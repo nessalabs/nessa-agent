@@ -175,6 +175,7 @@ function deliver(
         ...(message.expectedAskId === undefined
           ? {}
           : { expectedAskId: message.expectedAskId }),
+        ...(message.returnsAsk ? { returnsAsk: true as const } : {}),
         ...(message.localImages?.length ? { images: message.localImages } : {}),
         ...(message.spoken ? { spoken: true as const } : {}),
         ...(message.artifact ? { artifact: message.artifact } : {}),
@@ -304,6 +305,7 @@ export function sendMessage({
   initiator,
   messageId,
   expectedAskId,
+  returnsAsk,
   spoken = false,
   selection,
   artifact,
@@ -316,6 +318,7 @@ export function sendMessage({
    */
   messageId?: string
   expectedAskId?: string
+  returnsAsk?: true
 } & (
   | { initiator: Initiator; text: string; spoken?: boolean; selection?: never }
   | { initiator: "person"; selection: ComposerSelection; text?: never; spoken?: never }
@@ -351,6 +354,7 @@ export function sendMessage({
       )
     const message: TurnMessage = {
       ...(expectedAskId === undefined ? {} : { expectedAskId }),
+      ...(returnsAsk ? { returnsAsk: true as const } : {}),
       ...(target ? { selection: target } : {}),
       ...(target && !team ? { selectionIntent: takesPick ? "pick" : "guard" } : {}),
       id: messageId ?? newId(),

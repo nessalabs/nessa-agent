@@ -1,4 +1,5 @@
 import type { Decision, WaitingDecision } from "../../workspace"
+import type { SentMessage } from "../../workspace/model/decisions-viewer"
 
 export type QuestionRecord =
   | { readonly state: "none" }
@@ -17,6 +18,7 @@ export type QuestionView =
       readonly auto: boolean
       readonly atMs: number | undefined
     }
+  | { readonly kind: "returned"; readonly reason: string }
   | { readonly kind: "replaced" }
   | { readonly kind: "withdrawn" }
   | { readonly kind: "elsewhere" }
@@ -32,16 +34,20 @@ export function questionView({
   readonly askId: string
   readonly waiting: WaitingDecision | undefined
   readonly held: boolean
-  readonly sent: string | undefined
+  readonly sent: SentMessage | undefined
   readonly record: QuestionRecord
 }): QuestionView {
-  if (held) return { kind: "decided", answer: sent ?? "", auto: false, atMs: undefined }
+  if (held)
+    return sent?.returning
+      ? { kind: "returned", reason: sent.text.trim() }
+      : { kind: "decided", answer: sent?.text ?? "", auto: false, atMs: undefined }
   if (waiting) return { kind: "open", waiting }
   const decisions = record.state === "none" ? undefined : record.decisions
   const found = decisions?.find((each) => each.ask.askId === askId)
   if (found) {
     const outcome = found.outcome
     if (outcome.state === "waiting") return { kind: "elsewhere" }
+    if (outcome.state === "returned") return { kind: "returned", reason: outcome.reason }
     if (outcome.state === "replaced") return { kind: "replaced" }
     if (outcome.state === "withdrawn") return { kind: "withdrawn" }
     const choice =
@@ -63,7 +69,7 @@ export interface AskedQuestion {
   readonly askId: string
   readonly waiting: WaitingDecision | undefined
   readonly held: boolean
-  readonly sent: string | undefined
+  readonly sent: SentMessage | undefined
   readonly record: QuestionRecord
 }
 

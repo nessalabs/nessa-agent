@@ -61,7 +61,8 @@ use nessa_protocol::product::generated::{
     ArtifactUnpublishParams, ArtifactVersionsParams, ArtifactVersionsResult, ArtifactWriteResult,
     ConversationArtifact as WireArtifact, ConversationMessageDelivery, ConversationMessageParams,
     ConversationMessageReceipt, ConversationMessageRetiredReason, ConversationMessageState,
-    ConversationMessageStatusParams, ConversationMessageStatusResult, WorkOwner,
+    ConversationMessageStatusParams, ConversationMessageStatusResult, OwnerAskAssumption,
+    WorkOwner,
 };
 use nessa_protocol::product::passive_read::decimal_u64;
 use nessa_protocol::product_contract::generated::ConversationErrorCode;
@@ -198,10 +199,9 @@ async fn answer(
             ConversationErrorCode::ConversationsNotConfigured.as_str(),
         ));
     };
-    if frame
-        .params
-        .get("expectedAskId")
-        .is_some_and(Value::is_null)
+    if ["expectedAskId", "returnsAsk"]
+        .iter()
+        .any(|key| frame.params.get(*key).is_some_and(Value::is_null))
     {
         return Err(ConversationError::InvalidInput);
     }
@@ -891,6 +891,7 @@ async fn answer(
                     ConversationCommandOperation::Stop => {
                         if has_creation_hints(&params)
                             || params.expected_ask_id.is_some()
+                            || params.returns_ask.is_some()
                             || params.text.is_some()
                             || params.attachments.is_some()
                             || params.files.is_some()
@@ -2012,6 +2013,7 @@ fn requested_conversation_from_receipt(
 ) -> Result<RequestedConversation, ConversationError> {
     if params.execution_id.is_some()
         || params.expected_ask_id.is_some()
+        || params.returns_ask.is_some()
         || params.text.is_some()
         || params.attachments.is_some()
         || params.files.is_some()
@@ -2205,6 +2207,7 @@ fn submitted_message(
 ) -> Result<SubmittedMessage, ConversationError> {
     Ok(SubmittedMessage {
         expected_ask_id: params.expected_ask_id.clone(),
+        returns_ask: params.returns_ask.unwrap_or(false),
         expected_selection: params
             .expected_selection
             .as_ref()
@@ -2268,6 +2271,7 @@ fn submitted_message_from_receipt(
     }
     Ok(SubmittedMessage {
         expected_ask_id: params.expected_ask_id.clone(),
+        returns_ask: params.returns_ask.unwrap_or(false),
         expected_selection: None,
         sent_from: None,
         uploads: params
@@ -2840,6 +2844,15 @@ fn wire_ask(ask: nessa_protocol::conversation::view::OwnerAsk) -> OwnerAsk {
         auto_pick: ask.auto_pick.map(|word| word.as_str().to_owned()),
         background: ask.background,
         steps: (!ask.steps.is_empty()).then_some(ask.steps),
+        assumptions: (!ask.assumptions.is_empty()).then(|| {
+            ask.assumptions
+                .into_iter()
+                .map(|assumption| OwnerAskAssumption {
+                    text: assumption.text,
+                    basis: assumption.basis.as_str().to_owned(),
+                })
+                .collect()
+        }),
         asked_of: ask.asked_of,
     }
 }
@@ -2868,7 +2881,21 @@ fn wire_decision(decision: nessa_protocol::conversation::view::OwnerDecision) ->
             } => OwnerDecisionOutcome {
                 state: OwnerDecisionState::Decided,
                 text: Some(text),
+                reason: None,
                 choice: choice.map(u64::from),
+                by: None,
+                settled_by: Some(settled_by.as_str().to_owned()),
+                at_ms,
+            },
+            Outcome::Returned {
+                reason,
+                at_ms,
+                settled_by,
+            } => OwnerDecisionOutcome {
+                state: OwnerDecisionState::Returned,
+                text: None,
+                reason: Some(reason),
+                choice: None,
                 by: None,
                 settled_by: Some(settled_by.as_str().to_owned()),
                 at_ms,
@@ -2876,6 +2903,7 @@ fn wire_decision(decision: nessa_protocol::conversation::view::OwnerDecision) ->
             Outcome::Replaced { by, at_ms } => OwnerDecisionOutcome {
                 state: OwnerDecisionState::Replaced,
                 text: None,
+                reason: None,
                 choice: None,
                 by: Some(by),
                 settled_by: None,
@@ -2884,6 +2912,7 @@ fn wire_decision(decision: nessa_protocol::conversation::view::OwnerDecision) ->
             Outcome::Withdrawn { at_ms } => OwnerDecisionOutcome {
                 state: OwnerDecisionState::Withdrawn,
                 text: None,
+                reason: None,
                 choice: None,
                 by: None,
                 settled_by: None,

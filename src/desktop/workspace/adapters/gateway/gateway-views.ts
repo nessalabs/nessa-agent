@@ -319,6 +319,7 @@ export function summaryFrom(
     ...(row.questions?.length
       ? { questions: questionsFrom(row.questions, context.questionDetails ?? []) }
       : {}),
+    ...(row.running ? { running: true as const } : {}),
     ...(row.running && row.runningSinceMs !== undefined
       ? { runningSince: context.onWindowClock(row.runningSinceMs) }
       : {}),
@@ -352,6 +353,9 @@ export function askFrom(ask: WireOwnerAsk): OwnerAsk {
     ...(ask.autoPick === undefined ? {} : { autoPick: ask.autoPick }),
     ...(ask.background === undefined ? {} : { background: ask.background }),
     ...(ask.steps?.length ? { steps: [...ask.steps] } : {}),
+    ...(ask.assumptions?.length
+      ? { assumptions: ask.assumptions.map(({ text, basis }) => ({ text, basis })) }
+      : {}),
     ...(ask.access
       ? { access: { mode: ask.access.mode, grants: [...ask.access.grants] } }
       : {}),
@@ -397,6 +401,7 @@ const sameField: {
       )
     }),
   runningSince: Object.is,
+  running: Object.is,
   plan: (a, b) =>
     a?.completed === b?.completed &&
     a?.inProgress === b?.inProgress &&

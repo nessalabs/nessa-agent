@@ -1,3 +1,4 @@
+import { Button } from "@nessa-ui/react/button"
 import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import { useNow } from "../../../../clock"
 import { undoLabels } from "../../../../conversation"
@@ -25,10 +26,14 @@ export function DecisionDoc({
   decision,
   picked,
   fromCall,
+  onNotTrue,
+  onOpenChat,
 }: {
   decision: WaitingDecision
   picked: readonly number[]
   fromCall: number | undefined
+  onNotTrue?: (assumption: string) => void
+  onOpenChat?: () => void
 }) {
   const { ask, page } = decision
   const recommended = suggested(ask)
@@ -58,7 +63,20 @@ export function DecisionDoc({
         </p>
       ) : null}
       <p className="decision-doc-meta">
-        {decision.title} · {ago(decision.askedAtMs, now)}
+        <span>
+          {decision.title} · {ago(decision.askedAtMs, now)}
+        </span>
+        {onOpenChat ? (
+          <Button
+            variant="plain"
+            size="24"
+            className="decision-doc-jump"
+            data-decisions-open-chat=""
+            onClick={onOpenChat}
+          >
+            Open chat
+          </Button>
+        ) : null}
       </p>
       <h3 className="decisions-view-question" data-decisions-question="">
         {ask.question}
@@ -71,8 +89,11 @@ export function DecisionDoc({
             <strong>{recommended.label}</strong>
             {ask.reason ? `. ${ask.reason}` : null}
           </p>
+          <Assumptions decision={decision} onNotTrue={onNotTrue} />
         </div>
-      ) : null}
+      ) : (
+        <Assumptions decision={decision} onNotTrue={onNotTrue} />
+      )}
       {sections.length > 1 ? (
         <nav className="decision-doc-nav" aria-label="Sections">
           {sections.map((each) => (
@@ -289,5 +310,48 @@ function SideBySide({ id, decision }: { id: string; decision: WaitingDecision })
         </table>
       </div>
     </section>
+  )
+}
+
+function Assumptions({
+  decision,
+  onNotTrue,
+}: {
+  decision: WaitingDecision
+  onNotTrue: ((assumption: string) => void) | undefined
+}) {
+  const assumptions = decision.ask.assumptions ?? []
+  if (!assumptions.length) return null
+  return (
+    <div className="decision-doc-assumptions" data-decisions-assumptions="">
+      <b id={`${decision.ask.askId}-assumes`}>It assumes</b>
+      <ul aria-labelledby={`${decision.ask.askId}-assumes`}>
+        {assumptions.map((assumption, at) => (
+          <li
+            key={`${at}-${assumption.text}`}
+            data-decisions-assumption={assumption.basis}
+          >
+            <span>
+              {assumption.text}
+              <span className="decision-doc-basis">
+                {assumption.basis === "guess" ? "A guess" : "Found by the agent"}
+              </span>
+            </span>
+            {onNotTrue ? (
+              <Button
+                variant="plain"
+                size="28"
+                className="decision-doc-not-true"
+                aria-label={`Not true: ${assumption.text}`}
+                data-decisions-not-true=""
+                onClick={() => onNotTrue(assumption.text)}
+              >
+                Not true
+              </Button>
+            ) : null}
+          </li>
+        ))}
+      </ul>
+    </div>
   )
 }
