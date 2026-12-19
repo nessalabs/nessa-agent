@@ -625,7 +625,8 @@ async fn spec_recon_001_a_ledger_made_before_provider_days_gets_them_when_opened
     drop(old);
     let open = || {
         Ledger::retrofitted(
-            nessa_sql::SqlStore::sqlite(&path, SCHEMA, nessa_deployment_core::Epoch::FIRST).unwrap(),
+            nessa_sql::SqlStore::sqlite(&path, SCHEMA, nessa_deployment_core::Epoch::FIRST)
+                .unwrap(),
         )
         .unwrap()
     };

@@ -405,7 +405,11 @@ pub const fn finalize_decision(
     let allowed = verdict.allowed && recorded;
     Decision::new(
         allowed,
-        if allowed { "" } else { surface_message(surface) },
+        if allowed {
+            ""
+        } else {
+            surface_message(surface)
+        },
         recorded,
     )
 }

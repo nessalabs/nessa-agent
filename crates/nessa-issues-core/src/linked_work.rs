@@ -1,5 +1,3 @@
-//! Pure linked-work rollup, review state, generation fencing, freshness, and budget decisions.
-
 use crate::lifecycle::MAX_EXTERNAL;
 
 pub const MAX_PULLS: usize = 10;
@@ -178,12 +176,10 @@ pub fn check_state(status: &str, conclusion: Option<&str>) -> CheckState {
     }
 }
 
-/// Returns true iff the live sign-in generation matches the expected generation.
 pub fn generation_matches(current: Option<SignInMark>, expected: SignInMark) -> bool {
     current == Some(expected)
 }
 
-/// Freshness window in milliseconds for a cached linked-work entry.
 pub fn freshness_window_ms(refresh: Refresh, running: bool) -> u64 {
     match refresh {
         Refresh::Now => REFRESH_FLOOR_MS,
@@ -192,7 +188,6 @@ pub fn freshness_window_ms(refresh: Refresh, running: bool) -> u64 {
     }
 }
 
-/// Returns true iff a cached entry read at `read_at_ms` is still fresh at `now_ms`.
 pub fn is_entry_fresh(
     now_ms: u64,
     read_at_ms: u64,
@@ -206,13 +201,10 @@ pub fn is_entry_fresh(
     now_ms.saturating_sub(read_at_ms) < freshness_window_ms(refresh, running)
 }
 
-/// Computes the updated rate-limit deadline without overflowing `u64`.
 pub fn next_rate_limit_until(current_limited_until: u64, now_ms: u64) -> u64 {
     current_limited_until.max(now_ms.saturating_add(RATE_LIMIT_PAUSE_MS))
 }
 
-/// Detects whether a bounded change log of length `len` starting at `first_seq`
-/// has dropped events after sequence number `after`, without overflowing `u64`.
 pub fn has_change_gap(first_seq: Option<u64>, len: usize, after: u64) -> bool {
     len >= MAX_CHANGES && first_seq.is_some_and(|first| first.saturating_sub(after) > 1)
 }
@@ -234,7 +226,6 @@ pub enum CacheDecision {
     SignedOut,
 }
 
-/// Pure cache-lookup decision given generation, timestamps (`u64`), and optional held entry metadata.
 pub fn decide_cache_lookup(
     current_generation: Option<SignInMark>,
     expected_generation: SignInMark,
@@ -264,10 +255,6 @@ pub fn decide_cache_lookup(
     CacheDecision::Fetch
 }
 
-/// Generic generation-fenced, budget-bounded cache core with stack-allocated storage.
-///
-/// Parameterized by key `K`, value `V`, generation `G`, and capacity `CAP` so Kani proofs
-/// verify generation fencing and budget invariants with zero heap allocations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct FencedCacheCore<K, V, G = SignInMark, const CAP: usize = MAX_HELD> {
     max_held: usize,
@@ -322,8 +309,6 @@ impl<K: PartialEq, V, G: Copy + PartialEq, const CAP: usize> FencedCacheCore<K, 
         self.len -= 1;
     }
 
-    /// Drops every entry whose generation does not match `current`.
-    /// When `current` is `None` (signed out), clears all entries.
     pub fn fence(&mut self, current: Option<G>) {
         match current {
             None => {
@@ -356,17 +341,7 @@ impl<K: PartialEq, V, G: Copy + PartialEq, const CAP: usize> FencedCacheCore<K, 
         }
     }
 
-    /// Attempts to write `(key, value)` tagged with `write_generation` while live generation is `current`.
-    ///
-    /// Always fences existing entries to `current`. Rejects stale writes (`current != Some(write_generation)`)
-    /// and enforces `self.len() <= self.max_held`.
-    pub fn try_write(
-        &mut self,
-        current: Option<G>,
-        write_generation: G,
-        key: K,
-        value: V,
-    ) -> bool {
+    pub fn try_write(&mut self, current: Option<G>, write_generation: G, key: K, value: V) -> bool {
         self.fence(current);
         if current != Some(write_generation) {
             return false;
@@ -431,7 +406,6 @@ mod tests {
         assert!(cache.try_write(Some((1, 0)), (1, 0), 3, 30));
         assert_eq!(cache.len(), 2);
         assert!(cache.get(&1).is_none());
-        // Stale write from generation (1, 0) when live is (2, 0) is rejected and clears old entries.
         assert!(!cache.try_write(Some((2, 0)), (1, 0), 4, 40));
         assert!(cache.is_empty());
     }

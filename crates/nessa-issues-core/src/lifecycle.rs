@@ -1,5 +1,3 @@
-//! Pure issue lifecycle, lead/helper exclusion, closed-has-nobody, and link-budget decisions.
-
 use crate::values::Status;
 
 pub const MAX_EXTERNAL: usize = 16;
@@ -101,8 +99,6 @@ pub enum PersonMove {
     Unpark,
 }
 
-/// Checks optimistic concurrency version and returns the next strictly-greater version.
-/// Refuses writes if `base != current` or if `current == u64::MAX` (preventing overflow).
 pub fn next_version(current: u64, base: u64) -> Result<u64, IssueRefusal> {
     if base != current {
         return Err(IssueRefusal::Stale);
@@ -110,7 +106,6 @@ pub fn next_version(current: u64, base: u64) -> Result<u64, IssueRefusal> {
     current.checked_add(1).ok_or(IssueRefusal::Stale)
 }
 
-/// Pure status transition for a person move.
 pub fn person_move_target(status: Status, to: PersonMove) -> Result<Status, IssueRefusal> {
     match (to, status) {
         (PersonMove::Close, s) if !s.is_closed() => Ok(Status::Done),
@@ -122,7 +117,6 @@ pub fn person_move_target(status: Status, to: PersonMove) -> Result<Status, Issu
     }
 }
 
-/// Pure status transition for an agent move (requires open status).
 pub fn agent_move_target(status: Status, to: AgentMove) -> Result<Status, IssueRefusal> {
     if status.is_closed() {
         return Err(IssueRefusal::Closed);
@@ -135,7 +129,6 @@ pub fn agent_move_target(status: Status, to: AgentMove) -> Result<Status, IssueR
     }
 }
 
-/// Pure sequence of person moves to align a local mirrored issue's status with its provider.
 pub fn provider_moves(local: Status, provider: Status) -> Vec<PersonMove> {
     match (local.is_closed(), provider) {
         (false, Status::Done) => vec![PersonMove::Close],
@@ -156,7 +149,6 @@ pub fn provider_moves(local: Status, provider: Status) -> Vec<PersonMove> {
     }
 }
 
-/// Initial local status when opening an issue mirrored from a provider.
 pub fn provider_opening_status(provider: Status) -> Status {
     match provider {
         Status::Working | Status::Review => Status::Todo,
@@ -164,7 +156,6 @@ pub fn provider_opening_status(provider: Status) -> Status {
     }
 }
 
-/// Pure external-link budget and uniqueness check.
 pub fn can_add_link<E: PartialEq>(existing: &[E], candidate: &E) -> Result<(), IssueRefusal> {
     if existing.iter().any(|item| item == candidate) {
         return Err(IssueRefusal::AlreadyThere);
@@ -175,10 +166,6 @@ pub fn can_add_link<E: PartialEq>(existing: &[E], candidate: &E) -> Result<(), I
     Ok(())
 }
 
-/// Generic-core issue roster and lifecycle state machine with stack-allocated helper storage.
-///
-/// Parameterized by thread ID `T` and helper capacity `CAP` (default `MAX_HELPERS`) so callers
-/// use concrete `ThreadId` while Kani proofs verify exhaustively with zero heap allocations.
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct IssueRosterCore<T, const CAP: usize = MAX_HELPERS> {
     pub status: Status,
@@ -292,11 +279,6 @@ impl<T: Clone + PartialEq, const CAP: usize> IssueRosterCore<T, CAP> {
         removed
     }
 
-    /// Core invariants:
-    /// 1. A closed issue has no lead and no helpers.
-    /// 2. Helpers never exceed `CAP` (and `MAX_HELPERS`).
-    /// 3. Lead is never also a helper (`lead != helper`).
-    /// 4. Helpers are pairwise distinct and tightly packed in `0..helper_len`.
     pub fn invariants_hold(&self) -> bool {
         if self.helper_len > CAP || self.helper_len > MAX_HELPERS {
             return false;

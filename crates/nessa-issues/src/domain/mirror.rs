@@ -159,8 +159,8 @@ impl super::Issue {
     }
 }
 
-pub use nessa_issues_core::lifecycle::provider_opening_status;
 use nessa_issues_core::lifecycle::provider_moves;
+pub use nessa_issues_core::lifecycle::provider_opening_status;
 
 fn clean(raw: &str) -> String {
     raw.replace("\r\n", "\n")

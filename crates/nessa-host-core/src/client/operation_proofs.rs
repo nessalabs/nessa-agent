@@ -37,7 +37,10 @@ fn holds(op: &Op) -> bool {
         Some(reg) => {
             reg.credential == reg.gateway_id
                 && (op.finished()
-                    || (op.pinned.as_ref().is_none_or(|p| p.gateway_id == reg.gateway_id)
+                    || (op
+                        .pinned
+                        .as_ref()
+                        .is_none_or(|p| p.gateway_id == reg.gateway_id)
                         && (op.phase == Phase::Probing || op.pinned.is_some())))
         }
     };
@@ -118,9 +121,7 @@ fn proof_hostop_002() {
             && ev_ready_answered
             && next.phase() == Phase::Refused(Cause::WrongGateway)
     );
-    kani::cover!(
-        prev_phase == Phase::Registering && ev_locked && next.phase() == Phase::Waiting
-    );
+    kani::cover!(prev_phase == Phase::Registering && ev_locked && next.phase() == Phase::Waiting);
     kani::cover!(
         prev_phase == Phase::StatusChecking
             && prev_confirmed.is_some()
@@ -243,9 +244,6 @@ fn proof_hostop_002_no_cross_gateway_mint() {
     };
     assert_eq!(next.phase(), Phase::Refused(Cause::WrongGateway));
     assert_ne!(next.pinned.as_ref().and_then(|p| p.minted), Some(g2));
-    assert_ne!(
-        next.confirmed().map(|c| c.credential),
-        Some(g2)
-    );
+    assert_ne!(next.confirmed().map(|c| c.credential), Some(g2));
     kani::cover!(true);
 }

@@ -80,7 +80,10 @@ mod tests {
             downloaded: 12,
             observed_head: 15,
         };
-        assert_eq!(evaluate_cursor_advance(None, "inc-a", cur), CursorDecision::Accept);
+        assert_eq!(
+            evaluate_cursor_advance(None, "inc-a", cur),
+            CursorDecision::Accept
+        );
         assert_eq!(
             evaluate_cursor_advance(Some(("inc-a", cur)), "inc-a", cur),
             CursorDecision::Accept

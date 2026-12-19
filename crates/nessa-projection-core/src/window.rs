@@ -193,7 +193,6 @@ pub fn bound_eviction_into<Id: PartialEq>(rows: &[WindowRow<Id>], out: &mut [usi
     }
     let count = giving_up_into(rows, out);
     if count >= listed {
-        // Drop the first index so at least one row remains in the window.
         let mut i = 1;
         while i < count {
             out[i - 1] = out[i];
@@ -274,8 +273,6 @@ mod tests {
                 stays: false,
             },
         ];
-        // Both t1 and t2 would leave together, so bound_eviction_rows skips the first
-        // and leaves t1 so the window stays non-empty.
         assert_eq!(bound_eviction_rows(&rows), Some(vec![1]));
     }
 

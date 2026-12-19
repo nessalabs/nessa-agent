@@ -10,7 +10,9 @@ use nessa_model_egress::infrastructure::{Ledger, SCHEMA};
 
 pub fn sqlite_ledger(path: &std::path::Path) -> Ledger {
     nessa_local_storage::create_directory(path.parent().unwrap()).unwrap();
-    Ledger::over(nessa_sql::SqlStore::sqlite(path, SCHEMA, nessa_deployment_core::Epoch::FIRST).unwrap())
+    Ledger::over(
+        nessa_sql::SqlStore::sqlite(path, SCHEMA, nessa_deployment_core::Epoch::FIRST).unwrap(),
+    )
 }
 
 fn under_test(open: Arc<dyn Fn() -> Ledger + Send + Sync>) -> LedgerUnderTest {

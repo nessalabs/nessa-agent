@@ -1,11 +1,5 @@
-//! Pure webhook delivery, registration lifecycle, and cursor advancement state
-//! transitions.
-
-/// Five POSTs at most, with retry delays 1, 2, 4 and 8 seconds. No retry
-/// extends a POST's own deadline.
 pub const MAX_ATTEMPTS: u8 = 5;
 
-/// A saved delivery state. The store appends each transition with its audit.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Phase {
     Queued,
@@ -22,7 +16,6 @@ pub enum Outcome {
     Unknown,
 }
 
-/// A transport observation, without response text, endpoint or key material.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum Observation {
     Success,
@@ -40,8 +33,6 @@ pub enum DeliveryError {
     TimeOverflow,
 }
 
-/// Exponential backoff delay in milliseconds for attempt `1..MAX_ATTEMPTS`:
-/// 1_000, 2_000, 4_000, 8_000 ms.
 pub const fn retry_delay_ms(attempts: u8) -> Option<u64> {
     if attempts == 0 || attempts >= MAX_ATTEMPTS {
         None
@@ -50,7 +41,6 @@ pub const fn retry_delay_ms(attempts: u8) -> Option<u64> {
     }
 }
 
-/// Pure, ID-free delivery state machine.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DeliveryState {
     epoch: u64,
@@ -60,8 +50,6 @@ pub struct DeliveryState {
 }
 
 impl DeliveryState {
-    /// Restore the current durable shape through live-transition invariants.
-    /// Infrastructure refuses a malformed row rather than resetting it.
     pub fn restore(
         epoch: u64,
         phase: Phase,
@@ -115,7 +103,6 @@ impl DeliveryState {
         self.timestamp_ms
     }
 
-    /// Admit a queued or due retry delivery into `Sending` for `current_epoch`.
     pub fn admit(&self, current_epoch: u64, now_ms: u64) -> Result<Self, DeliveryError> {
         if current_epoch != self.epoch {
             return Err(DeliveryError::WrongEpoch);
@@ -136,7 +123,6 @@ impl DeliveryState {
         })
     }
 
-    /// Resolve a live `Sending` attempt into a terminal outcome or scheduled retry.
     pub fn observed(&self, observation: Observation, now_ms: u64) -> Result<Self, DeliveryError> {
         if self.phase != Phase::Sending {
             return Err(DeliveryError::InvalidTransition);
@@ -158,7 +144,6 @@ impl DeliveryState {
         Ok(Self { phase, ..*self })
     }
 
-    /// Mark an admitted `Sending` attempt as never dispatched to transport.
     pub fn not_dispatched(&self) -> Result<Self, DeliveryError> {
         if self.phase != Phase::Sending {
             return Err(DeliveryError::InvalidTransition);
@@ -169,7 +154,6 @@ impl DeliveryState {
         })
     }
 
-    /// Recover a delivery on restart: `Sending` becomes terminal `Unknown`.
     pub const fn recovered(&self) -> Self {
         match self.phase {
             Phase::Sending => Self {
@@ -180,7 +164,6 @@ impl DeliveryState {
         }
     }
 
-    /// Refuse work before dispatch (`Queued` or `Retry`).
     pub fn refused(&self) -> Result<Self, DeliveryError> {
         match self.phase {
             Phase::Queued | Phase::Retry { .. } => Ok(Self {
@@ -192,7 +175,6 @@ impl DeliveryState {
     }
 }
 
-/// Lifecycle phase of a webhook registration.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum RegistrationPhase {
     Active,
@@ -201,7 +183,6 @@ pub enum RegistrationPhase {
 }
 
 impl RegistrationPhase {
-    /// Whether a registration in this phase still retains queued deliveries.
     pub const fn retains_queued(self) -> bool {
         match self {
             Self::Active | Self::ExpiryObserved => true,
@@ -216,7 +197,6 @@ pub enum LifecycleError {
     ObservationRequired,
 }
 
-/// Transition evidence emitted by [`RegistrationLifecycleCore`].
 #[must_use]
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct LifecycleChangeCore<O> {
@@ -243,10 +223,6 @@ impl<O> LifecycleChangeCore<O> {
     }
 }
 
-/// Pure, observation-generic registration lifecycle state machine.
-///
-/// Once a first stop observation is recorded, neither a repeated expiry read
-/// nor a later revocation replaces it.
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct RegistrationLifecycleCore<O> {
     phase: RegistrationPhase,
@@ -296,7 +272,6 @@ impl<O: Clone> RegistrationLifecycleCore<O> {
         }
     }
 
-    /// Record the first expiry observation; repeated calls are no-ops.
     pub fn observe_expiry(
         &self,
         make_observation: impl FnOnce() -> O,
@@ -309,20 +284,19 @@ impl<O: Clone> RegistrationLifecycleCore<O> {
         }
     }
 
-    /// Transition to `Stopped` from revocation, preserving any prior expiry
-    /// observation if already in `ExpiryObserved`.
     pub fn stop_revoked(
         &self,
         make_observation: impl FnOnce() -> O,
     ) -> (Self, Option<LifecycleChangeCore<O>>) {
         match self.phase {
-            RegistrationPhase::Active => self.changed(RegistrationPhase::Stopped, make_observation()),
+            RegistrationPhase::Active => {
+                self.changed(RegistrationPhase::Stopped, make_observation())
+            }
             RegistrationPhase::ExpiryObserved => self.finish_observed(),
             RegistrationPhase::Stopped => (self.clone(), None),
         }
     }
 
-    /// Complete a stop after an acknowledged expiry observation.
     pub fn stop_observed(&self) -> Result<(Self, Option<LifecycleChangeCore<O>>), LifecycleError> {
         match self.phase {
             RegistrationPhase::Active => Err(LifecycleError::ObservationRequired),
@@ -358,14 +332,12 @@ impl<O: Clone> RegistrationLifecycleCore<O> {
     }
 }
 
-/// Pure representation of a stored outbox cursor for position and source checks.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CursorState {
     pub position: u64,
     pub reset_required: bool,
 }
 
-/// Pure outbox cursor/position decision error.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CursorError {
     Invalid,
@@ -374,31 +346,24 @@ pub enum CursorError {
     Capacity,
 }
 
-/// Decision for `source_after` given the current cursor and whether the observed
-/// source matches the cursor's source.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum SourceAfterDecision {
     ResumeAt(u64),
     ObserveSourceReset,
 }
 
-/// Pre-dedup cursor decision for queueing a record: either continue to the
-/// idempotent-delivery lookup, or freeze the cursor by observing a source reset.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum CursorSourceDecision {
     Continue,
     ObserveSourceReset,
 }
 
-/// Post-dedup cursor advance decision for a new (non-duplicate) delivery.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct CursorAdvance {
     pub next_position: u64,
     pub is_new_cursor: bool,
 }
 
-/// Validate that `position` is the contiguous successor of `expected_after`
-/// without wrapping or allowing position 0.
 pub const fn check_queue_position(expected_after: u64, position: u64) -> Result<(), CursorError> {
     if position == 0 {
         return Err(CursorError::Invalid);
@@ -409,7 +374,6 @@ pub const fn check_queue_position(expected_after: u64, position: u64) -> Result<
     }
 }
 
-/// Decide the `source_after` outcome from the current cursor state.
 pub const fn evaluate_source_after(
     current: Option<CursorState>,
     same_source: bool,
@@ -422,8 +386,6 @@ pub const fn evaluate_source_after(
     }
 }
 
-/// Phase 1 (pre-dedup) cursor check when queueing a record: enforces
-/// `reset_required`, capture/reset correlation, and source-replacement detection.
 pub const fn evaluate_cursor_source_for_queue(
     current: Option<CursorState>,
     same_source: bool,
@@ -453,10 +415,6 @@ pub const fn evaluate_cursor_source_for_queue(
     }
 }
 
-/// Phase 2 (post-dedup) cursor check when inserting a new delivery: verifies
-/// contiguous position progression (`expected_after + 1 == position`), CAS
-/// against the prior cursor position (or 0 for a new cursor), and cursor
-/// capacity when creating a new cursor.
 pub const fn evaluate_cursor_advance_for_queue(
     current: Option<CursorState>,
     expected_after: u64,

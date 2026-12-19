@@ -1,4 +1,3 @@
-//! Ownership references for people and groups inside an organization.
 use crate::identifiers::{GroupId, OrganizationId, PrincipalId};
 
 #[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]

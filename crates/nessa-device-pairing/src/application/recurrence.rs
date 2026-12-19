@@ -88,12 +88,10 @@ pub(crate) fn access_refusal_kind(error: AccessError) -> Option<AccessRefusalKin
     })
 }
 
-/// A registry failure that refuses the same way on the same records.
 pub fn store_error_recurs(error: PairingStoreError) -> bool {
     core::store_error_recurs(store_error_kind(error))
 }
 
-/// A receiver-authority failure that refuses the same way on the same journal.
 pub fn receiver_error_recurs(error: ReceiverError) -> bool {
     core::receiver_error_recurs(receiver_error_kind(error))
 }

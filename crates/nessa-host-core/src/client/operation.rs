@@ -150,14 +150,8 @@ pub enum EventCore<G = GatewayId, V = VersionName, B = String, C = String> {
     Busy,
     RolledBack,
     StatusRead(StatusReadingCore<G, V, B>),
-    Minted {
-        gateway_id: G,
-        credential: C,
-    },
-    ReadyAnswered {
-        gateway_id: G,
-        build_version: B,
-    },
+    Minted { gateway_id: G, credential: C },
+    ReadyAnswered { gateway_id: G, build_version: B },
     ReadyRefused,
     Registered,
     Claimed,
@@ -372,9 +366,7 @@ where
                 }
                 _ => Ok(self.refused(Cause::WrongGateway)),
             },
-            (Phase::ReadyChecking, EventCore::ReadyRefused) => {
-                Ok(self.refused(Cause::AuthRefused))
-            }
+            (Phase::ReadyChecking, EventCore::ReadyRefused) => Ok(self.refused(Cause::AuthRefused)),
             (
                 Phase::ReadyChecking,
                 EventCore::ReadyAnswered {

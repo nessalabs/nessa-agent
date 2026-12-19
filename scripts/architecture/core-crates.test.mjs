@@ -17,7 +17,12 @@ const pkg = (name, dependencies = [], manifest_path = `crates/${name}/Cargo.toml
 test("isCoreCrate matches only nessa-*-core crate names", () => {
   for (const name of ["nessa-conversation-core", "nessa-host-core", "nessa-client-core"])
     assert.equal(isCoreCrate(name), true, name)
-  for (const name of ["nessa-core", "nessa-conversation", "other-foo-core", "nessa--core"])
+  for (const name of [
+    "nessa-core",
+    "nessa-conversation",
+    "other-foo-core",
+    "nessa--core",
+  ])
     assert.equal(isCoreCrate(name), false, name)
 })
 
@@ -87,7 +92,8 @@ test("manifest paths are made repo-relative when root is given", () => {
 test("coreCrateViolations works with only packages passed", () => {
   assert.deepEqual(coreCrateViolations([pkg("nessa-conversation-core", [])]), [])
   assert.equal(
-    coreCrateViolations([pkg("nessa-conversation-core", [{ name: "serde", kind: null }])]).length,
+    coreCrateViolations([pkg("nessa-conversation-core", [{ name: "serde", kind: null }])])
+      .length,
     1,
   )
 })
@@ -102,7 +108,10 @@ test("proof files gated behind #[cfg(kani)] pass", () => {
     const sources = new Map([
       ["crates/nessa-conversation-core/src/lib.rs", lib],
       ["crates/nessa-conversation-core/src/selection.rs", ""],
-      ["crates/nessa-conversation-core/src/selection_proofs.rs", "#[kani::proof]\nfn p() {}"],
+      [
+        "crates/nessa-conversation-core/src/selection_proofs.rs",
+        "#[kani::proof]\nfn p() {}",
+      ],
     ])
     assert.deepEqual(coreProofGatingViolations(sources), [], lib)
   }

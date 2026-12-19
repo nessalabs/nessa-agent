@@ -120,19 +120,17 @@ impl PairingOwner<'_> {
         fresh: Option<FreshStage>,
     ) -> Result<Approval, OwnerError> {
         let id = decided.id();
-        let result = match plan_activation(
-            phase_kind(decided.phase()),
-            decided.intent().same_person(),
-        ) {
-            ActivationPlan::ReturnReceipt => {
-                return Ok(Approval {
-                    record: decided,
-                    stopped: None,
-                });
-            }
-            ActivationPlan::RetrySamePersonLink => self.publish_current(session, id).await,
-            ActivationPlan::Activate { .. } => self.activate(session, decided, fresh).await,
-        };
+        let result =
+            match plan_activation(phase_kind(decided.phase()), decided.intent().same_person()) {
+                ActivationPlan::ReturnReceipt => {
+                    return Ok(Approval {
+                        record: decided,
+                        stopped: None,
+                    });
+                }
+                ActivationPlan::RetrySamePersonLink => self.publish_current(session, id).await,
+                ActivationPlan::Activate { .. } => self.activate(session, decided, fresh).await,
+            };
         match result {
             Ok(record) => Ok(Approval {
                 record,

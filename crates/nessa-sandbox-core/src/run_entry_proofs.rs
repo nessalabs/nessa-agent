@@ -25,11 +25,17 @@ fn proof_ended_is_terminal() {
     assert!(!entry.launched());
     assert!(!entry.serves_channels());
     assert!(entry.gate_frame(&frame_key, frame_epoch).is_err());
-    assert_eq!(entry.launch(kani::any(), kani::any(), now_ms), Err(Refused::NotOpen));
+    assert_eq!(
+        entry.launch(kani::any(), kani::any(), now_ms),
+        Err(Refused::NotOpen)
+    );
     assert!(!entry.mark_queued_launching());
     assert!(!entry.not_sent(now_ms));
     assert!(!entry.started());
-    assert_eq!(entry.stop(ask, now_ms, lost_after_ms), StopOutcome::NoChange);
+    assert_eq!(
+        entry.stop(ask, now_ms, lost_after_ms),
+        StopOutcome::NoChange
+    );
     assert_eq!(
         entry.let_go(now_ms, lost_after_ms),
         LetGoOutcome::ForgetImmediately
@@ -38,7 +44,6 @@ fn proof_ended_is_terminal() {
     assert_eq!(entry.tick_deadline(now_ms, lost_after_ms), None);
     assert_eq!(entry.end(other_ended), None);
 
-    // Phase and epoch remain completely unchanged.
     assert_eq!(entry.phase, PhaseCore::Ended(ended_reason));
     assert_eq!(entry.cmd_epoch, epoch_before);
     kani::cover!(entry.let_go);
@@ -98,7 +103,6 @@ fn proof_stop_tightening_and_deadlines_monotonic() {
     let lost_after_ms: u64 = kani::any();
     let ask: StopAsk = kani::any();
 
-    // Enforce well-formed Stopping state (as produced by any prior stop()).
     if matches!(entry.phase, PhaseCore::Stopping) {
         kani::assume(entry.stop.is_some() && entry.stop_by_ms.is_some());
     } else if matches!(entry.phase, PhaseCore::Launching | PhaseCore::Live) {
@@ -301,7 +305,6 @@ fn proof_launch_transitions_are_valid() {
     }
     assert_eq!(entry.cmd_epoch, epoch);
 
-    // Tick deadline on Queued/Stopping returns only NotSent/Unanswered.
     let tick = entry.tick_deadline(kani::any(), kani::any());
     assert!(matches!(
         tick,

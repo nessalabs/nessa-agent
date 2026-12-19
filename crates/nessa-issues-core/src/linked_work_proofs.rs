@@ -77,18 +77,19 @@ fn proof_cache_decision_and_budget_arithmetic_never_overflow() {
     } else {
         assert_ne!(decision, CacheDecision::SignedOut);
         kani::cover!(decision == CacheDecision::ServeFresh);
-        kani::cover!(matches!(decision, CacheDecision::ServeStaleRateLimited { .. }));
+        kani::cover!(matches!(
+            decision,
+            CacheDecision::ServeStaleRateLimited { .. }
+        ));
         kani::cover!(matches!(decision, CacheDecision::RateLimited { .. }));
         kani::cover!(decision == CacheDecision::Fetch);
     }
 
-    // Rate-limit deadline never overflows and is monotonic.
     let next_limit = next_rate_limit_until(limited_until, now_ms);
     assert!(next_limit >= limited_until);
     assert!(next_limit >= now_ms);
     kani::cover!(now_ms == u64::MAX && next_limit == u64::MAX);
 
-    // Change-log gap check never overflows even at u64::MAX.
     let first_seq: Option<u64> = kani::any();
     let len: usize = kani::any();
     let after: u64 = kani::any();

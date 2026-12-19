@@ -70,10 +70,14 @@ fn proof_callback_is_single_use_and_resource_bound() {
         assert!(first.auth.attempt.is_none());
     } else {
         assert_eq!(first.refusal, None);
-        assert_eq!(first.auth.phase, Phase::Exchanging { attempt: attempt_id });
+        assert_eq!(
+            first.auth.phase,
+            Phase::Exchanging {
+                attempt: attempt_id
+            }
+        );
         assert!(first.auth.attempt.as_ref().is_some_and(|a| a.consumed));
 
-        // Single-use: replaying the exact same callback must be refused without mutation.
         let replay = first.auth.step_core(CommandCore::Callback {
             state: cb_state,
             now_ms: cb_now_ms,
@@ -155,7 +159,9 @@ fn proof_secret_publication_blocks_foreign_stale_and_regressing_tokens() {
         assert!(decided.auth.generation == auth.generation);
     }
 
-    kani::cover!(current && generation >= auth.generation && publication == Publication::Acknowledged);
+    kani::cover!(
+        current && generation >= auth.generation && publication == Publication::Acknowledged
+    );
     kani::cover!(!current && resource != auth.resource);
     kani::cover!(current && generation < auth.generation);
     kani::cover!(current && generation >= auth.generation && publication == Publication::Refused);
@@ -205,9 +211,7 @@ fn proof_refresh_publication_monotonic_and_overflow_free() {
         assert!(decided.auth.dispatch_fenced);
     }
 
-    kani::cover!(
-        current && auth.generation < u64::MAX && publication == Publication::Acknowledged
-    );
+    kani::cover!(current && auth.generation < u64::MAX && publication == Publication::Acknowledged);
     kani::cover!(current && auth.generation == u64::MAX);
     kani::cover!(!current && resource != auth.resource);
     kani::cover!(!current && from_generation != auth.generation);

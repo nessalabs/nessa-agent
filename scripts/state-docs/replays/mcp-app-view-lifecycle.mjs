@@ -33,8 +33,7 @@ function failureEventFor(kind) {
 
 function applyStep(reducer, impl, event, action) {
   const { state, effects } = reducer(impl.state, event)
-  const told =
-    impl.told || effects.some((effect) => effect.kind === "tell-call")
+  const told = impl.told || effects.some((effect) => effect.kind === "tell-call")
   return { action, state: { ...impl, state, told } }
 }
 
@@ -89,9 +88,7 @@ function stepWith(reducer) {
       return applyStep(reducer, impl, { kind: "removed" }, `Remove:${prev.phase}`)
     }
 
-    throw new Error(
-      `Unmapped AppMount transition: ${JSON.stringify({ prev, next })}`,
-    )
+    throw new Error(`Unmapped AppMount transition: ${JSON.stringify({ prev, next })}`)
   }
 }
 

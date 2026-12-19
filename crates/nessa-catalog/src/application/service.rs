@@ -470,9 +470,9 @@ impl CatalogService {
             nessa_catalog_core::enablement::EnablementDecisionRefusal::NotCatalogAgent => {
                 EnablementRefusal::NotCatalogAgent
             }
-            nessa_catalog_core::enablement::EnablementDecisionRefusal::LaunchChanged { current } => {
-                EnablementRefusal::LaunchChanged { current }
-            }
+            nessa_catalog_core::enablement::EnablementDecisionRefusal::LaunchChanged {
+                current,
+            } => EnablementRefusal::LaunchChanged { current },
         })?;
         if decision.enabled {
             let facts = facts.expect("decide_enablement only enables when facts exist");

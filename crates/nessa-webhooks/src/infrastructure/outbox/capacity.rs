@@ -55,8 +55,10 @@ pub(super) fn check(
     Ok(())
 }
 
-/// Count existing cursors for `registration` so the core advance check owns the limit.
-pub(super) fn cursor_count(connection: &Connection, registration: Uuid) -> Result<usize, OutboxError> {
+pub(super) fn cursor_count(
+    connection: &Connection,
+    registration: Uuid,
+) -> Result<usize, OutboxError> {
     let count: i64 = connection
         .query_row(
             "SELECT count(*) FROM cursors WHERE registration=?1",

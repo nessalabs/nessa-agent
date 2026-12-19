@@ -1,12 +1,5 @@
-//! Opaque identifiers and action names shared by the domain.
-//! Values are preserved exactly: no trimming, case folding, or provider parsing.
-//! Validation rejects empty text, surrounding whitespace, control characters, and
-//! values over 256 bytes. Existence and uniqueness belong to the owning store.
-//! A validated value is stored compactly, so what an identifier costs to keep is
-//! the text it carries and not the buffer it happened to arrive in.
 use crate::error::DomainError;
 
-/// Maximum UTF-8 bytes in any opaque identifier or action.
 pub const MAX_IDENTIFIER_BYTES: usize = 256;
 
 fn validate(value: String, field: &'static str) -> Result<Box<str>, DomainError> {
@@ -34,8 +27,6 @@ fn validate(value: String, field: &'static str) -> Result<Box<str>, DomainError>
             reason: "is too long",
         });
     }
-    // A length check passes on a short value inside a large allocation; the
-    // allocation is what gets retained. Shrink to the text before keeping it.
     Ok(value.into_boxed_str())
 }
 
@@ -46,14 +37,10 @@ macro_rules! string_value {
         pub struct $name(Box<str>);
 
         impl $name {
-            /// Validate `value` without normalizing it.
-            ///
-            /// Returns a domain error for empty, oversized, or ambiguous text.
             pub fn new(value: impl Into<String>) -> Result<Self, DomainError> {
                 validate(value.into(), $field).map(Self)
             }
 
-            /// Borrow the validated original text; no provider formatting is applied.
             pub fn as_str(&self) -> &str {
                 &self.0
             }

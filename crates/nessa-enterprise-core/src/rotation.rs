@@ -14,11 +14,7 @@ pub struct CheckedChainCore<'a, K> {
     pub last_signed_view: bool,
 }
 
-pub fn can_rotate<K, P, D>(
-    rotation: &AuthorityRotationCore<K>,
-    is_pinned: P,
-    is_dropped: D,
-) -> bool
+pub fn can_rotate<K, P, D>(rotation: &AuthorityRotationCore<K>, is_pinned: P, is_dropped: D) -> bool
 where
     P: Fn(&K) -> bool,
     D: Fn(&K) -> bool,

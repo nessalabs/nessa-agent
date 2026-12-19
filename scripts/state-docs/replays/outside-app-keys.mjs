@@ -102,11 +102,11 @@ function stepWith(reducer) {
 }
 
 function brokenIssuedIgnoresVersion(state, event) {
-  if (event.type === "issued" && state.phase === "issuing") {
+  if (event.type === "issued") {
     return {
       phase: "showing",
       version: state.version,
-      name: state.name,
+      name: state.phase === "closed" ? "Outside app" : state.name,
       ...(event.secret === undefined ? {} : { secret: event.secret }),
     }
   }

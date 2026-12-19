@@ -1,5 +1,3 @@
-//! Pure parent-child tree depth and cycle decisions.
-
 pub const MAX_DEPTH: u32 = 8;
 pub const WALK_LIMIT: u32 = 64;
 
@@ -12,12 +10,10 @@ pub enum ParentRefusal {
     TooDeep,
 }
 
-/// Computes `parent_depth + 1 + subtree_height` without overflowing `u32`.
 pub fn combined_depth(parent_depth: u32, subtree_height: u32) -> Option<u32> {
     parent_depth.checked_add(1)?.checked_add(subtree_height)
 }
 
-/// Validates placing an issue (with `subtree_height` below it) under a parent at `parent_depth`.
 pub fn check_parent_placement(
     same_project: bool,
     loops: bool,
@@ -36,8 +32,6 @@ pub fn check_parent_placement(
     }
 }
 
-/// Pure end-to-end parent-link validation given the ancestor chain of `parent`
-/// (including `parent` itself).
 pub fn validate_parent_link<Id: PartialEq>(
     child: Option<&Id>,
     parent: &Id,

@@ -56,8 +56,7 @@ describe("[ENTORG-029|property|join-review-before-join] join flow", () => {
 
   it("starts no join without a review, and no inspection without a token", () => {
     for (const { state } of explored.states) {
-      if (state.kind === "joining")
-        expect(joinFlow(state, { kind: "join" })).toBe(state)
+      if (state.kind === "joining") expect(joinFlow(state, { kind: "join" })).toBe(state)
       else if (state.kind !== "review")
         expect(joinFlow(state, { kind: "join" }).kind).not.toBe("joining")
       if (state.kind === "token" && state.token.trim() === "")

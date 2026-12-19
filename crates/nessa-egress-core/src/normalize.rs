@@ -209,6 +209,9 @@ mod tests {
         };
         assert_eq!(usage.cache_write, [0; 4]);
         assert_eq!(usage.unsplit_input, u64::MAX);
-        assert_eq!(usage.unsplit_ceiling, Some(InputBucket::CacheWrite(CacheTtl::M5)));
+        assert_eq!(
+            usage.unsplit_ceiling,
+            Some(InputBucket::CacheWrite(CacheTtl::M5))
+        );
     }
 }

@@ -39,9 +39,7 @@ function isTickTransition(prev, next) {
   )
   const hadPendingTimer = prev.timers.some((timer) => timer.in > 0)
   const expectedTimers = new Set(
-    prev.timers.map((timer) =>
-      timerKey({ ...timer, in: Math.max(0, timer.in - 1) }),
-    ),
+    prev.timers.map((timer) => timerKey({ ...timer, in: Math.max(0, timer.in - 1) })),
   )
   const nextTimerKeys = new Set(next.timers.map(timerKey))
   const timersDecremented =
@@ -69,7 +67,6 @@ function stepWith(reducer) {
         failure: { key: front.key, title: front.key },
         at: impl.now,
       })
-      // Align DesktopFailureToasts.cfg Kept=2 capacity with the reducer's KEPT=5 constant.
       while (state.toasts.length > KEPT_CFG) {
         state = reducer(state, { type: "closed", id: state.toasts[0].id })
       }

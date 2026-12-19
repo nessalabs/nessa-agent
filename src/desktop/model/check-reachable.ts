@@ -31,8 +31,10 @@ export interface InvariantViolation<State, Action = string> {
   readonly depth: number
 }
 
-export interface CheckReachableSpec<State, Action = string>
-  extends ReachableSpec<State, Action> {
+export interface CheckReachableSpec<State, Action = string> extends ReachableSpec<
+  State,
+  Action
+> {
   readonly invariants: readonly Invariant<State, Action>[]
 }
 

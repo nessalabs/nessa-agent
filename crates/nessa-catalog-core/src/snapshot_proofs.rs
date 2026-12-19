@@ -56,12 +56,8 @@ fn proof_publish_enforces_strict_monotonicity() {
 
     kani::cover!(decision.is_ok());
     kani::cover!(matches!(decision, Err(PublishRefusal::Exhausted { .. })));
-    kani::cover!(
-        matches!(decision, Err(PublishRefusal::Stale { .. })) && expected <= current
-    );
-    kani::cover!(
-        matches!(decision, Err(PublishRefusal::Stale { .. })) && expected > current
-    );
+    kani::cover!(matches!(decision, Err(PublishRefusal::Stale { .. })) && expected <= current);
+    kani::cover!(matches!(decision, Err(PublishRefusal::Stale { .. })) && expected > current);
 }
 
 #[kani::proof]
@@ -79,13 +75,10 @@ fn proof_revision_watermark_prevents_rollback() {
         return;
     };
 
-    // Reflexivity: a revision always accepts itself.
     assert!(a.accepts(a));
-    // Rollback refusal: strictly older revisions are always refused.
     if b < a {
         assert!(!a.accepts(b));
     }
-    // Transitivity: if a accepts b and b accepts c, then a accepts c.
     if a.accepts(b) && b.accepts(c) {
         assert!(a.accepts(c));
     }

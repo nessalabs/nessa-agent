@@ -32,10 +32,7 @@ const CROSS_BOUNDARY_TESTS = {
     "src/desktop/workspace/model/ssh-hosts.test.ts",
   ],
   "src-tauri/src/agent_credentials/infrastructure/fixtures/invalid-credential-audit-failed.json":
-    [
-      "src/host/window.test.ts",
-      "src/onboarding/ui/agent-api-key-form.test.tsx",
-    ],
+    ["src/host/window.test.ts", "src/onboarding/ui/agent-api-key-form.test.tsx"],
 }
 
 function allPlan() {

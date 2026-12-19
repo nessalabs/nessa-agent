@@ -5,12 +5,12 @@ use nessa_browser_contracts::page::ConcreteHost;
 use nessa_browser_contracts::policy::{
     AgentAccessMode, BrowserPolicyProvider, ManagedBy, OrgLabel, PolicySnapshot,
 };
-use nessa_browser_policy_core::{
-    can_install_revision, finalize_decision, judge_surface, GatePosture,
-};
 pub use nessa_browser_policy_core::{
     blocked_document, Cause, Decision, EnforcementRecord, InstallFault, Surface, AUDIT_CAP,
     BLOCKED_DOWNLOAD, BLOCKED_SITE, BLOCKED_WINDOW,
+};
+use nessa_browser_policy_core::{
+    can_install_revision, finalize_decision, judge_surface, GatePosture,
 };
 use url::Url;
 

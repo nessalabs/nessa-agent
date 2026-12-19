@@ -195,7 +195,10 @@ fn proof_rate_card_reservation_pico_overflow_safe_and_monotone() {
         output: u64::MAX,
         server_tool_use: u64::MAX,
     };
-    assert_eq!(max_card.reservation(&[], u64::MAX, u64::MAX, u64::MAX), None);
+    assert_eq!(
+        max_card.reservation(&[], u64::MAX, u64::MAX, u64::MAX),
+        None
+    );
 }
 
 #[kani::proof]

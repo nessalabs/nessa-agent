@@ -9,9 +9,7 @@ use nessa_auth::domain::{GroupId, GroupName, OrganizationId};
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
 
-pub use nessa_enterprise_core::{
-    Dropped, DEFAULT_MAX_AGE_MS, MAX_KEPT_ROTATIONS, SIGNATURE_BYTES,
-};
+pub use nessa_enterprise_core::{Dropped, DEFAULT_MAX_AGE_MS, MAX_KEPT_ROTATIONS, SIGNATURE_BYTES};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OrgEntry {

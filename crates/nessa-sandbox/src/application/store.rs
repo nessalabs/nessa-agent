@@ -1,9 +1,6 @@
 use std::fmt;
 
-use nessa_deployment_core::{
-    Applied, Revision,
-    Epoch, Fenced,
-};
+use nessa_deployment_core::{Applied, Epoch, Fenced, Revision};
 
 use super::SandboxRecord;
 use crate::domain::SandboxId;

@@ -1,7 +1,5 @@
 use crate::access::BrowserAccess;
-use crate::policy::{
-    finalize_decision, judge_surface, Cause, GatePosture, PolicyDiff, Surface,
-};
+use crate::policy::{finalize_decision, judge_surface, Cause, GatePosture, PolicyDiff, Surface};
 use crate::revision::PolicyRevision;
 
 #[kani::proof]
@@ -38,14 +36,12 @@ fn proof_enforcement_mode_precedence_and_fail_closed() {
     let verdict = judge_surface(posture, surface, target_match);
     let decision = finalize_decision(surface, verdict, audit_has_room);
 
-    // Closed gate never allows any surface.
     if matches!(posture, GatePosture::Closed) {
         assert!(!verdict.allowed);
         assert_eq!(verdict.cause, Cause::Closed);
         assert!(!decision.allowed());
     }
 
-    // Published policy invariants.
     if let GatePosture::Published {
         browser_access,
         revision,
@@ -54,32 +50,26 @@ fn proof_enforcement_mode_precedence_and_fail_closed() {
         assert_eq!(verdict.revision, revision.get());
         assert!(verdict.needs_record);
 
-        // BrowserAccess::Off never allows any surface.
         if browser_access == BrowserAccess::Off {
             assert!(!verdict.allowed);
             assert!(!decision.allowed());
         }
-        // BrowserAccess::ReadOnly never allows Download.
         if browser_access == BrowserAccess::ReadOnly && surface == Surface::Download {
             assert!(!verdict.allowed);
             assert!(!decision.allowed());
         }
-        // Unmatched host never allows under a published policy.
         if !allowlist_matches {
             assert!(!verdict.allowed);
             assert!(!decision.allowed());
         }
     }
 
-    // Fail-closed audit cap: whenever a record is required and there is no room,
-    // the final decision MUST deny.
     if verdict.needs_record && !audit_has_room {
         assert!(!decision.allowed());
         assert!(!decision.recorded());
         assert!(!decision.message().is_empty());
     }
 
-    // Denied decisions always carry a non-empty message; allowed decisions carry empty message.
     assert_eq!(decision.allowed(), decision.message().is_empty());
 
     kani::cover!(decision.allowed() && decision.recorded());
@@ -136,7 +126,6 @@ fn proof_restricting_browser_access_never_loosens_enforcement() {
         audit_has_room,
     );
 
-    // If the more-restrictive combined mode allows a surface, both constituent modes must allow it.
     if d_combined.allowed() {
         assert!(d1.allowed());
         assert!(d2.allowed());

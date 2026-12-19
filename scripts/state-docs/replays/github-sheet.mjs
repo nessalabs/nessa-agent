@@ -106,9 +106,7 @@ function stepWith(reducer) {
       }
     }
 
-    throw new Error(
-      `Unmapped GithubSheet transition: ${JSON.stringify({ prev, next })}`,
-    )
+    throw new Error(`Unmapped GithubSheet transition: ${JSON.stringify({ prev, next })}`)
   }
 }
 

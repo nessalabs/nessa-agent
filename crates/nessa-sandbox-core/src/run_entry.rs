@@ -1,5 +1,3 @@
-//! Pure single-entry run state machine, frame gating, stop tightening, and byte/sequence accounting.
-
 pub const MAX_UNACKED_INPUT_BYTES: u64 = 4 * 1024 * 1024;
 pub const MAX_KEPT_REPORTS: usize = 256;
 pub const MAX_ABANDONED: usize = 64;
@@ -60,10 +58,7 @@ pub enum LostCore<C> {
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum EndedCore<C, R, T> {
     NeverLaunched,
-    Exited {
-        cleanup: C,
-        workspace_changed: bool,
-    },
+    Exited { cleanup: C, workspace_changed: bool },
     Refused(R),
     Task(T),
     Lost(LostCore<C>),
@@ -140,7 +135,6 @@ pub enum OutputDeliver {
 }
 
 impl OutputSeqCore {
-    /// Advance the reader acknowledgement cursor if `seq` is in `[read, next)`.
     pub fn advance_read(&mut self, seq: u64) -> bool {
         if seq >= self.next || seq < self.read {
             return false;
@@ -149,7 +143,6 @@ impl OutputSeqCore {
         true
     }
 
-    /// Process an incoming output sequence number, preserving monotonic `next` without overflow.
     pub fn deliver(&mut self, seq: u64) -> OutputDeliver {
         if self.closed {
             return OutputDeliver::AfterEnd;
@@ -169,7 +162,6 @@ impl OutputSeqCore {
     }
 }
 
-/// Returns whether adding `add_len` bytes keeps unacked input within `MAX_UNACKED_INPUT_BYTES`.
 #[must_use]
 pub fn can_buffer_input(current_bytes: u64, add_len: u64) -> bool {
     current_bytes.saturating_add(add_len) <= MAX_UNACKED_INPUT_BYTES
@@ -233,7 +225,6 @@ impl<K, C, R, T> RunEntryCore<K, C, R, T> {
         self.started && matches!(self.phase, PhaseCore::Live | PhaseCore::Stopping)
     }
 
-    /// Gate an incoming runner frame against this entry's key, epoch, and active phase.
     pub fn gate_frame(&self, frame_key: &K, frame_epoch: u64) -> Result<(), Dropped>
     where
         K: PartialEq,
@@ -250,7 +241,6 @@ impl<K, C, R, T> RunEntryCore<K, C, R, T> {
         Ok(())
     }
 
-    /// Transition an `Unlaunched` entry to `Queued`, `Launching`, or `Ended(Lost(Superseded))`.
     pub fn launch(
         &mut self,
         foreign: bool,
@@ -277,7 +267,6 @@ impl<K, C, R, T> RunEntryCore<K, C, R, T> {
         }
     }
 
-    /// Promote a `Queued` entry to `Launching` when its launch frame is dispatched.
     pub fn mark_queued_launching(&mut self) -> bool {
         if matches!(self.phase, PhaseCore::Queued) {
             self.phase = PhaseCore::Launching;
@@ -287,7 +276,6 @@ impl<K, C, R, T> RunEntryCore<K, C, R, T> {
         }
     }
 
-    /// Return an unstarted `Launching` entry to `Queued` if its launch frame was not sent.
     pub fn not_sent(&mut self, now_ms: u64) -> bool {
         if matches!(self.phase, PhaseCore::Launching) && !self.started {
             self.phase = PhaseCore::Queued;
@@ -298,7 +286,6 @@ impl<K, C, R, T> RunEntryCore<K, C, R, T> {
         }
     }
 
-    /// Record the runner's `Started` frame. Returns `false` if already started or inactive.
     pub fn started(&mut self) -> bool {
         if self.is_ended() || matches!(self.phase, PhaseCore::Unlaunched) || self.started {
             return false;
@@ -311,7 +298,6 @@ impl<K, C, R, T> RunEntryCore<K, C, R, T> {
         true
     }
 
-    /// Request stopping the entry, tightening any existing stop deadlines without overflow.
     pub fn stop(&mut self, ask: StopAsk, now_ms: u64, lost_after_ms: u64) -> StopOutcome {
         let stricter = match (&self.phase, self.stop) {
             (PhaseCore::Launching | PhaseCore::Live, _) => true,
@@ -343,7 +329,6 @@ impl<K, C, R, T> RunEntryCore<K, C, R, T> {
         StopOutcome::Stopping(ask)
     }
 
-    /// Mark the entry as let go and request an immediate zero-grace stop if still open.
     pub fn let_go(&mut self, now_ms: u64, lost_after_ms: u64) -> LetGoOutcome {
         if self.is_ended() {
             return LetGoOutcome::ForgetImmediately;
@@ -359,7 +344,6 @@ impl<K, C, R, T> RunEntryCore<K, C, R, T> {
         ))
     }
 
-    /// Reserve unacked input bytes for an active entry, enforcing `MAX_UNACKED_INPUT_BYTES`.
     pub fn reserve_input_bytes(&mut self, len: u64) -> Result<(), Refused> {
         if self.is_ended() || matches!(self.phase, PhaseCore::Unlaunched) {
             return Err(Refused::Closed);
@@ -371,12 +355,10 @@ impl<K, C, R, T> RunEntryCore<K, C, R, T> {
         Ok(())
     }
 
-    /// Release acknowledged input bytes without underflow.
     pub fn ack_input_bytes(&mut self, len: u64) {
         self.unacked_input_bytes = self.unacked_input_bytes.saturating_sub(len);
     }
 
-    /// Check whether this entry's per-entry stop or queue deadline has expired at `now_ms`.
     #[must_use]
     pub fn tick_deadline(&self, now_ms: u64, lost_after_ms: u64) -> Option<LostCore<C>> {
         if matches!(self.phase, PhaseCore::Stopping)
@@ -394,7 +376,6 @@ impl<K, C, R, T> RunEntryCore<K, C, R, T> {
         }
     }
 
-    /// Transition an open entry to terminal `PhaseCore::Ended`. Returns `None` if already ended.
     pub fn end(&mut self, ended: EndedCore<C, R, T>) -> Option<EndTransition> {
         if self.is_ended() {
             return None;
@@ -418,10 +399,7 @@ mod tests {
     #[test]
     fn ended_is_terminal_and_preserves_epoch() {
         let mut entry = TestEntry::new(EntryKind::Turn, 1, 42);
-        assert_eq!(
-            entry.launch(false, true, 100),
-            Ok(LaunchOutcome::Launching)
-        );
+        assert_eq!(entry.launch(false, true, 100), Ok(LaunchOutcome::Launching));
         assert!(entry.started());
         let ended = EndedCore::Exited {
             cleanup: true,

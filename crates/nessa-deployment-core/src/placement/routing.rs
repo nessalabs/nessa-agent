@@ -151,9 +151,9 @@ pub fn select_weighted_by<T>(
     weight_of: impl Fn(&T) -> u16,
     pick: u64,
 ) -> Option<usize> {
-    let total = items
-        .iter()
-        .fold(0u64, |acc, item| acc.saturating_add(u64::from(weight_of(item))));
+    let total = items.iter().fold(0u64, |acc, item| {
+        acc.saturating_add(u64::from(weight_of(item)))
+    });
     if total == 0 {
         return None;
     }

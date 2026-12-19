@@ -58,7 +58,10 @@ impl<'a> ReceiverDispatch<'a> {
     pub fn for_fence(ownership: &'a StageOwnership) -> Result<Self, PairingStoreError> {
         let record = ownership.current()?;
         // PairingRecord::cleanup_pending owns the Terminal/unsettled-stage relation.
-        if !can_dispatch_fence(record.cleanup_pending(), record.receiver_binding().is_some()) {
+        if !can_dispatch_fence(
+            record.cleanup_pending(),
+            record.receiver_binding().is_some(),
+        ) {
             return Err(PairingStoreError::Domain(PairingError::Ineligible));
         }
         let (receiver, paired_epoch) = record

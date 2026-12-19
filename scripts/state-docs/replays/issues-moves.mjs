@@ -89,9 +89,7 @@ function stepWith(ops) {
       const copy = ops.moveSettled(impl.copy, {
         issueId: String(settled.i),
         requestId: reqId,
-        ...(settled.st === "ok"
-          ? { issue: makeCard(String(settled.i), settled.v) }
-          : {}),
+        ...(settled.st === "ok" ? { issue: makeCard(String(settled.i), settled.v) } : {}),
       })
       return {
         action: `Answer:${settled.i}:${settled.st}`,
@@ -125,10 +123,7 @@ function stepWith(ops) {
       }
     }
 
-    if (
-      next.detail !== prev.detail ||
-      !isDeepStrictEqual(prev.dreads, next.dreads)
-    ) {
+    if (next.detail !== prev.detail || !isDeepStrictEqual(prev.dreads, next.dreads)) {
       const dropped = prev.dreads.find((s) => !next.dreads.includes(s))
       const readVer = dropped ?? next.detail
       const copy = ops.detailRead(impl.copy, {
@@ -142,9 +137,7 @@ function stepWith(ops) {
       }
     }
 
-    throw new Error(
-      `Unmapped IssuesMoves transition: ${JSON.stringify({ prev, next })}`,
-    )
+    throw new Error(`Unmapped IssuesMoves transition: ${JSON.stringify({ prev, next })}`)
   }
 }
 

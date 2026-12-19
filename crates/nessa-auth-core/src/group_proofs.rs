@@ -30,7 +30,6 @@ fn proof_check_group_structure_enforces_root_uniqueness_and_acyclicity() {
                 assert_eq!(groups[1].status, GroupStatus::Active);
             }
 
-            // No active self-loops or 2-cycles.
             if groups[0].status == GroupStatus::Active {
                 assert_ne!(groups[0].parent, Some(groups[0].id));
             }
@@ -38,8 +37,10 @@ fn proof_check_group_structure_enforces_root_uniqueness_and_acyclicity() {
                 assert_ne!(groups[1].parent, Some(groups[1].id));
             }
             if groups[0].status == GroupStatus::Active && groups[1].status == GroupStatus::Active {
-                assert!(!(groups[0].parent == Some(groups[1].id)
-                    && groups[1].parent == Some(groups[0].id)));
+                assert!(
+                    !(groups[0].parent == Some(groups[1].id)
+                        && groups[1].parent == Some(groups[0].id))
+                );
             }
 
             kani::cover!(

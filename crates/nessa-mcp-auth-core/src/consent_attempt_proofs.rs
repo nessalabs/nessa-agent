@@ -33,7 +33,6 @@ fn proof_deliver_is_single_use_and_browser_bound() {
             assert_eq!(*out_denied, denied);
             assert!(matches!(next, StageCore::Delivered { binder: b, .. } if b == binder));
 
-            // Single-use: a second delivery on the Delivered stage must always be refused.
             let second_arriving: Option<u8> = kani::any();
             let second_denied: bool = kani::any();
             let second = transition_deliver(
@@ -61,8 +60,14 @@ fn proof_deliver_is_single_use_and_browser_bound() {
         _ => panic!("unexpected transition_deliver outcome"),
     }
 
-    kani::cover!(matches!(first, DeliverTransition::Accepted { denied: false, .. }));
-    kani::cover!(matches!(first, DeliverTransition::Accepted { denied: true, .. }));
+    kani::cover!(matches!(
+        first,
+        DeliverTransition::Accepted { denied: false, .. }
+    ));
+    kani::cover!(matches!(
+        first,
+        DeliverTransition::Accepted { denied: true, .. }
+    ));
     kani::cover!(matches!(
         first,
         DeliverTransition::Discard {

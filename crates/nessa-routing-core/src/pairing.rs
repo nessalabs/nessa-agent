@@ -1,7 +1,3 @@
-//! Pure pairing activation, owner-phone staging, receiver dispatch, and failure
-//! recurrence decisions.
-
-/// Pure pairing lifecycle phase used for activation and dispatch routing.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PairingPhaseKind {
     Available,
@@ -12,18 +8,13 @@ pub enum PairingPhaseKind {
     Terminal,
 }
 
-/// How an approved pairing record should proceed during activation.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActivationPlan {
-    /// Already Active and marked same-person: retry grant-store link publication.
     RetrySamePersonLink,
-    /// Continue activation; `needs_stage` is true only when still in `Approved`.
     Activate { needs_stage: bool },
-    /// Return the canonical record as-is without staging or publishing.
     ReturnReceipt,
 }
 
-/// Decide how `activate_approved` handles a canonical pairing record.
 pub const fn plan_activation(phase: PairingPhaseKind, same_person: bool) -> ActivationPlan {
     match phase {
         PairingPhaseKind::Active if same_person => ActivationPlan::RetrySamePersonLink,
@@ -36,18 +27,13 @@ pub const fn plan_activation(phase: PairingPhaseKind, same_person: bool) -> Acti
     }
 }
 
-/// Whether owner-phone authorization needs to reuse or mint fresh stage identities.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum OwnerPhoneStagePlan {
-    /// The record is still `Approved` and the first commit already minted a stage.
     ReuseStaged,
-    /// The record is still `Approved` and needs a fresh stage minted now.
     MintStage,
-    /// The record is not `Approved`; do not draw from the generator.
     NoStageNeeded,
 }
 
-/// Decide whether owner-phone activation reuses, mints, or skips stage identities.
 pub const fn plan_owner_phone_stage(
     phase: PairingPhaseKind,
     has_staged_fresh: bool,
@@ -59,17 +45,14 @@ pub const fn plan_owner_phone_stage(
     }
 }
 
-/// Whether a staged record may dispatch an original receiver `pair` call.
 pub const fn can_dispatch_pair(phase: PairingPhaseKind, has_receiver_binding: bool) -> bool {
     matches!(phase, PairingPhaseKind::Staging) && !has_receiver_binding
 }
 
-/// Whether an ended stage may dispatch a receiver `fence` call.
 pub const fn can_dispatch_fence(cleanup_pending: bool, has_receiver_binding: bool) -> bool {
     cleanup_pending && has_receiver_binding
 }
 
-/// Pure classification of pairing store errors for recurrence decisions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum StoreErrorKind {
     GatewayKeyHistoryExists,
@@ -92,7 +75,6 @@ pub enum StoreErrorKind {
     PrivateStateTransient,
 }
 
-/// Pure classification of receiver authority errors for recurrence decisions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ReceiverErrorKind {
     Conflict,
@@ -102,7 +84,6 @@ pub enum ReceiverErrorKind {
     Unavailable,
 }
 
-/// Pure classification of owner access refusals for recurrence decisions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum AccessRefusalKind {
     Denied,
@@ -113,7 +94,6 @@ pub enum AccessRefusalKind {
     InactiveMembership,
 }
 
-/// Pure classification of an activation failure for retryability decisions.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum ActivationFailureKind {
     Access(Option<AccessRefusalKind>),
@@ -126,7 +106,6 @@ pub enum ActivationFailureKind {
     CleanupReceiver(ReceiverErrorKind),
 }
 
-/// Whether a registry failure refuses the same way on the same records.
 pub const fn store_error_recurs(kind: StoreErrorKind) -> bool {
     matches!(
         kind,
@@ -145,7 +124,6 @@ pub const fn store_error_recurs(kind: StoreErrorKind) -> bool {
     )
 }
 
-/// Whether a receiver-authority failure refuses the same way on the same journal.
 pub const fn receiver_error_recurs(kind: ReceiverErrorKind) -> bool {
     matches!(
         kind,
@@ -156,7 +134,6 @@ pub const fn receiver_error_recurs(kind: ReceiverErrorKind) -> bool {
     )
 }
 
-/// Whether an owner authorization failure cannot clear without a new pairing.
 pub const fn access_refusal_recurs(refusal: Option<AccessRefusalKind>) -> bool {
     matches!(
         refusal,
@@ -169,8 +146,6 @@ pub const fn access_refusal_recurs(refusal: Option<AccessRefusalKind>) -> bool {
     )
 }
 
-/// Whether approving again can finish activation, derived from the single
-/// recurrence classifier so approval and cleanup restart policies cannot disagree.
 pub const fn activation_failure_retryable(kind: ActivationFailureKind) -> bool {
     !match kind {
         ActivationFailureKind::Access(refusal) => access_refusal_recurs(refusal),

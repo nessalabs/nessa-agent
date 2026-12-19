@@ -1,8 +1,5 @@
 import { isDeepStrictEqual } from "node:util"
-import {
-  nothingToDo,
-  offerPlan,
-} from "../../../src/desktop/org-link/model/offer-plan.ts"
+import { nothingToDo, offerPlan } from "../../../src/desktop/org-link/model/offer-plan.ts"
 
 const SPEC = "docs/state/tla/services/desktop/workspace/OrgOfferKeeper.tla"
 const CONFIG = "docs/state/tla/services/desktop/workspace/OrgOfferKeeper.cfg"
@@ -50,6 +47,8 @@ function actionName(prev, next) {
     if (prev.pc[w] === "act" && next.offers.length < prev.offers.length) {
       return `Withdraw:${w}`
     }
+    if (prev.pc[w] === "act" && next.pc[w] === "idle") return `ActDone:${w}`
+    if (prev.pc[w] === "act") return `Act:${w}`
   }
   throw new Error(`Unmapped OrgOfferKeeper transition: ${JSON.stringify({ prev, next })}`)
 }
@@ -65,7 +64,9 @@ function observeWith(planFn) {
       )
       windows[w] = {
         post: plan.post.map((subject) => subject.id).sort(),
-        withdraw: plan.withdraw.map((id) => Number.parseInt(id, 10)).sort((a, b) => a - b),
+        withdraw: plan.withdraw
+          .map((id) => Number.parseInt(id, 10))
+          .sort((a, b) => a - b),
         after: nothingToDo(plan) ? "idle" : "act",
       }
     }

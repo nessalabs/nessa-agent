@@ -1,5 +1,3 @@
-//! Organization directory and sharing rules.
-
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum DirectoryListing {

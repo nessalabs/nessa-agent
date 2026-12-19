@@ -14,11 +14,9 @@ fn proof_freshness_overflow_safe_and_monotone() {
     let fresh_t1 = is_fresh(issued_at_ms, max_age_ms, t1);
     let fresh_t2 = is_fresh(issued_at_ms, max_age_ms, t2);
 
-    // Once stale at t1, never becomes fresh again at any later t2 >= t1.
     if !fresh_t1 {
         assert!(!fresh_t2);
     }
-    // Any timestamp at or before issuance has zero saturating age and is fresh.
     if t1 <= issued_at_ms {
         assert!(fresh_t1);
     }

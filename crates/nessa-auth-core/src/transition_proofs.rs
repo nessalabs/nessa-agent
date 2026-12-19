@@ -59,9 +59,7 @@ fn proof_revocation_monotonicity_and_idempotence() {
             assert!(changed);
             assert!(t1 >= issued_at);
             assert_eq!(lifecycle.revoked_at, Some(t1));
-            // Once revoked, never valid at any timestamp (even before t1).
             assert!(!lifecycle.is_valid_at(probe));
-            // Second revocation is always a no-op and preserves t1, even if t2 < issued_at.
             assert_eq!(lifecycle.record_revocation(t2), Ok(false));
             assert_eq!(lifecycle.revoked_at, Some(t1));
 
@@ -116,7 +114,6 @@ fn proof_supersession_clamps_and_produces_valid_transition() {
     );
     assert!(transition.is_ok());
 
-    // Subsequent supersession is a no-op preserving the original revocation instant.
     assert_eq!(lifecycle.record_supersession(at2), None);
     assert_eq!(lifecycle.revoked_at, Some(at.max(issued_at)));
 
@@ -133,14 +130,8 @@ fn proof_transition_validation_invariants() {
     let initiator: InitiatorCore<u8> = kani::any();
     let at: u64 = kani::any();
 
-    let result = CredentialTransitionCore::new(
-        cred_id,
-        before,
-        after,
-        cause.clone(),
-        initiator.clone(),
-        at,
-    );
+    let result =
+        CredentialTransitionCore::new(cred_id, before, after, cause.clone(), initiator.clone(), at);
 
     match result {
         Ok(transition) => {

@@ -113,7 +113,6 @@ fn proof_unoffered_agent_and_model_always_refused() {
         assert_eq!(model_offer, Ok(()));
     }
 
-    // Whole-list discovery without direct match, alias, or override is always refused.
     if !listed_directly && matched_alias.is_none() && is_whole_list && !added_by_override {
         assert_eq!(status, ModelOfferStatus::Unoffered);
         assert!(model_offer.is_err());

@@ -36,8 +36,6 @@ pub struct Display {
     pub update_command: PlatformText,
 }
 
-/// Pure, zero-dependency SemVer core with SemVer 2.0.0 §11 precedence:
-/// major -> minor -> patch -> final release (`None`) > pre-release (`Some(n)`).
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct SemverCore {
@@ -242,11 +240,26 @@ mod tests {
         let above = SemverCore::release(2, 1, 0);
         let below = SemverCore::release(0, 9, 0);
 
-        assert_eq!(evaluate_band(&min, &max, false, &[blocked], &blocked), BandFit::Blocked);
-        assert_eq!(evaluate_band(&min, &max, false, &[blocked], &below), BandFit::Below);
-        assert_eq!(evaluate_band(&min, &max, false, &[blocked], &mid), BandFit::InBand);
-        assert_eq!(evaluate_band(&min, &max, false, &[blocked], &above), BandFit::AboveTested);
-        assert_eq!(evaluate_band(&min, &max, true, &[blocked], &above), BandFit::AboveEnforced);
+        assert_eq!(
+            evaluate_band(&min, &max, false, &[blocked], &blocked),
+            BandFit::Blocked
+        );
+        assert_eq!(
+            evaluate_band(&min, &max, false, &[blocked], &below),
+            BandFit::Below
+        );
+        assert_eq!(
+            evaluate_band(&min, &max, false, &[blocked], &mid),
+            BandFit::InBand
+        );
+        assert_eq!(
+            evaluate_band(&min, &max, false, &[blocked], &above),
+            BandFit::AboveTested
+        );
+        assert_eq!(
+            evaluate_band(&min, &max, true, &[blocked], &above),
+            BandFit::AboveEnforced
+        );
     }
 
     #[test]
@@ -260,10 +273,7 @@ mod tests {
         };
         let tightening = RuntimeTighteningCore {
             min_cli_version: Some(SemverCore::release(1, 5, 0)),
-            blocked_cli_versions: vec![
-                SemverCore::release(1, 1, 0),
-                SemverCore::release(1, 6, 0),
-            ],
+            blocked_cli_versions: vec![SemverCore::release(1, 1, 0), SemverCore::release(1, 6, 0)],
         };
         assert_eq!(tighten_band(&mut band, &tightening), Ok(()));
         assert_eq!(band.min_cli_version, SemverCore::release(1, 5, 0));

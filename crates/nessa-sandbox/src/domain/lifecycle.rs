@@ -139,6 +139,8 @@ pub fn orphans<'a>(record: Option<&SandboxRecord>, listed: &'a [Listed]) -> Vec<
     let serving = record.and_then(|rec| core::serving_key(&rec.to_core()));
     listed
         .iter()
-        .filter(|instance| core::is_orphan(serving.as_ref(), &instance.key.to_core(), instance.state))
+        .filter(|instance| {
+            core::is_orphan(serving.as_ref(), &instance.key.to_core(), instance.state)
+        })
         .collect()
 }

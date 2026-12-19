@@ -24,7 +24,6 @@ fn proof_webhook_delivery_retry_monotonicity_and_overflow_safety() {
     let t1: u64 = kani::any();
     let obs = any_observation();
 
-    // Retry delays are strictly increasing for attempts 1..MAX_ATTEMPTS and None outside.
     assert_eq!(retry_delay_ms(0), None);
     assert_eq!(retry_delay_ms(MAX_ATTEMPTS), None);
     let d1 = retry_delay_ms(1).unwrap();
@@ -37,14 +36,20 @@ fn proof_webhook_delivery_retry_monotonicity_and_overflow_safety() {
     assert_eq!(queued.attempts(), 0);
     assert_eq!(queued.timestamp_ms(), None);
     assert_eq!(
-        DeliveryState::restore(epoch, queued.phase(), queued.attempts(), queued.timestamp_ms()),
+        DeliveryState::restore(
+            epoch,
+            queued.phase(),
+            queued.attempts(),
+            queued.timestamp_ms()
+        ),
         Ok(queued)
     );
 
-    // Wrong epoch is always refused.
-    assert_eq!(queued.admit(wrong_epoch, t0), Err(DeliveryError::WrongEpoch));
+    assert_eq!(
+        queued.admit(wrong_epoch, t0),
+        Err(DeliveryError::WrongEpoch)
+    );
 
-    // Admit increments attempts by 1 and pins timestamp_ms.
     let sending = queued.admit(epoch, t0).expect("queued delivery admits");
     assert_eq!(sending.phase(), Phase::Sending);
     assert_eq!(sending.attempts(), 1);
@@ -59,7 +64,6 @@ fn proof_webhook_delivery_retry_monotonicity_and_overflow_safety() {
         Ok(sending)
     );
 
-    // Observe the live attempt.
     match sending.observed(obs, t1) {
         Ok(next) => {
             assert_eq!(next.attempts(), sending.attempts());
@@ -73,20 +77,17 @@ fn proof_webhook_delivery_retry_monotonicity_and_overflow_safety() {
                     assert_eq!(obs, Observation::Retryable);
                     assert_eq!(due_at_ms, t1 + d1);
                     assert!(due_at_ms > t1);
-                    // Premature admission is rejected.
                     let early: u64 = kani::any();
                     if early < due_at_ms {
                         assert_eq!(next.admit(epoch, early), Err(DeliveryError::NotReady));
                         kani::cover!(true);
                     }
-                    // Admission at or after due_at_ms preserves original timestamp_ms and increments attempts.
                     let retry_sending = next.admit(epoch, due_at_ms).expect("due retry admits");
                     assert_eq!(retry_sending.attempts(), 2);
                     assert_eq!(retry_sending.timestamp_ms(), Some(t0));
                     kani::cover!(true);
                 }
                 Phase::Terminal(_) => {
-                    // Terminal phases are absorbing.
                     assert_eq!(next.admit(epoch, t1), Err(DeliveryError::NotReady));
                     assert_eq!(
                         next.observed(obs, t1),
@@ -110,7 +111,6 @@ fn proof_webhook_delivery_retry_monotonicity_and_overflow_safety() {
         Err(_) => panic!("valid Sending observation only fails on TimeOverflow"),
     }
 
-    // Restart recovery turns Sending into Terminal(Unknown) while preserving attempts & timestamp.
     let recovered = sending.recovered();
     assert_eq!(recovered.phase(), Phase::Terminal(Outcome::Unknown));
     assert_eq!(recovered.attempts(), 1);
@@ -145,28 +145,27 @@ fn proof_webhook_registration_lifecycle_monotonic_and_first_cause() {
 
     let active: RegistrationLifecycleCore<u8> = RegistrationLifecycleCore::active();
     assert!(active.retains_queued());
-    assert_eq!(active.stop_observed(), Err(LifecycleError::ObservationRequired));
+    assert_eq!(
+        active.stop_observed(),
+        Err(LifecycleError::ObservationRequired)
+    );
 
-    // Path 1: Active -> ExpiryObserved -> Stopped (via revoke or stop_observed) keeps first expiry fact.
     let (observed, change1) = active.observe_expiry(|| fact_expiry);
     assert_eq!(observed.phase(), RegistrationPhase::ExpiryObserved);
     assert!(observed.retains_queued());
     assert!(change1.is_some());
     assert_eq!(observed.observation(), Some(&fact_expiry));
 
-    // Repeated expiry observation is a no-op and keeps first fact.
     let (observed_again, change_dup) = observed.observe_expiry(|| fact_second_expiry);
     assert_eq!(observed_again, observed);
     assert!(change_dup.is_none());
 
-    // Revocation after expiry keeps the original expiry fact.
     let (stopped_from_revoke, change_stop) = observed.stop_revoked(|| fact_revoked);
     assert_eq!(stopped_from_revoke.phase(), RegistrationPhase::Stopped);
     assert!(!stopped_from_revoke.retains_queued());
     assert!(change_stop.is_some());
     assert_eq!(stopped_from_revoke.stopped(), Some(&fact_expiry));
 
-    // Stopped is absorbing.
     let (after_exp, c1) = stopped_from_revoke.observe_expiry(|| fact_second_expiry);
     let (after_rev, c2) = stopped_from_revoke.stop_revoked(|| fact_revoked);
     let (after_obs, c3) = stopped_from_revoke.stop_observed().unwrap();
@@ -175,7 +174,6 @@ fn proof_webhook_registration_lifecycle_monotonic_and_first_cause() {
     assert_eq!(after_obs, stopped_from_revoke);
     assert!(c1.is_none() && c2.is_none() && c3.is_none());
 
-    // Path 2: Active -> Stopped directly via revocation records the revocation fact.
     let (direct_stopped, change_direct) = active.stop_revoked(|| fact_revoked);
     assert_eq!(direct_stopped.phase(), RegistrationPhase::Stopped);
     assert!(!direct_stopped.retains_queued());
@@ -208,7 +206,6 @@ fn proof_webhook_cursor_monotonicity_and_overflow_safety() {
         None
     };
 
-    // Position check never overflows and requires position == expected_after + 1 >= 1.
     let pos_ok = check_queue_position(expected_after, position);
     if expected_after == u64::MAX {
         assert_eq!(pos_ok, Err(CursorError::Invalid));
@@ -222,7 +219,6 @@ fn proof_webhook_cursor_monotonicity_and_overflow_safety() {
         assert_eq!(pos_ok, Err(CursorError::Invalid));
     }
 
-    // Phase 1 (pre-dedup): reset freeze, capture/reset correlation, and source-replacement detection.
     let source_decision = evaluate_cursor_source_for_queue(
         current,
         same_source,
@@ -262,7 +258,6 @@ fn proof_webhook_cursor_monotonicity_and_overflow_safety() {
         }
     }
 
-    // Phase 2 (post-dedup): strict contiguous advance, CAS, reset freeze, and capacity bound.
     let advance_decision = evaluate_cursor_advance_for_queue(
         current,
         expected_after,
@@ -306,7 +301,6 @@ fn proof_webhook_cursor_monotonicity_and_overflow_safety() {
         }
     }
 
-    // source_after never rewinds or ignores reset_required.
     match evaluate_source_after(current, same_source) {
         Ok(SourceAfterDecision::ResumeAt(pos)) => match current {
             None => assert_eq!(pos, 0),

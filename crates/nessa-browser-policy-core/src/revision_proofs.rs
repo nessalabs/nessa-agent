@@ -6,16 +6,13 @@ fn proof_revision_order_and_strict_monotonicity() {
     let b: PolicyRevision = kani::any();
     let c: PolicyRevision = kani::any();
 
-    // Irreflexive.
     assert!(!a.is_later_than(a));
 
-    // Asymmetric.
     if a.is_later_than(b) {
         assert!(!b.is_later_than(a));
         assert!(a > b);
     }
 
-    // Transitive.
     if b.is_later_than(a) && c.is_later_than(b) {
         assert!(c.is_later_than(a));
         assert!(c.get() > a.get());
@@ -52,7 +49,6 @@ fn proof_revision_fencing_never_accepts_stale_same_source() {
         if next_rev <= cur_rev {
             assert!(!accepted);
         }
-        // Any two-step accepted sequence on the same source is strictly increasing.
         if accepted && can_install_revision(Some((&next_source, next_rev)), &next_source, third_rev)
         {
             assert!(third_rev.get() > next_rev.get());

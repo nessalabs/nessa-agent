@@ -66,12 +66,10 @@ fn proof_lease_single_leader_per_term_and_fencing() {
 
     let deadline = t1.saturating_add(ttl);
     if t2 < deadline {
-        // Active lease: single leader per term.
         assert!(lease.holds(&r1, e1, t2));
         assert!(!lease.holds(&r2, e1, t2));
         assert_eq!(lease.active_holder(t2), Some(&r1));
 
-        // Second replica cannot acquire, cannot release, and keep_alive reports Lost(Some(r1)).
         assert!(matches!(lease.acquire(r2, t2, ttl), Ok(None)));
         assert!(!lease.release(&r2, e1));
         assert_eq!(
@@ -83,7 +81,6 @@ fn proof_lease_single_leader_per_term_and_fencing() {
     }
 
     if t3 >= deadline {
-        // After expiry, r1 no longer holds the lease and keep_alive reports Expired.
         assert!(!lease.holds(&r1, e1, t3));
         assert_eq!(
             lease.keep_alive(&r1, e1, t3, ttl),
@@ -92,7 +89,6 @@ fn proof_lease_single_leader_per_term_and_fencing() {
             }
         );
 
-        // r2 can take over with a strictly higher epoch if not exhausted.
         if e1.get() < u64::MAX {
             let e2 = lease
                 .acquire(r2, t3, ttl)
@@ -100,7 +96,6 @@ fn proof_lease_single_leader_per_term_and_fencing() {
                 .expect("expired lease must allow takeover");
             assert!(e2 > e1);
             assert_eq!(e2.get(), e1.get() + 1);
-            // Deposed r1 cannot release r2's lease.
             assert!(!lease.release(&r1, e1));
             if ttl > 0 && t3 < u64::MAX {
                 assert!(lease.holds(&r2, e2, t3));

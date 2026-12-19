@@ -211,7 +211,6 @@ impl<ServerId, Text, Scopes: Default> ServerAuthCore<ServerId, Text, Scopes> {
 }
 
 impl<ServerId, Text, Scopes> ServerAuthCore<ServerId, Text, Scopes> {
-
     /// What a bearer call may do with this record against `resource` at `now_ms`.
     pub fn admission<R>(&self, now_ms: u64, resource: &R) -> Admission
     where
@@ -342,10 +341,7 @@ impl<ServerId: Clone, Text: Clone + PartialEq, Scopes: Clone>
     ServerAuthCore<ServerId, Text, Scopes>
 {
     /// The next value after `command`, and the effects that follow it.
-    pub fn step(
-        &self,
-        command: CommandCore<Text, Scopes>,
-    ) -> DecisionCore<ServerId, Text, Scopes> {
+    pub fn step(&self, command: CommandCore<Text, Scopes>) -> DecisionCore<ServerId, Text, Scopes> {
         let result = self.step_core(command);
         DecisionCore {
             auth: result.auth,
@@ -504,7 +500,10 @@ impl<ServerId: Clone, Text: Clone + PartialEq, Scopes: Clone>
         }
     }
 
-    fn discovery_failed(&self, unsupported_registration: bool) -> StepResult<ServerId, Text, Scopes> {
+    fn discovery_failed(
+        &self,
+        unsupported_registration: bool,
+    ) -> StepResult<ServerId, Text, Scopes> {
         if !matches!(self.phase, Phase::Discovering { .. }) {
             return self.same(Refusal::Stale);
         }
@@ -863,7 +862,10 @@ impl<ServerId: Clone, Text: Clone + PartialEq, Scopes: Clone>
         }
     }
 
-    fn remote_observed(&self, observation: RemoteObservation) -> StepResult<ServerId, Text, Scopes> {
+    fn remote_observed(
+        &self,
+        observation: RemoteObservation,
+    ) -> StepResult<ServerId, Text, Scopes> {
         match self.phase {
             Phase::Revoking {
                 cause,

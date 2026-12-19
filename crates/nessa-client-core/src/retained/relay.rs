@@ -53,8 +53,8 @@ pub(crate) fn race<T: Send + 'static>(
 }
 
 fn duration_ms_ceil(duration: Duration) -> IoResult<u64> {
-    let millis = u64::try_from(duration.as_millis())
-        .map_err(|_| Error::from(ErrorKind::InvalidInput))?;
+    let millis =
+        u64::try_from(duration.as_millis()).map_err(|_| Error::from(ErrorKind::InvalidInput))?;
     if !duration.is_zero() && millis == 0 {
         Ok(1)
     } else {
@@ -119,7 +119,6 @@ pub(super) fn dial_with_relay<T: Send + 'static>(
                             return Err(failed(source, relay_error, direct_error));
                         }
                     }
-                    // Our own sender is held, so the channel is never disconnected.
                     Err(RecvTimeoutError::Timeout | RecvTimeoutError::Disconnected) => {}
                 }
             }

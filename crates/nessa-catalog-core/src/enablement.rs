@@ -40,7 +40,8 @@ pub fn decide_enablement<D: PartialEq + Clone>(
 ) -> Result<EnablementDecision<D>, EnablementDecisionRefusal<D>> {
     match request {
         EnablementRequestCore::Enable { launch_digest } => {
-            let current = current_launch_digest.ok_or(EnablementDecisionRefusal::NotCatalogAgent)?;
+            let current =
+                current_launch_digest.ok_or(EnablementDecisionRefusal::NotCatalogAgent)?;
             if current != launch_digest {
                 return Err(EnablementDecisionRefusal::LaunchChanged {
                     current: current.clone(),
@@ -200,7 +201,10 @@ mod tests {
             decide_agent_offer(true, true, Some(&1u8), Some(&2u8)),
             Err(OfferRefusal::AgentLaunchChanged)
         );
-        assert_eq!(decide_agent_offer(true, true, Some(&1u8), Some(&1u8)), Ok(()));
+        assert_eq!(
+            decide_agent_offer(true, true, Some(&1u8), Some(&1u8)),
+            Ok(())
+        );
         assert_eq!(
             decide_model_offer(false, false),
             Err(OfferRefusal::ModelNotInCatalog)

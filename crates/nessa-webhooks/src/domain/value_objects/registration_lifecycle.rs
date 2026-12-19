@@ -42,8 +42,8 @@ impl StopObservation {
     }
 }
 
-pub use nessa_routing_core::webhooks::{LifecycleError, RegistrationPhase};
 use nessa_routing_core::webhooks::{LifecycleChangeCore, RegistrationLifecycleCore};
+pub use nessa_routing_core::webhooks::{LifecycleError, RegistrationPhase};
 
 /// Validated replacement value. An observed expiry and a completed stop retain
 /// the same original fact; neither a later reader nor cleanup changes it.
@@ -115,7 +115,10 @@ impl RegistrationLifecycle {
                 at_ms,
             )
         });
-        (Self { inner }, change.map(|inner| LifecycleChange { inner }))
+        (
+            Self { inner },
+            change.map(|inner| LifecycleChange { inner }),
+        )
     }
     /// Revocation supplies its actual actor/cause and local observation time.
     /// The original Auth command times remain in the retained record. A prior expiry fact wins
@@ -126,14 +129,20 @@ impl RegistrationLifecycle {
         cause: RevocationCause,
         at_ms: u64,
     ) -> (Self, Option<LifecycleChange>) {
-        let (inner, change) = self.inner.stop_revoked(|| {
-            StopObservation::new(StopReason::Revoked { initiator, cause }, at_ms)
-        });
-        (Self { inner }, change.map(|inner| LifecycleChange { inner }))
+        let (inner, change) = self
+            .inner
+            .stop_revoked(|| StopObservation::new(StopReason::Revoked { initiator, cause }, at_ms));
+        (
+            Self { inner },
+            change.map(|inner| LifecycleChange { inner }),
+        )
     }
     /// Expiry must first have an acknowledged original observation.
     pub fn stop_observed(&self) -> Result<(Self, Option<LifecycleChange>), LifecycleError> {
         let (inner, change) = self.inner.stop_observed()?;
-        Ok((Self { inner }, change.map(|inner| LifecycleChange { inner })))
+        Ok((
+            Self { inner },
+            change.map(|inner| LifecycleChange { inner }),
+        ))
     }
 }

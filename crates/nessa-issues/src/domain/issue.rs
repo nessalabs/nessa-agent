@@ -2,9 +2,7 @@ use super::{
     Actor, Description, ExternalIssue, IssueId, IssueNumber, Labels, Priority, ProjectId, Status,
     ThreadId, Title,
 };
-use nessa_issues_core::lifecycle::{
-    can_add_link, next_version, IssueRosterCore, RosterTransition,
-};
+use nessa_issues_core::lifecycle::{can_add_link, next_version, IssueRosterCore, RosterTransition};
 pub use nessa_issues_core::lifecycle::{
     AgentMove, AssignmentId, EndReason, IssueRefusal, PersonMove, Role, Tally,
 };
@@ -329,9 +327,9 @@ impl Issue {
         thread: ThreadId,
         now: i64,
     ) -> Result<Change, IssueRefusal> {
-        let tr =
-            self.roster()
-                .add_helper(base, thread.clone(), u64::try_from(now).unwrap_or(0))?;
+        let tr = self
+            .roster()
+            .add_helper(base, thread.clone(), u64::try_from(now).unwrap_or(0))?;
         let events = vec![IssueEvent::HelperAdded { thread }];
         Ok(self.apply_roster_transition(tr, now, events))
     }

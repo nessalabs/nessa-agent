@@ -25,7 +25,6 @@ fn proof_leave_start_overflow_safe_and_repeat_idempotent() {
                     .and_then(|sum| sum.checked_add(margin1)),
                 Some(due_at_ms.get())
             );
-            // Repeat leave is idempotent and preserves the stamped due time.
             let (after2, dec2) = after1.apply_start(t2, max_age2, margin2);
             assert_eq!(dec2, StartLeaveDecision::AlreadyLeaving);
             assert_eq!(after2, after1);
@@ -68,9 +67,7 @@ fn proof_leave_finish_gate_never_completes_early() {
         }
         FinishLeaveDecision::NotDue => {
             assert_eq!(status.state, OrgState::Leaving);
-            assert!(status
-                .leave_due_at_ms
-                .is_none_or(|due| now_ms <= due.get()));
+            assert!(status.leave_due_at_ms.is_none_or(|due| now_ms <= due.get()));
             assert_eq!(after, status);
         }
         FinishLeaveDecision::NotLeaving => {

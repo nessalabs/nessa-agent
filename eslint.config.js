@@ -385,10 +385,18 @@ export default tseslint.config(
             ...tauriSeam["no-restricted-imports"][1].patterns,
             {
               group: ["node:*"],
-              message: "Domain model files must be pure and cannot import Node built-ins.",
+              message:
+                "Domain model files must be pure and cannot import Node built-ins.",
             },
             {
-              group: ["**/ui", "**/ui/*", "**/ui/**", "**/adapters", "**/adapters/*", "**/adapters/**"],
+              group: [
+                "**/ui",
+                "**/ui/*",
+                "**/ui/**",
+                "**/adapters",
+                "**/adapters/*",
+                "**/adapters/**",
+              ],
               message: "Domain model files cannot depend on ui/ or adapters/.",
             },
           ],

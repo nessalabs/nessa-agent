@@ -29,7 +29,10 @@ mod tests {
         assert_eq!(low.get(), 0);
         assert_eq!(high.get(), u64::MAX);
         assert!(low < high);
-        assert_eq!(Applied::Committed(low), Applied::Committed(Revision::new(0)));
+        assert_eq!(
+            Applied::Committed(low),
+            Applied::Committed(Revision::new(0))
+        );
         assert_ne!(Applied::Conflict, Applied::Deposed);
     }
 }

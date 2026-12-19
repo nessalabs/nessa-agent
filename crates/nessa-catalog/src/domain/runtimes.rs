@@ -1,8 +1,8 @@
-pub use nessa_catalog_core::runtimes::{
-    Display, Platform, PlatformPaths, PlatformText, MAX_BLOCKED_VERSIONS,
-};
 use nessa_catalog_core::runtimes::{
     tighten_band, BandAdapterCore, BandCore, BandTightenError, RuntimeTighteningCore,
+};
+pub use nessa_catalog_core::runtimes::{
+    Display, Platform, PlatformPaths, PlatformText, MAX_BLOCKED_VERSIONS,
 };
 use nessa_types::agents::{AgentId, AgentRegistry};
 use regex::Regex;

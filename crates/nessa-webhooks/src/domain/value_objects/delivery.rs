@@ -1,7 +1,5 @@
-pub use nessa_routing_core::webhooks::{
-    DeliveryError, Observation, Outcome, Phase, MAX_ATTEMPTS,
-};
 use nessa_routing_core::webhooks::DeliveryState;
+pub use nessa_routing_core::webhooks::{DeliveryError, Observation, Outcome, Phase, MAX_ATTEMPTS};
 use uuid::Uuid;
 
 /// Immutable delivery value. A transition returns the replacement to save;

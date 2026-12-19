@@ -20,13 +20,10 @@ fn proof_plan_turn_cut_in_bounds() {
     let len: usize = kani::any();
     kani::assume(len <= 3);
 
-    let mut parts = [
-        PartMeta {
-            is_tool: false,
-            text_len: 0,
-        };
-        3
-    ];
+    let mut parts = [PartMeta {
+        is_tool: false,
+        text_len: 0,
+    }; 3];
     for p in &mut parts {
         p.is_tool = kani::any();
         p.text_len = kani::any();
@@ -116,7 +113,10 @@ fn proof_classify_cut_invariants() {
     assert_eq!(flags.earlier, slice.first() == Some(&0));
     let has_gap = slice.iter().enumerate().any(|(i, &at)| at != i);
     assert_eq!(flags.truncated, has_gap);
-    kani::cover!(flags.earlier && !flags.truncated, "contiguous prefix eviction");
+    kani::cover!(
+        flags.earlier && !flags.truncated,
+        "contiguous prefix eviction"
+    );
     kani::cover!(flags.truncated, "gapped eviction sets truncated");
     kani::cover!(len == 0, "empty eviction");
 }

@@ -252,7 +252,10 @@ test("replayTrace dispatches via stepByAction when lastAction is present and fal
     },
     step: (_prev, next, impl) => {
       stepCalls.push(next.count)
-      return { state: { count: next.count }, action: `fallback:${impl.count}->${next.count}` }
+      return {
+        state: { count: next.count },
+        action: `fallback:${impl.count}->${next.count}`,
+      }
     },
     negativeControls: [
       {
@@ -780,11 +783,22 @@ test("IssuesMoves replays board moves with concurrent frames and catches stale-o
 test("ArtifactThreadWorking replays overlapping asks and catches last-ask-wins negative control", async () => {
   const init = { n: 0, done: [], events: [], known: [], ended: [] }
   const s1 = { ...init, n: 1, events: [{ k: "ask", i: 1 }] }
-  const s2 = { ...s1, n: 2, events: [{ k: "ask", i: 1 }, { k: "ask", i: 2 }] }
+  const s2 = {
+    ...s1,
+    n: 2,
+    events: [
+      { k: "ask", i: 1 },
+      { k: "ask", i: 2 },
+    ],
+  }
   const s3 = {
     ...s2,
     done: [2],
-    events: [{ k: "ask", i: 1 }, { k: "ask", i: 2 }, { k: "end", i: 2 }],
+    events: [
+      { k: "ask", i: 1 },
+      { k: "ask", i: 2 },
+      { k: "end", i: 2 },
+    ],
   }
   const s4 = {
     ...s3,
@@ -816,6 +830,3 @@ test("ArtifactThreadWorking replays overlapping asks and catches last-ask-wins n
   assert.equal(controls[0].failure.action, "Resync")
   assert.ok(controls[0].failure.shrunk.shrunkLength <= trace.states.length)
 })
-
-
-

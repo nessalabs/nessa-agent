@@ -512,20 +512,17 @@ mod tests {
         };
         assert_eq!(waiting.count(&7), 1);
 
-        // Duplicate finish of same run must be rejected as stale.
         assert_eq!(
             desk_finished(&mut slots, r1, Ok(()), |_| 60, 250),
             SlotFinished::Stale
         );
 
-        // Not-set transitions fresh to failed with retry backoff.
         assert!(desk_not_set(&mut slots, r1, 300));
         assert_eq!(
             slot_navigate(&mut slots[0], 7, 300 + HELPER_RETRY_MS - 1, &mut next_run),
             SlotNavigated::Nothing
         );
 
-        // After retry window, new run starts; reset makes it stale.
         let SlotNavigated::Start(r2) =
             slot_navigate(&mut slots[0], 7, 300 + HELPER_RETRY_MS, &mut next_run)
         else {

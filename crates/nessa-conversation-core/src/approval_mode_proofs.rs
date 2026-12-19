@@ -41,9 +41,7 @@ fn proof_approval_mode_never_escalates() {
     }
 
     if let Some(mode) = target {
-        // Never escalates permissiveness: Ask < Auto < Full.
         assert!(mode <= prior);
-        // Every resolved target mode satisfies the persisted switch-row invariant.
         assert!(valid_persisted_target_mode(prior, mode));
     }
 }

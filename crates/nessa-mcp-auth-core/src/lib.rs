@@ -23,8 +23,8 @@ pub use consent_attempt::{
 };
 pub use machine::{
     AcceptedDiscovery, AcceptedDiscoveryCore, Admission, Attempt, AttemptCore, Command,
-    CommandCore, DecisionCore, Deletion, Effect, Obligation, Phase, Publication,
-    RefreshActivity, Refusal, RemoteObservation, RevokeCause, ServerAuthCore, Settlement,
-    TokenAvailability, CONSENT_DEADLINE_MS,
+    CommandCore, DecisionCore, Deletion, Effect, Obligation, Phase, Publication, RefreshActivity,
+    Refusal, RemoteObservation, RevokeCause, ServerAuthCore, Settlement, TokenAvailability,
+    CONSENT_DEADLINE_MS,
 };
 pub use token_material::{TokenMaterial, TokenMaterialCore};

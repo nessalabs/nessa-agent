@@ -1,28 +1,15 @@
-//! Evidence of one credential lifecycle change: what it targeted, what it looked
-//! like before and after, why it happened, and who caused it.
-//!
-//! No clock, serde, or persistence here: `at` is the command's own time in Unix
-//! seconds.
 use crate::error::DomainError;
 use crate::identifiers::{CredentialId, PrincipalId};
 
-/// The fields of a credential that a lifecycle transition can change.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub struct CredentialLifecycle {
-    /// Inclusive start of validity, in Unix seconds.
     pub issued_at: u64,
-    /// Exclusive end of validity, in Unix seconds.
     pub expires_at: Option<u64>,
-    /// Recorded revocation time, or None while still unrevoked.
     pub revoked_at: Option<u64>,
 }
 
 impl CredentialLifecycle {
-    /// Validate and build an unrevoked credential lifecycle.
-    ///
-    /// Returns [`DomainError::InvalidCredentialLifetime`] if `expires_at` is
-    /// present and not strictly after `issued_at`.
     pub fn new(issued_at: u64, expires_at: Option<u64>) -> Result<Self, DomainError> {
         if let Some(expiry) = expires_at.filter(|expiry| *expiry <= issued_at) {
             return Err(DomainError::InvalidCredentialLifetime {
@@ -37,16 +24,12 @@ impl CredentialLifecycle {
         })
     }
 
-    /// Check `now` (Unix seconds) against issuance, exclusive expiry, and revocation.
-    /// Any recorded revocation denies use, even when `now` precedes that record.
     pub fn is_valid_at(&self, now: u64) -> bool {
         self.revoked_at.is_none()
             && self.issued_at <= now
             && self.expires_at.is_none_or(|expiry| now < expiry)
     }
 
-    /// Keep the first recorded revocation; refuse one before issuance.
-    /// Returns whether the record changed.
     pub fn record_revocation(&mut self, revoked_at: u64) -> Result<bool, DomainError> {
         if self.revoked_at.is_some() {
             return Ok(false);
@@ -61,8 +44,6 @@ impl CredentialLifecycle {
         Ok(true)
     }
 
-    /// Retire this lifecycle automatically at the later of `at` and `issued_at`.
-    /// Already-revoked lifecycles are unchanged and return `None`.
     pub fn record_supersession(&mut self, at: u64) -> Option<u64> {
         if self.revoked_at.is_some() {
             return None;
@@ -73,57 +54,37 @@ impl CredentialLifecycle {
     }
 }
 
-/// Which command created a credential.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum IssuanceCause {
-    /// First owner credential of a fresh registry, written offline.
     Bootstrap,
-    /// `credential.issue` by an authenticated admin.
     AdminIssue,
-    /// Owner-approved app credential; not an ordinary Product session.
     AppIssue,
-    /// Outbound webhook registration; never a product session.
     WebhookIssue,
-    /// Exact approved native device enrollment published after receiver staging.
     DevicePairing,
-    /// Offline provisioning of a distinct surface credential.
     SurfaceProvision,
-    /// Offline replacement of the owner credential.
     OwnerRecovery,
     WindowIssue,
-    /// First sign-in of an identity-provider member on a hosted gateway.
     ExternalSignIn,
 }
 
-/// Which automatic command replaced a credential.
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum Supersession {
-    /// A surface was re-provisioned and its earlier credential retired.
     Provision,
-    /// The owner recovered and the earlier owner credential was displaced.
     OwnerRecovery,
-    /// The owner issued an installed app a new credential, which ends the
-    /// one it held: an app holds at most one.
     AppReissue,
 }
 
-/// Why a credential stopped being valid.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum RevocationCauseCore<C> {
-    /// `credential.revoke` naming this credential deliberately.
     Explicit,
-    /// Replaced automatically by `by` as part of the named command.
     Superseded { by: C, kind: Supersession },
 }
 
-/// Concrete revocation cause carrying [`CredentialId`].
 pub type RevocationCause = RevocationCauseCore<CredentialId>;
 
-/// Lifecycle cause of a transition. Expiry is not a cause: nothing happens at
-/// expiry, and the expiry instant is already part of the issuance evidence.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum TransitionCauseCore<C> {
@@ -131,25 +92,17 @@ pub enum TransitionCauseCore<C> {
     Revoked(RevocationCauseCore<C>),
 }
 
-/// Concrete transition cause carrying [`CredentialId`].
 pub type TransitionCause = TransitionCauseCore<CredentialId>;
 
-/// Who caused a transition. Automatic revocations carry the initiator of the
-/// command that triggered them; the cause says that they were automatic.
 #[derive(Clone, Debug, Eq, PartialEq)]
 #[cfg_attr(kani, derive(kani::Arbitrary))]
 pub enum InitiatorCore<P> {
-    /// Verified principal that issued the command.
     Principal(P),
-    /// The operating-system owner running an offline command under the registry
-    /// lock. There is no authenticated principal to name.
     LocalOperator,
 }
 
-/// Concrete initiator carrying [`PrincipalId`].
 pub type Initiator = InitiatorCore<PrincipalId>;
 
-/// One validated lifecycle change of one credential.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct CredentialTransitionCore<C, P> {
     credential_id: C,
@@ -160,11 +113,9 @@ pub struct CredentialTransitionCore<C, P> {
     at: u64,
 }
 
-/// Concrete credential transition carrying [`CredentialId`] and [`PrincipalId`].
 pub type CredentialTransition = CredentialTransitionCore<CredentialId, PrincipalId>;
 
 impl<C: PartialEq, P> CredentialTransitionCore<C, P> {
-    /// Assemble a transition and check that its shape matches its cause.
     pub fn new(
         credential_id: C,
         before: Option<CredentialLifecycle>,
@@ -222,27 +173,21 @@ impl<C: PartialEq, P> CredentialTransitionCore<C, P> {
         })
     }
 
-    /// Credential this transition changed.
     pub fn credential_id(&self) -> &C {
         &self.credential_id
     }
-    /// Lifecycle before the change; None for issuance.
     pub fn before(&self) -> Option<&CredentialLifecycle> {
         self.before.as_ref()
     }
-    /// Lifecycle after the change.
     pub fn after(&self) -> &CredentialLifecycle {
         &self.after
     }
-    /// Why the change happened.
     pub fn cause(&self) -> &TransitionCauseCore<C> {
         &self.cause
     }
-    /// Who caused it.
     pub fn initiator(&self) -> &InitiatorCore<P> {
         &self.initiator
     }
-    /// The command's own time in Unix seconds, not an observation time.
     pub fn at(&self) -> u64 {
         self.at
     }

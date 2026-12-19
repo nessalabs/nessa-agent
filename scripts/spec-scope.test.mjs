@@ -98,13 +98,8 @@ test("a change to a replayed implementation source triggers evidence without eve
 
 test("kani scoping runs only changed proved crates, or all proved crates on tooling edits", () => {
   assert.deepEqual(
-    scope(
-      ["crates/nessa-conversation-core/src/selection.rs"],
-      crates,
-      pages,
-      [],
-      proved,
-    ).kaniCrates,
+    scope(["crates/nessa-conversation-core/src/selection.rs"], crates, pages, [], proved)
+      .kaniCrates,
     ["nessa-conversation-core"],
   )
   assert.deepEqual(

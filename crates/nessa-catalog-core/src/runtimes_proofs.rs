@@ -10,21 +10,17 @@ fn proof_semver_total_order_reflexive_antisymmetric_transitive() {
     let b: SemverCore = kani::any();
     let c: SemverCore = kani::any();
 
-    // Reflexivity
     assert_eq!(a.cmp(&a), Ordering::Equal);
     assert!(a <= a);
     assert!(a >= a);
 
-    // Antisymmetry & duality
     assert_eq!(a.cmp(&b), b.cmp(&a).reverse());
     if a <= b && b <= a {
         assert_eq!(a, b);
     }
 
-    // Totality
     assert!(a <= b || b <= a);
 
-    // Transitivity
     if a <= b && b <= c {
         assert!(a <= c);
     }
@@ -32,7 +28,6 @@ fn proof_semver_total_order_reflexive_antisymmetric_transitive() {
         assert!(a < c);
     }
 
-    // SemVer 2.0.0 §11: release always outranks pre-release of the same major.minor.patch
     if a.major == b.major
         && a.minor == b.minor
         && a.patch == b.patch
@@ -70,7 +65,6 @@ fn proof_band_evaluation_ordering_and_blocking() {
     let fit1 = evaluate_band(&min, &max_tested, enforce_max_tested, &blocked, &v1);
     let fit2 = evaluate_band(&min, &max_tested, enforce_max_tested, &blocked, &v2);
 
-    // Blocked versions are never allowed regardless of bounds.
     if blocked.contains(&v1) {
         assert_eq!(fit1, BandFit::Blocked);
         assert!(!fit1.allows());
@@ -90,13 +84,15 @@ fn proof_band_evaluation_ordering_and_blocking() {
         assert!(fit1.allows());
     }
 
-    // Transitivity of lower and upper band membership when neither version is blocked.
     if !blocked.contains(&v1) && !blocked.contains(&v2) && v1 <= v2 {
         if fit1 != BandFit::Below {
             assert_ne!(fit2, BandFit::Below);
         }
         if !matches!(fit2, BandFit::AboveTested | BandFit::AboveEnforced) {
-            assert!(!matches!(fit1, BandFit::AboveTested | BandFit::AboveEnforced));
+            assert!(!matches!(
+                fit1,
+                BandFit::AboveTested | BandFit::AboveEnforced
+            ));
         }
     }
 
@@ -124,7 +120,6 @@ fn proof_band_tightening_monotonicity_and_enforcement() {
 
     match result {
         Ok(next_min) => {
-            // Tightening can only raise min_cli_version, never lower it.
             assert!(next_min >= current_min);
             if let Some(req) = tightening_min {
                 assert!(next_min >= req);

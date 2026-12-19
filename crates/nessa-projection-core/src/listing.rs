@@ -109,8 +109,9 @@ pub const fn cap_and_truncation(
     already_truncated: bool,
     max_listed_files: usize,
 ) -> (usize, bool) {
-    let truncated =
-        already_truncated || after_filter_len < before_filter_len || after_filter_len > max_listed_files;
+    let truncated = already_truncated
+        || after_filter_len < before_filter_len
+        || after_filter_len > max_listed_files;
     let retained = if after_filter_len > max_listed_files {
         max_listed_files
     } else {
@@ -185,14 +186,7 @@ mod tests {
             ("toolong.rs", None),
             ("c.rs", None),
         ];
-        let truncated = normalize_entries_with_bounds(
-            &mut entries,
-            false,
-            6,
-            2,
-            |e| e.0,
-            |e| e.1,
-        );
+        let truncated = normalize_entries_with_bounds(&mut entries, false, 6, 2, |e| e.0, |e| e.1);
         assert!(truncated);
         assert_eq!(entries, vec![("a.rs", None), ("b.rs", None)]);
     }

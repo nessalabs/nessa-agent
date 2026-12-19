@@ -142,7 +142,9 @@ fn proof_timeout_and_runner_lost_no_overflow() {
     kani::cover!(timed_out.is_some());
     kani::cover!(timed_out.is_none());
     kani::cover!(budget.as_millis() > u64::MAX as u128);
-    kani::cover!(matches!(record.state, SandboxState::Waking { asked_at_ms, .. } if at.now_ms < asked_at_ms));
+    kani::cover!(
+        matches!(record.state, SandboxState::Waking { asked_at_ms, .. } if at.now_ms < asked_at_ms)
+    );
     kani::cover!(lost);
     kani::cover!(!lost && matches!(record.state, SandboxState::Awake { .. }));
 }

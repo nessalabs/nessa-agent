@@ -170,7 +170,10 @@ fn proof_listing_cap_and_truncation_invariants() {
     assert!(retained <= max_listed_files);
     assert!(retained <= after_filter_len);
     assert!(retained <= before_filter_len);
-    if already_truncated || after_filter_len < before_filter_len || after_filter_len > max_listed_files {
+    if already_truncated
+        || after_filter_len < before_filter_len
+        || after_filter_len > max_listed_files
+    {
         assert!(truncated);
     } else {
         assert!(!truncated);

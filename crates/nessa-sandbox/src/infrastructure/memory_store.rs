@@ -3,10 +3,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 
-use nessa_deployment_core::{
-    Applied, Revision,
-    Epoch, Fenced,
-};
+use nessa_deployment_core::{Applied, Epoch, Fenced, Revision};
 
 use crate::{
     application::{SandboxRecord, SandboxStore, SandboxStoreError, Stored},

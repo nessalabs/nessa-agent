@@ -105,10 +105,8 @@ fn proof_connector_row_generation_monotonic_and_claim_bound() {
         let active_claim = claimed_row.claim.unwrap();
         assert_eq!(active_claim.epoch, epoch);
         assert_eq!(active_claim.generation, consented.generation().unwrap());
-        // Cannot claim twice while a claim is active.
         assert!(claimed_row.claim(epoch).is_none());
 
-        // Foreign claim cannot publish.
         if foreign_claim != active_claim {
             let rejected = claimed_row.publish(
                 foreign_claim,
@@ -121,7 +119,6 @@ fn proof_connector_row_generation_monotonic_and_claim_bound() {
             assert!(rejected.is_none());
         }
 
-        // Valid claim rotated advances generation strictly or refuses at u64::MAX.
         let rotated = claimed_row.publish(
             active_claim,
             RefreshOutcomeCore::Rotated {

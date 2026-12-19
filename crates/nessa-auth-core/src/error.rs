@@ -1,9 +1,7 @@
-//! Structural validation failures. These errors describe metadata, never proof bytes.
 use std::error::Error;
 use std::fmt;
 
 #[derive(Clone, Debug, Eq, PartialEq)]
-/// Failure to construct or update a valid domain value.
 pub enum DomainError {
     InvalidValue {
         field: &'static str,
@@ -18,11 +16,9 @@ pub enum DomainError {
         issued_at: u64,
         revoked_at: u64,
     },
-    /// A recorded lifecycle transition does not match its stated cause.
     InvalidTransition {
         reason: &'static str,
     },
-    /// An extension attempted to claim the built-in default `"nessa"` namespace.
     ReservedAppNamespace,
 }
 

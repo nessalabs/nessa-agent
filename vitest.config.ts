@@ -44,10 +44,7 @@ export default defineConfig({
     exclude: [...configDefaults.exclude, "packages/github-webhooks/**"],
     ...(process.env.VITEST_JUNIT_OUT
       ? {
-          reporters: [
-            "default",
-            ["junit", { outputFile: process.env.VITEST_JUNIT_OUT }],
-          ],
+          reporters: ["default", ["junit", { outputFile: process.env.VITEST_JUNIT_OUT }]],
         }
       : {}),
     environment: "node",

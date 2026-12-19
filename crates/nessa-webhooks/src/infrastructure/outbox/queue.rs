@@ -47,12 +47,12 @@ pub(super) fn queue(
     if let Some(expected) = &record.expected_source {
         cursor::check_identity(&registration, &conversation, expected)?;
     }
-    let current_state = current.as_ref().map(|prior| {
-        nessa_routing_core::webhooks::CursorState {
+    let current_state = current
+        .as_ref()
+        .map(|prior| nessa_routing_core::webhooks::CursorState {
             position: prior.position,
             reset_required: prior.reset_required,
-        }
-    });
+        });
     let same_source = current
         .as_ref()
         .is_some_and(|prior| codec::same_source(&prior.scope, &record.scope));
@@ -76,7 +76,9 @@ pub(super) fn queue(
     {
         nessa_routing_core::webhooks::CursorSourceDecision::Continue => {}
         nessa_routing_core::webhooks::CursorSourceDecision::ObserveSourceReset => {
-            let prior = current.as_ref().expect("ObserveSourceReset requires a prior cursor");
+            let prior = current
+                .as_ref()
+                .expect("ObserveSourceReset requires a prior cursor");
             super::source_reset::observe(
                 &transaction,
                 record.registration,

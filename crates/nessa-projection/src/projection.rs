@@ -2925,7 +2925,8 @@ pub fn earlier_turns(
         Some(after) => find(after)?,
         None => 0,
     };
-    let range = nessa_projection_core::pagination::resolve_earlier_range(records.len(), last, first)?;
+    let range =
+        nessa_projection_core::pagination::resolve_earlier_range(records.len(), last, first)?;
     let (first, last) = (range.first, range.last);
     let restarted = unfinished_not_live(snapshot, live);
     let mut points = steering_points(records);

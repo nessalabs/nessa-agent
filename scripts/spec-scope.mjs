@@ -64,13 +64,7 @@ export function boundPages(root) {
 
 const KANI_TOOLING = /^(scripts\/spec-evidence\.sh$|scripts\/spec-scope\.mjs$)/
 
-export function scope(
-  changed,
-  crates,
-  pages,
-  replayFiles = REPLAY_SOURCES,
-  kani = [],
-) {
+export function scope(changed, crates, pages, replayFiles = REPLAY_SOURCES, kani = []) {
   const models = changed.some((file) => MODELS.test(file))
   const evidence =
     models ||
@@ -86,9 +80,7 @@ export function scope(
       : pages.map((page) => `--page=${page}`).join(" ")
   const kaniCrates = changed.some((file) => KANI_TOOLING.test(file))
     ? [...kani]
-    : kani.filter((crate) =>
-        changed.some((file) => file.startsWith(`crates/${crate}/`)),
-      )
+    : kani.filter((crate) => changed.some((file) => file.startsWith(`crates/${crate}/`)))
   return { models, evidence, probes, kaniCrates }
 }
 

@@ -669,12 +669,13 @@ fn start_leave(
     if draft.is_of_one() {
         return Err(Refusal::EnterpriseOfOne);
     }
-    let current = draft.orgs.get(organization).map(|row| {
-        nessa_enterprise_core::LeaveStatus {
+    let current = draft
+        .orgs
+        .get(organization)
+        .map(|row| nessa_enterprise_core::LeaveStatus {
             state: row.state,
             leave_due_at_ms: row.leave_due_at_ms.map(Milliseconds::into_core),
-        }
-    });
+        });
     let due = match nessa_enterprise_core::decide_start_leave(
         current,
         facts.now_ms,
@@ -719,12 +720,13 @@ fn finish_leave(
     next_of_one: &EnterpriseId,
     now_ms: u64,
 ) -> Step {
-    let current = draft.orgs.get(organization).map(|row| {
-        nessa_enterprise_core::LeaveStatus {
+    let current = draft
+        .orgs
+        .get(organization)
+        .map(|row| nessa_enterprise_core::LeaveStatus {
             state: row.state,
             leave_due_at_ms: row.leave_due_at_ms.map(Milliseconds::into_core),
-        }
-    });
+        });
     match nessa_enterprise_core::decide_finish_leave(current, now_ms) {
         nessa_enterprise_core::FinishLeaveDecision::NotLeaving => {
             return Err(Refusal::NotLeaving);

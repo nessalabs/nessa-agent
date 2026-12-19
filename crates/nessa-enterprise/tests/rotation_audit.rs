@@ -2,8 +2,8 @@ mod common;
 
 use common::TestClock;
 use nessa_auth::domain::pairing::DeviceKey;
-use nessa_deployment_core::Initiator;
 use nessa_deployment_core::Epoch;
+use nessa_deployment_core::Initiator;
 use nessa_enterprise::application::{operator_of, AuditAppended, AuthorityAudit};
 use nessa_enterprise::domain::DEFAULT_MAX_AGE_MS;
 use nessa_enterprise::domain::{

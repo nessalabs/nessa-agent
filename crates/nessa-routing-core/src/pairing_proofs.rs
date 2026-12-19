@@ -72,7 +72,6 @@ fn proof_pairing_activation_and_dispatch_invariants() {
     let activation = plan_activation(phase, same_person);
     let stage_plan = plan_owner_phone_stage(phase, has_staged_fresh);
 
-    // Owner-phone stage minting/reuse happens if and only if activation needs staging.
     let needs_stage = matches!(activation, ActivationPlan::Activate { needs_stage: true });
     assert_eq!(
         needs_stage,
@@ -86,7 +85,6 @@ fn proof_pairing_activation_and_dispatch_invariants() {
         phase == PairingPhaseKind::Active && same_person
     );
 
-    // Pair and fence dispatches are always mutually exclusive (opposite receiver_binding guards).
     let pair = can_dispatch_pair(phase, has_receiver_binding);
     let fence = can_dispatch_fence(cleanup_pending, has_receiver_binding);
     assert!(!(pair && fence));
@@ -107,7 +105,6 @@ fn proof_pairing_recurrence_and_retryable_agreement() {
     let receiver = any_receiver_error();
     let access = any_access_refusal();
 
-    // Approval retryability and startup cleanup recurrence must be exact duals.
     assert_eq!(
         activation_failure_retryable(ActivationFailureKind::Store(store)),
         !store_error_recurs(store)

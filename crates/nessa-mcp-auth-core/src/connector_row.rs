@@ -246,13 +246,8 @@ mod tests {
 
     #[test]
     fn publish_rotated_at_max_generation_refuses_without_overflow() {
-        let mut row = ConnectorRow::consented(
-            None,
-            sample_grant(),
-            "tok".into(),
-            Some("ref".into()),
-            None,
-        );
+        let mut row =
+            ConnectorRow::consented(None, sample_grant(), "tok".into(), Some("ref".into()), None);
         row.material.as_mut().unwrap().generation = u64::MAX;
         let claimed = row.claim(1).expect("claim succeeds");
         let claim = claimed.claim.unwrap();

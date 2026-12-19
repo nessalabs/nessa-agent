@@ -248,8 +248,7 @@ describe("failure toasts reachable state space", () => {
           check: ({ toasts }) =>
             new Set(toasts.toasts.map((toast) => toast.key)).size ===
               toasts.toasts.length &&
-            new Set(toasts.toasts.map((toast) => toast.id)).size ===
-              toasts.toasts.length,
+            new Set(toasts.toasts.map((toast) => toast.id)).size === toasts.toasts.length,
         },
         {
           name: "unique-holds",
@@ -258,7 +257,9 @@ describe("failure toasts reachable state space", () => {
         {
           name: "hold-timer-sync",
           check: ({ toasts }) =>
-            toasts.toasts.every((toast) => (toast.since === null) === (toasts.holds.length > 0)),
+            toasts.toasts.every(
+              (toast) => (toast.since === null) === toasts.holds.length > 0,
+            ),
         },
         {
           name: "left-ms-in-bounds",
@@ -376,7 +377,11 @@ describe("failure toasts reachable state space", () => {
         const next: ToastsEvent[] = []
         const freshKey = keys[state.nextId - 1]
         if (freshKey !== undefined) {
-          next.push({ type: "raised", failure: { key: freshKey, title: freshKey }, at: 0 })
+          next.push({
+            type: "raised",
+            failure: { key: freshKey, title: freshKey },
+            at: 0,
+          })
         }
         const oldest = state.toasts[0]
         if (oldest !== undefined) {

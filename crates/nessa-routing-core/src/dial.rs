@@ -1,20 +1,11 @@
-//! Pure pinned-dial route selection and direct-vs-relay race state transitions.
-
-/// How a pinned dial proceeds given the available direct and relay routes.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum PinnedDialRoute {
-    /// Neither a direct address nor a relay route exists; refuse without dialing.
     Refused,
-    /// Only a direct address exists; dial it directly without a relay race.
     DirectOnly,
-    /// Only a relay route exists; dial the relay immediately with no head start.
     RelayOnly,
-    /// Both routes exist; start the direct dial first and race the relay after
-    /// the head-start window or immediately upon a direct refusal.
     RaceDirectThenRelay,
 }
 
-/// Select the pinned-dial route purely from route availability.
 pub const fn select_pinned_route(has_direct: bool, has_relay: bool) -> PinnedDialRoute {
     match (has_direct, has_relay) {
         (false, false) => PinnedDialRoute::Refused,
@@ -24,17 +15,12 @@ pub const fn select_pinned_route(has_direct: bool, has_relay: bool) -> PinnedDia
     }
 }
 
-/// Which leg of a direct-vs-relay race produced a result.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DialLeg {
     Direct,
     Relay,
 }
 
-/// Which error source wins when a race ends without a connection.
-///
-/// The relay's error takes precedence when the relay ran and failed, else the
-/// direct leg's error, else a timeout.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DialFailureSource {
     Relay,
@@ -42,29 +28,19 @@ pub enum DialFailureSource {
     TimedOut,
 }
 
-/// Pure error when constructing a [`DialRace`].
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DialRaceError {
-    /// `started_ms + timeout_ms` is not representable as `u64`.
     TimeOverflow,
 }
 
-/// Next action for the race coordinator at a given instant `now_ms`.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub enum DialAction {
-    /// The caller asked to stop the dial.
     Aborted,
-    /// Start the relay leg now with the remaining budget `remaining_ms`.
     StartRelay { remaining_ms: u64 },
-    /// Wait up to `wait_ms` for an in-flight leg to report or a timer to fire.
     Wait { wait_ms: u64 },
-    /// The race has terminated without connecting.
     Failed(DialFailureSource),
 }
 
-/// Pure state machine for the direct-vs-relay connection race.
-///
-/// All time inputs are monotonic milliseconds supplied by the caller.
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DialRace {
     deadline_ms: u64,
@@ -76,12 +52,6 @@ pub struct DialRace {
 }
 
 impl DialRace {
-    /// Create a race starting at `started_ms` with total budget `timeout_ms`.
-    ///
-    /// When `has_direct` is true, the direct leg is assumed already started
-    /// (`running = 1`) and the relay leg waits until `started_ms + min(head_start_ms, timeout_ms)`
-    /// unless the direct leg fails sooner. When `has_direct` is false, the relay
-    /// is due immediately at `started_ms`.
     pub fn new(
         started_ms: u64,
         timeout_ms: u64,
@@ -127,7 +97,6 @@ impl DialRace {
         self.relay_pending
     }
 
-    /// Which failure source wins if the race fails in its current state.
     pub const fn failure_source(&self) -> DialFailureSource {
         if self.relay_failed {
             DialFailureSource::Relay
@@ -138,11 +107,6 @@ impl DialRace {
         }
     }
 
-    /// Advance the race clock to `now_ms` and return the next action.
-    ///
-    /// Callers loop: if [`DialAction::StartRelay`] is returned, spawn the relay
-    /// leg with `remaining_ms` and call [`Self::poll`] again to obtain the wait
-    /// duration.
     pub fn poll(&mut self, now_ms: u64, stopped: bool, stop_slice_ms: u64) -> DialAction {
         if stopped {
             return DialAction::Aborted;
@@ -167,11 +131,6 @@ impl DialRace {
         }
     }
 
-    /// Record that `leg` failed at `now_ms`.
-    ///
-    /// A direct failure clears the head-start delay immediately (`relay_at_ms = now_ms`).
-    /// Returns `Some(source)` when no leg remains running and the relay is no
-    /// longer pending.
     pub fn on_leg_failed(&mut self, leg: DialLeg, now_ms: u64) -> Option<DialFailureSource> {
         self.running = self.running.saturating_sub(1);
         match leg {
@@ -212,7 +171,10 @@ mod tests {
     #[test]
     fn direct_failure_triggers_relay_before_head_start() {
         let mut race = DialRace::new(1_000, 10_000, 5_000, true).unwrap();
-        assert_eq!(race.poll(1_000, false, 100), DialAction::Wait { wait_ms: 100 });
+        assert_eq!(
+            race.poll(1_000, false, 100),
+            DialAction::Wait { wait_ms: 100 }
+        );
         assert_eq!(race.on_leg_failed(DialLeg::Direct, 1_050), None);
         assert_eq!(
             race.poll(1_050, false, 100),

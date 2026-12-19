@@ -76,7 +76,6 @@ fn proof_transcript_pagination_no_overlap_no_gap() {
                     break;
                 }
                 PageStep::Continue => {
-                    // No overlap: each index emitted at most once, in strict descending order.
                     assert!(!emitted_mask[index]);
                     if let Some(prev) = last_emitted {
                         assert!(index < prev);
@@ -92,7 +91,6 @@ fn proof_transcript_pagination_no_overlap_no_gap() {
         assert!(stepper.emitted() <= limit);
         assert!(stepper.scanned() <= max_scan);
         if let Some(n) = next {
-            // Strictly decreasing cursor prevents infinite loops and overlap.
             assert!(n < before);
             assert!(n > 0);
             kani::cover!(true, "multi-page continuation");
@@ -100,7 +98,6 @@ fn proof_transcript_pagination_no_overlap_no_gap() {
         cursor = next;
     }
 
-    // Zero gap: every matched item was emitted exactly once.
     for i in 0..total {
         assert_eq!(emitted_mask[i], matched[i]);
     }

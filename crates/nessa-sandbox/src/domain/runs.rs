@@ -913,7 +913,12 @@ impl RunTable {
         if entry.output.read > 0 {
             effects.push(Effect::Send(
                 to,
-                ack_frame(run, entry.core.cmd_epoch, ACP_CHANNEL, entry.output.read - 1),
+                ack_frame(
+                    run,
+                    entry.core.cmd_epoch,
+                    ACP_CHANNEL,
+                    entry.output.read - 1,
+                ),
             ));
         }
         if !entry.serves_channels() {

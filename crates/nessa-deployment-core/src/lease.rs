@@ -1,11 +1,9 @@
 use crate::{Epoch, IdentityError};
 
-/// Fraction of a lease TTL (4/5) that a leader trusts locally before stepping down.
 pub const fn trusted_ttl(ttl: u64) -> u64 {
     ttl - ttl / 5
 }
 
-/// Pure timestamp-parameterized leadership belief window (`u64` monotonic ticks).
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub struct LeaseBelief {
     ttl: u64,
@@ -60,7 +58,6 @@ pub enum LeaseKeepAlive<R> {
     Lost { holder: Option<R> },
 }
 
-/// Pure single-leader-per-term lease state machine parameterized by replica ID and `u64` ticks.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct LeaseStateCore<R> {
     epoch: u64,
@@ -133,13 +130,7 @@ impl<R> LeaseStateCore<R> {
         Ok(Some(epoch))
     }
 
-    pub fn keep_alive(
-        &mut self,
-        replica: &R,
-        epoch: Epoch,
-        now: u64,
-        ttl: u64,
-    ) -> LeaseKeepAlive<R>
+    pub fn keep_alive(&mut self, replica: &R, epoch: Epoch, now: u64, ttl: u64) -> LeaseKeepAlive<R>
     where
         R: Clone + PartialEq,
     {
@@ -247,11 +238,9 @@ mod tests {
         assert!(lease.holds(&1, e1, 149));
         assert!(!lease.holds(&1, e1, 150));
 
-        // Stale release by another replica is ignored.
         assert!(!lease.release(&2, e1));
         assert!(lease.holds(&1, e1, 149));
 
-        // After expiry, replica 2 can acquire a strictly higher epoch.
         let e2 = lease.acquire(2, 150, 50).unwrap().unwrap();
         assert_eq!(e2.get(), 2);
         assert_eq!(

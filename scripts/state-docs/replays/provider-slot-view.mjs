@@ -1,8 +1,5 @@
 import { isDeepStrictEqual } from "node:util"
-import {
-  closedSlot,
-  stepSlot,
-} from "../../../src/desktop/issues/model/provider-slot.ts"
+import { closedSlot, stepSlot } from "../../../src/desktop/issues/model/provider-slot.ts"
 
 const SPEC = "docs/state/tla/services/desktop/workspace/ProviderSlotView.tla"
 const CONFIG = "docs/state/tla/services/desktop/workspace/ProviderSlotView.cfg"

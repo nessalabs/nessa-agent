@@ -127,7 +127,9 @@ impl Listing {
     pub fn totals(&self) -> Totals {
         Totals::accumulate(
             self.files.len(),
-            self.files.iter().map(|file| (file.additions, file.deletions)),
+            self.files
+                .iter()
+                .map(|file| (file.additions, file.deletions)),
         )
     }
 }

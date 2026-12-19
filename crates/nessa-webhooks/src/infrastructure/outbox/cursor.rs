@@ -187,12 +187,13 @@ impl SqlOutbox {
             if current != expected {
                 return Err(OutboxError::Conflict);
             }
-            let current_state = current.as_ref().map(|prior| {
-                nessa_routing_core::webhooks::CursorState {
-                    position: prior.position,
-                    reset_required: prior.reset_required,
-                }
-            });
+            let current_state =
+                current
+                    .as_ref()
+                    .map(|prior| nessa_routing_core::webhooks::CursorState {
+                        position: prior.position,
+                        reset_required: prior.reset_required,
+                    });
             let same_source = current
                 .as_ref()
                 .is_some_and(|prior| codec::same_source(&prior.scope, &observed));

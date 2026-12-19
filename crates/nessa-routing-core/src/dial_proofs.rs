@@ -45,7 +45,6 @@ fn proof_dial_race_direct_first_and_relay_fallback() {
     assert!(race.relay_at_ms() >= started_ms);
     assert!(race.relay_at_ms() <= deadline);
 
-    // Stopped always aborts immediately regardless of time.
     let stopped_now: u64 = kani::any();
     assert_eq!(
         race.poll(stopped_now, true, stop_slice_ms),
@@ -56,7 +55,6 @@ fn proof_dial_race_direct_first_and_relay_fallback() {
         assert_eq!(race.running_legs(), 1);
         let t_before: u64 = kani::any();
         if t_before >= started_ms && t_before < race.relay_at_ms() {
-            // While direct is within its head-start window, relay must NOT start.
             let action = race.poll(t_before, false, stop_slice_ms);
             match action {
                 DialAction::Wait { wait_ms } => {
@@ -68,7 +66,6 @@ fn proof_dial_race_direct_first_and_relay_fallback() {
             assert!(race.relay_pending());
             kani::cover!(true);
 
-            // If direct refuses at t_before, relay becomes due immediately without waiting head_start.
             assert_eq!(race.on_leg_failed(DialLeg::Direct, t_before), None);
             assert_eq!(race.relay_at_ms(), t_before);
             assert_eq!(
@@ -80,7 +77,6 @@ fn proof_dial_race_direct_first_and_relay_fallback() {
             assert!(!race.relay_pending());
             assert_eq!(race.running_legs(), 1);
 
-            // If relay also fails, relay's error takes precedence over direct's.
             assert_eq!(
                 race.on_leg_failed(DialLeg::Relay, t_before),
                 Some(DialFailureSource::Relay)
@@ -121,7 +117,6 @@ fn proof_dial_race_failure_precedence_and_deadline_termination() {
     let mut race = DialRace::new(started_ms, timeout_ms, head_start_ms, true).unwrap();
     let deadline = race.deadline_ms();
 
-    // Deadline with no leg failure reports TimedOut.
     let at_or_after: u64 = kani::any();
     kani::assume(at_or_after >= deadline);
     assert_eq!(
@@ -129,14 +124,12 @@ fn proof_dial_race_failure_precedence_and_deadline_termination() {
         DialAction::Failed(DialFailureSource::TimedOut)
     );
 
-    // Direct failure followed by deadline before relay finishes reports Direct.
     let _ = race.on_leg_failed(DialLeg::Direct, started_ms);
     assert_eq!(
         race.poll(at_or_after, false, stop_slice_ms),
         DialAction::Failed(DialFailureSource::Direct)
     );
 
-    // Relay failure takes precedence over direct failure.
     let _ = race.on_leg_failed(DialLeg::Relay, started_ms);
     assert_eq!(
         race.poll(at_or_after, false, stop_slice_ms),

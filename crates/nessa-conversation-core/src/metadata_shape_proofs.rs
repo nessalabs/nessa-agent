@@ -29,7 +29,6 @@ fn proof_metadata_exact_four_shape_partition() {
                 && facts.fields_agree
     );
 
-    // The five non-error outcomes are mutually exclusive.
     let valid_count = u8::from(is_absent)
         + u8::from(is_native_only)
         + u8::from(is_direct_handoff)
@@ -66,7 +65,6 @@ fn proof_metadata_damaged_cases_never_succeed() {
     let facts = kani::any::<RowPairFacts>();
     let result = resolve_shape(facts);
 
-    // HandedOff M without S is always damaged.
     if let (Some(m), None) = (facts.model, facts.switch) {
         if m.state == ModelRequestState::HandedOff {
             kani::cover!(true);
@@ -74,7 +72,6 @@ fn proof_metadata_damaged_cases_never_succeed() {
         }
     }
 
-    // Orphan fallback S without M is always damaged.
     if let (None, Some(s)) = (facts.model, facts.switch) {
         if s.origin == SwitchOrigin::SetModelFallback {
             kani::cover!(true);
@@ -82,7 +79,6 @@ fn proof_metadata_damaged_cases_never_succeed() {
         }
     }
 
-    // Any invalid switch target is always damaged.
     if let Some(s) = facts.switch {
         if !s.valid_target {
             kani::cover!(true);
@@ -90,7 +86,6 @@ fn proof_metadata_damaged_cases_never_succeed() {
         }
     }
 
-    // Disagreeing paired rows are always damaged.
     if facts.model.is_some() && facts.switch.is_some() && !facts.fields_agree {
         kani::cover!(true);
         assert_eq!(result, Err(DamagedMetadata));
