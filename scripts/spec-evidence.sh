@@ -30,10 +30,24 @@ ensure_kani() {
   fi
 }
 
-pipx install --force "git+https://github.com/Varuas37/spec-test@${SPEC_TEST_REF}" >/dev/null
+ensure_spec_test() {
+  local stamp_file="${HOME}/.cache/spec-test-ref"
+  if command -v spec-test >/dev/null 2>&1 && [ -f "$stamp_file" ] && [ "$(cat "$stamp_file")" = "${SPEC_TEST_REF}" ]; then
+    return 0
+  fi
+  pipx install --force "git+https://github.com/Varuas37/spec-test@${SPEC_TEST_REF}" >/dev/null
+  mkdir -p "$(dirname "$stamp_file")"
+  printf '%s' "${SPEC_TEST_REF}" > "$stamp_file"
+}
 
-if [ -n "${KANI_CRATES:-}" ]; then
-  read -ra proved <<< "$KANI_CRATES"
+ensure_spec_test
+
+if [ -n "${KANI_CRATES+x}" ]; then
+  if [ -n "${KANI_CRATES}" ]; then
+    read -ra proved <<< "$KANI_CRATES"
+  else
+    proved=()
+  fi
 else
   mapfile -t proved < <(grep -rl --include='*.rs' '#\[kani::proof\]' crates | sed -E 's|^crates/([^/]+)/.*|\1|' | sort -u)
 fi

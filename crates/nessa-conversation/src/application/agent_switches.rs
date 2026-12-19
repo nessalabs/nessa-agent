@@ -106,8 +106,10 @@ impl ConversationAgentSwitch {
             || (self.requested_identity.is_none()
                 && (self.origin == SwitchOrigin::SetModelFallback
                     || self.state == ConversationAgentSwitchState::Applied))
-            || (self.target_mode != self.prior_mode
-                && self.target_mode != ConversationApprovalMode::Ask)
+            || !nessa_conversation_core::approval_mode::valid_persisted_target_mode(
+                to_core_approval_mode(self.prior_mode),
+                to_core_approval_mode(self.target_mode),
+            )
         {
             return false;
         }
@@ -142,6 +144,40 @@ impl ConversationAgentSwitch {
     }
 }
 
+pub(crate) fn to_core_approval_mode(
+    mode: ConversationApprovalMode,
+) -> nessa_conversation_core::approval_mode::ApprovalMode {
+    use nessa_conversation_core::approval_mode::ApprovalMode;
+    match mode {
+        ConversationApprovalMode::Ask => ApprovalMode::Ask,
+        ConversationApprovalMode::Auto => ApprovalMode::Auto,
+        ConversationApprovalMode::Full => ApprovalMode::Full,
+    }
+}
+
+fn to_core_model_state(
+    state: ConversationModelRequestState,
+) -> nessa_conversation_core::metadata_shape::ModelRequestState {
+    use nessa_conversation_core::metadata_shape::ModelRequestState;
+    match state {
+        ConversationModelRequestState::Pending => ModelRequestState::Pending,
+        ConversationModelRequestState::Applied => ModelRequestState::Applied,
+        ConversationModelRequestState::NotApplied => ModelRequestState::NotApplied,
+        ConversationModelRequestState::HandedOff => ModelRequestState::HandedOff,
+    }
+}
+
+fn to_core_switch_origin(
+    origin: SwitchOrigin,
+) -> nessa_conversation_core::metadata_shape::SwitchOrigin {
+    use nessa_conversation_core::metadata_shape::SwitchOrigin as CoreOrigin;
+    match origin {
+        SwitchOrigin::SwitchAgent => CoreOrigin::SwitchAgent,
+        SwitchOrigin::SetModelDirect => CoreOrigin::SetModelDirect,
+        SwitchOrigin::SetModelFallback => CoreOrigin::SetModelFallback,
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum SelectionRecord {
     Native(ConversationModelRequest),
@@ -156,17 +192,29 @@ impl SelectionRecord {
         model: Option<ConversationModelRequest>,
         switch: Option<ConversationAgentSwitch>,
     ) -> Result<Option<Self>, ConversationError> {
-        match (model, switch) {
-            (None, None) => Ok(None),
-            (Some(m), None) if m.state != ConversationModelRequestState::HandedOff => {
-                Ok(Some(Self::Native(m)))
-            }
-            (None, Some(s)) if s.valid_target() && s.origin != SwitchOrigin::SetModelFallback => {
-                Ok(Some(Self::Switch(s, None)))
-            }
-            (Some(m), Some(s))
-                if m.state == ConversationModelRequestState::HandedOff && s.agrees_with(&m) =>
-            {
+        use nessa_conversation_core::metadata_shape::{
+            resolve_shape, ModelRowFacts, RowPairFacts, SelectionShape, SwitchRowFacts,
+        };
+        let facts = RowPairFacts {
+            model: model.as_ref().map(|m| ModelRowFacts {
+                state: to_core_model_state(m.state),
+            }),
+            switch: switch.as_ref().map(|s| SwitchRowFacts {
+                origin: to_core_switch_origin(s.origin),
+                valid_target: s.valid_target(),
+            }),
+            fields_agree: matches!((&model, &switch), (Some(m), Some(s)) if s.agrees_with(m)),
+        };
+        let shape = resolve_shape(facts).map_err(|_| ConversationError::Metadata)?;
+        match (shape, model, switch) {
+            (None, None, None) => Ok(None),
+            (Some(SelectionShape::NativeOnly), Some(m), None) => Ok(Some(Self::Native(m))),
+            (
+                Some(SelectionShape::DirectSameAgentHandoff | SelectionShape::CrossAgentHandoff),
+                None,
+                Some(s),
+            ) => Ok(Some(Self::Switch(s, None))),
+            (Some(SelectionShape::NativeFallbackPair), Some(m), Some(s)) => {
                 Ok(Some(Self::Switch(s, Some(Box::new(m)))))
             }
             _ => Err(ConversationError::Metadata),

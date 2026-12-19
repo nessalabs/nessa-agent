@@ -5,7 +5,7 @@ use crate::{
 };
 use async_trait::async_trait;
 use futures_util::{stream, StreamExt};
-use nessa_deployment::{CellId, DeploymentId, SlotId};
+use nessa_deployment_core::{CellId, DeploymentId, SlotId};
 use std::collections::VecDeque;
 use std::sync::{Arc, Mutex, MutexGuard};
 use tokio::sync::broadcast::{self, error::RecvError};

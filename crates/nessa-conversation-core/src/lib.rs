@@ -2,6 +2,12 @@
 #![cfg_attr(not(test), deny(clippy::disallowed_methods, clippy::disallowed_types))]
 #![deny(missing_docs)]
 
+pub mod approval_mode;
+#[cfg(kani)]
+mod approval_mode_proofs;
+pub mod metadata_shape;
+#[cfg(kani)]
+mod metadata_shape_proofs;
 pub mod selection;
 #[cfg(kani)]
 mod selection_proofs;

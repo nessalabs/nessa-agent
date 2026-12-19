@@ -1,6 +1,6 @@
 use crate::budget::CostMicros;
 use crate::price::{micros, RateCard};
-use crate::usage::{CacheTtl, TokenUsage};
+use crate::usage::{CacheTtl, InputBucket, TokenUsage};
 
 fn any_ttl() -> CacheTtl {
     match kani::any::<u8>() & 3 {
@@ -8,6 +8,18 @@ fn any_ttl() -> CacheTtl {
         1 => CacheTtl::M30,
         2 => CacheTtl::H1,
         _ => CacheTtl::H12,
+    }
+}
+
+fn any_ceiling() -> Option<InputBucket> {
+    if kani::any::<bool>() {
+        if kani::any::<bool>() {
+            Some(InputBucket::Uncached)
+        } else {
+            Some(InputBucket::CacheWrite(any_ttl()))
+        }
+    } else {
+        None
     }
 }
 
@@ -61,6 +73,53 @@ fn proof_rate_card_cost_pico_overflow_safe() {
         None => {
             kani::cover!(!usage.is_well_formed());
             kani::cover!(usage.is_well_formed());
+        }
+    }
+}
+
+#[kani::proof]
+#[kani::unwind(6)]
+fn proof_rate_card_cost_pico_cache_unsplit_tools_overflow_safe() {
+    let write_ttl = any_ttl();
+    let mut card_writes = [None; 4];
+    card_writes[write_ttl.index()] = kani::any::<bool>().then(|| kani::any());
+    let card = RateCard {
+        input: kani::any(),
+        cache_read: kani::any(),
+        cache_write: card_writes,
+        output: 0,
+        server_tool_use: kani::any(),
+    };
+
+    let mut usage_writes = [0u64; 4];
+    usage_writes[write_ttl.index()] = kani::any();
+    let ceiling = any_ceiling();
+    let usage = TokenUsage {
+        uncached_input: 0,
+        cache_read: kani::any(),
+        cache_write: usage_writes,
+        unsplit_input: kani::any(),
+        unsplit_ceiling: ceiling,
+        output: 0,
+        reasoning: 0,
+        server_tool_uses: kani::any(),
+    };
+
+    match card.cost_pico(&usage) {
+        Some(pico) => {
+            kani::cover!(usage.cache_read > 0 && pico > 0);
+            kani::cover!(usage_writes[write_ttl.index()] > 0 && pico > 0);
+            kani::cover!(usage.unsplit_input > 0 && matches!(ceiling, Some(InputBucket::Uncached)));
+            kani::cover!(
+                usage.unsplit_input > 0 && matches!(ceiling, Some(InputBucket::CacheWrite(_)))
+            );
+            kani::cover!(usage.server_tool_uses > 0 && pico > 0);
+            assert!(usage.is_well_formed());
+            assert!(usage.input().is_some());
+        }
+        None => {
+            kani::cover!(!usage.is_well_formed());
+            kani::cover!(usage.is_well_formed() && usage.input().is_some());
         }
     }
 }

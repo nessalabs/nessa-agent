@@ -1,6 +1,6 @@
 use std::{path::PathBuf, sync::Arc};
 
-use nessa_deployment::Epoch;
+use nessa_deployment_core::Epoch;
 use nessa_secrets::{
     application::{
         contract_tests::{

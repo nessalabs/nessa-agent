@@ -240,15 +240,26 @@ impl ConversationService {
         };
         let (mode, configured) = match resolve(prior_mode).await {
             Ok(configured) => (prior_mode, configured),
-            Err(ConversationError::ApprovalModeUnavailable)
-                if prior_mode != ConversationApprovalMode::Ask =>
-            {
-                (
-                    ConversationApprovalMode::Ask,
-                    resolve(ConversationApprovalMode::Ask).await?,
-                )
+            Err(error) => {
+                let probe = if matches!(error, ConversationError::ApprovalModeUnavailable) {
+                    nessa_conversation_core::approval_mode::PriorModeProbe::ApprovalModeUnavailable
+                } else {
+                    nessa_conversation_core::approval_mode::PriorModeProbe::OtherError
+                };
+                match nessa_conversation_core::approval_mode::resolve_step_down(
+                    crate::application::agent_switches::to_core_approval_mode(prior_mode),
+                    probe,
+                ) {
+                    nessa_conversation_core::approval_mode::ModeStep::StepDownToAsk => (
+                        ConversationApprovalMode::Ask,
+                        resolve(ConversationApprovalMode::Ask).await?,
+                    ),
+                    nessa_conversation_core::approval_mode::ModeStep::Preserve(_)
+                    | nessa_conversation_core::approval_mode::ModeStep::PropagateError => {
+                        return Err(error);
+                    }
+                }
             }
-            Err(error) => return Err(error),
         };
         Ok((mode, configured.provider.identity()))
     }

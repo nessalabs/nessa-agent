@@ -72,7 +72,7 @@ const COLUMNS: [&str; 19] = [
     "entry_count",
     "last_entry_at",
 ];
-const WALK_LIMIT: u32 = 64;
+use nessa_issues_core::tree::WALK_LIMIT;
 
 fn columns(alias: &str) -> String {
     COLUMNS

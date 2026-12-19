@@ -4,7 +4,7 @@ use crate::{
 };
 use async_trait::async_trait;
 use futures_util::stream::BoxStream;
-use nessa_deployment::{CellId, DeploymentId, SlotId};
+use nessa_deployment_core::{CellId, DeploymentId, SlotId};
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum PlacementError {

@@ -42,6 +42,14 @@ export default defineConfig({
     include: ["src/**/*.test.ts", "src/**/*.test.tsx", "packages/**/*.test.ts"],
     // This deployment runs Node's test runner with a real local Workers runtime.
     exclude: [...configDefaults.exclude, "packages/github-webhooks/**"],
+    ...(process.env.VITEST_JUNIT_OUT
+      ? {
+          reporters: [
+            "default",
+            ["junit", { outputFile: process.env.VITEST_JUNIT_OUT }],
+          ],
+        }
+      : {}),
     environment: "node",
     globalSetup: designSystemLinked ? ["scripts/vitest-vendor-pin.mjs"] : [],
     setupFiles: [

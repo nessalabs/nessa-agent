@@ -1,5 +1,5 @@
 use async_trait::async_trait;
-use nessa_auth::domain::{GroupId, OrganizationId};
+use nessa_auth_core::{GroupId, OrganizationId};
 use nessa_deployment::application::Revision;
 use std::collections::BTreeMap;
 use url::Url;
