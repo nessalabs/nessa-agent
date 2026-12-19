@@ -80,10 +80,25 @@ async function alwaysAllow(
     "the click's review card to open",
   )
   assert.ok(review)
+  const permission = await client.conversation.permissionReview(conversationId, review)
+  assert.equal(permission.browser?.tool, "browser_act")
+  assert.equal(permission.browser?.site, "wiki.test")
+  assert.equal(permission.browser?.tab, "web:1")
+  assert.deepEqual(
+    (permission.browser?.steps ?? []).map((step) => [step.kind, step.element]),
+    [["click", 1]],
+  )
+  assert.deepEqual(
+    permission.options.map((option) => option.label),
+    ["Allow once", "Always allow using wiki.test", "Deny"],
+    "Always allow names the site the rule saves",
+  )
   const card = page.locator(chat.reviewCard(review)).first()
   await card.waitFor({ state: "visible", timeout: STEP_MS })
+  const head = (await card.locator(".workspace-approval-head").textContent()) ?? ""
+  assert.match(head, /Codex wants to click .* on wiki\.test/, `card head: ${head}`)
   await card
-    .getByRole("button", { name: "Always allow", exact: true })
+    .getByRole("button", { name: "Always allow using wiki.test", exact: true })
     .click({ timeout: STEP_MS })
 }
 
@@ -161,7 +176,12 @@ export default story(
         steps: [
           actStep("first", "wiki.test", "web:1", "doc:2", "act-1"),
           actStep("second", "wiki.test", "web:1", "doc:2", "act-2"),
-          { do: "text", chunks: ["First: ${first.outcome} | Second: ${second.outcome}"] },
+          {
+            do: "text",
+            chunks: [
+              "First: ${first.outcome} ${first.asked} | Second: ${second.outcome}",
+            ],
+          },
           { do: "end" },
         ],
       })
@@ -178,8 +198,14 @@ export default story(
       )
       assert.equal(
         replyText(clicked),
-        "First: ok | Second: ok",
+        "First: ok allowed_always | Second: ok",
         "Auto asks before the first click, and the remembered site answers the second",
+      )
+      const folded = window.page.locator(".workspace-approval-folded").first()
+      await folded.waitFor({ state: "visible", timeout: STEP_MS })
+      assert.match(
+        (await folded.textContent()) ?? "",
+        /You allowed Codex to use wiki\.test from now on/,
       )
       assert.equal(host.calls.filter((op) => op === "act").length, 2)
 

@@ -132,6 +132,12 @@ Sources this file rests on:
   Required scenarios: private-button-new-tab
 - **BROWSER-036**: The browser toolbar ends in More. More holds Zoom (out, actual size, in), Print, Downloads, History, Clear browsing data, Open in default browser and Browser settings. Downloads is a large sheet, with an empty state when nothing was saved. History opens as one project tab: the profile's visits by day, newest first, searchable, each removable, each opening its page in a new tab. Clear browsing data clears history, or cookies, cache and sign-ins with the same wipe as Sign out of all. Browser settings opens Settings › Browser, and ⌘, closes Settings again onto the tab it was opened from. A private tab's visits never reach History.
   Required scenarios: more-menu-history-and-clear
+- **BROWSER-037**: A browser ask is a card in its chat that says, in the page's words, what the agent wants: "Codex wants to read wiki.test", a tab list, an address, or the steps it will take, the most serious one in the head (a click or key press is never hidden behind "fill in a form"). The card is worded from the typed ask the gateway checked, never from the tool's arguments. Its answers are Deny, Allow once and, where a rule can be saved, "Always allow reading|opening|using <site>" naming the same site the rule saves. The longest act a tool accepts still fits under the gateway's cap on open reviews.
+  Required scenarios: a-card-shows-what-is-asked-and-what-always-saves, the-longest-act-still-fits-on-a-card, card-words-per-tool, act-names-most-serious-step
+- **BROWSER-038**: Once answered, the card folds to one line under the agent's steps ("You allowed Codex to use expenses.test once", "from now on", "You didn’t let Codex read wiki.test", "ended unanswered"), read only from the tool's result, so an answer given anywhere folds the same way. While an act or open is waiting, a slim bar above the agent's own tab says the same head with the same answers; answering the bar or the card answers both, and neither takes focus or waits before it can be pressed.
+  Required scenarios: folded-from-result, bar-answers-the-card
+- **BROWSER-039**: Card rows name each element by what the page calls it (visible text, then its label, then aria-label, placeholder, name), with a warning where the visible text and the label differ or the element is hidden. The host keeps what each card was shown for that act request, and the act refuses with element_changed before any step if an element no longer matches. Describing never binds a document token, needs the document the card is about, and its answer is clipped.
+  Required scenarios: describe-needs-the-document-and-never-binds-one, an-act-checks-the-shown-elements-before-any-step, an-answer-is-read-and-clipped, the-act-the-card-was-about-checks-what-the-card-showed, steps-use-page-names
 
 ## Everyday browsing
 
@@ -184,6 +190,7 @@ that chart, as that page already says.
 - [ ] `eval` P3 scenario `shrink-closes-and-proxy-keeps-signin`, and `webrtc-uses-proxy`.
 - [ ] `eval` P4: a mock agent reads a fake SSO page after approval, a navigation in between refuses, a site removed while the card is open refuses, a lost answer is unconfirmed, `local-read-under-300ms`, `published-tabs-are-title-and-site`, `browser-use-own-chats`, `browser-request-audited`, `read-omits-credentials`, and `agent-tab-accent`.
 - [x] `unit` `browser_navigate` and `browser_act` ask every time, then admission and settle (BROWSER-016, BROWSER-021 through BROWSER-024). A passed deadline is unconfirmed before a bad document token. The active tab is BROWSER-032.
+- [x] `unit` Browser cards in chat, the folded line and the bar on the agent's tab (BROWSER-037 through BROWSER-039).
 - [ ] `eval` P5: a mock agent acts after approval, a resend does not act twice, and the scenarios named on BROWSER-033.
 
 ## Adversarial review

@@ -50,6 +50,7 @@ import { named, Saying, type Said } from "./said"
 import { SetupTrace } from "./setup-trace"
 import { ThreadAskRow } from "./thread-ask-row"
 import { ToolSteps } from "./tool-steps"
+import { BrowserFoldedLines } from "./browser-approval"
 import { UnsentRow } from "./unsent-row"
 import type { DraftImage } from "../../model/draft-images"
 import type { TranscriptView } from "../../model/transcript-view"
@@ -313,6 +314,9 @@ export const Message = memo(function Message({
                     message.working === true,
                   )}
                 />
+                {group.some((step) => step.browser) ? (
+                  <BrowserFoldedLines sessionId={sessionId} steps={group} />
+                ) : null}
               </KeptState>
             )
           // What the agent said is Markdown, whitespace and all: its line

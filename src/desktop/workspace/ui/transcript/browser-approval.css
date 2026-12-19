@@ -1,0 +1,144 @@
+.workspace-approval-browser-row {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  min-width: 0;
+  padding: 8px 10px;
+  border-radius: var(--desktop-radius-md, 8px);
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+.workspace-approval-browser-list .workspace-approval-browser-row {
+  padding: 3px 0;
+  background: transparent;
+}
+
+.workspace-approval-browser-letter {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 16px;
+  height: 16px;
+  border-radius: var(--desktop-radius-xs, 4px);
+  background: var(--desktop-selected);
+  color: var(--desktop-ink-2);
+  font-size: 10px;
+  font-weight: 700;
+}
+
+.workspace-approval-browser-title {
+  flex: 1;
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--desktop-ink-2);
+}
+
+.workspace-approval-browser-address {
+  flex: none;
+  max-width: 45%;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+  color: var(--desktop-faint);
+  font: var(--desktop-text-caption) / 18px var(--nessa-font-mono);
+}
+
+.workspace-approval-browser-list,
+.workspace-approval-browser-steps {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  margin: 0;
+  padding: 6px 10px;
+  list-style: none;
+  border-radius: var(--desktop-radius-md, 8px);
+  background: color-mix(in oklab, var(--foreground) 4%, transparent);
+}
+
+.workspace-approval-browser-steps li {
+  display: flex;
+  align-items: baseline;
+  gap: 8px;
+  padding: 2px 0;
+  min-width: 0;
+  color: var(--desktop-ink-2);
+  overflow-wrap: anywhere;
+}
+
+.workspace-approval-browser-verb {
+  flex: none;
+  width: 44px;
+  color: var(--desktop-faint);
+  font-size: var(--desktop-text-caption);
+}
+
+.workspace-approval-browser-value {
+  quotes: none;
+  font-family: var(--nessa-font-mono);
+  font-size: var(--desktop-text-caption);
+  padding: 0 5px;
+  border-radius: var(--desktop-radius-xs, 4px);
+  background: var(--desktop-selected);
+}
+
+.workspace-approval-browser-warn {
+  color: var(--desktop-danger, var(--desktop-muted));
+}
+
+.workspace-approval-folded {
+  display: flex;
+  align-items: center;
+  gap: 8px;
+  padding: 2px 4px;
+  color: var(--desktop-muted);
+  font-size: var(--desktop-text-footnote);
+}
+
+.workspace-approval-folded bdi {
+  color: var(--desktop-ink-2);
+  font-weight: 500;
+}
+
+.workspace-browser-ask {
+  display: flex;
+  align-items: center;
+  gap: 10px;
+  margin: 8px 10px 0;
+  padding: 6px 6px 6px 10px;
+  border-radius: var(--desktop-radius-md, 8px);
+  background: color-mix(in srgb, var(--nessa-chat-accent-ink) 12%, transparent);
+  box-shadow: inset 0 0 0 0.5px
+    color-mix(in srgb, var(--nessa-chat-accent-ink) 30%, transparent);
+}
+
+.workspace-browser-ask p {
+  flex: 1;
+  min-width: 0;
+  margin: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.workspace-browser-ask .workspace-button {
+  min-height: 26px;
+  height: 26px;
+  padding: 0 10px;
+}
+
+.workspace-browser-ask .workspace-approval-deny {
+  background: transparent;
+  color: var(--desktop-muted);
+}
+
+.workspace-browser-ask-mark {
+  flex: none;
+  display: grid;
+  place-items: center;
+  width: 22px;
+  height: 22px;
+  border-radius: 7px;
+  background: color-mix(in oklab, var(--foreground) 8%, transparent);
+}

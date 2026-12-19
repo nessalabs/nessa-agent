@@ -1,4 +1,5 @@
 import type { ArtifactAsk } from "./artifacts"
+import type { BrowserAnswered, BrowserAsk, BrowserTool } from "./browser-ask"
 import type { RetryCaption } from "./retry"
 import type { AgentPlan } from "./agent-plan"
 import type { ModelControl, ModelAttempt, ModelSelection } from "./model-choice"
@@ -59,6 +60,16 @@ export interface StepPart {
   readonly diff?: StepDiff
   readonly steps?: readonly StepPart[]
   readonly stepsCut?: boolean
+  /**
+   * A browser tool call that asked the person first: which tool, how its
+   * result says the ask was answered, and the site it was about. The folded
+   * line under the step reads only this.
+   */
+  readonly browser?: {
+    readonly tool: BrowserTool
+    readonly answered: BrowserAnswered
+    readonly site?: string
+  }
 }
 
 export type Part =
@@ -492,6 +503,8 @@ export interface Approval {
   readonly ask: ApprovalAsk
   /** Present when this review answers itself if nobody does. */
   readonly deadline?: ApprovalDeadline
+  /** Present for a review of one of Nessa's browser tools: what it asks. */
+  readonly browser?: BrowserAsk
 }
 
 /** Whether `approval` offers `choice`. A button and an answer both ask this. */

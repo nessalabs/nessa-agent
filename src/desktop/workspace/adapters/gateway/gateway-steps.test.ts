@@ -400,3 +400,92 @@ describe("a call to Nessa's thread tools names its thread", () => {
     ).toBeUndefined()
   })
 })
+
+describe("a browser tool call that asked first", () => {
+  const browser = (tool: string, structured: unknown, argumentsJson = "{}") =>
+    toolStep(
+      {
+        executionId: "e1",
+        toolId: "t1",
+        title: tool,
+        kind: "other",
+        status: "completed",
+        details: "",
+        input: "",
+        mcp: { server: "nessa-agents", tool, argumentsJson },
+        structuredContent: JSON.stringify(structured),
+      },
+      clock,
+    ).browser
+
+  it("[BROWSER-038|test|folded-from-result] folds from the result's answer and site, never the card", () => {
+    expect(browser("browser_read", { site: "wiki.test", asked: "allowed_once" })).toEqual(
+      {
+        tool: "browser_read",
+        answered: "allowed_once",
+        site: "wiki.test",
+      },
+    )
+    expect(
+      browser(
+        "browser_act",
+        { error: "denied" },
+        JSON.stringify({ site: "expenses.test" }),
+      ),
+    ).toEqual({ tool: "browser_act", answered: "denied", site: "expenses.test" })
+    expect(
+      browser(
+        "browser_navigate",
+        { error: "review_ended" },
+        JSON.stringify({ url: "https://news.test/a" }),
+      ),
+    ).toEqual({ tool: "browser_navigate", answered: "ended", site: "news.test" })
+  })
+
+  it("[BROWSER-038|test|folded-from-result] reads a harness that passes only the call's title and text", () => {
+    const step = toolStep(
+      {
+        executionId: "e1",
+        toolId: "t1",
+        title: "browser_act",
+        kind: "execute",
+        status: "completed",
+        details: JSON.stringify({ outcome: "ok", asked: "allowed_always" }),
+        input: JSON.stringify({ tab: "web:1", site: "wiki.test" }),
+      },
+      clock,
+    )
+    expect(step.browser).toEqual({
+      tool: "browser_act",
+      answered: "allowed_always",
+      site: "wiki.test",
+    })
+    const wrapped = toolStep(
+      {
+        executionId: "e1",
+        toolId: "t2",
+        title: "mcp__nessa-agents__browser_navigate",
+        kind: "execute",
+        status: "completed",
+        details: JSON.stringify([
+          {
+            type: "text",
+            text: JSON.stringify({ site: "https://wiki.test/", asked: "allowed_once" }),
+          },
+        ]),
+        input: "",
+      },
+      clock,
+    )
+    expect(wrapped.browser).toEqual({
+      tool: "browser_navigate",
+      answered: "allowed_once",
+      site: "wiki.test",
+    })
+  })
+
+  it("has no folded line for a call that never asked, or a tool that is not Nessa's", () => {
+    expect(browser("browser_read", { site: "wiki.test" })).toBeUndefined()
+    expect(browser("create_thread", { asked: "allowed_once" })).toBeUndefined()
+  })
+})

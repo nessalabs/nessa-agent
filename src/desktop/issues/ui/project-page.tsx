@@ -27,6 +27,7 @@ import { agentTabActive, subscribeAgentTabs } from "../../browser/agent-activity
 import { browserFavicons } from "../../browser/favicon-cache"
 import { useBrowserOverlay } from "../../browser/overlay-hold"
 import { hasNativeHost, publishBrowserTabs } from "../../../host/window"
+import { notePublishedTabs } from "../../browser/published-tabs"
 import { isMac } from "../../adapters/platform"
 import { shortcutOf, useKeyBindings } from "../../adapters/key-bindings"
 import { chordLabel } from "../../model/keyboard"
@@ -114,6 +115,7 @@ import { loadProjectArtifacts } from "../../library"
 import { lazySurface, SurfaceBoundary } from "../../lazy/lazy-surface"
 import { isGeneral } from "../model/general-tabs"
 import { AddButton } from "./general-tabs"
+import { BrowserTabAsks } from "../../workspace/ui/transcript/browser-approval"
 import "./project-page.css"
 
 type WithIssues = { issues: IssuesState }
@@ -151,8 +153,10 @@ export function ProjectPage({ project, panes }: { project: string; panes: ReactN
   const stripless = isStripless(project, state.tabs.length, parking.parked.length)
   useEffect(() => {
     const tabs = heldBrowsers(state.tabs, parking, front?.id ?? null)
+    notePublishedTabs(project, tabs)
     void publishBrowserTabs(project, tabs)
     return () => {
+      notePublishedTabs(project, [])
       void publishBrowserTabs(project, [])
     }
   }, [project, front?.id, state.tabs, parking])
@@ -436,6 +440,7 @@ function BrowserTab({
       controlRef={controlRef}
       tabId={tab.id}
       privateTab={tab.private === true}
+      pageAsk={tab.private === true ? null : <BrowserTabAsks tabId={tab.id} />}
       onOpenTab={(url, priv) =>
         dispatch(issuesActions.browserOpened({ project, url, private: priv === true }))
       }
