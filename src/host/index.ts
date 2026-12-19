@@ -48,7 +48,6 @@ export {
   GUIDE_TARGETS,
   PERMISSION_CATALOG,
   PERMISSIONS,
-  parseGuideView,
   permissionEntry,
   readPermissionCatalog,
   TAKES_EFFECT,
