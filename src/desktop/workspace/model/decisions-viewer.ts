@@ -1,9 +1,4 @@
-import {
-  answerText,
-  optionFacts,
-  type QuestionPage,
-  type WaitingDecision,
-} from "./waiting-decisions"
+import { optionFacts, type QuestionPage, type WaitingDecision } from "./waiting-decisions"
 import { questionChoicesReady, questionFieldReady } from "../../../conversation"
 import type { QuestionChoice } from "./transcript"
 
@@ -44,6 +39,7 @@ export interface ViewerHold {
   readonly item: string
   readonly text: string
   readonly returning?: true
+  readonly choice?: number
 }
 
 export interface ViewerState {
@@ -72,6 +68,7 @@ export interface SentMessage {
   readonly id: string
   readonly text: string
   readonly returning?: true
+  readonly choice?: number
 }
 
 export interface ViewerTarget {
@@ -105,6 +102,7 @@ export type ViewerEvent =
       readonly item: string
       readonly text: string
       readonly returning?: true
+      readonly choice?: number
       readonly listed: readonly WaitingDecision[]
     }
   | { readonly type: "unhold"; readonly item: string }
@@ -410,20 +408,17 @@ function answeredRows(
             answer: entryOf(state.messages, item)?.text ?? "",
           },
         ]
-  const sentBack = entryOf(state.messages, item)?.returning
-  const draft =
+  const message = entryOf(state.messages, item)
+  const sentBack = message?.returning
+  const picked =
     pages.length === 0 && !sentBack && !state.skips.includes(item)
-      ? entryOf(state.drafts, first.ask.askId)
+      ? message?.choice
       : undefined
-  const sentText = entryOf(state.messages, item)?.text.trim()
   const against =
-    draft &&
-    "choice" in draft &&
+    picked !== undefined &&
     first.ask.choices[first.ask.recommended] !== undefined &&
-    draft.choice !== first.ask.recommended &&
-    sentText !== undefined &&
-    sentText === answerText(first.ask, draft)
-      ? { choice: draft.choice }
+    picked !== first.ask.recommended
+      ? { choice: picked }
       : undefined
   return {
     item,
@@ -554,6 +549,7 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
           item: event.item,
           text: event.text,
           ...(event.returning ? { returning: true as const } : {}),
+          ...(event.choice === undefined ? {} : { choice: event.choice }),
         },
       }
     }

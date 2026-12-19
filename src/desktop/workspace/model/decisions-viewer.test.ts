@@ -218,6 +218,29 @@ describe("Needs you viewer (NeedsYouViewer.tla)", () => {
     expect(shown[index]?.sessionId).toBe("c3")
   })
 
+  it("[DSCR-005|test|why-against-recommendation] an answer counts as against the recommendation by the option it sent, not by its words", () => {
+    const choices: OwnerAsk["choices"] = [
+      { label: "Ship. Tomorrow", consequence: "It ships tomorrow." },
+      { label: "Ship", consequence: "It ships now." },
+    ]
+    const listed = [{ ...waiting("c1", "a1"), ask: ask("a1", choices) }]
+    const drafted = viewerReducer(openViewer(listed, { sessionId: "c1" }), {
+      type: "draft",
+      askId: "a1",
+      draft: { choice: 1, note: "Tomorrow" },
+    })
+    const sending = (choice: number) =>
+      viewerReducer(drafted, {
+        type: "send",
+        sessionId: "c1",
+        item: "a1",
+        message: { id: "m1", text: "Ship. Tomorrow", choice },
+        listed,
+      })
+    expect(sending(0).going["a1"]?.against).toBeUndefined()
+    expect(sending(1).going["a1"]?.against).toEqual({ choice: 1 })
+  })
+
   it("stays where the person went when an earlier answer lands", () => {
     const listed = [waiting("c1", "a1"), waiting("c2", "a2"), waiting("c3", "a3")]
     let state = openViewer(listed, { sessionId: "c1" })

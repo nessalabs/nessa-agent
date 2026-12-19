@@ -178,16 +178,19 @@
 
 .decision-pill-dock[data-folded] .decision-pill {
   clip-path: inset(0 calc(50% - 52px) round var(--desktop-radius-pill));
-  opacity: 0;
-  transform: translateY(4px);
   pointer-events: none;
 }
 
+.decision-pill-dock[data-folded] .decision-pill > * {
+  opacity: 0;
+}
+
 .decision-pill-dock .decision-pill {
-  transition:
-    clip-path 220ms var(--decisions-ease),
-    transform 220ms var(--decisions-ease),
-    opacity var(--desktop-medium) ease;
+  transition: clip-path 220ms var(--decisions-ease);
+}
+
+.decision-pill-dock .decision-pill > * {
+  transition: opacity var(--desktop-medium) ease;
 }
 
 .decisions-view .decision-pill-unfold {
@@ -225,22 +228,26 @@
 
 @media (prefers-reduced-motion: reduce) {
   .decision-pill-dock[data-folded] .decision-pill {
-    clip-path: none;
-    transform: none;
+    visibility: hidden;
   }
 
   .decisions-view .decision-pill-unfold:active {
     transform: none;
   }
 
-  .decision-pill-dock .decision-pill {
-    transition: opacity var(--desktop-medium) ease;
+  .decision-pill-dock .decision-pill,
+  .decision-pill-dock .decision-pill > * {
+    transition: none;
   }
 }
 
 :root[data-motion="reduced"] .decision-pill-dock[data-folded] .decision-pill {
-  clip-path: none;
-  transform: none;
+  visibility: hidden;
+}
+
+:root[data-motion="reduced"] .decision-pill-dock .decision-pill,
+:root[data-motion="reduced"] .decision-pill-dock .decision-pill > * {
+  transition: none;
 }
 
 :root[data-motion="reduced"] .decisions-view .decision-pill-unfold:active {

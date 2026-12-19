@@ -146,7 +146,7 @@ function DecisionsFocus({
   const answer = () => {
     if (!live || blocked || picked === null) return
     const text = answerText(live.ask, { choice: picked, note })
-    if (text) void send(live, text)
+    if (text) void send(live, text, { choice: picked })
   }
   const sidebar = (
     <>

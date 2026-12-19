@@ -21,7 +21,7 @@ import {
   type CallNotice,
   type CallState,
 } from "../../model/decisions-call"
-import type { ProjectRule } from "../../model/decision-insights"
+import type { ProjectRule, ReasonAnswer } from "../../model/decision-insights"
 import type { OwnerAsk } from "../../model/workspace-index"
 import { DecisionsProvider } from "../chrome/decisions-source"
 import { DecisionAnswersProvider } from "./decision-answers"
@@ -69,6 +69,7 @@ class FakeCall implements DecisionsCallSource {
   private handler: ((act: CallAct) => CallActAnswer) | undefined
   private listeners = new Set<() => void>()
   dictated = "It is Monday, not Friday."
+  heard: Promise<void> = Promise.resolve()
   start = vi.fn(() => {
     this.apply({ kind: "connecting" })
     this.apply({ kind: "live", atMs: 0 })
@@ -92,7 +93,7 @@ class FakeCall implements DecisionsCallSource {
     this.told.push(notice)
   }
   dictate = () => ({
-    stop: () => Promise.resolve(this.dictated),
+    stop: () => this.heard.then(() => this.dictated),
     cancel: () => {},
   })
   act(act: CallAct): CallActAnswer | undefined {
@@ -302,6 +303,25 @@ it("[DSCR-003|test|voice-sends-easy-only] the voice fills a pick and sends it th
   expect(call.told.filter((each) => each.kind !== "showing")).toEqual([])
 })
 
+it("[DSCR-012|test|rethink-mic] a spoken Rethink while an answer is held is refused and leaves the hold as it was", async () => {
+  const call = new FakeCall()
+  const source = await open({ call, holdMs: 60_000 })
+  await click("[data-decisions-talk-through]")
+  await act(async () => {
+    call.act({ kind: "fill", askId: "one", choice: 1 })
+  })
+  await act(async () => {
+    call.act({ kind: "send", askId: "one" })
+  })
+  let answer: CallActAnswer | undefined
+  await act(async () => {
+    answer = call.act({ kind: "rethink", askId: "one", reason: "It is Monday." })
+  })
+  expect(answer).toBe("locked")
+  expect(find("[data-talk]").dataset.talk).toBe("held")
+  expect(sends(source)).toEqual([])
+})
+
 it("[DSCR-001|test|talk-through] closing Decisions ends its call, so a later chat call is the only one", async () => {
   const call = new FakeCall()
   await open({ call })
@@ -482,6 +502,47 @@ it("[DSCR-005|test|why-against-recommendation] picking another option and then u
   await click("[data-decisions-accept-send]")
   await act(async () => settle(20))
   expect(document.querySelector("[data-decisions-why]")).toBeNull()
+})
+
+it("[DSCR-005|test|why-against-recommendation] a spoken reason that lands late joins the typed one, and Save waits for it", async () => {
+  const call = new FakeCall()
+  let land = () => {}
+  call.heard = new Promise((resolve) => {
+    land = resolve
+  })
+  const insights = insightsWithRule()
+  let finish = (_answer: ReasonAnswer) => {}
+  const explain = vi.spyOn(insights, "explain").mockImplementation(
+    () =>
+      new Promise((resolve) => {
+        finish = resolve
+      }),
+  )
+  await open({ insights, call })
+  await click('[data-decisions-choice="No one"]')
+  await click("[data-decisions-send]")
+  await act(async () => settle(20))
+  await type("[data-decisions-why]", "Stopping is cheaper.")
+  const reasonMic = "[data-decisions-reason-step] [data-decisions-mic]"
+  const save = () => find<HTMLButtonElement>("[data-decisions-why-save]")
+  await click(reasonMic)
+  expect(save().disabled).toBe(true)
+  await click(reasonMic)
+  expect(save().disabled).toBe(true)
+  await act(async () => land())
+  await act(async () => settle(10))
+  expect(find<HTMLInputElement>("[data-decisions-why]").value).toBe(
+    "Stopping is cheaper. It is Monday, not Friday.",
+  )
+  expect(save().disabled).toBe(false)
+  await click("[data-decisions-why-save]")
+  expect(explain).toHaveBeenCalledWith(
+    "a",
+    "one",
+    "Stopping is cheaper. It is Monday, not Friday.",
+  )
+  expect(find<HTMLButtonElement>(reasonMic).disabled).toBe(true)
+  await act(async () => finish("saved"))
 })
 
 it("[DSCR-005|test|why-against-recommendation] a half-typed reason survives leaving the page and coming back", async () => {

@@ -161,7 +161,7 @@ export function useTalkBridge({
       )
         return "locked"
       quiet.current.hold = decision.item
-      if (hold(decision, text)) {
+      if (hold(decision, text, { choice: draft.choice })) {
         sending.current = new Map(sending.current).set(decision.item, act.askId)
         return "held"
       }
@@ -303,6 +303,7 @@ export function TalkPill({
       className="decision-pill decisions-talk-pill"
       data-decision-pill="talk"
       data-talk={view.kind}
+      data-talk-phase={state.phase}
     >
       <span className="decisions-talk-live">
         <Wave speaking={state.phase === "speaking"} />

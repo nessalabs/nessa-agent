@@ -451,7 +451,9 @@ export default function DecisionsSurface({
                   void Promise.all(
                     chosen.map((each) => {
                       const choice = suggested(each.ask)
-                      return choice ? send(each, choice.label) : Promise.resolve(false)
+                      return choice
+                        ? send(each, choice.label, { choice: each.ask.recommended })
+                        : Promise.resolve(false)
                     }),
                   ).then((sent) => {
                     if (sent.every(Boolean)) setAccepting(false)
@@ -635,7 +637,15 @@ function DecisionPage({
       if (!text) return
       if (draft && "choice" in draft && draft.noting)
         setDraft({ choice: draft.choice, ...(draft.note ? { note: draft.note } : {}) })
-      hold(decision, text, rethinking ? true : undefined)
+      hold(
+        decision,
+        text,
+        rethinking
+          ? { returning: true }
+          : chosen && "choice" in chosen
+            ? { choice: chosen.choice }
+            : {},
+      )
       return
     }
     const { after } = change({ type: "lock", askId, listed })

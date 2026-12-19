@@ -256,6 +256,7 @@ async function type(selector: string, text: string) {
 
 async function scriptPlayed(base: string) {
   const steps = scripts[base] ?? []
+  await found('[data-decision-pill="talk"]:not([data-talk-phase="connecting"])')
   await pause(Math.max(0, ...steps.map((step) => step.afterMs)) + 120)
 }
 
