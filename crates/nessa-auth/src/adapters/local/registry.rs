@@ -410,6 +410,7 @@ pub struct LocalCredentialStore {
     healthy: AtomicBool,
     stage_gates: Mutex<HashMap<InvitationId, Arc<StageGate>>>,
     person_links: RwLock<Option<Arc<dyn crate::application::pairing::PairingPersonLinks>>>,
+    person_standings: RwLock<Option<Arc<dyn crate::application::ports::PersonStandings>>>,
     #[cfg(test)]
     fail_directory_sync: AtomicBool,
     #[cfg(test)]
@@ -626,6 +627,7 @@ impl LocalCredentialStore {
             healthy: AtomicBool::new(true),
             stage_gates: Mutex::new(HashMap::new()),
             person_links: RwLock::new(None),
+            person_standings: RwLock::new(None),
             #[cfg(test)]
             fail_directory_sync: AtomicBool::new(false),
             #[cfg(test)]
@@ -1709,16 +1711,37 @@ impl CredentialVerifier for LocalCredentialStore {
     }
 }
 
+impl LocalCredentialStore {
+    pub fn set_person_standings(
+        &self,
+        standings: Arc<dyn crate::application::ports::PersonStandings>,
+    ) {
+        if let Ok(mut guard) = self.person_standings.write() {
+            *guard = Some(standings);
+        }
+    }
+
+    pub(crate) fn current_standings(
+        &self,
+    ) -> Option<Arc<dyn crate::application::ports::PersonStandings>> {
+        self.person_standings
+            .read()
+            .ok()
+            .and_then(|guard| guard.clone())
+    }
+}
+
 impl AccessReader for LocalCredentialStore {
     fn read<'a>(&'a self, id: &'a CredentialId) -> PortFuture<'a, AccessSnapshot> {
         Box::pin(async move {
+            let standings = self.current_standings();
             self.with_published_registry(|registry| {
                 let stored = registry
                     .credentials
                     .iter()
                     .find(|entry| entry.metadata.id == id.as_str())
                     .ok_or(AccessError::InvalidCredential)?;
-                access_snapshot(registry, stored)
+                access_snapshot(registry, stored, standings.as_deref())
             })
         })
     }
@@ -1727,9 +1750,21 @@ impl AccessReader for LocalCredentialStore {
 fn access_snapshot(
     registry: &Registry,
     stored: &StoredCredential,
+    standings: Option<&dyn crate::application::ports::PersonStandings>,
 ) -> Result<AccessSnapshot, AccessError> {
     let credential =
         Credential::try_from(stored.metadata.clone()).map_err(|_| AccessError::Unavailable)?;
+    let principal = registry
+        .principals
+        .iter()
+        .find(|principal| principal.id == stored.metadata.principal_id)
+        .ok_or(AccessError::IdentityMismatch)?;
+    let principal_kind = match principal.kind {
+        PrincipalKindDto::Human => PrincipalKind::Human,
+        PrincipalKindDto::Agent => PrincipalKind::Agent,
+        PrincipalKindDto::Integration => PrincipalKind::Integration,
+        PrincipalKindDto::Gateway => PrincipalKind::Gateway,
+    };
     let membership = registry
         .memberships
         .iter()
@@ -1751,11 +1786,49 @@ fn access_snapshot(
     } else {
         None
     };
+    let owner_standing = || {
+        if let Some(owner_principal) = registry
+            .owner_membership_id
+            .as_deref()
+            .and_then(|owner_id| {
+                registry
+                    .memberships
+                    .iter()
+                    .find(|member| member.id == owner_id)
+            })
+            .and_then(|owner_member| PrincipalId::new(owner_member.principal_id.clone()).ok())
+        {
+            match standings {
+                Some(source) => source.standing(&owner_principal),
+                None => (crate::application::ports::PersonStanding::Active, None),
+            }
+        } else {
+            (crate::application::ports::PersonStanding::NotAPerson, None)
+        }
+    };
+    let (standing, view_revision) = match principal_kind {
+        PrincipalKind::Human => match standings {
+            Some(source) => source.standing(credential.principal_id()),
+            None => (crate::application::ports::PersonStanding::Active, None),
+        },
+        PrincipalKind::Integration => {
+            if origin.cause() == crate::domain::IssuanceCause::SurfaceProvision {
+                (crate::application::ports::PersonStanding::NotAPerson, None)
+            } else {
+                owner_standing()
+            }
+        }
+        PrincipalKind::Agent => owner_standing(),
+        PrincipalKind::Gateway => (crate::application::ports::PersonStanding::NotAPerson, None),
+    };
     let snapshot = AccessSnapshot {
         origin,
         revocation,
         credential,
         membership: Membership::try_from(membership).map_err(|_| AccessError::Unavailable)?,
+        principal_kind,
+        standing,
+        view_revision,
         revision: registry.revision,
     };
     snapshot.revocation_fact()?;
@@ -2512,7 +2585,7 @@ fn validate_registry(
                 URL_SAFE_NO_PAD
                     .decode(verifier)
                     .is_ok_and(|bytes| bytes.len() == 32)
-                    && access_snapshot(registry, credential)
+                    && access_snapshot(registry, credential, None)
                         .and_then(|snapshot| approved_app_binding(registry, credential, &snapshot))
                         .is_ok()
             }

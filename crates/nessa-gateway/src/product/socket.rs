@@ -3995,6 +3995,7 @@ async fn current_identity_inner(
     }
     .execute(session)
     .await?;
+    nessa_auth::application::session::admit_session(state.policy.as_ref(), &snapshot)?;
     Ok((session.clone(), Standing::Registry(Box::new(snapshot))))
 }
 

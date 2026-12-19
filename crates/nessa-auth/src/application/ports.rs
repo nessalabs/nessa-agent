@@ -154,19 +154,40 @@ pub trait SessionVerifier: Send + Sync {
     ) -> PortFuture<'a, VerifiedSessionCredential>;
 }
 
-/// Credential and membership must come from one committed authorization revision.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum PersonStanding {
+    Active,
+    Suspended,
+    Removed,
+    Unlisted,
+    NotAPerson,
+}
+
+impl PersonStanding {
+    pub const fn as_str(&self) -> &'static str {
+        match self {
+            Self::Active => "active",
+            Self::Suspended => "suspended",
+            Self::Removed => "removed",
+            Self::Unlisted => "unlisted",
+            Self::NotAPerson => "not_a_person",
+        }
+    }
+}
+
+pub trait PersonStandings: Send + Sync {
+    fn standing(&self, principal: &crate::domain::PrincipalId) -> (PersonStanding, Option<u64>);
+}
+
 #[derive(Debug, Clone, PartialEq)]
 pub struct AccessSnapshot {
-    /// Actual original issuance read coherently from this authority's journal.
     pub origin: super::origin::CredentialOrigin,
-    /// Actual original revocation from the same journal/snapshot, absent only
-    /// while the credential has not been revoked. This carries no bearer.
     pub revocation: Option<super::revocation::CredentialRevocation>,
-    /// Current secret-free credential metadata.
     pub credential: Credential,
-    /// Membership linked to the credential actor and organization.
     pub membership: Membership,
-    /// Committed authorization-state version used for this snapshot.
+    pub principal_kind: crate::domain::PrincipalKind,
+    pub standing: PersonStanding,
+    pub view_revision: Option<u64>,
     pub revision: u64,
 }
 impl AccessSnapshot {

@@ -65,7 +65,7 @@ fn request_values() -> (AuthContext, Action, Resource, AccessSnapshot) {
             revocation: None,
             credential,
             membership,
-            revision,
+            principal_kind: crate::domain::PrincipalKind::Human, standing: crate::application::ports::PersonStanding::Active, view_revision: None, revision,
             origin,
         }
     })

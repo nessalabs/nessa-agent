@@ -31,6 +31,7 @@ pub(super) async fn answer(
     let renewed = nessa_timer::clock::timeout(
         state.settings.handshake_timeout(),
         RefreshSession {
+            policy: state.policy.as_ref(),
             verifier: state.verifier.as_ref(),
             access: state.access.as_ref(),
             clock: state.clock.as_ref(),

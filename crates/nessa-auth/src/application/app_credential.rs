@@ -225,7 +225,7 @@ mod tests {
             membership,
             origin: origin.clone(),
             revocation: None,
-            revision: 1,
+            principal_kind: crate::domain::PrincipalKind::Human, standing: crate::application::ports::PersonStanding::Active, view_revision: None, revision: 1,
         };
         let approval = ApprovedAppIssue {
             app: ExtensionAppId::new(app).unwrap(),

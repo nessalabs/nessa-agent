@@ -467,7 +467,7 @@ fn access() -> Access {
             revocation: None,
             credential,
             membership,
-            revision,
+            principal_kind: nessa_auth::domain::PrincipalKind::Human, standing: nessa_auth::application::ports::PersonStanding::Active, view_revision: None, revision,
             origin,
         }
     }))
