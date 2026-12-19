@@ -105,6 +105,202 @@ export interface EnterpriseLeaveResult {
   /** The organization's state in the enterprise: leaving until the authority finishes the leave. */
   state: "leaving"
 }
+/** An invite token handed over by an enterprise admin. */
+export interface EnterpriseTokenParams {
+  /** The invite token string. */
+  token: string
+}
+/** Result of enterprise.inspectInvite: decoded token fields and fingerprint, with no network call. */
+export interface EnterpriseInspectInviteResult {
+  /** The enterprise's id. */
+  enterprise: string
+  /** The enterprise's name. */
+  enterpriseName: string
+  /** The name the enterprise gave the invited organization. */
+  organizationName: string
+  /** When the invite expires, Unix milliseconds. */
+  expiresAtMs: number
+  /** The enterprise authority's HTTP origin. */
+  authorityOrigin: string
+  /** Short fingerprint of the enterprise id, view key and TLS root for optional comparison. */
+  fingerprint: string
+}
+/** Result of enterprise.join: the organization joined the enterprise. */
+export interface EnterpriseJoinResult {
+  /** The organization's state in the enterprise. */
+  state: "joined"
+  /** The enterprise's id. */
+  enterprise: string
+  /** The enterprise revision at which the join committed. */
+  revision: number
+}
+/** An enterprise revision returned by repin or an enterprise admin change. */
+export interface EnterpriseRevisionResult {
+  /** The enterprise revision. */
+  revision: number
+}
+/** Why enterprise.inspectInvite, enterprise.join or enterprise.repin was refused, beside EnterpriseErrorCode. */
+export const EnterpriseJoinErrorCode = {
+  InviteTokenInvalid: "invite_token_invalid",
+  EnterpriseRefused: "enterprise_refused",
+} as const
+export type EnterpriseJoinErrorCode =
+  (typeof EnterpriseJoinErrorCode)[keyof typeof EnterpriseJoinErrorCode]
+/** Why an enterprise admin relay method was refused, beside EnterpriseErrorCode. */
+export const EnterpriseAdminErrorCode = {
+  EnterpriseRefused: "enterprise_refused",
+  EnterpriseSignInRequired: "enterprise_sign_in_required",
+  RevisionConflict: "revision_conflict",
+} as const
+export type EnterpriseAdminErrorCode =
+  (typeof EnterpriseAdminErrorCode)[keyof typeof EnterpriseAdminErrorCode]
+/** The person who issued an open enterprise invite. */
+export interface EnterpriseInviteIssuer {
+  /** The issuer's enterprise person id. */
+  person: string
+  /** The issuer's display name (up to 64 Unicode characters), falling back to their person id (up to 128 ASCII bytes). */
+  name: string
+}
+/** An open invite listed in the held enterprise view. */
+export interface EnterpriseOpenInvite {
+  /** The invite's opaque reference, never the bearer invite id. */
+  invite: string
+  /** The name the enterprise gave the invited organization. */
+  organizationName: string
+  /** The enterprise admin who issued the invite, or null when issued by the authority. */
+  issuedBy: EnterpriseInviteIssuer | null
+  /** When the invite expires, Unix milliseconds. */
+  expiresAtMs: number
+}
+/** Result of enterprise.invites: the enterprise's open invites from the held view. */
+export interface EnterpriseInvitesResult {
+  /** Open invites in the held enterprise view. */
+  invites: EnterpriseOpenInvite[]
+  /** False when the held view lists more open invites than fit in one response. */
+  complete: boolean
+}
+/** How the enterprise's sign-in source determines membership. */
+export const EnterpriseMembershipSource = {
+  TokenClaim: "token_claim",
+  Roster: "roster",
+  Feed: "feed",
+  Listing: "listing",
+} as const
+export type EnterpriseMembershipSource =
+  (typeof EnterpriseMembershipSource)[keyof typeof EnterpriseMembershipSource]
+/** An enterprise's sign-in source. */
+export interface EnterpriseIdentitySource {
+  /** The OIDC issuer URL. */
+  issuer: string
+  /** The OIDC client id. */
+  client: string
+  membership: EnterpriseMembershipSource
+}
+/** The method-specific parameters for the enterprise admin change to prepare, without expectedRevision or idToken. */
+export interface EnterprisePrepareAdminPayload {
+  /** The invited organization's name, for enterprise.invite. */
+  organizationName?: string
+  /** When the invite expires in Unix milliseconds, for enterprise.invite. */
+  expiresAtMs?: number
+  /** The open invite's opaque reference, for enterprise.withdrawInvite. */
+  invite?: string
+  /** The organization's id, for enterprise.removeOrg. */
+  organization?: string
+  policy?: OrgRule
+  identity?: EnterpriseIdentitySource
+  /** The enterprise person ids of the enterprise admins, for enterprise.admins.set. */
+  admins?: string[]
+}
+/** Ask the gateway for the expected revision and OIDC nonce for an enterprise admin change. */
+export interface EnterprisePrepareAdminParams {
+  /** The enterprise admin method to prepare. */
+  method:
+    | "enterprise.invite"
+    | "enterprise.withdrawInvite"
+    | "enterprise.removeOrg"
+    | "enterprise.setPolicy"
+    | "enterprise.setIdentity"
+    | "enterprise.admins.set"
+  params: EnterprisePrepareAdminPayload
+}
+/** Result of enterprise.prepareAdmin: revision and OIDC nonce (null in an enterprise of one) for an admin change. */
+export interface EnterprisePrepareAdminResult {
+  /** The enterprise revision the change must commit against. */
+  expectedRevision: number
+  /** Base64url admin intent nonce for the OIDC ID token, or null in an enterprise of one. */
+  nonce: string | null
+  /** The enterprise's OIDC issuer. */
+  issuer: string
+  /** The enterprise's OIDC client id. */
+  clientId: string
+}
+/** Issue an invite for an organization to join the enterprise. */
+export interface EnterpriseInviteParams {
+  /** The name for the invited organization. */
+  organizationName: string
+  /** When the invite expires, Unix milliseconds. */
+  expiresAtMs: number
+  /** The enterprise revision the change must commit against. */
+  expectedRevision: number
+  /** The OIDC ID token proving the admin's intent in a served enterprise. */
+  idToken?: string
+}
+/** Result of enterprise.invite: the new invite token and fingerprint. */
+export interface EnterpriseInviteResult {
+  /** The enterprise revision at which the invite committed. */
+  revision: number
+  /** The invite's opaque reference. */
+  invite: string
+  /** The bearer invite token to hand over to the invited organization's admin. */
+  token: string
+  /** Short fingerprint of the enterprise id, view key and TLS root. */
+  fingerprint: string
+  /** When the invite expires, Unix milliseconds. */
+  expiresAtMs: number
+}
+/** Withdraw an open enterprise invite by its InviteRef. */
+export interface EnterpriseWithdrawInviteParams {
+  /** The open invite's opaque reference. */
+  invite: string
+  /** The enterprise revision the change must commit against. */
+  expectedRevision: number
+  /** The OIDC ID token proving the admin's intent in a served enterprise. */
+  idToken?: string
+}
+/** Remove a member organization from the enterprise. */
+export interface EnterpriseRemoveOrgParams {
+  /** The organization's id. */
+  organization: string
+  /** The enterprise revision the change must commit against. */
+  expectedRevision: number
+  /** The OIDC ID token proving the admin's intent in a served enterprise. */
+  idToken?: string
+}
+/** Set the enterprise's default organization policy. */
+export interface EnterpriseSetPolicyParams {
+  policy: OrgRule
+  /** The enterprise revision the change must commit against. */
+  expectedRevision: number
+  /** The OIDC ID token proving the admin's intent in a served enterprise. */
+  idToken?: string
+}
+/** Set the enterprise's sign-in source. */
+export interface EnterpriseSetIdentityParams {
+  identity: EnterpriseIdentitySource
+  /** The enterprise revision the change must commit against. */
+  expectedRevision: number
+  /** The OIDC ID token proving the admin's intent in a served enterprise. */
+  idToken?: string
+}
+/** Replace the enterprise's list of enterprise admins. */
+export interface EnterpriseAdminsSetParams {
+  /** The enterprise person ids of the enterprise admins. */
+  admins: string[]
+  /** The enterprise revision the change must commit against. */
+  expectedRevision: number
+  /** The OIDC ID token proving the admin's intent in a served enterprise. */
+  idToken?: string
+}
 /** Something a share is on: a channel (a project, with its lead, every chat in it and its issues), one conversation or one issue. */
 export interface SharedResourceRef {
   /** What kind of work it is. */
@@ -9624,7 +9820,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 331,
+  maxReadyMethods: 342,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10156,6 +10352,17 @@ export const ProductMethod = {
   OrgUnlink: "org.unlink",
   EnterpriseStatus: "enterprise.status",
   EnterpriseLeave: "enterprise.leave",
+  EnterpriseInspectInvite: "enterprise.inspectInvite",
+  EnterpriseJoin: "enterprise.join",
+  EnterpriseRepin: "enterprise.repin",
+  EnterpriseInvites: "enterprise.invites",
+  EnterprisePrepareAdmin: "enterprise.prepareAdmin",
+  EnterpriseInvite: "enterprise.invite",
+  EnterpriseWithdrawInvite: "enterprise.withdrawInvite",
+  EnterpriseRemoveOrg: "enterprise.removeOrg",
+  EnterpriseSetPolicy: "enterprise.setPolicy",
+  EnterpriseSetIdentity: "enterprise.setIdentity",
+  EnterpriseAdminsSet: "enterprise.admins.set",
   OrgPolicyGet: "org.policy.get",
   OrgPolicySet: "org.policy.set",
   DirectorySearch: "directory.search",
@@ -10512,6 +10719,17 @@ export const productReadyMethods = [
   "org.unlink",
   "enterprise.status",
   "enterprise.leave",
+  "enterprise.inspectInvite",
+  "enterprise.join",
+  "enterprise.repin",
+  "enterprise.invites",
+  "enterprise.prepareAdmin",
+  "enterprise.invite",
+  "enterprise.withdrawInvite",
+  "enterprise.removeOrg",
+  "enterprise.setPolicy",
+  "enterprise.setIdentity",
+  "enterprise.admins.set",
   "org.policy.get",
   "org.policy.set",
   "directory.search",
@@ -10847,6 +11065,17 @@ export const productMethodGrants = {
   "org.unlink": "credential.manage",
   "enterprise.status": "conversation.write",
   "enterprise.leave": "credential.manage",
+  "enterprise.inspectInvite": "credential.manage",
+  "enterprise.join": "credential.manage",
+  "enterprise.repin": "credential.manage",
+  "enterprise.invites": "conversation.write",
+  "enterprise.prepareAdmin": "conversation.write",
+  "enterprise.invite": "conversation.write",
+  "enterprise.withdrawInvite": "conversation.write",
+  "enterprise.removeOrg": "conversation.write",
+  "enterprise.setPolicy": "conversation.write",
+  "enterprise.setIdentity": "conversation.write",
+  "enterprise.admins.set": "conversation.write",
   "org.policy.get": "conversation.write",
   "org.policy.set": "org.policy.set",
   "directory.search": "conversation.write",

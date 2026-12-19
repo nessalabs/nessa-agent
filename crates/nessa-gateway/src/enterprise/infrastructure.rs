@@ -90,6 +90,64 @@ impl AuthorityApply for InProcessApply {
     }
 }
 
+pub struct InProcessAdmin {
+    calls: Arc<AuthorityCalls>,
+    organization: OrganizationId,
+    clock: Arc<dyn Clock>,
+}
+
+impl InProcessAdmin {
+    pub fn new(
+        calls: Arc<AuthorityCalls>,
+        organization: OrganizationId,
+        clock: Arc<dyn Clock>,
+    ) -> Self {
+        Self {
+            calls,
+            organization,
+            clock,
+        }
+    }
+}
+
+#[async_trait]
+impl nessa_enterprise::application::AuthorityAdmin for InProcessAdmin {
+    async fn relay_admin(
+        &self,
+        enterprise: &EnterpriseId,
+        caller: nessa_enterprise::application::AdminCaller<'_>,
+        expected: nessa_enterprise::domain::Revision,
+        change: nessa_enterprise::application::AdminChange,
+    ) -> nessa_enterprise::application::AdminRelayAnswer {
+        let nessa_enterprise::application::AdminCaller::Local(person) = caller else {
+            return nessa_enterprise::application::AdminRelayAnswer::SessionInvalid;
+        };
+        let now_ms = self.clock.unix_milliseconds();
+        nessa_enterprise::application::admin_relay_answer(
+            self.calls
+                .answer(
+                    &Caller::Admin {
+                        person,
+                        via: self.organization.clone(),
+                        enterprise: enterprise.clone(),
+                    },
+                    Call::Admin {
+                        session: String::new(),
+                        expected,
+                        change,
+                    },
+                    now_ms,
+                )
+                .await,
+            expected,
+        )
+    }
+
+    fn authority_origin(&self) -> Option<nessa_types::http_origin::HttpOrigin> {
+        None
+    }
+}
+
 pub struct RandomIds;
 
 fn token(prefix: &str) -> String {

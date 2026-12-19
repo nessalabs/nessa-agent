@@ -264,3 +264,29 @@ impl JoinTarget for ServedAuthority {
         join_answer(enterprise, answer)
     }
 }
+
+#[async_trait]
+impl crate::application::AuthorityAdmin for ServedAuthority {
+    async fn relay_admin(
+        &self,
+        enterprise: &EnterpriseId,
+        caller: crate::application::AdminCaller<'_>,
+        expected: Revision,
+        change: AdminChange,
+    ) -> crate::application::AdminRelayAnswer {
+        let crate::application::AdminCaller::Token(session) = caller else {
+            return crate::application::AdminRelayAnswer::SessionInvalid;
+        };
+        let Some(answer) = self
+            .admin(enterprise, session.to_owned(), expected, change)
+            .await
+        else {
+            return crate::application::AdminRelayAnswer::Unavailable;
+        };
+        crate::application::admin_relay_answer(answer, expected)
+    }
+
+    fn authority_origin(&self) -> Option<nessa_types::http_origin::HttpOrigin> {
+        Some(self.address.origin().clone())
+    }
+}
