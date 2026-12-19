@@ -1,4 +1,4 @@
-import type { ReactNode } from "react"
+import { useId, type ReactNode } from "react"
 import type { DesktopIconComponent, DesktopIconFamily } from "./icon-contract"
 
 /**
@@ -21,28 +21,36 @@ const microphone = (
 const speaker = <path d="M3.75 8v4h2.75L10 15V5L6.5 8z" />
 
 function drawn(art: ReactNode, stroke = 1.4): DesktopIconComponent {
-  return function NessaIcon({ size = 20, ...props }) {
-    return (
-      <svg
-        xmlns="http://www.w3.org/2000/svg"
-        viewBox="0 0 20 20"
-        width={size}
-        height={size}
-        fill="none"
-        {...props}
-      >
-        <g
-          fill="none"
-          stroke="currentColor"
-          strokeWidth={stroke}
-          strokeLinecap="round"
-          strokeLinejoin="round"
-        >
-          {art}
-        </g>
-      </svg>
-    )
+  return function NessaIcon(props) {
+    return paint(art, stroke, props)
   }
+}
+
+function paint(
+  art: ReactNode,
+  stroke: number,
+  { size = 20, ...props }: Parameters<DesktopIconComponent>[0],
+) {
+  return (
+    <svg
+      xmlns="http://www.w3.org/2000/svg"
+      viewBox="0 0 20 20"
+      width={size}
+      height={size}
+      fill="none"
+      {...props}
+    >
+      <g
+        fill="none"
+        stroke="currentColor"
+        strokeWidth={stroke}
+        strokeLinecap="round"
+        strokeLinejoin="round"
+      >
+        {art}
+      </g>
+    </svg>
+  )
 }
 
 /** A filled dot, for the points in "more", a list, or an exclamation. */
@@ -66,6 +74,21 @@ const pin = (
     <path d="M10.371 15.553c.432-.557 1.02-1.47 1.348-2.718.169-.642.23-1.224.243-1.701l3.005-3.005c.781-.781.781-2.047 0-2.828l-2.268-2.268c-.781-.781-2.047-.781-2.828 0l-3.005 3.005c-.478.013-1.059.074-1.701.243-1.248.328-2.161.916-2.718 1.348z" />
   </g>
 )
+function UnpinIcon(props: Parameters<DesktopIconComponent>[0]) {
+  const cut = useId()
+  return paint(
+    <>
+      <mask id={cut} maskUnits="userSpaceOnUse">
+        <rect width="20" height="20" fill="#fff" stroke="none" />
+        <path d="M3.5 3.5l13 13" stroke="#000" strokeWidth="4" />
+      </mask>
+      <g mask={`url(#${cut})`}>{pin}</g>
+      <path d="M3.5 3.5l13 13" />
+    </>,
+    1.4,
+    props,
+  )
+}
 const folder = (
   <path d="M3.5 6.25c0-.97.78-1.75 1.75-1.75h2.9l1.75 1.75h4.85c.97 0 1.75.78 1.75 1.75v5.75c0 .97-.78 1.75-1.75 1.75h-9.5c-.97 0-1.75-.78-1.75-1.75z" />
 )
@@ -502,16 +525,7 @@ export const nessaIcons: DesktopIconFamily = {
     <path d="M11.5 6.5h-6a2 2 0 0 0-2 2v3a2 2 0 0 0 2 2h6M14.5 5v10M13 5h3M13 15h3" />,
   ),
   pin: drawn(pin),
-  unpin: drawn(
-    <>
-      <mask id="nessa-unpin-cut" maskUnits="userSpaceOnUse">
-        <rect width="20" height="20" fill="#fff" />
-        <path d="M3.5 3.5l13 13" stroke="#000" strokeWidth="4" />
-      </mask>
-      <g mask="url(#nessa-unpin-cut)">{pin}</g>
-      <path d="M3.5 3.5l13 13" />
-    </>,
-  ),
+  unpin: UnpinIcon,
   fork: drawn(
     <>
       <circle cx="6" cy="5" r="1.75" />

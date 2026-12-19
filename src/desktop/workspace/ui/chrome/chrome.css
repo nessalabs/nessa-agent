@@ -170,6 +170,9 @@
   display: flex;
   flex: none;
   align-items: center;
+}
+
+.workspace-titlebar-extra:last-child {
   padding-right: var(--desktop-gutter);
 }
 

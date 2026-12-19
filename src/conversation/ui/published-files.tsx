@@ -3,7 +3,7 @@ import { useId, useState } from "react"
 import { ChevronDown, Download, File as FileIcon, Image as ImageIcon } from "lucide-react"
 import { Button } from "@nessa-ui/react/button"
 import { Card } from "@nessa-ui/react/card"
-import { formatFileSize } from "@nessa-ui/react/file-preview"
+import { fileExtension, formatFileSize } from "@nessa-ui/react/file-preview"
 import { previewableImage, type OpenedImage, type PublishedFile } from "../model"
 import {
   HELD_FILE_NOT_SAVED_TEXT,
@@ -86,7 +86,11 @@ function PublishedFileGroup({
   const [open, setOpen] = useState(false)
   const rows = useId()
   const total = formatFileSize(entries.reduce((sum, { file }) => sum + file.size, 0))
-  const kinds = [...new Set(entries.map(({ file }) => fileKind(file.name)))].slice(0, 3)
+  const kinds = [
+    ...new Set(
+      entries.map(({ file }) => fileExtension(file)?.toLowerCase().slice(0, 4) ?? "file"),
+    ),
+  ].slice(0, 3)
   return (
     <Card
       role="group"
@@ -99,7 +103,7 @@ function PublishedFileGroup({
         type="button"
         aria-expanded={open}
         aria-controls={rows}
-        className="nessa-file-group-head flex cursor-default items-center gap-2.5 border-0 bg-transparent py-1.5 ps-2 pe-3 text-left font-sans nessa-text-2 text-foreground hover:bg-accent"
+        className="nessa-file-group-head flex cursor-default outline-none focus-visible:outline-2 focus-visible:-outline-offset-2 focus-visible:outline-ring items-center gap-2.5 border-0 bg-transparent py-1.5 ps-2 pe-3 text-left font-sans nessa-text-2 text-foreground hover:bg-accent"
         onClick={() => setOpen((was) => !was)}
       >
         <span className="nessa-file-kinds flex" aria-hidden="true">
@@ -129,11 +133,6 @@ function PublishedFileGroup({
       </div>
     </Card>
   )
-}
-
-function fileKind(name: string): string {
-  const dot = name.lastIndexOf(".")
-  return dot > 0 && dot < name.length - 1 ? name.slice(dot + 1, dot + 5) : "file"
 }
 
 function openedImage(file: PublishedFile): OpenedImage {
