@@ -30,6 +30,11 @@ if [ "${#runs[@]}" -gt 0 ]; then
     evidence+=(--evidence "$scratch/stress.json")
   fi
 fi
+if [ -n "${VITEST_JUNIT:-}" ] && [ -f "${VITEST_JUNIT}" ]; then
+  if spec-test receipt junit "${VITEST_JUNIT}" --runner vitest --revision "$REVISION" -o "$scratch/vitest.json"; then
+    evidence+=(--evidence "$scratch/vitest.json")
+  fi
+fi
 if [ -n "${RULE_EVIDENCE:-}" ] && [ -d "$RULE_EVIDENCE" ]; then
   while IFS= read -r receipt; do
     evidence+=(--evidence "$receipt")

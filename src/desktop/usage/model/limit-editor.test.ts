@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { reachableStates } from "../../model/check-reachable"
 import { microsOf } from "./cost"
 import {
   closedLimitEditor,
@@ -36,27 +37,14 @@ const events: readonly LimitEditorEvent[] = [
   ]),
 ]
 
-function reachable(depth: number): readonly LimitEditorState[] {
-  const seen = new Map<string, LimitEditorState>()
-  let frontier: LimitEditorState[] = [closedLimitEditor]
-  seen.set(JSON.stringify(closedLimitEditor), closedLimitEditor)
-  for (let step = 0; step < depth; step += 1) {
-    const next: LimitEditorState[] = []
-    for (const state of frontier)
-      for (const event of events) {
-        const after = limitEditorReducer(state, event)
-        const key = JSON.stringify(after)
-        if (seen.has(key)) continue
-        seen.set(key, after)
-        next.push(after)
-      }
-    frontier = next
-  }
-  return [...seen.values()]
-}
-
 describe("limit editor", () => {
-  const states = reachable(6)
+  const explored = reachableStates<LimitEditorState, LimitEditorEvent>({
+    initial: closedLimitEditor,
+    actions: events,
+    step: limitEditorReducer,
+    maxDepth: 6,
+  })
+  const states = explored.states.map((node) => node.state)
 
   it("[USAGE-001|property|every-step] holds its rules from every reachable state", () => {
     expect(states.some((state) => state.kind === "sending" && state.seq === 3)).toBe(true)

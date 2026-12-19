@@ -4,7 +4,7 @@ use crate::{
     RouteKey,
 };
 use futures_util::StreamExt;
-use nessa_deployment::{CellId, DeploymentId, SlotId};
+use nessa_deployment_core::{CellId, DeploymentId, SlotId};
 use std::time::Duration;
 
 pub const CONTRACT_DOMAIN: &str = "cells.example";

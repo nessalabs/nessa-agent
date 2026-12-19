@@ -72,7 +72,7 @@ const COLUMNS: [&str; 19] = [
     "entry_count",
     "last_entry_at",
 ];
-const WALK_LIMIT: u32 = 64;
+use nessa_issues_core::tree::WALK_LIMIT;
 
 fn columns(alias: &str) -> String {
     COLUMNS
@@ -721,7 +721,8 @@ fn parent_refused(
     let Some(parent_project) = found else {
         return Ok(Some(CommitRefusal::Missing));
     };
-    if parent_project != project.as_str() {
+    let same_project = parent_project == project.as_str();
+    if !same_project {
         return Ok(Some(CommitRefusal::ParentOtherProject));
     }
     let (depth, loops): (i64, bool) = transaction
@@ -758,10 +759,24 @@ fn parent_refused(
             )
             .map_err(failed)?,
     };
-    if depth + 1 + height > i64::from(Issue::MAX_DEPTH) {
-        return Ok(Some(CommitRefusal::ParentTooDeep));
+    let parent_depth = u32::try_from(depth).unwrap_or(u32::MAX);
+    let subtree_height = u32::try_from(height).unwrap_or(u32::MAX);
+    match nessa_issues_core::tree::check_parent_placement(
+        same_project,
+        loops,
+        parent_depth,
+        subtree_height,
+    ) {
+        Ok(_) => Ok(None),
+        Err(nessa_issues_core::tree::ParentRefusal::OtherProject) => {
+            Ok(Some(CommitRefusal::ParentOtherProject))
+        }
+        Err(nessa_issues_core::tree::ParentRefusal::Cycle) => Ok(Some(CommitRefusal::ParentCycle)),
+        Err(
+            nessa_issues_core::tree::ParentRefusal::TooDeep
+            | nessa_issues_core::tree::ParentRefusal::OwnParent,
+        ) => Ok(Some(CommitRefusal::ParentTooDeep)),
     }
-    Ok(None)
 }
 fn event_json(event: &IssueEvent) -> Value {
     match event {

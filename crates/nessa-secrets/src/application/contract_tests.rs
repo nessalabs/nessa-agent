@@ -1,6 +1,6 @@
 use std::{num::NonZeroUsize, sync::Arc};
 
-use nessa_deployment::Epoch;
+use nessa_deployment_core::Epoch;
 
 use super::{
     rotating_signer_key, signer, signer_key, signer_public_key, wrap::bound, DataKey,

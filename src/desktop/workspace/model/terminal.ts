@@ -193,8 +193,11 @@ export type TerminalOpenFailure =
   "unavailable" | "limit" | "elsewhere" | "folder-missing" | "not-found" | "start-failed"
 
 export class TerminalOpenError extends Error {
-  constructor(readonly reason: TerminalOpenFailure) {
+  readonly reason: TerminalOpenFailure
+
+  constructor(reason: TerminalOpenFailure) {
     super(`The terminal did not open: ${reason}`)
+    this.reason = reason
     this.name = "TerminalOpenError"
   }
 }

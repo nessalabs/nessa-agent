@@ -1,5 +1,6 @@
 use super::{CatalogMembers, CatalogSnapshot};
 use crate::domain::{CatalogSource, OverrideState};
+use nessa_catalog_core::snapshot::{decide_publish, PublishRefusal, SnapshotNumber};
 use nessa_types::agents::runtimes::{CatalogRevision, SnapshotId};
 use nessa_types::agents::{AgentRegistry, ListedAgents};
 use std::sync::{Arc, Condvar, Mutex, MutexGuard, PoisonError};
@@ -105,12 +106,26 @@ impl Catalog {
                 .wait(gate)
                 .unwrap_or_else(PoisonError::into_inner);
         }
-        let id = self.shared.snapshot().id().next();
-        if id != expected {
-            gate.writers_waiting -= 1;
-            self.shared.turn.notify_all();
-            return Err(StalePublish { current: id });
-        }
+        let current_id = self.shared.snapshot().id();
+        let current_seq = SnapshotNumber::new(current_id.get()).expect("SnapshotId is >= 1");
+        let expected_seq = SnapshotNumber::new(expected.get()).expect("SnapshotId is >= 1");
+        let id = match decide_publish(current_seq, expected_seq) {
+            Ok(_) => current_id.next(),
+            Err(PublishRefusal::Stale { .. }) => {
+                gate.writers_waiting -= 1;
+                self.shared.turn.notify_all();
+                return Err(StalePublish {
+                    current: current_id.next(),
+                });
+            }
+            Err(PublishRefusal::Exhausted { .. }) => {
+                gate.writers_waiting -= 1;
+                self.shared.turn.notify_all();
+                return Err(StalePublish {
+                    current: current_id,
+                });
+            }
+        };
         *self
             .shared
             .current

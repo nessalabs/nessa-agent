@@ -16,6 +16,7 @@ nessa-timer = { path = "../nessa-timer", optional = true }
 base64 = "0.22"
 nessa-auth = { path = "../nessa-auth" }
 nessa-deployment = { path = "../nessa-deployment" }
+nessa-enterprise-core = { path = "../nessa-enterprise-core" }
 nessa-secrets = { path = "../nessa-secrets" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-types = { path = "../nessa-types" }

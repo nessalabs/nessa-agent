@@ -1,6 +1,6 @@
 use std::sync::Arc;
 
-use nessa_deployment::Epoch;
+use nessa_deployment_core::Epoch;
 use nessa_sql::{params, Row, SqlError, SqlReader, SqlSchema, SqlStore, Tx};
 
 use crate::{

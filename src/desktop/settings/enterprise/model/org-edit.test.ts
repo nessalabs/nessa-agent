@@ -1,4 +1,5 @@
 import { describe, expect, it } from "vitest"
+import { reachableStates } from "../../../model/check-reachable"
 import {
   noOrgEdit,
   orgEditReducer,
@@ -36,19 +37,21 @@ function must(holds: boolean, why: string) {
   if (!holds) throw new Error(why)
 }
 
-function walk(
-  depth: number,
+const explored = reachableStates<OrgEdit, OrgEditEvent>({
+  initial: noOrgEdit,
+  actions: alphabet,
+  step: orgEditReducer,
+  maxDepth: 5,
+})
+
+function eachTransition(
   visit: (before: OrgEdit, event: OrgEditEvent, after: OrgEdit) => void,
 ) {
-  const go = (edit: OrgEdit, left: number) => {
-    if (left === 0) return
+  for (const { state: before } of explored.states) {
     for (const event of alphabet) {
-      const next = orgEditReducer(edit, event)
-      visit(edit, event, next)
-      go(next, left - 1)
+      visit(before, event, orgEditReducer(before, event))
     }
   }
-  go(noOrgEdit, depth)
 }
 
 const inFlight = (edit: OrgEdit) => [
@@ -58,7 +61,7 @@ const inFlight = (edit: OrgEdit) => [
 
 describe("organization edits, every order up to five steps", () => {
   it("[ENTORG-015|property|stale-answer-dropped] never lets a result for another ask change anything", () => {
-    walk(5, (before, event, after) => {
+    eachTransition((before, event, after) => {
       if (event.type === "saved" || event.type === "saveRefused")
         must(before.saving?.seq === event.seq || after === before, "stale save answer")
       if (event.type === "leaveAnswered" || event.type === "leaveRefused") {
@@ -69,7 +72,7 @@ describe("organization edits, every order up to five steps", () => {
   })
 
   it("[ENTORG-015|property|one-save-one-leave] keeps one save and one leave in flight, each under its own number", () => {
-    walk(5, (before, event, after) => {
+    eachTransition((before, event, after) => {
       const live = inFlight(after)
       must(new Set(live).size === live.length, "two asks share a number")
       must(after.seq >= before.seq, "numbers went back")
@@ -82,7 +85,7 @@ describe("organization edits, every order up to five steps", () => {
   })
 
   it("[ENTORG-015|property|leave-after-confirmation] asks to leave only from the confirmation and never twice", () => {
-    walk(5, (before, event, after) => {
+    eachTransition((before, event, after) => {
       if (event.type === "leaveConfirm") {
         must(
           before.leave.kind === "confirming"
@@ -96,7 +99,7 @@ describe("organization edits, every order up to five steps", () => {
   })
 
   it("[ENTORG-015|property|reread-after-save] reads the rule again after each answered save, and only then", () => {
-    walk(5, (before, event, after) => {
+    eachTransition((before, event, after) => {
       const answered =
         (event.type === "saved" || event.type === "saveRefused") &&
         before.saving?.seq === event.seq
@@ -120,7 +123,7 @@ describe("organization edits, every order up to five steps", () => {
   })
 
   it("[ENTORG-015|property|newest-refusal] shows the refusal of the last refused answer applied, and none after a new ask", () => {
-    walk(5, (before, event, after) => {
+    eachTransition((before, event, after) => {
       const kept = after.refusal === before.refusal
       if (event.type === "saveRefused" && before.saving?.seq === event.seq)
         must(after.refusal?.kind === "rule", "save refusal not shown")
@@ -140,7 +143,7 @@ describe("organization edits, every order up to five steps", () => {
   })
 
   it("[ENTORG-015|property|no-change-while-rereading] takes no change between an answered save and the read that follows it", () => {
-    walk(5, (before, event, after) => {
+    eachTransition((before, event, after) => {
       if (event.type === "toggle" && before.rereading)
         must(after === before, "toggle while rereading")
       if (event.type === "rereadDone")

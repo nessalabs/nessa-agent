@@ -3,7 +3,7 @@ use std::{
     sync::{Arc, Mutex, MutexGuard},
 };
 
-use nessa_deployment::{Epoch, Fenced};
+use nessa_deployment_core::{Epoch, Fenced};
 
 use crate::{
     application::{SealedReads, SealedRow, SealedRows, SecretError},

@@ -9,6 +9,7 @@ description = "In-app browser policy: allowlist, proxy endpoint, extra CA certif
 [dependencies]
 base64 = "0.22"
 nessa-browser-contracts = { path = "../nessa-browser-contracts" }
+nessa-browser-policy-core = { path = "../nessa-browser-policy-core" }
 nessa-host-pattern = { path = "../nessa-host-pattern" }
 serde_json = "1"
 sha2 = "0.10"

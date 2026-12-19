@@ -82,22 +82,7 @@ impl CatalogChangeCause {
     }
 }
 
-#[derive(Clone, Copy, Debug, PartialEq, Eq)]
-pub enum CatalogOutcome {
-    Applied,
-    Cleared,
-    Refused,
-}
-
-impl CatalogOutcome {
-    pub fn name(self) -> &'static str {
-        match self {
-            Self::Applied => "applied",
-            Self::Cleared => "cleared",
-            Self::Refused => "refused",
-        }
-    }
-}
+pub use nessa_catalog_core::snapshot::CatalogOutcome;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub struct CatalogAuditRecord {
@@ -456,10 +441,7 @@ impl CatalogService {
             .enablements
             .get(&agent)
             .map(|enabled| enabled.launch_digest.clone());
-        (launch_digest.is_some() || enabled_digest.is_some()).then_some(EnablementView {
-            launch_digest,
-            enabled_digest,
-        })
+        nessa_catalog_core::enablement::enablement_view(launch_digest, enabled_digest)
     }
 
     pub fn set_enabled(
@@ -479,32 +461,29 @@ impl CatalogService {
             .and_then(|entry| entry.standard());
         let stored = held.sources.enablements.get(&agent).cloned();
         let mut sources = held.sources.clone();
-        let (enabled, launch_digest) = match request {
-            EnablementRequest::Enable { launch_digest } => {
-                let facts = facts.ok_or(EnablementRefusal::NotCatalogAgent)?;
-                let current_digest = &facts.entry().launch_digest;
-                if current_digest != launch_digest {
-                    return Err(EnablementRefusal::LaunchChanged {
-                        current: current_digest.clone(),
-                    });
-                }
-                sources.enablements.insert(agent, facts.enabling());
-                (true, current_digest.clone())
+        let decision = nessa_catalog_core::enablement::decide_enablement(
+            facts.map(|facts| &facts.entry().launch_digest),
+            stored.as_ref().map(|stored| &stored.launch_digest),
+            request,
+        )
+        .map_err(|refusal| match refusal {
+            nessa_catalog_core::enablement::EnablementDecisionRefusal::NotCatalogAgent => {
+                EnablementRefusal::NotCatalogAgent
             }
-            EnablementRequest::Disable => {
-                let digest = match (&stored, facts) {
-                    (Some(stored), _) => stored.launch_digest.clone(),
-                    (None, Some(facts)) => facts.entry().launch_digest.clone(),
-                    (None, None) => return Err(EnablementRefusal::NotCatalogAgent),
-                };
-                sources.enablements.remove(&agent);
-                (false, digest)
+            nessa_catalog_core::enablement::EnablementDecisionRefusal::LaunchChanged { current } => {
+                EnablementRefusal::LaunchChanged { current }
             }
-        };
+        })?;
+        if decision.enabled {
+            let facts = facts.expect("decide_enablement only enables when facts exist");
+            sources.enablements.insert(agent, facts.enabling());
+        } else {
+            sources.enablements.remove(&agent);
+        }
         let change = EnablementChange {
             agent,
-            enabled,
-            launch_digest,
+            enabled: decision.enabled,
+            launch_digest: decision.launch_digest,
             previous: stored,
             snapshot: current.id(),
         };
@@ -658,17 +637,8 @@ pub struct EnablementChange {
     pub snapshot: SnapshotId,
 }
 
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub struct EnablementView {
-    pub launch_digest: Option<String>,
-    pub enabled_digest: Option<String>,
-}
-
-#[derive(Clone, Debug, PartialEq, Eq)]
-pub enum EnablementRequest {
-    Enable { launch_digest: String },
-    Disable,
-}
+pub type EnablementView = nessa_catalog_core::enablement::EnablementViewCore<String>;
+pub type EnablementRequest = nessa_catalog_core::enablement::EnablementRequestCore<String>;
 
 #[derive(Clone, Debug, PartialEq, Eq)]
 pub enum EnablementRefusal {

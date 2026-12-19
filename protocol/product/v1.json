@@ -20710,7 +20710,7 @@
           "description": "At most 10, open ones first."
         },
         "issues": {
-          "x-whole": "crates/nessa-issues/src/domain/issue.rs#MAX_EXTERNAL",
+          "x-whole": "crates/nessa-issues-core/src/lifecycle.rs#MAX_EXTERNAL",
           "type": "array",
           "maxItems": 16,
           "items": { "$ref": "#/$defs/IssueGithubIssue" },
@@ -21962,7 +21962,7 @@
           "maximum": 9007199254740991
         },
         "limits": {
-          "x-whole": "crates/nessa-model-egress/src/domain/budget.rs#MAX_COST_LIMITS",
+          "x-whole": "crates/nessa-egress-core/src/budget.rs#MAX_COST_LIMITS",
           "type": "array",
           "maxItems": 1024,
           "items": { "$ref": "#/$defs/BudgetLimitView" }

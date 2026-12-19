@@ -374,7 +374,50 @@ jobs:
       - uses: taiki-e/install-action@just
       - name: Fetch the base branch for the old-places comparison
         uses: ./.github/actions/fetch-base
-      - run: pnpm frontend:check
+      - name: Plan TypeScript test scope
+        id: ts-plan
+        env:
+          EVENT: ${{ github.event_name }}
+          BASE_REF: ${{ github.base_ref }}
+        run: |
+          set -euo pipefail
+          if [ "$EVENT" = pull_request ]; then
+            git diff --name-only "origin/${BASE_REF:-main}...HEAD" > changed-ts.txt
+            node scripts/ts-plan.mjs changed-ts.txt | tee -a "$GITHUB_OUTPUT"
+          else
+            node scripts/ts-plan.mjs --all | tee -a "$GITHUB_OUTPUT"
+          fi
+      - name: Run frontend checks (full)
+        if: ${{ steps.ts-plan.outputs.mode != 'related' }}
+        env:
+          VITEST_JUNIT_OUT: ${{ runner.temp }}/vitest-junit/vitest-junit.xml
+        run: pnpm frontend:check
+      - name: Run frontend checks (affected)
+        if: ${{ steps.ts-plan.outputs.mode == 'related' }}
+        env:
+          RELATED_FILES: ${{ steps.ts-plan.outputs.related_files }}
+          RUN_WEBHOOKS: ${{ steps.ts-plan.outputs.run_webhooks }}
+        run: |
+          set -euo pipefail
+          pnpm format:check && pnpm lint && pnpm lint:rules && pnpm scripts:test && pnpm architecture && pnpm protocol:check && pnpm client:docs:check && pnpm client:typecheck && pnpm typecheck
+          pnpm ui:check
+          mkdir -p "${RUNNER_TEMP}/vitest-junit"
+          if [ -n "$RELATED_FILES" ]; then
+            read -ra related <<< "$RELATED_FILES"
+            pnpm exec vitest related --run --config vitest.config.ts --passWithNoTests --reporter=default --reporter=junit --outputFile="${RUNNER_TEMP}/vitest-junit/vitest-junit.xml" "${related[@]}"
+          fi
+          if [ "$RUN_WEBHOOKS" = true ]; then
+            pnpm --dir packages/github-webhooks test
+          fi
+          pnpm build && pnpm bundle:check
+      - name: Upload Vitest JUnit artifact
+        if: ${{ !cancelled() }}
+        uses: actions/upload-artifact@v4
+        with:
+          name: vitest-junit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vitest-junit/vitest-junit.xml
+          if-no-files-found: ignore
+          retention-days: 7
       - name: Test cloud startup fixtures
         if: ${{ !cancelled() }}
         run: pnpm scripts:cloud:test
@@ -1161,6 +1204,28 @@ jobs:
         run: |
           node scripts/state-docs/replay-models.mjs --install > replay.json || { cat replay.json; exit 1; }
           jq '{ok, tracesPerModel, depth, models: [.models[] | {name, seed, traces, stepsReplayed, ok, controls: [.controls[] | {name, caught}]}]}' replay.json
+      - name: Cache Kani verifier
+        if: ${{ steps.scope.outputs.kani_crates != '' }}
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.kani
+            ~/.cargo/bin/cargo-kani
+            ~/.cargo/bin/kani
+          key: kani-verifier-0.68.0-${{ runner.os }}
+      - name: Kani proofs
+        if: ${{ steps.scope.outputs.kani_crates != '' }}
+        timeout-minutes: 10
+        env:
+          REVISION: ${{ github.sha }}
+          KANI_ONLY: "1"
+          KANI_CRATES: ${{ steps.scope.outputs.kani_crates }}
+          EVIDENCE_DIR: ${{ runner.temp }}/rule-evidence
+        run: scripts/spec-evidence.sh
+      - uses: Swatinem/rust-cache@v2
+        if: ${{ steps.scope.outputs.evidence == 'true' && github.event.inputs.rust-cache != 'cold' }}
+        with:
+          save-if: ${{ github.ref == 'refs/heads/main' }}
       - uses: taiki-e/install-action@v2
         if: ${{ steps.scope.outputs.evidence == 'true' }}
         continue-on-error: true
@@ -1174,10 +1239,11 @@ jobs:
         env:
           REVISION: ${{ github.sha }}
           PROBES: probes.json
+          SKIP_KANI: "1"
           EVIDENCE_DIR: ${{ runner.temp }}/rule-evidence
         run: scripts/spec-evidence.sh
       - name: Keep the rule evidence for the rule coverage page
-        if: ${{ !cancelled() && steps.scope.outputs.evidence == 'true' }}
+        if: ${{ !cancelled() && (steps.scope.outputs.evidence == 'true' || steps.scope.outputs.kani_crates != '') }}
         continue-on-error: true
         uses: actions/upload-artifact@v4
         with:
@@ -1228,12 +1294,19 @@ jobs:
         with:
           name: rule-evidence-${{ github.run_attempt }}
           path: ${{ runner.temp }}/rule-evidence
+      - uses: actions/download-artifact@v4
+        if: ${{ !cancelled() && needs.conversation-checks.result != 'skipped' }}
+        continue-on-error: true
+        with:
+          name: vitest-junit-${{ github.run_attempt }}
+          path: ${{ runner.temp }}/vitest-junit
       - name: Write the rule coverage page
         if: ${{ !cancelled() && needs.conversation-checks.result != 'skipped' }}
         continue-on-error: true
         env:
           REVISION: ${{ github.sha }}
           RULE_EVIDENCE: ${{ runner.temp }}/rule-evidence
+          VITEST_JUNIT: ${{ runner.temp }}/vitest-junit/vitest-junit.xml
           PAGE: ${{ runner.temp }}/rule-coverage.md
         run: |
           status=0

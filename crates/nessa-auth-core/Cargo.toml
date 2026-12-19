@@ -1,0 +1,10 @@
+[package]
+name = "nessa-auth-core"
+version.workspace = true
+edition.workspace = true
+rust-version = "1.85"
+publish = false
+description = "Pure auth state transitions, org rules, and identity invariants: no IO, no runtime, no dependencies"
+
+[lints]
+workspace = true

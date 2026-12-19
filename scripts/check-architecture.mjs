@@ -54,6 +54,7 @@ import {
   readsCatalogFile,
 } from "./architecture/catalog-files.mjs"
 import { evalBuildFailures } from "./architecture/eval-build.mjs"
+import { coreCrateViolations } from "./architecture/core-crates.mjs"
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..")
 const src = join(root, "src")
@@ -109,6 +110,8 @@ const rustTests = testCodeFiles(rustSources, rustTargetRoots)
 for (const pkg of metadata.packages)
   for (const violation of policyEngineDependencyViolations(pkg.dependencies))
     fail(pkg.manifest_path, violation)
+for (const failure of coreCrateViolations(metadata.packages, rustSources, root))
+  failures.push(failure)
 for (const rustRoot of workspaceRustSourceRoots(root, metadata)) {
   const source = join(rustRoot, "src")
   if (!existsSync(source)) continue

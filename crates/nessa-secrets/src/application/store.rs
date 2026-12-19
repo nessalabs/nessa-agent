@@ -1,6 +1,6 @@
 use std::{fmt, sync::Arc};
 
-use nessa_deployment::Epoch;
+use nessa_deployment_core::Epoch;
 
 use super::{
     seal::{open, seal, SealedRow},

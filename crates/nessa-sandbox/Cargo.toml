@@ -18,6 +18,7 @@ getrandom = "0.3"
 nessa-aws = { path = "../nessa-aws" }
 nessa-deployment = { path = "../nessa-deployment" }
 nessa-protocol = { path = "../nessa-protocol" }
+nessa-sandbox-core = { path = "../nessa-sandbox-core" }
 nessa-sql = { path = "../nessa-sql" }
 nessa-timer = { path = "../nessa-timer", features = ["runtime"] }
 rcgen = { version = "=0.14.10", default-features = false, features = ["crypto", "pem", "ring", "x509-parser"] }

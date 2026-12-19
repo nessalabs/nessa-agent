@@ -1,54 +1,9 @@
+use nessa_browser_policy_core::{
+    desk_finished, desk_not_set, slot_navigate, HelperSlot, SlotFinished, SlotNavigated,
+};
+pub use nessa_browser_policy_core::{RunFault, RunId, HELPER_RETRY_MS};
+
 use crate::domain::{cookie_value, CookieHelper, CookieHelpers, HelperHost};
-
-/// How long a failed helper waits before a navigation may run it again.
-pub const HELPER_RETRY_MS: u64 = 30_000;
-
-/// One helper run, named by the desk. Ids never repeat in one desk.
-#[derive(Clone, Copy, Debug, Eq, PartialEq, Hash)]
-pub struct RunId(u64);
-
-impl RunId {
-    /// The number, for a channel back to the desk.
-    pub fn get(self) -> u64 {
-        self.0
-    }
-
-    /// Rebuild an id the desk handed out.
-    pub fn from_raw(raw: u64) -> Self {
-        Self(raw)
-    }
-}
-
-/// Why a run did not produce a token.
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum RunFault {
-    /// The command path is not a file.
-    Missing,
-    /// The process did not start.
-    Spawn,
-    /// The process ran past the timeout and was stopped.
-    Timeout,
-    /// The process exited with a failure status.
-    Exit,
-    /// The output was empty, too long, or not cookie characters.
-    Output,
-    /// The audit line or the cookie store refused the token.
-    NotSet,
-}
-
-impl RunFault {
-    /// The word written to the audit line and shown in Settings.
-    pub fn code(self) -> &'static str {
-        match self {
-            Self::Missing => "missing",
-            Self::Spawn => "spawn",
-            Self::Timeout => "timeout",
-            Self::Exit => "exit",
-            Self::Output => "output",
-            Self::NotSet => "notSet",
-        }
-    }
-}
 
 /// A run the host should start now.
 #[derive(Clone, Eq, PartialEq)]
@@ -144,20 +99,6 @@ pub struct HelperStatus {
     pub last_fault: Option<RunFault>,
 }
 
-#[derive(Clone, Debug)]
-enum Phase<S> {
-    Cold,
-    Running { run: RunId, waiting: Vec<S> },
-    Fresh { run: RunId, until: u64 },
-    Failed { until: u64 },
-}
-
-#[derive(Clone, Debug)]
-struct Slot<S> {
-    phase: Phase<S>,
-    last_fault: Option<RunFault>,
-}
-
 /// The one owner of each helper's cache, run and waiting views.
 ///
 /// Time is passed in as milliseconds on a clock the caller reads; the desk
@@ -165,7 +106,7 @@ struct Slot<S> {
 #[derive(Clone, Debug)]
 pub struct HelperDesk<S> {
     helpers: CookieHelpers,
-    slots: Vec<Slot<S>>,
+    slots: Vec<HelperSlot<Vec<S>>>,
     next_run: u64,
 }
 
@@ -191,10 +132,7 @@ impl<S: Clone + Eq> HelperDesk<S> {
         self.slots = helpers
             .helpers()
             .iter()
-            .map(|_| Slot {
-                phase: Phase::Cold,
-                last_fault: None,
-            })
+            .map(|_| HelperSlot::cold())
             .collect();
         self.helpers = helpers;
     }
@@ -209,24 +147,10 @@ impl<S: Clone + Eq> HelperDesk<S> {
         let Some(index) = self.helper_for(url) else {
             return Navigated::Nothing;
         };
-        let slot = &mut self.slots[index];
-        match &mut slot.phase {
-            Phase::Running { waiting, .. } => {
-                if !waiting.contains(&surface) {
-                    waiting.push(surface);
-                }
-                Navigated::Waiting
-            }
-            Phase::Fresh { until, .. } | Phase::Failed { until } if now < *until => {
-                Navigated::Nothing
-            }
-            _ => {
-                let run = RunId(self.next_run);
-                self.next_run += 1;
-                slot.phase = Phase::Running {
-                    run,
-                    waiting: vec![surface],
-                };
+        match slot_navigate(&mut self.slots[index], surface, now, &mut self.next_run) {
+            SlotNavigated::Nothing => Navigated::Nothing,
+            SlotNavigated::Waiting => Navigated::Waiting,
+            SlotNavigated::Start(run) => {
                 let helper = &self.helpers.helpers()[index];
                 Navigated::Start(HelperRun {
                     run,
@@ -244,28 +168,24 @@ impl<S: Clone + Eq> HelperDesk<S> {
         output: Result<&[u8], RunFault>,
         now: u64,
     ) -> Finished<S> {
-        let Some(index) = self.running(run) else {
-            return Finished::Stale;
-        };
-        let helper = self.helpers.helpers()[index].clone();
-        let slot = &mut self.slots[index];
-        let Phase::Running { waiting, .. } = std::mem::replace(&mut slot.phase, Phase::Cold) else {
-            return Finished::Stale;
-        };
-        match output.and_then(|bytes| cookie_value(bytes).ok_or(RunFault::Output)) {
-            Ok(value) => {
-                slot.phase = Phase::Fresh {
-                    run,
-                    until: now.saturating_add(u64::from(helper.cache_seconds()) * 1000),
-                };
-                slot.last_fault = None;
-                Finished::Inject(injection(&helper, run, value, waiting))
-            }
-            Err(fault) => {
-                slot.phase = Phase::Failed {
-                    until: now.saturating_add(HELPER_RETRY_MS),
-                };
-                slot.last_fault = Some(fault);
+        let outcome = output.and_then(|bytes| cookie_value(bytes).ok_or(RunFault::Output));
+        let helpers = self.helpers.helpers();
+        match desk_finished(
+            &mut self.slots,
+            run,
+            outcome,
+            |index| helpers[index].cache_seconds(),
+            now,
+        ) {
+            SlotFinished::Stale => Finished::Stale,
+            SlotFinished::Inject {
+                index,
+                run,
+                value,
+                waiting,
+            } => Finished::Inject(injection(&helpers[index], run, value, waiting)),
+            SlotFinished::Failed { index, fault } => {
+                let helper = &helpers[index];
                 Finished::Failed {
                     hosts: helper.hosts().to_vec(),
                     name: helper.cookie().name().to_owned(),
@@ -279,14 +199,7 @@ impl<S: Clone + Eq> HelperDesk<S> {
     /// The helper counts as failed, so the next navigation after the retry
     /// time runs it again.
     pub fn not_set(&mut self, run: RunId, now: u64) {
-        for slot in &mut self.slots {
-            if matches!(slot.phase, Phase::Fresh { run: held, .. } if held == run) {
-                slot.phase = Phase::Failed {
-                    until: now.saturating_add(HELPER_RETRY_MS),
-                };
-                slot.last_fault = Some(RunFault::NotSet);
-            }
-        }
+        desk_not_set(&mut self.slots, run, now);
     }
 
     /// Each helper, for Settings.
@@ -302,7 +215,7 @@ impl<S: Clone + Eq> HelperDesk<S> {
                     .map(|host| host.as_str().to_owned())
                     .collect(),
                 command: helper.command().to_owned(),
-                last_fault: slot.last_fault,
+                last_fault: slot.last_fault(),
             })
             .collect()
     }
@@ -313,12 +226,6 @@ impl<S: Clone + Eq> HelperDesk<S> {
             return None;
         }
         self.helpers.for_host(parsed.host_str()?)
-    }
-
-    fn running(&self, run: RunId) -> Option<usize> {
-        self.slots.iter().position(
-            |slot| matches!(&slot.phase, Phase::Running { run: held, .. } if *held == run),
-        )
     }
 }
 

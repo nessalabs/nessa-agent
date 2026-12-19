@@ -1,86 +1,8 @@
 use super::GithubIssueRef;
-
-pub const MAX_PULLS: usize = 10;
-pub const MAX_CHECKS: usize = 50;
-pub const MAX_LINKED_ISSUES: usize = super::Issue::MAX_EXTERNAL;
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum PullState {
-    Open,
-    Draft,
-    Merged,
-    Closed,
-}
-
-impl PullState {
-    pub fn as_str(self) -> &'static str {
-        match self {
-            Self::Open => "open",
-            Self::Draft => "draft",
-            Self::Merged => "merged",
-            Self::Closed => "closed",
-        }
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum CheckState {
-    Passed,
-    Failed,
-    Running,
-    Queued,
-    Skipped,
-}
-
-#[derive(Debug, Clone, PartialEq, Eq)]
-pub struct Check {
-    pub name: String,
-    pub state: CheckState,
-    pub seconds: Option<u64>,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum ReviewState {
-    None,
-    Unknown,
-    Commented,
-    Approved,
-    ChangesRequested,
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Default)]
-pub struct CheckSummary {
-    pub any: bool,
-    pub failed: bool,
-    pub active: bool,
-}
-
-impl CheckSummary {
-    pub fn of(states: impl IntoIterator<Item = CheckState>, whole: bool) -> Self {
-        let mut summary = Self {
-            active: !whole,
-            ..Self::default()
-        };
-        for state in states {
-            summary.any = true;
-            match state {
-                CheckState::Failed => summary.failed = true,
-                CheckState::Running | CheckState::Queued => summary.active = true,
-                CheckState::Passed | CheckState::Skipped => {}
-            }
-        }
-        summary
-    }
-}
-
-#[derive(Debug, Clone, Copy, PartialEq, Eq)]
-pub enum Roll {
-    Merged,
-    Failed,
-    Passed,
-    Running,
-    NoChecks,
-}
+pub use nessa_issues_core::linked_work::{
+    check_state, review_of, Check, CheckState, CheckSummary, PullState, ReviewState, Roll,
+    MAX_CHECKS, MAX_LINKED_ISSUES, MAX_PULLS,
+};
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct PullRequest {
@@ -100,22 +22,11 @@ pub struct PullRequest {
 
 impl PullRequest {
     pub fn roll(&self) -> Roll {
-        if self.state == PullState::Merged {
-            return Roll::Merged;
-        }
-        if self.summary.failed {
-            Roll::Failed
-        } else if self.summary.active {
-            Roll::Running
-        } else if self.summary.any {
-            Roll::Passed
-        } else {
-            Roll::NoChecks
-        }
+        nessa_issues_core::linked_work::roll_of(self.state, self.summary)
     }
 
     pub fn checking(&self) -> bool {
-        self.state != PullState::Merged && self.summary.active
+        nessa_issues_core::linked_work::is_checking(self.state, self.summary)
     }
 }
 
@@ -136,58 +47,6 @@ pub struct LinkedWork {
 impl LinkedWork {
     pub fn running(&self) -> bool {
         self.pulls.iter().any(PullRequest::checking)
-    }
-}
-
-pub fn review_of<'a>(
-    reviews: impl IntoIterator<Item = (&'a str, &'a str)>,
-) -> (Vec<String>, ReviewState) {
-    let mut reviewers: Vec<String> = Vec::new();
-    let mut latest: Vec<&str> = Vec::new();
-    for (login, state) in reviews {
-        if !matches!(
-            state,
-            "APPROVED" | "CHANGES_REQUESTED" | "COMMENTED" | "DISMISSED"
-        ) {
-            continue;
-        }
-        match reviewers.iter().position(|known| known == login) {
-            Some(at) if state != "COMMENTED" => latest[at] = state,
-            Some(_) => {}
-            None => {
-                reviewers.push(login.to_owned());
-                latest.push(state);
-            }
-        }
-    }
-    let who = |decided: &str| -> Vec<String> {
-        reviewers
-            .iter()
-            .zip(&latest)
-            .filter(|(_, state)| **state == decided)
-            .map(|(login, _)| login.clone())
-            .collect()
-    };
-    for (decided, state) in [
-        ("CHANGES_REQUESTED", ReviewState::ChangesRequested),
-        ("APPROVED", ReviewState::Approved),
-        ("COMMENTED", ReviewState::Commented),
-    ] {
-        let named = who(decided);
-        if !named.is_empty() {
-            return (named, state);
-        }
-    }
-    (Vec::new(), ReviewState::None)
-}
-
-pub fn check_state(status: &str, conclusion: Option<&str>) -> CheckState {
-    match (status, conclusion) {
-        ("completed", Some("success" | "neutral")) => CheckState::Passed,
-        ("completed", Some("skipped")) => CheckState::Skipped,
-        ("completed", _) => CheckState::Failed,
-        ("in_progress", _) => CheckState::Running,
-        _ => CheckState::Queued,
     }
 }
 

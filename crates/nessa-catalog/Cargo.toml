@@ -9,6 +9,7 @@ description = "One catalog snapshot per gateway: models, prices and version rule
 [dependencies]
 async-trait = "0.1"
 nessa-agent-launch = { path = "../nessa-agent-launch" }
+nessa-catalog-core = { path = "../nessa-catalog-core" }
 nessa-local-storage = { path = "../nessa-local-storage" }
 nessa-model-egress = { path = "../nessa-model-egress" }
 nessa-sdk = { path = "../nessa-sdk" }
