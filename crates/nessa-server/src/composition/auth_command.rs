@@ -26,13 +26,14 @@ use uuid::Uuid;
 
 /// Parse the explicit offline command; credential material never appears in argv.
 pub(super) fn execute(args: &[String], source: &RegistrySource) -> Result<(), RunError> {
-    execute_with_context(args, RegistryOpenContext::LocalAuthCommand, source)
+    execute_with_leader(args, RegistryOpenContext::LocalAuthCommand, source, None)
 }
 
-pub(super) fn execute_with_context(
+pub(super) fn execute_with_leader(
     args: &[String],
     registry_context: RegistryOpenContext,
     source: &RegistrySource,
+    existing_leader: Option<&super::leader::Leader>,
 ) -> Result<(), RunError> {
     if args.get(1).is_some_and(|arg| arg == "provision-surface") {
         return provision_command(args, registry_context, source);
@@ -65,7 +66,7 @@ pub(super) fn execute_with_context(
         registry_context,
         source,
     )?;
-    let init_leader = if !recover {
+    let owned_leader = if !recover && existing_leader.is_none() {
         let mut config = Environment::from_system()?;
         config.auth_directory = Some(directory.clone());
         let acquire = super::leader::lead_now(&config);
@@ -127,7 +128,7 @@ pub(super) fn execute_with_context(
     let outcome = match outcome {
         Ok(outcome) => outcome,
         Err(error) => {
-            if let Some(leader) = init_leader {
+            if let Some(leader) = owned_leader {
                 let release = leader.release();
                 if let Ok(handle) = tokio::runtime::Handle::try_current() {
                     let _ = tokio::task::block_in_place(|| handle.block_on(release));
@@ -148,7 +149,7 @@ pub(super) fn execute_with_context(
     if let Some(parent) = output.parent() {
         nessa_local_storage::sync_directory(parent).map_err(failure)?;
     }
-    if let Some(leader) = init_leader {
+    if !recover {
         provision(&store, &directory, "nessa-panel", chat_grants, None, now)?;
         let org_id = OrganizationId::new(outcome.metadata.organization_id.clone())
             .map_err(|error| RunError::Agent(format!("organization id: {error}")))?;
@@ -158,18 +159,51 @@ pub(super) fn execute_with_context(
             .first()
             .map(|grant| grant.resource.id.as_str())
             .unwrap_or("local");
+        let owner_principal = outcome.metadata.principal_id.as_str();
         let owner_name = super::account_name::account_name();
+        let data_root = directory.parent().unwrap_or(&directory);
         let bind_fut = async {
-            let result = super::enterprise_link::bind_local_owner_in_of_one(
-                &leader,
-                Arc::new(SystemClock),
-                &org_id,
-                gateway_id,
-                &owner_name,
-                nessa_auth::domain::pairing::DeviceKey::new([0u8; 32]),
-            )
+            let result = async {
+                let Some(leader) = existing_leader.or(owned_leader.as_ref()) else {
+                    return Err(RunError::Agent(
+                        "enterprise-of-one leader unavailable".into(),
+                    ));
+                };
+                nessa_local_storage::create_directory_beneath(
+                    data_root,
+                    Path::new("native-pairing"),
+                )
+                .map_err(|error| RunError::Agent(format!("native-pairing directory: {error}")))?;
+                let keys = Arc::new(
+                    nessa_auth::adapters::pairing::FilePairingState::open(
+                        data_root,
+                        Path::new("native-pairing"),
+                    )
+                    .map_err(|error| RunError::Agent(format!("native-pairing state: {error}")))?,
+                );
+                let identity = nessa_device_pairing::infrastructure::restore_gateway_identity(
+                    Arc::new(store),
+                    keys,
+                    Arc::new(SystemClock),
+                    nessa_auth::adapters::pairing::OsEntropy,
+                )
+                .await
+                .map_err(|error| RunError::Agent(format!("gateway identity: {error:?}")))?;
+                super::enterprise_link::bind_local_owner_in_of_one(
+                    leader,
+                    Arc::new(SystemClock),
+                    &org_id,
+                    gateway_id,
+                    owner_principal,
+                    &owner_name,
+                    nessa_auth::domain::pairing::DeviceKey::new(identity.public_key()),
+                )
+                .await
+            }
             .await;
-            let _ = leader.release().await;
+            if let Some(leader) = owned_leader {
+                let _ = leader.release().await;
+            }
             result
         };
         if let Ok(handle) = tokio::runtime::Handle::try_current() {

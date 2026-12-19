@@ -28,14 +28,18 @@ pub(super) trait AuthCommand {
     }
 }
 
-pub(super) struct NessaAuth(pub(super) RegistrySource);
+pub(super) struct NessaAuth<'a>(
+    pub(super) RegistrySource,
+    pub(super) Option<&'a super::leader::Leader>,
+);
 
-impl AuthCommand for NessaAuth {
+impl AuthCommand for NessaAuth<'_> {
     fn execute(&self, args: &[String]) -> Result<(), RunError> {
-        super::auth_command::execute_with_context(
+        super::auth_command::execute_with_leader(
             args,
             super::credential_registry::RegistryOpenContext::AutomaticProvisioning,
             &self.0,
+            self.1,
         )
     }
 
@@ -47,8 +51,9 @@ impl AuthCommand for NessaAuth {
 pub(super) fn ensure_local_credentials(
     config: &Environment,
     source: RegistrySource,
+    leader: Option<&super::leader::Leader>,
 ) -> Result<(), RunError> {
-    provision_with(&NessaAuth(source), config)
+    provision_with(&NessaAuth(source, leader), config)
 }
 
 fn provision_with(auth_command: &dyn AuthCommand, config: &Environment) -> Result<(), RunError> {
@@ -202,7 +207,7 @@ mod tests {
         mcp.write_all(b"mcp-token").unwrap();
         drop((registry, token, mcp));
 
-        ensure_local_credentials(&environment(auth.clone()), RegistrySource::File).unwrap();
+        ensure_local_credentials(&environment(auth.clone()), RegistrySource::File, None).unwrap();
 
         assert_eq!(
             std::fs::read_to_string(auth.join("surfaces/nessa-panel.token")).unwrap(),
@@ -224,16 +229,18 @@ mod tests {
     #[test]
     fn an_unusable_namespace_is_reported_as_itself() {
         let mut config = environment(std::path::PathBuf::from("/"));
-        let error = ensure_local_credentials(&config, RegistrySource::File)
+        let error = ensure_local_credentials(&config, RegistrySource::File, None)
             .unwrap_err()
             .to_string();
         assert!(error.contains("invalid data directory"), "{error}");
 
         config.auth_directory = None;
-        assert!(ensure_local_credentials(&config, RegistrySource::File)
-            .unwrap_err()
-            .to_string()
-            .contains("missing data directory"));
+        assert!(
+            ensure_local_credentials(&config, RegistrySource::File, None)
+                .unwrap_err()
+                .to_string()
+                .contains("missing data directory")
+        );
     }
 }
 

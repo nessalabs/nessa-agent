@@ -452,6 +452,7 @@ pub(super) async fn bind_local_owner_in_of_one(
     clock: Arc<dyn Clock>,
     organization: &OrganizationId,
     gateway: &str,
+    owner_principal: &str,
     display_name: &str,
     key: DeviceKey,
 ) -> Result<(), RunError> {
@@ -477,7 +478,7 @@ pub(super) async fn bind_local_owner_in_of_one(
             .map_err(|error| RunError::Agent(format!("owner issuer: {error}")))?,
         client: ClientId::new("owner")
             .map_err(|error| RunError::Agent(format!("owner client: {error}")))?,
-        subject: Subject::new("owner")
+        subject: Subject::new(owner_principal)
             .map_err(|error| RunError::Agent(format!("owner subject: {error}")))?,
     };
     let opened = leader
