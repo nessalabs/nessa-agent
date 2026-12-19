@@ -166,7 +166,8 @@
   font-style: italic;
 }
 
-.decisions-overview-more {
+.decisions-overview-more,
+.decision-doc-assumption-more {
   flex: none;
   color: var(--decisions-muted);
 }
