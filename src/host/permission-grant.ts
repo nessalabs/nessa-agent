@@ -1,0 +1,101 @@
+export const PERMISSIONS = ["screen-recording", "accessibility"] as const
+export type Permission = (typeof PERMISSIONS)[number]
+
+export const GRANT_STATUSES = [
+  "granted",
+  "not-granted",
+  "not-applicable",
+  "unreadable",
+] as const
+export type GrantStatus = (typeof GRANT_STATUSES)[number]
+
+export const GUIDE_STAGES = ["waiting", "dragging", "dropped", "granted"] as const
+export type GuideStage = (typeof GUIDE_STAGES)[number]
+
+export const GUIDE_TARGETS = ["hidden", "ready", "hot"] as const
+export type GuideTarget = (typeof GUIDE_TARGETS)[number]
+
+export const TAKES_EFFECT = ["immediately", "after-relaunch"] as const
+export type TakesEffect = (typeof TAKES_EFFECT)[number]
+
+export const DRAG_FAILURES = [
+  "not-guiding",
+  "no-app-bundle",
+  "no-guide-window",
+  "not-applicable",
+] as const
+export type DragFailure = (typeof DRAG_FAILURES)[number]
+
+export interface GuideRect {
+  readonly x: number
+  readonly y: number
+  readonly width: number
+  readonly height: number
+}
+
+export interface GuideView {
+  readonly attempt: number
+  readonly permission: Permission
+  readonly takesEffect: TakesEffect
+  readonly stage: GuideStage
+  readonly target: GuideTarget
+  readonly card: GuideRect | null
+  readonly targetArea: GuideRect | null
+}
+
+function oneOf<T extends string>(values: readonly T[], value: unknown): value is T {
+  return typeof value === "string" && (values as readonly string[]).includes(value)
+}
+
+function parseRect(value: unknown): GuideRect | null | undefined {
+  if (value === null) return null
+  if (typeof value !== "object" || Array.isArray(value)) return undefined
+  const { x, y, width, height } = value as Record<string, unknown>
+  if (
+    [x, y, width, height].some(
+      (part) => typeof part !== "number" || !Number.isFinite(part),
+    )
+  )
+    return undefined
+  return {
+    x: x as number,
+    y: y as number,
+    width: width as number,
+    height: height as number,
+  }
+}
+
+export function parseGuideView(value: unknown): GuideView | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null
+  const record = value as Record<string, unknown>
+  const card = parseRect(record.card)
+  const targetArea = parseRect(record.targetArea)
+  if (
+    typeof record.attempt !== "number" ||
+    !Number.isSafeInteger(record.attempt) ||
+    !oneOf(PERMISSIONS, record.permission) ||
+    !oneOf(TAKES_EFFECT, record.takesEffect) ||
+    !oneOf(GUIDE_STAGES, record.stage) ||
+    !oneOf(GUIDE_TARGETS, record.target) ||
+    card === undefined ||
+    targetArea === undefined
+  )
+    return null
+  return {
+    attempt: record.attempt,
+    permission: record.permission,
+    takesEffect: record.takesEffect,
+    stage: record.stage,
+    target: record.target,
+    card,
+    targetArea,
+  }
+}
+
+export function parseGrantStatus(value: unknown): GrantStatus {
+  return oneOf(GRANT_STATUSES, value) ? value : "unreadable"
+}
+
+export function parseDragFailure(value: unknown): DragFailure | null {
+  return oneOf(DRAG_FAILURES, value) ? value : null
+}

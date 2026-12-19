@@ -1,0 +1,7 @@
+{
+  "$schema": "../gen/schemas/desktop-schema.json",
+  "identifier": "permission-grant",
+  "description": "The permission guide card and its drop target hear the guide's view. Opening, dragging and closing are native commands (permission_grant), not page-side window calls, so they need no window grant.",
+  "windows": ["permission-guide", "permission-target"],
+  "permissions": ["core:event:allow-listen", "core:event:allow-unlisten"]
+}

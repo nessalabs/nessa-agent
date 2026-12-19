@@ -1,0 +1,202 @@
+html:has(.grant-page),
+html:has(.grant-page) body {
+  background: transparent;
+}
+
+.grant-page {
+  --grant-accent: color-mix(in oklab, var(--desktop-light-edge), var(--foreground) 35%);
+  --grant-ease: cubic-bezier(0.23, 1, 0.32, 1);
+  display: flex;
+  height: 100vh;
+  box-sizing: border-box;
+  color: var(--foreground);
+  font-size: var(--desktop-text-footnote);
+  user-select: none;
+  -webkit-user-select: none;
+}
+
+.grant-page[data-surface="guide"] {
+  padding: 6px;
+}
+
+.grant-card {
+  position: relative;
+  display: flex;
+  width: 100%;
+  box-sizing: border-box;
+  align-items: center;
+  gap: 14px;
+  padding: 0 44px 0 14px;
+  border-radius: var(--desktop-radius-lg);
+  background: var(--popover);
+  box-shadow:
+    inset 0 0 0 1px color-mix(in oklab, var(--foreground) 10%, transparent),
+    0 8px 24px color-mix(in oklab, black 28%, transparent);
+  transition:
+    opacity 200ms var(--grant-ease),
+    transform 200ms var(--grant-ease);
+
+  @starting-style {
+    opacity: 0;
+    transform: translateY(6px) scale(0.98);
+  }
+}
+
+.grant-badge {
+  position: relative;
+  display: grid;
+  width: 64px;
+  height: 64px;
+  flex: none;
+  place-items: center;
+  border-radius: var(--desktop-radius-md);
+  background: color-mix(in oklab, var(--foreground) 6%, transparent);
+  box-shadow: inset 0 0 0 1px color-mix(in oklab, var(--foreground) 12%, transparent);
+  transition:
+    transform 160ms var(--grant-ease),
+    opacity 200ms var(--grant-ease);
+}
+
+.grant-badge img {
+  width: 48px;
+  height: 48px;
+  pointer-events: none;
+}
+
+.grant-badge[data-draggable="true"] {
+  cursor: grab;
+}
+
+.grant-badge[data-draggable="true"]:active {
+  cursor: grabbing;
+  transform: scale(0.97);
+}
+
+.grant-card[data-stage="dragging"] .grant-badge {
+  opacity: 0.4;
+}
+
+.grant-badge-check {
+  position: absolute;
+  right: -4px;
+  bottom: -4px;
+  display: grid;
+  width: 22px;
+  height: 22px;
+  place-items: center;
+  border-radius: var(--desktop-radius-pill);
+  background: var(--grant-accent);
+  color: var(--background);
+  box-shadow: 0 0 0 2px var(--popover);
+}
+
+.grant-badge-check svg {
+  width: 14px;
+  height: 14px;
+}
+
+.grant-words {
+  display: flex;
+  min-width: 0;
+  flex-direction: column;
+  gap: 3px;
+}
+
+.grant-title {
+  font-size: var(--desktop-text-body);
+  font-weight: 600;
+}
+
+.grant-hint {
+  overflow: hidden;
+  color: var(--desktop-muted);
+  text-overflow: ellipsis;
+  white-space: nowrap;
+}
+
+.grant-close {
+  position: absolute;
+  top: 8px;
+  right: 8px;
+  display: grid;
+  width: 24px;
+  height: 24px;
+  place-items: center;
+  border: 0;
+  border-radius: var(--desktop-radius-pill);
+  background: transparent;
+  color: var(--desktop-muted);
+  transition: transform 160ms var(--grant-ease);
+}
+
+.grant-close svg {
+  width: 14px;
+  height: 14px;
+}
+
+@media (hover: hover) and (pointer: fine) {
+  .grant-close:hover {
+    background: var(--desktop-hover);
+    color: var(--foreground);
+  }
+}
+
+.grant-close:active {
+  transform: scale(0.97);
+}
+
+.grant-close:focus-visible {
+  outline: 2px solid var(--desktop-focus-ring);
+  outline-offset: 1px;
+}
+
+.grant-page[data-surface="target"] {
+  padding: 0;
+}
+
+.grant-target {
+  display: grid;
+  width: 100%;
+  height: 100%;
+  box-sizing: border-box;
+  place-items: center;
+  border: 2px dashed color-mix(in oklab, var(--grant-accent) 70%, transparent);
+  border-radius: var(--desktop-radius-lg);
+  background: color-mix(in oklab, var(--grant-accent) 6%, transparent);
+  transition:
+    border-color 150ms ease,
+    background-color 150ms ease;
+}
+
+.grant-target[data-target="hot"] {
+  border-style: solid;
+  border-color: var(--grant-accent);
+  background: color-mix(in oklab, var(--grant-accent) 16%, transparent);
+}
+
+.grant-target-pill {
+  padding: 6px 14px;
+  border-radius: var(--desktop-radius-pill);
+  background: var(--grant-accent);
+  color: var(--background);
+  font-size: var(--desktop-text-body);
+  font-weight: 600;
+  opacity: 0.7;
+  transform: scale(0.96);
+  transition:
+    opacity 150ms var(--grant-ease),
+    transform 150ms var(--grant-ease);
+}
+
+.grant-target[data-target="hot"] .grant-target-pill {
+  opacity: 1;
+  transform: scale(1);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .grant-card,
+  .grant-badge,
+  .grant-target-pill {
+    transition-property: opacity;
+  }
+}

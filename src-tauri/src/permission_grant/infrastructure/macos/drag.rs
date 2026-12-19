@@ -1,0 +1,154 @@
+use std::cell::{Cell, RefCell};
+use std::path::PathBuf;
+
+use objc2::rc::Retained;
+use objc2::runtime::ProtocolObject;
+use objc2::{define_class, msg_send, AllocAnyThread, DefinedClass, MainThreadOnly};
+use objc2_app_kit::{
+    NSApplication, NSDragOperation, NSDraggingContext, NSDraggingItem, NSDraggingSession,
+    NSDraggingSource, NSEvent, NSEventModifierFlags, NSEventType, NSWindow, NSWorkspace,
+};
+use objc2_foundation::{
+    MainThreadMarker, NSArray, NSObject, NSObjectProtocol, NSPoint, NSRect, NSSize, NSString,
+    NSURL,
+};
+use tauri::{AppHandle, Manager};
+
+use super::main_thread::primary_height;
+use crate::permission_grant::application::{DragFailure, DragListener, GuideDrag};
+use crate::permission_grant::domain::Point;
+use crate::permission_grant::infrastructure::surface::GUIDE_LABEL;
+
+const ICON_SIZE: f64 = 64.0;
+
+pub(crate) struct DragIvars {
+    listener: Box<dyn DragListener>,
+    primary_height: f64,
+    ended: Cell<bool>,
+}
+
+define_class!(
+    #[unsafe(super(NSObject))]
+    #[thread_kind = MainThreadOnly]
+    #[name = "NessaPermissionDragSource"]
+    #[ivars = DragIvars]
+    pub(crate) struct DragSource;
+
+    unsafe impl NSObjectProtocol for DragSource {}
+
+    unsafe impl NSDraggingSource for DragSource {
+        #[unsafe(method(draggingSession:sourceOperationMaskForDraggingContext:))]
+        fn operations(
+            &self,
+            _session: &NSDraggingSession,
+            _context: NSDraggingContext,
+        ) -> NSDragOperation {
+            NSDragOperation::Copy | NSDragOperation::Link | NSDragOperation::Generic
+        }
+
+        #[unsafe(method(draggingSession:movedToPoint:))]
+        fn moved(&self, _session: &NSDraggingSession, point: NSPoint) {
+            self.ivars().listener.moved(self.top_left(point));
+        }
+
+        #[unsafe(method(draggingSession:endedAtPoint:operation:))]
+        fn ended(&self, _session: &NSDraggingSession, _point: NSPoint, operation: NSDragOperation) {
+            if !self.ivars().ended.replace(true) {
+                self.ivars().listener.ended(!operation.is_empty());
+            }
+        }
+    }
+);
+
+impl DragSource {
+    fn new(marker: MainThreadMarker, listener: Box<dyn DragListener>, primary_height: f64) -> Retained<Self> {
+        let this = Self::alloc(marker).set_ivars(DragIvars {
+            listener,
+            primary_height,
+            ended: Cell::new(false),
+        });
+        unsafe { msg_send![super(this), init] }
+    }
+
+    fn top_left(&self, point: NSPoint) -> Point {
+        Point {
+            x: point.x,
+            y: self.ivars().primary_height - point.y,
+        }
+    }
+}
+
+thread_local! {
+    static ACTIVE: RefCell<Option<Retained<DragSource>>> = const { RefCell::new(None) };
+}
+
+pub(crate) struct NativeDrag {
+    app: AppHandle,
+    bundle: Option<PathBuf>,
+}
+
+impl NativeDrag {
+    pub(crate) fn new(app: AppHandle, bundle: Option<PathBuf>) -> Self {
+        Self { app, bundle }
+    }
+}
+
+impl GuideDrag for NativeDrag {
+    fn start(&self, listener: Box<dyn DragListener>) -> Result<(), DragFailure> {
+        let bundle = self.bundle.as_ref().ok_or(DragFailure::NoAppBundle)?;
+        let path = bundle.to_str().ok_or(DragFailure::NoAppBundle)?;
+        let marker = MainThreadMarker::new().ok_or(DragFailure::NoGuideWindow)?;
+        let window = self
+            .app
+            .get_webview_window(GUIDE_LABEL)
+            .ok_or(DragFailure::NoGuideWindow)?;
+        let handle = window.ns_window().map_err(|_| DragFailure::NoGuideWindow)?;
+        let native = unsafe { handle.cast::<NSWindow>().as_ref() }.ok_or(DragFailure::NoGuideWindow)?;
+        let view = native.contentView().ok_or(DragFailure::NoGuideWindow)?;
+        let height = primary_height(marker).ok_or(DragFailure::NoGuideWindow)?;
+
+        let path = NSString::from_str(path);
+        let url = NSURL::fileURLWithPath(&path);
+        let icon = NSWorkspace::sharedWorkspace().iconForFile(&path);
+        icon.setSize(NSSize::new(ICON_SIZE, ICON_SIZE));
+        let location = native.mouseLocationOutsideOfEventStream();
+        let item = NSDraggingItem::initWithPasteboardWriter(
+            NSDraggingItem::alloc(),
+            ProtocolObject::from_ref(&*url),
+        );
+        unsafe {
+            item.setDraggingFrame_contents(
+                NSRect::new(
+                    NSPoint::new(location.x - ICON_SIZE / 2.0, location.y - ICON_SIZE / 2.0),
+                    NSSize::new(ICON_SIZE, ICON_SIZE),
+                ),
+                Some(&icon),
+            );
+        }
+        let timestamp = NSApplication::sharedApplication(marker)
+            .currentEvent()
+            .map(|event| event.timestamp())
+            .unwrap_or(0.0);
+        let event = NSEvent::mouseEventWithType_location_modifierFlags_timestamp_windowNumber_context_eventNumber_clickCount_pressure(
+            NSEventType::LeftMouseDragged,
+            location,
+            NSEventModifierFlags::empty(),
+            timestamp,
+            native.windowNumber(),
+            None,
+            0,
+            1,
+            1.0,
+        )
+        .ok_or(DragFailure::NoGuideWindow)?;
+        let source = DragSource::new(marker, listener, height);
+        let items = NSArray::from_retained_slice(&[item]);
+        view.beginDraggingSessionWithItems_event_source(
+            &items,
+            &event,
+            ProtocolObject::from_ref(&*source),
+        );
+        ACTIVE.with(|active| active.replace(Some(source)));
+        Ok(())
+    }
+}
