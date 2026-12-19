@@ -239,7 +239,7 @@ describe("library feed, every ordering of asks, fetches and answers", () => {
   it("[LIBRARY-026|property|the-menu-offers-the-union-once-every-computer-answered] offers the current question's kinds once every computer answered its first page, and only some asked question's kinds before", () => {
     const known = new Set(questions.map((question) => JSON.stringify(kindsOf(question))))
     explore(({ feed }) => {
-      expect(known.has(JSON.stringify(feed.kinds)) || feed.kinds === null).toBe(true)
+      expect(known.has(JSON.stringify(feed.kinds)) || feed.kinds?.length === 0).toBe(true)
       if (feed.gateways.every((gateway) => gateway.next !== "first"))
         expect(feed.kinds).toEqual(kindsOf(feed.question))
     })

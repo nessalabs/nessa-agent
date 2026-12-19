@@ -86,6 +86,12 @@ pub struct WalkedRow {
     pub opened_at_ms: Option<u64>,
 }
 
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct ChatMediaTypes {
+    pub conversation: String,
+    pub media_types: Vec<String>,
+}
+
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct ListingPlace {
     pub at: u64,
@@ -142,6 +148,11 @@ pub trait ArtifactListingStore: Send + Sync {
     fn owe_listed(&self, conversations: Vec<String>) -> ConversationFuture<'_, usize>;
     fn incarnation(&self) -> ConversationFuture<'_, String>;
     fn walk(&self, walk: Walk) -> ConversationFuture<'_, Vec<WalkedRow>>;
+    fn chat_media_types(
+        &self,
+        name_holds: Option<String>,
+        chats: usize,
+    ) -> ConversationFuture<'_, Vec<ChatMediaTypes>>;
     fn mark_opened(&self, mark: OpenedMark) -> ConversationFuture<'_, Marked>;
 }
 

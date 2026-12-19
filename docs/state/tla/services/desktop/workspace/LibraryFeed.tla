@@ -98,7 +98,7 @@ Init ==
   /\ inflight = {}
   /\ shown = <<>>
   /\ heard = [g \in Gateways |-> Pending]
-  /\ menu = All
+  /\ menu = {}
 
 \* The person changes a filter or the view refreshes: a new question. What
 \* was drawn and what was waiting belong to the old one.
@@ -178,10 +178,11 @@ Prefix == Ids(shown) = Ids(SubSeq(Merged(ask), 1, Len(shown)))
 WholeWhenDone == Done => Ids(shown) = Ids(Merged(ask))
 
 \* Once every computer has answered the question's first page, the menu offers
-\* exactly that question's kinds; before then, only what some question offered.
+\* exactly that question's kinds; before then, only what some question offered,
+\* or nothing before the first answers.
 MenuFresh ==
   /\ (\A g \in Gateways : loaded[g] >= 1) => menu = MenuFor(ask)
-  /\ menu \in {All} \cup {MenuFor(a) : a \in Asks}
+  /\ menu \in {{}} \cup {MenuFor(a) : a \in Asks}
 
 \* A row is drawn once.
 NoTwice == \A i, j \in 1..Len(shown) : i # j => shown[i].id # shown[j].id

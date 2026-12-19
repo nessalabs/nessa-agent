@@ -158,14 +158,14 @@ describe("the kinds the Type menu offers", () => {
     gatewayId,
   })
 
-  it("[LIBRARY-026|test|the-menu-offers-the-union-once-every-computer-answered] waits for every computer's first page, then offers the union in catalog order", () => {
+  it("[LIBRARY-026|test|the-menu-offers-the-union-once-every-computer-answered] offers nothing until every computer's first page, then the union in catalog order", () => {
     const half = run([
       asked,
       fetching("a"),
       fetching("b"),
       answer("a", ["image", "document"]),
     ])
-    expect(half.kinds).toBeNull()
+    expect(half.kinds).toEqual([])
     const both = stepLibraryFeed(half, answer("b", ["page", "image"]))
     expect(both.kinds).toEqual(["document", "page", "image"])
   })

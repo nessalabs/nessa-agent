@@ -1,6 +1,6 @@
 use crate::application::{
-    ArtifactListingStore, ConversationError, ConversationFuture, ListedActor, ListedArtifact,
-    Marked, OpenedMark, OwedToken, Replaced, Walk, WalkOrder, WalkedRow,
+    ArtifactListingStore, ChatMediaTypes, ConversationError, ConversationFuture, ListedActor,
+    ListedArtifact, Marked, OpenedMark, OwedToken, Replaced, Walk, WalkOrder, WalkedRow,
 };
 use nessa_local_database::{
     rusqlite::{params, Connection, OptionalExtension, Transaction, TransactionBehavior},
@@ -360,6 +360,38 @@ impl ArtifactListingStore for LocalArtifactListing {
         })
     }
 
+    fn chat_media_types(
+        &self,
+        name_holds: Option<String>,
+        chats: usize,
+    ) -> ConversationFuture<'_, Vec<ChatMediaTypes>> {
+        self.run(move |connection| {
+            let chats = i64::try_from(chats).map_err(|_| ConversationError::Metadata)?;
+            let pairs = connection
+                .prepare_cached(CHAT_MEDIA_TYPES)
+                .map_err(failed)?
+                .query_map(params![name_holds, chats], |row| {
+                    Ok((row.get::<_, String>(0)?, row.get::<_, String>(1)?))
+                })
+                .map_err(failed)?
+                .collect::<Result<Vec<_>, _>>()
+                .map_err(failed)?;
+            let mut grouped: Vec<ChatMediaTypes> = Vec::new();
+            for (conversation, media_type) in pairs {
+                match grouped.last_mut() {
+                    Some(last) if last.conversation == conversation => {
+                        last.media_types.push(media_type)
+                    }
+                    _ => grouped.push(ChatMediaTypes {
+                        conversation,
+                        media_types: vec![media_type],
+                    }),
+                }
+            }
+            Ok(grouped)
+        })
+    }
+
     fn mark_opened(&self, mark: OpenedMark) -> ConversationFuture<'_, Marked> {
         self.run(move |connection| {
             let at = sql_u64(mark.at_ms)?;
@@ -433,6 +465,14 @@ macro_rules! recent {
         )
     };
 }
+
+const CHAT_MEDIA_TYPES: &str = concat!(
+    "SELECT conversation, media_type FROM artifact_listing ",
+    "WHERE (?1 IS NULL OR instr(name_folded, ?1) > 0) AND conversation IN (",
+    "SELECT DISTINCT conversation FROM artifact_listing ",
+    "WHERE ?1 IS NULL OR instr(name_folded, ?1) > 0 ORDER BY conversation LIMIT ?2) ",
+    "GROUP BY conversation, media_type ORDER BY conversation, media_type",
+);
 
 const NEWEST_FIRST: &str = newest!("");
 const NEWEST_BELOW: &str = newest!("WHERE l.seq < ?3 ");

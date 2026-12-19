@@ -70,7 +70,7 @@ export const noFeed: LibraryFeed = {
   shown: [],
   held: null,
   wanted: 0,
-  kinds: null,
+  kinds: [],
 }
 
 function fresh({ gatewayId, ask }: LibraryTarget): GatewayFeed {

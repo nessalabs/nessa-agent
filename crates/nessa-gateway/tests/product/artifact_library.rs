@@ -176,3 +176,24 @@ fn spec_library_010_a_cursor_place_past_the_listings_range_is_refused() {
         Err(ConversationError::InvalidInput)
     ));
 }
+
+#[test]
+fn spec_library_011_a_first_pages_kinds_reach_the_wire_and_a_byte_cut_keeps_them() {
+    let name = "n".repeat(250);
+    let rows: Vec<LibraryRow> = (1..=200).rev().map(|seq| row(seq, &name)).collect();
+    let answer = fitted(
+        LibrarySort::Newest,
+        LibraryPage {
+            kinds: Some(vec![Kind::Document, Kind::Archive]),
+            ..page(rows, None)
+        },
+    )
+    .unwrap();
+    assert!(answer.next.is_some(), "the page was cut by bytes");
+    assert_eq!(
+        answer.kinds,
+        Some(vec![ArtifactKind::Document, ArtifactKind::Archive])
+    );
+    let none = fitted(LibrarySort::Newest, page(vec![row(9, "a.md")], None)).unwrap();
+    assert_eq!(none.kinds, None);
+}

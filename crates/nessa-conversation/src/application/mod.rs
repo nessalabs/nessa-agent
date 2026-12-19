@@ -164,9 +164,9 @@ pub use artifact_comments::{
     RepliesRead,
 };
 pub use artifact_listing::{
-    fold_name, ArtifactListingIndex, ArtifactListingStore, ListedActor, ListedArtifact,
-    ListingPlace, ListingStorage, Marked, OpenedMark, OwedToken, Replaced, Walk, WalkOrder,
-    WalkedRow,
+    fold_name, ArtifactListingIndex, ArtifactListingStore, ChatMediaTypes, ListedActor,
+    ListedArtifact, ListingPlace, ListingStorage, Marked, OpenedMark, OwedToken, Replaced, Walk,
+    WalkOrder, WalkedRow,
 };
 mod agent_tools;
 pub use agent_tools::{

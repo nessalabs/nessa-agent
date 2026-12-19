@@ -526,6 +526,30 @@ async fn spec_library_011_a_first_page_names_the_kinds_every_filter_but_kind_kee
 }
 
 #[tokio::test]
+async fn spec_library_011_kinds_stay_whole_past_the_read_bound_of_rows() {
+    use crate::application::ArtifactKind;
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    let names: Vec<(String, String)> = (0..LIBRARY_SCAN_BUDGET + 10)
+        .map(|index| (format!("{index:032x}"), format!("note-{index}.md")))
+        .collect();
+    let shot = "f".repeat(32);
+    let mut heads: Vec<(&str, &str, &str)> = names
+        .iter()
+        .map(|(artifact, name)| (artifact.as_str(), name.as_str(), "text/markdown"))
+        .collect();
+    heads.push((shot.as_str(), "shot.png", "image/png"));
+    library.publish(&own, &heads).await;
+    let first = library.page(OWNER, ask(1)).await.unwrap();
+    assert_eq!(
+        first.kinds,
+        Some(vec![ArtifactKind::Document, ArtifactKind::Image]),
+        "kinds are counted per chat, not by walking every row"
+    );
+}
+
+#[tokio::test]
 async fn spec_library_006_a_cursor_from_another_listing_file_is_refused() {
     let library = library(true);
     let refused = library

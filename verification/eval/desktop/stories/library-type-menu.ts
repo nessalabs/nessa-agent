@@ -64,7 +64,9 @@ export default story(
     await page.locator('[data-library-filter="type"]').click()
     const iconed = await page
       .getByRole("menuitemradio")
-      .evaluateAll((items) => items.map((item) => item.querySelector("svg") !== null))
+      .evaluateAll((items) =>
+        items.map((item) => item.querySelector(":scope > svg") !== null),
+      )
     assert.deepEqual(iconed, [true, true, true, true], "every choice carries its icon")
     await page.keyboard.press("Escape")
 

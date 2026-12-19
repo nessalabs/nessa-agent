@@ -227,15 +227,17 @@ case, a final sigma as sigma), and matched as plain text inside the folded
 name of each row the page reads, so a query that matches nothing still reads
 a bounded page.
 
-A first page (no cursor) also names `kinds`: the kinds of every row that
-passes every filter but `kind`, in the catalog's order, so a client's Type
-filter can offer only kinds there is something of, and picking one never
-hides the rest. To learn them the walk goes on past a full page, counting
-kinds and giving no more rows (`next` still names where the page ended),
-until it has met every kind, reached the end, or reached the read bound.
-Only a walk that met every listed row, with every chat it met decided,
-names them; one stopped by the read bound or by a chat the policy could not
-decide names none, rather than a part. Later pages name none.
+A first page (no cursor) also names `kinds`: the kinds of every listed
+artifact that passes every filter but `kind`, in the catalog's order, so a
+client's Type filter can offer only kinds there is something of, and
+picking one never hides the rest. They are counted per chat, not by the
+page's walk: the listing gives each chat's distinct media types (the name
+query applied), each chat is admitted as the walk admits it, and the reach
+and project filters apply per chat. So the answer stays whole however many
+artifacts a chat holds, and the page's walk still stops at a full page. A
+gateway with more than 4,096 chats holding artifacts, or with one among
+them the policy could not decide, names none rather than a part. Later
+pages name none.
 
 Work per page is bounded: at most 200 rows (50 by default), at most 48 KiB
 of rows (the gateway cuts the page and names the last row it kept as

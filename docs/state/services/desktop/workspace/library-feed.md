@@ -29,9 +29,9 @@ model:
   config: tla/services/desktop/workspace/LibraryFeed.cfg
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-19T23:32:40.419Z
+  date: 2026-12-19T23:51:57.201Z
   config: tla/services/desktop/workspace/LibraryFeed.cfg
-  modelDigest: 88d07058428d47e5fae915ec11ca2157cb7f8bbe92260f3ba8f85733b1ec7b83
+  modelDigest: 04295d6220f7dfe4d53f33bd54e2847aee180bb09d5aa63ee176865fc601a05a
   states: 237
   held:
     - TypeOK
@@ -94,16 +94,16 @@ The Type menu lists "Any type" and only the kinds there is something of,
 each with its icon, not the whole catalog. The gateway knows which: a first
 page (no cursor) also names `kinds`, the kinds of every artifact that passes
 the question's other filters (where, From, search) but not Type, so picking
-a type never hides the others from the menu. It names them only when its
-walk met every listed artifact; a gateway that stopped at its scan budget
-says nothing, and then nothing is known.
+a type never hides the others from the menu. A gateway with more than 4,096
+chats holding artifacts says nothing, and then nothing is known.
 
 The feed keeps what each computer said with its first page: still out, a
 list, or unknown; a computer that refused shows no rows and offers no kind.
 Once every computer has answered, the menu offers the union in the catalog's
 order, or every kind when one of them did not know. Until then it keeps
 what it offered for the last question, as a refresh keeps the rows drawn,
-so the menu does not flicker while a filter changes. The type chosen stays
+so the menu does not flicker while a filter changes; before the first
+answers it offers only "Any type". The type chosen stays
 in the menu even when nothing of it is left, so the menu still shows it.
 
 ## Telling the gateway an artifact was opened
@@ -151,7 +151,8 @@ uses the question's key:
 - `NoTwice`: a row is drawn once.
 - `MenuFresh`: once every computer has answered the question's first page,
   the Type menu offers exactly that question's kinds (every kind when one
-  computer did not know); before then, only what some question offered.
+  computer did not know); before then, only what some question offered, or
+  nothing before the first answers.
 
 The negative controls in `scripts/state-docs/probes/library-feed.mjs`
 remove each guard and each breaks its rule. The reducer's exhaustive
