@@ -4,7 +4,7 @@ title: Hold an answer before it leaves
 kind: statechart
 status: implemented
 parent: desktop-workspace
-sourceRevision: "d46a94d36b29135617e13d7716f62e188d9ea3ba"
+sourceRevision: "4749e3fc10e205773654c328e4863eb7c09b9012"
 summary: An answer picked on the decision pill waits a few seconds with Undo
   before it is sent. Undo sends nothing, only one answer is held at a time, and
   a held answer is released only while the window's list still asks that exact
@@ -25,11 +25,12 @@ model:
   spec: tla/services/desktop/workspace/DecisionAnswerHold.tla
   config: tla/services/desktop/workspace/DecisionAnswerHold.cfg
 modelCheck:
+  sourceRevision: "4749e3fc10e205773654c328e4863eb7c09b9012"
   checker: tlc-1.7.4
-  date: 2026-12-18T19:13:28.404Z
+  date: 2026-12-19T06:50:58.254Z
   config: tla/services/desktop/workspace/DecisionAnswerHold.cfg
-  modelDigest: 769f274fa3d6951d0b227a6235675cb5c338df3a8c2dcad915a0bba6dca84e59
-  states: 727
+  modelDigest: 7055dbfd9e8b45f49dff10ea8d65696a55e924c6515a68f738224b351fb4478a
+  states: 544
   held:
     - TypeOK
     - NoSendAfterUndo
@@ -37,6 +38,7 @@ modelCheck:
     - AnsweredOwnAsk
     - AnsweredOnce
     - OneFlight
+    - NoteGoesToItsAsk
   broke: []
   unchecked: []
 ---

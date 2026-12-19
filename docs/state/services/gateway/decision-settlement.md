@@ -23,24 +23,25 @@ sources:
   - crates/nessa-protocol/src/conversation/domain/conversation_summary.rs
   - crates/nessa-protocol/src/conversation/view.rs
   - design/features/agents/decision-settlement.md
-sourceRevision: "81dc271c630e395f74be3b97ea6f998925f244d4"
+sourceRevision: "4749e3fc10e205773654c328e4863eb7c09b9012"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DecisionSettlement.tla
   config: tla/services/gateway/DecisionSettlement.cfg
 modelCheck:
-  sourceRevision: "81dc271c630e395f74be3b97ea6f998925f244d4"
+  sourceRevision: "4749e3fc10e205773654c328e4863eb7c09b9012"
   checker: tlc-1.7.4
-  date: 2026-12-19T04:51:13.527Z
+  date: 2026-12-19T06:50:53.022Z
   config: tla/services/gateway/DecisionSettlement.cfg
-  modelDigest: c00451bee92c13fe768f0a6c868216f60229700232511def8639ee599c6c39cc
-  states: 796
+  modelDigest: 0f20dde85f69df392a1d94d7976d62d027816ee2042f07ba8c9a509ff73e83a2
+  states: 1236
   held:
     - OneConfirmedOutcome
     - OutcomeMatchesLog
     - OneWriterAtATime
     - OneLiveAsk
     - AutoPickOnlyWhenAllowed
+    - ReturnedOnlyByThePill
     - LockNamesThePendingAsk
   broke: []
   unchecked: []
