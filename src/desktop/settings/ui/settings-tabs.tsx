@@ -93,6 +93,7 @@ import { NativeHooksRows } from "./native-hooks-rows"
 import { LaunchSourceRows } from "./launch-source-rows"
 import { PermissionRuleRows, TrustedAppRows } from "./permission-rule-rows"
 import { ReviewNoticeRows } from "./review-notice-rows"
+import { PermissionGrantRows } from "../../permissions/ui/permission-grant-rows"
 import {
   appFeatures,
   changeFeatures,
@@ -499,6 +500,7 @@ function PrivacyPage() {
         <PermissionRuleRows />
         <TrustedAppRows />
         <ReviewNoticeRows />
+        <PermissionGrantRows />
       </Section>
       <Section id="native-hooks">
         <NativeHooksRows />

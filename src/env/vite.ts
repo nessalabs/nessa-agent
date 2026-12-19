@@ -9,6 +9,7 @@ export function environmentFromVite() {
       VITE_NESSA_CONVERSATION_BACKEND: import.meta.env.VITE_NESSA_CONVERSATION_BACKEND,
       VITE_NESSA_CONVERSATION_SCENARIO: import.meta.env.VITE_NESSA_CONVERSATION_SCENARIO,
       VITE_NESSA_GATEWAY_URL: import.meta.env.VITE_NESSA_GATEWAY_URL,
+      VITE_NESSA_PERMISSION_GUIDE: import.meta.env.VITE_NESSA_PERMISSION_GUIDE,
     },
     import.meta.env.DEV,
   )

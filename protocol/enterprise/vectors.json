@@ -9,6 +9,10 @@
         "method": "enterprise.view",
         "params": {
           "organization": "o1"
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -27,6 +31,10 @@
             "revision": 4,
             "issuedAtMs": 1000
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -45,6 +53,10 @@
             "revision": 0,
             "issuedAtMs": 1000
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -59,6 +71,10 @@
         "params": {
           "organization": "o1",
           "after": 4
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -73,6 +89,10 @@
         "params": {
           "organization": "o1",
           "after": null
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -91,6 +111,10 @@
             "revision": 4,
             "issuedAtMs": 9007199254740992
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -148,6 +172,10 @@
             ],
             "origin": "https://o1.example"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -201,6 +229,10 @@
             ],
             "origin": null
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -258,6 +290,10 @@
             ],
             "origin": "https://o1.example"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -311,6 +347,10 @@
             ],
             "origin": "https://o1.example"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -372,6 +412,10 @@
             ],
             "origin": "https://o1.example"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -427,6 +471,10 @@
             "keys": [],
             "origin": "https://o1.example"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -484,6 +532,10 @@
             ],
             "origin": "https://o1.example/path"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -515,16 +567,19 @@
                   "subject": "sub-1"
                 }
               }
-            ],
-            "proof": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            ]
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
       "decoder": true
     },
     {
-      "name": "join with a short proof is refused",
+      "name": "join whose acceptance carries its own proof is refused",
       "def": "Request",
       "value": {
         "id": "1",
@@ -550,8 +605,128 @@
                 }
               }
             ],
-            "proof": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcH"
+            "proof": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a frame without a proof is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.view",
+        "params": {
+          "organization": "o1"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a frame with a short nonce is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.view",
+        "params": {
+          "organization": "o1"
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMD"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a frame with a long nonce is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.view",
+        "params": {
+          "organization": "o1"
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAwM"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a frame with an empty statement is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.view",
+        "params": {
+          "organization": "o1"
+        },
+        "proof": {
+          "statement": "",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a frame with a 16 KiB statement",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.view",
+        "params": {
+          "organization": "o1"
+        },
+        "proof": {
+          "statement": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a frame with a statement over 16 KiB is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.view",
+        "params": {
+          "organization": "o1"
+        },
+        "proof": {
+          "statement": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a proof with another field is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.view",
+        "params": {
+          "organization": "o1"
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw",
+          "extra": 1
         }
       },
       "schema": false,
@@ -583,9 +758,12 @@
                   "subject": "sub-1"
                 }
               }
-            ],
-            "proof": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            ]
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -625,9 +803,12 @@
                   "subject": "sub-1"
                 }
               }
-            ],
-            "proof": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            ]
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -667,9 +848,12 @@
                   "subject": "sub-2"
                 }
               }
-            ],
-            "proof": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            ]
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -700,9 +884,12 @@
                   "subject": "sub-1"
                 }
               }
-            ],
-            "proof": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
+            ]
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -755,6 +942,10 @@
             ],
             "origin": "https://o1.example"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -813,6 +1004,10 @@
             ],
             "origin": "https://o1.example"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -869,6 +1064,10 @@
             ],
             "origin": "https://o1.example"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -930,6 +1129,10 @@
             ],
             "origin": "https://o1.example"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -987,6 +1190,10 @@
             ],
             "origin": "https://o1.example:0000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008443"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1044,6 +1251,10 @@
             ],
             "origin": "https://o1.example:00000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000000008443"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -1101,6 +1312,10 @@
             ],
             "origin": "HTTPS://o1.example"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1120,6 +1335,10 @@
             "organizationName": "A\u2028B",
             "expiresAtMs": 5000
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1133,6 +1352,10 @@
         "method": "enterprise.leave",
         "params": {
           "organization": "o1"
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1152,6 +1375,10 @@
           },
           "email": "Ada@Example.com",
           "displayName": "Ada"
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1170,6 +1397,10 @@
             "subject": "sub-1"
           },
           "displayName": "Ada"
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1189,6 +1420,10 @@
           },
           "email": null,
           "displayName": "Ada"
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -1207,6 +1442,10 @@
             "subject": "sub-1"
           },
           "displayName": "xxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxxx"
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -1225,6 +1464,10 @@
             "subject": "sub-1"
           },
           "displayName": "\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9\u00e9"
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1282,6 +1525,10 @@
             ],
             "origin": "https://o1.example"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1339,6 +1586,10 @@
             ],
             "origin": "https://o1.example"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -1356,6 +1607,10 @@
             "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
           },
           "offerRevision": 1
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1374,6 +1629,10 @@
             "group": "t2"
           },
           "offerRevision": 2
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1391,6 +1650,10 @@
             "group": "t2"
           },
           "offerRevision": 1
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -1408,6 +1671,10 @@
             "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
           },
           "offerRevision": 1
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1425,6 +1692,10 @@
             "person": "pe_ABC"
           },
           "offerRevision": 1
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -1438,6 +1709,10 @@
         "method": "enterprise.remove",
         "params": {
           "organization": "o1"
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -1452,6 +1727,10 @@
         "params": {
           "organization": "o1",
           "now": true
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -1465,6 +1744,10 @@
         "method": "enterprise.leave",
         "params": {
           "organization": "o1"
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -1484,10 +1767,80 @@
             "organizationName": "Org Three",
             "expiresAtMs": 5000
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
       "decoder": true
+    },
+    {
+      "name": "admin with an empty session is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "",
+          "expectedRevision": 1,
+          "change": {
+            "kind": "suspend",
+            "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "admin with an 8 KiB session",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "ssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+          "expectedRevision": 1,
+          "change": {
+            "kind": "suspend",
+            "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "admin with a session over 8 KiB is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "sssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssssss",
+          "expectedRevision": 1,
+          "change": {
+            "kind": "suspend",
+            "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
+        }
+      },
+      "schema": false,
+      "decoder": false
     },
     {
       "name": "admin invite expiring past 2^53-1 is refused",
@@ -1503,6 +1856,10 @@
             "organizationName": "Org Three",
             "expiresAtMs": 9007199254740992
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -1524,6 +1881,10 @@
               "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ]
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -1540,12 +1901,38 @@
           "expectedRevision": 3,
           "change": {
             "kind": "withdrawInvite",
-            "invite": "i1"
+            "invite": "DW1HDNQZQT89SV32WMD41F51PW"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
       "decoder": true
+    },
+    {
+      "name": "admin withdrawing a raw invite id is refused",
+      "def": "Request",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "s",
+          "expectedRevision": 3,
+          "change": {
+            "kind": "withdrawInvite",
+            "invite": "i1"
+          }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
+        }
+      },
+      "schema": false,
+      "decoder": false
     },
     {
       "name": "admin removes an organization",
@@ -1560,6 +1947,10 @@
             "kind": "removeOrg",
             "organization": "o2"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1582,6 +1973,10 @@
               "sharingIn": "off"
             }
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1604,6 +1999,10 @@
               "membership": "tokenClaim"
             }
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1625,6 +2024,10 @@
               "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
             ]
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1644,6 +2047,10 @@
             "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
             "displayName": "Ada L"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1662,6 +2069,10 @@
             "kind": "suspend",
             "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1680,6 +2091,10 @@
             "kind": "restore",
             "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1698,6 +2113,10 @@
             "kind": "remove",
             "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1717,6 +2136,10 @@
             "organization": "o1",
             "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": true,
@@ -1801,6 +2224,10 @@
               "pe_aaaaaaaaaaaaaaaaaaaaaaaaca"
             ]
           }
+        },
+        "proof": {
+          "statement": "e30.c2ln",
+          "nonce": "AwMDAwMDAwMDAwMDAwMDAw"
         }
       },
       "schema": false,
@@ -1826,6 +2253,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -1874,6 +2302,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "providerRole": null,
                 "changedAt": 2
               }
             ],
@@ -1882,6 +2311,12 @@
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -1914,7 +2349,18 @@
               "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
           },
           "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
           "rotations": []
@@ -1943,6 +2389,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -1991,6 +2438,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "providerRole": null,
                 "changedAt": 2
               },
               {
@@ -2005,6 +2453,7 @@
                 "email": null,
                 "displayName": "Zo\u00eb \u65e5\u672c",
                 "standing": "removed",
+                "providerRole": "admin",
                 "changedAt": 3
               }
             ],
@@ -2017,6 +2466,12 @@
                 "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -2044,9 +2499,20 @@
                 "offerRevision": 1
               }
             ],
-            "recovery": null
+            "recovery": null,
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
           },
-          "signature": "1X8M_OhcUBm8rTecPBjFjGkZ7AMvC-fYbcPbjg6WQLhGxGuUhhiT1AcOysEIboAKNzwK4mAMllgAo1WRQrBHDw",
+          "signature": "pvpswwxAIPR3e2o71XcvmzuRk_TewxECyfTkHHObzXWUJD9IUx7HABQOJt6PZgkdNodKyApl0Liz4RMU1in5AA",
           "rotations": []
         }
       },
@@ -2054,7 +2520,7 @@
       "decoder": true
     },
     {
-      "name": "a signed view carrying a rotation",
+      "name": "a signed view carrying two TLS roots",
       "def": "Response",
       "value": {
         "id": "1",
@@ -2073,6 +2539,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -2121,6 +2588,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "providerRole": null,
                 "changedAt": 2
               }
             ],
@@ -2129,6 +2597,12 @@
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -2161,7 +2635,564 @@
               "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk",
+              "CgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgo"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "a view with no TLS root is refused",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "directoryCaughtUp": true,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "active",
+                "providerRole": null,
+                "changedAt": 2
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "authorityTlsRoots": [],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a view with three TLS roots is refused",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "directoryCaughtUp": true,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "active",
+                "providerRole": null,
+                "changedAt": 2
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk",
+              "CgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgo",
+              "CwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCwsLCws"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a view with duplicate TLS roots is refused",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "directoryCaughtUp": true,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "active",
+                "providerRole": null,
+                "changedAt": 2
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk",
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
+          },
+          "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
+          "rotations": []
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
+      "name": "a signed view carrying a rotation",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "view",
+          "view": {
+            "enterprise": "ent-e",
+            "name": "Acme",
+            "ofOne": false,
+            "organization": "o1",
+            "revision": 4,
+            "issuedAtMs": 1000,
+            "maxAgeMs": 600000,
+            "identity": {
+              "issuer": "https://sign-in.example",
+              "client": "nessa",
+              "membership": "tokenClaim"
+            },
+            "directoryCaughtUp": true,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "orgs": [
+              {
+                "organization": "o1",
+                "name": "One",
+                "keys": [
+                  "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+                ],
+                "origin": null,
+                "state": "joined",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              },
+              {
+                "organization": "o2",
+                "name": "Two",
+                "keys": [
+                  "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+                ],
+                "origin": "https://o2.example",
+                "state": "leaving",
+                "effectivePolicy": {
+                  "directory": "listed",
+                  "sharingOut": "on",
+                  "sharingIn": "off"
+                }
+              }
+            ],
+            "people": [
+              {
+                "id": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "bindings": [
+                  {
+                    "issuer": "https://sign-in.example",
+                    "client": "nessa",
+                    "subject": "sub-1"
+                  }
+                ],
+                "email": "a@example.com",
+                "displayName": "Ada",
+                "standing": "active",
+                "providerRole": null,
+                "changedAt": 2
+              }
+            ],
+            "memberships": [
+              {
+                "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "organization": "o1"
+              }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "organization": "o1",
+                "group": "t1",
+                "name": "Design"
+              }
+            ],
+            "teamMembers": [
+              {
+                "organization": "o2",
+                "group": "t2",
+                "members": [
+                  "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                ]
+              }
+            ],
+            "offers": [
+              {
+                "resourceOrg": "o2",
+                "subject": {
+                  "kind": "person",
+                  "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+                },
+                "offerRevision": 1
+              }
+            ],
+            "recovery": {
+              "organization": "o1",
+              "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "atRevision": 3,
+              "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
           },
           "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
           "rotations": [
@@ -2196,6 +3227,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -2244,6 +3276,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "providerRole": null,
                 "changedAt": 2
               }
             ],
@@ -2252,6 +3285,12 @@
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -2284,7 +3323,18 @@
               "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
           },
           "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw"
         }
@@ -2312,6 +3362,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -2360,6 +3411,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "providerRole": null,
                 "changedAt": 2
               }
             ],
@@ -2368,6 +3420,12 @@
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -2400,7 +3458,18 @@
               "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
           },
           "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
           "rotations": [
@@ -2475,6 +3544,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -2523,6 +3593,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "providerRole": null,
                 "changedAt": 2
               }
             ],
@@ -2531,6 +3602,12 @@
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -2563,7 +3640,18 @@
               "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
           },
           "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
           "rotations": [
@@ -2601,6 +3689,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -2649,6 +3738,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "providerRole": null,
                 "changedAt": 2
               }
             ],
@@ -2657,6 +3747,12 @@
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -2689,7 +3785,18 @@
               "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
           },
           "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
           "rotations": [
@@ -2761,6 +3868,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -2809,6 +3917,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "providerRole": null,
                 "changedAt": 2
               }
             ],
@@ -2817,6 +3926,12 @@
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -2842,6 +3957,17 @@
                   "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
                 },
                 "offerRevision": 1
+              }
+            ],
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
               }
             ]
           },
@@ -2872,6 +3998,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -2920,6 +4047,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "providerRole": null,
                 "changedAt": 2
               }
             ],
@@ -2928,6 +4056,12 @@
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -2960,7 +4094,18 @@
               "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
           },
           "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
           "rotations": []
@@ -2989,6 +4134,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -3023,6 +4169,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "providerRole": null,
                 "changedAt": 2
               }
             ],
@@ -3031,6 +4178,12 @@
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -3063,7 +4216,18 @@
               "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
           },
           "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
           "rotations": []
@@ -3092,6 +4256,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -3140,6 +4305,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "providerRole": null,
                 "changedAt": 2
               }
             ],
@@ -3148,6 +4314,12 @@
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -3180,7 +4352,18 @@
               "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
           },
           "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
           "rotations": []
@@ -3209,6 +4392,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -3337,6 +4521,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "providerRole": null,
                 "changedAt": 2
               }
             ],
@@ -3345,6 +4530,12 @@
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -3377,7 +4568,18 @@
               "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
           },
           "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
           "rotations": []
@@ -3406,6 +4608,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -3459,6 +4662,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "providerRole": null,
                 "changedAt": 2
               }
             ],
@@ -3467,6 +4671,12 @@
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -3499,7 +4709,18 @@
               "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
           },
           "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
           "rotations": []
@@ -3528,6 +4749,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -3576,6 +4798,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "providerRole": null,
                 "changedAt": 2
               },
               {
@@ -3590,6 +4813,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "removed",
+                "providerRole": null,
                 "changedAt": 2
               }
             ],
@@ -3598,6 +4822,12 @@
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -3630,7 +4860,18 @@
               "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
           },
           "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
           "rotations": []
@@ -3659,6 +4900,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -3707,6 +4949,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "providerRole": null,
                 "changedAt": 2
               }
             ],
@@ -3719,6 +4962,12 @@
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -3751,7 +5000,18 @@
               "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
           },
           "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
           "rotations": []
@@ -3780,6 +5040,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -3828,6 +5089,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "active",
+                "providerRole": null,
                 "changedAt": 2
               }
             ],
@@ -3836,6 +5098,12 @@
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -3868,7 +5136,18 @@
               "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
           },
           "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
           "rotations": []
@@ -3904,6 +5183,51 @@
       "decoder": true
     },
     {
+      "name": "invited",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "invited",
+          "revision": 5,
+          "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+          "token": "NESSA-INVITE-1.eyJhdXRob3JpdHkiOnsib3JpZ2luIjoiaHR0cHM6Ly9hdXRob3JpdHkuZXhhbXBsZSIsInRsc1Jvb3RTaGEyNTYiOiJDUWtKQ1FrSkNRa0pDUWtKQ1FrSkNRa0pDUWtKQ1FrSkNRa0pDUWtKQ1FrIn0sImVudGVycHJpc2UiOiJlbnQtZSIsImVudGVycHJpc2VOYW1lIjoiQWNtZSIsImV4cGlyZXNBdE1zIjo1MDAwLCJpbnZpdGUiOiJpMSIsImlzc3VlZEF0TXMiOjEwMDAsIm9yZ2FuaXphdGlvbk5hbWUiOiJPcmcgVGhyZWUiLCJ2IjoxLCJ2aWV3S2V5IjoiQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRSJ9"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "invited with mismatched invite ref is refused (the schema cannot say)",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "invited",
+          "revision": 5,
+          "invite": "MDNSB14X7MJGC3M7MV796RXVB0",
+          "token": "NESSA-INVITE-1.eyJhdXRob3JpdHkiOnsib3JpZ2luIjoiaHR0cHM6Ly9hdXRob3JpdHkuZXhhbXBsZSIsInRsc1Jvb3RTaGEyNTYiOiJDUWtKQ1FrSkNRa0pDUWtKQ1FrSkNRa0pDUWtKQ1FrSkNRa0pDUWtKQ1FrIn0sImVudGVycHJpc2UiOiJlbnQtZSIsImVudGVycHJpc2VOYW1lIjoiQWNtZSIsImV4cGlyZXNBdE1zIjo1MDAwLCJpbnZpdGUiOiJpMSIsImlzc3VlZEF0TXMiOjEwMDAsIm9yZ2FuaXphdGlvbk5hbWUiOiJPcmcgVGhyZWUiLCJ2IjoxLCJ2aWV3S2V5IjoiQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRSJ9"
+        }
+      },
+      "schema": true,
+      "decoder": false
+    },
+    {
+      "name": "invited with a token over 4 KiB is refused",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "invited",
+          "revision": 5,
+          "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+          "token": "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "schema": false,
+      "decoder": false
+    },
+    {
       "name": "unchanged",
       "def": "Response",
       "value": {
@@ -3922,11 +5246,25 @@
         "id": "1",
         "result": {
           "kind": "bound",
-          "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+          "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+          "revision": 4
         }
       },
       "schema": true,
       "decoder": true
+    },
+    {
+      "name": "bound without a revision is refused",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "result": {
+          "kind": "bound",
+          "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+        }
+      },
+      "schema": false,
+      "decoder": false
     },
     {
       "name": "an unknown result kind is refused",
@@ -3989,6 +5327,7 @@
               "client": "nessa",
               "membership": "tokenClaim"
             },
+            "directoryCaughtUp": true,
             "policy": {
               "directory": "listed",
               "sharingOut": "on",
@@ -4037,6 +5376,7 @@
                 "email": "a@example.com",
                 "displayName": "Ada",
                 "standing": "gone",
+                "providerRole": null,
                 "changedAt": 2
               }
             ],
@@ -4045,6 +5385,12 @@
                 "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
                 "organization": "o1"
               }
+            ],
+            "carried": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
             ],
             "teams": [
               {
@@ -4077,7 +5423,18 @@
               "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
               "atRevision": 3,
               "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
-            }
+            },
+            "authorityTlsRoots": [
+              "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+            ],
+            "invites": [
+              {
+                "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+                "organizationName": "Org Three",
+                "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+                "expiresAtMs": 5000
+              }
+            ]
           },
           "signature": "BwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBwcHBw",
           "rotations": []
@@ -4410,6 +5767,32 @@
       },
       "schema": true,
       "decoder": true
+    },
+    {
+      "name": "error unauthenticated",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "unauthenticated",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
+    },
+    {
+      "name": "error session_invalid",
+      "def": "Response",
+      "value": {
+        "id": "1",
+        "error": {
+          "code": "session_invalid",
+          "message": "refused"
+        }
+      },
+      "schema": true,
+      "decoder": true
     }
   ],
   "signing": [
@@ -4428,6 +5811,7 @@
           "client": "nessa",
           "membership": "tokenClaim"
         },
+        "directoryCaughtUp": true,
         "policy": {
           "directory": "listed",
           "sharingOut": "on",
@@ -4476,6 +5860,7 @@
             "email": "a@example.com",
             "displayName": "Ada",
             "standing": "active",
+            "providerRole": null,
             "changedAt": 2
           }
         ],
@@ -4484,6 +5869,12 @@
             "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
             "organization": "o1"
           }
+        ],
+        "carried": [
+          "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "admins": [
+          "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
         ],
         "teams": [
           {
@@ -4516,9 +5907,20 @@
           "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
           "atRevision": 3,
           "requestedBy": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
-        }
+        },
+        "authorityTlsRoots": [
+          "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+        ],
+        "invites": [
+          {
+            "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+            "organizationName": "Org Three",
+            "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "expiresAtMs": 5000
+          }
+        ]
       },
-      "canonical": "{\"enterprise\":\"ent-e\",\"identity\":{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"membership\":\"tokenClaim\"},\"issuedAtMs\":1000,\"maxAgeMs\":600000,\"memberships\":[{\"organization\":\"o1\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"name\":\"Acme\",\"ofOne\":false,\"offers\":[{\"offerRevision\":1,\"resourceOrg\":\"o2\",\"subject\":{\"kind\":\"person\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"}}],\"organization\":\"o1\",\"orgs\":[{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\"],\"name\":\"One\",\"organization\":\"o1\",\"origin\":null,\"state\":\"joined\"},{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\"],\"name\":\"Two\",\"organization\":\"o2\",\"origin\":\"https://o2.example\",\"state\":\"leaving\"}],\"people\":[{\"bindings\":[{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"subject\":\"sub-1\"}],\"changedAt\":2,\"displayName\":\"Ada\",\"email\":\"a@example.com\",\"id\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"standing\":\"active\"}],\"policy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"recovery\":{\"atRevision\":3,\"organization\":\"o1\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"requestedBy\":\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"revision\":4,\"teamMembers\":[{\"group\":\"t2\",\"members\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"organization\":\"o2\"}],\"teams\":[{\"group\":\"t1\",\"name\":\"Design\",\"organization\":\"o1\"}]}"
+      "canonical": "{\"admins\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"authorityTlsRoots\":[\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk\"],\"carried\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"directoryCaughtUp\":true,\"enterprise\":\"ent-e\",\"identity\":{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"membership\":\"tokenClaim\"},\"invites\":[{\"expiresAtMs\":5000,\"invite\":\"DW1HDNQZQT89SV32WMD41F51PW\",\"issuedBy\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"organizationName\":\"Org Three\"}],\"issuedAtMs\":1000,\"maxAgeMs\":600000,\"memberships\":[{\"organization\":\"o1\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"}],\"name\":\"Acme\",\"ofOne\":false,\"offers\":[{\"offerRevision\":1,\"resourceOrg\":\"o2\",\"subject\":{\"kind\":\"person\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"}}],\"organization\":\"o1\",\"orgs\":[{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\"],\"name\":\"One\",\"organization\":\"o1\",\"origin\":null,\"state\":\"joined\"},{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\"],\"name\":\"Two\",\"organization\":\"o2\",\"origin\":\"https://o2.example\",\"state\":\"leaving\"}],\"people\":[{\"bindings\":[{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"subject\":\"sub-1\"}],\"changedAt\":2,\"displayName\":\"Ada\",\"email\":\"a@example.com\",\"id\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"providerRole\":null,\"standing\":\"active\"}],\"policy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"recovery\":{\"atRevision\":3,\"organization\":\"o1\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"requestedBy\":\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\"},\"revision\":4,\"teamMembers\":[{\"group\":\"t2\",\"members\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"organization\":\"o2\"}],\"teams\":[{\"group\":\"t1\",\"name\":\"Design\",\"organization\":\"o1\"}]}"
     },
     {
       "name": "a rich view",
@@ -4535,6 +5937,7 @@
           "client": "nessa",
           "membership": "tokenClaim"
         },
+        "directoryCaughtUp": true,
         "policy": {
           "directory": "listed",
           "sharingOut": "on",
@@ -4583,6 +5986,7 @@
             "email": "a@example.com",
             "displayName": "Ada",
             "standing": "active",
+            "providerRole": null,
             "changedAt": 2
           },
           {
@@ -4597,6 +6001,7 @@
             "email": null,
             "displayName": "Zo\u00eb \u65e5\u672c",
             "standing": "removed",
+            "providerRole": "admin",
             "changedAt": 3
           }
         ],
@@ -4609,6 +6014,12 @@
             "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb",
             "organization": "o1"
           }
+        ],
+        "carried": [
+          "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+        ],
+        "admins": [
+          "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
         ],
         "teams": [
           {
@@ -4636,9 +6047,20 @@
             "offerRevision": 1
           }
         ],
-        "recovery": null
+        "recovery": null,
+        "authorityTlsRoots": [
+          "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+        ],
+        "invites": [
+          {
+            "invite": "DW1HDNQZQT89SV32WMD41F51PW",
+            "organizationName": "Org Three",
+            "issuedBy": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+            "expiresAtMs": 5000
+          }
+        ]
       },
-      "canonical": "{\"enterprise\":\"ent-e\",\"identity\":{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"membership\":\"tokenClaim\"},\"issuedAtMs\":1000,\"maxAgeMs\":600000,\"memberships\":[{\"organization\":\"o1\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"organization\":\"o1\",\"person\":\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"name\":\"Acme\",\"ofOne\":false,\"offers\":[{\"offerRevision\":1,\"resourceOrg\":\"o2\",\"subject\":{\"kind\":\"person\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"}}],\"organization\":\"o1\",\"orgs\":[{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\"],\"name\":\"One\",\"organization\":\"o1\",\"origin\":null,\"state\":\"joined\"},{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\"],\"name\":\"Two\",\"organization\":\"o2\",\"origin\":\"https://o2.example\",\"state\":\"leaving\"}],\"people\":[{\"bindings\":[{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"subject\":\"sub-1\"}],\"changedAt\":2,\"displayName\":\"Ada\",\"email\":\"a@example.com\",\"id\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"standing\":\"active\"},{\"bindings\":[{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"subject\":\"sub-2\"}],\"changedAt\":3,\"displayName\":\"Zo\u00eb \u65e5\u672c\",\"email\":null,\"id\":\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\",\"standing\":\"removed\"}],\"policy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"recovery\":null,\"revision\":4,\"teamMembers\":[{\"group\":\"t2\",\"members\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"organization\":\"o2\"}],\"teams\":[{\"group\":\"t1\",\"name\":\"Design\",\"organization\":\"o1\"}]}"
+      "canonical": "{\"admins\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"authorityTlsRoots\":[\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk\"],\"carried\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"directoryCaughtUp\":true,\"enterprise\":\"ent-e\",\"identity\":{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"membership\":\"tokenClaim\"},\"invites\":[{\"expiresAtMs\":5000,\"invite\":\"DW1HDNQZQT89SV32WMD41F51PW\",\"issuedBy\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"organizationName\":\"Org Three\"}],\"issuedAtMs\":1000,\"maxAgeMs\":600000,\"memberships\":[{\"organization\":\"o1\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"},{\"organization\":\"o1\",\"person\":\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\"}],\"name\":\"Acme\",\"ofOne\":false,\"offers\":[{\"offerRevision\":1,\"resourceOrg\":\"o2\",\"subject\":{\"kind\":\"person\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"}}],\"organization\":\"o1\",\"orgs\":[{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\"],\"name\":\"One\",\"organization\":\"o1\",\"origin\":null,\"state\":\"joined\"},{\"effectivePolicy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"keys\":[\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\"],\"name\":\"Two\",\"organization\":\"o2\",\"origin\":\"https://o2.example\",\"state\":\"leaving\"}],\"people\":[{\"bindings\":[{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"subject\":\"sub-1\"}],\"changedAt\":2,\"displayName\":\"Ada\",\"email\":\"a@example.com\",\"id\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"providerRole\":null,\"standing\":\"active\"},{\"bindings\":[{\"client\":\"nessa\",\"issuer\":\"https://sign-in.example\",\"subject\":\"sub-2\"}],\"changedAt\":3,\"displayName\":\"Zo\u00eb \u65e5\u672c\",\"email\":null,\"id\":\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\",\"providerRole\":\"admin\",\"standing\":\"removed\"}],\"policy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"recovery\":null,\"revision\":4,\"teamMembers\":[{\"group\":\"t2\",\"members\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"organization\":\"o2\"}],\"teams\":[{\"group\":\"t1\",\"name\":\"Design\",\"organization\":\"o1\"}]}"
     },
     {
       "name": "a rotation",
@@ -4677,7 +6099,7 @@
     "seed": "000102030405060708090a0b0c0d0e0f101112131415161718191a1b1c1d1e1f",
     "domain": "nessa-enterprise-view/v1",
     "public": "A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg",
-    "signature": "1X8M_OhcUBm8rTecPBjFjGkZ7AMvC-fYbcPbjg6WQLhGxGuUhhiT1AcOysEIboAKNzwK4mAMllgAo1WRQrBHDw"
+    "signature": "pvpswwxAIPR3e2o71XcvmzuRk_TewxECyfTkHHObzXWUJD9IUx7HABQOJt6PZgkdNodKyApl0Liz4RMU1in5AA"
   },
   "callerProofs": [
     {
@@ -4880,6 +6302,191 @@
       "expectedRevision": 8,
       "canonical": "{\"audience\":\"https://authority.example\",\"change\":{\"expiresAtMs\":5000,\"kind\":\"invite\",\"organizationName\":\"Acme\"},\"enterprise\":\"ent-e\",\"tag\":\"nessa-enterprise-admin-intent/v1\"}",
       "intent": "Gbc2-PepDvLpQJFaT5wEbEzh1dBPQyoAVMPgsKMFnDw"
+    }
+  ],
+  "requestDigests": [
+    {
+      "name": "a view",
+      "value": {
+        "id": "1",
+        "method": "enterprise.view",
+        "params": {
+          "organization": "o1"
+        }
+      },
+      "canonical": "{\"id\":\"1\",\"method\":\"enterprise.view\",\"params\":{\"organization\":\"o1\"}}",
+      "request": "IFRJE5gEEP632CeOHpFTkaC03Kjf2abIDDBQGijnMYo"
+    },
+    {
+      "name": "the same view under another id",
+      "value": {
+        "id": "2",
+        "method": "enterprise.view",
+        "params": {
+          "organization": "o1"
+        }
+      },
+      "canonical": "{\"id\":\"2\",\"method\":\"enterprise.view\",\"params\":{\"organization\":\"o1\"}}",
+      "request": "w_HNxa5VlQWwJZp9t7nc1JhAXU6MONo-YWmSYy5m4TE"
+    },
+    {
+      "name": "an admin change",
+      "value": {
+        "id": "1",
+        "method": "enterprise.admin",
+        "params": {
+          "session": "s",
+          "expectedRevision": 3,
+          "change": {
+            "kind": "suspend",
+            "person": "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+          }
+        }
+      },
+      "canonical": "{\"id\":\"1\",\"method\":\"enterprise.admin\",\"params\":{\"change\":{\"kind\":\"suspend\",\"person\":\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"},\"expectedRevision\":3,\"session\":\"s\"}}",
+      "request": "fWdPjR5d_gxE8DM5wAhY7LIy57JJBrHTlt63Afvs904"
+    },
+    {
+      "name": "a publish with non-ASCII text",
+      "value": {
+        "id": "1",
+        "method": "enterprise.publish",
+        "params": {
+          "publication": {
+            "organization": "o1",
+            "revision": 2,
+            "policy": {
+              "directory": "listed",
+              "sharingOut": "on",
+              "sharingIn": "off"
+            },
+            "members": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa",
+              "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+            ],
+            "admins": [
+              "pe_aaaaaaaaaaaaaaaaaaaaaaaaaa"
+            ],
+            "teams": [
+              {
+                "group": "t1",
+                "name": "Zo\u00eb \u65e5\u672c"
+              }
+            ],
+            "teamMembers": [
+              {
+                "group": "t1",
+                "members": [
+                  "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+                ]
+              }
+            ],
+            "needs": [
+              {
+                "kind": "person",
+                "person": "pe_bbbbbbbbbbbbbbbbbbbbbbbbbb"
+              },
+              {
+                "kind": "team",
+                "organization": "o2",
+                "group": "t2"
+              }
+            ],
+            "keys": [
+              "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+            ],
+            "origin": "https://o1.example"
+          }
+        }
+      },
+      "canonical": "{\"id\":\"1\",\"method\":\"enterprise.publish\",\"params\":{\"publication\":{\"admins\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\"],\"keys\":[\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\"],\"members\":[\"pe_aaaaaaaaaaaaaaaaaaaaaaaaaa\",\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\"],\"needs\":[{\"kind\":\"person\",\"person\":\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\"},{\"group\":\"t2\",\"kind\":\"team\",\"organization\":\"o2\"}],\"organization\":\"o1\",\"origin\":\"https://o1.example\",\"policy\":{\"directory\":\"listed\",\"sharingIn\":\"off\",\"sharingOut\":\"on\"},\"revision\":2,\"teamMembers\":[{\"group\":\"t1\",\"members\":[\"pe_bbbbbbbbbbbbbbbbbbbbbbbbbb\"]}],\"teams\":[{\"group\":\"t1\",\"name\":\"Zo\u00eb \u65e5\u672c\"}]}}}",
+      "request": "cIr9T8p2DcbXddmofpdXTrTH5kJMZjCx2dxJDbpiaTE"
+    }
+  ],
+  "inviteTokens": [
+    {
+      "name": "base invite token",
+      "body": {
+        "v": 1,
+        "enterprise": "ent-e",
+        "enterpriseName": "Acme",
+        "invite": "i1",
+        "organizationName": "Org Three",
+        "expiresAtMs": 5000,
+        "issuedAtMs": 1000,
+        "authority": {
+          "origin": "https://authority.example",
+          "tlsRootSha256": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+        },
+        "viewKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+      },
+      "canonical": "{\"authority\":{\"origin\":\"https://authority.example\",\"tlsRootSha256\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk\"},\"enterprise\":\"ent-e\",\"enterpriseName\":\"Acme\",\"expiresAtMs\":5000,\"invite\":\"i1\",\"issuedAtMs\":1000,\"organizationName\":\"Org Three\",\"v\":1,\"viewKey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\"}",
+      "token": "NESSA-INVITE-1.eyJhdXRob3JpdHkiOnsib3JpZ2luIjoiaHR0cHM6Ly9hdXRob3JpdHkuZXhhbXBsZSIsInRsc1Jvb3RTaGEyNTYiOiJDUWtKQ1FrSkNRa0pDUWtKQ1FrSkNRa0pDUWtKQ1FrSkNRa0pDUWtKQ1FrIn0sImVudGVycHJpc2UiOiJlbnQtZSIsImVudGVycHJpc2VOYW1lIjoiQWNtZSIsImV4cGlyZXNBdE1zIjo1MDAwLCJpbnZpdGUiOiJpMSIsImlzc3VlZEF0TXMiOjEwMDAsIm9yZ2FuaXphdGlvbk5hbWUiOiJPcmcgVGhyZWUiLCJ2IjoxLCJ2aWV3S2V5IjoiQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRSJ9",
+      "inviteRef": "DW1HDNQZQT89SV32WMD41F51PW",
+      "fingerprint": "CFNN-7B3H-1HHE-DRXS"
+    },
+    {
+      "name": "another view key",
+      "body": {
+        "v": 1,
+        "enterprise": "ent-e",
+        "enterpriseName": "Acme",
+        "invite": "i1",
+        "organizationName": "Org Three",
+        "expiresAtMs": 5000,
+        "issuedAtMs": 1000,
+        "authority": {
+          "origin": "https://authority.example",
+          "tlsRootSha256": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+        },
+        "viewKey": "AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI"
+      },
+      "canonical": "{\"authority\":{\"origin\":\"https://authority.example\",\"tlsRootSha256\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk\"},\"enterprise\":\"ent-e\",\"enterpriseName\":\"Acme\",\"expiresAtMs\":5000,\"invite\":\"i1\",\"issuedAtMs\":1000,\"organizationName\":\"Org Three\",\"v\":1,\"viewKey\":\"AgICAgICAgICAgICAgICAgICAgICAgICAgICAgICAgI\"}",
+      "token": "NESSA-INVITE-1.eyJhdXRob3JpdHkiOnsib3JpZ2luIjoiaHR0cHM6Ly9hdXRob3JpdHkuZXhhbXBsZSIsInRsc1Jvb3RTaGEyNTYiOiJDUWtKQ1FrSkNRa0pDUWtKQ1FrSkNRa0pDUWtKQ1FrSkNRa0pDUWtKQ1FrIn0sImVudGVycHJpc2UiOiJlbnQtZSIsImVudGVycHJpc2VOYW1lIjoiQWNtZSIsImV4cGlyZXNBdE1zIjo1MDAwLCJpbnZpdGUiOiJpMSIsImlzc3VlZEF0TXMiOjEwMDAsIm9yZ2FuaXphdGlvbk5hbWUiOiJPcmcgVGhyZWUiLCJ2IjoxLCJ2aWV3S2V5IjoiQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSUNBZ0lDQWdJQ0FnSSJ9",
+      "inviteRef": "DW1HDNQZQT89SV32WMD41F51PW",
+      "fingerprint": "JDD0-P5GY-JXMX-7219"
+    },
+    {
+      "name": "another TLS root",
+      "body": {
+        "v": 1,
+        "enterprise": "ent-e",
+        "enterpriseName": "Acme",
+        "invite": "i1",
+        "organizationName": "Org Three",
+        "expiresAtMs": 5000,
+        "issuedAtMs": 1000,
+        "authority": {
+          "origin": "https://authority.example",
+          "tlsRootSha256": "CgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgo"
+        },
+        "viewKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+      },
+      "canonical": "{\"authority\":{\"origin\":\"https://authority.example\",\"tlsRootSha256\":\"CgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgoKCgo\"},\"enterprise\":\"ent-e\",\"enterpriseName\":\"Acme\",\"expiresAtMs\":5000,\"invite\":\"i1\",\"issuedAtMs\":1000,\"organizationName\":\"Org Three\",\"v\":1,\"viewKey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\"}",
+      "token": "NESSA-INVITE-1.eyJhdXRob3JpdHkiOnsib3JpZ2luIjoiaHR0cHM6Ly9hdXRob3JpdHkuZXhhbXBsZSIsInRsc1Jvb3RTaGEyNTYiOiJDZ29LQ2dvS0Nnb0tDZ29LQ2dvS0Nnb0tDZ29LQ2dvS0Nnb0tDZ29LQ2dvIn0sImVudGVycHJpc2UiOiJlbnQtZSIsImVudGVycHJpc2VOYW1lIjoiQWNtZSIsImV4cGlyZXNBdE1zIjo1MDAwLCJpbnZpdGUiOiJpMSIsImlzc3VlZEF0TXMiOjEwMDAsIm9yZ2FuaXphdGlvbk5hbWUiOiJPcmcgVGhyZWUiLCJ2IjoxLCJ2aWV3S2V5IjoiQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRSJ9",
+      "inviteRef": "DW1HDNQZQT89SV32WMD41F51PW",
+      "fingerprint": "485N-FK9D-PVSG-MC19"
+    },
+    {
+      "name": "another enterprise",
+      "body": {
+        "v": 1,
+        "enterprise": "ent-f",
+        "enterpriseName": "Acme",
+        "invite": "i1",
+        "organizationName": "Org Three",
+        "expiresAtMs": 5000,
+        "issuedAtMs": 1000,
+        "authority": {
+          "origin": "https://authority.example",
+          "tlsRootSha256": "CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk"
+        },
+        "viewKey": "AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE"
+      },
+      "canonical": "{\"authority\":{\"origin\":\"https://authority.example\",\"tlsRootSha256\":\"CQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQkJCQk\"},\"enterprise\":\"ent-f\",\"enterpriseName\":\"Acme\",\"expiresAtMs\":5000,\"invite\":\"i1\",\"issuedAtMs\":1000,\"organizationName\":\"Org Three\",\"v\":1,\"viewKey\":\"AQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQEBAQE\"}",
+      "token": "NESSA-INVITE-1.eyJhdXRob3JpdHkiOnsib3JpZ2luIjoiaHR0cHM6Ly9hdXRob3JpdHkuZXhhbXBsZSIsInRsc1Jvb3RTaGEyNTYiOiJDUWtKQ1FrSkNRa0pDUWtKQ1FrSkNRa0pDUWtKQ1FrSkNRa0pDUWtKQ1FrIn0sImVudGVycHJpc2UiOiJlbnQtZiIsImVudGVycHJpc2VOYW1lIjoiQWNtZSIsImV4cGlyZXNBdE1zIjo1MDAwLCJpbnZpdGUiOiJpMSIsImlzc3VlZEF0TXMiOjEwMDAsIm9yZ2FuaXphdGlvbk5hbWUiOiJPcmcgVGhyZWUiLCJ2IjoxLCJ2aWV3S2V5IjoiQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRUJBUUVCQVFFQkFRRSJ9",
+      "inviteRef": "DW1HDNQZQT89SV32WMD41F51PW",
+      "fingerprint": "VPDT-W7PS-519N-6MFH"
     }
   ]
 }

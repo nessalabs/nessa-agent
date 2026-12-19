@@ -1,8 +1,9 @@
-use super::{tls, wire, RelayTiming};
+use super::{wire, RelayTiming};
 use nessa_deployment::application::{
     relay_target, Admission, LeaderRoute, RelayTarget, Route, WorkloadIdentity,
 };
 use nessa_deployment::SlotId;
+use nessa_enterprise::infrastructure::served::tls;
 use std::sync::Arc;
 use tokio::net::{TcpListener, TcpStream};
 use tokio::sync::oneshot;

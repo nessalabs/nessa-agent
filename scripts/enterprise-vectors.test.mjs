@@ -180,3 +180,65 @@ test("node rebuilds every admin intent from its change and revision", () => {
   }
   assert.equal(intents.size, vectors.adminIntents.length)
 })
+
+test("node rebuilds every request digest from the frame without its proof", () => {
+  assert.ok(vectors.requestDigests.length >= 3)
+  const digests = new Set()
+  for (const entry of vectors.requestDigests) {
+    const body = canonical(entry.value)
+    assert.equal(body, entry.canonical, entry.name)
+    assert.equal(sha256(Buffer.from(body, "utf8")), entry.request, entry.name)
+    assert.equal("proof" in entry.value, false, entry.name)
+    digests.add(entry.request)
+  }
+  assert.equal(digests.size, vectors.requestDigests.length)
+})
+
+function crockfordBase32(bytes) {
+  const alphabet = "0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+  let out = ""
+  let acc = 0
+  let bits = 0
+  for (const byte of bytes) {
+    acc = (acc << 8) | byte
+    bits += 8
+    while (bits >= 5) {
+      bits -= 5
+      out += alphabet[(acc >> bits) & 0x1f]
+    }
+  }
+  if (bits > 0) {
+    out += alphabet[(acc << (5 - bits)) & 0x1f]
+  }
+  return out
+}
+
+test("node rebuilds every invite token, invite ref and fingerprint", () => {
+  assert.ok(vectors.inviteTokens.length >= 4)
+  const fingerprints = new Set()
+  for (const entry of vectors.inviteTokens) {
+    const body = canonical(entry.body)
+    assert.equal(body, entry.canonical, entry.name)
+    assert.equal(
+      `NESSA-INVITE-1.${Buffer.from(body, "utf8").toString("base64url")}`,
+      entry.token,
+      entry.name,
+    )
+    const refHash = createHash("sha256")
+      .update(Buffer.from("nessa-invite-ref/v1", "utf8"))
+      .update(Buffer.from(entry.body.invite, "utf8"))
+      .digest()
+    assert.equal(crockfordBase32(refHash.subarray(0, 16)), entry.inviteRef, entry.name)
+    const fpHash = createHash("sha256")
+      .update(Buffer.from("nessa-invite-fingerprint/v1", "utf8"))
+      .update(Buffer.from(entry.body.enterprise, "utf8"))
+      .update(Buffer.from(entry.body.viewKey, "base64url"))
+      .update(Buffer.from(entry.body.authority.tlsRootSha256, "base64url"))
+      .digest()
+    const raw = crockfordBase32(fpHash.subarray(0, 10))
+    const fp = `${raw.slice(0, 4)}-${raw.slice(4, 8)}-${raw.slice(8, 12)}-${raw.slice(12, 16)}`
+    assert.equal(fp, entry.fingerprint, entry.name)
+    fingerprints.add(fp)
+  }
+  assert.equal(fingerprints.size, vectors.inviteTokens.length)
+})

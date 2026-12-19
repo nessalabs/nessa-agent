@@ -1,16 +1,21 @@
-use crate::application::{AdminChange, Answer, Call, ErrorCode, SignedView};
+use crate::application::{
+    AdminChange, Answer, Call, CheckedFrame, ErrorCode, FrameProof, SignedView,
+};
 use crate::domain::{
-    Acceptance, AdminSet, Binding, ClientId, Directory, EnterpriseId, EnterpriseName,
-    EnterpriseView, HeldMark, IdentitySource, InviteId, Issuer, JoiningPeople, JoiningPerson,
-    Membership, MembershipSource, Milliseconds, OrgEntry, OrgKeys, OrgName, OrgPolicy,
-    OrgPublication, OrgState, PersonId, PersonRecord, PublicationParts, Recovery, Revision,
-    ShareSubject, Sharing, Standing, Subject, TeamEntry, TeamMembers, VerifiedEmail, ViewOffer,
-    ViewParts, MAX_ENTERPRISE_ADMINS, MAX_KEPT_ROTATIONS, MAX_NEEDS, MAX_PUBLISHED_PEOPLE,
-    MAX_PUBLISHED_TEAMS, SIGNATURE_BYTES,
+    Acceptance, AdminSet, AuthorityAddress, AuthorityTlsRoots, Binding, ClientId, Digest,
+    Directory, EnterpriseId, EnterpriseName, EnterpriseView, HeldMark, IdentitySource, InviteId,
+    InviteRef, InviteToken, Issuer, JoiningPeople, JoiningPerson, Membership, MembershipSource,
+    Milliseconds, OrgEntry, OrgKeys, OrgName, OrgPolicy, OrgPublication, OrgState, PersonId,
+    ProviderRole, PublicationParts, Recovery, Revision, ShareSubject, Sharing, Standing, Subject,
+    TeamEntry, TeamMembers, VerifiedEmail, ViewInvite, ViewOffer, ViewParts, ViewPerson,
+    DIGEST_BYTES, MAX_AUTHORITY_TLS_ROOTS, MAX_ENTERPRISE_ADMINS, MAX_KEPT_ROTATIONS, MAX_NEEDS,
+    MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, NONCE_BYTES, SIGNATURE_BYTES,
 };
 use crate::domain::{AuthorityRotation, SignedRotation};
+use crate::infrastructure::caller_proof::request_digest;
 use base64::engine::general_purpose::URL_SAFE_NO_PAD;
 use base64::Engine;
+use nessa_auth::domain::org_statement::MAX_STATEMENT_BYTES;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, GroupName, OrganizationId, PersonName};
 use nessa_types::http_origin::HttpOrigin;
@@ -25,6 +30,7 @@ const SCHEMA_JSON: &str = include_str!("../../../../protocol/enterprise/v1.json"
 struct Shapes {
     request: jsonschema::Validator,
     response: jsonschema::Validator,
+    invite_token: jsonschema::Validator,
 }
 
 fn shape(schema: &Value, def: &str) -> jsonschema::Validator {
@@ -43,14 +49,17 @@ static SHAPES: LazyLock<Shapes> = LazyLock::new(|| {
     Shapes {
         request: shape(&schema, "Request"),
         response: shape(&schema, "Response"),
+        invite_token: shape(&schema, "InviteTokenBody"),
     }
 });
 
 pub const MAX_REQUEST_ID_BYTES: usize = 64;
-pub const MAX_SESSION_BYTES: usize = 4096;
+pub const MAX_SESSION_BYTES: usize = 8 * 1024;
 pub const MAX_ORIGIN_BYTES: usize = 2048;
 pub const MAX_PERSON_BINDINGS: usize = 16;
 pub const MAX_MESSAGE_CHARS: usize = 1024;
+pub const MAX_INVITE_TOKEN_BYTES: usize = 4 * 1024;
+pub const INVITE_TOKEN_PREFIX: &str = "NESSA-INVITE-1.";
 
 fn nullable<'de, D: serde::Deserializer<'de>, T: Deserialize<'de>>(
     deserializer: D,
@@ -74,7 +83,7 @@ fn malformed(what: impl std::fmt::Display) -> WireError {
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct Request {
     pub id: String,
-    pub call: Call,
+    pub frame: CheckedFrame,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -175,7 +184,7 @@ pub(crate) struct WireJoiningPerson {
     binding: WireBinding,
 }
 
-#[derive(Deserialize)]
+#[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct WireAcceptance {
     invite: String,
@@ -186,7 +195,6 @@ struct WireAcceptance {
     #[serde(deserialize_with = "nullable")]
     origin: Option<String>,
     people: Vec<WireJoiningPerson>,
-    proof: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -299,6 +307,8 @@ struct WirePerson {
     email: Option<String>,
     display_name: String,
     standing: String,
+    #[serde(deserialize_with = "nullable")]
+    provider_role: Option<String>,
     changed_at: u64,
 }
 
@@ -356,6 +366,36 @@ struct WireRecovery {
 
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WireViewInvite {
+    invite: String,
+    organization_name: String,
+    issued_by: Option<String>,
+    expires_at_ms: u64,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WireInviteAuthority {
+    origin: String,
+    tls_root_sha256: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct WireInviteTokenBody {
+    v: u64,
+    enterprise: String,
+    enterprise_name: String,
+    invite: String,
+    organization_name: String,
+    expires_at_ms: u64,
+    issued_at_ms: u64,
+    authority: WireInviteAuthority,
+    view_key: String,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 struct WireView {
     enterprise: String,
     name: String,
@@ -365,15 +405,20 @@ struct WireView {
     issued_at_ms: u64,
     max_age_ms: u64,
     identity: WireIdentity,
+    directory_caught_up: bool,
     policy: WirePolicy,
     orgs: Vec<WireOrgEntry>,
     people: Vec<WirePerson>,
     memberships: Vec<WireMembership>,
+    carried: Vec<String>,
+    admins: Vec<String>,
     teams: Vec<WireViewTeam>,
     team_members: Vec<WireViewTeamMembers>,
     offers: Vec<WireViewOffer>,
     #[serde(deserialize_with = "nullable")]
     recovery: Option<WireRecovery>,
+    authority_tls_roots: Vec<String>,
+    invites: Vec<WireViewInvite>,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -396,9 +441,15 @@ enum WireResult {
     Committed {
         revision: u64,
     },
+    Invited {
+        revision: u64,
+        invite: String,
+        token: String,
+    },
     Unchanged {},
     Bound {
         person: String,
+        revision: u64,
     },
 }
 
@@ -823,9 +874,8 @@ pub(crate) fn wire_joining(acceptance: &Acceptance) -> Vec<WireJoiningPerson> {
         .collect()
 }
 
-fn acceptance(wire: WireAcceptance) -> Result<(Acceptance, [u8; SIGNATURE_BYTES]), WireError> {
-    let proof = decode_bytes::<SIGNATURE_BYTES>(&wire.proof, "proof")?;
-    let accepted = acceptance_of(AcceptanceParts {
+fn acceptance(wire: WireAcceptance) -> Result<Acceptance, WireError> {
+    acceptance_of(AcceptanceParts {
         invite: wire.invite,
         enterprise: wire.enterprise,
         organization: wire.organization,
@@ -833,8 +883,7 @@ fn acceptance(wire: WireAcceptance) -> Result<(Acceptance, [u8; SIGNATURE_BYTES]
         keys: wire.keys,
         origin: wire.origin,
         people: wire.people,
-    })?;
-    Ok((accepted, proof))
+    })
 }
 
 fn wire_admin_change(change: &AdminChange) -> WireAdminChange {
@@ -906,7 +955,7 @@ fn admin_change(wire: WireAdminChange) -> Result<AdminChange, WireError> {
             expires_at_ms: instant(expires_at_ms)?,
         },
         WireAdminChange::WithdrawInvite { invite } => AdminChange::WithdrawInvite {
-            invite: domain(InviteId::new(invite))?,
+            invite: domain(InviteRef::parse(invite))?,
         },
         WireAdminChange::RemoveOrg { organization: org } => AdminChange::RemoveOrg {
             organization: organization(org)?,
@@ -952,7 +1001,7 @@ fn admin_change(wire: WireAdminChange) -> Result<AdminChange, WireError> {
 
 fn envelope(
     text: &str,
-    fields: [&str; 2],
+    fields: &[&str],
     shape: &jsonschema::Validator,
 ) -> Result<(String, Map<String, Value>), WireError> {
     let frame = super::strict_json::parse(text).map_err(malformed)?;
@@ -974,8 +1023,151 @@ fn envelope(
     Ok((id, object))
 }
 
+#[derive(Deserialize, Serialize)]
+#[serde(deny_unknown_fields)]
+struct WireFrameProof {
+    statement: String,
+    nonce: String,
+}
+
+fn wire_acceptance(acceptance: &Acceptance) -> WireAcceptance {
+    WireAcceptance {
+        invite: acceptance.invite.as_str().to_owned(),
+        enterprise: acceptance.enterprise.as_str().to_owned(),
+        organization: acceptance.organization.as_str().to_owned(),
+        current_enterprise: acceptance.current_enterprise.as_str().to_owned(),
+        keys: wire_keys(&acceptance.keys),
+        origin: acceptance.origin.as_ref().map(|o| o.as_str().to_owned()),
+        people: wire_joining(acceptance),
+    }
+}
+
+pub fn unproven_request(id: &str, call: &Call) -> Value {
+    let (method, params) = match call {
+        Call::View {
+            organization,
+            after,
+        } => {
+            let mut map = Map::new();
+            map.insert(
+                "organization".to_owned(),
+                Value::String(organization.as_str().to_owned()),
+            );
+            if let Some(mark) = after {
+                map.insert(
+                    "after".to_owned(),
+                    serde_json::to_value(WireHeldMark {
+                        enterprise: mark.enterprise.as_str().to_owned(),
+                        revision: mark.revision.get(),
+                        issued_at_ms: mark.issued_at_ms,
+                    })
+                    .expect("WireHeldMark serializes"),
+                );
+            }
+            ("enterprise.view", Value::Object(map))
+        }
+        Call::Publish { publication } => (
+            "enterprise.publish",
+            serde_json::json!({ "publication": wire_publication(publication) }),
+        ),
+        Call::Join { acceptance } => (
+            "enterprise.join",
+            serde_json::json!({ "acceptance": wire_acceptance(acceptance) }),
+        ),
+        Call::Leave { organization } => (
+            "enterprise.leave",
+            serde_json::json!({ "organization": organization.as_str() }),
+        ),
+        Call::Bind {
+            binding,
+            email,
+            display_name,
+        } => {
+            let mut map = Map::new();
+            map.insert(
+                "binding".to_owned(),
+                serde_json::to_value(wire_binding(binding)).expect("WireBinding serializes"),
+            );
+            if let Some(email) = email {
+                map.insert("email".to_owned(), Value::String(email.as_str().to_owned()));
+            }
+            map.insert(
+                "displayName".to_owned(),
+                Value::String(display_name.as_str().to_owned()),
+            );
+            ("enterprise.person.bind", Value::Object(map))
+        }
+        Call::Offer {
+            subject,
+            offer_revision,
+        } => (
+            "enterprise.offer",
+            serde_json::json!({
+                "subject": wire_subject(subject),
+                "offerRevision": offer_revision.get(),
+            }),
+        ),
+        Call::WithdrawOffer {
+            subject,
+            offer_revision,
+        } => (
+            "enterprise.withdrawOffer",
+            serde_json::json!({
+                "subject": wire_subject(subject),
+                "offerRevision": offer_revision.get(),
+            }),
+        ),
+        Call::Admin {
+            session,
+            expected,
+            change,
+        } => (
+            "enterprise.admin",
+            serde_json::json!({
+                "session": session,
+                "expectedRevision": expected.get(),
+                "change": wire_admin_change(change),
+            }),
+        ),
+    };
+    serde_json::json!({
+        "id": id,
+        "method": method,
+        "params": params,
+    })
+}
+
+pub fn encode_request(id: &str, call: &Call, proof: &FrameProof) -> Result<Value, WireError> {
+    let mut frame = unproven_request(id, call);
+    let Some(object) = frame.as_object_mut() else {
+        return Err(malformed("request frame"));
+    };
+    object.insert(
+        "proof".to_owned(),
+        serde_json::to_value(WireFrameProof {
+            statement: proof.statement.clone(),
+            nonce: encode_bytes(&proof.nonce),
+        })
+        .map_err(|_| malformed("proof"))?,
+    );
+    decode_request(&frame.to_string())?;
+    Ok(frame)
+}
+
 pub fn decode_request(text: &str) -> Result<Request, WireError> {
-    let (id, mut object) = envelope(text, ["method", "params"], &SHAPES.request)?;
+    let (id, mut object) = envelope(text, &["method", "params", "proof"], &SHAPES.request)?;
+    let wire_proof: WireFrameProof =
+        value(object.remove("proof").ok_or_else(|| malformed("proof"))?)?;
+    if wire_proof.statement.is_empty() || wire_proof.statement.len() > MAX_STATEMENT_BYTES {
+        return Err(malformed("proof statement"));
+    }
+    let proof = FrameProof {
+        statement: wire_proof.statement,
+        nonce: decode_bytes::<NONCE_BYTES>(&wire_proof.nonce, "proof nonce")?,
+    };
+    let mut unproven = object.clone();
+    unproven.insert("id".to_owned(), Value::String(id.clone()));
+    let request = request_digest(&Value::Object(unproven));
     let Some(Value::String(method)) = object.remove("method") else {
         return Err(malformed("method"));
     };
@@ -991,10 +1183,9 @@ pub fn decode_request(text: &str) -> Result<Request, WireError> {
         "enterprise.publish" => Call::Publish {
             publication: publication(value::<PublishParams>(params)?.publication)?,
         },
-        "enterprise.join" => {
-            let (acceptance, proof) = acceptance(value::<JoinParams>(params)?.acceptance)?;
-            Call::Join { acceptance, proof }
-        }
+        "enterprise.join" => Call::Join {
+            acceptance: acceptance(value::<JoinParams>(params)?.acceptance)?,
+        },
         "enterprise.leave" => Call::Leave {
             organization: organization(value::<LeaveParams>(params)?.organization)?,
         },
@@ -1038,7 +1229,14 @@ pub fn decode_request(text: &str) -> Result<Request, WireError> {
         }
         other => return Err(malformed(format!("unknown method {other}"))),
     };
-    Ok(Request { id, call })
+    Ok(Request {
+        id,
+        frame: CheckedFrame {
+            proof,
+            request,
+            call,
+        },
+    })
 }
 
 fn wire_view(view: &EnterpriseView) -> WireView {
@@ -1051,6 +1249,7 @@ fn wire_view(view: &EnterpriseView) -> WireView {
         issued_at_ms: view.issued_at_ms(),
         max_age_ms: view.max_age_ms(),
         identity: wire_identity(view.identity()),
+        directory_caught_up: view.directory_caught_up(),
         policy: wire_policy(view.policy()),
         orgs: view
             .orgs()
@@ -1076,6 +1275,7 @@ fn wire_view(view: &EnterpriseView) -> WireView {
                 email: person.email().map(|email| email.as_str().to_owned()),
                 display_name: person.display_name().as_str().to_owned(),
                 standing: person.standing().as_str().to_owned(),
+                provider_role: person.provider_role().map(|role| role.as_str().to_owned()),
                 changed_at: person.changed_at().get(),
             })
             .collect(),
@@ -1086,6 +1286,16 @@ fn wire_view(view: &EnterpriseView) -> WireView {
                 person: membership.person.as_str().to_owned(),
                 organization: membership.organization.as_str().to_owned(),
             })
+            .collect(),
+        carried: view
+            .carried()
+            .iter()
+            .map(|person| person.as_str().to_owned())
+            .collect(),
+        admins: view
+            .admins()
+            .iter()
+            .map(|person| person.as_str().to_owned())
             .collect(),
         teams: view
             .teams()
@@ -1124,6 +1334,24 @@ fn wire_view(view: &EnterpriseView) -> WireView {
             at_revision: recovery.at_revision().get(),
             requested_by: recovery.requested_by().as_str().to_owned(),
         }),
+        authority_tls_roots: view
+            .authority_tls_roots()
+            .as_slice()
+            .iter()
+            .map(|root| encode_bytes(root))
+            .collect(),
+        invites: {
+            let mut list: Vec<&ViewInvite> = view.invites().iter().collect();
+            list.sort_by(|left, right| left.invite.cmp(&right.invite));
+            list.into_iter()
+                .map(|invite| WireViewInvite {
+                    invite: invite.invite.as_str().to_owned(),
+                    organization_name: invite.organization_name.as_str().to_owned(),
+                    issued_by: invite.issued_by.as_ref().map(|id| id.as_str().to_owned()),
+                    expires_at_ms: invite.expires_at_ms.get(),
+                })
+                .collect()
+        },
     }
 }
 
@@ -1179,7 +1407,7 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
         .people
         .into_iter()
         .map(|person| {
-            Ok(PersonRecord::from_parts(
+            Ok(ViewPerson::from_parts(
                 person_id(person.id)?,
                 {
                     if person.bindings.is_empty() {
@@ -1197,6 +1425,10 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
                     .transpose()?,
                 domain(PersonName::new(person.display_name))?,
                 parse_enum(&Standing::ALL, &person.standing, Standing::as_str)?,
+                person
+                    .provider_role
+                    .map(|role| parse_enum(&ProviderRole::ALL, &role, ProviderRole::as_str))
+                    .transpose()?,
                 revision(person.changed_at)?,
             ))
         })
@@ -1211,6 +1443,14 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
             })
         })
         .collect::<Result<_, WireError>>()?;
+    let mut carried = BTreeSet::new();
+    for raw in wire.carried {
+        let id = person_id(raw)?;
+        if !carried.insert(id) {
+            return Err(WireError("duplicate entry in carried".to_owned()));
+        }
+    }
+    let admins = people(wire.admins, MAX_PUBLISHED_PEOPLE, "admins")?;
     let teams = wire
         .teams
         .into_iter()
@@ -1255,6 +1495,32 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
             ))
         })
         .transpose()?;
+    let authority_tls_roots = {
+        if wire.authority_tls_roots.is_empty()
+            || wire.authority_tls_roots.len() > MAX_AUTHORITY_TLS_ROOTS
+        {
+            return Err(malformed("authorityTlsRoots"));
+        }
+        let roots: Vec<Digest> = wire
+            .authority_tls_roots
+            .into_iter()
+            .map(|root| decode_bytes::<DIGEST_BYTES>(&root, "authorityTlsRoots"))
+            .collect::<Result<_, _>>()?;
+        domain(AuthorityTlsRoots::new(roots))?
+    };
+    distinct(&wire.invites, |invite| invite.invite.clone(), "invites")?;
+    let invites = wire
+        .invites
+        .into_iter()
+        .map(|invite| {
+            Ok(ViewInvite {
+                invite: domain(InviteRef::parse(invite.invite))?,
+                organization_name: domain(OrgName::new(invite.organization_name))?,
+                issued_by: invite.issued_by.map(person_id).transpose()?,
+                expires_at_ms: instant(invite.expires_at_ms)?,
+            })
+        })
+        .collect::<Result<Vec<_>, WireError>>()?;
     let own = organization(wire.organization.clone())?;
     if wire.of_one && !matches!(orgs.as_slice(), [only] if only.organization == own) {
         return Err(malformed(
@@ -1270,24 +1536,96 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
         issued_at_ms: milliseconds(wire.issued_at_ms)?,
         max_age_ms: milliseconds(wire.max_age_ms)?,
         identity: identity(wire.identity)?,
+        directory_caught_up: wire.directory_caught_up,
         policy: policy(&wire.policy),
         orgs,
         people: records,
         memberships,
+        carried,
+        admins,
         teams,
         team_members,
         offers,
         recovery,
+        authority_tls_roots,
+        invites,
     }))
 }
 
+pub fn encode_invite_token(token: &InviteToken) -> Result<String, WireError> {
+    let body = WireInviteTokenBody {
+        v: 1,
+        enterprise: token.enterprise.as_str().to_owned(),
+        enterprise_name: token.enterprise_name.as_str().to_owned(),
+        invite: token.invite.as_str().to_owned(),
+        organization_name: token.organization_name.as_str().to_owned(),
+        expires_at_ms: token.expires_at_ms.get(),
+        issued_at_ms: token.issued_at_ms.get(),
+        authority: WireInviteAuthority {
+            origin: token.authority.origin().as_str().to_owned(),
+            tls_root_sha256: encode_bytes(token.authority.tls_root_sha256()),
+        },
+        view_key: encode_bytes(token.view_key.bytes()),
+    };
+    let val = serde_json::to_value(body).map_err(malformed)?;
+    let encoded = format!(
+        "{INVITE_TOKEN_PREFIX}{}",
+        URL_SAFE_NO_PAD.encode(canonical(&val))
+    );
+    if encoded.len() > MAX_INVITE_TOKEN_BYTES {
+        return Err(malformed("invite token exceeds MAX_INVITE_TOKEN_BYTES"));
+    }
+    decode_invite_token(&encoded)?;
+    Ok(encoded)
+}
+
+pub fn decode_invite_token(text: &str) -> Result<InviteToken, WireError> {
+    if text.len() > MAX_INVITE_TOKEN_BYTES {
+        return Err(malformed("invite token exceeds MAX_INVITE_TOKEN_BYTES"));
+    }
+    let Some(payload) = text.strip_prefix(INVITE_TOKEN_PREFIX) else {
+        return Err(malformed("invite token prefix"));
+    };
+    let bytes = URL_SAFE_NO_PAD
+        .decode(payload)
+        .map_err(|_| malformed("invite token base64url"))?;
+    let json_text = std::str::from_utf8(&bytes).map_err(|_| malformed("invite token utf-8"))?;
+    let parsed = super::strict_json::parse(json_text).map_err(malformed)?;
+    if let Err(error) = SHAPES.invite_token.validate(&parsed) {
+        return Err(malformed(error));
+    }
+    let body: WireInviteTokenBody = value(parsed)?;
+    if body.v != 1 {
+        return Err(malformed("invite token version"));
+    }
+    let Some(authority_origin) = origin(Some(body.authority.origin))? else {
+        return Err(malformed("invite token authority origin"));
+    };
+    let tls_root_sha256 =
+        decode_bytes::<DIGEST_BYTES>(&body.authority.tls_root_sha256, "tlsRootSha256")?;
+    let view_key = DeviceKey::new(decode_bytes::<{ DeviceKey::LENGTH }>(
+        &body.view_key,
+        "viewKey",
+    )?);
+    Ok(InviteToken {
+        enterprise: domain(EnterpriseId::new(body.enterprise))?,
+        enterprise_name: domain(EnterpriseName::new(body.enterprise_name))?,
+        invite: domain(InviteId::new(body.invite))?,
+        organization_name: domain(OrgName::new(body.organization_name))?,
+        expires_at_ms: instant(body.expires_at_ms)?,
+        issued_at_ms: instant(body.issued_at_ms)?,
+        authority: AuthorityAddress::new(authority_origin, tls_root_sha256),
+        view_key,
+    })
+}
+
 pub fn encode_response(response: &Response) -> Result<Value, WireError> {
-    let frame = frame_of(response);
+    let frame = frame_of(response)?;
     decode_response(&frame.to_string())?;
     Ok(frame)
 }
 
-fn frame_of(response: &Response) -> Value {
+fn frame_of(response: &Response) -> Result<Value, WireError> {
     let mut object = Map::new();
     object.insert("id".to_owned(), Value::String(response.id.clone()));
     let result = |fields: Value| ("result", fields);
@@ -1306,17 +1644,29 @@ fn frame_of(response: &Response) -> Value {
         Answer::Committed(revision) => {
             result(serde_json::json!({"kind": "committed", "revision": revision.get()}))
         }
+        Answer::Invited {
+            revision,
+            invite,
+            token,
+        } => result(serde_json::json!({
+            "kind": "invited",
+            "revision": revision.get(),
+            "invite": invite.as_str(),
+            "token": encode_invite_token(token)?,
+        })),
         Answer::Unchanged => result(serde_json::json!({"kind": "unchanged"})),
-        Answer::Bound(person) => {
-            result(serde_json::json!({"kind": "bound", "person": person.as_str()}))
-        }
+        Answer::Bound { person, revision } => result(serde_json::json!({
+            "kind": "bound",
+            "person": person.as_str(),
+            "revision": revision.get(),
+        })),
         Answer::Error { code, message } => (
             "error",
             serde_json::json!({"code": code.as_str(), "message": message}),
         ),
     };
     object.insert(key.to_owned(), body);
-    Value::Object(object)
+    Ok(Value::Object(object))
 }
 
 fn signed_view_as_sent(sent: &Value, wire: WireView) -> Result<EnterpriseView, WireError> {
@@ -1330,7 +1680,7 @@ fn signed_view_as_sent(sent: &Value, wire: WireView) -> Result<EnterpriseView, W
 }
 
 pub fn decode_response(text: &str) -> Result<Response, WireError> {
-    let (id, mut object) = envelope(text, ["result", "error"], &SHAPES.response)?;
+    let (id, mut object) = envelope(text, &["result", "error"], &SHAPES.response)?;
     let answer = match (object.remove("result"), object.remove("error")) {
         (Some(result), None) => match value::<WireResult>(result.clone())? {
             WireResult::View {
@@ -1344,8 +1694,30 @@ pub fn decode_response(text: &str) -> Result<Response, WireError> {
             }),
             WireResult::NotModified {} => Answer::NotModified,
             WireResult::Committed { revision: value } => Answer::Committed(revision(value)?),
+            WireResult::Invited {
+                revision: rev,
+                invite,
+                token,
+            } => {
+                let invite = domain(InviteRef::parse(invite))?;
+                let token = decode_invite_token(&token)?;
+                if token.invite_ref() != invite {
+                    return Err(malformed("invited: invite ref does not match token"));
+                }
+                Answer::Invited {
+                    revision: revision(rev)?,
+                    invite,
+                    token: Box::new(token),
+                }
+            }
             WireResult::Unchanged {} => Answer::Unchanged,
-            WireResult::Bound { person } => Answer::Bound(person_id(person)?),
+            WireResult::Bound {
+                person,
+                revision: bound_at,
+            } => Answer::Bound {
+                person: person_id(person)?,
+                revision: revision(bound_at)?,
+            },
         },
         (None, Some(error)) => {
             let body: WireErrorBody = value(error)?;

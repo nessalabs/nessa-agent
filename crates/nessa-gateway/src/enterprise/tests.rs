@@ -1,20 +1,23 @@
 use super::application::{
-    of_one_start, status_of, ApplyAnswer, AuthorityApply, AuthorityFeed, BindAnswer,
-    EnterpriseLink, FeedAnswer, Freshness, LinkPorts, OfOneSettings, Offered, Refreshed,
-    SiblingTrust, SignInSource, ViewCache, Vouch,
+    of_one_start, status_of, EnterpriseLink, Freshness, LinkPorts, OfOneSettings, Offered,
+    Refreshed, SiblingTrust, SignInSource, ViewCache, Vouch,
 };
-use super::infrastructure::InProcessFeed;
+use super::infrastructure::{InProcessFeed, RandomIds};
 use super::publication::OwnFacts;
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PersonName};
-use nessa_enterprise::application::{EnterpriseStore, SignedView, StoreAnswer};
+use nessa_enterprise::application::{
+    ApplyAnswer, AuthorityApply, AuthorityCalls, AuthorityFeed, EnterpriseStore, FeedAnswer,
+    OrgBindAnswer, SignedView, StoreAnswer,
+};
 use nessa_enterprise::domain::{
     Actor, Binding, Change, ClientId, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne,
     EnterpriseRecord, EnterpriseView, HeldMark, IdentitySource, Issuer, Membership,
-    MembershipSource, OrgEntry, OrgKeys, OrgName, OrgPolicy, OrgState, PersonId, PersonRecord,
-    PinnedKeys, Revision, Standing, Subject, VerifiedEmail, ViewParts,
+    MembershipSource, OrgEntry, OrgKeys, OrgName, OrgPolicy, OrgState, PersonId, PinnedKeys,
+    Revision, Standing, Subject, VerifiedEmail, ViewParts,
 };
+use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
 use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
 use std::collections::{BTreeSet, VecDeque};
@@ -37,8 +40,8 @@ impl AuthorityApply for Unreachable {
         _: Binding,
         _: Option<VerifiedEmail>,
         _: PersonName,
-    ) -> BindAnswer {
-        BindAnswer::Unreachable
+    ) -> OrgBindAnswer {
+        OrgBindAnswer::Unreachable
     }
 }
 
@@ -97,8 +100,8 @@ fn entry(name: &str, seed: u8, state: OrgState) -> OrgEntry {
     }
 }
 
-fn record(seed: u8, standing: Standing) -> PersonRecord {
-    PersonRecord::from_parts(
+fn record(seed: u8, standing: Standing) -> nessa_enterprise::domain::ViewPerson {
+    nessa_enterprise::domain::ViewPerson::from_parts(
         person(seed),
         BTreeSet::from([Binding {
             issuer: Issuer::new("https://sign-in.example").unwrap(),
@@ -108,6 +111,7 @@ fn record(seed: u8, standing: Standing) -> PersonRecord {
         None,
         PersonName::new("Someone").unwrap(),
         standing,
+        None,
         Revision::FIRST,
     )
 }
@@ -129,6 +133,7 @@ fn view(revision: u64, issued_at_ms: u64) -> EnterpriseView {
         issued_at_ms,
         max_age_ms: MAX_AGE_MS,
         identity: identity(),
+        directory_caught_up: true,
         policy: OrgPolicy::OPEN,
         orgs: vec![
             entry("o1", 1, OrgState::Joined),
@@ -146,10 +151,16 @@ fn view(revision: u64, issued_at_ms: u64) -> EnterpriseView {
             member(7, "o1"),
             member(7, "o3"),
         ]),
+        carried: BTreeSet::new(),
+        admins: BTreeSet::new(),
         teams: Vec::new(),
         team_members: Vec::new(),
         offers: BTreeSet::new(),
         recovery: None,
+        authority_tls_roots: nessa_enterprise::domain::AuthorityTlsRoots::single(
+            [0u8; nessa_enterprise::domain::DIGEST_BYTES],
+        ),
+        invites: Vec::new(),
     })
 }
 
@@ -406,11 +417,14 @@ async fn the_in_process_authority_serves_the_enterprise_of_one() {
         )
         .await;
     assert!(matches!(founded, StoreAnswer::Committed(_)));
-    let feed = Arc::new(InProcessFeed::new(
+    let calls = Arc::new(AuthorityCalls::in_process(
+        authority.clone(),
         authority,
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(RandomIds),
         Arc::new(self::authority().clone()),
-        clock.clone(),
     ));
+    let feed = Arc::new(InProcessFeed::new(calls, clock.clone()));
     let cache = Arc::new(ViewCache::new(
         PinnedKeys::new(
             enterprise("solo-e"),

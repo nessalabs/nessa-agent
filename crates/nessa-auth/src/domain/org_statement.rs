@@ -231,7 +231,7 @@ impl OrgStatement {
         self.body.kind()
     }
 
-    fn current(&self, now_ms: u64) -> Result<(), StatementRefusal> {
+    pub fn current(&self, now_ms: u64) -> Result<(), StatementRefusal> {
         statement_current(self.issued_at_ms, self.until_ms, now_ms)
     }
 
@@ -439,6 +439,20 @@ pub fn accept_rotation(
     statement.current(now_ms)?;
     newer(statement, Some(held_issued_at_ms))?;
     Ok(keys.clone())
+}
+
+pub fn accept_enterprise_call(
+    verified: &VerifiedStatement,
+    trust: &OrgTrust<'_>,
+    now_ms: u64,
+) -> Result<[u8; CALL_CLAIM_BYTES], StatementRefusal> {
+    let statement = verified.statement();
+    let StatementBody::EnterpriseCall { claim } = statement.body() else {
+        return Err(StatementRefusal::WrongKind);
+    };
+    statement.trusted_by(trust)?;
+    statement.current(now_ms)?;
+    Ok(*claim)
 }
 
 pub fn org_qualified(organization: &OrganizationId, id: &str) -> Option<String> {

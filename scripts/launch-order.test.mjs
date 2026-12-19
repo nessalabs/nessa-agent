@@ -41,6 +41,8 @@ test("desktop dev forwards literal Tauri arguments through the Node pnpm entry",
   context.after(() => rmSync(directory, { recursive: true, force: true }))
   const events = join(directory, "events")
   const pnpm = join(directory, "pnpm.mjs")
+  const cargo = join(directory, "cargo.mjs")
+  writeFileSync(cargo, "process.exit(0)\n")
   writeFileSync(
     pnpm,
     `import { writeFileSync } from "node:fs"
@@ -67,6 +69,7 @@ writeFileSync(process.env.NESSA_TEST_EVENTS, JSON.stringify({
       encoding: "utf8",
       env: {
         ...process.env,
+        CARGO: cargo,
         npm_execpath: pnpm,
         NESSA_TEST_EVENTS: events,
       },

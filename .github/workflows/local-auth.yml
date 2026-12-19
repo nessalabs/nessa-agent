@@ -206,7 +206,7 @@ jobs:
       - run: cargo test -p nessa-agent-credentials
       - run: cargo clippy --locked -p nessa-app-package --all-features --all-targets -- -D warnings
       - run: cargo test --locked -p nessa-app-package --all-features
-      - run: cargo clippy --locked -p nessa-enterprise --features eval --bins -- -D warnings
+      - run: cargo clippy --locked -p nessa-enterprise --features eval --all-targets -- -D warnings
       # The sim clock, the control folder reader and the slow store only build
       # with their eval features, which no workspace run turns on. These three
       # crates are small, so their eval tests run here on every PR.
@@ -493,6 +493,7 @@ jobs:
         uses: ./.github/actions/eval-world
         with:
           rust-cache: ${{ github.event.inputs.rust-cache || 'restore' }}
+          eval-binary: true
       - id: fixture-builds
         run: |
           # The local sandbox host and runner (enterprise sandbox eval stories).
@@ -504,8 +505,6 @@ jobs:
           cargo build -p nessa-aws-setup --features fake --bins
           # The Postgres tenancy race helper (TENANCY-003).
           cargo build -p nessa-postgres --example tenancy_chaos
-          # The enterprise authority the eval enterprise tier talks to.
-          cargo build -p nessa-enterprise --features eval --bins
       # The peer step enrolls through this example. It is not the gateway
       # build chaos waits on.
       - name: Build the peer example

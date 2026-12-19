@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { join, resolve } from "node:path"
 import test from "node:test"
 
 import {
@@ -60,11 +61,11 @@ test("the helper is built for the target and profile Tauri is building", () => {
       target: "x86_64-apple-darwin",
       debug: false,
     }),
-    "/t/x86_64-apple-darwin/release/nessa-panel",
+    join("/t", "x86_64-apple-darwin", "release", "nessa-panel"),
   )
   assert.equal(
     panelBinaryPath({ targetDirectory: "/t", debug: true }),
-    "/t/debug/nessa-panel",
+    join("/t", "debug", "nessa-panel"),
   )
 })
 
@@ -86,15 +87,15 @@ test("a dev run builds the helper for the target tauri dev was given", () => {
 test("the helper is staged and packaged under the effective cargo target directory", () => {
   assert.equal(
     stagedPanelBundle({ CARGO_TARGET_DIR: "/tmp/t" }, "/repo"),
-    "/tmp/t/panel-bundle/Nessa Panel.app",
+    join(resolve("/repo", "/tmp/t"), "panel-bundle", "Nessa Panel.app"),
   )
   assert.equal(
     stagedPanelBundle({}, "/repo"),
-    "/repo/target/panel-bundle/Nessa Panel.app",
+    join("/repo", "target", "panel-bundle", "Nessa Panel.app"),
   )
   assert.equal(
     stagedPanelBundle({ CARGO_TARGET_DIR: "out" }, "/repo"),
-    "/repo/out/panel-bundle/Nessa Panel.app",
+    join(resolve("/repo", "out"), "panel-bundle", "Nessa Panel.app"),
   )
 })
 

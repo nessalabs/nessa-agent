@@ -15,6 +15,7 @@ export type Environment = {
   readonly gatewayBaseUrl: string
   /** Explicit gateway origin supplied by the build environment, if any. */
   readonly gatewayBaseUrlOverride?: string
+  readonly permissionGuideTrial: boolean
   readonly conversation:
     | { readonly backend: "local" }
     | {
@@ -66,6 +67,10 @@ export function loadEnvironment(
     source.VITE_NESSA_GATEWAY_URL === undefined || source.VITE_NESSA_GATEWAY_URL === ""
       ? undefined
       : gateway
+  const guideSetting = source.VITE_NESSA_PERMISSION_GUIDE
+  if (guideSetting !== undefined && guideSetting !== "on")
+    throw new Error("VITE_NESSA_PERMISSION_GUIDE must be on when set")
+  const permissionGuideTrial = guideSetting === "on"
   const backend = source.VITE_NESSA_CONVERSATION_BACKEND ?? "local"
   const scenario = source.VITE_NESSA_CONVERSATION_SCENARIO
   if (backend === "local") {
@@ -77,6 +82,7 @@ export function loadEnvironment(
       mockAgents,
       gatewayBaseUrl: gateway,
       gatewayBaseUrlOverride,
+      permissionGuideTrial,
       conversation: { backend },
     }
   }
@@ -93,6 +99,7 @@ export function loadEnvironment(
     mockAgents,
     gatewayBaseUrl: gateway,
     gatewayBaseUrlOverride,
+    permissionGuideTrial,
     conversation: { backend, scenario },
   }
 }

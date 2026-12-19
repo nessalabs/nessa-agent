@@ -93,13 +93,49 @@ pub(crate) const ARTIFACT_COMMENTS: SqlStoreSpec = SqlStoreSpec {
     opening: |path, error| opening_sql(crate::core::Dataset::ArtifactComments, path, error),
 };
 
-const SQL_STORES: [SqlStoreSpec; 6] = [
+pub(crate) const ENTERPRISE: SqlStoreSpec = SqlStoreSpec {
+    name: "enterprise",
+    file: "enterprise-authority.sqlite3",
+    schema: nessa_enterprise::infrastructure::sql::SCHEMA,
+    opening: |path, error| {
+        RunError::Agent(format!("enterprise store at {}: {error}", path.display()))
+    },
+};
+
+pub(crate) const ENTERPRISE_OF_ONE: SqlStoreSpec = SqlStoreSpec {
+    name: "enterpriseofone",
+    file: "enterprise-of-one.sqlite3",
+    schema: nessa_enterprise::infrastructure::sql::SCHEMA,
+    opening: |path, error| {
+        RunError::Agent(format!(
+            "enterprise-of-one store at {}: {error}",
+            path.display()
+        ))
+    },
+};
+
+pub(crate) const ENTERPRISE_LINK: SqlStoreSpec = SqlStoreSpec {
+    name: "enterpriselink",
+    file: "enterprise-link.sqlite3",
+    schema: nessa_gateway::enterprise::infrastructure::link_store::SCHEMA,
+    opening: |path, error| {
+        RunError::Agent(format!(
+            "enterprise-link store at {}: {error}",
+            path.display()
+        ))
+    },
+};
+
+const SQL_STORES: [SqlStoreSpec; 9] = [
     BROWSER_SESSIONS,
     SANDBOXES,
     TEAM_PROFILES,
     CONNECTOR_CREDENTIALS,
     SECRETS,
     ARTIFACT_COMMENTS,
+    ENTERPRISE,
+    ENTERPRISE_OF_ONE,
+    ENTERPRISE_LINK,
 ];
 
 pub(crate) fn administration(

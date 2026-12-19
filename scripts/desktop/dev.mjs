@@ -52,16 +52,19 @@ try {
   })
   if (notice) console.error(notice)
   const environment = desktopStageEnvironment(process.env, stage)
-  const panel = spawnSync(
-    process.env.CARGO ?? "cargo",
-    devPanelBuildArguments(
-      parseBuildArguments(splitRunnerArguments(process.argv.slice(2)).own),
-    ),
-    {
-      env: environment,
-      stdio: "inherit",
-    },
+  const cargo = process.env.CARGO ?? "cargo"
+  const cargoArgs = devPanelBuildArguments(
+    parseBuildArguments(splitRunnerArguments(process.argv.slice(2)).own),
   )
+  const panel = cargo.endsWith(".mjs")
+    ? spawnSync(process.execPath, [cargo, ...cargoArgs], {
+        env: environment,
+        stdio: "inherit",
+      })
+    : spawnSync(cargo, cargoArgs, {
+        env: environment,
+        stdio: "inherit",
+      })
   if (panel.error) throw panel.error
   if (panel.status !== 0) throw new Error("Nessa Panel did not build")
   console.error(

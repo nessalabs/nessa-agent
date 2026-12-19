@@ -101,6 +101,7 @@ mod cell;
 mod deployment_command;
 mod deployment_restore;
 mod egress;
+mod enterprise_command;
 mod enterprise_link;
 mod hosted;
 mod identity;

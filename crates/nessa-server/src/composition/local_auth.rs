@@ -1140,35 +1140,76 @@ pub(super) async fn product_state(
                         .filter(|relay| !relay.is_empty()),
                 ),
             ));
-            let enterprise = super::enterprise_link::of_one(super::enterprise_link::OfOne {
-                organization: &organization,
-                organization_name: organization_name.as_deref(),
-                key: prepared.statement_signer().public_key(),
-                hosted: config.hosted_identity(),
-                gateway: product.gateway.id().as_str(),
-                clock: product.clock.clone(),
-            })
-            .await;
-            if let Some(enterprise) = enterprise {
-                leader.scheduler().spawn(
-                    "enterprise_view",
-                    Box::pin(nessa_gateway::enterprise::application::keep_fresh(
-                        enterprise.clone(),
-                        nessa_gateway::enterprise::application::LinkRegistry {
-                            registry: org_registry.clone(),
-                            revisions: org_registry.clone(),
-                        },
-                        nessa_enterprise::domain::DEFAULT_MAX_AGE_MS,
-                    )),
-                );
-                product = product.with_enterprise(Arc::new(
-                    nessa_gateway::enterprise::application::LinkedOrganization {
-                        link: enterprise,
+            let enterprise_identity: Option<
+                Arc<dyn nessa_deployment::application::WorkloadIdentity>,
+            > = config
+                .shared_deployment()
+                .map(|shared| {
+                    Arc::new(nessa_gateway::leader_relay::FileIdentity::new(
+                        shared.identity_directory.clone(),
+                        shared.deployment.replica_name(),
+                    ))
+                        as Arc<dyn nessa_deployment::application::WorkloadIdentity>
+                })
+                .or_else(|| {
+                    std::env::var("NESSA_ENTERPRISE_IDENTITY_DIR")
+                        .ok()
+                        .filter(|dir| !dir.is_empty())
+                        .map(|dir| {
+                            Arc::new(nessa_gateway::leader_relay::FileIdentity::new(
+                                std::path::PathBuf::from(dir),
+                                organization.as_str().to_owned(),
+                            ))
+                                as Arc<dyn nessa_deployment::application::WorkloadIdentity>
+                        })
+                });
+            let enterprise = super::enterprise_link::of_one(
+                super::enterprise_link::OfOne {
+                    organization: &organization,
+                    organization_name: organization_name.as_deref(),
+                    key: prepared.statement_signer().public_key(),
+                    hosted: config.hosted_identity(),
+                    gateway: product.gateway.id().as_str(),
+                    clock: product.clock.clone(),
+                },
+                leader,
+                config,
+                enterprise_identity.clone(),
+                prepared.statement_signer(),
+            )
+            .await?;
+            leader.scheduler().spawn(
+                "enterprise_view",
+                Box::pin(nessa_gateway::enterprise::application::keep_fresh(
+                    enterprise.link.clone(),
+                    nessa_gateway::enterprise::application::LinkRegistry {
                         registry: org_registry.clone(),
-                        fence: org_registry.clone(),
+                        revisions: org_registry.clone(),
                     },
-                ));
-            }
+                    nessa_enterprise::domain::DEFAULT_MAX_AGE_MS,
+                )),
+            );
+            let connector = enterprise_identity.and_then(|identity| {
+                super::enterprise_link::served_connector(
+                    organization.clone(),
+                    config.hosted_identity(),
+                    identity,
+                    prepared.statement_signer(),
+                    product.clock.clone(),
+                )
+            });
+            product = product.with_enterprise(Arc::new(
+                nessa_gateway::enterprise::application::LinkedOrganization {
+                    link: enterprise.link,
+                    registry: org_registry.clone(),
+                    fence: org_registry.clone(),
+                    codec: Some(Arc::new(
+                        nessa_enterprise::infrastructure::caller_proof::StandardWireCodec,
+                    )),
+                    connector,
+                    admin_relay: std::sync::RwLock::new(Some(enterprise.admin_relay)),
+                },
+            ));
             product = product
                 .with_pairing(Arc::new(commands))
                 .with_peers(peers)

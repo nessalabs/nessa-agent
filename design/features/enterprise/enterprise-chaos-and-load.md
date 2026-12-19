@@ -19,7 +19,7 @@ Sources:
 
 - **ENTCHAOS-001**: Under randomized enterprise conversation turns interleaved with gateway restart faults, settling leaves no conversation with active work, every turn settled in a terminal state with no duplicate execution IDs, and complete transcripts.
   Required scenarios: enterprise-chaos-under-faults
-- **ENTCHAOS-002**: An enterprise authority under organization calls interleaved with an authority pause, an unavailable store, views issued already past their maximum age, an authority restart and several writers racing one revision answers honestly: every commit and refusal it answered is in its audit log, the log holds no commit or refusal beyond those plus the calls no writer saw an answer to in that run, at most one answered writer commits each revision, and each enterprise's revision is one more than the commits in its log.
+- **ENTCHAOS-002**: An enterprise authority under organization calls interleaved with an authority pause, an unavailable store, views held past their maximum age by the world's clock, an authority restart and several writers racing one revision answers honestly: every commit and refusal it answered is in its audit log, the log holds no commit or refusal beyond those plus the calls no writer saw an answer to in that run, at most one answered writer commits each revision, and each enterprise's revision is one more than the commits in its log.
   Required scenarios: enterprise-chaos-under-faults, authority-fault-hooks
 - **ENTSCALE-001**: Multiple concurrent owner sockets creating conversations, running multi-round turns, and listing conversations complete with zero failed operations and consistent conversation counts across sockets.
   Required scenarios: gateway-concurrent-sockets-and-conversations

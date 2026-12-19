@@ -150,36 +150,13 @@ AuthorityAuditEntry { at_ms, initiator: Option<Operator>, event }: one per autho
   rule 7 says, never stored.
 
 E3 (identity lift) adds, and owns:
-- `PersonRecord.provider_role: Option<Admin | Member>`: the role the sign-in
-  provider states for that binding (WorkOS, Cognito, a token claim), an
-  attribute like `email`. The enterprise never turns it into a role: the
-  organization's registry alone does, and only while its role source is the
-  provider, which only an enterprise of one allows (rule 13 keeps a solo
-  organization as today). In a served enterprise roles are set by the
-  organization's admins (`person.setRole`).
-- The sign-in source's sync facts in the enterprise record (directory feed or
-  listing cursor, last resync time), written only by authority changes
-  `SyncPerson { binding, standing, provider_role?, cursor }` and
-  `Resync { listed, cursor, taken_at_ms }` with `Actor::Authority`. A feed or
-  listing writes standing, name, email and `provider_role`, never a role.
-- The embedded enterprise of one made durable (plan D9), as ENT-3's first pull
-  request: the gateway's own SQL store (`SqlEnterpriseStore`),
-  `AuthoritySigner::ensure` on the gateway's secrets and the pinned keys in the
-  registry, so person ids (and from E3 principal ids) survive a restart. It
-  replaces "embedded composition" in E1's plan line.
-- `SetOwnIdentity { identity }`, actor `Authority`, accepted only in an
-  enterprise of one: a durable enterprise of one applies it at start when the
-  deployment's `NESSA_IDENTITY_*` settings differ from its stored sign-in
-  source (model `OfOneRestart`, SourceFollowsSettings). `SetIdentity` stays
-  meaningless in an enterprise of one.
-- A bind answers the revision the binding stands at: `OrgBindAnswer::Bound {
-  person, revision }`, wire `{ kind: bound, person, revision }`. The
-  organization admits a first sign-in only from a held view at or after that
-  revision, so a person the directory already removed never signs in on an
-  older view (model `IdentityLift`, NoRemovedSignIn).
-- The authority answers a bind `busy` or `unavailable` until its directory
-  follower has caught up since it took over (NoStaleBind), today's
-  `caught_up` gate one level up.
+- `PersonRecord` keeps provider facts (`provider_listed`, `provider_role: Option<Admin | Member>`, `provider_email`, `provider_name`) separate from admin decisions (`admin_standing: Active | Suspended | Removed`, `admin_name`). The view carries `ViewPerson` with derived `standing` (`Removed` when `admin_standing == Removed`, `Suspended` when `admin_standing == Suspended || !provider_listed`, else `Active`), derived `display_name` (`admin_name.unwrap_or(provider_name)`), `email`, and `provider_role`. The enterprise never turns `provider_role` into an organization role: the organization's registry alone does, and only while its role source is the provider, which only an enterprise of one allows (rule 13 keeps a solo organization as today; a token claim is never written into `provider_role`). In a served enterprise roles are set by the organization's admins (`person.setRole`).
+- `EnterpriseView` carries `carried: [PersonId]` (for a served enterprise, the organization's carried set, separate from `memberships`), `admins: [PersonId]` (derived from the organization's published admins in an enterprise of one), and `directory_caught_up: bool`. `view_for` lists every person in `record.people` for an enterprise of one, and includes `carried` people for a served enterprise (while directory search lists only people with at least one membership row in the view).
+- The sign-in source's sync facts in the enterprise record (`DirectoryState { cursor, resynced_at_ms, caught_up }`), written only by authority changes `SyncPerson { binding, listed, provider_role?, email, display_name, cursor, minted }`, `Resync { listed, cursor, taken_at_ms }`, and `SetDirectoryCaughtUp { caught_up }` with `Actor::Authority`. A feed or listing writes provider listing, name, email and `provider_role`, never admin standing, admin name, or an organization role, and is never refused by the last-admin rule.
+- The embedded enterprise of one made durable (plan D9), as ENT-3's first pull request: the gateway's own SQL store (`SqlEnterpriseStore`), `AuthoritySigner::ensure` on the gateway's secrets and the pinned keys in the link store, so person ids (and from E3 principal ids) survive a restart. It replaces "embedded composition" in E1's plan line.
+- `SetOwnIdentity { identity }`, actor `Authority`, accepted only in an enterprise of one: a durable enterprise of one applies it at start when the deployment's `NESSA_IDENTITY_*` settings differ from its stored sign-in source (model `OfOneRestart`, SourceFollowsSettings). `SetIdentity` stays meaningless in an enterprise of one.
+- A bind answers the revision the binding stands at: `OrgBindAnswer::Bound { person, revision }`, wire `{ kind: bound, person, revision }`. For sources without a follower (`tokenClaim`, `roster`), a bind updates the existing person's `provider_email` and `provider_name` from the token. The organization admits a first sign-in only from a held view at or after that revision, so a person the directory already removed never signs in on an older view (model `identity-lift#AdmitOnlyListedActive`).
+- The authority answers a bind `busy` or `unavailable` until its directory follower has caught up since it took over (`sign-in-catch-up#NoBindForGonePair`), today's `caught_up` gate one level up.
 
 `needs` lists every person and team the organization shares with, so a share
 keeps working after the subject's organization hides. A need is accepted only
@@ -255,7 +232,7 @@ Track G does today, and the new cross-organization permits add the
 | `AuthorityFeed` | organization (port in `nessa_enterprise::application::ports` from ENT-1c-v; the gateway uses it with no alias) | `view(org, after?)`: the gateway's side of `EnterpriseFeed`, signed | `View(signed)`, `NotModified`, `NotHeld`, `Unreachable` |
 | `AuthorityApply` | organization (same move) | `apply(org, change)` with the organization as actor (`Publish`, `Leave`), `bind(org, binding, email?, displayName)` | `ApplyAnswer`: `Committed`, `Unchanged`, `Refused(reason)`, `Busy` (contention outlasted the retries), `Unreachable` (store or transport down); `bind` answers `OrgBindAnswer` (today's gateway `BindAnswer`, renamed in the move): `Bound(person)` in place of `Committed`/`Unchanged` |
 | `JoinTarget` | organization (same file, ENT-1c-v) | `join(acceptance)`: the caller hands over the acceptance only; the implementation signs the caller proof with the organization's own statement signer | `JoinAnswer`: `Joined { enterprise, revision }`, `Refused(reason)`, `Busy`, `Unreachable` |
-| `CallerCheck` | authority (ENT-1c-iii) | `check(observed_channel, frame, now)`: section 6's check in its order, with the audience (`AuthorityAddress.origin`) given at construction and the nonce seen set inside the adapter, one per term | `Caller`, or `CallerRefused` (`unauthenticated` or `session_invalid` on the wire; `unavailable` when the store cannot be read) |
+| `CallerCheck` | authority (ENT-1c-iii) | `check(observed_channel, frame, now)`: section 6's check in its order, with the audience (`AuthorityAddress.origin`) given at construction and the nonce seen set inside the adapter, one per term | `Caller`, or `CallerRefused` (`unauthenticated` or `session_invalid` on the wire; `unavailable` when the store or session verifier cannot be reached) |
 | `AuthorityAudit` | authority (ENT-1c-viii) | `append(Vec<AuthorityAppend>)` (all or none in one fenced write; the store stamps the time under its write row and gives the numbers, so a reconcile plan lands whole), `read() -> AuthorityHistory`, over the same fenced store as enterprise writes (SQL table `authority_audit`) | `Appended(numbers)`; `Refused(impossible)` (nothing written); `Deposed` when the store's fence moved past the writer's epoch, so a replica or one-shot that lost the lease appends nothing (SQL only: the in-memory store has no fence); `Unavailable` |
 | `OrganizationRegistry` | organization (`nessa-auth`) | `snapshot(org)`: registry revision, active people (admin or not, external subject, name), active teams with their closure members, rule; `set_rule(org, initiator, base revision, rule?)`, `note_leave(org, initiator, at)` and `settle_leave(org, noted revision, outcome)` (who asked to leave and what came of it: leaving, refused with its code, or unanswered) | a snapshot, or the new revision; `NotMember`, `RevisionConflict { revision }`, `Capacity`, `Unavailable` |
 
@@ -345,6 +322,25 @@ Model: [`AuthorityLeaveFinish`](../../state/services/enterprise/authority-leave-
 `RepeatLeaveChangesNothing`), which `OrgLinkLeave` cites for its
 `FinishAfterMaxAge` assumption.
 
+**Durable enterprise of one and link store (ENT-3a, ENTID-011).** An embedded
+enterprise of one keeps its record and audit in `enterprise-of-one.sqlite3`
+(`SqlEnterpriseStore`), its signing keyring in `secrets.sqlite3`
+(`AuthoritySigner::ensure`), and the organization's pinned keys, pinned
+enterprise, TLS root and last signed view in `enterprise-link.sqlite3`
+(`SqlLinkStore`, re-verified on load); all three live in the leader's
+`SQL_STORES` set so they move together on leader change or restore. At startup
+the gateway refuses, naming the out-of-step store pair and recovery advice, when
+the link store's pinned enterprise differs from the record (or the record is
+missing while a link state exists), when the link store's re-verified last view
+is newer than the record's revision, or when the keyring's current key is not
+pinned or reachable via kept rotations (`PinnedKeys::reaches`). When the link
+store alone is missing on an enterprise of one, the gateway re-pins its own key
+and enterprise; when deployment sign-in settings differ from the stored record,
+the authority applies `Change::SetOwnIdentity` (enterprise of one only). Local
+`nessa auth init` founds the enterprise of one under the leader lease and binds
+the constant owner pair `(nessa-local:<gateway>, owner, owner)`. Model:
+[`OfOneRestart`](../../state/services/enterprise/of-one-restart.md).
+
 ## 6. Wire between an organization gateway and a served authority
 
 New schema `protocol/enterprise/v1.json`, with vectors. The caller is an
@@ -358,7 +354,7 @@ the vectors):
 - `enterprise.view { organization, after?: { enterprise, revision, issuedAtMs } }` answers `{ kind: view, view, signature, rotations: [{ from, to, signature }] }` (at most `MAX_KEPT_ROTATIONS` rotations, oldest first, one unbroken chain to the signing key) or `{ kind: notModified }`
 - `enterprise.publish { publication }`
 - `enterprise.join { acceptance }` (until ENT-1c-iii the acceptance carries its own `proof`; from then the frame's caller proof is the only one), `enterprise.leave { organization }`
-- `enterprise.person.bind { binding, email?, displayName }` (first sign-in) answers `{ kind: bound, person }`
+- `enterprise.person.bind { binding, email?, displayName }` (first sign-in) answers `{ kind: bound, person, revision }`
 - `enterprise.offer { subject, offerRevision }`, `enterprise.withdrawOffer { subject, offerRevision }`, where `subject` is a `ShareSubject`
 - `enterprise.admin { session, expectedRevision, change }`: an enterprise admin's change, relayed by their own organization gateway with their session. There is no separate admin sign-in. From ENT-1c-iii `session` is a fresh ID token from the enterprise's sign-in source whose `nonce` is `base64url(admin_intent(enterprise, audience, change, expectedRevision))` (below). `change: invite` answers `{ kind: invited, revision, invite: InviteRef, token }` (the invite id travels only inside `token`), the invite token of section 10 (ENT-1c-iv); `change: withdrawInvite` names an `InviteRef`.
 - From ENT-1c-iii every request frame carries `proof: { statement, nonce }` beside `id`, `method` and `params`, `join` included. Bounds, each owned by a Rust constant: `session` 8 KiB (`MAX_SESSION_BYTES`, sized for an ID token), `statement` 16 KiB (nessa-auth's), `nonce` 16 bytes.
@@ -434,13 +430,17 @@ request hash covers it: a join has no separate proof.
    `Binding { issuer, client, sub }` in that record and must be an Active
    member of the organization that signed the proof (`via`), so a token one
    gateway relayed cannot be relayed by another. Any failure here is
-   `session_invalid`.
+   `session_invalid`, or `unavailable` when the verifier cannot be reached.
 
 The result is `Caller::Organization(org)` or `Caller::Admin { person, via,
-enterprise }`. Whether that caller may act stays in Cedar. Until ENT-2d decides
-how a joining organization's enterprise of one reaches the served store, a real
-organization's join answers `unauthenticated` (fail closed); the eval build
-seeds the fixture organizations' enterprises of one (section 10). Model
+enterprise }`. Whether that caller may act stays in Cedar. Before a joining
+organization sends `enterprise.join`, the authority operator registers its
+enterprise of one (`of-one-<org>` and its statement verification key) in the
+served store via `nessa enterprise found --of-one` or `nessa enterprise
+register-org` (alongside adding the organization's workload root to
+`NESSA_ENTERPRISE_CLIENT_ROOTS`); an unregistered organization's join answers
+`unauthenticated` (fail closed), preserving `CallerProof`'s rule that a join
+never trusts keys supplied in `acceptance.keys`. Model
 `CallerProof` (`docs/state/services/enterprise/caller-proof.md`): ChannelBound,
 OrganizationBound (stated over what the organization sent: audience, key, join
 key and claim comparison each have a control that breaks it),
@@ -566,37 +566,20 @@ organization journal's record of followed rotations moves to ENT-2d (plan D10);
 the durable enterprise of one is E3's (section 2). A
 rule number goes to the pull request that merges first.
 
-**Eval stand-in until ENT-1c-ix.** E8 serves the in-memory authority over the
-section 6 wire on loopback for the eval suite: binary `nessa-enterprise-eval`
-(`crates/nessa-enterprise/src/bin/eval_authority.rs`, feature `eval`),
-started by the `enterprise` fixture in `verification/eval/src/enterprise.ts`.
-It stands in only for what E1 owns: the calling organization comes from the
-`x-nessa-eval-actor` header instead of mutual TLS, and a missing or
-unreadable header, or an admin `session` that is not a person id, fails
-with HTTP 401; an
-admin's `session` is read as their person id and acts on the one served
-enterprise; join proofs are not checked; views are signed by a key the
-stand-in makes at start and no real gateway pins, so no real gateway is
-pointed at the stand-in; a frame that does not decode answers HTTP 400. The
-step from a wire call to an authority call, including the `forbidden` answer
-to a view of another organization, is `AuthorityCalls` (section 6), which
-`serve` will call too. The organizations it founds
-(`org-a`, `org-b`, ...), their acceptance keys and their publication counters
-are the stand-in's and the fixture's, not the world's gateways; E2 replaces
-them with the gateways' ids, keys and publications. Every answer carries an
-`x-nessa-eval-boot` header naming the process run, so a restarted authority's
-empty audit is never compared with answers from the run before.
-
-Its eval-only control port pauses nothing itself (the world pauses the
-process), makes the store answer `unavailable`, issues views dated older than
-max age (it hands the feed an earlier time, so the not-modified choice uses
-that time too; the holder's freshness check stays E2's), and lists each
-enterprise's revision and audit outcomes with the refusal codes it knows,
-read in whole passes until two passes agree on every revision. E1's pull
-request that adds `nessa enterprise serve` points the fixture at it, deletes
-the stand-in and keeps the hooks the stories use: the store fault becomes a
-`faults.json` key read through `nessa-eval-control`, stale views follow the
-world's clock, and the records come from an eval records surface of `serve`.
+**Serve in the eval world (ENT-1c-ix).** The `enterprise` fixture in
+`verification/eval/src/enterprise.ts` runs the real `nessa enterprise found`
+and `nessa enterprise serve` commands (compiled with `nessa-server`'s `eval`
+feature, which activates `nessa-eval-control/active`) over mutual TLS with a
+local workload CA, per-organization Ed25519 caller proofs, and a local OIDC
+issuer for admin ID tokens; the in-memory stand-in is deleted. In an eval
+build, `nessa enterprise found --of-one <org>=<key>` seeds fixture enterprises
+of one, `SqlEnterpriseStore::found` and `apply` answer `Unavailable` while
+`Flag::EnterpriseStoreUnavailable` (`enterprise-store-unavailable`) is set in
+`faults.json`, views and leave deadlines follow the world's simulated clock,
+`/call` carries `x-nessa-eval-boot`, and `NESSA_ENTERPRISE_EVAL_LISTEN` serves
+`GET /eval/health` and `GET /eval/records` (`infrastructure/served/eval_records.rs`)
+with two-pass settled enterprise records and `authorityAudit`. Key rotation
+runs the real `nessa enterprise rotate-key` command while `serve` is stopped.
 
 The two handoff rules found in the E0b review are held since E2 (PR
 `ENT-2a:`), each with its model: a finished leave keeps everyone the
@@ -673,6 +656,12 @@ old one. An organization that fetched no view in that window fails TLS
   `nessa enterprise invite --organization-name <name>` (same lease and audit)
   issues another invite while no admin can, for example after the last admin's
   organization left.
+- `nessa enterprise register-org --enterprise <id> --organization <org> --key
+  <base64url> [--of-one <id>]`: an operator one-shot under the lease that
+  registers a joining organization's enterprise of one (defaulting to
+  `of-one-<org>`) and its statement verification key in the served store before
+  the organization sends `enterprise.join` (also available at founding via
+  `nessa enterprise found --of-one <org>=<key>`).
 - `nessa enterprise rotate-key`: runs only with every serve replica stopped
   (the leader and every standby); it takes the lease with
   `leader::lead_now(Wait::No)` and otherwise fails with "another replica leads
@@ -706,10 +695,9 @@ old one. An organization that fetched no view in that window fails TLS
   fixture organization, signs every call with a caller proof, dials over mTLS
   and pins the server root from the invite token. Admin calls carry an ID token
   from the eval OIDC issuer with `nonce = base64url(intent)`.
-- The fixture organizations' enterprises of one are seeded by `nessa enterprise
-  found --of-one <org>=<key>`, which exists only in the eval build until ENT-2d
-  decides how a joining organization's enterprise of one reaches the served
-  store; ENT-2d deletes the flag.
+- The fixture organizations' enterprises of one are registered with `nessa
+  enterprise found --of-one <org>=<key>` (the same operator command used in
+  production).
 
 ### Crate layout
 

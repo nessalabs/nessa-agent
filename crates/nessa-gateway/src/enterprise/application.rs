@@ -1,73 +1,36 @@
 use super::publication::{asked_teams, content_of, members_of, publication_of, Content, OwnFacts};
-use async_trait::async_trait;
 use nessa_auth::application::credential_admin::AuthRevisionSource;
 use nessa_auth::application::org_publication::{
     LeaveOutcome, LeaveRequest, OrganizationRegistry, RuleChangeError,
 };
 use nessa_auth::application::ports::{Clock, RegistryFence};
 use nessa_auth::domain::{
-    pairing::DeviceKey, DomainError, GroupId, GroupName, OrganizationId, PersonName, PrincipalId,
+    pairing::DeviceKey, DomainError, GroupId, GroupName, OrganizationId, PrincipalId,
 };
-use nessa_enterprise::application::{SignedView, SignedViewCheck};
+use nessa_enterprise::application::{
+    AdminCaller, AdminChange, AdminRelayAnswer, ApplyAnswer, AuthorityAdmin, AuthorityApply,
+    AuthorityFeed, EnterpriseWireCodec, FeedAnswer, JoinAnswer, JoinTarget, OrgBindAnswer,
+    SignedView, SignedViewCheck,
+};
 use nessa_enterprise::domain::{
-    fresh, sibling_facts, Binding, Change, ClientId, Dropped, EnterpriseId, EnterpriseName,
-    EnterpriseOfOne, EnterpriseView, HeldMark, IdentitySource, Issuer, MembershipSource, OrgKeys,
-    OrgName, OrgState, PersonId, PinnedKeys, Refusal, VerifiedEmail, ViewApplied, MAX_ID_BYTES,
+    fresh, sibling_facts, Acceptance, AuthorityAddress, AuthorityTlsRoots, Change, ClientId,
+    Digest, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne, EnterpriseView, HeldMark,
+    IdentitySource, InviteRef, Issuer, JoiningPeople, JoiningPerson, MembershipSource, OrgKeys,
+    OrgName, OrgState, PersonId, PinnedKeys, Refusal, Revision, ViewApplied, MAX_ID_BYTES,
     MAX_NAME_CHARS, MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, MAX_SUBJECT_BYTES,
 };
 use std::collections::{BTreeMap, BTreeSet};
+use std::sync::{Arc, Mutex, PoisonError, RwLock};
 use std::time::Duration;
 
 pub const MAX_STATUS_ORGANIZATIONS: usize = 1_000;
-use std::sync::{Arc, Mutex, PoisonError};
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum FeedAnswer {
-    View(Box<SignedView>),
-    NotModified,
-    NotHeld,
-    Unreachable,
-}
-
-#[async_trait]
-pub trait AuthorityFeed: Send + Sync {
-    async fn view(&self, organization: &OrganizationId, after: Option<HeldMark>) -> FeedAnswer;
-}
-
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub enum ApplyAnswer {
-    Committed,
-    Unchanged,
-    Refused(Refusal),
-    Busy,
-    Unreachable,
-}
-
-#[derive(Clone, Debug, Eq, PartialEq)]
-pub enum BindAnswer {
-    Bound(PersonId),
-    Refused(Refusal),
-    Busy,
-    Unreachable,
-}
-
-#[async_trait]
-pub trait AuthorityApply: Send + Sync {
-    async fn apply(&self, organization: &OrganizationId, change: Change) -> ApplyAnswer;
-
-    async fn bind(
-        &self,
-        organization: &OrganizationId,
-        binding: Binding,
-        email: Option<VerifiedEmail>,
-        display_name: PersonName,
-    ) -> BindAnswer;
-}
+pub const MAX_OPEN_INVITES: usize = 256;
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
 pub enum Offered {
     Applied,
     Dropped(Dropped),
+    PersistFailed,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -77,22 +40,118 @@ pub enum Freshness {
     TooOld,
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PersistedLinkState {
+    pub pinned: PinnedKeys,
+    pub tls_root: Option<Digest>,
+    pub authority_origin: Option<String>,
+    pub last_view: Option<SignedView>,
+}
+
+pub trait LinkStateStore: Send + Sync {
+    fn load(&self) -> Result<Option<PersistedLinkState>, String>;
+    fn save(&self, state: &PersistedLinkState) -> Result<(), String>;
+}
+
+pub struct SavedPins {
+    pinned: PinnedKeys,
+    view: Option<EnterpriseView>,
+    signed: Option<SignedView>,
+    tls_root: Option<Digest>,
+    tls_root_override: Option<Digest>,
+    authority_origin: Option<String>,
+}
+
 struct Held {
     pinned: PinnedKeys,
     view: Option<EnterpriseView>,
+    signed: Option<SignedView>,
+    tls_root: Option<Digest>,
+    tls_root_override: Option<Digest>,
+    authority_origin: Option<String>,
+    provisional: bool,
 }
 
 pub struct ViewCache {
     held: Mutex<Held>,
     check: Arc<dyn SignedViewCheck>,
+    store: Option<Arc<dyn LinkStateStore>>,
 }
 
 impl ViewCache {
     pub fn new(pinned: PinnedKeys, check: Arc<dyn SignedViewCheck>) -> Self {
         Self {
-            held: Mutex::new(Held { pinned, view: None }),
+            held: Mutex::new(Held {
+                pinned,
+                view: None,
+                signed: None,
+                tls_root: None,
+                tls_root_override: None,
+                authority_origin: None,
+                provisional: false,
+            }),
             check,
+            store: None,
         }
+    }
+
+    pub fn with_store(
+        pinned: PinnedKeys,
+        tls_root: Option<Digest>,
+        authority_origin: Option<String>,
+        persisted_view: Option<SignedView>,
+        check: Arc<dyn SignedViewCheck>,
+        store: Arc<dyn LinkStateStore>,
+    ) -> Result<Self, String> {
+        let mut initial_pinned = pinned;
+        let mut initial_view = None;
+        let mut initial_signed = None;
+        if let Some(signed) = persisted_view {
+            let received = check.receive(None, &signed, &initial_pinned);
+            initial_pinned = received.pinned;
+            match received.view {
+                ViewApplied::Applied(view) => {
+                    initial_view = Some(*view);
+                    initial_signed = Some(signed);
+                }
+                ViewApplied::Dropped(reason) => {
+                    return Err(format!(
+                        "persisted enterprise view failed verification ({})",
+                        reason.as_str()
+                    ));
+                }
+            }
+        }
+        let state = PersistedLinkState {
+            pinned: initial_pinned.clone(),
+            tls_root,
+            authority_origin: authority_origin.clone(),
+            last_view: initial_signed.clone(),
+        };
+        store.save(&state)?;
+        Ok(Self {
+            held: Mutex::new(Held {
+                pinned: initial_pinned,
+                view: initial_view,
+                signed: initial_signed,
+                tls_root,
+                tls_root_override: None,
+                authority_origin,
+                provisional: false,
+            }),
+            check,
+            store: Some(store),
+        })
+    }
+
+    fn persist_state(&self, state: &PersistedLinkState) -> Result<(), String> {
+        if let Some(store) = &self.store {
+            if let Err(error) = store.save(state) {
+                tracing::warn!(%error, "could not persist enterprise link state");
+                return Err(error);
+            }
+        }
+        Ok(())
     }
 
     fn with<T>(&self, read: impl FnOnce(&mut Held) -> T) -> T {
@@ -102,6 +161,43 @@ impl ViewCache {
 
     pub fn held(&self) -> Option<EnterpriseView> {
         self.with(|held| held.view.clone())
+    }
+
+    pub fn enterprise(&self) -> EnterpriseId {
+        self.with(|held| held.pinned.enterprise().clone())
+    }
+
+    pub fn tls_roots(&self, fallback: Digest) -> AuthorityTlsRoots {
+        self.with(|held| {
+            if let Some(override_root) = held.tls_root_override {
+                return AuthorityTlsRoots::single(override_root);
+            }
+            held.view
+                .as_ref()
+                .map(|view| view.authority_tls_roots().clone())
+                .unwrap_or_else(|| AuthorityTlsRoots::single(held.tls_root.unwrap_or(fallback)))
+        })
+    }
+
+    pub fn tls_roots_for(&self, enterprise: &EnterpriseId, fallback: Digest) -> AuthorityTlsRoots {
+        self.with(|held| {
+            if held.pinned.enterprise() == enterprise {
+                if let Some(override_root) = held.tls_root_override {
+                    return AuthorityTlsRoots::single(override_root);
+                }
+            }
+            if let Some(view) = held
+                .view
+                .as_ref()
+                .filter(|view| view.enterprise() == enterprise)
+            {
+                return view.authority_tls_roots().clone();
+            }
+            if held.pinned.enterprise() == enterprise {
+                return AuthorityTlsRoots::single(held.tls_root.unwrap_or(fallback));
+            }
+            AuthorityTlsRoots::single(fallback)
+        })
     }
 
     pub fn mark(&self) -> Option<HeldMark> {
@@ -117,22 +213,94 @@ impl ViewCache {
     pub fn offer(&self, signed: &SignedView) -> Offered {
         self.with(|held| {
             let received = self.check.receive(held.view.as_ref(), signed, &held.pinned);
-            held.pinned = received.pinned;
-            for rotation in &received.rotated {
-                tracing::info!(
-                    from = ?rotation.from,
-                    to = ?rotation.to,
-                    "the enterprise authority's view key rotated"
-                );
-            }
+            let pins_changed = received.pinned != held.pinned;
+            let was_provisional = held.provisional;
             match received.view {
                 ViewApplied::Applied(view) => {
+                    let state = PersistedLinkState {
+                        pinned: received.pinned.clone(),
+                        tls_root: held.tls_root,
+                        authority_origin: held.authority_origin.clone(),
+                        last_view: Some(signed.clone()),
+                    };
+                    if self.persist_state(&state).is_err() {
+                        return Offered::PersistFailed;
+                    }
+                    for rotation in &received.rotated {
+                        tracing::info!(
+                            from = ?rotation.from,
+                            to = ?rotation.to,
+                            "the enterprise authority's view key rotated"
+                        );
+                    }
+                    held.pinned = received.pinned;
                     held.view = Some(*view);
+                    held.signed = Some(signed.clone());
+                    held.tls_root_override = None;
+                    held.provisional = false;
                     Offered::Applied
                 }
-                ViewApplied::Dropped(reason) => Offered::Dropped(reason),
+                ViewApplied::Dropped(Dropped::NotNewer) => {
+                    let next_signed = if was_provisional {
+                        Some(signed.clone())
+                    } else {
+                        held.signed.clone()
+                    };
+                    if pins_changed || was_provisional {
+                        let state = PersistedLinkState {
+                            pinned: received.pinned.clone(),
+                            tls_root: held.tls_root,
+                            authority_origin: held.authority_origin.clone(),
+                            last_view: next_signed.clone(),
+                        };
+                        if self.persist_state(&state).is_err() {
+                            return Offered::PersistFailed;
+                        }
+                    }
+                    for rotation in &received.rotated {
+                        tracing::info!(
+                            from = ?rotation.from,
+                            to = ?rotation.to,
+                            "the enterprise authority's view key rotated"
+                        );
+                    }
+                    held.pinned = received.pinned;
+                    held.signed = next_signed;
+                    held.tls_root_override = None;
+                    held.provisional = false;
+                    Offered::Dropped(Dropped::NotNewer)
+                }
+                ViewApplied::Dropped(reason) => {
+                    if pins_changed && !was_provisional {
+                        let state = PersistedLinkState {
+                            pinned: received.pinned.clone(),
+                            tls_root: held.tls_root,
+                            authority_origin: held.authority_origin.clone(),
+                            last_view: held.signed.clone(),
+                        };
+                        if self.persist_state(&state).is_err() {
+                            return Offered::PersistFailed;
+                        }
+                        for rotation in &received.rotated {
+                            tracing::info!(
+                                from = ?rotation.from,
+                                to = ?rotation.to,
+                                "the enterprise authority's view key rotated"
+                            );
+                        }
+                        held.pinned = received.pinned;
+                    }
+                    Offered::Dropped(reason)
+                }
             }
         })
+    }
+
+    pub fn verify_view(&self, signed: &SignedView, pinned: &PinnedKeys) -> Option<EnterpriseView> {
+        match self.check.receive(None, signed, pinned).view {
+            ViewApplied::Applied(view) => Some(*view),
+            ViewApplied::Dropped(_) => None,
+        }
     }
 
     pub fn freshness(&self, now_ms: u64) -> Freshness {
@@ -145,6 +313,92 @@ impl ViewCache {
 
     pub fn cross_org_open(&self, now_ms: u64) -> bool {
         self.freshness(now_ms) == Freshness::Fresh
+    }
+
+    pub fn swap_pins(
+        &self,
+        pinned: PinnedKeys,
+        tls_root: Option<Digest>,
+    ) -> Result<SavedPins, String> {
+        self.swap_pins_with_origin(pinned, tls_root, None)
+    }
+
+    pub fn swap_pins_with_origin(
+        &self,
+        pinned: PinnedKeys,
+        tls_root: Option<Digest>,
+        authority_origin: Option<String>,
+    ) -> Result<SavedPins, String> {
+        self.with(|held| {
+            let state = PersistedLinkState {
+                pinned: pinned.clone(),
+                tls_root,
+                authority_origin: authority_origin.clone(),
+                last_view: None,
+            };
+            self.persist_state(&state)?;
+            let saved = SavedPins {
+                pinned: std::mem::replace(&mut held.pinned, pinned),
+                view: held.view.take(),
+                signed: held.signed.take(),
+                tls_root: std::mem::replace(&mut held.tls_root, tls_root),
+                tls_root_override: held.tls_root_override.take(),
+                authority_origin: std::mem::replace(&mut held.authority_origin, authority_origin),
+            };
+            held.provisional = false;
+            Ok(saved)
+        })
+    }
+
+    pub fn repin_same_enterprise(&self, pinned: PinnedKeys, tls_root: Option<Digest>) -> SavedPins {
+        self.with(|held| {
+            let saved = SavedPins {
+                pinned: std::mem::replace(&mut held.pinned, pinned),
+                view: held.view.clone(),
+                signed: held.signed.clone(),
+                tls_root: std::mem::replace(&mut held.tls_root, tls_root),
+                tls_root_override: std::mem::replace(&mut held.tls_root_override, tls_root),
+                authority_origin: held.authority_origin.clone(),
+            };
+            held.provisional = true;
+            saved
+        })
+    }
+
+    pub fn restore(&self, saved: SavedPins) {
+        self.with(|held| {
+            let was_provisional = held.provisional;
+            let keep_live_view = match (&held.view, &saved.view) {
+                (Some(live), Some(prev))
+                    if live.enterprise() == saved.pinned.enterprise()
+                        && (live.revision() > prev.revision()
+                            || (live.revision() == prev.revision()
+                                && live.issued_at_ms() > prev.issued_at_ms())) =>
+                {
+                    true
+                }
+                (Some(live), None) if live.enterprise() == saved.pinned.enterprise() => true,
+                _ => false,
+            };
+            held.pinned = saved.pinned;
+            if !keep_live_view {
+                held.view = saved.view;
+                held.signed = saved.signed;
+            }
+            held.tls_root = saved.tls_root;
+            held.tls_root_override = saved.tls_root_override;
+            held.authority_origin = saved.authority_origin;
+            held.provisional = false;
+            if !was_provisional {
+                let state = PersistedLinkState {
+                    pinned: held.pinned.clone(),
+                    tls_root: held.tls_root,
+                    authority_origin: held.authority_origin.clone(),
+                    last_view: held.signed.clone(),
+                };
+                let _ = self.persist_state(&state);
+            }
+        });
     }
 }
 
@@ -198,6 +452,7 @@ impl SiblingTrust {
 pub enum Refreshed {
     Applied,
     Dropped(Dropped),
+    PersistFailed,
     Kept,
     NotHeld,
     Unreachable,
@@ -254,8 +509,7 @@ pub struct LinkPorts {
 
 pub struct EnterpriseLink {
     organization: OrganizationId,
-    feed: Arc<dyn AuthorityFeed>,
-    apply: Arc<dyn AuthorityApply>,
+    ports: RwLock<LinkPorts>,
     cache: Arc<ViewCache>,
     own: OwnFacts,
     lane: tokio::sync::Mutex<Lane>,
@@ -270,12 +524,31 @@ impl EnterpriseLink {
     ) -> Self {
         Self {
             organization,
-            feed: ports.feed,
-            apply: ports.apply,
+            ports: RwLock::new(ports),
             cache,
             own,
             lane: tokio::sync::Mutex::new(Lane { published: None }),
         }
+    }
+
+    fn feed(&self) -> Arc<dyn AuthorityFeed> {
+        self.ports
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .feed
+            .clone()
+    }
+
+    fn apply(&self) -> Arc<dyn AuthorityApply> {
+        self.ports
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .apply
+            .clone()
+    }
+
+    pub fn switch_ports(&self, ports: LinkPorts) {
+        *self.ports.write().unwrap_or_else(PoisonError::into_inner) = ports;
     }
 
     pub fn organization(&self) -> &OrganizationId {
@@ -284,6 +557,26 @@ impl EnterpriseLink {
 
     pub fn cache(&self) -> &Arc<ViewCache> {
         &self.cache
+    }
+
+    pub fn own(&self) -> &OwnFacts {
+        &self.own
+    }
+
+    pub fn swap_pins(
+        &self,
+        pinned: PinnedKeys,
+        tls_root: Option<Digest>,
+    ) -> Result<SavedPins, String> {
+        self.cache.swap_pins(pinned, tls_root)
+    }
+
+    pub fn repin_same_enterprise(&self, pinned: PinnedKeys, tls_root: Option<Digest>) -> SavedPins {
+        self.cache.repin_same_enterprise(pinned, tls_root)
+    }
+
+    pub fn restore_pins(&self, saved: SavedPins) {
+        self.cache.restore(saved);
     }
 
     pub fn trust(&self) -> SiblingTrust {
@@ -326,10 +619,28 @@ impl EnterpriseLink {
     }
 
     pub async fn refresh(&self) -> Refreshed {
-        match self.feed.view(&self.organization, self.cache.mark()).await {
+        match self
+            .feed()
+            .view(&self.organization, self.cache.mark())
+            .await
+        {
             FeedAnswer::View(delivered) => match self.cache.offer(&delivered) {
                 Offered::Applied => Refreshed::Applied,
                 Offered::Dropped(reason) => Refreshed::Dropped(reason),
+                Offered::PersistFailed => Refreshed::PersistFailed,
+            },
+            FeedAnswer::NotModified => Refreshed::Kept,
+            FeedAnswer::NotHeld => Refreshed::NotHeld,
+            FeedAnswer::Unreachable => Refreshed::Unreachable,
+        }
+    }
+
+    pub async fn refresh_unconditional(&self) -> Refreshed {
+        match self.feed().view(&self.organization, None).await {
+            FeedAnswer::View(delivered) => match self.cache.offer(&delivered) {
+                Offered::Applied => Refreshed::Applied,
+                Offered::Dropped(reason) => Refreshed::Dropped(reason),
+                Offered::PersistFailed => Refreshed::PersistFailed,
             },
             FeedAnswer::NotModified => Refreshed::Kept,
             FeedAnswer::NotHeld => Refreshed::NotHeld,
@@ -388,7 +699,7 @@ impl EnterpriseLink {
         let change = Change::Leave {
             organization: self.organization.clone(),
         };
-        let answer = self.apply.apply(&self.organization, change).await;
+        let answer = self.apply().apply(&self.organization, change).await;
         self.refresh().await;
         match answer {
             ApplyAnswer::Committed | ApplyAnswer::Unchanged => Left::Leaving,
@@ -420,17 +731,17 @@ impl EnterpriseLink {
         let mut people: BTreeMap<PrincipalId, PersonId> = members.listed;
         for member in members.unlisted {
             match self
-                .apply
+                .apply()
                 .bind(&self.organization, member.binding, None, member.name)
                 .await
             {
-                BindAnswer::Bound(person) => {
+                OrgBindAnswer::Bound { person, .. } => {
                     people.insert(member.principal, person);
                 }
-                BindAnswer::Refused(Refusal::PersonRemoved) => {}
-                BindAnswer::Refused(refusal) => return Passed::Refused(refusal),
-                BindAnswer::Busy => return Passed::Busy,
-                BindAnswer::Unreachable => return Passed::Unreachable,
+                OrgBindAnswer::Refused(Refusal::PersonRemoved) => {}
+                OrgBindAnswer::Refused(refusal) => return Passed::Refused(refusal),
+                OrgBindAnswer::Busy => return Passed::Busy,
+                OrgBindAnswer::Unreachable => return Passed::Unreachable,
             }
         }
         if state != OrgState::Joined {
@@ -451,7 +762,7 @@ impl EnterpriseLink {
             return Passed::TooLarge;
         };
         let answer = self
-            .apply
+            .apply()
             .apply(&self.organization, Change::Publish { publication })
             .await;
         match answer {
@@ -528,10 +839,79 @@ pub fn status_of(
     })
 }
 
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct InspectedInvite {
+    pub enterprise: EnterpriseId,
+    pub enterprise_name: String,
+    pub organization_name: String,
+    pub expires_at_ms: u64,
+    pub authority_origin: String,
+    pub fingerprint: String,
+}
+
+#[derive(Clone, Copy, Debug, Eq, PartialEq)]
+pub enum InspectInviteError {
+    InvalidToken,
+    Unavailable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum JoinOutcome {
+    Joined {
+        enterprise: EnterpriseId,
+        revision: Revision,
+    },
+    InviteTokenInvalid,
+    Refused(Refusal),
+    Unavailable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum RepinOutcome {
+    Repinned { revision: Revision },
+    InviteTokenInvalid,
+    Unavailable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct OpenInvite {
+    pub invite: InviteRef,
+    pub organization_name: String,
+    pub issued_by: Option<(PersonId, String)>,
+    pub expires_at_ms: u64,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct PreparedAdmin {
+    pub expected_revision: Revision,
+    pub nonce: Option<String>,
+    pub issuer: String,
+    pub client_id: String,
+}
+
+pub struct ConnectedAuthority {
+    pub feed: Arc<dyn AuthorityFeed>,
+    pub apply: Arc<dyn AuthorityApply>,
+    pub join: Arc<dyn JoinTarget>,
+    pub admin: Arc<dyn AuthorityAdmin>,
+}
+
+pub trait AuthorityConnector: Send + Sync {
+    fn connect(
+        &self,
+        enterprise: EnterpriseId,
+        address: AuthorityAddress,
+        cache: Arc<ViewCache>,
+    ) -> ConnectedAuthority;
+}
+
 pub struct LinkedOrganization {
     pub link: Arc<EnterpriseLink>,
     pub registry: Arc<dyn OrganizationRegistry>,
     pub fence: Arc<dyn RegistryFence>,
+    pub codec: Option<Arc<dyn EnterpriseWireCodec>>,
+    pub connector: Option<Arc<dyn AuthorityConnector>>,
+    pub admin_relay: RwLock<Option<Arc<dyn AuthorityAdmin>>>,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -542,6 +922,300 @@ pub enum Asked {
 }
 
 impl LinkedOrganization {
+    fn current_admin_relay(&self) -> Option<Arc<dyn AuthorityAdmin>> {
+        self.admin_relay
+            .read()
+            .unwrap_or_else(PoisonError::into_inner)
+            .clone()
+    }
+    pub fn inspect_invite(&self, raw_token: &str) -> Result<InspectedInvite, InspectInviteError> {
+        let Some(codec) = &self.codec else {
+            return Err(InspectInviteError::Unavailable);
+        };
+        let token = codec
+            .decode_invite_token(raw_token)
+            .ok_or(InspectInviteError::InvalidToken)?;
+        Ok(InspectedInvite {
+            enterprise: token.enterprise.clone(),
+            enterprise_name: token.enterprise_name.as_str().to_owned(),
+            organization_name: token.organization_name.as_str().to_owned(),
+            expires_at_ms: token.expires_at_ms.get(),
+            authority_origin: token.authority.origin().as_str().to_owned(),
+            fingerprint: token.fingerprint().as_str().to_owned(),
+        })
+    }
+
+    pub async fn local_person(&self, principal: &PrincipalId) -> Option<PersonId> {
+        let view = self.link.cache().held()?;
+        let snapshot = self
+            .registry
+            .snapshot(self.link.organization())
+            .await
+            .ok()?;
+        let listed = members_of(
+            &view,
+            self.link.organization(),
+            self.link.own(),
+            &snapshot.people,
+        );
+        listed.listed.get(principal).cloned()
+    }
+
+    pub async fn join(&self, raw_token: &str) -> JoinOutcome {
+        let Some(codec) = &self.codec else {
+            return JoinOutcome::Unavailable;
+        };
+        let Some(token) = codec.decode_invite_token(raw_token) else {
+            return JoinOutcome::InviteTokenInvalid;
+        };
+        let Some(connector) = &self.connector else {
+            return JoinOutcome::Unavailable;
+        };
+        let Ok(_steady) = self.fence.steady().await else {
+            return JoinOutcome::Unavailable;
+        };
+        let mut lane = self.link.lane.lock().await;
+        let _ = self.link.pass(&mut lane, self.registry.as_ref()).await;
+        let Some(view) = self.link.cache().held() else {
+            return JoinOutcome::Unavailable;
+        };
+        let identity = view.identity();
+        let mut joining = Vec::new();
+        for person_record in view.people() {
+            let binding = person_record
+                .bindings()
+                .find(|binding| {
+                    binding.issuer == identity.issuer && binding.client == identity.client
+                })
+                .or_else(|| person_record.bindings().next());
+            if let Some(binding) = binding {
+                joining.push(JoiningPerson {
+                    person: person_record.id().clone(),
+                    binding: binding.clone(),
+                });
+            }
+        }
+        let Ok(people) = JoiningPeople::new(joining) else {
+            return JoinOutcome::Unavailable;
+        };
+        let acceptance = Acceptance {
+            invite: token.invite.clone(),
+            enterprise: token.enterprise.clone(),
+            organization: self.link.organization().clone(),
+            current_enterprise: view.enterprise().clone(),
+            keys: self.link.own().keys.clone(),
+            origin: self.link.own().origin.clone(),
+            people,
+        };
+        let connected = connector.connect(
+            token.enterprise.clone(),
+            token.authority.clone(),
+            self.link.cache().clone(),
+        );
+        let origin = Some(token.authority.origin().as_str().to_owned());
+        match connected.join.join(acceptance).await {
+            JoinAnswer::Joined {
+                enterprise,
+                revision,
+            } => {
+                if self
+                    .link
+                    .cache()
+                    .swap_pins_with_origin(
+                        token.pins(self.link.organization().clone()),
+                        Some(*token.authority.tls_root_sha256()),
+                        origin,
+                    )
+                    .is_err()
+                {
+                    return JoinOutcome::Unavailable;
+                }
+                self.link.switch_ports(LinkPorts {
+                    feed: connected.feed,
+                    apply: connected.apply,
+                });
+                *self
+                    .admin_relay
+                    .write()
+                    .unwrap_or_else(PoisonError::into_inner) = Some(connected.admin);
+                lane.published = None;
+                let _ = self.link.refresh().await;
+                JoinOutcome::Joined {
+                    enterprise,
+                    revision,
+                }
+            }
+            JoinAnswer::Refused(refusal) => JoinOutcome::Refused(refusal),
+            JoinAnswer::Busy | JoinAnswer::Unreachable => {
+                let pins = token.pins(self.link.organization().clone());
+                if let FeedAnswer::View(signed) =
+                    connected.feed.view(self.link.organization(), None).await
+                {
+                    if let Some(verified) = self.link.cache().verify_view(&signed, &pins) {
+                        let joined_there = verified.enterprise() == &token.enterprise
+                            && verified
+                                .org(self.link.organization())
+                                .is_some_and(|org| org.state == OrgState::Joined);
+                        if joined_there {
+                            let revision = verified.revision();
+                            if self
+                                .link
+                                .cache()
+                                .swap_pins_with_origin(
+                                    pins,
+                                    Some(*token.authority.tls_root_sha256()),
+                                    origin,
+                                )
+                                .is_err()
+                            {
+                                return JoinOutcome::Unavailable;
+                            }
+                            self.link.switch_ports(LinkPorts {
+                                feed: connected.feed,
+                                apply: connected.apply,
+                            });
+                            *self
+                                .admin_relay
+                                .write()
+                                .unwrap_or_else(PoisonError::into_inner) = Some(connected.admin);
+                            lane.published = None;
+                            let _ = self.link.cache().offer(&signed);
+                            return JoinOutcome::Joined {
+                                enterprise: token.enterprise,
+                                revision,
+                            };
+                        }
+                    }
+                }
+                JoinOutcome::Unavailable
+            }
+        }
+    }
+
+    pub async fn repin(&self, raw_token: &str) -> RepinOutcome {
+        let Some(codec) = &self.codec else {
+            return RepinOutcome::Unavailable;
+        };
+        let Some(token) = codec.decode_invite_token(raw_token) else {
+            return RepinOutcome::InviteTokenInvalid;
+        };
+        let _lane = self.link.lane.lock().await;
+        let current_enterprise = self
+            .link
+            .cache()
+            .held()
+            .map(|view| view.enterprise().clone())
+            .unwrap_or_else(|| self.link.cache().enterprise());
+        if current_enterprise != token.enterprise {
+            return RepinOutcome::Unavailable;
+        }
+        let saved = self.link.repin_same_enterprise(
+            token.pins(self.link.organization().clone()),
+            Some(*token.authority.tls_root_sha256()),
+        );
+        match self.link.refresh_unconditional().await {
+            Refreshed::Applied | Refreshed::Dropped(Dropped::NotNewer) => {
+                match self.link.cache().held() {
+                    Some(refreshed) => RepinOutcome::Repinned {
+                        revision: refreshed.revision(),
+                    },
+                    None => {
+                        self.link.restore_pins(saved);
+                        RepinOutcome::Unavailable
+                    }
+                }
+            }
+            Refreshed::Kept
+            | Refreshed::Dropped(_)
+            | Refreshed::PersistFailed
+            | Refreshed::NotHeld
+            | Refreshed::Unreachable => {
+                self.link.restore_pins(saved);
+                RepinOutcome::Unavailable
+            }
+        }
+    }
+
+    pub fn invites(&self) -> Option<Vec<OpenInvite>> {
+        let view = self.link.cache().held()?;
+        Some(
+            view.invites()
+                .iter()
+                .map(|inv| {
+                    let issued_by = inv.issued_by.as_ref().map(|person| {
+                        let name = view
+                            .person(person)
+                            .map(|record| record.display_name().as_str().to_owned())
+                            .unwrap_or_else(|| person.as_str().to_owned());
+                        (person.clone(), name)
+                    });
+                    OpenInvite {
+                        invite: inv.invite.clone(),
+                        organization_name: inv.organization_name.as_str().to_owned(),
+                        issued_by,
+                        expires_at_ms: inv.expires_at_ms.get(),
+                    }
+                })
+                .collect(),
+        )
+    }
+
+    pub fn prepare_admin(&self, change: &AdminChange) -> Option<PreparedAdmin> {
+        let view = self.link.cache().held()?;
+        let expected_revision = view.revision();
+        let issuer = view.identity().issuer.as_str().to_owned();
+        let client_id = view.identity().client.as_str().to_owned();
+        if view.of_one() {
+            return Some(PreparedAdmin {
+                expected_revision,
+                nonce: None,
+                issuer,
+                client_id,
+            });
+        }
+        let audience = self.current_admin_relay()?.authority_origin()?;
+        let codec = self.codec.as_ref()?;
+        let nonce =
+            codec.admin_intent_nonce(view.enterprise(), &audience, change, expected_revision);
+        Some(PreparedAdmin {
+            expected_revision,
+            nonce: Some(nonce),
+            issuer,
+            client_id,
+        })
+    }
+
+    pub async fn relay_admin(
+        &self,
+        expected: Revision,
+        caller: AdminCaller<'_>,
+        change: AdminChange,
+    ) -> AdminRelayAnswer {
+        let Some(view) = self.link.cache().held() else {
+            return AdminRelayAnswer::Unavailable;
+        };
+        let Some(relay) = self.current_admin_relay() else {
+            return AdminRelayAnswer::Unavailable;
+        };
+        let answer = relay
+            .relay_admin(view.enterprise(), caller, expected, change)
+            .await;
+        if matches!(
+            answer,
+            AdminRelayAnswer::Committed(_) | AdminRelayAnswer::Invited { .. }
+        ) {
+            let _ = self.link.refresh().await;
+        }
+        answer
+    }
+
+    pub fn encode_invite_token(
+        &self,
+        token: &nessa_enterprise::domain::InviteToken,
+    ) -> Option<String> {
+        self.codec.as_ref()?.encode_invite_token(token)
+    }
+
     pub async fn leave(&self, request: LeaveRequest) -> Asked {
         let organization = request.organization.clone();
         let noted = match self.registry.note_leave(request).await {
@@ -592,6 +1266,9 @@ fn noted(refreshed: Refreshed) {
         }
         Refreshed::NotHeld => tracing::warn!("the authority does not hold this organization"),
         Refreshed::Unreachable => tracing::warn!("the enterprise authority is unreachable"),
+        Refreshed::PersistFailed => {
+            tracing::warn!("the enterprise link state could not be persisted")
+        }
     }
 }
 

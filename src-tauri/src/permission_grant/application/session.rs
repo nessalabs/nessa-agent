@@ -1,0 +1,650 @@
+use std::sync::{Arc, Mutex, Weak};
+use std::time::Duration;
+
+use crate::permission_grant::application::ports::{
+    DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface, PermissionProbe,
+    Scheduler, ShownView, SystemSettings,
+};
+use crate::permission_grant::domain::{
+    view, Attempt, Effect, Event, GrantGuide, Guide, Hand, Permission, Point,
+};
+
+pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(33);
+pub(crate) const LOST_AFTER_MISSES: u32 = 12;
+pub(crate) const SETTLE_AFTER: Duration = Duration::from_millis(1100);
+
+struct Shown {
+    guide: GrantGuide,
+    view: ShownView,
+    settings_misses: (Attempt, u32),
+}
+
+pub(crate) struct GrantSession {
+    shown: Mutex<Shown>,
+    probe: Arc<dyn PermissionProbe>,
+    settings: Arc<dyn SystemSettings>,
+    surface: Arc<dyn GuideSurface>,
+    scheduler: Arc<dyn Scheduler>,
+    me: Weak<GrantSession>,
+}
+
+impl GrantSession {
+    pub(crate) fn new(
+        probe: Arc<dyn PermissionProbe>,
+        settings: Arc<dyn SystemSettings>,
+        surface: Arc<dyn GuideSurface>,
+        scheduler: Arc<dyn Scheduler>,
+    ) -> Arc<Self> {
+        Arc::new_cyclic(|me| Self {
+            shown: Mutex::new(Shown {
+                guide: GrantGuide::default(),
+                view: ShownView {
+                    revision: 0,
+                    view: None,
+                },
+                settings_misses: (Attempt::default(), 0),
+            }),
+            probe,
+            settings,
+            surface,
+            scheduler,
+            me: me.clone(),
+        })
+    }
+
+    pub(crate) fn status(&self, permission: Permission) -> GrantStatus {
+        self.probe.status(permission)
+    }
+
+    pub(crate) fn view(&self) -> ShownView {
+        self.lock().view
+    }
+
+    #[cfg(test)]
+    pub(crate) fn guide(&self) -> GrantGuide {
+        self.lock().guide
+    }
+
+    pub(crate) fn open(&self, permission: Permission) -> GrantStatus {
+        let status = self.probe.status(permission);
+        if status == GrantStatus::NotApplicable {
+            return status;
+        }
+        self.dispatch(Event::Open {
+            permission,
+            already_granted: status == GrantStatus::Granted,
+            screen: self.settings.home_screen(),
+        });
+        status
+    }
+
+    pub(crate) fn close(&self) {
+        self.dispatch(Event::Close);
+    }
+
+    pub(crate) fn drag(
+        &self,
+        drag: &dyn GuideDrag,
+        picture: Option<&DragPicture>,
+    ) -> Result<(), DragFailure> {
+        let attempt = self.begin_drag().ok_or(DragFailure::NotGuiding)?;
+        let listener = SessionDrag {
+            session: self.me.clone(),
+            attempt,
+        };
+        drag.start(Box::new(listener), picture).inspect_err(|_| {
+            self.drag_ended(attempt, None);
+        })
+    }
+
+    pub(crate) fn begin_drag(&self) -> Option<Attempt> {
+        let attempt = match self.lock().guide.guide() {
+            Guide::Guiding(guiding) if !matches!(guiding.hand, Hand::Dragging { .. }) => {
+                guiding.attempt
+            }
+            Guide::Closed | Guide::Guiding(_) | Guide::Granted { .. } => return None,
+        };
+        self.dispatch(Event::DragBegan { attempt });
+        Some(attempt)
+    }
+
+    pub(crate) fn drag_moved(&self, attempt: Attempt, at: Point) {
+        self.dispatch(Event::DragMoved { attempt, at });
+    }
+
+    pub(crate) fn drag_ended(&self, attempt: Attempt, accepted_at: Option<Point>) {
+        self.dispatch(Event::DragEnded {
+            attempt,
+            accepted_at,
+        });
+    }
+
+    pub(crate) fn tick(&self, attempt: Attempt) -> bool {
+        let watching = matches!(
+            self.lock().guide.guide(),
+            Guide::Guiding(guiding) if guiding.attempt == attempt
+        );
+        if !watching {
+            return false;
+        }
+        let permission = match self.lock().guide.guide() {
+            Guide::Guiding(guiding) => guiding.permission,
+            Guide::Closed | Guide::Granted { .. } => return false,
+        };
+        let window = self.settings.window();
+        if self.reports_settings(attempt, window.is_none()) {
+            self.dispatch(Event::SettingsSeen { attempt, window });
+        }
+        let granted = self.probe.status(permission) == GrantStatus::Granted;
+        self.dispatch(Event::Probed { attempt, granted });
+        true
+    }
+
+    fn reports_settings(&self, attempt: Attempt, missing: bool) -> bool {
+        let mut shown = self.lock();
+        let current = matches!(
+            shown.guide.guide(),
+            Guide::Guiding(guiding) if guiding.attempt == attempt
+        );
+        if !current {
+            return false;
+        }
+        let (counted, misses) = shown.settings_misses;
+        let before = if counted == attempt { misses } else { 0 };
+        let misses = if missing { before.saturating_add(1) } else { 0 };
+        shown.settings_misses = (attempt, misses);
+        !missing || misses >= LOST_AFTER_MISSES
+    }
+
+    fn lock(&self) -> std::sync::MutexGuard<'_, Shown> {
+        self.shown
+            .lock()
+            .unwrap_or_else(std::sync::PoisonError::into_inner)
+    }
+
+    fn dispatch(&self, event: Event) {
+        let effects = {
+            let mut shown = self.lock();
+            let (guide, effects) = shown.guide.apply(event);
+            let next = view(guide.guide());
+            shown.guide = guide;
+            if next != shown.view.view {
+                shown.view = ShownView {
+                    revision: shown.view.revision + 1,
+                    view: next,
+                };
+                self.surface.show(shown.view);
+            }
+            effects
+        };
+        for effect in effects {
+            self.run(effect);
+        }
+    }
+
+    fn run(&self, effect: Effect) {
+        match effect {
+            Effect::OpenSettings { permission, .. } => {
+                if let Err(failure) = self.settings.open(permission) {
+                    tracing::warn!(
+                        target: "nessa.permission_grant",
+                        permission = permission.id(),
+                        ?failure,
+                        "could not open System Settings"
+                    );
+                }
+            }
+            Effect::Watch { attempt } => {
+                let me = self.me.clone();
+                self.scheduler.every(
+                    WATCH_EVERY,
+                    Box::new(move || me.upgrade().is_some_and(|session| session.tick(attempt))),
+                );
+            }
+            Effect::SettleLater { attempt } => {
+                let me = self.me.clone();
+                self.scheduler.after(
+                    SETTLE_AFTER,
+                    Box::new(move || {
+                        if let Some(session) = me.upgrade() {
+                            session.dispatch(Event::Settle { attempt });
+                        }
+                    }),
+                );
+            }
+        }
+    }
+}
+
+struct SessionDrag {
+    session: Weak<GrantSession>,
+    attempt: Attempt,
+}
+
+impl DragListener for SessionDrag {
+    fn moved(&self, at: Point) {
+        if let Some(session) = self.session.upgrade() {
+            session.drag_moved(self.attempt, at);
+        }
+    }
+
+    fn ended(&self, accepted_at: Option<Point>) {
+        if let Some(session) = self.session.upgrade() {
+            session.drag_ended(self.attempt, accepted_at);
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
+    use std::sync::{Arc, Mutex};
+    use std::time::Duration;
+
+    use super::GrantSession;
+    use crate::permission_grant::application::ports::{
+        DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface,
+        PermissionProbe, Scheduler, SettingsFailure, ShownView, SystemSettings,
+    };
+    use crate::permission_grant::domain::{
+        samples, Guide, GuideView, Permission, Point, Rect, SettingsWindow, Stage, Target,
+    };
+
+    struct FakeProbe(Mutex<GrantStatus>);
+
+    impl PermissionProbe for FakeProbe {
+        fn status(&self, _: Permission) -> GrantStatus {
+            *self.0.lock().unwrap()
+        }
+    }
+
+    struct FakeSettings {
+        opened: Mutex<Vec<Permission>>,
+        window: Mutex<Option<SettingsWindow>>,
+        refuse: AtomicBool,
+    }
+
+    impl SystemSettings for FakeSettings {
+        fn open(&self, permission: Permission) -> Result<(), SettingsFailure> {
+            if self.refuse.load(Ordering::SeqCst) {
+                return Err(SettingsFailure::Refused);
+            }
+            self.opened.lock().unwrap().push(permission);
+            Ok(())
+        }
+
+        fn window(&self) -> Option<SettingsWindow> {
+            *self.window.lock().unwrap()
+        }
+
+        fn home_screen(&self) -> Rect {
+            Rect::new(0.0, 25.0, 1512.0, 920.0)
+        }
+    }
+
+    #[derive(Default)]
+    struct FakeSurface(Mutex<Vec<ShownView>>);
+
+    impl GuideSurface for FakeSurface {
+        fn show(&self, shown: ShownView) {
+            self.0.lock().unwrap().push(shown);
+        }
+    }
+
+    type Task = Box<dyn Fn() -> bool + Send + Sync>;
+    type Once = Box<dyn FnOnce() + Send>;
+
+    #[derive(Default)]
+    struct ManualScheduler {
+        repeating: Mutex<Vec<Task>>,
+        later: Mutex<Vec<Once>>,
+        scheduled: AtomicUsize,
+    }
+
+    impl Scheduler for ManualScheduler {
+        fn every(&self, _: Duration, task: Task) {
+            self.scheduled.fetch_add(1, Ordering::SeqCst);
+            self.repeating.lock().unwrap().push(task);
+        }
+
+        fn after(&self, _: Duration, task: Once) {
+            self.later.lock().unwrap().push(task);
+        }
+    }
+
+    impl ManualScheduler {
+        fn tick(&self) -> Vec<bool> {
+            let tasks = std::mem::take(&mut *self.repeating.lock().unwrap());
+            let results: Vec<bool> = tasks.iter().map(|task| task()).collect();
+            let kept = tasks
+                .into_iter()
+                .zip(results.iter())
+                .filter(|(_, keep)| **keep)
+                .map(|(task, _)| task);
+            self.repeating.lock().unwrap().extend(kept);
+            results
+        }
+
+        fn settle(&self) {
+            let tasks = std::mem::take(&mut *self.later.lock().unwrap());
+            for task in tasks {
+                task();
+            }
+        }
+    }
+
+    struct World {
+        probe: Arc<FakeProbe>,
+        settings: Arc<FakeSettings>,
+        surface: Arc<FakeSurface>,
+        scheduler: Arc<ManualScheduler>,
+        session: Arc<GrantSession>,
+    }
+
+    fn world(status: GrantStatus) -> World {
+        let probe = Arc::new(FakeProbe(Mutex::new(status)));
+        let settings = Arc::new(FakeSettings {
+            opened: Mutex::new(Vec::new()),
+            window: Mutex::new(None),
+            refuse: AtomicBool::new(false),
+        });
+        let surface = Arc::new(FakeSurface::default());
+        let scheduler = Arc::new(ManualScheduler::default());
+        let session = GrantSession::new(
+            probe.clone(),
+            settings.clone(),
+            surface.clone(),
+            scheduler.clone(),
+        );
+        World {
+            probe,
+            settings,
+            surface,
+            scheduler,
+            session,
+        }
+    }
+
+    fn last(world: &World) -> Option<GuideView> {
+        world
+            .surface
+            .0
+            .lock()
+            .unwrap()
+            .last()
+            .and_then(|shown| shown.view)
+    }
+
+    const WINDOW: SettingsWindow = SettingsWindow {
+        frame: Rect {
+            x: 300.0,
+            y: 100.0,
+            width: 715.0,
+            height: 600.0,
+        },
+        screen: Some(Rect {
+            x: 0.0,
+            y: 25.0,
+            width: 1512.0,
+            height: 920.0,
+        }),
+    };
+
+    #[test]
+    fn spec_permgrant_006_off_macos_opening_does_nothing() {
+        let world = world(GrantStatus::NotApplicable);
+        assert_eq!(
+            world.session.open(samples::SCREEN_RECORDING),
+            GrantStatus::NotApplicable
+        );
+        assert!(world.settings.opened.lock().unwrap().is_empty());
+        assert!(world.surface.0.lock().unwrap().is_empty());
+        assert_eq!(world.session.guide().guide(), Guide::Closed);
+    }
+
+    #[test]
+    fn spec_permgrant_003_open_shows_the_card_and_opens_the_list() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::SCREEN_RECORDING);
+        assert_eq!(
+            *world.settings.opened.lock().unwrap(),
+            vec![samples::SCREEN_RECORDING]
+        );
+        let shown = last(&world).unwrap();
+        assert_eq!(shown.stage, Stage::Waiting);
+        assert_eq!(shown.target, Target::Hidden);
+        assert!(shown.card.is_some());
+    }
+
+    #[test]
+    fn spec_permgrant_002_each_view_handed_over_carries_a_newer_revision() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        *world.settings.window.lock().unwrap() = Some(WINDOW);
+        world.scheduler.tick();
+        let attempt = world.session.begin_drag().unwrap();
+        world.session.drag_ended(attempt, None);
+        world.session.close();
+        let shown = world.surface.0.lock().unwrap().clone();
+        assert!(shown.len() >= 4);
+        assert!(shown
+            .windows(2)
+            .all(|pair| pair[1].revision > pair[0].revision));
+        assert_eq!(world.session.view(), *shown.last().unwrap());
+        let older = shown[shown.len() - 2];
+        assert!(!older.newer_than(shown.last().unwrap().revision));
+        assert!(shown.last().unwrap().newer_than(older.revision));
+    }
+
+    #[test]
+    fn spec_permgrant_003_an_old_attempts_misses_never_count_for_a_new_one() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        let old = world.session.begin_drag().unwrap();
+        world.session.drag_ended(old, None);
+        world.session.open(samples::SCREEN_RECORDING);
+        for _ in 0..super::LOST_AFTER_MISSES {
+            assert!(!world.session.reports_settings(old, true));
+        }
+        let current = world.session.begin_drag().unwrap();
+        assert_ne!(current, old);
+        assert!(!world.session.reports_settings(current, true));
+    }
+
+    #[test]
+    fn spec_permgrant_003_a_settings_window_missing_for_a_moment_keeps_the_card() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        *world.settings.window.lock().unwrap() = Some(WINDOW);
+        world.scheduler.tick();
+        let beside = last(&world).unwrap().card;
+        let attempt = world.session.begin_drag().unwrap();
+        world
+            .session
+            .drag_moved(attempt, Point { x: 700.0, y: 400.0 });
+        *world.settings.window.lock().unwrap() = None;
+        for _ in 1..super::LOST_AFTER_MISSES {
+            world.scheduler.tick();
+        }
+        let held = last(&world).unwrap();
+        assert_eq!(held.card, beside);
+        assert_eq!(held.target, Target::Hot);
+        *world.settings.window.lock().unwrap() = Some(WINDOW);
+        world.scheduler.tick();
+        *world.settings.window.lock().unwrap() = None;
+        for _ in 1..super::LOST_AFTER_MISSES {
+            world.scheduler.tick();
+        }
+        assert_eq!(last(&world).unwrap().target, Target::Hot);
+        world.scheduler.tick();
+        let lost = last(&world).unwrap();
+        assert_ne!(lost.card, beside);
+        assert_eq!(lost.target, Target::Hidden);
+    }
+
+    #[test]
+    fn spec_permgrant_003_dragging_over_the_list_lights_the_target() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        *world.settings.window.lock().unwrap() = Some(WINDOW);
+        world.scheduler.tick();
+        let attempt = world.session.begin_drag().unwrap();
+        assert_eq!(last(&world).unwrap().target, Target::Ready);
+        world
+            .session
+            .drag_moved(attempt, Point { x: 700.0, y: 400.0 });
+        let hot = last(&world).unwrap();
+        assert_eq!(hot.target, Target::Hot);
+        assert!(hot.target_area.is_some());
+        assert_eq!(world.session.begin_drag(), None);
+    }
+
+    #[test]
+    fn spec_permgrant_004_a_grant_seen_by_the_probe_settles_and_hides() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        *world.probe.0.lock().unwrap() = GrantStatus::Granted;
+        assert_eq!(world.scheduler.tick(), vec![true]);
+        assert_eq!(last(&world).unwrap().stage, Stage::Granted);
+        assert_eq!(world.scheduler.tick(), vec![false]);
+        world.scheduler.settle();
+        assert_eq!(
+            world
+                .surface
+                .0
+                .lock()
+                .unwrap()
+                .last()
+                .map(|shown| shown.view),
+            Some(None)
+        );
+    }
+
+    #[test]
+    fn spec_permgrant_004_a_failed_open_still_guides() {
+        let world = world(GrantStatus::NotGranted);
+        world.settings.refuse.store(true, Ordering::SeqCst);
+        world.session.open(samples::ACCESSIBILITY);
+        assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
+    }
+
+    #[test]
+    fn an_unchanged_view_is_not_shown_again() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        let before = world.surface.0.lock().unwrap().len();
+        world.scheduler.tick();
+        world.scheduler.tick();
+        assert_eq!(world.surface.0.lock().unwrap().len(), before);
+    }
+
+    #[test]
+    fn reopening_stops_the_old_watch() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        world.session.open(samples::SCREEN_RECORDING);
+        assert_eq!(world.scheduler.scheduled.load(Ordering::SeqCst), 2);
+        assert_eq!(world.scheduler.tick(), vec![false, true]);
+    }
+
+    #[test]
+    fn closing_hides_and_stops_watching() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        world.session.close();
+        assert_eq!(
+            world
+                .surface
+                .0
+                .lock()
+                .unwrap()
+                .last()
+                .map(|shown| shown.view),
+            Some(None)
+        );
+        assert_eq!(world.scheduler.tick(), vec![false]);
+    }
+
+    struct HeldDrag(Mutex<Option<Box<dyn DragListener>>>);
+
+    impl GuideDrag for HeldDrag {
+        fn start(
+            &self,
+            listener: Box<dyn DragListener>,
+            _: Option<&DragPicture>,
+        ) -> Result<(), DragFailure> {
+            *self.0.lock().unwrap() = Some(listener);
+            Ok(())
+        }
+    }
+
+    struct RefusedDrag;
+
+    impl GuideDrag for RefusedDrag {
+        fn start(
+            &self,
+            _: Box<dyn DragListener>,
+            _: Option<&DragPicture>,
+        ) -> Result<(), DragFailure> {
+            Err(DragFailure::NoAppBundle)
+        }
+    }
+
+    #[test]
+    fn spec_permgrant_003_a_native_drag_reports_into_its_own_attempt() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        *world.settings.window.lock().unwrap() = Some(WINDOW);
+        world.scheduler.tick();
+        let held = HeldDrag(Mutex::new(None));
+        world.session.drag(&held, None).unwrap();
+        let listener = held.0.lock().unwrap().take().unwrap();
+        listener.moved(Point { x: 700.0, y: 400.0 });
+        assert_eq!(last(&world).unwrap().target, Target::Hot);
+        listener.ended(Some(Point { x: 700.0, y: 400.0 }));
+        assert_eq!(last(&world).unwrap().stage, Stage::Dropped);
+    }
+
+    #[test]
+    fn spec_permgrant_003_a_drag_from_a_closed_guide_lands_nowhere() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        let held = HeldDrag(Mutex::new(None));
+        world.session.drag(&held, None).unwrap();
+        let listener = held.0.lock().unwrap().take().unwrap();
+        world.session.open(samples::SCREEN_RECORDING);
+        listener.ended(Some(Point { x: 700.0, y: 400.0 }));
+        assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
+    }
+
+    #[test]
+    fn spec_permgrant_003_a_drag_that_cannot_start_returns_the_hand() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        assert_eq!(
+            world.session.drag(&RefusedDrag, None),
+            Err(DragFailure::NoAppBundle)
+        );
+        assert_eq!(last(&world).unwrap().stage, Stage::Waiting);
+        assert!(world.session.begin_drag().is_some());
+    }
+
+    #[test]
+    fn a_drag_with_no_guide_is_refused() {
+        let world = world(GrantStatus::NotGranted);
+        assert_eq!(
+            world.session.drag(&RefusedDrag, None),
+            Err(DragFailure::NotGuiding)
+        );
+    }
+
+    #[test]
+    fn spec_permgrant_003_a_drag_picture_must_fit_its_grab() {
+        let grab = Point { x: 20.0, y: 22.0 };
+        assert!(DragPicture::new(vec![1], 118.0, 44.0, grab).is_some());
+        assert!(DragPicture::new(vec![1], 118.0, 44.0, Point { x: 200.0, y: 22.0 }).is_none());
+        assert!(DragPicture::new(vec![1], 4000.0, 44.0, grab).is_none());
+        assert!(DragPicture::new(Vec::new(), 118.0, 44.0, grab).is_none());
+        assert!(DragPicture::new(vec![0; 600 * 1024], 118.0, 44.0, grab).is_none());
+    }
+}

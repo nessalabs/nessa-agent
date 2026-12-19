@@ -428,13 +428,13 @@ fn two_joined() -> EnterpriseRecord {
             },
         )
     };
-    let bind = |subject: &str, minted: PersonId| {
+    let bind = |subject: &str, minted: PersonId, name: &str| {
         (
             Actor::Organization(o1()),
             Change::Bind {
                 binding: binding(subject),
                 email: None,
-                display_name: named("Someone"),
+                display_name: named(name),
                 minted,
             },
         )
@@ -456,8 +456,8 @@ fn two_joined() -> EnterpriseRecord {
                     acceptance: acceptance("i2", &o2(), vec![]),
                 },
             ),
-            bind("sub-b", pb()),
-            bind("sub-c", pc()),
+            bind("sub-b", pb(), "B"),
+            bind("sub-c", pc(), "C"),
         ],
     )
 }
@@ -703,6 +703,69 @@ fn oracle(
                 Expect::Commit
             },
         ),
+        Change::SetOwnIdentity { identity } => refused(
+            first(&[(!record.is_of_one(), Refusal::NotPermitted)]),
+            if record.identity() == identity {
+                Expect::Unchanged
+            } else {
+                Expect::Commit
+            },
+        ),
+        Change::SyncPerson {
+            binding,
+            listed,
+            provider_role,
+            email,
+            display_name,
+            cursor,
+            minted,
+        } => {
+            if !record.identity().membership.has_follower() || !record.identity().holds(binding) {
+                return Expect::Refused(Refusal::IdentitySourceMismatch);
+            }
+            if let Some(found) = record.resolve(binding) {
+                let person_changed = found.provider_listed() != *listed
+                    || found.provider_role() != *provider_role
+                    || found.provider_email() != email.as_ref()
+                    || found.provider_name() != display_name;
+                let cursor_changed = cursor.is_some() && record.directory().cursor != *cursor;
+                if person_changed || cursor_changed {
+                    Expect::Commit
+                } else {
+                    Expect::Unchanged
+                }
+            } else if record.person(minted).is_some() {
+                Expect::Refused(Refusal::PersonIdTaken)
+            } else {
+                Expect::Commit
+            }
+        }
+        Change::Resync { listed, .. } => {
+            if !record.identity().membership.has_follower()
+                || listed
+                    .iter()
+                    .any(|entry| !record.identity().holds(&entry.binding))
+            {
+                return Expect::Refused(Refusal::IdentitySourceMismatch);
+            }
+            if listed.iter().any(|entry| {
+                record.resolve(&entry.binding).is_none() && record.person(&entry.minted).is_some()
+            }) {
+                return Expect::Refused(Refusal::PersonIdTaken);
+            }
+            Expect::Commit
+        }
+        Change::SetDirectoryCaughtUp { caught_up } => refused(
+            first(&[(
+                !record.identity().membership.has_follower(),
+                Refusal::IdentitySourceMismatch,
+            )]),
+            if record.directory().caught_up == *caught_up {
+                Expect::Unchanged
+            } else {
+                Expect::Commit
+            },
+        ),
         Change::SetAdmins { admins } => {
             let admins = admins.people();
             let unknown = admins.iter().any(|admin| record.standing(admin).is_none());
@@ -728,7 +791,10 @@ fn oracle(
             }
         }
         Change::Bind {
-            binding, minted, ..
+            binding,
+            email,
+            display_name,
+            minted,
         } => {
             if !record.identity().holds(binding) {
                 Expect::Refused(Refusal::IdentitySourceMismatch)
@@ -739,9 +805,16 @@ fn oracle(
                     }
                     Actor::Organization(_) | Actor::Person(_) | Actor::Authority => false,
                 };
+                let email_update = email
+                    .as_ref()
+                    .is_some_and(|next| found.provider_email() != Some(next));
+                let name_update = found.provider_name() != display_name
+                    && (email.is_some() || found.provider_email().is_none());
+                let profile_changed =
+                    !record.identity().membership.has_follower() && (email_update || name_update);
                 if found.standing() == Standing::Removed {
                     Expect::Refused(Refusal::PersonRemoved)
-                } else if newly_carried {
+                } else if newly_carried || profile_changed {
                     Expect::Commit
                 } else {
                     Expect::Unchanged
@@ -760,7 +833,7 @@ fn oracle(
             Some(found) if found.standing() == Standing::Removed => {
                 Expect::Refused(Refusal::PersonRemoved)
             }
-            Some(found) if found.display_name() == display_name => Expect::Unchanged,
+            Some(found) if found.admin_name() == Some(display_name) => Expect::Unchanged,
             Some(_) => Expect::Commit,
         },
         Change::Suspend { person } => standing_expect(record, person, Standing::Suspended),
@@ -1059,7 +1132,31 @@ fn holds_its_own_effect(before: &EnterpriseRecord, after: &EnterpriseRecord, cha
             }
         }
         Change::SetPolicy { policy } => assert_eq!(after.default_policy(), *policy),
-        Change::SetIdentity { identity } => assert_eq!(after.identity(), identity),
+        Change::SetIdentity { identity } | Change::SetOwnIdentity { identity } => {
+            assert_eq!(after.identity(), identity)
+        }
+        Change::SyncPerson {
+            binding,
+            listed,
+            provider_role,
+            ..
+        } => {
+            let found = after.resolve(binding).expect("synced person exists");
+            assert_eq!(found.provider_listed(), *listed);
+            assert_eq!(found.provider_role(), *provider_role);
+        }
+        Change::Resync {
+            cursor,
+            taken_at_ms,
+            ..
+        } => {
+            assert!(after.directory().caught_up);
+            assert_eq!(after.directory().cursor, *cursor);
+            assert_eq!(after.directory().resynced_at_ms, Some(*taken_at_ms));
+        }
+        Change::SetDirectoryCaughtUp { caught_up } => {
+            assert_eq!(after.directory().caught_up, *caught_up);
+        }
         Change::SetAdmins { admins } => assert_eq!(&after.admins(), admins.people()),
         Change::Bind {
             binding,

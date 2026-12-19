@@ -26,6 +26,16 @@ import {
   type CallPicture,
   type CallPress,
 } from "./call-pill"
+import {
+  latestViews,
+  parseDragFailure,
+  parseGrantStatus,
+  type DragFailure,
+  type GrantStatus,
+  type GuideDragPicture,
+  type GuideView,
+  type Permission,
+} from "./permission-grant"
 import { saveInPage } from "./save-in-page"
 import { hostRefusalFromInvoke } from "./startup-refusals"
 export type { GatewayStartup, HostStartup } from "../startup/application/ports"
@@ -76,6 +86,7 @@ const HOST_EVENTS = {
   setupRecorded: "nessa://setup-recorded",
   callPillPicture: "nessa://call-pill-picture",
   callPillPress: "nessa://call-pill-press",
+  permissionGrantView: "nessa://permission-grant-view",
   installedAppsChanged: "nessa://installed-apps-changed",
   browserPopup: "nessa://browser-popup",
   browserDownloads: "nessa://browser-downloads",
@@ -2286,4 +2297,53 @@ export async function openSshHost(alias: string): Promise<void> {
   if (!inTauri) throw new Error("Opening an SSH host in a browser needs the Nessa app.")
   const { invoke } = await import("@tauri-apps/api/core")
   return invoke("ssh_host_open", { alias })
+}
+
+export async function permissionGrantStatus(
+  permission: Permission,
+): Promise<GrantStatus> {
+  if (!inTauri) return "not-applicable"
+  const { invoke } = await import("@tauri-apps/api/core")
+  return parseGrantStatus(
+    await invoke<unknown>("permission_grant_status", { permission }),
+  )
+}
+
+export async function openPermissionGrant(permission: Permission): Promise<GrantStatus> {
+  if (!inTauri) return "not-applicable"
+  const { invoke } = await import("@tauri-apps/api/core")
+  return parseGrantStatus(await invoke<unknown>("permission_grant_open", { permission }))
+}
+
+export async function closePermissionGrant(): Promise<void> {
+  if (!inTauri) return
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("permission_grant_close")
+}
+
+export async function dragPermissionGuide(
+  picture: GuideDragPicture | null,
+): Promise<DragFailure | null> {
+  if (!inTauri) return "not-applicable"
+  const { invoke } = await import("@tauri-apps/api/core")
+  try {
+    await invoke("permission_guide_drag", { picture })
+    return null
+  } catch (refusal: unknown) {
+    return parseDragFailure(refusal) ?? "unreadable"
+  }
+}
+
+export async function onPermissionGuideView(
+  handler: (view: GuideView | null) => void,
+): Promise<() => void> {
+  if (!inTauri) return () => undefined
+  const { listen } = await import("@tauri-apps/api/event")
+  const { invoke } = await import("@tauri-apps/api/core")
+  const deliver = latestViews(handler)
+  const stop = await listen<unknown>(HOST_EVENTS.permissionGrantView, ({ payload }) =>
+    deliver(payload),
+  )
+  deliver(await invoke<unknown>("permission_guide_view"))
+  return stop
 }

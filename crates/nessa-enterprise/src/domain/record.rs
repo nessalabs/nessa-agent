@@ -1,7 +1,7 @@
 use super::publication::{OrgKeys, OrgPublication, ShareSubject};
 use super::values::{
-    Binding, EnterpriseId, EnterpriseName, IdentitySource, InviteId, Milliseconds, OrgName,
-    OrgPolicy, OrgState, PersonId, Revision, Standing, VerifiedEmail,
+    Binding, EnterpriseId, EnterpriseName, FeedCursor, IdentitySource, InviteId, Milliseconds,
+    OrgName, OrgPolicy, OrgState, PersonId, ProviderRole, Revision, Standing, VerifiedEmail,
 };
 use nessa_auth::domain::org_statement::CLOCK_SKEW_MS;
 use nessa_auth::domain::{OrganizationId, PersonName};
@@ -14,9 +14,12 @@ pub const LEAVE_MARGIN_MS: u64 = 2 * CLOCK_SKEW_MS;
 pub struct PersonRecord {
     pub(crate) id: PersonId,
     pub(crate) bindings: BTreeSet<Binding>,
-    pub(crate) email: Option<VerifiedEmail>,
-    pub(crate) display_name: PersonName,
-    pub(crate) standing: Standing,
+    pub(crate) provider_listed: bool,
+    pub(crate) provider_role: Option<ProviderRole>,
+    pub(crate) provider_email: Option<VerifiedEmail>,
+    pub(crate) provider_name: PersonName,
+    pub(crate) admin_standing: Standing,
+    pub(crate) admin_name: Option<PersonName>,
     pub(crate) changed_at: Revision,
 }
 
@@ -32,9 +35,37 @@ impl PersonRecord {
         Self {
             id,
             bindings,
-            email,
-            display_name,
-            standing,
+            provider_listed: true,
+            provider_role: None,
+            provider_email: email,
+            provider_name: display_name,
+            admin_standing: standing,
+            admin_name: None,
+            changed_at,
+        }
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn from_split_parts(
+        id: PersonId,
+        bindings: BTreeSet<Binding>,
+        provider_listed: bool,
+        provider_role: Option<ProviderRole>,
+        provider_email: Option<VerifiedEmail>,
+        provider_name: PersonName,
+        admin_standing: Standing,
+        admin_name: Option<PersonName>,
+        changed_at: Revision,
+    ) -> Self {
+        Self {
+            id,
+            bindings,
+            provider_listed,
+            provider_role,
+            provider_email,
+            provider_name,
+            admin_standing,
+            admin_name,
             changed_at,
         }
     }
@@ -47,16 +78,45 @@ impl PersonRecord {
         self.bindings.iter()
     }
 
+    pub fn provider_listed(&self) -> bool {
+        self.provider_listed
+    }
+
+    pub fn provider_role(&self) -> Option<ProviderRole> {
+        self.provider_role
+    }
+
+    pub fn provider_email(&self) -> Option<&VerifiedEmail> {
+        self.provider_email.as_ref()
+    }
+
+    pub fn provider_name(&self) -> &PersonName {
+        &self.provider_name
+    }
+
+    pub fn admin_standing(&self) -> Standing {
+        self.admin_standing
+    }
+
+    pub fn admin_name(&self) -> Option<&PersonName> {
+        self.admin_name.as_ref()
+    }
+
     pub fn email(&self) -> Option<&VerifiedEmail> {
-        self.email.as_ref()
+        self.provider_email.as_ref()
     }
 
     pub fn display_name(&self) -> &PersonName {
-        &self.display_name
+        self.admin_name.as_ref().unwrap_or(&self.provider_name)
     }
 
     pub fn standing(&self) -> Standing {
-        self.standing
+        match self.admin_standing {
+            Standing::Removed => Standing::Removed,
+            Standing::Suspended => Standing::Suspended,
+            Standing::Active if !self.provider_listed => Standing::Suspended,
+            Standing::Active => Standing::Active,
+        }
     }
 
     pub fn changed_at(&self) -> Revision {
@@ -131,7 +191,7 @@ pub enum InviteStatus {
 pub struct Invite {
     pub(crate) id: InviteId,
     pub(crate) organization_name: OrgName,
-    pub(crate) issued_by: PersonId,
+    pub(crate) issued_by: Option<PersonId>,
     pub(crate) expires_at_ms: u64,
     pub(crate) state: InviteState,
 }
@@ -145,8 +205,8 @@ impl Invite {
         &self.organization_name
     }
 
-    pub fn issued_by(&self) -> &PersonId {
-        &self.issued_by
+    pub fn issued_by(&self) -> Option<&PersonId> {
+        self.issued_by.as_ref()
     }
 
     pub fn expires_at_ms(&self) -> u64 {
@@ -210,12 +270,30 @@ impl Recovery {
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
+pub struct DirectoryState {
+    pub cursor: Option<FeedCursor>,
+    pub resynced_at_ms: Option<Milliseconds>,
+    pub caught_up: bool,
+}
+
+impl Default for DirectoryState {
+    fn default() -> Self {
+        Self {
+            cursor: None,
+            resynced_at_ms: None,
+            caught_up: true,
+        }
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
 pub struct EnterpriseRecord {
     pub(crate) id: EnterpriseId,
     pub(crate) name: EnterpriseName,
     pub(crate) admins: Admins,
     pub(crate) revision: Revision,
     pub(crate) identity: IdentitySource,
+    pub(crate) directory: DirectoryState,
     pub(crate) policy: OrgPolicy,
     pub(crate) orgs: BTreeMap<OrganizationId, OrgRow>,
     pub(crate) invites: BTreeMap<InviteId, Invite>,
@@ -253,20 +331,21 @@ pub struct EnterpriseOfOne {
 
 impl EnterpriseRecord {
     pub fn served(start: ServedEnterprise) -> Self {
-        let founder = PersonRecord {
-            id: start.founder.person.clone(),
-            bindings: BTreeSet::from([start.founder.binding]),
-            email: start.founder.email,
-            display_name: start.founder.display_name,
-            standing: Standing::Active,
-            changed_at: Revision::FIRST,
-        };
+        let founder = PersonRecord::from_parts(
+            start.founder.person.clone(),
+            BTreeSet::from([start.founder.binding]),
+            start.founder.email,
+            start.founder.display_name,
+            Standing::Active,
+            Revision::FIRST,
+        );
         Self {
             id: start.id,
             name: start.name,
             admins: Admins::Named(BTreeSet::from([start.founder.person.clone()])),
             revision: Revision::FIRST,
             identity: start.identity,
+            directory: DirectoryState::default(),
             policy: OrgPolicy::OPEN,
             orgs: BTreeMap::new(),
             invites: BTreeMap::new(),
@@ -294,6 +373,7 @@ impl EnterpriseRecord {
             admins: Admins::OfOrganization(start.organization.clone()),
             revision: Revision::FIRST,
             identity: start.identity,
+            directory: DirectoryState::default(),
             policy: OrgPolicy::OPEN,
             orgs: BTreeMap::from([(start.organization, row)]),
             invites: BTreeMap::new(),
@@ -335,6 +415,7 @@ impl EnterpriseRecord {
             admins: Admins::OfOrganization(organization.clone()),
             revision: Revision::FIRST,
             identity: served.identity.clone(),
+            directory: DirectoryState::default(),
             policy: OrgPolicy::OPEN,
             orgs: BTreeMap::from([(organization.clone(), row)]),
             invites: BTreeMap::new(),
@@ -418,6 +499,12 @@ impl EnterpriseRecord {
         self.invites.get(invite)
     }
 
+    pub fn open_invite_by_ref(&self, invite_ref: &super::InviteRef) -> Option<&Invite> {
+        self.invites.values().find(|invite| {
+            invite.state == InviteState::Open && super::InviteRef::of(&invite.id) == *invite_ref
+        })
+    }
+
     pub fn person(&self, person: &PersonId) -> Option<&PersonRecord> {
         self.people.get(person)
     }
@@ -484,5 +571,13 @@ impl EnterpriseRecord {
 
     pub fn carry_of(&self, organization: &OrganizationId) -> BTreeSet<PersonId> {
         self.carry.get(organization).cloned().unwrap_or_default()
+    }
+
+    pub fn directory(&self) -> &DirectoryState {
+        &self.directory
+    }
+
+    pub fn directory_caught_up(&self) -> bool {
+        !self.identity.membership.has_follower() || self.directory.caught_up
     }
 }

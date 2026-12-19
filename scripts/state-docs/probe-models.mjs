@@ -51,6 +51,7 @@ import { probes as cleanupProof } from "./probes/cleanup-proof.mjs"
 import { probes as appDesktopGrants } from "./probes/app-desktop-grants.mjs"
 import { probes as outsideAppKeys } from "./probes/outside-app-keys.mjs"
 import { probes as appLocalCode } from "./probes/app-local-code.mjs"
+import { probes as permissionGrantGuide } from "./probes/permission-grant-guide.mjs"
 import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 import { probes as directoryGrants } from "./probes/directory-grants.mjs"
 import { probes as groupAccess } from "./probes/group-access.mjs"
@@ -163,6 +164,10 @@ import { probes as enterpriseAuthorityLeaveFinish } from "./probes/authority-lea
 import { probes as enterpriseDirectoryPaging } from "./probes/directory-paging.mjs"
 import { probes as enterpriseDirectoryRenames } from "./probes/directory-renames.mjs"
 import { probes as enterpriseCallerProof } from "./probes/caller-proof.mjs"
+import { probes as enterpriseIdentityLift } from "./probes/identity-lift.mjs"
+import { probes as enterpriseOfOneRestart } from "./probes/of-one-restart.mjs"
+import { probes as enterprisePersonFacts } from "./probes/person-facts.mjs"
+import { probes as enterpriseSignInCatchUp } from "./probes/sign-in-catch-up.mjs"
 import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
@@ -217,6 +222,7 @@ const probes = [
   ...appDesktopGrants,
   ...outsideAppKeys,
   ...appLocalCode,
+  ...permissionGrantGuide,
   ...appPackageTransfer,
   ...directoryGrants,
   ...groupAccess,
@@ -329,6 +335,10 @@ const probes = [
   ...enterpriseDirectoryPaging,
   ...enterpriseDirectoryRenames,
   ...enterpriseCallerProof,
+  ...enterpriseIdentityLift,
+  ...enterpriseOfOneRestart,
+  ...enterprisePersonFacts,
+  ...enterpriseSignInCatchUp,
   ...agentRuntimes,
   ...desktopAgentRuntimes,
   ...desktopAgentEnable,

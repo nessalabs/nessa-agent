@@ -1,0 +1,64 @@
+import React, { useEffect, useState } from "react"
+import { createRoot } from "react-dom/client"
+import {
+  closePermissionGrant,
+  dragPermissionGuide,
+  onPermissionGuideView,
+  type GuideView,
+} from "../../../host"
+import { useMotionInEffect } from "../../adapters/motion-preference"
+import "@fontsource-variable/geist"
+import "@fontsource-variable/geist-mono"
+import "../../styles.css"
+import { dragPicture } from "../ui/drag-picture"
+import { DropTarget, GuideCard } from "../ui/grant-guide"
+
+type Surface = "guide" | "target"
+
+function surfaceOf(search: string): Surface {
+  return new URLSearchParams(search).get("surface") === "target" ? "target" : "guide"
+}
+
+function GrantPage({ surface }: { surface: Surface }) {
+  useMotionInEffect()
+  const [view, setView] = useState<GuideView | null>(null)
+  useEffect(() => {
+    let stop: (() => void) | null = null
+    let stopped = false
+    void onPermissionGuideView(setView).then(
+      (unlisten) => (stopped ? unlisten() : (stop = unlisten)),
+      (error: unknown) =>
+        console.warn("The permission guide cannot hear its host", error),
+    )
+    return () => {
+      stopped = true
+      stop?.()
+    }
+  }, [])
+  return (
+    <div className="grant-page dark" data-surface={surface}>
+      {view === null ? null : surface === "target" ? (
+        <DropTarget view={view} />
+      ) : (
+        <GuideCard
+          view={view}
+          onDrag={(grab) =>
+            void dragPermissionGuide(dragPicture(grab)).then((failure) => {
+              if (failure) console.warn("The badge could not be dragged", failure)
+            })
+          }
+          onClose={() => void closePermissionGrant().catch(() => {})}
+        />
+      )}
+    </div>
+  )
+}
+
+const container = document.getElementById("root")
+if (!container) throw new Error("missing #root")
+
+createRoot(container).render(
+  <React.StrictMode>
+    <GrantPage surface={surfaceOf(window.location.search)} />
+  </React.StrictMode>,
+)

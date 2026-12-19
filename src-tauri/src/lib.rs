@@ -29,6 +29,8 @@ mod links;
 mod local_data;
 mod page_load;
 mod panel;
+#[cfg_attr(not(target_os = "macos"), allow(dead_code))]
+mod permission_grant;
 mod platform;
 mod preview_forward;
 mod preview_pane;
@@ -151,6 +153,11 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             startup::quit_nessa,
             linger::infrastructure::linger_status,
             linger::infrastructure::linger_accept,
+            permission_grant::infrastructure::commands::permission_grant_status,
+            permission_grant::infrastructure::commands::permission_grant_open,
+            permission_grant::infrastructure::commands::permission_grant_close,
+            permission_grant::infrastructure::commands::permission_guide_drag,
+            permission_grant::infrastructure::commands::permission_guide_view,
             review_notices::infrastructure::review_notice_access,
             review_notices::infrastructure::review_notice_ask,
             review_notices::infrastructure::review_notice_sync,

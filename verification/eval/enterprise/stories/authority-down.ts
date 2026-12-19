@@ -1,7 +1,7 @@
 import { enterprise, enterpriseOf, story } from "../../src/index.ts"
 
 export const placeholder =
-  "E2 fills the assertions: with the authority paused and the held view past its maximum age, own members keep working and cross-organization work is refused with enterprise_view_too_old, then a fresh view restores it"
+  "ENT-2d fills the assertions: with the authority paused and the held view past its maximum age, own members keep working and cross-organization work is refused with enterprise_view_too_old, then a fresh view restores it"
 
 export default story(
   {

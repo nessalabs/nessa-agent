@@ -100,7 +100,12 @@ impl CompositionRoot {
                     );
                 }
                 let leader = super::leader::lead_now(&config).await?;
-                let done = super::auth_command::execute(&args, &leader.registry_source());
+                let done = super::auth_command::execute_with_leader(
+                    &args,
+                    super::credential_registry::RegistryOpenContext::LocalAuthCommand,
+                    &leader.registry_source(),
+                    Some(&leader),
+                );
                 leader.release().await?;
                 done
             }
@@ -168,6 +173,7 @@ impl CompositionRoot {
                 Err(RunError::Agent("MCP stand-ins require Unix sockets".into()))
             }
             Command::EgressServe { help } => super::egress::execute(help).await,
+            Command::Enterprise(command) => super::enterprise_command::execute(command).await,
             #[cfg(unix)]
             Command::TokenHelper { provider } => {
                 std::process::exit(nessa_gateway::local_team::print_token(&provider))
@@ -267,7 +273,11 @@ impl CompositionRoot {
             _ => None,
         };
         if options.provisioning == LocalProvisioning::Automatic {
-            super::provisioning::ensure_local_credentials(&config, leader.registry_source())?;
+            super::provisioning::ensure_local_credentials(
+                &config,
+                leader.registry_source(),
+                Some(&leader),
+            )?;
         }
         let dependencies = runtime_dependencies(&config);
         let composed =

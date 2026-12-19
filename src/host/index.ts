@@ -42,6 +42,34 @@ export {
   type InstalledAppGrants,
 } from "./window"
 export {
+  DRAG_FAILURES,
+  GRANT_STATUSES,
+  GUIDE_STAGES,
+  GUIDE_TARGETS,
+  PERMISSION_CATALOG,
+  PERMISSIONS,
+  permissionEntry,
+  readPermissionCatalog,
+  TAKES_EFFECT,
+  type DragFailure,
+  type GrantStatus,
+  type GuideRect,
+  type GuideDragPicture,
+  type GuideStage,
+  type GuideTarget,
+  type GuideView,
+  type Permission,
+  type PermissionEntry,
+  type TakesEffect,
+} from "./permission-grant"
+export {
+  closePermissionGrant,
+  dragPermissionGuide,
+  onPermissionGuideView,
+  openPermissionGrant,
+  permissionGrantStatus,
+} from "./window"
+export {
   dragCallPill,
   onCallPillPicture,
   onCallPillPress,

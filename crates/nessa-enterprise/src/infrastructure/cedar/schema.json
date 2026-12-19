@@ -43,6 +43,10 @@
                 "name": "Person"
               },
               "required": true
+            },
+            "ofOne": {
+              "type": "Boolean",
+              "required": true
             }
           },
           "additionalAttributes": false
@@ -177,6 +181,78 @@
         }
       },
       "setIdentity": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "setOwnIdentity": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "syncPerson": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "resync": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "setDirectoryCaughtUp": {
         "appliesTo": {
           "principalTypes": [
             "Person",

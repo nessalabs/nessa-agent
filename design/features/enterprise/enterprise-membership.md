@@ -68,7 +68,7 @@ nessa-agent#1884.
   Required scenarios: leave-publishes-first, binds-while-leaving, leave-again-unchanged, leave-again-after-restart, no-leave-without-publication, of-one-cannot-leave, leave-timeout-reads-the-state, leave-committed-then-timed-out-answers-leaving, leave-records-who-asked, leave-unsettled-is-not-reported-done
 - **ENTORG-020** [model]: The authority finishes an organization's leave once, and only when no view that shows the organization Joined can still be fresh: only strictly after the due time stamped at the Leave or RemoveOrg commit (that commit's time read by the store under its write row, which every view read also takes, plus the maximum age then in force, plus twice the clock skew). A replica that lost the lease finishes nothing, and the due time survives a restart, a change of leader and a change of the maximum age because the record holds it. A second Leave or RemoveOrg while Leaving answers `Unchanged` and writes nothing.
   Model rules: enterprise-authority-leave-finish#NoFreshJoinedAtFinish, enterprise-authority-leave-finish#FinishedOnce, enterprise-authority-leave-finish#DeposedNeverFinishes, enterprise-authority-leave-finish#RepeatLeaveChangesNothing
-  Required scenarios: repeat-leave-unchanged-memory, repeat-leave-unchanged-sqlite, repeat-leave-unchanged-postgres, remove-while-leaving-unchanged-memory, remove-while-leaving-unchanged-sqlite, remove-while-leaving-unchanged-postgres, finish-before-due-refused-memory, finish-before-due-refused-sqlite, finish-before-due-refused-postgres, finish-past-due-commits-memory, finish-past-due-commits-sqlite, finish-past-due-commits-postgres, due-kept-when-max-age-changes-sqlite, due-kept-when-max-age-changes-postgres, due-counts-from-the-commit-memory, due-counts-from-the-commit-sqlite, due-counts-from-the-commit-postgres, view-waits-for-the-write-row-sqlite, view-waits-for-the-write-row-postgres, due-read-once-the-row-is-held-sqlite, due-read-once-the-row-is-held-postgres, leave-waits-for-a-view-holding-the-row-sqlite, leave-waits-for-a-view-holding-the-row-postgres, leave-at-the-last-instant-memory
+  Required scenarios: repeat-leave-unchanged-memory, repeat-leave-unchanged-sqlite, repeat-leave-unchanged-postgres, remove-while-leaving-unchanged-memory, remove-while-leaving-unchanged-sqlite, remove-while-leaving-unchanged-postgres, finish-before-due-refused-memory, finish-before-due-refused-sqlite, finish-before-due-refused-postgres, finish-past-due-commits-memory, finish-past-due-commits-sqlite, finish-past-due-commits-postgres, due-kept-when-max-age-changes-sqlite, due-kept-when-max-age-changes-postgres, due-counts-from-the-commit-memory, due-counts-from-the-commit-sqlite, due-counts-from-the-commit-postgres, view-waits-for-the-write-row-sqlite, view-waits-for-the-write-row-postgres, due-read-once-the-row-is-held-sqlite, due-read-once-the-row-is-held-postgres, leave-waits-for-a-view-holding-the-row-sqlite, leave-waits-for-a-view-holding-the-row-postgres, leave-at-the-last-instant-memory, finisher-finishes-at-due, finisher-survives-restart, finisher-after-leader-change, deposed-finisher-commits-nothing, finished-elsewhere-dropped, finisher-never-audits-not-due
 - **ENTORG-021** [property]: Every wire call answers as the authority call it stands for. A call acting for an organization goes to the enterprise that holds the caller, whatever organization the call names; `unknown_enterprise` means nothing holds the caller, and a holder that disappears before the change commits answers `unavailable`. A join goes to the enterprise its acceptance names and an admin change to the enterprise the admin acts on; there `unknown_enterprise` means that enterprise does not exist. An admin call from an organization caller, or another call from an admin caller, is `malformed`. A write still conflicting after the retries answers `busy`. An admin change at a stale revision answers `conflict`. A store that cannot be read or written answers `unavailable`. A view of another organization answers `forbidden`, decided by Cedar (`org.own_link`, action `view`), and a view the authority sends is signed by its key.
   Required scenarios: busy-after-retries-memory, busy-after-retries-sqlite, busy-after-retries-postgres, stale-admin-conflict-memory, stale-admin-conflict-sqlite, stale-admin-conflict-postgres, unread-store-unavailable-memory, unread-store-unavailable-sqlite, unread-store-unavailable-postgres, holder-gone-after-lookup-unavailable-memory, holder-gone-after-lookup-unavailable-sqlite, holder-gone-after-lookup-unavailable-postgres, other-org-view-forbidden-memory, other-org-view-forbidden-sqlite, other-org-view-forbidden-postgres, unread-record-view-unavailable-memory, unread-record-view-unavailable-sqlite, unread-record-view-unavailable-postgres, caller-kind-must-match-the-call-memory, caller-kind-must-match-the-call-sqlite, caller-kind-must-match-the-call-postgres, other-org-leave-forbidden-memory, other-org-leave-forbidden-sqlite, other-org-leave-forbidden-postgres, other-org-join-forbidden-memory, other-org-join-forbidden-sqlite, other-org-join-forbidden-postgres, missing-enterprise-unknown-memory, missing-enterprise-unknown-sqlite, missing-enterprise-unknown-postgres
 - **ENTORG-028** [property]: Settings › Enterprise runs one admin change at a time. An answer or failure for any call but the one in flight changes nothing; a refusal is said where the change was asked, and a gateway that answers `method_not_found` for a screen's method hides that screen without an error.
@@ -80,12 +80,27 @@ nessa-agent#1884.
 - **ENTORG-031**: Every member sees the enterprise admins; an enterprise admin adds one by search (offered only after the admins were read) or removes one. The window never decides whether the last admin may go: it asks and says the gateway's `enterprise_last_admin`.
   Required scenarios: last-admin-refusal-from-gateway, add-needs-admins-read, add-picker-follows-pages, search-clears-pick, picker-read-failure, members-see-admins-only
 
+- **ENTORG-022**: The served authority acts for an organization only on a caller proof that passes ENTORG-027's check, and on an enterprise admin's change only with an ID token from the enterprise's sign-in source whose nonce is that change's intent and whose person is an Active member of the relaying organization. A missing, bad, expired, replayed or mismatched proof is refused `unauthenticated`, an invalid admin session is refused `session_invalid`, and neither changes anything.
+  Required scenarios: no-proof-refused, proof-for-another-request-refused, proof-on-another-channel-refused, proof-for-another-authority-refused, proof-expired-refused, proof-unknown-key-refused, statement-for-another-org-refused, nonce-replayed-refused, join-signed-by-held-of-one-key, join-signed-by-acceptance-key-refused, join-without-held-of-one-refused, admin-token-for-other-change-refused, admin-session-other-issuer-refused, admin-not-member-of-via-refused, replayed-write-after-new-term-unchanged
+
+- **ENTORG-023**: An invite token names its enterprise, invite, organization name, expiry, the authority's address with the hash of its TLS root, and the view key current when it was made. It is not signed: its integrity comes from the channel the admins hand it over, checked by a fingerprint of its enterprise, view key and TLS root that both admins' screens show. An organization that reads it pins exactly that key, root and enterprise, so a first view under another key is dropped (`UnknownKey`), a server under another root fails TLS, and a view signed after later rotations is followed (`receive`). The organization then follows the TLS roots the latest verified view names (`authorityTlsRoots`), and views name open invites only by `InviteRef`, never the raw invite id. A token past its bounds is refused.
+  Required scenarios: token-round-trip, token-pins-its-key, first-view-other-key-dropped, token-after-rotation-followed, invite-answer-carries-token, fingerprint-changes-with-key-or-root, tls-root-followed-from-view, out-of-bounds-token-refused
+
+- **ENTORG-024**: The organization's link reaches a served authority only through one client, which answers as the in-process adapters do for the same authority answer: retries outlasted by contention are `Busy`, an unavailable store, a holder lost after lookup and any broken transport are `Unreachable`, a missing holder is `NotJoined` or `NotHeld`, and every refusal is `Refused` with its code. The link's own rules hold over it unchanged.
+  Required scenarios: same-answers-as-in-process, transport-down-unreachable, busy-after-retries, holder-gone-after-lookup-unreachable, malformed-answer-unreachable, unauthenticated-refused, pinned-from-invite, wrong-tls-root-unreachable, join-port-mapping
+
+- **ENTORG-025**: `nessa enterprise serve` keeps every record, audit entry and key across a restart. Only the replica that holds the deployment lease answers writes or signs views; a replica that lost it answers `unavailable` and writes nothing. A frame it cannot decode gets no frame back; a caller it cannot prove is `unauthenticated`; a proven caller Cedar refuses is `forbidden`. `nessa enterprise found` founds an enterprise once and refuses an id already used.
+  Required scenarios: restart-keeps-records, deposed-replica-writes-nothing, standby-takes-over, found-once, views-signed-by-the-keyring, http-answers-per-case
+
 - **ENTORG-026** [model]: The authority's audit records every rotation of its view key with who asked for it. A rotate-key run appends RotationAsked naming its operator and the key it read before it rotates, and KeyRotated naming that ask after; a rotation a crashed run left is settled at the next run's start against the newest open ask from the same key, keeping that ask's operator, or recorded as found with no operator, and every ask still open is settled as deposed. The store gives each entry its number and time, appends only under its fence (SQLite and Postgres answer `Deposed` to a writer whose epoch was raised past; the in-memory store has no fence), and refuses an entry that would make an impossible history: a settlement naming a missing or settled ask, another operator or another starting key, an ask with no operator, a found rotation with an operator but no ask, a second rotation from a key already audited, or a KeyRotated whose keyring revision does not move forward. A batch of entries, such as a reconcile plan, is written whole or not at all. This holds assuming every run reconciles before it rotates, so a rotation leaves the keyring's kept chain only after it is audited.
   Model rules: enterprise-authority-rotation-audit#EveryRotationAudited, enterprise-authority-rotation-audit#InitiatorNeverInvented, enterprise-authority-rotation-audit#EveryRotationAttributed, enterprise-authority-rotation-audit#AuditNamesOnlyMade, enterprise-authority-rotation-audit#DeposedNeverAudits, enterprise-authority-rotation-audit#SettledOnce
-  Required scenarios: ask-then-rotated-memory, ask-then-rotated-sqlite, ask-then-rotated-postgres, impossible-refused-memory, impossible-refused-sqlite, impossible-refused-postgres, kept-after-reopen-sqlite, kept-after-reopen-postgres, deposed-appends-nothing-sqlite, deposed-appends-nothing-postgres, reconcile-settles-a-crashed-run-memory, reconcile-settles-a-crashed-run-sqlite, reconcile-settles-a-crashed-run-postgres, codec-round-trip
+  Required scenarios: ask-then-rotated-memory, ask-then-rotated-sqlite, ask-then-rotated-postgres, impossible-refused-memory, impossible-refused-sqlite, impossible-refused-postgres, kept-after-reopen-sqlite, kept-after-reopen-postgres, deposed-appends-nothing-sqlite, deposed-appends-nothing-postgres, reconcile-settles-a-crashed-run-memory, reconcile-settles-a-crashed-run-sqlite, reconcile-settles-a-crashed-run-postgres, codec-round-trip, rotation-recorded-with-initiator, no-login-refused, replica-running-refused, audit-down-rotates-nothing, moved-keyring-recorded-not-made, deposed-after-ask-appends-nothing, crash-after-rotate-reconciled, restored-history-checked
 - **ENTORG-027** [model]: The served authority acts only on a caller proof that a key the store already holds for the acting organization signed, over this connection's client certificate, this authority's origin, this exact request, a fresh nonce and, for an enterprise admin, this exact change at this revision in this enterprise at this authority, relayed by an organization the admin is a member of. A join is signed by a key of the joining organization's current enterprise of one as the store holds it, never by a key the acceptance brings. The claim's canonical bytes and the admin intent are the same in Rust and Node, each field changed alone changes them, and every admin change encodes as it decodes.
   Model rules: enterprise-caller-proof#ChannelBound, enterprise-caller-proof#OrganizationBound, enterprise-caller-proof#AdminIntentBound, enterprise-caller-proof#AdminRelayedByOwnOrg, enterprise-caller-proof#OnceWithinTerm
   Required scenarios: claim-bytes-match-the-shared-vectors, each-field-changed-alone-changes-the-claim, admin-intent-matches-the-shared-vectors, every-admin-change-encodes-as-it-decodes
+
+- **ENTORG-028**: An organization gateway inspects an invite token offline (returning its fingerprint without touching the network), joins a served enterprise through `JoinTarget` and repins its `ViewCache` on commit, repins an existing enterprise after a missed TLS root rotation without changing membership, lists open invites from its held view by `InviteRef`, prepares admin changes with the expected revision and OIDC `admin_intent` nonce (or null in an enterprise of one), relays admin changes through the contracts section 5 mapping table, and refuses `NESSA_IDENTITY_*` settings when linked to a served enterprise.
+  Required scenarios: inspect-invite-decodes-without-network, join-accepts-repins-and-refreshes, repin-updates-pins-for-same-enterprise, prepare-admin-nonce-for-served-and-null-for-of-one, admin-relay-mapping-matches-contract, served-authority-relays-admin-over-mtls, served-enterprise-refuses-identity-env
 
 ## Plan
 
@@ -100,23 +115,23 @@ nessa-agent#1884.
 - [x] `model` AuthorityKeyRotation with negative controls: the keyring written by compare-and-set under the fence, an unbroken kept chain, falling behind reported (E1b).
 - [x] `authority` view signer on the `nessa-secrets` rotating signer (DSEC-008) and key rotation, verified with `receive` on the organization side (E1b).
 - [x] `model` AuthorityRotationAudit with negative controls, and the authority audit (`AuthorityAuditEntry`, `AuthorityHistory`, reconcile) on every store (ENT-1c-viii-a, ENTORG-026).
-- [ ] `authority` `nessa enterprise rotate-key` records each rotation (from, to, keyring revisions, initiator) in the authority's audit (ENT-1c-viii-b).
+- [x] `authority` `nessa enterprise rotate-key` records each rotation (from, to, keyring revisions, initiator) in the authority's audit (ENT-1c-viii-b).
 - [x] `model` AuthorityLeaveFinish with negative controls: the due time stamped in the record at the leave, finish only past it, views stamped before their read (E1c, PR ENT-1c-i).
 - [x] `authority` the leave due time and repeat leave `Unchanged` on every store (E1c, PR ENT-1c-i).
-- [ ] `authority` `nessa enterprise serve` and `nessa enterprise found` (ENT-1c-vi, ENTORG-025); the embedded enterprise of one on the gateway's SQL store is E3's first pull request (contracts section 2).
-- [ ] `authority` serve finishes leaves when they are due, under the lease (ENT-1c-vii, ENTORG-020's scenarios).
-- [ ] `stress` the eval world runs serve and the stand-in is deleted (ENT-1c-ix).
+- [x] `authority` `nessa enterprise serve` and `nessa enterprise found` (ENT-1c-vi, ENTORG-025); the embedded enterprise of one on the gateway's SQL store is E3's first pull request (contracts section 2).
+- [x] `authority` serve finishes leaves when they are due, under the lease (ENT-1c-vii, ENTORG-020's scenarios).
+- [x] `stress` the eval world runs serve and the stand-in is deleted (ENT-1c-ix).
 - [x] `contracts` the contracts every remaining E1 piece builds against: caller proof, invite token and fingerprint, the organization ports' move and their one answer mapping, the `nessa enterprise` commands, the rotation audit entry, serve's eval surface, and the product methods for invite, join, admins, people and the directory (contracts sections 2, 5, 6, 7 and 10, PR ENT-1c-c).
 - [x] `authority` caller proof: domain, vectors and model `CallerProof` (ENT-1c-ii-b, ENTORG-027).
-- [ ] `authority` the caller proof on the wire, checked by `CallerCheck` (ENT-1c-iii, ENTORG-022).
-- [ ] `authority` invite token, its fingerprint, `InviteRef` and the view's TLS roots (ENT-1c-iv, ENTORG-023).
-- [ ] `org-link` the organization ports move into `nessa-enterprise` with one answer mapping, the join port and the served client (ENT-1c-v, ENTORG-024).
+- [x] `authority` the caller proof on the wire, checked by `CallerCheck` (ENT-1c-iii, ENTORG-022).
+- [x] `authority` invite token, its fingerprint, `InviteRef` and the view's TLS roots (ENT-1c-iv, ENTORG-023).
+- [x] `org-link` the organization ports move into `nessa-enterprise` with one answer mapping, the join port and the served client (ENT-1c-v, ENTORG-024).
 - [ ] `org-link` the organization's journal records each authority key rotation its view cache follows (from, to); until then the gateway logs it (ENT-2d).
 - [x] `org-link-cache` the view cache, the maximum-age gate, `SiblingTrust.vouches`, the link's refresh and `enterprise.status` from the gateway's embedded enterprise of one (E2, PR ENT-2b). A gateway without native enrollment has no organization key yet, so it answers `enterprise_not_configured`; scenario fresh-local-gateway stays open until the gateway key is restored outside native enrollment.
 - [x] `org-link` publication, `org.policy.*` and `enterprise.leave` from the organization side over the in-process authority (ENT-2c).
 - [ ] `org-link` a team newly asked for by an offer reaches the enterprise only at the next registry write, because the publication revision is the registry revision; no gateway sends team offers yet, so fix it with the first that does (ENT-5).
 - [ ] `org-link` after a finished leave the link follows its organization into the new enterprise of one (pins it, publishes there); until then the held view stays at Leaving. Only a served enterprise can be left, so this lands with ENT-2d's join, which pins a new enterprise the same way.
-- [ ] `org-link` join from the organization side and the served-authority feed and apply port (ENT-2d, after ENT-1c's client and invite token).
+- [x] `org-link` join, repin, invite inspection, open invites, and admin relay over `ServedAuthority` and `InProcessAdmin` (ENT-2d, ENTORG-028).
 - [ ] `org-link` `enterprise.status` reads the caller's role from the enterprise record once the view names enterprise admins (E3); until then an enterprise of one's role is the organization role.
 - [x] `desktop` Settings › Enterprise reads `enterprise.status` and your organization's page changes its rule and leaves (E6b, ENTORG-015); the other changes come with the methods of ENT-2d, ENT-3, ENT-4 and ENT-5.
 - [x] `desktop` join, invite, invited, people and admins screens against contracts section 7 (ENT-6b, ENTORG-028..031), behind the `EnterpriseAdmin` port.
@@ -243,6 +258,41 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   another organization or a missing enterprise, and admin callers sometimes
   act on a missing enterprise, so routing by a named organization or taking
   the actor from anything but the caller fails the property.
+- ENTORG-022: `spec_entorg_022_*` in `crates/nessa-enterprise/tests/served.rs`
+  run `ServedCallerCheck` over the in-memory authority with real Ed25519
+  statement signatures (`NativeIdentity` + `StatementSigner`), distinct channel
+  hashes, and a fake `AdminSessions` verifier, covering missing/mismatched
+  proofs, wrong channel/authority/key/org, expiry, nonce replay within a term,
+  join signed by the held enterprise of one versus acceptance keys or no holder,
+  admin token intent/issuer/membership checks, and replayed write after a new
+  term answering `Unchanged`. `tests/wire.rs` and
+  `scripts/enterprise-vectors.test.mjs` hold the request frame and request
+  digest vectors on both sides.
+- ENTORG-023: `spec_entorg_023_*` in `crates/nessa-enterprise/tests/invite_token.rs`
+  cover invite token round-trip, strict decoding (duplicate keys, extra fields,
+  wrong version, out-of-bounds), key pinning and rotation following through
+  `receive`, `AuthorityCalls` returning `Answer::Invited` and resolving
+  `InviteRef` on withdrawal, fingerprint sensitivity to key/root/enterprise,
+  and signed views carrying `authorityTlsRoots` and open `invites` by
+  `InviteRef`; `tests/wire.rs` and `scripts/enterprise-vectors.test.mjs` verify
+  the shared `inviteTokens` vectors in Rust and Node.
+- ENTORG-024: `spec_entorg_024_*` in `crates/nessa-enterprise/tests/served.rs`
+  run `ServedAuthority` over a loopback mTLS server (using `served::tls` with
+  rcgen certificates and `ServedCallerCheck`) and verify identical answer
+  mapping to `InProcessApply`/`InProcessFeed` (which share the same mapping
+  functions over `AuthorityCalls::answer`), unreachable on transport/TLS/malformed
+  faults, busy after retries, holder-gone-after-lookup unreachable, unauthenticated
+  refused, invite-token pinning, wrong TLS root rejected, and `JoinTarget` mapping.
+- ENTORG-025: `spec_entorg_025_*` in `crates/nessa-enterprise/tests/serve_authority.rs`
+  run `serve_on` over fenced `SqlEnterpriseStore` (SQLite) and persistent
+  `AuthoritySigner::ensure` keyrings with mTLS client certificates, verifying
+  record/audit/key persistence across restart, deposed replica refusal and
+  zero writes under both the SQL epoch fence and lease-loss flag, standby
+  takeover at a higher epoch, found-once refusal on duplicate enterprise id,
+  views signed by the persistent keyring, raw HTTP 400 on undecodable frames,
+  HTTP 200 error frames for `unauthenticated`/`forbidden`/`unavailable`, mTLS
+  rejection of untrusted client certs, and `OidcAdminSessions` nonce, `azp`,
+  `nbf`, and 10-minute `iat` verification.
 - ENTORG-027: model `CallerProof`
   (`docs/state/services/enterprise/caller-proof.md`; probe
   `scripts/state-docs/probes/caller-proof.mjs`: each of the seven controls
@@ -254,6 +304,14 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   vectors in Node. The statement that carries the claim is nessa-auth's
   `StatementKind::EnterpriseCall` (at most 60 seconds), checked in
   `adapters/org_statement_tests.rs`. The check itself runs from ENT-1c-iii.
+- ENTORG-028: `spec_entorg_028_*` in `crates/nessa-enterprise/tests/served.rs`
+  (every row of contracts section 5's admin relay mapping table, plus mTLS
+  `ServedAuthority::relay_admin`), `crates/nessa-gateway/src/enterprise/link_tests.rs`
+  (`inspect_invite` offline decode & fingerprint, `join` accept/repin/refresh,
+  `repin` same-enterprise guard, `invites` from held view, `prepare_admin`
+  nonce for served vs null for of-one, and `relay_admin`), and
+  `crates/nessa-server/src/composition/enterprise_link.rs`
+  (`served` refuses `NESSA_IDENTITY_*` settings at start).
 - ENTORG-019: `spec_entorg_019_*` in `link_tests.rs` (a fake registry fence
   records that every call of a leave ran while it was held; the finished leave
   is read from the enterprise of one it made);

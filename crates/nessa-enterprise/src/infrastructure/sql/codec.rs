@@ -1,8 +1,9 @@
 use crate::domain::{
     Acceptance, Actor, AdminSet, Admins, AuditCause, AuditEntry, AuditOutcome, Change,
-    EnterpriseId, EnterpriseName, EnterpriseRecord, ImpossibleAudit, Invite, InviteId, InviteState,
-    Milliseconds, OrgName, OrgRow, OrgState, Permission, PersonId, PersonRecord, Recovery, Refusal,
-    ShareSubject, Standing, VerifiedEmail, MAX_ENTERPRISE_ADMINS,
+    DirectoryState, EnterpriseId, EnterpriseName, EnterpriseRecord, FeedCursor, ImpossibleAudit,
+    Invite, InviteId, InviteState, ListedPerson, Milliseconds, OrgName, OrgRow, OrgState,
+    Permission, PersonId, PersonRecord, ProviderRole, Recovery, Refusal, ShareSubject, Standing,
+    VerifiedEmail, MAX_ENTERPRISE_ADMINS,
 };
 use crate::infrastructure::wire::{
     acceptance_of, binding, counter, domain, identity, instant, milliseconds, org_keys,
@@ -50,7 +51,7 @@ struct StoredOrg {
 struct StoredInvite {
     id: String,
     organization_name: String,
-    issued_by: String,
+    issued_by: Option<String>,
     expires_at_ms: u64,
     state: String,
 }
@@ -60,10 +61,31 @@ struct StoredInvite {
 struct StoredPerson {
     id: String,
     bindings: Vec<WireBinding>,
+    provider_listed: bool,
+    provider_role: Option<String>,
+    provider_email: Option<String>,
+    provider_name: String,
+    admin_standing: String,
+    admin_name: Option<String>,
+    changed_at: u64,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredDirectory {
+    cursor: Option<String>,
+    resynced_at_ms: Option<u64>,
+    caught_up: bool,
+}
+
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct StoredListedPerson {
+    binding: WireBinding,
+    provider_role: Option<String>,
     email: Option<String>,
     display_name: String,
-    standing: String,
-    changed_at: u64,
+    minted: String,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -91,6 +113,7 @@ struct StoredRecord {
     admins: StoredAdmins,
     revision: u64,
     identity: WireIdentity,
+    directory: StoredDirectory,
     policy: WirePolicy,
     orgs: Vec<StoredOrg>,
     invites: Vec<StoredInvite>,
@@ -160,6 +183,29 @@ enum StoredChange {
     },
     SetIdentity {
         identity: WireIdentity,
+    },
+    SetOwnIdentity {
+        identity: WireIdentity,
+    },
+    #[serde(rename_all = "camelCase")]
+    SyncPerson {
+        binding: WireBinding,
+        listed: bool,
+        provider_role: Option<String>,
+        email: Option<String>,
+        display_name: String,
+        cursor: Option<String>,
+        minted: String,
+    },
+    #[serde(rename_all = "camelCase")]
+    Resync {
+        listed: Vec<StoredListedPerson>,
+        cursor: Option<String>,
+        taken_at_ms: u64,
+    },
+    #[serde(rename_all = "camelCase")]
+    SetDirectoryCaughtUp {
+        caught_up: bool,
     },
     SetAdmins {
         admins: Vec<String>,
@@ -363,11 +409,28 @@ fn stored_person(person: &PersonRecord) -> StoredPerson {
     StoredPerson {
         id: text(&person.id),
         bindings: person.bindings.iter().map(wire_binding).collect(),
-        email: person.email.as_ref().map(text),
-        display_name: text(&person.display_name),
-        standing: person.standing.as_str().to_owned(),
+        provider_listed: person.provider_listed,
+        provider_role: person.provider_role.map(|role| role.as_str().to_owned()),
+        provider_email: person.provider_email.as_ref().map(text),
+        provider_name: text(&person.provider_name),
+        admin_standing: person.admin_standing.as_str().to_owned(),
+        admin_name: person.admin_name.as_ref().map(text),
         changed_at: person.changed_at.get(),
     }
+}
+
+fn provider_role(value: Option<String>) -> Decoded<Option<ProviderRole>> {
+    value
+        .map(|raw| parse_enum(&ProviderRole::ALL, &raw, ProviderRole::as_str))
+        .transpose()
+        .map_err(CodecError::from)
+}
+
+fn feed_cursor(value: Option<String>) -> Decoded<Option<FeedCursor>> {
+    value
+        .map(|raw| domain(FeedCursor::new(raw)))
+        .transpose()
+        .map_err(CodecError::from)
 }
 
 fn person(stored: StoredPerson) -> Decoded<PersonRecord> {
@@ -378,9 +441,12 @@ fn person(stored: StoredPerson) -> Decoded<PersonRecord> {
             .into_iter()
             .map(binding)
             .collect::<Result<_, _>>()?,
-        email: email(stored.email)?,
-        display_name: person_name(stored.display_name)?,
-        standing: parse_enum(&Standing::ALL, &stored.standing, Standing::as_str)?,
+        provider_listed: stored.provider_listed,
+        provider_role: provider_role(stored.provider_role)?,
+        provider_email: email(stored.provider_email)?,
+        provider_name: person_name(stored.provider_name)?,
+        admin_standing: parse_enum(&Standing::ALL, &stored.admin_standing, Standing::as_str)?,
+        admin_name: stored.admin_name.map(person_name).transpose()?,
         changed_at: revision(stored.changed_at)?,
     })
 }
@@ -399,6 +465,15 @@ fn stored_record(record: &EnterpriseRecord) -> StoredRecord {
         },
         revision: record.revision.get(),
         identity: wire_identity(&record.identity),
+        directory: StoredDirectory {
+            cursor: record
+                .directory
+                .cursor
+                .as_ref()
+                .map(|cursor| cursor.as_str().to_owned()),
+            resynced_at_ms: record.directory.resynced_at_ms.map(Milliseconds::get),
+            caught_up: record.directory.caught_up,
+        },
         policy: wire_policy(record.policy),
         orgs: record
             .orgs
@@ -418,7 +493,7 @@ fn stored_record(record: &EnterpriseRecord) -> StoredRecord {
             .map(|invite| StoredInvite {
                 id: text(&invite.id),
                 organization_name: text(&invite.organization_name),
-                issued_by: text(&invite.issued_by),
+                issued_by: invite.issued_by.as_ref().map(text),
                 expires_at_ms: invite.expires_at_ms,
                 state: invite.state.as_str().to_owned(),
             })
@@ -481,7 +556,7 @@ fn record(stored: StoredRecord) -> Decoded<EnterpriseRecord> {
                 Invite {
                     id,
                     organization_name: domain(OrgName::new(invite.organization_name))?,
-                    issued_by: person_id(invite.issued_by)?,
+                    issued_by: invite.issued_by.map(person_id).transpose()?,
                     expires_at_ms: milliseconds(invite.expires_at_ms)?,
                     state: parse_enum(&InviteState::ALL, &invite.state, InviteState::as_str)?,
                 },
@@ -545,6 +620,11 @@ fn record(stored: StoredRecord) -> Decoded<EnterpriseRecord> {
         },
         revision: revision(stored.revision)?,
         identity: identity(stored.identity)?,
+        directory: DirectoryState {
+            cursor: feed_cursor(stored.directory.cursor)?,
+            resynced_at_ms: stored.directory.resynced_at_ms.map(instant).transpose()?,
+            caught_up: stored.directory.caught_up,
+        },
         policy: policy(&stored.policy),
         orgs,
         invites,
@@ -636,6 +716,47 @@ fn stored_change(change: &Change) -> StoredChange {
         },
         Change::SetIdentity { identity } => StoredChange::SetIdentity {
             identity: wire_identity(identity),
+        },
+        Change::SetOwnIdentity { identity } => StoredChange::SetOwnIdentity {
+            identity: wire_identity(identity),
+        },
+        Change::SyncPerson {
+            binding,
+            listed,
+            provider_role,
+            email,
+            display_name,
+            cursor,
+            minted,
+        } => StoredChange::SyncPerson {
+            binding: wire_binding(binding),
+            listed: *listed,
+            provider_role: provider_role.map(|role| role.as_str().to_owned()),
+            email: email.as_ref().map(text),
+            display_name: text(display_name),
+            cursor: cursor.as_ref().map(|cursor| cursor.as_str().to_owned()),
+            minted: text(minted),
+        },
+        Change::Resync {
+            listed,
+            cursor,
+            taken_at_ms,
+        } => StoredChange::Resync {
+            listed: listed
+                .iter()
+                .map(|entry| StoredListedPerson {
+                    binding: wire_binding(&entry.binding),
+                    provider_role: entry.provider_role.map(|role| role.as_str().to_owned()),
+                    email: entry.email.as_ref().map(text),
+                    display_name: text(&entry.display_name),
+                    minted: text(&entry.minted),
+                })
+                .collect(),
+            cursor: cursor.as_ref().map(|cursor| cursor.as_str().to_owned()),
+            taken_at_ms: taken_at_ms.get(),
+        },
+        Change::SetDirectoryCaughtUp { caught_up } => StoredChange::SetDirectoryCaughtUp {
+            caught_up: *caught_up,
         },
         Change::SetAdmins { admins } => StoredChange::SetAdmins {
             admins: ids(admins.people()),
@@ -734,6 +855,49 @@ fn change(stored: StoredChange) -> Decoded<Change> {
         StoredChange::SetIdentity { identity: wire } => Change::SetIdentity {
             identity: identity(wire)?,
         },
+        StoredChange::SetOwnIdentity { identity: wire } => Change::SetOwnIdentity {
+            identity: identity(wire)?,
+        },
+        StoredChange::SyncPerson {
+            binding: wire,
+            listed,
+            provider_role: stored_role,
+            email: stored_email,
+            display_name,
+            cursor,
+            minted,
+        } => Change::SyncPerson {
+            binding: binding(wire)?,
+            listed,
+            provider_role: provider_role(stored_role)?,
+            email: email(stored_email)?,
+            display_name: person_name(display_name)?,
+            cursor: feed_cursor(cursor)?,
+            minted: person_id(minted)?,
+        },
+        StoredChange::Resync {
+            listed,
+            cursor,
+            taken_at_ms,
+        } => Change::Resync {
+            listed: listed
+                .into_iter()
+                .map(|entry| {
+                    Ok(ListedPerson {
+                        binding: binding(entry.binding)?,
+                        provider_role: provider_role(entry.provider_role)?,
+                        email: email(entry.email)?,
+                        display_name: person_name(entry.display_name)?,
+                        minted: person_id(entry.minted)?,
+                    })
+                })
+                .collect::<Decoded<Vec<_>>>()?,
+            cursor: feed_cursor(cursor)?,
+            taken_at_ms: instant(taken_at_ms)?,
+        },
+        StoredChange::SetDirectoryCaughtUp { caught_up } => {
+            Change::SetDirectoryCaughtUp { caught_up }
+        }
         StoredChange::SetAdmins { admins: named } => Change::SetAdmins {
             admins: domain(AdminSet::new(admins(named)?))?,
         },
@@ -1031,6 +1195,11 @@ mod tests {
                 client: ClientId::new("nessa").unwrap(),
                 membership: MembershipSource::Feed,
             },
+            directory: DirectoryState {
+                cursor: Some(FeedCursor::new("cur-1").unwrap()),
+                resynced_at_ms: Some(Milliseconds::new(500).unwrap()),
+                caught_up: true,
+            },
             policy: OrgPolicy {
                 directory: Directory::Hidden,
                 sharing_out: Sharing::On,
@@ -1065,7 +1234,7 @@ mod tests {
                 Invite {
                     id: InviteId::new("inv-1").unwrap(),
                     organization_name: OrgName::new("Org three").unwrap(),
-                    issued_by: pid(1),
+                    issued_by: Some(pid(1)),
                     expires_at_ms: 1_000,
                     state: InviteState::Withdrawn,
                 },
@@ -1130,6 +1299,34 @@ mod tests {
                     membership: MembershipSource::Roster,
                 },
             },
+            Change::SetOwnIdentity {
+                identity: IdentitySource {
+                    issuer: Issuer::new("https://own.example").unwrap(),
+                    client: ClientId::new("nessa").unwrap(),
+                    membership: MembershipSource::Roster,
+                },
+            },
+            Change::SyncPerson {
+                binding: bound("sub-1"),
+                listed: true,
+                provider_role: Some(ProviderRole::Admin),
+                email: Some(VerifiedEmail::parse("one@example.com").unwrap()),
+                display_name: PersonName::new("One").unwrap(),
+                cursor: Some(FeedCursor::new("cur-2").unwrap()),
+                minted: pid(1),
+            },
+            Change::Resync {
+                listed: vec![ListedPerson {
+                    binding: bound("sub-1"),
+                    provider_role: Some(ProviderRole::Member),
+                    email: Some(VerifiedEmail::parse("one@example.com").unwrap()),
+                    display_name: PersonName::new("One").unwrap(),
+                    minted: pid(1),
+                }],
+                cursor: Some(FeedCursor::new("cur-3").unwrap()),
+                taken_at_ms: Milliseconds::new(900).unwrap(),
+            },
+            Change::SetDirectoryCaughtUp { caught_up: true },
             Change::SetAdmins {
                 admins: AdminSet::new(BTreeSet::from([pid(1), pid(2)])).unwrap(),
             },
@@ -1217,7 +1414,7 @@ mod tests {
                 Invite {
                     id,
                     organization_name: OrgName::new("Org").unwrap(),
-                    issued_by: pid(1),
+                    issued_by: Some(pid(1)),
                     expires_at_ms: 9,
                     state,
                 },
@@ -1277,7 +1474,7 @@ mod tests {
             assert!(record
                 .people
                 .values()
-                .any(|person| person.standing == standing));
+                .any(|person| person.standing() == standing));
         }
         let bytes = encode_record(&record).unwrap();
         assert_eq!(decode_record(&bytes).unwrap(), record);

@@ -1,5 +1,7 @@
 use super::keys::{device, kept, POLICY, VIEW_DOMAIN};
-use crate::application::{EnterpriseSigner, SignedView, SignerFault};
+use crate::application::{
+    EnterpriseSigner, KeyRotated, KeyRotator, RotateAttempt, SignedView, SignerFault,
+};
 use crate::domain::{AuthorityRotation, EnterpriseView};
 use crate::infrastructure::wire::view_bytes;
 use async_trait::async_trait;
@@ -11,15 +13,6 @@ use nessa_secrets::application::{
 use nessa_secrets::infrastructure::{MemoryKeyWrap, MemorySealedRows};
 use nessa_secrets::ScopeClass;
 use std::sync::Arc;
-
-#[must_use]
-#[derive(Clone, Copy, Debug, Eq, PartialEq)]
-pub struct KeyRotated {
-    pub epoch: Epoch,
-    pub rotation: AuthorityRotation,
-    pub before: u64,
-    pub after: u64,
-}
 
 pub struct AuthoritySigner {
     keyring: RotatingSigner,
@@ -65,6 +58,31 @@ impl AuthoritySigner {
         Ok(device(&self.keyring.keyring()?.public()))
     }
 
+    pub fn snapshot(&self) -> Result<(DeviceKey, Vec<AuthorityRotation>), SignerError> {
+        let keyring = self.keyring.keyring()?;
+        let current = device(&keyring.public());
+        let rotations = keyring
+            .rotations()
+            .iter()
+            .map(|rotation| AuthorityRotation {
+                from: device(&rotation.from),
+                to: device(&rotation.to),
+            })
+            .collect();
+        Ok((current, rotations))
+    }
+
+    pub fn kept_rotations(&self) -> Result<Vec<AuthorityRotation>, SignerError> {
+        Ok(self.snapshot()?.1)
+    }
+
+    pub fn rotator(self: &Arc<Self>, epoch: Epoch) -> SignerRotator {
+        SignerRotator {
+            signer: Arc::clone(self),
+            epoch,
+        }
+    }
+
     pub fn rotate(
         &self,
         epoch: Epoch,
@@ -83,6 +101,44 @@ impl AuthoritySigner {
             }),
             Rotated::Moved => None,
         })
+    }
+}
+
+pub struct SignerRotator {
+    signer: Arc<AuthoritySigner>,
+    epoch: Epoch,
+}
+
+fn map_signer_error(error: SignerError) -> RotateAttempt {
+    match error {
+        SignerError::Deposed => RotateAttempt::Deposed,
+        SignerError::Damaged(_)
+        | SignerError::Missing
+        | SignerError::Contended
+        | SignerError::Store(_) => RotateAttempt::Unavailable,
+    }
+}
+
+#[async_trait]
+impl KeyRotator for SignerRotator {
+    async fn snapshot(&self) -> Result<(DeviceKey, Vec<AuthorityRotation>), RotateAttempt> {
+        let signer = Arc::clone(&self.signer);
+        tokio::task::spawn_blocking(move || signer.snapshot())
+            .await
+            .map_err(|_| RotateAttempt::Unavailable)?
+            .map_err(map_signer_error)
+    }
+
+    async fn rotate(&self, from: &DeviceKey) -> RotateAttempt {
+        let signer = Arc::clone(&self.signer);
+        let epoch = self.epoch;
+        let from = *from;
+        match tokio::task::spawn_blocking(move || signer.rotate(epoch, &from)).await {
+            Ok(Ok(Some(rotated))) => RotateAttempt::Rotated(rotated),
+            Ok(Ok(None)) => RotateAttempt::Moved,
+            Ok(Err(error)) => map_signer_error(error),
+            Err(_) => RotateAttempt::Unavailable,
+        }
     }
 }
 

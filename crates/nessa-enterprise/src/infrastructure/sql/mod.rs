@@ -350,11 +350,33 @@ impl SqlEnterpriseStore {
             }
         }
     }
+
+    #[cfg(feature = "eval")]
+    pub async fn enterprise_ids(&self) -> StoreRead<Vec<EnterpriseId>> {
+        self.blocking(move |store| {
+            store.read(|tx| {
+                tx.query(
+                    "SELECT enterprise FROM enterprise_ids ORDER BY enterprise",
+                    params![],
+                )?
+                .iter()
+                .map(|row| {
+                    EnterpriseId::new(row.get::<String>(0)?)
+                        .map_err(|error| SqlError::Conversion(error.to_string()))
+                })
+                .collect()
+            })
+        })
+        .await
+    }
 }
 
 #[async_trait]
 impl EnterpriseStore for SqlEnterpriseStore {
     async fn found(&self, record: EnterpriseRecord, actor: &Actor) -> StoreAnswer {
+        if nessa_eval_control::flag(nessa_eval_control::Flag::EnterpriseStoreUnavailable) {
+            return StoreAnswer::Unavailable;
+        }
         let actor = actor.clone();
         let clock = self.clock.clone();
         self.blocking(move |store| {
@@ -387,6 +409,9 @@ impl EnterpriseStore for SqlEnterpriseStore {
         change: &Change,
         facts: StoreFacts<'_>,
     ) -> StoreAnswer {
+        if nessa_eval_control::flag(nessa_eval_control::Flag::EnterpriseStoreUnavailable) {
+            return StoreAnswer::Unavailable;
+        }
         let enterprise = enterprise.clone();
         let change = change.clone();
         let facts = Facts {
@@ -447,6 +472,28 @@ impl EnterpriseStore for SqlEnterpriseStore {
                 )?
                 .map(|row| decode_record(&row.get::<Vec<u8>>(0)?).map_err(corrupt))
                 .transpose()
+            })
+        })
+        .await
+    }
+
+    async fn leaving(
+        &self,
+    ) -> StoreRead<Vec<(EnterpriseId, OrganizationId, crate::domain::Milliseconds)>> {
+        self.blocking(move |store| {
+            store.read(|tx| {
+                let rows = tx.query("SELECT body FROM enterprise_records", params![])?;
+                let mut out = Vec::new();
+                for record in decoded(&rows)? {
+                    for row in record.orgs() {
+                        if row.state() == crate::domain::OrgState::Leaving {
+                            if let Some(due) = row.leave_due_at_ms() {
+                                out.push((record.id().clone(), row.organization().clone(), due));
+                            }
+                        }
+                    }
+                }
+                Ok(out)
             })
         })
         .await

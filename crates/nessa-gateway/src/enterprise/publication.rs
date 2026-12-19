@@ -95,7 +95,11 @@ pub fn listed_as_ours(
 ) -> BTreeMap<Binding, PersonId> {
     view.people()
         .iter()
-        .filter(|person| view.is_member(person.id(), organization))
+        .filter(|person| {
+            view.is_member(person.id(), organization)
+                || view.is_carried(person.id())
+                || view.of_one()
+        })
         .flat_map(|person| {
             person
                 .bindings()

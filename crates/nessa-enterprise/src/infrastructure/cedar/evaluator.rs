@@ -137,7 +137,13 @@ impl CedarEnterprisePolicy {
             .collect::<Result<Vec<_>, _>>()?;
         Entity::new(
             uid("NessaEnterprise::Enterprise", record.id().as_str())?,
-            HashMap::from([("admins".to_owned(), RestrictedExpression::new_set(admins))]),
+            HashMap::from([
+                ("admins".to_owned(), RestrictedExpression::new_set(admins)),
+                (
+                    "ofOne".to_owned(),
+                    RestrictedExpression::new_bool(record.is_of_one()),
+                ),
+            ]),
             HashSet::new(),
         )
         .map_err(|error| Unavailable::at("the enterprise", error))
