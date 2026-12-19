@@ -30,7 +30,7 @@ sources:
   - src/desktop/workspace/ui/transcript/transcript.tsx
   - src/desktop/workspace/ui/panes/conversation.tsx
 diagramLinks: {}
-sourceRevision: "1360ec13ff3971866d64bb97880cc651c17294e7"
+sourceRevision: "2726134cd19f3d964d4f2cfdc342fd92650885b3"
 ---
 
 # Show the agent's plan in the chat
