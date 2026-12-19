@@ -76,6 +76,7 @@ import { probes as browserCookieHelper } from "./probes/browser-cookie-helper.mj
 import { probes as placesScreen } from "./probes/places-screen.mjs"
 import { probes as desktopCatalogFollow } from "./probes/desktop-catalog-follow.mjs"
 import { probes as decisionReads } from "./probes/decision-reads.mjs"
+import { probes as decisionAnswerHold } from "./probes/decision-answer-hold.mjs"
 import { probes as orgOfferKeeper } from "./probes/org-offer-keeper.mjs"
 import { probes as teammateReach } from "./probes/teammate-reach.mjs"
 import { probes as sharedReach } from "./probes/shared-reach.mjs"
@@ -135,6 +136,7 @@ import { probes as sandboxRunner } from "./probes/sandbox-runner.mjs"
 import { probes as sandboxRuns } from "./probes/sandbox-runs.mjs"
 import { probes as hostedRestore } from "./probes/hosted-restore.mjs"
 import { probes as costLimits } from "./probes/cost-limits.mjs"
+import { probes as decisionSettlement } from "./probes/decision-settlement.mjs"
 import { probes as usageReconcile } from "./probes/usage-reconcile.mjs"
 import { probes as cellRouting } from "./probes/cell-routing.mjs"
 import { probes as tenancyRow } from "./probes/tenancy-row.mjs"
@@ -165,6 +167,7 @@ import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
 import { probes as desktopFailureToasts } from "./probes/desktop-failure-toasts.mjs"
+import { probes as menuBarPanelApp } from "./probes/menu-bar-panel-app.mjs"
 
 const probes = [
   ...desktop,
@@ -237,6 +240,7 @@ const probes = [
   ...placesScreen,
   ...desktopCatalogFollow,
   ...decisionReads,
+  ...decisionAnswerHold,
   ...orgOfferKeeper,
   ...teammateReach,
   ...sharedReach,
@@ -296,6 +300,7 @@ const probes = [
   ...sandboxRuns,
   ...hostedRestore,
   ...costLimits,
+  ...decisionSettlement,
   ...usageReconcile,
   ...cellRouting,
   ...tenancyRow,
@@ -328,6 +333,7 @@ const probes = [
   ...desktopAgentRuntimes,
   ...desktopAgentEnable,
   ...desktopFailureToasts,
+  ...menuBarPanelApp,
 ]
 const USAGE =
   "node scripts/state-docs/probe-models.mjs [--install] [--jobs=<n>] [--registered | --page=<id>...]"

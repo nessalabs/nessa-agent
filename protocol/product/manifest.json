@@ -713,6 +713,12 @@
       "lane": "requests",
       "result": "AppsUninstallResult"
     },
+    "apps.setMounted": {
+      "params": "AppsSetMountedParams",
+      "grant": "credential.manage",
+      "lane": "requests",
+      "result": "AppsSetMountedResult"
+    },
     "apps.issueCredential": {
       "params": "AppsIssueCredentialParams",
       "grant": "credential.manage",

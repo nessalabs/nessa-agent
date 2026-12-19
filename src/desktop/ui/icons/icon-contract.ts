@@ -69,6 +69,7 @@ const desktopRoles = [
   "channel",
   "privateChannel",
   "needsYou",
+  "ownWords",
   "failed",
   "archive",
   "delete",

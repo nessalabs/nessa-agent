@@ -614,22 +614,29 @@ mod tests {
                 Decision::Deny,
             ));
         }
-        rows.push(Row::new(
-            "owner grant browser_read for one site",
-            Ask {
-                who: RulePrincipal::Owner,
-                change: RuleChange::Grant,
-                tool: "browser_read",
-                site: wiki,
-            },
-            Decision::Allow,
-        ));
-        for tool in [
-            "browser_tabs",
-            "browser_screenshot",
-            "browser_navigate",
-            "browser_act",
-        ] {
+        for tool in ["browser_read", "browser_navigate", "browser_act"] {
+            rows.push(Row::new(
+                format!("owner grant {tool} for one site"),
+                Ask {
+                    who: RulePrincipal::Owner,
+                    change: RuleChange::Grant,
+                    tool,
+                    site: wiki,
+                },
+                Decision::Allow,
+            ));
+            rows.push(Row::new(
+                format!("a shared user grants {tool} for one site"),
+                Ask {
+                    who: RulePrincipal::Grant,
+                    change: RuleChange::Grant,
+                    tool,
+                    site: wiki,
+                },
+                Decision::Deny,
+            ));
+        }
+        for tool in ["browser_tabs", "browser_screenshot"] {
             rows.push(Row::new(
                 format!("owner grant {tool} for one site"),
                 Ask {

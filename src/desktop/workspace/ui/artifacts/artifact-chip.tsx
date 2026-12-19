@@ -25,7 +25,11 @@ export function ArtifactChips({
   files: readonly FilePart[]
 }) {
   return (
-    <div className="artifact-chips" data-artifact-chips="">
+    <div
+      className="artifact-chips"
+      data-artifact-chips=""
+      data-grouped={files.length > 1 ? "" : undefined}
+    >
       {files.map((file, index) => (
         <ArtifactChip key={`${file.digest}:${index}`} sessionId={sessionId} file={file} />
       ))}

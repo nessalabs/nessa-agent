@@ -159,7 +159,7 @@ export default story(
             "active workspace is the joined organization",
           )
           const orgWorkspaceLabel = (
-            (await switcher.locator(".workspace-switcher-label").textContent()) ?? ""
+            (await switcher.locator(".gateway-switcher-label").textContent()) ?? ""
           ).trim()
           assert.ok(
             orgWorkspaceLabel.length > 0 && orgWorkspaceLabel !== "This Mac",
@@ -259,7 +259,7 @@ export default story(
           )
           assert.equal(
             (
-              (await switcher.locator(".workspace-switcher-label").textContent()) ?? ""
+              (await switcher.locator(".gateway-switcher-label").textContent()) ?? ""
             ).trim(),
             "This Mac",
             "workspace switcher displays This Mac",

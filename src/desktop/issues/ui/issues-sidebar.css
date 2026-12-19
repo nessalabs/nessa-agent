@@ -4,6 +4,7 @@
   --issues-side-gap: 10px;
   --issues-side-radius: 8px;
   --issues-side-icon: 15px;
+  --issues-side-slot: 22px;
   --issues-side-text: 13.5px;
   --issues-side-count: 11px;
   --issues-ask: oklch(0.52 0.09 228);
@@ -48,6 +49,19 @@
     [data-slot="sidebar-menu-item-row"] > [data-size]
   ).issues-side-row[data-active="true"] {
   font-weight: 400;
+}
+
+.workspace-sidebar
+  .issues-side
+  [data-slot="sidebar-menu-item-row"]:is(:hover, :has(:focus-visible)):has(
+    > [data-slot="sidebar-menu-item-trailing"][data-show-on-hover]
+  )
+  > .issues-side-row,
+.workspace-sidebar
+  .issues-side
+  [data-slot="sidebar-menu-item-row"]:is(:hover, :has(:focus-visible))
+  > .issues-side-row[data-space] {
+  padding-right: calc(var(--issues-side-pad) + var(--desktop-control-size));
 }
 
 .workspace-sidebar .issues-side [data-slot="sidebar-menu-item-trailing"] {
@@ -239,8 +253,8 @@
 .issues-side-slot {
   display: inline-grid;
   flex: none;
-  place-items: center;
-  width: var(--issues-side-icon);
+  place-items: center start;
+  width: var(--issues-side-slot);
   height: var(--issues-side-icon);
 }
 
@@ -282,4 +296,10 @@
 .issues-add {
   flex: none;
   gap: 6px;
+}
+
+.workspace-sidebar .issues-side .issues-side-row[data-state="open"] {
+  background: var(--sidebar-accent);
+  box-shadow: var(--desktop-menu-target-ring);
+  color: var(--sidebar-accent-foreground);
 }

@@ -1,12 +1,9 @@
 import { Input } from "@nessa-ui/react/input"
 import { useContext, useEffect, useId, useRef, useState } from "react"
-import type { AppReview, AppServerRuntime, InstalledApp } from "@nessa/client"
+import type { AppServerRuntime, InstalledApp } from "@nessa/client"
 import {
   confirmAppInstall,
-  handInstalledAppCredential,
   installedAppGrants,
-  installedAppHasCredential,
-  keepOnlyInstalledApps,
   onInstalledAppsChanged,
   openInstalledApp,
   placeInstalledApp,
@@ -15,7 +12,6 @@ import {
   setInstalledAppGrant,
   stopInstalledApp,
   type DesktopGrant,
-  type HostAppPackage,
   type InstalledAppGrants,
 } from "../../../host"
 import {
@@ -26,6 +22,12 @@ import {
   Toggle,
 } from "../../settings/ui/settings-controls"
 import { refusalWords } from "../adapters/installed-apps-gateway"
+import {
+  appMayRun,
+  appSignsIn,
+  handAppCredential,
+  openStandaloneApp,
+} from "../adapters/open-standalone-app"
 import { OutsideApps } from "./outside-apps"
 import { InstalledAppsContext } from "./installed-apps-context"
 
@@ -63,23 +65,24 @@ import { InstalledAppsContext } from "./installed-apps-context"
  */
 export function useInstallPage():
   ((appId: string, page: string) => Promise<boolean>) | undefined {
-  const { gateway, installable, requestId } = useContext(InstalledAppsContext)
+  const { gateway, installable, requestId, markChanged, refresh } =
+    useContext(InstalledAppsContext)
   if (!gateway || !installable) return undefined
   return async (appId, page) => {
     const { package: pkg, review } = await gateway.pageStarter(appId, "1.0.0", page)
     if (!(await confirmAppInstall(review, pkg))) return false
-    await gateway.install(pkg, review.digest, requestId())
+    markChanged()
+    try {
+      await gateway.install(pkg, review.digest, requestId())
+    } finally {
+      refresh()
+    }
     await stopInstalledApp(review.appId)
     await placeInstalledApp(review.appId, pkg, review.digest)
     await openInstalledApp(review.appId, pkg, review.digest)
     return true
   }
 }
-
-type Listing =
-  | { readonly kind: "reading" }
-  | { readonly kind: "unread" }
-  | { readonly kind: "ready"; readonly apps: readonly InstalledApp[] }
 
 /** What a new app is: a page, or a page with a server that runtime runs. */
 type Kind = "page" | AppServerRuntime
@@ -90,74 +93,46 @@ const KINDS: readonly { id: Kind; label: string }[] = [
   { id: "bun", label: "Bun server" },
 ]
 
-/** Whether `review`'s app runs a server that signs in to Nessa. */
-function signsIn(review: AppReview): boolean {
-  return review.server !== undefined && review.requestedCapabilities.length > 0
-}
-
 /** What happened last, said under the list. */
 type Said = { readonly tone: "problem"; readonly words: string }
 
 export function InstalledAppsTab() {
-  const { gateway, outsideKeys, requestId } = useContext(InstalledAppsContext)
-  const [listing, setListing] = useState<Listing>({ kind: "reading" })
+  const { gateway, outsideKeys, requestId, listing, refresh, markChanged, setMounted } =
+    useContext(InstalledAppsContext)
   const [running, setRunning] = useState<readonly string[]>([])
   const [busy, setBusy] = useState<string>()
   const [said, setSaid] = useState<Said>()
-  const [retry, setRetry] = useState(0)
   // Each change that finished, so an app's grants are read again after it.
   const [settled, setSettled] = useState(0)
   const [draft, setDraft] = useState("")
   const [kind, setKind] = useState<Kind>("page")
   const saidId = useId()
-  const revision = useRef(0)
-  // Changes started here, so a list read before one started is never used
-  // to remove launchers. A read a change starts comes after its gateway step.
-  const changes = useRef(0)
 
+  const initialListingKind = useRef(listing.kind)
   useEffect(() => {
-    if (!gateway) return
-    const current = ++revision.current
-    const since = changes.current
-    setListing({ kind: "reading" })
-    gateway.installed().then(
-      (apps) => {
-        if (current !== revision.current) return
-        setListing({ kind: "ready", apps })
-        // A launcher the gateway no longer lists goes: an uninstall that
-        // failed halfway, or one made from another client.
-        if (since === changes.current)
-          void keepOnlyInstalledApps(apps.map((app) => app.appId)).catch(() => undefined)
-      },
-      () => {
-        if (current === revision.current) setListing({ kind: "unread" })
-      },
-    )
-    return () => {
-      revision.current += 1
-    }
-  }, [gateway, retry])
+    if (initialListingKind.current !== "reading") refresh()
+  }, [refresh])
 
   useEffect(() => {
     let live = true
-    const refresh = () =>
+    const refreshRunning = () =>
       void runningInstalledApps().then((ids) => {
         if (live) setRunning(ids)
       })
-    refresh()
-    const stop = onInstalledAppsChanged(refresh)
+    refreshRunning()
+    const stop = onInstalledAppsChanged(refreshRunning)
     return () => {
       live = false
       void stop.then((unlisten) => unlisten())
     }
   }, [])
 
-  const reread = () => setRetry((value) => value + 1)
+  const reread = refresh
   const run = async (key: string, work: () => Promise<void>) => {
     if (busy) return
     setBusy(key)
     setSaid(undefined)
-    changes.current += 1
+    markChanged()
     try {
       await work()
     } catch (cause) {
@@ -190,29 +165,9 @@ export function InstalledAppsTab() {
       setDraft("")
       // Its launcher: an app of its own in Applications or the menu.
       await placeInstalledApp(review.appId, pkg, review.digest)
-      if (signsIn(review) && (await mayRun(review.appId)))
-        await handCredential(review.appId, pkg, review.digest)
+      if (appSignsIn(review) && (await appMayRun(review.appId)))
+        await handAppCredential(gateway, review.appId, pkg, review.digest, requestId)
     })
-
-  // The credential goes from the gateway to the app's launcher and nowhere
-  // else; issuing again ends the one before. An app opened from the Dock or
-  // menu while this ran started with the one issuing ended, so it starts
-  // again. An app's host reads the credential only once it holds its running
-  // lock, so one not running when asked after the hand reads the new one.
-  const handCredential = async (appId: string, pkg: HostAppPackage, digest: string) => {
-    if (!gateway) return
-    const issued = await gateway.issueCredential(appId, requestId())
-    await handInstalledAppCredential(appId, issued.credential, issued.expiresAt)
-    if ((await runningInstalledApps()).includes(appId)) {
-      await stopInstalledApp(appId)
-      await openInstalledApp(appId, pkg, digest)
-    }
-  }
-
-  // A credential is handed only to a program this computer lets run: the
-  // host refuses one otherwise, and says which apps it lets run.
-  const mayRun = async (appId: string) =>
-    (await installedAppGrants(appId)).granted.includes("localCode")
 
   // A switch answered by the host. Letting an app run its own program asks
   // first (the host's own dialog), then hands it a credential; stopping it
@@ -236,28 +191,15 @@ export function InstalledAppsTab() {
     const view = await setInstalledAppGrant(appId, request, on)
     if (request === "localCode" && on && gateway && view.granted.includes("localCode")) {
       const { package: pkg, review } = await gateway.read(appId)
-      if (signsIn(review)) await handCredential(appId, pkg, review.digest)
+      if (appSignsIn(review))
+        await handAppCredential(gateway, appId, pkg, review.digest, requestId)
     }
   }
 
   const open = (appId: string) =>
     run(`open:${appId}`, async () => {
       if (!gateway) return
-      const { package: pkg, review } = await gateway.read(appId)
-      await placeInstalledApp(appId, pkg, review.digest)
-      // One missing, or ending within a month, is issued again, but never
-      // under a server that is running: issuing ends the one it signed in
-      // with. The host is asked now, not the list drawn, since an app opened
-      // from the Dock shows here only after a moment. It is renewed on the
-      // Open after it stops.
-      if (
-        signsIn(review) &&
-        (await mayRun(appId)) &&
-        !(await installedAppHasCredential(appId)) &&
-        !(await runningInstalledApps()).includes(appId)
-      )
-        await handCredential(appId, pkg, review.digest)
-      await openInstalledApp(appId, pkg, review.digest)
+      await openStandaloneApp(gateway, appId, requestId)
     })
 
   // Stop ends the app and what it is doing: its window, and every chat it
@@ -354,6 +296,17 @@ export function InstalledAppsTab() {
                       {busy === `open:${app.appId}` ? "Opening…" : "Open"}
                     </RowAction>
                   )}
+                  <RowAction
+                    disabled={!!busy}
+                    onClick={() =>
+                      void run(`mount:${app.appId}`, async () => {
+                        await setMounted(app.appId, !app.mountedSidebar)
+                      })
+                    }
+                    data-installed-app-mount={app.appId}
+                  >
+                    {app.mountedSidebar ? "Unpin" : "Pin"}
+                  </RowAction>
                   <RowAction
                     icon="delete"
                     disabled={!!busy}

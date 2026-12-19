@@ -76,11 +76,8 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
-
-use crate::host;
-use crate::panel;
 
 /// A published release that is newer than the running build, as the panel
 /// describes it to somebody.
@@ -89,7 +86,7 @@ use crate::panel;
 /// the notes are the rest of it. `notes` is `None` when the manifest published
 /// none, which is the case that ships first — nothing fills the updater
 /// manifest's `notes` field yet.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Release {
     /// The version this build is running, which the tab reads from.
@@ -421,28 +418,8 @@ impl CheckOutcome for PanelOutcome {
     }
 
     fn announce(&self, release: &Release) {
-        // Kept before it is sent, and on purpose: a check can finish before the
-        // panel's page has loaded its listeners, and an update found while the
-        // panel is closed has to wait somewhere until it is next opened. The
-        // page asks for this on mount through [`available_update`], so the
-        // event is the live path and the slot is the durable one — both read
-        // the same single value.
         self.0.manage(Announced(release.clone()));
-        // Only the panel. Setup owns the whole screen when it is up and has no
-        // notice to show; sending this to every window would put an update
-        // event into a first-run surface that has nowhere to put it.
-        if let Err(error) = self
-            .0
-            .emit_to(panel::MAIN_WINDOW, host::UPDATE_AVAILABLE, release)
-        {
-            // Survivable: the panel asks for the same value when it next
-            // mounts, so a lost event costs the notice appearing now, not at
-            // all.
-            eprintln!(
-                "[nessa] could not tell the panel about {}: {error}",
-                release.version
-            );
-        }
+        crate::roles::publish_state(&self.0);
     }
 
     fn report_failure(&self, reason: &str) {
@@ -483,17 +460,6 @@ fn retain(app: &AppHandle, update: Update) {
         return;
     }
     app.manage(PendingUpdate(Mutex::new(Some(update))));
-}
-
-/// Takes what is in the slot, leaving it empty.
-///
-/// The whole of the single-flight rule: whoever gets the update installs it,
-/// and a second request finds nothing and starts nothing. Written out rather
-/// than inlined so the rule is a function a test can call — asserting it
-/// against a `Mutex<Option<_>>` a test built itself proves that `take` empties
-/// an `Option`, which was never in doubt.
-fn claim<T>(slot: &Mutex<Option<T>>) -> Option<T> {
-    slot.lock().ok().and_then(|mut held| held.take())
 }
 
 /// Puts one back where the next request will find it.
@@ -663,9 +629,13 @@ fn replaceable(executable: &Path) -> Replaceable {
 /// the panel is never opened, long before it does — so the event alone would
 /// lose the announcement. The page asks this once on mount and gets the same
 /// value the event carried.
-#[tauri::command]
-pub fn available_update(app: AppHandle) -> Option<Release> {
+pub fn announced(app: &AppHandle) -> Option<Release> {
     app.try_state::<Announced>().map(|state| state.0.clone())
+}
+
+pub fn installing(app: &AppHandle) -> bool {
+    app.try_state::<PendingUpdate>()
+        .is_some_and(|pending| pending.0.lock().is_ok_and(|held| held.is_none()))
 }
 
 /// How far a download has got.
@@ -673,7 +643,7 @@ pub fn available_update(app: AppHandle) -> Option<Release> {
 /// `total` is what the server declared, which it may not have: a response with
 /// no length is a real case, and the panel draws an unmeasured bar for it
 /// rather than inventing a percentage.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Downloaded {
     /// Bytes received so far.
@@ -754,6 +724,8 @@ fn begin_install<T>(
     simulated: Option<String>,
     executable: std::io::Result<PathBuf>,
     slot: Option<&Mutex<Option<T>>>,
+    asked: &str,
+    version: impl Fn(&T) -> &str,
 ) -> Result<T, NotInstalling> {
     if let Some(version) = simulated {
         return Err(NotInstalling::Tell(format!(
@@ -765,7 +737,22 @@ fn begin_install<T>(
     admits_install(executable).map_err(NotInstalling::Tell)?;
     let slot =
         slot.ok_or_else(|| NotInstalling::Tell("there is no update to install".to_string()))?;
-    claim(slot).ok_or(NotInstalling::AlreadyRunning)
+    claim_offered(slot, asked, version)
+}
+
+fn claim_offered<T>(
+    slot: &Mutex<Option<T>>,
+    asked: &str,
+    version: impl Fn(&T) -> &str,
+) -> Result<T, NotInstalling> {
+    let mut held = slot.lock().map_err(|_| NotInstalling::AlreadyRunning)?;
+    match held.as_ref().map(&version) {
+        None => Err(NotInstalling::AlreadyRunning),
+        Some(offered) if offered != asked => Err(NotInstalling::Tell(format!(
+            "{asked} is no longer the release on offer; {offered} is. Nothing was downloaded."
+        ))),
+        Some(_) => held.take().ok_or(NotInstalling::AlreadyRunning),
+    }
 }
 
 /// Why an install request did not start one.
@@ -802,8 +789,7 @@ impl NotInstalling {
 /// the screen rather than to stderr alone: the tab turns it into a plain
 /// statement and offers the retry this leaves possible, because the update goes
 /// back in its slot.
-#[tauri::command]
-pub fn install_update(app: AppHandle) {
+pub fn install(app: &AppHandle, asked: &str) {
     // Only the outside things are gathered here; what they mean is
     // `begin_install`, which is where the order and every refusal are tested.
     #[cfg(debug_assertions)]
@@ -818,12 +804,14 @@ pub fn install_update(app: AppHandle) {
         simulated,
         std::env::current_exe(),
         pending.as_ref().map(|state| &state.0),
+        asked,
+        |update| update.version.as_str(),
     ) {
         Ok(update) => update,
         // Said on screen, because the tab is there and somebody pressed the
         // control that opened it.
         Err(NotInstalling::Tell(reason)) => {
-            refuse(&app, &reason);
+            refuse(app, &reason);
             return;
         }
         // Not said: the tab is already showing the first request's progress,
@@ -877,14 +865,12 @@ fn refuse(app: &AppHandle, reason: &str) {
     // position of a bar and the next chunk redraws it; a lost refusal leaves a
     // tab saying it is downloading with nothing ever arriving to correct it,
     // and somebody asked for this install.
-    if let Err(error) = app.emit_to(panel::MAIN_WINDOW, host::UPDATE_FAILED, reason) {
-        tracing::warn!(
-            target: "nessa.retry",
-            command = "updater_install",
-            %error,
-            "the panel was not told"
-        );
-    }
+    crate::roles::to_panel(
+        app,
+        crate::app_link::ToPanel::UpdateFailed {
+            reason: reason.to_owned(),
+        },
+    );
 }
 
 /// The real installer: the plugin's own download-and-install, reporting what it
@@ -910,12 +896,13 @@ impl Installer for &PluginInstall {
                 // Survivable: a lost progress event costs one position of a
                 // bar. The install itself is unaffected, and the next chunk
                 // redraws it.
-                let _ = reporter.emit_to(
-                    panel::MAIN_WINDOW,
-                    host::UPDATE_PROGRESS,
-                    Downloaded {
-                        downloaded: received,
-                        total,
+                crate::roles::to_panel(
+                    &reporter,
+                    crate::app_link::ToPanel::UpdateProgress {
+                        progress: Downloaded {
+                            downloaded: received,
+                            total,
+                        },
                     },
                 );
             };
@@ -1109,22 +1096,26 @@ mod tests {
     /// test built, which would only prove that `take` empties an `Option`.
     #[test]
     fn a_second_request_while_installing_claims_nothing() {
-        let pending = Mutex::new(Some("the release"));
+        let pending = Mutex::new(Some(RELEASE));
 
-        assert_eq!(claim(&pending), Some("the release"));
-        assert_eq!(claim(&pending), None, "the download is not started twice");
+        assert_eq!(claim_offered(&pending, RELEASE, offered), Ok(RELEASE));
+        assert_eq!(
+            claim_offered(&pending, RELEASE, offered),
+            Err(NotInstalling::AlreadyRunning),
+            "the download is not started twice"
+        );
     }
 
     /// And a failure puts it back, so the retry finds the release that was
     /// found rather than nothing.
     #[test]
     fn a_retry_after_a_failure_finds_the_same_release() {
-        let pending = Mutex::new(Some("the release"));
+        let pending = Mutex::new(Some(RELEASE));
 
-        let taken = claim(&pending).expect("the first request takes it");
+        let taken = claim_offered(&pending, RELEASE, offered).expect("the first request takes it");
         refill(&pending, taken);
 
-        assert_eq!(claim(&pending), Some("the release"));
+        assert_eq!(claim_offered(&pending, RELEASE, offered), Ok(RELEASE));
     }
 
     /// Refilling replaces what is there rather than being ignored — the bug
@@ -1225,9 +1216,30 @@ mod tests {
         assert_eq!(replaceable(path), Replaceable::Loose);
     }
 
+    fn claim<T>(slot: &Mutex<Option<T>>) -> Option<T> {
+        slot.lock().ok().and_then(|mut held| held.take())
+    }
+
     /// A held release, as the host keeps one.
     fn holding(release: &'static str) -> Mutex<Option<&'static str>> {
         Mutex::new(Some(release))
+    }
+
+    const RELEASE: &str = "the release";
+
+    fn offered<'a>(release: &'a &str) -> &'a str {
+        release
+    }
+
+    #[test]
+    fn an_install_asked_for_another_release_is_refused_and_keeps_the_offer() {
+        let slot = holding("1.3.0");
+
+        let refused = begin_install(None, installed(), Some(&slot), "1.2.0", offered)
+            .expect_err("an older offer is not installed in place of the current one");
+
+        assert!(refused.told().contains("1.3.0"));
+        assert_eq!(claim(&slot), Some("1.3.0"));
     }
 
     /// An installed application, where an install is allowed to proceed.
@@ -1242,14 +1254,14 @@ mod tests {
     #[cfg(target_os = "macos")]
     #[test]
     fn an_install_from_an_installed_app_takes_the_release_once() {
-        let slot = holding("the release");
+        let slot = holding(RELEASE);
 
         assert_eq!(
-            begin_install(None, installed(), Some(&slot)),
+            begin_install(None, installed(), Some(&slot), RELEASE, offered),
             Ok("the release")
         );
         // The second request finds nothing, which is what stops two downloads.
-        assert!(begin_install(None, installed(), Some(&slot)).is_err());
+        assert!(begin_install(None, installed(), Some(&slot), RELEASE, offered).is_err());
     }
 
     /// And the order: every refusal happens *before* the release leaves the
@@ -1269,9 +1281,9 @@ mod tests {
                 Err(std::io::Error::from(std::io::ErrorKind::PermissionDenied)),
             ),
         ] {
-            let slot = holding("the release");
+            let slot = holding(RELEASE);
 
-            assert!(begin_install(simulated, executable, Some(&slot)).is_err());
+            assert!(begin_install(simulated, executable, Some(&slot), RELEASE, offered).is_err());
             assert_eq!(
                 claim(&slot),
                 Some("the release"),
@@ -1288,11 +1300,12 @@ mod tests {
     /// silence, and the difference is in the type rather than in a comment.
     #[test]
     fn a_second_request_is_silent_rather_than_a_failure_on_screen() {
-        let slot = holding("the release");
-        begin_install(None, installed(), Some(&slot)).expect("the first request takes it");
+        let slot = holding(RELEASE);
+        begin_install(None, installed(), Some(&slot), RELEASE, offered)
+            .expect("the first request takes it");
 
-        let refused =
-            begin_install(None, installed(), Some(&slot)).expect_err("the second finds nothing");
+        let refused = begin_install(None, installed(), Some(&slot), RELEASE, offered)
+            .expect_err("the second finds nothing");
 
         assert_eq!(refused, NotInstalling::AlreadyRunning);
     }
@@ -1301,10 +1314,16 @@ mod tests {
     /// there is no release behind it to take.
     #[test]
     fn a_simulated_offer_is_refused_and_says_where_it_came_from() {
-        let slot = holding("the release");
+        let slot = holding(RELEASE);
 
-        let refused = begin_install(Some("9.9.9".to_string()), installed(), Some(&slot))
-            .expect_err("a simulated offer has nothing to install");
+        let refused = begin_install(
+            Some("9.9.9".to_string()),
+            installed(),
+            Some(&slot),
+            RELEASE,
+            offered,
+        )
+        .expect_err("a simulated offer has nothing to install");
 
         assert!(refused.told().contains(SIMULATED_UPDATE), "{refused:?}");
         assert!(refused.told().contains("9.9.9"), "{refused:?}");
@@ -1313,8 +1332,14 @@ mod tests {
     /// Nothing was ever found, so there is no slot at all.
     #[test]
     fn an_install_with_nothing_found_says_so() {
-        let refused = begin_install(None, installed(), None::<&Mutex<Option<&str>>>)
-            .expect_err("there is nothing to install");
+        let refused = begin_install(
+            None,
+            installed(),
+            None::<&Mutex<Option<&str>>>,
+            RELEASE,
+            offered,
+        )
+        .expect_err("there is nothing to install");
 
         assert!(
             refused.told().contains("no update to install"),

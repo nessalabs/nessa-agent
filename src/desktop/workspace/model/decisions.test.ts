@@ -38,12 +38,14 @@ function decision(askId: string, askedAt: number, outcome: DecisionOutcome): Dec
 const waiting = decision("w", 90, { state: "waiting" })
 const decided = decision("d", 95, {
   state: "decided",
+  settledBy: "chat" as const,
   text: "Wait",
   choice: 1,
   atMs: 96 * minute,
 })
 const ownWords = decision("o", 80, {
   state: "decided",
+  settledBy: "chat" as const,
   text: "Neither",
   atMs: 81 * minute,
 })
@@ -97,7 +99,7 @@ describe("decisions", () => {
         state: "decided",
         text: "Wait.",
         choice: 1,
-        auto: true,
+        settledBy: "auto_pick" as const,
         atMs: now - minute,
       },
     } as const
@@ -153,15 +155,27 @@ describe("the decisions dialog's list", () => {
 
   it("says how an answered decision was answered", () => {
     const by = (outcome: DecisionOutcome) => answeredHead(decision("a", 0, outcome))
-    expect(by({ state: "decided", text: "Wait", choice: 1, atMs: 0 })).toBe(
-      "You chose Wait",
-    )
-    expect(by({ state: "decided", text: "Later", atMs: 0 })).toBe(
-      "You answered in your own words",
-    )
-    expect(by({ state: "decided", text: "Ship", choice: 0, auto: true, atMs: 0 })).toBe(
-      "Auto-picked Ship",
-    )
+    expect(
+      by({
+        state: "decided",
+        settledBy: "chat" as const,
+        text: "Wait",
+        choice: 1,
+        atMs: 0,
+      }),
+    ).toBe("You chose Wait")
+    expect(
+      by({ state: "decided", settledBy: "chat" as const, text: "Later", atMs: 0 }),
+    ).toBe("You answered in your own words")
+    expect(
+      by({
+        state: "decided",
+        text: "Ship",
+        choice: 0,
+        settledBy: "auto_pick" as const,
+        atMs: 0,
+      }),
+    ).toBe("Auto-picked Ship")
     expect(by({ state: "waiting" })).toBeUndefined()
   })
 })

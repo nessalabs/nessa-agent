@@ -25,8 +25,8 @@ use crate::timer::clock;
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::{ConversationApprovalMode, ConversationId};
 use nessa_protocol::conversation::view::{
-    RaisedAccess, MAX_ASK_CHOICES, MAX_ASK_DETAILS, MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_WORDS,
-    MIN_ASK_CHOICES,
+    RaisedAccess, MAX_ASK_CHOICES, MAX_ASK_DETAILS, MAX_ASK_JSON_BYTES, MAX_ASK_LINE_BYTES,
+    MAX_ASK_QUESTION_WORDS, MIN_ASK_CHOICES,
 };
 use nessa_sdk::application::agent_execution::{
     commands::{
@@ -309,7 +309,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
             }),
             json!({
                 "name": ASK_OWNER_TOOL,
-                "description": format!("Ask the person who owns this conversation to make one decision you cannot make for them. Give one short question (at most {MAX_ASK_QUESTION_WORDS} words; about twelve reads best), {MIN_ASK_CHOICES} to {MAX_ASK_CHOICES} choices, each a short label and one line on what happens if they pick it, the index of the choice you recommend, and one line on why. You may add a one-line summary, a background in Markdown with what the person needs to decide well (what you found, the evidence), the steps you took to get here, and for each choice how hard it is to undo, how much work it is, and up to {MAX_ASK_DETAILS} pros and cons. Every part but the background is one line, and anything longer is refused (ask_question_too_long, ask_line_too_long, ask_choices, ask_recommended, ask_not_one_line, ask_details, ask_auto_pick): say it shorter and ask again. The person gets a notice, and the question shows as a card in this conversation wherever they look. Their answer arrives as their next message here, a tapped choice or anything else they type, so end your turn after asking. Asking again replaces the earlier question. Use it only for a choice that is theirs to make, never to report progress. Whenever you need the person to choose, use this tool rather than a question tool of your own (such as AskUserQuestion): the person answers every agent's questions in one place, and this is the one that shows there with your background and recommendation."),
+                "description": format!("Ask the person who owns this conversation to make one decision you cannot make for them. Give one short question (at most {MAX_ASK_QUESTION_WORDS} words; about twelve reads best), {MIN_ASK_CHOICES} to {MAX_ASK_CHOICES} choices, each a short label and one line on what happens if they pick it, the index of the choice you recommend, and one line on why. You may add a one-line summary, a background in Markdown with what the person needs to decide well (what you found, the evidence), the steps you took to get here, and for each choice how hard it is to undo, how much work it is, up to {MAX_ASK_DETAILS} pros and cons, and for a decision that needs it a Markdown write-up. Every part but the background and the write-ups is one line, the whole ask must fit {MAX_ASK_JSON_BYTES} bytes as JSON, and anything longer is refused (ask_question_too_long, ask_line_too_long, ask_choices, ask_recommended, ask_not_one_line, ask_details, ask_auto_pick): say it shorter and ask again. The person gets a notice, and the question shows as a card in this conversation wherever they look. Their answer arrives as their next message here, a tapped choice or anything else they type, so end your turn after asking. Asking again replaces the earlier question. Use it only for a choice that is theirs to make, never to report progress. Whenever you need the person to choose, use this tool rather than a question tool of your own (such as AskUserQuestion): the person answers every agent's questions in one place, and this is the one that shows there with your background and recommendation."),
                 "inputSchema": owner_ask_input_schema(),
                 "annotations": {"readOnlyHint": false, "destructiveHint": false, "openWorldHint": false},
             }),
@@ -2411,8 +2411,8 @@ mod tests {
 
     use crate::application::Device;
     use nessa_protocol::conversation::view::{
-        AskEffort, AskUndo, OwnerAsk, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_DETAIL_BYTES,
-        MAX_ASK_LABEL_BYTES, MAX_ASK_STEPS, MAX_ASK_STEP_BYTES,
+        AskEffort, AskUndo, OwnerAsk, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_CHOICE_DETAIL_BYTES,
+        MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES, MAX_ASK_STEPS, MAX_ASK_STEP_BYTES,
     };
     use serde_json::Map;
 
@@ -2954,14 +2954,19 @@ mod tests {
         assert_eq!(kept.choices[0].pros, ["Fits"]);
         assert_eq!(kept.choices[0].undo, Some(AskUndo::Easy));
         assert_eq!(kept.choices[0].effort, Some(AskEffort::Small));
-        assert!(kept.auto_pick_allowed());
+        assert_eq!(
+            kept.auto_pick,
+            Some(nessa_protocol::conversation::view::AutoPick::Allowed)
+        );
 
         let plain = ask(json!({}), json!({})).unwrap();
         assert_eq!(plain.auto_pick, None);
-        assert!(!plain.auto_pick_allowed());
-        assert!(!ask(json!({"autoPick": "never"}), json!({"undo": "easy"}))
-            .unwrap()
-            .auto_pick_allowed());
+        assert_eq!(
+            ask(json!({"autoPick": "never"}), json!({"undo": "easy"}))
+                .unwrap()
+                .auto_pick,
+            Some(nessa_protocol::conversation::view::AutoPick::Never)
+        );
 
         for undo in [json!({}), json!({"undo": "costly"}), json!({"undo": "no"})] {
             assert_eq!(
@@ -3012,6 +3017,23 @@ mod tests {
             // ask, escaped, is checked below.
         ] {
             assert_eq!(ask(extra, json!({})).unwrap_err(), "ask_details");
+        }
+        let explained = ask(
+            json!({}),
+            json!({"detail": " Why:\n\n```mermaid\nflowchart LR\n  a --> b\n```\n"}),
+        )
+        .unwrap();
+        assert_eq!(
+            explained.choices[0].detail.as_deref(),
+            Some("Why:\n\n```mermaid\nflowchart LR\n  a --> b\n```")
+        );
+        assert_eq!(ask(json!({}), json!({})).unwrap().choices[0].detail, None);
+        for choice in [
+            json!({"detail": " "}),
+            json!({"detail": "d".repeat(MAX_ASK_CHOICE_DETAIL_BYTES + 1)}),
+            json!({"detail": "\u{7}"}),
+        ] {
+            assert_eq!(ask(json!({}), choice).unwrap_err(), "ask_details");
         }
         let quotes = |count: usize| "\"".repeat(count);
         let whole = ask(

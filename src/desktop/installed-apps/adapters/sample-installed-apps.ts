@@ -1,0 +1,107 @@
+import { NessaRpcError, type CheckedAppPackage, type InstalledApp } from "@nessa/client"
+import studentHtml from "../../../../packages/nessa-client/examples/student-workspace/index.html?raw"
+import studentManifest from "../../../../packages/nessa-client/examples/student-workspace/manifest.json?raw"
+import type { InstalledAppsGateway } from "./installed-apps-gateway"
+
+function utf8Base64(text: string): string {
+  const bytes = new TextEncoder().encode(text)
+  let binary = ""
+  for (let i = 0; i < bytes.length; i++) binary += String.fromCharCode(bytes[i] ?? 0)
+  return btoa(binary)
+}
+
+async function sha256Hex(text: string): Promise<string> {
+  const bytes = new TextEncoder().encode(text)
+  const digest = await crypto.subtle.digest("SHA-256", bytes)
+  return [...new Uint8Array(digest)]
+    .map((byte) => byte.toString(16).padStart(2, "0"))
+    .join("")
+}
+
+async function buildStudentPackage(): Promise<CheckedAppPackage> {
+  const parsed = JSON.parse(studentManifest) as {
+    appId: string
+    packageVersion: string
+    entrypoint: string
+    assets: readonly unknown[]
+  }
+  const digest = await sha256Hex(studentManifest)
+  return {
+    package: {
+      manifest: utf8Base64(studentManifest),
+      assets: [{ path: parsed.entrypoint, bytes: utf8Base64(studentHtml) }],
+    },
+    review: {
+      appId: parsed.appId,
+      packageVersion: parsed.packageVersion,
+      entrypoint: parsed.entrypoint,
+      assetCount: parsed.assets.length,
+      digest,
+      requestedCapabilities: [],
+    },
+  }
+}
+
+export function sampleInstalledApps(): InstalledAppsGateway {
+  let mountedSidebar = true
+  let installed = true
+  let cached: Promise<CheckedAppPackage> | undefined
+  const studentPackage = () => (cached ??= buildStudentPackage())
+
+  const list = (): readonly InstalledApp[] =>
+    installed
+      ? [
+          {
+            appId: "student-workspace",
+            packageVersion: "0.1.0",
+            ...(mountedSidebar ? { mountedSidebar: true as const } : {}),
+            conversations: 0,
+            running: 0,
+          },
+        ]
+      : []
+
+  return {
+    starter: async () => studentPackage(),
+    pageStarter: async () => studentPackage(),
+    review: async () => (await studentPackage()).review,
+    install: async () => {
+      installed = true
+      return {
+        appId: "student-workspace",
+        packageVersion: "0.1.0",
+        ...(mountedSidebar ? { mountedSidebar: true as const } : {}),
+      }
+    },
+    installed: async () => list(),
+    read: async (appId) => {
+      if (!installed || appId !== "student-workspace") {
+        throw new NessaRpcError("app_not_installed", "App is not installed")
+      }
+      return studentPackage()
+    },
+    uninstall: async (appId) => {
+      if (!installed || appId !== "student-workspace") {
+        throw new NessaRpcError("app_not_installed", "App is not installed")
+      }
+      installed = false
+      mountedSidebar = false
+    },
+    setMounted: async (appId, sidebar) => {
+      if (!installed || appId !== "student-workspace") {
+        throw new NessaRpcError("app_not_installed", "App is not installed")
+      }
+      mountedSidebar = sidebar
+      return {
+        appId: "student-workspace",
+        packageVersion: "0.1.0",
+        ...(sidebar ? { mountedSidebar: true as const } : {}),
+      }
+    },
+    issueCredential: async () => {
+      throw new NessaRpcError("app_requests_nothing", "App requests no capabilities")
+    },
+    revokeCredentials: async () => 0,
+    stop: async () => 0,
+  }
+}

@@ -87,7 +87,9 @@ function gateFrom(attributes) {
 /** Where a module's file sits, given the file that declares it. */
 export function modulePaths(declaringPath, name) {
   const directory =
-    declaringPath.endsWith("/main.rs") || declaringPath.endsWith("/mod.rs")
+    declaringPath.endsWith("/main.rs") ||
+    declaringPath.endsWith("/lib.rs") ||
+    declaringPath.endsWith("/mod.rs")
       ? declaringPath.replace(/\/[^/]+$/, "")
       : declaringPath.replace(/\.rs$/, "")
   return [`${directory}/${name}.rs`, `${directory}/${name}/mod.rs`]

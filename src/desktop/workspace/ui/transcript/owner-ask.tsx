@@ -1,26 +1,14 @@
 import { Button } from "@nessa-ui/react/button"
-import {
-  Questionnaire,
-  QuestionnaireActions,
-  QuestionnaireDescription,
-  QuestionnaireHeader,
-  QuestionnaireTitle,
-} from "@nessa-ui/react/questionnaire"
 import { AccessRequestHost } from "../../../../conversation"
 import { chooseAccess, sendMessage } from "../../adapters/store/commands"
 import { modelChanging } from "../../adapters/store/model-commands"
 import { useWorkspaceDispatch, useWorkspaceSelector } from "../../adapters/store/hooks"
-import {
-  selectAtWork,
-  selectSession,
-  selectWaitingDecisions,
-} from "../../adapters/store/selectors"
-import { agentName, agentOf, type OwnerAsk as Ask } from "../../model/workspace-index"
+import { selectAtWork, selectSession } from "../../adapters/store/selectors"
+import type { OwnerAsk as Ask } from "../../model/workspace-index"
 import { openDecisions } from "../decisions/decisions-opening"
 import "./owner-ask.css"
-import { entry } from "../../application/workspace-state"
 import { AutoPickLine } from "../chrome/auto-pick"
-import { DecisionCardTalk } from "../../../voice/ui/decision-call"
+import { entry } from "../../application/workspace-state"
 
 /**
  * The decision an agent in this session asked the person, while the session's
@@ -68,11 +56,6 @@ export function OwnerAsk({ sessionId }: { sessionId: string }) {
     dispatch(sendMessage({ sessionId, text, initiator: "person" })).then(
       (outcome) => outcome === "sent",
     )
-  // How many other chats wait on the person too, for the pointer's line.
-  const others = useWorkspaceSelector(
-    (state) =>
-      selectWaitingDecisions(state).filter((each) => each.sessionId !== sessionId).length,
-  )
   return (
     <>
       <AccessRequestHost
@@ -97,62 +80,33 @@ export function OwnerAsk({ sessionId }: { sessionId: string }) {
         }
         answer={answer}
       />
-      {ask && !ask.access ? (
-        <DecisionPointer sessionId={sessionId} ask={ask} others={others} />
-      ) : null}
+      {ask && !ask.access ? <DecisionPointer sessionId={sessionId} ask={ask} /> : null}
     </>
   )
 }
 
-/**
- * A decision waiting in this chat, as the chat says it: who waits, the
- * question, how many choices and which the agent suggests, how many more
- * wait elsewhere, and Decide, which opens Decisions on it.
- */
-function DecisionPointer({
-  sessionId,
-  ask,
-  others,
-}: {
-  sessionId: string
-  ask: Ask
-  others: number
-}) {
-  const model = useWorkspaceSelector((state) => selectSession(state, sessionId)?.model)
-  const agent = model ? agentName(agentOf(model)) : "The agent"
-  const suggestion = ask.choices[ask.recommended]?.label
-  const line = [
-    `${ask.choices.length} choices`,
-    suggestion ? `suggests ${suggestion}` : undefined,
-    others ? `${others} more waiting` : undefined,
-  ]
-    .filter(Boolean)
-    .join(" · ")
+function DecisionPointer({ sessionId, ask }: { sessionId: string; ask: Ask }) {
   return (
-    <Questionnaire
-      aria-label={ask.question}
-      className="decision-pointer"
-      data-owner-ask={ask.askId}
-    >
-      <QuestionnaireHeader>
-        <div className="decision-pointer-head">
-          <p className="decision-pointer-who">{agent} is waiting on you</p>
-          <QuestionnaireTitle>{ask.question}</QuestionnaireTitle>
-          <QuestionnaireDescription data-owner-ask-line="">
-            {line}
-          </QuestionnaireDescription>
-        </div>
-      </QuestionnaireHeader>
-      <AutoPickLine sessionId={sessionId} askId={ask.askId} />
-      <QuestionnaireActions>
-        <DecisionCardTalk sessionId={sessionId} askId={ask.askId} />
+    <div className="decision-chat-pill-dock" data-owner-ask={ask.askId}>
+      <div className="decision-chat-pill">
+        <button
+          type="button"
+          className="decision-chat-pill-question"
+          title={ask.question}
+          onClick={() => openDecisions({ sessionId, askId: ask.askId, from: "chat" })}
+        >
+          {ask.question}
+        </button>
         <Button
+          size="28"
+          className="decision-chat-pill-decide"
           data-owner-ask-decide=""
-          onClick={() => openDecisions({ sessionId, askId: ask.askId })}
+          onClick={() => openDecisions({ sessionId, askId: ask.askId, from: "chat" })}
         >
           Decide
         </Button>
-      </QuestionnaireActions>
-    </Questionnaire>
+      </div>
+      <AutoPickLine sessionId={sessionId} askId={ask.askId} />
+    </div>
   )
 }

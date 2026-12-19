@@ -1,0 +1,64 @@
+:root {
+  --nessa-file-card: 340px;
+}
+
+.nessa-file-group {
+  width: var(--nessa-file-card);
+}
+
+.nessa-file-kinds > span {
+  display: grid;
+  min-width: 26px;
+  height: 20px;
+  margin-inline-start: -4px;
+  padding-inline: 4px;
+  place-items: center;
+  border: 1.5px solid var(--card);
+  border-radius: var(--radius-sm);
+  background: var(--muted);
+  color: var(--muted-foreground);
+  font-size: 9px;
+  font-weight: 650;
+  letter-spacing: 0.02em;
+  line-height: 1;
+  white-space: nowrap;
+  text-transform: uppercase;
+}
+
+.nessa-file-kinds > span:first-child {
+  margin-inline-start: 0;
+}
+
+.nessa-file-group-chevron {
+  transition: transform var(--nessa-motion-duration-normal)
+    var(--nessa-motion-easing-standard);
+}
+
+.nessa-file-group[data-open] .nessa-file-group-chevron {
+  transform: rotate(180deg);
+}
+
+.nessa-file-group-body {
+  display: grid;
+  grid-template-rows: 0fr;
+  transition: grid-template-rows var(--nessa-motion-duration-normal)
+    var(--nessa-motion-easing-standard);
+}
+
+.nessa-file-group[data-open] .nessa-file-group-body {
+  grid-template-rows: 1fr;
+}
+
+.nessa-file-group-body > ul {
+  min-height: 0;
+  overflow: hidden;
+}
+
+.nessa-file-group:not([data-open]) .nessa-file-group-body > ul {
+  border-top-color: transparent;
+}
+
+:root[data-motion="reduced"] .nessa-file-group-chevron,
+:root[data-motion="reduced"] .nessa-file-group-body {
+  transition: none;
+}

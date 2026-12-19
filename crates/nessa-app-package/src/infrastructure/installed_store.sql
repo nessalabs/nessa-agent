@@ -10,4 +10,9 @@ CREATE TABLE installed_app_assets (
     PRIMARY KEY (app_id, path)
 ) STRICT;
 
-PRAGMA user_version = 1;
+CREATE TABLE installed_app_mounts (
+    app_id TEXT PRIMARY KEY NOT NULL REFERENCES installed_apps(app_id),
+    sidebar INTEGER NOT NULL DEFAULT 0 CHECK (sidebar IN (0, 1))
+) STRICT;
+
+PRAGMA user_version = 2;

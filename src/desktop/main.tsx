@@ -26,6 +26,8 @@ import * as React from "react"
 import { createRoot } from "react-dom/client"
 import { Provider } from "react-redux"
 import { CodeBlockProvider } from "@nessa-ui/react/code-block"
+import { TooltipProvider } from "@nessa-ui/react/tooltip"
+import { tooltipRestMs, tooltipWarmMs } from "./adapters/use-window-tooltips"
 import { preloadReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import { startHighlightWorkers } from "@nessa-ui/react/lib/start-highlight-workers"
 import {
@@ -611,6 +613,9 @@ function startWindow(
                                                                               outsideKeys={
                                                                                 dependencies.outsideKeys
                                                                               }
+                                                                              sandbox={
+                                                                                dependencies.pageSandbox
+                                                                              }
                                                                             >
                                                                               <Agent37Provider
                                                                                 gateway={
@@ -674,28 +679,37 @@ function startWindow(
                                                                                           )
                                                                                         }
                                                                                       >
-                                                                                        <CodeBlockProvider mode="dark">
-                                                                                          <WindowZoomProvider
-                                                                                            value={
-                                                                                              windowZoom
-                                                                                            }
-                                                                                          >
-                                                                                            <DesktopWindow
-                                                                                              hostKind={
-                                                                                                host.kind
+                                                                                        <TooltipProvider
+                                                                                          delayDuration={
+                                                                                            tooltipRestMs
+                                                                                          }
+                                                                                          skipDelayDuration={
+                                                                                            tooltipWarmMs
+                                                                                          }
+                                                                                        >
+                                                                                          <CodeBlockProvider mode="dark">
+                                                                                            <WindowZoomProvider
+                                                                                              value={
+                                                                                                windowZoom
                                                                                               }
-                                                                                              browserSurface={
-                                                                                                host.kind ===
-                                                                                                "browser"
-                                                                                              }
-                                                                                              inspectable={
-                                                                                                import.meta
-                                                                                                  .env
-                                                                                                  .DEV
-                                                                                              }
-                                                                                            />
-                                                                                          </WindowZoomProvider>
-                                                                                        </CodeBlockProvider>
+                                                                                            >
+                                                                                              <DesktopWindow
+                                                                                                hostKind={
+                                                                                                  host.kind
+                                                                                                }
+                                                                                                browserSurface={
+                                                                                                  host.kind ===
+                                                                                                  "browser"
+                                                                                                }
+                                                                                                inspectable={
+                                                                                                  import.meta
+                                                                                                    .env
+                                                                                                    .DEV
+                                                                                                }
+                                                                                              />
+                                                                                            </WindowZoomProvider>
+                                                                                          </CodeBlockProvider>
+                                                                                        </TooltipProvider>
                                                                                       </VoiceProvider>
                                                                                     </VoiceKeyProvider>
                                                                                   </GithubFeedProvider>

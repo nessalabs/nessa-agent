@@ -445,6 +445,10 @@
     "readOnly": true,
     "destructive": false
   },
+  "apps.setMounted": {
+    "readOnly": false,
+    "destructive": false
+  },
   "phone.endpoint": {
     "readOnly": true,
     "destructive": false

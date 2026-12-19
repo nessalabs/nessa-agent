@@ -42,10 +42,11 @@ use nessa_protocol::product::generated::{
     AppCapability, AppPackage, AppPackageAsset, AppReview, AppServer, AppServerRuntime,
     AppTransfer, AppsErrorCode, AppsInstallParams, AppsInstallResult, AppsInstalledResult,
     AppsIssueCredentialParams, AppsIssueCredentialResult, AppsPackageResult, AppsReadParams,
-    AppsReviewParams, AppsRevokeCredentialsParams, AppsRevokeCredentialsResult, AppsStarterParams,
-    AppsStopParams, AppsStopResult, AppsTransferBeginParams, AppsTransferBeginResult,
-    AppsTransferReadParams, AppsTransferReadResult, AppsTransferWriteParams,
-    AppsTransferWriteResult, AppsUninstallParams, AppsUninstallResult, InstalledApp,
+    AppsReviewParams, AppsRevokeCredentialsParams, AppsRevokeCredentialsResult,
+    AppsSetMountedParams, AppsSetMountedResult, AppsStarterParams, AppsStopParams, AppsStopResult,
+    AppsTransferBeginParams, AppsTransferBeginResult, AppsTransferReadParams,
+    AppsTransferReadResult, AppsTransferWriteParams, AppsTransferWriteResult, AppsUninstallParams,
+    AppsUninstallResult, InstalledApp,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame};
 use nessa_timer::clock;
@@ -199,6 +200,35 @@ pub(super) async fn dispatch(
                     &AppsUninstallResult {
                         request_id: params.request_id,
                         app_id,
+                    },
+                ),
+                Err(error) => failure(&id, code(error).as_str()),
+            }
+        }
+        "apps.setMounted" => {
+            let Some((params, app)) = decode::<AppsSetMountedParams>(&frame).and_then(|p| {
+                if p.request_id.is_empty() || p.request_id.len() > 256 {
+                    return None;
+                }
+                let app = ExtensionAppId::new(p.app_id.clone()).ok()?;
+                Some((p, app))
+            }) else {
+                return failure(&id, "invalid_request");
+            };
+            match apps
+                .set_mounted(
+                    caller_of(session),
+                    params.request_id.clone(),
+                    app,
+                    params.sidebar,
+                )
+                .await
+            {
+                Ok(updated) => success(
+                    &id,
+                    &AppsSetMountedResult {
+                        request_id: params.request_id,
+                        app: wire_app(updated, None),
                     },
                 ),
                 Err(error) => failure(&id, code(error).as_str()),
@@ -516,6 +546,7 @@ fn wire_app(app: Installed, activity: Option<AppActivity>) -> InstalledApp {
         package_version: app.package_version,
         conversations: activity.map(|activity| activity.conversations),
         running: activity.map(|activity| activity.running),
+        mounted_sidebar: app.mounted_sidebar.then_some(true),
     }
 }
 

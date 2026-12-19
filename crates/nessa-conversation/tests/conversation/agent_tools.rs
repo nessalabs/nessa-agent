@@ -2312,7 +2312,8 @@ async fn an_ask_waits_on_the_list_until_the_person_writes() {
         let decisions = service
             .decisions(source.clone(), caller("decisions"))
             .await
-            .unwrap();
+            .unwrap()
+            .decisions;
         assert_eq!(decisions.len(), 2);
         assert_eq!(decisions[0].ask.ask_id, replaced.ask_id);
         assert!(matches!(
@@ -2384,6 +2385,152 @@ async fn ran(provider: &ProviderFactory, execution: &str) {
 
 #[cfg(unix)]
 #[tokio::test]
+async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() {
+    use crate::application::SentFrom;
+    use nessa_protocol::conversation::view::{
+        AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let source = id();
+    opened(&service, &provider, &source).await;
+    settled_send(&service, &source, "first-turn", "first ask").await;
+    let choice = |label: &str| OwnerAskChoice {
+        label: label.into(),
+        consequence: format!("{label} it."),
+        undo: Some(AskUndo::Easy),
+        effort: None,
+        pros: Vec::new(),
+        cons: Vec::new(),
+        detail: None,
+    };
+    let ask = |key: &str| OwnerAsk {
+        ask_id: key.repeat(32),
+        question: "Rename the branch?".into(),
+        choices: vec![choice("Rename"), choice("Keep")],
+        recommended: 0,
+        reason: "It matches the issue.".into(),
+        asked_at_ms: 1_000,
+        shown_at_ms: Some(1_000),
+        access: None,
+        summary: None,
+        auto_pick: None,
+        background: None,
+        steps: Vec::new(),
+        asked_of: Some("person".into()),
+    };
+    let settled = |key: &str| {
+        let service = service.clone();
+        let source = source.clone();
+        let ask_id = key.repeat(32);
+        async move {
+            tokio::time::timeout(Duration::from_secs(30), async {
+                loop {
+                    let decisions = service
+                        .decisions(source.clone(), caller("decisions"))
+                        .await
+                        .unwrap()
+                        .decisions;
+                    if let Some(outcome) = decisions
+                        .into_iter()
+                        .find(|decision| decision.ask.ask_id == ask_id)
+                        .and_then(|decision| decision.outcome)
+                    {
+                        break outcome;
+                    }
+                    tokio::time::sleep(Duration::from_millis(10)).await;
+                }
+            })
+            .await
+            .expect("the ask settles")
+        }
+    };
+    let by = |outcome: OwnerDecisionOutcome| match outcome {
+        OwnerDecisionOutcome::Decided {
+            settled_by, choice, ..
+        } => (settled_by, choice),
+        other => panic!("an answer decides, got {other:?}"),
+    };
+    let answer = |execution: &str, key: &str, text: &str, spoken: Option<bool>| {
+        service.submit(
+            source.clone(),
+            caller(execution),
+            execution.into(),
+            SubmittedMessage {
+                expected_ask_id: Some(key.repeat(32)),
+                sent_from: spoken.map(|spoken| SentFrom {
+                    client: "nessa-browser".into(),
+                    spoken,
+                }),
+                ..message(text)
+            },
+            SubmissionMode::Queue,
+        )
+    };
+
+    record_ask(&service, metadata.as_ref(), &source, &ask("a")).await;
+    settled_send(&service, &source, "typed", "Keep").await;
+    assert_eq!(by(settled("a").await), (DecisionActor::Chat, Some(1)));
+
+    record_ask(&service, metadata.as_ref(), &source, &ask("b")).await;
+    answer("pill", "b", "Rename", None).await.unwrap();
+    assert_eq!(by(settled("b").await), (DecisionActor::Pill, Some(0)));
+    assert!(matches!(
+        answer("pill-again", "b", "Keep", None).await,
+        Err(ConversationError::AskChanged)
+    ));
+    assert_eq!(by(settled("b").await), (DecisionActor::Pill, Some(0)));
+
+    record_ask(&service, metadata.as_ref(), &source, &ask("c")).await;
+    answer("spoken", "c", "Keep", Some(true)).await.unwrap();
+    assert_eq!(by(settled("c").await), (DecisionActor::Voice, Some(1)));
+
+    record_ask(&service, metadata.as_ref(), &source, &ask("d")).await;
+    let live = service.resolve(&source, &caller("create")).await.unwrap();
+    let actor = live
+        .agent
+        .session_manager()
+        .snapshot()
+        .await
+        .unwrap()
+        .invocations[0]
+        .actor
+        .clone();
+    service
+        .inner
+        .summaries
+        .bind_answer(
+            &source,
+            &"d".repeat(32),
+            crate::application::AnswerAttempt {
+                execution: nessa_sdk::domain::agent_execution::executions::ExecutionId::new(
+                    "never-taken",
+                )
+                .unwrap(),
+                actor,
+                settled_by: DecisionActor::Pill,
+            },
+        )
+        .await
+        .unwrap();
+    let waiting = service
+        .decisions(source.clone(), caller("decisions"))
+        .await
+        .unwrap()
+        .decisions
+        .into_iter()
+        .find(|decision| decision.ask.ask_id == "d".repeat(32))
+        .unwrap();
+    assert_eq!(waiting.outcome, None);
+    settled_send(&service, &source, "typed-after", "Rename").await;
+    assert_eq!(by(settled("d").await), (DecisionActor::Chat, Some(0)));
+    retire(service, storage, metadata).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
 async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
     use crate::application::VoiceReadFailure;
     use nessa_protocol::conversation::view::{AskUndo, AutoPick, OwnerAsk, OwnerAskChoice};
@@ -2401,6 +2548,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
         effort: None,
         pros: Vec::new(),
         cons: Vec::new(),
+        detail: None,
     };
     let ask = OwnerAsk {
         ask_id: "0123456789abcdef0123456789abcdef".into(),
@@ -2409,6 +2557,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
         recommended: 0,
         reason: "It matches the issue.".into(),
         asked_at_ms: 1_000,
+        shown_at_ms: Some(1_000),
         access: None,
         summary: None,
         auto_pick: Some(AutoPick::Allowed),
@@ -2426,6 +2575,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
         .decisions(source.clone(), caller("decisions"))
         .await
         .unwrap()
+        .decisions
         .remove(0);
     assert!(held.auto_pick_paused);
     assert_eq!(held.auto_pick_due_at_ms, None);
@@ -2435,6 +2585,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
             .decisions(source.clone(), caller("decisions"))
             .await
             .unwrap()
+            .decisions
             .remove(0)
             .outcome,
         None
@@ -2454,10 +2605,10 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
 /// holds it, and a pick sent for another ask settles nothing.
 #[cfg(unix)]
 #[tokio::test]
-async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
+async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
     use crate::application::ConversationSummaries;
     use nessa_protocol::conversation::view::{
-        AskUndo, AutoPick, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
+        AskUndo, AutoPick, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
     };
     let directory = tempfile::tempdir().unwrap();
     let root = directory.path().join("data");
@@ -2473,6 +2624,7 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
         effort: None,
         pros: Vec::new(),
         cons: Vec::new(),
+        detail: None,
     };
     // Asked long ago, so the default five minutes have passed.
     let ask = OwnerAsk {
@@ -2485,6 +2637,7 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
         recommended: 0,
         reason: "It matches the issue.".into(),
         asked_at_ms: 1_000,
+        shown_at_ms: Some(1_000),
         access: None,
         summary: None,
         auto_pick: Some(AutoPick::Allowed),
@@ -2509,6 +2662,7 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
                 .decisions(source, caller("decisions"))
                 .await
                 .unwrap()
+                .decisions
                 .remove(0)
         }
     };
@@ -2539,7 +2693,7 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
     assert!(
         matches!(
             &picked.outcome,
-            Some(OwnerDecisionOutcome::Decided { text, choice: Some(0), auto: true, .. })
+            Some(OwnerDecisionOutcome::Decided { text, choice: Some(0), settled_by: DecisionActor::AutoPick, .. })
                 if text == "Rename. Picked for you on “Rename the branch?”: no answer in 5 minutes."
         ),
         "{:?}",
@@ -2554,12 +2708,36 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
         .pause_auto_pick(source.clone(), caller("late-pause"), &ask.ask_id, true)
         .await
         .unwrap());
+    let late = service
+        .submit(
+            source.clone(),
+            caller("late-pill"),
+            "late-pill".into(),
+            SubmittedMessage {
+                expected_ask_id: Some(ask.ask_id.clone()),
+                ..message("Keep")
+            },
+            SubmissionMode::Queue,
+        )
+        .await;
+    assert!(
+        matches!(late, Err(ConversationError::AskChanged)),
+        "{late:?}"
+    );
+    assert!(matches!(
+        decision(service.clone()).await.outcome,
+        Some(OwnerDecisionOutcome::Decided {
+            settled_by: DecisionActor::AutoPick,
+            ..
+        })
+    ));
 
     // A pick read as due, whose ask the owner answered before it was sent,
     // sends nothing: the owner's answer stands and the agent gets only it.
     let later = OwnerAsk {
         ask_id: "fedcba9876543210fedcba9876543210".into(),
         asked_at_ms: 2_000,
+        shown_at_ms: Some(2_000),
         ..ask.clone()
     };
     record_ask(&service, metadata.as_ref(), &source, &later).await;
@@ -2592,86 +2770,20 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
     assert!(
         matches!(
             &answered.outcome,
-            Some(OwnerDecisionOutcome::Decided { text, choice: Some(1), auto: false, .. })
+            Some(OwnerDecisionOutcome::Decided { text, choice: Some(1), settled_by: DecisionActor::Chat, .. })
                 if text == "Keep"
         ),
         "{:?}",
         answered.outcome
     );
 
-    // A pick is recorded before it is sent; one that never reached the agent
-    // is taken back, and its ask waits again.
     let fifth = OwnerAsk {
         ask_id: "abababababababababababababababab".into(),
         asked_at_ms: 5_000,
+        shown_at_ms: Some(5_000),
         ..ask.clone()
     };
     record_ask(&service, metadata.as_ref(), &source, &fifth).await;
-    let due = ConversationSummaries::auto_picks_waiting(metadata.as_ref())
-        .await
-        .unwrap()
-        .into_iter()
-        .find(|waiting| waiting.ask.ask_id == fifth.ask_id)
-        .expect("the fifth ask is due");
-    let before = ConversationSummaries::load(metadata.as_ref(), &source)
-        .await
-        .unwrap()
-        .unwrap();
-    let pick = service.record_pick(&due).await.unwrap().expect("recorded");
-    assert!(matches!(
-        decision(service.clone()).await.outcome,
-        Some(OwnerDecisionOutcome::Decided {
-            choice: Some(0),
-            auto: true,
-            ..
-        })
-    ));
-    // Recorded, a pause no longer applies.
-    assert!(!service
-        .pause_auto_pick(source.clone(), caller("pause-picked"), &fifth.ask_id, true)
-        .await
-        .unwrap());
-    assert!(service.take_back_pick(&pick).await);
-    let back = decision(service.clone()).await;
-    assert_eq!(back.ask.ask_id, fifth.ask_id);
-    assert_eq!(back.outcome, None);
-    assert!(!back.auto_pick_paused);
-    assert_eq!(back.auto_pick_due_at_ms, Some(305_000));
-    // Nothing else changed it, so the list is as it was before the pick.
-    let listed = ConversationSummaries::load(metadata.as_ref(), &source)
-        .await
-        .unwrap()
-        .unwrap();
-    assert_eq!(listed.preview(), before.preview());
-    assert_eq!(listed.updated_at_ms(), before.updated_at_ms());
-
-    // A person who wrote between a pick and its take-back is not overridden
-    // by the next pick: the ask waits for them, its auto-pick paused.
-    let pick = service.record_pick(&due).await.unwrap().expect("recorded");
-    settled_send(&service, &source, "between", "Keep, actually").await;
-    assert!(service.take_back_pick(&pick).await);
-    let held = decision(service.clone()).await;
-    assert_eq!(held.ask.ask_id, fifth.ask_id);
-    assert_eq!(held.outcome, None);
-    assert!(held.auto_pick_paused);
-    assert!(service.record_pick(&due).await.unwrap().is_none());
-    // So is one whose message was already on its way as the pick was made.
-    assert!(service
-        .pause_auto_pick(source.clone(), caller("resume-held"), &fifth.ask_id, false)
-        .await
-        .unwrap());
-    let writing = service.person_writing(&source);
-    let pick = service.record_pick(&due).await.unwrap().expect("recorded");
-    drop(writing);
-    assert!(service.take_back_pick(&pick).await);
-    assert!(decision(service.clone()).await.auto_pick_paused);
-
-    // Picked and sent, the owner's next message is a message after it, not
-    // a second answer.
-    assert!(service
-        .pause_auto_pick(source.clone(), caller("resume-fifth"), &fifth.ask_id, false)
-        .await
-        .unwrap());
     service.pick_due().await;
     ran(&provider, "auto-pick-abababababababababababababababab").await;
     settled_send(&service, &source, "after-the-pick", "Keep").await;
@@ -2681,12 +2793,126 @@ async fn a_due_ask_is_answered_with_its_recommended_choice_unless_paused() {
             &after.outcome,
             Some(OwnerDecisionOutcome::Decided {
                 choice: Some(0),
-                auto: true,
+                settled_by: DecisionActor::AutoPick,
                 ..
             })
         ),
         "{:?}",
         after.outcome
+    );
+
+    let sixth = OwnerAsk {
+        ask_id: "cdcdcdcdcdcdcdcdcdcdcdcdcdcdcdcd".into(),
+        asked_at_ms: 6_000,
+        shown_at_ms: Some(7_000),
+        ..ask.clone()
+    };
+    record_ask(&service, metadata.as_ref(), &source, &sixth).await;
+    assert_eq!(
+        decision(service.clone()).await.auto_pick_due_at_ms,
+        Some(307_000)
+    );
+    let looked = ConversationSummaries::auto_picks_waiting(metadata.as_ref())
+        .await
+        .unwrap()
+        .into_iter()
+        .find(|waiting| waiting.ask.ask_id == sixth.ask_id)
+        .expect("the sixth ask is due");
+    assert!(service
+        .pause_auto_pick(
+            source.clone(),
+            caller("pause-after-look"),
+            &sixth.ask_id,
+            true
+        )
+        .await
+        .unwrap());
+    let sent = provider.executions.lock().unwrap().len();
+    service.auto_pick(&looked).await.unwrap();
+    assert_eq!(provider.executions.lock().unwrap().len(), sent);
+    let held = decision(service.clone()).await;
+    assert_eq!(held.ask.ask_id, sixth.ask_id);
+    assert_eq!(held.outcome, None);
+    assert!(held.auto_pick_paused);
+    retire(service, storage, metadata).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person() {
+    use nessa_protocol::conversation::view::{
+        AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let source = id();
+    opened(&service, &provider, &source).await;
+    settled_send(&service, &source, "first-turn", "first ask").await;
+    let choice = |label: &str| OwnerAskChoice {
+        label: label.into(),
+        consequence: format!("{label} it."),
+        undo: Some(AskUndo::Easy),
+        effort: None,
+        pros: Vec::new(),
+        cons: Vec::new(),
+        detail: None,
+    };
+    let ask = |key: &str| OwnerAsk {
+        ask_id: key.repeat(32),
+        question: "Rename the branch?".into(),
+        choices: vec![choice("Rename"), choice("Keep")],
+        recommended: 0,
+        reason: "It matches the issue.".into(),
+        asked_at_ms: 1_000,
+        shown_at_ms: Some(1_000),
+        access: None,
+        summary: None,
+        auto_pick: None,
+        background: None,
+        steps: Vec::new(),
+        asked_of: Some("person".into()),
+    };
+    let newest = |service: ConversationService| {
+        let source = source.clone();
+        async move {
+            service
+                .decisions(source, caller("decisions"))
+                .await
+                .unwrap()
+                .decisions
+                .remove(0)
+        }
+    };
+
+    record_ask(&service, metadata.as_ref(), &source, &ask("a")).await;
+    service
+        .withdraw_asks_of(&source, "someone-else")
+        .await
+        .unwrap();
+    assert_eq!(newest(service.clone()).await.outcome, None);
+    service.withdraw_asks_of(&source, "person").await.unwrap();
+    assert!(matches!(
+        newest(service.clone()).await.outcome,
+        Some(OwnerDecisionOutcome::Withdrawn { .. })
+    ));
+
+    record_ask(&service, metadata.as_ref(), &source, &ask("b")).await;
+    settled_send(&service, &source, "answer-b", "Keep").await;
+    service.withdraw_asks_of(&source, "person").await.unwrap();
+    let kept = newest(service.clone()).await;
+    assert_eq!(kept.ask.ask_id, "b".repeat(32));
+    assert!(
+        matches!(
+            kept.outcome,
+            Some(OwnerDecisionOutcome::Decided {
+                settled_by: DecisionActor::Chat,
+                ..
+            })
+        ),
+        "{:?}",
+        kept.outcome
     );
     retire(service, storage, metadata).await;
 }
@@ -2795,7 +3021,7 @@ async fn an_access_request_is_nessas_card_with_the_agents_reason() {
     );
     // Not now is recommended, and nothing may pick for the person.
     assert_eq!(kept.recommended, 1);
-    assert!(!kept.auto_pickable());
+    assert!(kept.access.is_some());
     assert_eq!(kept.reason, "The toolchain installs outside the project.");
     assert!(kept.check().is_ok());
 
@@ -3650,6 +3876,7 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         effort: None,
         pros: Vec::new(),
         cons: Vec::new(),
+        detail: None,
     };
     let ask = OwnerAsk {
         ask_id: "0123456789abcdef0123456789abcdef".into(),
@@ -3659,6 +3886,7 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         reason: "It matches the issue.".into(),
         // Not yet due, so nothing answers it during the test.
         asked_at_ms: u64::MAX / 2,
+        shown_at_ms: Some(4_000_000_000_000),
         access: None,
         summary: None,
         auto_pick: Some(AutoPick::Allowed),
@@ -3681,6 +3909,7 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         .decisions(source.clone(), caller("decisions"))
         .await
         .unwrap()
+        .decisions
         .remove(0);
     assert!(decision.auto_pick_paused);
     assert_eq!(busy(service.clone()).await, 0);

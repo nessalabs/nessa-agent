@@ -41,8 +41,9 @@ Sources this file rests on:
   is the backstop.
 - The agent bridge is the conversation MCP tools `browser_tabs`,
   `browser_read` and `browser_screenshot`, and later `browser_navigate` and
-  `browser_act`. Reads follow the chat's access mode. Navigate and act are
-  always asked, and the card shows the destination URL.
+  `browser_act`. Every tool follows the chat's access level: Ask shows the
+  card, Auto skips it for reading and opening a page, Full access skips it.
+  The navigate card shows the destination URL.
 - Settings › Browser is short: Search with (Google, Bing, DuckDuckGo, or a
   custom URL containing `%s`), then Sign-ins, Network, and Agents (Off, This
   computer, Any gateway). While an agent uses a tab, the tab takes a light
@@ -89,14 +90,14 @@ Sources this file rests on:
   Required scenarios: mtls-custom-ca
 - **BROWSER-015**: When the org sets the allowlist, the proxy or the certificates, Settings shows them read-only with a Managed by tag. Shrinking the allowlist closes every view and reopens them on the new rules. A proxy change keeps the sign-in.
   Required scenarios: shrink-closes-and-proxy-keeps-signin
-- **BROWSER-016** [model]: Navigate and act are always asked. A remembered rule never covers an action, and Full access never covers an action.
-  Model rules: desktop-workspace-browser-bridge-grant#ActsAlwaysAsked
+- **BROWSER-016** [model]: Navigate and act follow the chat's access level. In Ask both are asked, in Auto opening a page is not, and below Full access `browser_act` is asked unless the person remembered `browser_act` on that site. A remembered rule covers one tool on one site.
+  Model rules: desktop-workspace-browser-bridge-grant#ActsAskBelowFull, desktop-workspace-browser-bridge-grant#AskAlwaysAsks
 - **BROWSER-017** [model]: A remembered allow covers one site. A rule that would cover every site fails that check. A rule that no longer stands is not used when the gateway sends. A rule with no site is refused by the later `forbid` on `rule.grant`. The model has no site-less rule.
-  Model rules: desktop-workspace-browser-bridge-grant#RulesScopedToSite
+  Model rules: desktop-workspace-browser-bridge-grant#RulesScopedToKindAndSite
 - **BROWSER-018** [model]: The grant keeps the policy revision from the decision. A site removed while the card is open is refused at send time, and the host refuses a grant whose revision it has not applied.
   Model rules: desktop-workspace-browser-bridge-grant#HostFollowsPolicy
-- **BROWSER-019** [model]: A read granted because the chat is in Full access is sent only while the chat is still in Full access.
-  Model rules: desktop-workspace-browser-bridge-grant#ModeStillFull
+- **BROWSER-019** [model]: A call that skipped the card because of the chat's access level is sent only while the access level, read again just before the send, still skips that tool.
+  Model rules: desktop-workspace-browser-bridge-grant#AskAlwaysAsks, desktop-workspace-browser-bridge-grant#ActsAskBelowFull
 - **BROWSER-020**: On a local gateway, a read of a typical page answers in under 300 ms. The read is text plus a numbered element list. A screenshot is taken only when the agent asks for one.
   Required scenarios: local-read-under-300ms
 - **BROWSER-021** [model]: An effect runs on the document the grant was approved for. The page checks the document token in the same task that acts.

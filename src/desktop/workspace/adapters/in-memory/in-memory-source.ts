@@ -468,6 +468,7 @@ export function inMemorySource(
           askedAtMs: existing.updatedAt,
           outcome: {
             state: "decided",
+            settledBy: "chat",
             text,
             ...(choice >= 0 ? { choice } : {}),
             atMs: at,

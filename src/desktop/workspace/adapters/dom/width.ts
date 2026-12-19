@@ -44,3 +44,33 @@ export function useAtLeastWide(
   }, [element, min])
   return wide
 }
+
+export function useInlineSize(
+  element: RefObject<HTMLElement | null>,
+  on: boolean,
+): number {
+  const [size, setSize] = useState(0)
+  useLayoutEffect(() => {
+    const target = element.current
+    if (!on || !target || typeof ResizeObserver === "undefined") {
+      setSize(0)
+      return
+    }
+    let latest = 0
+    let frame: number | null = null
+    const observer = new ResizeObserver(([entry]) => {
+      latest = Math.round(entry.borderBoxSize?.[0]?.inlineSize ?? entry.contentRect.width)
+      if (frame !== null) return
+      frame = requestAnimationFrame(() => {
+        frame = null
+        setSize(latest)
+      })
+    })
+    observer.observe(target)
+    return () => {
+      observer.disconnect()
+      if (frame !== null) cancelAnimationFrame(frame)
+    }
+  }, [element, on])
+  return size
+}

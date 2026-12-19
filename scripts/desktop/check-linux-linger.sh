@@ -39,7 +39,8 @@ executable="$(
         }
         if (
           message?.reason === "compiler-artifact" &&
-          message?.target?.name === "nessa-app" &&
+          message?.target?.name === "nessa_app" &&
+          message?.target?.kind?.includes("lib") &&
           message?.profile?.test === true &&
           typeof message.executable === "string"
         ) {

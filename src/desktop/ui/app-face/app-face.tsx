@@ -1,4 +1,4 @@
-import { memo, type CSSProperties } from "react"
+import { memo, useId, type CSSProperties } from "react"
 import { agentMarkDrawing } from "../../../onboarding/ui/agent-mark"
 import type { AgentId } from "../../../onboarding/model/onboarding"
 import { DesktopIcon } from "../icons"
@@ -9,6 +9,7 @@ export type FaceKind =
   | { readonly kind: "agent"; readonly agent: AgentId }
   | { readonly kind: "terminal" }
   | { readonly kind: "draft" }
+  | { readonly kind: "newTab" }
   | { readonly kind: "project"; readonly id: string; readonly name: string }
 
 export function faceKey(face: FaceKind): string {
@@ -35,10 +36,12 @@ export const AppFace = memo(function AppFace({
   face,
   size = 18,
   working = false,
+  look = "tile",
 }: {
   face: FaceKind
   size?: number
   working?: boolean
+  look?: "tile" | "bare"
 }) {
   const style = {
     width: Math.round(size * 1.36),
@@ -49,6 +52,22 @@ export const AppFace = memo(function AppFace({
   const live = working || undefined
   const glyph = { width: Math.round(size * 0.62), height: Math.round(size * 0.62) }
   const icon = useProjectIcon(face.kind === "project" ? face.id : undefined)?.src
+  const shade = useId()
+  if (face.kind === "project" && look === "bare")
+    return icon ? (
+      <img
+        className="app-face"
+        data-look="bare"
+        data-face="image"
+        src={icon}
+        alt=""
+        draggable={false}
+      />
+    ) : (
+      <span className="app-face" data-look="bare" data-face="monogram" aria-hidden="true">
+        {face.name.slice(0, 1).toUpperCase()}
+      </span>
+    )
   if (face.kind === "project") {
     if (icon)
       return (
@@ -106,6 +125,29 @@ export const AppFace = memo(function AppFace({
           style={glyph}
         >
           <path d="M3.5 4.5 7 8l-3.5 3.5M8.5 11.5h4" />
+        </svg>
+      </span>
+    )
+  if (face.kind === "newTab")
+    return (
+      <span
+        className="app-face"
+        role="img"
+        aria-hidden="true"
+        data-face="new-tab"
+        style={style}
+      >
+        <svg viewBox="0 0 24 24" aria-hidden="true" style={glyph}>
+          <defs>
+            <radialGradient id={shade} cx="0.36" cy="0.3" r="0.8">
+              <stop offset="0" stopColor="currentColor" stopOpacity="1" />
+              <stop offset="1" stopColor="currentColor" stopOpacity="0.78" />
+            </radialGradient>
+          </defs>
+          <path
+            d="M2.6 15.2C2.2 9.6 6.4 4.2 12 4.2s9.8 5.4 9.4 11c-.1 1.4-1.3 2.3-2.6 2-2.1-.5-4.4-.8-6.8-.8s-4.7.3-6.8.8c-1.3.3-2.5-.6-2.6-2Z"
+            fill={`url(#${shade})`}
+          />
         </svg>
       </span>
     )

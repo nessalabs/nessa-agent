@@ -68,9 +68,28 @@
   color: var(--foreground);
 }
 
+.place-view[hidden] {
+  display: none;
+}
+
 .workspace[data-sidebar="closed"] .place-view {
   left: 0;
   margin-left: var(--desktop-gutter);
+}
+
+.place-view[data-place="app"] {
+  top: 0;
+  left: calc(var(--desktop-gutter) + var(--workspace-sidebar-width));
+  margin: 0;
+  border-radius: 0;
+  border-left: 0.5px solid color-mix(in oklab, var(--foreground) 10%, transparent);
+}
+
+.workspace[data-sidebar="closed"] .place-view[data-place="app"] {
+  top: var(--desktop-titlebar-height);
+  left: 0;
+  margin-left: 0;
+  border-left: 0;
 }
 
 .sidebar-view-toggle[data-attention] {

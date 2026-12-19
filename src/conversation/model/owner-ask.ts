@@ -9,6 +9,7 @@ export interface OwnerAskChoiceView {
   /** Up to two lines for it, and against it. */
   pros?: string[]
   cons?: string[]
+  detail?: string
 }
 
 /**

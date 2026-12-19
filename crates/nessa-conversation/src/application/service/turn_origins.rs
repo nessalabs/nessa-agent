@@ -29,11 +29,8 @@
 //! - Otherwise the surface is the credential the person signed in with, and
 //!   the credential registry says what it was issued to: their phone, a token
 //!   on a computer, or another device.
-use super::agent_tools::AnswerState;
-use super::{load_conversation, ConversationCaller, ConversationError, ConversationService};
-use crate::application::AskedOf;
+use super::{ConversationCaller, ConversationError, ConversationService};
 use nessa_agent_launch::protocol::OriginKind;
-use nessa_auth::domain::PrincipalId;
 use nessa_auth::{
     application::pairing::{CredentialDevice, CredentialDeviceSource},
     domain::CredentialId,
@@ -50,7 +47,6 @@ use std::{
     collections::{HashMap, HashSet},
     sync::Arc,
 };
-use tokio::sync::OwnedMutexGuard;
 
 /// The most turns one read follows. A relay chain longer than this is
 /// answered as cut, with the turns read so far.
@@ -171,67 +167,7 @@ pub enum ChainEnd {
     Unreadable,
 }
 
-pub(super) struct AnsweredAsk {
-    ask_id: String,
-    _asked: AskedOf,
-    writes: OwnedMutexGuard<()>,
-}
-
-impl AnsweredAsk {
-    pub(super) fn into_parts(self) -> (String, OwnedMutexGuard<()>) {
-        (self.ask_id, self.writes)
-    }
-}
-
 impl ConversationService {
-    pub(super) async fn waiting_ask_answered(
-        &self,
-        thread: &ConversationId,
-        origin: Option<&TurnOrigin>,
-        caller: &ConversationCaller,
-        initiator: &Initiator,
-        expected: Option<&str>,
-    ) -> Result<Option<AnsweredAsk>, ConversationError> {
-        if !matches!(origin, Some(TurnOrigin::Person { .. })) {
-            return Ok(None);
-        }
-        let writes = self.inner.records.summary_writes().lock(thread).await;
-        let summary = self.inner.summaries.load(thread).await?;
-        let Some(ask) = summary.as_ref().and_then(|summary| summary.ask()) else {
-            return Ok(None);
-        };
-        if expected.is_some_and(|expected| ask.ask_id != expected) {
-            return Ok(None);
-        }
-        match self
-            .recover_answer(thread, summary.as_ref(), &writes)
-            .await?
-        {
-            AnswerState::Waiting => {}
-            AnswerState::Answered => return Ok(None),
-            AnswerState::Unconfirmed => return Err(ConversationError::Unavailable),
-        }
-        let Some(record) = load_conversation(self.inner.metadata.as_ref(), thread).await? else {
-            return Ok(None);
-        };
-        let sender = match initiator {
-            Initiator::Shared(person) => ConversationCaller {
-                principal_id: PrincipalId::new(person.person())
-                    .map_err(|_| ConversationError::InvalidInput)?,
-                ..caller.clone()
-            },
-            _ => caller.clone(),
-        };
-        Ok(self
-            .access()
-            .asked_of(&record, ask.asked_of.as_deref(), &sender)?
-            .map(|asked| AnsweredAsk {
-                ask_id: ask.ask_id.clone(),
-                _asked: asked,
-                writes,
-            }))
-    }
-
     /// How a submission about to be saved arrived, read as `read_turn` will
     /// read its saved turn: the one reading of a turn's origin, asked before
     /// the turn exists so its origin can be recorded first.

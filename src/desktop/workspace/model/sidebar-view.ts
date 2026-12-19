@@ -43,11 +43,12 @@ export interface SharedOpen {
 }
 
 export interface SidebarViewState {
-  readonly view: "tasks" | "places" | "shared" | "library"
+  readonly view: "tasks" | "places" | "shared" | "library" | "app"
   /** The place Places shows; kept while Tasks shows. */
   readonly place: SidebarPlaceId
   /** The shared work open in Shared with you, or null for its list; null on any other view. */
   readonly shared: SharedOpen | null
+  readonly appId: string | null
 }
 
 export type SidebarViewEvent =
@@ -66,8 +67,10 @@ export type SidebarViewEvent =
   /** Shared with you: its list (`open` null), or one shared issue or project in it. */
   | { readonly type: "showShared"; readonly open: SharedOpen | null }
   | { readonly type: "showLibrary" }
+  | { readonly type: "showApp"; readonly appId: string }
+  | { readonly type: "closeApp" }
+  | { readonly type: "appRemoved"; readonly appId: string }
 
-/** Whether a page (a place's, or Shared with you) shows: the window's Places screen. */
 export function onPageView(state: SidebarViewState): boolean {
   return state.view !== "tasks"
 }
@@ -76,6 +79,7 @@ export const initialSidebarView: SidebarViewState = {
   view: "tasks",
   place: sidebarPlaces[0].id,
   shared: null,
+  appId: null,
 }
 
 export function nextSidebarView(
@@ -88,21 +92,36 @@ export function nextSidebarView(
         ...state,
         view: state.view === "places" ? "tasks" : "places",
         shared: null,
+        appId: null,
       }
     case "pick":
       return state.view === "places" && state.place === event.place
         ? state
-        : { view: "places", place: event.place, shared: null }
+        : { view: "places", place: event.place, shared: null, appId: null }
     case "workspaceMoved":
-      return state.view === "tasks" ? state : { ...state, view: "tasks", shared: null }
+      return state.view === "tasks"
+        ? state
+        : { ...state, view: "tasks", shared: null, appId: null }
     case "showShared":
       return state.view === "shared" && sameOpen(state.shared, event.open)
         ? state
-        : { ...state, view: "shared", shared: event.open }
+        : { ...state, view: "shared", shared: event.open, appId: null }
     case "showLibrary":
       return state.view === "library"
         ? state
-        : { ...state, view: "library", shared: null }
+        : { ...state, view: "library", shared: null, appId: null }
+    case "showApp":
+      return state.view === "app" && state.appId === event.appId
+        ? state
+        : { ...state, view: "app", shared: null, appId: event.appId }
+    case "closeApp":
+      return state.view === "app"
+        ? { ...state, view: "tasks", shared: null, appId: null }
+        : state
+    case "appRemoved":
+      return state.view === "app" && state.appId === event.appId
+        ? { ...state, view: "tasks", shared: null, appId: null }
+        : state
   }
 }
 

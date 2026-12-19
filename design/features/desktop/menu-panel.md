@@ -5,7 +5,9 @@
 The menu-bar panel renders tabs as page dots with the selected tab expanded into
 a bar, styles sent bubbles with the chat accent and rim, reveals the model name
 only after a resting hover, grows and shrinks the `+` composer tray from `+`
-(with no Agent downloads), opens Conversation details without an Approvals group,
+(with no Agent downloads), offers Open Nessa app in that tray, draws no focus
+ring or sideways scroll on a tray opened with the pointer while keeping
+keyboard focus visible, opens Conversation details without an Approvals group,
 ignores sideways wheel swipes on Messages rows, and archives via `Shift+F10` with
 an Undo card that restores the conversation.
 
@@ -24,8 +26,8 @@ Sources, each quoted where a rule below rests on it:
 
 ## Requirements
 
-- **MENUPNL-001**: The menu-bar panel draws page-dot tabs with an expanded active bar, accent-styled sent bubbles, hover-delayed model hint, animated `+` tray with no Agent downloads, Approvals-free Details sheet, inert Messages row swipes, and `Shift+F10` Archive with Undo restoration.
-  Required scenarios: menu-panel-dots-bubble-controls-details-and-archive-undo
+- **MENUPNL-001**: The menu-bar panel draws page-dot tabs with an expanded active bar, accent-styled sent bubbles, hover-delayed model hint, animated `+` tray with no Agent downloads and an Open Nessa app row that asks the host to open the main app, no focus ring and no sideways scroll on a tray opened by pointer while keyboard focus stays visible, Approvals-free Details sheet, inert Messages row swipes, and `Shift+F10` Archive with Undo restoration.
+  Required scenarios: menu-panel-dots-bubble-controls-details-and-archive-undo, menu-panel-tray-pointer-focus-webkit
 
 ## Plan
 
@@ -36,3 +38,6 @@ Sources, each quoted where a rule below rests on it:
 ## Verification
 
 - `verification/eval/desktop/stories/menu-panel.ts`
+- `verification/eval/desktop/stories/menu-panel-tray-focus-webkit.ts`: the
+  pointer and keyboard focus of the `+` tray in WebKit, where a row focused by
+  script after a pointer open matches `:focus-visible` and drew the ring.

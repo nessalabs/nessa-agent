@@ -58,7 +58,12 @@ export interface DecisionAnswers {
    * page is decided; or declines it (`skip`), whatever was decided.
    */
   readonly answer: (decision: WaitingDecision, skip?: boolean) => Promise<boolean>
+  readonly hold: (decision: WaitingDecision, text: string) => boolean
+  readonly unhold: (item: string) => void
+  readonly release: () => void
 }
+
+export const answerHoldMs = 4000
 
 export const failureWords: Record<Exclude<SendOutcomeWord, "sent">, string> = {
   "not-asked": "Not sent: this chat no longer asks it.",
@@ -108,7 +113,13 @@ export function useWaitingAnswer(decision: WaitingDecision | undefined) {
 
 const AnswersContext = createContext<DecisionAnswers | null>(null)
 
-export function DecisionAnswersProvider({ children }: { children: ReactNode }) {
+export function DecisionAnswersProvider({
+  children,
+  holdMs = answerHoldMs,
+}: {
+  children: ReactNode
+  holdMs?: number
+}) {
   const store = useWorkspaceStore()
   const dispatch = useWorkspaceDispatch()
   const readNow = useReadDecisionsNow()
@@ -133,7 +144,9 @@ export function DecisionAnswersProvider({ children }: { children: ReactNode }) {
     async (sessionId: string, askId: string, text: string) => {
       const decisions = await readNow(sessionId)
       const outcome = decisions?.find((one) => one.ask.askId === askId)?.outcome
-      return outcome?.state === "decided" && !outcome.auto && outcome.text === text.trim()
+      return outcome?.state === "decided" &&
+        outcome.settledBy !== "auto_pick" &&
+        outcome.text === text.trim()
         ? ("sent" as const)
         : ("unconfirmed" as const)
     },
@@ -276,9 +289,62 @@ export function DecisionAnswersProvider({ children }: { children: ReactNode }) {
     [change, dispatch, read, store],
   )
 
+  const holdTimer = useRef<ReturnType<typeof setTimeout> | undefined>(undefined)
+  const stopTimer = useCallback(() => {
+    if (holdTimer.current !== undefined) clearTimeout(holdTimer.current)
+    holdTimer.current = undefined
+  }, [])
+  useEffect(() => stopTimer, [stopTimer])
+
+  const release = useCallback(
+    (item?: string) => {
+      const held = read().held
+      if (item !== undefined && held?.item !== item) return
+      stopTimer()
+      if (!held) return
+      change({ type: "release", item: held.item })
+      const decision = selectWaitingDecisions(store.getState()).find(
+        (each) =>
+          each.sessionId === held.sessionId && each.item === held.item && !each.page,
+      )
+      if (decision) void send(decision, held.text)
+      else change({ type: "refused", item: held.item, outcome: "not-asked" })
+    },
+    [change, read, send, stopTimer, store],
+  )
+
+  const hold = useCallback(
+    (each: WaitingDecision, text: string) => {
+      const earlier = read().held
+      if (earlier && earlier.item !== each.item) release(earlier.item)
+      const { before, after } = change({
+        type: "hold",
+        sessionId: each.sessionId,
+        item: each.item,
+        text,
+        listed: selectWaitingDecisions(store.getState()),
+      })
+      if (after === before) return false
+      stopTimer()
+      if (holdMs > 0) holdTimer.current = setTimeout(() => release(each.item), holdMs)
+      else release(each.item)
+      return true
+    },
+    [change, holdMs, read, release, stopTimer, store],
+  )
+
+  const unhold = useCallback(
+    (item: string) => {
+      if (read().held?.item !== item) return
+      stopTimer()
+      change({ type: "unhold", item })
+    },
+    [change, read, stopTimer],
+  )
+
   const answers = useMemo(
-    () => ({ viewer, change, read, send, answer }),
-    [viewer, change, read, send, answer],
+    () => ({ viewer, change, read, send, answer, hold, unhold, release }),
+    [viewer, change, read, send, answer, hold, unhold, release],
   )
   return <AnswersContext.Provider value={answers}>{children}</AnswersContext.Provider>
 }

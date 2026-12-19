@@ -1,0 +1,156 @@
+import type { Feature, State } from "@nessalabs/lightbox"
+import { NessaRpcError, type CheckedAppPackage } from "@nessa/client"
+import { ClipboardProvider } from "../../../conversation"
+import { pageSandbox } from "../../widgets/app/adapters/dom/sandbox-origin"
+import type { SandboxOrigin } from "../../widgets/app/application/ports"
+import type { InstalledAppsGateway } from "../adapters/installed-apps-gateway"
+import { sampleInstalledApps } from "../adapters/sample-installed-apps"
+import { InstalledAppsContext } from "./installed-apps-context"
+import { MountedAppPage } from "./mounted-app-page"
+
+export default {
+  title: "Apps/Mounted app",
+  about:
+    "Every state of a mounted sidebar app: ready sandbox, loading, dynamic standalone refusal, digest mismatch, offline unavailable, removed, crashed, and no sandbox.",
+  widths: [640, 1080],
+} satisfies Feature
+
+const fallbackSandbox: SandboxOrigin = {
+  url: "https://sandbox.invalid/proxy.html",
+  origin: "https://sandbox.invalid",
+}
+
+function liveSandbox(): SandboxOrigin {
+  return pageSandbox(document) ?? fallbackSandbox
+}
+
+function toBase64(text: string): string {
+  return btoa(unescape(encodeURIComponent(text)))
+}
+
+function makeFakeDynamicPackage(): CheckedAppPackage {
+  const manifest = JSON.stringify({
+    schemaVersion: 1,
+    appId: "local-server-app",
+    packageVersion: "1.0.0",
+    entrypoint: "index.html",
+    assets: [],
+    server: { entry: "server.mjs", runtime: "node" },
+  })
+  return {
+    package: { manifest: toBase64(manifest), assets: [] },
+    review: {
+      appId: "local-server-app",
+      packageVersion: "1.0.0",
+      entrypoint: "index.html",
+      assetCount: 0,
+      digest: "a".repeat(64),
+      requestedCapabilities: [],
+      server: { entry: "server.mjs", runtime: "node" },
+    },
+  }
+}
+
+function makeTamperedPackage(): CheckedAppPackage {
+  const manifest = JSON.stringify({
+    schemaVersion: 1,
+    appId: "tampered-app",
+    packageVersion: "1.0.0",
+    entrypoint: "index.html",
+    assets: [{ path: "index.html", sha256: "0".repeat(64), sizeBytes: 12 }],
+  })
+  return {
+    package: {
+      manifest: toBase64(manifest),
+      assets: [{ path: "index.html", bytes: toBase64("<h1>tampered</h1>") }],
+    },
+    review: {
+      appId: "tampered-app",
+      packageVersion: "1.0.0",
+      entrypoint: "index.html",
+      assetCount: 1,
+      digest: "f".repeat(64),
+      requestedCapabilities: [],
+    },
+  }
+}
+
+function frame(
+  appId: string,
+  options: {
+    gateway?: Partial<InstalledAppsGateway>
+    sandbox?: SandboxOrigin | undefined
+    installable?: boolean
+  },
+): State {
+  return {
+    render: () => (
+      <div style={{ blockSize: 560, display: "flex", flexDirection: "column" }}>
+        <ClipboardProvider write={(text) => navigator.clipboard.writeText(text)}>
+          <InstalledAppsContext.Provider
+            value={{
+              gateway: options.gateway as InstalledAppsGateway | undefined,
+              outsideKeys: undefined,
+              sandbox: "sandbox" in options ? options.sandbox : liveSandbox(),
+              installable: options.installable ?? true,
+              requestId: () => "lightbox-req",
+              listing: {
+                kind: "ready",
+                apps: [{ appId, packageVersion: "1.0.0", mountedSidebar: true }],
+              },
+              mountedApps: [{ appId, packageVersion: "1.0.0", mountedSidebar: true }],
+              refresh: () => {},
+              markChanged: () => {},
+              setMounted: async () => undefined,
+            }}
+          >
+            <MountedAppPage appId={appId} />
+          </InstalledAppsContext.Provider>
+        </ClipboardProvider>
+      </div>
+    ),
+  }
+}
+
+export const Ready = frame("student-workspace", {
+  gateway: sampleInstalledApps(),
+})
+
+export const Loading = frame("student-workspace", {
+  gateway: {
+    read: () => new Promise<CheckedAppPackage>(() => {}),
+  },
+})
+
+export const DynamicStandaloneOnly = frame("local-server-app", {
+  gateway: {
+    read: async () => makeFakeDynamicPackage(),
+  },
+})
+
+export const DigestMismatch = frame("tampered-app", {
+  gateway: {
+    read: async () => makeTamperedPackage(),
+  },
+})
+
+export const Unavailable = frame("student-workspace", {
+  gateway: {
+    read: async () => {
+      throw new Error("gateway_unreachable")
+    },
+  },
+})
+
+export const NotInstalled = frame("removed-app", {
+  gateway: {
+    read: async () => {
+      throw new NessaRpcError("app_not_installed", "App is no longer installed")
+    },
+  },
+})
+
+export const NoSandbox = frame("student-workspace", {
+  gateway: sampleInstalledApps(),
+  sandbox: undefined,
+})

@@ -1,9 +1,24 @@
-import { useMemo, useState, type CSSProperties, type PointerEvent } from "react"
+import {
+  useMemo,
+  useState,
+  type CSSProperties,
+  type PointerEvent,
+  type ReactElement,
+} from "react"
 import { createPortal } from "react-dom"
 import { Button } from "@nessa-ui/react/button"
 import { SidebarMenuItem } from "@nessa-ui/react/sidebar"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { IconButton } from "../../ui/icon-button"
+import {
+  ContextMenu,
+  ContextMenuContent,
+  ContextMenuTrigger,
+  MenuItem,
+  MenuSeparator,
+} from "../../ui/menu"
+import { SessionMenuItems } from "../../workspace/ui/session-actions"
+import { useSessionRowActions } from "../../workspace/ui/session-row-actions"
 import { useSidebarView } from "../../workspace"
 import { showContent } from "../../workspace/adapters/store/commands"
 import {
@@ -168,13 +183,17 @@ function GeneralRow({
   const front = shownFront(tabs, true) ?? tabs.tabs[0] ?? parked
   const label = useTabLabel(space, front, undefined)
   const more = tabs.tabs.length - 1
-  return (
+  const row = (
     <SidebarMenuItem
       size="xs"
       className="issues-side-row"
       data-row=""
       isActive={current}
-      style={{ "--issues-count-chars": 0 } as CSSProperties}
+      style={
+        {
+          "--issues-count-chars": more > 0 ? String(more + 1).length : 0,
+        } as CSSProperties
+      }
       aria-current={current ? "page" : undefined}
       icon={
         <span className="issues-side-slot">
@@ -197,6 +216,63 @@ function GeneralRow({
     >
       {label.text}
     </SidebarMenuItem>
+  )
+  return front?.kind === "chat" && tabs.tabs.length <= 1 ? (
+    <ChatRowMenu sessionId={front.sessionId} onOpen={onOpen} onClose={onClose}>
+      {row}
+    </ChatRowMenu>
+  ) : (
+    <ContextMenu>
+      <ContextMenuTrigger asChild>{row}</ContextMenuTrigger>
+      <ContextMenuContent>
+        <MenuItem onSelect={onOpen}>
+          <DesktopIcon name="open" />
+          Open
+        </MenuItem>
+        <MenuItem onSelect={onClose}>
+          <DesktopIcon name="close" />
+          Close tab
+        </MenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
+  )
+}
+
+function ChatRowMenu({
+  sessionId,
+  onOpen,
+  onClose,
+  children,
+}: {
+  sessionId: string
+  onOpen: () => void
+  onClose: () => void
+  children: ReactElement
+}) {
+  const actions = useSessionRowActions(sessionId)
+  return (
+    <ContextMenu onOpenChange={actions.onMenuOpen}>
+      <ContextMenuTrigger asChild ref={actions.ref}>
+        {children}
+      </ContextMenuTrigger>
+      <ContextMenuContent onCloseAutoFocus={actions.onCloseAutoFocus}>
+        <MenuItem onSelect={onOpen}>
+          <DesktopIcon name="open" />
+          Open
+        </MenuItem>
+        <MenuSeparator />
+        <SessionMenuItems
+          sessionId={sessionId}
+          navigation={false}
+          onDelete={actions.items.onDelete}
+        />
+        <MenuSeparator />
+        <MenuItem onSelect={onClose}>
+          <DesktopIcon name="close" />
+          Close tab
+        </MenuItem>
+      </ContextMenuContent>
+    </ContextMenu>
   )
 }
 

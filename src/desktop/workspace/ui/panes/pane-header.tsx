@@ -1,5 +1,3 @@
-import { useWorkspaceSelector } from "../../adapters/store/hooks"
-import { selectChannel, selectDraft, selectSession } from "../../adapters/store/selectors"
 import { memo, useCallback, useEffect, useState } from "react"
 import {
   ContextMenu,
@@ -73,13 +71,6 @@ export const PaneHeader = memo(function PaneHeader({
   }, [refusal])
   const session = useRememberedSession(sessionId)
   const own = offers("conversation", useViewer(sessionId)).own
-  const main = useWorkspaceSelector((state) => {
-    const channelId =
-      selectSession(state, sessionId)?.channelId ??
-      selectDraft(state, sessionId)?.channelId
-    const channel = channelId ? selectChannel(state, channelId) : undefined
-    return channel?.coordinatorConversationId === sessionId
-  })
   const title = session?.title ?? "New session"
   // A conversation names itself once its heading scrolls away. A new
   // session's home is its own greeting alone, but beside other panes every
@@ -109,9 +100,6 @@ export const PaneHeader = memo(function PaneHeader({
           }
           accessories={
             <>
-              {main ? (
-                <span className="workspace-pane-main-agent">Main agent</span>
-              ) : null}
               {refusal ? (
                 <span className="workspace-pane-refusal" role="status">
                   {refusal}

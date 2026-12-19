@@ -121,7 +121,7 @@ export default story(
       assert.ok((await on(page1).innerText()).includes("1 of 3"))
 
       await on(page1)
-        .locator("[data-decisions-choice='Staging'] input")
+        .locator("[data-decisions-choice='Staging']")
         .click({ timeout: STEP_MS })
       await on(page1).locator("[data-decisions-send]").click({ timeout: STEP_MS })
       await waitVisible(on(page2), "second question page to become visible")
@@ -133,9 +133,9 @@ export default story(
       assert.ok((await decided.innerText()).includes("Staging"))
 
       await on(page1).locator("[data-decisions-change]").click({ timeout: STEP_MS })
-      const stagingRadio = on(page1).locator("[data-decisions-choice='Staging'] input")
-      await waitVisible(stagingRadio, "Staging radio to reappear after Change")
-      assert.equal(await stagingRadio.isChecked(), true)
+      const stagingRadio = on(page1).locator("[data-decisions-choice='Staging']")
+      await waitVisible(stagingRadio, "Staging letter to reappear after Change")
+      assert.equal(await stagingRadio.getAttribute("aria-checked"), "true")
       await on(page1).locator("[data-decisions-send]").click({ timeout: STEP_MS })
       await waitVisible(on(page2), "second page to reappear after re-deciding first")
 
@@ -162,13 +162,13 @@ export default story(
       )
 
       await on(page2)
-        .locator("[data-decisions-choice='Today'] input")
+        .locator("[data-decisions-choice='Today']")
         .click({ timeout: STEP_MS })
       await on(page2).locator("[data-decisions-send]").click({ timeout: STEP_MS })
       await waitVisible(on(page3), "third question page to become visible")
 
       await on(page3)
-        .locator("[data-decisions-choice='Team'] input")
+        .locator("[data-decisions-choice='Team']")
         .click({ timeout: STEP_MS })
       await on(page3).locator("[data-decisions-send]").click({ timeout: STEP_MS })
 

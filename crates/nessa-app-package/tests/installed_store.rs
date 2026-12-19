@@ -437,3 +437,102 @@ fn refuses_a_same_version_unrelated_database_before_changing_journal_mode() {
         "wal"
     );
 }
+
+#[test]
+fn spec_mntapp_002_store_v1_to_v2_upgrade() {
+    let (_fixture, path) = private_database();
+    let _private =
+        nessa_local_storage::open(&path, nessa_local_storage::OpenMode::OpenOrCreate).unwrap();
+    let notes = package("notes", b"<h1>v1</h1>".to_vec());
+    let connection = Connection::open(&path).unwrap();
+    connection
+        .execute_batch(
+            "CREATE TABLE installed_apps (
+    app_id TEXT PRIMARY KEY NOT NULL,
+    manifest BLOB NOT NULL
+) STRICT;
+
+CREATE TABLE installed_app_assets (
+    app_id TEXT NOT NULL REFERENCES installed_apps(app_id),
+    path TEXT NOT NULL,
+    bytes BLOB NOT NULL,
+    PRIMARY KEY (app_id, path)
+) STRICT;
+
+PRAGMA user_version = 1;",
+        )
+        .unwrap();
+    connection
+        .execute(
+            "INSERT INTO installed_apps (app_id, manifest) VALUES (?1, ?2)",
+            params![notes.manifest().app_id().as_str(), notes.manifest().json()],
+        )
+        .unwrap();
+    for (asset_path, bytes) in notes.assets() {
+        connection
+            .execute(
+                "INSERT INTO installed_app_assets (app_id, path, bytes) VALUES (?1, ?2, ?3)",
+                params![notes.manifest().app_id().as_str(), asset_path, bytes],
+            )
+            .unwrap();
+    }
+    drop(connection);
+
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    let listed = store.inventory().unwrap();
+    assert_eq!(listed.len(), 1);
+    assert_eq!(listed[0].app_id(), notes.manifest().app_id());
+    assert!(!listed[0].mounted_sidebar());
+    assert!(store.load(notes.manifest().app_id()).unwrap().is_some());
+
+    let pinned = store.set_mounted(notes.manifest().app_id(), true).unwrap();
+    assert!(pinned.mounted_sidebar());
+    let listed_after = store.inventory().unwrap();
+    assert!(listed_after[0].mounted_sidebar());
+
+    let connection = Connection::open(&path).unwrap();
+    let version: i64 = connection
+        .pragma_query_value(None, "user_version", |row| row.get(0))
+        .unwrap();
+    assert_eq!(version, 2);
+}
+
+#[test]
+fn spec_mntapp_002_set_mounted_and_uninstall() {
+    let (_fixture, path) = private_database();
+    let notes = package("notes", b"<h1>notes</h1>".to_vec());
+    let missing = ExtensionAppId::new("missing-app").unwrap();
+    let mut store = InstalledAppStore::open(&path).unwrap();
+    store.install(&notes).unwrap();
+
+    assert!(matches!(
+        store.set_mounted(&missing, true),
+        Err(StoreError::NotInstalled)
+    ));
+
+    let pinned = store.set_mounted(notes.manifest().app_id(), true).unwrap();
+    assert!(pinned.mounted_sidebar());
+    let pinned_again = store.set_mounted(notes.manifest().app_id(), true).unwrap();
+    assert!(pinned_again.mounted_sidebar());
+
+    let unpinned = store.set_mounted(notes.manifest().app_id(), false).unwrap();
+    assert!(!unpinned.mounted_sidebar());
+
+    store.set_mounted(notes.manifest().app_id(), true).unwrap();
+    store.remove(notes.manifest().app_id()).unwrap();
+
+    let connection = Connection::open(&path).unwrap();
+    let mount_rows: i64 = connection
+        .query_row(
+            "SELECT count(*) FROM installed_app_mounts WHERE app_id = ?1",
+            ["notes"],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(mount_rows, 0);
+
+    store.install(&notes).unwrap();
+    let reinstalled = store.inventory().unwrap();
+    assert_eq!(reinstalled.len(), 1);
+    assert!(!reinstalled[0].mounted_sidebar());
+}

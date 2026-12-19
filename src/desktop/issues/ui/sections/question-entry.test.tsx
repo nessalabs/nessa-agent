@@ -114,7 +114,12 @@ async function render({
           {
             ask: waiting,
             askedAtMs: 1,
-            outcome: { state: "decided", atMs: 2, text: sent.text },
+            outcome: {
+              state: "decided",
+              settledBy: "chat" as const,
+              atMs: 2,
+              text: sent.text,
+            },
           },
         ]
       return decisions
@@ -196,8 +201,8 @@ it("shares the pick and the send with the Needs you viewer", async () => {
   await pick("No one")
   const viewer = find("[data-decisions-view]")
   expect(
-    find<HTMLInputElement>('[data-decisions-choice="No one"] input', viewer).checked,
-  ).toBe(true)
+    find('[data-decisions-choice="No one"]', viewer).getAttribute("aria-checked"),
+  ).toBe("true")
   await act(async () => {
     find<HTMLButtonElement>("[data-question-send]").click()
     viewer.querySelector<HTMLButtonElement>("[data-decisions-send]")?.click()
@@ -229,7 +234,13 @@ it("shows what the chat's record says once the question is no longer asked", asy
       {
         ask: ask("one"),
         askedAtMs: 0,
-        outcome: { state: "decided", text: "Yes one", choice: 0, atMs: 60_000 },
+        outcome: {
+          state: "decided",
+          settledBy: "chat" as const,
+          text: "Yes one",
+          choice: 0,
+          atMs: 60_000,
+        },
       },
     ],
   })
@@ -245,7 +256,13 @@ it("says an auto-pick picked it for the person", async () => {
       {
         ask: ask("one"),
         askedAtMs: 0,
-        outcome: { state: "decided", text: "Yes one", choice: 0, auto: true, atMs: 1 },
+        outcome: {
+          state: "decided",
+          text: "Yes one",
+          choice: 0,
+          settledBy: "auto_pick" as const,
+          atMs: 1,
+        },
       },
     ],
   })

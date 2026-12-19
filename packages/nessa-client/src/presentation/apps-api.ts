@@ -10,6 +10,7 @@ import {
   type AppsIssueCredentialResult,
   type AppsPackageResult,
   type AppsRevokeCredentialsResult,
+  type AppsSetMountedResult,
   type AppsStopResult,
   type AppsTransferBeginResult,
   type AppsTransferWriteResult,
@@ -84,6 +85,7 @@ export type AppsApi = {
    * untouched. Its credentials are revoked first.
    */
   uninstall(appId: string, requestId: string): Promise<void>
+  setMounted(appId: string, sidebar: boolean, requestId: string): Promise<InstalledApp>
   /**
    * Issue the credential `appId` signs in with. It holds exactly what the
    * installed package requests (`AppReview.requestedCapabilities`), and any
@@ -195,6 +197,25 @@ export function createAppsApi(port: RpcRequester): AppsApi {
         appId,
         "Invalid app uninstall response",
       )
+    },
+    setMounted: async (appId, sidebar, requestId) => {
+      const answer = echoed(
+        (await session.request(ProductMethod.AppsSetMounted, {
+          requestId,
+          appId,
+          sidebar,
+        })) as AppsSetMountedResult,
+        requestId,
+        undefined,
+        "Invalid app mount response",
+      )
+      if (
+        answer.app.appId !== appId ||
+        (answer.app.mountedSidebar ?? false) !== sidebar
+      ) {
+        throw new Error("Invalid app mount response")
+      }
+      return installedApp(answer.app)
     },
     issueCredential: async (appId, requestId) =>
       echoed(

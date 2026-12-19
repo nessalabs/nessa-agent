@@ -348,6 +348,10 @@ const listed = createSelector(
 /** Every decision waiting on the person, across chats: the Decisions view's queue. */
 export const selectWaitingDecisions = createSelector([listed], waitingDecisions)
 
+export const selectWaitingDecisionCount = (
+  state: Parameters<typeof selectWaitingDecisions>[0],
+) => selectWaitingDecisions(state).length
+
 const channelIdsBySection = createSelector([selectChannels], (channels) => {
   const bySection = new Map<string, string[]>()
   for (const channel of channels) {

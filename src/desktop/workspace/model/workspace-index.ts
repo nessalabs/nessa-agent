@@ -140,6 +140,7 @@ export interface OwnerAskChoice {
   /** Up to two lines for it, and against it. */
   readonly pros?: readonly string[]
   readonly cons?: readonly string[]
+  readonly detail?: string
 }
 
 /**
@@ -159,7 +160,6 @@ export interface OwnerAsk {
   readonly summary?: string
   /** Whether the agent let the recommended choice be picked for the person. */
   readonly autoPick?: "allowed" | "never"
-  /** What the person needs to know to decide, in Markdown, folded under the question. */
   readonly background?: string
   /** What the agent did to get to the question, one line each. */
   readonly steps?: readonly string[]

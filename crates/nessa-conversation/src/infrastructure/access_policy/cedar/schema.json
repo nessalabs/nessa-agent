@@ -134,6 +134,31 @@
             "type": "ShareFact",
             "required": false
           },
+          "settle": {
+            "type": "Record",
+            "required": false,
+            "attributes": {
+              "actor": {
+                "type": "String",
+                "required": true
+              },
+              "autoPick": {
+                "type": "Record",
+                "required": false,
+                "attributes": {
+                  "agentAllowed": { "type": "Boolean", "required": true },
+                  "recommendedEasy": { "type": "Boolean", "required": true },
+                  "access": { "type": "Boolean", "required": true },
+                  "settingOn": { "type": "Boolean", "required": true },
+                  "paused": { "type": "Boolean", "required": true },
+                  "nowMs": { "type": "Long", "required": true },
+                  "dueMs": { "type": "Long", "required": false }
+                },
+                "additionalAttributes": false
+              }
+            },
+            "additionalAttributes": false
+          },
           "nowMs": {
             "type": "Long",
             "required": false
@@ -788,7 +813,7 @@
           }
         }
       },
-      "ask.answer": {
+      "decision.settle": {
         "appliesTo": {
           "principalTypes": ["Person"],
           "resourceTypes": ["Conversation"],

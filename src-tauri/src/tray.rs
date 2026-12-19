@@ -15,10 +15,11 @@ use serde::Serialize;
 use std::io;
 use std::sync::Arc;
 
+use crate::app_link::{ToNessa, TrayRect};
 use crate::composition::HostDependencies;
-use crate::desktop_window;
 use crate::host;
 use crate::panel;
+use crate::roles;
 use crate::settings::SettingsStore;
 
 /// The surface control lives in the tray menu rather than in the panel's
@@ -82,7 +83,7 @@ pub fn create(app: &AppHandle, deps: &HostDependencies) -> tauri::Result<()> {
         CheckMenuItemBuilder::with_id("stop-agents-on-quit", "Stop active agents when quitting")
             .checked(deps.settings.load().stop_agents_on_quit)
             .build(app)?;
-    let quit = MenuItemBuilder::with_id("quit", "Quit Nessa").build(app)?;
+    let quit = MenuItemBuilder::with_id("quit", "Quit Nessa Panel").build(app)?;
     let menu = MenuBuilder::new(app).items(&[&open_window, &toggle, &transparent]);
     #[cfg(debug_assertions)]
     let menu = menu.separator().text(SHOW_SETUP_ITEM, "Show setup again");
@@ -102,7 +103,7 @@ pub fn create(app: &AppHandle, deps: &HostDependencies) -> tauri::Result<()> {
         .on_menu_event(move |app, event| match event.id().as_ref() {
             // The tray is not teaching the shortcut, so it has no use for
             // which way the panel went.
-            "open-window" => desktop_window::open(app),
+            "open-window" => roles::open_nessa(app),
             "toggle" => {
                 panel::toggle(app);
             }
@@ -121,7 +122,7 @@ pub fn create(app: &AppHandle, deps: &HostDependencies) -> tauri::Result<()> {
                 Err(error) => eprintln!("[nessa] could not save settings: {error}"),
             },
             #[cfg(debug_assertions)]
-            SHOW_SETUP_ITEM => panel::restart_onboarding(app, &*deps.settings),
+            SHOW_SETUP_ITEM => roles::tell_nessa(app, ToNessa::RestartSetup),
             "quit" => app.exit(0),
             _ => {}
         })
@@ -180,32 +181,21 @@ pub trait TrayGeometry: Send + Sync {
     /// `Ok(None)` when there is nothing to measure: no tray, no setup window,
     /// or a system that does not say where its tray items are (Linux reports
     /// no rect). `Err` when the window server refused a question it was asked.
-    fn layout(&self) -> Result<Option<TrayLayout>, String>;
+    fn layout(&self, tray: TrayRect) -> Result<Option<TrayLayout>, String>;
 }
 
 /// The window server Tauri talks to.
 struct NativeTrayGeometry(AppHandle);
 
 impl TrayGeometry for NativeTrayGeometry {
-    fn layout(&self) -> Result<Option<TrayLayout>, String> {
-        let Some(tray) = self.0.tray_by_id(TRAY_ID) else {
-            return Ok(None);
-        };
-        let Some(rect) = tray.rect().map_err(|error| error.to_string())? else {
-            return Ok(None);
-        };
+    fn layout(&self, tray: TrayRect) -> Result<Option<TrayLayout>, String> {
         let Some(window) = self.0.get_webview_window(panel::SETUP_WINDOW) else {
             return Ok(None);
         };
         let scale = window.scale_factor().map_err(|error| error.to_string())?;
         let origin = window.inner_position().map_err(|error| error.to_string())?;
-        let position = rect.position.to_physical::<f64>(scale);
-        let size = rect.size.to_physical::<f64>(scale);
         Ok(Some(TrayLayout {
-            centre: (
-                position.x + size.width / 2.0,
-                position.y + size.height / 2.0,
-            ),
+            centre: (tray.x + tray.width / 2.0, tray.y + tray.height / 2.0),
             origin: (f64::from(origin.x), f64::from(origin.y)),
             scale,
         }))
@@ -222,13 +212,40 @@ pub fn tray_geometry(app: &AppHandle) -> Arc<dyn TrayGeometry> {
 /// None when there is nothing to aim at, when the window server refused, or
 /// when what it said cannot be a place on screen. The page then aims at the
 /// top right corner, where the icon is on every desktop this runs on.
-#[tauri::command]
-pub fn setup_tray_point(deps: State<'_, HostDependencies>) -> Option<TrayPoint> {
-    aim(deps.tray_geometry.as_ref())
+pub fn tray_rect(app: &AppHandle) -> Option<TrayRect> {
+    let tray = app.tray_by_id(TRAY_ID)?;
+    let rect = match tray.rect() {
+        Ok(rect) => rect?,
+        Err(error) => {
+            tracing::warn!(target: "nessa.setup", %error, "could not read where the tray icon is");
+            return None;
+        }
+    };
+    let scale = app
+        .get_webview_window(panel::MAIN_WINDOW)
+        .and_then(|window| window.scale_factor().ok())
+        .unwrap_or(1.0);
+    let position = rect.position.to_physical::<f64>(scale);
+    let size = rect.size.to_physical::<f64>(scale);
+    Some(TrayRect {
+        x: position.x,
+        y: position.y,
+        width: size.width,
+        height: size.height,
+    })
 }
 
-fn aim(geometry: &dyn TrayGeometry) -> Option<TrayPoint> {
-    match geometry.layout() {
+#[tauri::command]
+pub async fn setup_tray_point(
+    app: AppHandle,
+    deps: State<'_, HostDependencies>,
+) -> Result<Option<TrayPoint>, String> {
+    let tray = crate::roles::panel_tray_rect(&app).await;
+    Ok(aim(deps.tray_geometry.as_ref(), tray))
+}
+
+fn aim(geometry: &dyn TrayGeometry, tray: Option<TrayRect>) -> Option<TrayPoint> {
+    match geometry.layout(tray?) {
         Ok(layout) => {
             layout.and_then(|layout| tray_point(layout.centre, layout.origin, layout.scale))
         }
@@ -282,10 +299,17 @@ mod tests {
     struct Answers(Result<Option<TrayLayout>, String>);
 
     impl TrayGeometry for Answers {
-        fn layout(&self) -> Result<Option<TrayLayout>, String> {
+        fn layout(&self, _tray: TrayRect) -> Result<Option<TrayLayout>, String> {
             self.0.clone()
         }
     }
+
+    const ICON: Option<TrayRect> = Some(TrayRect {
+        x: 2788.0,
+        y: 10.0,
+        width: 24.0,
+        height: 24.0,
+    });
 
     #[test]
     fn the_command_aims_at_what_the_window_server_reports() {
@@ -294,17 +318,27 @@ mod tests {
             origin: (0.0, 0.0),
             scale: 2.0,
         })));
-        assert_eq!(aim(&reported), Some(TrayPoint { x: 1400.0, y: 11.0 }));
+        assert_eq!(aim(&reported, ICON), Some(TrayPoint { x: 1400.0, y: 11.0 }));
     }
 
     #[test]
     fn an_absent_tray_or_window_gives_no_point() {
-        assert_eq!(aim(&Answers(Ok(None))), None);
+        assert_eq!(aim(&Answers(Ok(None)), ICON), None);
+    }
+
+    #[test]
+    fn no_tray_from_the_panel_gives_no_point() {
+        let reported = Answers(Ok(Some(TrayLayout {
+            centre: (2800.0, 22.0),
+            origin: (0.0, 0.0),
+            scale: 2.0,
+        })));
+        assert_eq!(aim(&reported, None), None);
     }
 
     #[test]
     fn a_refused_read_gives_no_point() {
-        assert_eq!(aim(&Answers(Err("no window server".into()))), None);
+        assert_eq!(aim(&Answers(Err("no window server".into())), ICON), None);
     }
 
     #[test]
@@ -326,7 +360,7 @@ mod tests {
                 scale: 1.0,
             },
         ] {
-            assert_eq!(aim(&Answers(Ok(Some(layout)))), None);
+            assert_eq!(aim(&Answers(Ok(Some(layout))), ICON), None);
         }
     }
     use crate::settings::testing::in_memory;

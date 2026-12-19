@@ -5765,3 +5765,48 @@ fn a_conversation_row_is_as_wide_as_the_columns_it_names() {
         StoredConversation::WIDTH
     );
 }
+
+#[tokio::test]
+async fn spec_dset_005_more_than_a_hundred_decisions_are_kept() {
+    use nessa_protocol::conversation::view::{RaisedAccess, MAX_DECISIONS_LISTED};
+    let Opened {
+        _directory,
+        path,
+        store,
+    } = opened();
+    let id = new_id();
+    store.create(owned(&id)).await.unwrap();
+    let asks = MAX_DECISIONS_LISTED + 1;
+    let mut summary: Option<ConversationSummary> = None;
+    for index in 0..asks {
+        let next = ConversationSummary::after_asking(
+            summary.as_ref(),
+            RaisedAccess::Auto.ask(format!("{index:032x}"), "Run the tests.".into()),
+        );
+        ConversationSummaries::record(&store, &id, next.clone())
+            .await
+            .unwrap();
+        summary = Some(next);
+    }
+    let kept: i64 = raw(&path)
+        .query_row(
+            "SELECT COUNT(*) FROM owner_decisions WHERE conversation_id = ?1",
+            [id.to_string()],
+            |row| row.get(0),
+        )
+        .unwrap();
+    assert_eq!(kept, i64::try_from(asks).unwrap());
+    let listed = ConversationSummaries::decisions(&store, &id).await.unwrap();
+    assert_eq!(listed.decisions.len(), MAX_DECISIONS_LISTED);
+    assert!(!listed.complete, "the read says older decisions are kept");
+    assert_eq!(listed.decisions[0].ask.ask_id, format!("{:032x}", asks - 1));
+    raw(&path)
+        .execute(
+            "DELETE FROM owner_decisions WHERE conversation_id = ?1 AND ask_id = ?2",
+            params![id.to_string(), format!("{:032x}", 0)],
+        )
+        .unwrap();
+    let whole = ConversationSummaries::decisions(&store, &id).await.unwrap();
+    assert_eq!(whole.decisions.len(), MAX_DECISIONS_LISTED);
+    assert!(whole.complete);
+}

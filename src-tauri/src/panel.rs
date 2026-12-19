@@ -27,11 +27,9 @@ pub const MIN_PANEL_HEIGHT: f64 = 320.0;
 /// How far the panel sits from the edges of the work area.
 pub const EDGE_PADDING: f64 = 20.0;
 
-/// Reads the settings the app was launched with, falling back to the defaults
-/// if they were never managed (which only happens if setup failed).
 fn settings(app: &AppHandle) -> Settings {
-    app.try_state::<Settings>()
-        .map(|state| state.inner().clone())
+    app.try_state::<HostDependencies>()
+        .map(|deps| deps.settings.load())
         .unwrap_or_default()
 }
 
@@ -46,15 +44,6 @@ pub fn toggle(app: &AppHandle) -> Option<bool> {
 
     if window.is_visible().unwrap_or(false) {
         let _ = window.hide();
-        // Hiding the panel takes the key window away with it. While setup is on
-        // screen that leaves focus nowhere, and setup's way out — Escape — is a
-        // key handler in its page, which never sees a key it is not focused for.
-        // The lesson that teaches this shortcut presses it twice.
-        if let Some(setup) = app.get_webview_window(SETUP_WINDOW) {
-            if setup.is_visible().unwrap_or(false) {
-                platform::current().reveal_overlay(&setup);
-            }
-        }
         return Some(false);
     }
 
@@ -63,6 +52,14 @@ pub fn toggle(app: &AppHandle) -> Option<bool> {
         return None;
     }
     Some(true)
+}
+
+pub fn refocus_setup(app: &AppHandle) {
+    if let Some(setup) = app.get_webview_window(SETUP_WINDOW) {
+        if setup.is_visible().unwrap_or(false) {
+            platform::current().reveal_overlay(&setup);
+        }
+    }
 }
 
 /// The first-run setup window, which is a screen-covering takeover rather than
@@ -128,6 +125,7 @@ pub fn open_setup_window(app: &AppHandle) {
     match build_setup_window(app) {
         Ok(window) => {
             platform::current().place_overlay(&window);
+            crate::roles::ensure_panel(app);
         }
         Err(error) => crate::host_log::warn(format!("could not open setup: {error}")),
     }
@@ -184,40 +182,24 @@ pub struct SetupHandoff {
 /// panel reads it back (see [`chosen_agent`]), because it is a different window
 /// and nothing setup knows survives into it.
 #[tauri::command]
-pub fn finish_setup(
+pub async fn finish_setup(
     app: AppHandle,
     deps: State<'_, HostDependencies>,
     completed: bool,
     agent: Option<String>,
 ) -> Result<SetupHandoff, String> {
     let settings_store = deps.settings.clone();
-    // Asked for from Settings, and left without finishing: the person goes
-    // back to what they were doing, not to a panel they did not summon.
-    // Read, not cleared: a close that fails leaves the window up, and its retry
-    // is the same replay. The flag ends with the window (`setup_window_gone`).
     let left_replay = REPLAYING.load(Ordering::SeqCst) && !completed;
+    let shown = if left_replay {
+        Ok(())
+    } else {
+        crate::roles::show_panel_for_setup(&app)
+            .await
+            .map_err(|error| format!("could not summon Nessa Panel: {error}"))
+    };
     hand_over(
         completed,
-        || {
-            if left_replay {
-                return Ok(());
-            }
-            let window = app
-                .get_webview_window(MAIN_WINDOW)
-                .ok_or_else(|| "there is no panel to summon".to_string())?;
-            // Through `show` rather than `WebviewWindow::show`: the panel is
-            // anchored to an edge of the work area and its webview fitted to the
-            // window, and a plain show does neither. The first thing a person
-            // saw after setup was otherwise a panel wherever the window system
-            // happened to leave it.
-            show(&window, &settings(&app))
-                .map_err(|error| format!("could not show the panel: {error}"))
-        },
-        // Written through the settings store, which is the one durable store
-        // the app has — the same load, change, save the tray's own toggle does.
-        // The managed `Settings` snapshot is deliberately not updated in place:
-        // nothing after startup reads this flag, and the launch that does reads
-        // it off disk before anything is managed at all.
+        || shown,
         || record_and_announce(&app, &*settings_store, agent.clone()),
         || close_setup_window(&app),
     )
@@ -235,6 +217,7 @@ fn record_and_announce(
 ) -> Result<(), String> {
     record_completion(settings, agent)?;
     let _ = app.emit(host::SETUP_RECORDED, ());
+    crate::roles::setup_recorded(app);
     Ok(())
 }
 
@@ -280,8 +263,6 @@ pub fn retry_setup_record(
 /// Close the setup window, or report why it would not go.
 fn close_setup_window(app: &AppHandle) -> Result<(), String> {
     match app.get_webview_window(SETUP_WINDOW) {
-        // Closing it destroys it, which is what lets the panel back down to
-        // its ordinary level (see the `Destroyed` handler in `main.rs`).
         Some(setup) => setup
             .close()
             .map_err(|error| format!("could not close setup: {error}")),
@@ -369,7 +350,10 @@ fn close_only(close_setup: impl FnOnce() -> Result<(), String>) -> SetupHandoff 
 #[tauri::command]
 pub fn reveal_setup_window(window: WebviewWindow) {
     match window.show() {
-        Ok(()) => crate::host_log::window_shown(SETUP_WINDOW),
+        Ok(()) => {
+            crate::host_log::window_shown(SETUP_WINDOW);
+            crate::roles::setup_on_screen(window.app_handle(), true);
+        }
         Err(error) => crate::host_log::warn(format!("could not show setup: {error}")),
     }
     platform::current().reveal_overlay(&window);
@@ -481,6 +465,8 @@ fn show_setup_from_start(app: &AppHandle) {
         return;
     };
 
+    crate::roles::setup_on_screen(app, true);
+    crate::roles::ensure_panel(app);
     let _ = window.eval("window.location.reload()");
     let _ = window.show();
     let host = platform::current();
@@ -504,15 +490,7 @@ pub fn show(window: &WebviewWindow, settings: &Settings) -> tauri::Result<()> {
     if let Err(error) = platform::current().fit_viewport(window) {
         crate::host_log::warn(format!("could not fit the panel's viewport: {error}"));
     }
-    // Setup covers the menu bar, so a panel at its ordinary level would be
-    // summoned behind the window teaching the shortcut that summoned it. The
-    // window exists from startup and outlives being dismissed, so it is being on
-    // screen that decides this — lifting the panel over an overlay that is not
-    // there leaves it floating above the menu bar.
-    let over_setup = window
-        .app_handle()
-        .get_webview_window(SETUP_WINDOW)
-        .is_some_and(|setup| setup.is_visible().unwrap_or(false));
+    let over_setup = crate::roles::panel_above_setup(window.app_handle());
     platform::current().set_above_overlay(window, over_setup);
     window.show()?;
     crate::host_log::window_shown(window.label());
@@ -1094,7 +1072,7 @@ mod tests {
     #[test]
     fn window_min_height_is_the_transcript_floor() {
         let conf: serde_json::Value =
-            serde_json::from_str(include_str!("../tauri.conf.json")).unwrap();
+            serde_json::from_str(include_str!("../panel/tauri.conf.json")).unwrap();
         let min_height = conf["app"]["windows"][0]["minHeight"].as_f64().unwrap();
         assert_eq!(min_height, MIN_PANEL_HEIGHT);
     }

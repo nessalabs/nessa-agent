@@ -17,18 +17,33 @@ const chats = [
   { kind: "channel", id: "a" },
   { kind: "channel", id: "a", gatewayId: "guest:k.1" },
 ] as const
+const apps = ["student-workspace", "notes"] as const
 const states: SidebarViewState[] = [
   ...(["tasks", "places"] as const).flatMap((view) =>
-    sidebarPlaces.map((place) => ({ view, place: place.id, shared: null })),
+    sidebarPlaces.map((place) => ({ view, place: place.id, shared: null, appId: null })),
   ),
   ...sidebarPlaces.flatMap((place) =>
-    chats.map((shared) => ({ view: "shared" as const, place: place.id, shared })),
+    chats.map((shared) => ({
+      view: "shared" as const,
+      place: place.id,
+      shared,
+      appId: null,
+    })),
   ),
   ...sidebarPlaces.map((place) => ({
     view: "library" as const,
     place: place.id,
     shared: null,
+    appId: null,
   })),
+  ...sidebarPlaces.flatMap((place) =>
+    apps.map((appId) => ({
+      view: "app" as const,
+      place: place.id,
+      shared: null,
+      appId,
+    })),
+  ),
 ]
 const events: SidebarViewEvent[] = [
   { type: "flip" },
@@ -36,12 +51,15 @@ const events: SidebarViewEvent[] = [
   ...sidebarPlaces.map((place) => ({ type: "pick" as const, place: place.id })),
   ...chats.map((open) => ({ type: "showShared" as const, open })),
   { type: "showLibrary" },
+  ...apps.map((appId) => ({ type: "showApp" as const, appId })),
+  { type: "closeApp" },
+  ...apps.map((appId) => ({ type: "appRemoved" as const, appId })),
 ]
 
 /** Every state reachable from the first by any run of events. */
 function reachable(): SidebarViewState[] {
   const key = (state: SidebarViewState) =>
-    `${state.view}/${state.place}/${JSON.stringify(state.shared)}`
+    `${state.view}/${state.place}/${JSON.stringify(state.shared)}/${state.appId ?? ""}`
   const seen = new Map([[key(initialSidebarView), initialSidebarView]])
   const queue = [initialSidebarView]
   while (queue.length) {
@@ -67,19 +85,25 @@ describe("the sidebar's view, every state by every event", () => {
   })
 
   for (const state of states)
-    describe(`from ${state.view} on ${state.place} with ${JSON.stringify(state.shared)}`, () => {
+    describe(`from ${state.view} on ${state.place} with ${JSON.stringify(state.shared)} app=${state.appId ?? "none"}`, () => {
       it("the mark flips the view and keeps the place", () => {
         const next = nextSidebarView(state, { type: "flip" })
         expect(next.view).toBe(state.view === "places" ? "tasks" : "places")
         expect(next.place).toBe(state.place)
         expect(next.shared).toBeNull()
+        expect(next.appId).toBeNull()
         if (state.view === "tasks" || state.view === "places")
           expect(nextSidebarView(next, { type: "flip" })).toEqual(state)
       })
 
       it("the workspace moving shows Tasks, keeping the place", () => {
         const next = nextSidebarView(state, { type: "workspaceMoved" })
-        expect(next).toEqual({ view: "tasks", place: state.place, shared: null })
+        expect(next).toEqual({
+          view: "tasks",
+          place: state.place,
+          shared: null,
+          appId: null,
+        })
         // Already on Tasks it is nothing: the same object, so nothing renders.
         if (state.view === "tasks") expect(next).toBe(state)
       })
@@ -87,21 +111,77 @@ describe("the sidebar's view, every state by every event", () => {
       for (const place of sidebarPlaces)
         it(`picking ${place.name} shows it in Places`, () => {
           const next = nextSidebarView(state, { type: "pick", place: place.id })
-          expect(next).toEqual({ view: "places", place: place.id, shared: null })
+          expect(next).toEqual({
+            view: "places",
+            place: place.id,
+            shared: null,
+            appId: null,
+          })
           if (state.view === "places" && state.place === place.id)
             expect(next).toBe(state)
         })
 
       it("the Library's row opens the Library, keeping the place", () => {
         const next = nextSidebarView(state, { type: "showLibrary" })
-        expect(next).toEqual({ view: "library", place: state.place, shared: null })
+        expect(next).toEqual({
+          view: "library",
+          place: state.place,
+          shared: null,
+          appId: null,
+        })
         if (state.view === "library") expect(next).toBe(state)
       })
+
+      for (const appId of apps)
+        it(`showApp opens ${appId}, keeping the place`, () => {
+          const next = nextSidebarView(state, { type: "showApp", appId })
+          expect(next).toEqual({
+            view: "app",
+            place: state.place,
+            shared: null,
+            appId,
+          })
+          if (state.view === "app" && state.appId === appId) expect(next).toBe(state)
+        })
+
+      it("closeApp returns to Tasks only from an open app", () => {
+        const next = nextSidebarView(state, { type: "closeApp" })
+        if (state.view === "app") {
+          expect(next).toEqual({
+            view: "tasks",
+            place: state.place,
+            shared: null,
+            appId: null,
+          })
+        } else {
+          expect(next).toBe(state)
+        }
+      })
+
+      for (const appId of apps)
+        it(`appRemoved(${appId}) closes only if that app is open`, () => {
+          const next = nextSidebarView(state, { type: "appRemoved", appId })
+          if (state.view === "app" && state.appId === appId) {
+            expect(next).toEqual({
+              view: "tasks",
+              place: state.place,
+              shared: null,
+              appId: null,
+            })
+          } else {
+            expect(next).toBe(state)
+          }
+        })
 
       for (const open of chats)
         it(`Shared with you opens ${JSON.stringify(open) ?? "its list"}`, () => {
           const next = nextSidebarView(state, { type: "showShared", open })
-          expect(next).toEqual({ view: "shared", place: state.place, shared: open })
+          expect(next).toEqual({
+            view: "shared",
+            place: state.place,
+            shared: open,
+            appId: null,
+          })
           if (
             state.view !== "shared" ||
             JSON.stringify(state.shared) !== JSON.stringify(open)

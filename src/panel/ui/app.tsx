@@ -112,6 +112,7 @@ export function App({
   canChoosePaths,
   digest,
   onSignOut,
+  onOpenNessa,
   sessionError,
   followConversationChoices,
   onProviderSignIn,
@@ -133,6 +134,7 @@ export function App({
   /** How an upload's bytes are identified. Composition owns the Web Crypto one. */
   digest: (bytes: Blob) => Promise<string>
   onSignOut?: () => void
+  onOpenNessa?: () => void
   sessionError?: string
   followConversationChoices: FollowConversationChoices
   onProviderSignIn?: (provider: SignInAgent) => Promise<void>
@@ -844,6 +846,7 @@ export function App({
                   disabled={attachments.reading}
                   onChoose={attachments.chooseFiles}
                   onSignOut={onSignOut}
+                  onOpenNessa={onOpenNessa}
                   approval={
                     !chat.active.serverConversationId && selectedAgent && selectedModel
                       ? {

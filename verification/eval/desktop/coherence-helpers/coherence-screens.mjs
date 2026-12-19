@@ -200,6 +200,38 @@ export const screens = [
     sources: [...terminalSources, "src/desktop/issues/ui/project-page.css"],
   },
   {
+    name: "issues-sidebar",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await issuesLayout(page)
+      await page.locator(".issues-side-new").first().click()
+      await page.locator(".issues-side-row[data-space]").first().hover()
+      await page.waitForTimeout(400)
+    },
+    sources: [
+      "src/desktop/issues/ui/issues-sidebar.",
+      "src/desktop/issues/ui/general-tabs.tsx",
+      "src/desktop/ui/app-face/",
+    ],
+  },
+  {
+    name: "issues-project-menu",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await issuesLayout(page)
+      await page
+        .locator(".issues-side .issues-side-row", { hasText: "desktop-app" })
+        .first()
+        .click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Project settings…" }).waitFor()
+    },
+    sources: ["src/desktop/issues/ui/project-menu.tsx", "src/desktop/ui/menu/"],
+  },
+  {
     name: "chat-image-tile",
     page: "/desktop.html",
     ready: css.workspace,
@@ -650,7 +682,7 @@ export const screens = [
   ...["listening", "picked", "dropped", "card"].map((state) => ({
     name: `decision-call-${state}`,
     page: `/decision-call-preview.html?state=${state}`,
-    ready: "[data-decision-talk]",
+    ready: state === "card" ? ".decision-chat-pill" : "[data-decision-talk]",
     size: { width: 1100, height: 760 },
     sources: [
       "decision-call-preview.html",
@@ -662,7 +694,36 @@ export const screens = [
       "src/desktop/workspace/ui/decisions/decisions-accent.css",
       "src/desktop/workspace/ui/decisions/decisions-view.tsx",
       "src/desktop/workspace/ui/decisions/decisions-view.css",
+      "src/desktop/workspace/ui/decisions/decision-pill.tsx",
       "src/desktop/workspace/ui/transcript/owner-ask.tsx",
+      "src/desktop/workspace/ui/transcript/owner-ask.css",
+    ],
+  })),
+  ...["page", "modal"].map((place) => ({
+    name: `decisions-${place}`,
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1440, height: 900 },
+    open: async (page) => {
+      await page.evaluate(
+        (from) =>
+          window.dispatchEvent(
+            new CustomEvent("nessa:open-decisions", { detail: from ? { from } : {} }),
+          ),
+        place === "modal" ? "chat" : undefined,
+      )
+      await page
+        .locator(`[data-decisions-view][data-place="${place}"] [data-decision-pill]`)
+        .waitFor()
+    },
+    sources: [
+      "src/desktop/workspace/ui/decisions/decision-doc.tsx",
+      "src/desktop/workspace/ui/decisions/decision-pill.tsx",
+      "src/desktop/workspace/ui/decisions/decisions-opening.tsx",
+      "src/desktop/workspace/ui/decisions/decisions-view.tsx",
+      "src/desktop/workspace/ui/decisions/decisions-view.css",
+      "src/desktop/workspace/ui/decisions/decisions-accent.css",
+      "src/desktop/workspace/ui/source-list/decisions-row.tsx",
     ],
   })),
   ...[

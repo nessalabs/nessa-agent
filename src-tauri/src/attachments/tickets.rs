@@ -119,8 +119,9 @@ impl TicketSecret {
             return None;
         }
         let mut bytes = [0_u8; 32];
-        for (byte, digits) in bytes.iter_mut().zip(value.as_bytes().chunks_exact(2)) {
-            *byte = (nibble(digits[0])? << 4) | nibble(digits[1])?;
+        let (pairs, _) = value.as_bytes().as_chunks::<2>();
+        for (byte, [high, low]) in bytes.iter_mut().zip(pairs) {
+            *byte = (nibble(*high)? << 4) | nibble(*low)?;
         }
         Some(Self(bytes))
     }

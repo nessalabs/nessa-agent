@@ -24,6 +24,8 @@ Sources, each quoted where a rule below rests on it:
 
 - **PUBFILES-001**: A published file card stays inside the transcript column and its Save button downloads the exact published bytes under the published filename with no residual `a[download]` element.
   Required scenarios: published-file-card-column-layout-and-exact-download-save
+- **PUBFILES-002**: Several non-picture files published in one turn show as one group that keeps the same width open and closed: closed, its rows take no height and are inert; open, every row sits inside the card and each Save downloads that file's exact bytes, in Chromium and WebKit.
+  Required scenarios: several-published-files-fold-into-a-group-that-opens-to-each-save
 
 ## Plan
 
@@ -31,6 +33,10 @@ Sources, each quoted where a rule below rests on it:
   local world with Chromium and mock Codex. It replaces
   `verification/desktop/scripts/published-files.mjs`.
 
+- [x] `eval` Story `verification/eval/desktop/stories/published-file-group.ts`
+  for PUBFILES-002, in Chromium and WebKit.
+
 ## Verification
 
 - `verification/eval/desktop/stories/published-files.ts`
+- `verification/eval/desktop/stories/published-file-group.ts`

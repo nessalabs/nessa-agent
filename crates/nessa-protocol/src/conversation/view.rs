@@ -997,6 +997,7 @@ pub const MAX_ASK_DETAILS: usize = 2;
 pub const MAX_ASK_DETAIL_BYTES: usize = 120;
 /// Most bytes of an ask's background, in Markdown.
 pub const MAX_ASK_BACKGROUND_BYTES: usize = 3000;
+pub const MAX_ASK_CHOICE_DETAIL_BYTES: usize = 2000;
 /// Most steps an ask lists, and most bytes of one.
 pub const MAX_ASK_STEPS: usize = 6;
 pub const MAX_ASK_STEP_BYTES: usize = 120;
@@ -1026,6 +1027,8 @@ pub struct OwnerAsk {
     pub reason: String,
     /// When it was asked, in Unix milliseconds.
     pub asked_at_ms: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub shown_at_ms: Option<u64>,
     /// Set when the ask is an agent's request to raise the chat's access
     /// (`request_access`): the gateway wrote the question and the choices,
     /// and a client draws it as the red access card.
@@ -1195,6 +1198,7 @@ impl RaisedAccess {
                     effort: None,
                     pros: Vec::new(),
                     cons: Vec::new(),
+                    detail: None,
                 },
                 OwnerAskChoice {
                     label: ACCESS_DECLINE.to_owned(),
@@ -1203,11 +1207,13 @@ impl RaisedAccess {
                     effort: None,
                     pros: Vec::new(),
                     cons: Vec::new(),
+                    detail: None,
                 },
             ],
             recommended: 1,
             reason,
             asked_at_ms: 0,
+            shown_at_ms: None,
             access: Some(self),
             summary: None,
             auto_pick: None,
@@ -1242,6 +1248,8 @@ pub struct OwnerAskChoice {
     /// At most [`MAX_ASK_DETAILS`] lines against it.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     pub cons: Vec<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub detail: Option<String>,
 }
 
 /// Why an ask was refused: every part has to fit on a card and in a notice.
@@ -1266,9 +1274,6 @@ pub enum OwnerAskRefusal {
     /// It names an access to raise, but its question or choices are not the
     /// ones Nessa writes for it: a damaged row, never an agent's mistake.
     Access,
-    /// The summary, the background, a step, or a choice's pros or cons, is
-    /// empty, too long, or more than its bound allows; or the whole ask is
-    /// past [`MAX_ASK_JSON_BYTES`] as JSON.
     Details,
     /// It allows an auto-pick, but the recommended choice is not marked easy
     /// to undo.
@@ -1299,13 +1304,6 @@ impl OwnerAskRefusal {
 }
 
 impl OwnerAsk {
-    /// Whether something other than the person may answer it for them, as a
-    /// deadline does: never an access ask, whose Approve only the person
-    /// gives.
-    pub fn auto_pickable(&self) -> bool {
-        self.access.is_none()
-    }
-
     /// Whether every part fits. Checked when it is asked and again when it
     /// is read back, so a damaged row is never shown.
     ///
@@ -1361,22 +1359,30 @@ impl OwnerAsk {
             .summary
             .as_deref()
             .is_none_or(|text| line(text, MAX_ASK_LINE_BYTES));
-        let background = self.background.as_deref().is_none_or(|text| {
+        let markdown = |text: &str, bytes: usize| {
             !text.trim().is_empty()
-                && text.len() <= MAX_ASK_BACKGROUND_BYTES
+                && text.len() <= bytes
                 && !text
                     .chars()
                     .any(|character| character.is_control() && !matches!(character, '\n' | '\t'))
-        });
+        };
+        let background = self
+            .background
+            .as_deref()
+            .is_none_or(|text| markdown(text, MAX_ASK_BACKGROUND_BYTES));
         let steps = self.steps.len() <= MAX_ASK_STEPS
             && self.steps.iter().all(|step| line(step, MAX_ASK_STEP_BYTES));
         if !summary
             || !background
             || !steps
-            || !self
-                .choices
-                .iter()
-                .all(|choice| details(&choice.pros) && details(&choice.cons))
+            || !self.choices.iter().all(|choice| {
+                details(&choice.pros)
+                    && details(&choice.cons)
+                    && choice
+                        .detail
+                        .as_deref()
+                        .is_none_or(|text| markdown(text, MAX_ASK_CHOICE_DETAIL_BYTES))
+            })
         {
             return Err(OwnerAskRefusal::Details);
         }
@@ -1394,6 +1400,7 @@ impl OwnerAsk {
         if let Some(access) = self.access {
             let mut written = access.ask(self.ask_id.clone(), self.reason.clone());
             written.asked_at_ms = self.asked_at_ms;
+            written.shown_at_ms = self.shown_at_ms;
             written.asked_of = self.asked_of.clone();
             if written != *self {
                 return Err(OwnerAskRefusal::Access);
@@ -1402,13 +1409,15 @@ impl OwnerAsk {
         Ok(())
     }
 
-    /// Whether its recommended choice may be picked for the person when
-    /// nobody answers in time: it is not an access ask, the agent allowed
-    /// it, and that choice is easy to undo.
-    pub fn auto_pick_allowed(&self) -> bool {
-        self.auto_pickable()
-            && self.auto_pick == Some(AutoPick::Allowed)
-            && self.recommended_is_easy_to_undo()
+    pub fn auto_pick_deadline(&self, settings: DecisionSettings) -> Option<u64> {
+        self.shown_at_ms
+            .map(|shown| shown.saturating_add(u64::from(settings.auto_pick_after_seconds) * 1000))
+    }
+
+    pub fn recommended_undo(&self) -> Option<AskUndo> {
+        self.choices
+            .get(usize::from(self.recommended))
+            .and_then(|choice| choice.undo)
     }
 
     fn recommended_is_easy_to_undo(&self) -> bool {
@@ -1424,10 +1433,6 @@ pub const MAX_AUTO_PICK_SECONDS: u32 = 24 * 60 * 60;
 /// The wait until the owner sets one: five minutes.
 pub const DEFAULT_AUTO_PICK_SECONDS: u32 = 5 * 60;
 
-/// How an owner's decisions behave, kept for them on the gateway: whether an
-/// ask the agent allowed it on is answered with its recommended choice after
-/// `auto_pick_after_seconds` with no answer
-/// ([`OwnerAsk::auto_pick_allowed`]).
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct DecisionSettings {
     pub auto_pick: bool,
@@ -1461,9 +1466,8 @@ pub const MAX_DECISION_ANSWER_BYTES: usize = 1024;
 /// [`MAX_DECISION_ANSWER_BYTES`] can take six times that once escaped (a
 /// control character is written `\u00XX`), and still fits.
 pub const MAX_DECISION_OUTCOME_JSON_BYTES: usize = 8192;
-/// Most decisions a conversation keeps, newest first; an older one goes when
-/// a newer one is asked.
-pub const MAX_DECISIONS_KEPT: usize = 100;
+
+pub const MAX_DECISIONS_LISTED: usize = 100;
 
 /// One question an agent asked the owner, and what became of it: still
 /// waiting, answered by the owner's next message, or replaced by a newer ask
@@ -1485,22 +1489,6 @@ pub struct OwnerDecision {
     pub auto_pick_due_at_ms: Option<u64>,
 }
 
-impl OwnerDecision {
-    /// When auto-pick answers this decision under `settings`: still waiting,
-    /// allowed by its agent, not paused, and auto-pick on.
-    pub fn auto_pick_due(&self, settings: DecisionSettings) -> Option<u64> {
-        (self.outcome.is_none()
-            && !self.auto_pick_paused
-            && settings.auto_pick
-            && self.ask.auto_pick_allowed())
-        .then(|| {
-            self.ask
-                .asked_at_ms
-                .saturating_add(u64::from(settings.auto_pick_after_seconds) * 1000)
-        })
-    }
-}
-
 /// How an ask stopped waiting.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(
@@ -1518,10 +1506,7 @@ pub enum OwnerDecisionOutcome {
         /// `". "` and a note.
         choice: Option<u8>,
         at_ms: u64,
-        /// Sent for the owner with the recommended choice when nobody
-        /// answered in time ([`AUTO_PICK_SURFACE`]), not typed or tapped.
-        #[serde(default, skip_serializing_if = "std::ops::Not::not")]
-        auto: bool,
+        settled_by: DecisionActor,
     },
     /// A newer ask, `by`, took its place before anyone answered.
     Replaced { by: String, at_ms: u64 },
@@ -1531,8 +1516,7 @@ pub enum OwnerDecisionOutcome {
 }
 
 impl OwnerDecisionOutcome {
-    /// `ask` answered by a message saying `text` at `at_ms`.
-    pub fn answered(ask: &OwnerAsk, text: &str, at_ms: u64) -> Self {
+    pub fn answered(ask: &OwnerAsk, text: &str, at_ms: u64, settled_by: DecisionActor) -> Self {
         let said = text.trim();
         // The label said in full, else the longest one the text opens with
         // and goes on from: "Keep. Then delete" is not "Keep" said with a note.
@@ -1561,7 +1545,7 @@ impl OwnerDecisionOutcome {
             text: said[..end].to_owned(),
             choice: choice.and_then(|index| u8::try_from(index).ok()),
             at_ms,
-            auto: false,
+            settled_by,
         }
     }
 }
@@ -1570,6 +1554,28 @@ impl OwnerDecisionOutcome {
 /// what tells it apart from one they typed or tapped, in the turn's origin
 /// and in the decision it settles.
 pub const AUTO_PICK_SURFACE: &str = "auto-pick";
+
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize, serde::Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum DecisionActor {
+    Chat,
+    Pill,
+    Voice,
+    AutoPick,
+}
+
+impl DecisionActor {
+    pub const ALL: [DecisionActor; 4] = [Self::Chat, Self::Pill, Self::Voice, Self::AutoPick];
+
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Chat => "chat",
+            Self::Pill => "pill",
+            Self::Voice => "voice",
+            Self::AutoPick => "auto_pick",
+        }
+    }
+}
 
 impl OwnerAsk {
     /// The message auto-pick sends for the owner after `after_seconds` with no

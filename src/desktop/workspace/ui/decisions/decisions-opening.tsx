@@ -35,10 +35,11 @@ export function useDecisionsOpening(): {
 
 function targetOf(asked: unknown): DecisionTarget | undefined {
   if (typeof asked !== "object" || asked === null) return undefined
-  const { sessionId, askId } = asked as Record<string, unknown>
+  const { sessionId, askId, from } = asked as Record<string, unknown>
   return {
     sessionId: typeof sessionId === "string" ? sessionId : undefined,
     askId: typeof askId === "string" ? askId : undefined,
+    ...(from === "chat" ? { from } : {}),
   }
 }
 

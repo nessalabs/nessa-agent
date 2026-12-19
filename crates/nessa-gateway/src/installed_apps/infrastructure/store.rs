@@ -48,8 +48,22 @@ impl AppStore for SqliteAppStore {
             .map(|app| Installed {
                 app_id: app.app_id().as_str().to_owned(),
                 package_version: app.package_version().to_owned(),
+                mounted_sidebar: app.mounted_sidebar(),
             })
             .collect())
+    }
+
+    fn set_mounted(
+        &mut self,
+        app: &ExtensionAppId,
+        sidebar: bool,
+    ) -> Result<Installed, StoreRefusal> {
+        let updated = self.store.set_mounted(app, sidebar).map_err(refusal)?;
+        Ok(Installed {
+            app_id: updated.app_id().as_str().to_owned(),
+            package_version: updated.package_version().to_owned(),
+            mounted_sidebar: updated.mounted_sidebar(),
+        })
     }
 
     fn load(&mut self, app: &ExtensionAppId) -> Result<Option<VerifiedPackage>, StoreRefusal> {

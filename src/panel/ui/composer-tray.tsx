@@ -172,12 +172,14 @@ export function ComposerTray({
   disabled,
   onChoose,
   onSignOut,
+  onOpenNessa,
   approval,
 }: {
   /** Files cannot be added while earlier ones are still being read. */
   disabled: boolean
   onChoose: () => void
   onSignOut?: () => void
+  onOpenNessa?: () => void
   approval?: TrayApproval
 }) {
   const [open, setOpen] = React.useState(false)
@@ -199,6 +201,7 @@ export function ComposerTray({
   }, [])
 
   const [leaving, setLeaving] = React.useState(false)
+  const [pointerFocus, setPointerFocus] = React.useState(false)
   const close = React.useCallback(
     (returnFocus: boolean) => {
       if (open) setLeaving(true)
@@ -248,16 +251,22 @@ export function ComposerTray({
     }
   }, [open, shown, close, go])
 
-  const label = onSignOut || approval ? "More options" : "Add attachment"
+  const hasMoreOptions = Boolean(onSignOut || onOpenNessa || approval)
+  const label = hasMoreOptions ? "More options" : "Add attachment"
   return (
     <div
       ref={root}
       className="relative flex shrink-0"
+      data-pointer-focus={pointerFocus ? "" : undefined}
+      onPointerDown={() => setPointerFocus(true)}
+      onKeyDown={() => setPointerFocus(false)}
       onBlur={(event) => {
         // Focus moving to something else on the page closes the tray. Focus
         // lost to nothing — a page swap unmounting the focused row — does not.
         const next = event.relatedTarget as Node | null
-        if (open && next && !root.current?.contains(next)) close(false)
+        if (!next || root.current?.contains(next)) return
+        setPointerFocus(false)
+        if (open) close(false)
       }}
     >
       <ChatComposerAction
@@ -269,7 +278,7 @@ export function ComposerTray({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? trayId : undefined}
-        disabled={disabled && !onSignOut && !approval}
+        disabled={disabled && !hasMoreOptions}
         onClick={() => (open ? close(false) : openTray())}
       >
         <Plus
@@ -289,7 +298,7 @@ export function ComposerTray({
           inert={!open}
           data-leaving={open ? undefined : ""}
           style={placement}
-          className="nessa-composer-tray absolute bottom-[calc(100%+10px)] left-0 z-50 w-[21rem] overflow-y-auto overscroll-contain rounded-[22px] border border-border/60 bg-popover p-1.5 text-popover-foreground shadow-xl"
+          className="nessa-composer-tray absolute bottom-[calc(100%+10px)] left-0 z-50 w-[21rem] overflow-x-hidden overflow-y-auto overscroll-contain rounded-[22px] border border-border/60 bg-popover p-1.5 text-popover-foreground shadow-xl"
         >
           {shown === "root" ? (
             <div key="root" className="nessa-composer-tray-page flex flex-col">
@@ -336,6 +345,18 @@ export function ComposerTray({
                     aria-hidden="true"
                     className="size-4 text-muted-foreground"
                   />
+                </button>
+              ) : null}
+              {onOpenNessa ? (
+                <button
+                  type="button"
+                  className={ROW}
+                  onClick={() => {
+                    close(true)
+                    onOpenNessa()
+                  }}
+                >
+                  <span className="flex-1">Open Nessa app</span>
                 </button>
               ) : null}
               {onSignOut ? (

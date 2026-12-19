@@ -1,10 +1,8 @@
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { useMemo, type CSSProperties } from "react"
-import { AppFace } from "../../ui/app-face/app-face"
-import { IconButton } from "../../ui/icon-button"
+import { AppFace, projectFace } from "../../ui/app-face/app-face"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
-import { tooltip } from "../../ui/tooltip"
 import { useSidebarView } from "../../workspace"
 import { openChannelCreation, showContent } from "../../workspace/adapters/store/commands"
 import {
@@ -15,6 +13,7 @@ import { selectChannels } from "../../workspace/adapters/store/selectors"
 import { showProject } from "../adapters/store/project-tabs-commands"
 import { usePinnedProjects } from "./pinned-projects"
 import { useProjectFace } from "./project-icons"
+import { ProjectContextMenu } from "./project-menu"
 import "./projects-page.css"
 
 export function ProjectsPage() {
@@ -69,41 +68,30 @@ function ProjectCard({
 }) {
   const dispatch = useWorkspaceDispatch()
   const sidebar = useSidebarView()
-  const { face, hue } = useProjectFace(id, name)
-  const pinLabel = pinned ? `Unpin ${name}` : `Pin ${name} to the sidebar`
+  const { hue } = useProjectFace(id, name)
+  const open = () => {
+    sidebar?.dispatch({ type: "workspaceMoved" })
+    dispatch(showContent({ content: "panes" }))
+    dispatch(showProject(id))
+  }
   return (
-    <li
-      className="projects-card"
-      data-pinned={pinned || undefined}
-      data-neutral={hue === null || undefined}
-      style={{ "--folder-hue": hue ?? 0 } as CSSProperties}
-    >
-      <button
-        type="button"
-        className="projects-card-open"
-        onClick={() => {
-          sidebar?.dispatch({ type: "workspaceMoved" })
-          dispatch(showContent({ content: "panes" }))
-          dispatch(showProject(id))
-        }}
+    <ProjectContextMenu id={id} pinned={pinned} onOpen={open} onPin={onPin}>
+      <li
+        className="projects-card"
+        data-pinned={pinned || undefined}
+        data-neutral={hue === null || undefined}
+        style={{ "--folder-hue": hue ?? 0 } as CSSProperties}
       >
-        <span className="projects-folder" aria-hidden="true">
-          <span className="projects-folder-back" />
-          <span className="projects-folder-front">
-            <AppFace face={face} size={30} />
+        <button type="button" className="projects-card-open" onClick={open}>
+          <span className="projects-folder" aria-hidden="true">
+            <span className="projects-folder-back" />
+            <span className="projects-folder-front">
+              <AppFace face={projectFace(id, name)} look="bare" />
+            </span>
           </span>
-        </span>
-        <span className="projects-card-name">{name}</span>
-      </button>
-      <IconButton
-        className="projects-card-pin"
-        icon="pin"
-        label={pinLabel}
-        tone="faint"
-        aria-pressed={pinned}
-        {...tooltip(pinned ? "Unpin" : "Pin to sidebar")}
-        onClick={onPin}
-      />
-    </li>
+          <span className="projects-card-name">{name}</span>
+        </button>
+      </li>
+    </ProjectContextMenu>
   )
 }

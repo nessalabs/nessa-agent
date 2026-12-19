@@ -10,7 +10,6 @@ const GRANT_ID = "11111111-1111-4111-8111-111111111111"
 const FILE_TEXT = "fn handle(event: Event) { write_in_one_transaction(event) }"
 
 const CARD = `[data-owner-ask="${ASK_ID}"]`
-const CARD_TOGGLE = `${CARD} [data-decision-talk]`
 const VIEW_TOGGLE = "[data-decisions-view] [data-decision-talk]"
 
 type RealtimeEvent = {
@@ -183,6 +182,7 @@ export default story(
                   ? { ask, autoPickPaused: true }
                   : { ask, autoPickDueAtMs: now() + 600_000 },
               ],
+              complete: true,
             },
           }
         if (method === "conversation.pauseAutoPick") {
@@ -273,35 +273,37 @@ export default story(
       )
       await row.click()
 
-      const cardToggle = page.locator(CARD_TOGGLE)
-      await waitFor(
-        () => cardToggle.count(),
-        (count) => count === 1,
-        abort,
-        "the decision card to offer the call icon",
-      )
-      assert.equal(await cardToggle.getAttribute("aria-label"), "Talk it through")
       await waitFor(
         () => page.locator(`${CARD} [data-auto-pick-line="due"]`).count(),
         (count) => count === 1,
         abort,
-        "the card to say auto-pick is due",
+        "the chat's decision pill to say auto-pick is due",
       )
+      await page.locator(`${CARD} [data-owner-ask-decide]`).click()
+      const viewToggle = page.locator(VIEW_TOGGLE)
+      await waitFor(
+        () => viewToggle.count(),
+        (count) => count === 1,
+        abort,
+        "the decision pill to offer the call icon",
+      )
+      assert.equal(await viewToggle.getAttribute("aria-label"), "Talk it through")
       assert.deepEqual(pauses, [], "nothing is paused before the call")
 
-      await cardToggle.click()
+      await viewToggle.click()
       await waitFor(
-        () => cardToggle.getAttribute("aria-pressed"),
+        () => viewToggle.getAttribute("aria-pressed"),
         (pressed) => pressed === "true",
         abort,
         "the icon to turn on once the call is listening",
       )
       assert.deepEqual(startCalls, [{ conversationId: CHAT_ID, askId: ASK_ID }])
       await waitFor(
-        () => page.locator(`${CARD} [data-auto-pick-line="paused"]`).count(),
+        () =>
+          page.locator('[data-decisions-view] [data-auto-pick-line="paused"]').count(),
         (count) => count === 1,
         abort,
-        "the card to show auto-pick paused once the call is on",
+        "the page to show auto-pick paused once the call is on",
       )
       assert.deepEqual(told(), [], "a decision call is handed no chat of its own")
       assert.deepEqual(
@@ -334,8 +336,7 @@ export default story(
         "the pick to fill the answer and the agent message to be refused",
       )
 
-      await page.locator(`${CARD} [data-owner-ask-decide]`).click()
-      const picked = page.locator('[data-decisions-choice="Add a retry queue"]')
+      const picked = page.locator('[data-decisions-option="Add a retry queue"]')
       await waitFor(
         () => picked.locator("[data-decisions-from-call]").count(),
         (count) => count === 1,
@@ -345,7 +346,7 @@ export default story(
       assert.equal(
         await page.locator(VIEW_TOGGLE).getAttribute("aria-pressed"),
         "true",
-        "the same call shows on in the Decisions top bar",
+        "the same call shows on in the decision pill",
       )
       assert.deepEqual(agentMessages, [], "nothing reached the agent")
 

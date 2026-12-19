@@ -125,7 +125,7 @@ fn kept(text: &str) -> Option<String> {
 pub enum GrantBasis {
     Review,
     Explicit,
-    FullAccess,
+    AccessLevel,
     Remembered {
         rule_id: String,
         workspace: String,

@@ -945,3 +945,82 @@ async fn a_published_page_becomes_a_static_app_within_the_profile() {
         Err(AppsError::PackageTooLarge)
     );
 }
+
+#[tokio::test]
+async fn set_mounted_audits_before_mutation_and_refuses_unknown_apps() {
+    let (_folder, apps, audit) = apps();
+    let starter = apps.starter("notes".into(), "1.0.0".into(), None).unwrap();
+    apps.install(
+        owner(),
+        "r1".into(),
+        &starter.package,
+        &starter.review.digest,
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        apps.set_mounted(owner(), "m0".into(), id("missing"), true)
+            .await,
+        Err(AppsError::NotInstalled)
+    );
+    assert_eq!(events(&audit).len(), 2);
+
+    *audit.refuse_from.lock().unwrap() = Some(2);
+    assert_eq!(
+        apps.set_mounted(owner(), "m-refused".into(), id("notes"), true)
+            .await,
+        Err(AppsError::AuditUnavailable)
+    );
+    *audit.refuse_from.lock().unwrap() = None;
+    assert!(!apps.installed().await.unwrap()[0].mounted_sidebar);
+
+    let pinned = apps
+        .set_mounted(owner(), "m1".into(), id("notes"), true)
+        .await
+        .unwrap();
+    assert!(pinned.mounted_sidebar);
+    assert_eq!(
+        events(&audit)[2..],
+        [
+            AppsEvent::MountChangeRequested {
+                before: false,
+                sidebar: true,
+            },
+            AppsEvent::MountChanged {
+                before: false,
+                sidebar: true,
+            },
+        ]
+    );
+
+    let retried = apps
+        .install(
+            owner(),
+            "r1-retry".into(),
+            &starter.package,
+            &starter.review.digest,
+        )
+        .await
+        .unwrap();
+    assert!(retried.mounted_sidebar);
+
+    let unpinned = apps
+        .set_mounted(owner(), "m2".into(), id("notes"), false)
+        .await
+        .unwrap();
+    assert!(!unpinned.mounted_sidebar);
+    assert_eq!(
+        events(&audit)[5..],
+        [
+            AppsEvent::MountChangeRequested {
+                before: true,
+                sidebar: false,
+            },
+            AppsEvent::MountChanged {
+                before: true,
+                sidebar: false,
+            },
+        ]
+    );
+}
