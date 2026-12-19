@@ -2583,6 +2583,7 @@ pub fn agent_review(review: &PendingReview) -> Option<ConversationPermission> {
         arguments_json: content.arguments_json().into(),
         origin: ConversationPermissionOrigin::Harness,
         ask: ConversationPermissionAsk::Tool,
+        browser: None,
         // The live owner holds it, so its deadline is that worker's promise.
         deadline: content
             .deadline()

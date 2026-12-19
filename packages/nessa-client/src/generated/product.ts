@@ -1839,6 +1839,8 @@ export interface ConversationPermission {
   argumentsJson: string
   /** Present when the review answers itself if nobody does. Absent for a review that waits for a person, including an app review. */
   deadline?: ConversationPermissionDeadline
+  /** Present for a review of one of Nessa's browser tools: what it would read, open or do, as the gateway checks it. A surface words the card from this, never from argumentsJson. */
+  browser?: ConversationBrowserAsk
 }
 /** One review waiting on a person, as a view lists it: its key, who asked, and the start of the tool's name. A view never leaves one out for its size. Read what it shows with conversation.permissionReview, and offer no answer until that has loaded. */
 export interface ConversationReviewEntry {
@@ -2956,6 +2958,59 @@ export interface ConversationPart {
 export const ConversationPermissionAsk = { Tool: "tool", Message: "message" } as const
 export type ConversationPermissionAsk =
   (typeof ConversationPermissionAsk)[keyof typeof ConversationPermissionAsk]
+/** What a browser review asks. site is the site a remembered allow would cover, exactly as the gateway saves it. sites lists, for browser_tabs, the sites whose tabs the agent would see. tab and document name the tab and the page the step is checked against. url is the page browser_navigate would open, without query or fragment. steps are browser_act's steps in order. */
+export interface ConversationBrowserAsk {
+  /** The browser tool asked for. */
+  tool: ConversationBrowserTool
+  /** The site a remembered allow would cover. */
+  site?: string
+  /** For browser_tabs: the sites whose tabs would be shown. */
+  sites?: string[]
+  /** The tab the step is about. */
+  tab?: string
+  /** The page the step is checked against. */
+  document?: string
+  /** For browser_navigate: the page to open, without query or fragment. */
+  url?: string
+  /** For browser_act: the steps, in order. */
+  steps?: ConversationBrowserStep[]
+}
+/** One of Nessa's browser tools. */
+export const ConversationBrowserTool = {
+  BrowserTabs: "browser_tabs",
+  BrowserRead: "browser_read",
+  BrowserScreenshot: "browser_screenshot",
+  BrowserNavigate: "browser_navigate",
+  BrowserAct: "browser_act",
+} as const
+export type ConversationBrowserTool =
+  (typeof ConversationBrowserTool)[keyof typeof ConversationBrowserTool]
+/** One browser_act step. element is the element number from the agent's last read. text is what would be typed or chosen, at most 120 characters, omitted counting the characters left out. key is the key a press sends. deltaY is a scroll's pixels, positive down. */
+export interface ConversationBrowserStep {
+  /** What the step does. */
+  kind: ConversationBrowserStepKind
+  /** The element number from the last read. */
+  element?: number
+  /** What would be typed or chosen, clipped. */
+  text?: string
+  /** Characters of text left out. */
+  omitted?: number
+  /** The key a press sends. */
+  key?: string
+  /** A scroll's pixels, positive down. */
+  deltaY?: number
+}
+/** What a browser_act step does. */
+export const ConversationBrowserStepKind = {
+  Click: "click",
+  Type: "type",
+  Press: "press",
+  Scroll: "scroll",
+  Select: "select",
+  WaitForLoad: "waitForLoad",
+} as const
+export type ConversationBrowserStepKind =
+  (typeof ConversationBrowserStepKind)[keyof typeof ConversationBrowserStepKind]
 /** Who asked for a review: the conversation's agent (harness), or an MCP App (app), asking to call a tool of its own server or to send a message as the person (ask). The agent's approval mode never applies to an app's review. */
 export const ConversationPermissionOriginKind = {
   Harness: "harness",

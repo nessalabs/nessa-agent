@@ -14,21 +14,22 @@ use nessa_browser_contracts::identity::{
 use nessa_browser_contracts::lifecycle::TabResidency;
 use nessa_browser_contracts::page::{PageUrl, PublishedSite};
 use nessa_browser_contracts::AgentAccessMode;
+use nessa_protocol::conversation::view::ConversationBrowserAsk;
 use nessa_sdk::application::agent_execution::permissions::PermissionRules;
 use nessa_sdk::domain::agent_execution::executions::Initiator;
 use serde_json::{json, Value};
 use tokio::sync::{broadcast, watch};
 
-use super::browser_card::{ask_browser_card, BrowserCard};
+use super::browser_card::{ask_browser_card, browser_tool, shown_steps, BrowserCard};
 use super::browser_reads::StoredChatAccess;
 use super::running::running_turn;
 use super::ConversationService;
 use crate::application::app_reviews::{ReviewAsk, APP_REVIEW_DEADLINE};
 use crate::application::RulePrincipal;
 use crate::application::{
-    audit_record, audited_answerer, remember_browser_site, AuditedBasis, BrowserAudit,
-    BrowserAuditOutcome, BrowserAuditRecord, BrowserCardAnswer, ChatAccessNow, ConversationCaller,
-    ReviewChoice, RuleScope,
+    asked_word, audit_record, audited_answerer, remember_browser_site, with_asked, AuditedBasis,
+    BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, BrowserCardAnswer, ChatAccessNow,
+    ConversationCaller, ReviewChoice, RuleScope,
 };
 use crate::application::{
     load_conversation, open_browser_bridge, recheck_browser_send, BrowserFacts,
@@ -198,6 +199,7 @@ struct Flight {
     kind: EffectKind,
     entered: bool,
     closed: bool,
+    asked: Option<&'static str>,
 }
 
 struct FlightGuard {
@@ -540,6 +542,7 @@ impl BrowserActs {
                     kind,
                     entered: false,
                     closed: false,
+                    asked: None,
                 },
             },
             Begin::Busy => {
@@ -563,8 +566,11 @@ impl BrowserActs {
                 };
             }
         };
-        self.drive(&effect, &mut guard.flight, access, stop, ask)
-            .await
+        let driven = self
+            .drive(&effect, &mut guard.flight, access, stop, ask)
+            .await;
+        let asked = guard.flight.asked;
+        driven.map(|value| with_asked(value, asked))
     }
 
     async fn replay(&self, effect: &BrowserEffect, value: Value) -> Result<Value, String> {
@@ -721,6 +727,7 @@ impl BrowserActs {
                     (ReviewChoice::NotShown, Some(*cause), None, None)
                 }
             };
+            flight.asked = asked_word(choice);
             let reviewed = BrowserAuditOutcome::Reviewed {
                 choice,
                 cause,
@@ -1288,13 +1295,25 @@ impl ConversationService {
             execution: execution.as_str().to_owned(),
             call: call.to_owned(),
         };
-        let shown = json!({
-            "tool": effect.tool.name(),
-            "site": audit_site(&effect.site),
-            "tab": effect.tab.to_string(),
-            "url": effect.url.as_ref().map(|url| PublishedSite::from_page(url).as_str().to_owned()),
-        })
-        .to_string();
+        let Some(tool) = browser_tool(effect.tool.name()) else {
+            return Err("invalid_request".to_owned());
+        };
+        let shown = ConversationBrowserAsk {
+            tool,
+            site: Site::parse(&effect.site).map(|site| site.as_str().to_owned()),
+            sites: Vec::new(),
+            tab: Some(effect.tab.to_string()),
+            document: Some(effect.document.to_string()),
+            url: effect
+                .url
+                .as_ref()
+                .map(|url| PublishedSite::from_page(url).as_str().to_owned()),
+            steps: effect
+                .batch
+                .as_ref()
+                .map(|batch| shown_steps(batch.steps()))
+                .unwrap_or_default(),
+        };
         let ask = ask_browser_card(
             Arc::clone(&live.app_reviews),
             live.app_epoch,
@@ -1302,8 +1321,7 @@ impl ConversationService {
                 ask: ReviewAsk::BrowserEffect,
                 execution: effect.execution.clone(),
                 call: effect.call.clone(),
-                tool: effect.tool.name(),
-                arguments: shown,
+                shown,
             },
             stop.clone(),
         );
@@ -1660,6 +1678,7 @@ mod tests {
             .await
             .unwrap();
         assert_eq!(denied["outcome"], "denied");
+        assert_eq!(denied["asked"], "denied");
         assert_eq!(asked_host.runs(), 1);
         assert_eq!(asked.load(Ordering::SeqCst), 2);
 
@@ -1825,6 +1844,10 @@ mod tests {
         .await
         .unwrap();
         assert_eq!(ran["outcome"], "ok");
+        assert_eq!(
+            ran["asked"], "allowed_always",
+            "the result says how the card was answered"
+        );
         let kept = rules.kept.lock().unwrap().clone();
         assert_eq!(kept.len(), 1);
         assert_eq!(kept[0].0, "browser_navigate");

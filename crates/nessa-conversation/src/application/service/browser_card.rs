@@ -1,10 +1,17 @@
 use std::sync::Arc;
 
+use nessa_browser_contracts::bridge::ActStep;
+use nessa_protocol::conversation::view::{
+    ConversationBrowserAsk, ConversationBrowserStep, ConversationBrowserStepKind,
+    ConversationBrowserTool, MAX_BROWSER_STEP_TEXT_CHARS,
+};
 use nessa_sdk::application::agent_execution::permissions::ActionContext;
+use serde_json::{json, Value};
 use tokio::sync::watch;
 
 use crate::application::app_reviews::{
-    fits, new_review_id, AppReviews, ReviewAnswerer, ReviewAsk, ReviewEnd, APP_REVIEW_DEADLINE,
+    fits_browser, new_review_id, AppReviews, ReviewAnswerer, ReviewAsk, ReviewEnd,
+    APP_REVIEW_DEADLINE,
 };
 use crate::application::{BrowserCardAnswer, CardAnswerer, McpAppRef};
 
@@ -14,8 +21,93 @@ pub(super) struct BrowserCard {
     pub ask: ReviewAsk,
     pub execution: String,
     pub call: String,
-    pub tool: &'static str,
-    pub arguments: String,
+    pub shown: ConversationBrowserAsk,
+}
+
+pub(super) fn browser_tool(name: &str) -> Option<ConversationBrowserTool> {
+    Some(match name {
+        "browser_tabs" => ConversationBrowserTool::BrowserTabs,
+        "browser_read" => ConversationBrowserTool::BrowserRead,
+        "browser_screenshot" => ConversationBrowserTool::BrowserScreenshot,
+        "browser_navigate" => ConversationBrowserTool::BrowserNavigate,
+        "browser_act" => ConversationBrowserTool::BrowserAct,
+        _ => return None,
+    })
+}
+
+pub(super) fn shown_steps(steps: &[ActStep]) -> Vec<ConversationBrowserStep> {
+    steps.iter().map(shown_step).collect()
+}
+
+fn shown_step(step: &ActStep) -> ConversationBrowserStep {
+    let bare = |kind| ConversationBrowserStep {
+        kind,
+        element: None,
+        text: None,
+        omitted: None,
+        key: None,
+        delta_y: None,
+    };
+    match step {
+        ActStep::Click { element } => ConversationBrowserStep {
+            element: Some(*element),
+            ..bare(ConversationBrowserStepKind::Click)
+        },
+        ActStep::Type { element, text } => {
+            let (text, omitted) = clipped_text(text);
+            ConversationBrowserStep {
+                element: Some(*element),
+                text: Some(text),
+                omitted,
+                ..bare(ConversationBrowserStepKind::Type)
+            }
+        }
+        ActStep::Select { element, value } => {
+            let (text, omitted) = clipped_text(value);
+            ConversationBrowserStep {
+                element: Some(*element),
+                text: Some(text),
+                omitted,
+                ..bare(ConversationBrowserStepKind::Select)
+            }
+        }
+        ActStep::Press { key } => ConversationBrowserStep {
+            key: Some(key.clone()),
+            ..bare(ConversationBrowserStepKind::Press)
+        },
+        ActStep::Scroll { delta_y } => ConversationBrowserStep {
+            delta_y: Some(delta_y.get()),
+            ..bare(ConversationBrowserStepKind::Scroll)
+        },
+        ActStep::WaitForLoad => bare(ConversationBrowserStepKind::WaitForLoad),
+    }
+}
+
+fn clipped_text(text: &str) -> (String, Option<u32>) {
+    let total = text.chars().count();
+    if total <= MAX_BROWSER_STEP_TEXT_CHARS {
+        return (text.to_owned(), None);
+    }
+    let kept = text.chars().take(MAX_BROWSER_STEP_TEXT_CHARS).collect();
+    let omitted = u32::try_from(total - MAX_BROWSER_STEP_TEXT_CHARS).unwrap_or(u32::MAX);
+    (kept, Some(omitted))
+}
+
+pub(super) fn shown_arguments(shown: &ConversationBrowserAsk) -> String {
+    let mut value = json!({ "tool": super::super::app_reviews::browser_tool_name(shown.tool) });
+    let object = value.as_object_mut().expect("an object");
+    let mut put = |key: &str, field: Option<Value>| {
+        if let Some(field) = field {
+            object.insert(key.to_owned(), field);
+        }
+    };
+    put("site", shown.site.clone().map(Value::from));
+    put("tab", shown.tab.clone().map(Value::from));
+    put("url", shown.url.clone().map(Value::from));
+    if !shown.sites.is_empty() {
+        put("sites", Some(json!(shown.sites)));
+    }
+    value.to_string()
 }
 
 pub(super) async fn ask_browser_card(
@@ -33,17 +125,18 @@ pub(super) async fn ask_browser_card(
         instance_id: SERVER.to_owned(),
     };
     let review = new_review_id();
-    if !fits(&review, card.ask, &app, SERVER, card.tool, &card.arguments) {
+    let arguments = shown_arguments(&card.shown);
+    if !fits_browser(&review, card.ask, &app, SERVER, &arguments, &card.shown) {
         return BrowserCardAnswer::NotShown { cause: "too_large" };
     }
-    let Ok(waiting) = apps.open(
+    let Ok(waiting) = apps.open_browser(
         epoch,
         review.clone(),
         card.ask,
         &app,
         SERVER,
-        card.tool,
-        &card.arguments,
+        &arguments,
+        card.shown,
     ) else {
         return BrowserCardAnswer::NotShown {
             cause: "not_opened",

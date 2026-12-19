@@ -36,7 +36,30 @@ pub struct BrowserTurn {
 #[derive(Debug, PartialEq, Eq)]
 pub enum BrowserAnswer {
     Json(Value),
-    Image { mime: &'static str, bytes: Vec<u8> },
+    Image {
+        mime: &'static str,
+        bytes: Vec<u8>,
+        asked: Option<&'static str>,
+    },
+}
+
+/// How the person answered the card a call waited on, as its result says
+/// it: the one record a surface folds the card into.
+pub fn asked_word(choice: ReviewChoice) -> Option<&'static str> {
+    match choice {
+        ReviewChoice::Allowed => Some("allowed_once"),
+        ReviewChoice::AllowedAlways => Some("allowed_always"),
+        ReviewChoice::Denied => Some("denied"),
+        ReviewChoice::Ended => Some("ended"),
+        ReviewChoice::NotShown => None,
+    }
+}
+
+pub fn with_asked(mut value: Value, asked: Option<&'static str>) -> Value {
+    if let (Some(asked), Some(object)) = (asked, value.as_object_mut()) {
+        object.insert("asked".to_owned(), Value::from(asked));
+    }
+    value
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -418,7 +441,7 @@ async fn review(
     record: &BrowserAuditRecord,
     shown: ReadReviewShown,
     host: Option<&str>,
-) -> Result<RulePrincipal, &'static str> {
+) -> Result<(RulePrincipal, Option<&'static str>), &'static str> {
     let mut asked = record.clone();
     asked.outcome = BrowserAuditOutcome::ReviewAsked {
         sites: shown.sites.clone(),
@@ -463,9 +486,9 @@ async fn review(
         return Err("stopped");
     }
     match choice {
-        ReviewChoice::Allowed | ReviewChoice::AllowedAlways => {
-            by.map(CardAnswerer::principal).ok_or("review_ended")
-        }
+        ReviewChoice::Allowed | ReviewChoice::AllowedAlways => by
+            .map(|by| (by.principal(), asked_word(choice)))
+            .ok_or("review_ended"),
         ReviewChoice::Denied => Err("denied"),
         ReviewChoice::Ended => Err("review_ended"),
         ReviewChoice::NotShown => Err("review_unavailable"),
@@ -636,6 +659,7 @@ async fn list_tabs(
         Err(code) => return refuse(ports.audit, record, code).await,
     };
     let mut found = listing(ports, turn, &snapshot, &[], turn.principal, mode);
+    let mut tabs_asked = None;
     if !found.pending.is_empty() {
         let shown = ReadReviewShown {
             tool: BrowserTool::Tabs.name(),
@@ -657,7 +681,11 @@ async fn list_tabs(
             Ok(snapshot) => snapshot,
             Err(code) => return refuse(ports.audit, record, code).await,
         };
-        let answerer = answered.as_ref().copied().unwrap_or(turn.principal);
+        let answerer = answered
+            .as_ref()
+            .map(|(principal, _)| *principal)
+            .unwrap_or(turn.principal);
+        tabs_asked = answered.as_ref().ok().and_then(|(_, word)| *word);
         let mode = match mode_now(ports).await {
             Ok(mode) => mode,
             Err(code) => return refuse(ports.audit, record, code).await,
@@ -686,7 +714,7 @@ async fn list_tabs(
         .filter(|id| shown.iter().any(|tab| tab.id() == *id));
     let publication = WindowPublicationBrowserTabs::try_new(shown, extra + unsent, active)
         .map_err(|_| "browser_unavailable")?;
-    let body = BrowserAnswer::Json(publication_json(&publication));
+    let body = BrowserAnswer::Json(with_asked(publication_json(&publication), tabs_asked));
     record.policies = found.policies;
     record.basis = found.basis;
     record.outcome = BrowserAuditOutcome::Delivered;
@@ -701,6 +729,7 @@ struct Asked {
     document: Option<DocumentToken>,
     shape: ReadShape,
     request: RequestId,
+    answered: Option<&'static str>,
 }
 
 fn parse_read_args(
@@ -781,6 +810,7 @@ async fn prepare(
         }
     };
     record.site = Some(at.site.as_str().to_owned());
+    let mut answered_word = None;
     let (grant, at, principal) = if matches!(grant.basis(), crate::domain::GrantBasis::Review) {
         let shown = ReadReviewShown {
             tool,
@@ -788,7 +818,10 @@ async fn prepare(
             sites: vec![at.host.clone()],
         };
         let answerer = match review(ports, turn, &record, shown, Some(&at.host)).await {
-            Ok(answerer) => answerer,
+            Ok((answerer, word)) => {
+                answered_word = word;
+                answerer
+            }
             Err(code) => return Err(refuse(ports.audit, record, code).await.unwrap_err()),
         };
         let Ok(answered) = grant.answer() else {
@@ -824,6 +857,7 @@ async fn prepare(
             document,
             shape,
             request,
+            answered: answered_word,
         },
     ))
 }
@@ -873,7 +907,7 @@ async fn read_page(
             if !site.same_origin(&asked.site) {
                 return refuse(ports.audit, record, "site_changed").await;
             }
-            BrowserAnswer::Json(read_json(&site, &body))
+            BrowserAnswer::Json(with_asked(read_json(&site, &body), asked.answered))
         }
         nessa_browser_contracts::WireRead::Refused { code, .. } => {
             return refuse(ports.audit, record, agent_code(&code)).await;
@@ -918,6 +952,7 @@ async fn shoot(
         nessa_browser_contracts::ShotWire::Delivered { image, .. } => BrowserAnswer::Image {
             mime: image.mime(),
             bytes: image.image().bytes().to_vec(),
+            asked: asked.answered,
         },
         nessa_browser_contracts::ShotWire::Refused { code, .. } => {
             return refuse(ports.audit, record, agent_code(&code)).await;

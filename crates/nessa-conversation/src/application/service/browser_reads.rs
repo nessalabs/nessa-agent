@@ -4,10 +4,10 @@ use async_trait::async_trait;
 use nessa_auth::domain::OwnerRef;
 use nessa_protocol::conversation::domain::ConversationApprovalMode;
 use nessa_sdk::application::agent_execution::permissions::{IdlePermissionRules, PermissionRules};
-use serde_json::{json, Value};
+use serde_json::Value;
 use tokio::sync::watch;
 
-use super::browser_card::{ask_browser_card, BrowserCard};
+use super::browser_card::{ask_browser_card, browser_tool, BrowserCard};
 use super::ConversationService;
 use crate::application::app_reviews::ReviewAsk;
 use crate::application::{
@@ -18,6 +18,7 @@ use crate::application::{
 };
 use crate::domain::{ChatAccess, Conversation, GrantInitiator};
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::conversation::view::ConversationBrowserAsk;
 
 pub(super) struct BrowserReadBinding {
     bridge: Arc<dyn BrowserReadBridge>,
@@ -155,11 +156,31 @@ impl BrowserReadReview for LiveReadReview {
         } else {
             ReviewAsk::BrowserTabs
         };
-        let arguments = match &shown.tab {
-            Some(tab) => json!({"site": shown.sites.first(), "tab": tab}),
-            None => json!({"sites": shown.sites}),
-        }
-        .to_string();
+        let Some(tool) = browser_tool(shown.tool) else {
+            return BrowserCardAnswer::NotShown {
+                cause: "not_opened",
+            };
+        };
+        let card = match shown.tab {
+            Some(tab) => ConversationBrowserAsk {
+                tool,
+                site: shown.sites.into_iter().next(),
+                sites: Vec::new(),
+                tab: Some(tab),
+                document: None,
+                url: None,
+                steps: Vec::new(),
+            },
+            None => ConversationBrowserAsk {
+                tool,
+                site: None,
+                sites: shown.sites,
+                tab: None,
+                document: None,
+                url: None,
+                steps: Vec::new(),
+            },
+        };
         ask_browser_card(
             Arc::clone(&live.app_reviews),
             live.app_epoch,
@@ -167,8 +188,7 @@ impl BrowserReadReview for LiveReadReview {
                 ask,
                 execution: turn.execution.clone(),
                 call: turn.call.clone(),
-                tool: shown.tool,
-                arguments,
+                shown: card,
             },
             self.stop.clone(),
         )

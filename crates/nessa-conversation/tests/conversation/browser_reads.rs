@@ -739,7 +739,7 @@ async fn spec_bread_003_screenshot_cap_not_sliced() {
     )
     .await
     .expect("shot");
-    let BrowserAnswer::Image { bytes, mime } = answer else {
+    let BrowserAnswer::Image { bytes, mime, .. } = answer else {
         panic!("image");
     };
     assert_eq!(mime, "image/png");
@@ -1272,6 +1272,13 @@ async fn spec_bread_005_ask_shows_a_card_and_allow_reads_once() {
     .await
     .expect("allowed once");
     assert!(text_of(&first).contains("hello"));
+    let BrowserAnswer::Json(read) = &first else {
+        panic!("a read answers text");
+    };
+    assert_eq!(
+        read["asked"], "allowed_once",
+        "the result says how the card was answered (BROWSER-038)"
+    );
     let cards = person.cards();
     assert_eq!(cards.len(), 1);
     assert_eq!(cards[0].tool, "browser_read");

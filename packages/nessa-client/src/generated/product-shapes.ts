@@ -260,6 +260,10 @@ export type ProductShapeName =
   | "ConversationArtifactReference"
   | "ConversationAsked"
   | "ConversationAttachmentEvidenceFailure"
+  | "ConversationBrowserAsk"
+  | "ConversationBrowserStep"
+  | "ConversationBrowserStepKind"
+  | "ConversationBrowserTool"
   | "ConversationBudgetExhausted"
   | "ConversationCancelParams"
   | "ConversationCapabilities"
@@ -1829,6 +1833,14 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"key":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"prompt":{"type":["string"],"minLength":1,"maxLength":1024,"x-utf8MaxBytes":1024},"header":{"type":["string","null"],"maxLength":1024,"x-utf8MaxBytes":1024},"multiSelect":{"type":["boolean"]},"freeText":{"type":["boolean"]},"required":{"type":["boolean"]},"options":{"type":["array"],"maxItems":32,"items":{"$ref":"ConversationAnswerOption"}}},"required":["key","prompt","multiSelect","freeText","required","options"]}',
   ConversationAttachmentEvidenceFailure:
     '{"type":["object"],"additionalProperties":false,"properties":{"code":{"type":["string"],"const":"audit"},"message":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048}},"required":["code","message"]}',
+  ConversationBrowserAsk:
+    '{"type":["object"],"additionalProperties":false,"properties":{"tool":{"$ref":"ConversationBrowserTool"},"site":{"type":["string"],"minLength":1,"maxLength":253,"x-utf8MaxBytes":253},"sites":{"type":["array"],"maxItems":64,"items":{"type":["string"],"minLength":1,"maxLength":253,"x-utf8MaxBytes":253}},"tab":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"document":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"url":{"type":["string"],"minLength":1,"maxLength":2048,"x-utf8MaxBytes":2048},"steps":{"type":["array"],"maxItems":16,"items":{"$ref":"ConversationBrowserStep"}}},"required":["tool"]}',
+  ConversationBrowserStep:
+    '{"type":["object"],"additionalProperties":false,"properties":{"kind":{"$ref":"ConversationBrowserStepKind"},"element":{"type":["integer"],"minimum":1,"maximum":4294967295},"text":{"type":["string"],"maxLength":480,"x-utf8MaxBytes":480},"omitted":{"type":["integer"],"minimum":1,"maximum":4294967295},"key":{"type":["string"],"minLength":1,"maxLength":64,"x-utf8MaxBytes":64},"deltaY":{"type":["integer"],"minimum":-2147483648,"maximum":2147483647}},"required":["kind"]}',
+  ConversationBrowserStepKind:
+    '{"type":["string"],"enum":["click","type","press","scroll","select","waitForLoad"]}',
+  ConversationBrowserTool:
+    '{"type":["string"],"enum":["browser_tabs","browser_read","browser_screenshot","browser_navigate","browser_act"]}',
   ConversationBudgetExhausted:
     '{"type":["object"],"additionalProperties":false,"required":["scope","period","periodEndMs"],"properties":{"scope":{"type":["string"],"enum":["organization","team","person"]},"period":{"$ref":"BudgetPeriod"},"periodEndMs":{"type":["integer"],"minimum":1704067200000,"maximum":4102444800000}}}',
   ConversationCancelParams:
@@ -1953,7 +1965,7 @@ export const productShapeSources: Readonly<Record<ProductShapeName, string>> = {
     '{"type":["object"],"additionalProperties":false,"properties":{"executionId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"text":{"type":["string"],"minLength":0,"maxLength":8192,"x-utf8MaxBytes":8192},"attachments":{"type":["array"],"maxItems":10,"items":{"$ref":"ImageAttachment"}},"uploads":{"type":["array"],"maxItems":10,"items":{"$ref":"UploadedFileAttachment"}},"files":{"type":["array"],"maxItems":10,"items":{"$ref":"LinkedFile"}},"app":{"$ref":"ConversationMessageApp"},"agent":{"$ref":"ConversationAgentSource"},"mode":{"$ref":"ConversationPendingMode"}},"required":["executionId","text","attachments","files","mode"]}',
   ConversationPendingMode: '{"type":["string"],"enum":["queued","steering"]}',
   ConversationPermission:
-    '{"type":["object"],"additionalProperties":false,"properties":{"review":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"},"executionId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"permissionId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"toolId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"title":{"type":["string"],"minLength":0,"maxLength":2048,"x-utf8MaxBytes":2048},"options":{"type":["array"],"items":{"$ref":"ConversationPermissionOption"},"maxItems":64,"minItems":1},"toolName":{"type":["string"],"maxLength":256,"x-utf8MaxBytes":256},"origin":{"$ref":"ConversationPermissionOrigin"},"ask":{"$ref":"ConversationPermissionAsk"},"argumentsJson":{"type":["string"],"maxLength":33554432,"x-utf8MaxBytes":33554432},"deadline":{"$ref":"ConversationPermissionDeadline"}},"required":["review","executionId","permissionId","toolId","title","options","toolName","argumentsJson","origin","ask"]}',
+    '{"type":["object"],"additionalProperties":false,"properties":{"review":{"type":["string"],"minLength":32,"maxLength":32,"pattern":"^[0-9a-f]{32}$"},"executionId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"permissionId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"toolId":{"type":["string"],"minLength":1,"maxLength":256,"x-utf8MaxBytes":256},"title":{"type":["string"],"minLength":0,"maxLength":2048,"x-utf8MaxBytes":2048},"options":{"type":["array"],"items":{"$ref":"ConversationPermissionOption"},"maxItems":64,"minItems":1},"toolName":{"type":["string"],"maxLength":256,"x-utf8MaxBytes":256},"origin":{"$ref":"ConversationPermissionOrigin"},"ask":{"$ref":"ConversationPermissionAsk"},"argumentsJson":{"type":["string"],"maxLength":33554432,"x-utf8MaxBytes":33554432},"deadline":{"$ref":"ConversationPermissionDeadline"},"browser":{"$ref":"ConversationBrowserAsk"}},"required":["review","executionId","permissionId","toolId","title","options","toolName","argumentsJson","origin","ask"]}',
   ConversationPermissionAnswerErrorDetails:
     '{"type":["object"],"additionalProperties":false,"properties":{"selectionState":{"$ref":"ConversationPermissionSelectionState"}},"required":["selectionState"]}',
   ConversationPermissionAsk: '{"type":["string"],"enum":["tool","message"]}',

@@ -39,8 +39,9 @@ use super::mcp_apps::{
 };
 use nessa_projection::{permission_option, review_entry, MAX_LISTED_REVIEWS};
 use nessa_protocol::conversation::view::{
-    ConversationPermission, ConversationPermissionAsk, ConversationPermissionOptionEffect,
-    ConversationPermissionOrigin, ConversationReviewEntry, ConversationReviewKind,
+    ConversationBrowserAsk, ConversationBrowserTool, ConversationPermission,
+    ConversationPermissionAsk, ConversationPermissionOptionEffect, ConversationPermissionOrigin,
+    ConversationReviewEntry, ConversationReviewKind,
 };
 use nessa_protocol::product_contract::generated::MCP_APP_REVIEW_DEADLINE_MS;
 use nessa_sdk::domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
@@ -522,7 +523,6 @@ impl AppReviews {
         tool: &str,
         arguments_json: &str,
     ) -> Result<Waiting, ReviewRefusal> {
-        let (end, ended) = oneshot::channel();
         let review = review_of(
             &format!("{:032x}", Uuid::new_v4().as_u128()),
             &permission_id,
@@ -531,7 +531,45 @@ impl AppReviews {
             server,
             tool,
             arguments_json,
+            None,
         );
+        self.admit_review(epoch, permission_id, app, review)
+    }
+
+    /// [`Self::open`] for a review of one of Nessa's browser tools, which
+    /// also shows `browser`: what the tool would read, open or do.
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_browser(
+        self: &Arc<Self>,
+        epoch: u64,
+        permission_id: String,
+        ask: ReviewAsk,
+        app: &McpAppRef,
+        server: &str,
+        arguments_json: &str,
+        browser: ConversationBrowserAsk,
+    ) -> Result<Waiting, ReviewRefusal> {
+        let review = review_of(
+            &format!("{:032x}", Uuid::new_v4().as_u128()),
+            &permission_id,
+            ask,
+            app,
+            server,
+            browser_tool_name(browser.tool),
+            arguments_json,
+            Some(browser),
+        );
+        self.admit_review(epoch, permission_id, app, review)
+    }
+
+    fn admit_review(
+        self: &Arc<Self>,
+        epoch: u64,
+        permission_id: String,
+        app: &McpAppRef,
+        review: ConversationPermission,
+    ) -> Result<Waiting, ReviewRefusal> {
+        let (end, ended) = oneshot::channel();
         let bytes = encoded_len(&review);
         if bytes > MAX_APP_REVIEW_BYTES {
             return Err(ReviewRefusal::TooLarge);
@@ -872,7 +910,77 @@ pub fn fits(
         server,
         tool,
         arguments_json,
+        None,
     )) <= MAX_APP_REVIEW_BYTES
+}
+
+/// [`fits`] for a browser review that also shows `browser`.
+pub fn fits_browser(
+    permission_id: &str,
+    ask: ReviewAsk,
+    app: &McpAppRef,
+    server: &str,
+    arguments_json: &str,
+    browser: &ConversationBrowserAsk,
+) -> bool {
+    encoded_len(&review_of(
+        &"0".repeat(32),
+        permission_id,
+        ask,
+        app,
+        server,
+        browser_tool_name(browser.tool),
+        arguments_json,
+        Some(browser.clone()),
+    )) <= MAX_APP_REVIEW_BYTES
+}
+
+/// The tool name a browser review shows, the same name the agent called.
+pub const fn browser_tool_name(tool: ConversationBrowserTool) -> &'static str {
+    match tool {
+        ConversationBrowserTool::BrowserTabs => "browser_tabs",
+        ConversationBrowserTool::BrowserRead => "browser_read",
+        ConversationBrowserTool::BrowserScreenshot => "browser_screenshot",
+        ConversationBrowserTool::BrowserNavigate => "browser_navigate",
+        ConversationBrowserTool::BrowserAct => "browser_act",
+    }
+}
+
+/// A browser review's answers, worded with what a remembered allow saves:
+/// the tool's use of the one site the gateway would keep. The tab list
+/// offers no remembered allow, as no rule may keep one.
+fn browser_options(
+    ask: ReviewAsk,
+    browser: &ConversationBrowserAsk,
+) -> Vec<(&'static str, String, ConversationPermissionOptionEffect)> {
+    let always = match (browser.tool, &browser.site) {
+        (ConversationBrowserTool::BrowserTabs, _) | (_, None) => None,
+        (
+            ConversationBrowserTool::BrowserRead | ConversationBrowserTool::BrowserScreenshot,
+            Some(site),
+        ) => Some(format!("Always allow reading {site}")),
+        (ConversationBrowserTool::BrowserNavigate, Some(site)) => {
+            Some(format!("Always allow opening {site}"))
+        }
+        (ConversationBrowserTool::BrowserAct, Some(site)) => {
+            Some(format!("Always allow using {site}"))
+        }
+    }
+    .filter(|_| options(ask).iter().any(|&(id, _, _)| id == ALLOW_APP));
+    let mut offered = vec![(
+        ALLOW,
+        "Allow once".to_owned(),
+        ConversationPermissionOptionEffect::Allow,
+    )];
+    if let Some(label) = always {
+        offered.push((ALLOW_APP, label, ConversationPermissionOptionEffect::Allow));
+    }
+    offered.push((
+        DENY,
+        "Deny".to_owned(),
+        ConversationPermissionOptionEffect::Deny,
+    ));
+    offered
 }
 
 fn review_of(
@@ -883,7 +991,15 @@ fn review_of(
     server: &str,
     tool: &str,
     arguments_json: &str,
+    browser: Option<ConversationBrowserAsk>,
 ) -> ConversationPermission {
+    let offered = match &browser {
+        Some(browser) => browser_options(ask, browser),
+        None => options(ask)
+            .iter()
+            .map(|&(id, label, effect)| (id, label.to_owned(), effect))
+            .collect(),
+    };
     ConversationPermission {
         review: key.to_owned(),
         execution_id: app.execution_id.clone(),
@@ -903,9 +1019,9 @@ fn review_of(
         },
         tool_name: tool.to_owned(),
         arguments_json: arguments_json.to_owned(),
-        options: options(ask)
+        options: offered
             .iter()
-            .map(|&(id, label, effect)| permission_option(id, label, effect, false))
+            .map(|(id, label, effect)| permission_option(id, label, *effect, false))
             .collect(),
         origin: ConversationPermissionOrigin::App {
             server: server.to_owned(),
@@ -913,6 +1029,7 @@ fn review_of(
         },
         ask: ask.shown(),
         deadline: None,
+        browser,
     }
 }
 

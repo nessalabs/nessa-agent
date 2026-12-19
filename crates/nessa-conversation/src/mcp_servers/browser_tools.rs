@@ -202,7 +202,7 @@ pub(super) async fn run_read(
         .await
     {
         Ok(BrowserAnswer::Json(value)) => text_answer(value),
-        Ok(BrowserAnswer::Image { mime, bytes }) => image_answer(mime, &bytes),
+        Ok(BrowserAnswer::Image { mime, bytes, asked }) => image_answer(mime, &bytes, asked),
         Err(code) => failed(code),
     }
 }
@@ -346,11 +346,15 @@ fn text_answer(value: Value) -> Value {
     }
 }
 
-fn image_answer(mime: &str, bytes: &[u8]) -> Value {
+fn image_answer(mime: &str, bytes: &[u8], asked: Option<&str>) -> Value {
     let data = base64::engine::general_purpose::STANDARD.encode(bytes);
+    let mut described = json!({"mime": mime, "bytes": bytes.len()});
+    if let Some(asked) = asked {
+        described["asked"] = Value::from(asked);
+    }
     let envelope = json!({
         "content": [{"type": "image", "mimeType": mime, "data": data}],
-        "structuredContent": {"mime": mime, "bytes": bytes.len()},
+        "structuredContent": described,
         "isError": false,
     });
     if too_wide(&envelope) {
