@@ -87,8 +87,13 @@ menu-bar-only app (`LSUIElement`): it never has a Dock icon, and it owns the
 menu-bar item, the floating panel window and the global summon shortcut.
 
 Each process owns its own facts. Nessa owns launching from the right place,
-first-run setup, the gateway's startup, updates and the desktop window. The
-panel owns its window, its tray item and its shortcut registration. The
+first-run setup, the gateway's startup, updates and the desktop window, and
+every process-wide service the desktop serves: the in-app browser's profile and
+its agent bridge socket, and the installed apps watcher. Both apps run the same
+crate, so these are named once as duties (`app_link::Duty`) and each startup
+step asks whether its role owns the duty instead of checking the role itself;
+the panel owns none of them. The panel owns its window, its tray item and its
+shortcut registration. The
 settings file, the shortcuts file and the gateway credential are files both
 read; each field has one writer.
 

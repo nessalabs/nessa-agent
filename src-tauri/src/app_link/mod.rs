@@ -20,6 +20,41 @@ pub enum Role {
     Panel,
 }
 
+#[derive(Clone, Copy, Debug, PartialEq, Eq)]
+pub enum Duty {
+    Gateway,
+    Updater,
+    BrowserProfile,
+    BrowserBridge,
+    InstalledApps,
+}
+
+impl Duty {
+    pub const ALL: [Duty; 5] = [
+        Duty::Gateway,
+        Duty::Updater,
+        Duty::BrowserProfile,
+        Duty::BrowserBridge,
+        Duty::InstalledApps,
+    ];
+
+    pub fn owner(self) -> Role {
+        match self {
+            Duty::Gateway
+            | Duty::Updater
+            | Duty::BrowserProfile
+            | Duty::BrowserBridge
+            | Duty::InstalledApps => Role::Nessa,
+        }
+    }
+}
+
+impl Role {
+    pub fn owns(self, duty: Duty) -> bool {
+        duty.owner() == self
+    }
+}
+
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct NessaState {
@@ -504,6 +539,14 @@ mod tests {
                 std::env::consts::EXE_SUFFIX
             ))]
         );
+    }
+
+    #[test]
+    fn process_wide_duties_belong_to_nessa_and_never_to_the_panel() {
+        for duty in Duty::ALL {
+            assert!(Role::Nessa.owns(duty), "{duty:?}");
+            assert!(!Role::Panel.owns(duty), "{duty:?}");
+        }
     }
 
     #[test]

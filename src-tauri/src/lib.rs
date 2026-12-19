@@ -405,14 +405,15 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
         .run(move |app, event| {
             static BRIDGE_STARTED: std::sync::atomic::AtomicBool =
                 std::sync::atomic::AtomicBool::new(false);
-            if BRIDGE_STARTED
-                .compare_exchange(
-                    false,
-                    true,
-                    std::sync::atomic::Ordering::SeqCst,
-                    std::sync::atomic::Ordering::SeqCst,
-                )
-                .is_ok()
+            if role.owns(app_link::Duty::BrowserBridge)
+                && BRIDGE_STARTED
+                    .compare_exchange(
+                        false,
+                        true,
+                        std::sync::atomic::Ordering::SeqCst,
+                        std::sync::atomic::Ordering::SeqCst,
+                    )
+                    .is_ok()
             {
                 preview_pane::listen(app.clone(), bridge_commands.clone());
             }
@@ -498,7 +499,7 @@ fn assemble_host(
     browser_commands: crate::preview_pane::BrowserCommands,
 ) -> Result<HostDependencies, startup::StartupRefusal> {
     #[cfg(desktop)]
-    if role == app_link::Role::Nessa {
+    if role.owns(app_link::Duty::Updater) {
         app.plugin(tauri_plugin_updater::Builder::new().build())
             .map_err(|error| startup::StartupRefusal::Plugin {
                 plugin: "updater",
@@ -513,7 +514,7 @@ fn assemble_host(
             detail: error.to_string(),
         })?;
 
-    if role == app_link::Role::Nessa {
+    if role.owns(app_link::Duty::BrowserProfile) {
         if let Some(root) = crate::local_data::config_root(app, stage) {
             browser_commands.use_profile(root.join("browser-profile"));
         }
@@ -528,13 +529,7 @@ fn assemble_host(
             .map_err(|error| error.to_string()),
         folder: own_executable.and_then(|own| app_link::nessa_folder(own, role)),
     };
-    HostDependencies::assemble(
-        app,
-        stage.to_owned(),
-        browser_commands,
-        role == app_link::Role::Nessa,
-        place,
-    )
+    HostDependencies::assemble(app, stage.to_owned(), browser_commands, role, place)
 }
 
 fn stop_agents_if_asked(settings: &dyn SettingsStore, gateway: Option<&Gateway>) {

@@ -200,7 +200,7 @@ impl HostDependencies {
         app: &AppHandle,
         stage: String,
         browser_commands: crate::preview_pane::BrowserCommands,
-        manages_gateway: bool,
+        role: crate::app_link::Role,
         place: crate::app_link::NessaPlace,
     ) -> Result<Self, StartupRefusal> {
         let config_root = local_data::config_root(app, &stage);
@@ -246,7 +246,10 @@ impl HostDependencies {
         let installed_apps = crate::installed_apps::native_installed_apps(
             app,
             &stage,
-            place.folder.as_deref(),
+            place
+                .folder
+                .as_deref()
+                .filter(|_| role.owns(crate::app_link::Duty::InstalledApps)),
             crate::installed_apps::GatewayPlace {
                 stage: service_configuration.stage().to_owned(),
                 data_dir: service_configuration
@@ -302,7 +305,7 @@ impl HostDependencies {
 
         // A development build has no staged runtime to register, exactly as
         // before: the branch is on the profile, not on whether a path exists.
-        let gateway = if cfg!(debug_assertions) || !manages_gateway {
+        let gateway = if cfg!(debug_assertions) || !role.owns(crate::app_link::Duty::Gateway) {
             None
         } else {
             let runtime = place
