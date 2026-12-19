@@ -22,18 +22,18 @@ sources:
   - crates/nessa-protocol/src/conversation/domain/conversation_summary.rs
   - crates/nessa-protocol/src/conversation/view.rs
   - design/features/agents/decision-settlement.md
-sourceRevision: "7b98d4982b7b624601fbf73eb72c7916a77a31da"
+sourceRevision: "81dc271c630e395f74be3b97ea6f998925f244d4"
 diagramLinks: {}
 model:
   spec: tla/services/gateway/DecisionSettlement.tla
   config: tla/services/gateway/DecisionSettlement.cfg
 modelCheck:
-  sourceRevision: "7b98d4982b7b624601fbf73eb72c7916a77a31da"
+  sourceRevision: "81dc271c630e395f74be3b97ea6f998925f244d4"
   checker: tlc-1.7.4
-  date: 2026-12-19T04:37:27.774Z
+  date: 2026-12-19T04:51:13.527Z
   config: tla/services/gateway/DecisionSettlement.cfg
-  modelDigest: 0d05f67f63ab65fbf70851015d9f2c034fbf91c616198f88e3f5ddd366f3b3e1
-  states: 422
+  modelDigest: c00451bee92c13fe768f0a6c868216f60229700232511def8639ee599c6c39cc
+  states: 796
   held:
     - OneConfirmedOutcome
     - OutcomeMatchesLog
@@ -96,7 +96,9 @@ stateDiagram-v2
   reply in the chat or losing access repair it first, and while the saved
   turn cannot say, they are refused and tried again. A newer ask from the
   agent replaces it even then: the agent asking again is at work, and the
-  log names that ask replaced.
+  log names that ask replaced. If the agent did get that answer, the log
+  says replaced where it should say decided, and the model does not see
+  it: it checks the log, not what the agent received.
 - **The log.** Every settled ask keeps its row in the decision log for its
   chat, with no cap; deleting the chat deletes them. One read of
   `conversation.decisions` lists the newest 100 and says `complete: false`
@@ -108,7 +110,7 @@ stateDiagram-v2
 |---|---|
 | `OneConfirmedOutcome` | Each ask is confirmed at most once. |
 | `OutcomeMatchesLog` | A decided ask was confirmed once; a waiting, replaced or withdrawn one never. |
-| `OneWriterAtATime` | Never two answers bound at once. The model binds in one step, which is what holding the lock from the policy check to the bind gives; the probe for a look that missed a pause shows what a check made outside that step lets through. |
+| `OneWriterAtATime` | Never two answers bound at once. The model binds in one step, which is what holding the lock from the policy check to the bind gives; the probe that lets auto-pick bind on a check made before the lock breaks it. |
 | `OneLiveAsk` | At most one ask is waiting or pending, and it is the newest. |
 | `AutoPickOnlyWhenAllowed` | Auto-pick only settles an easy recommended choice whose wait is over and that the person has not paused, even when its look ran before the pause. |
 | `LockNamesThePendingAsk` | A held summary lock belongs to the one pending ask. |

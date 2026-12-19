@@ -48,7 +48,7 @@ Sources:
   Required scenarios: chat-reply-settles, pill-answer-settles, second-writer-finds-it-settled
 - **DSET-002**: Auto-pick is admitted by `decision.settle` only when the agent allowed it, the recommended choice is easy to undo, the owner's auto-pick setting is on, the ask is not paused, and the wait counted from `shownAtMs` has passed.
   Required scenarios: auto-pick-when-due, auto-pick-refused-early, auto-pick-refused-hard-choice
-- **DSET-003**: An answer that the agent's chat refused before taking it is left undelivered and the ask waits again; one whose fate is unknown after a restart is settled from the saved turn before another answer or a withdrawal, and while the saved turn cannot say, those are refused and tried again. A chat reply is refused when the policy or the saved turn cannot settle its waiting ask, rather than sent beside it; a summary that cannot be read leaves the reply to go, as before.
+- **DSET-003**: An answer that the agent's chat refused before taking it is left undelivered and the ask waits again; one whose fate is unknown after a restart is settled from the saved turn before another answer or a withdrawal, and while the saved turn cannot say, those are refused and tried again. A chat reply is refused when the policy or the saved turn cannot settle its waiting ask, rather than sent beside it; only a summary that cannot be read at all leaves the reply to go, as before.
   Required scenarios: refused-send-waits-again, restart-repairs-from-turn
 - **DSET-004**: A decided outcome records who settled it (`settledBy`: chat, pill, voice, auto_pick) and the choice.
   Required scenarios: by-recorded-for-each-writer
@@ -66,4 +66,4 @@ Sources:
 | DSET-003 | refused-send-waits-again, restart-repairs-from-turn | `spec_dset_001_...` (bound answer never taken), `spec_dset_003_a_failed_decision_write_recovers_the_admitted_answer`; model OutcomeMatchesLog |
 | DSET-004 | by-recorded-for-each-writer | `spec_dset_001_...` (chat, pill, voice), `spec_dset_002_a_due_ask_...` (auto_pick) |
 | DSET-005 | more-than-a-hundred-kept | `spec_dset_005_more_than_a_hundred_decisions_are_kept` |
-| DSET-006 | newer-ask-replaces, lost-access-withdraws | `spec_dset_006_a_newer_ask_settles_the_one_it_replaces`, `spec_dset_006_a_withdrawn_ask_stops_waiting_and_another_ask_stays` (domain), `spec_dset_006_lost_access_withdraws_only_a_waiting_ask_of_that_person` (service); model OneLiveAsk |
+| DSET-006 | newer-ask-replaces, lost-access-withdraws | `spec_dset_006_a_newer_ask_settles_the_one_it_replaces`, `spec_dset_006_a_withdrawn_ask_stops_waiting_and_another_ask_stays` (domain), `spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person` (service: another person's ask and an answered one stay; the lost-access policy step and an unknown fate are not exercised here); model OneLiveAsk |

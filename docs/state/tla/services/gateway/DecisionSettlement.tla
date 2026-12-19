@@ -74,7 +74,7 @@ Pause(a) ==
 
 \* Time passes: the wait of a shown ask is over.
 WaitOver(a) ==
-  /\ st[a] = "waiting" /\ a \in EasyAsks /\ a \notin due
+  /\ st[a] = "waiting" /\ a \notin due
   /\ due' = due \cup {a}
   /\ UNCHANGED <<st, by, lock, holder, newest, confirmed, bad, held>>
 
