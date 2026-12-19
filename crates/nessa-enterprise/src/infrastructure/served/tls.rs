@@ -280,7 +280,7 @@ impl ServerCertVerifier for PinnedRootVerifier {
         intermediates: &[CertificateDer<'_>],
         server_name: &ServerName<'_>,
         ocsp_response: &[u8],
-        now: UnixTime,
+        _: UnixTime,
     ) -> Result<ServerCertVerified, TlsError> {
         let current = self.pins.current();
         let mut store = RootCertStore::empty();
@@ -308,7 +308,16 @@ impl ServerCertVerifier for PinnedRootVerifier {
             WebPkiServerVerifier::builder_with_provider(Arc::new(store), self.provider.clone())
                 .build()
                 .map_err(|_| TlsError::InvalidCertificate(CertificateError::UnknownIssuer))?;
-        verifier.verify_server_cert(end_entity, intermediates, server_name, ocsp_response, now)
+        let wall = nessa_timer::clock::wall_now()
+            .duration_since(std::time::UNIX_EPOCH)
+            .unwrap_or_default();
+        verifier.verify_server_cert(
+            end_entity,
+            intermediates,
+            server_name,
+            ocsp_response,
+            UnixTime::since_unix_epoch(wall),
+        )
     }
 
     fn verify_tls12_signature(
