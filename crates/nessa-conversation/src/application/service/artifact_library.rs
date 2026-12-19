@@ -67,6 +67,7 @@ pub struct LibraryPage {
     pub rows: Vec<LibraryRow>,
     pub next: Option<ListingPlace>,
     pub whole: bool,
+    pub kinds: Option<Vec<ArtifactKind>>,
 }
 
 #[derive(Clone, Debug)]
@@ -75,6 +76,29 @@ struct Admitted {
     reach: LibraryReach,
     channel: Option<ChannelId>,
     title: Option<String>,
+}
+
+#[derive(Default)]
+struct KindsSeen([bool; ArtifactKind::ALL.len()]);
+
+impl KindsSeen {
+    fn mark(&mut self, kind: ArtifactKind) {
+        if let Some(at) = ArtifactKind::ALL.iter().position(|each| *each == kind) {
+            self.0[at] = true;
+        }
+    }
+
+    fn all(&self) -> bool {
+        self.0.iter().all(|met| *met)
+    }
+
+    fn listed(self) -> Vec<ArtifactKind> {
+        ArtifactKind::ALL
+            .into_iter()
+            .zip(self.0)
+            .filter_map(|(kind, met)| met.then_some(kind))
+            .collect()
+    }
 }
 
 enum Reached {
@@ -107,12 +131,14 @@ impl Admissions {
 }
 
 impl LibraryAsk {
-    fn keeps(&self, row: &ListedArtifact, admitted: &Admitted, name_holds: Option<&str>) -> bool {
+    fn keeps_any_kind(
+        &self,
+        row: &ListedArtifact,
+        admitted: &Admitted,
+        name_holds: Option<&str>,
+    ) -> bool {
         name_holds.is_none_or(|text| row.name_folded.contains(text))
             && self.reach.is_none_or(|reach| reach == admitted.reach)
-            && self
-                .kind
-                .is_none_or(|kind| kind == artifact_kind(&row.media_type))
             && self.channel.as_ref().is_none_or(|channel| {
                 admitted
                     .channel
@@ -169,7 +195,10 @@ impl ConversationService {
         let mut admissions = Admissions::default();
         let mut rows = Vec::new();
         let mut scanned = 0_usize;
-        let next = 'walk: loop {
+        let mut seen = ask.cursor.is_none().then(KindsSeen::default);
+        let mut page_end: Option<Option<ListingPlace>> = None;
+        let mut cut = false;
+        'walk: loop {
             let order = match ask.sort {
                 LibrarySort::Newest => WalkOrder::Newest {
                     below: below.map(|place| place.seq),
@@ -196,31 +225,44 @@ impl ConversationService {
                 };
                 below = Some(here);
                 if let Some(admitted) = admissions.admitted(&row.conversation) {
-                    if ask.keeps(&row.artifact, admitted, name_holds.as_deref()) {
-                        rows.push(LibraryRow {
-                            conversation: admitted.id.clone(),
-                            seq: row.seq,
-                            at: row.at,
-                            opened_at_ms: row.opened_at_ms,
-                            kind: artifact_kind(&row.artifact.media_type),
-                            artifact: row.artifact,
-                            reach: admitted.reach,
-                            channel: admitted.channel.clone(),
-                            title: admitted.title.clone(),
-                        });
-                        if rows.len() == ask.limit {
-                            break 'walk more.then_some(here);
+                    if ask.keeps_any_kind(&row.artifact, admitted, name_holds.as_deref()) {
+                        let kind = artifact_kind(&row.artifact.media_type);
+                        if let Some(seen) = seen.as_mut() {
+                            seen.mark(kind);
+                        }
+                        if page_end.is_none() && ask.kind.is_none_or(|wanted| wanted == kind) {
+                            rows.push(LibraryRow {
+                                conversation: admitted.id.clone(),
+                                seq: row.seq,
+                                at: row.at,
+                                opened_at_ms: row.opened_at_ms,
+                                kind,
+                                artifact: row.artifact,
+                                reach: admitted.reach,
+                                channel: admitted.channel.clone(),
+                                title: admitted.title.clone(),
+                            });
+                            if rows.len() == ask.limit {
+                                page_end = Some(more.then_some(here));
+                            }
                         }
                     }
                 }
+                let counted = seen.as_ref().is_none_or(KindsSeen::all);
+                if page_end.is_some() && counted {
+                    break 'walk;
+                }
                 if scanned >= LIBRARY_SCAN_BUDGET {
-                    break 'walk more.then_some(here);
+                    page_end.get_or_insert(more.then_some(here));
+                    cut = more;
+                    break 'walk;
                 }
             }
             if ended {
-                break None;
+                break;
             }
-        };
+        }
+        let next = page_end.flatten();
         let owed = store.owed_first(LIBRARY_SCAN_BUDGET + 1).await?;
         let mut whole = owed.len() <= LIBRARY_SCAN_BUDGET;
         for chunk in owed.chunks(WALK_BATCH).take_while(|_| whole) {
@@ -234,11 +276,15 @@ impl ConversationService {
                 break;
             }
         }
+        let kinds = seen
+            .filter(|_| !cut && !admissions.unsure)
+            .map(KindsSeen::listed);
         Ok(LibraryPage {
             incarnation,
             rows,
             next,
             whole: whole && !admissions.unsure,
+            kinds,
         })
     }
 

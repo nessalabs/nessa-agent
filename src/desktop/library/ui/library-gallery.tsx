@@ -5,7 +5,7 @@ import {
   SegmentedControlOption,
 } from "@nessa-ui/react/segmented-control"
 import { useNow } from "../../../clock"
-import { DesktopIcon } from "../../ui/icons"
+import { DesktopIcon, type DesktopIconRole } from "../../ui/icons"
 import {
   DropdownMenu,
   DropdownMenuContent,
@@ -23,8 +23,8 @@ import {
   fromNames,
   kindNames,
   projectOf,
-  typeChoices,
   typeNames,
+  typeOffers,
   type LibraryFrom,
   type LibraryQuestion,
   type LibraryType,
@@ -51,11 +51,13 @@ export interface RowActions {
 export function LibraryFilters({
   question,
   onQuestion,
+  kinds,
   layout,
   onLayout,
 }: {
   question: LibraryQuestion
   onQuestion: (question: LibraryQuestion) => void
+  kinds: readonly LibraryKind[] | null
   layout: LibraryLayout
   onLayout: (layout: LibraryLayout) => void
 }) {
@@ -65,8 +67,9 @@ export function LibraryFilters({
         label={typeNames[question.type]}
         name="Type"
         value={question.type}
-        choices={typeChoices}
+        choices={typeOffers(kinds, question.type)}
         names={typeNames}
+        icons={typeIcons}
         onChoose={(type: LibraryType) => onQuestion({ ...question, type })}
       />
       <FilterMenu
@@ -101,6 +104,7 @@ function FilterMenu<T extends string>({
   value,
   choices,
   names,
+  icons,
   onChoose,
 }: {
   label: string
@@ -108,6 +112,7 @@ function FilterMenu<T extends string>({
   value: T
   choices: readonly T[]
   names: Readonly<Record<T, string>>
+  icons?: Readonly<Record<T, DesktopIconRole>>
   onChoose: (value: T) => void
 }) {
   return (
@@ -133,6 +138,7 @@ function FilterMenu<T extends string>({
         >
           {choices.map((choice) => (
             <MenuRadioItem key={choice} value={choice}>
+              {icons ? <DesktopIcon name={icons[choice]} /> : null}
               {names[choice]}
             </MenuRadioItem>
           ))}
@@ -431,12 +437,31 @@ function Thumb({ kind, title }: { kind: LibraryKind; title: string }): ReactNode
   }
 }
 
+const kindIcons: Readonly<Record<LibraryKind, DesktopIconRole>> = {
+  document: "file",
+  page: "site",
+  dashboard: "dashboardKind",
+  text: "textKind",
+  word: "wordKind",
+  spreadsheet: "spreadsheetKind",
+  slides: "slidesKind",
+  pdf: "pdfKind",
+  image: "picture",
+  video: "videoKind",
+  audio: "audioKind",
+  code: "codeKind",
+  data: "dataKind",
+  archive: "archiveKind",
+  other: "otherKind",
+}
+
+const typeIcons: Readonly<Record<LibraryType, DesktopIconRole>> = {
+  any: "library",
+  ...kindIcons,
+}
+
 function KindIcon({ kind, size = 15 }: { kind: LibraryKind; size?: number }) {
-  const shape = thumbOf(kind)
-  if (shape === "page") return <DesktopIcon name="site" size={size} aria-hidden="true" />
-  if (kind === "image")
-    return <DesktopIcon name="picture" size={size} aria-hidden="true" />
-  return <DesktopIcon name="file" size={size} aria-hidden="true" />
+  return <DesktopIcon name={kindIcons[kind]} size={size} aria-hidden="true" />
 }
 
 function GridGlyph() {

@@ -36,6 +36,7 @@ fn page(rows: Vec<LibraryRow>, next: Option<i64>) -> LibraryPage {
             seq,
         }),
         whole: true,
+        kinds: None,
     }
 }
 

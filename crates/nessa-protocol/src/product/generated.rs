@@ -1594,6 +1594,8 @@ pub struct ArtifactLibraryResult {
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub next: Option<ArtifactLibraryCursor>,
     pub whole: bool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub kinds: Option<Vec<ArtifactKind>>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

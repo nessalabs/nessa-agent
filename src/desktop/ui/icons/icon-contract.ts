@@ -155,6 +155,18 @@ const desktopRoles = [
   "decision",
   "branch",
   "sort",
+  "dashboardKind",
+  "textKind",
+  "wordKind",
+  "spreadsheetKind",
+  "slidesKind",
+  "pdfKind",
+  "videoKind",
+  "audioKind",
+  "codeKind",
+  "dataKind",
+  "archiveKind",
+  "otherKind",
 ] as const
 
 export const desktopIconRoles = [...designSystemRoles, ...desktopRoles] as const

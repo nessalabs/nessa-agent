@@ -426,6 +426,106 @@ async fn spec_library_005_pages_follow_the_cursor_and_filters_narrow_them() {
 }
 
 #[tokio::test]
+async fn spec_library_011_a_first_page_names_the_kinds_every_filter_but_kind_keeps() {
+    use crate::application::ArtifactKind;
+    let library = library(true);
+    let own = library.chat(OWNER, "own").await;
+    library.listed(&[&own]).await;
+    library
+        .publish(
+            &own,
+            &[
+                ("a", "Plan.md", "text/markdown"),
+                ("b", "Deck.html", "text/html"),
+                ("c", "Shot.png", "image/png"),
+                ("d", "Plan.png", "image/png"),
+            ],
+        )
+        .await;
+
+    let first = library.page(OWNER, ask(1)).await.unwrap();
+    assert_eq!(first.rows.len(), 1, "a full page still counts every kind");
+    assert_eq!(
+        first.kinds,
+        Some(vec![
+            ArtifactKind::Document,
+            ArtifactKind::Page,
+            ArtifactKind::Image
+        ]),
+        "in ArtifactKind order, each once"
+    );
+
+    let images = library
+        .page(
+            OWNER,
+            LibraryAsk {
+                kind: Some(ArtifactKind::Image),
+                ..ask(10)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(images.rows.len(), 2);
+    assert_eq!(
+        images.kinds, first.kinds,
+        "the kind filter narrows the rows, never the kinds offered"
+    );
+
+    let planned = library
+        .page(
+            OWNER,
+            LibraryAsk {
+                query: Some("plan".into()),
+                ..ask(10)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(
+        planned.kinds,
+        Some(vec![ArtifactKind::Document, ArtifactKind::Image]),
+        "every other filter narrows the kinds"
+    );
+    assert_eq!(
+        library
+            .page(
+                OWNER,
+                LibraryAsk {
+                    reach: Some(LibraryReach::Share),
+                    ..ask(10)
+                },
+            )
+            .await
+            .unwrap()
+            .kinds,
+        Some(vec![]),
+        "nothing shared names no kind"
+    );
+
+    let next = first.next.expect("more rows remain");
+    let second = library
+        .page(
+            OWNER,
+            LibraryAsk {
+                cursor: Some(LibraryCursor {
+                    incarnation: first.incarnation.clone(),
+                    seq: next.seq,
+                    at: None,
+                }),
+                ..ask(1)
+            },
+        )
+        .await
+        .unwrap();
+    assert_eq!(second.kinds, None, "only a first page names kinds");
+    let two = library.page(OWNER, ask(2)).await.unwrap();
+    assert_eq!(
+        second.rows[0].artifact.name, two.rows[1].artifact.name,
+        "counting kinds past a full page leaves its next where the page ended"
+    );
+}
+
+#[tokio::test]
 async fn spec_library_006_a_cursor_from_another_listing_file_is_refused() {
     let library = library(true);
     let refused = library
@@ -572,6 +672,12 @@ async fn spec_library_007_a_page_does_bounded_work_over_five_thousand_chats_it_m
             "a page over {OTHER_CHATS} unreadable chats took {:?}",
             started.elapsed()
         );
+        if pages == 0 {
+            assert_eq!(
+                page.kinds, None,
+                "a first page the scan budget cut names no kinds rather than a part of them"
+            );
+        }
         pages += 1;
         walked.extend(page.rows.into_iter().map(|row| row.conversation));
         match page.next {

@@ -19,6 +19,12 @@
 \*   ones already drawn, and the list would jump (Prefix). A computer's rows
 \*   are drawn only while every computer with more pages has a row waiting.
 \*
+\* - The Type menu offers kinds from an older question, or from part of the
+\*   computers, as if they were the current question's (MenuFresh). Each
+\*   computer's first page names the kinds that exist for the question (or
+\*   says it does not know); the menu offers their union once every computer
+\*   has answered, and until then keeps what it offered last.
+\*
 \* Each computer's rows are a fixed list per question; pages hold one row.
 \* Answers arrive in any order, and the person may ask again at any moment.
 EXTENDS Naturals, Sequences
@@ -56,8 +62,32 @@ MergeOf(a, x, y) ==
 
 Merged(a) == MergeOf(a, Lists[a][1], Lists[a][2])
 
-VARIABLES ask, asks, loaded, buf, more, loading, inflight, shown
-vars == <<ask, asks, loaded, buf, more, loading, inflight, shown>>
+\* What each computer's first page says exists for each question: a set of
+\* kinds, or Unknown (a gateway that walked only part of its listing). Every
+\* value here is a set, so TLC compares like with like: Unknown, Pending and
+\* All are sets holding one marker no kind is named.
+Unknown == {"?unknown"}
+Pending == {"?pending"}
+All == {"?all"}
+Kinds ==
+  [a \in Asks |->
+    [g \in Gateways |->
+      IF a = 1 THEN (IF g = 1 THEN {"document"} ELSE {"image", "document"})
+               ELSE (IF g = 1 THEN {"code"} ELSE Unknown)]]
+
+\* What the menu should offer for a question every computer has answered.
+MenuFor(a) ==
+  IF \E g \in Gateways : Kinds[a][g] = Unknown THEN All
+  ELSE UNION {Kinds[a][g] : g \in Gateways}
+
+\* The same, from what the feed heard; Pending while a first page is out.
+Heard(k) ==
+  IF \E g \in Gateways : k[g] = Pending THEN Pending
+  ELSE IF \E g \in Gateways : k[g] = Unknown THEN All
+  ELSE UNION {k[g] : g \in Gateways}
+
+VARIABLES ask, asks, loaded, buf, more, loading, inflight, shown, heard, menu
+vars == <<ask, asks, loaded, buf, more, loading, inflight, shown, heard, menu>>
 
 Init ==
   /\ ask = 1 /\ asks = 1
@@ -67,6 +97,8 @@ Init ==
   /\ loading = [g \in Gateways |-> FALSE]
   /\ inflight = {}
   /\ shown = <<>>
+  /\ heard = [g \in Gateways |-> Pending]
+  /\ menu = All
 
 \* The person changes a filter or the view refreshes: a new question. What
 \* was drawn and what was waiting belong to the old one.
@@ -79,14 +111,15 @@ Ask(a) ==
   /\ more' = [g \in Gateways |-> TRUE]
   /\ loading' = [g \in Gateways |-> FALSE]
   /\ shown' = <<>>
-  /\ UNCHANGED inflight
+  /\ heard' = [g \in Gateways |-> Pending]
+  /\ UNCHANGED <<inflight, menu>>
 
 \* A computer with more and nothing waiting is asked for its next page.
 Fetch(g) ==
   /\ more[g] /\ ~loading[g] /\ buf[g] = <<>>
   /\ loading' = [loading EXCEPT ![g] = TRUE]
   /\ inflight' = inflight \cup {[g |-> g, asks |-> asks, from |-> loaded[g], a |-> ask]}
-  /\ UNCHANGED <<ask, asks, loaded, buf, more, shown>>
+  /\ UNCHANGED <<ask, asks, loaded, buf, more, shown, heard, menu>>
 
 \* An answer arrives. One sent for an older question is dropped.
 Answer(m) ==
@@ -97,7 +130,9 @@ Answer(m) ==
             /\ loaded' = [loaded EXCEPT ![m.g] = m.from + 1]
             /\ more' = [more EXCEPT ![m.g] = m.from + 1 < Len(Lists[m.a][m.g])]
             /\ loading' = [loading EXCEPT ![m.g] = FALSE]
-       ELSE UNCHANGED <<buf, loaded, more, loading>>
+            /\ heard' = IF m.from = 0 THEN [heard EXCEPT ![m.g] = Kinds[m.a][m.g]] ELSE heard
+            /\ menu' = IF Heard(heard') = Pending THEN menu ELSE Heard(heard')
+       ELSE UNCHANGED <<buf, loaded, more, loading, heard, menu>>
   /\ UNCHANGED <<ask, asks, shown>>
 
 \* Draw the first waiting row by the question's key, only while every
@@ -115,7 +150,7 @@ Emit ==
        /\ Newest(g)
        /\ shown' = Append(shown, Head(buf[g]))
        /\ buf' = [buf EXCEPT ![g] = Tail(@)]
-  /\ UNCHANGED <<ask, asks, loaded, more, loading, inflight>>
+  /\ UNCHANGED <<ask, asks, loaded, more, loading, inflight, heard, menu>>
 
 Next ==
   \/ \E a \in Asks : Ask(a)
@@ -141,6 +176,12 @@ Prefix == Ids(shown) = Ids(SubSeq(Merged(ask), 1, Len(shown)))
 
 \* Once every computer has said it has no more, everything is drawn.
 WholeWhenDone == Done => Ids(shown) = Ids(Merged(ask))
+
+\* Once every computer has answered the question's first page, the menu offers
+\* exactly that question's kinds; before then, only what some question offered.
+MenuFresh ==
+  /\ (\A g \in Gateways : loaded[g] >= 1) => menu = MenuFor(ask)
+  /\ menu \in {All} \cup {MenuFor(a) : a \in Asks}
 
 \* A row is drawn once.
 NoTwice == \A i, j \in 1..Len(shown) : i # j => shown[i].id # shown[j].id

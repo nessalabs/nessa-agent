@@ -3212,6 +3212,13 @@
         "whole": {
           "type": "boolean",
           "description": "False while the listing of any chat the caller may read is behind its chat (a write not yet listed); true when every such chat is listed as it is. Rows already given stay right either way."
+        },
+        "kinds": {
+          "type": "array",
+          "maxItems": 15,
+          "uniqueItems": true,
+          "items": { "$ref": "#/$defs/ArtifactKind" },
+          "description": "The kinds of artifact that pass every filter of this ask but kind, in ArtifactKind order: what a kind filter can usefully offer. Only on a first page (no cursor), and only when the walk met every listed artifact the caller may read; absent otherwise, and then nothing is known about which kinds exist."
         }
       },
       "required": ["rows", "whole"]
