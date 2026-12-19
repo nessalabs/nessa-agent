@@ -125,9 +125,7 @@
   margin: 0;
   padding: 0;
   font-size: var(--desktop-text-body);
-  overflow: hidden;
-  text-overflow: ellipsis;
-  white-space: nowrap;
+  overflow-wrap: anywhere;
 }
 
 .workspace-browser-ask .workspace-approval-answers {
