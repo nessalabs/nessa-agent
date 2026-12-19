@@ -43,12 +43,14 @@ pub struct SavedPins {
     pinned: PinnedKeys,
     view: Option<EnterpriseView>,
     tls_root: Option<Digest>,
+    tls_root_override: Option<Digest>,
 }
 
 struct Held {
     pinned: PinnedKeys,
     view: Option<EnterpriseView>,
     tls_root: Option<Digest>,
+    tls_root_override: Option<Digest>,
 }
 
 pub struct ViewCache {
@@ -63,6 +65,7 @@ impl ViewCache {
                 pinned,
                 view: None,
                 tls_root: None,
+                tls_root_override: None,
             }),
             check,
         }
@@ -83,6 +86,9 @@ impl ViewCache {
 
     pub fn tls_roots(&self, fallback: Digest) -> AuthorityTlsRoots {
         self.with(|held| {
+            if let Some(override_root) = held.tls_root_override {
+                return AuthorityTlsRoots::single(override_root);
+            }
             held.view
                 .as_ref()
                 .map(|view| view.authority_tls_roots().clone())
@@ -92,6 +98,11 @@ impl ViewCache {
 
     pub fn tls_roots_for(&self, enterprise: &EnterpriseId, fallback: Digest) -> AuthorityTlsRoots {
         self.with(|held| {
+            if held.pinned.enterprise() == enterprise {
+                if let Some(override_root) = held.tls_root_override {
+                    return AuthorityTlsRoots::single(override_root);
+                }
+            }
             if let Some(view) = held
                 .view
                 .as_ref()
@@ -130,7 +141,12 @@ impl ViewCache {
             match received.view {
                 ViewApplied::Applied(view) => {
                     held.view = Some(*view);
+                    held.tls_root_override = None;
                     Offered::Applied
+                }
+                ViewApplied::Dropped(Dropped::NotNewer) => {
+                    held.tls_root_override = None;
+                    Offered::Dropped(Dropped::NotNewer)
                 }
                 ViewApplied::Dropped(reason) => Offered::Dropped(reason),
             }
@@ -161,6 +177,7 @@ impl ViewCache {
             pinned: std::mem::replace(&mut held.pinned, pinned),
             view: held.view.take(),
             tls_root: std::mem::replace(&mut held.tls_root, tls_root),
+            tls_root_override: held.tls_root_override.take(),
         })
     }
 
@@ -169,14 +186,30 @@ impl ViewCache {
             pinned: std::mem::replace(&mut held.pinned, pinned),
             view: held.view.clone(),
             tls_root: std::mem::replace(&mut held.tls_root, tls_root),
+            tls_root_override: std::mem::replace(&mut held.tls_root_override, tls_root),
         })
     }
 
     pub fn restore(&self, saved: SavedPins) {
         self.with(|held| {
+            let keep_live_view = match (&held.view, &saved.view) {
+                (Some(live), Some(prev))
+                    if live.enterprise() == saved.pinned.enterprise()
+                        && (live.revision() > prev.revision()
+                            || (live.revision() == prev.revision()
+                                && live.issued_at_ms() > prev.issued_at_ms())) =>
+                {
+                    true
+                }
+                (Some(live), None) if live.enterprise() == saved.pinned.enterprise() => true,
+                _ => false,
+            };
             held.pinned = saved.pinned;
-            held.view = saved.view;
+            if !keep_live_view {
+                held.view = saved.view;
+            }
             held.tls_root = saved.tls_root;
+            held.tls_root_override = saved.tls_root_override;
         });
     }
 }

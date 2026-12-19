@@ -1578,17 +1578,66 @@ async fn repin_same_enterprise_preserves_held_revision_floor() {
 
     let rotated_signer = AuthoritySigner::ephemeral("ent-e").unwrap();
     let delayed_old_signed = rotated_signer.sign_view(rev1_view).unwrap();
+    let replacement_root = [0x42; 32];
     let new_pins = PinnedKeys::new(
         enterprise("ent-e"),
         org("o1"),
         [rotated_signer.key().unwrap()],
     );
-    let saved = setup.link.repin_same_enterprise(new_pins, None);
+    let saved = setup
+        .link
+        .repin_same_enterprise(new_pins, Some(replacement_root));
     assert_eq!(setup.link.cache().held().unwrap().revision(), rev2);
+    assert_eq!(
+        setup.link.cache().tls_roots([0x00; 32]),
+        nessa_enterprise::domain::AuthorityTlsRoots::single(replacement_root)
+    );
+    assert_eq!(
+        setup
+            .link
+            .cache()
+            .tls_roots_for(&enterprise("ent-e"), [0x00; 32]),
+        nessa_enterprise::domain::AuthorityTlsRoots::single(replacement_root)
+    );
     assert_eq!(
         setup.link.cache().offer(&delayed_old_signed),
         super::application::Offered::Dropped(nessa_enterprise::domain::Dropped::Older)
     );
+    let rev2_view = setup.held();
+    let rev2_under_new_key = rotated_signer.sign_view(rev2_view.clone()).unwrap();
+    assert_eq!(
+        setup.link.cache().offer(&rev2_under_new_key),
+        super::application::Offered::Dropped(nessa_enterprise::domain::Dropped::NotNewer)
+    );
+    assert_eq!(
+        setup
+            .link
+            .cache()
+            .tls_roots_for(&enterprise("ent-e"), [0x00; 32]),
+        rev2_view.authority_tls_roots().clone()
+    );
     setup.link.restore_pins(saved);
     assert_eq!(setup.link.cache().held().unwrap().revision(), rev2);
+}
+
+#[tokio::test]
+async fn repin_rollback_preserves_concurrently_refreshed_newer_view() {
+    let setup = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    assert_eq!(
+        setup.link.refresh().await,
+        super::application::Refreshed::Applied
+    );
+    let rev1 = setup.held().revision();
+    let new_pins = PinnedKeys::new(enterprise("ent-e"), org("o1"), [setup.signer_key]);
+    let saved = setup.link.repin_same_enterprise(new_pins, Some([0x55; 32]));
+    assert_eq!(setup.link.publish(&setup.registry).await, Passed::Published);
+    let _ = setup.link.refresh().await;
+    let rev2 = setup.held().revision();
+    assert!(rev2 > rev1);
+    setup.link.restore_pins(saved);
+    assert_eq!(
+        setup.link.cache().held().unwrap().revision(),
+        rev2,
+        "rolling back a failed repin must not overwrite a concurrently applied newer view"
+    );
 }
