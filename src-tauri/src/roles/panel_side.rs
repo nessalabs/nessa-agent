@@ -292,15 +292,16 @@ impl Shared {
             return;
         }
 
-        let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         let (outbox, mut inbox) = mpsc::unbounded_channel::<ToNessa>();
-        {
+        let generation = {
             let _turn = self.publication();
+            let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
             let applied = self.connected(generation, outbox, hello.nessa.session);
             if applied.install_lost {
                 self.host.update_failed(NESSA_RESTARTED);
             }
-        }
+            generation
+        };
         tauri::async_runtime::spawn(async move {
             while let Some(message) = inbox.recv().await {
                 if socket::write_line(&mut writer, &message).await.is_err() {

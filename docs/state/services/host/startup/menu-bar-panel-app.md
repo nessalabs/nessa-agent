@@ -137,7 +137,7 @@ takes an offered update's notice down), and gateway startup unmanaged, which sen
 each change and tells its page about it in one turn, so an older close cannot
 overtake a newer offer; every message from a connection is handled in that same
 turn, after checking that the connection is still the current one, so a late
-progress or failure from an old Nessa cannot touch a newer one's install. It remembers the setup count per run of Nessa, so the
+progress or failure from an old Nessa cannot touch a newer one's install. A new connection takes its number inside that turn too, so numbers are handed out in the order connections are applied. It remembers the setup count per run of Nessa, so the
 same Nessa reconnecting does not announce a setup twice, and when the same
 Nessa returns while the panel was waiting on an install, the first state says
 whether that install is still running; if not, the page is told it stopped.
