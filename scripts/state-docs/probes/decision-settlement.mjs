@@ -8,7 +8,7 @@ export const probes = [
     mutate: (spec) =>
       spec.replace(
         "Bind(w, a) ==\n  /\\ ~lock\n  /\\ Allowed(w, a)\n",
-        "Bind(w, a) ==\n  /\\ (w = \"auto\" \\/ ~lock)\n  /\\ (IF w = \"auto\" THEN st[a] \\in Live /\\ a = newest /\\ a \\in EasyAsks /\\ a \\in due /\\ a \\notin held /\\ by[a] # \"auto\" ELSE Allowed(w, a))\n",
+        'Bind(w, a) ==\n  /\\ (w = "auto" \\/ ~lock)\n  /\\ (IF w = "auto" THEN st[a] \\in Live /\\ a = newest /\\ a \\in EasyAsks /\\ a \\in due /\\ a \\notin held /\\ by[a] # "auto" ELSE Allowed(w, a))\n',
       ),
   },
   {
@@ -17,8 +17,8 @@ export const probes = [
     expectedRules: ["AutoPickOnlyWhenAllowed"],
     mutate: (spec) =>
       spec.replace(
-        "CASE w = \"auto\" -> a \\in EasyAsks /\\ a \\in due /\\ a \\notin held",
-        "CASE w = \"auto\" -> a \\in due /\\ a \\notin held",
+        'CASE w = "auto" -> a \\in EasyAsks /\\ a \\in due /\\ a \\notin held',
+        'CASE w = "auto" -> a \\in due /\\ a \\notin held',
       ),
   },
   {
@@ -37,19 +37,15 @@ export const probes = [
     expectedRules: ["AutoPickOnlyWhenAllowed"],
     mutate: (spec) =>
       spec.replace(
-        "CASE w = \"auto\" -> a \\in EasyAsks /\\ a \\in due /\\ a \\notin held",
-        "CASE w = \"auto\" -> TRUE",
+        'CASE w = "auto" -> a \\in EasyAsks /\\ a \\in due /\\ a \\notin held',
+        'CASE w = "auto" -> TRUE',
       ),
   },
   {
     document: settlement,
     name: "Keep a new ask without the summary lock while an answer is in flight",
     expectedRules: ["LockNamesThePendingAsk"],
-    mutate: (spec) =>
-      spec.replace(
-        "Ask ==\n  /\\ ~lock\n",
-        "Ask ==\n  /\\ TRUE\n",
-      ),
+    mutate: (spec) => spec.replace("Ask ==\n  /\\ ~lock\n", "Ask ==\n  /\\ TRUE\n"),
   },
   {
     document: settlement,
@@ -57,8 +53,8 @@ export const probes = [
     expectedRules: ["OneConfirmedOutcome"],
     mutate: (spec) =>
       spec.replace(
-        "/\\ ~lock /\\ st[a] = \"pending\"\n  /\\ IF delivered",
-        "/\\ ~lock /\\ (st[a] = \"pending\" \\/ (st[a] = \"decided\" /\\ delivered /\\ confirmed[a] < 2))\n  /\\ IF delivered",
+        '/\\ ~lock /\\ st[a] = "pending"\n  /\\ IF delivered',
+        '/\\ ~lock /\\ (st[a] = "pending" \\/ (st[a] = "decided" /\\ delivered /\\ confirmed[a] < 2))\n  /\\ IF delivered',
       ),
   },
 ]

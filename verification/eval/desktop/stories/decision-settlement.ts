@@ -53,7 +53,9 @@ export default story(
       })
       const before = await seen()
       const prompt = `ask: ${question}`
-      await client.conversation.submit(client.conversation.prepare(conversationId, prompt))
+      await client.conversation.submit(
+        client.conversation.prepare(conversationId, prompt),
+      )
       await waitForTurn(client, conversationId, before, prompt, abort, "the ask turn")
       const found = await waitFor(
         async () =>
@@ -68,7 +70,9 @@ export default story(
       return found.askId
     }
     const answers = async (text: string, expectedAskId?: string) => {
-      await codex.queueTurn({ steps: [{ do: "text", chunks: ["On it."] }, { do: "end" }] })
+      await codex.queueTurn({
+        steps: [{ do: "text", chunks: ["On it."] }, { do: "end" }],
+      })
       const before = await seen()
       await client.conversation.submit(
         client.conversation.prepare(
@@ -106,9 +110,15 @@ export default story(
 
     await assert.rejects(
       client.conversation.submit(
-        client.conversation.prepare(conversationId, "Add a retry queue", undefined, undefined, {
-          expectedAskId: first,
-        }),
+        client.conversation.prepare(
+          conversationId,
+          "Add a retry queue",
+          undefined,
+          undefined,
+          {
+            expectedAskId: first,
+          },
+        ),
       ),
     )
     assert.equal((await outcome(first))?.settledBy, "pill")
