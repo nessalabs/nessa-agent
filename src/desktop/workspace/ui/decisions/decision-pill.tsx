@@ -294,7 +294,7 @@ export function DecisionPill({
   )
 }
 
-function HeldParts({
+export function HeldParts({
   words,
   back,
   onUndo,

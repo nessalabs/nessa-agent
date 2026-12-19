@@ -21,6 +21,7 @@ import {
 import { canSend, entryOf, locked } from "../../model/decisions-viewer"
 import { answerText, type WaitingDecision } from "../../model/waiting-decisions"
 import { useDecisionAnswers } from "./decision-answers"
+import { HeldParts } from "./decision-pill"
 import { useCallSource, useCallState } from "./decision-ports"
 
 export function useTalk() {
@@ -71,9 +72,11 @@ export function TalkThroughButton() {
 export function useTalkBridge({
   front,
   onLater,
+  onOpen,
 }: {
   front: WaitingDecision | undefined
   onLater: (askId: string) => void
+  onOpen: (askId: string) => void
 }) {
   const source = useCallSource()
   const state = useCallState()
@@ -84,8 +87,8 @@ export function useTalkBridge({
     undefined,
   )
   const sending = useRef<ReadonlyMap<string, string>>(new Map())
-  const latest = useRef({ change, read, hold, unhold, onLater })
-  latest.current = { change, read, hold, unhold, onLater }
+  const latest = useRef({ change, read, hold, unhold, onLater, onOpen })
+  latest.current = { change, read, hold, unhold, onLater, onOpen }
   const live = callLive(state)
   const chatCall = useChatCallOpen()
   const on = callOn(state)
@@ -104,7 +107,7 @@ export function useTalkBridge({
   useEffect(() => {
     if (!source) return
     return source.onAct((act: CallAct): CallActAnswer => {
-      const { change, read, hold, unhold, onLater } = latest.current
+      const { change, read, hold, unhold, onLater, onOpen } = latest.current
       const listed = selectWaitingDecisions(store.getState())
       const viewer = read()
       if (act.kind === "undo") {
@@ -119,7 +122,7 @@ export function useTalkBridge({
       const decision = listed.find((each) => each.ask.askId === act.askId)
       if (!decision) return "gone"
       if (act.kind === "open") {
-        change({ type: "go", askId: act.askId, listed })
+        onOpen(act.askId)
         return "opened"
       }
       if (act.kind === "later") {
@@ -311,20 +314,7 @@ export function TalkPill({
       </span>
       {view.kind === "held" ? (
         <>
-          <span className="decision-pill-held" role="status" data-decisions-held="">
-            <span>
-              {view.back ? "Sending back" : "Sent"} · <b>{view.words}</b>
-            </span>
-          </span>
-          <Button
-            variant="plain"
-            size="28"
-            className="decision-pill-undo"
-            data-decisions-undo=""
-            onClick={onUndo}
-          >
-            Undo
-          </Button>
+          <HeldParts words={view.words} back={view.back === true} onUndo={onUndo} />
           <span className="decisions-talk-hint">or say “undo”</span>
         </>
       ) : view.kind === "filled" ? (

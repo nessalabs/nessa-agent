@@ -148,7 +148,12 @@ export default function DecisionsSurface({
     if (next) change({ type: "go", askId: next.ask.askId, listed })
     else close()
   }
-  useTalkBridge({ front: overview ? undefined : decision, onLater: later })
+  const goTo = (askId: string) => {
+    setAccepting(false)
+    setPlace("queue")
+    change({ type: "go", askId, listed })
+  }
+  useTalkBridge({ front: overview ? undefined : decision, onLater: later, onOpen: goTo })
   const against = insights
     ? viewer.answered.find((each) => each.against && !handled.includes(each.item))
     : undefined
@@ -298,11 +303,7 @@ export default function DecisionsSurface({
               answered={viewer.answered}
               viewer={viewer}
               front={overview ? undefined : decision?.ask.askId}
-              onGo={(askId) => {
-                setAccepting(false)
-                setPlace("queue")
-                change({ type: "go", askId, listed })
-              }}
+              onGo={goTo}
             />
             <HelperRows />
           </div>

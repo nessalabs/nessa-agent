@@ -284,6 +284,8 @@ it("[DSCR-003|test|voice-sends-easy-only] the voice fills a pick and sends it th
   })
   expect(answer).toBe("held")
   expect(find("[data-talk]").dataset.talk).toBe("held")
+  expect(find("[data-decisions-held]").textContent).toContain("Sending")
+  expect(find("[data-decisions-held]").textContent).not.toContain("Sent")
   await act(async () => {
     call.act({ kind: "fill", askId: "two", choice: 0 })
   })
@@ -320,6 +322,21 @@ it("[DSCR-012|test|rethink-mic] a spoken Rethink while an answer is held is refu
   expect(answer).toBe("locked")
   expect(find("[data-talk]").dataset.talk).toBe("held")
   expect(sends(source)).toEqual([])
+})
+
+it("[DSCR-001|test|talk-through] the call opening a decision from the Overview brings the queue back with that decision in front", async () => {
+  const call = new FakeCall()
+  await open({ call, insights: insightsWithRule() })
+  await click("[data-decisions-talk-through]")
+  await click('[data-decisions-place="overview"]')
+  expect(document.querySelector("[data-decisions-decide]")).toBeNull()
+  let answer: CallActAnswer | undefined
+  await act(async () => {
+    answer = call.act({ kind: "open", askId: "two" })
+  })
+  await act(async () => settle(10))
+  expect(answer).toBe("opened")
+  expect(find("[data-decisions-decide]").dataset.decisionsDecide).toBe("two")
 })
 
 it("[DSCR-001|test|talk-through] closing Decisions ends its call, so a later chat call is the only one", async () => {
