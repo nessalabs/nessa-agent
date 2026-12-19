@@ -170,6 +170,7 @@
   display: flex;
   flex: none;
   align-items: center;
+  padding-right: var(--desktop-gutter);
 }
 
 /* The titlebar's free room: it moves the window (`data-tauri-drag-region`). */

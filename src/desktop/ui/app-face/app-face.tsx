@@ -141,10 +141,13 @@ export const AppFace = memo(function AppFace({
           <defs>
             <radialGradient id={shade} cx="0.36" cy="0.3" r="0.8">
               <stop offset="0" stopColor="currentColor" stopOpacity="1" />
-              <stop offset="1" stopColor="currentColor" stopOpacity="0.7" />
+              <stop offset="1" stopColor="currentColor" stopOpacity="0.78" />
             </radialGradient>
           </defs>
-          <circle cx="12" cy="12" r="10" fill={`url(#${shade})`} />
+          <path
+            d="M2.6 15.2C2.2 9.6 6.4 4.2 12 4.2s9.8 5.4 9.4 11c-.1 1.4-1.3 2.3-2.6 2-2.1-.5-4.4-.8-6.8-.8s-4.7.3-6.8.8c-1.3.3-2.5-.6-2.6-2Z"
+            fill={`url(#${shade})`}
+          />
         </svg>
       </span>
     )
