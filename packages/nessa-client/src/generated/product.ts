@@ -2994,6 +2994,8 @@ export interface ConversationBrowserAsk {
   steps?: ConversationBrowserStep[]
   /** For browser_read, browser_screenshot and browser_tabs: the tabs the agent would be shown, as the gateway's tab listing gives them. */
   tabs?: ConversationBrowserTab[]
+  /** Tabs the agent would also be shown that tabs leaves out. */
+  tabsOmitted?: number
 }
 /** One tab a browser card shows: its cleaned title, at most 120 characters, and its site. */
 export interface ConversationBrowserTab {

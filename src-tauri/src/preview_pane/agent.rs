@@ -223,14 +223,12 @@ impl AgentDesk {
                 DescribeAnswer::Unavailable
             };
         }
-        if self.shown.len() >= MAX_SHOWN && !self.shown.contains_key(&run.request) {
+        if self.shown.len() >= MAX_SHOWN {
             let documents = &self.documents;
             self.shown
                 .retain(|_, shown| documents.get(&shown.tab) == Some(&shown.document));
             if self.shown.len() >= MAX_SHOWN {
-                if let Some(oldest) = self.shown.keys().next().cloned() {
-                    self.shown.remove(&oldest);
-                }
+                return DescribeAnswer::Unavailable;
             }
         }
         let prints = found
@@ -253,10 +251,8 @@ impl AgentDesk {
     }
 
     fn prints_for(&mut self, ask: &ActAsk) -> ElementPrints {
-        match self.shown.get(&ask.request) {
-            Some(shown) if shown.tab == ask.tab && shown.document == ask.document => {
-                shown.prints.clone()
-            }
+        match self.shown.remove(&ask.request) {
+            Some(shown) if shown.tab == ask.tab && shown.document == ask.document => shown.prints,
             _ => ElementPrints::new(),
         }
     }
@@ -1900,6 +1896,35 @@ mod tests {
         assert!(
             script.contains("PRINT-OF-SUBMIT"),
             "the card's act checks its prints"
+        );
+        for n in 0..MAX_SHOWN {
+            let Some(DescribeStep::Run(run)) =
+                desk.describe_run(&query("doc:7", &format!("open-{n}")))
+            else {
+                break;
+            };
+            desk.described(
+                &run,
+                r#"{"mismatch":false,"elements":[{"element":3,"role":"BUTTON","name":"Go","hidden":false,"print":"P"}]}"#,
+            );
+        }
+        let Some(DescribeStep::Run(full)) = desk.describe_run(&query("doc:7", "one-more")) else {
+            panic!("a new request is described");
+        };
+        assert_eq!(
+            desk.described(
+                &full,
+                r#"{"mismatch":false,"elements":[{"element":3,"role":"BUTTON","name":"Go","hidden":false,"print":"P"}]}"#,
+            ),
+            DescribeAnswer::Unavailable,
+            "a full store names nothing rather than drop an open card's check"
+        );
+        assert!(
+            matches!(
+                desk.describe_run(&query("doc:7", "open-0")),
+                Some(DescribeStep::Replay(DescribeAnswer::Elements { .. }))
+            ),
+            "an open card keeps what it showed"
         );
         assert_eq!(
             act_result(r#"{"mismatch":false,"steps":0,"fault":"before","changed":true}"#),

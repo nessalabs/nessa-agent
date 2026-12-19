@@ -525,6 +525,7 @@ function browserAsk(asked: NonNullable<ConversationPermission["browser"]>): Brow
       ...(step.deltaY !== undefined ? { deltaY: step.deltaY } : {}),
     })),
     tabs: (asked.tabs ?? []).map((tab) => ({ title: tab.title, site: tab.site })),
+    ...(asked.tabsOmitted ? { tabsOmitted: asked.tabsOmitted } : {}),
   }
 }
 

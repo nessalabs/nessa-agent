@@ -3139,6 +3139,8 @@ pub struct ConversationBrowserAsk {
     pub steps: Option<Vec<ConversationBrowserStep>>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub tabs: Option<Vec<ConversationBrowserTab>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tabs_omitted: Option<u64>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

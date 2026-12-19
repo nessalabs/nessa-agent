@@ -1308,6 +1308,7 @@ impl ConversationService {
             site: Site::parse(&effect.site).map(|site| site.as_str().to_owned()),
             sites: Vec::new(),
             tabs: Vec::new(),
+            tabs_omitted: 0,
             tab: Some(effect.tab.to_string()),
             document: Some(effect.document.to_string()),
             request: Some(effect.request.as_str().to_owned()),

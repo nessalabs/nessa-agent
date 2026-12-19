@@ -364,6 +364,7 @@ export const BrowserTabList = state(
         { title: "Release checklist", site: "wiki.test" },
         { title: "Weekly signups", site: "graphs.test" },
       ],
+      tabsOmitted: 4,
       steps: [],
     },
   }),

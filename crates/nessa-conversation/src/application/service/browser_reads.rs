@@ -172,6 +172,7 @@ impl BrowserReadReview for LiveReadReview {
                 url: None,
                 steps: Vec::new(),
                 tabs: shown.tabs,
+                tabs_omitted: shown.tabs_omitted,
             },
             None => ConversationBrowserAsk {
                 tool,
@@ -183,6 +184,7 @@ impl BrowserReadReview for LiveReadReview {
                 url: None,
                 steps: Vec::new(),
                 tabs: shown.tabs,
+                tabs_omitted: shown.tabs_omitted,
             },
         };
         ask_browser_card(

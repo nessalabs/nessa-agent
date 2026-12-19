@@ -7881,7 +7881,8 @@
         "request": { "type": "string", "minLength": 1, "maxLength": 128, "x-utf8MaxBytes": 128, "description": "For browser_navigate and browser_act: the effect's request id, under which the host keeps what the card showed." },
         "url": { "type": "string", "minLength": 1, "maxLength": 2048, "x-utf8MaxBytes": 2048, "description": "For browser_navigate: the page to open, without query or fragment." },
         "steps": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/ConversationBrowserStep" }, "description": "For browser_act: the steps, in order." },
-        "tabs": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/ConversationBrowserTab" }, "description": "For browser_read, browser_screenshot and browser_tabs: the tabs the agent would be shown, as the gateway's tab listing gives them." }
+        "tabs": { "type": "array", "maxItems": 16, "items": { "$ref": "#/$defs/ConversationBrowserTab" }, "description": "For browser_read, browser_screenshot and browser_tabs: the tabs the agent would be shown, as the gateway's tab listing gives them." },
+        "tabsOmitted": { "type": "integer", "minimum": 1, "maximum": 4294967295, "description": "Tabs the agent would also be shown that tabs leaves out." }
       },
       "required": ["tool"]
     },

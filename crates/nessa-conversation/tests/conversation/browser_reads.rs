@@ -1496,6 +1496,20 @@ async fn spec_bread_005_tab_list_asks_once_naming_its_sites() {
         cards[0].sites,
         ["wiki.corp.example", "grafana.acme.example"]
     );
+    assert_eq!(
+        cards[0]
+            .tabs
+            .iter()
+            .map(|tab| (tab.title.as_str(), tab.site.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("Docs", "wiki.corp.example"),
+            ("Graphs", "grafana.acme.example"),
+            ("More docs", "wiki.corp.example"),
+        ],
+        "the card's rows are the gateway's own listing"
+    );
+    assert_eq!(cards[0].tabs_omitted, 0);
     let text = text_of(&answer);
     assert!(text.contains("Docs") && text.contains("Graphs") && text.contains("More docs"));
 
@@ -1741,6 +1755,35 @@ async fn spec_bread_005_a_peer_answer_reads_nothing_and_stores_no_rule() {
 }
 
 #[tokio::test]
+async fn spec_browser_037_a_long_tab_card_counts_the_tabs_it_leaves_out() {
+    let host = Host::new(AgentAccessMode::On);
+    for id in 2..=18 {
+        host.tabs.lock().unwrap().push(slot(
+            id,
+            &format!("Page {id}"),
+            Some("https://wiki.corp.example/p"),
+            "p",
+        ));
+    }
+    let notes = quiet();
+    let person = Person::answering(|| BrowserCardAnswer::Allow { by: by() });
+    run_with(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Ask, RulePrincipal::Owner, true),
+        "browser_tabs",
+        json!({}),
+        &person,
+    )
+    .await
+    .expect("listed");
+    let cards = person.cards();
+    assert_eq!(cards[0].tabs.len(), 16);
+    assert_eq!(cards[0].tabs_omitted, 2);
+}
+
+#[tokio::test]
 async fn spec_bread_005_a_peer_allow_on_a_tab_card_shows_nothing() {
     let host = Host::new(AgentAccessMode::On);
     let notes = quiet();
@@ -1849,6 +1892,13 @@ async fn spec_bread_005_denied_tab_card_is_audited_when_others_show() {
     .expect("the remembered site still lists");
     let text = text_of(&listed);
     assert!(text.contains("Docs") && !text.contains("Graphs"));
+    let BrowserAnswer::Json(value) = &listed else {
+        panic!("a listing");
+    };
+    assert_eq!(
+        value["asked"], "denied",
+        "a partly denied listing still says the ask was denied"
+    );
     assert_eq!(
         answered(&declined),
         [(ReviewChoice::Denied, Some("owner".into()), None)]

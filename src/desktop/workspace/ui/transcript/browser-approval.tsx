@@ -46,9 +46,11 @@ function PageRow({ tab }: { tab: BrowserCardTab }) {
 function TabRows({
   tabs,
   sites,
+  omitted = 0,
 }: {
   tabs: readonly BrowserCardTab[]
   sites: readonly string[]
+  omitted?: number
 }) {
   const unmatched = sites.filter((site) => !tabs.some((tab) => tab.site === site))
   return (
@@ -66,6 +68,11 @@ function TabRows({
           <bdi className="workspace-approval-browser-title">{site}</bdi>
         </li>
       ))}
+      {omitted > 0 ? (
+        <li className="workspace-approval-browser-row workspace-approval-browser-more">
+          and {omitted} more {omitted === 1 ? "tab" : "tabs"}
+        </li>
+      ) : null}
     </ul>
   )
 }
@@ -138,7 +145,7 @@ export function BrowserApprovalBody({
   const elements = useDescribedElements(review, ask)
   switch (ask.tool) {
     case "browser_tabs":
-      return <TabRows tabs={ask.tabs} sites={ask.sites} />
+      return <TabRows tabs={ask.tabs} sites={ask.sites} omitted={ask.tabsOmitted} />
     case "browser_read":
     case "browser_screenshot": {
       const tab =

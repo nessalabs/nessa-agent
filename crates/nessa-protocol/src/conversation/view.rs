@@ -584,6 +584,8 @@ pub struct ConversationBrowserAsk {
     pub steps: Vec<ConversationBrowserStep>,
     #[serde(skip_serializing_if = "Vec::is_empty")]
     pub tabs: Vec<ConversationBrowserTab>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub tabs_omitted: u32,
 }
 pub const MAX_BROWSER_CARD_TABS: usize = 16;
 pub const MAX_BROWSER_TAB_TITLE_CHARS: usize = 120;

@@ -27,6 +27,7 @@ export interface BrowserAsk {
   readonly url?: string
   readonly steps: readonly BrowserStep[]
   readonly tabs: readonly BrowserCardTab[]
+  readonly tabsOmitted?: number
 }
 
 export interface BrowserCardTab {

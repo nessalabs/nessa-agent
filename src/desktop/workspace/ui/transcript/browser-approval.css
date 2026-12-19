@@ -147,3 +147,8 @@
   border-radius: 7px;
   background: color-mix(in oklab, var(--foreground) 8%, transparent);
 }
+
+.workspace-approval-browser-more {
+  color: var(--desktop-faint);
+  font-size: var(--desktop-text-caption);
+}

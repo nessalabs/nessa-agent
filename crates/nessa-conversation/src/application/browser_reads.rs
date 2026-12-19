@@ -185,6 +185,7 @@ pub struct ReadReviewShown {
     pub tab: Option<String>,
     pub sites: Vec<String>,
     pub tabs: Vec<ConversationBrowserTab>,
+    pub tabs_omitted: u32,
 }
 
 fn card_tab(title: &str, host: &str) -> Option<ConversationBrowserTab> {
@@ -567,6 +568,7 @@ struct Listing {
     policies: Vec<String>,
     pending: Vec<(String, crate::domain::BrowserBridgeGrant)>,
     pending_tabs: Vec<ConversationBrowserTab>,
+    pending_tabs_omitted: u32,
     held_refusal: Option<&'static str>,
     basis: Option<AuditedBasis>,
 }
@@ -587,6 +589,7 @@ fn listing(
         policies: Vec::new(),
         pending: Vec::new(),
         pending_tabs: Vec::new(),
+        pending_tabs_omitted: 0,
         held_refusal: None,
         basis: None,
     };
@@ -629,6 +632,8 @@ fn listing(
                     }
                     if out.pending_tabs.len() < MAX_BROWSER_CARD_TABS {
                         out.pending_tabs.extend(card_tab(&tab.title, host));
+                    } else {
+                        out.pending_tabs_omitted = out.pending_tabs_omitted.saturating_add(1);
                     }
                     continue;
                 }
@@ -697,6 +702,7 @@ async fn list_tabs(
             tab: None,
             sites: found.pending.iter().map(|(host, _)| host.clone()).collect(),
             tabs: std::mem::take(&mut found.pending_tabs),
+            tabs_omitted: found.pending_tabs_omitted,
         };
         let answered = review(ports, turn, &record, shown, None).await;
         if answered == Err("audit_failed") {
@@ -717,7 +723,10 @@ async fn list_tabs(
             .as_ref()
             .map(|(principal, _)| *principal)
             .unwrap_or(turn.principal);
-        tabs_asked = answered.as_ref().ok().and_then(|(_, word)| *word);
+        tabs_asked = match &answered {
+            Ok((_, word)) => *word,
+            Err(code) => asked_of_refusal(code),
+        };
         let mode = match mode_now(ports).await {
             Ok(mode) => mode,
             Err(code) => return refuse(ports.audit, record, code).await,
@@ -850,6 +859,7 @@ async fn prepare(
             tab: Some(tab.to_string()),
             sites: vec![at.host.clone()],
             tabs: card_tab(&at.title, &at.host).into_iter().collect(),
+            tabs_omitted: 0,
         };
         let answerer = match review(ports, turn, &record, shown, Some(&at.host)).await {
             Ok((answerer, word)) => {
