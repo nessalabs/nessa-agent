@@ -319,6 +319,7 @@ export function summaryFrom(
     ...(row.questions?.length
       ? { questions: questionsFrom(row.questions, context.questionDetails ?? []) }
       : {}),
+    ...(row.running ? { running: true as const } : {}),
     ...(row.running && row.runningSinceMs !== undefined
       ? { runningSince: context.onWindowClock(row.runningSinceMs) }
       : {}),
@@ -400,6 +401,7 @@ const sameField: {
       )
     }),
   runningSince: Object.is,
+  running: Object.is,
   plan: (a, b) =>
     a?.completed === b?.completed &&
     a?.inProgress === b?.inProgress &&

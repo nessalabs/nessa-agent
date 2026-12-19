@@ -74,7 +74,7 @@ export function waitingDecisions(
         agent: agentName(agentOf(session.model)),
         ...(session.now?.trim() ? { doing: session.now.trim() } : {}),
         askedAtMs: session.updatedAt,
-        blocking: session.status !== "running",
+        blocking: session.running !== true,
       }
       const asked =
         session.ask !== undefined && session.ask.access === undefined

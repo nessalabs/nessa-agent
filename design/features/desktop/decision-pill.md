@@ -86,7 +86,7 @@ Sources:
   Required scenarios: assumptions-shown
 - **DPILL-011**: Open chat on the page's meta line opens the asking chat in its project and closes the Decisions modal or page.
   Required scenarios: open-in-chat
-- **DPILL-012**: Waiting decisions are ordered by stakes: first those holding up their agent (its chat is not running) whose recommended choice cannot be undone, then the others holding up their agent, then the rest; oldest first within each.
+- **DPILL-012**: Waiting decisions are ordered by stakes: first those holding up their agent (its turn is not running, as the gateway's list row says, though the chat shows it needs the person) whose recommended choice cannot be undone, then the others holding up their agent, then the rest; oldest first within each.
   Required scenarios: blocked-and-irreversible-first, blocked-before-running, oldest-first-within
 
 ## Plan

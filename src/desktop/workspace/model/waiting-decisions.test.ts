@@ -126,7 +126,8 @@ it("[DPILL-012|test|blocked-and-irreversible-first] [DPILL-012|test|blocked-befo
   )
   for (const shape of shapes) {
     const sessions = shape.map((stand, at) =>
-      summary(`s${at}`, "c", stand.at, stand.status, {
+      summary(`s${at}`, "c", stand.at, stand.status === "idle" ? "idle" : "needs-you", {
+        ...(stand.status === "running" ? { running: true as const } : {}),
         ask: ask(`a${at}`, {
           choices: [
             {

@@ -232,6 +232,7 @@ export interface SessionSummary {
    * while `status` says it runs and the source knows the start.
    */
   readonly runningSince?: number
+  readonly running?: true
   /** How far its agent is through the plan it published for its newest turn. */
   readonly plan?: PlanProgress
   /** The source's count of changes to this summary; see `revision.ts`. */

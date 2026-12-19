@@ -100,7 +100,10 @@ async function open(
     session.id === "a"
       ? summary("a", "desktop", 100, "needs-you", { ask: ask("one", "easy") })
       : session.id === "b"
-        ? summary("b", "desktop", 200, "running", { ask: ask("two", "no") })
+        ? summary("b", "desktop", 200, "needs-you", {
+            running: true,
+            ask: ask("two", "no"),
+          })
         : session,
   )
   const source = fakeSource({ ...index, sessions })
