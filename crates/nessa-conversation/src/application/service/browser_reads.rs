@@ -11,15 +11,17 @@ use super::browser_card::{ask_browser_card, BrowserCard};
 use super::ConversationService;
 use crate::application::app_reviews::ReviewAsk;
 use crate::application::{
-    load_conversation, perform_browser_tool, AgentToolSource, BrowserAnswer, BrowserCardAnswer,
-    BrowserPolicyEvaluator, BrowserPorts, BrowserReadAudit, BrowserReadBridge, BrowserReadReview,
-    BrowserTurn, ConversationCaller, ReadReviewShown, RulePrincipal,
+    load_conversation, perform_browser_tool, AgentToolSource, BrowserAnswer, BrowserAudit,
+    BrowserCardAnswer, BrowserPolicyEvaluator, BrowserPorts, BrowserReadBridge, BrowserReadReview,
+    BrowserTurn, ChatAccessNow, ConversationCaller, ConversationError, ConversationFuture,
+    ConversationRepository, ReadReviewShown, RulePrincipal,
 };
 use crate::domain::{ChatAccess, Conversation, GrantInitiator};
+use nessa_protocol::conversation::domain::ConversationId;
 
 pub(super) struct BrowserReadBinding {
     bridge: Arc<dyn BrowserReadBridge>,
-    audit: Arc<dyn BrowserReadAudit>,
+    audit: Arc<dyn BrowserAudit>,
     policy: Arc<dyn BrowserPolicyEvaluator>,
     gateway_local: bool,
 }
@@ -28,7 +30,7 @@ impl ConversationService {
     pub fn bind_browser_reads(
         &self,
         bridge: Arc<dyn BrowserReadBridge>,
-        audit: Arc<dyn BrowserReadAudit>,
+        audit: Arc<dyn BrowserAudit>,
         policy: Arc<dyn BrowserPolicyEvaluator>,
         gateway_local: bool,
     ) {
@@ -75,16 +77,20 @@ impl ConversationService {
             service: self.clone(),
             stop,
         };
+        let access = StoredChatAccess {
+            repository: Arc::clone(&self.inner.metadata),
+            conversation: conversation.clone(),
+        };
         let ports = BrowserPorts {
             bridge: binding.bridge.as_ref(),
             audit: binding.audit.as_ref(),
             policy: binding.policy.as_ref(),
             rules,
             review: &review,
+            access: &access,
         };
         let turn = BrowserTurn {
             principal: principal_of(&record, &caller),
-            mode: chat_access(record.approval_mode()),
             workspace,
             source,
             gateway_local: binding.gateway_local,
@@ -109,6 +115,25 @@ impl ConversationService {
             }
         }
         (record.id().to_string(), source)
+    }
+}
+
+pub(super) struct StoredChatAccess {
+    pub(super) repository: Arc<dyn ConversationRepository>,
+    pub(super) conversation: ConversationId,
+}
+
+impl ChatAccessNow for StoredChatAccess {
+    fn mode(&self) -> ConversationFuture<'_, ChatAccess> {
+        Box::pin(async move {
+            let record = load_conversation(self.repository.as_ref(), &self.conversation)
+                .await?
+                .ok_or(ConversationError::NotFound)?;
+            if record.deletion().is_some() {
+                return Err(ConversationError::Deleted);
+            }
+            Ok(chat_access(record.approval_mode()))
+        })
     }
 }
 

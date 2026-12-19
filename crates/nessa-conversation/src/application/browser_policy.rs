@@ -96,7 +96,8 @@ impl BridgeRefusal {
             Self::ModeChanged => "mode_changed",
             Self::RuleNoLongerMatches => "rule_revoked",
             Self::Unavailable => "browser_unavailable",
-            Self::InvalidSite | Self::NotABrowserTool => "browser_forbidden",
+            Self::InvalidSite => "invalid_site",
+            Self::NotABrowserTool => "invalid_request",
         }
     }
 }
@@ -163,7 +164,7 @@ pub fn recheck_browser_send(
     match grant.basis() {
         GrantBasis::Review => Err(BridgeRefusal::AwaitingReview),
         GrantBasis::Explicit => Ok(()),
-        GrantBasis::FullAccess => match browser
+        GrantBasis::AccessLevel => match browser
             .skip_review(BrowserReview {
                 principal: send.facts.principal,
                 tool: grant.tool(),
@@ -223,7 +224,7 @@ fn basis_for(
         })
         .map_err(|_| BridgeRefusal::Unavailable)?
     {
-        BrowserDecision::Allow { .. } => Ok(GrantBasis::FullAccess),
+        BrowserDecision::Allow { .. } => Ok(GrantBasis::AccessLevel),
         BrowserDecision::Refuse { .. } => Ok(GrantBasis::Review),
     }
 }

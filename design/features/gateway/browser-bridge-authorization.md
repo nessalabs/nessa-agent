@@ -103,8 +103,12 @@ A refused send leaves the stamp and its record as they were.
   Required scenarios: host-follows-policy, mode-still-skips
 - **BRIDGE-003**: Remembering, listing, and removing a site rule record the
   site, the effect change, and who did it. A refused grant writes nothing. A
-  refused send keeps the stamp's record.
-  Required scenarios: audit-history
+  refused send keeps the stamp's record. Every browser call, reading or
+  acting, writes one audit trail: the card and who answered it, or why it was
+  not shown, whether a rule was kept or why not, and the basis the call runs
+  on (the card, the access level, or the rule id). An open or act whose basis
+  cannot be written does not run.
+  Required scenarios: audit-history, call-basis-recorded
 
 ## Plan
 
@@ -114,7 +118,7 @@ A refused send leaves the stamp and its record as they were.
 - [x] `browser-use` Cedar `browser.use` and `browser.skipReview`, and
   `BrowserBridgeGrant` as the stamp the send rechecks.
 - [x] `rule-grant-forbid` Checked-in forbids on `rule.grant` for a browser
-  tool with no site, and for navigate and act.
+  tool with no site, and for the tab list and picture tools.
 - [x] `policy-table` Mutation tables for `rules.cedar` and `policies.cedar`.
 
 ## Adversarial review

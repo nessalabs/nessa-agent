@@ -170,11 +170,19 @@ fn spec_bridge_001_acts_follow_the_access_level_and_remember_one_site() {
     let allowed = [site("wiki.corp.example")];
     for (tool, mode, basis) in [
         ("browser_navigate", ChatAccess::Ask, GrantBasis::Review),
-        ("browser_navigate", ChatAccess::Auto, GrantBasis::FullAccess),
-        ("browser_navigate", ChatAccess::Full, GrantBasis::FullAccess),
+        (
+            "browser_navigate",
+            ChatAccess::Auto,
+            GrantBasis::AccessLevel,
+        ),
+        (
+            "browser_navigate",
+            ChatAccess::Full,
+            GrantBasis::AccessLevel,
+        ),
         ("browser_act", ChatAccess::Ask, GrantBasis::Review),
         ("browser_act", ChatAccess::Auto, GrantBasis::Review),
-        ("browser_act", ChatAccess::Full, GrantBasis::FullAccess),
+        ("browser_act", ChatAccess::Full, GrantBasis::AccessLevel),
     ] {
         let grant = open_at(&idle, tool, "wiki.corp.example", mode, 4).unwrap();
         assert_eq!(grant.basis(), &basis, "{tool} in {mode:?}");
@@ -334,7 +342,7 @@ fn a_stale_policy_revision_is_rejected_and_the_stamp_stays() {
         11,
     )
     .unwrap();
-    assert_eq!(grant.basis(), &GrantBasis::FullAccess);
+    assert_eq!(grant.basis(), &GrantBasis::AccessLevel);
     assert_eq!(grant.record().use_rules(), ["browser.use.on"]);
     assert_eq!(grant.record().principal_id(), "owner");
     assert_eq!(grant.record().surface_id(), "surface");

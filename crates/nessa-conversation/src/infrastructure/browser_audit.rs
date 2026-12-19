@@ -1,19 +1,20 @@
 use super::mode_audit::write_once;
 use crate::application::{
-    BrowserReadAudit, BrowserReadAuditOutcome, BrowserReadAuditRecord, ConversationError,
+    AuditedBasis, BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, ConversationError,
     ConversationFuture,
 };
+use crate::domain::ChatAccess;
 use nessa_auth::application::ports::Clock;
 use nessa_local_storage::create_directory;
 use serde_json::{json, Value};
 use std::{path::PathBuf, sync::Arc};
 
-pub struct DurableBrowserReadAudit {
+pub struct DurableBrowserAudit {
     directory: PathBuf,
     clock: Arc<dyn Clock>,
 }
 
-impl DurableBrowserReadAudit {
+impl DurableBrowserAudit {
     pub fn new(directory: PathBuf, clock: Arc<dyn Clock>) -> Result<Self, ConversationError> {
         create_directory(&directory).map_err(|_| ConversationError::Audit)?;
         Ok(Self { directory, clock })
@@ -58,10 +59,45 @@ fn kept_code(code: &str) -> &str {
     }
 }
 
-fn stored(record: &BrowserReadAuditRecord) -> Value {
+fn kind_of(tool: &str) -> &'static str {
+    match tool {
+        "browser_navigate" | "browser_act" => "browser_effect",
+        _ => "browser_read",
+    }
+}
+
+fn basis_json(basis: &AuditedBasis) -> Value {
+    match basis {
+        AuditedBasis::Card => json!({"kind": "card"}),
+        AuditedBasis::AccessLevel { mode } => json!({
+            "kind": "access_level",
+            "mode": match mode {
+                ChatAccess::Ask => "ask",
+                ChatAccess::Auto => "auto",
+                ChatAccess::Full => "full",
+            },
+        }),
+        AuditedBasis::Rule { rule_id } => json!({"kind": "rule", "ruleId": kept_rule(rule_id)}),
+    }
+}
+
+fn kept_rule(rule: &str) -> &str {
+    if !rule.is_empty()
+        && rule.len() <= 128
+        && rule
+            .bytes()
+            .all(|byte| byte.is_ascii_alphanumeric() || byte == b'_' || byte == b'-')
+    {
+        rule
+    } else {
+        "rule"
+    }
+}
+
+fn stored(record: &BrowserAuditRecord) -> Value {
     let (phase, outcome) = match &record.outcome {
-        BrowserReadAuditOutcome::Requested => ("requested", Value::Null),
-        BrowserReadAuditOutcome::ReviewAsked { sites } => (
+        BrowserAuditOutcome::Requested => ("requested", Value::Null),
+        BrowserAuditOutcome::ReviewAsked { sites } => (
             "review_asked",
             json!({
                 "outcome": "review_asked",
@@ -72,7 +108,7 @@ fn stored(record: &BrowserReadAuditRecord) -> Value {
                 "sitesAsked": sites.len(),
             }),
         ),
-        BrowserReadAuditOutcome::Reviewed {
+        BrowserAuditOutcome::Reviewed {
             choice,
             cause,
             answerer,
@@ -95,12 +131,13 @@ fn stored(record: &BrowserReadAuditRecord) -> Value {
                 }),
             }),
         ),
-        BrowserReadAuditOutcome::Delivered => ("outcome", json!({"outcome": "delivered"})),
-        BrowserReadAuditOutcome::Refused { code } => (
+        BrowserAuditOutcome::Granted => ("granted", json!({"outcome": "granted"})),
+        BrowserAuditOutcome::Delivered => ("outcome", json!({"outcome": "delivered"})),
+        BrowserAuditOutcome::Refused { code } => (
             "outcome",
             json!({"outcome": "refused", "code": kept_code(code)}),
         ),
-        BrowserReadAuditOutcome::Unconfirmed { code } => (
+        BrowserAuditOutcome::Unconfirmed { code } => (
             "outcome",
             json!({"outcome": "unconfirmed", "code": kept_code(code)}),
         ),
@@ -119,7 +156,7 @@ fn stored(record: &BrowserReadAuditRecord) -> Value {
         .map(String::as_str)
         .collect();
     json!({
-        "kind": "browser_read",
+        "kind": kind_of(&record.tool),
         "operationId": record.operation_id,
         "phase": phase,
         "conversationId": record.conversation.to_string(),
@@ -129,6 +166,7 @@ fn stored(record: &BrowserReadAuditRecord) -> Value {
         "tab": kept_tab(&record.tab),
         "site": kept_site(&record.site),
         "policies": policies,
+        "basis": record.basis.as_ref().map(basis_json),
         "outcome": outcome,
         "initiator": {
             "organizationId": record.caller.organization_id.as_str(),
@@ -139,17 +177,18 @@ fn stored(record: &BrowserReadAuditRecord) -> Value {
     })
 }
 
-impl BrowserReadAudit for DurableBrowserReadAudit {
-    fn record(&self, record: BrowserReadAuditRecord) -> ConversationFuture<'_, ()> {
+impl BrowserAudit for DurableBrowserAudit {
+    fn record(&self, record: BrowserAuditRecord) -> ConversationFuture<'_, ()> {
         let phase = match record.outcome {
-            BrowserReadAuditOutcome::Requested => "requested",
-            BrowserReadAuditOutcome::ReviewAsked { .. } => "review-asked",
-            BrowserReadAuditOutcome::Reviewed { .. } => "reviewed",
-            BrowserReadAuditOutcome::Delivered
-            | BrowserReadAuditOutcome::Refused { .. }
-            | BrowserReadAuditOutcome::Unconfirmed { .. } => "outcome",
+            BrowserAuditOutcome::Requested => "requested",
+            BrowserAuditOutcome::ReviewAsked { .. } => "review-asked",
+            BrowserAuditOutcome::Reviewed { .. } => "reviewed",
+            BrowserAuditOutcome::Granted => "granted",
+            BrowserAuditOutcome::Delivered
+            | BrowserAuditOutcome::Refused { .. }
+            | BrowserAuditOutcome::Unconfirmed { .. } => "outcome",
         };
-        let id = format!("browser-read-{}-{phase}", record.operation_id);
+        let id = format!("browser-{}-{phase}", record.operation_id);
         let mut value = stored(&record);
         value["recordId"] = json!(id);
         value["observedAtMs"] = json!(self.clock.unix_milliseconds());
@@ -158,5 +197,5 @@ impl BrowserReadAudit for DurableBrowserReadAudit {
 }
 
 #[cfg(test)]
-#[path = "../../tests/conversation/browser_read_audit_sites.rs"]
+#[path = "../../tests/conversation/browser_audit_sites.rs"]
 mod sites_tests;

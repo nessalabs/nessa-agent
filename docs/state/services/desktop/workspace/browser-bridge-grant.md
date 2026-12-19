@@ -13,6 +13,11 @@ sources:
   - design/features/desktop/browser.md
   - docs/state/tla/services/desktop/workspace/BrowserBridgeGrant.tla
   - crates/nessa-conversation/src/infrastructure/permission_rules/cedar/rules.cedar
+  - crates/nessa-conversation/src/infrastructure/browser_policy/cedar/policies.cedar
+  - crates/nessa-conversation/src/application/browser_policy.rs
+  - crates/nessa-conversation/src/application/browser_reads.rs
+  - crates/nessa-conversation/src/application/service/browser_act.rs
+  - crates/nessa-conversation/src/infrastructure/browser_audit.rs
   - src-tauri/src/preview_pane.rs
   - src/desktop/browser/browser-surface.tsx
 diagramLinks: {}
@@ -87,12 +92,16 @@ sends.
 
 The model has two kinds of tool call: `look` stands for reading and opening
 a page (the ones Auto skips), and `act` for clicking, typing and the other
-page steps (the ones Auto asks for).
+page steps (the ones Auto asks for). The code keeps a rule per tool
+(`browser_read`, `browser_navigate`, `browser_act`), so it is stricter than
+the model: a remembered read does not cover opening a page either. In Auto
+the tab list skips the card, so it also lists blank tabs by title.
 
 ## What can be remembered
 
-**Always allow <site>** is offered on every card. It remembers that one tool
-on that one site: allowing clicks on a site does not let the agent read
+**Always allow <site>** is offered on the read, open and act cards (the tab
+list card covers several sites and offers Allow and Deny only). It remembers
+that one tool on that one site: allowing clicks on a site does not let the agent read
 another site, and remembering reading does not let it click. Reading is one
 rule under `browser_read` for the read, tab list and picture tools. A
 checked-in `forbid` on `rule.grant` refuses a `browser_*` rule that has no
@@ -101,8 +110,16 @@ site.
 ## The send, and the host
 
 When the gateway sends, it checks three things again: the revision is still
-current, the rule still stands, and the chat's access level still skips this
-tool. The rule and the access level are the gateway's own, so a change after
+current, the rule still stands, and the chat's access level, read again from
+the stored chat just before the send, still skips this tool. A rule kept by
+"Always allow" stays even if that one send is then refused: it is the
+person's answer about the site, not about the call.
+
+Every call writes one audit trail, reading and acting alike: the request,
+the card and who answered it (or why it was not shown), whether a rule was
+kept or why it was refused, and, before an open or act runs, the basis it
+runs on (the card, the access level, or the rule id). A basis that cannot be
+written stops the call before it runs. The rule and the access level are the gateway's own, so a change after
 the send is ordered after it. The host refuses a grant whose revision is not
 the one it has applied. Either revision guard holds on its own. One control
 removes both.

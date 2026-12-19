@@ -2,12 +2,12 @@ use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
 
 use super::stored;
-use crate::application::{BrowserReadAuditOutcome, BrowserReadAuditRecord, ConversationCaller};
+use crate::application::{BrowserAuditOutcome, BrowserAuditRecord, ConversationCaller};
 
 #[test]
 fn spec_bread_005_a_tab_card_keeps_every_site_it_asked_about() {
     let sites: Vec<String> = (0..40).map(|n| format!("site{n}.example")).collect();
-    let record = BrowserReadAuditRecord {
+    let record = BrowserAuditRecord {
         operation_id: "call".into(),
         caller: ConversationCaller {
             organization_id: OrganizationId::new("org").unwrap(),
@@ -23,7 +23,8 @@ fn spec_bread_005_a_tab_card_keeps_every_site_it_asked_about() {
         tab: None,
         site: None,
         policies: Vec::new(),
-        outcome: BrowserReadAuditOutcome::ReviewAsked {
+        basis: None,
+        outcome: BrowserAuditOutcome::ReviewAsked {
             sites: sites.clone(),
         },
     };
