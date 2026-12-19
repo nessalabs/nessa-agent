@@ -134,7 +134,7 @@ export default function DecisionsSurface({
       onEscapeKeyDown={(event) => {
         if (
           event.target instanceof Element &&
-          event.target.closest("[data-decision-pill]")
+          event.target.closest("[data-decision-pill] input")
         )
           event.preventDefault()
       }}
