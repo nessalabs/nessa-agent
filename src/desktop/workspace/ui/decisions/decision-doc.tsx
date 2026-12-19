@@ -4,6 +4,12 @@ import { ReplyMarkdown } from "@nessa-ui/react/reply-markdown"
 import { useNow } from "../../../../clock"
 import { undoLabels } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
+import {
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  MenuItem,
+} from "../../../ui/menu"
 import { ago } from "../../model/decisions"
 import {
   optionFacts,
@@ -397,7 +403,7 @@ function Assumptions({
                   {now
                     ? "Now a rule"
                     : assumption.basis === "guess"
-                      ? `A guess: no rule in #${project} covers this. `
+                      ? `A guess: no rule in #${project} covers this`
                       : assumption.basis === "fact"
                         ? "Found by the agent"
                         : state === "current" && rule
@@ -407,18 +413,6 @@ function Assumptions({
                             : state === "retired"
                               ? `From a #${project} rule that was retired`
                               : `From a #${project} rule`}
-                  {assumption.basis === "guess" && insights && !now ? (
-                    <Button
-                      variant="plain"
-                      className="decision-doc-make-rule"
-                      aria-label={`Make it a rule: ${assumption.text}`}
-                      disabled={saving === assumption.text}
-                      data-decisions-assumption-rule=""
-                      onClick={() => makeRule(assumption.text, at)}
-                    >
-                      Make it a rule
-                    </Button>
-                  ) : null}
                 </span>
                 {failed === assumption.text ? (
                   <span className="decision-doc-basis" role="status">
@@ -427,7 +421,38 @@ function Assumptions({
                 ) : null}
               </span>
               <span className="decision-doc-assumption-actions">
-                {onNotTrue ? (
+                {assumption.basis === "guess" && insights && !now ? (
+                  <DropdownMenu>
+                    <DropdownMenuTrigger asChild>
+                      <Button
+                        variant="plain"
+                        size="icon-sm"
+                        className="decision-doc-assumption-more"
+                        disabled={saving === assumption.text}
+                        aria-label={`More for: ${assumption.text}`}
+                        data-decisions-assumption-menu=""
+                      >
+                        <DesktopIcon name="moreHorizontal" size={15} />
+                      </Button>
+                    </DropdownMenuTrigger>
+                    <DropdownMenuContent align="end">
+                      <MenuItem
+                        data-decisions-assumption-rule=""
+                        onSelect={() => makeRule(assumption.text, at)}
+                      >
+                        <span>Make it a rule</span>
+                      </MenuItem>
+                      {onNotTrue ? (
+                        <MenuItem
+                          data-decisions-not-true=""
+                          onSelect={() => onNotTrue(assumption.text)}
+                        >
+                          <span>Not true</span>
+                        </MenuItem>
+                      ) : null}
+                    </DropdownMenuContent>
+                  </DropdownMenu>
+                ) : onNotTrue ? (
                   <Button
                     variant="plain"
                     size="28"

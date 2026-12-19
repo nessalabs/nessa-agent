@@ -74,7 +74,8 @@ Sources:
   Required scenarios: why-against-recommendation
 - **DSCR-006**: Each assumption shows its basis: the rule it rests on (its
   current text, or that it changed or was retired), a guess with no rule
-  (with Make it a rule), or found by the agent. A rule question shows
+  (its ⋯ menu holds Make it a rule and Not true, so the row shows one
+  action), or found by the agent. A rule question shows
   "Rule question" and sorts after asks that hold up an agent.
   Required scenarios: rule-basis-read-live
 - **DSCR-007**: The Overview's project filter is a searchable dropdown

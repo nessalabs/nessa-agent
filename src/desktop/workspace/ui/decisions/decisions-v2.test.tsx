@@ -497,6 +497,12 @@ it("[DSCR-006|test|rule-basis-read-live] an assumption names the rule it rests o
   expect(rows[0]?.textContent).toContain("rule “Keep the order of events.”")
   expect(rows[0]?.getAttribute("data-rule-state")).toBe("current")
   expect(rows[1]?.textContent).toContain("A guess: no rule in")
+  expect(rows[1]?.querySelectorAll("button")).toHaveLength(1)
+  const trigger = find("[data-decisions-assumption-menu]")
+  await act(async () => {
+    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
+    trigger.click()
+  })
   await click("[data-decisions-assumption-rule]")
   expect(changeRule).toHaveBeenCalledWith("desktop", {
     kind: "confirm",

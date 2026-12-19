@@ -166,19 +166,6 @@
   font-style: italic;
 }
 
-.decisions-view .decision-doc-make-rule {
-  display: inline;
-  height: auto;
-  padding: 0;
-  border-radius: 0;
-  background: none;
-  color: var(--decisions-ink);
-  font: inherit;
-  font-style: normal;
-  font-weight: 500;
-  vertical-align: baseline;
-}
-
 .decisions-overview-more {
   flex: none;
   color: var(--decisions-muted);
@@ -628,6 +615,10 @@
   .decisions-overview-filter-panel {
     animation: none;
   }
+}
+
+:root[data-motion="reduced"] .decisions-overview-filter-panel {
+  animation: none;
 }
 
 .decisions-overview-filter-row {
