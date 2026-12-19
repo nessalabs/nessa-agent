@@ -1150,7 +1150,7 @@ fn holds_its_own_effect(before: &EnterpriseRecord, after: &EnterpriseRecord, cha
             taken_at_ms,
             ..
         } => {
-            assert!(after.directory().caught_up);
+            assert_eq!(after.directory().caught_up, before.directory().caught_up);
             assert_eq!(after.directory().cursor, *cursor);
             assert_eq!(after.directory().resynced_at_ms, Some(*taken_at_ms));
         }

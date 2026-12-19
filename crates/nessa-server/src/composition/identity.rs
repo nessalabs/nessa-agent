@@ -434,6 +434,8 @@ impl HostedSignIn {
         let organization = self.organization.clone();
         let client_id = self.client_id.clone();
         let caught_up = self.caught_up.clone();
+        let members = self.members.clone();
+        let epoch = self.epoch;
         scheduler.spawn(
             "directory_feed",
             Box::pin(async move {
@@ -652,6 +654,40 @@ impl HostedSignIn {
                     }
                     if updated {
                         let _ = link.refresh().await;
+                        if let Some(view) = link.cache().held() {
+                            if view.of_one() && view.identity().membership.has_follower() {
+                                let roles: Vec<(nessa_auth::domain::PrincipalId, ExternalRole)> =
+                                    view.people()
+                                        .iter()
+                                        .filter(|person| {
+                                            person.standing()
+                                                == nessa_enterprise::domain::Standing::Active
+                                        })
+                                        .filter_map(|person| {
+                                            let role = match person.provider_role()? {
+                                                ProviderRole::Admin => ExternalRole::Admin,
+                                                ProviderRole::Member => ExternalRole::Member,
+                                            };
+                                            let principal = nessa_auth::domain::PrincipalId::new(
+                                                person.id().as_str(),
+                                            )
+                                            .ok()?;
+                                            Some((principal, role))
+                                        })
+                                        .collect();
+                                if let Err(error) = members.reconcile_provider_roles(
+                                    view.identity().issuer.as_str(),
+                                    &roles,
+                                    epoch,
+                                    clock.unix_seconds(),
+                                ) {
+                                    tracing::warn!(
+                                        ?error,
+                                        "enterprise provider role reconciliation failed"
+                                    );
+                                }
+                            }
+                        }
                     }
                     if !more {
                         rest(interval, nudge.as_deref()).await;

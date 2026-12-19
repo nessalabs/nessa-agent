@@ -593,9 +593,6 @@ impl nessa_auth::application::identity_verifier::EnterpriseSignIn for Enterprise
                         let Some(view) = held else {
                             return Ok(EnterpriseSignInOutcome::Unavailable);
                         };
-                        if !view.directory_caught_up() {
-                            return Ok(EnterpriseSignInOutcome::Unavailable);
-                        }
                         return Ok(Self::admit_from_view(&view, organization, &person_id));
                     }
                     Refreshed::NotHeld | Refreshed::Dropped(_) | Refreshed::PersistFailed => {

@@ -456,6 +456,17 @@ fn set_standing(
     if before == Some(standing) {
         return;
     }
+    push_transition(registry, issuer, subject, before, standing, change);
+}
+
+fn push_transition(
+    registry: &mut Registry,
+    issuer: &str,
+    subject: &str,
+    before: Option<Standing>,
+    after: Standing,
+    change: Change,
+) {
     let sequence = registry
         .external
         .transitions
@@ -467,7 +478,7 @@ fn set_standing(
         issuer: issuer.to_owned(),
         subject: subject.to_owned(),
         before,
-        after: standing,
+        after,
         cause: change.cause,
         initiator: change.initiator,
         at: change.at,
@@ -913,6 +924,10 @@ impl LocalCredentialStore {
             MembershipRoleDto::Admin => Standing::Admin,
             MembershipRoleDto::Member => Standing::Member,
         };
+        let before_standing = existing_member.map(|member| match member.role {
+            MembershipRoleDto::Admin => Standing::Admin,
+            MembershipRoleDto::Member => Standing::Member,
+        });
         if let Some(existing_person) = person_mut(&mut next, &identity.issuer, &identity.subject) {
             existing_person.standing = standing;
             existing_person.credential_id = Some(credential_id);
@@ -934,6 +949,35 @@ impl LocalCredentialStore {
                 display_name: Some(enterprise_person.display_name.as_str().to_owned()),
             });
         }
+        if before_standing != Some(standing) {
+            let cause = if let Some(used) = &used_invite {
+                ExternalCause::Invite {
+                    email: used.email.clone(),
+                }
+            } else if before_standing.is_none() {
+                ExternalCause::SignIn
+            } else if admission.source == MembershipSource::Token {
+                ExternalCause::Token {
+                    issued_at: identity.issued_at,
+                }
+            } else {
+                ExternalCause::Listing { cursor: None }
+            };
+            push_transition(
+                &mut next,
+                &identity.issuer,
+                &identity.subject,
+                before_standing,
+                standing,
+                Change {
+                    cause,
+                    initiator: ExternalInitiator::Principal {
+                        id: principal_id.clone(),
+                    },
+                    at: admission.at,
+                },
+            );
+        }
         if let Some(used) = used_invite {
             let revision = next.revision;
             next.external.end_invites(
@@ -950,6 +994,107 @@ impl LocalCredentialStore {
         }
         self.commit_external(&mut slot, next).map_err(access)?;
         Ok(admitted)
+    }
+
+    pub fn reconcile_provider_roles(
+        &self,
+        issuer: &str,
+        roles: &[(PrincipalId, ExternalRole)],
+        epoch: u64,
+        at: u64,
+    ) -> Result<usize, AccessError> {
+        let mut slot = self.slot().map_err(access)?;
+        let current = slot.as_ref().ok_or(AccessError::Unavailable)?;
+        let mut pending: Vec<(String, MembershipRoleDto, Standing, Standing)> = Vec::new();
+        for (person_id, role) in roles {
+            let desired = match role {
+                ExternalRole::Admin => MembershipRoleDto::Admin,
+                ExternalRole::Member => MembershipRoleDto::Member,
+            };
+            let Some(member) = current
+                .memberships
+                .iter()
+                .find(|member| member.principal_id == person_id.as_str())
+            else {
+                continue;
+            };
+            if member.state != MembershipStateDto::Active || member.role == desired {
+                continue;
+            }
+            let before = match member.role {
+                MembershipRoleDto::Admin => Standing::Admin,
+                MembershipRoleDto::Member => Standing::Member,
+            };
+            let after = match desired {
+                MembershipRoleDto::Admin => Standing::Admin,
+                MembershipRoleDto::Member => Standing::Member,
+            };
+            pending.push((person_id.as_str().to_owned(), desired, before, after));
+        }
+        if pending.is_empty() {
+            return Ok(0);
+        }
+        let mut next = next_of(current).map_err(access)?;
+        if !fenced(&mut next, epoch) {
+            return Err(AccessError::Unavailable);
+        }
+        let mut applied = 0usize;
+        for (principal_id, desired, before, after) in pending {
+            if desired == MembershipRoleDto::Member
+                && next
+                    .memberships
+                    .iter()
+                    .filter(|member| {
+                        member.state == MembershipStateDto::Active
+                            && member.role == MembershipRoleDto::Admin
+                            && member.principal_id != principal_id
+                    })
+                    .count()
+                    == 0
+            {
+                continue;
+            }
+            if let Some(member) = next
+                .memberships
+                .iter_mut()
+                .find(|member| member.principal_id == principal_id)
+            {
+                member.role = desired;
+            }
+            let subject = next
+                .credentials
+                .iter()
+                .find(|cred| cred.metadata.principal_id == principal_id)
+                .and_then(|cred| match &cred.verifier {
+                    StoredProof::External(ExternalProof::IdentityToken { subject, .. }) => {
+                        Some(subject.clone())
+                    }
+                    _ => None,
+                })
+                .unwrap_or_else(|| principal_id.clone());
+            if let Some(person) = person_mut(&mut next, issuer, &subject) {
+                person.standing = after;
+            }
+            push_transition(
+                &mut next,
+                issuer,
+                &subject,
+                Some(before),
+                after,
+                Change {
+                    cause: ExternalCause::Listing { cursor: None },
+                    initiator: ExternalInitiator::Provider {
+                        issuer: issuer.to_owned(),
+                    },
+                    at,
+                },
+            );
+            applied += 1;
+        }
+        if applied > 0 {
+            self.commit_external(&mut slot, next).map_err(access)?;
+        }
+        Ok(applied)
     }
 
     fn admit_external(
