@@ -1,4 +1,5 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
+import { GradientSurface } from "@nessa-ui/react/gradient-surface"
 import nessaAvatar from "../../../../src-tauri/icons/nessa-avatar.svg"
 import type { GuideStage, GuideView } from "../../../host"
 import { IconButton } from "../../ui/icon-button"
@@ -7,6 +8,7 @@ import { guideSentence } from "../model/permissions"
 import "./grant.css"
 
 const DRAG_AFTER = 3
+const CARD_WASH = ["#100a0d", "#2a1119", "#4b1a28"] as const
 
 export interface Grab {
   readonly chip: HTMLElement
@@ -60,53 +62,59 @@ export function GuideCard({
     onDrag({ chip: event.currentTarget, x: from.inX, y: from.inY })
   }
   return (
-    <div
+    <GradientSurface
       className="grant-card"
       role="dialog"
       aria-label={sentence}
       data-stage={view.stage}
       data-permission={view.permission}
+      colors={CARD_WASH}
+      pattern="contours"
+      patternOpacity={0.07}
+      grain={1.4}
     >
-      <div
-        className="grant-slot"
-        data-empty={view.stage === "dragging" ? "true" : undefined}
-      >
+      <div className="grant-card-body">
         <div
-          className="grant-chip"
-          role="img"
-          aria-label="Nessa"
-          data-draggable={draggable ? "true" : undefined}
-          data-settle={settles === 0 ? undefined : settles % 2 === 1 ? "a" : "b"}
-          onPointerDown={(event) => {
-            if (event.button !== 0 || !draggable) return
-            const box = event.currentTarget.getBoundingClientRect()
-            pressed.current = {
-              x: event.clientX,
-              y: event.clientY,
-              inX: event.clientX - box.left,
-              inY: event.clientY - box.top,
-            }
-          }}
-          onPointerMove={moved}
-          onPointerLeave={moved}
-          onPointerUp={() => (pressed.current = null)}
-          onPointerCancel={() => (pressed.current = null)}
+          className="grant-slot"
+          data-empty={view.stage === "dragging" ? "true" : undefined}
         >
-          <NessaPill granted={view.stage === "granted"} />
+          <div
+            className="grant-chip"
+            role="img"
+            aria-label="Nessa"
+            data-draggable={draggable ? "true" : undefined}
+            data-settle={settles === 0 ? undefined : settles % 2 === 1 ? "a" : "b"}
+            onPointerDown={(event) => {
+              if (event.button !== 0 || !draggable) return
+              const box = event.currentTarget.getBoundingClientRect()
+              pressed.current = {
+                x: event.clientX,
+                y: event.clientY,
+                inX: event.clientX - box.left,
+                inY: event.clientY - box.top,
+              }
+            }}
+            onPointerMove={moved}
+            onPointerLeave={moved}
+            onPointerUp={() => (pressed.current = null)}
+            onPointerCancel={() => (pressed.current = null)}
+          >
+            <NessaPill granted={view.stage === "granted"} />
+          </div>
         </div>
+        <p className="grant-sentence" aria-live="polite">
+          {sentence}
+        </p>
+        <IconButton
+          className="grant-close"
+          icon="close"
+          label="Close"
+          size="xs"
+          shape="pill"
+          onClick={onClose}
+        />
       </div>
-      <p className="grant-sentence" aria-live="polite">
-        {sentence}
-      </p>
-      <IconButton
-        className="grant-close"
-        icon="close"
-        label="Close"
-        size="xs"
-        shape="pill"
-        onClick={onClose}
-      />
-    </div>
+    </GradientSurface>
   )
 }
 
