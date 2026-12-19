@@ -364,6 +364,7 @@ export function createDesktopDependencies(
     /** Stage for explicit Human pairing sign-in; production unless composition says otherwise. */
     stage?: Stage
     now?: () => number
+    elapsed?: () => number
     newId?: () => string
     measure?: WorkspaceDependencies["measure"]
     /**
@@ -413,7 +414,7 @@ export function createDesktopDependencies(
   // The real clock and timers; tests pass their own. The clock is a steady
   // wall timeline, so a countdown does not jump with an OS clock correction.
   const now = options.now ?? monotonicWallClock()
-  const elapsed = monotonicElapsed()
+  const elapsed = options.elapsed ?? monotonicElapsed()
   const after = (ms: number, run: () => void) => {
     const timer = window.setTimeout(run, ms)
     return () => window.clearTimeout(timer)

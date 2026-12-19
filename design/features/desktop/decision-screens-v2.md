@@ -115,7 +115,7 @@ Sources:
 | DSCR-005 | `decisions-v2.test.tsx` why-against-recommendation |
 | DSCR-006 | `decision-insights.test.ts` + `decisions-v2.test.tsx` rule-basis-read-live |
 | DSCR-007 | `decision-insights.test.ts` + `decisions-v2.test.tsx` project-filter-search |
-| DSCR-008 | `decision-insights.test.ts` inherited-settings |
+| DSCR-008 | `decision-insights.test.ts` inherited-settings; `sample-decision-insights.test.ts` helper-stale-rereads |
 | DSCR-009 | `decisions-v2.test.tsx` overview |
 | DSCR-010 | `decisions-v2.test.tsx` helper-rows |
 | DSCR-011 | `decisions-v2.test.tsx` pill-folds |
@@ -139,10 +139,14 @@ per-ask call (`voice/ui/decision-call.tsx`) is deleted.
 Contracts the stubs fix for the backend:
 
 - **One call owner.** The session call adapter behind `DecisionsCallSource`
-  is built on `VoiceController`, the one owner of a live call, and reuses
-  its phase and its transcript limit (`voice/model/phase.ts`). Until then the
+  is built on `VoiceController`, the one owner of a live call. It maps
+  `VoicePhase` onto `CallState` (or replaces `CallPhase` with it), so one call
+  never has two state machines, and it shares the transcript limit and the
+  open-call check in `voice/model/phase.ts`. Until then the
   window keeps one call at a time both ways: Talk through is off while a chat
-  call is open, and a chat call that opens ends the decisions call.
+  call is open, and a chat call that opens ends the decisions call. That
+  guard has no window test yet (it needs the voice provider); the backend's
+  eval story covers it once the real call lands.
 - **Call clock.** `CallState.startedAtMs` is set on `live` from the window's
   one monotonic elapsed clock (`DesktopDependencies.elapsed`, the same one the
   `ClockProvider` gets), so the pill's timer survives a remount.

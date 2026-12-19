@@ -397,7 +397,7 @@ function Assumptions({
                   {now
                     ? "Now a rule"
                     : assumption.basis === "guess"
-                      ? `A guess: no rule in #${project} covers this`
+                      ? `A guess: no rule in #${project} covers this. `
                       : assumption.basis === "fact"
                         ? "Found by the agent"
                         : state === "current" && rule
@@ -407,20 +407,19 @@ function Assumptions({
                             : state === "retired"
                               ? `From a #${project} rule that was retired`
                               : `From a #${project} rule`}
+                  {assumption.basis === "guess" && insights && !now ? (
+                    <Button
+                      variant="plain"
+                      className="decision-doc-make-rule"
+                      aria-label={`Make it a rule: ${assumption.text}`}
+                      disabled={saving === assumption.text}
+                      data-decisions-assumption-rule=""
+                      onClick={() => makeRule(assumption.text, at)}
+                    >
+                      Make it a rule
+                    </Button>
+                  ) : null}
                 </span>
-                {assumption.basis === "guess" && insights && !now ? (
-                  <Button
-                    variant="plain"
-                    size="28"
-                    className="decision-doc-make-rule"
-                    aria-label={`Make it a rule: ${assumption.text}`}
-                    disabled={saving === assumption.text}
-                    data-decisions-assumption-rule=""
-                    onClick={() => makeRule(assumption.text, at)}
-                  >
-                    Make it a rule
-                  </Button>
-                ) : null}
                 {failed === assumption.text ? (
                   <span className="decision-doc-basis" role="status">
                     That did not save. Try again.

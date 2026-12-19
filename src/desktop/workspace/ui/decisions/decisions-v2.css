@@ -167,14 +167,16 @@
 }
 
 .decisions-view .decision-doc-make-rule {
+  display: inline;
   height: auto;
-  margin-top: 2px;
   padding: 0;
-  color: var(--decisions-muted);
-  font-size: 12.5px;
-  text-decoration: underline;
-  text-decoration-color: color-mix(in oklab, var(--decisions-muted) 40%, transparent);
-  text-underline-offset: 3px;
+  border-radius: 0;
+  background: none;
+  color: var(--decisions-ink);
+  font: inherit;
+  font-style: normal;
+  font-weight: 500;
+  vertical-align: baseline;
 }
 
 .decisions-overview-more {

@@ -37,7 +37,6 @@ export const MAX_REPLY_CHARS = 8_000
 export const RECAP_LINES = 24
 /** The most of one line of what was said a paused call keeps. */
 export const RECAP_LINE_CHARS = 600
-/** How many lines of what was said the call's transcript keeps for the person. */
 export const DECIDED_GRACE_MS = 8_000
 /** How a resumed call's recap begins, so the voice carries on, not starts over. */
 export const RESUMED =

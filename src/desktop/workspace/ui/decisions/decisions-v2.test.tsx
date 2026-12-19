@@ -284,6 +284,20 @@ it("[DSCR-003|test|voice-sends-easy-only] the voice fills a pick and sends it th
   })
   expect(answer).toBe("undone")
   expect(sends(source)).toEqual([])
+  expect(call.told.filter((each) => each.kind !== "showing")).toEqual([])
+})
+
+it("[DSCR-003|test|voice-sends-easy-only] a hold the person makes or undoes on screen is told to the call", async () => {
+  const call = new FakeCall()
+  await open({ call, holdMs: 60_000 })
+  await click("[data-decisions-talk-through]")
+  await act(async () => {
+    call.act({ kind: "fill", askId: "one", choice: 1 })
+  })
+  await click(".decisions-talk-send")
+  expect(call.told.at(-1)).toMatchObject({ kind: "held", askId: "one" })
+  await click("[data-decisions-undo]")
+  expect(call.told.at(-1)).toEqual({ kind: "undone", askId: "one" })
 })
 
 it("[DSCR-003|test|voice-sends-easy-only] a hard-to-undo pick is only filled by voice; the person sends it", async () => {
@@ -343,6 +357,22 @@ it("[DSCR-005|test|why-against-recommendation] after an answer against the recom
     from: { askId: "one" },
   })
   expect(find("[data-decisions-reason-saved]").textContent).toContain("Rule added to")
+})
+
+it("[DSCR-005|test|why-against-recommendation] when the helper's settings cannot be read, it asks nothing and the next answer can still be asked about", async () => {
+  const insights = insightsWithRule()
+  const read = insights.read
+  insights.read = () => Promise.reject(new Error("offline"))
+  await open({ insights })
+  await click('[data-decisions-choice="No one"]')
+  await click("[data-decisions-send]")
+  await act(async () => settle(20))
+  expect(document.querySelector("[data-decisions-why]")).toBeNull()
+  insights.read = read
+  await click('[data-decisions-choice="No two"]')
+  await click("[data-decisions-send]")
+  await act(async () => settle(20))
+  expect(document.querySelector("[data-decisions-why]")).not.toBeNull()
 })
 
 it("[DSCR-005|test|why-against-recommendation] going with the recommendation asks nothing", async () => {

@@ -39,7 +39,12 @@ import {
   type RuleAnswer,
   type RuleChange,
 } from "../../model/decision-insights"
-import { useInsights, useInsightsSource, useProjectRules } from "./decision-ports"
+import {
+  useInsights,
+  useInsightsSource,
+  useProjectRules,
+  useProjectRulesRead,
+} from "./decision-ports"
 
 const settingWords: Readonly<
   Record<
@@ -690,7 +695,7 @@ function RulesSection({
   const source = useInsightsSource()
   const saving = useSaving()
   const [editing, setEditing] = useState<{ readonly id: string; readonly text: string }>()
-  const rules = useProjectRules(project.projectId)
+  const { rules, failed, retry } = useProjectRulesRead(project.projectId)
   if (!source) return null
   const change = (next: RuleChange) =>
     saving.run(source.changeRule(project.projectId, next), () => setEditing(undefined))
@@ -778,7 +783,16 @@ function RulesSection({
         </p>
         {rules === undefined ? (
           <p className="decisions-overview-quiet" role="status">
-            Reading the rules…
+            {failed ? (
+              <>
+                Could not read the rules.{" "}
+                <Button variant="plain" size="28" onClick={retry}>
+                  Try again
+                </Button>
+              </>
+            ) : (
+              "Reading the rules…"
+            )}
           </p>
         ) : rules.length === 0 ? (
           <p className="decisions-overview-quiet" data-decisions-rules-empty="">
