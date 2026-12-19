@@ -673,9 +673,18 @@ function AllDone({
   const sentBack = count(true)
   const rows = decided + sentBack
   const agents = new Set(answered.map((each) => each.agent)).size
+  const from = `from ${agents} agent${agents === 1 ? "" : "s"}`
   const did = [
-    ...(decided ? [`answered ${decided} question${decided === 1 ? "" : "s"}`] : []),
-    ...(sentBack ? [`sent ${sentBack} question${sentBack === 1 ? "" : "s"} back`] : []),
+    ...(decided
+      ? [`answered ${decided} question${decided === 1 ? "" : "s"} ${from}`]
+      : []),
+    ...(sentBack
+      ? [
+          decided
+            ? `sent ${sentBack} back`
+            : `sent ${sentBack} question${sentBack === 1 ? "" : "s"} back ${from}`,
+        ]
+      : []),
   ].join(" and ")
   return (
     <section className="decisions-view-page decisions-view-done" data-decisions-empty="">
@@ -684,7 +693,7 @@ function AllDone({
       </h3>
       <p className="decisions-view-ask">
         {rows
-          ? `You ${did} from ${agents} agent${agents === 1 ? "" : "s"}. They have picked up where they left off.`
+          ? `You ${did}. They have picked up where they left off.`
           : "When an agent needs you to decide something, it shows up here."}
       </p>
       {rows ? (
