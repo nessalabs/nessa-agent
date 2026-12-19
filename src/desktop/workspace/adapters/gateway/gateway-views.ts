@@ -670,6 +670,10 @@ export function transcriptFrom(
     view.tools.map((tool) => [JSON.stringify([tool.executionId, tool.toolId]), tool]),
   )
   const listed = new Set(view.messages.map((turn) => turn.executionId))
+  const plans = view.messages.flatMap((turn) => (turn.plan ? [turn.plan] : []))
+  const plannedTurns = new Set(
+    view.messages.flatMap((turn) => (turn.plan ? [turn.executionId] : [])),
+  )
   const published = placePublished(view.artifacts, listed)
   // The inputs still waiting that the view lists apart from its turns: drawn
   // after every turn, as the panel draws them.
@@ -839,9 +843,10 @@ export function transcriptFrom(
     }
     const parts: Part[] = []
     let lastTool: ConversationTool | undefined
+    let planned: string | undefined
     for (const attempt of chain) {
+      if (plannedTurns.has(attempt.executionId)) planned = attempt.executionId
       const attemptWorking = attempt.status === "running" || attempt.status === "queued"
-      let planMarked = false
       const attemptStart = parts.length
       for (const part of attempt.parts) {
         if (part.kind === "text" || part.kind === "local_notice") {
@@ -868,10 +873,7 @@ export function transcriptFrom(
         } else if (part.kind === "tool") {
           const tool = tools.get(JSON.stringify([attempt.executionId, part.toolId]))
           if (!tool) continue
-          if (isPlanCall(tool)) {
-            planMarked = true
-            continue
-          }
+          if (isPlanCall(tool)) continue
           lastTool = tool
           parts.push(
             toolStep(tool, {
@@ -884,7 +886,6 @@ export function transcriptFrom(
           if (widget) parts.push(widget)
         }
       }
-      if (planMarked) parts.push({ kind: "plan", executionId: attempt.executionId })
       parts.push(
         ...(published.byExecution.get(attempt.executionId) ?? []).map(publishedPart),
       )
@@ -909,7 +910,7 @@ export function transcriptFrom(
             ...(usageLimit ? { usageLimit } : {}),
           }
         : undefined
-    if (parts.length > 0) {
+    if (parts.length > 0 || planned !== undefined) {
       const reply = replyId(first.executionId)
       const ready = chain
         .map((attempt) => readyFor.get(attempt.executionId))
@@ -924,6 +925,7 @@ export function transcriptFrom(
         ...(ready ? { setup: ready } : {}),
         // The turn's own status says whether its reply is still being written.
         ...(working ? { working: true as const } : {}),
+        ...(planned !== undefined ? { plan: planned } : {}),
       }
       if (user.parts.length > 0) messages.push(user)
       messages.push(marked ? { ...agent, ...marked } : agent)
@@ -1042,6 +1044,7 @@ export function transcriptFrom(
     sessionId: view.conversationId,
     messages,
     ...(view.plan ? { plan: view.plan } : {}),
+    ...(plans.length > 0 ? { plans } : {}),
     activity,
     approvals,
     revision,

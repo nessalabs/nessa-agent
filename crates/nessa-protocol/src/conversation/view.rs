@@ -42,11 +42,6 @@ pub struct ConversationView {
     /// Questions the agent is waiting on, oldest first.
     pub questions: Vec<ConversationQuestionEntry>,
     pub tools: Vec<ConversationTool>,
-    /// The agent's plan, as its newest accepted `update_plan` call set it
-    /// (`super::plan`), however long ago. Its calls stay listed in
-    /// [`Self::tools`]; a reader draws them as this plan, not as steps. A
-    /// small entry of bounded size, never given up for the view's size.
-    /// Absent when there is none to show.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<super::plan::ConversationAgentPlan>,
     pub capabilities: ConversationCapabilities,
@@ -330,6 +325,8 @@ pub struct ConversationMessage {
     /// admission. Present on a turn of a group-owned conversation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn_facts: Option<ConversationTurnFacts>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<super::plan::ConversationAgentPlan>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]

@@ -1,18 +1,20 @@
 import { describe, expect, it } from "vitest"
 import {
   noSighting,
-  planPillShows,
+  planPillAction,
   sightPlan,
+  type PlanPlace,
+  type PlanSeen,
   type PlanSighting,
   type PlanSightingEvent,
 } from "./plan-sighting"
 
 const cards = [1, 2]
+const places: PlanPlace[] = ["seen", "near", "far"]
 const events: PlanSightingEvent[] = cards.flatMap((card) => [
   { kind: "drawn", card },
   { kind: "gone", card },
-  { kind: "observed", card, inView: true },
-  { kind: "observed", card, inView: false },
+  ...places.map((place) => ({ kind: "observed" as const, card, place })),
 ])
 
 function* sequences(length: number): Generator<PlanSightingEvent[]> {
@@ -26,29 +28,34 @@ function* sequences(length: number): Generator<PlanSightingEvent[]> {
 
 function expected(sequence: readonly PlanSightingEvent[]): PlanSighting {
   let card: number | null = null
-  let seen: "unknown" | "seen" | "away" = "unknown"
+  let seen: PlanSeen = "unknown"
   for (const event of sequence) {
     if (event.kind === "drawn") {
       card = event.card
       seen = "unknown"
     } else if (event.card !== card) continue
     else if (event.kind === "gone") card = null
-    else seen = event.inView ? "seen" : "away"
+    else seen = event.place
   }
   return card === null ? noSighting : { card, seen }
 }
 
 describe("plan sighting", () => {
   it("follows only the card drawn last and drops anything said about another", () => {
-    for (let length = 0; length <= 5; length++)
+    for (let length = 0; length <= 4; length++)
       for (const sequence of sequences(length))
         expect(sequence.reduce(sightPlan, noSighting)).toEqual(expected(sequence))
   })
 
-  it("shows the pill while no card is drawn or the drawn card was read out of view", () => {
-    expect(planPillShows(noSighting)).toBe(true)
-    expect(planPillShows({ card: 1, seen: "unknown" })).toBe(false)
-    expect(planPillShows({ card: 1, seen: "seen" })).toBe(false)
-    expect(planPillShows({ card: 1, seen: "away" })).toBe(true)
+  it("hides the pill while the card is in view, scrolls to a near card, and floats the plan otherwise", () => {
+    for (let length = 0; length <= 4; length++)
+      for (const sequence of sequences(length)) {
+        const sighting = sequence.reduce(sightPlan, noSighting)
+        const action = planPillAction(sighting)
+        if (sighting.card === null) expect(action).toBe("float")
+        else if (sighting.seen === "near") expect(action).toBe("scroll")
+        else if (sighting.seen === "far") expect(action).toBe("float")
+        else expect(action).toBe("hidden")
+      }
   })
 })

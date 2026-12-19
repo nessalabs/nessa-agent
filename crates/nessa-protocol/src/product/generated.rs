@@ -1978,6 +1978,8 @@ pub struct ConversationMessage {
     pub steering_offset: Option<u64>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub starts_at: Option<ConversationPartPosition>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plan: Option<ConversationAgentPlan>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]

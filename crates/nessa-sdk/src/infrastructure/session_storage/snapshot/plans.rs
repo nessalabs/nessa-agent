@@ -102,6 +102,10 @@ mod tests {
         assert_eq!(decode(&text).unwrap().plan, None);
         snapshot.plan = Some(plan("input-1", 2));
         assert_eq!(decode(&checkpoint(&snapshot)).unwrap(), snapshot);
+        snapshot.earlier_plans = vec![plan("input-0", 1)];
+        assert!(checkpoint(&snapshot).contains("earlier_plans"));
+        assert_eq!(decode(&checkpoint(&snapshot)).unwrap(), snapshot);
+        snapshot.earlier_plans.clear();
         snapshot.plan = Some(plan("input-9", 1));
         assert!(matches!(
             decode(&checkpoint(&snapshot)),
@@ -129,6 +133,159 @@ mod tests {
                 decode_batch(batch(changed).as_bytes(), &ProviderContext::Absent).is_err(),
                 "{key}"
             );
+        }
+    }
+
+    #[test]
+    fn an_earlier_plan_past_its_bounds_is_refused_before_it_is_built() {
+        let mut snapshot = history_fixture(2);
+        snapshot.plan = Some(plan("input-1", 2));
+        snapshot.earlier_plans = vec![plan("input-0", 1)];
+        let text = checkpoint(&snapshot);
+        let mut wire: serde_json::Value = serde_json::from_str(&text).unwrap();
+        let preflight = |wire: &serde_json::Value| {
+            preflight_checkpoint(
+                serde_json::json!({
+                    "schemaVersion": StorageError::SCHEMA_VERSION,
+                    "snapshot": wire,
+                })
+                .to_string()
+                .as_bytes(),
+            )
+        };
+        assert!(preflight(&wire).is_ok());
+        let kept = wire.clone();
+        wire["earlier_plans"][0]["steps"] = serde_json::json!("x".repeat(PlanSteps::MAX_BYTES + 1));
+        assert!(matches!(preflight(&wire), Err(StorageError::Corrupt(_))));
+        wire = kept;
+        wire["earlier_plans"][0]["extra"] = serde_json::json!(1);
+        assert!(matches!(preflight(&wire), Err(StorageError::Corrupt(_))));
+    }
+
+    #[test]
+    fn a_snapshot_counts_every_earlier_plan_slot_it_holds() {
+        let mut snapshot = history_fixture(2);
+        snapshot.plan = Some(plan("input-1", 2));
+        let without = snapshot.retained_bytes();
+        snapshot.earlier_plans = Vec::with_capacity(8);
+        let reserved = snapshot.retained_bytes();
+        assert_eq!(
+            reserved - without,
+            8 * std::mem::size_of::<PlanRecord>(),
+            "slots held but empty"
+        );
+        snapshot.earlier_plans.push(plan("input-0", 1));
+        let record = plan("input-0", 1);
+        assert_eq!(
+            snapshot.retained_bytes() - reserved,
+            record.turn.as_str().len() + record.steps.as_str().len(),
+        );
+    }
+
+    mod folding {
+        use super::*;
+        use crate::application::agent_execution::sessions::plans::{
+            admit_saved, fold, next, unfold, validate_saved,
+        };
+        use std::collections::HashMap;
+
+        const TURNS: usize = 3;
+
+        fn record(turn: usize, sequence: u64) -> PlanRecord {
+            PlanRecord {
+                turn: ExecutionId::new(format!("input-{turn}")).unwrap(),
+                sequence,
+                steps: PlanSteps::new(format!(r#"[{{"text":"{sequence}","status":"done"}}]"#))
+                    .unwrap(),
+            }
+        }
+
+        fn held(snapshot: &SessionSnapshot) -> HashMap<String, u64> {
+            snapshot
+                .earlier_plans
+                .iter()
+                .chain(snapshot.plan.as_ref())
+                .map(|plan| (plan.turn.as_str().to_owned(), plan.sequence))
+                .collect()
+        }
+
+        fn sequences(length: usize) -> Vec<Vec<usize>> {
+            (0..length).fold(vec![Vec::new()], |all, _| {
+                all.into_iter()
+                    .flat_map(|prefix| {
+                        (0..TURNS).map(move |turn| {
+                            let mut next = prefix.clone();
+                            next.push(turn);
+                            next
+                        })
+                    })
+                    .collect()
+            })
+        }
+
+        #[test]
+        fn every_turn_keeps_its_last_plan_and_every_fold_undoes_exactly() {
+            for length in 0..=6 {
+                for turns in sequences(length) {
+                    let mut snapshot = history_fixture(TURNS);
+                    let mut last = HashMap::new();
+                    for (at, turn) in turns.iter().enumerate() {
+                        let sequence = at as u64 + 1;
+                        let before_plan = snapshot.plan.clone();
+                        let before_earlier = snapshot.earlier_plans.clone();
+                        let record = next(
+                            &snapshot,
+                            |_| true,
+                            record(*turn, 0).turn,
+                            record(*turn, sequence).steps,
+                        )
+                        .unwrap();
+                        assert_eq!(record.sequence, sequence);
+                        let folded = fold(&mut snapshot, record.clone());
+                        let mut undone = snapshot.clone();
+                        unfold(&mut undone, folded);
+                        assert_eq!(undone.plan, before_plan, "{turns:?}");
+                        assert_eq!(undone.earlier_plans, before_earlier, "{turns:?}");
+                        let folded = fold(&mut undone, record.clone());
+                        assert_eq!(undone, snapshot, "{turns:?}");
+                        drop(folded);
+                        last.insert(format!("input-{turn}"), sequence);
+                        assert_eq!(held(&snapshot), last, "{turns:?}");
+                        assert_eq!(
+                            snapshot.plan.as_ref().map(|plan| plan.sequence),
+                            Some(sequence)
+                        );
+                        validate_saved(&snapshot).unwrap();
+                        admit_saved(&before(&before_plan, &before_earlier), |_| true, &record)
+                            .unwrap();
+                    }
+                }
+            }
+        }
+
+        fn before(plan: &Option<PlanRecord>, earlier: &[PlanRecord]) -> SessionSnapshot {
+            let mut snapshot = history_fixture(TURNS);
+            snapshot.plan = plan.clone();
+            snapshot.earlier_plans = earlier.to_vec();
+            snapshot
+        }
+
+        #[test]
+        fn saved_plans_that_break_the_rules_are_corrupt() {
+            let cases: [(Option<PlanRecord>, Vec<PlanRecord>); 5] = [
+                (None, vec![record(0, 1)]),
+                (Some(record(1, 1)), vec![record(0, 2)]),
+                (Some(record(1, 2)), vec![record(1, 1)]),
+                (Some(record(0, 3)), vec![record(1, 1), record(2, 1)]),
+                (Some(record(9, 1)), Vec::new()),
+            ];
+            for (plan, earlier) in cases {
+                assert!(
+                    validate_saved(&before(&plan, &earlier)).is_err(),
+                    "{plan:?} {earlier:?}"
+                );
+            }
+            validate_saved(&before(&Some(record(0, 3)), &[record(1, 1), record(2, 2)])).unwrap();
         }
     }
 }

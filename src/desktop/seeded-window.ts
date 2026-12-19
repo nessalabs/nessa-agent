@@ -82,11 +82,8 @@ function withPlan(transcripts: ReadonlyMap<string, Transcript>): Map<string, Tra
   next.set(id, {
     ...transcript,
     messages: transcript.messages.map((message, index) =>
-      index === reply
-        ? {
-            ...message,
-            parts: [...message.parts, { kind: "plan", executionId: PLANNED }],
-          }
+      index === reply && message.role === "agent"
+        ? { ...message, plan: PLANNED }
         : message,
     ),
     plan: {

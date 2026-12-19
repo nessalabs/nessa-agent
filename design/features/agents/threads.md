@@ -88,7 +88,7 @@ sources are [agent thread tools](../../../docs/design/agent-thread-tools.md)
 - **THREAD-009**: An agent reads a change in its channel's repository and writes a guide the person sees on Changes; an edit makes the guide stale and clears the file's Reviewed mark, and the repository is unchanged by Nessa.
   Required scenarios: guide-written-and-read, edit-makes-the-guide-stale
   Tier: merge
-- **THREAD-010**: An agent's plan shows in the chat with each step's status and note, folded to five steps around the one that matters now, keeps the last good plan when an update is refused, shows as a Plan pill centred over the composer only while that list is out of view, brings the list back when the pill is pressed, and a pill dismissed comes back on the next visit.
+- **THREAD-010**: An agent's plan shows in the chat at the end of the turn that set it, below the work still running, with each step's status and note, folded to five steps around the one that matters now; every turn keeps its own last plan, and a refused update keeps the last good one. The newest plan shows as a Plan pill centred over the composer while its card is out of view, until it is finished with the agent idle or the person starts a later turn; resting on or pressing the pill floats the plan above the composer when the card is more than half a screen away, pressing it scrolls a nearer card into view, and a pill dismissed comes back on the next visit.
   Required scenarios: plan-shows-in-chat
   Tier: merge
 - **THREAD-011**: The chat's Subagents panel lists the threads its agent started in activity order, calls a closed one closed, and opens one's transcript, which follows new lines unless the person scrolled up.

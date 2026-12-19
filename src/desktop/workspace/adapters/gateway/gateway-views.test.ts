@@ -211,7 +211,7 @@ describe("a conversation view as a transcript", () => {
     ).toBeUndefined()
   })
 
-  it("marks once at the end of each attempt that called the plan tool, whatever the call or the plan, so the parts around it never move", () => {
+  it("names the attempt whose plan each reply ends with, as its message carries it, and draws no plan call as a step", () => {
     const planCall = (
       toolId: string,
       executionId: string,
@@ -234,10 +234,18 @@ describe("a conversation view as a transcript", () => {
         view("c", {
           transcriptState: "complete",
           messages: [
-            turn({ executionId: "e1", turn: 0, parts: [toolPart("a", 0)] }),
+            turn({
+              executionId: "e1",
+              turn: 0,
+              parts: [toolPart("a", 0)],
+              ...(shown
+                ? { plan: { ...shown, executionId: "e1", version: "e1/1" } }
+                : {}),
+            }),
             turn({
               executionId: "e2",
               turn: 1,
+              ...(shown ? { plan: shown } : {}),
               parts: [
                 textPart("Starting", 0, "m"),
                 toolPart("b", 1),
@@ -259,18 +267,22 @@ describe("a conversation view as a transcript", () => {
         1,
         at,
         GATEWAY_NOW_MS,
-      ).messages.map((message) =>
-        message.parts.map((part) =>
-          part.kind === "plan" ? `plan:${part.executionId}` : part.kind,
-        ),
-      )
+      ).messages.map((message) => [
+        message.role === "agent" ? (message.plan ?? null) : null,
+        ...message.parts.map((part) => part.kind),
+      ])
     const withPlan = partsFor(plan)
-    expect(withPlan.flat().filter((kind) => kind.startsWith("plan"))).toEqual([
-      "plan:e1",
-      "plan:e2",
+    expect(withPlan).toEqual([
+      [null, "text"],
+      ["e1"],
+      [null, "text"],
+      ["e2", "text", "step"],
     ])
-    expect(withPlan.at(-1)).toEqual(["text", "step", "plan:e2"])
-    expect(partsFor(undefined)).toEqual(withPlan)
+    expect(partsFor(undefined)).toEqual([
+      [null, "text"],
+      [null, "text"],
+      [null, "text", "step"],
+    ])
   })
 
   it("names the step its cloud machine is on instead of Thinking, and puts a finished one on the reply it waited for", () => {
@@ -813,7 +825,6 @@ describe("a conversation view as a transcript", () => {
         ],
       },
       { kind: "text", text: " Jumps.", messageId: "m1" },
-      { kind: "plan", executionId: "e1" },
     ])
   })
 

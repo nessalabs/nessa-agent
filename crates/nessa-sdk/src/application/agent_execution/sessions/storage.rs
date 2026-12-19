@@ -456,9 +456,12 @@ pub struct SessionSnapshot {
     /// Forks and agent switches, oldest first: append-only, at most
     /// [`HandoffRecord::MAX_PER_CONVERSATION`].
     pub handoffs: Vec<HandoffRecord>,
-    /// The agent's plan, as a turn's agent last recorded it, or `None`
-    /// before any was recorded. Each [`SessionChange::Plan`] replaces it.
+    /// The agent's newest plan, as a turn's agent last recorded it, or
+    /// `None` before any was recorded. Each [`SessionChange::Plan`] replaces it.
     pub plan: Option<super::PlanRecord>,
+    /// The last plan of each other turn that recorded one, oldest first:
+    /// never [`Self::plan`]'s turn, one per turn.
+    pub earlier_plans: Vec<super::PlanRecord>,
     /// Why turns ended, as their host recorded it, oldest first: at most one
     /// per turn, never replaced.
     pub turn_outcomes: Vec<super::TurnOutcomeRecord>,
@@ -1533,6 +1536,7 @@ mod committed_tests {
             artifacts: Vec::new(),
             handoffs: Vec::new(),
             plan: None,
+            earlier_plans: Vec::new(),
             turn_outcomes: Vec::new(),
             unreleased: Vec::new(),
             comments_owed: Vec::new(),
