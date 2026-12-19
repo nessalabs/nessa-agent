@@ -2074,7 +2074,7 @@ export const screens = [
         .first()
         .evaluate((row) => {
           const icon = row.querySelector(".workspace-approval-mark")
-          const text = row.querySelector("p")
+          const text = row.querySelector(".workspace-browser-ask-head")
           if (!icon || !text) return ["The icon or the words are missing"]
           const range = document.createRange()
           range.selectNodeContents(text)

@@ -7,6 +7,8 @@ import { emptyTranscript, type Approval, type StepPart } from "../../model/trans
 import { fakeSource, settle, testStore } from "../../testing"
 import { BrowserFoldedLines, BrowserTabAsks } from "./browser-approval"
 import { ToolSteps } from "./tool-steps"
+import { IconButton } from "../../../ui/icon-button"
+import "../../../browser/browser-view.css"
 
 const sessionId = "b"
 
@@ -88,7 +90,11 @@ export default {
 export const TabBar: State = {
   render: () => (
     <WithStore approvals={[actAsk]}>
-      <div className="workspace-browser" style={{ minHeight: 120 }}>
+      <div className="workspace-browser" style={{ minHeight: 160 }}>
+        <div className="workspace-browser-toolbar">
+          <IconButton icon="back" label="Back" disabled />
+          <IconButton icon="forward" label="Forward" disabled />
+        </div>
         <BrowserTabAsks tabId="tab-1" />
       </div>
     </WithStore>
@@ -104,6 +110,19 @@ export const TabBar: State = {
       bar?.textContent?.includes("expenses.test") ?? false,
     )
     check("Nothing on the bar takes focus", !bar?.contains(document.activeElement))
+    const back = canvas.querySelector(".workspace-browser-toolbar button")
+    check(
+      "Lines up with the toolbar's edge",
+      !!bar &&
+        !!back &&
+        Math.abs(bar.getBoundingClientRect().left - back.getBoundingClientRect().left) <
+          1,
+    )
+    const head = bar?.querySelector(".workspace-browser-ask-head")
+    check(
+      "Keeps its own text box inside the browser",
+      !!head && getComputedStyle(head).paddingLeft === "0px",
+    )
   },
 }
 

@@ -112,7 +112,7 @@
   flex-wrap: wrap;
   align-items: flex-start;
   gap: 10px;
-  margin: 8px 10px 0;
+  margin: 8px 6px 0;
   padding: 6px 6px 6px 10px;
   border-radius: var(--desktop-radius-sm);
   background: color-mix(in srgb, var(--nessa-chat-accent-ink) 12%, transparent);
@@ -120,11 +120,10 @@
     color-mix(in srgb, var(--nessa-chat-accent-ink) 30%, transparent);
 }
 
-.workspace-browser-ask p {
+.workspace-browser-ask-head {
   flex: 1 1 12rem;
   min-width: 0;
-  margin: 0;
-  padding: calc((26px - 1lh) / 2) 0;
+  padding-block: calc((var(--desktop-control-size) - 1lh) / 2);
   font-size: var(--desktop-text-body);
   overflow-wrap: anywhere;
 }
@@ -145,18 +144,12 @@
 }
 
 .workspace-browser-ask .workspace-button {
-  min-height: 26px;
-  height: 26px;
-  padding: 0 10px;
-}
-
-.workspace-browser-ask .workspace-approval-deny {
-  background: transparent;
-  color: var(--desktop-muted);
+  min-height: var(--desktop-control-size);
+  height: var(--desktop-control-size);
 }
 
 .workspace-browser-ask .workspace-approval-mark {
-  margin-block-start: 2px;
+  margin-block-start: calc((var(--desktop-control-size) - 22px) / 2);
 }
 
 .workspace-approval-browser-more {

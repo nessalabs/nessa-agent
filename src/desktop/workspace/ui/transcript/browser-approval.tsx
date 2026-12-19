@@ -260,13 +260,13 @@ function BrowserTabAsk({
           <AgentMark id={agent} name={agentName(agent)} />
         </span>
       ) : null}
-      <p>
+      <div className="workspace-browser-ask-head">
         <BrowserApprovalHead
           review={approval.id}
           ask={ask}
           agent={agent ? agentName(agent) : "The agent"}
         />
-      </p>
+      </div>
       <ApprovalActions
         options={approval.options}
         disabled={answering(answer, approval.id) || !shownWhole(approval)}
