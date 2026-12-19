@@ -84,13 +84,16 @@ lead chat starts on the gateway that holds the issue (project-place-starts:
 - **PROJ-016** [model]: In the model of two projects' strips, the parked items and the one shown, chats ending and one extra chat split into a layout, a tab is in at most one place, a project's front tab is its lead or in its strip, a parked item is shown only in the project it was parked from, the layout on screen belongs to the shown tab, and no layout, strip or parked item holds a chat that ended.
   Model rules: desktop-workspace-project-tab-places#OneHome, desktop-workspace-project-tab-places#FrontExists, desktop-workspace-project-tab-places#ShownScoped, desktop-workspace-project-tab-places#LiveIsShown, desktop-workspace-project-tab-places#ViewAlive, desktop-workspace-project-tab-places#ParkingAlive
   Tier: pr
-- **PROJ-017**: The sidebar lists only pinned projects, and the shown one; until a person pins or unpins one, the first four are pinned, and a project the person makes is pinned. Projects, at the top of the sidebar, lists every project as a folder tinted by its icon's colour, and its pin adds the project to the sidebar or takes it off (Saurav, 2026-12-18).
+- **PROJ-017**: The sidebar lists only pinned projects, and the shown one; until a person pins or unpins one, the first four are pinned, and a project the person makes is pinned. Projects, at the top of the sidebar, lists every project as a folder tinted by its icon's colour, and the folder's right-click menu (and the sidebar row's) pins the project to the sidebar or unpins it; the folder itself carries no pin button (Saurav, 2026-12-18).
   Required scenarios: unpin-and-pin-from-projects
   Check: `src/desktop/issues/model/pinned-projects.test.ts`.
   Tier: full
 - **PROJ-018**: A project's icon is a picture the gateway finds inside the project's folder and resources: an app icon, then a site icon, then a logo, ranked by name and size, never through a link that leads outside them and never a picture over 1 MiB; the window shows it fitted to 128 px, and a project with none shows its initial (Saurav, 2026-12-18: icons are found server side).
   Required scenarios: icon-from-the-project-folder
   Check: `cargo test -p nessa-conversation --lib project_icon` (ranking) and `project_icons` (`reads_only_inside_the_root`), `cargo test -p nessa-gateway --lib icon_tests`.
+  Tier: full
+- **PROJ-019**: Right-clicking a Recents row offers Close tab; a row that holds one chat also offers that chat's own menu, and its Delete, once confirmed, deletes the chat and the row leaves Recents (Saurav, 2026-12-18: "right click … ability to delete … chats").
+  Required scenarios: recents-row-menu-deletes-the-chat
   Tier: full
 
 ## Chaos envelope

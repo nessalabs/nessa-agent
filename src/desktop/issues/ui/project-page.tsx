@@ -958,7 +958,8 @@ export function useTabLabel(
   )
   if (tab.kind === "tasks" || tab.kind === "chats" || tab.kind === "artifacts")
     return placeTabLabel(tab.kind)
-  if (tab.kind === "new") return { text: "New tab", icon: <DesktopIcon name="newTab" /> }
+  if (tab.kind === "new")
+    return { text: "New tab", icon: <AppFace face={{ kind: "newTab" }} size={16} /> }
   if (tab.kind === "history")
     return { text: "History", icon: <DesktopIcon name="history" /> }
   if (tab.kind === "task") {

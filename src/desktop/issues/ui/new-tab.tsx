@@ -137,70 +137,73 @@ export function NewTab({
   return (
     <div className="project-new-tab" data-tab={tab}>
       <div className="project-new-tab-in">
-        <SearchField
-          ref={field}
-          autoFocus
-          size="lg"
-          className="project-new-tab-field"
-          aria-label={general ? "Ask anything" : "Search chats or enter a web address"}
-          placeholder={
-            general
-              ? "Ask anything or enter a web address"
-              : "Search chats or enter a web address"
-          }
-          role="combobox"
-          aria-expanded={rows.length > 0}
-          aria-controls={list}
-          aria-autocomplete="list"
-          aria-activedescendant={rows.length > 0 ? rowId(shown) : undefined}
-          value={query}
-          onValueChange={(value) => {
-            dispatch(issuesActions.newTabTyped({ project, tab, query: value }))
-            setAt(0)
-          }}
-          onKeyDown={(event) => {
-            if (event.nativeEvent.isComposing || event.keyCode === 229) return
-            if (event.key === "ArrowDown" || event.key === "ArrowUp") {
-              if (rows.length === 0) return
-              event.preventDefault()
-              const step = event.key === "ArrowDown" ? 1 : -1
-              setAt((shown + step + rows.length) % rows.length)
-            } else if (event.key === "Enter") {
-              const row = rows[shown]
-              if (!row) return
-              event.preventDefault()
-              pick(row)
+        <div className="project-new-tab-panel" data-open={rows.length > 0 || undefined}>
+          <SearchField
+            ref={field}
+            autoFocus
+            size="lg"
+            className="project-new-tab-field"
+            aria-label={general ? "Ask anything" : "Search chats or enter a web address"}
+            placeholder={
+              general
+                ? "Ask anything or enter a web address"
+                : "Search chats or enter a web address"
             }
-          }}
-        />
-        {rows.length > 0 ? (
-          <div
-            id={list}
-            role="listbox"
-            aria-label="Results"
-            className="project-new-tab-rows"
-          >
-            {rows.map((row, index) => (
-              <ResultRow
-                key={
-                  row.kind === "chat"
-                    ? `chat:${row.sessionId}`
-                    : row.kind === "terminal"
-                      ? `terminal:${row.terminalId}`
-                      : row.kind === "visit"
-                        ? `visit:${row.url}`
-                        : row.kind
-                }
-                id={rowId(index)}
-                row={row}
-                engine={engineLabel(engine)}
-                selected={index === shown}
-                onPick={() => pick(row)}
-                onPoint={() => setAt(index)}
-              />
-            ))}
-          </div>
-        ) : (
+            role="combobox"
+            aria-expanded={rows.length > 0}
+            aria-controls={list}
+            aria-autocomplete="list"
+            aria-activedescendant={rows.length > 0 ? rowId(shown) : undefined}
+            value={query}
+            onValueChange={(value) => {
+              dispatch(issuesActions.newTabTyped({ project, tab, query: value }))
+              setAt(0)
+            }}
+            onKeyDown={(event) => {
+              if (event.nativeEvent.isComposing || event.keyCode === 229) return
+              if (event.key === "ArrowDown" || event.key === "ArrowUp") {
+                if (rows.length === 0) return
+                event.preventDefault()
+                const step = event.key === "ArrowDown" ? 1 : -1
+                setAt((shown + step + rows.length) % rows.length)
+              } else if (event.key === "Enter") {
+                const row = rows[shown]
+                if (!row) return
+                event.preventDefault()
+                pick(row)
+              }
+            }}
+          />
+          {rows.length > 0 ? (
+            <div
+              id={list}
+              role="listbox"
+              aria-label="Results"
+              className="project-new-tab-rows"
+            >
+              {rows.map((row, index) => (
+                <ResultRow
+                  key={
+                    row.kind === "chat"
+                      ? `chat:${row.sessionId}`
+                      : row.kind === "terminal"
+                        ? `terminal:${row.terminalId}`
+                        : row.kind === "visit"
+                          ? `visit:${row.url}`
+                          : row.kind
+                  }
+                  id={rowId(index)}
+                  row={row}
+                  engine={engineLabel(engine)}
+                  selected={index === shown}
+                  onPick={() => pick(row)}
+                  onPoint={() => setAt(index)}
+                />
+              ))}
+            </div>
+          ) : null}
+        </div>
+        {rows.length > 0 ? null : (
           <section className="project-new-tab-open" aria-label="Open">
             <h2 className="project-new-tab-head">Open</h2>
             <div className="project-new-tab-tiles">

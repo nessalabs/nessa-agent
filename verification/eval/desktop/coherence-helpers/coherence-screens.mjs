@@ -200,6 +200,38 @@ export const screens = [
     sources: [...terminalSources, "src/desktop/issues/ui/project-page.css"],
   },
   {
+    name: "issues-sidebar",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await issuesLayout(page)
+      await page.locator(".issues-side-new").first().click()
+      await page.locator(".issues-side-row[data-space]").first().hover()
+      await page.waitForTimeout(400)
+    },
+    sources: [
+      "src/desktop/issues/ui/issues-sidebar.",
+      "src/desktop/issues/ui/general-tabs.tsx",
+      "src/desktop/ui/app-face/",
+    ],
+  },
+  {
+    name: "issues-project-menu",
+    page: "/desktop.html",
+    ready: css.workspace,
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await issuesLayout(page)
+      await page
+        .locator(".issues-side .issues-side-row", { hasText: "desktop-app" })
+        .first()
+        .click({ button: "right" })
+      await page.getByRole("menuitem", { name: "Project settings…" }).waitFor()
+    },
+    sources: ["src/desktop/issues/ui/project-menu.tsx", "src/desktop/ui/menu/"],
+  },
+  {
     name: "chat-image-tile",
     page: "/desktop.html",
     ready: css.workspace,
