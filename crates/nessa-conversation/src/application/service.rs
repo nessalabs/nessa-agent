@@ -157,7 +157,7 @@ use nessa_protocol::conversation::view::{
     ConversationQuestionEntry, ConversationReorderOutcome, ConversationReviewEntry,
     ConversationReviewKind, ConversationRuntime, ConversationSelectionView,
     ConversationStartupFailure, ConversationStartupFailureCode, ConversationView, DecisionActor,
-    ListedPlan, SubmissionReceipt,
+    ListedPlan, Settlement, SubmissionReceipt,
 };
 use nessa_protocol::product_contract::generated::MAX_MCP_MESSAGE_BYTES;
 use nessa_sdk::application::agent_execution::commands::MutationPlan;
@@ -4527,6 +4527,13 @@ impl ConversationService {
         execution_id: &str,
         message: SubmittedMessage,
     ) -> Result<(ExecutionId, UserMessage), ConversationError> {
+        let mut message = message;
+        if message.returns_ask {
+            if message.text.trim().is_empty() {
+                return Err(ConversationError::InvalidInput);
+            }
+            message.text = nessa_protocol::conversation::view::return_prompt(&message.text);
+        }
         if message.text.len() > max_input_bytes {
             return Err(ConversationError::InvalidInput);
         }
@@ -4959,6 +4966,7 @@ impl ConversationService {
             }
             let actor = caller.actor()?;
             let expected_ask_id = message.expected_ask_id.clone();
+            let returns_ask = message.returns_ask;
             let expected_selection = message.expected_selection.clone();
             let sent_from = message.sent_from.clone();
             let (execution, message) = Self::canonical_user_message(
@@ -5567,10 +5575,11 @@ impl ConversationService {
             let settler = writer
                 .is_person()
                 .then(|| {
-                    settle::settle_actor(
+                    settle::settlement_of(
                         origin.as_ref().and_then(|o| o.as_ref()),
                         expected_ask_id.as_deref(),
                         spoken,
+                        returns_ask,
                     )
                 })
                 .flatten();
@@ -5609,7 +5618,7 @@ impl ConversationService {
                         AnswerAttempt {
                             execution: execution.clone(),
                             actor: actor.clone(),
-                            settled_by: *settler,
+                            settlement: *settler,
                         },
                     )
                     .await?;
@@ -6394,7 +6403,7 @@ impl ConversationService {
         &self,
         id: &ConversationId,
         message: &UserMessage,
-        answered: Option<(&str, DecisionActor)>,
+        answered: Option<(&str, Settlement)>,
         writes: Option<OwnedMutexGuard<()>>,
     ) {
         let at_ms = self.inner.clock.unix_milliseconds();
@@ -6409,7 +6418,10 @@ impl ConversationService {
                     .answering(
                         answered.map(|(ask, _)| ask),
                         message.text_str(),
-                        answered.map_or(DecisionActor::Chat, |(_, settler)| settler),
+                        answered
+                            .map_or(Settlement::decided(DecisionActor::Chat), |(_, settler)| {
+                                settler
+                            }),
                         at_ms,
                     ),
             )

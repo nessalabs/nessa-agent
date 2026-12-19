@@ -48,6 +48,7 @@ export interface WaitingDecision {
   readonly item: string
   /** The chat's title, which names what the decision blocks. */
   readonly title: string
+  readonly channelId: string
   /** The asking agent's name as people say it. */
   readonly agent: string
   /** What the agent is doing, in the source's words, when it said. */
@@ -60,12 +61,9 @@ export interface WaitingDecision {
    * happens in it, so this is when the agent asked.
    */
   readonly askedAtMs: number
+  readonly blocking: boolean
 }
 
-/**
- * Every waiting decision, the longest waiting first: an ask that has waited
- * longest has held its agent up longest. Ties keep the list's order.
- */
 export function waitingDecisions(
   sessions: readonly SessionSummary[],
 ): readonly WaitingDecision[] {
@@ -74,9 +72,11 @@ export function waitingDecisions(
       const asker = {
         sessionId: session.id,
         title: session.title,
+        channelId: session.channelId,
         agent: agentName(agentOf(session.model)),
         ...(session.now?.trim() ? { doing: session.now.trim() } : {}),
         askedAtMs: session.updatedAt,
+        blocking: session.running !== true,
       }
       const asked =
         session.ask !== undefined && session.ask.access === undefined
@@ -94,7 +94,24 @@ export function waitingDecisions(
         ),
       ]
     })
-    .sort((a, b) => a.askedAtMs - b.askedAtMs)
+    .sort((a, b) => stakesOf(a) - stakesOf(b) || a.askedAtMs - b.askedAtMs)
+}
+
+export function questionsWaitingIn(
+  listed: readonly Pick<WaitingDecision, "channelId" | "sessionId" | "item">[],
+  projectId: string,
+): number {
+  return new Set(
+    listed
+      .filter((each) => each.channelId === projectId)
+      .map((each) => `${each.sessionId}\u0000${each.item}`),
+  ).size
+}
+
+export function stakesOf(decision: Pick<WaitingDecision, "blocking" | "ask">): number {
+  if (!decision.blocking) return 3
+  if (decision.ask.kind === "rule") return 2
+  return suggested(decision.ask)?.undo === "no" ? 0 : 1
 }
 
 /** A question's pages, once all it asks is read; none while it loads. */
@@ -169,6 +186,10 @@ export function answerText(
   return note ? `${choice.label}. ${note}` : choice.label
 }
 
+export function easyToUndo(choice: OwnerAskChoice | undefined): boolean {
+  return choice?.undo === "easy"
+}
+
 /**
  * Whether Accept all starts with a decision ticked: only when the suggested
  * choice is easy to undo. One that is costly to take back, can't be undone,
@@ -176,7 +197,7 @@ export function answerText(
  * in a bulk answer should only ever cost an undo.
  */
 export function acceptedByDefault(decision: WaitingDecision): boolean {
-  return suggested(decision.ask)?.undo === "easy"
+  return easyToUndo(suggested(decision.ask))
 }
 
 /**

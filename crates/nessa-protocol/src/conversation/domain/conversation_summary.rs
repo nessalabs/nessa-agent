@@ -1,4 +1,4 @@
-use crate::conversation::view::{DecisionActor, OwnerAsk, OwnerDecisionOutcome};
+use crate::conversation::view::{DecisionActor, OwnerAsk, OwnerDecisionOutcome, Settlement};
 
 /// What a conversation is called in a list of conversations.
 ///
@@ -209,15 +209,15 @@ impl ConversationSummary {
         mut self,
         ask_id: Option<&str>,
         text: &str,
-        settled_by: DecisionActor,
+        settlement: Settlement,
         at_ms: u64,
     ) -> Self {
         if ask_id.is_some() && self.ask.as_ref().map(|ask| ask.ask_id.as_str()) == ask_id {
             if let Some(ask) = self.ask.take() {
                 self.updated_at_ms = self.updated_at_ms.max(at_ms);
-                let mut outcome = OwnerDecisionOutcome::answered(&ask, text, at_ms, settled_by);
+                let mut outcome = OwnerDecisionOutcome::settled(&ask, text, at_ms, settlement);
                 if let OwnerDecisionOutcome::Decided { choice, .. } = &mut outcome {
-                    if settled_by == DecisionActor::AutoPick {
+                    if settlement.by == DecisionActor::AutoPick {
                         *choice = Some(ask.recommended);
                     }
                 }

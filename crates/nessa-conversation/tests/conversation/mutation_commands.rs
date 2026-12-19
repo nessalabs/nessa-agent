@@ -2127,7 +2127,7 @@ async fn a_replacement_during_preparation_refuses_the_answer() {
     let pending = AnswerAttempt {
         execution: record.request.execution_id.clone(),
         actor: record.actor.clone(),
-        settled_by: DecisionActor::Chat,
+        settlement: nessa_protocol::conversation::view::Settlement::decided(DecisionActor::Chat),
     };
     service
         .inner
@@ -2282,6 +2282,93 @@ async fn spec_dset_003_a_failed_decision_write_recovers_the_admitted_answer() {
 }
 
 #[tokio::test]
+async fn spec_dset_007_a_return_whose_write_failed_is_repaired_as_returned() {
+    let directory = tempfile::tempdir().unwrap();
+    let storage = Arc::new(RecordStorage::new(directory.path().join("records")).unwrap());
+    let app = AppFixture::new().await;
+    let service = &app.service;
+    let target = &app.id;
+    ask(service, target, "a").await;
+    app.summaries
+        .fail_next_decision
+        .store(true, Ordering::SeqCst);
+    let send = |request: &'static str, returns_ask: bool| {
+        service.submit_command(
+            storage.clone(),
+            target.clone(),
+            caller(request),
+            Initiation::owner(),
+            true,
+            request.into(),
+            SubmittedMessage {
+                expected_ask_id: Some("a".repeat(32)),
+                returns_ask,
+                ..message("the tests are already running.")
+            },
+            SubmissionMode::Queue,
+        )
+    };
+    let first = send("original", true).await.unwrap();
+    assert_eq!(first.progress.outcome(), Some(MutationOutcome::Dispatched));
+    assert!(matches!(
+        send("original", false).await,
+        Err(MutationFailure::Conflict)
+    ));
+    let replay = tokio::time::timeout(Duration::from_secs(5), send("original", true))
+        .await
+        .unwrap()
+        .unwrap();
+    assert_eq!(replay.progress, first.progress);
+    let decisions = service
+        .decisions(target.clone(), caller("read"))
+        .await
+        .unwrap()
+        .decisions;
+    assert!(
+        matches!(&decisions[0].outcome, Some(OwnerDecisionOutcome::Returned { reason, settled_by: DecisionActor::Pill, .. }) if reason == "the tests are already running.")
+    );
+    assert!(matches!(
+        service
+            .submit_command(
+                storage.clone(),
+                target.clone(),
+                caller("unaddressed"),
+                Initiation::owner(),
+                true,
+                "unaddressed".into(),
+                SubmittedMessage {
+                    returns_ask: true,
+                    ..message("Rethink")
+                },
+                SubmissionMode::Queue,
+            )
+            .await,
+        Err(MutationFailure::Target(ConversationError::InvalidInput))
+    ));
+    assert!(matches!(
+        service
+            .submit_command(
+                storage.clone(),
+                target.clone(),
+                caller("wordless"),
+                Initiation::owner(),
+                true,
+                "wordless".into(),
+                SubmittedMessage {
+                    expected_ask_id: Some("a".repeat(32)),
+                    returns_ask: true,
+                    ..message("   ")
+                },
+                SubmissionMode::Queue,
+            )
+            .await,
+        Err(MutationFailure::Target(ConversationError::InvalidInput))
+    ));
+    service.shutdown().await.unwrap();
+    storage.shutdown().await.unwrap();
+}
+
+#[tokio::test]
 async fn spec_dset_003_a_retried_auto_pick_settles_the_answer_it_already_admitted() {
     use crate::application::{ConversationSummaries, WaitingAutoPick};
     use nessa_protocol::conversation::view::{
@@ -2301,6 +2388,7 @@ async fn spec_dset_003_a_retried_auto_pick_settles_the_answer_it_already_admitte
         detail: None,
     };
     let ask = OwnerAsk {
+        assumptions: Vec::new(),
         ask_id: "e".repeat(32),
         question: "Rename the branch?".into(),
         choices: vec![choice("Rename"), choice("Keep")],
@@ -2639,7 +2727,7 @@ async fn a_cold_history_gap_cannot_clear_a_bound_answer() {
     let attempt = AnswerAttempt {
         execution: ExecutionId::new("original").unwrap(),
         actor: caller("original").actor().unwrap(),
-        settled_by: DecisionActor::Chat,
+        settlement: nessa_protocol::conversation::view::Settlement::decided(DecisionActor::Chat),
     };
     service
         .inner
@@ -2708,7 +2796,9 @@ async fn a_bound_answer_requires_matching_saved_evidence() {
         let attempt = AnswerAttempt {
             execution: ExecutionId::new("refused").unwrap(),
             actor: caller("original").actor().unwrap(),
-            settled_by: DecisionActor::Chat,
+            settlement: nessa_protocol::conversation::view::Settlement::decided(
+                DecisionActor::Chat,
+            ),
         };
         let ask_id = "a".repeat(32);
         service

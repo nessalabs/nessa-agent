@@ -566,7 +566,7 @@ impl MutationTarget for SubmitTarget {
     }
     fn classify(&self, _: &MutationBinding) -> CreationFuture<'_, MutationPlan, Self::Error> {
         Box::pin(async move {
-            let (expected, ask, spoken) = self
+            let (expected, ask, spoken, returns_ask) = self
                 .message
                 .lock()
                 .map_err(|_| ConversationError::Unavailable)?
@@ -576,6 +576,7 @@ impl MutationTarget for SubmitTarget {
                         message.expected_selection.clone(),
                         message.expected_ask_id.clone(),
                         message.sent_from.as_ref().is_some_and(|from| from.spoken),
+                        message.returns_ask,
                     )
                 })
                 .ok_or(ConversationError::RequestConflict)?;
@@ -590,7 +591,8 @@ impl MutationTarget for SubmitTarget {
                         self.initiation.initiator(),
                     )
                     .await?;
-                let Some(settler) = super::settle::settle_actor(Some(&origin), Some(&ask), spoken)
+                let Some(settler) =
+                    super::settle::settlement_of(Some(&origin), Some(&ask), spoken, returns_ask)
                 else {
                     return Ok(MutationPlan::AskChanged);
                 };
@@ -1086,10 +1088,17 @@ pub(super) fn submission_fingerprint(
         if !is_interaction_key(ask_id) {
             return Err(ConversationError::InvalidInput);
         }
+        let ask = if message.returns_ask {
+            serde_json::json!(["return", ask_id])
+        } else {
+            serde_json::json!(["ask", ask_id])
+        };
         canonical
             .as_array_mut()
             .ok_or(ConversationError::InvalidInput)?
-            .push(serde_json::json!(["ask", ask_id]));
+            .push(ask);
+    } else if message.returns_ask {
+        return Err(ConversationError::InvalidInput);
     }
     let canonical = serde_json::to_vec(&canonical).map_err(|_| ConversationError::InvalidInput)?;
     let mut digest = Sha256::new();

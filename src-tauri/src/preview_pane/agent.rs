@@ -3,13 +3,14 @@ use std::time::Duration;
 
 use nessa_browser_contracts::lifecycle::TabResidency;
 use nessa_browser_contracts::{
-    accept_call, act_line, act_world_script, admission_tab, clipped_element, describe_line,
-    fit_screenshot, navigate_line, plant_world_script, policy_line, read_line, read_world_script,
-    refusal_name, screenshot_line, view_line, ActAsk, ActReport, BridgeCall, Deadline, DescribeTab,
-    DocumentToken, EffectOutcome, HostAsk, Moment, NavigateAsk, NavigateReport, PageCapture,
+    accept_call, accept_described, act_line, act_world_script, admission_tab, clipped_element,
+    describe_line, describe_world_script, fit_screenshot, navigate_line, plant_world_script,
+    policy_line, read_line, read_world_script, refusal_name, screenshot_line, view_line, ActAsk,
+    ActReport, BridgeCall, Deadline, DescribeTab, Described, DescribedElement, DocumentToken,
+    EffectOutcome, ElementPrints, HostAsk, Moment, NavigateAsk, NavigateReport, PageCapture,
     PageUrl, PolicyAsk, PolicyReport, PolicyRevision, PublishedSite, ReadFinish, ReadMemory,
     ReadShape, Refusal, RequestId, ShotFinish, ShotMemory, ShotWire, TabId, TimedCall, ViewReport,
-    WireRead, READ_WORLD,
+    WireRead, MAX_ACT_STEPS, READ_WORLD,
 };
 use nessa_browser_policy::{AgentAccess, BrowserPolicy};
 use serde_json::Value;
@@ -115,7 +116,57 @@ pub(super) struct AgentDesk {
     inflight: HashMap<String, u64>,
     commits: HashMap<u64, Commit>,
     documents: HashMap<TabId, DocumentToken>,
+    shown: HashMap<RequestId, Shown>,
 }
+
+struct Shown {
+    tab: TabId,
+    document: DocumentToken,
+    prints: ElementPrints,
+    answer: DescribeAnswer,
+}
+
+#[derive(Clone, Debug, serde::Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct DescribeQuery {
+    pub tab: String,
+    pub document: String,
+    pub request: String,
+    pub elements: Vec<u32>,
+}
+
+pub enum DescribeStep {
+    Run(DescribeRun),
+    Replay(DescribeAnswer),
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase", tag = "kind")]
+pub enum DescribeAnswer {
+    Elements { elements: Vec<ShownElement> },
+    Unavailable,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ShownElement {
+    pub element: u32,
+    pub role: String,
+    pub name: String,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub labelled: Option<String>,
+    pub hidden: bool,
+}
+
+pub(super) struct DescribeRun {
+    pub key: String,
+    pub script: String,
+    pub tab: TabId,
+    pub document: DocumentToken,
+    pub request: RequestId,
+}
+
+const MAX_SHOWN: usize = 64;
 
 impl AgentDesk {
     pub(super) fn new() -> Self {
@@ -130,6 +181,79 @@ impl AgentDesk {
             inflight: HashMap::new(),
             commits: HashMap::new(),
             documents: HashMap::new(),
+            shown: HashMap::new(),
+        }
+    }
+
+    pub(super) fn describe_run(&self, query: &DescribeQuery) -> Option<DescribeStep> {
+        let tab = TabId::parse(&query.tab).ok()?;
+        let document = DocumentToken::parse(&query.document).ok()?;
+        let request = RequestId::parse(&query.request).ok()?;
+        if self.documents.get(&tab) != Some(&document) || query.elements.len() > MAX_ACT_STEPS {
+            return None;
+        }
+        if let Some(shown) = self.shown.get(&request) {
+            return (shown.tab == tab && shown.document == document)
+                .then(|| DescribeStep::Replay(shown.answer.clone()));
+        }
+        let key = self.keys.get(&tab)?.clone();
+        let mut wanted: Vec<u32> = query.elements.iter().copied().filter(|n| *n > 0).collect();
+        wanted.sort_unstable();
+        wanted.dedup();
+        Some(DescribeStep::Run(DescribeRun {
+            key,
+            script: describe_world_script(document, &wanted),
+            tab,
+            document,
+            request,
+        }))
+    }
+
+    pub(super) fn described(&mut self, run: &DescribeRun, raw: &str) -> DescribeAnswer {
+        let Some(Described::Elements { found, .. }) = accept_described(raw) else {
+            return DescribeAnswer::Unavailable;
+        };
+        if self.documents.get(&run.tab) != Some(&run.document) {
+            return DescribeAnswer::Unavailable;
+        }
+        if let Some(shown) = self.shown.get(&run.request) {
+            return if shown.tab == run.tab && shown.document == run.document {
+                shown.answer.clone()
+            } else {
+                DescribeAnswer::Unavailable
+            };
+        }
+        if self.shown.len() >= MAX_SHOWN {
+            let documents = &self.documents;
+            self.shown
+                .retain(|_, shown| documents.get(&shown.tab) == Some(&shown.document));
+            if self.shown.len() >= MAX_SHOWN {
+                return DescribeAnswer::Unavailable;
+            }
+        }
+        let prints = found
+            .iter()
+            .map(|element| (element.element, element.print.clone()))
+            .collect();
+        let answer = DescribeAnswer::Elements {
+            elements: found.into_iter().map(shown_element).collect(),
+        };
+        self.shown.insert(
+            run.request.clone(),
+            Shown {
+                tab: run.tab,
+                document: run.document,
+                prints,
+                answer: answer.clone(),
+            },
+        );
+        answer
+    }
+
+    fn prints_for(&mut self, ask: &ActAsk) -> ElementPrints {
+        match self.shown.remove(&ask.request) {
+            Some(shown) if shown.tab == ask.tab && shown.document == ask.document => shown.prints,
+            _ => ElementPrints::new(),
         }
     }
 
@@ -179,6 +303,8 @@ impl AgentDesk {
 
     pub(super) fn note_close(&mut self, key: &str) {
         self.keys.retain(|_, existing| existing != key);
+        let keys = &self.keys;
+        self.shown.retain(|_, shown| keys.contains_key(&shown.tab));
     }
 
     pub(super) fn publish(&mut self, scope: &str, tabs: Vec<Value>) {
@@ -999,7 +1125,8 @@ impl AgentDesk {
         let Some(key) = self.keys.get(&ask.tab).cloned() else {
             return Decision::Line(self.act_refused(&ask, "tab_not_live"));
         };
-        let script = act_world_script(ask.document, &ask.batch);
+        let prints = self.prints_for(&ask);
+        let script = act_world_script(ask.document, &ask.batch, &prints);
         let ticket = self.ticket();
         self.inflight.insert(ask.id.clone(), ticket);
         self.commits.insert(
@@ -1149,6 +1276,16 @@ impl AgentDesk {
     }
 }
 
+fn shown_element(element: DescribedElement) -> ShownElement {
+    ShownElement {
+        element: element.element,
+        role: element.role,
+        name: element.name,
+        labelled: element.labelled,
+        hidden: element.hidden,
+    }
+}
+
 fn site_origin(site: &PublishedSite) -> String {
     let text = site.as_str();
     let (scheme, rest) = text.split_once("://").unwrap_or(("https", text));
@@ -1213,6 +1350,11 @@ fn act_result(raw: &str) -> ActReport {
     if value.get("mismatch").and_then(Value::as_bool) == Some(true) {
         return ActReport::Refused {
             code: "document_mismatch".to_owned(),
+        };
+    }
+    if value.get("changed").and_then(Value::as_bool) == Some(true) {
+        return ActReport::Refused {
+            code: "element_changed".to_owned(),
         };
     }
     if let Some(fault) = value.get("fault").and_then(Value::as_str) {
@@ -1654,5 +1796,145 @@ mod tests {
             panic!("a private tab does not navigate");
         };
         assert!(refused.contains("incognito"), "{refused}");
+    }
+
+    fn read_bound(desk: &mut AgentDesk) -> DocumentToken {
+        let Decision::Extract { ticket, .. } = desk.handle(&read_ask(None, "read-1"), live_wiki)
+        else {
+            panic!("the first read extracts");
+        };
+        let site = PublishedSite::parse("https://wiki.example/docs").unwrap();
+        let line = desk.complete_read(
+            ticket,
+            r#"{"mismatch":false,"token":"doc:7","text":"page","elements":[]}"#,
+            Some(&site),
+        );
+        desk.ack(&line);
+        DocumentToken::parse("doc:7").unwrap()
+    }
+
+    fn act_on(document: DocumentToken, request: &str) -> String {
+        let batch = nessa_browser_contracts::ActBatch::try_new(
+            vec![nessa_browser_contracts::ActStep::click(3).unwrap()],
+            false,
+        )
+        .unwrap();
+        nessa_browser_contracts::act_request(&nessa_browser_contracts::ActAsk {
+            id: request.to_owned(),
+            tab: TabId::from_number(1),
+            request: RequestId::parse(request).unwrap(),
+            document,
+            revision: 1,
+            site: PublishedSite::parse("https://wiki.example/docs").unwrap(),
+            batch,
+        })
+        .unwrap()
+    }
+
+    #[test]
+    fn spec_browser_039_the_act_the_card_was_about_checks_what_the_card_showed() {
+        let mut desk = AgentDesk::new();
+        open_wiki(&mut desk);
+        let document = read_bound(&mut desk);
+        let query = |document: &str, request: &str| DescribeQuery {
+            tab: "web:1".into(),
+            document: document.into(),
+            request: request.into(),
+            elements: vec![3, 3, 0],
+        };
+        assert!(
+            desk.describe_run(&query("doc:8", "act-1")).is_none(),
+            "a card about another document is not described"
+        );
+        let Some(DescribeStep::Run(run)) = desk.describe_run(&query("doc:7", "act-1")) else {
+            panic!("described");
+        };
+        assert_eq!(run.key, "native");
+        assert!(
+            run.script.contains("[3]"),
+            "numbers are deduplicated and checked"
+        );
+        let shown = desk.described(
+            &run,
+            r#"{"mismatch":false,"elements":[{"element":3,"role":"BUTTON","name":"Submit","labelled":"Cancel","hidden":false,"print":"PRINT-OF-SUBMIT"}]}"#,
+        );
+        let DescribeAnswer::Elements { elements } = &shown else {
+            panic!("elements: {shown:?}");
+        };
+        assert_eq!(elements[0].name, "Submit");
+        assert_eq!(elements[0].labelled.as_deref(), Some("Cancel"));
+        assert!(
+            !serde_json::to_string(&shown)
+                .unwrap()
+                .contains("PRINT-OF-SUBMIT"),
+            "the print never leaves the host"
+        );
+        assert_eq!(
+            desk.described(
+                &run,
+                r#"{"mismatch":false,"elements":[{"element":3,"role":"BUTTON","name":"Delete","hidden":false,"print":"PRINT-OF-DELETE"}]}"#,
+            ),
+            shown,
+            "a later describe of the same card keeps what was shown first"
+        );
+        let Some(DescribeStep::Replay(again)) = desk.describe_run(&query("doc:7", "act-1")) else {
+            panic!("the bar replays the card's answer");
+        };
+        assert_eq!(again, shown);
+        let Decision::Act { script, .. } = desk.handle(&act_on(document, "act-2"), live_wiki)
+        else {
+            panic!("another act runs");
+        };
+        assert!(
+            !script.contains("PRINT-OF-SUBMIT"),
+            "another request has no prints"
+        );
+        let Decision::Act { script, .. } = desk.handle(&act_on(document, "act-1"), live_wiki)
+        else {
+            panic!("the card's act runs");
+        };
+        assert!(
+            script.contains("PRINT-OF-SUBMIT"),
+            "the card's act checks its prints"
+        );
+        for n in 0..MAX_SHOWN {
+            let Some(DescribeStep::Run(run)) =
+                desk.describe_run(&query("doc:7", &format!("open-{n}")))
+            else {
+                break;
+            };
+            desk.described(
+                &run,
+                r#"{"mismatch":false,"elements":[{"element":3,"role":"BUTTON","name":"Go","hidden":false,"print":"P"}]}"#,
+            );
+        }
+        let Some(DescribeStep::Run(full)) = desk.describe_run(&query("doc:7", "one-more")) else {
+            panic!("a new request is described");
+        };
+        assert_eq!(
+            desk.described(
+                &full,
+                r#"{"mismatch":false,"elements":[{"element":3,"role":"BUTTON","name":"Go","hidden":false,"print":"P"}]}"#,
+            ),
+            DescribeAnswer::Unavailable,
+            "a full store names nothing rather than drop an open card's check"
+        );
+        assert!(
+            matches!(
+                desk.describe_run(&query("doc:7", "open-0")),
+                Some(DescribeStep::Replay(DescribeAnswer::Elements { .. }))
+            ),
+            "an open card keeps what it showed"
+        );
+        assert_eq!(
+            act_result(r#"{"mismatch":false,"steps":0,"fault":"before","changed":true}"#),
+            ActReport::Refused {
+                code: "element_changed".to_owned()
+            }
+        );
+        assert_eq!(
+            desk.described(&run, r#"{"mismatch":true}"#),
+            DescribeAnswer::Unavailable
+        );
     }
 }

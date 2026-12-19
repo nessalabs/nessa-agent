@@ -146,7 +146,7 @@ function DecisionsFocus({
   const answer = () => {
     if (!live || blocked || picked === null) return
     const text = answerText(live.ask, { choice: picked, note })
-    if (text) void send(live, text)
+    if (text) void send(live, text, { choice: picked })
   }
   const sidebar = (
     <>
@@ -383,6 +383,15 @@ function DecisionDetail({
             <blockquote className="decisions-dialog-said">{outcome.text}</blockquote>
           ) : null}
           <ChangeAnswer sessionId={sessionId} decision={decision} />
+        </div>
+      ) : null}
+      {outcome.state === "returned" ? (
+        <div className="decisions-detail-banner" data-returned="">
+          <p className="decisions-detail-banner-head">
+            <b>You sent it back</b>
+            <span className="decisions-dialog-line">{dayAndTime(outcome.atMs, now)}</span>
+          </p>
+          <blockquote className="decisions-dialog-said">{outcome.reason}</blockquote>
         </div>
       ) : null}
       {outcome.state === "replaced" ? (

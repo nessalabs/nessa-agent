@@ -3,9 +3,18 @@ import { questionChoicesReady, questionFieldReady } from "../../../conversation"
 import type { QuestionChoice } from "./transcript"
 
 export type ViewerDraft =
-  | { readonly choice: number; readonly note?: string; readonly fromCall?: true }
+  | {
+      readonly choice: number
+      readonly note?: string
+      readonly fromCall?: true
+      readonly noting?: true
+    }
   | { readonly picks: readonly number[] }
-  | { readonly own: string; readonly fromCall?: true }
+  | {
+      readonly own: string
+      readonly fromCall?: true
+      readonly rethink?: true
+    }
   | { readonly none: true }
 
 export type SendOutcomeWord = "sent" | "not-asked" | "failed" | "unknown" | "unconfirmed"
@@ -21,12 +30,16 @@ export interface ViewerAnswered {
   readonly sessionId: string
   readonly agent: string
   readonly rows: readonly { readonly question: string; readonly answer: string }[]
+  readonly sentBack?: true
+  readonly against?: { readonly choice: number }
 }
 
 export interface ViewerHold {
   readonly sessionId: string
   readonly item: string
   readonly text: string
+  readonly returning?: true
+  readonly choice?: number
 }
 
 export interface ViewerState {
@@ -54,6 +67,8 @@ export interface ViewerState {
 export interface SentMessage {
   readonly id: string
   readonly text: string
+  readonly returning?: true
+  readonly choice?: number
 }
 
 export interface ViewerTarget {
@@ -86,6 +101,8 @@ export type ViewerEvent =
       readonly sessionId: string
       readonly item: string
       readonly text: string
+      readonly returning?: true
+      readonly choice?: number
       readonly listed: readonly WaitingDecision[]
     }
   | { readonly type: "unhold"; readonly item: string }
@@ -391,7 +408,26 @@ function answeredRows(
             answer: entryOf(state.messages, item)?.text ?? "",
           },
         ]
-  return { item, sessionId, agent: first.agent, rows }
+  const message = entryOf(state.messages, item)
+  const sentBack = message?.returning
+  const picked =
+    pages.length === 0 && !sentBack && !state.skips.includes(item)
+      ? message?.choice
+      : undefined
+  const against =
+    picked !== undefined &&
+    first.ask.choices[first.ask.recommended] !== undefined &&
+    picked !== first.ask.recommended
+      ? { choice: picked }
+      : undefined
+  return {
+    item,
+    sessionId,
+    agent: first.agent,
+    rows,
+    ...(sentBack ? { sentBack } : {}),
+    ...(against ? { against } : {}),
+  }
 }
 
 function pinned(state: ViewerState, listed: readonly WaitingDecision[]): ViewerState {
@@ -508,7 +544,13 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
         return state
       return {
         ...state,
-        held: { sessionId: event.sessionId, item: event.item, text: event.text },
+        held: {
+          sessionId: event.sessionId,
+          item: event.item,
+          text: event.text,
+          ...(event.returning ? { returning: true as const } : {}),
+          ...(event.choice === undefined ? {} : { choice: event.choice }),
+        },
       }
     }
     case "unhold":

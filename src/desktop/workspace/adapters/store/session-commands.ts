@@ -175,6 +175,7 @@ function deliver(
         ...(message.expectedAskId === undefined
           ? {}
           : { expectedAskId: message.expectedAskId }),
+        ...(message.returnsAsk ? { returnsAsk: true as const } : {}),
         ...(message.localImages?.length ? { images: message.localImages } : {}),
         ...(message.spoken ? { spoken: true as const } : {}),
         ...(message.artifact ? { artifact: message.artifact } : {}),
@@ -304,6 +305,7 @@ export function sendMessage({
   initiator,
   messageId,
   expectedAskId,
+  returnsAsk,
   spoken = false,
   selection,
   artifact,
@@ -316,6 +318,7 @@ export function sendMessage({
    */
   messageId?: string
   expectedAskId?: string
+  returnsAsk?: true
 } & (
   | { initiator: Initiator; text: string; spoken?: boolean; selection?: never }
   | { initiator: "person"; selection: ComposerSelection; text?: never; spoken?: never }
@@ -351,6 +354,7 @@ export function sendMessage({
       )
     const message: TurnMessage = {
       ...(expectedAskId === undefined ? {} : { expectedAskId }),
+      ...(returnsAsk ? { returnsAsk: true as const } : {}),
       ...(target ? { selection: target } : {}),
       ...(target && !team ? { selectionIntent: takesPick ? "pick" : "guard" } : {}),
       id: messageId ?? newId(),
@@ -796,6 +800,7 @@ function outcomeOf(reason: WorkspaceFailureReason): "refused" | "unknown" {
 function answer(
   sessionId: string,
   approvalId: string,
+  shownIn: ApprovalPlace,
   send: (dependencies: WorkspaceDependencies) => Promise<void>,
 ): WorkspaceCommand<Promise<AnswerOutcome>> {
   return async (dispatch, getState, dependencies) => {
@@ -804,7 +809,10 @@ function answer(
       (asked) => asked.id === approvalId,
     )
     // Only an approval on screen is answered: one a pane, the open overview or a list card shows.
-    if (!onScreen(state, sessionId) || !approval) return "not-asked"
+    const seen =
+      onScreen(state, sessionId) ||
+      (shownIn === "browser-tab" && approval?.browser !== undefined)
+    if (!seen || !approval) return "not-asked"
     // One answer to an approval at a time: a second waits until the first is refused.
     if (answering(answerOf(state, sessionId, approvalId), approvalId)) return "answering"
     const token = dependencies.newId()
@@ -825,12 +833,15 @@ function answer(
  * Who decided goes with it — the person at the window's controls, or an agent
  * — for the source's record of the decision.
  */
+export type ApprovalPlace = "chat" | "browser-tab"
+
 export function approve({
   sessionId,
   approvalId,
   scope = "once",
   initiator,
   optionId,
+  shownIn = "chat",
 }: {
   sessionId: string
   approvalId: string
@@ -838,8 +849,9 @@ export function approve({
   initiator: Initiator
   /** The option the person chose. Two of one choice stay distinct by this. */
   optionId: string
+  shownIn?: ApprovalPlace
 }): WorkspaceCommand<Promise<AnswerOutcome>> {
-  return answer(sessionId, approvalId, ({ workspace }) =>
+  return answer(sessionId, approvalId, shownIn, ({ workspace }) =>
     workspace.approve(sessionId, approvalId, scope, initiator, optionId),
   )
 }
@@ -957,14 +969,16 @@ export function deny({
   approvalId,
   initiator,
   optionId,
+  shownIn = "chat",
 }: {
   sessionId: string
   approvalId: string
   initiator: Initiator
   /** The option the person chose. */
   optionId: string
+  shownIn?: ApprovalPlace
 }): WorkspaceCommand<Promise<AnswerOutcome>> {
-  return answer(sessionId, approvalId, ({ workspace }) =>
+  return answer(sessionId, approvalId, shownIn, ({ workspace }) =>
     workspace.deny(sessionId, approvalId, initiator, optionId),
   )
 }

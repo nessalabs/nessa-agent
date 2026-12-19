@@ -1746,6 +1746,8 @@ export interface ConversationMessage {
   steeringOffset?: number
   /** Where the first listed part starts in the whole turn, when the view begins partway through it. The person's message and the parts before it are read with conversation.readEarlier. Absent when the turn is listed from its start. */
   startsAt?: ConversationPartPosition
+  /** This turn's last accepted plan: the plan as its agent left it, whatever came after, with running saying whether this turn still runs. Listed with the turn's end, so a turn whose start is on an earlier page carries it on the piece listed here, never on the earlier piece. Absent when the turn never set one or its last call cleared it. */
+  plan?: ConversationAgentPlan
 }
 /** A waiting input that may be removed before dispatch. */
 export interface ConversationPending {
@@ -1839,6 +1841,8 @@ export interface ConversationPermission {
   argumentsJson: string
   /** Present when the review answers itself if nobody does. Absent for a review that waits for a person, including an app review. */
   deadline?: ConversationPermissionDeadline
+  /** Present for a review of one of Nessa's browser tools: what it would read, open or do, as the gateway checks it. A surface words the card from this, never from argumentsJson. */
+  browser?: ConversationBrowserAsk
 }
 /** One review waiting on a person, as a view lists it: its key, who asked, and the start of the tool's name. A view never leaves one out for its size. Read what it shows with conversation.permissionReview, and offer no answer until that has loaded. */
 export interface ConversationReviewEntry {
@@ -1986,7 +1990,7 @@ export interface ConversationView {
   permissions: ConversationReviewEntry[]
   /** Recent tool states. */
   tools: ConversationTool[]
-  /** The agent's plan, as its newest accepted update_plan call on the nessa-agents server set it, however long ago. Those calls stay listed in tools (every tool part has its row); a reader draws them as this plan, not as steps. Sent whole, never given up for the view's size. Absent when the newest accepted call cleared the plan, when the plan is finished and a later turn the person started has begun, or before any. */
+  /** The plan the person is following now: the agent's newest accepted update_plan call on the nessa-agents server, while no later turn the person started has begun and it is not finished with nothing from its turn on running. Those calls stay listed in tools (every tool part has its row); a reader draws them as plans, not as steps. Sent whole, never given up for the view's size. Absent when the newest accepted call cleared the plan, when a later turn the person started has begun, when it is finished and nothing from its turn on runs, or before any. */
   plan?: ConversationAgentPlan
   /** Agent operation support. */
   capabilities: ConversationCapabilities
@@ -2322,8 +2326,17 @@ export interface OwnerAsk {
   background?: string
   /** What the agent did to get to the question, one line each, in order. */
   steps?: string[]
+  /** What the agent took for granted in asking, each with where it comes from. A client lists them so the person can say one is not true and send the ask back (Rethink). */
+  assumptions?: OwnerAskAssumption[]
   /** In a group's conversation, the person the ask is for: who started the turn that asked it. Only that person is shown it. Absent in a person's own conversation. */
   askedOf?: string
+}
+/** One thing an agent assumed when it asked. */
+export interface OwnerAskAssumption {
+  /** The assumption, in one line. */
+  text: string
+  /** guess when the agent supposed it; fact when it found it (a file, a setting, a log). */
+  basis: "guess" | "fact"
 }
 /** The access an agent asked to raise a chat to, and what approving allows. */
 export interface OwnerAskAccess {
@@ -2360,25 +2373,28 @@ export interface OwnerDecision {
   /** While it waits: when auto-pick sends the recommended choice for the owner, in Unix milliseconds. Absent when it will not: the agent did not allow it, the owner turned auto-pick off, or paused it. */
   autoPickDueAtMs?: number
 }
-/** How an ask stopped waiting: decided, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation. */
+/** How an ask stopped waiting: decided, returned to the agent by the person (Rethink) because the question rests on something that is not so, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation. */
 export const OwnerDecisionState = {
   Decided: "decided",
+  Returned: "returned",
   Replaced: "replaced",
   Withdrawn: "withdrawn",
 } as const
 export type OwnerDecisionState =
   (typeof OwnerDecisionState)[keyof typeof OwnerDecisionState]
-/** How an ask stopped waiting. A decided one carries the answer as text, choice when it names one, and settledBy; a replaced one carries by; a withdrawn one carries none of them. */
+/** How an ask stopped waiting. A decided one carries the answer as text, choice when it names one, and settledBy; a returned one carries the person's words as reason and settledBy; a replaced one carries by; a withdrawn one carries none of them. */
 export interface OwnerDecisionOutcome {
-  /** Decided, replaced or withdrawn. */
+  /** Decided, returned, replaced or withdrawn. */
   state: OwnerDecisionState
   /** The answer as sent, trimmed and cut on a character boundary to 1024 bytes. The whole message is in the conversation. */
   text?: string
+  /** Returned: the person's message sending it back, trimmed and cut on a character boundary to 1024 bytes. */
+  reason?: string
   /** Decided: index into the ask's choices of the one the message names, its label or its label then ". " and a note. Absent when the message is the owner's own words. */
   choice?: number
   /** Replaced: the askId of the ask that took its place. */
   by?: string
-  /** Decided: who settled it through decision.settle. chat is a message typed in the chat; pill and voice an answer naming its ask from the decision page or a voice call; auto_pick the recommended choice sent once the wait was over. */
+  /** Decided or returned: who settled it through decision.settle; only pill returns. chat is a message typed in the chat; pill and voice an answer naming its ask from the decision page or a voice call; auto_pick the recommended choice sent once the wait was over. */
   settledBy?: "chat" | "pill" | "voice" | "auto_pick"
   /** When it stopped waiting, in Unix milliseconds. */
   atMs: number
@@ -2481,6 +2497,8 @@ export interface ConversationSendParams {
   spoken?: boolean
   /** The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup. */
   expectedAskId?: string
+  /** With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup. */
+  returnsAsk?: true
   /** Refuse a new send or steer with selection_changed if this selection no longer matches. */
   expectedSelection?: ConversationExpectedSelection
 }
@@ -2553,6 +2571,8 @@ export interface ConversationReceiptParams {
   executionId?: string
   /** The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup. */
   expectedAskId?: string
+  /** With expectedAskId: the message sends that question back to the agent (Rethink) instead of answering it, and the decision is recorded as returned with the message as its reason. Only a person's answer from the decision page may; refused without expectedAskId. Repeat it on retries and receipt lookup. */
+  returnsAsk?: true
   /** Original submit or steer text. Required for those operations, omitted for create and stop. */
   text?: string
   /** Original submit or steer images, in attachment order. Omitted means an empty list, the same fingerprint as a send that carried none. */
@@ -2956,6 +2976,72 @@ export interface ConversationPart {
 export const ConversationPermissionAsk = { Tool: "tool", Message: "message" } as const
 export type ConversationPermissionAsk =
   (typeof ConversationPermissionAsk)[keyof typeof ConversationPermissionAsk]
+/** What a browser review asks. site is the site a remembered allow would cover, exactly as the gateway saves it. sites lists, for browser_tabs, the sites whose tabs the agent would see. tab and document name the tab and the page the step is checked against. url is the page browser_navigate would open, without query or fragment. steps are browser_act's steps in order. */
+export interface ConversationBrowserAsk {
+  /** The browser tool asked for. */
+  tool: ConversationBrowserTool
+  /** The site a remembered allow would cover. */
+  site?: string
+  /** For browser_tabs: the sites whose tabs would be shown. */
+  sites?: string[]
+  /** The tab the step is about. */
+  tab?: string
+  /** The page the step is checked against. */
+  document?: string
+  /** For browser_navigate and browser_act: the effect's request id, under which the host keeps what the card showed. */
+  request?: string
+  /** For browser_navigate: the page to open, without query or fragment. */
+  url?: string
+  /** For browser_act: the steps, in order. */
+  steps?: ConversationBrowserStep[]
+  /** For browser_read, browser_screenshot and browser_tabs: the tabs the agent would be shown, as the gateway's tab listing gives them. */
+  tabs?: ConversationBrowserTab[]
+  /** Tabs the agent would also be shown that tabs leaves out. */
+  tabsOmitted?: number
+}
+/** One tab a browser card shows: its cleaned title, at most 120 characters, and its site. */
+export interface ConversationBrowserTab {
+  /** The tab's cleaned title, clipped. */
+  title: string
+  /** The tab's site. */
+  site: string
+}
+/** One of Nessa's browser tools. */
+export const ConversationBrowserTool = {
+  BrowserTabs: "browser_tabs",
+  BrowserRead: "browser_read",
+  BrowserScreenshot: "browser_screenshot",
+  BrowserNavigate: "browser_navigate",
+  BrowserAct: "browser_act",
+} as const
+export type ConversationBrowserTool =
+  (typeof ConversationBrowserTool)[keyof typeof ConversationBrowserTool]
+/** One browser_act step. element is the element number from the agent's last read. text is what would be typed or chosen, at most 120 characters, omitted counting the characters left out. key is the key a press sends. deltaY is a scroll's pixels, positive down. */
+export interface ConversationBrowserStep {
+  /** What the step does. */
+  kind: ConversationBrowserStepKind
+  /** The element number from the last read. */
+  element?: number
+  /** What would be typed or chosen, clipped. */
+  text?: string
+  /** Characters of text left out. */
+  omitted?: number
+  /** The key a press sends. */
+  key?: string
+  /** A scroll's pixels, positive down. */
+  deltaY?: number
+}
+/** What a browser_act step does. */
+export const ConversationBrowserStepKind = {
+  Click: "click",
+  Type: "type",
+  Press: "press",
+  Scroll: "scroll",
+  Select: "select",
+  WaitForLoad: "waitForLoad",
+} as const
+export type ConversationBrowserStepKind =
+  (typeof ConversationBrowserStepKind)[keyof typeof ConversationBrowserStepKind]
 /** Who asked for a review: the conversation's agent (harness), or an MCP App (app), asking to call a tool of its own server or to send a message as the person (ask). The agent's approval mode never applies to an app's review. */
 export const ConversationPermissionOriginKind = {
   Harness: "harness",

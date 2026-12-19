@@ -99,7 +99,7 @@ mod leases;
 mod manager;
 mod message_commit_clock;
 mod notes;
-mod plans;
+pub(crate) mod plans;
 mod turn_outcomes;
 pub use committed_changes::{ChangeWatchError, ChangeWatchState, CommittedChangeWatch};
 pub(crate) mod records;

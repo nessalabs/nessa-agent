@@ -814,7 +814,10 @@ fn context(
         ));
     }
     if let Some(settle) = ask.request.settle {
-        let mut fields = vec![("actor", string(settle.actor.as_str()))];
+        let mut fields = vec![
+            ("actor", string(settle.actor.as_str())),
+            ("kind", string(settle.kind.as_str())),
+        ];
         if let Some(pick) = settle.auto_pick {
             let mut facts = vec![
                 (

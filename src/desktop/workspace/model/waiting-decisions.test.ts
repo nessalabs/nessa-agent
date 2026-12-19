@@ -5,9 +5,11 @@ import {
   answerText,
   decisionsByAgent,
   optionFacts,
+  questionsWaitingIn,
+  stakesOf,
   waitingDecisions,
 } from "./waiting-decisions"
-import type { OwnerAsk } from "./workspace-index"
+import type { OwnerAsk, OwnerAskChoice, SessionStatus } from "./workspace-index"
 
 const ask = (askId: string, extra: Partial<OwnerAsk> = {}): OwnerAsk => ({
   askId,
@@ -101,4 +103,97 @@ it("compares options only on the facts the agent gave, and undo only when it dif
       }),
     ),
   ).toEqual(["consequence", "pros", "cons", "effort"])
+})
+
+const statuses: readonly SessionStatus[] = ["running", "needs-you", "idle"]
+const undos: readonly (OwnerAskChoice["undo"] | "none")[] = [
+  "easy",
+  "costly",
+  "no",
+  undefined,
+  "none",
+]
+
+const stands = statuses.flatMap((status) =>
+  undos.flatMap((undo) => [1, 2].map((at) => ({ status, undo, at }))),
+)
+
+it("[DPILL-012|test|blocked-and-irreversible-first] [DPILL-012|test|blocked-before-running] [DPILL-012|test|oldest-first-within] orders every pair and triple of asks by stakes, then oldest first", () => {
+  const shapes = stands.flatMap((one) =>
+    stands.flatMap((two) => [
+      [one, two],
+      ...stands.slice(0, 12).map((three) => [one, two, three]),
+    ]),
+  )
+  for (const shape of shapes) {
+    const sessions = shape.map((stand, at) =>
+      summary(`s${at}`, "c", stand.at, stand.status === "idle" ? "idle" : "needs-you", {
+        ...(stand.status === "running" ? { running: true as const } : {}),
+        ask: ask(`a${at}`, {
+          choices: [
+            {
+              label: "Ship",
+              consequence: "It goes out.",
+              ...(stand.undo && stand.undo !== "none" ? { undo: stand.undo } : {}),
+            },
+            { label: "Wait", consequence: "It waits.", undo: "easy" },
+          ],
+          recommended: stand.undo === "none" ? -1 : 0,
+        }),
+      }),
+    )
+    const queue = waitingDecisions(sessions)
+    expect(queue).toHaveLength(shape.length)
+    const expected = (index: number) => {
+      const stand = shape[index]
+      if (stand.status === "running") return 3
+      return stand.undo === "no" ? 0 : 1
+    }
+    for (const decision of queue)
+      expect(stakesOf(decision)).toBe(expected(Number(decision.sessionId.slice(1))))
+    for (let at = 1; at < queue.length; at += 1) {
+      const before = queue[at - 1]
+      const after = queue[at]
+      const order =
+        stakesOf(before) - stakesOf(after) || before.askedAtMs - after.askedAtMs
+      expect(order).toBeLessThanOrEqual(0)
+      if (order === 0)
+        expect(Number(before.sessionId.slice(1))).toBeLessThan(
+          Number(after.sessionId.slice(1)),
+        )
+    }
+  }
+})
+
+it("[DSCR-006|test|rule-basis-read-live] puts a rule question after the asks that hold up an agent, before those that do not", () => {
+  const rule = ask("rule", { kind: "rule" })
+  const blocked = (id: string, extra: Parameters<typeof summary>[4]) =>
+    summary(id, "c", 1, "needs-you", extra)
+  const queue = waitingDecisions([
+    blocked("calm", { running: true, ask: ask("calm") }),
+    blocked("rule", { ask: rule }),
+    blocked("urgent", { ask: ask("urgent") }),
+  ])
+  expect(queue.map((each) => each.sessionId)).toEqual(["urgent", "rule", "calm"])
+  expect(queue.map(stakesOf)).toEqual([1, 2, 3])
+})
+
+it("[DSCR-009|test|overview] counts each waiting question in a project once, two in one chat as two and pages of one question as one", () => {
+  const row = (sessionId: string, item: string, channelId = "p") => ({
+    sessionId,
+    item,
+    channelId,
+  })
+  expect(
+    questionsWaitingIn(
+      [
+        row("c1", "q1"),
+        row("c1", "q2"),
+        row("c1", "q2"),
+        row("c2", "q3"),
+        row("c3", "q4", "other"),
+      ],
+      "p",
+    ),
+  ).toBe(3)
 })

@@ -15,6 +15,7 @@ import "./plan-in-chat.css"
 
 const FOLDED_STEPS = 5
 const SEEN_HEIGHT = 48
+const NEAR_SHARE = 0.5
 
 type Travel = (row: HTMLElement) => void
 
@@ -39,6 +40,14 @@ function seenEnough(entry: IntersectionObserverEntry): boolean {
   )
 }
 
+function scrollRoot(element: HTMLElement): HTMLElement | null {
+  for (let at = element.parentElement; at; at = at.parentElement) {
+    const overflow = getComputedStyle(at).overflowY
+    if (overflow === "auto" || overflow === "scroll") return at
+  }
+  return null
+}
+
 export function PlanSightingProvider({ children }: { children: ReactNode }) {
   const [sighting, dispatch] = useReducer(sightPlan, noSighting)
   const shown = useRef<{
@@ -56,6 +65,39 @@ export function PlanSightingProvider({ children }: { children: ReactNode }) {
         const card = ++counter.current
         let seenAt = -1
         let sight: IntersectionObserver | null = null
+        let inView: boolean | null = null
+        let near: boolean | null = null
+        const report = () => {
+          if (inView === null || near === null) return
+          dispatch({
+            kind: "observed",
+            card,
+            place: inView ? "seen" : near ? "near" : "far",
+          })
+        }
+        const root = scrollRoot(element)
+        const frame = root ?? element.ownerDocument.documentElement
+        let nearby: IntersectionObserver | null = null
+        let band = -1
+        const watchNear = (height: number) => {
+          const margin = Math.round(height * NEAR_SHARE)
+          if (margin === band) return
+          band = margin
+          nearby?.disconnect()
+          nearby = new IntersectionObserver(
+            (entries) => {
+              const entry = entries.at(-1)
+              if (!entry) return
+              near = entry.isIntersecting
+              report()
+            },
+            { root, rootMargin: `${margin}px 0px ${margin}px 0px`, threshold: 0 },
+          )
+          nearby.observe(element)
+        }
+        const framed = new ResizeObserver(() => watchNear(frame.clientHeight))
+        watchNear(frame.clientHeight)
+        framed.observe(frame)
         const watch = (height: number) => {
           const at = height > 0 ? Math.min(1, SEEN_HEIGHT / height) : 1
           if (at === seenAt) return
@@ -64,7 +106,9 @@ export function PlanSightingProvider({ children }: { children: ReactNode }) {
           sight = new IntersectionObserver(
             (entries) => {
               const entry = entries.at(-1)
-              if (entry) dispatch({ kind: "observed", card, inView: seenEnough(entry) })
+              if (!entry) return
+              inView = seenEnough(entry)
+              report()
             },
             { threshold: [0, Math.max(0, at - 0.001), at, 1] },
           )
@@ -78,7 +122,9 @@ export function PlanSightingProvider({ children }: { children: ReactNode }) {
         sized.observe(element)
         const stop = () => {
           sized.disconnect()
+          framed.disconnect()
           sight?.disconnect()
+          nearby?.disconnect()
         }
         shown.current = { element, card, stop }
         dispatch({ kind: "drawn", card })
@@ -135,19 +181,22 @@ export function PlanInChat({
   sessionId: string
   executionId: string
 }) {
-  const plan = useRememberedTranscript(sessionId)?.plan
+  const transcript = useRememberedTranscript(sessionId)
+  const live = transcript?.plan?.executionId === executionId ? transcript.plan : undefined
+  const plan = live ?? transcript?.plans?.find((each) => each.executionId === executionId)
   const channel = useContext(ChannelContext)
-  const shows = plan?.executionId === executionId
+  const tracked = live !== undefined && channel !== null
   const attach = useCallback(
     (element: HTMLDivElement | null) =>
-      element && channel ? channel.track(element) : undefined,
-    [channel],
+      element && tracked && channel ? channel.track(element) : undefined,
+    [channel, tracked],
   )
-  if (!plan || !shows) return null
+  if (!plan || plan.steps.length === 0) return null
   return (
     <div
       className="workspace-plan"
-      data-plan-in-chat=""
+      data-plan-in-chat={executionId}
+      data-plan-live={live ? "" : undefined}
       ref={attach}
       role="group"
       aria-label="Plan"

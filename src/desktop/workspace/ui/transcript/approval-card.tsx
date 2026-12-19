@@ -22,6 +22,8 @@ import {
   approvalReason,
 } from "./approval-request"
 import { Saying, shownJson, shownName } from "./said"
+import { BrowserApprovalBody, BrowserApprovalHead } from "./browser-approval"
+import { AgentMark } from "../../../../onboarding/ui/agent-mark"
 
 /** The last stretch of a deadline, when its ring says what it will do. */
 const endingSeconds = 10
@@ -89,17 +91,31 @@ export const ApprovalCard = memo(function ApprovalCard({
       <div className="workspace-approval-top">
         <div className="workspace-approval-head">
           <span className="workspace-approval-mark" aria-hidden="true">
-            <DesktopIcon name="needsYou" />
+            {approval.browser ? (
+              <AgentMark id={agentOf(model)} name={agentName(agentOf(model))} />
+            ) : (
+              <DesktopIcon name="needsYou" />
+            )}
           </span>
           <span className="workspace-approval-head-words">
-            <Saying said={approvalHead(approval, agentName(agentOf(model)))} />
+            {approval.browser ? (
+              <BrowserApprovalHead
+                review={approval.id}
+                ask={approval.browser}
+                agent={agentName(agentOf(model))}
+              />
+            ) : (
+              <Saying said={approvalHead(approval, agentName(agentOf(model)))} />
+            )}
           </span>
         </div>
         {approval.deadline ? <DeadlineRing deadline={approval.deadline} /> : null}
       </div>
       {/* The agent's own title for a command says again what the trace above
           and the command below say; an app's says what it will do for it. */}
-      {approval.origin.kind === "agent" || repeatsCommand(approval, gist) ? null : (
+      {approval.origin.kind === "agent" ||
+      approval.browser ||
+      repeatsCommand(approval, gist) ? null : (
         <p className="workspace-approval-reason">
           <Saying said={approvalReason(approval)} />
         </p>
@@ -122,6 +138,8 @@ export const ApprovalCard = memo(function ApprovalCard({
             Try again
           </button>
         </p>
+      ) : approval.browser ? (
+        <BrowserApprovalBody review={approval.id} ask={approval.browser} />
       ) : gist ? (
         <ApprovalScript command={approval.command} gist={gist} />
       ) : (
@@ -137,6 +155,7 @@ export const ApprovalCard = memo(function ApprovalCard({
       ) : null}
       <ApprovalActions
         options={approval.options}
+        alwaysNamed={approval.browser !== undefined}
         // Not before all of what it allows is shown (`Approval.loading`).
         disabled={waiting || !shownWhole(approval)}
         onAnswer={(option) =>

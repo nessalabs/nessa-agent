@@ -195,7 +195,7 @@ export default story(
 
 async function assertReportLineLayout(page: Page, line: Locator, abort: AbortSignal) {
   const restore = page.viewportSize()
-  for (const width of [360, 1000]) {
+  for (const width of [320, 1000]) {
     await page.setViewportSize({ width, height: 700 })
     let previous = ""
     const box = await waitFor(
@@ -241,7 +241,7 @@ async function assertReportLineLayout(page: Page, line: Locator, abort: AbortSig
       `the pill and verb overflow the line ${at}`,
     )
     assert.ok(box.line.right <= box.pane.right + 1, `the line overflows the pane ${at}`)
-    if (width === 360)
+    if (width === 320)
       assert.ok(
         box.who.top >= box.label.bottom - 1 && box.line.height <= box.lineHeight * 2 + 2,
         `narrow, the pill did not sit below the label in two lines ${at}`,

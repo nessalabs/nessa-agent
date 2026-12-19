@@ -1,4 +1,5 @@
 import type { ArtifactAsk } from "./artifacts"
+import type { BrowserAnswered, BrowserAsk, BrowserTool } from "./browser-ask"
 import type { RetryCaption } from "./retry"
 import type { AgentPlan } from "./agent-plan"
 import type { ModelControl, ModelAttempt, ModelSelection } from "./model-choice"
@@ -59,6 +60,11 @@ export interface StepPart {
   readonly diff?: StepDiff
   readonly steps?: readonly StepPart[]
   readonly stepsCut?: boolean
+  readonly browser?: {
+    readonly tool: BrowserTool
+    readonly answered: BrowserAnswered
+    readonly site?: string
+  }
 }
 
 export type Part =
@@ -71,7 +77,6 @@ export type Part =
       )[]
     }
   | StepPart
-  | { readonly kind: "plan"; readonly executionId: string }
   | { readonly kind: "code"; readonly code: string }
   | { readonly kind: "list"; readonly items: readonly string[] }
   /**
@@ -239,6 +244,7 @@ export interface TurnMessage {
   readonly observedInput?: string | null
   readonly delivery?: Delivery
   readonly expectedAskId?: string
+  readonly returnsAsk?: true
   readonly selection?: ModelSelection
   readonly selectionIntent?: "guard" | "pick" | "retry"
   readonly attempt?: ModelAttempt
@@ -258,6 +264,7 @@ export interface TurnMessage {
    * (`ui/transcript/tool-steps.tsx`).
    */
   readonly working?: true
+  readonly plan?: string
   /**
    * Set on the person's message while the source holds it waiting, not yet
    * a turn (no agent free for it, say). Absent once it is one.
@@ -492,6 +499,7 @@ export interface Approval {
   readonly ask: ApprovalAsk
   /** Present when this review answers itself if nobody does. */
   readonly deadline?: ApprovalDeadline
+  readonly browser?: BrowserAsk
 }
 
 /** Whether `approval` offers `choice`. A button and an answer both ask this. */
@@ -565,8 +573,8 @@ export interface Activity {
 
 export interface Transcript {
   readonly modelControl?: ModelControl
-  /** The agent's plan, as the gateway read it from its newest accepted `update_plan` call. */
   readonly plan?: AgentPlan
+  readonly plans?: readonly AgentPlan[]
   readonly sessionId: string
   readonly messages: readonly Message[]
   readonly activity: Activity | null

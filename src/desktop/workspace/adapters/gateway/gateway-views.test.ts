@@ -10,6 +10,7 @@ import { describe, expect, it } from "vitest"
 import { appWidget } from "../../../widgets/app/model/app-ref"
 import { fixtureListing } from "../in-memory/fixture-catalog"
 import { messageText, shownWhole, type TurnMessage } from "../../model/transcript"
+import { waitingDecisions } from "../../model/waiting-decisions"
 import {
   approvalId,
   askFrom,
@@ -210,7 +211,7 @@ describe("a conversation view as a transcript", () => {
     ).toBeUndefined()
   })
 
-  it("marks once at the end of each attempt that called the plan tool, whatever the call or the plan, so the parts around it never move", () => {
+  it("names the attempt whose plan each reply ends with, as its message carries it, and draws no plan call as a step", () => {
     const planCall = (
       toolId: string,
       executionId: string,
@@ -233,10 +234,18 @@ describe("a conversation view as a transcript", () => {
         view("c", {
           transcriptState: "complete",
           messages: [
-            turn({ executionId: "e1", turn: 0, parts: [toolPart("a", 0)] }),
+            turn({
+              executionId: "e1",
+              turn: 0,
+              parts: [toolPart("a", 0)],
+              ...(shown
+                ? { plan: { ...shown, executionId: "e1", version: "e1/1" } }
+                : {}),
+            }),
             turn({
               executionId: "e2",
               turn: 1,
+              ...(shown ? { plan: shown } : {}),
               parts: [
                 textPart("Starting", 0, "m"),
                 toolPart("b", 1),
@@ -258,18 +267,22 @@ describe("a conversation view as a transcript", () => {
         1,
         at,
         GATEWAY_NOW_MS,
-      ).messages.map((message) =>
-        message.parts.map((part) =>
-          part.kind === "plan" ? `plan:${part.executionId}` : part.kind,
-        ),
-      )
+      ).messages.map((message) => [
+        message.role === "agent" ? (message.plan ?? null) : null,
+        ...message.parts.map((part) => part.kind),
+      ])
     const withPlan = partsFor(plan)
-    expect(withPlan.flat().filter((kind) => kind.startsWith("plan"))).toEqual([
-      "plan:e1",
-      "plan:e2",
+    expect(withPlan).toEqual([
+      [null, "text"],
+      ["e1"],
+      [null, "text"],
+      ["e2", "text", "step"],
     ])
-    expect(withPlan.at(-1)).toEqual(["text", "step", "plan:e2"])
-    expect(partsFor(undefined)).toEqual(withPlan)
+    expect(partsFor(undefined)).toEqual([
+      [null, "text"],
+      [null, "text"],
+      [null, "text", "step"],
+    ])
   })
 
   it("names the step its cloud machine is on instead of Thinking, and puts a finished one on the reply it waited for", () => {
@@ -812,7 +825,6 @@ describe("a conversation view as a transcript", () => {
         ],
       },
       { kind: "text", text: " Jumps.", messageId: "m1" },
-      { kind: "plan", executionId: "e1" },
     ])
   })
 
@@ -1797,6 +1809,39 @@ describe("a list row as a summary", () => {
       { model, waitingOnPerson: false, onWindowClock: (ms) => ms },
     )
     expect(sameSummary(said, next)).toBe(false)
+  })
+
+  it("[DPILL-012|test|blocked-before-running] keeps an asking agent's running turn, so the queue puts a blocked agent's ask first", () => {
+    const model = { provider: "anthropic", modelId: "claude-opus-5" }
+    const ask = (askId: string) => ({
+      askId,
+      question: "Ship it?",
+      choices: [
+        { label: "Ship", consequence: "It goes out.", undo: "no" as const },
+        { label: "Wait", consequence: "It waits." },
+      ],
+      recommended: 0,
+      reason: "Checks passed.",
+      askedAtMs: 5,
+    })
+    const listed = (id: string, running: boolean, updatedAtMs: number) => ({
+      ...summaryFrom(row(id, { running, ask: ask(id.repeat(32)), updatedAtMs }), {
+        model,
+        waitingOnPerson: false,
+        onWindowClock: (ms: number) => ms,
+      }),
+      revision: 1,
+    })
+    const working = listed("a", true, 1)
+    const blocked = listed("b", false, 2)
+    expect(working).toMatchObject({ status: "needs-you", running: true })
+    expect(blocked).not.toHaveProperty("running")
+    expect(sameSummary(working, { ...working, running: undefined })).toBe(false)
+    const queue = waitingDecisions([working, blocked])
+    expect(queue.map((each) => [each.sessionId, each.blocking])).toEqual([
+      ["b", true],
+      ["a", false],
+    ])
   })
 })
 

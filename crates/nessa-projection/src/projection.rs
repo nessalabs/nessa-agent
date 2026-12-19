@@ -40,7 +40,7 @@ use nessa_sdk::application::agent_execution::{
     executions::{ExecutionEvent, ExecutionUpdate, SubmissionMode},
     sessions::{
         CommittedSession, CommittedStatus, CurrentLease, CurrentLeaseState, InvocationRecord,
-        LeaseRecord, SessionSnapshot,
+        LeaseRecord, PlanRecord, SessionSnapshot,
     },
 };
 use nessa_sdk::domain::agent_execution::leases::{
@@ -351,6 +351,7 @@ pub struct Projection {
     /// as `update_plan` recorded it. Read into [`ConversationView::plan`]
     /// when the view is read; the projection never makes one.
     plan: Option<SavedPlan>,
+    turn_plans: HashMap<String, TurnPlan>,
     /// Each turn's budget refusal, as the leader recorded it on the turn
     /// ([`SessionSnapshot::turn_outcomes`]), by execution id.
     budget_refusals: HashMap<String, ConversationBudgetExhausted>,
@@ -369,13 +370,62 @@ struct SavedPlan {
     superseded: bool,
 }
 
+#[derive(Clone, Debug)]
+struct TurnPlan {
+    sequence: u64,
+    steps: Vec<ConversationPlanStep>,
+}
+
+fn plan_steps(record: &PlanRecord) -> Option<Vec<ConversationPlanStep>> {
+    let value = serde_json::from_str::<serde_json::Value>(record.steps.as_str()).ok()?;
+    checked(serde_json::json!({ "steps": value })).ok()
+}
+
+fn turn_plan(execution_id: &str, plan: &TurnPlan) -> ConversationAgentPlan {
+    ConversationAgentPlan {
+        version: format!("{execution_id}/{}", plan.sequence),
+        execution_id: execution_id.to_owned(),
+        steps: plan.steps.clone(),
+        running: false,
+    }
+}
+
+fn plans_running(messages: &mut [ConversationMessage]) {
+    for message in messages {
+        let running = matches!(
+            message.status,
+            ConversationMessageStatus::Running | ConversationMessageStatus::Queued
+        );
+        if let Some(plan) = &mut message.plan {
+            plan.running = running;
+        }
+    }
+}
+
+fn turn_plans(snapshot: &SessionSnapshot) -> HashMap<String, TurnPlan> {
+    snapshot
+        .earlier_plans
+        .iter()
+        .chain(snapshot.plan.as_ref())
+        .filter_map(|record| {
+            let steps = plan_steps(record).filter(|steps| !steps.is_empty())?;
+            Some((
+                record.turn.as_str().to_owned(),
+                TurnPlan {
+                    sequence: record.sequence,
+                    steps,
+                },
+            ))
+        })
+        .collect()
+}
+
 /// The history's plan, with whether a turn the person started came after
 /// its own: the turns are read from the newest back to the plan's, and
 /// stop at the first such turn.
 fn saved_plan(snapshot: &SessionSnapshot) -> Option<SavedPlan> {
     let record = snapshot.plan.as_ref()?;
-    let value = serde_json::from_str::<serde_json::Value>(record.steps.as_str()).ok()?;
-    let steps = checked(serde_json::json!({ "steps": value })).ok()?;
+    let steps = plan_steps(record)?;
     let superseded = snapshot
         .invocations
         .iter()
@@ -1063,6 +1113,7 @@ impl Projection {
                 .unwrap_or_default(),
             tool_rows: HashMap::new(),
             plan: snapshot.and_then(saved_plan),
+            turn_plans: snapshot.map_or_else(HashMap::new, turn_plans),
             budget_refusals: snapshot.map_or_else(HashMap::new, budget_refusals),
             person_turns: HashSet::new(),
             view: ConversationView {
@@ -1561,6 +1612,7 @@ impl Projection {
             steering_target: None,
             status: ConversationMessageStatus::Running,
             error: None,
+            plan: self.turn_plans.get(id).map(|plan| turn_plan(id, plan)),
         });
         self.view.messages.len() - 1
     }
@@ -2233,8 +2285,6 @@ impl Projection {
         }
     }
 
-    /// The plan to show beside `messages`: none when the call cleared it, or
-    /// when it is finished and a turn the person started came after its own.
     /// A steering message or a turn sent again carries on a turn already
     /// listed, so it is not a later one.
     fn plan_view(&self, messages: &[ConversationMessage]) -> Option<ConversationAgentPlan> {
@@ -2250,15 +2300,15 @@ impl Projection {
             || after
                 .iter()
                 .any(|message| self.person_turns.contains(&message.execution_id));
-        if finished(&plan.steps) && later {
-            return None;
-        }
         let running = messages[from.unwrap_or(0)..].iter().any(|message| {
             matches!(
                 message.status,
                 ConversationMessageStatus::Running | ConversationMessageStatus::Queued
             )
         });
+        if later || (finished(&plan.steps) && !running) {
+            return None;
+        }
         Some(ConversationAgentPlan {
             version: format!("{}/{}", plan.execution_id, plan.sequence),
             execution_id: plan.execution_id.clone(),
@@ -2439,6 +2489,7 @@ impl Projection {
     ) -> ConversationView {
         let mut view = self.view.clone();
         view.plan = self.plan_view(&view.messages);
+        plans_running(&mut view.messages);
         if let Some(change) = change {
             let digest = Sha256::digest(
                 format!(
@@ -2583,6 +2634,7 @@ pub fn agent_review(review: &PendingReview) -> Option<ConversationPermission> {
         arguments_json: content.arguments_json().into(),
         origin: ConversationPermissionOrigin::Harness,
         ask: ConversationPermissionAsk::Tool,
+        browser: None,
         // The live owner holds it, so its deadline is that worker's promise.
         deadline: content
             .deadline()
@@ -2871,6 +2923,7 @@ fn input_fits_a_page(conversation_id: &str, message: &ConversationMessage) -> bo
     input.parts.clear();
     input.retained_text = 0;
     input.starts_at = None;
+    input.plan = None;
     page.messages.push(input);
     encoded_len(&page) <= MAX_VIEW_BYTES
 }
@@ -2923,6 +2976,7 @@ pub fn earlier_turns(
     let restarted = unfinished_not_live(snapshot, live);
     let mut points = steering_points(records);
     let refusals = budget_refusals(snapshot);
+    let plans = turn_plans(snapshot);
     let mut base = Projection::new(
         conversation_id.to_owned(),
         ConversationCapabilities::read_only(),
@@ -2966,6 +3020,9 @@ pub fn earlier_turns(
             projection
                 .budget_refusals
                 .insert(id.to_owned(), refusal.clone());
+        }
+        if let Some(plan) = plans.get(id).filter(|_| to.is_none()) {
+            projection.turn_plans.insert(id.to_owned(), plan.clone());
         }
         projection.record(record, restarted.contains(id));
         let view = projection.read();

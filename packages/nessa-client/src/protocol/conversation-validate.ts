@@ -1551,10 +1551,37 @@ function ownerAsk(value: unknown): OwnerAsk {
       ? { background: multiline(ask, "background", shapeBytes("OwnerAsk", "background")) }
       : {}),
     ...(Object.hasOwn(ask, "steps") ? { steps: lines(ask, "steps", 6) } : {}),
+    ...(Object.hasOwn(ask, "assumptions") ? { assumptions: assumptions(ask) } : {}),
     ...(Object.hasOwn(ask, "askedOf")
       ? { askedOf: text(ask, "askedOf", 256, false) }
       : {}),
   }
+}
+
+function assumptions(ask: Record<string, unknown>): NonNullable<OwnerAsk["assumptions"]> {
+  const most = productShape("OwnerAsk")?.properties?.assumptions?.maxItems
+  if (most === undefined) throw new Error("OwnerAsk.assumptions has no count bound")
+  return items(ask, "assumptions", most).map((assumption) => {
+    const basis = word(assumption, "basis", ["guess", "fact"] as const)
+    if (basis === undefined) throw new Error("Invalid conversation assumption basis")
+    return {
+      text: text(assumption, "text", shapeBytes("OwnerAskAssumption", "text"), false),
+      basis,
+    }
+  })
+}
+
+export function decisionWordsKept(words: string, kind: "decided" | "returned"): string {
+  const bound = shapeBytes(
+    "OwnerDecisionOutcome",
+    kind === "returned" ? "reason" : "text",
+  )
+  const said = words.trim()
+  const bytes = utf8.encode(said)
+  if (bytes.length <= bound) return said
+  let end = bound
+  while (end > 0 && (bytes[end] & 0xc0) === 0x80) end -= 1
+  return new TextDecoder().decode(bytes.subarray(0, end))
 }
 
 function shapeBytes(shape: string, field: string): number {
@@ -1653,6 +1680,20 @@ export function pauseAutoPickApplied(value: unknown): boolean {
  * a choice the ask has; a replaced one names a different ask that took its
  * place. An ask listed twice is refused: the list is keyed by ask.
  */
+function settlerOf(
+  outcome: Record<string, unknown>,
+): "chat" | "pill" | "voice" | "auto_pick" {
+  const settledBy = outcome.settledBy
+  if (
+    settledBy !== "chat" &&
+    settledBy !== "pill" &&
+    settledBy !== "voice" &&
+    settledBy !== "auto_pick"
+  )
+    throw new Error("Invalid conversation decision settledBy")
+  return settledBy
+}
+
 export function conversationDecisions(value: unknown): ConversationDecisionsResult {
   const item = record(value)
   const seen = new Set<string>()
@@ -1677,15 +1718,9 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
     const outcome = record(entry.outcome)
     const atMs = time(outcome, "atMs")
     if (outcome.state === "decided") {
-      if (outcome.by !== undefined) throw new Error("Invalid conversation decision")
-      const settledBy = outcome.settledBy
-      if (
-        settledBy !== "chat" &&
-        settledBy !== "pill" &&
-        settledBy !== "voice" &&
-        settledBy !== "auto_pick"
-      )
-        throw new Error("Invalid conversation decision settledBy")
+      if (outcome.by !== undefined || outcome.reason !== undefined)
+        throw new Error("Invalid conversation decision")
+      const settledBy = settlerOf(outcome)
       const said = text(outcome, "text", 1024)
       const choice = outcome.choice
       if (
@@ -1712,8 +1747,20 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
         },
       }
     }
+    if (outcome.state === "returned") {
+      if (
+        outcome.text !== undefined ||
+        outcome.choice !== undefined ||
+        outcome.by !== undefined
+      )
+        throw new Error("Invalid conversation decision")
+      const settledBy = settlerOf(outcome)
+      const reason = text(outcome, "reason", shapeBytes("OwnerDecisionOutcome", "reason"))
+      return { ask, outcome: { state: "returned", reason, settledBy, atMs } }
+    }
     if (outcome.state === "replaced") {
       if (
+        outcome.reason !== undefined ||
         outcome.text !== undefined ||
         outcome.choice !== undefined ||
         outcome.settledBy !== undefined
@@ -1726,6 +1773,7 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
     }
     if (outcome.state === "withdrawn") {
       if (
+        outcome.reason !== undefined ||
         outcome.text !== undefined ||
         outcome.choice !== undefined ||
         outcome.by !== undefined ||

@@ -4,20 +4,21 @@ use async_trait::async_trait;
 use nessa_auth::domain::OwnerRef;
 use nessa_protocol::conversation::domain::ConversationApprovalMode;
 use nessa_sdk::application::agent_execution::permissions::{IdlePermissionRules, PermissionRules};
-use serde_json::{json, Value};
+use serde_json::Value;
 use tokio::sync::watch;
 
-use super::browser_card::{ask_browser_card, BrowserCard};
+use super::browser_card::{ask_browser_card, browser_tool, BrowserCard};
 use super::ConversationService;
 use crate::application::app_reviews::ReviewAsk;
 use crate::application::{
-    load_conversation, perform_browser_tool, AgentToolSource, BrowserAnswer, BrowserAudit,
-    BrowserCardAnswer, BrowserPolicyEvaluator, BrowserPorts, BrowserReadBridge, BrowserReadReview,
-    BrowserTurn, ChatAccessNow, ConversationCaller, ConversationError, ConversationFuture,
-    ConversationRepository, ReadReviewShown, RulePrincipal,
+    load_conversation, perform_browser_tool, AgentToolSource, BrowserAnswer, BrowserAnswered,
+    BrowserAudit, BrowserCardAnswer, BrowserFailed, BrowserPolicyEvaluator, BrowserPorts,
+    BrowserReadBridge, BrowserReadReview, BrowserTurn, ChatAccessNow, ConversationCaller,
+    ConversationError, ConversationFuture, ConversationRepository, ReadReviewShown, RulePrincipal,
 };
 use crate::domain::{ChatAccess, Conversation, GrantInitiator};
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::conversation::view::ConversationBrowserAsk;
 
 pub(super) struct BrowserReadBinding {
     bridge: Arc<dyn BrowserReadBridge>,
@@ -49,23 +50,23 @@ impl ConversationService {
         call: &str,
         arguments: Value,
         stop: watch::Receiver<bool>,
-    ) -> Result<BrowserAnswer, &'static str> {
+    ) -> Result<BrowserAnswer, BrowserFailed> {
         let Some(binding) = self.inner.browser_reads.get() else {
-            return Err("browser_unavailable");
+            return Err("browser_unavailable".into());
         };
         let caller = admitted.caller();
         let conversation = admitted.conversation().clone();
         let record = load_conversation(self.inner.metadata.as_ref(), &conversation)
             .await
-            .map_err(|_| "browser_unavailable")?;
+            .map_err(|_| BrowserFailed::from("browser_unavailable"))?;
         let Some(record) = record else {
-            return Err("not_found");
+            return Err("not_found".into());
         };
         if record.deletion().is_some() {
-            return Err("browser_forbidden");
+            return Err("browser_forbidden".into());
         }
         let initiator = GrantInitiator::new(caller.principal_id.as_str(), &caller.surface_id, call)
-            .ok_or("invalid_request")?;
+            .ok_or(BrowserFailed::from("invalid_request"))?;
         let (workspace, source) = self.rule_scope(&record).await;
         let rules = self.inner.permission_rules.get().cloned();
         let idle = IdlePermissionRules;
@@ -90,6 +91,7 @@ impl ConversationService {
             access: &access,
         };
         let turn = BrowserTurn {
+            answered: BrowserAnswered::default(),
             principal: principal_of(&record, &caller),
             workspace,
             source,
@@ -155,11 +157,37 @@ impl BrowserReadReview for LiveReadReview {
         } else {
             ReviewAsk::BrowserTabs
         };
-        let arguments = match &shown.tab {
-            Some(tab) => json!({"site": shown.sites.first(), "tab": tab}),
-            None => json!({"sites": shown.sites}),
-        }
-        .to_string();
+        let Some(tool) = browser_tool(shown.tool) else {
+            return BrowserCardAnswer::NotShown {
+                cause: "not_opened",
+            };
+        };
+        let card = match shown.tab {
+            Some(tab) => ConversationBrowserAsk {
+                tool,
+                site: shown.sites.into_iter().next(),
+                sites: Vec::new(),
+                tab: Some(tab),
+                document: None,
+                request: None,
+                url: None,
+                steps: Vec::new(),
+                tabs: shown.tabs,
+                tabs_omitted: shown.tabs_omitted,
+            },
+            None => ConversationBrowserAsk {
+                tool,
+                site: None,
+                sites: shown.sites,
+                tab: None,
+                document: None,
+                request: None,
+                url: None,
+                steps: Vec::new(),
+                tabs: shown.tabs,
+                tabs_omitted: shown.tabs_omitted,
+            },
+        };
         ask_browser_card(
             Arc::clone(&live.app_reviews),
             live.app_epoch,
@@ -167,8 +195,7 @@ impl BrowserReadReview for LiveReadReview {
                 ask,
                 execution: turn.execution.clone(),
                 call: turn.call.clone(),
-                tool: shown.tool,
-                arguments,
+                shown: card,
             },
             self.stop.clone(),
         )

@@ -37,10 +37,12 @@ use super::mcp_apps::{
     ContextDrop, DroppedContexts, McpAppAuditPhase, McpAppAuditRecord, McpAppInitiator, McpAppRef,
     McpAppWithdrawal,
 };
+use crate::domain::BrowserTool;
 use nessa_projection::{permission_option, review_entry, MAX_LISTED_REVIEWS};
 use nessa_protocol::conversation::view::{
-    ConversationPermission, ConversationPermissionAsk, ConversationPermissionOptionEffect,
-    ConversationPermissionOrigin, ConversationReviewEntry, ConversationReviewKind,
+    ConversationBrowserAsk, ConversationBrowserTool, ConversationPermission,
+    ConversationPermissionAsk, ConversationPermissionOptionEffect, ConversationPermissionOrigin,
+    ConversationReviewEntry, ConversationReviewKind,
 };
 use nessa_protocol::product_contract::generated::MCP_APP_REVIEW_DEADLINE_MS;
 use nessa_sdk::domain::agent_execution::permissions::MAX_OPEN_REVIEWS;
@@ -522,7 +524,6 @@ impl AppReviews {
         tool: &str,
         arguments_json: &str,
     ) -> Result<Waiting, ReviewRefusal> {
-        let (end, ended) = oneshot::channel();
         let review = review_of(
             &format!("{:032x}", Uuid::new_v4().as_u128()),
             &permission_id,
@@ -532,6 +533,44 @@ impl AppReviews {
             tool,
             arguments_json,
         );
+        self.admit_review(epoch, permission_id, app, review)
+    }
+
+    #[allow(clippy::too_many_arguments)]
+    pub fn open_browser(
+        self: &Arc<Self>,
+        epoch: u64,
+        permission_id: String,
+        ask: ReviewAsk,
+        app: &McpAppRef,
+        server: &str,
+        arguments_json: &str,
+        browser: ConversationBrowserAsk,
+    ) -> Result<Waiting, ReviewRefusal> {
+        let review = browser_review(
+            review_of(
+                &format!("{:032x}", Uuid::new_v4().as_u128()),
+                &permission_id,
+                ask,
+                app,
+                server,
+                browser_tool_name(browser.tool),
+                arguments_json,
+            ),
+            ask,
+            browser,
+        );
+        self.admit_review(epoch, permission_id, app, review)
+    }
+
+    fn admit_review(
+        self: &Arc<Self>,
+        epoch: u64,
+        permission_id: String,
+        app: &McpAppRef,
+        review: ConversationPermission,
+    ) -> Result<Waiting, ReviewRefusal> {
+        let (end, ended) = oneshot::channel();
         let bytes = encoded_len(&review);
         if bytes > MAX_APP_REVIEW_BYTES {
             return Err(ReviewRefusal::TooLarge);
@@ -875,6 +914,88 @@ pub fn fits(
     )) <= MAX_APP_REVIEW_BYTES
 }
 
+pub fn fits_browser(
+    permission_id: &str,
+    ask: ReviewAsk,
+    app: &McpAppRef,
+    server: &str,
+    arguments_json: &str,
+    browser: &ConversationBrowserAsk,
+) -> bool {
+    encoded_len(&browser_review(
+        review_of(
+            &"0".repeat(32),
+            permission_id,
+            ask,
+            app,
+            server,
+            browser_tool_name(browser.tool),
+            arguments_json,
+        ),
+        ask,
+        browser.clone(),
+    )) <= MAX_APP_REVIEW_BYTES
+}
+
+pub const fn domain_browser_tool(tool: ConversationBrowserTool) -> BrowserTool {
+    match tool {
+        ConversationBrowserTool::BrowserTabs => BrowserTool::Tabs,
+        ConversationBrowserTool::BrowserRead => BrowserTool::Read,
+        ConversationBrowserTool::BrowserScreenshot => BrowserTool::Screenshot,
+        ConversationBrowserTool::BrowserNavigate => BrowserTool::Navigate,
+        ConversationBrowserTool::BrowserAct => BrowserTool::Act,
+    }
+}
+
+pub const fn conversation_browser_tool(tool: BrowserTool) -> ConversationBrowserTool {
+    match tool {
+        BrowserTool::Tabs => ConversationBrowserTool::BrowserTabs,
+        BrowserTool::Read => ConversationBrowserTool::BrowserRead,
+        BrowserTool::Screenshot => ConversationBrowserTool::BrowserScreenshot,
+        BrowserTool::Navigate => ConversationBrowserTool::BrowserNavigate,
+        BrowserTool::Act => ConversationBrowserTool::BrowserAct,
+    }
+}
+
+pub const fn browser_tool_name(tool: ConversationBrowserTool) -> &'static str {
+    domain_browser_tool(tool).name()
+}
+
+fn browser_options(
+    ask: ReviewAsk,
+    browser: &ConversationBrowserAsk,
+) -> Vec<(&'static str, String, ConversationPermissionOptionEffect)> {
+    let tool = domain_browser_tool(browser.tool);
+    let saved = tool.rule_tool();
+    let verb = if saved == BrowserTool::Read.name() {
+        "reading"
+    } else if saved == BrowserTool::Navigate.name() {
+        "opening"
+    } else {
+        "using"
+    };
+    let always = browser
+        .site
+        .as_ref()
+        .filter(|_| tool != BrowserTool::Tabs)
+        .map(|site| format!("Always allow {verb} {site}"))
+        .filter(|_| options(ask).iter().any(|&(id, _, _)| id == ALLOW_APP));
+    let mut offered = vec![(
+        ALLOW,
+        "Allow once".to_owned(),
+        ConversationPermissionOptionEffect::Allow,
+    )];
+    if let Some(label) = always {
+        offered.push((ALLOW_APP, label, ConversationPermissionOptionEffect::Allow));
+    }
+    offered.push((
+        DENY,
+        "Deny".to_owned(),
+        ConversationPermissionOptionEffect::Deny,
+    ));
+    offered
+}
+
 fn review_of(
     key: &str,
     permission_id: &str,
@@ -913,6 +1034,22 @@ fn review_of(
         },
         ask: ask.shown(),
         deadline: None,
+        browser: None,
+    }
+}
+
+fn browser_review(
+    review: ConversationPermission,
+    ask: ReviewAsk,
+    browser: ConversationBrowserAsk,
+) -> ConversationPermission {
+    ConversationPermission {
+        options: browser_options(ask, &browser)
+            .iter()
+            .map(|(id, label, effect)| permission_option(id, label, *effect, false))
+            .collect(),
+        browser: Some(browser),
+        ..review
     }
 }
 

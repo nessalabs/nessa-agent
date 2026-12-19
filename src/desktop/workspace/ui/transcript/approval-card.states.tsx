@@ -279,3 +279,127 @@ export const AppMessage = state(
   }),
   { tags: ["app"] },
 )
+
+const browserOptions = (always: string) =>
+  [
+    { id: "allow", label: "Allow once", choice: "once" },
+    { id: "allow_app", label: always, choice: "always" },
+    { id: "deny", label: "Deny", choice: "deny" },
+  ] as const
+
+export const BrowserRead = state(
+  asked({
+    command: "browser_read",
+    origin: { kind: "app", server: "nessa-agents", tool: "browser_read" },
+    options: browserOptions("Always allow reading wiki.test"),
+    browser: {
+      tool: "browser_read",
+      site: "wiki.test",
+      sites: ["wiki.test"],
+      tabs: [{ title: "Onboarding handbook", site: "wiki.test" }],
+      tab: "web:1",
+      steps: [],
+    },
+  }),
+  {
+    tags: ["browser"],
+    play: async ({ canvas, check }) => {
+      const head = await shown(canvas, ".workspace-approval-head")
+      check(
+        "Says what the agent wants to read",
+        /wants to read/.test(head.textContent ?? ""),
+      )
+      const always = await shown(canvas, ".workspace-approval-always")
+      check(
+        "Always allow names the site",
+        always.getAttribute("aria-label") === "Always allow reading wiki.test",
+      )
+    },
+  },
+)
+
+export const BrowserOpen = state(
+  asked({
+    command: "browser_navigate",
+    origin: { kind: "app", server: "nessa-agents", tool: "browser_navigate" },
+    options: browserOptions("Always allow opening wiki.test"),
+    browser: {
+      tool: "browser_navigate",
+      site: "wiki.test",
+      sites: [],
+      tabs: [],
+      tab: "web:1",
+      url: "https://wiki.test/onboarding/handbook",
+      steps: [],
+    },
+  }),
+  {
+    tags: ["browser"],
+    play: async ({ canvas, check }) => {
+      const head = await shown(canvas, ".workspace-approval-head")
+      check(
+        "Says what the agent wants to open",
+        /wants to open/.test(head.textContent ?? ""),
+      )
+      const row = await shown(canvas, ".workspace-approval-browser-row")
+      check(
+        "Shows the address without its scheme",
+        (row.textContent ?? "").includes("wiki.test/onboarding/handbook") &&
+          !(row.textContent ?? "").includes("https://"),
+      )
+    },
+  },
+)
+
+export const BrowserAct = state(
+  asked({
+    command: "browser_act",
+    origin: { kind: "app", server: "nessa-agents", tool: "browser_act" },
+    options: browserOptions("Always allow using expenses.test"),
+    browser: {
+      tool: "browser_act",
+      site: "expenses.test",
+      sites: [],
+      tabs: [],
+      tab: "web:2",
+      steps: [
+        { kind: "type", element: 3, text: "Team offsite, Lisbon", omitted: 0 },
+        { kind: "select", element: 5, text: "Travel", omitted: 0 },
+        { kind: "click", element: 9, omitted: 0 },
+      ],
+    },
+  }),
+  {
+    tags: ["browser"],
+    play: async ({ canvas, check }) => {
+      const head = await shown(canvas, ".workspace-approval-head")
+      check(
+        "Names the click, never only the form",
+        /fill in a form and click/.test(head.textContent ?? ""),
+      )
+    },
+  },
+)
+
+export const BrowserTabList = state(
+  asked({
+    command: "browser_tabs",
+    origin: { kind: "app", server: "nessa-agents", tool: "browser_tabs" },
+    options: [
+      { id: "allow", label: "Allow once", choice: "once" },
+      { id: "deny", label: "Deny", choice: "deny" },
+    ],
+    browser: {
+      tool: "browser_tabs",
+      sites: ["wiki.test", "graphs.test"],
+      tabs: [
+        { title: "Onboarding handbook", site: "wiki.test" },
+        { title: "Release checklist", site: "wiki.test" },
+        { title: "Weekly signups", site: "graphs.test" },
+      ],
+      tabsOmitted: 4,
+      steps: [],
+    },
+  }),
+  { tags: ["browser"] },
+)

@@ -2407,6 +2407,7 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
         detail: None,
     };
     let ask = |key: &str| OwnerAsk {
+        assumptions: Vec::new(),
         ask_id: key.repeat(32),
         question: "Rename the branch?".into(),
         choices: vec![choice("Rename"), choice("Keep")],
@@ -2510,7 +2511,9 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
                 )
                 .unwrap(),
                 actor,
-                settled_by: DecisionActor::Pill,
+                settlement: nessa_protocol::conversation::view::Settlement::decided(
+                    DecisionActor::Pill,
+                ),
             },
         )
         .await
@@ -2526,6 +2529,108 @@ async fn spec_dset_001_every_writer_settles_through_one_path_and_names_itself() 
     assert_eq!(waiting.outcome, None);
     settled_send(&service, &source, "typed-after", "Rename").await;
     assert_eq!(by(settled("d").await), (DecisionActor::Chat, Some(0)));
+    retire(service, storage, metadata).await;
+}
+
+#[cfg(unix)]
+#[tokio::test]
+async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
+    use crate::application::SentFrom;
+    use nessa_protocol::conversation::view::{
+        AskUndo, DecisionActor, OwnerAsk, OwnerAskChoice, OwnerDecisionOutcome,
+    };
+    let directory = tempfile::tempdir().unwrap();
+    let root = directory.path().join("data");
+    let provider = Arc::new(ProviderFactory::default());
+    let (service, storage, metadata) = fixture(&root, provider.clone());
+    let source = id();
+    opened(&service, &provider, &source).await;
+    settled_send(&service, &source, "first-turn", "first ask").await;
+    let choice = |label: &str| OwnerAskChoice {
+        label: label.into(),
+        consequence: format!("{label} it."),
+        undo: Some(AskUndo::Easy),
+        effort: None,
+        pros: Vec::new(),
+        cons: Vec::new(),
+        detail: None,
+    };
+    let ask = |key: &str| OwnerAsk {
+        ask_id: key.repeat(32),
+        question: "Rename the branch?".into(),
+        choices: vec![choice("Rename"), choice("Keep")],
+        recommended: 0,
+        reason: "It matches the issue.".into(),
+        asked_at_ms: 1_000,
+        shown_at_ms: Some(1_000),
+        access: None,
+        summary: None,
+        auto_pick: None,
+        background: None,
+        steps: Vec::new(),
+        assumptions: Vec::new(),
+        asked_of: Some("person".into()),
+    };
+    let outcome = |key: &str| {
+        let service = service.clone();
+        let source = source.clone();
+        let ask_id = key.repeat(32);
+        async move {
+            service
+                .decisions(source, caller("decisions"))
+                .await
+                .unwrap()
+                .decisions
+                .into_iter()
+                .find(|decision| decision.ask.ask_id == ask_id)
+                .and_then(|decision| decision.outcome)
+        }
+    };
+    let rethink = |execution: &str, key: &str, spoken: Option<bool>| {
+        service.submit(
+            source.clone(),
+            caller(execution),
+            execution.into(),
+            SubmittedMessage {
+                expected_ask_id: Some(key.repeat(32)),
+                returns_ask: true,
+                sent_from: spoken.map(|spoken| SentFrom {
+                    client: "nessa-browser".into(),
+                    spoken,
+                }),
+                ..message("  the branch name is fixed by CI. ")
+            },
+            SubmissionMode::Queue,
+        )
+    };
+
+    record_ask(&service, metadata.as_ref(), &source, &ask("a")).await;
+    assert!(matches!(
+        rethink("spoken", "a", Some(true)).await,
+        Err(ConversationError::AskChanged)
+    ));
+    assert_eq!(outcome("a").await, None);
+    rethink("pill", "a", None).await.unwrap();
+    let returned = tokio::time::timeout(Duration::from_secs(30), async {
+        loop {
+            if let Some(outcome) = outcome("a").await {
+                break outcome;
+            }
+            tokio::time::sleep(Duration::from_millis(10)).await;
+        }
+    })
+    .await
+    .expect("the ask settles");
+    assert!(matches!(
+        returned,
+        OwnerDecisionOutcome::Returned { ref reason, settled_by: DecisionActor::Pill, .. }
+            if reason == "the branch name is fixed by CI."
+    ));
+    let view = service.read(source.clone(), caller("read")).await.unwrap();
+    assert!(view
+        .messages
+        .iter()
+        .any(|each| each.user_text == "Rethink: the branch name is fixed by CI."));
     retire(service, storage, metadata).await;
 }
 
@@ -2551,6 +2656,7 @@ async fn dvoice_006_a_call_pauses_auto_pick_before_it_is_handed_out() {
         detail: None,
     };
     let ask = OwnerAsk {
+        assumptions: Vec::new(),
         ask_id: "0123456789abcdef0123456789abcdef".into(),
         question: "Rename the branch?".into(),
         choices: vec![choice("Rename"), choice("Keep")],
@@ -2628,6 +2734,7 @@ async fn spec_dset_002_a_due_ask_is_answered_with_its_recommended_choice_unless_
     };
     // Asked long ago, so the default five minutes have passed.
     let ask = OwnerAsk {
+        assumptions: Vec::new(),
         ask_id: "0123456789abcdef0123456789abcdef".into(),
         question: "Rename the branch?".into(),
         choices: vec![
@@ -2860,6 +2967,7 @@ async fn spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person() {
         detail: None,
     };
     let ask = |key: &str| OwnerAsk {
+        assumptions: Vec::new(),
         ask_id: key.repeat(32),
         question: "Rename the branch?".into(),
         choices: vec![choice("Rename"), choice("Keep")],
@@ -3879,6 +3987,7 @@ async fn an_ask_auto_pick_will_answer_keeps_a_governed_chat_at_work_until_its_st
         detail: None,
     };
     let ask = OwnerAsk {
+        assumptions: Vec::new(),
         ask_id: "0123456789abcdef0123456789abcdef".into(),
         question: "Rename the branch?".into(),
         choices: vec![choice("Rename"), choice("Keep")],

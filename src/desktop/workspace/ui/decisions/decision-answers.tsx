@@ -23,6 +23,7 @@ import {
   useWorkspaceSelector,
   useWorkspaceStore,
 } from "../../adapters/store/hooks"
+import { decisionWordsKept } from "@nessa/client"
 import { messageText } from "../../model/transcript"
 import { selectOutbox, selectWaitingDecisions } from "../../adapters/store/selectors"
 import {
@@ -32,6 +33,7 @@ import {
   questionAnswer,
   viewerReducer,
   type SendOutcomeWord,
+  type SentMessage,
   type ViewerEvent,
   type ViewerState,
 } from "../../model/decisions-viewer"
@@ -44,6 +46,12 @@ export type ViewerChange = (event: ViewerEvent) => {
   readonly after: ViewerState
 }
 
+export interface AnswerOptions {
+  readonly retryId?: string
+  readonly returning?: true
+  readonly choice?: number
+}
+
 export interface DecisionAnswers {
   readonly viewer: ViewerState
   readonly change: ViewerChange
@@ -51,14 +59,18 @@ export interface DecisionAnswers {
   readonly send: (
     decision: WaitingDecision,
     text: string,
-    retryId?: string,
+    options?: AnswerOptions,
   ) => Promise<boolean>
   /**
    * Sends the one answer to the question `decision` is a page of, once every
    * page is decided; or declines it (`skip`), whatever was decided.
    */
   readonly answer: (decision: WaitingDecision, skip?: boolean) => Promise<boolean>
-  readonly hold: (decision: WaitingDecision, text: string) => boolean
+  readonly hold: (
+    decision: WaitingDecision,
+    text: string,
+    options?: Omit<AnswerOptions, "retryId">,
+  ) => boolean
   readonly unhold: (item: string) => void
   readonly release: () => void
 }
@@ -141,14 +153,17 @@ export function DecisionAnswersProvider({
   }, [change, listed])
 
   const confirm = useCallback(
-    async (sessionId: string, askId: string, text: string) => {
+    async (sessionId: string, askId: string, message: SentMessage) => {
       const decisions = await readNow(sessionId)
       const outcome = decisions?.find((one) => one.ask.askId === askId)?.outcome
-      return outcome?.state === "decided" &&
-        outcome.settledBy !== "auto_pick" &&
-        outcome.text === text.trim()
-        ? ("sent" as const)
-        : ("unconfirmed" as const)
+      const landed = message.returning
+        ? outcome?.state === "returned" &&
+          outcome.settledBy === "pill" &&
+          outcome.reason === decisionWordsKept(message.text, "returned")
+        : outcome?.state === "decided" &&
+          outcome.settledBy !== "auto_pick" &&
+          outcome.text === decisionWordsKept(message.text, "decided")
+      return landed ? ("sent" as const) : ("unconfirmed" as const)
     },
     [readNow],
   )
@@ -162,9 +177,7 @@ export function DecisionAnswersProvider({
       async (sessionId, item, messageId, delivered) => {
         const message = pendingAnswer(read(), sessionId, item, messageId)
         if (!message) return
-        const outcome = await (delivered
-          ? confirm(sessionId, item, message.text)
-          : "unknown")
+        const outcome = await (delivered ? confirm(sessionId, item, message) : "unknown")
         if (lifetime.signal.aborted) return
         change({
           type: "retired",
@@ -184,7 +197,8 @@ export function DecisionAnswersProvider({
   }, [change, confirm, read, store])
 
   const send = useCallback(
-    (each: WaitingDecision, text: string, retryId?: string) => {
+    (each: WaitingDecision, text: string, options: AnswerOptions = {}) => {
+      const { retryId, returning } = options
       const lifetime = active.current
       if (!lifetime) return Promise.resolve(false)
       const askId = each.ask.askId
@@ -196,11 +210,19 @@ export function DecisionAnswersProvider({
         (row) =>
           row.id === candidate &&
           row.expectedAskId === askId &&
+          row.returnsAsk === returning &&
           row.delivery?.state === "failed" &&
           messageText(row) === text.trim(),
       )
       if (retryId !== undefined && !retry) return Promise.resolve(false)
-      const message = { id: retry?.id ?? crypto.randomUUID(), text }
+      const choice =
+        options.choice ?? (retry && prior?.id === retry.id ? prior.choice : undefined)
+      const message: SentMessage = {
+        id: retry?.id ?? crypto.randomUUID(),
+        text,
+        ...(returning ? { returning } : {}),
+        ...(choice === undefined ? {} : { choice }),
+      }
       const { before, after } = change({
         type: "send",
         sessionId,
@@ -225,6 +247,7 @@ export function DecisionAnswersProvider({
             text,
             messageId: message.id,
             expectedAskId: askId,
+            ...(returning ? { returnsAsk: true as const } : {}),
             initiator: "person",
           })
       return observeAnswerDelivery(
@@ -236,7 +259,9 @@ export function DecisionAnswersProvider({
       ).then(async (result) => {
         if (!result || lifetime.signal.aborted) return false
         const word =
-          result === "sent" ? await confirm(sessionId, askId, text) : outcomeWords[result]
+          result === "sent"
+            ? await confirm(sessionId, askId, message)
+            : outcomeWords[result]
         if (lifetime.signal.aborted) return false
         change({
           type: "settled",
@@ -307,14 +332,23 @@ export function DecisionAnswersProvider({
         (each) =>
           each.sessionId === held.sessionId && each.item === held.item && !each.page,
       )
-      if (decision) void send(decision, held.text)
+      if (decision)
+        void send(decision, held.text, {
+          ...(held.returning ? { returning: held.returning } : {}),
+          ...(held.choice === undefined ? {} : { choice: held.choice }),
+        })
       else change({ type: "refused", item: held.item, outcome: "not-asked" })
     },
     [change, read, send, stopTimer, store],
   )
 
   const hold = useCallback(
-    (each: WaitingDecision, text: string) => {
+    (
+      each: WaitingDecision,
+      text: string,
+      options: Omit<AnswerOptions, "retryId"> = {},
+    ) => {
+      const { returning, choice } = options
       const earlier = read().held
       if (earlier && earlier.item !== each.item) release(earlier.item)
       const { before, after } = change({
@@ -322,6 +356,8 @@ export function DecisionAnswersProvider({
         sessionId: each.sessionId,
         item: each.item,
         text,
+        ...(returning ? { returning } : {}),
+        ...(choice === undefined ? {} : { choice }),
         listed: selectWaitingDecisions(store.getState()),
       })
       if (after === before) return false
@@ -371,7 +407,11 @@ export function useRetryMessage(sessionId: string) {
         (each) =>
           each.sessionId === sessionId && !each.page && each.item === row.expectedAskId,
       )
-      if (decision) await send?.(decision, messageText(row), row.id)
+      if (decision)
+        await send?.(decision, messageText(row), {
+          retryId: row.id,
+          ...(row.returnsAsk ? { returning: row.returnsAsk } : {}),
+        })
       else dispatch(refuseStaleAnswer(sessionId, row))
     },
     [dispatch, send, sessionId, store],

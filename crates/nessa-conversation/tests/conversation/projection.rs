@@ -343,6 +343,7 @@ fn review_snapshot(events: Vec<ExecutionEvent>) -> SessionSnapshot {
         artifacts: Vec::new(),
         handoffs: Vec::new(),
         plan: None,
+        earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         comments_owed: Vec::new(),
@@ -407,6 +408,7 @@ async fn assert_terminal_failure_round_trip(
             caller("send"),
             "execution".into(),
             SubmittedMessage {
+                returns_ask: false,
                 expected_ask_id: None,
                 expected_selection: None,
                 sent_from: None,
@@ -593,6 +595,7 @@ async fn a_message_after_the_agent_ended_its_own_session_opens_it_again() {
         .await
         .unwrap();
     let message = |text: &str| SubmittedMessage {
+        returns_ask: false,
         expected_ask_id: None,
         expected_selection: None,
         sent_from: None,

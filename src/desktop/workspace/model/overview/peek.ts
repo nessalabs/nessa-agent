@@ -68,11 +68,14 @@ export function peekOf(transcript: Transcript, limit = peekParts): Peek {
 
 /** Whether a part is a card the session draws: a widget, or a published file. */
 const isCard = (part: Message["parts"][number]) =>
-  part.kind === "widget" || part.kind === "file" || part.kind === "plan"
+  part.kind === "widget" || part.kind === "file"
 
 /** `message` without its cards; the same message when it has none. */
 function withoutCards(message: Message): Message {
-  return message.parts.some(isCard)
-    ? { ...message, parts: message.parts.filter((part) => !isCard(part)) }
-    : message
+  const planned = "plan" in message && message.plan !== undefined
+  if (!planned && !message.parts.some(isCard)) return message
+  const parts = message.parts.filter((part) => !isCard(part))
+  if (!("plan" in message)) return { ...message, parts }
+  const { plan: _plan, ...rest } = message
+  return { ...rest, parts }
 }

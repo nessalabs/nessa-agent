@@ -6,6 +6,7 @@ import {
 } from "@nessa/client"
 import { NESSA_AGENT_TOOLS } from "../../model/agent-plan"
 import { answeredThreadId, isChatId } from "../../model/chat-id"
+import { answeredOf, isBrowserTool } from "../../model/browser-ask"
 import type { StepDiff, StepKind, StepPart, StepStatus } from "../../model/transcript"
 
 /** What a tool call did, in the window's four kinds; the provider's other kinds read as run. */
@@ -146,14 +147,18 @@ const threadTools = new Set([
   "close_thread",
 ])
 
-const prefixedThreadTool = /^mcp__nessa[-_]agents__([a-z_]+)$/
+const prefixedAgentTool = /^mcp__nessa[-_]agents__([a-z_]+)$/
 
-function threadTool(tool: ConversationTool): string | undefined {
-  const name = tool.mcp
+function agentTool(tool: ConversationTool): string | undefined {
+  return tool.mcp
     ? tool.mcp.server === NESSA_AGENT_TOOLS
       ? tool.mcp.tool
       : undefined
-    : (prefixedThreadTool.exec(tool.title)?.[1] ?? tool.title)
+    : (prefixedAgentTool.exec(tool.title)?.[1] ?? tool.title)
+}
+
+function threadTool(tool: ConversationTool): string | undefined {
+  const name = agentTool(tool)
   return name !== undefined && threadTools.has(name) ? name : undefined
 }
 
@@ -233,6 +238,7 @@ export function toolStep(
     subagentStep(step, childEnded, onClient),
   )
   const thread = namedThread(tool)
+  const browser = browserAnswer(tool)
   return {
     kind: "step",
     step: stepKind(tool.kind),
@@ -248,5 +254,47 @@ export function toolStep(
     ...(tool.details ? { output: tool.details } : {}),
     ...(childSteps.length > 0 ? { steps: childSteps } : {}),
     ...(tool.stepsCut ? { stepsCut: true } : {}),
+    ...(browser ? { browser } : {}),
   }
+}
+
+export function browserAnswer(tool: ConversationTool): StepPart["browser"] {
+  const name = agentTool(tool)
+  if (name === undefined || !isBrowserTool(name)) return undefined
+  const result =
+    tool.structuredContent !== undefined
+      ? jsonObject(tool.structuredContent)
+      : (jsonObject(tool.details) ?? wrappedObject(tool.details))
+  const answered = answeredOf(result)
+  if (answered === undefined) return undefined
+  const args = jsonObject(tool.mcp?.argumentsJson) ?? jsonObject(tool.input)
+  const site = browserSite(result) ?? browserSite(mcpInput(args) ?? args)
+  return { tool: name, answered, ...(site ? { site } : {}) }
+}
+
+function wrappedObject(text: string | undefined): Record<string, unknown> | undefined {
+  if (!text) return undefined
+  try {
+    const value: unknown = JSON.parse(text)
+    if (!Array.isArray(value)) return undefined
+    const first: unknown = value[0]
+    if (!first || typeof first !== "object") return undefined
+    const inner = (first as Record<string, unknown>).text
+    return typeof inner === "string" ? jsonObject(inner) : undefined
+  } catch {
+    return undefined
+  }
+}
+
+function browserSite(record: Record<string, unknown> | undefined): string | undefined {
+  if (!record) return undefined
+  const site = Object.hasOwn(record, "site") ? record["site"] : undefined
+  if (typeof site === "string" && site !== "") return hostOrSelf(site)
+  const url = Object.hasOwn(record, "url") ? record["url"] : undefined
+  return typeof url === "string" && url !== "" ? hostOrSelf(url) : undefined
+}
+
+function hostOrSelf(text: string): string | undefined {
+  if (!URL.canParse(text)) return text
+  return new URL(text).hostname || undefined
 }

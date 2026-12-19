@@ -82,6 +82,7 @@ async fn worker_projection_after_reload(
         artifacts: Vec::new(),
         handoffs: Vec::new(),
         plan: None,
+        earlier_plans: Vec::new(),
         turn_outcomes: Vec::new(),
         unreleased: Vec::new(),
         comments_owed: Vec::new(),
