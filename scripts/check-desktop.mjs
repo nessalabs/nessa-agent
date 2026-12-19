@@ -40,7 +40,7 @@ const collect = (directory) => {
   }
 }
 collect(host)
-const unreachable = unreachableOffMacos(sources, join(host, "main.rs"))
+const unreachable = unreachableOffMacos(sources, join(host, "lib.rs"))
 if (unreachable.length > 0) {
   console.error(
     "\n→ compiled on every platform, reachable only on macOS — `-D warnings` calls\n" +
