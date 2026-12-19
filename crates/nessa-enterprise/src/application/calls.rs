@@ -250,6 +250,25 @@ impl AuthorityCalls {
         }
     }
 
+    pub fn in_process(
+        store: Arc<dyn EnterpriseStore>,
+        feed: Arc<dyn EnterpriseFeed>,
+        policy: Arc<dyn EnterprisePolicyEvaluator>,
+        ids: Arc<dyn EnterpriseIdSource>,
+        signer: Arc<dyn EnterpriseSigner>,
+    ) -> Self {
+        let origin = nessa_types::http_origin::HttpOrigin::parse("https://localhost")
+            .expect("https://localhost is a valid origin");
+        Self::new(
+            store,
+            feed,
+            policy,
+            ids,
+            signer,
+            AuthorityAddress::new(origin, [0u8; 32]),
+        )
+    }
+
     pub fn with_next_tls_root(mut self, next: Digest) -> Result<Self, DomainError> {
         let current = *self.address.tls_root_sha256();
         self.tls_roots = AuthorityTlsRoots::new(vec![current, next])?;

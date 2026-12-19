@@ -663,3 +663,34 @@ fn invite_tokens_round_trip_and_match_the_shared_vectors() {
     }
     assert_eq!(fingerprints.len(), vectors.invite_tokens.len());
 }
+
+#[test]
+fn encode_request_round_trips_every_valid_wire_request() {
+    let vectors: Vectors = serde_json::from_str(VECTORS).unwrap();
+    let mut tested = 0usize;
+    for case in &vectors.wire {
+        if case.def != "Request" || !case.decoder {
+            continue;
+        }
+        let decoded = decode_request(&case.value.to_string()).expect(&case.name);
+        let encoded = nessa_enterprise::infrastructure::wire::encode_request(
+            &decoded.id,
+            &decoded.frame.call,
+            &decoded.frame.proof,
+        )
+        .expect(&case.name);
+        let reparsed = decode_request(&encoded.to_string()).expect(&case.name);
+        assert_eq!(reparsed.id, decoded.id, "{}", case.name);
+        assert_eq!(reparsed.frame.call, decoded.frame.call, "{}", case.name);
+        assert_eq!(reparsed.frame.proof, decoded.frame.proof, "{}", case.name);
+        let expected_digest = nessa_enterprise::infrastructure::caller_proof::request_digest(
+            &nessa_enterprise::infrastructure::wire::unproven_request(
+                &decoded.id,
+                &decoded.frame.call,
+            ),
+        );
+        assert_eq!(reparsed.frame.request, expected_digest, "{}", case.name);
+        tested += 1;
+    }
+    assert!(tested >= 8);
+}

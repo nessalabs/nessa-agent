@@ -1,20 +1,23 @@
 use super::application::{
-    of_one_start, status_of, ApplyAnswer, AuthorityApply, AuthorityFeed, BindAnswer,
-    EnterpriseLink, FeedAnswer, Freshness, LinkPorts, OfOneSettings, Offered, Refreshed,
-    SiblingTrust, SignInSource, ViewCache, Vouch,
+    of_one_start, status_of, EnterpriseLink, Freshness, LinkPorts, OfOneSettings, Offered,
+    Refreshed, SiblingTrust, SignInSource, ViewCache, Vouch,
 };
-use super::infrastructure::InProcessFeed;
+use super::infrastructure::{InProcessFeed, RandomIds};
 use super::publication::OwnFacts;
 use async_trait::async_trait;
 use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PersonName};
-use nessa_enterprise::application::{EnterpriseStore, SignedView, StoreAnswer};
+use nessa_enterprise::application::{
+    ApplyAnswer, AuthorityApply, AuthorityCalls, AuthorityFeed, EnterpriseStore, FeedAnswer,
+    OrgBindAnswer, SignedView, StoreAnswer,
+};
 use nessa_enterprise::domain::{
     Actor, Binding, Change, ClientId, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne,
     EnterpriseRecord, EnterpriseView, HeldMark, IdentitySource, Issuer, Membership,
     MembershipSource, OrgEntry, OrgKeys, OrgName, OrgPolicy, OrgState, PersonId, PersonRecord,
     PinnedKeys, Revision, Standing, Subject, VerifiedEmail, ViewParts,
 };
+use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
 use nessa_enterprise::infrastructure::signer::{AuthoritySigner, Ed25519ViewCheck};
 use std::collections::{BTreeSet, VecDeque};
@@ -37,8 +40,8 @@ impl AuthorityApply for Unreachable {
         _: Binding,
         _: Option<VerifiedEmail>,
         _: PersonName,
-    ) -> BindAnswer {
-        BindAnswer::Unreachable
+    ) -> OrgBindAnswer {
+        OrgBindAnswer::Unreachable
     }
 }
 
@@ -410,11 +413,14 @@ async fn the_in_process_authority_serves_the_enterprise_of_one() {
         )
         .await;
     assert!(matches!(founded, StoreAnswer::Committed(_)));
-    let feed = Arc::new(InProcessFeed::new(
+    let calls = Arc::new(AuthorityCalls::in_process(
+        authority.clone(),
         authority,
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(RandomIds),
         Arc::new(self::authority().clone()),
-        clock.clone(),
     ));
+    let feed = Arc::new(InProcessFeed::new(calls, clock.clone()));
     let cache = Arc::new(ViewCache::new(
         PinnedKeys::new(
             enterprise("solo-e"),

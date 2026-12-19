@@ -1353,3 +1353,991 @@ async fn shorter_lived_duplicate_nonce_preserves_original_expiry() {
         Err(CallerRefused::Unauthenticated)
     );
 }
+
+struct StaticWorkloadIdentity(nessa_deployment::application::WorkloadCredentials);
+
+#[async_trait]
+impl nessa_deployment::application::WorkloadIdentity for StaticWorkloadIdentity {
+    async fn credentials(
+        &self,
+    ) -> Result<
+        nessa_deployment::application::WorkloadCredentials,
+        nessa_deployment::application::IdentityUnavailable,
+    > {
+        Ok(self.0.clone())
+    }
+}
+
+struct TestPki {
+    server_creds: nessa_deployment::application::WorkloadCredentials,
+    client_creds: nessa_deployment::application::WorkloadCredentials,
+    server_root_spki: Digest,
+}
+
+fn generate_pki(server_dns: &str) -> TestPki {
+    use rcgen::{BasicConstraints, CertificateParams, DnType, IsCa, Issuer, KeyPair};
+    use rustls::pki_types::pem::PemObject;
+    use rustls::pki_types::CertificateDer;
+
+    let mut server_ca_params = CertificateParams::new(Vec::new()).unwrap();
+    server_ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    server_ca_params
+        .distinguished_name
+        .push(DnType::CommonName, "Server CA");
+    let server_ca_key = KeyPair::generate().unwrap();
+    let server_ca_cert = server_ca_params.self_signed(&server_ca_key).unwrap();
+    let server_ca_issuer = Issuer::from_params(&server_ca_params, &server_ca_key);
+
+    let server_leaf_params = CertificateParams::new(vec![server_dns.to_owned()]).unwrap();
+    let server_leaf_key = KeyPair::generate().unwrap();
+    let server_leaf_cert = server_leaf_params
+        .signed_by(&server_leaf_key, &server_ca_issuer)
+        .unwrap();
+
+    let mut client_ca_params = CertificateParams::new(Vec::new()).unwrap();
+    client_ca_params.is_ca = IsCa::Ca(BasicConstraints::Unconstrained);
+    client_ca_params
+        .distinguished_name
+        .push(DnType::CommonName, "Client CA");
+    let client_ca_key = KeyPair::generate().unwrap();
+    let client_ca_cert = client_ca_params.self_signed(&client_ca_key).unwrap();
+    let client_ca_issuer = Issuer::from_params(&client_ca_params, &client_ca_key);
+
+    let client_leaf_params = CertificateParams::new(vec!["gateway.internal".to_owned()]).unwrap();
+    let client_leaf_key = KeyPair::generate().unwrap();
+    let client_leaf_cert = client_leaf_params
+        .signed_by(&client_leaf_key, &client_ca_issuer)
+        .unwrap();
+
+    let server_chain = format!("{}\n{}", server_leaf_cert.pem(), server_ca_cert.pem());
+    let server_root_der = CertificateDer::from_pem_slice(server_ca_cert.pem().as_bytes()).unwrap();
+    let server_root_spki =
+        nessa_enterprise::infrastructure::served::tls::spki_sha256(&server_root_der).unwrap();
+
+    let server_creds = nessa_deployment::application::WorkloadCredentials {
+        certificate_chain_pem: server_chain.into_bytes(),
+        private_key_pem: server_leaf_key.serialize_pem().into_bytes(),
+        trust_roots_pem: client_ca_cert.pem().into_bytes(),
+        peer_name: "gateway.internal".to_owned(),
+    };
+    let client_creds = nessa_deployment::application::WorkloadCredentials {
+        certificate_chain_pem: format!("{}\n{}", client_leaf_cert.pem(), client_ca_cert.pem())
+            .into_bytes(),
+        private_key_pem: client_leaf_key.serialize_pem().into_bytes(),
+        trust_roots_pem: client_ca_cert.pem().into_bytes(),
+        peer_name: server_dns.to_owned(),
+    };
+    TestPki {
+        server_creds,
+        client_creds,
+        server_root_spki,
+    }
+}
+
+type RawHandler = Arc<dyn Fn(Digest, String) -> (http::StatusCode, String) + Send + Sync>;
+
+async fn spawn_mtls_server(
+    server_creds: &nessa_deployment::application::WorkloadCredentials,
+    handler: RawHandler,
+) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
+    use http_body_util::{BodyExt, Full};
+    use hyper::body::Bytes;
+    use hyper::server::conn::http1;
+    use hyper::service::service_fn;
+    use hyper_util::rt::TokioIo;
+    use tokio::net::TcpListener;
+    use tokio_rustls::TlsAcceptor;
+
+    let accepting = nessa_enterprise::infrastructure::served::tls::accepting(server_creds).unwrap();
+    let acceptor = TlsAcceptor::from(accepting.config);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let handle = tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let acceptor = acceptor.clone();
+            let handler = handler.clone();
+            tokio::spawn(async move {
+                let Ok(tls) = acceptor.accept(stream).await else {
+                    return;
+                };
+                let Some(channel) = nessa_enterprise::infrastructure::served::tls::leaf_spki_sha256(
+                    tls.get_ref().1,
+                ) else {
+                    return;
+                };
+                let service = service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
+                    let handler = handler.clone();
+                    async move {
+                        let body = req.into_body().collect().await.unwrap().to_bytes();
+                        let text = String::from_utf8(body.to_vec()).unwrap_or_default();
+                        let (status, reply) = handler(channel, text);
+                        Ok::<_, hyper::Error>(
+                            hyper::Response::builder()
+                                .status(status)
+                                .header(http::header::CONTENT_TYPE, "application/json")
+                                .body(Full::new(Bytes::from(reply)))
+                                .unwrap(),
+                        )
+                    }
+                });
+                let _ = http1::Builder::new()
+                    .serve_connection(TokioIo::new(tls), service)
+                    .await;
+            });
+        }
+    });
+    (addr, handle)
+}
+
+async fn spawn_real_authority_server(
+    server_creds: &nessa_deployment::application::WorkloadCredentials,
+    checker: Arc<ServedCallerCheck>,
+    calls: Arc<AuthorityCalls>,
+    clock: Arc<TestClock>,
+) -> (std::net::SocketAddr, tokio::task::JoinHandle<()>) {
+    use http_body_util::{BodyExt, Full};
+    use hyper::body::Bytes;
+    use hyper::server::conn::http1;
+    use hyper::service::service_fn;
+    use hyper_util::rt::TokioIo;
+    use nessa_enterprise::infrastructure::wire::{encode_response, Response};
+    use tokio::net::TcpListener;
+    use tokio_rustls::TlsAcceptor;
+
+    let accepting = nessa_enterprise::infrastructure::served::tls::accepting(server_creds).unwrap();
+    let acceptor = TlsAcceptor::from(accepting.config);
+    let listener = TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let addr = listener.local_addr().unwrap();
+    let handle = tokio::spawn(async move {
+        while let Ok((stream, _)) = listener.accept().await {
+            let acceptor = acceptor.clone();
+            let checker = checker.clone();
+            let calls = calls.clone();
+            let clock = clock.clone();
+            tokio::spawn(async move {
+                let Ok(tls) = acceptor.accept(stream).await else {
+                    return;
+                };
+                let Some(channel) = nessa_enterprise::infrastructure::served::tls::leaf_spki_sha256(
+                    tls.get_ref().1,
+                ) else {
+                    return;
+                };
+                let service = service_fn(move |req: hyper::Request<hyper::body::Incoming>| {
+                    let checker = checker.clone();
+                    let calls = calls.clone();
+                    let clock = clock.clone();
+                    async move {
+                        let body = req.into_body().collect().await.unwrap().to_bytes();
+                        let text = String::from_utf8(body.to_vec()).unwrap_or_default();
+                        let now_ms = nessa_auth::application::ports::Clock::unix_milliseconds(
+                            clock.as_ref(),
+                        );
+                        let response = match decode_request(&text) {
+                            Ok(decoded) => {
+                                let answer =
+                                    match checker.check(&channel, &decoded.frame, now_ms).await {
+                                        Ok(caller) => {
+                                            calls.answer(&caller, decoded.frame.call, now_ms).await
+                                        }
+                                        Err(CallerRefused::Unauthenticated) => Answer::Error {
+                                            code: ErrorCode::Unauthenticated,
+                                            message: "unauthenticated".to_owned(),
+                                        },
+                                        Err(CallerRefused::SessionInvalid) => Answer::Error {
+                                            code: ErrorCode::SessionInvalid,
+                                            message: "session invalid".to_owned(),
+                                        },
+                                        Err(CallerRefused::Unavailable) => Answer::Error {
+                                            code: ErrorCode::Unavailable,
+                                            message: "unavailable".to_owned(),
+                                        },
+                                    };
+                                Response {
+                                    id: decoded.id,
+                                    answer,
+                                }
+                            }
+                            Err(_) => Response {
+                                id: "0".to_owned(),
+                                answer: Answer::Error {
+                                    code: ErrorCode::Malformed,
+                                    message: "malformed".to_owned(),
+                                },
+                            },
+                        };
+                        let encoded = encode_response(&response).unwrap().to_string();
+                        Ok::<_, hyper::Error>(
+                            hyper::Response::builder()
+                                .status(http::StatusCode::OK)
+                                .header(http::header::CONTENT_TYPE, "application/json")
+                                .body(Full::new(Bytes::from(encoded)))
+                                .unwrap(),
+                        )
+                    }
+                });
+                let _ = http1::Builder::new()
+                    .serve_connection(TokioIo::new(tls), service)
+                    .await;
+            });
+        }
+    });
+    (addr, handle)
+}
+
+fn served_client(
+    pki: &TestPki,
+    addr: std::net::SocketAddr,
+    signer: Arc<OrgSigner>,
+    organization: OrganizationId,
+    clock: Arc<TestClock>,
+    root_pin: Digest,
+) -> nessa_enterprise::infrastructure::served::client::ServedAuthority {
+    let address = nessa_enterprise::domain::AuthorityAddress::new(audience(AUDIENCE), root_pin);
+    let pins = nessa_enterprise::infrastructure::served::tls::TlsRootPins::single(root_pin);
+    nessa_enterprise::infrastructure::served::client::ServedAuthority::new(
+        address,
+        pins,
+        Arc::new(StaticWorkloadIdentity(pki.client_creds.clone())),
+        signer,
+        organization,
+        clock,
+    )
+    .with_connect_addr(addr)
+}
+
+#[tokio::test]
+async fn spec_entorg_024_same_answers_as_in_process() {
+    use nessa_enterprise::application::{
+        apply_answer, bind_answer, feed_answer, ApplyAnswer, AuthorityApply, AuthorityFeed,
+        FeedAnswer, OrgBindAnswer,
+    };
+    use nessa_enterprise::infrastructure::wire::{encode_response, Response};
+
+    let pki = generate_pki("enterprise.example");
+    let clock = Arc::new(TestClock::default());
+    clock.set(NOW);
+    let signer = Arc::new(OrgSigner::from_seed(10));
+
+    let fixed_answer: Arc<std::sync::Mutex<Option<Answer>>> = Arc::new(std::sync::Mutex::new(None));
+    let slot = fixed_answer.clone();
+    let (addr, server) = spawn_mtls_server(
+        &pki.server_creds,
+        Arc::new(move |_channel, text| {
+            let req = decode_request(&text).unwrap();
+            let answer = slot.lock().unwrap().clone().unwrap();
+            let body = encode_response(&Response { id: req.id, answer })
+                .unwrap()
+                .to_string();
+            (http::StatusCode::OK, body)
+        }),
+    )
+    .await;
+
+    let client = served_client(
+        &pki,
+        addr,
+        signer,
+        org("org-a"),
+        clock,
+        pki.server_root_spki,
+    );
+
+    let cases = vec![
+        Answer::Committed(Revision::new(2).unwrap()),
+        Answer::Unchanged,
+        Answer::Bound {
+            person: person(1),
+            revision: Revision::new(3).unwrap(),
+        },
+        Answer::NotModified,
+        Answer::Error {
+            code: ErrorCode::Refused(Refusal::NotPermitted),
+            message: "forbidden".to_owned(),
+        },
+        Answer::Error {
+            code: ErrorCode::Refused(Refusal::NotJoined),
+            message: "not joined".to_owned(),
+        },
+        Answer::Error {
+            code: ErrorCode::Unauthenticated,
+            message: "unauthenticated".to_owned(),
+        },
+        Answer::Error {
+            code: ErrorCode::Conflict,
+            message: "conflict".to_owned(),
+        },
+        Answer::Error {
+            code: ErrorCode::Busy,
+            message: "busy".to_owned(),
+        },
+        Answer::Error {
+            code: ErrorCode::UnknownEnterprise,
+            message: "unknown".to_owned(),
+        },
+        Answer::Error {
+            code: ErrorCode::Unavailable,
+            message: "unavailable".to_owned(),
+        },
+        Answer::Error {
+            code: ErrorCode::Malformed,
+            message: "malformed".to_owned(),
+        },
+    ];
+
+    for answer in cases {
+        *fixed_answer.lock().unwrap() = Some(answer.clone());
+        let got_feed: FeedAnswer = client.view(&org("org-a"), None).await;
+        assert_eq!(got_feed, feed_answer(answer.clone()));
+
+        let got_apply: ApplyAnswer = client
+            .apply(
+                &org("org-a"),
+                Change::Leave {
+                    organization: org("org-a"),
+                },
+            )
+            .await;
+        assert_eq!(got_apply, apply_answer(answer.clone()));
+
+        let got_bind: OrgBindAnswer = client
+            .bind(&org("org-a"), binding("sub-1"), None, named("Alice"))
+            .await;
+        assert_eq!(got_bind, bind_answer(answer));
+    }
+
+    server.abort();
+}
+
+#[tokio::test]
+async fn spec_entorg_024_transport_down_unreachable() {
+    use nessa_enterprise::application::{
+        ApplyAnswer, AuthorityApply, AuthorityFeed, FeedAnswer, JoinAnswer, JoinTarget,
+        OrgBindAnswer,
+    };
+
+    let pki = generate_pki("enterprise.example");
+    let clock = Arc::new(TestClock::default());
+    clock.set(NOW);
+    let listener = tokio::net::TcpListener::bind("127.0.0.1:0").await.unwrap();
+    let closed_addr = listener.local_addr().unwrap();
+    drop(listener);
+
+    let client = served_client(
+        &pki,
+        closed_addr,
+        Arc::new(OrgSigner::from_seed(10)),
+        org("org-a"),
+        clock,
+        pki.server_root_spki,
+    );
+    assert_eq!(
+        client.view(&org("org-a"), None).await,
+        FeedAnswer::Unreachable
+    );
+    assert_eq!(
+        client
+            .apply(
+                &org("org-a"),
+                Change::Leave {
+                    organization: org("org-a"),
+                },
+            )
+            .await,
+        ApplyAnswer::Unreachable
+    );
+    assert_eq!(
+        client
+            .bind(&org("org-a"), binding("sub-1"), None, named("Alice"))
+            .await,
+        OrgBindAnswer::Unreachable
+    );
+    assert_eq!(
+        client
+            .join(Acceptance {
+                invite: invite("inv-1"),
+                enterprise: enterprise("ent-e"),
+                organization: org("org-a"),
+                current_enterprise: enterprise("solo-a"),
+                keys: OrgKeys::new(vec![OrgSigner::from_seed(10).key()]).unwrap(),
+                origin: None,
+                people: JoiningPeople::new(Vec::new()).unwrap(),
+            })
+            .await,
+        JoinAnswer::Unreachable
+    );
+}
+
+struct AlwaysConflictStore(Arc<MemoryAuthority>);
+
+#[async_trait]
+impl EnterpriseStore for AlwaysConflictStore {
+    async fn found(&self, record: EnterpriseRecord, actor: &Actor) -> StoreAnswer {
+        self.0.found(record, actor).await
+    }
+
+    async fn read(&self, id: &EnterpriseId) -> StoreRead<Option<EnterpriseRecord>> {
+        self.0.read(id).await
+    }
+
+    async fn holder_of(&self, org: &OrganizationId) -> StoreRead<Option<EnterpriseId>> {
+        self.0.holder_of(org).await
+    }
+
+    async fn apply(
+        &self,
+        _id: &EnterpriseId,
+        _expected: Revision,
+        _change: &Change,
+        _facts: StoreFacts<'_>,
+    ) -> StoreAnswer {
+        StoreAnswer::Conflict
+    }
+
+    async fn audit(&self, id: &EnterpriseId) -> StoreRead<Vec<AuditEntry>> {
+        self.0.audit(id).await
+    }
+
+    async fn record_at(
+        &self,
+        id: &EnterpriseId,
+        revision: Revision,
+    ) -> StoreRead<Option<EnterpriseRecord>> {
+        self.0.record_at(id, revision).await
+    }
+}
+
+#[tokio::test]
+async fn spec_entorg_024_busy_after_retries() {
+    use nessa_enterprise::application::{ApplyAnswer, AuthorityApply};
+
+    let pki = generate_pki("enterprise.example");
+    let world = World::joined_a().await;
+    let clock = Arc::new(TestClock::default());
+    clock.set(NOW);
+    let conflicting: Arc<dyn EnterpriseStore> = Arc::new(AlwaysConflictStore(world.store.clone()));
+    let checker = Arc::new(ServedCallerCheck::for_term(
+        audience(AUDIENCE),
+        conflicting.clone(),
+        Arc::new(FakeAdminSessions::default()),
+    ));
+    let calls = Arc::new(AuthorityCalls::new(
+        conflicting,
+        world.store.clone(),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(Counter::new()),
+        Arc::new(SIGNER.clone()),
+        nessa_enterprise::domain::AuthorityAddress::new(audience(AUDIENCE), pki.server_root_spki),
+    ));
+    let (addr, server) =
+        spawn_real_authority_server(&pki.server_creds, checker, calls, clock.clone()).await;
+    let client = served_client(
+        &pki,
+        addr,
+        Arc::new(world.signer_a),
+        world.org_a.clone(),
+        clock,
+        pki.server_root_spki,
+    );
+    let answer = client
+        .apply(
+            &world.org_a,
+            Change::Leave {
+                organization: world.org_a.clone(),
+            },
+        )
+        .await;
+    assert_eq!(answer, ApplyAnswer::Busy);
+    server.abort();
+}
+
+struct VanishingHolderStore(Arc<MemoryAuthority>);
+
+#[async_trait]
+impl EnterpriseStore for VanishingHolderStore {
+    async fn found(&self, record: EnterpriseRecord, actor: &Actor) -> StoreAnswer {
+        self.0.found(record, actor).await
+    }
+
+    async fn read(&self, id: &EnterpriseId) -> StoreRead<Option<EnterpriseRecord>> {
+        self.0.read(id).await
+    }
+
+    async fn holder_of(&self, org: &OrganizationId) -> StoreRead<Option<EnterpriseId>> {
+        self.0.holder_of(org).await
+    }
+
+    async fn apply(
+        &self,
+        _id: &EnterpriseId,
+        _expected: Revision,
+        _change: &Change,
+        _facts: StoreFacts<'_>,
+    ) -> StoreAnswer {
+        StoreAnswer::UnknownEnterprise
+    }
+
+    async fn audit(&self, id: &EnterpriseId) -> StoreRead<Vec<AuditEntry>> {
+        self.0.audit(id).await
+    }
+
+    async fn record_at(
+        &self,
+        id: &EnterpriseId,
+        revision: Revision,
+    ) -> StoreRead<Option<EnterpriseRecord>> {
+        self.0.record_at(id, revision).await
+    }
+}
+
+#[tokio::test]
+async fn spec_entorg_024_holder_gone_after_lookup_unreachable() {
+    use nessa_enterprise::application::{ApplyAnswer, AuthorityApply};
+
+    let pki = generate_pki("enterprise.example");
+    let world = World::joined_a().await;
+    let clock = Arc::new(TestClock::default());
+    clock.set(NOW);
+    let vanishing: Arc<dyn EnterpriseStore> = Arc::new(VanishingHolderStore(world.store.clone()));
+    let checker = Arc::new(ServedCallerCheck::for_term(
+        audience(AUDIENCE),
+        vanishing.clone(),
+        Arc::new(FakeAdminSessions::default()),
+    ));
+    let calls = Arc::new(AuthorityCalls::new(
+        vanishing,
+        world.store.clone(),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(Counter::new()),
+        Arc::new(SIGNER.clone()),
+        nessa_enterprise::domain::AuthorityAddress::new(audience(AUDIENCE), pki.server_root_spki),
+    ));
+    let (addr, server) =
+        spawn_real_authority_server(&pki.server_creds, checker, calls, clock.clone()).await;
+    let client = served_client(
+        &pki,
+        addr,
+        Arc::new(world.signer_a),
+        world.org_a.clone(),
+        clock,
+        pki.server_root_spki,
+    );
+    let answer = client
+        .apply(
+            &world.org_a,
+            Change::Leave {
+                organization: world.org_a.clone(),
+            },
+        )
+        .await;
+    assert_eq!(answer, ApplyAnswer::Unreachable);
+    server.abort();
+}
+
+#[tokio::test]
+async fn spec_entorg_024_malformed_answer_unreachable() {
+    use nessa_enterprise::application::{AuthorityFeed, FeedAnswer};
+
+    let pki = generate_pki("enterprise.example");
+    let clock = Arc::new(TestClock::default());
+    clock.set(NOW);
+    let (addr, server) = spawn_mtls_server(
+        &pki.server_creds,
+        Arc::new(|_channel, _text| (http::StatusCode::OK, "{not valid json".to_owned())),
+    )
+    .await;
+    let client = served_client(
+        &pki,
+        addr,
+        Arc::new(OrgSigner::from_seed(10)),
+        org("org-a"),
+        clock,
+        pki.server_root_spki,
+    );
+    assert_eq!(
+        client.view(&org("org-a"), None).await,
+        FeedAnswer::Unreachable
+    );
+    server.abort();
+}
+
+#[tokio::test]
+async fn spec_entorg_024_unauthenticated_refused() {
+    use nessa_enterprise::application::{
+        ApplyAnswer, AuthorityApply, AuthorityFeed, FeedAnswer, OrgBindAnswer,
+    };
+
+    let pki = generate_pki("enterprise.example");
+    let world = World::joined_a().await;
+    let clock = Arc::new(TestClock::default());
+    clock.set(NOW);
+    let checker = Arc::new(ServedCallerCheck::for_term(
+        audience(AUDIENCE),
+        world.store.clone(),
+        Arc::new(FakeAdminSessions::default()),
+    ));
+    let calls = Arc::new(AuthorityCalls::new(
+        world.store.clone(),
+        world.store.clone(),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(Counter::new()),
+        Arc::new(SIGNER.clone()),
+        nessa_enterprise::domain::AuthorityAddress::new(audience(AUDIENCE), pki.server_root_spki),
+    ));
+    let (addr, server) =
+        spawn_real_authority_server(&pki.server_creds, checker, calls, clock.clone()).await;
+
+    let wrong_signer = Arc::new(OrgSigner::from_seed(99));
+    let client = served_client(
+        &pki,
+        addr,
+        wrong_signer,
+        world.org_a.clone(),
+        clock,
+        pki.server_root_spki,
+    );
+    assert_eq!(
+        client
+            .apply(
+                &world.org_a,
+                Change::Leave {
+                    organization: world.org_a.clone(),
+                },
+            )
+            .await,
+        ApplyAnswer::Refused(Refusal::NotPermitted)
+    );
+    assert_eq!(
+        client
+            .bind(&world.org_a, binding("sub-x"), None, named("Bob"))
+            .await,
+        OrgBindAnswer::Refused(Refusal::NotPermitted)
+    );
+    assert_eq!(
+        client.view(&world.org_a, None).await,
+        FeedAnswer::Unreachable
+    );
+    server.abort();
+}
+
+#[tokio::test]
+async fn spec_entorg_024_pinned_from_invite() {
+    use nessa_enterprise::application::{AuthorityFeed, FeedAnswer};
+    use nessa_enterprise::domain::{InviteToken, ViewApplied};
+    use nessa_enterprise::infrastructure::signer::receive;
+
+    let pki = generate_pki("enterprise.example");
+    let world = World::joined_a().await;
+    let clock = Arc::new(TestClock::default());
+    clock.set(NOW);
+    let address =
+        nessa_enterprise::domain::AuthorityAddress::new(audience(AUDIENCE), pki.server_root_spki);
+    let checker = Arc::new(ServedCallerCheck::for_term(
+        audience(AUDIENCE),
+        world.store.clone(),
+        Arc::new(FakeAdminSessions::default()),
+    ));
+    let calls = Arc::new(AuthorityCalls::new(
+        world.store.clone(),
+        world.store.clone(),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(Counter::new()),
+        Arc::new(SIGNER.clone()),
+        address.clone(),
+    ));
+    let (addr, server) =
+        spawn_real_authority_server(&pki.server_creds, checker, calls, clock.clone()).await;
+
+    let token = InviteToken {
+        enterprise: enterprise("ent-e"),
+        enterprise_name: EnterpriseName::new("Acme").unwrap(),
+        invite: invite("inv-pinned"),
+        organization_name: OrgName::new("Org A").unwrap(),
+        expires_at_ms: Milliseconds::new(NOW + 60_000).unwrap(),
+        issued_at_ms: Milliseconds::new(NOW).unwrap(),
+        authority: address,
+        view_key: SIGNER.current_key().await.unwrap(),
+    };
+    let pins = nessa_enterprise::infrastructure::served::tls::TlsRootPins::single(
+        *token.authority.tls_root_sha256(),
+    );
+    let client = nessa_enterprise::infrastructure::served::client::ServedAuthority::new(
+        token.authority.clone(),
+        pins,
+        Arc::new(StaticWorkloadIdentity(pki.client_creds.clone())),
+        Arc::new(world.signer_a),
+        world.org_a.clone(),
+        clock,
+    )
+    .with_connect_addr(addr);
+
+    let FeedAnswer::View(signed) = client.view(&world.org_a, None).await else {
+        panic!("expected signed view");
+    };
+    let pinned_keys = token.pins(world.org_a.clone());
+    let received = receive(None, &signed, &pinned_keys);
+    assert!(matches!(received.view, ViewApplied::Applied(_)));
+    assert!(signed
+        .view
+        .authority_tls_roots()
+        .contains(&pki.server_root_spki));
+    server.abort();
+}
+
+#[tokio::test]
+async fn spec_entorg_024_wrong_tls_root_unreachable() {
+    use nessa_enterprise::application::{AuthorityFeed, FeedAnswer};
+
+    let pki = generate_pki("enterprise.example");
+    let other_pki = generate_pki("enterprise.example");
+    assert_ne!(pki.server_root_spki, other_pki.server_root_spki);
+
+    let world = World::joined_a().await;
+    let clock = Arc::new(TestClock::default());
+    clock.set(NOW);
+    let checker = Arc::new(ServedCallerCheck::for_term(
+        audience(AUDIENCE),
+        world.store.clone(),
+        Arc::new(FakeAdminSessions::default()),
+    ));
+    let calls = Arc::new(AuthorityCalls::new(
+        world.store.clone(),
+        world.store.clone(),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(Counter::new()),
+        Arc::new(SIGNER.clone()),
+        nessa_enterprise::domain::AuthorityAddress::new(audience(AUDIENCE), pki.server_root_spki),
+    ));
+    let (addr, server) =
+        spawn_real_authority_server(&pki.server_creds, checker, calls, clock.clone()).await;
+
+    let client = served_client(
+        &pki,
+        addr,
+        Arc::new(world.signer_a),
+        world.org_a.clone(),
+        clock,
+        other_pki.server_root_spki,
+    );
+    assert_eq!(
+        client.view(&world.org_a, None).await,
+        FeedAnswer::Unreachable
+    );
+    server.abort();
+}
+
+#[tokio::test]
+async fn spec_entorg_024_join_port_mapping() {
+    use nessa_enterprise::application::{JoinAnswer, JoinTarget};
+    use nessa_enterprise::infrastructure::wire::{encode_response, Response};
+
+    let pki = generate_pki("enterprise.example");
+    let clock = Arc::new(TestClock::default());
+    clock.set(NOW);
+    let signer = Arc::new(OrgSigner::from_seed(20));
+
+    let fixed_answer: Arc<std::sync::Mutex<Option<Answer>>> = Arc::new(std::sync::Mutex::new(None));
+    let slot = fixed_answer.clone();
+    let (addr, server) = spawn_mtls_server(
+        &pki.server_creds,
+        Arc::new(move |_channel, text| {
+            let req = decode_request(&text).unwrap();
+            let answer = slot.lock().unwrap().clone().unwrap();
+            let body = encode_response(&Response { id: req.id, answer })
+                .unwrap()
+                .to_string();
+            (http::StatusCode::OK, body)
+        }),
+    )
+    .await;
+
+    let client = served_client(
+        &pki,
+        addr,
+        signer.clone(),
+        org("org-b"),
+        clock,
+        pki.server_root_spki,
+    );
+    let acceptance = Acceptance {
+        invite: invite("inv-join"),
+        enterprise: enterprise("ent-e"),
+        organization: org("org-b"),
+        current_enterprise: enterprise("solo-b"),
+        keys: OrgKeys::new(vec![signer.key()]).unwrap(),
+        origin: None,
+        people: JoiningPeople::new(Vec::new()).unwrap(),
+    };
+
+    let cases: Vec<(Answer, JoinAnswer)> = vec![
+        (
+            Answer::Committed(Revision::new(4).unwrap()),
+            JoinAnswer::Joined {
+                enterprise: enterprise("ent-e"),
+                revision: Revision::new(4).unwrap(),
+            },
+        ),
+        (
+            Answer::Error {
+                code: ErrorCode::Refused(Refusal::OrganizationNotFree),
+                message: "already joined".to_owned(),
+            },
+            JoinAnswer::Refused(Refusal::OrganizationNotFree),
+        ),
+        (
+            Answer::Error {
+                code: ErrorCode::Unauthenticated,
+                message: "bad proof".to_owned(),
+            },
+            JoinAnswer::Refused(Refusal::NotPermitted),
+        ),
+        (
+            Answer::Error {
+                code: ErrorCode::UnknownEnterprise,
+                message: "not served".to_owned(),
+            },
+            JoinAnswer::Refused(Refusal::AcceptanceStale),
+        ),
+        (
+            Answer::Error {
+                code: ErrorCode::Busy,
+                message: "busy".to_owned(),
+            },
+            JoinAnswer::Busy,
+        ),
+        (
+            Answer::Error {
+                code: ErrorCode::Unavailable,
+                message: "down".to_owned(),
+            },
+            JoinAnswer::Unreachable,
+        ),
+    ];
+
+    for (wire_answer, expected) in cases {
+        *fixed_answer.lock().unwrap() = Some(wire_answer);
+        assert_eq!(client.join(acceptance.clone()).await, expected);
+    }
+    server.abort();
+}
+
+#[tokio::test]
+async fn served_client_edge_cases_non_200_wrong_id_wrong_host_and_org_mismatch() {
+    use nessa_enterprise::application::{
+        ApplyAnswer, AuthorityApply, AuthorityFeed, FeedAnswer, JoinAnswer, OrgBindAnswer,
+    };
+    use nessa_enterprise::domain::ShareSubject;
+    use nessa_enterprise::infrastructure::wire::{encode_response, Response};
+
+    let pki = generate_pki("enterprise.example");
+    let wrong_host_pki = generate_pki("other.example");
+    let clock = Arc::new(TestClock::default());
+    clock.set(NOW);
+    let signer = Arc::new(OrgSigner::from_seed(10));
+
+    let (status_addr, status_srv) = spawn_mtls_server(
+        &pki.server_creds,
+        Arc::new(|_channel, _text| (http::StatusCode::INTERNAL_SERVER_ERROR, "{}".to_owned())),
+    )
+    .await;
+    let status_client = served_client(
+        &pki,
+        status_addr,
+        signer.clone(),
+        org("org-a"),
+        clock.clone(),
+        pki.server_root_spki,
+    );
+    assert_eq!(
+        status_client.view(&org("org-a"), None).await,
+        FeedAnswer::Unreachable
+    );
+    status_srv.abort();
+
+    let (id_addr, id_srv) = spawn_mtls_server(
+        &pki.server_creds,
+        Arc::new(|_channel, _text| {
+            let body = encode_response(&Response {
+                id: "wrong-id".to_owned(),
+                answer: Answer::NotModified,
+            })
+            .unwrap()
+            .to_string();
+            (http::StatusCode::OK, body)
+        }),
+    )
+    .await;
+    let id_client = served_client(
+        &pki,
+        id_addr,
+        signer.clone(),
+        org("org-a"),
+        clock.clone(),
+        pki.server_root_spki,
+    );
+    assert_eq!(
+        id_client.view(&org("org-a"), None).await,
+        FeedAnswer::Unreachable
+    );
+    id_srv.abort();
+
+    let (host_addr, host_srv) = spawn_mtls_server(
+        &wrong_host_pki.server_creds,
+        Arc::new(|_channel, _text| (http::StatusCode::OK, "{}".to_owned())),
+    )
+    .await;
+    let host_client = served_client(
+        &wrong_host_pki,
+        host_addr,
+        signer.clone(),
+        org("org-a"),
+        clock.clone(),
+        wrong_host_pki.server_root_spki,
+    );
+    assert_eq!(
+        host_client.view(&org("org-a"), None).await,
+        FeedAnswer::Unreachable
+    );
+    host_srv.abort();
+
+    assert_eq!(
+        host_client
+            .apply(
+                &org("org-b"),
+                Change::Leave {
+                    organization: org("org-b"),
+                },
+            )
+            .await,
+        ApplyAnswer::Refused(Refusal::NotPermitted)
+    );
+    assert_eq!(
+        host_client
+            .bind(&org("org-b"), binding("sub-1"), None, named("Alice"))
+            .await,
+        OrgBindAnswer::Refused(Refusal::NotPermitted)
+    );
+    assert_eq!(
+        host_client
+            .apply(
+                &org("org-a"),
+                Change::Offer {
+                    resource_org: org("org-b"),
+                    subject: ShareSubject::Person(person(1)),
+                    offer_revision: Revision::new(1).unwrap(),
+                },
+            )
+            .await,
+        ApplyAnswer::Refused(Refusal::NotPermitted)
+    );
+    assert_eq!(
+        nessa_enterprise::application::join_answer(
+            enterprise("ent-e"),
+            Answer::Error {
+                code: ErrorCode::Conflict,
+                message: "conflict".to_owned(),
+            },
+        ),
+        JoinAnswer::Unreachable
+    );
+}

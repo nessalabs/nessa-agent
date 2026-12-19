@@ -1,7 +1,6 @@
 mod endpoint;
 mod files;
 mod standby;
-mod tls;
 mod wire;
 
 pub use endpoint::{relay_endpoint, Serving};

@@ -1,7 +1,4 @@
-use super::application::{
-    ApplyAnswer, AuthorityApply, BindAnswer, EnterpriseLink, Left, LinkPorts, OwnTeamsRefused,
-    Passed, ViewCache,
-};
+use super::application::{EnterpriseLink, Left, LinkPorts, OwnTeamsRefused, Passed, ViewCache};
 use super::infrastructure::{InProcessApply, InProcessFeed, RandomIds};
 use super::publication::OwnFacts;
 use async_trait::async_trait;
@@ -15,7 +12,8 @@ use nessa_auth::domain::{
     DirectoryListing, GroupId, GroupName, OrganizationId, OrganizationRule, PersonName, PrincipalId,
 };
 use nessa_enterprise::application::{
-    Authority, EnterpriseFeed, EnterpriseStore, StoreAnswer, ViewAnswer,
+    ApplyAnswer, Authority, AuthorityApply, AuthorityCalls, EnterpriseFeed, EnterpriseStore,
+    OrgBindAnswer, StoreAnswer, ViewAnswer,
 };
 use nessa_enterprise::domain::{
     Acceptance, Actor, Binding, Change, ClientId, Directory, EnterpriseId, EnterpriseName,
@@ -239,7 +237,7 @@ impl AuthorityApply for Recorded {
         binding: Binding,
         email: Option<VerifiedEmail>,
         display_name: PersonName,
-    ) -> BindAnswer {
+    ) -> OrgBindAnswer {
         self.note(format!("bind {}", binding.subject.as_str()));
         self.inner
             .bind(organization, binding, email, display_name)
@@ -380,9 +378,16 @@ async fn linked(stored: Stored, held: &str) -> World {
     let Stored { store, clock } = stored;
     let organization = org("o1");
     let signer = Arc::new(AuthoritySigner::ephemeral("o1").unwrap());
+    let calls = Arc::new(AuthorityCalls::in_process(
+        store.clone(),
+        store.clone(),
+        Arc::new(CedarEnterprisePolicy::new().unwrap()),
+        Arc::new(RandomIds),
+        Arc::new(signer.clone()),
+    ));
     let fenced = Arc::new(AtomicBool::new(false));
     let apply = Arc::new(Recorded {
-        inner: InProcessApply::new(authority_over(&store), store.clone()),
+        inner: InProcessApply::new(calls.clone(), clock.clone()),
         calls: Mutex::new(Vec::new()),
         fenced: fenced.clone(),
         busy_publish: AtomicBool::new(false),
@@ -399,11 +404,7 @@ async fn linked(stored: Stored, held: &str) -> World {
     let link = EnterpriseLink::new(
         organization,
         LinkPorts {
-            feed: Arc::new(InProcessFeed::new(
-                store.clone(),
-                Arc::new(signer),
-                clock.clone(),
-            )),
+            feed: Arc::new(InProcessFeed::new(calls, clock.clone())),
             apply: apply.clone(),
         },
         cache,
