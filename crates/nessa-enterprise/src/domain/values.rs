@@ -292,6 +292,52 @@ impl MembershipSource {
             Self::Listing => "listing",
         }
     }
+
+    pub const fn has_follower(self) -> bool {
+        matches!(self, Self::Feed | Self::Listing)
+    }
+}
+
+#[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub enum ProviderRole {
+    Admin,
+    Member,
+}
+
+impl ProviderRole {
+    pub const ALL: [Self; 2] = [Self::Admin, Self::Member];
+
+    pub const fn as_str(self) -> &'static str {
+        match self {
+            Self::Admin => "admin",
+            Self::Member => "member",
+        }
+    }
+}
+
+pub const MAX_FEED_CURSOR_BYTES: usize = 256;
+
+#[derive(Clone, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
+pub struct FeedCursor(String);
+
+impl FeedCursor {
+    pub fn new(value: impl Into<String>) -> Result<Self, DomainError> {
+        let value = value.into();
+        if value.is_empty()
+            || value.len() > MAX_FEED_CURSOR_BYTES
+            || value.chars().any(char::is_control)
+        {
+            return Err(DomainError::InvalidValue {
+                field: "feed cursor",
+                reason: "must be 1..=256 non-control bytes",
+            });
+        }
+        Ok(Self(value))
+    }
+
+    pub fn as_str(&self) -> &str {
+        &self.0
+    }
 }
 
 #[derive(Clone, Debug, Eq, Hash, PartialEq)]

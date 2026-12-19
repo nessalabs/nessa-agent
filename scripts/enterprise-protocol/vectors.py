@@ -1,6 +1,6 @@
 KNOWN_SEED=bytes(range(32)).hex()
 KNOWN_PUBLIC="A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
-KNOWN_SIGNATURE="ZyxDyg3ZbbzgNb0ZugbP0BcXfhgJ0YFT-oi-5sD6kpkrAncwMULsicG5T6eocvJn2oD0R8spACrfIqJn0ai8Aw"
+KNOWN_SIGNATURE="pvpswwxAIPR3e2o71XcvmzuRk_TewxECyfTkHHObzXWUJD9IUx7HABQOJt6PZgkdNodKyApl0Liz4RMU1in5AA"
 
 
 def b64(raw):
@@ -67,17 +67,17 @@ def build(codes):
         return {"name":name,"def":"Request","value":value,"schema":schema,"decoder":decoder}
     def A(name,change,schema=True,decoder=True):
         return R(name,"enterprise.admin",{"session":"s","expectedRevision":3,"change":change},schema,decoder)
-    view={"enterprise":"ent-e","name":"Acme","ofOne":False,"organization":"o1","revision":4,"issuedAtMs":1000,"maxAgeMs":600000,"identity":identity,"policy":policy,
+    view={"enterprise":"ent-e","name":"Acme","ofOne":False,"organization":"o1","revision":4,"issuedAtMs":1000,"maxAgeMs":600000,"identity":identity,"directoryCaughtUp":True,"policy":policy,
      "orgs":[{"organization":"o1","name":"One","keys":[k(1)],"origin":None,"state":"joined","effectivePolicy":policy},
              {"organization":"o2","name":"Two","keys":[k(2)],"origin":"https://o2.example","state":"leaving","effectivePolicy":policy}],
-     "people":[{"id":pa,"bindings":[binding],"email":"a@example.com","displayName":"Ada","standing":"active","changedAt":2}],
-     "memberships":[{"person":pa,"organization":"o1"}],"teams":[{"organization":"o1","group":"t1","name":"Design"}],
+     "people":[{"id":pa,"bindings":[binding],"email":"a@example.com","displayName":"Ada","standing":"active","providerRole":None,"changedAt":2}],
+     "memberships":[{"person":pa,"organization":"o1"}],"carried":[pa],"admins":[pa],"teams":[{"organization":"o1","group":"t1","name":"Design"}],
      "teamMembers":[{"organization":"o2","group":"t2","members":[pa]}],
      "offers":[{"resourceOrg":"o2","subject":{"kind":"person","person":pa},"offerRevision":1}],
      "recovery":{"organization":"o1","person":pa,"atRevision":3,"requestedBy":pb},
      "authorityTlsRoots":[k(9)],
      "invites":[{"invite":iref1,"organizationName":"Org Three","issuedBy":pa,"expiresAtMs":5000}]}
-    rich={**view,"people":[view["people"][0],{"id":pb,"bindings":[{**binding,"subject":"sub-2"}],"email":None,"displayName":"Zo\u00eb \u65e5\u672c","standing":"removed","changedAt":3}],
+    rich={**view,"people":[view["people"][0],{"id":pb,"bindings":[{**binding,"subject":"sub-2"}],"email":None,"displayName":"Zo\u00eb \u65e5\u672c","standing":"removed","providerRole":"admin","changedAt":3}],
      "memberships":[{"person":pa,"organization":"o1"},{"person":pb,"organization":"o1"}],"recovery":None}
     def S(name,value,schema=True,decoder=True):
         return {"name":name,"def":"Response","value":value,"schema":schema,"decoder":decoder}

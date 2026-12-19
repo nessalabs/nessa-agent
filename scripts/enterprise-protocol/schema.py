@@ -78,7 +78,8 @@ def build(codes, transport):
      req("enterprise.withdrawOffer",obj({"subject":ref("ShareSubject"),"offerRevision":ref("Counter")})),
      req("enterprise.admin",obj({"session":{"type":"string","minLength":1,"maxLength":8192},"expectedRevision":ref("Revision"),"change":ref("AdminChange")})),
     ]}
-    defs["Person"]=obj({"id":ref("PersonId"),"bindings":arr(ref("Binding"),16,1,True),"email":{"oneOf":[ref("Email"),{"type":"null"}]},"displayName":ref("PersonName"),"standing":ref("Standing"),"changedAt":ref("Revision")})
+    defs["ProviderRole"]={"enum":["admin","member"]}
+    defs["Person"]=obj({"id":ref("PersonId"),"bindings":arr(ref("Binding"),16,1,True),"email":{"oneOf":[ref("Email"),{"type":"null"}]},"displayName":ref("PersonName"),"standing":ref("Standing"),"providerRole":{"oneOf":[ref("ProviderRole"),{"type":"null"}]},"changedAt":ref("Revision")})
     defs["OrgEntry"]=obj({"organization":ref("OrganizationId"),"name":ref("OrgName"),"keys":ref("Keys"),"origin":{"oneOf":[ref("Origin"),{"type":"null"}]},"state":ref("OrgState"),"effectivePolicy":ref("OrgPolicy")})
     defs["Membership"]=obj({"person":ref("PersonId"),"organization":ref("OrganizationId")})
     defs["ViewTeam"]=obj({"organization":ref("OrganizationId"),"group":ref("GroupId"),"name":ref("TeamName")})
@@ -87,7 +88,7 @@ def build(codes, transport):
     defs["ViewInvite"]=obj({"invite":ref("InviteRef"),"organizationName":ref("OrgName"),"issuedBy":{"oneOf":[ref("PersonId"),{"type":"null"}]},"expiresAtMs":ref("Milliseconds")})
     defs["Recovery"]=obj({"organization":ref("OrganizationId"),"person":ref("PersonId"),"atRevision":ref("Revision"),"requestedBy":ref("PersonId")})
     defs["EnterpriseView"]=obj({"enterprise":ref("EnterpriseId"),"name":ref("EnterpriseName"),"ofOne":{"type":"boolean","description":"True for an enterprise of one, derived from who administers the enterprise (the organization's own admins); never stored."},"organization":ref("OrganizationId"),"revision":ref("Revision"),"issuedAtMs":ref("Milliseconds"),"maxAgeMs":ref("Milliseconds"),
-      "identity":ref("IdentitySource"),"policy":ref("OrgPolicy"),"orgs":arr(ref("OrgEntry"),None,None,True),"people":arr(ref("Person"),None,None,True),"memberships":arr(ref("Membership"),None,None,True),
+      "identity":ref("IdentitySource"),"directoryCaughtUp":{"type":"boolean"},"policy":ref("OrgPolicy"),"orgs":arr(ref("OrgEntry"),None,None,True),"people":arr(ref("Person"),None,None,True),"memberships":arr(ref("Membership"),None,None,True),"carried":arr(ref("PersonId"),10000,None,True),"admins":arr(ref("PersonId"),10000,None,True),
       "teams":arr(ref("ViewTeam"),None,None,True),"teamMembers":arr(ref("ViewTeamMembers"),None,None,True),"offers":arr(ref("ViewOffer"),None,None,True),"recovery":{"oneOf":[ref("Recovery"),{"type":"null"}]},
       "authorityTlsRoots":arr(ref("Digest"),2,1,True),"invites":arr(ref("ViewInvite"),None,None,True)})
     refusals=list(codes)

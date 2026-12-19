@@ -1081,6 +1081,12 @@
         }
       ]
     },
+    "ProviderRole": {
+      "enum": [
+        "admin",
+        "member"
+      ]
+    },
     "Person": {
       "type": "object",
       "properties": {
@@ -1112,6 +1118,16 @@
         "standing": {
           "$ref": "#/$defs/Standing"
         },
+        "providerRole": {
+          "oneOf": [
+            {
+              "$ref": "#/$defs/ProviderRole"
+            },
+            {
+              "type": "null"
+            }
+          ]
+        },
         "changedAt": {
           "$ref": "#/$defs/Revision"
         }
@@ -1122,6 +1138,7 @@
         "displayName",
         "email",
         "id",
+        "providerRole",
         "standing"
       ],
       "additionalProperties": false
@@ -1329,6 +1346,9 @@
         "identity": {
           "$ref": "#/$defs/IdentitySource"
         },
+        "directoryCaughtUp": {
+          "type": "boolean"
+        },
         "policy": {
           "$ref": "#/$defs/OrgPolicy"
         },
@@ -1351,6 +1371,22 @@
           "items": {
             "$ref": "#/$defs/Membership"
           },
+          "uniqueItems": true
+        },
+        "carried": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PersonId"
+          },
+          "maxItems": 10000,
+          "uniqueItems": true
+        },
+        "admins": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/PersonId"
+          },
+          "maxItems": 10000,
           "uniqueItems": true
         },
         "teams": {
@@ -1402,7 +1438,10 @@
         }
       },
       "required": [
+        "admins",
         "authorityTlsRoots",
+        "carried",
+        "directoryCaughtUp",
         "enterprise",
         "identity",
         "invites",

@@ -94,6 +94,12 @@ impl Authority {
         email: Option<VerifiedEmail>,
         display_name: PersonName,
     ) -> Result<(PersonId, Revision), BindAnswer> {
+        match self.store.read(enterprise).await {
+            Ok(Some(record)) if !record.directory_caught_up() => return Err(BindAnswer::Busy),
+            Ok(Some(_)) => {}
+            Ok(None) => return Err(BindAnswer::UnknownEnterprise),
+            Err(StoreUnavailable) => return Err(BindAnswer::Unavailable),
+        }
         let change = Change::Bind {
             binding: binding.clone(),
             email,

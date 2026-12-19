@@ -2,12 +2,12 @@ use super::publication::{
     accept_needs, OrgKeys, OrgPublication, ShareSubject, MAX_PUBLISHED_PEOPLE,
 };
 use super::record::{
-    Admins, EnterpriseRecord, Invite, InviteState, InviteStatus, OrgRow, PersonRecord, Recovery,
-    LEAVE_MARGIN_MS,
+    Admins, DirectoryState, EnterpriseRecord, Invite, InviteState, InviteStatus, OrgRow,
+    PersonRecord, Recovery, LEAVE_MARGIN_MS,
 };
 use super::values::{
-    AdminSet, Binding, EnterpriseId, IdentitySource, InviteId, Milliseconds, OrgName, OrgPolicy,
-    OrgState, PersonId, Revision, Standing, VerifiedEmail,
+    AdminSet, Binding, EnterpriseId, FeedCursor, IdentitySource, InviteId, Milliseconds, OrgName,
+    OrgPolicy, OrgState, PersonId, ProviderRole, Revision, Standing, VerifiedEmail,
 };
 use nessa_auth::domain::{DomainError, OrganizationId, PersonName};
 use nessa_types::http_origin::HttpOrigin;
@@ -148,6 +148,32 @@ pub enum Change {
     Publish {
         publication: OrgPublication,
     },
+    SyncPerson {
+        binding: Binding,
+        listed: bool,
+        provider_role: Option<ProviderRole>,
+        email: Option<VerifiedEmail>,
+        display_name: PersonName,
+        cursor: Option<FeedCursor>,
+        minted: PersonId,
+    },
+    Resync {
+        listed: Vec<ListedPerson>,
+        cursor: Option<FeedCursor>,
+        taken_at_ms: Milliseconds,
+    },
+    SetDirectoryCaughtUp {
+        caught_up: bool,
+    },
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ListedPerson {
+    pub binding: Binding,
+    pub provider_role: Option<ProviderRole>,
+    pub email: Option<VerifiedEmail>,
+    pub display_name: PersonName,
+    pub minted: PersonId,
 }
 
 #[derive(Clone, Copy, Debug, Eq, Hash, Ord, PartialEq, PartialOrd)]
@@ -171,10 +197,13 @@ pub enum Action {
     Offer,
     WithdrawOffer,
     Publish,
+    SyncPerson,
+    Resync,
+    SetDirectoryCaughtUp,
 }
 
 impl Action {
-    pub const ALL: [Self; 19] = [
+    pub const ALL: [Self; 22] = [
         Self::Invite,
         Self::WithdrawInvite,
         Self::Join,
@@ -194,6 +223,9 @@ impl Action {
         Self::Offer,
         Self::WithdrawOffer,
         Self::Publish,
+        Self::SyncPerson,
+        Self::Resync,
+        Self::SetDirectoryCaughtUp,
     ];
 
     pub const fn as_str(self) -> &'static str {
@@ -217,6 +249,9 @@ impl Action {
             Self::Offer => "offer",
             Self::WithdrawOffer => "withdrawOffer",
             Self::Publish => "publish",
+            Self::SyncPerson => "syncPerson",
+            Self::Resync => "resync",
+            Self::SetDirectoryCaughtUp => "setDirectoryCaughtUp",
         }
     }
 }
@@ -243,6 +278,9 @@ impl Change {
             Self::Offer { .. } => Action::Offer,
             Self::WithdrawOffer { .. } => Action::WithdrawOffer,
             Self::Publish { .. } => Action::Publish,
+            Self::SyncPerson { .. } => Action::SyncPerson,
+            Self::Resync { .. } => Action::Resync,
+            Self::SetDirectoryCaughtUp { .. } => Action::SetDirectoryCaughtUp,
         }
     }
 
@@ -267,7 +305,10 @@ impl Change {
             | Self::Rename { .. }
             | Self::Suspend { .. }
             | Self::Restore { .. }
-            | Self::Remove { .. } => None,
+            | Self::Remove { .. }
+            | Self::SyncPerson { .. }
+            | Self::Resync { .. }
+            | Self::SetDirectoryCaughtUp { .. } => None,
         }
     }
 }
@@ -419,7 +460,7 @@ pub fn holder_among<'a>(
             of_one: record.id().clone(),
             people: record
                 .people()
-                .map(|person| (person.id().clone(), person.standing()))
+                .map(|person| (person.id().clone(), person.admin_standing()))
                 .collect(),
         });
     }
@@ -512,6 +553,30 @@ pub fn decide(
             offer_revision,
         } => withdraw_offer(draft, resource_org, subject, offer_revision.get()),
         Change::Publish { publication } => publish(draft, publication),
+        Change::SyncPerson {
+            binding,
+            listed,
+            provider_role,
+            email,
+            display_name,
+            cursor,
+            minted,
+        } => sync_person(
+            draft,
+            binding,
+            *listed,
+            *provider_role,
+            email,
+            display_name,
+            cursor,
+            minted,
+        ),
+        Change::Resync {
+            listed,
+            cursor,
+            taken_at_ms,
+        } => resync(draft, listed, cursor, *taken_at_ms),
+        Change::SetDirectoryCaughtUp { caught_up } => set_directory_caught_up(draft, *caught_up),
     };
     match step {
         Ok(Some(_)) if record.revision.next().is_none() => {
@@ -585,6 +650,7 @@ fn set_identity(mut draft: EnterpriseRecord, identity: &IdentitySource) -> Step 
         return Ok(None);
     }
     draft.identity = identity.clone();
+    draft.directory = DirectoryState::default();
     write(draft)
 }
 
@@ -596,6 +662,7 @@ fn set_own_identity(mut draft: EnterpriseRecord, identity: &IdentitySource) -> S
         return Ok(None);
     }
     draft.identity = identity.clone();
+    draft.directory = DirectoryState::default();
     write(draft)
 }
 
@@ -643,9 +710,13 @@ fn join(mut draft: EnterpriseRecord, acceptance: &Acceptance, facts: &ChangeFact
     if held_people.keys().any(|person| !listed.contains(person)) {
         return Err(Refusal::IdentitySourceMismatch);
     }
-    let relaxed = held_people
-        .iter()
-        .any(|(person, held)| draft.standing(person).is_some_and(|here| here < *held));
+    let relaxed = held_people.iter().any(|(person, held)| {
+        draft
+            .people
+            .get(person)
+            .map(PersonRecord::admin_standing)
+            .is_some_and(|here| here < *held)
+    });
     if relaxed {
         return Err(Refusal::StandingRelaxed);
     }
@@ -825,19 +896,29 @@ fn bind(
         Actor::Organization(organization) if !draft.is_of_one() => Some(organization.clone()),
         Actor::Organization(_) | Actor::Person(_) | Actor::Authority => None,
     };
+    let changed_at = draft.revision;
     if let Some(found) = draft.resolve(binding) {
-        if found.standing == Standing::Removed {
+        if found.admin_standing == Standing::Removed {
             return Err(Refusal::PersonRemoved);
         }
         let person = found.id.clone();
-        let Some(binder) = binder else {
-            return Ok(None);
-        };
-        let carried = draft.carry.entry(binder).or_default();
-        if !carried.insert(person) {
-            return Ok(None);
+        let mut changed = false;
+        if !draft.identity.membership.has_follower() {
+            if let Some(record) = draft.people.get_mut(&person) {
+                if record.provider_email != *email || record.provider_name != *display_name {
+                    record.provider_email = email.clone();
+                    record.provider_name = display_name.clone();
+                    record.changed_at = changed_at;
+                    changed = true;
+                }
+            }
         }
-        return write(draft);
+        if let Some(binder) = binder {
+            if draft.carry.entry(binder).or_default().insert(person) {
+                changed = true;
+            }
+        }
+        return if changed { write(draft) } else { Ok(None) };
     }
     if draft.people.contains_key(minted) {
         return Err(Refusal::PersonIdTaken);
@@ -849,17 +930,16 @@ fn bind(
             .or_default()
             .insert(minted.clone());
     }
-    let changed_at = draft.revision;
     draft.people.insert(
         minted.clone(),
-        PersonRecord {
-            id: minted.clone(),
-            bindings: BTreeSet::from([binding.clone()]),
-            email: email.clone(),
-            display_name: display_name.clone(),
-            standing: Standing::Active,
+        PersonRecord::from_parts(
+            minted.clone(),
+            BTreeSet::from([binding.clone()]),
+            email.clone(),
+            display_name.clone(),
+            Standing::Active,
             changed_at,
-        },
+        ),
     );
     write(draft)
 }
@@ -870,7 +950,7 @@ fn living_person<'a>(
 ) -> Result<&'a mut PersonRecord, Refusal> {
     match draft.people.get_mut(person) {
         None => Err(Refusal::UnknownPerson),
-        Some(found) if found.standing == Standing::Removed => Err(Refusal::PersonRemoved),
+        Some(found) if found.admin_standing == Standing::Removed => Err(Refusal::PersonRemoved),
         Some(found) => Ok(found),
     }
 }
@@ -878,10 +958,12 @@ fn living_person<'a>(
 fn rename(mut draft: EnterpriseRecord, person: &PersonId, display_name: &PersonName) -> Step {
     let changed_at = draft.revision;
     let found = living_person(&mut draft, person)?;
-    if found.display_name == *display_name {
+    if found.admin_name.as_ref() == Some(display_name)
+        || (found.admin_name.is_none() && found.provider_name == *display_name)
+    {
         return Ok(None);
     }
-    found.display_name = display_name.clone();
+    found.admin_name = Some(display_name.clone());
     found.changed_at = changed_at;
     write(draft)
 }
@@ -890,7 +972,7 @@ fn set_standing(mut draft: EnterpriseRecord, person: &PersonId, standing: Standi
     let changed_at = draft.revision;
     let current = match draft.people.get(person) {
         None => return Err(Refusal::UnknownPerson),
-        Some(found) => found.standing,
+        Some(found) => found.admin_standing,
     };
     if current == Standing::Removed {
         return Err(Refusal::PersonRemoved);
@@ -900,10 +982,158 @@ fn set_standing(mut draft: EnterpriseRecord, person: &PersonId, standing: Standi
     }
     let had_active = !draft.active_admins().is_empty();
     if let Some(found) = draft.people.get_mut(person) {
-        found.standing = standing;
+        found.admin_standing = standing;
         found.changed_at = changed_at;
     }
     remaining_admins(had_active, &draft)?;
+    write(draft)
+}
+
+#[allow(clippy::too_many_arguments)]
+fn sync_person(
+    mut draft: EnterpriseRecord,
+    binding: &Binding,
+    listed: bool,
+    provider_role: Option<ProviderRole>,
+    email: &Option<VerifiedEmail>,
+    display_name: &PersonName,
+    cursor: &Option<FeedCursor>,
+    minted: &PersonId,
+) -> Step {
+    if !draft.identity.membership.has_follower() || !draft.identity.holds(binding) {
+        return Err(Refusal::IdentitySourceMismatch);
+    }
+    let changed_at = draft.revision;
+    let mut changed = false;
+    if let Some(id) = draft.resolve(binding).map(|person| person.id.clone()) {
+        if let Some(record) = draft.people.get_mut(&id) {
+            if record.provider_listed != listed
+                || record.provider_role != provider_role
+                || record.provider_email != *email
+                || record.provider_name != *display_name
+            {
+                record.provider_listed = listed;
+                record.provider_role = provider_role;
+                record.provider_email = email.clone();
+                record.provider_name = display_name.clone();
+                record.changed_at = changed_at;
+                changed = true;
+            }
+        }
+    } else {
+        if draft.people.contains_key(minted) {
+            return Err(Refusal::PersonIdTaken);
+        }
+        draft.people.insert(
+            minted.clone(),
+            PersonRecord::from_split_parts(
+                minted.clone(),
+                BTreeSet::from([binding.clone()]),
+                listed,
+                provider_role,
+                email.clone(),
+                display_name.clone(),
+                Standing::Active,
+                None,
+                changed_at,
+            ),
+        );
+        changed = true;
+    }
+    if cursor.is_some() && draft.directory.cursor != *cursor {
+        draft.directory.cursor = cursor.clone();
+        changed = true;
+    }
+    if changed {
+        write(draft)
+    } else {
+        Ok(None)
+    }
+}
+
+fn resync(
+    mut draft: EnterpriseRecord,
+    listed: &[ListedPerson],
+    cursor: &Option<FeedCursor>,
+    taken_at_ms: Milliseconds,
+) -> Step {
+    if !draft.identity.membership.has_follower() {
+        return Err(Refusal::IdentitySourceMismatch);
+    }
+    for entry in listed {
+        if !draft.identity.holds(&entry.binding) {
+            return Err(Refusal::IdentitySourceMismatch);
+        }
+    }
+    let changed_at = draft.revision;
+    let mut seen = BTreeSet::new();
+    for entry in listed {
+        if let Some(id) = draft
+            .resolve(&entry.binding)
+            .map(|person| person.id.clone())
+        {
+            if let Some(record) = draft.people.get_mut(&id) {
+                if !record.provider_listed
+                    || record.provider_role != entry.provider_role
+                    || record.provider_email != entry.email
+                    || record.provider_name != entry.display_name
+                {
+                    record.provider_listed = true;
+                    record.provider_role = entry.provider_role;
+                    record.provider_email = entry.email.clone();
+                    record.provider_name = entry.display_name.clone();
+                    record.changed_at = changed_at;
+                }
+            }
+            seen.insert(id);
+        } else {
+            if draft.people.contains_key(&entry.minted) {
+                return Err(Refusal::PersonIdTaken);
+            }
+            draft.people.insert(
+                entry.minted.clone(),
+                PersonRecord::from_split_parts(
+                    entry.minted.clone(),
+                    BTreeSet::from([entry.binding.clone()]),
+                    true,
+                    entry.provider_role,
+                    entry.email.clone(),
+                    entry.display_name.clone(),
+                    Standing::Active,
+                    None,
+                    changed_at,
+                ),
+            );
+            seen.insert(entry.minted.clone());
+        }
+    }
+    let identity = draft.identity.clone();
+    for (id, record) in &mut draft.people {
+        if !seen.contains(id)
+            && record.provider_listed
+            && record
+                .bindings
+                .iter()
+                .any(|binding| identity.holds(binding))
+        {
+            record.provider_listed = false;
+            record.changed_at = changed_at;
+        }
+    }
+    draft.directory.cursor = cursor.clone();
+    draft.directory.resynced_at_ms = Some(taken_at_ms);
+    draft.directory.caught_up = true;
+    write(draft)
+}
+
+fn set_directory_caught_up(mut draft: EnterpriseRecord, caught_up: bool) -> Step {
+    if !draft.identity.membership.has_follower() {
+        return Err(Refusal::IdentitySourceMismatch);
+    }
+    if draft.directory.caught_up == caught_up {
+        return Ok(None);
+    }
+    draft.directory.caught_up = caught_up;
     write(draft)
 }
 

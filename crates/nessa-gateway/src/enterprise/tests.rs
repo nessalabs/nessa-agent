@@ -14,8 +14,8 @@ use nessa_enterprise::application::{
 use nessa_enterprise::domain::{
     Actor, Binding, Change, ClientId, Dropped, EnterpriseId, EnterpriseName, EnterpriseOfOne,
     EnterpriseRecord, EnterpriseView, HeldMark, IdentitySource, Issuer, Membership,
-    MembershipSource, OrgEntry, OrgKeys, OrgName, OrgPolicy, OrgState, PersonId, PersonRecord,
-    PinnedKeys, Revision, Standing, Subject, VerifiedEmail, ViewParts,
+    MembershipSource, OrgEntry, OrgKeys, OrgName, OrgPolicy, OrgState, PersonId, PinnedKeys,
+    Revision, Standing, Subject, VerifiedEmail, ViewParts,
 };
 use nessa_enterprise::infrastructure::cedar::CedarEnterprisePolicy;
 use nessa_enterprise::infrastructure::memory::MemoryAuthority;
@@ -100,8 +100,8 @@ fn entry(name: &str, seed: u8, state: OrgState) -> OrgEntry {
     }
 }
 
-fn record(seed: u8, standing: Standing) -> PersonRecord {
-    PersonRecord::from_parts(
+fn record(seed: u8, standing: Standing) -> nessa_enterprise::domain::ViewPerson {
+    nessa_enterprise::domain::ViewPerson::from_parts(
         person(seed),
         BTreeSet::from([Binding {
             issuer: Issuer::new("https://sign-in.example").unwrap(),
@@ -111,6 +111,7 @@ fn record(seed: u8, standing: Standing) -> PersonRecord {
         None,
         PersonName::new("Someone").unwrap(),
         standing,
+        None,
         Revision::FIRST,
     )
 }
@@ -132,6 +133,7 @@ fn view(revision: u64, issued_at_ms: u64) -> EnterpriseView {
         issued_at_ms,
         max_age_ms: MAX_AGE_MS,
         identity: identity(),
+        directory_caught_up: true,
         policy: OrgPolicy::OPEN,
         orgs: vec![
             entry("o1", 1, OrgState::Joined),
@@ -149,6 +151,8 @@ fn view(revision: u64, issued_at_ms: u64) -> EnterpriseView {
             member(7, "o1"),
             member(7, "o3"),
         ]),
+        carried: BTreeSet::new(),
+        admins: BTreeSet::new(),
         teams: Vec::new(),
         team_members: Vec::new(),
         offers: BTreeSet::new(),

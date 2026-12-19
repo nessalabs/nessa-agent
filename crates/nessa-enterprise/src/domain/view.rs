@@ -3,17 +3,90 @@ use super::invite_token::{AuthorityTlsRoots, InviteRef};
 use super::publication::{OrgKeys, ShareSubject};
 use super::record::{EnterpriseRecord, InviteStatus, PersonRecord, Recovery};
 use super::values::{
-    Directory, EnterpriseId, EnterpriseName, IdentitySource, Milliseconds, OrgName, OrgPolicy,
-    OrgState, PersonId, Revision,
+    Binding, Directory, EnterpriseId, EnterpriseName, IdentitySource, Milliseconds, OrgName,
+    OrgPolicy, OrgState, PersonId, ProviderRole, Revision, Standing, VerifiedEmail,
 };
 use nessa_auth::domain::pairing::DeviceKey;
-use nessa_auth::domain::{GroupId, GroupName, OrganizationId};
+use nessa_auth::domain::{GroupId, GroupName, OrganizationId, PersonName};
 use nessa_types::http_origin::HttpOrigin;
 use std::collections::{BTreeMap, BTreeSet};
 
 pub const DEFAULT_MAX_AGE_MS: u64 = 10 * 60 * 1000;
 pub const SIGNATURE_BYTES: usize = 64;
 pub const MAX_KEPT_ROTATIONS: usize = 8;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ViewPerson {
+    pub(crate) id: PersonId,
+    pub(crate) bindings: BTreeSet<Binding>,
+    pub(crate) email: Option<VerifiedEmail>,
+    pub(crate) display_name: PersonName,
+    pub(crate) standing: Standing,
+    pub(crate) provider_role: Option<ProviderRole>,
+    pub(crate) changed_at: Revision,
+}
+
+impl ViewPerson {
+    pub fn from_record(record: &PersonRecord) -> Self {
+        Self {
+            id: record.id.clone(),
+            bindings: record.bindings.clone(),
+            email: record.email().cloned(),
+            display_name: record.display_name().clone(),
+            standing: record.standing(),
+            provider_role: record.provider_role(),
+            changed_at: record.changed_at,
+        }
+    }
+
+    pub fn from_parts(
+        id: PersonId,
+        bindings: BTreeSet<Binding>,
+        email: Option<VerifiedEmail>,
+        display_name: PersonName,
+        standing: Standing,
+        provider_role: Option<ProviderRole>,
+        changed_at: Revision,
+    ) -> Self {
+        Self {
+            id,
+            bindings,
+            email,
+            display_name,
+            standing,
+            provider_role,
+            changed_at,
+        }
+    }
+
+    pub fn id(&self) -> &PersonId {
+        &self.id
+    }
+
+    pub fn bindings(&self) -> impl Iterator<Item = &Binding> {
+        self.bindings.iter()
+    }
+
+    pub fn email(&self) -> Option<&VerifiedEmail> {
+        self.email.as_ref()
+    }
+
+    pub fn display_name(&self) -> &PersonName {
+        &self.display_name
+    }
+
+    pub fn standing(&self) -> Standing {
+        self.standing
+    }
+
+    pub fn provider_role(&self) -> Option<ProviderRole> {
+        self.provider_role
+    }
+
+    pub fn changed_at(&self) -> Revision {
+        self.changed_at
+    }
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct ViewInvite {
@@ -70,10 +143,13 @@ pub struct ViewParts {
     pub issued_at_ms: u64,
     pub max_age_ms: u64,
     pub identity: IdentitySource,
+    pub directory_caught_up: bool,
     pub policy: OrgPolicy,
     pub orgs: Vec<OrgEntry>,
-    pub people: Vec<PersonRecord>,
+    pub people: Vec<ViewPerson>,
     pub memberships: BTreeSet<Membership>,
+    pub carried: BTreeSet<PersonId>,
+    pub admins: BTreeSet<PersonId>,
     pub teams: Vec<TeamEntry>,
     pub team_members: Vec<TeamMembers>,
     pub offers: BTreeSet<ViewOffer>,
@@ -128,6 +204,10 @@ impl EnterpriseView {
         &self.parts.identity
     }
 
+    pub fn directory_caught_up(&self) -> bool {
+        self.parts.directory_caught_up
+    }
+
     pub fn policy(&self) -> OrgPolicy {
         self.parts.policy
     }
@@ -136,12 +216,28 @@ impl EnterpriseView {
         &self.parts.orgs
     }
 
-    pub fn people(&self) -> &[PersonRecord] {
+    pub fn people(&self) -> &[ViewPerson] {
         &self.parts.people
     }
 
     pub fn memberships(&self) -> &BTreeSet<Membership> {
         &self.parts.memberships
+    }
+
+    pub fn carried(&self) -> &BTreeSet<PersonId> {
+        &self.parts.carried
+    }
+
+    pub fn is_carried(&self, person: &PersonId) -> bool {
+        self.parts.carried.contains(person)
+    }
+
+    pub fn admins(&self) -> &BTreeSet<PersonId> {
+        &self.parts.admins
+    }
+
+    pub fn is_admin(&self, person: &PersonId) -> bool {
+        self.parts.admins.contains(person)
     }
 
     pub fn teams(&self) -> &[TeamEntry] {
@@ -200,7 +296,7 @@ impl EnterpriseView {
         })
     }
 
-    pub fn person(&self, person: &PersonId) -> Option<&PersonRecord> {
+    pub fn person(&self, person: &PersonId) -> Option<&ViewPerson> {
         self.parts.people.iter().find(|record| record.id == *person)
     }
 
@@ -310,14 +406,20 @@ pub fn view_for(
             }
         }
     }
+    let carried = if record.is_of_one() {
+        BTreeSet::new()
+    } else {
+        record.carry_of(organization)
+    };
     let sent: BTreeSet<&PersonId> = memberships
         .iter()
         .map(|membership| &membership.person)
+        .chain(carried.iter())
         .collect();
     let people = record
         .people()
-        .filter(|person| sent.contains(&person.id))
-        .cloned()
+        .filter(|person| record.is_of_one() || sent.contains(&person.id))
+        .map(ViewPerson::from_record)
         .collect();
     let mut teams = Vec::new();
     for row in record.orgs().filter(|row| {
@@ -416,10 +518,13 @@ pub fn view_for(
         issued_at_ms,
         max_age_ms,
         identity: record.identity.clone(),
+        directory_caught_up: record.directory_caught_up(),
         policy: record.policy,
         orgs,
         people,
         memberships,
+        carried,
+        admins: record.resolved_admins(),
         teams,
         team_members,
         offers,
