@@ -466,13 +466,15 @@ export function inMemorySource(
         {
           ask,
           askedAtMs: existing.updatedAt,
-          outcome: {
-            state: "decided",
-            settledBy: "chat",
-            text,
-            ...(choice >= 0 ? { choice } : {}),
-            atMs: at,
-          },
+          outcome: message.returnsAsk
+            ? { state: "returned", reason: text, settledBy: "pill", atMs: at }
+            : {
+                state: "decided",
+                settledBy: message.expectedAskId === undefined ? "chat" : "pill",
+                text,
+                ...(choice >= 0 ? { choice } : {}),
+                atMs: at,
+              },
         },
         ...(answered.get(message.sessionId) ?? []),
       ])

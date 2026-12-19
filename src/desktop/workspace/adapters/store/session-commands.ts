@@ -352,7 +352,6 @@ export function sendMessage({
       !previous?.some(
         (row) => row.delivery?.state === "waiting" && row.delivery.model === model,
       )
-    if (returnsAsk && expectedAskId === undefined) return "not-asked"
     const message: TurnMessage = {
       ...(expectedAskId === undefined ? {} : { expectedAskId }),
       ...(returnsAsk ? { returnsAsk: true as const } : {}),

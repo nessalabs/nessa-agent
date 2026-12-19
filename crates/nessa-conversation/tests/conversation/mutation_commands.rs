@@ -2303,7 +2303,7 @@ async fn spec_dset_007_a_return_whose_write_failed_is_repaired_as_returned() {
             SubmittedMessage {
                 expected_ask_id: Some("a".repeat(32)),
                 returns_ask,
-                ..message("Rethink: the tests are already running.")
+                ..message("the tests are already running.")
             },
             SubmissionMode::Queue,
         )
@@ -2325,7 +2325,7 @@ async fn spec_dset_007_a_return_whose_write_failed_is_repaired_as_returned() {
         .unwrap()
         .decisions;
     assert!(
-        matches!(&decisions[0].outcome, Some(OwnerDecisionOutcome::Returned { reason, settled_by: DecisionActor::Pill, .. }) if reason == "Rethink: the tests are already running.")
+        matches!(&decisions[0].outcome, Some(OwnerDecisionOutcome::Returned { reason, settled_by: DecisionActor::Pill, .. }) if reason == "the tests are already running.")
     );
     assert!(matches!(
         service
@@ -2339,6 +2339,25 @@ async fn spec_dset_007_a_return_whose_write_failed_is_repaired_as_returned() {
                 SubmittedMessage {
                     returns_ask: true,
                     ..message("Rethink")
+                },
+                SubmissionMode::Queue,
+            )
+            .await,
+        Err(MutationFailure::Target(ConversationError::InvalidInput))
+    ));
+    assert!(matches!(
+        service
+            .submit_command(
+                storage.clone(),
+                target.clone(),
+                caller("wordless"),
+                Initiation::owner(),
+                true,
+                "wordless".into(),
+                SubmittedMessage {
+                    expected_ask_id: Some("a".repeat(32)),
+                    returns_ask: true,
+                    ..message("   ")
                 },
                 SubmissionMode::Queue,
             )

@@ -1592,12 +1592,23 @@ impl OwnerDecisionOutcome {
         match settlement.kind {
             SettleKind::Decided => Self::answered(ask, text, at_ms, settlement.by),
             SettleKind::Returned => Self::Returned {
-                reason: cut_answer(text.trim()),
+                reason: cut_answer(
+                    text.trim()
+                        .strip_prefix(RETURN_PREFIX)
+                        .unwrap_or(text.trim())
+                        .trim(),
+                ),
                 at_ms,
                 settled_by: settlement.by,
             },
         }
     }
+}
+
+pub const RETURN_PREFIX: &str = "Rethink: ";
+
+pub fn return_prompt(words: &str) -> String {
+    format!("{RETURN_PREFIX}{}", words.trim())
 }
 
 fn cut_answer(said: &str) -> String {

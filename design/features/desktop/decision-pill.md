@@ -80,7 +80,7 @@ Sources:
   Required scenarios: list-questions-only
 - **DPILL-008**: On an agent's ask, tapping or pressing a letter picks it and opens the pill's note field ("Add a note to B (optional)"); Enter holds "Label. note", or the label alone when the note is empty, and Esc closes the field with the pick kept. A note is held only for the ask it was typed for.
   Required scenarios: pick-with-note, pick-without-note, note-for-an-ask-that-left
-- **DPILL-009**: Rethink (R, or Not true on an assumption) opens the pill's field as "Rethink: …", with the assumption quoted when it came from one; Send needs words past the prefix and holds the message as a return of that ask (DSET-007). The list then says the ask was sent back.
+- **DPILL-009**: Rethink (R, or Not true on an assumption) opens the pill's field ("What is wrong with the question?"), with the assumption quoted when it came from one; Send needs words and holds them as a return of that ask (DSET-007), which the gateway hands the agent as "Rethink: …". The list then says the ask was sent back.
   Required scenarios: rethink-from-pill, rethink-from-assumption, empty-rethink-refused
 - **DPILL-010**: The page lists the ask's assumptions under the recommendation, each with its basis (a guess, or known) and Not true.
   Required scenarios: assumptions-shown

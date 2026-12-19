@@ -97,8 +97,9 @@ stateDiagram-v2
   Later phases add their own writers and outcomes.
 - **Sent back.** A Rethink from the decision page says the question itself
   is wrong. It is a settle of kind `returned` on the same path: the message
-  goes to the agent, and the log records `returned` with the message as its
-  `reason`. Only the pill sends an ask back: the message carries
+  goes to the agent as "Rethink: " and the person's words (the gateway adds
+  the prefix, and refuses a return without words), and the log records
+  `returned` with the words as its `reason`. Only the pill sends an ask back: the message carries
   `returnsAsk` with the ask it names, and `decision.settle` forbids a return
   from any other writer (`decision.return_only_from_pill`). A typed message
   that does not name the ask stays a chat answer. The bound answer keeps its

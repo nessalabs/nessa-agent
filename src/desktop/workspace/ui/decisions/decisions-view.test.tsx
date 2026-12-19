@@ -1277,24 +1277,24 @@ it("[DPILL-009|test|rethink-from-pill] R opens Rethink, and Send holds it as a r
   const source = await open({ sessionId: "a" }, undefined, { holdMs: 40 })
   await press("r")
   const field = find<HTMLInputElement>('[data-decisions-own="rethink"]', view())
-  expect(field.value).toBe("Rethink: ")
+  expect(field.value).toBe("")
   expect(field.placeholder).toBe("What is wrong with the question?")
-  await typeInto(field, "Rethink: we already ship on Fridays")
+  await typeInto(field, "we already ship on Fridays")
   await act(async () => find<HTMLButtonElement>("[data-decisions-send]", view()).click())
   expect(find("[data-decisions-held]", view()).textContent).toBe(
-    "Sending back Rethink: we already ship on Fridays",
+    "Sending back we already ship on Fridays",
   )
   await act(async () => waitMs(80))
   await act(async () => settle(10))
   expect(sends(source)[0]?.[1]).toMatchObject({
     sessionId: "a",
-    text: "Rethink: we already ship on Fridays",
+    text: "we already ship on Fridays",
     expectedAskId: "one",
     returnsAsk: true,
   })
 })
 
-it("[DPILL-009|test|empty-rethink-refused] sends no Rethink with nothing past its prefix, and Esc drops it", async () => {
+it("[DPILL-009|test|empty-rethink-refused] sends no Rethink without words, and Esc drops it", async () => {
   const source = await open({ sessionId: "a" })
   await act(async () =>
     find<HTMLButtonElement>("[data-decisions-rethink]", view()).click(),
@@ -1339,7 +1339,7 @@ it("[DPILL-010|test|assumptions-shown] [DPILL-009|test|rethink-from-assumption] 
     find<HTMLButtonElement>("[data-decisions-not-true]", rows[0] as HTMLElement).click(),
   )
   expect(find<HTMLInputElement>('[data-decisions-own="rethink"]', view()).value).toBe(
-    "Rethink: “The deploy freeze ended” isn't true. ",
+    "“The deploy freeze ended” isn't true. ",
   )
   expect(find<HTMLButtonElement>("[data-decisions-send]", view()).disabled).toBe(false)
 })

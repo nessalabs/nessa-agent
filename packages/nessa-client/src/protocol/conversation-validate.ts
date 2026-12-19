@@ -1667,6 +1667,20 @@ export function pauseAutoPickApplied(value: unknown): boolean {
  * a choice the ask has; a replaced one names a different ask that took its
  * place. An ask listed twice is refused: the list is keyed by ask.
  */
+function settlerOf(
+  outcome: Record<string, unknown>,
+): "chat" | "pill" | "voice" | "auto_pick" {
+  const settledBy = outcome.settledBy
+  if (
+    settledBy !== "chat" &&
+    settledBy !== "pill" &&
+    settledBy !== "voice" &&
+    settledBy !== "auto_pick"
+  )
+    throw new Error("Invalid conversation decision settledBy")
+  return settledBy
+}
+
 export function conversationDecisions(value: unknown): ConversationDecisionsResult {
   const item = record(value)
   const seen = new Set<string>()
@@ -1693,14 +1707,7 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
     if (outcome.state === "decided") {
       if (outcome.by !== undefined || outcome.reason !== undefined)
         throw new Error("Invalid conversation decision")
-      const settledBy = outcome.settledBy
-      if (
-        settledBy !== "chat" &&
-        settledBy !== "pill" &&
-        settledBy !== "voice" &&
-        settledBy !== "auto_pick"
-      )
-        throw new Error("Invalid conversation decision settledBy")
+      const settledBy = settlerOf(outcome)
       const said = text(outcome, "text", 1024)
       const choice = outcome.choice
       if (
@@ -1731,12 +1738,12 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
       if (
         outcome.text !== undefined ||
         outcome.choice !== undefined ||
-        outcome.by !== undefined ||
-        outcome.settledBy !== "pill"
+        outcome.by !== undefined
       )
         throw new Error("Invalid conversation decision")
+      const settledBy = settlerOf(outcome)
       const reason = text(outcome, "reason", shapeBytes("OwnerDecisionOutcome", "reason"))
-      return { ask, outcome: { state: "returned", reason, settledBy: "pill", atMs } }
+      return { ask, outcome: { state: "returned", reason, settledBy, atMs } }
     }
     if (outcome.state === "replaced") {
       if (

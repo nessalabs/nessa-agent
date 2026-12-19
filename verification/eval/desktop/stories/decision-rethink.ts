@@ -118,9 +118,9 @@ export default story(
         .waitFor({ state: "visible", timeout: STEP_MS })
 
       const wrong = await asks("Retry failed webhooks now that the freeze is over?")
-      const rethink =
-        "Rethink: “The deploy freeze ended on Monday” isn't true. It runs until Friday."
-      await answered(rethink, async () => {
+      const words =
+        "“The deploy freeze ended on Monday” isn't true. It runs until Friday."
+      await answered(`Rethink: ${words}`, async () => {
         const decide = await decidePage(wrong)
         const rows = decide.locator("[data-decisions-assumption]")
         assert.equal(await rows.count(), 2)
@@ -140,7 +140,7 @@ export default story(
       const back = await outcome(wrong, "returned")
       assert.equal(back?.state, "returned")
       assert.equal(back?.settledBy, "pill")
-      assert.equal(back?.state === "returned" ? back.reason : undefined, rethink)
+      assert.equal(back?.state === "returned" ? back.reason : undefined, words)
 
       const noted = await asks("Retry failed webhooks in place, or through a queue?")
       await answered("Retry in place. only for Stripe", async () => {

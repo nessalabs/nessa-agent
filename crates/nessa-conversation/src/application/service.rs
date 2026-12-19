@@ -4527,6 +4527,13 @@ impl ConversationService {
         execution_id: &str,
         message: SubmittedMessage,
     ) -> Result<(ExecutionId, UserMessage), ConversationError> {
+        let mut message = message;
+        if message.returns_ask {
+            if message.text.trim().is_empty() {
+                return Err(ConversationError::InvalidInput);
+            }
+            message.text = nessa_protocol::conversation::view::return_prompt(&message.text);
+        }
         if message.text.len() > max_input_bytes {
             return Err(ConversationError::InvalidInput);
         }

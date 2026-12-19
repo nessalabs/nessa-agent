@@ -40,7 +40,7 @@ import "./decisions-accent.css"
 import "./decisions-view.css"
 import { useChosenOnCall } from "../../../voice/ui/decision-call"
 import { DecisionDoc, optionId } from "./decision-doc"
-import { DecisionPill, type PillMode } from "./decision-pill"
+import { DecisionPill, optionLetter, type PillMode } from "./decision-pill"
 
 import type { DecisionTarget, IssueLink } from "./decisions-opening"
 
@@ -421,9 +421,7 @@ function DecisionPage({
   const text = !page && chosen ? answerTextOf(decision, chosen) : undefined
   const ready = page
     ? canLock(viewer, listed, askId) && !answering
-    : text !== undefined &&
-      (!rethinking || rethinkSaid(text)) &&
-      canSend(viewer, listed, decision.sessionId, decision.item)
+    : text !== undefined && canSend(viewer, listed, decision.sessionId, decision.item)
   const decide = () => {
     if (!ready) return
     if (!page) {
@@ -478,8 +476,7 @@ function DecisionPage({
   const rethink = (wrong?: string) => {
     if (answering || held || lock || page) return
     setDraft({
-      own:
-        wrong === undefined ? rethinkPrefix : `${rethinkPrefix}“${wrong}” isn't true. `,
+      own: wrong === undefined ? "" : `“${wrong}” isn't true. `,
       rethink: true,
     })
   }
@@ -554,7 +551,7 @@ function DecisionPage({
         : noting
           ? {
               kind: "note",
-              letter: letterOf(draft.choice),
+              letter: optionLetter(draft.choice),
               label: ask.choices[draft.choice]?.label ?? "",
               text: draft.note ?? "",
             }
@@ -642,16 +639,6 @@ function DecisionPage({
       />
     </section>
   )
-}
-
-const rethinkPrefix = "Rethink: "
-
-function rethinkSaid(text: string): boolean {
-  return text.replace(/^Rethink:/, "").trim() !== ""
-}
-
-function letterOf(choice: number): string {
-  return String.fromCharCode(65 + choice)
 }
 
 function answerTextOf(decision: WaitingDecision, draft: ViewerDraft): string | undefined {

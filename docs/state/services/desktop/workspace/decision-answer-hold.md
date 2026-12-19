@@ -70,9 +70,9 @@ stateDiagram-v2
     Idle --> Noting: letter (pick kept, note field open for this ask)
     Noting --> Idle: Esc (pick and note kept)
     Noting --> Held: Enter (label, or label and note)
-    Idle --> Rethinking: R or Not true ("Rethink: …")
+    Idle --> Rethinking: R or Not true (the assumption quoted)
     Rethinking --> Idle: Esc (dropped)
-    Rethinking --> Held: Send [words past the prefix] (held as a return)
+    Rethinking --> Held: Send [some words] (held as a return)
     Idle --> Held: Go (list asks it, nothing held, nothing going to the chat)
     Held --> Idle: Undo (timer cleared, pick kept)
     Held --> Sending: hold ends or page closes, list still asks it

@@ -2598,7 +2598,7 @@ async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
                     client: "nessa-browser".into(),
                     spoken,
                 }),
-                ..message("Rethink: the branch name is fixed by CI.")
+                ..message("  the branch name is fixed by CI. ")
             },
             SubmissionMode::Queue,
         )
@@ -2624,8 +2624,13 @@ async fn spec_dset_007_only_the_pill_sends_an_ask_back() {
     assert!(matches!(
         returned,
         OwnerDecisionOutcome::Returned { ref reason, settled_by: DecisionActor::Pill, .. }
-            if reason == "Rethink: the branch name is fixed by CI."
+            if reason == "the branch name is fixed by CI."
     ));
+    let view = service.read(source.clone(), caller("read")).await.unwrap();
+    assert!(view
+        .messages
+        .iter()
+        .any(|each| each.user_text == "Rethink: the branch name is fixed by CI."));
     retire(service, storage, metadata).await;
 }
 

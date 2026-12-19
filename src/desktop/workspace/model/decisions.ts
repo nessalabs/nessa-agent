@@ -21,7 +21,12 @@ export type DecisionOutcome =
       readonly settledBy: DecisionWriter
       readonly atMs: number
     }
-  | { readonly state: "returned"; readonly reason: string; readonly atMs: number }
+  | {
+      readonly state: "returned"
+      readonly reason: string
+      readonly settledBy: DecisionWriter
+      readonly atMs: number
+    }
   | { readonly state: "replaced"; readonly atMs: number }
   /** The person it was for can no longer use the chat, so it stopped waiting. */
   | { readonly state: "withdrawn"; readonly atMs: number }
