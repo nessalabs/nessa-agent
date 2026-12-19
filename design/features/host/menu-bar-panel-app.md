@@ -46,6 +46,8 @@ owns the chart and the TLA+ model.
   Check: `cargo test -p nessa-app tray`.
 - **PANELAPP-008**: The panel's copy of Nessa's state takes no state before the link is up, numbers gateway startup itself so a restarted Nessa is never older, announces each change once, falls back to "not connected" when Nessa goes, announces each setup Nessa records once, and reports a lost install once, when another run of Nessa links on the same build or none comes back, but not when the same run reconnects.
   Check: `cargo test -p nessa-app app_link::replica`.
+- **PANELAPP-010**: An install the panel asks for names the release it offered, and Nessa installs only that release: when it holds another, it refuses, keeps its own offer and downloads nothing.
+  Check: `cargo test -p nessa-app updater::tests::an_install_asked_for_another_release_is_refused_and_keeps_the_offer`.
 
 ## Plan
 
@@ -148,6 +150,14 @@ install. Codex then found the panel had lost the shared app menu, so ⌘W
 reached AppKit's default Close Window and hid the panel instead of closing a
 tab; both apps now install the same menu, whose Close Tab forwards to the
 page.
+
+CodeRabbit's summary of that head raised two more. A retry kept on the page
+after Nessa was replaced asked for "the pending update" and could install a
+release the person never saw; the ask now names the version on screen and
+Nessa, which owns the offer, refuses any other (PANELAPP-010); after a failed or refused install the page reads the offer again from the panel's copy, so a newer release replaces the failed tab. The version is checked by the unit test, not the model. A panel from one
+installation accepts a same-version Nessa from another: kept, because both run
+the same code, and accepting only its own installation would make two running
+copies take turns telling each other's panel to leave.
 
 Keeping one process and switching it to a regular app was rejected: summoning
 the panel then activates the app and pulls the desktop window forward.

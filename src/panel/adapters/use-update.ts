@@ -76,8 +76,8 @@ export function useUpdate(): PanelUpdate {
    * command never ran, so no event will ever follow — and would otherwise
    * leave the tab saying it was downloading with nothing to correct it.
    */
-  const start = React.useCallback(() => {
-    void installUpdate().catch((reason) => {
+  const start = React.useCallback((version: string) => {
+    void installUpdate(version).catch((reason) => {
       console.error("[nessa] the update could not be started", reason)
       report({ kind: "failed" })
     })
@@ -86,7 +86,7 @@ export function useUpdate(): PanelUpdate {
   // An install asked for before the host could be heard from. Not dropped and
   // not sent: held until the listeners are attached, so its refusal has
   // somewhere to arrive.
-  const waiting = React.useRef(false)
+  const waiting = React.useRef<string | null>(null)
   // Whether the listeners ever attached, which is what tells a failed snapshot
   // apart from a failed attachment. A ref because `failed` may run before the
   // state it would otherwise read has been committed.
@@ -118,6 +118,13 @@ export function useUpdate(): PanelUpdate {
               // can find it. It is already on the host's stderr too.
               console.warn("[nessa] the update was not installed", reason)
               report({ kind: "failed" })
+              void availableUpdate().then(
+                (release) => {
+                  if (live() && release) report({ kind: "announced", release })
+                },
+                (error) =>
+                  console.error("[nessa] the offer could not be read again", error),
+              )
             }),
         ],
         // The host holds what it announced, so this finds an update from before
@@ -129,9 +136,10 @@ export function useUpdate(): PanelUpdate {
         ready: () => {
           attached.current = true
           setListening("ready")
-          if (!waiting.current) return
-          waiting.current = false
-          start()
+          const version = waiting.current
+          if (version === null) return
+          waiting.current = null
+          start(version)
         },
         failed: (reason) => {
           console.error("[nessa] the panel cannot hear the host about updates", reason)
@@ -142,8 +150,8 @@ export function useUpdate(): PanelUpdate {
           setListening("failed")
           // An install that was waiting for listeners that will never attach
           // has to be told, or the tab waits with it.
-          if (!waiting.current) return
-          waiting.current = false
+          if (waiting.current === null) return
+          waiting.current = null
           report({ kind: "failed" })
         },
       }),
@@ -158,6 +166,8 @@ export function useUpdate(): PanelUpdate {
     // selection got there.
     viewing: selected && tab !== null,
     install: () => {
+      const version = state.release?.version
+      if (version === undefined) return
       report({ kind: "install" })
       setSelected(true)
       // A refusal comes back as an event, so an install started before the
@@ -167,7 +177,7 @@ export function useUpdate(): PanelUpdate {
       // still pending, so this is reachable.
       if (listening === "attaching") {
         // Held, not dropped: `ready` starts it a moment later.
-        waiting.current = true
+        waiting.current = version
         return
       }
       if (listening === "failed") {
@@ -177,7 +187,7 @@ export function useUpdate(): PanelUpdate {
         report({ kind: "failed" })
         return
       }
-      start()
+      start(version)
     },
     dismiss: () => report({ kind: "dismiss" }),
     close: () => {

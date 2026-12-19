@@ -95,12 +95,12 @@ impl PanelLink {
         self.shared.side().replica.gateway()
     }
 
-    pub fn install(&self) -> bool {
+    pub fn install(&self, version: String) -> bool {
         let mut side = self.shared.side();
         let asked = side
             .outbox
             .as_ref()
-            .is_some_and(|(_, outbox)| outbox.send(ToNessa::InstallUpdate).is_ok());
+            .is_some_and(|(_, outbox)| outbox.send(ToNessa::InstallUpdate { version }).is_ok());
         if asked {
             side.replica.install_asked();
         }

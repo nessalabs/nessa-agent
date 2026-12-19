@@ -523,10 +523,12 @@ async fn an_install_is_reported_lost_when_another_nessa_session_links() {
         read_line::<_, Welcome>(&mut first.reader).await.unwrap(),
         Some(Welcome::Accepted)
     );
-    eventually(|| panel.install()).await;
+    eventually(|| panel.install("1.2.0".into())).await;
     assert_eq!(
         read_line::<_, ToNessa>(&mut first.reader).await.unwrap(),
-        Some(ToNessa::InstallUpdate)
+        Some(ToNessa::InstallUpdate {
+            version: "1.2.0".into()
+        })
     );
     drop(first);
     eventually(|| !panel.tell(ToNessa::OpenWindow)).await;
@@ -594,12 +596,22 @@ async fn an_answer_for_an_earlier_connection_is_not_sent_on_the_next() {
     drop(first);
     eventually(|| !panel.tell(ToNessa::OpenWindow)).await;
     let mut second = accepted(&world, &token, 1).await;
-    eventually(|| panel.tell_on(2, ToNessa::InstallUpdate)).await;
+    eventually(|| {
+        panel.tell_on(
+            2,
+            ToNessa::InstallUpdate {
+                version: "1.2.0".into(),
+            },
+        )
+    })
+    .await;
 
     assert!(!panel.tell_on(1, ToNessa::OpenWindow));
     assert_eq!(
         read_line::<_, ToNessa>(&mut second.reader).await.unwrap(),
-        Some(ToNessa::InstallUpdate)
+        Some(ToNessa::InstallUpdate {
+            version: "1.2.0".into()
+        })
     );
 }
 
@@ -611,7 +623,7 @@ async fn a_failed_install_is_shown_and_not_reported_lost_later() {
     let token = world.files.read().unwrap().token;
 
     let mut first = accepted(&world, &token, 1).await;
-    eventually(|| panel.install()).await;
+    eventually(|| panel.install("1.2.0".into())).await;
     write_line(
         &mut first.writer,
         &ToPanel::UpdateFailed {
@@ -739,7 +751,7 @@ async fn an_install_that_ended_while_unlinked_is_reported_when_the_same_nessa_re
 
     let mut first = accepted(&world, &token, 1).await;
     write_line(&mut first.writer, &idle).await.unwrap();
-    eventually(|| panel.install()).await;
+    eventually(|| panel.install("1.2.0".into())).await;
     drop(first);
     eventually(|| !panel.tell(ToNessa::OpenWindow)).await;
     let mut second = accepted(&world, &token, 1).await;

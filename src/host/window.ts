@@ -591,10 +591,10 @@ export async function onUpdateFailed(handler: (reason: string) => void) {
  * only asks. Progress and refusal come back as events; success comes back as
  * the app restarting.
  */
-export async function installUpdate(): Promise<void> {
+export async function installUpdate(version: string): Promise<void> {
   if (!inTauri) return
   const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("install_update")
+  await invoke("install_update", { version })
 }
 
 /** One file the person chose in the host's picker. Matches `attachments::ChosenFile`. */

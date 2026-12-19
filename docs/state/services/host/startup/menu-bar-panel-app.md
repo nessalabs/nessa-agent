@@ -144,6 +144,11 @@ finish asks the panel to show and waits for it to say it is on screen, or could 
 before it records completion; a panel that never answers within five seconds,
 or whose connection closes first, leaves setup open with its error, as a panel
 that failed to show always has.
+The panel's install ask names the version it offered, and Nessa installs only
+the release it holds under that version; a retry of an offer from a Nessa that
+was since replaced is refused, and nothing is downloaded. After any failed or
+refused install the page reads the panel's copy of the offer again, so a newer
+release replaces the failed tab instead of its retry being refused for ever.
 An install the panel asks for is in flight until Nessa reports a failure or
 the panel is replaced: an install that worked restarts Nessa on a new build,
 and the new Nessa tells the old panel to leave. So if another run of Nessa

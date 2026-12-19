@@ -307,7 +307,7 @@ pub fn handle_to_nessa(app: &AppHandle, message: ToNessa) {
                 let _ = app.run_on_main_thread(move || panel::refocus_setup(&handle));
             }
         }
-        ToNessa::InstallUpdate => crate::updater::install(app),
+        ToNessa::InstallUpdate { version } => crate::updater::install(app, &version),
         ToNessa::RetryGateway => {
             let gateway = app
                 .try_state::<HostDependencies>()
@@ -392,8 +392,8 @@ pub fn available_update(link: tauri::State<'_, PanelLink>) -> Option<Release> {
 }
 
 #[tauri::command]
-pub fn install_update(app: AppHandle, link: tauri::State<'_, PanelLink>) {
-    if !link.install() {
+pub fn install_update(app: AppHandle, link: tauri::State<'_, PanelLink>, version: String) {
+    if !link.install(version) {
         update_failed(
             &app,
             "Nessa is not running, so it cannot install the update.",

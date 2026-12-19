@@ -97,7 +97,7 @@ pub enum ToNessa {
     OpenWindow,
     RestartSetup,
     Summoned { showing: bool },
-    InstallUpdate,
+    InstallUpdate { version: String },
     RetryGateway,
     Answer { id: u64, answer: PanelAnswer },
 }
@@ -322,7 +322,9 @@ mod tests {
             ToNessa::RestartSetup,
             ToNessa::Summoned { showing: true },
             ToNessa::Summoned { showing: false },
-            ToNessa::InstallUpdate,
+            ToNessa::InstallUpdate {
+                version: "1.2.0".into(),
+            },
             ToNessa::RetryGateway,
             ToNessa::Answer {
                 id: 7,
