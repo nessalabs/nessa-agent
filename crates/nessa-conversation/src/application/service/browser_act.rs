@@ -681,9 +681,12 @@ impl BrowserActs {
             let late = deadline.has_passed(self.clock.now());
             let (choice, cause, by, rule) = match &answer {
                 BrowserCardAnswer::Allow { by } => (ReviewChoice::Allowed, None, Some(by), None),
-                BrowserCardAnswer::AllowSite { by } if late => {
-                    (ReviewChoice::AllowedAlways, None, Some(by), None)
-                }
+                BrowserCardAnswer::AllowSite { by } if late => (
+                    ReviewChoice::AllowedAlways,
+                    None,
+                    Some(by),
+                    Some(Err("late")),
+                ),
                 BrowserCardAnswer::AllowSite { by } => (
                     ReviewChoice::AllowedAlways,
                     None,
@@ -794,6 +797,7 @@ impl BrowserActs {
             record.policies = refusal.rules();
             return Err(self.refuse(record, refusal.code().to_owned()).await);
         }
+        record.basis = Some(AuditedBasis::of(grant.basis(), mode));
         flight.entered = true;
         let request = EffectRequest {
             request: effect.request.clone(),
