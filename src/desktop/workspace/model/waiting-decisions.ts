@@ -48,6 +48,7 @@ export interface WaitingDecision {
   readonly item: string
   /** The chat's title, which names what the decision blocks. */
   readonly title: string
+  readonly channelId: string
   /** The asking agent's name as people say it. */
   readonly agent: string
   /** What the agent is doing, in the source's words, when it said. */
@@ -71,6 +72,7 @@ export function waitingDecisions(
       const asker = {
         sessionId: session.id,
         title: session.title,
+        channelId: session.channelId,
         agent: agentName(agentOf(session.model)),
         ...(session.now?.trim() ? { doing: session.now.trim() } : {}),
         askedAtMs: session.updatedAt,
@@ -96,7 +98,8 @@ export function waitingDecisions(
 }
 
 export function stakesOf(decision: Pick<WaitingDecision, "blocking" | "ask">): number {
-  if (!decision.blocking) return 2
+  if (!decision.blocking) return 3
+  if (decision.ask.kind === "rule") return 2
   return suggested(decision.ask)?.undo === "no" ? 0 : 1
 }
 

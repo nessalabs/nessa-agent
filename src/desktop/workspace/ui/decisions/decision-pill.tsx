@@ -4,6 +4,8 @@ import { Kbd } from "@nessa-ui/react/kbd"
 import { DesktopIcon } from "../../../ui/icons"
 import { DecisionTalkButton } from "../../../voice/ui/decision-call"
 import type { WaitingDecision } from "../../model/waiting-decisions"
+import { useCallSource } from "./decision-ports"
+import { MicButton } from "./decision-reason"
 
 export function optionLetter(index: number): string {
   return String.fromCharCode(65 + index)
@@ -24,6 +26,8 @@ export type PillMode =
 
 export function DecisionPill({
   decision,
+  folded = false,
+  onUnfold,
   mode,
   go,
   goDisabled,
@@ -42,6 +46,8 @@ export function DecisionPill({
   status,
 }: {
   decision: WaitingDecision
+  folded?: boolean
+  onUnfold?: () => void
   mode: PillMode
   go: ReactNode
   goDisabled: boolean
@@ -69,6 +75,7 @@ export function DecisionPill({
     if (typing) ownField.current?.focus()
   }, [typing])
   const { ask } = decision
+  const sessionCall = useCallSource()
   const fieldWords =
     field?.kind === "note"
       ? {
@@ -92,9 +99,25 @@ export function DecisionPill({
           }
 
   return (
-    <div className="decision-pill-dock">
+    <div className="decision-pill-dock" data-folded={folded || undefined}>
       {status}
-      <div className="decision-pill" data-decision-pill={mode.kind}>
+      {folded ? (
+        <Button
+          className="decision-pill-unfold"
+          aria-label="Decide: show the options"
+          data-decisions-unfold=""
+          onClick={onUnfold}
+        >
+          Decide
+          <DesktopIcon name="chevronUp" />
+        </Button>
+      ) : null}
+      <div
+        className="decision-pill"
+        data-decision-pill={mode.kind}
+        inert={folded || undefined}
+        aria-hidden={folded || undefined}
+      >
         {mode.kind === "held" ? (
           <>
             <span className="decision-pill-held" role="status" data-decisions-held="">
@@ -167,6 +190,13 @@ export function DecisionPill({
                 }
               }}
             />
+            {field.kind === "rethink" ? (
+              <MicButton
+                onText={(said) =>
+                  onOwnText(field.text.trim() ? `${field.text.trim()} ${said}` : said)
+                }
+              />
+            ) : null}
             <Button
               size="icon-sm"
               className="decision-pill-send"
@@ -249,7 +279,7 @@ export function DecisionPill({
                 <DesktopIcon name="rethink" />
               </Button>
             ) : null}
-            {decision.page ? null : (
+            {decision.page || sessionCall ? null : (
               <DecisionTalkButton sessionId={decision.sessionId} askId={ask.askId} />
             )}
             <Button

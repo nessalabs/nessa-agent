@@ -25,6 +25,7 @@ function waiting(sessionId: string, askId: string, at = 0): WaitingDecision {
     sessionId,
     item: askId,
     title: `Chat ${sessionId}`,
+    channelId: "general",
     agent: "Codex",
     ask: ask(askId),
     askedAtMs: at,

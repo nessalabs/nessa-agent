@@ -25,13 +25,21 @@ import {
   sampleArtifactSeeds,
   sampleChanges,
   sampleDecisions,
+  sampleDecisionInsights,
+  sampleDecisionsCall,
   sampleWidgetSession,
   type InMemoryArtifacts,
   type InMemorySource,
 } from "./workspace/sample"
 import type { InstalledAppsGateway } from "./installed-apps/adapters/installed-apps-gateway"
 import { sampleInstalledApps } from "./installed-apps/adapters/sample-installed-apps"
-import type { ChangesSource, DecisionSource, TerminalSource } from "./workspace"
+import type {
+  ChangesSource,
+  DecisionInsightsSource,
+  DecisionSource,
+  DecisionsCallSource,
+  TerminalSource,
+} from "./workspace"
 
 export interface SampleTimers {
   readonly now: () => number
@@ -52,6 +60,8 @@ export interface SampleParts {
   readonly channels: NonNullable<WorkspaceDependencies["channels"]>
   readonly issues: IssuesSource
   readonly decisions: DecisionSource
+  readonly decisionInsights: DecisionInsightsSource
+  readonly decisionsCall: DecisionsCallSource
   readonly changes: ChangesSource
   readonly artifacts: InMemoryArtifacts
   readonly terminals: TerminalSource
@@ -87,6 +97,8 @@ export const sampleWorkspace: SampleWorkspace = ({ now, after }) => {
     }),
     issues: sampleIssues(now),
     decisions: sampleDecisions({ now, live: source.ownerDecisions }),
+    decisionInsights: sampleDecisionInsights({ now }),
+    decisionsCall: sampleDecisionsCall({ after }),
     changes: sampleChanges(),
     artifacts: inMemoryArtifacts({
       seeds: sampleArtifactSeeds,

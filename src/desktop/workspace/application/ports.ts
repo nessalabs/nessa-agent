@@ -76,6 +76,22 @@ import type { PaneRoom } from "../../split-panes/model/pane-sizing"
 import type { QuestionChoice, Transcript } from "../model/transcript"
 import type { Decision } from "../model/decisions"
 import type {
+  ChangeAnswer,
+  DecisionInsights,
+  HelperQueue,
+  HelperSettings,
+  ProjectRule,
+  ReasonAnswer,
+  RuleAnswer,
+  RuleChange,
+} from "../model/decision-insights"
+import type {
+  CallAct,
+  CallActAnswer,
+  CallNotice,
+  CallState,
+} from "../model/decisions-call"
+import type {
   ChangedFile,
   ReadAnswer,
   Side,
@@ -431,6 +447,37 @@ export interface DecisionSource {
   decisions(sessionId: string): Promise<readonly Decision[]>
   /** Hold, or let go, auto-pick on one waiting decision; false when it no longer waits. */
   pauseAutoPick(sessionId: string, askId: string, paused: boolean): Promise<boolean>
+}
+
+export interface DecisionInsightsSource {
+  read(projectId: string | null): Promise<DecisionInsights>
+  rules(projectId: string): Promise<readonly ProjectRule[]>
+  queue(): HelperQueue
+  explain(sessionId: string, askId: string, reason: string): Promise<ReasonAnswer>
+  changeRule(projectId: string, change: RuleChange): Promise<RuleAnswer>
+  setHelper(
+    projectId: string | null,
+    settings: HelperSettings | null,
+  ): Promise<RuleAnswer>
+  forgetNote(noteId: string): Promise<RuleAnswer>
+  changeAnswer(sessionId: string, askId: string, words: string): Promise<ChangeAnswer>
+  showAnyway(sessionId: string, askId: string): Promise<ChangeAnswer>
+  subscribe(listener: () => void): () => void
+}
+
+export interface Dictation {
+  stop(): Promise<string>
+  cancel(): void
+}
+
+export interface DecisionsCallSource {
+  start(): Promise<"started" | "refused" | "unavailable">
+  end(): void
+  read(): CallState
+  subscribe(listener: () => void): () => void
+  onAct(handler: (act: CallAct) => CallActAnswer): () => void
+  tell(notice: CallNotice): void
+  dictate(): Dictation
 }
 
 export interface ChangesSource {

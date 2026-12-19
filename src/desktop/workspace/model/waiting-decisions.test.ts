@@ -145,7 +145,7 @@ it("[DPILL-012|test|blocked-and-irreversible-first] [DPILL-012|test|blocked-befo
     expect(queue).toHaveLength(shape.length)
     const expected = (index: number) => {
       const stand = shape[index]
-      if (stand.status === "running") return 2
+      if (stand.status === "running") return 3
       return stand.undo === "no" ? 0 : 1
     }
     for (const decision of queue)
@@ -162,4 +162,17 @@ it("[DPILL-012|test|blocked-and-irreversible-first] [DPILL-012|test|blocked-befo
         )
     }
   }
+})
+
+it("[DSCR-006|test|rule-basis-read-live] puts a rule question after the asks that hold up an agent, before those that do not", () => {
+  const rule = ask("rule", { kind: "rule" })
+  const blocked = (id: string, extra: Parameters<typeof summary>[4]) =>
+    summary(id, "c", 1, "needs-you", extra)
+  const queue = waitingDecisions([
+    blocked("calm", { running: true, ask: ask("calm") }),
+    blocked("rule", { ask: rule }),
+    blocked("urgent", { ask: ask("urgent") }),
+  ])
+  expect(queue.map((each) => each.sessionId)).toEqual(["urgent", "rule", "calm"])
+  expect(queue.map(stakesOf)).toEqual([1, 2, 3])
 })

@@ -215,6 +215,8 @@ import {
   changesGateway,
   asChangesClient,
   type DecisionSource,
+  type DecisionInsightsSource,
+  type DecisionsCallSource,
   type ChangesSource,
   type DecisionsClient,
   channelGateway,
@@ -326,6 +328,8 @@ export interface DesktopDependencies extends WorkspaceDependencies {
    * Provided by `main.tsx`.
    */
   readonly decisions: DecisionSource | undefined
+  readonly decisionInsights: DecisionInsightsSource | undefined
+  readonly decisionsCall: DecisionsCallSource | undefined
   readonly changes: ChangesSource | undefined
   /**
    * Each gateway's issues, for the Issues layout: the gateway's own client,
@@ -814,6 +818,8 @@ export function createDesktopDependencies(
           connected: async (gatewayId) => asDecisionsClient(await clientOf(gatewayId)),
         })
       : samples?.decisions,
+    decisionInsights: source ? undefined : samples?.decisionInsights,
+    decisionsCall: source ? undefined : samples?.decisionsCall,
     outputs:
       options.outputs ??
       (source

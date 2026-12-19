@@ -1,0 +1,269 @@
+import { useEffect, useRef, useState } from "react"
+import { Button } from "@nessa-ui/react/button"
+import { DesktopIcon } from "../../../ui/icons"
+import type { Dictation } from "../../application/ports"
+import { helperFor } from "../../model/decision-insights"
+import { useCallSource, useInsights, useInsightsSource } from "./decision-ports"
+
+export function useDictation(onText: (text: string) => void) {
+  const source = useCallSource()
+  const [held, setHeld] = useState<Dictation>()
+  const latest = useRef(onText)
+  latest.current = onText
+  useEffect(() => () => held?.cancel(), [held])
+  if (!source) return undefined
+  const toggle = () => {
+    if (!held) {
+      setHeld(source.dictate())
+      return
+    }
+    void held.stop().then((text) => {
+      setHeld(undefined)
+      if (text.trim()) latest.current(text.trim())
+    })
+  }
+  return { listening: held !== undefined, toggle }
+}
+
+export function MicButton({
+  onText,
+  label = "Say it instead",
+}: {
+  onText: (text: string) => void
+  label?: string
+}) {
+  const dictation = useDictation(onText)
+  if (!dictation) return null
+  const words = dictation.listening ? "Stop, and use what you said" : label
+  return (
+    <Button
+      variant="plain"
+      size="icon-sm"
+      className="decision-pill-icon decisions-mic"
+      aria-label={words}
+      title={words}
+      aria-pressed={dictation.listening}
+      data-decisions-mic={dictation.listening ? "listening" : ""}
+      onClick={dictation.toggle}
+    >
+      <DesktopIcon name="microphone" />
+    </Button>
+  )
+}
+
+export interface PendingReason {
+  readonly sessionId: string
+  readonly askId: string
+  readonly letter: string
+  readonly projectId: string
+  readonly projectName: string
+}
+
+let reasonsAsked = 0
+
+export function mayAskWhy(limit: number): boolean {
+  return reasonsAsked < limit
+}
+
+export function askedWhy() {
+  reasonsAsked += 1
+}
+
+export function resetReasonsAsked() {
+  reasonsAsked = 0
+}
+
+type ReasonStep =
+  | {
+      readonly kind: "why"
+      readonly text: string
+      readonly busy?: true
+      readonly failed?: true
+    }
+  | {
+      readonly kind: "offer"
+      readonly text: string
+      readonly busy?: true
+      readonly failed?: true
+    }
+  | { readonly kind: "saved"; readonly rule: boolean }
+
+export function ReasonDock({
+  pending,
+  onDone,
+}: {
+  pending: PendingReason
+  onDone: () => void
+}) {
+  const source = useInsightsSource()
+  const { read } = useInsights(pending.projectId)
+  const helper = read.insights ? helperFor(read.insights) : undefined
+  const [step, setStep] = useState<ReasonStep>({ kind: "why", text: "" })
+  const field = useRef<HTMLInputElement>(null)
+  const kind = step.kind
+  useEffect(() => {
+    if (kind === "why") field.current?.focus()
+  }, [kind])
+  useEffect(() => {
+    if (kind !== "saved") return
+    const timer = window.setTimeout(onDone, 1600)
+    return () => window.clearTimeout(timer)
+  }, [kind, onDone])
+  useEffect(() => {
+    if (read.state === "read" && helper && !helper.askWhy) onDone()
+  }, [read.state, helper, onDone])
+  if (!source || !helper?.askWhy) return null
+
+  const save = () => {
+    if (step.kind !== "why" || step.busy) return
+    const text = step.text.trim()
+    if (!text) {
+      onDone()
+      return
+    }
+    setStep({ kind: "why", text, busy: true })
+    void source.explain(pending.sessionId, pending.askId, text).then(
+      (answer) =>
+        answer === "saved"
+          ? setStep(
+              helper.ruleQuestions
+                ? { kind: "offer", text }
+                : { kind: "saved", rule: false },
+            )
+          : answer === "late"
+            ? onDone()
+            : setStep({ kind: "why", text, failed: true }),
+      () => setStep({ kind: "why", text, failed: true }),
+    )
+  }
+  const makeRule = () => {
+    if (step.kind !== "offer" || step.busy) return
+    const text = step.text
+    setStep({ kind: "offer", text, busy: true })
+    void source
+      .changeRule(pending.projectId, { kind: "confirm", text, fromAsk: pending.askId })
+      .then(
+        (answer) =>
+          setStep(
+            answer === "done"
+              ? { kind: "saved", rule: true }
+              : { kind: "offer", text, failed: true },
+          ),
+        () => setStep({ kind: "offer", text, failed: true }),
+      )
+  }
+
+  return (
+    <div
+      className="decision-pill-dock decisions-reason-dock"
+      data-decisions-reason-step={step.kind}
+    >
+      {"failed" in step && step.failed ? (
+        <span role="status" className="decisions-view-failure">
+          That did not save. Try again.
+        </span>
+      ) : null}
+      {step.kind === "why" ? (
+        <div className="decision-pill" data-decision-pill="why">
+          <input
+            ref={field}
+            className="decision-pill-input"
+            aria-label={`Why ${pending.letter}`}
+            placeholder={`Why ${pending.letter}? (optional, helps the decision helper learn)`}
+            value={step.text}
+            disabled={step.busy}
+            data-decisions-why=""
+            onChange={(event) => setStep({ kind: "why", text: event.target.value })}
+            onKeyDown={(event) => {
+              if (event.key === "Escape") {
+                event.preventDefault()
+                event.stopPropagation()
+                onDone()
+                return
+              }
+              if (event.key === "Enter" && !event.nativeEvent.isComposing) {
+                event.preventDefault()
+                save()
+              }
+            }}
+          />
+          <MicButton
+            label="Say why instead"
+            onText={(text) =>
+              setStep({ kind: "why", text: step.text ? `${step.text} ${text}` : text })
+            }
+          />
+          <Button
+            size="icon-sm"
+            className="decision-pill-send"
+            aria-label="Save the reason"
+            disabled={step.busy || !step.text.trim()}
+            data-decisions-why-save=""
+            onClick={save}
+          >
+            <DesktopIcon name="send" />
+          </Button>
+          <Button
+            variant="plain"
+            size="28"
+            className="decision-pill-later"
+            data-decisions-why-skip=""
+            onClick={onDone}
+          >
+            Skip
+          </Button>
+        </div>
+      ) : step.kind === "offer" ? (
+        <div
+          className="decision-pill decisions-rule-offer"
+          data-decision-pill="rule-offer"
+        >
+          <span className="decisions-rule-offer-words">
+            <span>
+              Make your reason a rule for <b>#{pending.projectName}</b>? Agents there will
+              follow it.
+            </span>
+            <q className="decisions-rule-offer-quote">{step.text}</q>
+          </span>
+          <Button
+            className="decisions-rule-make"
+            disabled={step.busy}
+            data-decisions-make-rule=""
+            onClick={makeRule}
+          >
+            Make it a rule
+          </Button>
+          <Button
+            variant="plain"
+            size="28"
+            className="decision-pill-later"
+            disabled={step.busy}
+            data-decisions-just-once=""
+            onClick={() => setStep({ kind: "saved", rule: false })}
+          >
+            Just this once
+          </Button>
+        </div>
+      ) : (
+        <div className="decision-pill" data-decision-pill="saved">
+          <span
+            className="decision-pill-held"
+            role="status"
+            data-decisions-reason-saved=""
+          >
+            <DesktopIcon name="check" />
+            <span>
+              {step.rule ? (
+                <>
+                  Rule added to <b>#{pending.projectName}</b>
+                </>
+              ) : (
+                "Reason saved"
+              )}
+            </span>
+          </span>
+        </div>
+      )}
+    </div>
+  )
+}

@@ -1,0 +1,452 @@
+// @vitest-environment jsdom
+import { act } from "react"
+import { createRoot, type Root } from "react-dom/client"
+import { Provider } from "react-redux"
+import { afterEach, beforeEach, expect, it, vi } from "vitest"
+import { ClockProvider } from "../../../../clock"
+import { followWorkspace, loadWorkspace } from "../../adapters/store/commands"
+import { fakeSource, settle, summary, testIndex, testStore } from "../../testing"
+import type {
+  DecisionInsightsSource,
+  DecisionSource,
+  DecisionsCallSource,
+} from "../../application/ports"
+import { sampleDecisionInsights } from "../../adapters/in-memory/sample-decision-insights"
+import {
+  callIdle,
+  callNext,
+  type CallAct,
+  type CallActAnswer,
+  type CallEvent,
+  type CallNotice,
+  type CallState,
+} from "../../model/decisions-call"
+import type { OwnerAsk } from "../../model/workspace-index"
+import { DecisionsProvider } from "../chrome/decisions-source"
+import { DecisionAnswersProvider } from "./decision-answers"
+import { DecisionPortsProvider } from "./decision-ports"
+import { resetReasonsAsked } from "./decision-reason"
+import { DecisionsHost } from "./decisions-opening"
+
+let root: Root
+let host: HTMLDivElement
+
+beforeEach(() => {
+  ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
+  Element.prototype.scrollIntoView = () => {}
+  resetReasonsAsked()
+  host = document.createElement("div")
+  document.body.append(host)
+  root = createRoot(host)
+})
+
+afterEach(async () => {
+  await act(async () => root.unmount())
+  host.remove()
+})
+
+const ask = (askId: string, undo: "easy" | "costly"): OwnerAsk => ({
+  askId,
+  question: `Question ${askId}?`,
+  choices: [
+    { label: `Yes ${askId}`, consequence: "It goes ahead.", undo },
+    { label: `No ${askId}`, consequence: "It stops.", undo },
+  ],
+  recommended: 0,
+  reason: `Why yes on ${askId}.`,
+  assumptions: [
+    { text: "Order matters.", basis: "rule", rule: { id: "keep-order", rev: 1 } },
+    { text: "A refund can wait.", basis: "guess" },
+  ],
+})
+
+class FakeCall implements DecisionsCallSource {
+  state: CallState = callIdle
+  told: CallNotice[] = []
+  private handler: ((act: CallAct) => CallActAnswer) | undefined
+  private listeners = new Set<() => void>()
+  dictated = "It is Monday, not Friday."
+  start = vi.fn(() => {
+    this.apply({ kind: "connecting" })
+    this.apply({ kind: "live" })
+    return Promise.resolve("started" as const)
+  })
+  end = vi.fn(() => this.apply({ kind: "ended" }))
+  read = () => this.state
+  subscribe = (listener: () => void) => {
+    this.listeners.add(listener)
+    return () => {
+      this.listeners.delete(listener)
+    }
+  }
+  onAct = (handler: (act: CallAct) => CallActAnswer) => {
+    this.handler = handler
+    return () => {
+      if (this.handler === handler) this.handler = undefined
+    }
+  }
+  tell = (notice: CallNotice) => {
+    this.told.push(notice)
+  }
+  dictate = () => ({
+    stop: () => Promise.resolve(this.dictated),
+    cancel: () => {},
+  })
+  act(act: CallAct): CallActAnswer | undefined {
+    return this.handler?.(act)
+  }
+  apply(event: CallEvent) {
+    this.state = callNext(this.state, event)
+    this.listeners.forEach((listener) => listener())
+  }
+}
+
+function insightsWithRule(): DecisionInsightsSource {
+  const sample = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  return {
+    ...sample,
+    changeRule: () => Promise.resolve("done"),
+    rules: (projectId) =>
+      projectId === "desktop"
+        ? Promise.resolve([
+            { id: "keep-order", rev: 1, text: "Keep the order of events.", source: "" },
+          ])
+        : sample.rules(projectId),
+  }
+}
+
+async function open({
+  undo = "easy",
+  call,
+  insights,
+  holdMs = 0,
+}: {
+  undo?: "easy" | "costly"
+  call?: DecisionsCallSource
+  insights?: DecisionInsightsSource
+  holdMs?: number
+} = {}) {
+  const index = testIndex()
+  const sessions = index.sessions.map((session) =>
+    session.id === "a"
+      ? summary("a", "desktop", 100, "needs-you", { ask: ask("one", undo) })
+      : session.id === "b"
+        ? summary("b", "desktop", 200, "needs-you", { ask: ask("two", "easy") })
+        : session,
+  )
+  const source = fakeSource({ ...index, sessions })
+  const records: DecisionSource = {
+    decisions: async (sessionId) => {
+      const item = sessions.find((row) => row.id === sessionId)?.ask
+      const sent = source.calls
+        .filter((each) => each[0] === "send")
+        .map(([, message]) => message as { sessionId: string; text: string })
+        .filter((message) => message.sessionId === sessionId)
+        .at(-1)
+      if (!item || !sent) return []
+      return [
+        {
+          ask: item,
+          askedAtMs: 1,
+          outcome: {
+            state: "decided" as const,
+            settledBy: "chat" as const,
+            atMs: 2,
+            text: sent.text.trim(),
+          },
+        },
+      ]
+    },
+    pauseAutoPick: async () => true,
+  }
+  const store = testStore(source)
+  await store.dispatch(loadWorkspace())
+  store.dispatch(followWorkspace())
+  await settle()
+  await act(async () =>
+    root.render(
+      <Provider store={store}>
+        <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
+          <DecisionsProvider source={records}>
+            <DecisionPortsProvider insights={insights} call={call}>
+              <DecisionAnswersProvider holdMs={holdMs}>
+                <DecisionsHost
+                  open
+                  on={{ sessionId: "a" }}
+                  onClose={() => {}}
+                  title="Decisions"
+                />
+              </DecisionAnswersProvider>
+            </DecisionPortsProvider>
+          </DecisionsProvider>
+        </ClockProvider>
+      </Provider>,
+    ),
+  )
+  await act(async () => settle(10))
+  return source
+}
+
+function find<T extends Element = HTMLElement>(selector: string): T {
+  const found = document.querySelector<T>(selector)
+  if (!found) throw new Error(`nothing matches ${selector}`)
+  return found
+}
+
+const sends = (source: ReturnType<typeof fakeSource>) =>
+  source.calls.filter((call) => call[0] === "send")
+
+async function press(key: string) {
+  await act(async () => {
+    find("[data-decisions-view]").dispatchEvent(
+      new KeyboardEvent("keydown", { key, bubbles: true, cancelable: true }),
+    )
+  })
+}
+
+async function click(selector: string) {
+  await act(async () => find(selector).click())
+  await act(async () => settle(10))
+}
+
+async function type(selector: string, text: string) {
+  const field = find<HTMLInputElement>(selector)
+  await act(async () => {
+    Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set?.call(
+      field,
+      text,
+    )
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+}
+
+it("[DSCR-001|test|talk-through] Talk through and V start one call over the queue; the pill shows it, and End or V ends it", async () => {
+  const call = new FakeCall()
+  await open({ call })
+  expect(document.querySelector("[data-decision-talk]")).toBeNull()
+  await click("[data-decisions-talk-through]")
+  expect(call.start).toHaveBeenCalledTimes(1)
+  expect(find("[data-decision-pill]").dataset.decisionPill).toBe("talk")
+  expect(find("[data-decisions-talk-through]").getAttribute("aria-pressed")).toBe("true")
+  expect(call.told.at(-1)).toMatchObject({ kind: "showing", askId: "one" })
+  await click("[data-decisions-end-call]")
+  expect(call.end).toHaveBeenCalledTimes(1)
+  expect(find("[data-decision-pill]").dataset.decisionPill).toBe("choose")
+  await press("v")
+  expect(call.start).toHaveBeenCalledTimes(2)
+  await press("v")
+  expect(call.end).toHaveBeenCalledTimes(2)
+})
+
+it("[DSCR-003|test|voice-sends-easy-only] the voice fills a pick and sends it through the hold only when it is easy to undo, and undo takes it back", async () => {
+  const call = new FakeCall()
+  const source = await open({ call, holdMs: 60_000 })
+  await click("[data-decisions-talk-through]")
+  expect(call.act({ kind: "send", askId: "one" })).toBe("nothing-filled")
+  let answer: CallActAnswer | undefined
+  await act(async () => {
+    answer = call.act({ kind: "fill", askId: "one", choice: 1, note: "keep it small" })
+  })
+  expect(answer).toBe("filled")
+  expect(find("[data-talk]").dataset.talk).toBe("filled")
+  expect(find(".decisions-talk-send").textContent).toContain("No one")
+  await act(async () => {
+    answer = call.act({ kind: "send", askId: "one" })
+  })
+  expect(answer).toBe("held")
+  expect(find("[data-talk]").dataset.talk).toBe("held")
+  await act(async () => {
+    answer = call.act({ kind: "undo" })
+  })
+  expect(answer).toBe("undone")
+  expect(sends(source)).toEqual([])
+})
+
+it("[DSCR-003|test|voice-sends-easy-only] a hard-to-undo pick is only filled by voice; the person sends it", async () => {
+  const call = new FakeCall()
+  const source = await open({ call, undo: "costly" })
+  await click("[data-decisions-talk-through]")
+  await act(async () => {
+    call.act({ kind: "fill", askId: "one", choice: 0 })
+  })
+  let answer: CallActAnswer | undefined
+  await act(async () => {
+    answer = call.act({ kind: "send", askId: "one" })
+  })
+  expect(answer).toBe("easy-only")
+  expect(sends(source)).toEqual([])
+  await click(".decisions-talk-send")
+  await act(async () => settle(10))
+  expect(sends(source)[0]?.[1]).toMatchObject({ sessionId: "a", text: "Yes one" })
+})
+
+it("[DSCR-004|test|transcript-toggle] the transcript opens as a column beside the page from the pill, with what was said", async () => {
+  const call = new FakeCall()
+  await open({ call })
+  await click("[data-decisions-talk-through]")
+  await act(async () =>
+    call.apply({ kind: "line", line: { who: "you", text: "The queue." } }),
+  )
+  const toggle = find("[data-decisions-transcript-toggle]")
+  expect(toggle.getAttribute("aria-expanded")).toBe("false")
+  expect(document.querySelector("[data-decisions-transcript]")).toBeNull()
+  await click("[data-decisions-transcript-toggle]")
+  expect(find("[data-decisions-transcript-toggle]").getAttribute("aria-expanded")).toBe(
+    "true",
+  )
+  expect(find("[data-decisions-transcript]").textContent).toContain("The queue.")
+  expect(find(".decisions-view-sheet").dataset.transcript).toBe("open")
+})
+
+it("[DSCR-005|test|why-against-recommendation] after an answer against the recommendation is sent, it asks why, saves the reason, and offers to make it a rule", async () => {
+  const insights = insightsWithRule()
+  const explain = vi.spyOn(insights, "explain")
+  const changeRule = vi.spyOn(insights, "changeRule")
+  await open({ insights })
+  await click('[data-decisions-choice="No one"]')
+  await click("[data-decisions-send]")
+  await act(async () => settle(20))
+  const why = find<HTMLInputElement>("[data-decisions-why]")
+  expect(why.placeholder).toBe("Why B? (optional, helps the decision helper learn)")
+  await type("[data-decisions-why]", "Stopping is cheaper today.")
+  await click("[data-decisions-why-save]")
+  expect(explain).toHaveBeenCalledWith("a", "one", "Stopping is cheaper today.")
+  expect(find("[data-decisions-reason-step]").dataset.decisionsReasonStep).toBe("offer")
+  await click("[data-decisions-make-rule]")
+  expect(changeRule).toHaveBeenCalledWith("desktop", {
+    kind: "confirm",
+    text: "Stopping is cheaper today.",
+    fromAsk: "one",
+  })
+  expect(find("[data-decisions-reason-saved]").textContent).toContain("Rule added to")
+})
+
+it("[DSCR-005|test|why-against-recommendation] going with the recommendation asks nothing", async () => {
+  await open({ insights: insightsWithRule() })
+  await click("[data-decisions-send]")
+  await act(async () => settle(20))
+  expect(document.querySelector("[data-decisions-why]")).toBeNull()
+})
+
+it("[DSCR-006|test|rule-basis-read-live] an assumption names the rule it rests on, read from the project's rules, and a guess can become a rule", async () => {
+  const insights = insightsWithRule()
+  const changeRule = vi.spyOn(insights, "changeRule")
+  await open({ insights })
+  await act(async () => settle(10))
+  const rows = [...document.querySelectorAll("[data-decisions-assumption]")]
+  expect(rows[0]?.textContent).toContain("rule “Keep the order of events.”")
+  expect(rows[0]?.getAttribute("data-rule-state")).toBe("current")
+  expect(rows[1]?.textContent).toContain("A guess: no rule in")
+  await click("[data-decisions-assumption-rule]")
+  expect(changeRule).toHaveBeenCalledWith("desktop", {
+    kind: "confirm",
+    text: "A refund can wait.",
+    fromAsk: "one",
+  })
+  expect(rows[1]?.textContent).toContain("Now a rule")
+})
+
+it("[DSCR-009|test|overview] the Overview shows totals, a per-day chart with keyboard bars, and opens a project from the table", async () => {
+  const insights = insightsWithRule()
+  const setHelper = vi.spyOn(insights, "setHelper")
+  await open({ insights })
+  await click('[data-decisions-place="overview"]')
+  await act(async () => settle(10))
+  expect(find("[data-decisions-overview]").dataset.decisionsOverview).toBe("all")
+  expect(find("[data-decisions-tiles]").textContent).toContain("Decided46")
+  const bars = document.querySelectorAll<HTMLButtonElement>("[data-decisions-day]")
+  expect(bars).toHaveLength(14)
+  expect(bars[13]?.getAttribute("aria-label")).toMatch(
+    /: 3 decided, 2 by you, 1 by the helper$/,
+  )
+  await act(async () => {
+    bars[13]?.dispatchEvent(
+      new KeyboardEvent("keydown", { key: "ArrowLeft", bubbles: true }),
+    )
+  })
+  expect(document.activeElement).toBe(bars[12])
+  await click('[data-decisions-project-row="payments"] button')
+  await act(async () => settle(10))
+  expect(find("[data-decisions-overview]").dataset.decisionsOverview).toBe("payments")
+  expect(find("[data-decisions-helper-inherited]").textContent).toContain(
+    "Screens asksOn",
+  )
+  await click("[data-decisions-helper-inherit]")
+  expect(setHelper).toHaveBeenCalledWith(
+    "payments",
+    expect.objectContaining({ screen: true, answer: false }),
+  )
+  expect(
+    document.querySelector('[data-decisions-helper-setting="answer"]'),
+  ).not.toBeNull()
+})
+
+it("[DSCR-007|test|project-filter-search] the project dropdown searches and picks a project, and Esc closes it", async () => {
+  await open({ insights: insightsWithRule() })
+  await click('[data-decisions-place="overview"]')
+  await click("[data-decisions-project-button]")
+  expect(find("[data-decisions-project-filter]").dataset.decisionsProjectFilter).toBe(
+    "open",
+  )
+  await act(async () => {
+    find("[data-decisions-project-filter]").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Escape", bubbles: true, cancelable: true }),
+    )
+  })
+  expect(find("[data-decisions-project-filter]").dataset.decisionsProjectFilter).toBe("")
+  expect(document.querySelector("[data-decisions-view]")).not.toBeNull()
+})
+
+it("[DSCR-010|test|helper-rows] answers the helper gave can be changed, and asks it sent back can be shown anyway", async () => {
+  const insights = insightsWithRule()
+  const changeAnswer = vi.spyOn(insights, "changeAnswer")
+  const showAnyway = vi.spyOn(insights, "showAnyway")
+  await open({ insights })
+  expect(find("[data-decisions-screening]").textContent).toBe(
+    "The helper is reading 1 new ask",
+  )
+  await click("[data-decisions-helper-change]")
+  await type("[data-decisions-change-input]", "Keep the old layout")
+  await click(".decisions-view-change-send")
+  expect(changeAnswer).toHaveBeenCalledWith(
+    "helper-sample-layout",
+    "helper-layout",
+    "Keep the old layout",
+  )
+  await click("[data-decisions-helper-show]")
+  expect(showAnyway).toHaveBeenCalledWith("helper-sample-lint", "helper-lint")
+  expect(document.querySelector("[data-decisions-helper-rows]")).toBeNull()
+})
+
+it("[DSCR-011|test|pill-folds] the pill folds to Decide on scroll down and opens on scroll up, a click, or a key", async () => {
+  await open()
+  const scroller = find(".decisions-view-scroll")
+  const scrollTo = async (y: number) =>
+    act(async () => {
+      scroller.scrollTop = y
+      scroller.dispatchEvent(new Event("scroll"))
+    })
+  await scrollTo(200)
+  expect(find(".decision-pill-dock").dataset.folded).toBe("true")
+  await scrollTo(100)
+  expect(find(".decision-pill-dock").dataset.folded).toBeUndefined()
+  await scrollTo(300)
+  await click("[data-decisions-unfold]")
+  expect(find(".decision-pill-dock").dataset.folded).toBeUndefined()
+  await scrollTo(500)
+  await press("b")
+  expect(find(".decision-pill-dock").dataset.folded).toBeUndefined()
+})
+
+it("[DSCR-012|test|rethink-mic] Rethink takes the person's spoken words into its field", async () => {
+  const call = new FakeCall()
+  await open({ call })
+  await click("[data-decisions-rethink]")
+  await click("[data-decisions-mic]")
+  expect(find("[data-decisions-mic]").getAttribute("aria-pressed")).toBe("true")
+  await click("[data-decisions-mic]")
+  await act(async () => settle(10))
+  expect(find<HTMLInputElement>('[data-decisions-own="rethink"]').value).toBe(
+    "It is Monday, not Friday.",
+  )
+})

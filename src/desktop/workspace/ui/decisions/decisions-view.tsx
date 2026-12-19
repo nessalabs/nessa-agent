@@ -6,7 +6,12 @@ import {
   useRef,
   useState,
   type KeyboardEvent,
+  type ReactNode,
 } from "react"
+import {
+  SegmentedControl,
+  SegmentedControlOption,
+} from "@nessa-ui/react/segmented-control"
 import { AutoPickLine } from "../chrome/auto-pick"
 import { Button } from "@nessa-ui/react/button"
 import { CheckboxList } from "@nessa-ui/react/checkbox-list"
@@ -39,9 +44,25 @@ import {
 } from "../../model/waiting-decisions"
 import "./decisions-accent.css"
 import "./decisions-view.css"
+import "./decisions-v2.css"
 import { useChosenOnCall } from "../../../voice/ui/decision-call"
 import { DecisionDoc, optionId } from "./decision-doc"
 import { DecisionPill, optionLetter, type PillMode } from "./decision-pill"
+import { selectChannel } from "../../adapters/store/selectors"
+import { callOn } from "../../model/decisions-call"
+import { reasonAsksPerSession } from "../../model/decision-insights"
+import { useCallState, useInsightsSource } from "./decision-ports"
+import {
+  TalkPill,
+  TalkThroughButton,
+  Transcript,
+  useTalk,
+  useTalkBridge,
+  type TalkPillView,
+} from "./decisions-talk"
+import { askedWhy, mayAskWhy, ReasonDock, type PendingReason } from "./decision-reason"
+import { DecisionsOverview } from "./decisions-overview"
+import { HelperRows, ScreeningLine } from "./decisions-helper"
 
 import type { DecisionTarget, IssueLink } from "./decisions-opening"
 
@@ -59,6 +80,7 @@ function typing(event: KeyboardEvent) {
 
 /** The list beside the page, shown or hidden for as long as the window runs. */
 let listShown = true
+let overviewProject: string | null = null
 
 export default function DecisionsSurface({
   on,
@@ -89,10 +111,44 @@ export default function DecisionsSurface({
     setSide(listShown)
   }
   const [accepting, setAccepting] = useState(false)
+  const insights = useInsightsSource()
+  const [place, setPlace] = useState<"queue" | "overview">("queue")
+  const [project, setProject] = useState(overviewProject)
+  const chooseProject = (next: string | null) => {
+    overviewProject = next
+    setProject(next)
+  }
+  const overview = place === "overview" && insights !== null && !modal
+  const talk = useTalk()
+  const call = useCallState()
+  const [transcript, setTranscript] = useState(false)
+  const transcriptShown = transcript && callOn(call)
+  const [expected, setExpected] = useState<PendingReason>()
+  const [reason, setReason] = useState<PendingReason>()
   const pageKeys = useRef<((event: KeyboardEvent) => void) | null>(null)
   const { shown, index } = inFront(viewer, listed)
   const decision = index >= 0 ? shown[index] : undefined
   const waitingCount = shown.filter((each) => !locked(viewer, each)).length
+  const later = (askId: string) => {
+    const at = shown.findIndex((each) => each.ask.askId === askId)
+    const open = shown.filter((each, step) => step !== at && !locked(viewer, each))
+    const next = open.find((each) => shown.indexOf(each) > at) ?? open[0]
+    if (next) change({ type: "go", askId: next.ask.askId, listed })
+    else close()
+  }
+  useTalkBridge({ front: overview ? undefined : decision, onLater: later })
+  const answeredExpected =
+    expected !== undefined && viewer.answered.some((each) => each.item === expected.askId)
+  useEffect(() => {
+    if (!expected || !answeredExpected) return
+    askedWhy()
+    setReason(expected)
+    setExpected(undefined)
+  }, [expected, answeredExpected])
+  const doneReason = useCallback(() => setReason(undefined), [])
+  const reasonDock = reason ? (
+    <ReasonDock key={reason.askId} pending={reason} onDone={doneReason} />
+  ) : undefined
 
   const onKeyDown = (event: KeyboardEvent) => {
     if (event.defaultPrevented) return
@@ -102,10 +158,16 @@ export default function DecisionsSurface({
       return
     }
     if (accepting) return
-    pageKeys.current?.(event)
+    if (!overview) pageKeys.current?.(event)
     if (event.defaultPrevented) return
     if (typing(event) || event.metaKey || event.ctrlKey || event.altKey) return
     const key = event.key.toLowerCase()
+    if (key === "v" && talk && !modal) {
+      event.preventDefault()
+      talk.toggle()
+      return
+    }
+    if (overview) return
     if (key === "j" || key === "k") {
       event.preventDefault()
       change({ type: "step", by: key === "j" ? 1 : -1, listed })
@@ -165,23 +227,47 @@ export default function DecisionsSurface({
                 <DesktopIcon name="sidebar" />
               </Button>
             </div>
+            {insights && !modal ? (
+              <SegmentedControl
+                className="decisions-view-places"
+                aria-label="Decisions"
+                value={place}
+                onValueChange={(next) => {
+                  if (next === "queue" || next === "overview") setPlace(next)
+                }}
+              >
+                <SegmentedControlOption value="queue" data-decisions-place="queue">
+                  Queue
+                </SegmentedControlOption>
+                <SegmentedControlOption value="overview" data-decisions-place="overview">
+                  Overview
+                </SegmentedControlOption>
+              </SegmentedControl>
+            ) : null}
             <div className="decisions-view-head">
               <span>{title}</span>
               <span className="decisions-view-head-count">{waitingCount || ""}</span>
+              {modal ? null : <TalkThroughButton />}
             </div>
+            <ScreeningLine />
             <Queue
               shown={shown}
               answered={viewer.answered}
               viewer={viewer}
-              front={decision?.ask.askId}
+              front={overview ? undefined : decision?.ask.askId}
               onGo={(askId) => {
                 setAccepting(false)
+                setPlace("queue")
                 change({ type: "go", askId, listed })
               }}
             />
+            <HelperRows />
           </div>
         </aside>
-        <section className="decisions-view-sheet">
+        <section
+          className="decisions-view-sheet"
+          data-transcript={transcriptShown ? "open" : undefined}
+        >
           <header className="decisions-view-bar">
             {side || modal ? null : (
               <Button
@@ -210,19 +296,21 @@ export default function DecisionsSurface({
                 /
               </span>
               <span className="decisions-view-crumb-here">
-                {accepting
-                  ? "Accept all"
-                  : decision
-                    ? decision.title
-                    : shown.length
-                      ? ""
-                      : viewer.answered.length
-                        ? "All done"
-                        : "Nothing waiting"}
+                {overview
+                  ? "Overview"
+                  : accepting
+                    ? "Accept all"
+                    : decision
+                      ? decision.title
+                      : shown.length
+                        ? ""
+                        : viewer.answered.length
+                          ? "All done"
+                          : "Nothing waiting"}
               </span>
             </p>
             <div className="decisions-view-step">
-              {!modal && (suggestible > 1 || accepting) ? (
+              {!modal && !overview && (suggestible > 1 || accepting) ? (
                 <Button
                   variant="plain"
                   size="28"
@@ -234,7 +322,7 @@ export default function DecisionsSurface({
                   Accept all
                 </Button>
               ) : null}
-              {linkLabel && !accepting ? (
+              {linkLabel && !accepting && !overview ? (
                 <Button
                   variant="plain"
                   size="28"
@@ -245,12 +333,12 @@ export default function DecisionsSurface({
                   {linkLabel}
                 </Button>
               ) : null}
-              {shown.length && !accepting && !modal ? (
+              {shown.length && !accepting && !modal && !overview ? (
                 <span className="decisions-view-of" data-decisions-of="">
                   {index + 1} / {shown.length}
                 </span>
               ) : null}
-              {modal ? null : (
+              {modal || overview ? null : (
                 <>
                   <Button
                     variant="plain"
@@ -280,7 +368,16 @@ export default function DecisionsSurface({
             </div>
           </header>
           <div className="decisions-view-scroll">
-            {accepting ? (
+            {overview ? (
+              <DecisionsOverview
+                projectId={project}
+                onProject={chooseProject}
+                onAnswer={(askId) => {
+                  setPlace("queue")
+                  change({ type: "go", askId, listed })
+                }}
+              />
+            ) : accepting ? (
               <AcceptAll
                 decisions={shown.filter((each) => each.page === undefined)}
                 answerable={(each) => canSend(viewer, listed, each.sessionId, each.item)}
@@ -301,25 +398,27 @@ export default function DecisionsSurface({
                 key={decision.ask.askId}
                 decision={decision}
                 listed={listed}
-                onLater={() => {
-                  const open = shown.filter(
-                    (each, at) => at !== index && !locked(viewer, each),
-                  )
-                  const next = open.find((each) => shown.indexOf(each) > index) ?? open[0]
-                  if (next) change({ type: "go", askId: next.ask.askId, listed })
-                  else close()
-                }}
+                onLater={() => later(decision.ask.askId)}
                 keys={pageKeys}
+                reasonDock={reasonDock}
+                transcriptOpen={transcriptShown}
+                onTranscript={() => setTranscript(!transcriptShown)}
+                onAgainst={insights ? setExpected : undefined}
                 onOpenChat={() => {
                   close()
                   void store.dispatch(openSession({ sessionId: decision.sessionId }))
                 }}
               />
             ) : (
-              <AllDone answered={viewer.answered} onClose={close} />
+              <AllDone
+                answered={viewer.answered}
+                onClose={close}
+                reasonDock={reasonDock}
+              />
             )}
           </div>
         </section>
+        {transcriptShown ? <Transcript onClose={() => setTranscript(false)} /> : null}
       </div>
     </Dialog>
   )
@@ -343,28 +442,42 @@ function Queue({
     { label: "Decided", rows: gone.filter((each) => !each.sentBack) },
     { label: "Sent back", rows: gone.filter((each) => each.sentBack) },
   ].filter((group) => group.rows.length > 0)
+  const urgent = shown.filter((each) => each.blocking)
+  const calm = shown.filter((each) => !each.blocking)
+  const split = urgent.length > 0 && calm.length > 0
+  const row = (each: WaitingDecision) => {
+    const kept = locked(viewer, each)
+    const lock = entryOf(viewer.locks, each.ask.askId)
+    return (
+      <button
+        key={each.ask.askId}
+        type="button"
+        className="decisions-view-row"
+        aria-current={each.ask.askId === front || undefined}
+        data-done={kept || undefined}
+        data-decisions-row={each.ask.askId}
+        onClick={() => onGo(each.ask.askId)}
+      >
+        <span className="decisions-view-row-text">
+          <span className="decisions-view-row-q">{each.ask.question}</span>
+          <span className="decisions-view-row-sub">
+            {each.ask.kind === "rule" ? "Rule question · " : ""}
+            {each.title}
+            {each.blocking ? " · its agent is waiting" : ""}
+          </span>
+        </span>
+        {kept && lock ? (
+          <span className="decisions-view-row-a">{pickWords(each, lock.draft)}</span>
+        ) : null}
+      </button>
+    )
+  }
   return (
     <div className="decisions-view-list">
-      {shown.map((each) => {
-        const kept = locked(viewer, each)
-        const lock = entryOf(viewer.locks, each.ask.askId)
-        return (
-          <button
-            key={each.ask.askId}
-            type="button"
-            className="decisions-view-row"
-            aria-current={each.ask.askId === front || undefined}
-            data-done={kept || undefined}
-            data-decisions-row={each.ask.askId}
-            onClick={() => onGo(each.ask.askId)}
-          >
-            <span className="decisions-view-row-q">{each.ask.question}</span>
-            {kept && lock ? (
-              <span className="decisions-view-row-a">{pickWords(each, lock.draft)}</span>
-            ) : null}
-          </button>
-        )
-      })}
+      {split ? <p className="decisions-view-list-label">Waiting on you</p> : null}
+      {urgent.map(row)}
+      {split ? <p className="decisions-view-list-label">Not urgent</p> : null}
+      {calm.map(row)}
       {groups.map((group) => (
         <Fragment key={group.label}>
           <p className="decisions-view-list-label">{group.label}</p>
@@ -400,12 +513,20 @@ function DecisionPage({
   onLater,
   keys,
   onOpenChat,
+  reasonDock,
+  transcriptOpen,
+  onTranscript,
+  onAgainst,
 }: {
   decision: WaitingDecision
   listed: readonly WaitingDecision[]
   onLater: () => void
   keys: { current: ((event: KeyboardEvent) => void) | null }
   onOpenChat: () => void
+  reasonDock: ReactNode
+  transcriptOpen: boolean
+  onTranscript: () => void
+  onAgainst: ((pending: PendingReason) => void) | undefined
 }) {
   const { viewer, change, answer, hold, unhold } = useDecisionAnswers()
   const { ask, page } = decision
@@ -423,6 +544,11 @@ function DecisionPage({
   const multiple = page?.field.multiSelect === true
   const recommended = suggested(ask)
   const fromCall = useChosenOnCall(askId)
+  const talking = callOn(useCallState())
+  const projectName = useWorkspaceSelector(
+    (state) => selectChannel(state, decision.channelId)?.name ?? decision.channelId,
+  )
+  const [folded, setFolded] = useState(false)
 
   const chosen: ViewerDraft | undefined =
     page || (draft !== undefined && !("none" in draft))
@@ -440,6 +566,21 @@ function DecisionPage({
       if (!text) return
       if (draft && "choice" in draft && draft.noting)
         setDraft({ choice: draft.choice, ...(draft.note ? { note: draft.note } : {}) })
+      if (
+        onAgainst &&
+        chosen &&
+        "choice" in chosen &&
+        chosen.choice !== ask.recommended &&
+        recommended &&
+        mayAskWhy(reasonAsksPerSession)
+      )
+        onAgainst({
+          sessionId: decision.sessionId,
+          askId,
+          letter: optionLetter(chosen.choice),
+          projectId: decision.channelId,
+          projectName,
+        })
       hold(decision, text, rethinking ? true : undefined)
       return
     }
@@ -514,6 +655,7 @@ function DecisionPage({
     if (typing(event) || event.metaKey || event.ctrlKey || event.altKey || lock || held)
       return
     const key = event.key.toLowerCase()
+    if (folded && (/^[a-dtrv]$/.test(key) || event.key === "Enter")) setFolded(false)
     const letter = key.length === 1 ? key.charCodeAt(0) - 97 : -1
     const number = Number(event.key) - 1
     const index =
@@ -568,6 +710,42 @@ function DecisionPage({
               text: draft.note ?? "",
             }
           : { kind: "choose" }
+  const foldable = mode.kind === "choose" && !talking && !reasonDock
+  useEffect(() => {
+    if (!foldable) {
+      setFolded(false)
+      return
+    }
+    const scroller = pageRef.current?.closest(".decisions-view-scroll")
+    if (!scroller) return
+    let last = scroller.scrollTop
+    const onScroll = () => {
+      const y = scroller.scrollTop
+      const dy = y - last
+      if (dy >= 6 && y >= 40) setFolded(true)
+      else if (dy <= -6) setFolded(false)
+      if (Math.abs(dy) >= 6) last = y
+    }
+    scroller.addEventListener("scroll", onScroll, { passive: true })
+    return () => scroller.removeEventListener("scroll", onScroll)
+  }, [foldable])
+  const talkView: TalkPillView | undefined = !talking
+    ? undefined
+    : held
+      ? {
+          kind: "held",
+          words: held.text,
+          ...(held.returning ? { back: true as const } : {}),
+        }
+      : mode.kind === "own" || mode.kind === "rethink" || mode.kind === "decided"
+        ? undefined
+        : draft && "choice" in draft && draft.fromCall
+          ? {
+              kind: "filled",
+              label: ask.choices[draft.choice]?.label ?? "",
+              ...(draft.note ? { note: draft.note } : {}),
+            }
+          : { kind: "listening" }
   const goChoice =
     chosen && "choice" in chosen ? ask.choices[chosen.choice]?.label : undefined
   const go =
@@ -630,25 +808,42 @@ function DecisionPage({
           <AutoPickLine sessionId={decision.sessionId} askId={askId} />
         </div>
       )}
-      <DecisionPill
-        decision={decision}
-        mode={mode}
-        go={go}
-        goDisabled={!ready}
-        picked={picked}
-        multiple={multiple}
-        ownAllowed={ownAllowed}
-        rethinkAllowed={!page}
-        onGo={decide}
-        onPick={pick}
-        onOwn={openOwn}
-        onOwnText={typeInto}
-        onRethink={() => rethink()}
-        onUndo={() => unhold(decision.item)}
-        onChange={() => change({ type: "unlock", askId, listed })}
-        onLater={onLater}
-        status={<AnswerStatus decision={decision} />}
-      />
+      {reasonDock ??
+        (talkView ? (
+          <div className="decision-pill-dock">
+            <AnswerStatus decision={decision} />
+            <TalkPill
+              view={talkView}
+              transcriptOpen={transcriptOpen}
+              sendDisabled={!ready}
+              onSend={decide}
+              onUndo={() => unhold(decision.item)}
+              onTranscript={onTranscript}
+            />
+          </div>
+        ) : (
+          <DecisionPill
+            decision={decision}
+            folded={folded}
+            onUnfold={() => setFolded(false)}
+            mode={mode}
+            go={go}
+            goDisabled={!ready}
+            picked={picked}
+            multiple={multiple}
+            ownAllowed={ownAllowed}
+            rethinkAllowed={!page}
+            onGo={decide}
+            onPick={pick}
+            onOwn={openOwn}
+            onOwnText={typeInto}
+            onRethink={() => rethink()}
+            onUndo={() => unhold(decision.item)}
+            onChange={() => change({ type: "unlock", askId, listed })}
+            onLater={onLater}
+            status={<AnswerStatus decision={decision} />}
+          />
+        ))}
     </section>
   )
 }
@@ -661,9 +856,11 @@ function answerTextOf(decision: WaitingDecision, draft: ViewerDraft): string | u
 function AllDone({
   answered,
   onClose,
+  reasonDock,
 }: {
   answered: readonly ViewerAnswered[]
   onClose: () => void
+  reasonDock: ReactNode
 }) {
   const count = (back: boolean) =>
     answered
@@ -711,6 +908,7 @@ function AllDone({
       <Button className="decisions-view-decide" onClick={onClose}>
         Back to the chat
       </Button>
+      {reasonDock}
     </section>
   )
 }
