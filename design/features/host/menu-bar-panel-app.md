@@ -1,0 +1,120 @@
+# Nessa and Nessa Panel as two apps in one download
+
+## User intent
+
+Saurav, 2026-12-19: "The current Nessa dev build has no Dock icon. I'd like the
+floating panel to be a menu-bar-only app, separate from Nessa; Nessa should be
+its own app with a Dock icon." Then: "the floating panel shouldn't have a dock
+icon, but just be a menu bar icon, and the main app would be the Nessa app that
+we have", and "these should all be the just one DMG."
+
+Nessa is a regular app with a Dock icon from launch to quit. Nessa Panel is a
+separate process with no Dock icon that owns the menu-bar item, the floating
+panel and the summon shortcut. On macOS it ships inside Nessa.app, so one DMG
+installs both. The
+[state page](../../../docs/state/services/host/startup/menu-bar-panel-app.md)
+owns the chart and the TLA+ model.
+
+## Observations and assumptions
+
+- Nessa and Nessa Panel are two binaries of the `nessa-app` crate. Each is a
+  single instance keyed by its own identifier (`so.nessa.app`,
+  `so.nessa.app.panel`), and both read their files under Nessa's identifier.
+- The two processes talk over one loopback connection: the panel listens and
+  publishes its port and a token in Nessa's private config folder, and Nessa
+  connects. Launching the other's executable only starts it.
+- Window levels, activation policy, LaunchServices and code signing are checked
+  by the macOS bundle verification and on a Mac, not by the model.
+
+## Requirements
+
+- **PANELAPP-001** [model]: Across every interleaving of launches, quits, crashes, updates, setup replays and gateway stops, at most one panel runs, only Nessa starts the gateway, the panel runs only once Nessa has opened setup, a connected panel is Nessa's version, the panel is above setup only while Nessa is connected and, once caught up, exactly when setup is open, the panel's page shows Nessa's gateway startup across a Nessa restart, an install the panel asked for is never left in flight without Nessa, and setup records completion only after the panel said it is on screen.
+  Model rules: host-startup-menu-bar-panel-app#OnePanel, host-startup-menu-bar-panel-app#GatewayByNessa, host-startup-menu-bar-panel-app#PanelAfterOffer, host-startup-menu-bar-panel-app#CheckedPanelIsCurrent, host-startup-menu-bar-panel-app#AboveNeedsLink, host-startup-menu-bar-panel-app#AboveMatchesSetup, host-startup-menu-bar-panel-app#PageShowsNessasGateway, host-startup-menu-bar-panel-app#InstallNeverStranded, host-startup-menu-bar-panel-app#RecordedOverShownPanel
+- **PANELAPP-002**: A message on the link is read only by the app it is for and arrives whole and in order; the panel admits only Nessa's token, leaves when Nessa names another build on disk, and does not link a Nessa of another version; only the panel takes an argument, the one Nessa launches it with.
+  Check: `cargo test -p nessa-app app_link`.
+- **PANELAPP-003**: A bundled Nessa starts only the helper inside its own bundle, a bundled helper reaches only the Nessa that holds it, and a bare build starts its sibling binary.
+  Check: `cargo test -p nessa-app app_link`.
+- **PANELAPP-004**: Both apps keep their settings and shortcuts under Nessa's identifier, and a settings update reads and writes inside one exclusive turn that the other process waits for.
+  Check: `cargo test -p nessa-app -- both_apps_keep_their_files every_update_reads_and_writes a_second_writer_waits`.
+- **PANELAPP-005**: On macOS closing the desktop window only hides it, and elsewhere it quits Nessa and leaves the panel running.
+  Check: `cargo test -p nessa-app closing`.
+- **PANELAPP-006**: The macOS app carries `Contents/Library/LoginItems/Nessa Panel.app` with `LSUIElement` and its own identifier, built for the target Tauri builds and signed before Nessa.app is.
+  Check: `node --test scripts/desktop/panel-bundle.test.mjs scripts/desktop/verify-macos-bundle.test.mjs scripts/desktop/config.test.mjs`, and `verify-macos-bundle.mjs` on every macOS build.
+- **PANELAPP-007**: The panel's Open Nessa app asks the host to open Nessa.
+  Covered by MENUPNL-001 (`verification/eval/desktop/stories/menu-panel.ts`).
+- **PANELAPP-009**: Setup's flight aims at the tray icon the panel reports, and at no point when the panel reports none.
+  Check: `cargo test -p nessa-app tray`.
+- **PANELAPP-008**: The panel's copy of Nessa's state takes no state before the link is up, numbers gateway startup itself so a restarted Nessa is never older, announces each change once, falls back to "not connected" when Nessa goes, announces each setup Nessa records once, and reports a lost install once, when another run of Nessa links on the same build or none comes back, but not when the same run reconnects.
+  Check: `cargo test -p nessa-app app_link::replica`.
+
+## Plan
+
+- [x] `model` TLA+ model with a negative control for each rule.
+- [x] `roles` One crate, two entry points; `roles.rs` says what each starts.
+- [x] `link` One loopback connection between the apps (`roles/nessa_side.rs`, `roles/panel_side.rs`), the messages and hello in `app_link`, and the process adapter that launches the other app.
+- [x] `commands` Each role registers only its own commands and composes only what it owns: the gateway, the updater plugin and the browser profile are Nessa's.
+- [x] `files` Shared config directory and a cross-process settings lock.
+- [x] `bundle` Assemble and sign the helper in `prepare.mjs`; verify it in the bundle check; build it before `pnpm app`.
+
+## Adversarial review
+
+Review round 1 found the first design, where every signal was a fresh launch of
+the other app's executable, leaking process-local facts: update notices,
+progress and failures were emitted to a window in the other process, setup's
+"recorded" event never reached the panel, the panel's above-setup flag stayed
+on when Nessa crashed, and two quick launches could arrive out of order. The
+structural cause was treating the process boundary as a set of one-shot
+commands. It is now one ordered connection with a snapshot on connect and a
+reset on close, and the model checks ordering, the reset and the snapshot.
+
+Review round 2 found that design still sent Nessa's facts as queued events
+and treated a delivered message as done: an "above setup" event could arrive
+after the snapshot, the snapshot could race the new connection, the panel
+page's gateway startup commands had no owner in the panel, the update offer
+never cleared, an install was stuck if Nessa died, and setup's finish counted
+a written message as the panel being on screen. The structural cause was
+replicating Nessa's state as a stream of deltas. Nessa now sends its whole
+state, read under the connection lock, on connect and on every change; the
+panel keeps one copy (`app_link/replica.rs`) that every panel reader uses, and
+the two real asks, showing for setup and installing, have answers. The model
+adds the page's gateway startup across a restart, the install grace period and
+the show answer.
+
+Review round 3 found no blocking issue but six facts still read in the wrong
+process or sent as one-off events: the tray position looked up in Nessa,
+setup "on screen" set when its hidden window was built, "setup recorded" as a
+droppable event, the panel's error screen calling Nessa-only commands, a
+version check against the disk rather than against Nessa, and a panel left
+unlinked after it restarted while Nessa ran. The structural cause was moving
+the one-process app over call by call without listing the facts each process
+reads. The fix listed them: every fact crossing the boundary is either in
+Nessa's state or an ask with an answer (`PanelAsk`, `PanelAnswer`), Nessa
+looks for a restarted panel, the hello carries Nessa's version, and the
+leftover reads of the other process's windows were deleted. Building the
+review-notice, installed-apps and SSH-hosts services in the panel was kept:
+they register no commands there and do nothing visible.
+
+Review round 4 found nothing blocking and no second owner. Its follow-ups
+were fixed: an answer goes back only on the connection its ask came in on,
+the install grace timer belongs to the close that started it, setup counts as
+on screen only once its window showed, and the version check now keeps an old
+panel linked to the old Nessa it matches after the app is replaced on disk,
+instead of sending it away with nothing to replace it. The model adds a link
+that drops while Nessa runs and an install tied to the run of Nessa that took
+it. Kept: a replaced connection is closed by dropping its outbox, which ends
+its writer and so the socket; the tray rectangle is converted with the
+panel's scale, which the window server already reports in physical pixels on
+macOS.
+
+Keeping one process and switching it to a regular app was rejected: summoning
+the panel then activates the app and pulls the desktop window forward.
+
+A bundled app falling back to a bare sibling binary was removed: Tauri also
+copies `nessa-panel` into `Contents/MacOS`, and that copy has Nessa's
+Info.plist, so starting it would run a panel under Nessa's identifier.
+
+## Verification
+
+- Model rules checked by the state-models job's negative controls in `scripts/state-docs/probes/menu-bar-panel-app.mjs`.
+- Rust tests in `src-tauri/src/app_link/mod.rs`, `src-tauri/src/desktop_window.rs`, `src-tauri/src/settings.rs` and `src-tauri/src/settings/storage.rs`.
+- Script tests in `scripts/desktop/panel-bundle.test.mjs`, `scripts/desktop/verify-macos-bundle.test.mjs` and `scripts/desktop/config.test.mjs`.

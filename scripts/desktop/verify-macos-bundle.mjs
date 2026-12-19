@@ -7,6 +7,7 @@ import { verifyRuntimeFingerprint } from "./runtime-fingerprint.mjs"
 import { runtimeExecutables, verifyRuntimeLayout } from "./runtime-layout.mjs"
 import { verifyTerminalAutomation } from "./terminal-automation.mjs"
 import { signingIdentity, signingProblems } from "./runtime-signing.mjs"
+import { PANEL_BUNDLE, PANEL_EXECUTABLE } from "./panel-bundle.mjs"
 
 export function verifyMacosBundle({
   app,
@@ -24,6 +25,7 @@ export function verifyMacosBundle({
   verifyRuntimeLayout(runtime, "darwin")
   if (!existsSync(resolve(app, "Contents/MacOS/nessa-app-host")))
     throw new Error(`${app} does not hold Contents/MacOS/nessa-app-host`)
+  verifyPanelHelper(app)
 
   run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", app], {
     stdio: "inherit",
@@ -83,6 +85,18 @@ export function verifyMacosBundle({
       })
     if (notarized) run("xcrun", ["stapler", "validate", dmg], { stdio: "inherit" })
   }
+}
+
+export function verifyPanelHelper(app, read = (path) => readFileSync(path, "utf8")) {
+  const helper = resolve(app, "Contents/Library/LoginItems", PANEL_BUNDLE)
+  const executable = resolve(helper, "Contents/MacOS", PANEL_EXECUTABLE)
+  if (!existsSync(executable))
+    throw new Error(`${app} does not hold ${PANEL_BUNDLE} with its executable`)
+  const plist = read(resolve(helper, "Contents/Info.plist"))
+  if (!/<key>LSUIElement<\/key>\s*<true\/>/.test(plist))
+    throw new Error(`${PANEL_BUNDLE} would show a Dock icon: LSUIElement is not true`)
+  if (!plist.includes("<string>so.nessa.app.panel</string>"))
+    throw new Error(`${PANEL_BUNDLE} does not carry its own bundle identifier`)
 }
 
 function main() {

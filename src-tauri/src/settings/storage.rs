@@ -12,6 +12,7 @@ const MAX_SETTINGS_BYTES: u64 = 64 * 1024;
 pub(crate) trait Storage: Send + Sync {
     fn read(&self, path: &Path) -> io::Result<String>;
     fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()>;
+    fn exclusive(&self, path: &Path) -> io::Result<Option<std::fs::File>>;
 }
 
 /// The real adapter. Built by [`FileStorage::repairing`] it makes one repair
@@ -95,6 +96,21 @@ impl Storage for FileStorage {
         temporary.persist(path)?;
         nessa_local_storage::sync_directory(parent)
     }
+
+    fn exclusive(&self, path: &Path) -> io::Result<Option<std::fs::File>> {
+        let parent = path.parent().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "settings path has no parent")
+        })?;
+        nessa_local_storage::create_directory(parent)?;
+        let mut name = path.file_name().unwrap_or_default().to_os_string();
+        name.push(".lock");
+        let lock = nessa_local_storage::open(
+            &parent.join(name),
+            nessa_local_storage::OpenMode::OpenOrCreate,
+        )?;
+        lock.lock()?;
+        Ok(Some(lock))
+    }
 }
 
 /// The whole settings file, in a map, with either effect made to fail on demand.
@@ -113,6 +129,7 @@ pub(crate) struct MemoryStorage {
     pub(crate) read_error: std::sync::Mutex<Option<io::ErrorKind>>,
     /// Consumed by the next write, the same way.
     pub(crate) write_error: std::sync::Mutex<Option<io::ErrorKind>>,
+    pub(crate) exclusive_turns: std::sync::atomic::AtomicUsize,
 }
 
 #[cfg(test)]
@@ -154,6 +171,12 @@ impl Storage for MemoryStorage {
         self.put(path, bytes);
         Ok(())
     }
+
+    fn exclusive(&self, _path: &Path) -> io::Result<Option<std::fs::File>> {
+        self.exclusive_turns
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(None)
+    }
 }
 
 #[cfg(all(test, unix))]
@@ -171,6 +194,22 @@ mod tests {
         ));
         nessa_local_storage::create_directory(&path).unwrap();
         path
+    }
+
+    #[test]
+    fn a_second_writer_waits_for_the_first_turn_to_end() {
+        let root = temporary_directory("turns");
+        let path = root.join("settings.json");
+        let first = FileStorage::default().exclusive(&path).unwrap().unwrap();
+        let rival = nessa_local_storage::open(
+            &root.join("settings.json.lock"),
+            nessa_local_storage::OpenMode::OpenOrCreate,
+        )
+        .unwrap();
+        assert!(rival.try_lock().is_err());
+        drop(first);
+        assert!(rival.try_lock().is_ok());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]

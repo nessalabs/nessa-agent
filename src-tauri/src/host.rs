@@ -157,7 +157,7 @@ pub enum HostStartup {
 }
 
 /// What the desktop host currently knows about gateway startup.
-#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(tag = "state", rename_all = "kebab-case")]
 pub enum GatewayStartup {
     /// This build does not manage a packaged gateway. The surface keeps using
@@ -172,7 +172,7 @@ pub enum GatewayStartup {
 }
 
 /// Where a starting gateway is. The page turns each into a plain sentence.
-#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize)]
+#[derive(Clone, Copy, Debug, PartialEq, Eq, serde::Serialize, serde::Deserialize)]
 #[serde(rename_all = "kebab-case")]
 pub enum StartupStep {
     Preparing,

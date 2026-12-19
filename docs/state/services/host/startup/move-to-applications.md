@@ -8,7 +8,7 @@ summary: The Mac host admits one explicit copy at a time and reports what it can
 parent: host-startup
 sourceRevision: "8546ee545619c49f03b516a28566d0bf6c675e59"
 sources:
-  - src-tauri/src/main.rs
+  - src-tauri/src/lib.rs
   - src-tauri/src/startup.rs
   - src-tauri/src/startup/install.rs
   - src-tauri/src/platform/macos/install.rs

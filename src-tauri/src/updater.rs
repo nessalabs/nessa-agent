@@ -76,11 +76,8 @@ use std::pin::Pin;
 use std::sync::{Arc, Mutex};
 
 use serde::Serialize;
-use tauri::{AppHandle, Emitter, Manager};
+use tauri::{AppHandle, Manager};
 use tauri_plugin_updater::{Update, UpdaterExt};
-
-use crate::host;
-use crate::panel;
 
 /// A published release that is newer than the running build, as the panel
 /// describes it to somebody.
@@ -89,7 +86,7 @@ use crate::panel;
 /// the notes are the rest of it. `notes` is `None` when the manifest published
 /// none, which is the case that ships first — nothing fills the updater
 /// manifest's `notes` field yet.
-#[derive(Debug, Clone, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Release {
     /// The version this build is running, which the tab reads from.
@@ -421,28 +418,8 @@ impl CheckOutcome for PanelOutcome {
     }
 
     fn announce(&self, release: &Release) {
-        // Kept before it is sent, and on purpose: a check can finish before the
-        // panel's page has loaded its listeners, and an update found while the
-        // panel is closed has to wait somewhere until it is next opened. The
-        // page asks for this on mount through [`available_update`], so the
-        // event is the live path and the slot is the durable one — both read
-        // the same single value.
         self.0.manage(Announced(release.clone()));
-        // Only the panel. Setup owns the whole screen when it is up and has no
-        // notice to show; sending this to every window would put an update
-        // event into a first-run surface that has nowhere to put it.
-        if let Err(error) = self
-            .0
-            .emit_to(panel::MAIN_WINDOW, host::UPDATE_AVAILABLE, release)
-        {
-            // Survivable: the panel asks for the same value when it next
-            // mounts, so a lost event costs the notice appearing now, not at
-            // all.
-            eprintln!(
-                "[nessa] could not tell the panel about {}: {error}",
-                release.version
-            );
-        }
+        crate::roles::publish_state(&self.0);
     }
 
     fn report_failure(&self, reason: &str) {
@@ -663,8 +640,7 @@ fn replaceable(executable: &Path) -> Replaceable {
 /// the panel is never opened, long before it does — so the event alone would
 /// lose the announcement. The page asks this once on mount and gets the same
 /// value the event carried.
-#[tauri::command]
-pub fn available_update(app: AppHandle) -> Option<Release> {
+pub fn announced(app: &AppHandle) -> Option<Release> {
     app.try_state::<Announced>().map(|state| state.0.clone())
 }
 
@@ -673,7 +649,7 @@ pub fn available_update(app: AppHandle) -> Option<Release> {
 /// `total` is what the server declared, which it may not have: a response with
 /// no length is a real case, and the panel draws an unmeasured bar for it
 /// rather than inventing a percentage.
-#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize, serde::Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Downloaded {
     /// Bytes received so far.
@@ -802,8 +778,7 @@ impl NotInstalling {
 /// the screen rather than to stderr alone: the tab turns it into a plain
 /// statement and offers the retry this leaves possible, because the update goes
 /// back in its slot.
-#[tauri::command]
-pub fn install_update(app: AppHandle) {
+pub fn install(app: &AppHandle) {
     // Only the outside things are gathered here; what they mean is
     // `begin_install`, which is where the order and every refusal are tested.
     #[cfg(debug_assertions)]
@@ -823,7 +798,7 @@ pub fn install_update(app: AppHandle) {
         // Said on screen, because the tab is there and somebody pressed the
         // control that opened it.
         Err(NotInstalling::Tell(reason)) => {
-            refuse(&app, &reason);
+            refuse(app, &reason);
             return;
         }
         // Not said: the tab is already showing the first request's progress,
@@ -877,14 +852,12 @@ fn refuse(app: &AppHandle, reason: &str) {
     // position of a bar and the next chunk redraws it; a lost refusal leaves a
     // tab saying it is downloading with nothing ever arriving to correct it,
     // and somebody asked for this install.
-    if let Err(error) = app.emit_to(panel::MAIN_WINDOW, host::UPDATE_FAILED, reason) {
-        tracing::warn!(
-            target: "nessa.retry",
-            command = "updater_install",
-            %error,
-            "the panel was not told"
-        );
-    }
+    crate::roles::to_panel(
+        app,
+        crate::app_link::ToPanel::UpdateFailed {
+            reason: reason.to_owned(),
+        },
+    );
 }
 
 /// The real installer: the plugin's own download-and-install, reporting what it
@@ -910,12 +883,13 @@ impl Installer for &PluginInstall {
                 // Survivable: a lost progress event costs one position of a
                 // bar. The install itself is unaffected, and the next chunk
                 // redraws it.
-                let _ = reporter.emit_to(
-                    panel::MAIN_WINDOW,
-                    host::UPDATE_PROGRESS,
-                    Downloaded {
-                        downloaded: received,
-                        total,
+                crate::roles::to_panel(
+                    &reporter,
+                    crate::app_link::ToPanel::UpdateProgress {
+                        progress: Downloaded {
+                            downloaded: received,
+                            total,
+                        },
                     },
                 );
             };

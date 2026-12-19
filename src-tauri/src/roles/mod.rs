@@ -1,0 +1,396 @@
+mod nessa_side;
+mod panel_side;
+
+use std::sync::atomic::{AtomicBool, AtomicU64, Ordering};
+use std::sync::{Arc, Mutex};
+
+use tauri::{AppHandle, Emitter, Manager};
+
+pub use nessa_side::NessaLink;
+pub use panel_side::PanelLink;
+
+use crate::app_link::{
+    AppLauncher, Applied, Launch, NessaState, PanelAnswer, PanelAsk, Peer, Role, ToNessa, ToPanel,
+    TrayRect,
+};
+use crate::composition::HostDependencies;
+use crate::host::GatewayStartup;
+use crate::settings::Settings;
+use crate::updater::Release;
+use crate::{desktop_window, host, host_log, panel, platform, shortcut, shortcuts, startup, tray};
+pub use nessa_side::Reach;
+
+#[derive(Default)]
+pub struct SetupOnScreen(AtomicBool);
+
+#[derive(Default)]
+pub struct SetupsRecorded(AtomicU64);
+
+pub struct Links {
+    pub launcher: Arc<dyn AppLauncher>,
+    pub link_file: Option<std::path::PathBuf>,
+    pub own_executable: Option<std::path::PathBuf>,
+}
+
+pub fn nessa_ready(app: &AppHandle, deps: &HostDependencies, settings: &Settings, links: Links) {
+    if let Some(gateway) = deps.gateway.clone() {
+        tracing::info!(target: "nessa.launch", "gateway startup began");
+        tauri::async_runtime::spawn(async move {
+            if let Err(error) = gateway.start().await {
+                tracing::error!(target: "nessa.launch", cause = %error, "gateway startup failed");
+            }
+        });
+    } else {
+        tracing::info!(target: "nessa.launch", "gateway startup skipped");
+    }
+    platform::current().configure_app(app, true);
+    app.manage(SetupOnScreen::default());
+    app.manage(SetupsRecorded::default());
+    let session = crate::app_link::infrastructure::socket::new_session().unwrap_or_else(|error| {
+        host_log::warn(format!(
+            "Nessa has no random session for its panel link: {error}"
+        ));
+        0
+    });
+    let peer = Peer {
+        version: app.package_info().version.to_string(),
+        session,
+    };
+    app.manage(NessaLink::new(links.launcher, links.link_file, peer));
+    if settings.onboarding.completed {
+        desktop_window::open(app);
+        ensure_panel(app);
+    } else {
+        panel::open_setup_window(app);
+    }
+    if let Some(link) = app.try_state::<NessaLink>() {
+        link.watch(app);
+    }
+    #[cfg(desktop)]
+    crate::updater::check_in_background(app, deps.releases.clone());
+}
+
+pub fn panel_ready(
+    app: &AppHandle,
+    deps: &HostDependencies,
+    settings: &Settings,
+    links: Links,
+    launch: Launch,
+) {
+    let link = PanelLink::new(links.launcher);
+    if launch == Launch::Plain && !settings.onboarding.completed {
+        link.launch_nessa();
+        app.exit(0);
+        return;
+    }
+    platform::current().configure_app(app, false);
+    let own = links
+        .own_executable
+        .as_deref()
+        .and_then(|path| crate::app_link::infrastructure::socket::build_of(path).ok());
+    app.manage(link);
+    let tray_present = match tray::create(app, deps) {
+        Ok(()) => true,
+        Err(error) => {
+            host_log::warn(format!("could not create the tray: {error}"));
+            if let Some(window) = app.get_webview_window(panel::MAIN_WINDOW) {
+                let _ = window.set_skip_taskbar(false);
+            }
+            false
+        }
+    };
+    app.manage(tray::Present(tray_present));
+    let summon = shortcuts::SummonRegistration(Mutex::new(None));
+    shortcut::reregister_summon(
+        app,
+        &summon,
+        shortcuts::summon_accelerator(&deps.shortcuts.load()),
+    );
+    app.manage(summon);
+    if let Some(window) = app.get_webview_window(panel::MAIN_WINDOW) {
+        if let Err(error) = panel::apply_configured_size(&window, settings) {
+            host_log::warn(format!("could not size the panel: {error}"));
+        }
+        platform::bind_window(&window, settings);
+    }
+    panel_side::listen(
+        app,
+        links.link_file,
+        own,
+        app.package_info().version.to_string(),
+    );
+}
+
+pub fn ensure_panel(app: &AppHandle) {
+    if let Some(link) = app.try_state::<NessaLink>() {
+        link.ensure(app);
+    }
+}
+
+pub fn received(app: &AppHandle, role: Role, arguments: Vec<String>) {
+    match crate::app_link::read_arguments(role, &arguments) {
+        Ok(Launch::ByNessa) => {}
+        Ok(Launch::Plain) => reopened(app, role),
+        Err(error) => host_log::warn(format!("ignored a second launch: {error}")),
+    }
+}
+
+pub fn reopened(app: &AppHandle, role: Role) {
+    match role {
+        Role::Nessa => {
+            let started = app.try_state::<startup::HostStartup>();
+            startup::present_on_open(
+                started.as_deref(),
+                || startup::show_refusal(app),
+                || {
+                    desktop_window::open(app);
+                    ensure_panel(app);
+                },
+            );
+        }
+        Role::Panel => {
+            panel::toggle(app);
+        }
+    }
+}
+
+pub fn nessa_state(app: &AppHandle) -> NessaState {
+    let gateway = app
+        .try_state::<HostDependencies>()
+        .map(|deps| crate::gateway::infrastructure::current_startup(deps.gateway.as_deref()))
+        .unwrap_or(GatewayStartup::Unmanaged { revision: 0 });
+    NessaState {
+        above_setup: app
+            .try_state::<SetupOnScreen>()
+            .is_some_and(|setup| setup.0.load(Ordering::SeqCst)),
+        update: crate::updater::announced(app),
+        gateway,
+        setups_recorded: app
+            .try_state::<SetupsRecorded>()
+            .map_or(0, |recorded| recorded.0.load(Ordering::SeqCst)),
+    }
+}
+
+pub fn publish_state(app: &AppHandle) {
+    if let Some(link) = app.try_state::<NessaLink>() {
+        link.publish(app);
+    }
+}
+
+pub fn setup_on_screen(app: &AppHandle, on_screen: bool) {
+    if let Some(setup) = app.try_state::<SetupOnScreen>() {
+        setup.0.store(on_screen, Ordering::SeqCst);
+    }
+    publish_state(app);
+}
+
+pub fn setup_recorded(app: &AppHandle) {
+    if let Some(recorded) = app.try_state::<SetupsRecorded>() {
+        recorded.0.fetch_add(1, Ordering::SeqCst);
+    }
+    publish_state(app);
+}
+
+pub fn to_panel(app: &AppHandle, message: ToPanel) {
+    if let Some(link) = app.try_state::<NessaLink>() {
+        link.tell(message);
+    }
+}
+
+const SHOW_WAIT: std::time::Duration = std::time::Duration::from_secs(5);
+const TRAY_WAIT: std::time::Duration = std::time::Duration::from_secs(1);
+
+pub async fn show_panel_for_setup(app: &AppHandle) -> Result<(), String> {
+    let link = app
+        .try_state::<NessaLink>()
+        .ok_or("Nessa has no link to Nessa Panel")?;
+    match link
+        .ask(app, Reach::Start, PanelAsk::Show, SHOW_WAIT)
+        .await?
+    {
+        PanelAnswer::Shown { error: None } => Ok(()),
+        PanelAnswer::Shown { error: Some(error) } => {
+            Err(format!("Nessa Panel could not show: {error}"))
+        }
+        other => Err(format!("Nessa Panel answered {other:?} to a show")),
+    }
+}
+
+pub async fn panel_tray_rect(app: &AppHandle) -> Option<TrayRect> {
+    let link = app.try_state::<NessaLink>()?;
+    match link
+        .ask(app, Reach::IfRunning, PanelAsk::TrayRect, TRAY_WAIT)
+        .await
+    {
+        Ok(PanelAnswer::TrayRect { rect }) => rect,
+        Ok(other) => {
+            host_log::warn(format!("Nessa Panel answered {other:?} to a tray question"));
+            None
+        }
+        Err(error) => {
+            tracing::info!(target: "nessa.setup", %error, "no tray position from Nessa Panel");
+            None
+        }
+    }
+}
+
+pub fn handle_to_nessa(app: &AppHandle, message: ToNessa) {
+    match message {
+        ToNessa::OpenWindow => {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || reopened(&handle, Role::Nessa));
+        }
+        #[cfg(debug_assertions)]
+        ToNessa::RestartSetup => {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                if let Some(deps) = handle.try_state::<HostDependencies>() {
+                    panel::restart_onboarding(&handle, &*deps.settings);
+                }
+            });
+        }
+        #[cfg(not(debug_assertions))]
+        ToNessa::RestartSetup => {}
+        ToNessa::Summoned { showing } => {
+            let _ = app.emit(host::SUMMONED, showing);
+            if !showing {
+                let handle = app.clone();
+                let _ = app.run_on_main_thread(move || panel::refocus_setup(&handle));
+            }
+        }
+        ToNessa::InstallUpdate => crate::updater::install(app),
+        ToNessa::RetryGateway => {
+            let gateway = app
+                .try_state::<HostDependencies>()
+                .and_then(|deps| deps.gateway.clone());
+            tauri::async_runtime::spawn(crate::gateway::infrastructure::retry_for_panel(gateway));
+        }
+        ToNessa::Answer { id, answer } => {
+            if let Some(link) = app.try_state::<NessaLink>() {
+                link.answered(id, answer);
+            }
+        }
+    }
+}
+
+fn handle_to_panel(app: &AppHandle, link: &PanelLink, generation: u64, message: ToPanel) {
+    match message {
+        ToPanel::State { state } => apply(app, link.state(generation, state)),
+        ToPanel::Ask { id, ask } => {
+            let handle = app.clone();
+            let _ = app.run_on_main_thread(move || {
+                let answer = match ask {
+                    PanelAsk::Show => PanelAnswer::Shown {
+                        error: show_panel(&handle).err(),
+                    },
+                    PanelAsk::TrayRect => PanelAnswer::TrayRect {
+                        rect: tray::tray_rect(&handle),
+                    },
+                };
+                if let Some(link) = handle.try_state::<PanelLink>() {
+                    link.tell_on(generation, ToNessa::Answer { id, answer });
+                }
+            });
+        }
+        ToPanel::UpdateProgress { progress } => {
+            let _ = app.emit_to(panel::MAIN_WINDOW, host::UPDATE_PROGRESS, progress);
+        }
+        ToPanel::UpdateFailed { reason } => {
+            link.install_failed();
+            let _ = app.emit_to(panel::MAIN_WINDOW, host::UPDATE_FAILED, reason);
+        }
+    }
+}
+
+fn apply(app: &AppHandle, applied: Applied) {
+    if applied.above_setup.is_some() {
+        let handle = app.clone();
+        let _ = app.run_on_main_thread(move || {
+            let above = handle
+                .try_state::<PanelLink>()
+                .is_some_and(|link| link.above_setup());
+            if let Some(window) = handle.get_webview_window(panel::MAIN_WINDOW) {
+                platform::current().set_above_overlay(&window, above);
+            }
+        });
+    }
+    if let Some(release) = applied.offered {
+        let _ = app.emit_to(panel::MAIN_WINDOW, host::UPDATE_AVAILABLE, release);
+    }
+    if let Some(startup) = applied.gateway {
+        let _ = app.emit_to(panel::MAIN_WINDOW, host::GATEWAY_STARTUP, startup);
+    }
+    if applied.recorded {
+        let _ = app.emit(host::SETUP_RECORDED, ());
+    }
+}
+
+fn update_failed(app: &AppHandle, reason: &str) {
+    let _ = app.emit_to(panel::MAIN_WINDOW, host::UPDATE_FAILED, reason);
+}
+
+pub fn panel_above_setup(app: &AppHandle) -> bool {
+    app.try_state::<PanelLink>()
+        .is_some_and(|link| link.above_setup())
+}
+
+fn show_panel(app: &AppHandle) -> Result<(), String> {
+    let window = app
+        .get_webview_window(panel::MAIN_WINDOW)
+        .ok_or("Nessa Panel has no window")?;
+    let settings = app
+        .try_state::<HostDependencies>()
+        .map(|deps| deps.settings.load())
+        .unwrap_or_default();
+    panel::show(&window, &settings).map_err(|error| {
+        host_log::warn(format!("could not show the panel: {error}"));
+        error.to_string()
+    })
+}
+
+pub fn summoned(app: &AppHandle, showing: bool) {
+    let _ = app.emit(host::SUMMONED, showing);
+    if let Some(link) = app.try_state::<PanelLink>() {
+        link.tell(ToNessa::Summoned { showing });
+    }
+}
+
+pub fn open_nessa(app: &AppHandle) {
+    if let Some(link) = app.try_state::<PanelLink>() {
+        link.open_nessa();
+    }
+}
+
+pub fn tell_nessa(app: &AppHandle, message: ToNessa) {
+    if let Some(link) = app.try_state::<PanelLink>() {
+        link.tell(message);
+    }
+}
+
+#[tauri::command]
+pub fn available_update(link: tauri::State<'_, PanelLink>) -> Option<Release> {
+    link.update()
+}
+
+#[tauri::command]
+pub fn install_update(app: AppHandle, link: tauri::State<'_, PanelLink>) {
+    if !link.install() {
+        update_failed(
+            &app,
+            "Nessa is not running, so it cannot install the update.",
+        );
+    }
+}
+
+pub fn mirrored_gateway(app: &AppHandle) -> Option<GatewayStartup> {
+    app.try_state::<PanelLink>().map(|link| link.gateway())
+}
+
+pub fn retry_through_nessa(app: &AppHandle) -> Option<Result<(), String>> {
+    let link = app.try_state::<PanelLink>()?;
+    Some(if link.tell(ToNessa::RetryGateway) {
+        Ok(())
+    } else {
+        Err("Nessa Panel is not connected to Nessa. Open Nessa and try again.".to_owned())
+    })
+}

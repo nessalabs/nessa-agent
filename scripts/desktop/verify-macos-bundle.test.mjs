@@ -5,7 +5,7 @@ import { basename, join } from "node:path"
 import test from "node:test"
 import { runtimeFingerprint } from "./runtime-fingerprint.mjs"
 import { runtimeExecutables } from "./runtime-layout.mjs"
-import { verifyMacosBundle } from "./verify-macos-bundle.mjs"
+import { verifyMacosBundle, verifyPanelHelper } from "./verify-macos-bundle.mjs"
 
 const SIGNED_OUTPUT = `Executable=/Nessa.app/Contents/Resources/runtime/nessa
 CodeDirectory v=20500 size=100 flags=0x10000(runtime) hashes=1+1 location=embedded
@@ -15,7 +15,12 @@ Timestamp=19 Sep 2026 at 23:30:03
 
 function macosBundleFixture(
   t,
-  { omitHelperFile = false, omitHelperManifest = false, helperMode = 0o755 } = {},
+  {
+    omitHelperFile = false,
+    omitHelperManifest = false,
+    helperMode = 0o755,
+    omitPanel = false,
+  } = {},
 ) {
   const release = mkdtempSync(join(tmpdir(), "nessa-macos-bundle-"))
   t.after(() => rmSync(release, { recursive: true, force: true }))
@@ -25,6 +30,15 @@ function macosBundleFixture(
   mkdirSync(runtime, { recursive: true })
   mkdirSync(macos, { recursive: true })
   writeFileSync(join(macos, "nessa-app-host"), "host", { mode: 0o755 })
+  if (!omitPanel) {
+    const panel = join(app, "Contents/Library/LoginItems/Nessa Panel.app/Contents")
+    mkdirSync(join(panel, "MacOS"), { recursive: true })
+    writeFileSync(join(panel, "MacOS/Nessa Panel"), "panel", { mode: 0o755 })
+    writeFileSync(
+      join(panel, "Info.plist"),
+      "<dict><key>LSUIElement</key><true/><key>CFBundleIdentifier</key><string>so.nessa.app.panel</string></dict>",
+    )
+  }
 
   const all = Object.values(runtimeExecutables("darwin"))
   for (const name of all) {
@@ -131,4 +145,27 @@ test("signed macOS bundle verification checks codesign display for nessa-termina
     checked.map(([, name]) => name),
     ["node", "nessa", "nessa-mcp", "nessa-terminal-helper"],
   )
+})
+
+test("macOS bundle verification requires the Dock-less Nessa Panel helper", (t) => {
+  const { app } = macosBundleFixture(t, { omitPanel: true })
+  assert.throws(() => verifyPanelHelper(app), /does not hold Nessa Panel\.app/)
+  const helper = join(app, "Contents/Library/LoginItems/Nessa Panel.app/Contents")
+  mkdirSync(join(helper, "MacOS"), { recursive: true })
+  writeFileSync(join(helper, "MacOS/Nessa Panel"), "panel", { mode: 0o755 })
+  writeFileSync(
+    join(helper, "Info.plist"),
+    "<dict><key>CFBundleIdentifier</key><string>so.nessa.app.panel</string></dict>",
+  )
+  assert.throws(() => verifyPanelHelper(app), /would show a Dock icon/)
+  writeFileSync(
+    join(helper, "Info.plist"),
+    "<dict><key>LSUIElement</key><true/><key>CFBundleIdentifier</key><string>so.nessa.app</string></dict>",
+  )
+  assert.throws(() => verifyPanelHelper(app), /own bundle identifier/)
+  writeFileSync(
+    join(helper, "Info.plist"),
+    "<dict><key>LSUIElement</key><true/><key>CFBundleIdentifier</key><string>so.nessa.app.panel</string></dict>",
+  )
+  verifyPanelHelper(app)
 })

@@ -166,6 +166,7 @@ import { probes as agentRuntimes } from "./probes/agent-runtimes.mjs"
 import { probes as desktopAgentRuntimes } from "./probes/desktop-agent-runtimes.mjs"
 import { probes as desktopAgentEnable } from "./probes/desktop-agent-enable.mjs"
 import { probes as desktopFailureToasts } from "./probes/desktop-failure-toasts.mjs"
+import { probes as menuBarPanelApp } from "./probes/menu-bar-panel-app.mjs"
 
 const probes = [
   ...desktop,
@@ -330,6 +331,7 @@ const probes = [
   ...desktopAgentRuntimes,
   ...desktopAgentEnable,
   ...desktopFailureToasts,
+  ...menuBarPanelApp,
 ]
 const USAGE =
   "node scripts/state-docs/probe-models.mjs [--install] [--jobs=<n>] [--registered | --page=<id>...]"

@@ -478,6 +478,7 @@ test("runtime preparation assembles supported POSIX resources without enabling W
     await prepareDesktopRuntime({
       platform: "darwin",
       loadMacosRuntime: async () => () => loaded.push("darwin"),
+      loadPanelBundle: async () => () => loaded.push("darwin-panel"),
     }),
     { managedGateway: true },
   )
@@ -496,7 +497,7 @@ test("runtime preparation assembles supported POSIX resources without enabling W
     }),
     { managedGateway: false },
   )
-  assert.deepEqual(loaded, ["darwin", "linux"])
+  assert.deepEqual(loaded, ["darwin", "darwin-panel", "linux"])
 })
 
 /**
@@ -598,4 +599,27 @@ test("the justfile's macOS bundle choices pass the macOS build's own check", () 
         !/^(fast|release)-bundles := /.test(line),
     )
   assert.deepEqual(stray, [], "--bundles named outside the checked choices")
+})
+
+test("Nessa Panel shares Nessa's page policy and dev server, loads no updater, and owns only the panel window", () => {
+  const nessa = JSON.parse(readFileSync("src-tauri/tauri.conf.json", "utf8"))
+  const panel = JSON.parse(readFileSync("src-tauri/panel/tauri.conf.json", "utf8"))
+  const { windows: panelWindows, ...panelApp } = panel.app
+  const { windows: nessaWindows, ...nessaApp } = nessa.app
+  assert.deepEqual(panelApp, nessaApp)
+  assert.equal(panel.plugins, undefined)
+  assert.equal(panel.build.devUrl, nessa.build.devUrl)
+  assert.equal(panel.version, undefined)
+  assert.equal(panel.identifier, `${nessa.identifier}.panel`)
+  assert.deepEqual(
+    panelWindows.map((window) => window.label),
+    ["main"],
+  )
+  assert.equal(
+    nessaWindows.some((window) => window.label === "main"),
+    false,
+  )
+  assert.deepEqual(nessa.bundle.macOS.files, {
+    "Library/LoginItems/Nessa Panel.app": "../target/panel-bundle/Nessa Panel.app",
+  })
 })

@@ -6,7 +6,7 @@ status: mixed
 summary: "The native host connects Nessa to your computer."
 parent: nessa
 sources:
-  - src-tauri/src/main.rs
+  - src-tauri/src/lib.rs
   - src-tauri/src/composition.rs
   - src-tauri/src/startup.rs
   - src-tauri/src/gateway/application/service.rs

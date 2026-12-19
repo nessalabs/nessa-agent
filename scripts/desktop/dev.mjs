@@ -5,6 +5,7 @@ import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { gatewayPort, selectedPort } from "../gateway-port.mjs"
 import { gatewayAbsentNotice } from "./gateway-absent.mjs"
+import { devPanelBuildArguments } from "./panel-bundle.mjs"
 import { desktopStageEnvironment, resolveDesktopStage } from "./stage.mjs"
 
 const sentences = JSON.parse(
@@ -49,11 +50,18 @@ try {
     sentence,
   })
   if (notice) console.error(notice)
+  const environment = desktopStageEnvironment(process.env, stage)
+  const panel = spawnSync("cargo", devPanelBuildArguments(), {
+    env: environment,
+    stdio: "inherit",
+  })
+  if (panel.error) throw panel.error
+  if (panel.status !== 0) throw new Error("Nessa Panel did not build")
   const result = spawnSync(
     process.execPath,
     [packageManager, "exec", "tauri", "dev", ...process.argv.slice(2)],
     {
-      env: desktopStageEnvironment(process.env, stage),
+      env: environment,
       stdio: "inherit",
     },
   )

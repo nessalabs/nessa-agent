@@ -12,7 +12,7 @@ sources:
   - "src-tauri/src/startup.rs"
   - "src-tauri/src/startup/install.rs"
   - "src-tauri/src/platform/macos/install.rs"
-  - "src-tauri/src/main.rs"
+  - "src-tauri/src/lib.rs"
   - "src/main.tsx"
   - "src/startup/ui/startup-refused.tsx"
   - "src/startup/ui/install-required.tsx"
@@ -80,7 +80,7 @@ The install refusal does not itself copy or launch anything. [Follow the Move to
 
 ## Further reading
 
-[Source](../../../../../src-tauri/src/startup.rs) · [Related source](../../../../../src-tauri/src/main.rs) · [Related tests](../../../../../src/startup/ui/startup-refused.test.ts)
+[Source](../../../../../src-tauri/src/startup.rs) · [Related source](../../../../../src-tauri/src/lib.rs) · [Related tests](../../../../../src/startup/ui/startup-refused.test.ts)
 
 ## Bounded rule model
 

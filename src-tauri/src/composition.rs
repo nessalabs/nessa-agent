@@ -200,6 +200,7 @@ impl HostDependencies {
         app: &AppHandle,
         stage: String,
         browser_commands: crate::preview_pane::BrowserCommands,
+        manages_gateway: bool,
     ) -> Result<Self, StartupRefusal> {
         let config_root = local_data::config_root(app, &stage);
         let settings: Arc<dyn SettingsStore> = Arc::new(SettingsFile::at(config_root.clone()));
@@ -279,29 +280,27 @@ impl HostDependencies {
                 "startup log stayed in the default directory; the service namespace was not usable"
             );
         }
-        let credential_save_audit: Arc<dyn CredentialSaveAudit> = app
-            .path()
-            .app_config_dir()
-            .ok()
-            .and_then(|trusted_root| {
-                config_root.as_ref().and_then(|config_root| {
-                    config_root
-                        .strip_prefix(&trusted_root)
-                        .ok()
-                        .map(|relative| {
-                            Arc::new(FileCredentialSaveAudit::beneath(
-                                trusted_root,
-                                relative.join("agent-credential-audit"),
-                            )) as Arc<dyn CredentialSaveAudit>
-                        })
+        let credential_save_audit: Arc<dyn CredentialSaveAudit> =
+            crate::local_data::shared_config_dir(app)
+                .and_then(|trusted_root| {
+                    config_root.as_ref().and_then(|config_root| {
+                        config_root
+                            .strip_prefix(&trusted_root)
+                            .ok()
+                            .map(|relative| {
+                                Arc::new(FileCredentialSaveAudit::beneath(
+                                    trusted_root,
+                                    relative.join("agent-credential-audit"),
+                                )) as Arc<dyn CredentialSaveAudit>
+                            })
+                    })
                 })
-            })
-            .unwrap_or_else(|| Arc::new(UnavailableCredentialSaveAudit));
+                .unwrap_or_else(|| Arc::new(UnavailableCredentialSaveAudit));
         let linger = linger_offer(app, config_root.as_deref());
 
         // A development build has no staged runtime to register, exactly as
         // before: the branch is on the profile, not on whether a path exists.
-        let gateway = if cfg!(debug_assertions) {
+        let gateway = if cfg!(debug_assertions) || !manages_gateway {
             None
         } else {
             let runtime = app

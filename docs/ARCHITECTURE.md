@@ -18,11 +18,16 @@ this applies equally to host, shell, server, SDK, and supporting scripts.
 
 ## The problem
 
-Nessa is a floating chat panel. On macOS it is a menu bar extra: a transparent
-surface summoned from the tray or a global shortcut, with no Dock icon and no
-titlebar. On Linux it is the same panel, reachable from the system tray when
-the desktop provides one and from the taskbar otherwise — there is no menu bar
-to hang from, and a hidden window with no taskbar entry would be undiscoverable.
+Nessa is two apps in one download. **Nessa** is a regular app with a Dock
+icon, an app menu and the desktop window. **Nessa Panel** is the floating chat
+panel: on macOS a menu bar extra (`LSUIElement`), a transparent surface summoned
+from the tray or a global shortcut, with no Dock icon and no titlebar. On Linux
+it is the same panel, reachable from the system tray when the desktop provides
+one and from the taskbar otherwise. Both are built from the `nessa-app` crate:
+`src/main.rs` runs it as Nessa and `src/bin/nessa-panel/main.rs` as the panel
+(`src/roles.rs` says what each role starts). On macOS the panel ships inside
+`Nessa.app/Contents/Library/LoginItems/Nessa Panel.app`
+([run the menu-bar panel as its own app](state/services/host/startup/menu-bar-panel-app.md)).
 
 The two hard parts are **the window** — placing, sizing, and re-fitting a
 chromeless panel across displays without the page's contents jittering during a
@@ -32,19 +37,17 @@ replacement views from the SDK Agent.
 
 ## Minimal desktop surface
 
-The desktop window is Nessa's main app window, in the same app and process as
-the menu bar panel (`pnpm app`). `tauri.conf.json` declares it hidden beside the
-panel, and `src-tauri/src/desktop_window.rs` opens and dismisses it. A launch
-after setup opens it; the tray menu's Open Nessa and a click on the Dock icon
-open it again. While it is on screen the app has a Dock icon, an app menu and a
-place in the app switcher; closing it hides the window and returns the app to
-the menu bar alone, the way Alfred's preferences window comes and goes
-(`Host::set_dock_presence`, Regular or Accessory on macOS). The panel behaves as
-it always has, and the tray's Show Panel still toggles it. Without a tray,
-closing the window hides it with its Dock icon kept, so a click on the Dock
-opens it again; where there is no Dock either, closing it quits the app
-(`desktop_window::on_close`) — it is never destroyed while the app runs on,
-since nothing could open it again. On macOS an overlay titlebar retains the native traffic lights;
+The desktop window is Nessa's main app window (`pnpm app`). `tauri.conf.json`
+declares it hidden, and `src-tauri/src/desktop_window.rs` opens it. A launch
+after setup opens it; the panel's Open Nessa app, its tray's Open Nessa and a
+click on the Dock icon open it again. Nessa is a regular app from launch to
+quit (`Host::configure_app`). Closing the window hides it on macOS, where the
+Dock opens it again; elsewhere closing it quits Nessa and leaves the panel
+running (`desktop_window::on_close`). The two processes talk over one loopback
+connection that the panel listens on and Nessa opens (`src-tauri/src/roles/`,
+`src-tauri/src/app_link/`); launching the other's executable is only for
+starting it. Each registers only its own commands.
+On macOS an overlay titlebar retains the native traffic lights;
 the workspace's full-width titlebar places the sidebar toggle beside them, without
 a title label or divider. The host centres the native buttons 24px below the
 window's top (`platform/macos/traffic_lights.rs`), on the same centre as the
@@ -454,13 +457,15 @@ opinion rather than the product's.
 | `app_sandbox.rs` | The MCP Apps sandbox proxy (ADR 344, #349) on the `nessa-sandbox` scheme (`http://nessa-sandbox.localhost` on Windows): an origin that is never the window's, serving `GET /proxy.html` and nothing else. The window's CSP names it in `frame-src`; `links.rs` lets it load in a frame. |
 | `host.rs` | The host/shell seam: event names and the `PanelSize` payload. The frontend lists the same names in `src/host/window.ts`; a test fails if they drift. |
 | `panel.rs` | The panel frame: opening size, lower-right placement, show/hide. The tray and the shortcut request a toggle; they do not fit the frame. |
-| `desktop_window.rs` | The desktop window, Nessa's main app window: opens it (at launch after setup, from the tray, from the Dock) and dismisses it on close, giving and taking the Dock icon through `Host::set_dock_presence`. |
+| `desktop_window.rs` | The desktop window, Nessa's main app window: opens it (at launch after setup, from the panel, from the Dock) and decides what closing it does (`on_close`). |
+| `roles.rs` | What Nessa and Nessa Panel each start, and how each handles a message from the other. |
+| `app_link/` | The messages on the connection between the two apps, the hello that checks the panel build, where each finds the other's executable, the socket adapter, and the process adapter that launches it. |
 | `tray.rs` | The menu bar extra (macOS) or StatusNotifierItem (Linux): Open Nessa (the desktop window), Show Panel, and the surface-toggle request. Creating it is survivable: a desktop with no tray still launches. |
 | `shortcut.rs` | Registers / re-registers the global `panel.summon` accelerator from the shortcuts cache. |
 | `shortcuts.rs` | Stage-scoped `shortcuts.json` cache: seed from bundled protocol defaults. |
 | `settings.rs`, `settings/storage.rs` | The on-disk settings shape (panel geometry) and its defaults, over a `Storage` port that `shortcuts.rs` reads through too. Summon is not here — see `shortcuts.rs`. |
 | `platform/` | The OS host. `Host` is the contract — window shaping, and `open_externally` for a link leaving the app; `current()` injects one implementation for the compiled target. Commands `set_frosted` and `panel_size` live here too. |
-| `platform/macos/` | Accessory app, Regular while the desktop window is open, `/usr/bin/open` for links, `NSVisualEffectView` frost, WKWebView pin, AppKit live-resize notifications. The panel stays open when focus moves to another app and joins all desktop Spaces, with fullscreen auxiliary behavior enabled. |
+| `platform/macos/` | Regular activation for Nessa, Accessory for Nessa Panel, `/usr/bin/open` for links, `NSVisualEffectView` frost, WKWebView pin, AppKit live-resize notifications. The panel stays open when focus moves to another app and joins all desktop Spaces, with fullscreen auxiliary behavior enabled. |
 | `platform/linux/` | WebKit DMA-BUF prep, `xdg-open` for links, GtkFixed pin, CSS frost (no-op natively), allocate-based live resize, shown on the taskbar at launch. |
 | `platform/other/` | Webview fills the window; size events only. |
 

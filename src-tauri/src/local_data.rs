@@ -36,9 +36,14 @@ impl Display for StageMismatch {
 
 impl Error for StageMismatch {}
 
+pub fn shared_config_dir(app: &AppHandle) -> Option<PathBuf> {
+    let identifier = crate::app_link::shared_identifier(&app.config().identifier);
+    Some(app.path().config_dir().ok()?.join(identifier))
+}
+
 /// Directory under which `settings.json`, `shortcuts.json`, and later stores live.
 pub fn config_root(app: &AppHandle, stage: &str) -> Option<PathBuf> {
-    let base = app.path().app_config_dir().ok()?;
+    let base = shared_config_dir(app)?;
     match namespace_segment(stage, None) {
         None => Some(base),
         Some(segment) => Some(base.join(segment)),
