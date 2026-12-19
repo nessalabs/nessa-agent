@@ -7,7 +7,6 @@ import type {
 } from "@nessa/client"
 
 type Handoff = ConversationView["handoffs"][number]
-type Plan = NonNullable<ConversationView["plans"]>[number]
 
 export interface HeldTurn {
   readonly message: ConversationMessage
@@ -20,7 +19,6 @@ export interface EarlierTurns {
   readonly forks?: readonly Handoff[]
   readonly truncated: boolean
   readonly skipped?: ReadonlySet<number>
-  readonly plans?: ReadonlyMap<string, Plan>
 }
 
 export interface Unread {
@@ -115,21 +113,6 @@ function toolsByTurn(
   return calls
 }
 
-function heldPlans(
-  turns: ReadonlyMap<number, HeldTurn>,
-  before: ReadonlyMap<string, Plan> | undefined,
-  read: readonly Plan[] | undefined,
-): ReadonlyMap<string, Plan> | undefined {
-  const all = new Map(before)
-  for (const plan of read ?? []) all.set(plan.executionId, plan)
-  const kept = new Map<string, Plan>()
-  for (const turn of turns.values()) {
-    const plan = all.get(turn.message.executionId)
-    if (plan) kept.set(plan.executionId, plan)
-  }
-  return kept.size > 0 ? kept : undefined
-}
-
 const finished = (message: ConversationMessage) =>
   message.status !== "running" && message.status !== "queued"
 
@@ -188,13 +171,11 @@ export function withPage(
     held.forks !== undefined &&
     JSON.stringify(held.forks) === JSON.stringify(page.handoffs)
   const forks = reachedStart && !sameForks ? page.handoffs : held.forks
-  const plans = heldPlans(turns, held.plans, page.plans)
   return {
     turns,
     ...(forks ? { forks } : {}),
     truncated: held.truncated || page.truncated,
     ...(skipped ? { skipped } : {}),
-    ...(plans ? { plans } : {}),
   }
 }
 
@@ -302,13 +283,11 @@ export function absorbed(
     else turns.set(place, was && sameHeld(was, kept) ? was : kept)
   }
   if (forks === held.forks && sameTurns(turns, held.turns)) return held
-  const plans = heldPlans(turns, held.plans, previous?.plans)
   return {
     turns,
     truncated: held.truncated,
     ...(forks ? { forks } : {}),
     ...(held.skipped ? { skipped: held.skipped } : {}),
-    ...(plans ? { plans } : {}),
   }
 }
 
@@ -320,6 +299,7 @@ function sameHeld(a: HeldTurn, b: HeldTurn): boolean {
     x.executionId === y.executionId &&
     x.status === y.status &&
     x.userText === y.userText &&
+    JSON.stringify(x.plan) === JSON.stringify(y.plan) &&
     x.startsAt?.part === y.startsAt?.part &&
     x.startsAt?.byte === y.startsAt?.byte &&
     x.parts.length === y.parts.length &&
@@ -432,18 +412,9 @@ export function withEarlier(view: ConversationView, held: EarlierTurns): ViewWit
   const earlier = runs.length > 0 || heads.length > 0
   const reachedStart = held.forks !== undefined && !earlier
   const handoffs = view.handoffs.filter((handoff) => handoff.kind !== "fork")
-  const listedPlans = new Map((view.plans ?? []).map((plan) => [plan.executionId, plan]))
-  const listed = new Set(view.messages.map((message) => message.executionId))
-  const plans = messages.flatMap((message) => {
-    const plan = listed.has(message.executionId)
-      ? listedPlans.get(message.executionId)
-      : held.plans?.get(message.executionId)
-    return plan ? [plan] : []
-  })
   return {
     ...view,
     messages,
-    ...(plans.length > 0 ? { plans } : {}),
     tools: joinedTools(heldTools, view.tools),
     handoffs: reachedStart
       ? [...(held.forks ?? []), ...handoffs]

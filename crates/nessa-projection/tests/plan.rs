@@ -2,12 +2,14 @@
 //! `update_plan` recorded it. The projection reads it and decides only
 //! whether it shows and whether its turn is still running.
 
-use super::tests::{completed_snapshot, projection, scheduled};
+use super::tests::{committed, completed_snapshot, projection, scheduled};
 use crate::projection::{bound_view, earlier_turns, Projection, MAX_VIEW_BYTES};
 use crate::tool_uis::NoMcpToolUis;
 use nessa_protocol::conversation::plan::{ConversationPlanStatus, PLAN_SERVER, PLAN_TOOL};
 use nessa_protocol::conversation::view::ConversationView;
-use nessa_protocol::conversation::view::{ConversationBound, ConversationPoint};
+use nessa_protocol::conversation::view::{
+    ConversationBound, ConversationPartPosition, ConversationPoint,
+};
 use nessa_sdk::application::agent_execution::executions::{ExecutionEvent, ExecutionUpdate};
 use nessa_sdk::application::agent_execution::sessions::{PlanRecord, PlanSteps, SessionSnapshot};
 use nessa_sdk::domain::agent_execution::executions::{ExecutionId, InvocationStage, MessageChunk};
@@ -170,24 +172,93 @@ fn every_listed_turn_keeps_its_own_last_plan() {
     ];
     snapshot.plan = Some(record("turn-2", 4, &steps(&[("new", "pending")])));
     let view = view_of(&snapshot);
-    let listed: Vec<(String, String)> = view
-        .plans
-        .as_deref()
-        .unwrap()
+    let listed: Vec<Option<(String, String)>> = view
+        .messages
         .iter()
-        .map(|plan| (plan.version.clone(), plan.steps[0].text.clone()))
+        .map(|message| {
+            let plan = message.plan.as_ref()?;
+            assert_eq!(plan.execution_id, message.execution_id);
+            Some((plan.version.clone(), plan.steps[0].text.clone()))
+        })
         .collect();
     assert_eq!(
         listed,
         [
-            ("turn-0/2".to_owned(), "old".to_owned()),
-            ("turn-2/4".to_owned(), "new".to_owned()),
+            Some(("turn-0/2".to_owned(), "old".to_owned())),
+            None,
+            Some(("turn-2/4".to_owned(), "new".to_owned())),
         ]
     );
     assert_eq!(view.plan.as_ref().unwrap().version, "turn-2/4");
     snapshot.earlier_plans.clear();
     snapshot.plan = None;
-    assert_eq!(view_of(&snapshot).plans, None);
+    assert!(view_of(&snapshot)
+        .messages
+        .iter()
+        .all(|message| message.plan.is_none()));
+}
+
+#[test]
+fn an_earlier_turns_plan_moves_the_revision() {
+    let mut snapshot = chat(&["turn-0", "turn-1"]);
+    snapshot.earlier_plans = vec![record("turn-0", 2, &steps(&[("old", "in_progress")]))];
+    snapshot.plan = Some(record("turn-1", 4, &steps(&[("new", "pending")])));
+    let mut projection = projection();
+    projection.replace_committed(
+        &committed("incarnation", 1, 1, 1, Some(&snapshot)),
+        &[],
+        None,
+    );
+    let before = projection.read().revision;
+    snapshot.earlier_plans = vec![record("turn-0", 3, &steps(&[("old", "done")]))];
+    projection.replace_committed(
+        &committed("incarnation", 2, 2, 2, Some(&snapshot)),
+        &[],
+        None,
+    );
+    let after = projection.read();
+    assert_ne!(after.revision, before);
+    assert_eq!(after.messages[0].plan.as_ref().unwrap().version, "turn-0/3");
+    projection.replace_committed(
+        &committed("incarnation", 3, 3, 3, Some(&snapshot)),
+        &[],
+        None,
+    );
+    assert_eq!(
+        projection.read().revision,
+        after.revision,
+        "nothing changed"
+    );
+}
+
+#[test]
+fn a_turn_split_across_pages_carries_its_plan_on_the_piece_listed_last() {
+    let mut snapshot = chat(&["turn-0", "turn-1"]);
+    snapshot.earlier_plans = vec![record("turn-0", 1, &steps(&[("zero", "done")]))];
+    snapshot.plan = Some(record("turn-1", 2, &steps(&[("one", "pending")])));
+    let page = earlier_turns(
+        "conversation",
+        &snapshot,
+        Arc::new(NoMcpToolUis),
+        &ConversationBound::Point(ConversationPoint {
+            execution_id: "turn-1".into(),
+            at: Some(ConversationPartPosition { part: 0, byte: 4 }),
+        }),
+        None,
+        &Default::default(),
+    )
+    .unwrap();
+    let carried: Vec<(&str, Option<&str>)> = page
+        .messages
+        .iter()
+        .map(|message| {
+            (
+                message.execution_id.as_str(),
+                message.plan.as_ref().map(|plan| plan.version.as_str()),
+            )
+        })
+        .collect();
+    assert_eq!(carried, [("turn-0", Some("turn-0/1")), ("turn-1", None)]);
 }
 
 #[test]
@@ -388,10 +459,9 @@ fn a_turn_given_up_for_size_takes_its_plan_and_its_page_brings_it_back() {
         .map(|message| message.execution_id.as_str())
         .collect();
     let planned: Vec<&str> = view
-        .plans
-        .as_deref()
-        .unwrap_or_default()
+        .messages
         .iter()
+        .filter_map(|message| message.plan.as_ref())
         .map(|plan| plan.execution_id.as_str())
         .collect();
     assert_eq!(planned, listed);
@@ -415,10 +485,9 @@ fn a_turn_given_up_for_size_takes_its_plan_and_its_page_brings_it_back() {
         .map(|message| message.execution_id.as_str())
         .collect();
     let brought: Vec<&str> = page
-        .plans
-        .as_deref()
-        .unwrap_or_default()
+        .messages
         .iter()
+        .filter_map(|message| message.plan.as_ref())
         .map(|plan| plan.execution_id.as_str())
         .collect();
     assert_eq!(brought, read);

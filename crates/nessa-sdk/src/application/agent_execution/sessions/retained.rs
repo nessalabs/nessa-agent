@@ -409,6 +409,12 @@ fn snapshot_slots(value: &SessionSnapshot) -> usize {
                 .capacity()
                 .saturating_mul(size_of::<super::ArtifactReceipt>()),
         )
+        .saturating_add(
+            value
+                .earlier_plans
+                .capacity()
+                .saturating_mul(size_of::<super::PlanRecord>()),
+        )
 }
 
 pub(super) fn invocation(record: &InvocationRecord) -> usize {

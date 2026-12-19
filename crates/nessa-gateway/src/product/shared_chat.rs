@@ -1364,7 +1364,6 @@ mod tests {
                 messages: Vec::new(),
                 tools: Vec::new(),
                 handoffs: Vec::new(),
-                plans: None,
                 more: false,
                 truncated: false,
             }))

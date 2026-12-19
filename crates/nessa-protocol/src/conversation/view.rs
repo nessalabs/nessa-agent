@@ -44,8 +44,6 @@ pub struct ConversationView {
     pub tools: Vec<ConversationTool>,
     #[serde(skip_serializing_if = "Option::is_none")]
     pub plan: Option<super::plan::ConversationAgentPlan>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub plans: Option<Vec<super::plan::ConversationAgentPlan>>,
     pub capabilities: ConversationCapabilities,
     pub lifecycle: ConversationLifecycle,
     /// Something was left out that no read gives back: a gap between the
@@ -327,6 +325,8 @@ pub struct ConversationMessage {
     /// admission. Present on a turn of a group-owned conversation.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub turn_facts: Option<ConversationTurnFacts>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub plan: Option<super::plan::ConversationAgentPlan>,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
@@ -409,8 +409,6 @@ pub struct ConversationEarlier {
     pub messages: Vec<ConversationMessage>,
     pub tools: Vec<ConversationTool>,
     pub handoffs: Vec<ConversationHandoff>,
-    #[serde(skip_serializing_if = "Option::is_none")]
-    pub plans: Option<Vec<super::plan::ConversationAgentPlan>>,
     pub more: bool,
     pub truncated: bool,
 }

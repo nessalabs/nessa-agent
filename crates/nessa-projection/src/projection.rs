@@ -381,25 +381,25 @@ fn plan_steps(record: &PlanRecord) -> Option<Vec<ConversationPlanStep>> {
     checked(serde_json::json!({ "steps": value })).ok()
 }
 
-fn listed_plans(
-    turn_plans: &HashMap<String, TurnPlan>,
-    messages: &[ConversationMessage],
-) -> Vec<ConversationAgentPlan> {
-    messages
-        .iter()
-        .filter_map(|message| {
-            let plan = turn_plans.get(&message.execution_id)?;
-            Some(ConversationAgentPlan {
-                version: format!("{}/{}", message.execution_id, plan.sequence),
-                execution_id: message.execution_id.clone(),
-                steps: plan.steps.clone(),
-                running: matches!(
-                    message.status,
-                    ConversationMessageStatus::Running | ConversationMessageStatus::Queued
-                ),
-            })
-        })
-        .collect()
+fn turn_plan(execution_id: &str, plan: &TurnPlan) -> ConversationAgentPlan {
+    ConversationAgentPlan {
+        version: format!("{execution_id}/{}", plan.sequence),
+        execution_id: execution_id.to_owned(),
+        steps: plan.steps.clone(),
+        running: false,
+    }
+}
+
+fn plans_running(messages: &mut [ConversationMessage]) {
+    for message in messages {
+        let running = matches!(
+            message.status,
+            ConversationMessageStatus::Running | ConversationMessageStatus::Queued
+        );
+        if let Some(plan) = &mut message.plan {
+            plan.running = running;
+        }
+    }
 }
 
 fn turn_plans(snapshot: &SessionSnapshot) -> HashMap<String, TurnPlan> {
@@ -1129,7 +1129,6 @@ impl Projection {
                 questions: Vec::new(),
                 tools: Vec::new(),
                 plan: None,
-                plans: None,
                 runtime: None,
                 capabilities,
                 lifecycle: ConversationLifecycle {
@@ -1613,6 +1612,7 @@ impl Projection {
             steering_target: None,
             status: ConversationMessageStatus::Running,
             error: None,
+            plan: self.turn_plans.get(id).map(|plan| turn_plan(id, plan)),
         });
         self.view.messages.len() - 1
     }
@@ -2317,10 +2317,6 @@ impl Projection {
         })
     }
 
-    fn plans_view(&self, messages: &[ConversationMessage]) -> Vec<ConversationAgentPlan> {
-        listed_plans(&self.turn_plans, messages)
-    }
-
     pub(crate) fn transcript_turn(
         conversation: &str,
         record: &InvocationRecord,
@@ -2493,7 +2489,7 @@ impl Projection {
     ) -> ConversationView {
         let mut view = self.view.clone();
         view.plan = self.plan_view(&view.messages);
-        view.plans = Some(self.plans_view(&view.messages)).filter(|plans| !plans.is_empty());
+        plans_running(&mut view.messages);
         if let Some(change) = change {
             let digest = Sha256::digest(
                 format!(
@@ -2761,14 +2757,6 @@ pub fn bound_view_within(
         if let Some(rows) = leaving {
             cut_rows(&mut view, &rows, |view, message| {
                 size = removed(size, &message);
-                if let Some(plans) = &mut view.plans {
-                    if let Some(at) = plans
-                        .iter()
-                        .position(|plan| plan.execution_id == message.execution_id)
-                    {
-                        size = removed(size, &plans.remove(at));
-                    }
-                }
                 view.tools.retain(|tool| {
                     let kept = tool.execution_id != message.execution_id;
                     if !kept {
@@ -2908,9 +2896,6 @@ pub fn bound_view_within(
             break;
         }
     }
-    if view.plans.as_ref().is_some_and(Vec::is_empty) {
-        view.plans = None;
-    }
     // A queued turn is listed beside its pending entry until it runs: one
     // the view does not list is said to be left out.
     if view.pending.iter().any(|pending| {
@@ -2989,6 +2974,7 @@ pub fn earlier_turns(
     let restarted = unfinished_not_live(snapshot, live);
     let mut points = steering_points(records);
     let refusals = budget_refusals(snapshot);
+    let plans = turn_plans(snapshot);
     let mut base = Projection::new(
         conversation_id.to_owned(),
         ConversationCapabilities::read_only(),
@@ -3033,6 +3019,9 @@ pub fn earlier_turns(
                 .budget_refusals
                 .insert(id.to_owned(), refusal.clone());
         }
+        if let Some(plan) = plans.get(id).filter(|_| to.is_none()) {
+            projection.turn_plans.insert(id.to_owned(), plan.clone());
+        }
         projection.record(record, restarted.contains(id));
         let view = projection.read();
         let mut message = view
@@ -3063,8 +3052,6 @@ pub fn earlier_turns(
     base.earlier = more;
     base.messages = messages;
     base.tools = tools.into_iter().flatten().collect();
-    base.plans =
-        Some(listed_plans(&turn_plans(snapshot), &base.messages)).filter(|plans| !plans.is_empty());
     let mut view = bound_view_within(base, MAX_VIEW_BYTES, true);
     let mut handoffs = Vec::new();
     if let Some(mut forks) = forks.filter(|forks| !forks.is_empty()) {
@@ -3092,7 +3079,6 @@ pub fn earlier_turns(
         messages: view.messages,
         tools: view.tools,
         handoffs,
-        plans: view.plans,
         more: view.earlier,
         truncated: view.truncated,
     })

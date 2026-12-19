@@ -162,6 +162,26 @@ mod tests {
         assert!(matches!(preflight(&wire), Err(StorageError::Corrupt(_))));
     }
 
+    #[test]
+    fn a_snapshot_counts_every_earlier_plan_slot_it_holds() {
+        let mut snapshot = history_fixture(2);
+        snapshot.plan = Some(plan("input-1", 2));
+        let without = snapshot.retained_bytes();
+        snapshot.earlier_plans = Vec::with_capacity(8);
+        let reserved = snapshot.retained_bytes();
+        assert_eq!(
+            reserved - without,
+            8 * std::mem::size_of::<PlanRecord>(),
+            "slots held but empty"
+        );
+        snapshot.earlier_plans.push(plan("input-0", 1));
+        let record = plan("input-0", 1);
+        assert_eq!(
+            snapshot.retained_bytes() - reserved,
+            record.turn.as_str().len() + record.steps.as_str().len(),
+        );
+    }
+
     mod folding {
         use super::*;
         use crate::application::agent_execution::sessions::plans::{

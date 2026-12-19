@@ -203,7 +203,7 @@ describe("earlier turns", () => {
     expect(withPage(held, page([turn("x", 1, ["other"])], true), shown)).toBeUndefined()
   })
 
-  it("keeps the plan of each turn it holds, from a page or the frame before, beside the view's own", () => {
+  it("keeps each held turn's plan on its own message, from a page or the frame before", () => {
     const plan = (executionId: string) => ({
       version: `${executionId}/1`,
       executionId,
@@ -212,62 +212,85 @@ describe("earlier turns", () => {
     })
     const previous = view(conversationId, {
       earlier: true,
-      messages: [turn("e", 4, ["five"]), turn("f", 5, ["six"])],
-      plans: [plan("e"), plan("f")],
+      messages: [
+        turn("e", 4, ["five"], { plan: plan("e") }),
+        turn("f", 5, ["six"], { plan: plan("f") }),
+      ],
     })
     const next = view(conversationId, {
       earlier: true,
-      messages: [turn("f", 5, ["six"]), turn("g", 6, ["seven"])],
-      plans: [plan("f")],
+      messages: [turn("f", 5, ["six"], { plan: plan("f") }), turn("g", 6, ["seven"])],
     })
     const read = withPage(
       noTurns,
-      {
-        ...page([turn("b", 1, ["two"]), turn("c", 2, ["three"])], true),
-        plans: [plan("b")],
-      },
+      page([turn("b", 1, ["two"], { plan: plan("b") }), turn("c", 2, ["three"])], true),
       previous,
     )!
     const held = absorbed(read, previous, next)
-    expect([...(held.plans?.keys() ?? [])].sort()).toEqual(["b", "e"])
-    expect(withEarlier(next, held).plans?.map((each) => each.executionId)).toEqual([
-      "b",
-      "e",
-      "f",
+    const shown = withEarlier(next, held).messages
+    expect(shown.map((each) => [each.executionId, each.plan?.version])).toEqual([
+      ["b", "b/1"],
+      ["c", undefined],
+      ["e", "e/1"],
+      ["f", "f/1"],
+      ["g", undefined],
     ])
   })
 
-  it("takes a listed turn's plan from the view alone, so a plan the agent cleared stays cleared", () => {
-    const plan = (executionId: string, version: string) => ({
+  it("takes a split turn's plan from the piece the view lists, so a plan the agent cleared stays cleared", () => {
+    const plan = (version: string) => ({
       version,
-      executionId,
-      steps: [{ text: `plan of ${executionId}`, status: "in_progress" as const }],
+      executionId: "e",
+      steps: [{ text: "plan of e", status: "in_progress" as const }],
       running: true,
     })
-    const piece = turn("e", 4, ["tail"], { userText: "", startsAt: { part: 1, byte: 0 } })
+    const piece = (extra: Partial<ConversationMessage> = {}) =>
+      turn("e", 4, ["tail"], { userText: "", startsAt: { part: 1, byte: 0 }, ...extra })
     const planned = view(conversationId, {
       earlier: true,
-      messages: [piece],
-      plans: [plan("e", "e/1")],
+      messages: [piece({ plan: plan("e/1") })],
     })
     const held = withPage(
       noTurns,
-      {
-        ...page([turn("d", 3, ["four"]), turn("e", 4, ["head"])], true),
-        plans: [plan("e", "e/1")],
-      },
+      page([turn("d", 3, ["four"]), turn("e", 4, ["head"], { plan: plan("e/0") })], true),
       planned,
-      startOf(piece),
+      startOf(piece()),
     )!
-    expect(held.plans?.has("e")).toBe(true)
-    const cleared = view(conversationId, { earlier: true, messages: [piece] })
-    expect(withEarlier(cleared, held).plans).toBeUndefined()
-    const updated = view(conversationId, {
+    const planOf = (shown: ReturnType<typeof withEarlier>) =>
+      shown.messages.find((each) => each.executionId === "e")?.plan?.version
+    expect(planOf(withEarlier(planned, held))).toBe("e/1")
+    expect(
+      planOf(
+        withEarlier(view(conversationId, { earlier: true, messages: [piece()] }), held),
+      ),
+    ).toBeUndefined()
+    expect(
+      planOf(
+        withEarlier(
+          view(conversationId, {
+            earlier: true,
+            messages: [piece({ plan: plan("e/2") })],
+          }),
+          held,
+        ),
+      ),
+    ).toBe("e/2")
+  })
+
+  it("lets a held turn whose plan changed replace the one it held", () => {
+    const plan = {
+      version: "b/1",
+      executionId: "b",
+      steps: [{ text: "x", status: "done" as const }],
+      running: false,
+    }
+    const shown = view(conversationId, {
       earlier: true,
-      messages: [piece],
-      plans: [plan("e", "e/2")],
+      messages: [turn("j", 9, ["ten"])],
     })
-    expect(withEarlier(updated, held).plans?.map((each) => each.version)).toEqual(["e/2"])
+    const first = withPage(noTurns, page([turn("b", 1, ["two"], { plan })], true), shown)!
+    const cleared = withPage(first, page([turn("b", 1, ["two"])], true), shown)!
+    expect(cleared.turns.get(1)?.message.plan).toBeUndefined()
   })
 
   it("keeps the turns a view moved on from as the frame before drew them", () => {

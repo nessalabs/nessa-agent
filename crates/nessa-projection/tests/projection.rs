@@ -92,7 +92,7 @@ fn projection_for(conversation: &str) -> Projection {
     )
 }
 
-fn committed(
+pub(super) fn committed(
     incarnation: &str,
     applied: u64,
     downloaded: u64,

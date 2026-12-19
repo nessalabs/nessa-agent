@@ -1746,6 +1746,8 @@ export interface ConversationMessage {
   steeringOffset?: number
   /** Where the first listed part starts in the whole turn, when the view begins partway through it. The person's message and the parts before it are read with conversation.readEarlier. Absent when the turn is listed from its start. */
   startsAt?: ConversationPartPosition
+  /** This turn's last accepted plan: the plan as its agent left it, whatever came after, with running saying whether this turn still runs. Listed with the turn's end, so a turn whose start is on an earlier page carries it on the piece listed here, never on the earlier piece. Absent when the turn never set one or its last call cleared it. */
+  plan?: ConversationAgentPlan
 }
 /** A waiting input that may be removed before dispatch. */
 export interface ConversationPending {
@@ -1988,8 +1990,6 @@ export interface ConversationView {
   tools: ConversationTool[]
   /** The plan the person is following now: the agent's newest accepted update_plan call on the nessa-agents server, while no later turn the person started has begun and it is not finished with nothing from its turn on running. Those calls stay listed in tools (every tool part has its row); a reader draws them as plans, not as steps. Sent whole, never given up for the view's size. Absent when the newest accepted call cleared the plan, when a later turn the person started has begun, when it is finished and nothing from its turn on runs, or before any. */
   plan?: ConversationAgentPlan
-  /** Each listed turn's last accepted plan, in the order the turns are listed: the plan as that turn's agent left it, whatever came after. A turn that never set one, or whose last call cleared it, has none. A turn given up for the view's size takes its plan with it. Absent when no listed turn has one. */
-  plans?: ConversationAgentPlan[]
   /** Agent operation support. */
   capabilities: ConversationCapabilities
   /** Current provider attachment lifecycle. */
@@ -2283,8 +2283,6 @@ export interface ConversationEarlier {
   tools: ConversationTool[]
   /** The fork the conversation began as, with its copied turns, on the page that reaches the start; empty otherwise. */
   handoffs: ConversationHandoff[]
-  /** Each listed turn's last accepted plan, as a view's plans says. Absent when no listed turn has one. */
-  plans?: ConversationAgentPlan[]
   /** Something comes before the first message's start (after the after point, when one was given). */
   more: boolean
   /** The page left out something no read gives back, as a view's truncated says. */

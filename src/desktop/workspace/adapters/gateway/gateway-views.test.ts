@@ -210,7 +210,7 @@ describe("a conversation view as a transcript", () => {
     ).toBeUndefined()
   })
 
-  it("names the attempt whose plan each reply ends with, as the view's plans say, and draws no plan call as a step", () => {
+  it("names the attempt whose plan each reply ends with, as its message carries it, and draws no plan call as a step", () => {
     const planCall = (
       toolId: string,
       executionId: string,
@@ -233,10 +233,18 @@ describe("a conversation view as a transcript", () => {
         view("c", {
           transcriptState: "complete",
           messages: [
-            turn({ executionId: "e1", turn: 0, parts: [toolPart("a", 0)] }),
+            turn({
+              executionId: "e1",
+              turn: 0,
+              parts: [toolPart("a", 0)],
+              ...(shown
+                ? { plan: { ...shown, executionId: "e1", version: "e1/1" } }
+                : {}),
+            }),
             turn({
               executionId: "e2",
               turn: 1,
+              ...(shown ? { plan: shown } : {}),
               parts: [
                 textPart("Starting", 0, "m"),
                 toolPart("b", 1),
@@ -253,12 +261,7 @@ describe("a conversation view as a transcript", () => {
             tool({ executionId: "e2" }),
             planCall("d", "e2", "completed"),
           ],
-          ...(shown
-            ? {
-                plan: shown,
-                plans: [{ ...shown, executionId: "e1", version: "e1/1" }, shown],
-              }
-            : {}),
+          ...(shown ? { plan: shown } : {}),
         }),
         1,
         at,

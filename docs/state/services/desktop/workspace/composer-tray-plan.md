@@ -48,7 +48,7 @@ encoded steps), and refuses anything else by name (`plan_too_long`,
 ```text
 update_plan ──checked──▶ admit (Cedar plan.write) ──record_plan──▶ SessionChange::Plan
     ──fold──▶ SessionSnapshot::plan ──(another turn's plan)──▶ earlier_plans
-    projection reads ──▶ view.plans (each listed turn) ──▶ a list at the end of each turn
+    projection reads ──▶ message.plan (on each listed turn) ──▶ a list at the end of each turn
                      └─▶ view.plan (the newest, while live) ──▶ Plan pill while its list is out of view
 ```
 
@@ -69,10 +69,15 @@ update_plan ──checked──▶ admit (Cedar plan.write) ──record_plan─
   sequence, or a second record for one turn, is corrupt. The plan is saved history:
   it does not depend on which turns the view lists, and nothing re-derives it
   from tool calls.
-- **Each turn's plan** is the projection's `view.plans`: one entry for each
-  listed turn whose last record has steps, in the turns' order. A turn the
-  view gives up for its size takes its entry with it, and a page of earlier
-  turns (`ConversationEarlier.plans`) brings them back with their turns.
+- **Each turn's plan** rides on that turn's own message (`ConversationMessage.plan`),
+  set when the projection makes the message, from the turn's last record
+  with steps. Because it is part of the message, the view's revision covers
+  it, the view's size bound counts it with its message, a turn given up for
+  that size takes it along, and a page of earlier turns brings it back on the
+  turn. A turn split across a page boundary carries it on the piece listed
+  last, never on the earlier piece. The window holds no plan of its own:
+  held earlier turns keep it on their messages, and a joined turn takes the
+  listed piece's.
 - **Whether the newest plan is live** (`view.plan`) is the projection's, read
   from the record and the turns: an empty plan is not, a plan is not once a
   turn the person started comes after the plan's own, and a finished plan is
@@ -87,11 +92,11 @@ update_plan ──checked──▶ admit (Cedar plan.write) ──record_plan─
   draws them as the plan, never as steps.
 - **Where a plan sits in the chat** is the end of its turn. The window's
   projection (`gateway-views.ts`) names on each reply the last attempt of
-  its turn that `view.plans` lists (`TurnMessage.plan`); nothing is read
+  its turn whose message carries a plan (`TurnMessage.plan`); nothing is read
   from the tool rows. A finished turn draws its list at the end of its
   message. A turn still running draws it below the transcript's live row,
   so the work in progress is always above the plan and the list never jumps
-  when the turn ends. The steps come from `Transcript.plans` (the live plan
+  when the turn ends. The steps come from `Transcript.plans`, collected from the messages (the live plan
   from `Transcript.plan`), so an update redraws the same place. The row
   holding the live plan's list stays drawn wherever the reader scrolls, like
   a row with an app frame, so it can always be measured and brought back.
@@ -204,15 +209,18 @@ a removed pill stays removed only while the plan is the same record.
   or not: the plan is live exactly when the record has steps, no turn the
   person started comes after its own, and it is open or its turn still runs,
   and `running` holds exactly while the last turn runs. Other tests check
-  each listed turn keeping its own last plan, and a turn given up for the
-  view's size taking its plan along while its earlier page brings it back. Dropping the finished rule, the
+  each listed turn's message carrying its own last plan, a change to an
+  earlier turn's plan moving the view's revision, a turn split across pages
+  carrying its plan only on the piece listed last, and a turn given up for
+  the view's size taking its plan along while its earlier page brings it back. Dropping the finished rule, the
   scan of later turns, or the empty rule each fails it. Other tests cover the
   record being the plan whatever its call's arguments say, the plan
   outliving the listed turns, and a finished plan staying hidden when the
   turn after it leaves the window behind steering messages.
 - The SDK tests the record: an exhaustive test folds every sequence of up
   to six plans over three turns and checks each turn keeps its last plan,
-  the saved rules hold, and every fold undoes exactly; it round-trips
+  the saved rules hold, and every fold undoes exactly; the snapshot's
+  retained bytes count every earlier plan slot it holds; it round-trips
   through the semantic stream and the checkpoint, a stored plan its rules refuse is corrupt, each plan
   replaces the one before with the next sequence, a turn the conversation
   does not hold records nothing, and a failed write is retained for the next
@@ -228,9 +236,10 @@ a removed pill stays removed only while the plan is the same record.
   removal and seen, near or far reading events over two cards against an
   independent reading of the rule, and checks the pill's action for every
   state reached. `gateway-views.test.ts` checks that each reply names the
-  last attempt the view's plans list and that no plan call draws a step;
-  `earlier-turns.test.ts` checks held turns keep their plans beside the
-  view's. nessa_ui's `plan-steps-model.test.ts`
+  last attempt whose message carries a plan and that no plan call draws a
+  step; `earlier-turns.test.ts` checks held turns keep their plans on their
+  messages, a split turn takes the listed piece's (a cleared plan stays
+  cleared), and a held turn whose plan changed is replaced. nessa_ui's `plan-steps-model.test.ts`
   checks the fold window (at most the rows asked, the step that matters now
   and the one before it in view, a finished plan from its start) and the
   plan's mark over every plan of up to five steps.

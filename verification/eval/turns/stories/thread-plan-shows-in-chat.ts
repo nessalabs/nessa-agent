@@ -334,7 +334,9 @@ export default story(
       )
       assert.equal(second.view.plan, undefined)
       assert.deepEqual(
-        (second.view.plans ?? []).map((each) => each.executionId),
+        second.view.messages.flatMap((each) =>
+          each.plan ? [each.plan.executionId] : [],
+        ),
         [turn.executionId],
       )
       await scrollTo("start")
@@ -397,7 +399,7 @@ export default story(
       )
       assert.equal(third.view.plan, undefined)
       assert.deepEqual(
-        (third.view.plans ?? []).map((each) => each.executionId),
+        third.view.messages.flatMap((each) => (each.plan ? [each.plan.executionId] : [])),
         [turn.executionId, third.turn.executionId],
       )
       await scrollTo("end")
