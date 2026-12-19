@@ -38,12 +38,20 @@ as several entries forever.
   Required scenarios: rename-by-enterprise-admin, rename-by-org-admin-refused, set-role-by-org-admin, recover-org-admin
 - **ENTID-008**: The four sign-in sources keep their meaning: a WorkOS feed and a Cognito listing sync once at the enterprise and write only standing, never a role; a roster invite binds an email to an enterprise person at first sign-in; a token claim still decides membership at the organization.
   Required scenarios: feed-at-enterprise, listing-at-enterprise, roster-at-enterprise, token-at-org
+- **ENTID-009** [model]: Signing in through the enterprise binds each person once and admits sessions only when a view at or after the bind revision lists the person Active while the follower is caught up (or from the held view during an outage).
+  Model rules: enterprise-identity-lift#PrincipalIsPerson, enterprise-identity-lift#AdmitOnlyListedActive, enterprise-identity-lift#NoServeOut, enterprise-identity-lift#NoBindForRemoved, enterprise-identity-lift#RemovalReachesView, enterprise-identity-lift#FirstSignInListed, enterprise-sign-in-catch-up#NoAdmitBehindProvider, enterprise-sign-in-catch-up#NoBindForGonePair, enterprise-sign-in-catch-up#NoOutageLockout
+- **ENTID-010** [model]: Provider listing and role facts are kept separate from enterprise admin standing decisions and organization membership roles; an admin decision holds against later provider updates, a locally ended membership stays ended, and the organization's last admin is kept against provider demotion.
+  Model rules: enterprise-person-facts#AdminDecisionHolds, enterprise-person-facts#LocalEndHolds, enterprise-person-facts#RoleIsTheOrgs, enterprise-person-facts#LastAdminKept
+- **ENTID-011** [model]: An enterprise of one keeps its record, signing keyring and link state across restarts, follows deployment sign-in settings, and refuses to start when stores are out of step.
+  Model rules: enterprise-of-one-restart#PersonStable, enterprise-of-one-restart#ViewsApply, enterprise-of-one-restart#FollowsPinnedEnterprise, enterprise-of-one-restart#ViewNeverGoesBack, enterprise-of-one-restart#SourceFollowsSettings, enterprise-of-one-restart#RefusesOnlyOnLoss
+  Required scenarios: restart-keeps-bound-person-id, record-lost-with-link-refused, revision-rollback-refused, keyring-missing-with-link-refused, keyring-rotated-reaches-new-key-and-rollback-refused, link-lost-alone-repins, settings-change-updates-identity
 
 ## Plan
 
 - [x] `model` PersonLifecycle with negative controls (E0a).
 - [x] `rules` the person changes of `decide` with their property test (E0b).
-- [ ] `store` person store and bindings in nessa-enterprise (E1).
+- [x] `models` IdentityLift, SignInCatchUp, PersonFacts and OfOneRestart with negative controls (ENT-3a).
+- [x] `of-one` durable enterprise-of-one store, keyring, link store, start checks and `SetOwnIdentity` (ENT-3a).
 - [ ] `lift` remove person facts from the organization registry, split standing from role, re-home `person.*` (E3).
 - [ ] `stress` step `personOffboard` (E3, E4).
 
@@ -57,10 +65,17 @@ removal is immediate, and admin recovery is guaranteed instead.
 
 ## Verification
 
-Model: `docs/state/services/enterprise/person-lifecycle.md`, controls in
-`scripts/state-docs/probes/person-lifecycle.mjs`.
+Models: `docs/state/services/enterprise/person-lifecycle.md`,
+`docs/state/services/enterprise/identity-lift.md`,
+`docs/state/services/enterprise/sign-in-catch-up.md`,
+`docs/state/services/enterprise/person-facts.md`,
+`docs/state/services/enterprise/of-one-restart.md`.
 
 - ENTID-004: `prop_entid_004` in `crates/nessa-enterprise/tests/decide.rs`
   walks every record reachable within five changes through bind, rename,
   suspend, restore, remove, recover admin and set admins over the small domain
   and compares each answer with an oracle written from the stated order.
+- ENTID-011: `spec_entid_011_*` in `crates/nessa-server/src/composition/enterprise_link.rs`
+  exercise durable SQLite enterprise-of-one restart, `SetOwnIdentity`,
+  keyring rotation and rollback refusal, missing record/keyring refusal,
+  revision rollback refusal, and link-store-lost-alone re-pinning.

@@ -65,7 +65,23 @@ pub(super) fn execute_with_context(
         registry_context,
         source,
     )?;
-    // Reserve a new protected output before changing durable state. Never overwrite.
+    let init_leader = if !recover {
+        let mut config = Environment::from_system()?;
+        config.auth_directory = Some(directory.clone());
+        let acquire = super::leader::lead_now(&config);
+        let leader = if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            tokio::task::block_in_place(|| handle.block_on(acquire))?
+        } else {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|error| RunError::Agent(format!("enterprise-of-one runtime: {error}")))?;
+            runtime.block_on(acquire)?
+        };
+        Some(leader)
+    } else {
+        None
+    };
     let mut file = private_output(&output).map_err(failure)?;
     let now = SystemClock.unix_seconds();
     let credential_id = Uuid::new_v4().to_string();
@@ -111,8 +127,17 @@ pub(super) fn execute_with_context(
     let outcome = match outcome {
         Ok(outcome) => outcome,
         Err(error) => {
-            // No secret has been delivered. Release the reserved output so a
-            // corrected command can reuse it without leaving a misleading token.
+            if let Some(leader) = init_leader {
+                let release = leader.release();
+                if let Ok(handle) = tokio::runtime::Handle::try_current() {
+                    let _ = tokio::task::block_in_place(|| handle.block_on(release));
+                } else if let Ok(runtime) = tokio::runtime::Builder::new_current_thread()
+                    .enable_all()
+                    .build()
+                {
+                    let _ = runtime.block_on(release);
+                }
+            }
             drop(file);
             std::fs::remove_file(&output).map_err(failure)?;
             return Err(failure(error));
@@ -123,8 +148,39 @@ pub(super) fn execute_with_context(
     if let Some(parent) = output.parent() {
         nessa_local_storage::sync_directory(parent).map_err(failure)?;
     }
-    if !recover {
+    if let Some(leader) = init_leader {
         provision(&store, &directory, "nessa-panel", chat_grants, None, now)?;
+        let org_id = OrganizationId::new(outcome.metadata.organization_id.clone())
+            .map_err(|error| RunError::Agent(format!("organization id: {error}")))?;
+        let gateway_id = outcome
+            .metadata
+            .grants
+            .first()
+            .map(|grant| grant.resource.id.as_str())
+            .unwrap_or("local");
+        let owner_name = super::account_name::account_name();
+        let bind_fut = async {
+            let result = super::enterprise_link::bind_local_owner_in_of_one(
+                &leader,
+                Arc::new(SystemClock),
+                &org_id,
+                gateway_id,
+                &owner_name,
+                nessa_auth::domain::pairing::DeviceKey::new([0u8; 32]),
+            )
+            .await;
+            let _ = leader.release().await;
+            result
+        };
+        if let Ok(handle) = tokio::runtime::Handle::try_current() {
+            tokio::task::block_in_place(|| handle.block_on(bind_fut))?;
+        } else {
+            let runtime = tokio::runtime::Builder::new_current_thread()
+                .enable_all()
+                .build()
+                .map_err(|error| RunError::Agent(format!("enterprise-of-one runtime: {error}")))?;
+            runtime.block_on(bind_fut)?;
+        }
     }
     println!(
         "Local owner credential {} written to {} (expires at {}).",

@@ -67,3 +67,11 @@ permit (
     action == NessaEnterprise::Action::"invite",
     resource is NessaEnterprise::Enterprise
 );
+
+@id("authority.set_own_identity")
+permit (
+    principal is NessaEnterprise::Authority,
+    action == NessaEnterprise::Action::"setOwnIdentity",
+    resource is NessaEnterprise::Enterprise
+)
+when { resource.ofOne };

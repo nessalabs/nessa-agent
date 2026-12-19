@@ -104,10 +104,11 @@ lost; or the record and the link store both in the same stop. Revisions stop
 at 3.
 
 Not modelled, and why:
-- **Keyring restored from before a rotation.** This model has no rotation.
-  The start check in code is that the keyring's current key is the pinned
-  key or one `PinnedKeys::behind` reaches through kept rotations; any other
-  key refuses.
+- **Keyring rotation and rollback.** `OfOneRestart` models `Rotate` (the
+  keyring rotates from `q1` to `q2` while running and the organization pins
+  `q2`) and keyring rollback to `q1`. The start check in code is
+  `PinnedKeys::reaches`, accepting the pinned key or one reachable through
+  kept rotations and refusing any other key.
 - **Record restored and link store lost together, after an admin removal.**
   No check can see the removal the copy lacks, so the person comes back
   Active. Accepted, and said in the refusal's recovery advice: restore the

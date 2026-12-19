@@ -703,6 +703,14 @@ fn oracle(
                 Expect::Commit
             },
         ),
+        Change::SetOwnIdentity { identity } => refused(
+            first(&[(!record.is_of_one(), Refusal::NotPermitted)]),
+            if record.identity() == identity {
+                Expect::Unchanged
+            } else {
+                Expect::Commit
+            },
+        ),
         Change::SetAdmins { admins } => {
             let admins = admins.people();
             let unknown = admins.iter().any(|admin| record.standing(admin).is_none());
@@ -1059,7 +1067,9 @@ fn holds_its_own_effect(before: &EnterpriseRecord, after: &EnterpriseRecord, cha
             }
         }
         Change::SetPolicy { policy } => assert_eq!(after.default_policy(), *policy),
-        Change::SetIdentity { identity } => assert_eq!(after.identity(), identity),
+        Change::SetIdentity { identity } | Change::SetOwnIdentity { identity } => {
+            assert_eq!(after.identity(), identity)
+        }
         Change::SetAdmins { admins } => assert_eq!(&after.admins(), admins.people()),
         Change::Bind {
             binding,
