@@ -4,13 +4,13 @@ title: "Sign in while the enterprise's directory follower catches up"
 kind: statechart
 status: proposed
 parent: enterprise
-summary: "A new directory follower records, under its fence, that it is
-  catching up, and every view carries that mark. While it is set the enterprise
-  answers no bind, and the organization admits no window that reached the
-  authority. A sign-in whose view already lists the pair refreshes to the
-  enterprise's current revision first when the authority is reachable; when it
-  is not, the organization admits from the view it holds whatever its mark
-  says, as contracts rule 6 requires."
+summary: "A new directory follower records, under its fence, that it is catching
+  up, and every view carries that mark. While it is set the enterprise answers
+  no bind, and the organization admits no window that reached the authority. A
+  sign-in whose view already lists the pair refreshes to the enterprise's
+  current revision first when the authority is reachable; when it is not, the
+  organization admits from the view it holds whatever its mark says, as
+  contracts rule 6 requires."
 sources:
   - docs/state/tla/services/enterprise/SignInCatchUp.tla
   - docs/design/enterprise-layer/contracts.md
@@ -23,15 +23,28 @@ model:
     Provider: "The provider removes the pair, or adds it back."
     Network: "The organization loses, or regains, its way to the authority."
     Follow: "The follower applies the provider's truth and records it is caught up."
-    Takeover: "A new follower takes over and records that it
-      is catching up."
+    Takeover: "A new follower takes over and records that it is catching up."
     SignIn: "A window signs in: a refresh when the view lists the pair and the
       authority is reachable, the held view when it is not, a bind otherwise."
     Apply: "The organization applies the current view."
     Admit: "The organization admits from a view at the learned revision or later
-      that lists the person Active; one that reached the authority also needs the
-      view to say the follower is caught up."
+      that lists the person Active; one that reached the authority also needs
+      the view to say the follower is caught up."
     End: "The session, or a sign-in in progress, ends."
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-19T02:49:01.190Z
+  config: tla/services/enterprise/SignInCatchUp.cfg
+  modelDigest: 52c698ebf364521d68a1b666a556f0650622182fd6a240f0efcb908eee5c1dfd
+  states: 1032
+  held:
+    - TypeOK
+    - NoAdmitBehindProvider
+    - NoBindForGonePair
+    - NoOutageLockout
+    - Witness
+  broke: []
+  unchecked: []
 ---
 # Sign in while the enterprise's directory follower catches up
 

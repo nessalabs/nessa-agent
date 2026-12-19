@@ -45,6 +45,7 @@ VARIABLES
   rec,      \* [eid, rev, source, binds] or NoRecord              owner: the enterprise store
   copy,     \* an older copy of the record                        owner: the operator's backup
   key,      \* the signer's current key, or None                  owner: the deployment secrets
+  rotated,  \* the keyring holds the rotation from q1 to q2       owner: the deployment secrets
   pinned,   \* the key the organization pinned, or None           owner: the link store
   pinEnt,   \* the enterprise the organization pinned, or None    owner: the link store
   vrev,     \* the revision of the last view the org applied      owner: the link store
@@ -57,13 +58,14 @@ VARIABLES
   back,     \* ghost: the org applied a view older than one it held
   refused   \* ghost: a start refused
 
-vars == <<settings, up, rec, copy, key, pinned, pinEnt, vrev, members, lost, ever, losses, starts,
-          seen, back, refused>>
+vars == <<settings, up, rec, copy, key, rotated, pinned, pinEnt, vrev, members, lost,
+          ever, losses, starts, seen, back, refused>>
 
 Init ==
-  /\ settings \in Issuers /\ up = FALSE
+  /\ settings = "i1" /\ up = FALSE
   /\ rec = NoRecord /\ copy = NoRecord
-  /\ key = None /\ pinned = None /\ pinEnt = None /\ vrev = 0 /\ members = {}
+  /\ key = None /\ rotated = FALSE
+  /\ pinned = None /\ pinEnt = None /\ vrev = 0 /\ members = {}
   /\ lost = {} /\ ever = {} /\ losses = 0 /\ starts = 0 /\ seen = [i \in Issuers |-> None] /\ back = FALSE /\ refused = FALSE
 
 Persons(r) == {r.binds[i] : i \in Issuers} \ {None}
@@ -72,13 +74,16 @@ Fresh == CHOOSE x \in Ids : x \notin Used
 UsedEnts == {rec.eid, copy.eid, pinEnt}
 FreshEnt == CHOOSE e \in Ents : e \notin UsedEnts
 
+KeyReachable ==
+  key # None /\ (key = pinned \/ (rotated /\ pinned = "q1" /\ key = "q2"))
+
 \* The gateway starts. It refuses when the record lacks a person the
 \* registry holds, belongs to another enterprise than the pinned one, is
-\* older than the last view applied, or when the keyring is gone but a key
-\* is pinned. Otherwise it opens or founds the enterprise of one, sets its
-\* sign-in source from the settings (a change is a new revision), opens or
-\* makes the key, pins key and enterprise if nothing is pinned, and applies
-\* the current view.
+\* older than the last view applied, or when the keyring is missing or
+\* restored to a key not pinned or reachable by rotation. Otherwise it
+\* opens or founds the enterprise of one, sets its sign-in source from
+\* the settings, opens or makes the key, pins key and enterprise if
+\* nothing is pinned, and applies the current view.
 Start ==
   /\ ~up /\ starts < MaxStarts
   /\ starts' = starts + 1
@@ -91,7 +96,7 @@ Start ==
          bad == \/ CheckMembers /\ ~(members \subseteq Persons(r0))
                 \/ CheckEnterprise /\ pinEnt # None /\ pinEnt # r0.eid
                 \/ CheckRevision /\ r0.eid # None /\ vrev > r0.rev
-                \/ RefuseNewKey /\ key = None /\ pinned # None
+                \/ RefuseNewKey /\ pinned # None /\ ~KeyReachable
      IN
      IF bad \/ r2.rev > MaxRev THEN
        /\ refused' = bad
@@ -100,42 +105,50 @@ Start ==
        /\ up' = TRUE /\ rec' = r2 /\ lost' = {} /\ refused' = FALSE
        /\ LET k2 == IF key # None THEN key ELSE CHOOSE q \in Keys : q # pinned
           IN /\ key' = k2
-             /\ pinned' = IF pinned = None THEN k2 ELSE pinned
+             /\ pinned' = IF pinned = None \/ KeyReachable THEN k2 ELSE pinned
        /\ pinEnt' = IF pinEnt = None THEN r2.eid ELSE pinEnt
        /\ vrev' = r2.rev /\ back' = (back \/ r2.rev < vrev)
-  /\ UNCHANGED <<settings, copy, members, ever, losses, seen>>
+  /\ UNCHANGED <<settings, copy, rotated, members, ever, losses, seen>>
 
 Stop ==
   /\ up /\ up' = FALSE
-  /\ UNCHANGED <<settings, rec, copy, key, pinned, pinEnt, vrev, members, lost, ever, losses, starts,
-                 seen, back, refused>>
+  /\ UNCHANGED <<settings, rec, copy, key, rotated, pinned, pinEnt, vrev, members, lost,
+                 ever, losses, starts, seen, back, refused>>
+
+\* The enterprise of one rotates its view key from q1 to q2 while running,
+\* and the organization follows the rotation to pin q2.
+Rotate ==
+  /\ starts = 2 /\ up /\ settings = "i1" /\ key = "q1" /\ ~rotated /\ copy # NoRecord /\ losses = 0 /\ rec.rev = 1
+  /\ key' = "q2" /\ rotated' = TRUE /\ pinned' = "q2"
+  /\ UNCHANGED <<settings, up, rec, copy, pinEnt, vrev, members, lost, ever, losses,
+                 starts, seen, back, refused>>
 
 \* The deployment's issuer changes while the gateway is stopped.
 Configure ==
-  /\ ~up /\ \E i \in Issuers \ {settings} : settings' = i
-  /\ UNCHANGED <<up, rec, copy, key, pinned, pinEnt, vrev, members, lost, ever, losses, starts,
-                 seen, back, refused>>
+  /\ ~up /\ losses = 0 /\ \E i \in Issuers \ {settings} : settings' = i
+  /\ UNCHANGED <<up, rec, copy, key, rotated, pinned, pinEnt, vrev, members, lost, ever,
+                 losses, starts, seen, back, refused>>
 
-\* The operator copies the record, once, while the gateway is stopped.
+\* The operator copies the record and keyring, once, while the gateway is stopped.
 Backup ==
   /\ ~up /\ copy = NoRecord /\ rec # NoRecord /\ "store" \notin lost
   /\ copy' = rec
-  /\ UNCHANGED <<settings, up, rec, key, pinned, pinEnt, vrev, members, lost, ever, losses, starts,
-                 seen, back, refused>>
+  /\ UNCHANGED <<settings, up, rec, key, rotated, pinned, pinEnt, vrev, members, lost, ever, losses,
+                 starts, seen, back, refused>>
 
 \* While the gateway is stopped, the record is restored from the copy (an
-\* empty copy is a lost store), or the keyring or the link store is lost.
-\* At most one such event per behavior, or the record and the link store
-\* both while the gateway is stopped once (each other pair is refused by
-\* the check of the first store alone).
+\* empty copy is a lost store), the keyring is lost or restored from an
+\* older backup, or the link store is lost.
 Lose ==
   /\ ~up /\ (losses = 0 \/ (losses = 1 /\ lost \in {{"store"}, {"link"}})) /\ losses' = losses + 1
   /\ \/ "store" \notin lost /\ rec # copy /\ lost' = lost \cup {"store"}
-        /\ rec' = copy /\ UNCHANGED <<key, pinned, pinEnt, vrev>>
+        /\ rec' = copy /\ UNCHANGED <<key, rotated, pinned, pinEnt, vrev>>
      \/ lost = {} /\ key # None /\ lost' = lost \cup {"key"}
-        /\ key' = None /\ UNCHANGED <<rec, pinned, pinEnt, vrev>>
+        /\ \/ key' = None /\ rotated' = FALSE
+           \/ rotated /\ key' = "q1" /\ rotated' = FALSE
+        /\ UNCHANGED <<rec, pinned, pinEnt, vrev>>
      \/ "link" \notin lost /\ pinned # None /\ lost' = lost \cup {"link"}
-        /\ pinned' = None /\ pinEnt' = None /\ vrev' = 0 /\ UNCHANGED <<rec, key>>
+        /\ pinned' = None /\ pinEnt' = None /\ vrev' = 0 /\ UNCHANGED <<rec, key, rotated>>
   /\ ever' = ever \cup lost'
   /\ UNCHANGED <<settings, up, copy, members, starts, seen, back, refused>>
 
@@ -152,7 +165,8 @@ SignIn ==
        /\ seen' = IF seen[rec.source] = None THEN [seen EXCEPT ![rec.source] = n] ELSE seen
        /\ members' = members \cup {n}
      ELSE UNCHANGED <<rec, vrev, seen, members>>
-  /\ UNCHANGED <<settings, up, copy, key, pinned, pinEnt, lost, ever, losses, starts, back, refused>>
+  /\ UNCHANGED <<settings, up, copy, key, rotated, pinned, pinEnt, lost, ever, losses,
+                 starts, back, refused>>
 
 \* ---- rules ----
 
@@ -181,7 +195,8 @@ TypeOK ==
   /\ rec.eid \in Ents \cup {None} /\ rec.rev \in 0..MaxRev
   /\ rec.source \in Issuers \cup {None}
   /\ \A i \in Issuers : rec.binds[i] \in Ids \cup {None} /\ seen[i] \in Ids \cup {None}
-  /\ key \in Keys \cup {None} /\ pinned \in Keys \cup {None}
+  /\ key \in Keys \cup {None} /\ rotated \in BOOLEAN
+  /\ pinned \in Keys \cup {None}
   /\ pinEnt \in Ents \cup {None} /\ vrev \in 0..MaxRev
   /\ members \subseteq Ids
 
@@ -189,7 +204,7 @@ Healthy ==
   /\ PersonStable /\ ViewsApply /\ FollowsPinnedEnterprise /\ ViewNeverGoesBack
   /\ SourceFollowsSettings /\ RefusesOnlyOnLoss
 
-Next == Healthy /\ (Start \/ Stop \/ Configure \/ Backup \/ Lose \/ SignIn)
+Next == Healthy /\ (Start \/ Stop \/ Rotate \/ Configure \/ Backup \/ Lose \/ SignIn)
 
 Spec == Init /\ [][Next]_vars
 

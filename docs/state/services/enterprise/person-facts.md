@@ -28,6 +28,21 @@ model:
     Apply: "The organization applies the view; its registry derives the role."
     End: "The organization's admin ends the membership locally."
     SetRole: "Where the organization owns roles, its admin sets one."
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-19T02:54:39.118Z
+  config: tla/services/enterprise/PersonFacts.cfg
+  modelDigest: 12f8644c565805892f1a8ee76ffc7a38cd400b3335803046b92c54a13f649933
+  states: 1162
+  held:
+    - TypeOK
+    - AdminDecisionHolds
+    - LocalEndHolds
+    - RoleIsTheOrgs
+    - LastAdminKept
+    - Witness
+  broke: []
+  unchecked: []
 ---
 # Keep what the provider says apart from what admins decide
 

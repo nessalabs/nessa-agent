@@ -81,7 +81,7 @@ RoleFrom(v) == IF TakesProviderRole THEN v.role ELSE intent
 \* role for p changes only where an org reads that role; elsewhere it is a
 \* fact no org reads, left out here.
 Provider ==
-  /\ erev < MaxRev
+  /\ erev < MaxRev /\ <<plisted, prole>> = <<idp.listed, idp.role>>
   /\ \/ idp.listed /\ idp' = [idp EXCEPT !.listed = FALSE]
      \/ ~idp.listed /\ idp' = [idp EXCEPT !.listed = TRUE]
      \/ TakesProviderRole /\ idp.role = "member" /\ idp' = [idp EXCEPT !.role = "admin"]
@@ -124,13 +124,13 @@ Apply ==
 
 \* The org's admin ends p's membership locally.
 End ==
-  /\ ~ended
+  /\ ~ended /\ erev <= 1
   /\ ended' = TRUE /\ orgEnded' = TRUE
   /\ UNCHANGED <<mode, idp, view, role, intent, kept, wasAdmin>> /\ UNCHANGED Ent
 
 \* Where the org owns roles, its admin makes p an admin.
 SetRole ==
-  /\ mode.roles = "org" /\ intent = "member"
+  /\ mode.roles = "org" /\ intent = "member" /\ erev = 0
   /\ intent' = "admin" /\ role' = "admin" /\ wasAdmin' = TRUE
   /\ UNCHANGED <<mode, idp, view, ended, kept, orgEnded>> /\ UNCHANGED Ent
 

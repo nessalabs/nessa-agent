@@ -127,7 +127,7 @@ Admit ==
   /\ IF pend.reached THEN CatchUpBeforeAdmit => view.caught
      ELSE ~HeldViewInOutage => view.caught
   /\ pend' = NoPend /\ session' = TRUE
-  /\ behind' = (behind \/ (pend.reached /\ ~caught /\ pend.start >= took /\ ~listed /\ plisted))
+  /\ behind' = (behind \/ (pend.reached /\ pend.start >= took /\ gone))
   /\ UNCHANGED <<reach, listed, view, gone, badBind>> /\ UNCHANGED Ent
 
 \* The session ends: the sweep, sign-out or a restart; a sign-in in

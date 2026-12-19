@@ -240,8 +240,8 @@ Healthy ==
 
 \* The enterprise's truth at a revision: the person it lists Active to the
 \* organization, written down as each revision commits.
-Truth == [p |-> IF Listed THEN bound ELSE None,
-          on |-> Listed /\ plisted /\ ~removed /\ bound # None]
+Truth == [p |-> IF mode = "ofOne" \/ carried THEN bound ELSE None,
+          on |-> (mode = "ofOne" \/ carried) /\ plisted /\ ~removed /\ bound # None]
 
 Next ==
   /\ Healthy

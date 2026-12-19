@@ -10,8 +10,8 @@ summary: "A first sign-in at an organization asks the enterprise to bind the
   carries that person, so the views it gets list them (an enterprise of one
   lists everyone). The organization admits the window only from a view at that
   revision or later that lists the person Active, and makes the principal from
-  the person id. Every request reads the view's standing. The organization
-  keeps its view across a restart and keeps no binding or standing of its own."
+  the person id. Every request reads the view's standing. The organization keeps
+  its view across a restart and keeps no binding or standing of its own."
 sources:
   - docs/state/tla/services/enterprise/IdentityLift.tla
   - docs/design/enterprise-layer/contracts.md
@@ -24,8 +24,8 @@ model:
   config: tla/services/enterprise/IdentityLift.cfg
   steps:
     Provider: "The provider removes the pair, or adds it back."
-    Follow: "The enterprise's directory follower applies the provider's truth in
-      one write. A fact for a pair never bound makes its person, whom no
+    Follow: "The enterprise's directory follower applies the provider's truth in one
+      write. A fact for a pair never bound makes its person, whom no
       organization carries yet."
     Remove: "An enterprise admin removes the person, finally."
     Bind: "A window signs in. If the view lists the pair it waits for that view;
@@ -34,11 +34,28 @@ model:
     Apply: "The organization applies the enterprise's current view."
     Publish: "The organization publishes its members."
     Sweep: "The organization ends the session of a person its view has out."
-    Admit: "The organization admits the window from a view at that revision or
-      later that lists the person Active."
+    Admit: "The organization admits the window from a view at that revision or later
+      that lists the person Active."
     Starve: "A sign-in finds that no view will ever list its Active person."
     Request: "A request on the session; it reads the view's standing."
     Restart: "The organization restarts; it keeps its view."
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-19T02:48:56.669Z
+  config: tla/services/enterprise/IdentityLift.cfg
+  modelDigest: 855ed8941bf89ba725b4a033bc90008a239d2ef560d9a0264786fe9cb5326a3d
+  states: 1416
+  held:
+    - TypeOK
+    - PrincipalIsPerson
+    - AdmitOnlyListedActive
+    - NoServeOut
+    - NoBindForRemoved
+    - RemovalReachesView
+    - FirstSignInListed
+    - Witness
+  broke: []
+  unchecked: []
 ---
 # Sign a person in to an organization once the enterprise owns people
 

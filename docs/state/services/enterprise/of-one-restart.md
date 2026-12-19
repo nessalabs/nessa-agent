@@ -4,15 +4,15 @@ title: "Keep an enterprise of one's people across gateway restarts"
 kind: statechart
 status: proposed
 parent: enterprise
-summary: "A gateway's embedded enterprise of one keeps its record in its own
-  SQL store, its signing keyring in the deployment secrets, and the
-  organization's pinned key, pinned enterprise and last view in the link store,
-  all three in the leader's store set. A start refuses, with a stated recovery,
-  when the record lacks a person the registry holds, belongs to another
-  enterprise than the pinned one, is older than the last view applied, or when
-  the keyring is gone while a key is pinned. It founds only when the record is
-  empty and none of those hold. The sign-in source follows the deployment's
-  settings at each start."
+summary: "A gateway's embedded enterprise of one keeps its record in its own SQL
+  store, its signing keyring in the deployment secrets, and the organization's
+  pinned key, pinned enterprise and last view in the link store, all three in
+  the leader's store set. A start refuses, with a stated recovery, when the
+  record lacks a person the registry holds, belongs to another enterprise than
+  the pinned one, is older than the last view applied, or when the keyring is
+  gone while a key is pinned. It founds only when the record is empty and none
+  of those hold. The sign-in source follows the deployment's settings at each
+  start."
 sources:
   - docs/state/tla/services/enterprise/OfOneRestart.tla
   - docs/design/enterprise-layer/contracts.md
@@ -23,16 +23,34 @@ model:
   spec: tla/services/enterprise/OfOneRestart.tla
   config: tla/services/enterprise/OfOneRestart.cfg
   steps:
-    Start: "The gateway checks its three stores against each other and the
-      registry; it refuses with a recovery, or opens or founds the enterprise of
-      one, sets its sign-in source from the settings, opens or makes the key,
-      pins key and enterprise if nothing is pinned, and applies the view."
+    Start: "The gateway checks its three stores and the registry; it refuses on
+      mismatch, or opens/founds the enterprise of one, aligns its sign-in
+      source, pins key and enterprise, and applies the view."
     Stop: "The gateway stops."
+    Rotate: "The enterprise of one rotates its view signing key and the organization
+      follows."
     Configure: "The deployment's issuer changes while the gateway is stopped."
-    Backup: "The operator copies the record while the gateway is stopped."
-    Lose: "The record is restored from that copy, or the keyring or the link
-      store is lost, while the gateway is stopped."
+    Backup: "The operator copies the record and keyring while the gateway is stopped."
+    Lose: "The record or keyring is restored from backup, or a store is lost while
+      stopped."
     SignIn: "The pair signs in under the current sign-in source."
+modelCheck:
+  checker: tlc-1.7.4
+  date: 2026-12-19T02:51:51.763Z
+  config: tla/services/enterprise/OfOneRestart.cfg
+  modelDigest: f1183fd9af9145be78b03a6d6e688e87a75f8474c077b36f35afccbd5584343b
+  states: 1637
+  held:
+    - TypeOK
+    - PersonStable
+    - ViewsApply
+    - FollowsPinnedEnterprise
+    - ViewNeverGoesBack
+    - SourceFollowsSettings
+    - RefusesOnlyOnLoss
+    - Witness
+  broke: []
+  unchecked: []
 ---
 # Keep an enterprise of one's people across gateway restarts
 
