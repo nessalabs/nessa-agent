@@ -1850,6 +1850,46 @@ async fn spec_browser_037_a_long_tab_card_counts_the_tabs_it_leaves_out() {
 }
 
 #[tokio::test]
+async fn spec_browser_037_a_tab_card_of_long_titles_and_hosts_stays_in_its_byte_budget() {
+    let host = Host::new(AgentAccessMode::On);
+    for id in 2..=17u64 {
+        let label = |c: char| std::iter::repeat_n(c, 60).collect::<String>();
+        let site = format!("{}.{}.{}{id}.example", label('a'), label('b'), label('c'));
+        let title: String = std::iter::repeat_n('\u{1F600}', 120).collect();
+        host.allowed.lock().unwrap().push(site.clone());
+        host.tabs
+            .lock()
+            .unwrap()
+            .push(slot(id, &title, Some(&format!("https://{site}/p")), "p"));
+    }
+    let notes = quiet();
+    let person = Person::answering(|| BrowserCardAnswer::Allow { by: by() });
+    run_with(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Ask, RulePrincipal::Owner, true),
+        "browser_tabs",
+        json!({}),
+        &person,
+    )
+    .await
+    .expect("listed");
+    let card = &person.cards()[0];
+    let bytes: usize = card
+        .tabs
+        .iter()
+        .map(|tab| tab.title.len() + tab.site.len())
+        .sum();
+    assert!(
+        bytes <= nessa_protocol::conversation::view::MAX_BROWSER_CARD_TAB_BYTES,
+        "the rows fit the card's budget, so the review is never too large to show"
+    );
+    assert!(card.tabs_omitted > 0, "the tabs left out are counted");
+    assert_eq!(card.tabs.len() + card.tabs_omitted as usize, 17);
+}
+
+#[tokio::test]
 async fn spec_bread_005_a_peer_allow_on_a_tab_card_shows_nothing() {
     let host = Host::new(AgentAccessMode::On);
     let notes = quiet();

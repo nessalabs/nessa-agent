@@ -589,6 +589,7 @@ pub struct ConversationBrowserAsk {
 }
 pub const MAX_BROWSER_CARD_TABS: usize = 16;
 pub const MAX_BROWSER_TAB_TITLE_CHARS: usize = 120;
+pub const MAX_BROWSER_CARD_TAB_BYTES: usize = 4_000;
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]
 pub struct ConversationBrowserTab {

@@ -39,8 +39,11 @@ function nessaName(node){
   return name.slice(0,200);
 }
 function nessaRole(node){return String(node.getAttribute("role")||node.tagName||"generic").slice(0,80);}
+function nessaLabels(node){
+  return [nessaLabel(node).slice(0,200),nessaTrim(node.getAttribute("aria-label")).slice(0,200)];
+}
 function nessaPrint(node){
-  return [String(node.tagName||""),nessaRole(node),nessaName(node),nessaTrim(node.getAttribute("aria-label")).slice(0,200)].join("\u0001");
+  return [String(node.tagName||""),nessaRole(node),nessaName(node)].concat(nessaLabels(node)).join("\u0001");
 }
 function nessaHidden(node){
   if(!node.getBoundingClientRect)return true;
@@ -63,9 +66,9 @@ var described=[];
 for(var i=0;i<wanted.length;i++){
   var node=list[wanted[i]-1];
   if(!node){described.push({element:wanted[i],missing:true});continue;}
-  var aria=nessaTrim(node.getAttribute("aria-label")).slice(0,200);
   var name=nessaName(node);
-  described.push({element:wanted[i],role:nessaRole(node),name:name,labelled:aria&&aria!==name?aria:null,hidden:nessaHidden(node),print:nessaPrint(node)});
+  var labelled=nessaLabels(node).filter(function(label){return label&&label!==name;})[0]||null;
+  described.push({element:wanted[i],role:nessaRole(node),name:name,labelled:labelled,hidden:nessaHidden(node),print:nessaPrint(node)});
 }
 return {mismatch:false,elements:described};
 })()"#;
@@ -160,6 +163,21 @@ pub type ElementPrints = BTreeMap<u32, String>;
 
 #[cfg(test)]
 mod tests {
+    #[test]
+    fn spec_browser_039_any_label_that_differs_from_the_name_is_warned() {
+        let script =
+            super::describe_world_script(crate::identity::DocumentToken::from_number(7), &[1]);
+        let labels = script.find("function nessaLabels").unwrap();
+        assert!(script[labels..].contains("nessaLabel(node)"));
+        assert!(script[labels..].contains("aria-label"));
+        assert!(script
+            .contains("nessaLabels(node).filter(function(label){return label&&label!==name;})"));
+        assert!(
+            script.contains(".concat(nessaLabels(node))"),
+            "the act check sees a label change too"
+        );
+    }
+
     use super::*;
 
     #[test]

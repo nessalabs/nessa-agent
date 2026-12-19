@@ -21,7 +21,8 @@ use super::{
 use crate::domain::{AgentAccess, BrowserTool, ChatAccess, GrantBasis, GrantInitiator, Site};
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::{
-    ConversationBrowserTab, MAX_BROWSER_CARD_TABS, MAX_BROWSER_TAB_TITLE_CHARS,
+    ConversationBrowserTab, MAX_BROWSER_CARD_TABS, MAX_BROWSER_CARD_TAB_BYTES,
+    MAX_BROWSER_TAB_TITLE_CHARS,
 };
 
 pub struct BrowserTurn {
@@ -98,6 +99,10 @@ pub fn with_asked(mut value: Value, asked: Option<&'static str>) -> Value {
         object.insert("asked".to_owned(), Value::from(asked));
     }
     value
+}
+
+fn card_tab_bytes(tab: &ConversationBrowserTab) -> usize {
+    tab.title.len() + tab.site.len()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -666,8 +671,14 @@ fn listing(
                     if !out.pending.iter().any(|(pending, _)| pending == host) {
                         out.pending.push((host.to_owned(), grant));
                     }
-                    if out.pending_tabs.len() < MAX_BROWSER_CARD_TABS {
-                        out.pending_tabs.extend(card_tab(&tab.title, host));
+                    let row = card_tab(&tab.title, host);
+                    let used: usize = out.pending_tabs.iter().map(card_tab_bytes).sum();
+                    let fits = row.as_ref().is_none_or(|row| {
+                        out.pending_tabs.len() < MAX_BROWSER_CARD_TABS
+                            && used + card_tab_bytes(row) <= MAX_BROWSER_CARD_TAB_BYTES
+                    });
+                    if fits {
+                        out.pending_tabs.extend(row);
                     } else {
                         out.pending_tabs_omitted = out.pending_tabs_omitted.saturating_add(1);
                     }
