@@ -60,7 +60,9 @@ import {
   type TalkPillView,
 } from "./decisions-talk"
 import {
+  markReasonHandled,
   ReasonDock,
+  reasonHandled,
   reasonStart,
   type PendingReason,
   type ReasonProgress,
@@ -157,12 +159,16 @@ export default function DecisionsSurface({
   }
   useTalkBridge({ front: overview ? undefined : decision, onLater: later, onOpen: goTo })
   const against = insights
-    ? viewer.answered.find((each) => each.against && !handled.includes(each.item))
+    ? viewer.answered.find(
+        (each) =>
+          each.against && !handled.includes(each.item) && !reasonHandled(each.item),
+      )
     : undefined
   useEffect(() => {
     if (!against?.against || reason) return
     const state = store.getState()
     const projectId = selectSession(state, against.sessionId)?.channelId
+    markReasonHandled(against.item)
     setHandled((was) => [...was, against.item])
     if (!projectId) return
     setReasonHeld({

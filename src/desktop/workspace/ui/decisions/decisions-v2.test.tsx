@@ -192,29 +192,34 @@ async function open({
   await store.dispatch(loadWorkspace())
   store.dispatch(followWorkspace())
   await settle()
-  await act(async () =>
-    root.render(
-      <Provider store={store}>
-        <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
-          <DecisionsProvider source={records}>
-            <DecisionPortsProvider insights={insights} call={call}>
-              <DecisionAnswersProvider holdMs={holdMs}>
-                <DecisionsHost
-                  open
-                  on={{ sessionId: "a" }}
-                  onClose={() => {}}
-                  title="Decisions"
-                />
-              </DecisionAnswersProvider>
-            </DecisionPortsProvider>
-          </DecisionsProvider>
-        </ClockProvider>
-      </Provider>,
-    ),
-  )
-  await act(async () => settle(10))
+  showHost = async (shown: boolean) => {
+    await act(async () =>
+      root.render(
+        <Provider store={store}>
+          <ClockProvider now={() => 1_000} elapsed={() => 1_000}>
+            <DecisionsProvider source={records}>
+              <DecisionPortsProvider insights={insights} call={call}>
+                <DecisionAnswersProvider holdMs={holdMs}>
+                  <DecisionsHost
+                    open={shown}
+                    on={{ sessionId: "a" }}
+                    onClose={() => {}}
+                    title="Decisions"
+                  />
+                </DecisionAnswersProvider>
+              </DecisionPortsProvider>
+            </DecisionsProvider>
+          </ClockProvider>
+        </Provider>,
+      ),
+    )
+    await act(async () => settle(10))
+  }
+  await showHost(true)
   return source
 }
+
+let showHost: (shown: boolean) => Promise<void> = async () => {}
 
 function find<T extends Element = HTMLElement>(selector: string): T {
   const found = document.querySelector<T>(selector)
@@ -568,6 +573,19 @@ it("[DSCR-005|test|why-against-recommendation] a spoken reason that lands late j
   )
   expect(find<HTMLButtonElement>(reasonMic).disabled).toBe(true)
   await act(async () => finish("saved"))
+})
+
+it("[DSCR-005|test|why-against-recommendation] closing and reopening Decisions does not ask why again about an answer already asked about", async () => {
+  await open({ insights: insightsWithRule() })
+  await click('[data-decisions-choice="No one"]')
+  await click("[data-decisions-send]")
+  await act(async () => settle(20))
+  await type("[data-decisions-why]", "Stopping is cheaper today.")
+  await click("[data-decisions-why-save]")
+  await showHost(false)
+  await showHost(true)
+  await act(async () => settle(20))
+  expect(document.querySelector("[data-decisions-why]")).toBeNull()
 })
 
 it("[DSCR-005|test|why-against-recommendation] a half-typed reason survives leaving the page and coming back", async () => {

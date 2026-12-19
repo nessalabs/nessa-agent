@@ -80,6 +80,15 @@ export interface PendingReason {
 }
 
 let reasonsAsked = 0
+let reasonsHandled: ReadonlySet<string> = new Set()
+
+export function reasonHandled(item: string): boolean {
+  return reasonsHandled.has(item)
+}
+
+export function markReasonHandled(item: string) {
+  reasonsHandled = new Set(reasonsHandled).add(item)
+}
 
 function spendWhy(): boolean {
   if (reasonsAsked >= reasonAsksPerWindow) return false
@@ -89,6 +98,7 @@ function spendWhy(): boolean {
 
 export function resetReasonsAsked() {
   reasonsAsked = 0
+  reasonsHandled = new Set()
 }
 
 export type ReasonStep =
