@@ -3,12 +3,12 @@ import type { GrantStatus, Permission } from "../../../host"
 import { Group, ItemRow } from "../../settings/ui/settings-controls"
 import { hostGrants } from "../adapters/host-grants"
 import type { GrantPort } from "../model/grant-port"
-import { NEEDED_PERMISSIONS, PERMISSION_NAMES, statusWords } from "../model/permissions"
+import { OFFERED_PERMISSIONS, PERMISSION_NAMES, statusWords } from "../model/permissions"
 
 type Statuses = Readonly<Partial<Record<Permission, GrantStatus>>>
 
 export function PermissionGrantRows({
-  needed = NEEDED_PERMISSIONS,
+  needed = OFFERED_PERMISSIONS,
   grants = hostGrants,
 }: {
   needed?: readonly Permission[]

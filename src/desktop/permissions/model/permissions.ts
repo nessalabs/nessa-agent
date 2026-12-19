@@ -1,6 +1,20 @@
-import type { GrantStatus, GuideStage, Permission, TakesEffect } from "../../../host"
+import {
+  PERMISSIONS,
+  type GrantStatus,
+  type GuideStage,
+  type Permission,
+  type TakesEffect,
+} from "../../../host"
 
 export const NEEDED_PERMISSIONS: readonly Permission[] = []
+
+export function offeredPermissions(guideTrial: unknown): readonly Permission[] {
+  return guideTrial === "on" ? PERMISSIONS : NEEDED_PERMISSIONS
+}
+
+export const OFFERED_PERMISSIONS = offeredPermissions(
+  import.meta.env.VITE_NESSA_PERMISSION_GUIDE,
+)
 
 export const PERMISSION_NAMES: Readonly<Record<Permission, string>> = {
   "screen-recording": "Screen & System Audio Recording",

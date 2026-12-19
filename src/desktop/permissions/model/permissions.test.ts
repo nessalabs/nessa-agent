@@ -1,10 +1,23 @@
 import { describe, expect, it } from "vitest"
 import { GUIDE_STAGES, PERMISSIONS, TAKES_EFFECT } from "../../../host"
-import { NEEDED_PERMISSIONS, guideSentence, statusWords } from "./permissions"
+import {
+  NEEDED_PERMISSIONS,
+  OFFERED_PERMISSIONS,
+  guideSentence,
+  offeredPermissions,
+  statusWords,
+} from "./permissions"
 
 describe("permission guide words", () => {
   it("asks for no permission until a feature needs one", () => {
     expect(NEEDED_PERMISSIONS).toEqual([])
+    expect(OFFERED_PERMISSIONS).toEqual([])
+  })
+
+  it("offers every guided permission only in a guide trial build", () => {
+    expect(offeredPermissions("on")).toEqual(PERMISSIONS)
+    expect(offeredPermissions(undefined)).toEqual([])
+    expect(offeredPermissions("true")).toEqual([])
   })
 
   it("names Quit & Reopen only for a permission that takes effect after relaunch", () => {
