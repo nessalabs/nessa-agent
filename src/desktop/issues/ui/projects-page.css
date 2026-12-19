@@ -164,6 +164,6 @@
   aspect-ratio: 1;
   object-fit: contain;
   mix-blend-mode: multiply;
-  mask-image: radial-gradient(closest-side, #000 17%, transparent 30%);
+  mask-image: radial-gradient(closest-side, #000 19%, transparent 20%);
   translate: -50% -50%;
 }
