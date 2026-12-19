@@ -17,6 +17,10 @@ sources:
   - src-tauri/src/permission_grant/infrastructure/surface.rs
   - src/desktop/permissions/ui/grant-guide.tsx
   - src/desktop/permissions/ui/permission-grant-rows.tsx
+  - src/host/permission-grant.ts
+  - src/host/window.ts
+  - protocol/defaults/macos-permissions.json
+sourceRevision: "e0cad095d871e494d9fe1ca8431b2ec18b213bbb"
 diagramLinks: {}
 model:
   spec: tla/services/host/permissions/PermissionGrantGuide.tla
@@ -105,11 +109,13 @@ grant the Screen Recording guide that replaced it, and a settle timer from an
 earlier grant cannot close a newer guide. The session runs the effects the step
 returns (open Settings, watch, settle later) and shows the page only when the
 view changes. It hands that view to the windows and the page inside the same
-locked step that made it, stamped with a revision that grows by one each time
-(`ShownIsTheLatest`). Delivery can still reorder: a step on the main thread
+locked step that made it, stamped with a revision that grows by one each time. The model's
+`ShownIsTheLatest` covers that hand-off inside the locked step. Delivery can
+still reorder: a step on the main thread
 draws at once while one from the watch thread is queued. So the windows and
 the page each keep the last revision they drew and drop any older one, and the
-page's first read of the view goes through the same check.
+page's first read of the view goes through the same check. That drop rule is
+checked by the Rust and page tests named in PERMGRANT-002, not by the model.
 
 ## Where the card and the target go
 
