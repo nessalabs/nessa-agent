@@ -1135,6 +1135,17 @@ export const screens = [
     sources: ["src/desktop/settings/ui/permission-rule-rows.tsx"],
   },
   {
+    name: "settings-privacy-grants",
+    page: "/settings-preview.html?view=privacy",
+    ready: '[data-permission="screen-recording"] .settings-button',
+    size: { width: 1440, height: 900 },
+    sources: [
+      "src/desktop/permissions/ui/permission-grant-rows.tsx",
+      "src/desktop/permissions/ui/permission-grants-context.tsx",
+      "src/desktop/permissions/fixture/preview-grants.ts",
+    ],
+  },
+  {
     name: "settings-advanced",
     page: "/settings-preview.html?view=advanced",
     ready: '[data-section="mock-agents"]',

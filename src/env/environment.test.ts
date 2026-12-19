@@ -8,6 +8,13 @@ describe("frontend environment", () => {
   it("defaults to the real backend", () => {
     expect(loadEnvironment({}).conversation.backend).toBe("local")
   })
+  it("turns the permission guide trial on only for on", () => {
+    expect(loadEnvironment({}).permissionGuideTrial).toBe(false)
+    expect(
+      loadEnvironment({ VITE_NESSA_PERMISSION_GUIDE: "on" }).permissionGuideTrial,
+    ).toBe(true)
+    expect(() => loadEnvironment({ VITE_NESSA_PERMISSION_GUIDE: "yes" })).toThrow()
+  })
   it("sends a packaged build straight at the local gateway", () => {
     const environment = loadEnvironment({})
     expect(environment.gatewayBaseUrl).toBe("http://127.0.0.1:7420")

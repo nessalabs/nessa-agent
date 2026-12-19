@@ -1,4 +1,4 @@
-use super::guide::{Guide, Hand, Permission, TakesEffect};
+use super::guide::{Guide, Hand, Permission};
 use super::placement::{card_frame, target_area, Rect};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
@@ -20,7 +20,6 @@ pub(crate) enum Target {
 pub(crate) struct GuideView {
     pub(crate) attempt: u64,
     pub(crate) permission: Permission,
-    pub(crate) takes_effect: TakesEffect,
     pub(crate) stage: Stage,
     pub(crate) target: Target,
     pub(crate) card: Option<Rect>,
@@ -37,7 +36,6 @@ pub(crate) fn view(guide: Guide) -> Option<GuideView> {
         } => Some(GuideView {
             attempt: attempt.get(),
             permission,
-            takes_effect: permission.takes_effect(),
             stage: Stage::Granted,
             target: Target::Hidden,
             card,
@@ -61,7 +59,6 @@ pub(crate) fn view(guide: Guide) -> Option<GuideView> {
             Some(GuideView {
                 attempt: guiding.attempt.get(),
                 permission: guiding.permission,
-                takes_effect: guiding.permission.takes_effect(),
                 stage,
                 target,
                 card: Some(card_frame(settings, guiding.screen)),

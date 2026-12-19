@@ -1,12 +1,6 @@
 use super::placement::{card_frame, target_area, Point, Rect};
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
-pub(crate) enum TakesEffect {
-    Immediately,
-    AfterRelaunch,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Hash)]
 pub(crate) enum Probe {
     ScreenCapture,
     Accessibility,
@@ -16,21 +10,14 @@ pub(crate) enum Probe {
 pub(crate) struct Permission {
     id: &'static str,
     settings_pane: &'static str,
-    takes_effect: TakesEffect,
     probe: Probe,
 }
 
 impl Permission {
-    pub(crate) const fn new(
-        id: &'static str,
-        settings_pane: &'static str,
-        takes_effect: TakesEffect,
-        probe: Probe,
-    ) -> Self {
+    pub(crate) const fn new(id: &'static str, settings_pane: &'static str, probe: Probe) -> Self {
         Self {
             id,
             settings_pane,
-            takes_effect,
             probe,
         }
     }
@@ -39,15 +26,8 @@ impl Permission {
         self.id
     }
 
-    pub(crate) fn settings_url(self) -> String {
-        format!(
-            "x-apple.systempreferences:com.apple.preference.security?{}",
-            self.settings_pane
-        )
-    }
-
-    pub(crate) fn takes_effect(self) -> TakesEffect {
-        self.takes_effect
+    pub(crate) fn settings_pane(self) -> &'static str {
+        self.settings_pane
     }
 
     pub(crate) fn probe(self) -> Probe {
@@ -57,19 +37,17 @@ impl Permission {
 
 #[cfg(test)]
 pub(crate) mod samples {
-    use super::{Permission, Probe, TakesEffect};
+    use super::{Permission, Probe};
 
     pub(crate) const SCREEN_RECORDING: Permission = Permission::new(
         "screen-recording",
         "Privacy_ScreenCapture",
-        TakesEffect::AfterRelaunch,
         Probe::ScreenCapture,
     );
 
     pub(crate) const ACCESSIBILITY: Permission = Permission::new(
         "accessibility",
         "Privacy_Accessibility",
-        TakesEffect::Immediately,
         Probe::Accessibility,
     );
 
@@ -725,17 +703,5 @@ mod tests {
                 ..
             }
         ));
-    }
-
-    #[test]
-    fn each_permission_opens_its_own_privacy_list() {
-        assert_eq!(
-            samples::SCREEN_RECORDING.settings_url(),
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
-        );
-        assert_eq!(
-            samples::ACCESSIBILITY.settings_url(),
-            "x-apple.systempreferences:com.apple.preference.security?Privacy_Accessibility"
-        );
     }
 }

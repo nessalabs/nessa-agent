@@ -21,7 +21,6 @@ export type Permission = string
 
 export interface PermissionEntry {
   readonly id: Permission
-  readonly settingsPane: string
   readonly takesEffect: TakesEffect
   readonly name: string
   readonly granted: string
@@ -30,21 +29,16 @@ export interface PermissionEntry {
 export function readPermissionCatalog(
   entries: readonly Record<string, unknown>[],
 ): readonly PermissionEntry[] {
-  const seen = new Set<string>()
   return entries.map((entry) => {
-    const { id, settingsPane, takesEffect, name, granted } = entry
+    const { id, takesEffect, name, granted } = entry
     if (
       typeof id !== "string" ||
-      seen.has(id) ||
-      typeof settingsPane !== "string" ||
-      !settingsPane.startsWith("Privacy_") ||
       !oneOf(TAKES_EFFECT, takesEffect) ||
       typeof name !== "string" ||
       typeof granted !== "string"
     )
       throw new Error(`macos-permissions.json has a bad entry: ${String(id)}`)
-    seen.add(id)
-    return { id, settingsPane, takesEffect, name, granted }
+    return { id, takesEffect, name, granted }
   })
 }
 
@@ -65,6 +59,7 @@ export const DRAG_FAILURES = [
   "no-app-bundle",
   "no-guide-window",
   "not-applicable",
+  "unreadable",
 ] as const
 export type DragFailure = (typeof DRAG_FAILURES)[number]
 
@@ -86,7 +81,6 @@ export interface GuideRect {
 export interface GuideView {
   readonly attempt: number
   readonly permission: Permission
-  readonly takesEffect: TakesEffect
   readonly stage: GuideStage
   readonly target: GuideTarget
   readonly card: GuideRect | null
@@ -124,7 +118,6 @@ export function parseGuideView(value: unknown): GuideView | null {
     typeof record.attempt !== "number" ||
     !Number.isSafeInteger(record.attempt) ||
     !oneOf(PERMISSIONS, record.permission) ||
-    !oneOf(TAKES_EFFECT, record.takesEffect) ||
     !oneOf(GUIDE_STAGES, record.stage) ||
     !oneOf(GUIDE_TARGETS, record.target) ||
     card === undefined ||
@@ -134,7 +127,6 @@ export function parseGuideView(value: unknown): GuideView | null {
   return {
     attempt: record.attempt,
     permission: record.permission,
-    takesEffect: record.takesEffect,
     stage: record.stage,
     target: record.target,
     card,

@@ -2330,7 +2330,7 @@ export async function dragPermissionGuide(
     await invoke("permission_guide_drag", { picture })
     return null
   } catch (refusal: unknown) {
-    return parseDragFailure(refusal) ?? "not-guiding"
+    return parseDragFailure(refusal) ?? "unreadable"
   }
 }
 

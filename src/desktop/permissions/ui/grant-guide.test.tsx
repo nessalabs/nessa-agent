@@ -23,7 +23,6 @@ afterEach(() => {
 const view = (overrides: Partial<GuideView>): GuideView => ({
   attempt: 1,
   permission: "screen-recording",
-  takesEffect: "after-relaunch",
   stage: "waiting",
   target: "hidden",
   card: null,

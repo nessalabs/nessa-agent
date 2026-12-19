@@ -11,7 +11,6 @@ import {
 const view = {
   attempt: 3,
   permission: "screen-recording",
-  takesEffect: "after-relaunch",
   stage: "dragging",
   target: "hot",
   card: { x: 1, y: 2, width: 372, height: 112 },
@@ -53,8 +52,8 @@ describe("permission guide wire", () => {
   it("reads every guided permission from the one catalog", () => {
     expect(PERMISSIONS).toEqual(["screen-recording", "accessibility"])
     expect(permissionEntry("screen-recording")).toMatchObject({
-      settingsPane: "Privacy_ScreenCapture",
       takesEffect: "after-relaunch",
+      name: "Screen & System Audio Recording",
     })
     expect(permissionEntry("camera")).toBeUndefined()
   })
@@ -71,14 +70,12 @@ describe("permission guide wire", () => {
     expect(readPermissionCatalog([entry])).toEqual([
       {
         id: "input-monitoring",
-        settingsPane: "Privacy_ListenEvent",
         takesEffect: "immediately",
         name: "Input Monitoring",
         granted: "Nessa can see your keys",
       },
     ])
-    expect(() => readPermissionCatalog([entry, entry])).toThrow()
-    expect(() => readPermissionCatalog([{ ...entry, settingsPane: "General" }])).toThrow()
+    expect(() => readPermissionCatalog([{ ...entry, name: undefined }])).toThrow()
     expect(() => readPermissionCatalog([{ ...entry, takesEffect: "later" }])).toThrow()
   })
 })

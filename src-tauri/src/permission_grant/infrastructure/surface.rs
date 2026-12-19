@@ -133,14 +133,16 @@ fn render(app: &AppHandle, view: Option<GuideView>, placed: &Mutex<Placed>) {
         .unwrap_or_else(std::sync::PoisonError::into_inner);
     if let Some(card) = card {
         if let Err(error) = window(app, Surface::Target, card) {
-            eprintln!("[nessa] could not prepare the permission target: {error}");
+            tracing::warn!(target: "nessa.permission_grant", %error, "could not prepare the permission target");
         }
     }
     for (surface, frame) in [(Surface::Guide, card), (Surface::Target, target)] {
         if let Err(error) = place(app, surface, frame, placed.of(surface)) {
-            eprintln!(
-                "[nessa] could not place the permission {}: {error}",
-                surface.label()
+            tracing::warn!(
+                target: "nessa.permission_grant",
+                surface = surface.label(),
+                %error,
+                "could not place the permission guide"
             );
         }
     }
@@ -154,13 +156,13 @@ impl GuideSurface for WindowSurface {
             .app
             .run_on_main_thread(move || render(&app, view, &placed))
         {
-            eprintln!("[nessa] could not reach the main thread for the permission guide: {error}");
+            tracing::warn!(target: "nessa.permission_grant", %error, "could not reach the main thread");
         }
         if let Err(error) = self.app.emit(
             crate::host::PERMISSION_GRANT_VIEW,
             view.map(super::wire::WireGuideView::from),
         ) {
-            eprintln!("[nessa] could not announce the permission guide: {error}");
+            tracing::warn!(target: "nessa.permission_grant", %error, "could not announce the guide view");
         }
     }
 }

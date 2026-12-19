@@ -3,7 +3,7 @@ use std::sync::LazyLock;
 
 use serde::Deserialize;
 
-use crate::permission_grant::domain::{Permission, Probe, TakesEffect};
+use crate::permission_grant::domain::{Permission, Probe};
 
 const CATALOG_JSON: &str = include_str!("../../../../protocol/defaults/macos-permissions.json");
 
@@ -18,15 +18,7 @@ struct CatalogFile {
 struct CatalogEntry<'a> {
     id: &'a str,
     settings_pane: &'a str,
-    takes_effect: CatalogTakesEffect,
     probe: CatalogProbe,
-}
-
-#[derive(Clone, Copy, Deserialize)]
-#[serde(rename_all = "kebab-case")]
-enum CatalogTakesEffect {
-    Immediately,
-    AfterRelaunch,
 }
 
 #[derive(Clone, Copy, Deserialize)]
@@ -54,10 +46,6 @@ fn read(json: &'static str) -> Result<Vec<Permission>, String> {
             Ok(Permission::new(
                 entry.id,
                 entry.settings_pane,
-                match entry.takes_effect {
-                    CatalogTakesEffect::Immediately => TakesEffect::Immediately,
-                    CatalogTakesEffect::AfterRelaunch => TakesEffect::AfterRelaunch,
-                },
                 match entry.probe {
                     CatalogProbe::ScreenCapture => Probe::ScreenCapture,
                     CatalogProbe::Accessibility => Probe::Accessibility,
@@ -70,6 +58,13 @@ fn read(json: &'static str) -> Result<Vec<Permission>, String> {
 static CATALOG: LazyLock<Vec<Permission>> = LazyLock::new(|| {
     read(CATALOG_JSON).unwrap_or_else(|error| panic!("bundled macos-permissions.json: {error}"))
 });
+
+pub(crate) fn settings_url(permission: Permission) -> String {
+    format!(
+        "x-apple.systempreferences:com.apple.preference.security?{}",
+        permission.settings_pane()
+    )
+}
 
 pub(crate) fn permission(id: &str) -> Option<Permission> {
     CATALOG
@@ -85,8 +80,8 @@ pub(crate) fn permissions() -> &'static [Permission] {
 
 #[cfg(test)]
 mod tests {
-    use super::{permission, permissions, read};
-    use crate::permission_grant::domain::{samples, TakesEffect};
+    use super::{permission, permissions, read, settings_url};
+    use crate::permission_grant::domain::samples;
 
     #[test]
     fn spec_permgrant_007_the_bundled_catalog_reads() {
@@ -97,6 +92,10 @@ mod tests {
         );
         assert_eq!(permission("accessibility"), Some(samples::ACCESSIBILITY));
         assert_eq!(permission("camera"), None);
+        assert_eq!(
+            settings_url(samples::SCREEN_RECORDING),
+            "x-apple.systempreferences:com.apple.preference.security?Privacy_ScreenCapture"
+        );
     }
 
     #[test]
@@ -110,10 +109,9 @@ mod tests {
         assert_eq!(added.len(), 1);
         assert_eq!(added[0].id(), "input-monitoring");
         assert_eq!(
-            added[0].settings_url(),
+            settings_url(added[0]),
             "x-apple.systempreferences:com.apple.preference.security?Privacy_ListenEvent"
         );
-        assert_eq!(added[0].takes_effect(), TakesEffect::Immediately);
     }
 
     #[test]

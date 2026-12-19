@@ -4,9 +4,7 @@ use serde::{Deserialize, Serialize};
 
 use crate::permission_grant::application::DragPicture;
 
-use crate::permission_grant::domain::{
-    GuideView, Permission, Point, Rect, Stage, TakesEffect, Target,
-};
+use crate::permission_grant::domain::{GuideView, Permission, Point, Rect, Stage, Target};
 
 #[derive(Clone, Debug, Deserialize)]
 #[serde(rename_all = "camelCase")]
@@ -70,13 +68,6 @@ impl From<Permission> for WirePermission {
 
 #[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "kebab-case")]
-enum WireTakesEffect {
-    Immediately,
-    AfterRelaunch,
-}
-
-#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
-#[serde(rename_all = "kebab-case")]
 enum WireStage {
     Waiting,
     Dragging,
@@ -105,7 +96,6 @@ struct WireRect {
 pub(crate) struct WireGuideView {
     attempt: u64,
     permission: WirePermission,
-    takes_effect: WireTakesEffect,
     stage: WireStage,
     target: WireTarget,
     card: Option<WireRect>,
@@ -126,10 +116,6 @@ impl From<GuideView> for WireGuideView {
         WireGuideView {
             attempt: view.attempt,
             permission: view.permission.into(),
-            takes_effect: match view.takes_effect {
-                TakesEffect::Immediately => WireTakesEffect::Immediately,
-                TakesEffect::AfterRelaunch => WireTakesEffect::AfterRelaunch,
-            },
             stage: match view.stage {
                 Stage::Waiting => WireStage::Waiting,
                 Stage::Dragging => WireStage::Dragging,
@@ -151,7 +137,7 @@ impl From<GuideView> for WireGuideView {
 mod tests {
     use super::{WireDragPicture, WireGuideView, WirePermission};
     use crate::permission_grant::domain::{
-        samples, GuideView, Permission, Point, Rect, Stage, TakesEffect, Target,
+        samples, GuideView, Permission, Point, Rect, Stage, Target,
     };
 
     #[test]
@@ -159,7 +145,6 @@ mod tests {
         let view = GuideView {
             attempt: 2,
             permission: samples::SCREEN_RECORDING,
-            takes_effect: TakesEffect::AfterRelaunch,
             stage: Stage::Dragging,
             target: Target::Hot,
             card: Some(Rect::new(1.0, 2.0, 3.0, 4.0)),
@@ -171,7 +156,6 @@ mod tests {
             serde_json::json!({
                 "attempt": 2,
                 "permission": "screen-recording",
-                "takesEffect": "after-relaunch",
                 "stage": "dragging",
                 "target": "hot",
                 "card": {"x": 1.0, "y": 2.0, "width": 3.0, "height": 4.0},

@@ -5,6 +5,7 @@ import { afterEach, beforeEach, describe, expect, it } from "vitest"
 import type { GrantStatus, GuideView, Permission } from "../../../host"
 import type { GrantPort } from "../model/grant-port"
 import { PermissionGrantRows } from "./permission-grant-rows"
+import { PermissionGrantsProvider } from "./permission-grants-context"
 
 let root: Root
 let host: HTMLDivElement
@@ -41,12 +42,19 @@ class FakeGrants implements GrantPort {
   }
 }
 
+function rows(needed: readonly Permission[], grants: GrantPort) {
+  return (
+    <PermissionGrantsProvider value={{ offered: needed, grants }}>
+      <PermissionGrantRows />
+    </PermissionGrantsProvider>
+  )
+}
+
 const settle = () => act(() => new Promise<void>((resolve) => setTimeout(resolve, 0)))
 
 const grantedView: GuideView = {
   attempt: 1,
   permission: "screen-recording",
-  takesEffect: "after-relaunch",
   stage: "granted",
   target: "hidden",
   card: null,
@@ -54,27 +62,29 @@ const grantedView: GuideView = {
 }
 
 describe("PermissionGrantRows", () => {
+  it("shows nothing where the host wires no grants, as off macOS", async () => {
+    act(() => root.render(<PermissionGrantRows />))
+    await settle()
+    expect(host.textContent).toBe("")
+  })
+
   it("shows nothing while no feature needs a permission", async () => {
     const grants = new FakeGrants({ "screen-recording": "not-granted" })
-    act(() => root.render(<PermissionGrantRows needed={[]} grants={grants} />))
+    act(() => root.render(rows([], grants)))
     await settle()
     expect(host.textContent).toBe("")
   })
 
   it("shows nothing off macOS", async () => {
     const grants = new FakeGrants({})
-    act(() =>
-      root.render(<PermissionGrantRows needed={["accessibility"]} grants={grants} />),
-    )
+    act(() => root.render(rows(["accessibility"], grants)))
     await settle()
     expect(host.textContent).toBe("")
   })
 
   it("offers Allow for a needed permission and opens the guide", async () => {
     const grants = new FakeGrants({ "screen-recording": "not-granted" })
-    act(() =>
-      root.render(<PermissionGrantRows needed={["screen-recording"]} grants={grants} />),
-    )
+    act(() => root.render(rows(["screen-recording"], grants)))
     await settle()
     expect(host.textContent).toContain("Screen & System Audio Recording")
     expect(host.textContent).toContain("Not allowed")
@@ -88,9 +98,7 @@ describe("PermissionGrantRows", () => {
 
   it("rereads the status once the guide sees the grant", async () => {
     const grants = new FakeGrants({ "screen-recording": "not-granted" })
-    act(() =>
-      root.render(<PermissionGrantRows needed={["screen-recording"]} grants={grants} />),
-    )
+    act(() => root.render(rows(["screen-recording"], grants)))
     await settle()
     grants.statuses = { "screen-recording": "granted" }
     act(() => grants.show(grantedView))

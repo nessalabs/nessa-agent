@@ -15,8 +15,11 @@ Saurav (2026-12-19):
 - Setup asks only for the permissions Nessa needs today. No Screen Recording or
   Accessibility request is added to setup before a feature needs it. The guide
   is reached from Settings › Privacy when a feature needs one of them.
-- Tests never change real macOS permissions. Everything is checked against
-  mocks.
+- Tests never change real macOS permissions. Everything the guide opens or
+  reads (System Settings, the probes, the drag, the windows, the Settings rows'
+  access port) sits behind a port, and tests and previews use fakes.
+- macOS only for now (Saurav, 2026-12-19): it has not been tried on Windows or
+  Linux, so the Settings rows and the guide exist only on macOS.
 - Look: a dark card with a centred near-white chat-bubble pill (the round Nessa
   avatar and "Nessa"), one sentence below it, and no captions or peach accent.
   The whole pill is what follows the cursor.
@@ -28,8 +31,9 @@ Saurav (2026-12-19):
 - macOS takes a drop of the `.app` file URL on these lists. The drag is an
   `NSDraggingSession` started from a synthesized `LeftMouseDragged` event.
 - The Settings window's frame is read from `CGWindowListCopyWindowInfo` every
-  33 ms while the guide is open, and a window missing for under about 0.4 s
-  (Stage Manager moving it) does not count as lost. The list's area is
+  `WATCH_EVERY` while the guide is open, and a window missing for fewer than
+  `LOST_AFTER_MISSES` reads of the same attempt (Stage Manager moving it) does
+  not count as lost. The list's area is
   estimated from that frame.
 - Showing a guide window must not bring Nessa forward: under Stage Manager
   that swaps the stage and pushes Settings aside mid-drag.
@@ -40,21 +44,22 @@ Saurav (2026-12-19):
   The Settings rows render nothing while none is needed.
   Checked by `permissions.test.ts` ("asks for no permission until a feature needs one") and `permission-grant-rows.test.tsx`.
 - **PERMGRANT-002** [model]: In every interleaving of open, drag, drop, probe, settle and close, the guide shown is the latest attempt. A grant needs a probe of that attempt. The target is hot only while dragging over the list. A drop ends only its own drag.
-  Model rules: host-permissions-grant-by-dragging#GuideIsLatest, host-permissions-grant-by-dragging#GrantedHasEvidence, host-permissions-grant-by-dragging#HotOnlyWhileDragging, host-permissions-grant-by-dragging#DroppedOnlyFromItsDrop
+  The windows and the page always end on the latest guide view: a view is handed to the surface inside the same step that made it, so two events racing on different threads cannot leave an older view showing.
+  Model rules: host-permissions-grant-by-dragging#GuideIsLatest, host-permissions-grant-by-dragging#GrantedHasEvidence, host-permissions-grant-by-dragging#HotOnlyWhileDragging, host-permissions-grant-by-dragging#DroppedOnlyFromItsDrop, host-permissions-grant-by-dragging#ShownIsTheLatest
 - **PERMGRANT-003**: Pressing and moving the Nessa pill starts a native drag of the app that carries the pill's own picture, grabbed where it was pressed. The target lights only over the list, a drag reports only into its own attempt, and a drag that cannot start gives the pill back.
-  A Settings window missing for a moment keeps the card and target where they were.
+  A Settings window missing for a moment keeps the card and target where they were, and a tick of an older attempt never counts as a miss for a newer one.
   Checked by the `spec_permgrant_003_*` tests in `src-tauri/src/permission_grant` and `grant-guide.test.tsx`.
 - **PERMGRANT-004**: A grant is shown only once the probe sees it for the current attempt. A stale probe or settle never grants a newer guide. A permission already granted opens nothing.
   Checked by the `spec_permgrant_004_*` tests.
-- **PERMGRANT-005**: The page receives the guide view and permission names in one wire shape.
+- **PERMGRANT-005**: The page receives the guide view in one wire shape that names the permission by its catalog id; the page reads the permission's timing and words from the catalog, not from the wire.
   Checked by the `spec_permgrant_005_*` tests and `permission-grant.test.ts`.
-- **PERMGRANT-006**: Off macOS, opening the guide does nothing and the rows show nothing.
-  Checked by `spec_permgrant_006_off_macos_opening_does_nothing`.
-- **PERMGRANT-007**: Every guided permission comes from one catalog, `protocol/defaults/macos-permissions.json`: its id, the System Settings privacy list it opens, when it takes effect, the native check that reads it, its name and its granted sentence. The host and the page both read that file, so adding a permission is one entry, plus one native check only when no existing check fits. A duplicate id, a pane that is not a `Privacy_` list or an unknown check or timing is refused.
+- **PERMGRANT-006**: The feature is macOS only. Off macOS the window wires no access port, so the Settings rows render nothing even in a guide trial build, and the host's open command does nothing.
+  Checked by `spec_permgrant_006_off_macos_opening_does_nothing`, `permissions.test.ts` ("offers nothing off macOS") and `permission-grant-rows.test.tsx` ("shows nothing where the host wires no grants").
+- **PERMGRANT-007**: Every guided permission comes from one catalog, `protocol/defaults/macos-permissions.json`: its id, the System Settings privacy list it opens, when it takes effect, the native check that reads it, its name and its granted sentence. The host reads the id, list and check; the page reads the id, timing and words. Adding a permission is one entry, plus one native check only when no existing check fits. The host refuses a duplicate id, a pane that is not a `Privacy_` list or an unknown check; the page refuses an entry without its timing or words.
   Checked by the `spec_permgrant_007_*` tests and the catalog tests in `permission-grant.test.ts`.
 
 ## Verification
 
-- TLA+: `docs/state/tla/services/host/permissions/PermissionGrantGuide.tla` (1414 states, 5 invariants). Four negative controls are in `scripts/state-docs/probes/permission-grant-guide.mjs`, and all four are caught.
-- Look: the `permission-guide` coherence screen (`grant-preview.html`) shows every stage, the drag picture and both target states.
-- No PR for this work (Saurav). It is not checked on a real Mac yet.
+- TLA+: `docs/state/tla/services/host/permissions/PermissionGrantGuide.tla` (1414 states, 6 invariants). Five negative controls are in `scripts/state-docs/probes/permission-grant-guide.mjs`, and all five are caught.
+- Look: the `permission-guide` coherence screen (`grant-preview.html`) shows every stage, the drag picture and both target states; `settings-privacy-grants` shows the Settings rows through a fake access port.
+- Tried by hand on Saurav's Mac in a trial build (2026-12-19); not tried on Windows or Linux.

@@ -14,7 +14,6 @@ const TARGETS: readonly GuideTarget[] = ["ready", "hot"]
 const view = (stage: GuideStage, target: GuideTarget = "hidden"): GuideView => ({
   attempt: 1,
   permission: "screen-recording",
-  takesEffect: "after-relaunch",
   stage,
   target,
   card: null,

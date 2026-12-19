@@ -35,9 +35,9 @@ model:
     Close: The person closes the guide.
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-19T09:15:34.767Z
+  date: 2026-12-19T20:28:35.893Z
   config: tla/services/host/permissions/PermissionGrantGuide.cfg
-  modelDigest: faa6362d04a98aa915605ee633218397dc61b2ba8206f103d0057d86d1eae8bd
+  modelDigest: e1cf98a3f137c55d8dd6060a85ff286f46ea0f03cb681be88ac6e3471ba9094c
   states: 1414
   held:
     - GuideIsLatest
@@ -45,6 +45,7 @@ modelCheck:
     - HotOnlyWhileDragging
     - DroppedOnlyFromItsDrop
     - SettleOnlyForADoneGuide
+    - ShownIsTheLatest
   broke: []
   unchecked: []
 ---
@@ -57,6 +58,10 @@ Access opens the right list and floats a small card beside it with a draggable
 Nessa badge. While the badge is in flight a **Drop here** area covers the list.
 macOS makes the grant and, for Screen Recording, asks the person to Quit &
 Reopen. Nessa never calls a grant API and never changes a permission itself.
+
+The feature is macOS only for now: it has not been tried on Windows or Linux.
+Off macOS the window wires no access port, so Settings shows no rows even in a
+guide trial build, and the host's open command does nothing.
 
 No feature needs either permission today, so setup asks for neither and the
 Settings rows stay hidden (`NEEDED_PERMISSIONS` is empty).
@@ -99,15 +104,18 @@ carrying an older attempt, so a probe that was asked for Accessibility cannot
 grant the Screen Recording guide that replaced it, and a settle timer from an
 earlier grant cannot close a newer guide. The session runs the effects the step
 returns (open Settings, watch, settle later) and shows the page only when the
-view changes.
+view changes. It hands that view to the windows and the page inside the same
+locked step that made it, and both deliveries are queued in order, so a drag
+event on the main thread and a watch tick on its own thread can never leave an
+older view showing (`ShownIsTheLatest`).
 
 ## Where the card and the target go
 
-The watch asks every 33 ms where the System Settings window is (the largest
+The watch asks every `WATCH_EVERY` (33 ms) where the System Settings window is (the largest
 window of its owner's process on the main layer) and re-places the card beside
 it, so the card follows a window the person moves. A window missing for fewer
-than 12 asks (about 0.4 s, as when Stage Manager moves Settings between stages)
-is not reported, so the card and target stay where they were instead of
+than `LOST_AFTER_MISSES` asks of the same attempt (about 0.4 s, as when Stage
+Manager moves Settings between stages) is not reported, so the card and target stay where they were instead of
 jumping. The host moves a guide window only when its frame changed and puts it
 on screen without bringing Nessa forward or taking the keyboard. The Drop here area is the list pane: the
 window less its 220-point sidebar and 52-point toolbar, inset by 10 points. It
@@ -129,4 +137,6 @@ already in the list) stayed up forever, which read as broken.
 ## Tests never touch real permissions
 
 Every check runs against fakes of the probe, System Settings, the surface and
-the drag. No test opens System Settings or changes a permission.
+the drag. On the page, the Settings rows take their access port from
+`PermissionGrantsProvider`; tests and the Settings preview (`view=privacy`)
+pass a fake one. No test opens System Settings or changes a permission.

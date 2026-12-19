@@ -1,23 +1,28 @@
 import { useEffect, useRef, useState } from "react"
 import type { GrantStatus, Permission } from "../../../host"
 import { Group, ItemRow } from "../../settings/ui/settings-controls"
-import { hostGrants } from "../adapters/host-grants"
 import type { GrantPort } from "../model/grant-port"
-import { OFFERED_PERMISSIONS, permissionName, statusWords } from "../model/permissions"
+import { permissionName, statusWords } from "../model/permissions"
+import { usePermissionGrants } from "./permission-grants-context"
 
 type Statuses = Readonly<Partial<Record<Permission, GrantStatus>>>
 
-export function PermissionGrantRows({
-  needed = OFFERED_PERMISSIONS,
-  grants = hostGrants,
+export function PermissionGrantRows() {
+  const wired = usePermissionGrants()
+  if (!wired || wired.offered.length === 0) return null
+  return <GrantRows needed={wired.offered} grants={wired.grants} />
+}
+
+function GrantRows({
+  needed,
+  grants,
 }: {
-  needed?: readonly Permission[]
-  grants?: GrantPort
+  needed: readonly Permission[]
+  grants: GrantPort
 }) {
   const [statuses, setStatuses] = useState<Statuses>({})
   const reading = useRef(0)
   useEffect(() => {
-    if (needed.length === 0) return
     let live = true
     const read = () => {
       const round = ++reading.current
@@ -70,14 +75,16 @@ export function PermissionGrantRows({
                 <button
                   type="button"
                   className="settings-button"
-                  onClick={() =>
+                  onClick={() => {
+                    const round = ++reading.current
                     void grants
                       .open(permission)
                       .catch(() => "unreadable" as const)
-                      .then((next) =>
-                        setStatuses((now) => ({ ...now, [permission]: next })),
-                      )
-                  }
+                      .then((next) => {
+                        if (round === reading.current)
+                          setStatuses((now) => ({ ...now, [permission]: next }))
+                      })
+                  }}
                 >
                   Allow…
                 </button>

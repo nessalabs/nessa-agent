@@ -4,39 +4,35 @@ import {
   type GrantStatus,
   type GuideStage,
   type Permission,
-  type TakesEffect,
 } from "../../../host"
 
 export const NEEDED_PERMISSIONS: readonly Permission[] = []
 
-export function offeredPermissions(guideTrial: unknown): readonly Permission[] {
-  return guideTrial === "on" ? PERMISSIONS : NEEDED_PERMISSIONS
+export function offeredPermissions(host: {
+  readonly macos: boolean
+  readonly guideTrial: boolean
+}): readonly Permission[] {
+  if (!host.macos) return []
+  return host.guideTrial ? PERMISSIONS : NEEDED_PERMISSIONS
 }
-
-export const OFFERED_PERMISSIONS = offeredPermissions(
-  import.meta.env.VITE_NESSA_PERMISSION_GUIDE,
-)
 
 export function permissionName(permission: Permission): string {
   return permissionEntry(permission)?.name ?? permission
 }
 
-export function guideSentence(
-  permission: Permission,
-  stage: GuideStage,
-  takesEffect: TakesEffect,
-): string {
+export function guideSentence(permission: Permission, stage: GuideStage): string {
+  const entry = permissionEntry(permission)
   switch (stage) {
     case "waiting":
       return "Drag Nessa into the list above"
     case "dragging":
       return "Drop it on the list"
     case "dropped":
-      return takesEffect === "after-relaunch"
+      return entry?.takesEffect === "after-relaunch"
         ? "Added. macOS may ask to reopen Nessa"
         : "Added. Switch Nessa on if it's off"
     case "granted":
-      return permissionEntry(permission)?.granted ?? "Allowed"
+      return entry?.granted ?? "Allowed"
   }
 }
 

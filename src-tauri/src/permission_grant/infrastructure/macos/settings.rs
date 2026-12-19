@@ -69,7 +69,7 @@ fn windows() -> Option<Retained<NSArray<WindowEntry>>> {
 
 impl SystemSettings for Settings {
     fn open(&self, permission: Permission) -> Result<(), SettingsFailure> {
-        let address = NSString::from_str(&permission.settings_url());
+        let address = NSString::from_str(&super::super::catalog::settings_url(permission));
         let url = NSURL::URLWithString(&address).ok_or(SettingsFailure::Refused)?;
         let opened = on_main(&self.app, move |_| {
             NSWorkspace::sharedWorkspace().openURL(&url)

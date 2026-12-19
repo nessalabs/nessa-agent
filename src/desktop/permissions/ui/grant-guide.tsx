@@ -52,7 +52,7 @@ export function GuideCard({
 }) {
   const pressed = useRef<{ x: number; y: number; inX: number; inY: number } | null>(null)
   const settles = useSettle(view.stage)
-  const sentence = guideSentence(view.permission, view.stage, view.takesEffect)
+  const sentence = guideSentence(view.permission, view.stage)
   const draggable = view.stage === "waiting" || view.stage === "dropped"
   const moved = (event: ReactPointerEvent<HTMLElement>) => {
     const from = pressed.current

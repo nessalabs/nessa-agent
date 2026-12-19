@@ -16,7 +16,7 @@ pub(crate) const SETTLE_AFTER: Duration = Duration::from_millis(1100);
 struct Shown {
     guide: GrantGuide,
     view: Option<GuideView>,
-    settings_misses: u32,
+    settings_misses: (Attempt, u32),
 }
 
 pub(crate) struct GrantSession {
@@ -39,7 +39,7 @@ impl GrantSession {
             shown: Mutex::new(Shown {
                 guide: GrantGuide::default(),
                 view: None,
-                settings_misses: 0,
+                settings_misses: (Attempt::default(), 0),
             }),
             probe,
             settings,
@@ -67,7 +67,6 @@ impl GrantSession {
         if status == GrantStatus::NotApplicable {
             return status;
         }
-        self.lock().settings_misses = 0;
         self.dispatch(Event::Open {
             permission,
             already_granted: status == GrantStatus::Granted,
@@ -127,7 +126,7 @@ impl GrantSession {
             Guide::Closed | Guide::Granted { .. } => return false,
         };
         let window = self.settings.window();
-        if self.reports_settings(window.is_none()) {
+        if self.reports_settings(attempt, window.is_none()) {
             self.dispatch(Event::SettingsSeen { attempt, window });
         }
         let granted = self.probe.status(permission) == GrantStatus::Granted;
@@ -135,14 +134,20 @@ impl GrantSession {
         true
     }
 
-    fn reports_settings(&self, missing: bool) -> bool {
+    fn reports_settings(&self, attempt: Attempt, missing: bool) -> bool {
         let mut shown = self.lock();
-        shown.settings_misses = if missing {
-            shown.settings_misses.saturating_add(1)
-        } else {
-            0
-        };
-        !missing || shown.settings_misses >= LOST_AFTER_MISSES
+        let current = matches!(
+            shown.guide.guide(),
+            Guide::Guiding(guiding) if guiding.attempt == attempt
+        );
+        if !current {
+            return false;
+        }
+        let (counted, misses) = shown.settings_misses;
+        let before = if counted == attempt { misses } else { 0 };
+        let misses = if missing { before.saturating_add(1) } else { 0 };
+        shown.settings_misses = (attempt, misses);
+        !missing || misses >= LOST_AFTER_MISSES
     }
 
     fn lock(&self) -> std::sync::MutexGuard<'_, Shown> {
@@ -152,20 +157,17 @@ impl GrantSession {
     }
 
     fn dispatch(&self, event: Event) {
-        let (effects, changed) = {
+        let effects = {
             let mut shown = self.lock();
             let (guide, effects) = shown.guide.apply(event);
             let next = view(guide.guide());
-            let changed = (next != shown.view).then_some(next);
             shown.guide = guide;
-            if let Some(next) = changed {
+            if next != shown.view {
                 shown.view = next;
+                self.surface.show(next);
             }
-            (effects, changed)
+            effects
         };
-        if let Some(next) = changed {
-            self.surface.show(next);
-        }
         for effect in effects {
             self.run(effect);
         }
@@ -175,8 +177,11 @@ impl GrantSession {
         match effect {
             Effect::OpenSettings { permission, .. } => {
                 if let Err(failure) = self.settings.open(permission) {
-                    eprintln!(
-                        "[nessa] could not open System Settings for {permission:?}: {failure:?}"
+                    tracing::warn!(
+                        target: "nessa.permission_grant",
+                        permission = permission.id(),
+                        ?failure,
+                        "could not open System Settings"
                     );
                 }
             }
@@ -388,6 +393,21 @@ mod tests {
         assert_eq!(shown.stage, Stage::Waiting);
         assert_eq!(shown.target, Target::Hidden);
         assert!(shown.card.is_some());
+    }
+
+    #[test]
+    fn spec_permgrant_003_an_old_attempts_misses_never_count_for_a_new_one() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        let old = world.session.begin_drag().unwrap();
+        world.session.drag_ended(old, false);
+        world.session.open(samples::SCREEN_RECORDING);
+        for _ in 0..super::LOST_AFTER_MISSES {
+            assert!(!world.session.reports_settings(old, true));
+        }
+        let current = world.session.begin_drag().unwrap();
+        assert_ne!(current, old);
+        assert!(!world.session.reports_settings(current, true));
     }
 
     #[test]

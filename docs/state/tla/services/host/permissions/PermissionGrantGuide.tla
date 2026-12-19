@@ -3,14 +3,17 @@ EXTENDS Naturals, FiniteSets, TLC
 
 CONSTANTS Perms, MaxAttempt, MaxInFlight
 
-VARIABLES latest, guide, granted, inFlight, drag, evidence, drops
+VARIABLES latest, guide, granted, inFlight, drag, evidence, drops, shown
 vars == <<latest, guide, granted, inFlight, drag, evidence, drops>>
+all == <<vars, shown>>
 
 Closed == [st |-> "Closed", attempt |-> 0, perm |-> "none", hand |-> "Resting", settings |-> FALSE, over |-> FALSE]
 NoDrag == [of |-> 0, perm |-> "none"]
 
 Guiding(a, p) == [st |-> "Guiding", attempt |-> a, perm |-> p, hand |-> "Resting", settings |-> FALSE, over |-> FALSE]
 Granted(a, p) == [st |-> "Granted", attempt |-> a, perm |-> p, hand |-> "Resting", settings |-> FALSE, over |-> FALSE]
+
+View(g) == <<g.st, g.attempt, g.hand, g.over>>
 
 Init ==
   /\ latest = 0
@@ -20,6 +23,7 @@ Init ==
   /\ drag = NoDrag
   /\ evidence = {}
   /\ drops = {}
+  /\ shown = View(Closed)
 
 Current(a) == guide.st = "Guiding" /\ guide.attempt = a
 
@@ -114,7 +118,11 @@ Next ==
   \/ \E p \in Perms : Revoke(p)
   \/ Close
 
-Spec == Init /\ [][Next]_vars
+Commit ==
+  /\ Next
+  /\ shown' = View(guide')
+
+Spec == Init /\ [][Commit]_all
 
 Sym == Permutations(Perms)
 
@@ -123,4 +131,5 @@ GrantedHasEvidence == guide.st = "Granted" => guide.attempt \in evidence
 HotOnlyWhileDragging == guide.over => guide.st = "Guiding" /\ guide.hand = "Dragging" /\ guide.settings
 DroppedOnlyFromItsDrop == guide.hand = "Dropped" => guide.st = "Guiding" /\ guide.attempt \in drops
 SettleOnlyForADoneGuide == \A m \in inFlight : m.kind = "settle" => m.attempt \in evidence \cup drops
+ShownIsTheLatest == shown = View(guide)
 ====

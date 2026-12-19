@@ -10,6 +10,17 @@ const document = "host-permissions-grant-by-dragging"
 export const probes = [
   {
     document,
+    name: "Leave the surface on an old view after the guide moves on",
+    expectedRules: ["ShownIsTheLatest"],
+    mutate: (spec) =>
+      replaceExactlyOnce(
+        spec,
+        "  /\\ shown' = View(guide')\n",
+        "  /\\ UNCHANGED shown\n",
+      ),
+  },
+  {
+    document,
     name: "Let a stale probe answer grant the newer guide",
     expectedRules: ["GrantedHasEvidence"],
     mutate: (spec) =>
