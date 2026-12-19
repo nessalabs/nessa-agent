@@ -240,7 +240,10 @@ fn snapshot(role: MembershipRole, status: MembershipStatus, grants: Vec<Grant>) 
             revocation: None,
             credential,
             membership,
-            principal_kind: nessa_auth::domain::PrincipalKind::Human, standing: nessa_auth::application::ports::PersonStanding::Active, view_revision: None, revision,
+            principal_kind: nessa_auth::domain::PrincipalKind::Human,
+            standing: nessa_auth::application::ports::PersonStanding::Active,
+            view_revision: None,
+            revision,
             origin,
         }
     }

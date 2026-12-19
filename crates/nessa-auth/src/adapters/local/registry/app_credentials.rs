@@ -267,7 +267,7 @@ impl AppCredentials for LocalCredentialStore {
                     return Err(AccessError::InvalidCredential);
                 };
                 check_secret(verifier, &secret)?;
-                scoped_snapshot(registry, stored)
+                scoped_snapshot(registry, stored, self.current_standings().as_deref())
             })
         })
     }
@@ -280,7 +280,7 @@ impl AppCredentials for LocalCredentialStore {
                     .iter()
                     .find(|entry| entry.metadata.id == id.as_str())
                     .ok_or(AccessError::InvalidCredential)?;
-                scoped_snapshot(registry, stored)
+                scoped_snapshot(registry, stored, self.current_standings().as_deref())
             })
         })
     }
@@ -289,8 +289,9 @@ impl AppCredentials for LocalCredentialStore {
 fn scoped_snapshot(
     registry: &Registry,
     stored: &StoredCredential,
+    standings: Option<&dyn crate::application::ports::PersonStandings>,
 ) -> Result<AppCredentialSnapshot, AccessError> {
-    let access = access_snapshot(registry, stored, None)?;
+    let access = access_snapshot(registry, stored, standings)?;
     let binding = approved_app_binding(registry, stored, &access)?;
     Ok(AppCredentialSnapshot { access, binding })
 }
@@ -377,7 +378,8 @@ pub(super) fn check_app_registration(
         if !matches!(stored.verifier, StoredProof::App(_)) {
             return Err(LocalStoreError::Conflict);
         }
-        let snapshot = access_snapshot(registry, stored, None).map_err(|_| LocalStoreError::Corrupt)?;
+        let snapshot =
+            access_snapshot(registry, stored, None).map_err(|_| LocalStoreError::Corrupt)?;
         let binding = approved_app_binding(registry, stored, &snapshot)
             .map_err(|_| LocalStoreError::Corrupt)?;
         if binding.app().as_str() != scope.app_id

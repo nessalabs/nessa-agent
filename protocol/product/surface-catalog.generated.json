@@ -1992,6 +1992,13 @@
       "destructive": false
     },
     {
+      "name": "enterprise.person.rename",
+      "params": "EnterprisePersonRenameParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "org.policy.get",
       "params": null,
       "grant": "conversation.write",

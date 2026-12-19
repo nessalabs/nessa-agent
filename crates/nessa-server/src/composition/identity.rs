@@ -11,7 +11,7 @@ use nessa_auth::adapters::oidc::{
     default_name_claims, EmailTrust, JsonFetch, OidcSettings, OidcVerifier, Tenancy,
 };
 use nessa_auth::adapters::workos::{ApiAnswer, WorkosApi, WorkosDirectory, WorkosSettings};
-use nessa_auth::application::directory_feed::{DirectoryFeed, FollowDirectory};
+use nessa_auth::application::directory_feed::DirectoryFeed;
 use nessa_auth::application::hosted_people::{HostedPeople, HostedPeopleError, MemberManagement};
 use nessa_auth::application::identity_verifier::{
     EitherCredential, HostedCredentials, IdentityVerifier, ListingNudge, MembershipSource,
@@ -67,15 +67,16 @@ async fn rest(interval: Duration, nudge: Option<&FollowNudge>) {
     }
 }
 
-/// What composition wires in for a hosted organization gateway.
 pub(super) struct HostedSignIn {
     pub descriptor: SignInDescriptor,
     pub verifier: Arc<dyn CredentialVerifier>,
+    hosted: Arc<HostedCredentials>,
     follow: Option<Follow>,
     source: MembershipSource,
     managed: Option<Arc<dyn MemberManagement>>,
     first_admin: Option<NormalizedEmail>,
     organization: String,
+    client_id: String,
     members: Arc<LocalCredentialStore>,
     epoch: u64,
     caught_up: Arc<AtomicBool>,
@@ -346,19 +347,33 @@ impl HostedSignIn {
                 .and_then(|follow| follow.nudge.clone())
                 .map(|nudge| nudge as Arc<dyn ListingNudge>),
             caught_up: caught_up.clone(),
+            enterprise: std::sync::RwLock::new(None),
+            client_id: settings.client_id().to_owned(),
         });
         Ok(Self {
             descriptor,
-            verifier: Arc::new(EitherCredential { own, hosted }),
+            verifier: Arc::new(EitherCredential {
+                own,
+                hosted: hosted.clone(),
+            }),
+            hosted,
             follow,
             source,
             managed,
             first_admin,
             organization: settings.organization().to_owned(),
+            client_id: settings.client_id().to_owned(),
             members,
             epoch,
             caught_up,
         })
+    }
+
+    pub(super) fn set_enterprise(
+        &self,
+        enterprise: Arc<dyn nessa_auth::application::identity_verifier::EnterpriseSignIn>,
+    ) {
+        self.hosted.set_enterprise(enterprise);
     }
 
     pub(super) fn people(&self) -> HostedPeopleRoutes {
@@ -401,53 +416,242 @@ impl HostedSignIn {
         }
     }
 
-    pub(super) fn follow(&self, scheduler: &dyn Scheduler, clock: Arc<dyn Clock>) {
+    pub(super) fn follow_enterprise(
+        &self,
+        scheduler: &dyn Scheduler,
+        clock: Arc<dyn Clock>,
+        enterprise_id: nessa_enterprise::domain::EnterpriseId,
+        sync: Arc<dyn nessa_enterprise::application::EnterpriseDirectorySync>,
+        link: Arc<nessa_gateway::enterprise::application::EnterpriseLink>,
+        initial_cursor: Option<String>,
+    ) {
         let Some(follow) = &self.follow else {
             return;
         };
         let feed = follow.feed.clone();
         let interval = follow.interval;
         let nudge = follow.nudge.clone();
-        let members = self.members.clone();
         let organization = self.organization.clone();
-        let epoch = self.epoch;
+        let client_id = self.client_id.clone();
         let caught_up = self.caught_up.clone();
         scheduler.spawn(
             "directory_feed",
             Box::pin(async move {
+                use nessa_auth::application::directory_feed::{
+                    DirectoryRead, FeedCursor, MembershipChange,
+                };
+                use nessa_auth::application::identity_verifier::ExternalRole;
+                use nessa_enterprise::application::{
+                    DirectoryPersonFact, DirectoryResyncPerson, StoreAnswer,
+                };
+                use nessa_enterprise::domain::{
+                    Binding, ClientId, FeedCursor as EnterpriseCursor, Issuer, Milliseconds,
+                    ProviderRole, Subject, VerifiedEmail,
+                };
+                let mut cursor: Option<FeedCursor> =
+                    initial_cursor.and_then(|raw| FeedCursor::new(raw).ok());
+                let mut takeover_marked = false;
+                let role_of = |role: ExternalRole| match role {
+                    ExternalRole::Admin => ProviderRole::Admin,
+                    ExternalRole::Member => ProviderRole::Member,
+                };
                 loop {
-                    let poll = FollowDirectory {
-                        feed: feed.as_ref(),
-                        members: members.as_ref(),
-                        organization: &organization,
-                        epoch,
-                    }
-                    .poll(clock.unix_seconds())
-                    .await;
-                    let mut more = false;
-                    match poll {
-                        Ok(report) => {
-                            more = report.applied > 0 || report.resynced;
-                            if report.applied > 0 || report.resynced {
-                                tracing::info!(
-                                    applied = report.applied,
-                                    resynced = report.resynced,
-                                    "directory facts applied"
-                                );
+                    if !takeover_marked {
+                        match sync.set_caught_up(&enterprise_id, false).await {
+                            StoreAnswer::Committed(_) | StoreAnswer::Unchanged => {
+                                takeover_marked = true;
+                                let _ = link.refresh().await;
                             }
-                            if report.refused.is_none()
-                                && report.applied == 0
-                                && !report.resynced
-                                && !caught_up.swap(true, Ordering::AcqRel)
-                            {
-                                tracing::info!(
-                                    "directory feed caught up; admitting hosted sign-ins"
+                            other => {
+                                tracing::warn!(
+                                    ?other,
+                                    "enterprise directory takeover was not recorded"
                                 );
+                                rest(interval, nudge.as_deref()).await;
+                                continue;
+                            }
+                        }
+                    }
+                    let mut more = false;
+                    let mut updated = false;
+                    match feed.read(cursor.as_ref()).await {
+                        Ok(DirectoryRead::Facts(facts)) => {
+                            let mut failed = false;
+                            for fact in facts {
+                                if fact.organization != organization {
+                                    cursor = Some(fact.cursor);
+                                    more = true;
+                                    continue;
+                                }
+                                let (Ok(issuer), Ok(client), Ok(subject)) = (
+                                    Issuer::new(fact.issuer.as_str()),
+                                    ClientId::new(client_id.as_str()),
+                                    Subject::new(fact.subject.as_str()),
+                                ) else {
+                                    continue;
+                                };
+                                let (listed, provider_role) = match fact.change {
+                                    MembershipChange::Active(role) => (true, Some(role_of(role))),
+                                    MembershipChange::Removed => (false, None),
+                                };
+                                let email = fact
+                                    .profile
+                                    .email
+                                    .as_ref()
+                                    .and_then(|email| VerifiedEmail::parse(email.as_str()).ok());
+                                let display_name = fact
+                                    .profile
+                                    .display_name
+                                    .as_deref()
+                                    .and_then(|name| nessa_auth::domain::PersonName::new(name).ok())
+                                    .or_else(|| {
+                                        nessa_auth::domain::PersonName::new(fact.subject.as_str())
+                                            .ok()
+                                    })
+                                    .unwrap_or_else(|| {
+                                        nessa_auth::domain::PersonName::new("Member")
+                                            .expect("static fallback name is valid")
+                                    });
+                                let next_cursor = EnterpriseCursor::new(fact.cursor.as_str()).ok();
+                                match sync
+                                    .sync_person(
+                                        &enterprise_id,
+                                        DirectoryPersonFact {
+                                            binding: Binding {
+                                                issuer,
+                                                client,
+                                                subject,
+                                            },
+                                            listed,
+                                            provider_role,
+                                            email,
+                                            display_name,
+                                        },
+                                        next_cursor,
+                                    )
+                                    .await
+                                {
+                                    StoreAnswer::Committed(_) => {
+                                        cursor = Some(fact.cursor);
+                                        more = true;
+                                        updated = true;
+                                    }
+                                    StoreAnswer::Unchanged => {
+                                        cursor = Some(fact.cursor);
+                                        more = true;
+                                    }
+                                    other => {
+                                        tracing::warn!(
+                                            ?other,
+                                            "enterprise directory sync fact was not applied"
+                                        );
+                                        failed = true;
+                                        break;
+                                    }
+                                }
+                            }
+                            if !more && !failed && !caught_up.load(Ordering::Acquire) {
+                                match sync.set_caught_up(&enterprise_id, true).await {
+                                    StoreAnswer::Committed(_) | StoreAnswer::Unchanged => {
+                                        caught_up.store(true, Ordering::Release);
+                                        updated = true;
+                                        tracing::info!(
+                                            "enterprise directory feed caught up; admitting hosted sign-ins"
+                                        );
+                                    }
+                                    other => {
+                                        tracing::warn!(
+                                            ?other,
+                                            "enterprise directory catch-up was not recorded"
+                                        );
+                                    }
+                                }
+                            }
+                        }
+                        Ok(DirectoryRead::CursorExpired) => {
+                            let now = clock.unix_seconds();
+                            match feed.snapshot(&organization, now).await {
+                                Ok(snapshot) => {
+                                    let mut listed = Vec::with_capacity(snapshot.members.len());
+                                    for member in snapshot.members {
+                                        let (Ok(issuer), Ok(client), Ok(subject)) = (
+                                            Issuer::new(snapshot.issuer.as_str()),
+                                            ClientId::new(client_id.as_str()),
+                                            Subject::new(member.subject.as_str()),
+                                        ) else {
+                                            continue;
+                                        };
+                                        let email = member.profile.email.as_ref().and_then(
+                                            |email| VerifiedEmail::parse(email.as_str()).ok(),
+                                        );
+                                        let display_name = member
+                                            .profile
+                                            .display_name
+                                            .as_deref()
+                                            .and_then(|name| {
+                                                nessa_auth::domain::PersonName::new(name).ok()
+                                            })
+                                            .or_else(|| {
+                                                nessa_auth::domain::PersonName::new(
+                                                    member.subject.as_str(),
+                                                )
+                                                .ok()
+                                            })
+                                            .unwrap_or_else(|| {
+                                                nessa_auth::domain::PersonName::new("Member")
+                                                    .expect("static fallback name is valid")
+                                            });
+                                        listed.push(DirectoryResyncPerson {
+                                            binding: Binding {
+                                                issuer,
+                                                client,
+                                                subject,
+                                            },
+                                            provider_role: Some(role_of(member.role)),
+                                            email,
+                                            display_name,
+                                        });
+                                    }
+                                    let next_cursor = snapshot
+                                        .cursor
+                                        .as_ref()
+                                        .and_then(|c| EnterpriseCursor::new(c.as_str()).ok());
+                                    let taken_at_ms =
+                                        Milliseconds::new(snapshot.taken_at.saturating_mul(1_000))
+                                            .unwrap_or_else(|_| {
+                                                Milliseconds::new(1).expect("1ms valid")
+                                            });
+                                    match sync
+                                        .resync(&enterprise_id, listed, next_cursor, taken_at_ms)
+                                        .await
+                                    {
+                                        StoreAnswer::Committed(_) | StoreAnswer::Unchanged => {
+                                            cursor = snapshot.cursor;
+                                            more = true;
+                                            updated = true;
+                                        }
+                                        other => {
+                                            tracing::warn!(
+                                                ?other,
+                                                "enterprise directory resync was not applied"
+                                            );
+                                        }
+                                    }
+                                }
+                                Err(error) => {
+                                    tracing::warn!(
+                                        ?error,
+                                        "the directory snapshot could not be read"
+                                    );
+                                }
                             }
                         }
                         Err(error) => {
-                            tracing::warn!(?error, "the directory feed could not be read")
+                            tracing::warn!(?error, "the directory feed could not be read");
                         }
+                    }
+                    if updated {
+                        let _ = link.refresh().await;
                     }
                     if !more {
                         rest(interval, nudge.as_deref()).await;

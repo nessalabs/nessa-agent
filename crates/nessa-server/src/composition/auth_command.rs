@@ -163,8 +163,9 @@ pub(super) fn execute_with_leader(
             .first()
             .map(|grant| grant.resource.id.as_str())
             .unwrap_or("local");
-        let owner_person = nessa_enterprise::domain::PersonId::new(outcome.metadata.principal_id.as_str())
-            .map_err(|error| RunError::Agent(format!("owner person id: {error}")))?;
+        let owner_person =
+            nessa_enterprise::domain::PersonId::new(outcome.metadata.principal_id.as_str())
+                .map_err(|error| RunError::Agent(format!("owner person id: {error}")))?;
         let owner_name = super::account_name::account_name();
         let data_root = directory.parent().unwrap_or(&directory);
         let bind_fut = async {

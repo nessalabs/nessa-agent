@@ -564,6 +564,21 @@
             "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES"
           },
           "description": "The enterprise person ids of the enterprise admins, for enterprise.admins.set."
+        },
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES",
+          "description": "The enterprise person id, for enterprise.person.rename."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-whole": "crates/nessa-auth/src/domain/person_name.rs#MAX_PERSON_NAME_CHARS",
+          "description": "The person's new display name, for enterprise.person.rename."
         }
       }
     },
@@ -581,7 +596,8 @@
             "enterprise.removeOrg",
             "enterprise.setPolicy",
             "enterprise.setIdentity",
-            "enterprise.admins.set"
+            "enterprise.admins.set",
+            "enterprise.person.rename"
           ],
           "description": "The enterprise admin method to prepare."
         },
@@ -826,6 +842,43 @@
             "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES"
           },
           "description": "The enterprise person ids of the enterprise admins."
+        },
+        "expectedRevision": {
+          "type": "integer",
+          "minimum": 1,
+          "maximum": 9007199254740991,
+          "description": "The enterprise revision the change must commit against."
+        },
+        "idToken": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 8192,
+          "x-utf8MaxBytes": 8192,
+          "x-whole": "crates/nessa-enterprise/src/infrastructure/wire.rs#MAX_SESSION_BYTES",
+          "description": "The OIDC ID token proving the admin's intent in a served enterprise."
+        }
+      }
+    },
+    "EnterprisePersonRenameParams": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["person", "displayName", "expectedRevision"],
+      "description": "Rename a person at the enterprise.",
+      "properties": {
+        "person": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 128,
+          "x-utf8MaxBytes": 128,
+          "x-whole": "crates/nessa-enterprise/src/domain/values.rs#MAX_ID_BYTES",
+          "description": "The enterprise person id to rename."
+        },
+        "displayName": {
+          "type": "string",
+          "minLength": 1,
+          "maxLength": 64,
+          "x-whole": "crates/nessa-auth/src/domain/person_name.rs#MAX_PERSON_NAME_CHARS",
+          "description": "The person's new display name."
         },
         "expectedRevision": {
           "type": "integer",
@@ -1408,7 +1461,7 @@
           "x-whole": "scripts/generate-product-protocol.mjs#readyMethods.length",
           "type": "array",
           "items": { "type": "string" },
-          "maxItems": 342,
+          "maxItems": 343,
           "description": "Registered product methods; permission is checked for every command."
         }
       },

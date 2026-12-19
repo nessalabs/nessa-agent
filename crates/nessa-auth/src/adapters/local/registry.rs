@@ -3630,6 +3630,7 @@ mod tests {
                 source: MembershipSource::Token,
                 epoch: 2,
                 at: 100,
+                enterprise_person: None,
             },
         ))
         .unwrap();

@@ -85,7 +85,10 @@ async fn context(owner: &str, membership: &str, credential: &str, audience: &str
             revocation: None,
             credential,
             membership,
-            principal_kind: nessa_auth::domain::PrincipalKind::Human, standing: nessa_auth::application::ports::PersonStanding::Active, view_revision: None, revision,
+            principal_kind: nessa_auth::domain::PrincipalKind::Human,
+            standing: nessa_auth::application::ports::PersonStanding::Active,
+            view_revision: None,
+            revision,
             origin,
         }
     });

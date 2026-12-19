@@ -58,6 +58,7 @@ impl Listing {
             epoch,
             source: MembershipSource::Listing,
             at: NOW,
+            enterprise_person: None,
         };
         self.fresh
             .store

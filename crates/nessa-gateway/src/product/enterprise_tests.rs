@@ -98,6 +98,8 @@ fn prepare_change_accepts_each_admin_method_and_rejects_extraneous_fields() {
         policy: None,
         identity: None,
         admins: None,
+        person: None,
+        display_name: None,
     };
 
     let invite_payload = EnterprisePrepareAdminPayload {

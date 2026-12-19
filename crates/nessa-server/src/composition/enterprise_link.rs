@@ -5,7 +5,7 @@ use nessa_auth::application::ports::Clock;
 use nessa_auth::domain::{pairing::DeviceKey, OrganizationId, PersonName, PrincipalId};
 use nessa_enterprise::application::{
     Authority, AuthorityCalls, AuthorityDirectorySync, EnterpriseDirectorySync, EnterpriseFeed,
-    EnterpriseIdSource, EnterpriseStore, SignedViewCheck, StoreAnswer,
+    EnterpriseStore, SignedViewCheck, StoreAnswer,
 };
 use nessa_enterprise::domain::{
     Actor, Binding, Change, ClientId, EnterpriseId, EnterpriseRecord, Issuer, MembershipSource,
@@ -33,6 +33,7 @@ pub(super) struct OfOneLink {
     pub link: Arc<EnterpriseLink>,
     pub admin_relay: Arc<dyn nessa_enterprise::application::AuthorityAdmin>,
     pub directory_sync: Option<Arc<dyn EnterpriseDirectorySync>>,
+    pub initial_directory_cursor: Option<String>,
 }
 
 pub(super) struct OfOne<'a> {
@@ -298,6 +299,11 @@ where
     let directory_sync: Arc<dyn EnterpriseDirectorySync> =
         Arc::new(AuthorityDirectorySync::new(authority, ids.clone()));
     let enterprise_id = record.id().clone();
+    let initial_directory_cursor = record
+        .directory()
+        .cursor
+        .as_ref()
+        .map(|cursor| cursor.as_str().to_owned());
     let calls = Arc::new(AuthorityCalls::in_process(
         store.clone(),
         store,
@@ -340,6 +346,7 @@ where
         link,
         admin_relay,
         directory_sync: Some(directory_sync),
+        initial_directory_cursor,
     })
 }
 
@@ -424,6 +431,7 @@ pub(super) async fn of_one(
                 link,
                 admin_relay: client,
                 directory_sync: None,
+                initial_directory_cursor: None,
             });
         }
     }
@@ -707,6 +715,7 @@ mod tests {
     use nessa_deployment::application::{
         IdentityUnavailable, WorkloadCredentials, WorkloadIdentity,
     };
+    use nessa_enterprise::application::EnterpriseIdSource;
     use nessa_enterprise::domain::{
         AuthorityAddress, EnterpriseId, EnterpriseName, InviteId, InviteToken, Milliseconds,
         OrgKeys, OrgName,
@@ -909,8 +918,8 @@ mod tests {
                     hosted,
                     gateway: "gw-1",
                     clock: self.clock.clone(),
-            registry_members: &[],
-        },
+                    registry_members: &[],
+                },
                 self.open_record(leader),
                 self.open_signer(leader),
                 self.open_link(leader),
@@ -1103,5 +1112,39 @@ mod tests {
         assert_eq!(view.identity().issuer.as_str(), "https://new-idp.example");
         assert_eq!(view.identity().client.as_str(), "client-2");
         let _ = l2.release().await;
+    }
+
+    #[tokio::test]
+    async fn spec_entid_011_missing_member_refused() {
+        let fx = DurableFixture::new();
+        let l1 = fx.lead().await;
+        let first = fx.start_with_hosted(&l1, None).await.unwrap();
+        drop(first);
+        let _ = l1.release().await;
+
+        let l2 = fx.lead().await;
+        let missing = PrincipalId::new("pe_missing_member_from_record").unwrap();
+        let store = fx.open_record(&l2);
+        let signer = fx.open_signer(&l2);
+        let link_store = fx.open_link(&l2);
+        let err = durable_of_one_with_stores(
+            OfOne {
+                organization: &fx.org,
+                organization_name: Some("Solo"),
+                key: fx.key,
+                hosted: None,
+                gateway: "gw-local",
+                clock: fx.clock.clone(),
+                registry_members: std::slice::from_ref(&missing),
+            },
+            store,
+            signer,
+            link_store,
+        )
+        .await
+        .err()
+        .unwrap();
+        let _ = l2.release().await;
+        assert_eq!(err, OfOneStartError::MissingMember { person: missing });
     }
 }

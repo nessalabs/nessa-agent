@@ -81,6 +81,7 @@ fn sign_in_as(
         epoch,
         source: MembershipSource::Roster,
         at,
+        enterprise_person: None,
     };
     match ready(store.admit(who, &AudienceId::new("gateway-1").unwrap(), &admission))? {
         Admitted::Credential(credential) => Ok(credential),

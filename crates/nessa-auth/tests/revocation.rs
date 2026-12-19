@@ -282,7 +282,10 @@ fn synthetic() -> (AccessSnapshot, CredentialTransitionDto) {
             MembershipRole::Admin,
             MembershipStatus::Active,
         ),
-        principal_kind: nessa_auth::domain::PrincipalKind::Human, standing: nessa_auth::application::ports::PersonStanding::Active, view_revision: None, revision: 2,
+        principal_kind: nessa_auth::domain::PrincipalKind::Human,
+        standing: nessa_auth::application::ports::PersonStanding::Active,
+        view_revision: None,
+        revision: 2,
     };
     (snapshot, record)
 }

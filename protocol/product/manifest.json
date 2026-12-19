@@ -1855,6 +1855,12 @@
       "lane": "requests",
       "result": "EnterpriseRevisionResult"
     },
+    "enterprise.person.rename": {
+      "params": "EnterprisePersonRenameParams",
+      "grant": "conversation.write",
+      "lane": "requests",
+      "result": "EnterpriseRevisionResult"
+    },
     "org.policy.get": {
       "params": null,
       "grant": "conversation.write",

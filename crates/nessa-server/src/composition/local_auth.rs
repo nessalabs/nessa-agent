@@ -960,7 +960,6 @@ pub(super) async fn product_state(
             .await
             .map_err(setup_error)?;
         product = product.with_hosted_sign_in(hosted.descriptor.clone(), hosted.people());
-        hosted.follow(leader.scheduler().as_ref(), Arc::new(SystemClock));
     }
     product = product.with_session_journal(session_journal);
     if let Some(ledger) = ledger {
@@ -1169,14 +1168,15 @@ pub(super) async fn product_state(
                     &organization,
                 )
                 .await
-                .map(|snapshot| {
-                    snapshot
-                        .people
-                        .into_iter()
-                        .map(|person| person.principal)
-                        .collect()
-                })
-                .unwrap_or_default();
+                .map_err(|error| {
+                    RunError::Agent(format!(
+                        "organization registry snapshot unavailable at startup: {error:?}"
+                    ))
+                })?
+                .people
+                .into_iter()
+                .map(|person| person.principal)
+                .collect();
             let enterprise = super::enterprise_link::of_one(
                 super::enterprise_link::OfOne {
                     organization: &organization,
@@ -1198,6 +1198,23 @@ pub(super) async fn product_state(
                     enterprise.link.cache().clone(),
                 ),
             ));
+            if let Some(hosted) = &hosted {
+                hosted.set_enterprise(Arc::new(
+                    nessa_gateway::enterprise::application::EnterpriseLinkSignIn::new(
+                        enterprise.link.clone(),
+                    ),
+                ));
+                if let Some(directory_sync) = enterprise.directory_sync {
+                    hosted.follow_enterprise(
+                        leader.scheduler().as_ref(),
+                        Arc::new(SystemClock),
+                        enterprise.enterprise_id.clone(),
+                        directory_sync,
+                        enterprise.link.clone(),
+                        enterprise.initial_directory_cursor.clone(),
+                    );
+                }
+            }
             leader.scheduler().spawn(
                 "enterprise_view",
                 Box::pin(nessa_gateway::enterprise::application::keep_fresh(
@@ -1218,6 +1235,12 @@ pub(super) async fn product_state(
                     product.clock.clone(),
                 )
             });
+            product = product.with_people(Arc::new(
+                nessa_gateway::enterprise::application::ViewCachePersonNames::new(
+                    enterprise.link.cache().clone(),
+                    org_registry.clone(),
+                ),
+            ));
             product = product.with_enterprise(Arc::new(
                 nessa_gateway::enterprise::application::LinkedOrganization {
                     link: enterprise.link,

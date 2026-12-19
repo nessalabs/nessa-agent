@@ -538,7 +538,10 @@ mod tests {
                     revocation: None,
                     credential,
                     membership,
-                    principal_kind: crate::domain::PrincipalKind::Human, standing: crate::application::ports::PersonStanding::Active, view_revision: None, revision,
+                    principal_kind: crate::domain::PrincipalKind::Human,
+                    standing: crate::application::ports::PersonStanding::Active,
+                    view_revision: None,
+                    revision,
                     origin,
                 }
             },

@@ -1388,6 +1388,7 @@ async fn serve_authenticated<S>(
     tokio::pin!(expiry);
     let mut guest_changes = guest_changes(&state, &session);
     let mut view_changes = state
+        .accounts
         .enterprise
         .as_ref()
         .map(|enterprise| enterprise.link.cache().subscribe_views());
@@ -3258,6 +3259,9 @@ async fn dispatch_authorized(
         }
         ProductMethod::EnterpriseAdminsSet => {
             super::enterprise::admins_set(state, session, frame).await
+        }
+        ProductMethod::EnterprisePersonRename => {
+            super::enterprise::person_rename(state, session, frame).await
         }
         ProductMethod::OrgPolicyGet => super::enterprise::rule(state, session, frame).await,
         ProductMethod::OrgPolicySet => super::enterprise::set_rule(state, session, frame).await,

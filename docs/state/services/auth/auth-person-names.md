@@ -2,7 +2,7 @@
 id: auth-person-names
 title: Name the people of an organization
 kind: statechart
-status: implemented
+status: reference
 parent: auth
 summary: Each person in an organization has one display name, kept by the auth
   registry beside their principal. Only an org admin gives a name, when they
