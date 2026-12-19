@@ -71,7 +71,7 @@ export function resetReasonsAsked() {
   reasonsAsked = 0
 }
 
-type ReasonStep =
+export type ReasonStep =
   | {
       readonly kind: "why"
       readonly text: string
@@ -86,17 +86,32 @@ type ReasonStep =
     }
   | { readonly kind: "saved"; readonly rule: boolean }
 
+export interface ReasonProgress {
+  readonly step: ReasonStep
+  readonly shown: boolean
+}
+
+export const reasonStart: ReasonProgress = {
+  step: { kind: "why", text: "" },
+  shown: false,
+}
+
 export function ReasonDock({
   pending,
+  progress,
+  onProgress,
   onDone,
 }: {
   pending: PendingReason
+  progress: ReasonProgress
+  onProgress: (change: (was: ReasonProgress) => ReasonProgress) => void
   onDone: () => void
 }) {
   const source = useInsightsSource()
   const { read } = useInsights(pending.projectId)
   const helper = read.insights ? helperFor(read.insights) : undefined
-  const [step, setStep] = useState<ReasonStep>({ kind: "why", text: "" })
+  const { step, shown } = progress
+  const setStep = (next: ReasonStep) => onProgress((was) => ({ ...was, step: next }))
   const field = useRef<HTMLInputElement>(null)
   const kind = step.kind
   useEffect(() => {
@@ -104,7 +119,6 @@ export function ReasonDock({
     const timer = window.setTimeout(onDone, 1600)
     return () => window.clearTimeout(timer)
   }, [kind, onDone])
-  const [shown, setShown] = useState(false)
   useEffect(() => {
     if (shown && kind === "why") field.current?.focus()
   }, [shown, kind])
@@ -116,9 +130,9 @@ export function ReasonDock({
   }, [failed, shown, onDone])
   useEffect(() => {
     if (!settled || shown) return
-    if (wanted && spendWhy()) setShown(true)
+    if (wanted && spendWhy()) onProgress((was) => ({ ...was, shown: true }))
     else onDone()
-  }, [settled, wanted, shown, onDone])
+  }, [settled, wanted, shown, onDone, onProgress])
   if (!source || !helper || !shown) return null
 
   const save = () => {

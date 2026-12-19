@@ -59,7 +59,12 @@ import {
   useTalkBridge,
   type TalkPillView,
 } from "./decisions-talk"
-import { ReasonDock, type PendingReason } from "./decision-reason"
+import {
+  ReasonDock,
+  reasonStart,
+  type PendingReason,
+  type ReasonProgress,
+} from "./decision-reason"
 import { DecisionsOverview } from "./decisions-overview"
 import { HelperRows, ScreeningLine } from "./decisions-helper"
 
@@ -80,6 +85,10 @@ function typing(event: KeyboardEvent) {
 /** The list beside the page, shown or hidden for as long as the window runs. */
 let listShown = true
 let overviewProject: string | null = null
+
+export function resetOverviewProject() {
+  overviewProject = null
+}
 
 export default function DecisionsSurface({
   on,
@@ -123,7 +132,11 @@ export default function DecisionsSurface({
   const [transcript, setTranscript] = useState(false)
   const transcriptShown = transcript && callOn(call)
   const [handled, setHandled] = useState<readonly string[]>([])
-  const [reason, setReason] = useState<PendingReason>()
+  const [reasonHeld, setReasonHeld] = useState<{
+    readonly pending: PendingReason
+    readonly progress: ReasonProgress
+  }>()
+  const reason = reasonHeld?.pending
   const pageKeys = useRef<((event: KeyboardEvent) => void) | null>(null)
   const { shown, index } = inFront(viewer, listed)
   const decision = index >= 0 ? shown[index] : undefined
@@ -145,17 +158,36 @@ export default function DecisionsSurface({
     const projectId = selectSession(state, against.sessionId)?.channelId
     setHandled((was) => [...was, against.item])
     if (!projectId) return
-    setReason({
-      sessionId: against.sessionId,
-      askId: against.item,
-      letter: optionLetter(against.against.choice),
-      projectId,
-      projectName: selectChannel(state, projectId)?.name ?? projectId,
+    setReasonHeld({
+      pending: {
+        sessionId: against.sessionId,
+        askId: against.item,
+        letter: optionLetter(against.against.choice),
+        projectId,
+        projectName: selectChannel(state, projectId)?.name ?? projectId,
+      },
+      progress: reasonStart,
     })
   }, [against, reason, store])
-  const doneReason = useCallback(() => setReason(undefined), [])
-  const reasonDock = reason ? (
-    <ReasonDock key={reason.askId} pending={reason} onDone={doneReason} />
+  const doneReason = useCallback(() => setReasonHeld(undefined), [])
+  const reasonAsk = reason?.askId
+  const moveReason = useCallback(
+    (change: (was: ReasonProgress) => ReasonProgress) =>
+      setReasonHeld((was) =>
+        was && was.pending.askId === reasonAsk
+          ? { ...was, progress: change(was.progress) }
+          : was,
+      ),
+    [reasonAsk],
+  )
+  const reasonDock = reasonHeld ? (
+    <ReasonDock
+      key={reasonHeld.pending.askId}
+      pending={reasonHeld.pending}
+      progress={reasonHeld.progress}
+      onProgress={moveReason}
+      onDone={doneReason}
+    />
   ) : undefined
 
   const onKeyDown = (event: KeyboardEvent) => {

@@ -28,6 +28,7 @@ import { DecisionAnswersProvider } from "./decision-answers"
 import { DecisionPortsProvider } from "./decision-ports"
 import { resetReasonsAsked } from "./decision-reason"
 import { DecisionsHost } from "./decisions-opening"
+import { resetOverviewProject } from "./decisions-view"
 
 let root: Root
 let host: HTMLDivElement
@@ -36,6 +37,7 @@ beforeEach(() => {
   ;(globalThis as { IS_REACT_ACT_ENVIRONMENT?: boolean }).IS_REACT_ACT_ENVIRONMENT = true
   Element.prototype.scrollIntoView = () => {}
   resetReasonsAsked()
+  resetOverviewProject()
   host = document.createElement("div")
   document.body.append(host)
   root = createRoot(host)
@@ -396,6 +398,59 @@ it("[DSCR-005|test|why-against-recommendation] going with the recommendation ask
   await click("[data-decisions-send]")
   await act(async () => settle(20))
   expect(document.querySelector("[data-decisions-why]")).toBeNull()
+})
+
+it("[DSCR-005|test|why-against-recommendation] a half-typed reason survives leaving the page and coming back", async () => {
+  await open({ insights: insightsWithRule() })
+  await click('[data-decisions-choice="No one"]')
+  await click("[data-decisions-send]")
+  await act(async () => settle(20))
+  await type("[data-decisions-why]", "Stopping is cheaper")
+  await click('[data-decisions-place="overview"]')
+  await click('[data-decisions-place="queue"]')
+  await act(async () => settle(20))
+  expect(find<HTMLInputElement>("[data-decisions-why]").value).toBe("Stopping is cheaper")
+})
+
+it("[DSCR-009|test|overview] a rule edit saves against the revision it started from", async () => {
+  const insights = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const changeRule = vi.spyOn(insights, "changeRule")
+  await open({ insights })
+  await click('[data-decisions-place="overview"]')
+  await click('[data-decisions-project-row="payments"] button')
+  const [rule] = await insights.rules("payments")
+  if (!rule) throw new Error("payments has no rule")
+  const trigger = find(`[data-decisions-rule-menu="${rule.id}"]`)
+  await act(async () => {
+    trigger.dispatchEvent(new PointerEvent("pointerdown", { bubbles: true, button: 0 }))
+    trigger.click()
+  })
+  const edit = [...document.querySelectorAll<HTMLElement>("[role=menuitem]")].find(
+    (each) => each.textContent === "Edit",
+  )
+  await act(async () => edit?.click())
+  await act(async () => settle(10))
+  await act(async () => {
+    await insights.changeRule("payments", {
+      kind: "edit",
+      ruleId: rule.id,
+      baseRev: rule.rev,
+      text: "Changed elsewhere.",
+    })
+  })
+  await act(async () => settle(10))
+  await type('[aria-label="Rule"]', "My edit.")
+  await act(async () => {
+    find('[aria-label="Rule"]').closest("form")?.requestSubmit()
+  })
+  await act(async () => settle(10))
+  expect(changeRule).toHaveBeenLastCalledWith("payments", {
+    kind: "edit",
+    ruleId: rule.id,
+    baseRev: rule.rev,
+    text: "My edit.",
+  })
+  expect(await changeRule.mock.results.at(-1)?.value).toBe("stale")
 })
 
 it("[DSCR-006|test|rule-basis-read-live] an assumption names the rule it rests on, read from the project's rules, and a guess can become a rule", async () => {

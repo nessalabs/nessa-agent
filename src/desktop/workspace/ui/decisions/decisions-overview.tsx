@@ -694,18 +694,22 @@ function RulesSection({
 }) {
   const source = useInsightsSource()
   const saving = useSaving()
-  const [editing, setEditing] = useState<{ readonly id: string; readonly text: string }>()
+  const [editing, setEditing] = useState<{
+    readonly id: string
+    readonly text: string
+    readonly baseRev?: number
+  }>()
   const { rules, failed, retry } = useProjectRulesRead(project.projectId)
   if (!source) return null
   const change = (next: RuleChange) =>
     saving.run(source.changeRule(project.projectId, next), () => setEditing(undefined))
-  const editRow = (id: string, save: (text: string) => void) =>
+  const editRow = (id: string, save: (text: string, baseRev?: number) => void) =>
     editing && editing.id === id ? (
       <form
         className="decisions-overview-edit"
         onSubmit={(event) => {
           event.preventDefault()
-          if (editing.text.trim()) save(editing.text.trim())
+          if (editing.text.trim()) save(editing.text.trim(), editing.baseRev)
         }}
       >
         <Input
@@ -714,7 +718,7 @@ function RulesSection({
           autoFocus
           value={editing.text}
           disabled={saving.busy}
-          onChange={(event) => setEditing({ id, text: event.target.value })}
+          onChange={(event) => setEditing({ ...editing, text: event.target.value })}
           onKeyDown={(event) => {
             if (event.key === "Escape") {
               event.preventDefault()
@@ -737,8 +741,8 @@ function RulesSection({
       </form>
     ) : null
   const ruleRow = (rule: ProjectRule) =>
-    editRow(rule.id, (text) =>
-      change({ kind: "edit", ruleId: rule.id, baseRev: rule.rev, text }),
+    editRow(rule.id, (text, baseRev) =>
+      change({ kind: "edit", ruleId: rule.id, baseRev: baseRev ?? rule.rev, text }),
     ) ?? (
       <>
         <span className="decisions-overview-item">
@@ -759,7 +763,11 @@ function RulesSection({
             </Button>
           </DropdownMenuTrigger>
           <DropdownMenuContent align="end">
-            <MenuItem onSelect={() => setEditing({ id: rule.id, text: rule.text })}>
+            <MenuItem
+              onSelect={() =>
+                setEditing({ id: rule.id, text: rule.text, baseRev: rule.rev })
+              }
+            >
               <span>Edit</span>
             </MenuItem>
             <MenuItem
