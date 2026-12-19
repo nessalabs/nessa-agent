@@ -63,10 +63,6 @@ pub const DENY: &str = "deny";
 /// The option that allows an app's message and every later one of that app:
 /// the id the desktop draws as its "always" choice (Nessa's remember-allow).
 pub const ALLOW_APP: &str = "nessa.remember.allow";
-/// The options an app's review offers, each with what it decides: the
-/// table the view (`open`) reads, and the review's own copy is what an
-/// answer (`answer`) is checked against. A message offers to allow the app
-/// from now on, and a browser read or effect to allow it on that site.
 fn options(
     ask: ReviewAsk,
 ) -> &'static [(
