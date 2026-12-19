@@ -3,6 +3,7 @@ mod caller;
 mod calls;
 mod leave_finish;
 mod ports;
+mod rotation_audit;
 mod transaction;
 
 pub use authority::{Authority, BindAnswer, MAX_ATTEMPTS};
@@ -17,5 +18,9 @@ pub use ports::{
     EnterpriseIdSource, EnterprisePolicyEvaluator, EnterpriseSigner, EnterpriseStore, FeedAnswer,
     JoinAnswer, JoinTarget, OrgBindAnswer, Received, SignedView, SignedViewCheck, SignerFault,
     StoreAnswer, StoreFacts, StoreRead, StoreUnavailable, ViewAnswer,
+};
+pub use rotation_audit::{
+    reconcile_rotation_audit, rotate_key_audited, KeyRotated, KeyRotator, RotateAttempt,
+    RotationAuditError, RotationOutcome,
 };
 pub use transaction::{apply_in, found_in, holder_of_in, view_in, StoreTransaction, Writes};
