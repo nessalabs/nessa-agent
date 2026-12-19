@@ -1561,3 +1561,34 @@ async fn spec_entorg_028_prepare_admin_nonce_for_served_and_null_for_of_one() {
     );
     assert!(linked_served.invites().is_some());
 }
+
+#[tokio::test]
+async fn repin_same_enterprise_preserves_held_revision_floor() {
+    let setup = world(served_world(&org("o1")).await, "ent-e", &[5]).await;
+    assert_eq!(
+        setup.link.refresh().await,
+        super::application::Refreshed::Applied
+    );
+    let rev1_view = setup.held();
+    let rev1 = rev1_view.revision();
+    assert_eq!(setup.link.publish(&setup.registry).await, Passed::Published);
+    let _ = setup.link.refresh().await;
+    let rev2 = setup.held().revision();
+    assert!(rev2 > rev1);
+
+    let rotated_signer = AuthoritySigner::ephemeral("ent-e").unwrap();
+    let delayed_old_signed = rotated_signer.sign_view(rev1_view).unwrap();
+    let new_pins = PinnedKeys::new(
+        enterprise("ent-e"),
+        org("o1"),
+        [rotated_signer.key().unwrap()],
+    );
+    let saved = setup.link.repin_same_enterprise(new_pins, None);
+    assert_eq!(setup.link.cache().held().unwrap().revision(), rev2);
+    assert_eq!(
+        setup.link.cache().offer(&delayed_old_signed),
+        super::application::Offered::Dropped(nessa_enterprise::domain::Dropped::Older)
+    );
+    setup.link.restore_pins(saved);
+    assert_eq!(setup.link.cache().held().unwrap().revision(), rev2);
+}

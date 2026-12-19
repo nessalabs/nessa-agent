@@ -11068,7 +11068,7 @@ export const productMethodGrants = {
   "enterprise.inspectInvite": "credential.manage",
   "enterprise.join": "credential.manage",
   "enterprise.repin": "credential.manage",
-  "enterprise.invites": "credential.manage",
+  "enterprise.invites": "conversation.write",
   "enterprise.prepareAdmin": "conversation.write",
   "enterprise.invite": "conversation.write",
   "enterprise.withdrawInvite": "conversation.write",

@@ -164,6 +164,14 @@ impl ViewCache {
         })
     }
 
+    pub fn repin_same_enterprise(&self, pinned: PinnedKeys, tls_root: Option<Digest>) -> SavedPins {
+        self.with(|held| SavedPins {
+            pinned: std::mem::replace(&mut held.pinned, pinned),
+            view: held.view.clone(),
+            tls_root: std::mem::replace(&mut held.tls_root, tls_root),
+        })
+    }
+
     pub fn restore(&self, saved: SavedPins) {
         self.with(|held| {
             held.pinned = saved.pinned;
@@ -337,6 +345,10 @@ impl EnterpriseLink {
         self.cache.swap_pins(pinned, tls_root)
     }
 
+    pub fn repin_same_enterprise(&self, pinned: PinnedKeys, tls_root: Option<Digest>) -> SavedPins {
+        self.cache.repin_same_enterprise(pinned, tls_root)
+    }
+
     pub fn restore_pins(&self, saved: SavedPins) {
         self.cache.restore(saved);
     }
@@ -386,6 +398,18 @@ impl EnterpriseLink {
             .view(&self.organization, self.cache.mark())
             .await
         {
+            FeedAnswer::View(delivered) => match self.cache.offer(&delivered) {
+                Offered::Applied => Refreshed::Applied,
+                Offered::Dropped(reason) => Refreshed::Dropped(reason),
+            },
+            FeedAnswer::NotModified => Refreshed::Kept,
+            FeedAnswer::NotHeld => Refreshed::NotHeld,
+            FeedAnswer::Unreachable => Refreshed::Unreachable,
+        }
+    }
+
+    pub async fn refresh_unconditional(&self) -> Refreshed {
+        match self.feed().view(&self.organization, None).await {
             FeedAnswer::View(delivered) => match self.cache.offer(&delivered) {
                 Offered::Applied => Refreshed::Applied,
                 Offered::Dropped(reason) => Refreshed::Dropped(reason),
@@ -839,21 +863,26 @@ impl LinkedOrganization {
         if current_enterprise != token.enterprise {
             return RepinOutcome::Unavailable;
         }
-        let saved = self.link.swap_pins(
+        let saved = self.link.repin_same_enterprise(
             token.pins(self.link.organization().clone()),
             Some(*token.authority.tls_root_sha256()),
         );
-        match self.link.refresh().await {
-            Refreshed::Applied | Refreshed::Kept => match self.link.cache().held() {
-                Some(refreshed) => RepinOutcome::Repinned {
-                    revision: refreshed.revision(),
-                },
-                None => {
-                    self.link.restore_pins(saved);
-                    RepinOutcome::Unavailable
+        match self.link.refresh_unconditional().await {
+            Refreshed::Applied | Refreshed::Dropped(Dropped::NotNewer) => {
+                match self.link.cache().held() {
+                    Some(refreshed) => RepinOutcome::Repinned {
+                        revision: refreshed.revision(),
+                    },
+                    None => {
+                        self.link.restore_pins(saved);
+                        RepinOutcome::Unavailable
+                    }
                 }
-            },
-            Refreshed::Dropped(_) | Refreshed::NotHeld | Refreshed::Unreachable => {
+            }
+            Refreshed::Kept
+            | Refreshed::Dropped(_)
+            | Refreshed::NotHeld
+            | Refreshed::Unreachable => {
                 self.link.restore_pins(saved);
                 RepinOutcome::Unavailable
             }

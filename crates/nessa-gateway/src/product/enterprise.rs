@@ -657,6 +657,31 @@ pub(super) async fn invites(
         Ok(linked) => linked,
         Err(refused) => return *refused,
     };
+    let Some(view) = linked.link.cache().held() else {
+        return failure(
+            &frame.id,
+            EnterpriseErrorCode::EnterpriseUnavailable.as_str(),
+        );
+    };
+    if !view.of_one() {
+        return failure(&frame.id, "forbidden");
+    }
+    let snapshot = match (ReadCurrentSession {
+        access: state.access.as_ref(),
+        clock: state.clock.as_ref(),
+    })
+    .execute(session)
+    .await
+    {
+        Ok(snapshot) => snapshot,
+        Err(error) if error.is_momentary() => {
+            return failure(&frame.id, "temporarily_unavailable");
+        }
+        Err(_) => return failure(&frame.id, "forbidden"),
+    };
+    if snapshot.membership.role() != MembershipRole::Admin {
+        return failure(&frame.id, "forbidden");
+    }
     let Some(rows) = linked.invites() else {
         return failure(
             &frame.id,

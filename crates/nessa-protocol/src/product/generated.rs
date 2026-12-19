@@ -13718,7 +13718,7 @@ impl ProductMethod {
             ProductMethod::EnterpriseInspectInvite => Some("credential.manage"),
             ProductMethod::EnterpriseJoin => Some("credential.manage"),
             ProductMethod::EnterpriseRepin => Some("credential.manage"),
-            ProductMethod::EnterpriseInvites => Some("credential.manage"),
+            ProductMethod::EnterpriseInvites => Some("conversation.write"),
             ProductMethod::EnterprisePrepareAdmin => Some("conversation.write"),
             ProductMethod::EnterpriseInvite => Some("conversation.write"),
             ProductMethod::EnterpriseWithdrawInvite => Some("conversation.write"),

@@ -1809,7 +1809,7 @@
     },
     "enterprise.invites": {
       "params": null,
-      "grant": "credential.manage",
+      "grant": "conversation.write",
       "lane": "requests",
       "result": "EnterpriseInvitesResult"
     },
