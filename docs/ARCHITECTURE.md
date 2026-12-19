@@ -46,7 +46,9 @@ Dock opens it again; elsewhere closing it quits Nessa and leaves the panel
 running (`desktop_window::on_close`). The two processes talk over one loopback
 connection that the panel listens on and Nessa opens (`src-tauri/src/roles/`,
 `src-tauri/src/app_link/`); launching the other's executable is only for
-starting it. Each registers only its own commands.
+starting it. Each side's link coordinator is handed its launcher, link file
+and network as ports (`app_link::LinkPorts`), built where the app is composed.
+Each registers only its own commands.
 On macOS an overlay titlebar retains the native traffic lights;
 the workspace's full-width titlebar places the sidebar toggle beside them, without
 a title label or divider. The host centres the native buttons 24px below the
@@ -459,7 +461,7 @@ opinion rather than the product's.
 | `panel.rs` | The panel frame: opening size, lower-right placement, show/hide. The tray and the shortcut request a toggle; they do not fit the frame. |
 | `desktop_window.rs` | The desktop window, Nessa's main app window: opens it (at launch after setup, from the panel, from the Dock) and decides what closing it does (`on_close`). |
 | `roles.rs` | What Nessa and Nessa Panel each start, and how each handles a message from the other. |
-| `app_link/` | The messages on the connection between the two apps, the hello that checks the panel build, where each finds the other's executable, the socket adapter, and the process adapter that launches it. |
+| `app_link/` | The messages on the connection between the two apps, the hello that checks the panel build, where each finds the other's executable, the ports its coordinators are handed, the socket and link-file adapters, and the process adapter that launches the other app. |
 | `tray.rs` | The menu bar extra (macOS) or StatusNotifierItem (Linux): Open Nessa (the desktop window), Show Panel, and the surface-toggle request. Creating it is survivable: a desktop with no tray still launches. |
 | `shortcut.rs` | Registers / re-registers the global `panel.summon` accelerator from the shortcuts cache. |
 | `shortcuts.rs` | Stage-scoped `shortcuts.json` cache: seed from bundled protocol defaults. |

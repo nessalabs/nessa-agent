@@ -29,6 +29,7 @@ test("the helper's Info.plist hides it from the Dock under its own identifier an
   assert.match(plist, /<key>CFBundleExecutable<\/key>\s*<string>Nessa Panel<\/string>/)
   assert.ok(plist.includes(`<string>${nessa.version}</string>`))
   assert.ok(plist.includes("<key>NSMicrophoneUsageDescription</key>"))
+  assert.ok(plist.includes("<key>NSAppleEventsUsageDescription</key>"))
 })
 
 test("the helper is built for the target and profile Tauri is building", () => {

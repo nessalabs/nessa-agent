@@ -1,6 +1,10 @@
 pub mod infrastructure;
+mod ports;
 mod replica;
 
+pub use ports::{
+    AppLauncher, LinkFiles, LinkListener, LinkNetwork, LinkPorts, LinkStream, Pending,
+};
 pub use replica::{Applied, Replica};
 
 use std::path::{Path, PathBuf};
@@ -204,11 +208,6 @@ fn mac_contents(directory: &Path) -> Option<&Path> {
         .then(|| directory.parent())
         .flatten()
         .filter(|contents| contents.file_name().is_some_and(|name| name == "Contents"))
-}
-
-pub trait AppLauncher: Send + Sync {
-    fn executable(&self, to: Role) -> Option<PathBuf>;
-    fn launch(&self, to: Role) -> std::io::Result<()>;
 }
 
 #[cfg(test)]

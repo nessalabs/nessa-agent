@@ -1,12 +1,12 @@
-use std::io::{self, Write};
-use std::path::Path;
-use std::time::UNIX_EPOCH;
+use std::io;
 
 use serde::{de::DeserializeOwned, Serialize};
-use tokio::io::{AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt};
+use tokio::io::{
+    AsyncBufRead, AsyncBufReadExt, AsyncReadExt, AsyncWrite, AsyncWriteExt, BufReader,
+};
 use tokio::net::{TcpListener, TcpStream};
 
-use crate::app_link::{Build, LinkFile};
+use crate::app_link::{LinkListener, LinkNetwork, LinkStream, Pending};
 
 pub const MAX_LINE: u64 = 64 * 1024;
 
@@ -42,12 +42,39 @@ where
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
 }
 
-pub async fn bind_loopback() -> io::Result<TcpListener> {
-    TcpListener::bind(("127.0.0.1", 0)).await
+pub struct Loopback;
+
+struct LoopbackListener(TcpListener);
+
+fn stream(tcp: TcpStream) -> LinkStream {
+    let (reader, writer) = tcp.into_split();
+    LinkStream {
+        reader: Box::new(BufReader::new(reader)),
+        writer: Box::new(writer),
+    }
 }
 
-pub async fn connect_loopback(port: u16) -> io::Result<TcpStream> {
-    TcpStream::connect(("127.0.0.1", port)).await
+impl LinkNetwork for Loopback {
+    fn dial(&self, port: u16) -> Pending<'_, LinkStream> {
+        Box::pin(async move { TcpStream::connect(("127.0.0.1", port)).await.map(stream) })
+    }
+
+    fn listen(&self) -> Pending<'_, Box<dyn LinkListener>> {
+        Box::pin(async move {
+            let listener = TcpListener::bind(("127.0.0.1", 0)).await?;
+            Ok(Box::new(LoopbackListener(listener)) as Box<dyn LinkListener>)
+        })
+    }
+}
+
+impl LinkListener for LoopbackListener {
+    fn port(&self) -> u16 {
+        self.0.local_addr().map_or(0, |address| address.port())
+    }
+
+    fn accept(&mut self) -> Pending<'_, LinkStream> {
+        Box::pin(async move { self.0.accept().await.map(|(tcp, _)| stream(tcp)) })
+    }
 }
 
 pub fn new_token() -> io::Result<String> {
@@ -60,39 +87,6 @@ pub fn new_session() -> io::Result<u64> {
     let mut bytes = [0u8; 8];
     getrandom::fill(&mut bytes).map_err(|error| io::Error::other(error.to_string()))?;
     Ok(u64::from_le_bytes(bytes))
-}
-
-pub fn write_link_file(path: &Path, link: &LinkFile) -> io::Result<()> {
-    let parent = path
-        .parent()
-        .ok_or_else(|| io::Error::new(io::ErrorKind::InvalidInput, "link file has no parent"))?;
-    nessa_local_storage::create_directory(parent)?;
-    let mut temporary = nessa_local_storage::PrivateTempFile::new_in(parent)?;
-    temporary
-        .as_file_mut()
-        .write_all(&serde_json::to_vec(link).map_err(io::Error::other)?)?;
-    temporary.as_file_mut().flush()?;
-    temporary.persist(path)
-}
-
-pub fn read_link_file(path: &Path) -> io::Result<LinkFile> {
-    let mut file = nessa_local_storage::open(path, nessa_local_storage::OpenMode::Read)?;
-    let mut raw = Vec::new();
-    std::io::Read::read_to_end(&mut std::io::Read::take(&mut file, MAX_LINE), &mut raw)?;
-    serde_json::from_slice(&raw).map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
-}
-
-pub fn build_of(executable: &Path) -> io::Result<Build> {
-    let metadata = std::fs::metadata(executable)?;
-    let modified = metadata
-        .modified()?
-        .duration_since(UNIX_EPOCH)
-        .map_err(io::Error::other)?;
-    Ok(Build {
-        length: metadata.len(),
-        modified_seconds: modified.as_secs(),
-        modified_nanos: modified.subsec_nanos(),
-    })
 }
 
 #[cfg(test)]
@@ -108,7 +102,6 @@ mod tests {
             },
         }
     }
-    use tokio::io::BufReader;
 
     #[tokio::test]
     async fn lines_arrive_whole_and_in_order() {
@@ -138,45 +131,25 @@ mod tests {
     }
 
     #[tokio::test]
+    async fn loopback_carries_lines_both_ways() {
+        let mut listener = Loopback.listen().await.unwrap();
+        let port = listener.port();
+        let (dialled, accepted) = tokio::join!(Loopback.dial(port), listener.accept());
+        let mut near = dialled.unwrap();
+        let mut far = accepted.unwrap();
+        write_line(&mut near.writer, &recorded(7)).await.unwrap();
+        assert_eq!(
+            read_line::<_, ToPanel>(&mut far.reader).await.unwrap(),
+            Some(recorded(7))
+        );
+    }
+
+    #[tokio::test]
     async fn an_endless_or_cut_line_is_refused() {
         let endless = vec![b'x'; MAX_LINE as usize + 10];
         let mut reader = BufReader::new(endless.as_slice());
         assert!(read_line::<_, ToNessa>(&mut reader).await.is_err());
         let mut cut = BufReader::new(&br#"{"kind":"openWindow"}"#[..]);
         assert!(read_line::<_, ToNessa>(&mut cut).await.is_err());
-    }
-
-    #[test]
-    fn the_link_file_reads_back_and_is_private() {
-        let root = tempfile::tempdir().unwrap();
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            std::fs::set_permissions(root.path(), std::fs::Permissions::from_mode(0o700)).unwrap();
-        }
-        let path = root.path().join("panel-link.json");
-        let link = LinkFile {
-            port: 4242,
-            token: new_token().unwrap(),
-        };
-        write_link_file(&path, &link).unwrap();
-        assert_eq!(read_link_file(&path).unwrap(), link);
-        assert_eq!(link.token.len(), 64);
-        #[cfg(unix)]
-        {
-            use std::os::unix::fs::PermissionsExt;
-            let mode = std::fs::metadata(&path).unwrap().permissions().mode() & 0o777;
-            assert_eq!(mode, 0o600);
-        }
-    }
-
-    #[test]
-    fn a_rebuilt_executable_is_another_build() {
-        let root = tempfile::tempdir().unwrap();
-        let path = root.path().join("nessa-panel");
-        std::fs::write(&path, b"one").unwrap();
-        let first = build_of(&path).unwrap();
-        std::fs::write(&path, b"second").unwrap();
-        assert_ne!(build_of(&path).unwrap(), first);
     }
 }

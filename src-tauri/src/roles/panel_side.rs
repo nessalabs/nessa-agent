@@ -1,21 +1,18 @@
-use std::path::PathBuf;
+use std::path::Path;
 use std::sync::atomic::{AtomicU64, Ordering};
 use std::sync::{Arc, Mutex, MutexGuard};
 use std::time::Duration;
 
-use tauri::{AppHandle, Manager};
-use tokio::io::BufReader;
-use tokio::net::TcpStream;
 use tokio::sync::mpsc;
 
 use crate::app_link::infrastructure::socket;
 use crate::app_link::{
-    greet, AppLauncher, Applied, Build, Hello, LinkFile, NessaState, Replica, Role, ToNessa,
-    ToPanel, Welcome,
+    greet, Applied, Build, Hello, LinkFile, LinkPorts, LinkStream, NessaState, PanelAsk, Replica,
+    Role, ToNessa, ToPanel, Welcome,
 };
 use crate::host::GatewayStartup;
 use crate::host_log;
-use crate::updater::Release;
+use crate::updater::{Downloaded, Release};
 
 const HELLO_WAIT: Duration = Duration::from_secs(5);
 const NESSA_RESTARTED: &str = "Nessa restarted before the update was installed. Try again.";
@@ -23,6 +20,14 @@ const NESSA_CLOSED: &str =
     "Nessa closed before the update was installed. Open Nessa and try again.";
 
 const INSTALL_GRACE: Duration = Duration::from_secs(30);
+
+pub trait PanelHost: Send + Sync {
+    fn applied(&self, applied: Applied);
+    fn asked(&self, generation: u64, id: u64, ask: PanelAsk);
+    fn progress(&self, progress: Downloaded);
+    fn update_failed(&self, reason: &str);
+    fn leave(&self);
+}
 
 type Outbox = mpsc::UnboundedSender<ToNessa>;
 
@@ -32,38 +37,42 @@ struct Side {
     replica: Replica,
 }
 
-pub struct PanelLink {
-    launcher: Arc<dyn AppLauncher>,
+struct Shared {
+    ports: LinkPorts,
+    host: Arc<dyn PanelHost>,
     side: Mutex<Side>,
     generation: AtomicU64,
-    link_file: Mutex<Option<(PathBuf, LinkFile)>>,
+    published: Mutex<Option<LinkFile>>,
+}
+
+pub struct PanelLink {
+    shared: Arc<Shared>,
 }
 
 impl PanelLink {
-    pub fn new(launcher: Arc<dyn AppLauncher>) -> Self {
+    pub fn new(ports: LinkPorts, host: Arc<dyn PanelHost>) -> Self {
         Self {
-            launcher,
-            side: Mutex::new(Side::default()),
-            generation: AtomicU64::new(0),
-            link_file: Mutex::new(None),
+            shared: Arc::new(Shared {
+                ports,
+                host,
+                side: Mutex::new(Side::default()),
+                generation: AtomicU64::new(0),
+                published: Mutex::new(None),
+            }),
         }
     }
 
-    fn side(&self) -> MutexGuard<'_, Side> {
-        self.side
-            .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner())
-    }
-
     pub fn tell(&self, message: ToNessa) -> bool {
-        self.side()
+        self.shared
+            .side()
             .outbox
             .as_ref()
             .is_some_and(|(_, outbox)| outbox.send(message).is_ok())
     }
 
     pub fn tell_on(&self, generation: u64, message: ToNessa) -> bool {
-        self.side()
+        self.shared
+            .side()
             .outbox
             .as_ref()
             .filter(|(current, _)| *current == generation)
@@ -71,19 +80,19 @@ impl PanelLink {
     }
 
     pub fn above_setup(&self) -> bool {
-        self.side().replica.above_setup()
+        self.shared.side().replica.above_setup()
     }
 
     pub fn update(&self) -> Option<Release> {
-        self.side().replica.update()
+        self.shared.side().replica.update()
     }
 
     pub fn gateway(&self) -> GatewayStartup {
-        self.side().replica.gateway()
+        self.shared.side().replica.gateway()
     }
 
     pub fn install(&self) -> bool {
-        let mut side = self.side();
+        let mut side = self.shared.side();
         let asked = side
             .outbox
             .as_ref()
@@ -94,10 +103,6 @@ impl PanelLink {
         asked
     }
 
-    pub(super) fn install_failed(&self) {
-        self.side().replica.install_failed();
-    }
-
     pub fn open_nessa(&self) {
         if self.tell(ToNessa::OpenWindow) {
             return;
@@ -106,29 +111,46 @@ impl PanelLink {
     }
 
     pub fn launch_nessa(&self) {
-        if let Err(error) = self.launcher.launch(Role::Nessa) {
+        if let Err(error) = self.shared.ports.launcher.launch(Role::Nessa) {
             host_log::warn(format!("could not open Nessa: {error}"));
         }
     }
 
     pub fn forget_link_file(&self) {
-        let link_file = self
-            .link_file
+        let ours = self
+            .shared
+            .published
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
             .take();
-        if let Some((path, ours)) = link_file {
-            if socket::read_link_file(&path).is_ok_and(|current| current == ours) {
-                let _ = std::fs::remove_file(path);
-            }
+        if let Some(ours) = ours {
+            self.shared.ports.files.withdraw(&ours);
         }
     }
 
-    fn published(&self, path: PathBuf, link: LinkFile) {
-        *self
-            .link_file
+    pub fn own_build(&self, executable: Option<&Path>) -> Option<Build> {
+        executable.and_then(|path| self.shared.ports.files.build_of(path).ok())
+    }
+
+    pub fn listen(&self, own: Option<Build>, version: String) {
+        let Some(own) = own else {
+            host_log::warn("Nessa Panel cannot listen for Nessa: its executable was not read");
+            return;
+        };
+        let shared = self.shared.clone();
+        tauri::async_runtime::spawn(async move {
+            if let Err(error) = shared.listen(own, version).await {
+                host_log::warn(format!("Nessa Panel cannot listen for Nessa: {error}"));
+            }
+        });
+    }
+}
+
+impl Shared {
+    fn side(&self) -> MutexGuard<'_, Side> {
+        self.side
             .lock()
-            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some((path, link));
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
     fn connected(&self, generation: u64, outbox: Outbox, session: u64) -> Applied {
@@ -137,7 +159,7 @@ impl PanelLink {
         side.replica.connected(session)
     }
 
-    pub(super) fn state(&self, generation: u64, state: NessaState) -> Applied {
+    fn state(&self, generation: u64, state: NessaState) -> Applied {
         let mut side = self.side();
         if !side
             .outbox
@@ -172,119 +194,104 @@ impl PanelLink {
     fn install_lost(&self) -> bool {
         self.side().replica.install_lost()
     }
-}
 
-pub fn listen(app: &AppHandle, link_file: Option<PathBuf>, own: Option<Build>, version: String) {
-    let (Some(link_file), Some(own)) = (link_file, own) else {
-        host_log::warn("Nessa Panel cannot listen for Nessa: no link folder or executable");
-        return;
-    };
-    let app = app.clone();
-    tauri::async_runtime::spawn(async move {
-        let listener = match socket::bind_loopback().await {
-            Ok(listener) => listener,
-            Err(error) => {
-                host_log::warn(format!("Nessa Panel cannot listen for Nessa: {error}"));
-                return;
+    fn received(&self, generation: u64, message: ToPanel) {
+        match message {
+            ToPanel::State { state } => self.host.applied(self.state(generation, state)),
+            ToPanel::Ask { id, ask } => self.host.asked(generation, id, ask),
+            ToPanel::UpdateProgress { progress } => self.host.progress(progress),
+            ToPanel::UpdateFailed { reason } => {
+                self.side().replica.install_failed();
+                self.host.update_failed(&reason);
             }
-        };
-        let token = match socket::new_token() {
-            Ok(token) => token,
-            Err(error) => {
-                host_log::warn(format!("Nessa Panel has no token for Nessa: {error}"));
-                return;
-            }
-        };
-        let port = match listener.local_addr() {
-            Ok(address) => address.port(),
-            Err(error) => {
-                host_log::warn(format!("Nessa Panel has no port for Nessa: {error}"));
-                return;
-            }
-        };
+        }
+    }
+
+    async fn listen(self: Arc<Self>, own: Build, version: String) -> std::io::Result<()> {
+        let mut listener = self.ports.network.listen().await?;
+        let token = socket::new_token()?;
         let link = LinkFile {
-            port,
+            port: listener.port(),
             token: token.clone(),
         };
-        if let Err(error) = socket::write_link_file(&link_file, &link) {
-            host_log::warn(format!("Nessa Panel could not publish its link: {error}"));
-            return;
-        }
-        if let Some(panel_link) = app.try_state::<PanelLink>() {
-            panel_link.published(link_file, link);
-        }
-        while let Ok((stream, _)) = listener.accept().await {
-            let app = app.clone();
+        self.ports.files.publish(&link)?;
+        *self
+            .published
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner()) = Some(link);
+        loop {
+            let stream = listener.accept().await?;
+            let shared = self.clone();
             let token = token.clone();
             let version = version.clone();
-            tauri::async_runtime::spawn(
-                async move { serve(app, stream, token, own, version).await },
+            tauri::async_runtime::spawn(async move {
+                shared.serve(stream, &token, own, &version).await
+            });
+        }
+    }
+
+    async fn serve(self: Arc<Self>, stream: LinkStream, token: &str, own: Build, version: &str) {
+        let mut reader = stream.reader;
+        let mut writer = stream.writer;
+        let Ok(Ok(Some(hello))) =
+            nessa_timer::clock::timeout(HELLO_WAIT, socket::read_line::<_, Hello>(&mut reader))
+                .await
+        else {
+            return;
+        };
+        let Some(welcome) = greet(token, own, version, &hello) else {
+            return;
+        };
+        if socket::write_line(&mut writer, &welcome).await.is_err() {
+            return;
+        }
+        if welcome == Welcome::Leaving {
+            tracing::info!(
+                target: "nessa.launch",
+                "Nessa Panel is not the build Nessa holds and leaves"
             );
+            self.host.leave();
+            return;
         }
-    });
-}
+        if welcome == Welcome::OtherVersion {
+            tracing::warn!(
+                target: "nessa.launch",
+                "Nessa is another version than Nessa Panel; not linking"
+            );
+            return;
+        }
 
-async fn serve(app: AppHandle, stream: TcpStream, token: String, own: Build, version: String) {
-    let (reader, mut writer) = stream.into_split();
-    let mut reader = BufReader::new(reader);
-    let Ok(Ok(Some(hello))) =
-        nessa_timer::clock::timeout(HELLO_WAIT, socket::read_line::<_, Hello>(&mut reader)).await
-    else {
-        return;
-    };
-    let Some(welcome) = greet(&token, own, &version, &hello) else {
-        return;
-    };
-    if socket::write_line(&mut writer, &welcome).await.is_err() {
-        return;
-    }
-    if welcome == Welcome::Leaving {
-        tracing::info!(
-            target: "nessa.launch",
-            "Nessa Panel is not the build Nessa holds and leaves"
-        );
-        app.exit(0);
-        return;
-    }
-    if welcome == Welcome::OtherVersion {
-        tracing::warn!(
-            target: "nessa.launch",
-            "Nessa is another version than Nessa Panel; not linking"
-        );
-        return;
-    }
-
-    let Some(link) = app.try_state::<PanelLink>() else {
-        return;
-    };
-    let generation = link.generation.fetch_add(1, Ordering::SeqCst) + 1;
-    let (outbox, mut inbox) = mpsc::unbounded_channel::<ToNessa>();
-    let applied = link.connected(generation, outbox, hello.nessa.session);
-    if applied.install_lost {
-        super::update_failed(&app, NESSA_RESTARTED);
-    }
-    tauri::async_runtime::spawn(async move {
-        while let Some(message) = inbox.recv().await {
-            if socket::write_line(&mut writer, &message).await.is_err() {
-                break;
+        let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
+        let (outbox, mut inbox) = mpsc::unbounded_channel::<ToNessa>();
+        let applied = self.connected(generation, outbox, hello.nessa.session);
+        if applied.install_lost {
+            self.host.update_failed(NESSA_RESTARTED);
+        }
+        tauri::async_runtime::spawn(async move {
+            while let Some(message) = inbox.recv().await {
+                if socket::write_line(&mut writer, &message).await.is_err() {
+                    break;
+                }
+            }
+        });
+        while let Ok(Some(message)) = socket::read_line::<_, ToPanel>(&mut reader).await {
+            if self.current(generation) {
+                self.received(generation, message);
             }
         }
-    });
-    while let Ok(Some(message)) = socket::read_line::<_, ToPanel>(&mut reader).await {
-        if link.current(generation) {
-            super::handle_to_panel(&app, &link, generation, message);
-        }
-    }
-    let Some(applied) = link.disconnected(generation) else {
-        return;
-    };
-    super::apply(&app, applied);
-    tauri::async_runtime::spawn(async move {
-        nessa_timer::clock::sleep(INSTALL_GRACE).await;
-        if let Some(link) = app.try_state::<PanelLink>() {
-            if link.generation.load(Ordering::SeqCst) == generation && link.install_lost() {
-                super::update_failed(&app, NESSA_CLOSED);
+        let Some(applied) = self.disconnected(generation) else {
+            return;
+        };
+        self.host.applied(applied);
+        let shared = Arc::downgrade(&self);
+        drop(self);
+        tauri::async_runtime::spawn(async move {
+            nessa_timer::clock::sleep(INSTALL_GRACE).await;
+            if let Some(shared) = shared.upgrade() {
+                if shared.generation.load(Ordering::SeqCst) == generation && shared.install_lost() {
+                    shared.host.update_failed(NESSA_CLOSED);
+                }
             }
-        }
-    });
+        });
+    }
 }

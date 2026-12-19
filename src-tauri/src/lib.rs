@@ -316,9 +316,14 @@ pub fn run(role: app_link::Role, context: tauri::Context<tauri::Wry>) {
             app.manage(deps.clone());
             let settings = deps.settings.load();
             let links = roles::Links {
-                launcher: launcher.clone(),
-                link_file: local_data::config_root(app.handle(), &stage)
-                    .map(|root| root.join(app_link::LINK_FILE)),
+                ports: app_link::LinkPorts {
+                    launcher: launcher.clone(),
+                    files: std::sync::Arc::new(app_link::infrastructure::disk::DiskLinkFiles::new(
+                        local_data::config_root(app.handle(), &stage)
+                            .map(|root| root.join(app_link::LINK_FILE)),
+                    )),
+                    network: std::sync::Arc::new(app_link::infrastructure::socket::Loopback),
+                },
                 own_executable: own_executable.clone(),
             };
             match role {

@@ -13,6 +13,8 @@ sources:
   - "src-tauri/src/roles/nessa_side.rs"
   - "src-tauri/src/roles/panel_side.rs"
   - "src-tauri/src/app_link/infrastructure/socket.rs"
+  - "src-tauri/src/app_link/infrastructure/disk.rs"
+  - "src-tauri/src/app_link/ports.rs"
   - "src-tauri/src/app_link/mod.rs"
   - "src-tauri/src/app_link/replica.rs"
   - "src-tauri/src/gateway/infrastructure/commands.rs"

@@ -4,6 +4,8 @@
 <dict>
   <key>LSUIElement</key>
   <true/>
+  <key>NSAppleEventsUsageDescription</key>
+  <string>Nessa Panel opens Terminal so you can sign in to your agent provider.</string>
   <key>NSMicrophoneUsageDescription</key>
   <string>Nessa Panel listens while you dictate to your agents.</string>
 </dict>

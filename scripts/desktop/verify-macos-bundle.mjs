@@ -25,12 +25,13 @@ export function verifyMacosBundle({
   verifyRuntimeLayout(runtime, "darwin")
   if (!existsSync(resolve(app, "Contents/MacOS/nessa-app-host")))
     throw new Error(`${app} does not hold Contents/MacOS/nessa-app-host`)
-  verifyPanelHelper(app)
+  const panel = verifyPanelHelper(app)
 
   run("codesign", ["--verify", "--deep", "--strict", "--verbose=2", app], {
     stdio: "inherit",
   })
   verifyTerminalAutomation(app, run)
+  verifyTerminalAutomation(panel, run)
 
   const signedForReal =
     Boolean(signingIdentity(environment.APPLE_SIGNING_IDENTITY)) ||
@@ -97,6 +98,7 @@ export function verifyPanelHelper(app, read = (path) => readFileSync(path, "utf8
     throw new Error(`${PANEL_BUNDLE} would show a Dock icon: LSUIElement is not true`)
   if (!plist.includes("<string>so.nessa.app.panel</string>"))
     throw new Error(`${PANEL_BUNDLE} does not carry its own bundle identifier`)
+  return helper
 }
 
 function main() {

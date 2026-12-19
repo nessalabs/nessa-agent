@@ -106,6 +106,23 @@ its writer and so the socket; the tray rectangle is converted with the
 panel's scale, which the window server already reports in physical pixels on
 macOS.
 
+Codex's review of the first published head found two more. Provider
+sign-in now runs in the panel, which is its own signed app, so the panel's
+Info.plist declares why it asks to automate Terminal and the bundle check reads
+the helper's effective declarations as well as Nessa's. And both link
+coordinators reached the disk and the socket directly and found their own
+process through `AppHandle`, so their retry, relaunch, handshake and drop
+paths could not run against substitutes. The cause was the same in both
+places: the coordinator owned the outside effects instead of being handed
+them. Each now takes `LinkPorts` (launcher, link files, network) and a host
+port for what it does in its own app (`NessaHost`, `PanelHost`); the real
+adapters are built where the app is composed, and `roles/link_tests.rs` runs
+both coordinators against each other and against a scripted peer. Authority review round 5 found no second
+owner; its follow-ups were fixed: a missing link folder is reported by the
+port and stops Nessa before it launches anything, and the tests cover a late
+answer from an earlier connection, a failed install that is not later reported
+lost, and watching that stops with the link.
+
 Keeping one process and switching it to a regular app was rejected: summoning
 the panel then activates the app and pulls the desktop window forward.
 
@@ -116,5 +133,6 @@ Info.plist, so starting it would run a panel under Nessa's identifier.
 ## Verification
 
 - Model rules checked by the state-models job's negative controls in `scripts/state-docs/probes/menu-bar-panel-app.mjs`.
+- Link coordinator tests with substitute ports in `src-tauri/src/roles/link_tests.rs`, and adapter tests in `src-tauri/src/app_link/infrastructure/socket.rs` and `src-tauri/src/app_link/infrastructure/disk.rs`.
 - Rust tests in `src-tauri/src/app_link/mod.rs`, `src-tauri/src/desktop_window.rs`, `src-tauri/src/settings.rs` and `src-tauri/src/settings/storage.rs`.
 - Script tests in `scripts/desktop/panel-bundle.test.mjs`, `scripts/desktop/verify-macos-bundle.test.mjs` and `scripts/desktop/config.test.mjs`.

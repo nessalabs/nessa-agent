@@ -24,11 +24,15 @@ export function verifyTerminalAutomation(app, run) {
     !Object.hasOwn(entitlements, "com.apple.security.automation.apple-events") ||
     entitlements["com.apple.security.automation.apple-events"] !== true
   )
-    throw new Error("The signed app does not permit requesting Terminal automation")
+    throw new Error(
+      `The signed app ${app} does not permit requesting Terminal automation`,
+    )
   if (
     !Object.hasOwn(info, "NSAppleEventsUsageDescription") ||
     typeof info.NSAppleEventsUsageDescription !== "string" ||
     !info.NSAppleEventsUsageDescription.trim()
   )
-    throw new Error("The built app does not explain its Terminal automation request")
+    throw new Error(
+      `The built app ${app} does not explain its Terminal automation request`,
+    )
 }

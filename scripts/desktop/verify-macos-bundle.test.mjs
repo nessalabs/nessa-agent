@@ -85,6 +85,14 @@ test("macOS bundle verification requires nessa-terminal-helper in runtime and ma
   assert.ok(
     calls.some(([command, flag]) => command === "codesign" && flag === "--verify"),
   )
+  assert.deepEqual(
+    calls
+      .filter(
+        ([command, flag]) => command === "/usr/bin/codesign" && flag === "--display",
+      )
+      .map((call) => basename(call.at(-1))),
+    ["Nessa.app", "Nessa Panel.app"],
+  )
 
   const missingFile = macosBundleFixture(t, { omitHelperFile: true })
   assert.throws(
