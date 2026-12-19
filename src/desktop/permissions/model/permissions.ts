@@ -38,8 +38,8 @@ export function guideSentence(
       return "Drop it on the list"
     case "dropped":
       return takesEffect === "after-relaunch"
-        ? "If macOS asks, choose Quit & Reopen"
-        : "Switch Nessa on in the list"
+        ? "Added. macOS may ask to reopen Nessa"
+        : "Added. Switch Nessa on if it's off"
     case "granted":
       return GRANTED_SENTENCES[permission]
   }

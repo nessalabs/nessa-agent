@@ -46,7 +46,7 @@ AskSettings(seen) ==
   /\ UNCHANGED <<latest, guide, granted, drag, evidence, drops>>
 
 AskSettle ==
-  /\ guide.st = "Granted"
+  /\ (guide.st = "Granted" \/ (guide.st = "Guiding" /\ guide.hand = "Dropped"))
   /\ Cardinality(inFlight) < MaxInFlight
   /\ inFlight' = inFlight \cup {[kind |-> "settle", attempt |-> guide.attempt, value |-> TRUE]}
   /\ UNCHANGED <<latest, guide, granted, drag, evidence, drops>>
@@ -60,7 +60,8 @@ Deliver(m) ==
        ELSE IF m.kind = "settings" /\ Current(m.attempt)
          THEN /\ guide' = [guide EXCEPT !.settings = m.value, !.over = guide.over /\ m.value]
               /\ UNCHANGED evidence
-       ELSE IF m.kind = "settle" /\ guide.st = "Granted" /\ guide.attempt = m.attempt
+       ELSE IF m.kind = "settle" /\ guide.attempt = m.attempt
+               /\ (guide.st = "Granted" \/ (guide.st = "Guiding" /\ guide.hand = "Dropped"))
          THEN /\ guide' = Closed
               /\ UNCHANGED evidence
        ELSE UNCHANGED <<guide, evidence>>
@@ -121,4 +122,5 @@ GuideIsLatest == guide.st # "Closed" => guide.attempt = latest
 GrantedHasEvidence == guide.st = "Granted" => guide.attempt \in evidence
 HotOnlyWhileDragging == guide.over => guide.st = "Guiding" /\ guide.hand = "Dragging" /\ guide.settings
 DroppedOnlyFromItsDrop == guide.hand = "Dropped" => guide.st = "Guiding" /\ guide.attempt \in drops
+SettleOnlyForADoneGuide == \A m \in inFlight : m.kind = "settle" => m.attempt \in evidence \cup drops
 ====

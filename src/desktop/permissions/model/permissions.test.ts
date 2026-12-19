@@ -20,12 +20,10 @@ describe("permission guide words", () => {
     expect(offeredPermissions("true")).toEqual([])
   })
 
-  it("names Quit & Reopen only for a permission that takes effect after relaunch", () => {
+  it("mentions reopening only for a permission that takes effect after relaunch", () => {
     for (const permission of PERMISSIONS) {
-      expect(guideSentence(permission, "dropped", "after-relaunch")).toContain(
-        "Quit & Reopen",
-      )
-      expect(guideSentence(permission, "dropped", "immediately")).not.toContain("Quit")
+      expect(guideSentence(permission, "dropped", "after-relaunch")).toContain("reopen")
+      expect(guideSentence(permission, "dropped", "immediately")).not.toContain("reopen")
     }
   })
 

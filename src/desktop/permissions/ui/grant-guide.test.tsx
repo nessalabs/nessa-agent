@@ -85,7 +85,7 @@ describe("GuideCard", () => {
     expect(badgeOf(host).getAttribute("data-settle")).toBe("b")
   })
 
-  it("says Quit & Reopen after the drop for Screen Recording", () => {
+  it("says macOS may reopen Nessa after the drop for Screen Recording", () => {
     act(() =>
       root.render(
         <GuideCard
@@ -95,7 +95,7 @@ describe("GuideCard", () => {
         />,
       ),
     )
-    expect(host.textContent).toContain("Quit & Reopen")
+    expect(host.textContent).toContain("reopen Nessa")
   })
 
   it("does not drag while the badge is already in flight", () => {

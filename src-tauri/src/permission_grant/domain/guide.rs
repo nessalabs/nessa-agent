@@ -271,7 +271,11 @@ impl GrantGuide {
                     } else {
                         Hand::Resting
                     }))),
-                    Vec::new(),
+                    if accepted {
+                        vec![Effect::SettleLater { attempt }]
+                    } else {
+                        Vec::new()
+                    },
                 ),
                 Some(_) | None => (self, Vec::new()),
             },
@@ -293,6 +297,11 @@ impl GrantGuide {
                 Guide::Granted {
                     attempt: granted, ..
                 } if granted == attempt => (self.to(Guide::Closed), Vec::new()),
+                Guide::Guiding(Guiding {
+                    attempt: dropped,
+                    hand: Hand::Dropped,
+                    ..
+                }) if dropped == attempt => (self.to(Guide::Closed), Vec::new()),
                 Guide::Closed | Guide::Guiding(_) | Guide::Granted { .. } => (self, Vec::new()),
             },
             Event::Close => (self.to(Guide::Closed), Vec::new()),
@@ -554,7 +563,7 @@ mod tests {
     }
 
     #[test]
-    fn spec_permgrant_003_drop_waits_for_macos() {
+    fn spec_permgrant_003_drop_hands_over_to_macos_and_leaves() {
         let (guide, effects) = run(&[
             open(Permission::ScreenRecording, false),
             Event::DragBegan {
@@ -566,12 +575,36 @@ mod tests {
             },
         ]);
         assert_eq!(hand(guide), Some(Hand::Dropped));
-        assert!(effects.is_empty());
+        assert_eq!(
+            effects,
+            vec![Effect::SettleLater {
+                attempt: attempt(1)
+            }]
+        );
         let (still, _) = guide.apply(Event::Probed {
             attempt: attempt(1),
             granted: false,
         });
         assert_eq!(hand(still), Some(Hand::Dropped));
+        let (left, _) = still.apply(Event::Settle {
+            attempt: attempt(1),
+        });
+        assert_eq!(left.guide(), Guide::Closed);
+        let (reopened, _) = run(&[
+            open(Permission::ScreenRecording, false),
+            Event::DragBegan {
+                attempt: attempt(1),
+            },
+            Event::DragEnded {
+                attempt: attempt(1),
+                accepted: true,
+            },
+            open(Permission::Accessibility, false),
+            Event::Settle {
+                attempt: attempt(1),
+            },
+        ]);
+        assert!(matches!(reopened.guide(), Guide::Guiding(_)));
     }
 
     #[test]

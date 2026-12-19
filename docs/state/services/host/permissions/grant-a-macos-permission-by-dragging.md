@@ -35,15 +35,16 @@ model:
     Close: The person closes the guide.
 modelCheck:
   checker: tlc-1.7.4
-  date: 2026-12-19T02:11:31.145Z
+  date: 2026-12-19T09:15:34.767Z
   config: tla/services/host/permissions/PermissionGrantGuide.cfg
-  modelDigest: bb61763261e18557a555f93483477c71fe5baba874faf20f64faae908010284d
-  states: 1265
+  modelDigest: faa6362d04a98aa915605ee633218397dc61b2ba8206f103d0057d86d1eae8bd
+  states: 1414
   held:
     - GuideIsLatest
     - GrantedHasEvidence
     - HotOnlyWhileDragging
     - DroppedOnlyFromItsDrop
+    - SettleOnlyForADoneGuide
   broke: []
   unchecked: []
 ---
@@ -73,6 +74,7 @@ stateDiagram-v2
         Dragging --> Dropped: macOS accepts the drop
         Dropped --> Dragging: Drag again
     }
+    Dropped --> Closed: Settle after a pause, granted or not
     Guiding --> Granted: Probe of this attempt says yes
     Granted --> Closed: Settle after a pause
     Guiding --> Closed: Close
@@ -111,8 +113,12 @@ nothing is highlighted.
 
 Only the probe decides: `AXIsProcessTrusted` for Accessibility (live) and
 `CGPreflightScreenCaptureAccess` for Screen Recording, which stays false until
-Nessa is reopened. A drop that macOS accepts only moves the card to Dropped
-("If macOS asks, choose Quit & Reopen"); it is never evidence of a grant.
+Nessa is reopened. A drop that macOS accepts moves the card to Dropped ("Added…") and then
+closes the guide after the same pause as a grant; it is never evidence of a
+grant. macOS takes it from there (its own switch, its own Quit & Reopen), and
+Settings › Privacy reads the status again when the guide closes. A card that
+waited for a grant that never came (a switch left off, or an older Nessa
+already in the list) stayed up forever, which read as broken.
 
 ## Tests never touch real permissions
 
