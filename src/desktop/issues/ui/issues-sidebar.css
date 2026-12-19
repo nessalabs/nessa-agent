@@ -247,7 +247,7 @@
 .issues-side-slot {
   display: inline-grid;
   flex: none;
-  place-items: center;
+  place-items: center start;
   width: var(--issues-side-slot);
   height: var(--issues-side-icon);
 }

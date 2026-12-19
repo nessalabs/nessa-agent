@@ -1,7 +1,7 @@
 import { Button } from "@nessa-ui/react/button"
 import { EmptyState } from "@nessa-ui/react/empty-state"
 import { useMemo, type CSSProperties } from "react"
-import { useProjectIcon } from "../../ui/app-face/project-icons"
+import { AppFace, projectFace } from "../../ui/app-face/app-face"
 import { DesktopIcon } from "../../ui/icons/icon-provider"
 import { useSidebarView } from "../../workspace"
 import { openChannelCreation, showContent } from "../../workspace/adapters/store/commands"
@@ -69,33 +69,24 @@ function ProjectCard({
   const dispatch = useWorkspaceDispatch()
   const sidebar = useSidebarView()
   const { hue } = useProjectFace(id, name)
-  const icon = useProjectIcon(id)?.src
+  const open = () => {
+    sidebar?.dispatch({ type: "workspaceMoved" })
+    dispatch(showContent({ content: "panes" }))
+    dispatch(showProject(id))
+  }
   return (
-    <ProjectContextMenu id={id} pinned={pinned} onPin={onPin}>
+    <ProjectContextMenu id={id} pinned={pinned} onOpen={open} onPin={onPin}>
       <li
         className="projects-card"
+        data-pinned={pinned || undefined}
         data-neutral={hue === null || undefined}
         style={{ "--folder-hue": hue ?? 0 } as CSSProperties}
       >
-        <button
-          type="button"
-          className="projects-card-open"
-          onClick={() => {
-            sidebar?.dispatch({ type: "workspaceMoved" })
-            dispatch(showContent({ content: "panes" }))
-            dispatch(showProject(id))
-          }}
-        >
+        <button type="button" className="projects-card-open" onClick={open}>
           <span className="projects-folder" aria-hidden="true">
             <span className="projects-folder-back" />
             <span className="projects-folder-front">
-              {icon ? (
-                <img className="projects-folder-icon" src={icon} alt="" draggable={false} />
-              ) : (
-                <span className="projects-folder-letter">
-                  {name.slice(0, 1).toUpperCase()}
-                </span>
-              )}
+              <AppFace face={projectFace(id, name)} look="bare" />
             </span>
           </span>
           <span className="projects-card-name">{name}</span>

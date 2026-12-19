@@ -32,6 +32,12 @@
   color: var(--foreground);
 }
 
+.app-face[data-face="new-tab"] {
+  background: color-mix(in oklab, var(--foreground) 16%, var(--background));
+  box-shadow: inset 0 0 0 0.5px color-mix(in oklab, var(--foreground) 14%, transparent);
+  color: var(--foreground);
+}
+
 .app-face[data-face="monogram"] {
   background: oklch(0.62 0.13 var(--face-hue));
   color: #fff;
@@ -50,8 +56,8 @@
   content: "";
 }
 
-.new-tab-mark {
-  --new-tab-mark-ground: var(--background);
-  flex: none;
-  color: var(--foreground);
+.app-face[data-look="bare"] {
+  background: none;
+  color: inherit;
+  font-weight: inherit;
 }

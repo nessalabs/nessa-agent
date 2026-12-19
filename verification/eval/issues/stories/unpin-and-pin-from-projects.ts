@@ -31,11 +31,13 @@ export default story(
       has: page.getByText(name, { exact: true }),
     })
     const inSidebar = () => row.count()
-    const pin = card.locator(".projects-card-pin")
+    const choose = async (item: string) => {
+      await card.click({ button: "right" })
+      await page.getByRole("menuitem", { name: item }).click({ timeout: 15_000 })
+    }
 
     if ((await card.getAttribute("data-pinned")) !== null) {
-      await card.hover()
-      await pin.click()
+      await choose("Unpin from sidebar")
       await waitFor(
         inSidebar,
         (count) => count === 0,
@@ -44,8 +46,7 @@ export default story(
       )
       assert.equal(await card.getAttribute("data-pinned"), null)
     }
-    await card.hover()
-    await pin.click()
+    await choose("Pin to sidebar")
     await waitFor(
       inSidebar,
       (count) => count === 1,
@@ -53,7 +54,6 @@ export default story(
       "the pinned project to join the sidebar",
     )
     assert.equal(await card.getAttribute("data-pinned"), "true")
-    assert.equal(await pin.getAttribute("aria-pressed"), "true")
     assert.deepEqual(window.errors(), [])
   },
 )

@@ -27,9 +27,9 @@ import {
 } from "../model/tooltip-placement"
 
 /** How long the pointer rests on a control before its tooltip shows. */
-const restMs = 1000
+export const tooltipRestMs = 1000
 /** How long after one tooltip hides the next shows at once. */
-const warmMs = 300
+export const tooltipWarmMs = 300
 /** The traffic lights' box at the zoom the host last applied (`window-zoom.ts` puts it on the root). */
 function trafficLights(): Box {
   return trafficLightsBox(Number(document.documentElement.dataset.zoom) || 1)
@@ -110,7 +110,7 @@ export function useWindowTooltips(): void {
       if (tip.hidden && anchor === null) return
       if (anchor?.getAttribute("aria-describedby") === tip.id)
         anchor.removeAttribute("aria-describedby")
-      if (!tip.hidden) warmUntil = performance.now() + warmMs
+      if (!tip.hidden) warmUntil = performance.now() + tooltipWarmMs
       anchor = null
       tip.hidden = true
       delete tip.dataset.shown
@@ -121,7 +121,7 @@ export function useWindowTooltips(): void {
       hide()
       if (!target) return
       anchor = target
-      const wait = performance.now() < warmUntil ? 0 : restMs
+      const wait = performance.now() < warmUntil ? 0 : tooltipRestMs
       timer = window.setTimeout(() => {
         if (anchor === target) show(target)
       }, wait)

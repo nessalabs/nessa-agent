@@ -85,14 +85,13 @@
 }
 
 .artifact-chips[data-grouped] {
-  width: min(100%, 360px);
+  width: min(100%, 340px);
   flex-direction: column;
   flex-wrap: nowrap;
   gap: 0;
   overflow: hidden;
   border: 1px solid var(--desktop-rim, var(--border));
   border-radius: var(--desktop-radius);
-  background: color-mix(in oklab, var(--foreground) 3%, transparent);
 }
 
 .artifact-chips[data-grouped] > .artifact-chip {

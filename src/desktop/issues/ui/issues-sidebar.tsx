@@ -253,11 +253,17 @@ function ProjectGroupRows({
         aria-label={heading ? undefined : "Projects"}
       >
         {shownChannels.map((channel) => {
+          const open = () => {
+            sidebar?.dispatch({ type: "workspaceMoved" })
+            dispatch(showContent({ content: "panes" }))
+            dispatch(showProject(channel.id))
+          }
           return (
             <ProjectContextMenu
               key={channel.id}
               id={channel.id}
               pinned={pinnedNow(channel.id)}
+              onOpen={open}
               onPin={() => onPin(channel.id)}
             >
               <PlaceRow
@@ -273,11 +279,7 @@ function ProjectGroupRows({
                 trailing={
                   <ChannelSettingsButton channelId={channel.id} name={channel.name} />
                 }
-                onClick={() => {
-                  sidebar?.dispatch({ type: "workspaceMoved" })
-                  dispatch(showContent({ content: "panes" }))
-                  dispatch(showProject(channel.id))
-                }}
+                onClick={open}
                 onDoubleClick={() => {
                   sidebar?.dispatch({ type: "workspaceMoved" })
                   dispatch(showLead(channel.id))

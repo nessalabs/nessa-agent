@@ -23,17 +23,6 @@ export function previewedInCard(file: PublishedFile): boolean {
   return previewableImage(file.mimeType) && file.size <= MAX_IMAGE_ATTACHMENT_BYTES
 }
 
-/**
- * The files an agent published, where they were published: one card each, by
- * name and size, with a way to save it. A picture this window can paint
- * (`previewedInCard`) is shown in the card, read back from the conversation
- * and verified first; anything else is shown by name only, and read back only
- * when somebody saves it — through the host's own way of saving, never a link
- * in the page. A file the conversation no longer keeps says so, and its record
- * stays.
- *
- * Renders nothing for none, so a turn that published nothing is unchanged.
- */
 export function PublishedFiles({
   conversationId,
   files,

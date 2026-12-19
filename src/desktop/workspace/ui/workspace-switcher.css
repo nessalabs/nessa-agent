@@ -47,6 +47,7 @@
   flex-shrink: 0;
   align-items: center;
   justify-content: center;
+  color: var(--desktop-muted);
 }
 
 .gateway-switcher-dot {
@@ -62,10 +63,6 @@
   right: -1px;
   bottom: -1px;
   box-shadow: 0 0 0 1.5px var(--background);
-}
-
-.gateway-switcher-glyph {
-  color: var(--desktop-muted);
 }
 
 .gateway-switcher-dot[data-status="Connected"] {

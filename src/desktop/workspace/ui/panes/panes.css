@@ -129,15 +129,16 @@
 .workspace[data-panel="closed"] .workspace-pane-header {
   padding-right: calc(
     var(--desktop-control-inset) + max(0, 1 - (var(--cn) - 1 - var(--ci))) *
-      max(0, 1 - var(--ri)) * (var(--desktop-control-size) + var(--desktop-gutter))
+      max(0, 1 - var(--ri)) *
+      (
+        var(--workspace-titlebar-extra, 0px) + var(--workspace-titlebar-toggle, 0px) +
+          var(--desktop-gutter)
+      )
   );
 }
 
-.workspace-window[data-titlebar-extra] .workspace-pane-header {
-  padding-right: calc(
-    var(--desktop-control-inset) + max(0, 1 - (var(--cn) - 1 - var(--ci))) *
-      max(0, 1 - var(--ri)) * (var(--workspace-titlebar-extra) + var(--desktop-gutter))
-  );
+.workspace-window[data-titlebar-trailing] {
+  --workspace-titlebar-toggle: var(--desktop-control-size);
 }
 
 /*
