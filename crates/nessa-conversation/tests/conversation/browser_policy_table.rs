@@ -117,7 +117,7 @@ fn rows() -> Vec<Row<Ask>> {
             Deny,
         ),
     ];
-    for tool in [Tabs, Read, Screenshot] {
+    for tool in BrowserTool::ALL {
         rows.push(Row::new(
             format!("full access skips {}", tool.name()),
             Skip {
@@ -127,38 +127,47 @@ fn rows() -> Vec<Row<Ask>> {
             },
             Allow,
         ));
-        for mode in [Asked, Auto] {
-            rows.push(Row::new(
-                format!("{mode:?} asks {}", tool.name()),
-                Skip {
-                    who: Owner,
-                    tool,
-                    mode,
-                },
-                Deny,
-            ));
-        }
-    }
-    for tool in [Navigate, Act] {
         rows.push(Row::new(
-            format!("full access still asks {}", tool.name()),
+            format!("ask asks {}", tool.name()),
             Skip {
                 who: Owner,
                 tool,
-                mode: Full,
+                mode: Asked,
             },
             Deny,
         ));
     }
+    for tool in [Tabs, Read, Screenshot, Navigate] {
+        rows.push(Row::new(
+            format!("auto skips {}", tool.name()),
+            Skip {
+                who: Owner,
+                tool,
+                mode: Auto,
+            },
+            Allow,
+        ));
+    }
     rows.push(Row::new(
-        "a shared chat does not skip a read",
+        "auto asks browser_act",
         Skip {
-            who: Grant,
-            tool: Read,
-            mode: Full,
+            who: Owner,
+            tool: Act,
+            mode: Auto,
         },
         Deny,
     ));
+    for mode in [Auto, Full] {
+        rows.push(Row::new(
+            format!("a shared chat does not skip a read in {mode:?}"),
+            Skip {
+                who: Grant,
+                tool: Read,
+                mode,
+            },
+            Deny,
+        ));
+    }
     rows
 }
 
@@ -225,6 +234,7 @@ fn every_browser_tool_is_named_where_a_policy_matches_it() {
         BrowserTool::Tabs,
         BrowserTool::Read,
         BrowserTool::Screenshot,
+        BrowserTool::Navigate,
     ] {
         assert!(
             POLICIES.contains(tool.name()),

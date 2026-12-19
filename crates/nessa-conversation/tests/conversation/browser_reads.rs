@@ -19,11 +19,11 @@ use nessa_sdk::domain::agent_execution::permissions::PermissionEffect;
 use serde_json::json;
 
 use super::{
-    perform_browser_tool, BrowserAnswer, BrowserCardAnswer, BrowserPorts, BrowserReadAudit,
-    BrowserReadAuditOutcome, BrowserReadAuditRecord, BrowserReadBridge, BrowserReadReview,
-    BrowserTurn, CardAnswerer, ReadReviewShown, ReviewChoice,
+    perform_browser_tool, BrowserAnswer, BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord,
+    BrowserCardAnswer, BrowserPorts, BrowserReadBridge, BrowserReadReview, BrowserTurn,
+    CardAnswerer, ReadReviewShown, ReviewChoice,
 };
-use crate::application::{ConversationCaller, ConversationFuture, RulePrincipal};
+use crate::application::{ChatAccessNow, ConversationCaller, ConversationFuture, RulePrincipal};
 use crate::domain::{ChatAccess, GrantInitiator};
 use crate::infrastructure::{CedarBrowserPolicyEvaluator, PermissionMemory};
 
@@ -40,17 +40,16 @@ fn clock() -> Arc<dyn Clock> {
 }
 
 struct Notes {
-    rows: Mutex<Vec<BrowserReadAuditRecord>>,
+    rows: Mutex<Vec<BrowserAuditRecord>>,
     fail_outcome: bool,
     fail_review: bool,
 }
 
-impl BrowserReadAudit for Notes {
-    fn record(&self, record: BrowserReadAuditRecord) -> ConversationFuture<'_, ()> {
-        let fail = (self.fail_outcome
-            && !matches!(record.outcome, BrowserReadAuditOutcome::Requested))
+impl BrowserAudit for Notes {
+    fn record(&self, record: BrowserAuditRecord) -> ConversationFuture<'_, ()> {
+        let fail = (self.fail_outcome && !matches!(record.outcome, BrowserAuditOutcome::Requested))
             || (self.fail_review
-                && matches!(record.outcome, BrowserReadAuditOutcome::ReviewAsked { .. }));
+                && matches!(record.outcome, BrowserAuditOutcome::ReviewAsked { .. }));
         if !fail {
             self.rows.lock().expect("notes").push(record);
         }
@@ -340,10 +339,46 @@ impl BrowserReadBridge for Host {
     }
 }
 
-fn turn(mode: ChatAccess, principal: RulePrincipal, local: bool) -> BrowserTurn {
+struct Modes {
+    modes: std::sync::Mutex<Vec<ChatAccess>>,
+}
+
+impl ChatAccessNow for Modes {
+    fn mode(&self) -> ConversationFuture<'_, ChatAccess> {
+        let mut modes = self.modes.lock().unwrap();
+        let mode = if modes.len() > 1 {
+            modes.remove(0)
+        } else {
+            modes[0]
+        };
+        Box::pin(async move { Ok(mode) })
+    }
+}
+
+struct Who {
+    turn: BrowserTurn,
+    access: Modes,
+}
+
+impl std::ops::Deref for Who {
+    type Target = BrowserTurn;
+    fn deref(&self) -> &BrowserTurn {
+        &self.turn
+    }
+}
+
+fn turn(mode: ChatAccess, principal: RulePrincipal, local: bool) -> Who {
+    Who {
+        access: Modes {
+            modes: std::sync::Mutex::new(vec![mode]),
+        },
+        turn: browser_turn(principal, local),
+    }
+}
+
+fn browser_turn(principal: RulePrincipal, local: bool) -> BrowserTurn {
     BrowserTurn {
         principal,
-        mode,
         workspace: "/work".into(),
         source: "claude".into(),
         gateway_local: local,
@@ -434,7 +469,7 @@ async fn run(
     host: &Host,
     rules: &dyn PermissionRules,
     notes: &Notes,
-    who: &BrowserTurn,
+    who: &Who,
     tool: &str,
     arguments: serde_json::Value,
 ) -> Result<BrowserAnswer, &'static str> {
@@ -446,7 +481,7 @@ async fn run_with(
     host: &Host,
     rules: &dyn PermissionRules,
     notes: &Notes,
-    who: &BrowserTurn,
+    who: &Who,
     tool: &str,
     arguments: serde_json::Value,
     person: &Person<'_>,
@@ -459,8 +494,9 @@ async fn run_with(
             policy: &cedar,
             rules,
             review: person,
+            access: &who.access,
         },
-        who,
+        &who.turn,
         tool,
         arguments,
     )
@@ -1090,7 +1126,7 @@ async fn spec_bread_008_audit_failure_hides_body() {
         .lock()
         .unwrap()
         .iter()
-        .any(|row| matches!(row.outcome, BrowserReadAuditOutcome::Requested)));
+        .any(|row| matches!(row.outcome, BrowserAuditOutcome::Requested)));
     assert!(notes.rows.lock().unwrap().iter().all(|row| {
         row.site
             .as_deref()
@@ -1276,7 +1312,7 @@ async fn spec_bread_005_denied_card_does_not_extract() {
     let last = notes.rows.lock().unwrap().last().cloned().unwrap();
     assert_eq!(
         last.outcome,
-        BrowserReadAuditOutcome::Refused {
+        BrowserAuditOutcome::Refused {
             code: "denied".into()
         }
     );
@@ -1535,7 +1571,7 @@ fn answered(notes: &Notes) -> Vec<Answered> {
         .unwrap()
         .iter()
         .filter_map(|row| match &row.outcome {
-            BrowserReadAuditOutcome::Reviewed {
+            BrowserAuditOutcome::Reviewed {
                 choice,
                 answerer,
                 rule,
@@ -1550,7 +1586,7 @@ fn answered(notes: &Notes) -> Vec<Answered> {
         .collect()
 }
 
-fn outcomes(notes: &Notes) -> Vec<BrowserReadAuditOutcome> {
+fn outcomes(notes: &Notes) -> Vec<BrowserAuditOutcome> {
     notes
         .rows
         .lock()
@@ -1579,15 +1615,15 @@ async fn spec_bread_005_card_answer_is_audited_with_who_and_kept() {
     .expect("allowed");
     let all = outcomes(&notes);
     assert_eq!(all.len(), 4);
-    assert_eq!(all[0], BrowserReadAuditOutcome::Requested);
+    assert_eq!(all[0], BrowserAuditOutcome::Requested);
     assert_eq!(
         all[1],
-        BrowserReadAuditOutcome::ReviewAsked {
+        BrowserAuditOutcome::ReviewAsked {
             sites: vec!["wiki.corp.example".into()]
         }
     );
     match &all[2] {
-        BrowserReadAuditOutcome::Reviewed {
+        BrowserAuditOutcome::Reviewed {
             choice,
             cause,
             answerer,
@@ -1609,7 +1645,7 @@ async fn spec_bread_005_card_answer_is_audited_with_who_and_kept() {
         }
         other => panic!("third row {other:?}"),
     }
-    assert_eq!(all[3], BrowserReadAuditOutcome::Delivered);
+    assert_eq!(all[3], BrowserAuditOutcome::Delivered);
     let rows = notes.rows.lock().unwrap();
     assert!(
         rows[1..].iter().all(|row| row.site.is_some()),
@@ -1872,7 +1908,7 @@ async fn spec_bread_005_a_card_that_was_never_shown_says_why() {
     assert_eq!(answer, Err("review_unavailable"));
     assert!(outcomes(&notes).iter().any(|outcome| matches!(
         outcome,
-        BrowserReadAuditOutcome::Reviewed {
+        BrowserAuditOutcome::Reviewed {
             choice: ReviewChoice::NotShown,
             cause: Some("not_opened"),
             answerer: None,

@@ -202,8 +202,10 @@ CREATE TABLE closed_threads (
 -- (docs/design/agent-thread-tools.md, "Decisions"). `ask` is the ask's JSON,
 -- `outcome` the JSON of how it stopped waiting, or NULL while it waits;
 -- `auto_pick_paused_at_ms` when the owner paused its auto-pick, or NULL.
--- Read and trimmed newest first by rowid, the order the asks were written
--- in, never by `asked_at_ms`: the wall clock can step back.
+-- Read newest first by rowid, the order the asks were written in, never by
+-- `asked_at_ms`: the wall clock can step back. Every row is kept until its
+-- conversation is deleted. `answer_attempt` is the answer a writer bound
+-- through `decision.settle`, with who that writer is, until it settles.
 -- The outcome bound is MAX_DECISION_OUTCOME_JSON_BYTES (nessa-protocol view.rs).
 CREATE TABLE owner_decisions (
     conversation_id TEXT NOT NULL REFERENCES conversations (id),
@@ -249,4 +251,4 @@ CREATE TABLE owner_transfers (
     PRIMARY KEY (organization_id, from_kind, from_id, departure_revision)
 ) STRICT, WITHOUT ROWID;
 
-PRAGMA user_version = 19;
+PRAGMA user_version = 20;

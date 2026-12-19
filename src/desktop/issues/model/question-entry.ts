@@ -49,7 +49,7 @@ export function questionView({
     return {
       kind: "decided",
       answer: choice?.label ?? outcome.text,
-      auto: outcome.auto === true,
+      auto: outcome.settledBy === "auto_pick",
       atMs: outcome.atMs,
     }
   }

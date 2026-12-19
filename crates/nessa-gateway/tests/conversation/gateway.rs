@@ -883,7 +883,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
             .ok
         );
         let none = chat_request(&state, &owner, "conversation.decisions", decisions()).await;
-        assert_eq!(none.payload, Some(json!({"decisions": []})));
+        assert_eq!(none.payload, Some(json!({"decisions": [], "complete": true})));
         let conversation =
             nessa_protocol::conversation::domain::ConversationId::new(id).unwrap();
         asks.ask_owner(
@@ -915,6 +915,7 @@ policy: &nessa_auth::adapters::cedar::CedarPolicyEvaluator::new().unwrap(),
                 recommended: 0,
                 reason: "Every check passed.".into(),
                 asked_at_ms: 0,
+                shown_at_ms: None,
                 access: None,
                 summary: None,
                 auto_pick: Some(AutoPick::Allowed),

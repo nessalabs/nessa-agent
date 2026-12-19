@@ -147,8 +147,18 @@ function projectName(workspace: string): string {
   return parts.at(-1) ?? workspace
 }
 
+const browserActions: Readonly<Record<string, string>> = {
+  browser_read: "reading",
+  browser_navigate: "opening pages on",
+  browser_act: "clicking and typing on",
+}
+
 function ruleLabel(rule: PermissionRule): string {
-  return `${rule.effect === "allow" ? "Always allow" : "Always deny"} ${rule.tool}`
+  const verb = rule.effect === "allow" ? "Always allow" : "Always deny"
+  if (rule.site !== undefined && Object.hasOwn(browserActions, rule.tool)) {
+    return `${verb} ${browserActions[rule.tool]} ${rule.site}`
+  }
+  return `${verb} ${rule.tool}`
 }
 
 /** Whether `rule` is one `query` asks for: its tool, agent, effect or project. */

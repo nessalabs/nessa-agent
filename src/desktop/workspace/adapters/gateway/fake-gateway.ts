@@ -1061,7 +1061,7 @@ export function fakeGateway(
         })) as never,
       // Nothing asked in any fake conversation.
       decisions: (...args) =>
-        answer("decisions", args, () => ({ decisions: [] })) as never,
+        answer("decisions", args, () => ({ decisions: [], complete: true })) as never,
       // Nothing waits, so there is nothing to pause.
       pauseAutoPick: (...args) => answer("pauseAutoPick", args, () => false) as never,
       // Kept as the gateway keeps them: the default until set.

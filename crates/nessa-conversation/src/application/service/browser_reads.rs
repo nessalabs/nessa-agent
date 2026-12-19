@@ -11,15 +11,17 @@ use super::browser_card::{ask_browser_card, BrowserCard};
 use super::ConversationService;
 use crate::application::app_reviews::ReviewAsk;
 use crate::application::{
-    load_conversation, perform_browser_tool, AgentToolSource, BrowserAnswer, BrowserCardAnswer,
-    BrowserPolicyEvaluator, BrowserPorts, BrowserReadAudit, BrowserReadBridge, BrowserReadReview,
-    BrowserTurn, ConversationCaller, ReadReviewShown, RulePrincipal,
+    load_conversation, perform_browser_tool, AgentToolSource, BrowserAnswer, BrowserAudit,
+    BrowserCardAnswer, BrowserPolicyEvaluator, BrowserPorts, BrowserReadBridge, BrowserReadReview,
+    BrowserTurn, ChatAccessNow, ConversationCaller, ConversationError, ConversationFuture,
+    ConversationRepository, ReadReviewShown, RulePrincipal,
 };
 use crate::domain::{ChatAccess, Conversation, GrantInitiator};
+use nessa_protocol::conversation::domain::ConversationId;
 
 pub(super) struct BrowserReadBinding {
     bridge: Arc<dyn BrowserReadBridge>,
-    audit: Arc<dyn BrowserReadAudit>,
+    audit: Arc<dyn BrowserAudit>,
     policy: Arc<dyn BrowserPolicyEvaluator>,
     gateway_local: bool,
 }
@@ -28,7 +30,7 @@ impl ConversationService {
     pub fn bind_browser_reads(
         &self,
         bridge: Arc<dyn BrowserReadBridge>,
-        audit: Arc<dyn BrowserReadAudit>,
+        audit: Arc<dyn BrowserAudit>,
         policy: Arc<dyn BrowserPolicyEvaluator>,
         gateway_local: bool,
     ) {
@@ -64,12 +66,7 @@ impl ConversationService {
         }
         let initiator = GrantInitiator::new(caller.principal_id.as_str(), &caller.surface_id, call)
             .ok_or("invalid_request")?;
-        let workspace = self.workspace_of(&record).await;
-        let source = record
-            .agent()
-            .map(|agent| agent.name().to_owned())
-            .filter(|name| !name.is_empty())
-            .unwrap_or_else(|| "agent".to_owned());
+        let (workspace, source) = self.rule_scope(&record).await;
         let rules = self.inner.permission_rules.get().cloned();
         let idle = IdlePermissionRules;
         let rules: &dyn PermissionRules = match rules.as_ref() {
@@ -80,16 +77,20 @@ impl ConversationService {
             service: self.clone(),
             stop,
         };
+        let access = StoredChatAccess {
+            repository: Arc::clone(&self.inner.metadata),
+            conversation: conversation.clone(),
+        };
         let ports = BrowserPorts {
             bridge: binding.bridge.as_ref(),
             audit: binding.audit.as_ref(),
             policy: binding.policy.as_ref(),
             rules,
             review: &review,
+            access: &access,
         };
         let turn = BrowserTurn {
             principal: principal_of(&record, &caller),
-            mode: chat_access(record.approval_mode()),
             workspace,
             source,
             gateway_local: binding.gateway_local,
@@ -102,13 +103,37 @@ impl ConversationService {
         perform_browser_tool(&ports, &turn, tool, arguments).await
     }
 
-    async fn workspace_of(&self, record: &Conversation) -> String {
+    pub(super) async fn rule_scope(&self, record: &Conversation) -> (String, String) {
+        let source = record
+            .agent()
+            .map(|agent| agent.name().to_owned())
+            .filter(|name| !name.is_empty())
+            .unwrap_or_else(|| "agent".to_owned());
         if let Ok(Some(id)) = self.channel_id_of(record.id()).await {
             if let Ok(Some(path)) = self.channel_folder(&id).await {
-                return path.to_string_lossy().into_owned();
+                return (path.to_string_lossy().into_owned(), source);
             }
         }
-        record.id().to_string()
+        (record.id().to_string(), source)
+    }
+}
+
+pub(super) struct StoredChatAccess {
+    pub(super) repository: Arc<dyn ConversationRepository>,
+    pub(super) conversation: ConversationId,
+}
+
+impl ChatAccessNow for StoredChatAccess {
+    fn mode(&self) -> ConversationFuture<'_, ChatAccess> {
+        Box::pin(async move {
+            let record = load_conversation(self.repository.as_ref(), &self.conversation)
+                .await?
+                .ok_or(ConversationError::NotFound)?;
+            if record.deletion().is_some() {
+                return Err(ConversationError::Deleted);
+            }
+            Ok(chat_access(record.approval_mode()))
+        })
     }
 }
 
@@ -165,7 +190,7 @@ fn principal_of(record: &Conversation, caller: &ConversationCaller) -> RulePrinc
     }
 }
 
-fn chat_access(mode: ConversationApprovalMode) -> ChatAccess {
+pub(super) fn chat_access(mode: ConversationApprovalMode) -> ChatAccess {
     match mode {
         ConversationApprovalMode::Ask => ChatAccess::Ask,
         ConversationApprovalMode::Auto => ChatAccess::Auto,
