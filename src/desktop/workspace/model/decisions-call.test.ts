@@ -23,7 +23,7 @@ const phases: readonly CallPhase[] = [
 ]
 const events: readonly CallEvent[] = [
   { kind: "connecting" },
-  { kind: "live" },
+  { kind: "live", atMs: 0 },
   { kind: "speaking" },
   { kind: "listening" },
   { kind: "line", line: { who: "voice", text: "Hello" } },
@@ -58,7 +58,10 @@ it("[DSCR-002|test|call-transitions] every phase answers every event with a phas
 })
 
 it("[DSCR-002|test|call-transitions] keeps only the newest lines", () => {
-  let state = callNext(callNext(callIdle, { kind: "connecting" }), { kind: "live" })
+  let state = callNext(callNext(callIdle, { kind: "connecting" }), {
+    kind: "live",
+    atMs: 0,
+  })
   for (let at = 0; at < callLinesKept + 5; at += 1)
     state = callNext(state, { kind: "line", line: { who: "voice", text: `${at}` } })
   expect(state.lines).toHaveLength(callLinesKept)

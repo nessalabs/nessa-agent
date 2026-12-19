@@ -61,7 +61,7 @@ import {
 } from "../host"
 import { ClipboardProvider, HeldFilesProvider, monotonicWallClock } from "../conversation"
 import { WindowFailureLog } from "./lazy/lazy-surface"
-import { ClockProvider, monotonicElapsed } from "../clock"
+import { ClockProvider } from "../clock"
 import { environmentFromVite } from "../env/vite"
 import {
   connectBrowserSession,
@@ -488,7 +488,7 @@ function startWindow(
               <WidgetRegistryProvider registry={dependencies.widgets}>
                 {/* A seeded page freezes `now`. A duration, such as the light's
                   repaint, reads `elapsed` so that freeze cannot hold it open. */}
-                <ClockProvider now={dependencies.now} elapsed={monotonicElapsed()}>
+                <ClockProvider now={dependencies.now} elapsed={dependencies.elapsed}>
                   <SubagentsProvider source={dependencies.subagents}>
                     {/* Every icon in the window resolves through the family chosen in Settings. */}
                     <DesktopIconFamilyProvider>

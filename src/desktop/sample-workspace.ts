@@ -43,6 +43,7 @@ import type {
 
 export interface SampleTimers {
   readonly now: () => number
+  readonly elapsed: () => number
   readonly after: (ms: number, run: () => void) => () => void
 }
 
@@ -70,7 +71,7 @@ export interface SampleParts {
 
 export type SampleWorkspace = (timers: SampleTimers) => SampleParts
 
-export const sampleWorkspace: SampleWorkspace = ({ now, after }) => {
+export const sampleWorkspace: SampleWorkspace = ({ now, elapsed, after }) => {
   learnFixtureAgents()
   answerOutsideApp(sampleBrowserJournal(now))
   const source = inMemorySource({ now, after })
@@ -98,7 +99,7 @@ export const sampleWorkspace: SampleWorkspace = ({ now, after }) => {
     issues: sampleIssues(now),
     decisions: sampleDecisions({ now, live: source.ownerDecisions }),
     decisionInsights: sampleDecisionInsights({ now }),
-    decisionsCall: sampleDecisionsCall({ after }),
+    decisionsCall: sampleDecisionsCall({ after, elapsed }),
     changes: sampleChanges(),
     artifacts: inMemoryArtifacts({
       seeds: sampleArtifactSeeds,

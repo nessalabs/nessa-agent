@@ -26,6 +26,7 @@ export const helperOff: HelperSettings = {
 
 export interface DecisionTotals {
   readonly decided: number
+  readonly byYou: number
   readonly byHelper: number
   readonly against: number
   readonly sentBack: number
@@ -44,8 +45,12 @@ export interface ProjectRow {
   readonly projectId: string
   readonly name: string
   readonly totals: DecisionTotals
-  readonly waiting: number
   readonly vision: boolean
+}
+
+export interface RuleOrigin {
+  readonly askId: string
+  readonly assumption?: number
 }
 
 export interface ProjectRule {
@@ -53,6 +58,7 @@ export interface ProjectRule {
   readonly rev: number
   readonly text: string
   readonly source: string
+  readonly from?: RuleOrigin
 }
 
 export interface RuleProposal {
@@ -99,9 +105,9 @@ export interface DecisionInsights {
   readonly helper: {
     readonly defaults: HelperSettings
     readonly own?: HelperSettings
+    readonly rev: number
   }
   readonly notes: readonly HelperNote[]
-  readonly rules: readonly ProjectRule[]
   readonly proposals: readonly RuleProposal[]
   readonly guesses: readonly AgentGuess[]
   readonly nextQuestion?: RuleQuestion
@@ -133,7 +139,7 @@ export interface HelperQueue {
 export const emptyHelperQueue: HelperQueue = { screening: 0, answered: [], returned: [] }
 
 export type RuleChange =
-  | { readonly kind: "confirm"; readonly text: string; readonly fromAsk?: string }
+  | { readonly kind: "confirm"; readonly text: string; readonly from?: RuleOrigin }
   | { readonly kind: "accept"; readonly proposalId: string; readonly text: string }
   | {
       readonly kind: "edit"
@@ -143,6 +149,11 @@ export type RuleChange =
     }
   | { readonly kind: "retire"; readonly ruleId: string; readonly baseRev: number }
   | { readonly kind: "reject"; readonly proposalId: string }
+
+export type HelperChange =
+  | { readonly kind: "set"; readonly key: HelperSettingKey; readonly on: boolean }
+  | { readonly kind: "inherit" }
+  | { readonly kind: "own" }
 
 export type RuleAnswer = "done" | "stale" | "refused" | "unavailable"
 
@@ -161,10 +172,6 @@ export function inherits(insights: Pick<DecisionInsights, "helper">): boolean {
 export function percent(part: number, whole: number): number | undefined {
   if (whole <= 0) return undefined
   return Math.round((part / whole) * 100)
-}
-
-export function byYou(totals: DecisionTotals): number {
-  return Math.max(0, totals.decided - totals.byHelper)
 }
 
 export function dayTotal(day: DecisionDay): number {
@@ -196,4 +203,4 @@ export function ruleState(
   return rule.rev === basis.rev ? "current" : "changed"
 }
 
-export const reasonAsksPerSession = 3
+export const reasonAsksPerWindow = 3

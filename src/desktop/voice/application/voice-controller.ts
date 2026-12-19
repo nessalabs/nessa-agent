@@ -10,7 +10,7 @@
  * writes the message itself, so the agent reads what was said.
  */
 import { VoiceReadTool, VoiceToolName, type VoiceReadArguments } from "@nessa/client"
-import type { VoicePhase } from "../model/phase"
+import { transcriptLinesKept, type VoicePhase } from "../model/phase"
 import { tidy } from "../model/tidy"
 import {
   TransportRefused,
@@ -38,7 +38,6 @@ export const RECAP_LINES = 24
 /** The most of one line of what was said a paused call keeps. */
 export const RECAP_LINE_CHARS = 600
 /** How many lines of what was said the call's transcript keeps for the person. */
-export const TRANSCRIPT_LINES = 200
 export const DECIDED_GRACE_MS = 8_000
 /** How a resumed call's recap begins, so the voice carries on, not starts over. */
 export const RESUMED =
@@ -699,7 +698,7 @@ export class VoiceController {
       call.recap.splice(0, call.recap.length - RECAP_LINES)
     const line: VoiceLine = { who: who === "Person" ? "person" : "voice", text: whole }
     this.update(call, {
-      transcript: [...this.state.transcript, line].slice(-TRANSCRIPT_LINES),
+      transcript: [...this.state.transcript, line].slice(-transcriptLinesKept),
     })
   }
 

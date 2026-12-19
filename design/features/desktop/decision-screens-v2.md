@@ -135,3 +135,36 @@ helper's queue, and the one voice grant over the queue
 eval stories and stress scenarios land with it; these screens have no
 gateway behaviour to drive until then. When the session call lands, the
 per-ask call (`voice/ui/decision-call.tsx`) is deleted.
+
+Contracts the stubs fix for the backend:
+
+- **One call owner.** The session call adapter behind `DecisionsCallSource`
+  is built on `VoiceController`, the one owner of a live call, and reuses
+  its phase and its transcript limit (`voice/model/phase.ts`). Until then the
+  window keeps one call at a time both ways: Talk through is off while a chat
+  call is open, and a chat call that opens ends the decisions call.
+- **Call clock.** `CallState.startedAtMs` is set on `live` from the window's
+  one monotonic elapsed clock (`DesktopDependencies.elapsed`, the same one the
+  `ClockProvider` gets), so the pill's timer survives a remount.
+- **Helper settings.** `setHelper(projectId, change, baseRev)` sends one keyed
+  change (`set` one key, `inherit`, or `own`) against `helper.rev`; a stale rev
+  answers `stale` and the source notifies, so the window reads the current
+  settings before the person tries again. The window never sends a whole
+  settings object. The helper's `answer` setting and the existing auto-pick
+  (`DecisionSettingsGateway`) both answer without the person: the backend
+  makes them one setting with one owner, settled through `decision.settle`,
+  before either ships.
+- **Rules.** `project.rules` is the only read of a project's rules; the
+  Overview's rule list and Rules tile, the assumption lines and "Now a rule"
+  all derive from it. A rule made from an ask carries `from {askId,
+  assumption?}`, and "Now a rule" matches on that, never on text. The
+  per-project rule counts in the All projects table are the overview's.
+- **Waiting.** How many asks wait in a project comes from the gateway's
+  waiting list (`selectWaitingDecisions` by `channelId`), not from the
+  overview.
+- **Change of plan.** `changeAnswer` ordering against a decision already sent
+  is the gateway's: it answers `gone` when the agent has moved on, and the
+  window shows that answer, it does not order sends itself.
+- **Against the recommendation.** The window learns it from its own answered
+  rows (`ViewerAnswered.against`), checked and spent with the "ask why" cap
+  (3 per window) in one step.

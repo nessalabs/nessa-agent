@@ -338,22 +338,28 @@ function Assumptions({
   const rules = useProjectRules(
     insights && assumptions.length ? decision.channelId : undefined,
   )
-  const [made, setMade] = useState<readonly string[]>([])
+  const [saving, setSaving] = useState<string>()
   const [failed, setFailed] = useState<string>()
   if (!assumptions.length) return null
-  const makeRule = (text: string) => {
+  const makeRule = (text: string, assumption: number) => {
     if (!insights) return
     setFailed(undefined)
+    setSaving(text)
     void insights
       .changeRule(decision.channelId, {
         kind: "confirm",
         text,
-        fromAsk: decision.ask.askId,
+        from: { askId: decision.ask.askId, assumption },
       })
       .then(
-        (answer) =>
-          answer === "done" ? setMade((was) => [...was, text]) : setFailed(text),
-        () => setFailed(text),
+        (answer) => {
+          setSaving(undefined)
+          if (answer !== "done") setFailed(text)
+        },
+        () => {
+          setSaving(undefined)
+          setFailed(text)
+        },
       )
   }
   return (
@@ -361,7 +367,13 @@ function Assumptions({
       <b id={`${decision.ask.askId}-assumes`}>It assumes</b>
       <ul aria-labelledby={`${decision.ask.askId}-assumes`}>
         {assumptions.map((assumption, at) => {
-          const now = made.includes(assumption.text)
+          const now =
+            assumption.basis === "guess" &&
+            (rules?.some(
+              (each) =>
+                each.from?.askId === decision.ask.askId && each.from.assumption === at,
+            ) ??
+              false)
           const state =
             assumption.basis === "rule" && rules
               ? ruleState(rules, assumption.rule)
@@ -396,6 +408,19 @@ function Assumptions({
                               ? `From a #${project} rule that was retired`
                               : `From a #${project} rule`}
                 </span>
+                {assumption.basis === "guess" && insights && !now ? (
+                  <Button
+                    variant="plain"
+                    size="28"
+                    className="decision-doc-make-rule"
+                    aria-label={`Make it a rule: ${assumption.text}`}
+                    disabled={saving === assumption.text}
+                    data-decisions-assumption-rule=""
+                    onClick={() => makeRule(assumption.text, at)}
+                  >
+                    Make it a rule
+                  </Button>
+                ) : null}
                 {failed === assumption.text ? (
                   <span className="decision-doc-basis" role="status">
                     That did not save. Try again.
@@ -403,18 +428,6 @@ function Assumptions({
                 ) : null}
               </span>
               <span className="decision-doc-assumption-actions">
-                {assumption.basis === "guess" && insights && !now ? (
-                  <Button
-                    variant="plain"
-                    size="28"
-                    className="decision-doc-not-true"
-                    aria-label={`Make it a rule: ${assumption.text}`}
-                    data-decisions-assumption-rule=""
-                    onClick={() => makeRule(assumption.text)}
-                  >
-                    Make it a rule
-                  </Button>
-                ) : null}
                 {onNotTrue ? (
                   <Button
                     variant="plain"

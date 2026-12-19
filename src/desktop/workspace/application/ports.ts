@@ -78,8 +78,8 @@ import type { Decision } from "../model/decisions"
 import type {
   ChangeAnswer,
   DecisionInsights,
+  HelperChange,
   HelperQueue,
-  HelperSettings,
   ProjectRule,
   ReasonAnswer,
   RuleAnswer,
@@ -457,7 +457,8 @@ export interface DecisionInsightsSource {
   changeRule(projectId: string, change: RuleChange): Promise<RuleAnswer>
   setHelper(
     projectId: string | null,
-    settings: HelperSettings | null,
+    change: HelperChange,
+    baseRev: number,
   ): Promise<RuleAnswer>
   forgetNote(noteId: string): Promise<RuleAnswer>
   changeAnswer(sessionId: string, askId: string, words: string): Promise<ChangeAnswer>

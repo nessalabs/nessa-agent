@@ -21,6 +21,7 @@ import {
   type CallNotice,
   type CallState,
 } from "../../model/decisions-call"
+import type { ProjectRule } from "../../model/decision-insights"
 import type { OwnerAsk } from "../../model/workspace-index"
 import { DecisionsProvider } from "../chrome/decisions-source"
 import { DecisionAnswersProvider } from "./decision-answers"
@@ -68,7 +69,7 @@ class FakeCall implements DecisionsCallSource {
   dictated = "It is Monday, not Friday."
   start = vi.fn(() => {
     this.apply({ kind: "connecting" })
-    this.apply({ kind: "live" })
+    this.apply({ kind: "live", atMs: 0 })
     return Promise.resolve("started" as const)
   })
   end = vi.fn(() => this.apply({ kind: "ended" }))
@@ -103,15 +104,38 @@ class FakeCall implements DecisionsCallSource {
 
 function insightsWithRule(): DecisionInsightsSource {
   const sample = sampleDecisionInsights({ now: () => Date.UTC(2026, 11, 19) })
+  const listeners = new Set<() => void>()
+  let rules: readonly ProjectRule[] = [
+    { id: "keep-order", rev: 1, text: "Keep the order of events.", source: "" },
+  ]
   return {
     ...sample,
-    changeRule: () => Promise.resolve("done"),
+    subscribe: (listener) => {
+      listeners.add(listener)
+      const off = sample.subscribe(listener)
+      return () => {
+        listeners.delete(listener)
+        off()
+      }
+    },
+    changeRule: (_projectId, change) => {
+      if (change.kind === "confirm") {
+        rules = [
+          ...rules,
+          {
+            id: `rule-${rules.length}`,
+            rev: 1,
+            text: change.text,
+            source: "",
+            ...(change.from ? { from: change.from } : {}),
+          },
+        ]
+        listeners.forEach((listener) => listener())
+      }
+      return Promise.resolve("done")
+    },
     rules: (projectId) =>
-      projectId === "desktop"
-        ? Promise.resolve([
-            { id: "keep-order", rev: 1, text: "Keep the order of events.", source: "" },
-          ])
-        : sample.rules(projectId),
+      projectId === "desktop" ? Promise.resolve(rules) : sample.rules(projectId),
   }
 }
 
@@ -316,7 +340,7 @@ it("[DSCR-005|test|why-against-recommendation] after an answer against the recom
   expect(changeRule).toHaveBeenCalledWith("desktop", {
     kind: "confirm",
     text: "Stopping is cheaper today.",
-    fromAsk: "one",
+    from: { askId: "one" },
   })
   expect(find("[data-decisions-reason-saved]").textContent).toContain("Rule added to")
 })
@@ -341,9 +365,11 @@ it("[DSCR-006|test|rule-basis-read-live] an assumption names the rule it rests o
   expect(changeRule).toHaveBeenCalledWith("desktop", {
     kind: "confirm",
     text: "A refund can wait.",
-    fromAsk: "one",
+    from: { askId: "one", assumption: 1 },
   })
-  expect(rows[1]?.textContent).toContain("Now a rule")
+  await act(async () => settle(10))
+  const after = [...document.querySelectorAll("[data-decisions-assumption]")]
+  expect(after[1]?.textContent).toContain("Now a rule")
 })
 
 it("[DSCR-009|test|overview] the Overview shows totals, a per-day chart with keyboard bars, and opens a project from the table", async () => {
@@ -372,13 +398,14 @@ it("[DSCR-009|test|overview] the Overview shows totals, a per-day chart with key
     "Screens asksOn",
   )
   await click("[data-decisions-helper-inherit]")
-  expect(setHelper).toHaveBeenCalledWith(
+  expect(setHelper).toHaveBeenCalledWith("payments", { kind: "own" }, expect.any(Number))
+  await act(async () => settle(10))
+  await click('[data-decisions-helper-setting="answer"]')
+  expect(setHelper).toHaveBeenLastCalledWith(
     "payments",
-    expect.objectContaining({ screen: true, answer: false }),
+    { kind: "set", key: "answer", on: true },
+    expect.any(Number),
   )
-  expect(
-    document.querySelector('[data-decisions-helper-setting="answer"]'),
-  ).not.toBeNull()
 })
 
 it("[DSCR-007|test|project-filter-search] the project dropdown searches and picks a project, and Esc closes it", async () => {

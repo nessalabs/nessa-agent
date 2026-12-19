@@ -110,6 +110,19 @@
   background: var(--decisions-raised);
 }
 
+.decisions-view-change:focus-within {
+  border-color: var(--decisions-ink);
+}
+
+.decisions-view .decisions-view-change-input,
+.decisions-view .decisions-view-change-input:focus-visible {
+  padding: 0;
+  border: 0;
+  border-radius: 0;
+  box-shadow: none;
+  outline: none;
+}
+
 .decisions-view-change-input {
   flex: 1;
   min-width: 0;
@@ -151,6 +164,22 @@
 
 .decision-doc-basis[data-basis="guess"] {
   font-style: italic;
+}
+
+.decisions-view .decision-doc-make-rule {
+  height: auto;
+  margin-top: 2px;
+  padding: 0;
+  color: var(--decisions-muted);
+  font-size: 12.5px;
+  text-decoration: underline;
+  text-decoration-color: color-mix(in oklab, var(--decisions-muted) 40%, transparent);
+  text-underline-offset: 3px;
+}
+
+.decisions-overview-more {
+  flex: none;
+  color: var(--decisions-muted);
 }
 
 .decision-doc-basis[data-basis="made"] {
@@ -222,6 +251,7 @@
 
 .decisions-talk-pill {
   gap: 4px;
+  max-width: calc(100vw - 24px);
 }
 
 .decisions-talk-live {
@@ -314,9 +344,17 @@
 }
 
 .decisions-view .decision-pill .decisions-talk-send {
+  flex: 0 1 auto;
   width: auto;
-  min-width: 180px;
+  min-width: 0;
   max-width: min(360px, 44vw);
+}
+
+.decisions-view .decision-pill .decisions-talk-send .decision-pill-go-words {
+  min-width: 0;
+  overflow: hidden;
+  text-overflow: ellipsis;
+  white-space: nowrap;
 }
 
 .decisions-talk-note {
@@ -325,6 +363,7 @@
 
 .decisions-view .decision-pill .decisions-talk-end {
   display: inline-flex;
+  flex: none;
   align-items: center;
   gap: 6px;
   height: 38px;
@@ -494,6 +533,25 @@
   color: var(--decisions-ink);
 }
 
+@media (max-width: 480px) {
+  .decisions-talk-hint,
+  .decisions-talk-clock {
+    display: none;
+  }
+
+  .decisions-talk-live {
+    padding: 0 4px 0 10px;
+  }
+
+  .decisions-view .decision-pill .decisions-talk-send {
+    max-width: none;
+  }
+
+  .decisions-view .decision-pill .decisions-talk-end {
+    padding: 0 10px;
+  }
+}
+
 @media (max-width: 400px) {
   .decisions-rule-offer {
     flex-wrap: wrap;
@@ -508,13 +566,19 @@
 }
 
 .decisions-overview {
-  max-width: 880px;
+  max-width: 860px;
+}
+
+.decisions-overview-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 12px;
 }
 
 .decisions-overview-filter {
   position: relative;
-  display: inline-block;
-  margin: 0 0 12px -10px;
+  flex: none;
 }
 
 .decisions-view .decisions-overview-filter-button {
@@ -522,9 +586,10 @@
   align-items: center;
   gap: 6px;
   height: 28px;
-  padding: 0 10px;
+  padding: 0 8px 0 10px;
+  border: 1px solid var(--decisions-line-2);
   border-radius: 8px;
-  color: var(--decisions-muted);
+  color: var(--decisions-ink);
   font-size: 13px;
   font-weight: 500;
 }
@@ -537,7 +602,7 @@
 .decisions-overview-filter-panel {
   position: absolute;
   top: calc(100% + 6px);
-  left: 0;
+  right: 0;
   z-index: 4;
   width: 280px;
   padding: 6px;
@@ -547,7 +612,7 @@
   box-shadow:
     0 12px 32px rgba(0, 0, 0, 0.14),
     0 1px 2px rgba(0, 0, 0, 0.06);
-  transform-origin: top left;
+  transform-origin: top right;
   animation: decisions-overview-pop 160ms var(--decisions-ease);
 }
 
@@ -643,21 +708,24 @@
   background: color-mix(in oklab, var(--decisions-ink) 35%, transparent);
 }
 
+.decisions-overview-card {
+  padding: 14px 16px 12px;
+  border: 1px solid var(--decisions-line);
+  border-radius: 12px;
+}
+
 .decisions-overview-chart {
   display: flex;
-  gap: 8px;
   height: 140px;
 }
 
-.decisions-overview-axis {
+.decisions-overview-ticks {
   display: flex;
-  flex-direction: column;
   justify-content: space-between;
-  width: 20px;
+  margin-top: 6px;
   color: var(--decisions-faint);
   font-size: 11px;
   font-variant-numeric: tabular-nums;
-  text-align: right;
 }
 
 .decisions-overview-bars {
@@ -725,7 +793,7 @@
 
 .decisions-overview-day {
   min-height: 20px;
-  margin: 8px 0 0 28px;
+  margin: 8px 0 0;
   color: var(--decisions-muted);
   font-size: 12.5px;
 }
@@ -750,7 +818,8 @@
   font-weight: 500;
 }
 
-.decisions-overview-table th:first-child {
+.decisions-overview-table th:first-child,
+.decisions-overview-table td:first-child {
   padding-left: 0;
   text-align: left;
 }
@@ -886,4 +955,12 @@
   .decisions-overview-list li {
     flex-wrap: wrap;
   }
+}
+
+.decisions-overview [data-slot="settings-group-footnote"] {
+  padding-inline: 0;
+}
+
+.decisions-view-list-label {
+  padding-left: 32px;
 }

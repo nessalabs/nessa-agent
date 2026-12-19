@@ -32,10 +32,12 @@ const answerWords: Readonly<Record<CallActAnswer, string>> = {
 
 export function sampleDecisionsCall({
   after,
+  elapsed,
   script = [],
   dictated = "The agent has the wrong release date; it is Monday, not Friday.",
 }: {
   after: (ms: number, run: () => void) => () => void
+  elapsed: () => number
   script?: readonly CallScriptStep[]
   dictated?: string
 }): DecisionsCallSource {
@@ -63,7 +65,7 @@ export function sampleDecisionsCall({
         return Promise.resolve("started")
       apply({ kind: "connecting" })
       later(400, () => {
-        apply({ kind: "live" })
+        apply({ kind: "live", atMs: elapsed() })
         say("I'm here. I'll read each decision, and you tell me what to do.")
         script.forEach((step) =>
           later(step.afterMs, () => {

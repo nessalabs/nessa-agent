@@ -1,12 +1,29 @@
 import { useEffect, useId, useRef, useState, type KeyboardEvent } from "react"
+import { Badge } from "@nessa-ui/react/badge"
 import { Button } from "@nessa-ui/react/button"
+import { Input } from "@nessa-ui/react/input"
 import { SearchableListbox } from "@nessa-ui/react/searchable-listbox"
 import { SettingsGroup, SettingsRow } from "@nessa-ui/react/settings-group"
 import { Stat } from "@nessa-ui/react/stat"
 import { Switch } from "@nessa-ui/react/switch"
+import {
+  Table,
+  TableBody,
+  TableCell,
+  TableHead,
+  TableHeader,
+  TableRow,
+} from "@nessa-ui/react/table"
 import { DesktopIcon } from "../../../ui/icons"
 import {
-  byYou,
+  DropdownMenu,
+  DropdownMenuContent,
+  DropdownMenuTrigger,
+  MenuItem,
+} from "../../../ui/menu"
+import { useWorkspaceSelector } from "../../adapters/store/hooks"
+import { selectWaitingDecisions } from "../../adapters/store/selectors"
+import {
   chartTop,
   dayTotal,
   helperFor,
@@ -16,13 +33,13 @@ import {
   type DecisionDay,
   type DecisionInsights,
   type HelperSettingKey,
-  type HelperSettings,
+  type HelperChange,
   type ProjectRow,
   type ProjectRule,
   type RuleAnswer,
   type RuleChange,
 } from "../../model/decision-insights"
-import { useInsights, useInsightsSource } from "./decision-ports"
+import { useInsights, useInsightsSource, useProjectRules } from "./decision-ports"
 
 const settingWords: Readonly<
   Record<
@@ -120,16 +137,23 @@ export function DecisionsOverview({
       data-decisions-overview={project ? project.projectId : "all"}
       aria-busy={read.state === "reading" || undefined}
     >
-      <ProjectFilter projects={insights.projects} value={projectId} onValue={onProject} />
-      <h3 className="decisions-view-question decisions-overview-title">
-        {project ? `#${project.name}` : "All projects"}
-      </h3>
+      <div className="decisions-overview-head">
+        <h3 className="decisions-view-question decisions-overview-title">
+          {project ? `#${project.name}` : "All projects"}
+        </h3>
+        <ProjectFilter
+          projects={insights.projects}
+          value={projectId}
+          onValue={onProject}
+        />
+      </div>
       <p className="decisions-overview-sub">
+        {`Last ${insights.days.length} days`}
         {project
           ? project.vision
-            ? "Last 14 days. Agents here read the project's vision doc and its rules."
-            : "Last 14 days. No vision doc yet, so rules are how agents here learn what you want."
-          : `Last 14 days, across ${insights.projects.length} projects.`}
+            ? ". Agents here read the project's vision doc and its rules."
+            : ". No vision doc yet, so rules are how agents here learn what you want."
+          : `, across ${insights.projects.length} projects.`}
       </p>
       {read.state === "failed" ? (
         <p className="decisions-overview-quiet" role="status">
@@ -252,10 +276,11 @@ function ProjectFilter({
 
 function Tiles({ insights }: { insights: DecisionInsights }) {
   const { totals } = insights
-  const mine = byYou(totals)
+  const mine = totals.byYou
   const against = percent(totals.against, mine)
   const guessed = percent(totals.guessed, totals.predicted)
   const project = insights.projectId !== null
+  const rules = useProjectRules(insights.projectId ?? undefined)
   return (
     <div className="decisions-overview-tiles" data-decisions-tiles="">
       <Stat
@@ -271,29 +296,29 @@ function Tiles({ insights }: { insights: DecisionInsights }) {
       <Stat
         size="md"
         className="decisions-overview-tile"
-        caption="Against the recommendation"
+        caption="Picked otherwise"
         value={against === undefined ? "–" : `${against}%`}
       >
-        <span className="decisions-overview-faint">of your decisions</span>
+        <span className="decisions-overview-faint">than recommended</span>
       </Stat>
       <Stat
         size="md"
         className="decisions-overview-tile"
-        caption="Helper guessed your pick"
+        caption="Helper guessed right"
         value={guessed === undefined ? "–" : `${guessed}%`}
       >
         <span className="decisions-overview-faint">
-          {totals.guessed} of {totals.predicted}, before you decided
+          {totals.guessed} of {totals.predicted} picks
         </span>
       </Stat>
       <Stat
         size="md"
         className="decisions-overview-tile"
         caption={project ? "Rules" : "Sent back to agents"}
-        value={project ? totals.rules : totals.sentBack}
+        value={project ? (rules?.length ?? "–") : totals.sentBack}
       >
         <span className="decisions-overview-faint">
-          {project ? "every agent here reads them" : "asks they could decide themselves"}
+          {project ? "agents here read them" : "the agent could decide"}
         </span>
       </Stat>
     </div>
@@ -311,7 +336,10 @@ function DayChart({ days }: { days: readonly DecisionDay[] }) {
   }
   const shown = days[focus]
   return (
-    <section className="decisions-overview-section" aria-labelledby="decisions-per-day">
+    <section
+      className="decisions-overview-section decisions-overview-card"
+      aria-labelledby="decisions-per-day"
+    >
       <h4 id="decisions-per-day">Decisions per day</h4>
       <div className="decisions-overview-legend" aria-hidden="true">
         <span data-series="you">By you</span>
@@ -322,11 +350,6 @@ function DayChart({ days }: { days: readonly DecisionDay[] }) {
         role="group"
         aria-label="Decisions per day"
       >
-        <div className="decisions-overview-axis" aria-hidden="true">
-          <span>{top}</span>
-          <span>{Number.isInteger(top / 2) ? top / 2 : ""}</span>
-          <span>0</span>
-        </div>
         <div className="decisions-overview-bars">
           {days.map((day, at) => {
             const total = dayTotal(day)
@@ -374,6 +397,13 @@ function DayChart({ days }: { days: readonly DecisionDay[] }) {
           })}
         </div>
       </div>
+      <div className="decisions-overview-ticks" aria-hidden="true">
+        {days.length
+          ? [0, Math.floor((days.length - 1) / 2), days.length - 1].map((at) => (
+              <span key={at}>{dayName(days[at].dayMs)}</span>
+            ))
+          : null}
+      </div>
       <p
         className="decisions-overview-day"
         aria-live="polite"
@@ -394,6 +424,11 @@ function AllParts({
   insights: DecisionInsights
   onProject: (projectId: string) => void
 }) {
+  const listed = useWorkspaceSelector(selectWaitingDecisions)
+  const waiting = (projectId: string) =>
+    new Set(
+      listed.filter((each) => each.channelId === projectId).map((each) => each.sessionId),
+    ).size
   return (
     <>
       <section
@@ -401,26 +436,26 @@ function AllParts({
         aria-labelledby="decisions-by-project"
       >
         <h4 id="decisions-by-project">By project</h4>
-        <table className="decisions-overview-table" data-decisions-projects="">
-          <thead>
-            <tr>
-              <th scope="col">Project</th>
-              <th scope="col">Decided</th>
-              <th scope="col">By the helper</th>
-              <th scope="col">Against</th>
-              <th scope="col">Rules</th>
-              <th scope="col">Waiting now</th>
-            </tr>
-          </thead>
-          <tbody>
+        <Table className="decisions-overview-table" data-decisions-projects="">
+          <TableHeader>
+            <TableRow>
+              <TableHead scope="col">Project</TableHead>
+              <TableHead scope="col">Decided</TableHead>
+              <TableHead scope="col">By the helper</TableHead>
+              <TableHead scope="col">Against</TableHead>
+              <TableHead scope="col">Rules</TableHead>
+              <TableHead scope="col">Waiting now</TableHead>
+            </TableRow>
+          </TableHeader>
+          <TableBody>
             {insights.projects.map((project) => {
-              const against = percent(project.totals.against, byYou(project.totals))
+              const against = percent(project.totals.against, project.totals.byYou)
               return (
-                <tr
+                <TableRow
                   key={project.projectId}
                   data-decisions-project-row={project.projectId}
                 >
-                  <th scope="row">
+                  <TableCell>
                     <button
                       type="button"
                       className="decisions-overview-link"
@@ -428,17 +463,17 @@ function AllParts({
                     >
                       #{project.name}
                     </button>
-                  </th>
-                  <td>{project.totals.decided}</td>
-                  <td>{project.totals.byHelper}</td>
-                  <td>{against === undefined ? "–" : `${against}%`}</td>
-                  <td>{project.totals.rules}</td>
-                  <td>{project.waiting}</td>
-                </tr>
+                  </TableCell>
+                  <TableCell>{project.totals.decided}</TableCell>
+                  <TableCell>{project.totals.byHelper}</TableCell>
+                  <TableCell>{against === undefined ? "–" : `${against}%`}</TableCell>
+                  <TableCell>{project.totals.rules}</TableCell>
+                  <TableCell>{waiting(project.projectId)}</TableCell>
+                </TableRow>
               )
             })}
-          </tbody>
-        </table>
+          </TableBody>
+        </Table>
       </section>
       <HelperSection insights={insights} projectName={undefined} />
       <NotesSection insights={insights} />
@@ -479,9 +514,9 @@ function HelperSection({
   if (!source) return null
   const settings = helperFor(insights)
   const inherited = projectName !== undefined && inherits(insights)
-  const set = (next: HelperSettings | null) =>
-    saving.run(source.setHelper(insights.projectId, next))
-  const flip = (key: HelperSettingKey, on: boolean) => set({ ...settings, [key]: on })
+  const set = (change: HelperChange) =>
+    saving.run(source.setHelper(insights.projectId, change, insights.helper.rev))
+  const flip = (key: HelperSettingKey, on: boolean) => set({ kind: "set", key, on })
   return (
     <section
       className="decisions-overview-section"
@@ -494,7 +529,7 @@ function HelperSection({
       <SettingsGroup
         footnote={
           saving.failed
-            ? "That did not save. Try again."
+            ? "That did not save: the settings may have changed elsewhere. Try again."
             : projectName
               ? undefined
               : "A hidden helper per project reads each ask and the project before it reaches you, and learns from your answers."
@@ -508,7 +543,7 @@ function HelperSection({
                 checked={inherited}
                 disabled={saving.busy}
                 data-decisions-helper-inherit=""
-                onCheckedChange={(on) => set(on ? null : insights.helper.defaults)}
+                onCheckedChange={(on) => set(on ? { kind: "inherit" } : { kind: "own" })}
               />
             }
           />
@@ -622,7 +657,11 @@ function ProjectParts({
                     {each.taught ? ` · ${each.taught}` : ""}
                   </span>
                 </span>
-                <span className="decisions-overview-tag" data-by={each.by}>
+                <Badge
+                  variant="secondary"
+                  className="decisions-overview-tag"
+                  data-by={each.by}
+                >
                   {each.by === "helper"
                     ? "By the helper"
                     : each.by === "sent-back"
@@ -630,7 +669,7 @@ function ProjectParts({
                       : each.against
                         ? "Against the recommendation"
                         : "By you"}
-                </span>
+                </Badge>
               </li>
             ))}
           </ul>
@@ -651,6 +690,7 @@ function RulesSection({
   const source = useInsightsSource()
   const saving = useSaving()
   const [editing, setEditing] = useState<{ readonly id: string; readonly text: string }>()
+  const rules = useProjectRules(project.projectId)
   if (!source) return null
   const change = (next: RuleChange) =>
     saving.run(source.changeRule(project.projectId, next), () => setEditing(undefined))
@@ -663,7 +703,7 @@ function RulesSection({
           if (editing.text.trim()) save(editing.text.trim())
         }}
       >
-        <input
+        <Input
           className="decisions-overview-input"
           aria-label="Rule"
           autoFocus
@@ -700,27 +740,33 @@ function RulesSection({
           <span>{rule.text}</span>
           <span className="decisions-overview-faint">{rule.source}</span>
         </span>
-        <span className="decisions-overview-actions">
-          <Button
-            variant="plain"
-            size="28"
-            disabled={saving.busy}
-            aria-label={`Edit: ${rule.text}`}
-            onClick={() => setEditing({ id: rule.id, text: rule.text })}
-          >
-            Edit
-          </Button>
-          <Button
-            variant="plain"
-            size="28"
-            disabled={saving.busy}
-            aria-label={`Retire: ${rule.text}`}
-            data-decisions-rule-retire={rule.id}
-            onClick={() => change({ kind: "retire", ruleId: rule.id, baseRev: rule.rev })}
-          >
-            Retire
-          </Button>
-        </span>
+        <DropdownMenu>
+          <DropdownMenuTrigger asChild>
+            <Button
+              variant="plain"
+              size="icon-sm"
+              className="decisions-overview-more"
+              disabled={saving.busy}
+              aria-label={`More for: ${rule.text}`}
+              data-decisions-rule-menu={rule.id}
+            >
+              <DesktopIcon name="moreHorizontal" size={15} />
+            </Button>
+          </DropdownMenuTrigger>
+          <DropdownMenuContent align="end">
+            <MenuItem onSelect={() => setEditing({ id: rule.id, text: rule.text })}>
+              <span>Edit</span>
+            </MenuItem>
+            <MenuItem
+              data-decisions-rule-retire={rule.id}
+              onSelect={() =>
+                change({ kind: "retire", ruleId: rule.id, baseRev: rule.rev })
+              }
+            >
+              <span>Retire</span>
+            </MenuItem>
+          </DropdownMenuContent>
+        </DropdownMenu>
       </>
     )
   return (
@@ -730,13 +776,17 @@ function RulesSection({
         <p className="decisions-overview-quiet">
           Every agent in #{project.name} reads these before it asks you.
         </p>
-        {insights.rules.length === 0 ? (
+        {rules === undefined ? (
+          <p className="decisions-overview-quiet" role="status">
+            Reading the rules…
+          </p>
+        ) : rules.length === 0 ? (
           <p className="decisions-overview-quiet" data-decisions-rules-empty="">
             No rules yet.
           </p>
         ) : (
           <ul className="decisions-overview-list" data-decisions-rules="">
-            {insights.rules.map((rule) => (
+            {rules.map((rule) => (
               <li key={rule.id} data-decisions-rule={rule.id}>
                 {ruleRow(rule)}
               </li>
@@ -745,7 +795,7 @@ function RulesSection({
         )}
         {saving.failed ? (
           <p className="decisions-overview-quiet" role="status">
-            That did not save: the rule may have changed. Read it again and retry.
+            That did not save: the rule changed meanwhile. The latest is shown; try again.
           </p>
         ) : null}
       </section>
@@ -825,6 +875,7 @@ function GuessesSection({
   onAnswer: (askId: string) => void
 }) {
   const next = insights.nextQuestion
+  const rules = useProjectRules(project.projectId)
   return (
     <section className="decisions-overview-section" aria-labelledby="decisions-guesses">
       <h4 id="decisions-guesses">Where agents still guess</h4>
@@ -863,7 +914,7 @@ function GuessesSection({
             Answer
           </Button>
         </div>
-      ) : !project.vision && insights.rules.length === 0 ? (
+      ) : !project.vision && rules?.length === 0 ? (
         <p className="decisions-overview-quiet">
           The helper asks one rule question at a time, only after a real decision needed
           it.

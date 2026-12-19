@@ -175,6 +175,10 @@ export function answerText(
   return note ? `${choice.label}. ${note}` : choice.label
 }
 
+export function easyToUndo(choice: OwnerAskChoice | undefined): boolean {
+  return choice?.undo === "easy"
+}
+
 /**
  * Whether Accept all starts with a decision ticked: only when the suggested
  * choice is easy to undo. One that is costly to take back, can't be undone,
@@ -182,7 +186,7 @@ export function answerText(
  * in a bulk answer should only ever cost an undo.
  */
 export function acceptedByDefault(decision: WaitingDecision): boolean {
-  return suggested(decision.ask)?.undo === "easy"
+  return easyToUndo(suggested(decision.ask))
 }
 
 /**

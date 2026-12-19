@@ -67,7 +67,7 @@ const webhooks: Ask = {
     },
   ],
   recommended: 1,
-  reason: "three of last week's failures were a refund arriving before its charge.",
+  reason: "Three of last week's failures were a refund arriving before its charge.",
   background:
     "The webhook handler in `billing/webhook.rs` writes each event in one transaction. When the database is busy the write times out and the event is dropped.\n\nLast week 41 events were dropped. Three of them were refunds whose charge had not been written yet.\n\nStripe resends a failed event for up to three days, but it does not promise any order, so a refund can land before the charge it undoes.",
   assumptions: [
@@ -98,7 +98,7 @@ const invoices: Ask = {
     },
   ],
   recommended: 1,
-  reason: "one layout is less to test.",
+  reason: "One layout is less to test.",
 }
 
 const ruleQuestion: Ask = {
@@ -110,7 +110,7 @@ const ruleQuestion: Ask = {
     { label: "Do it properly", consequence: "Spend the time to fix the cause." },
   ],
   recommended: 1,
-  reason: "you picked the proper fix twice this week.",
+  reason: "You picked the proper fix twice this week.",
 }
 
 const scripts: Readonly<Record<string, readonly CallScriptStep[]>> = {
@@ -144,6 +144,7 @@ const scripts: Readonly<Record<string, readonly CallScriptStep[]>> = {
 }
 
 const call = sampleDecisionsCall({
+  elapsed: () => 1_000,
   after: (ms, run) => {
     const timer = window.setTimeout(run, ms)
     return () => window.clearTimeout(timer)

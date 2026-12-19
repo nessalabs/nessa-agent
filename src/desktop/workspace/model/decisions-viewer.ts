@@ -31,6 +31,7 @@ export interface ViewerAnswered {
   readonly agent: string
   readonly rows: readonly { readonly question: string; readonly answer: string }[]
   readonly sentBack?: true
+  readonly against?: { readonly choice: number }
 }
 
 export interface ViewerHold {
@@ -405,7 +406,25 @@ function answeredRows(
           },
         ]
   const sentBack = entryOf(state.messages, item)?.returning
-  return { item, sessionId, agent: first.agent, rows, ...(sentBack ? { sentBack } : {}) }
+  const draft =
+    pages.length === 0 && !sentBack && !state.skips.includes(item)
+      ? entryOf(state.drafts, first.ask.askId)
+      : undefined
+  const against =
+    draft &&
+    "choice" in draft &&
+    first.ask.choices[first.ask.recommended] !== undefined &&
+    draft.choice !== first.ask.recommended
+      ? { choice: draft.choice }
+      : undefined
+  return {
+    item,
+    sessionId,
+    agent: first.agent,
+    rows,
+    ...(sentBack ? { sentBack } : {}),
+    ...(against ? { against } : {}),
+  }
 }
 
 function pinned(state: ViewerState, listed: readonly WaitingDecision[]): ViewerState {

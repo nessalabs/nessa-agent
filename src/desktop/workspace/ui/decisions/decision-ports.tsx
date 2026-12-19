@@ -74,35 +74,47 @@ export function useInsights(projectId: string | null): {
   const source = useInsightsSource()
   const revision = useSourceRevision(source)
   const [tries, setTries] = useState(0)
-  const [read, setRead] = useState<InsightsRead & { readonly key?: string }>({
-    state: "reading",
-  })
-  const key = `${projectId ?? ""}\n${revision}\n${tries}`
+  const [held, setHeld] = useState<{
+    readonly projectId: string | null
+    readonly insights?: DecisionInsights
+    readonly state: InsightsRead["state"]
+  }>({ projectId, state: "reading" })
   useEffect(() => {
     if (!source) return
     let current = true
-    setRead((was) => ({
+    setHeld((was) => ({
+      projectId,
       state: "reading",
-      ...(was.insights ? { insights: was.insights } : {}),
+      ...(was.projectId === projectId && was.insights ? { insights: was.insights } : {}),
     }))
     source.read(projectId).then(
       (insights) => {
-        if (current) setRead({ state: "read", insights, key })
+        if (current) setHeld({ projectId, state: "read", insights })
       },
       (error: unknown) => {
         console.error("Reading decision insights failed", error)
         if (current)
-          setRead((was) => ({
+          setHeld((was) => ({
+            projectId,
             state: "failed",
-            ...(was.insights ? { insights: was.insights } : {}),
+            ...(was.projectId === projectId && was.insights
+              ? { insights: was.insights }
+              : {}),
           }))
       },
     )
     return () => {
       current = false
     }
-  }, [source, projectId, key])
+  }, [source, projectId, revision, tries])
   const retry = useCallback(() => setTries((at) => at + 1), [])
+  const mine = held.projectId === projectId ? held.insights : undefined
+  const read: InsightsRead =
+    held.projectId === projectId && held.state === "read" && mine
+      ? { state: "read", insights: mine }
+      : held.projectId === projectId && held.state === "failed"
+        ? { state: "failed", ...(mine ? { insights: mine } : {}) }
+        : { state: "reading", ...(mine ? { insights: mine } : {}) }
   return { read, retry }
 }
 

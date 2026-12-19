@@ -15,6 +15,7 @@ const row = (name: string): ProjectRow => ({
   name,
   totals: {
     decided: 1,
+    byYou: 1,
     byHelper: 0,
     against: 0,
     sentBack: 0,
@@ -22,7 +23,6 @@ const row = (name: string): ProjectRow => ({
     predicted: 0,
     rules: 0,
   },
-  waiting: 0,
   vision: false,
 })
 
@@ -38,11 +38,11 @@ it("[DSCR-007|test|project-filter-search] finds projects by any part of the name
 
 it("[DSCR-008|test|inherited-settings] a project with no settings of its own shows the defaults as inherited", () => {
   const defaults = { ...helperOff, screen: true }
-  expect(inherits({ helper: { defaults } })).toBe(true)
-  expect(helperFor({ helper: { defaults } })).toBe(defaults)
+  expect(inherits({ helper: { defaults, rev: 1 } })).toBe(true)
+  expect(helperFor({ helper: { defaults, rev: 1 } })).toBe(defaults)
   const own = { ...helperOff, answer: true }
-  expect(inherits({ helper: { defaults, own } })).toBe(false)
-  expect(helperFor({ helper: { defaults, own } })).toBe(own)
+  expect(inherits({ helper: { defaults, own, rev: 1 } })).toBe(false)
+  expect(helperFor({ helper: { defaults, own, rev: 1 } })).toBe(own)
 })
 
 it("[DSCR-006|test|rule-basis-read-live] a rule-based assumption is current only at the revision it names", () => {

@@ -2,7 +2,7 @@ import { useEffect, useRef, useState } from "react"
 import { Button } from "@nessa-ui/react/button"
 import { DesktopIcon } from "../../../ui/icons"
 import type { Dictation } from "../../application/ports"
-import { helperFor } from "../../model/decision-insights"
+import { helperFor, reasonAsksPerWindow } from "../../model/decision-insights"
 import { useCallSource, useInsights, useInsightsSource } from "./decision-ports"
 
 export function useDictation(onText: (text: string) => void) {
@@ -61,12 +61,10 @@ export interface PendingReason {
 
 let reasonsAsked = 0
 
-export function mayAskWhy(limit: number): boolean {
-  return reasonsAsked < limit
-}
-
-export function askedWhy() {
+function spendWhy(): boolean {
+  if (reasonsAsked >= reasonAsksPerWindow) return false
   reasonsAsked += 1
+  return true
 }
 
 export function resetReasonsAsked() {
@@ -109,10 +107,19 @@ export function ReasonDock({
     const timer = window.setTimeout(onDone, 1600)
     return () => window.clearTimeout(timer)
   }, [kind, onDone])
+  const [shown, setShown] = useState(false)
+  const settled = read.state === "read" && helper !== undefined
+  const wanted = helper?.askWhy === true
+  const failed = read.state === "failed"
   useEffect(() => {
-    if (read.state === "read" && helper && !helper.askWhy) onDone()
-  }, [read.state, helper, onDone])
-  if (!source || !helper?.askWhy) return null
+    if (failed && !shown) onDone()
+  }, [failed, shown, onDone])
+  useEffect(() => {
+    if (!settled || shown) return
+    if (wanted && spendWhy()) setShown(true)
+    else onDone()
+  }, [settled, wanted, shown, onDone])
+  if (!source || !helper || !shown) return null
 
   const save = () => {
     if (step.kind !== "why" || step.busy) return
@@ -141,7 +148,11 @@ export function ReasonDock({
     const text = step.text
     setStep({ kind: "offer", text, busy: true })
     void source
-      .changeRule(pending.projectId, { kind: "confirm", text, fromAsk: pending.askId })
+      .changeRule(pending.projectId, {
+        kind: "confirm",
+        text,
+        from: { askId: pending.askId },
+      })
       .then(
         (answer) =>
           setStep(

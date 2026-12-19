@@ -1,5 +1,6 @@
 import { useState } from "react"
 import { Button } from "@nessa-ui/react/button"
+import { Input } from "@nessa-ui/react/input"
 import { DesktopIcon } from "../../../ui/icons"
 import type {
   ChangeAnswer,
@@ -111,7 +112,7 @@ function AnsweredRow({ answer }: { answer: HelperAnswer }) {
               send()
             }}
           >
-            <input
+            <Input
               className="decisions-view-change-input"
               aria-label={`Change of plan for: ${answer.question}`}
               placeholder="Change of plan…"

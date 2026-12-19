@@ -137,6 +137,7 @@ import {
   sha256Digest,
   type HeldFileReader,
 } from "../conversation"
+import { monotonicElapsed } from "../clock"
 import {
   voiceGateway,
   voiceKeyGateway,
@@ -193,7 +194,7 @@ import { unreadSubagentSource, type SubagentSource } from "./subagents"
 import { githubFeedGateway, type GithubFeedGateway } from "./github-issues"
 import type { IssuesSource, IssuesTimers } from "./issues/application/ports"
 import { asIssueClient, issueGateway } from "./issues/adapters/gateway/issue-gateway"
-import type { SampleParts, SampleWorkspace } from "./sample-workspace"
+import type { SampleParts, SampleTimers, SampleWorkspace } from "./sample-workspace"
 import { createToasts, type Toasts } from "./toasts"
 import {
   createQuestionFlights,
@@ -255,6 +256,7 @@ import {
 
 export interface DesktopDependencies extends WorkspaceDependencies {
   readonly readinessClient: () => ReadinessRefreshClient | undefined
+  readonly elapsed: () => number
   /** The widget plugins, native ones registered here (ADR 326); provided to the tree by `main.tsx`. */
   readonly widgets: DesktopWidgetRegistry
   /** The gateway's stored MCP servers, for Settings; absent without a gateway. Provided by `main.tsx`. */
@@ -411,6 +413,7 @@ export function createDesktopDependencies(
   // The real clock and timers; tests pass their own. The clock is a steady
   // wall timeline, so a countdown does not jump with an OS clock correction.
   const now = options.now ?? monotonicWallClock()
+  const elapsed = monotonicElapsed()
   const after = (ms: number, run: () => void) => {
     const timer = window.setTimeout(run, ms)
     return () => window.clearTimeout(timer)
@@ -420,7 +423,7 @@ export function createDesktopDependencies(
   const { apps, gateway } = options
   const samples =
     options.workspace === undefined && gateway === undefined
-      ? sampleParts(options.sample, { now, after })
+      ? sampleParts(options.sample, { now, elapsed, after })
       : undefined
   const subagents = samples?.subagents ?? unreadSubagentSource()
   const artifactChangesHere = artifactChangeHub()
@@ -785,6 +788,7 @@ export function createDesktopDependencies(
         ? windowCommandInbox({ clients: windowClients.follow, publisher })
         : undefined,
     now,
+    elapsed,
     newId,
     // The page's own layout: every command that changes the panes is held to it.
     measure: options.measure ?? (() => measureWorkspace(document)),
@@ -1077,7 +1081,7 @@ function widgetRegistry(
 
 function sampleParts(
   sample: SampleWorkspace | undefined,
-  timers: { now: () => number; after: (ms: number, run: () => void) => () => void },
+  timers: SampleTimers,
 ): SampleParts {
   if (!sample)
     throw new Error(

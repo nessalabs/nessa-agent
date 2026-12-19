@@ -1,6 +1,5 @@
 import type { DecisionInsightsSource } from "../../application/ports"
 import {
-  helperOff,
   type DecisionDay,
   type DecisionInsights,
   type DecisionTotals,
@@ -18,8 +17,7 @@ const day = 86_400_000
 
 interface SampleProject {
   readonly name: string
-  readonly totals: Omit<DecisionTotals, "rules">
-  readonly waiting: number
+  readonly totals: Omit<DecisionTotals, "rules" | "byYou">
   readonly vision: boolean
   rules: ProjectRule[]
   proposals: RuleProposal[]
@@ -60,7 +58,6 @@ function seedProjects(): Map<string, SampleProject> {
           guessed: 15,
           predicted: 17,
         },
-        waiting: 2,
         vision: true,
         rules: [
           {
@@ -127,7 +124,6 @@ function seedProjects(): Map<string, SampleProject> {
           guessed: 7,
           predicted: 8,
         },
-        waiting: 1,
         vision: true,
         rules: [
           {
@@ -170,7 +166,6 @@ function seedProjects(): Map<string, SampleProject> {
           guessed: 7,
           predicted: 9,
         },
-        waiting: 1,
         vision: false,
         rules: [],
         proposals: [],
@@ -214,7 +209,6 @@ function seedProjects(): Map<string, SampleProject> {
           guessed: 5,
           predicted: 6,
         },
-        waiting: 0,
         vision: true,
         rules: [
           {
@@ -304,6 +298,7 @@ export function sampleDecisionInsights({
   let notes = [...seededNotes]
   let queue = seededQueue
   let defaults = seededDefaults
+  let helperRev = 1
   let revision = 0
   const listeners = new Set<() => void>()
   const changed = () => {
@@ -320,6 +315,7 @@ export function sampleDecisionInsights({
   }
   const totalsOf = (each: SampleProject): DecisionTotals => ({
     ...each.totals,
+    byYou: each.totals.decided - each.totals.byHelper,
     rules: each.rules.length,
   })
   const rows = () =>
@@ -327,13 +323,13 @@ export function sampleDecisionInsights({
       projectId,
       name: each.name,
       totals: totalsOf(each),
-      waiting: each.waiting,
       vision: each.vision,
     }))
   const sum = (list: readonly DecisionTotals[]): DecisionTotals =>
     list.reduce(
       (all, each) => ({
         decided: all.decided + each.decided,
+        byYou: all.byYou + each.byYou,
         byHelper: all.byHelper + each.byHelper,
         against: all.against + each.against,
         sentBack: all.sentBack + each.sentBack,
@@ -343,6 +339,7 @@ export function sampleDecisionInsights({
       }),
       {
         decided: 0,
+        byYou: 0,
         byHelper: 0,
         against: 0,
         sentBack: 0,
@@ -365,9 +362,12 @@ export function sampleDecisionInsights({
         : days(),
       totals: one ? totalsOf(one) : sum(listed.map((each) => each.totals)),
       projects: listed,
-      helper: { defaults, ...(one?.own ? { own: one.own } : {}) },
+      helper: {
+        defaults,
+        rev: helperRev,
+        ...(one?.own ? { own: one.own } : {}),
+      },
       notes,
-      rules: one ? one.rules : [],
       proposals: one ? one.proposals : [],
       guesses: one ? one.guesses : [],
       ...(one?.nextQuestion ? { nextQuestion: one.nextQuestion } : {}),
@@ -394,6 +394,7 @@ export function sampleDecisionInsights({
               rev: 1,
               text: change.text,
               source: "From your reason, just now",
+              ...(change.from ? { from: change.from } : {}),
             },
             ...one.rules,
           ]
@@ -416,8 +417,10 @@ export function sampleDecisionInsights({
         case "edit":
         case "retire": {
           const rule = one.rules.find((each) => each.id === change.ruleId)
-          if (!rule) return Promise.resolve("stale")
-          if (rule.rev !== change.baseRev) return Promise.resolve("stale")
+          if (!rule || rule.rev !== change.baseRev) {
+            changed()
+            return Promise.resolve("stale")
+          }
           one.rules =
             change.kind === "retire"
               ? one.rules.filter((each) => each.id !== change.ruleId)
@@ -437,14 +440,21 @@ export function sampleDecisionInsights({
       changed()
       return Promise.resolve("done")
     },
-    setHelper: (projectId, settings) => {
-      if (projectId === null) defaults = settings ?? helperOff
-      else {
-        const one = projects.get(projectId)
-        if (!one) return Promise.resolve("refused")
-        if (settings) one.own = settings
-        else delete one.own
+    setHelper: (projectId, change, baseRev) => {
+      if (baseRev !== helperRev) {
+        changed()
+        return Promise.resolve("stale")
       }
+      const one = projectId === null ? undefined : projects.get(projectId)
+      if (projectId !== null && !one) return Promise.resolve("refused")
+      if (change.kind === "inherit") {
+        if (one) delete one.own
+      } else if (change.kind === "own") {
+        if (one) one.own = one.own ?? defaults
+      } else if (one) {
+        one.own = { ...(one.own ?? defaults), [change.key]: change.on }
+      } else defaults = { ...defaults, [change.key]: change.on }
+      helperRev += 1
       changed()
       return Promise.resolve("done")
     },

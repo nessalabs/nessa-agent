@@ -48,9 +48,8 @@ import "./decisions-v2.css"
 import { useChosenOnCall } from "../../../voice/ui/decision-call"
 import { DecisionDoc, optionId } from "./decision-doc"
 import { DecisionPill, optionLetter, type PillMode } from "./decision-pill"
-import { selectChannel } from "../../adapters/store/selectors"
+import { selectChannel, selectSession } from "../../adapters/store/selectors"
 import { callOn } from "../../model/decisions-call"
-import { reasonAsksPerSession } from "../../model/decision-insights"
 import { useCallState, useInsightsSource } from "./decision-ports"
 import {
   TalkPill,
@@ -60,7 +59,7 @@ import {
   useTalkBridge,
   type TalkPillView,
 } from "./decisions-talk"
-import { askedWhy, mayAskWhy, ReasonDock, type PendingReason } from "./decision-reason"
+import { ReasonDock, type PendingReason } from "./decision-reason"
 import { DecisionsOverview } from "./decisions-overview"
 import { HelperRows, ScreeningLine } from "./decisions-helper"
 
@@ -123,7 +122,7 @@ export default function DecisionsSurface({
   const call = useCallState()
   const [transcript, setTranscript] = useState(false)
   const transcriptShown = transcript && callOn(call)
-  const [expected, setExpected] = useState<PendingReason>()
+  const [handled, setHandled] = useState<readonly string[]>([])
   const [reason, setReason] = useState<PendingReason>()
   const pageKeys = useRef<((event: KeyboardEvent) => void) | null>(null)
   const { shown, index } = inFront(viewer, listed)
@@ -137,14 +136,23 @@ export default function DecisionsSurface({
     else close()
   }
   useTalkBridge({ front: overview ? undefined : decision, onLater: later })
-  const answeredExpected =
-    expected !== undefined && viewer.answered.some((each) => each.item === expected.askId)
+  const against = insights
+    ? viewer.answered.find((each) => each.against && !handled.includes(each.item))
+    : undefined
   useEffect(() => {
-    if (!expected || !answeredExpected) return
-    askedWhy()
-    setReason(expected)
-    setExpected(undefined)
-  }, [expected, answeredExpected])
+    if (!against?.against || reason) return
+    const state = store.getState()
+    const projectId = selectSession(state, against.sessionId)?.channelId
+    setHandled((was) => [...was, against.item])
+    if (!projectId) return
+    setReason({
+      sessionId: against.sessionId,
+      askId: against.item,
+      letter: optionLetter(against.against.choice),
+      projectId,
+      projectName: selectChannel(state, projectId)?.name ?? projectId,
+    })
+  }, [against, reason, store])
   const doneReason = useCallback(() => setReason(undefined), [])
   const reasonDock = reason ? (
     <ReasonDock key={reason.askId} pending={reason} onDone={doneReason} />
@@ -403,7 +411,6 @@ export default function DecisionsSurface({
                 reasonDock={reasonDock}
                 transcriptOpen={transcriptShown}
                 onTranscript={() => setTranscript(!transcriptShown)}
-                onAgainst={insights ? setExpected : undefined}
                 onOpenChat={() => {
                   close()
                   void store.dispatch(openSession({ sessionId: decision.sessionId }))
@@ -516,7 +523,6 @@ function DecisionPage({
   reasonDock,
   transcriptOpen,
   onTranscript,
-  onAgainst,
 }: {
   decision: WaitingDecision
   listed: readonly WaitingDecision[]
@@ -526,7 +532,6 @@ function DecisionPage({
   reasonDock: ReactNode
   transcriptOpen: boolean
   onTranscript: () => void
-  onAgainst: ((pending: PendingReason) => void) | undefined
 }) {
   const { viewer, change, answer, hold, unhold } = useDecisionAnswers()
   const { ask, page } = decision
@@ -545,9 +550,6 @@ function DecisionPage({
   const recommended = suggested(ask)
   const fromCall = useChosenOnCall(askId)
   const talking = callOn(useCallState())
-  const projectName = useWorkspaceSelector(
-    (state) => selectChannel(state, decision.channelId)?.name ?? decision.channelId,
-  )
   const [folded, setFolded] = useState(false)
 
   const chosen: ViewerDraft | undefined =
@@ -566,21 +568,6 @@ function DecisionPage({
       if (!text) return
       if (draft && "choice" in draft && draft.noting)
         setDraft({ choice: draft.choice, ...(draft.note ? { note: draft.note } : {}) })
-      if (
-        onAgainst &&
-        chosen &&
-        "choice" in chosen &&
-        chosen.choice !== ask.recommended &&
-        recommended &&
-        mayAskWhy(reasonAsksPerSession)
-      )
-        onAgainst({
-          sessionId: decision.sessionId,
-          askId,
-          letter: optionLetter(chosen.choice),
-          projectId: decision.channelId,
-          projectName,
-        })
       hold(decision, text, rethinking ? true : undefined)
       return
     }

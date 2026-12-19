@@ -1,11 +1,14 @@
-import { useEffect, useRef, useState } from "react"
+import { useEffect, useRef } from "react"
 import { useElapsed, useNow } from "../../../../clock"
+import { voiceCallOpen } from "../../../voice/model/phase"
+import { useVoiceSnapshot } from "../../../voice/ui/voice-context"
 import { Button } from "@nessa-ui/react/button"
 import { Kbd } from "@nessa-ui/react/kbd"
 import { DesktopIcon } from "../../../ui/icons"
 import { useWorkspaceStore } from "../../adapters/store/hooks"
 import { selectWaitingDecisions } from "../../adapters/store/selectors"
 import {
+  byVoice,
   callClock,
   callLive,
   callOn,
@@ -23,26 +26,39 @@ import { useCallSource, useCallState } from "./decision-ports"
 export function useTalk() {
   const source = useCallSource()
   const state = useCallState()
+  const chatCall = useChatCallOpen()
   const toggle = () => {
     if (!source) return
     if (callOn(state)) source.end()
-    else void source.start()
+    else if (!chatCall) void source.start()
   }
-  return source ? { state, toggle, on: callOn(state) } : undefined
+  return source ? { state, toggle, on: callOn(state), chatCall } : undefined
+}
+
+function useChatCallOpen(): boolean {
+  const snapshot = useVoiceSnapshot()
+  return snapshot !== undefined && voiceCallOpen(snapshot.phase)
 }
 
 export function TalkThroughButton() {
   const talk = useTalk()
   if (!talk) return null
   const label = talk.on ? "In a call" : "Talk through"
+  const blocked = !talk.on && talk.chatCall
+  const title = talk.on
+    ? "End the call (V)"
+    : blocked
+      ? "A chat call is on. End it to talk through your decisions."
+      : "Talk through your decisions (V)"
   return (
     <Button
       variant="plain"
       size="28"
       className="decisions-talk-through"
       aria-pressed={talk.on}
-      aria-label={talk.on ? "End the call (V)" : "Talk through your decisions (V)"}
-      title={talk.on ? "End the call (V)" : "Talk through your decisions (V)"}
+      disabled={blocked}
+      aria-label={title}
+      title={title}
       data-decisions-talk-through={talk.on ? "on" : ""}
       onClick={talk.toggle}
     >
@@ -62,10 +78,19 @@ export function useTalkBridge({
   const source = useCallSource()
   const state = useCallState()
   const store = useWorkspaceStore()
-  const { change, read, hold, unhold } = useDecisionAnswers()
+  const { viewer, change, read, hold, unhold } = useDecisionAnswers()
+  const quiet = useRef<{ hold?: string; undo?: string }>({})
+  const heldAsk = useRef<{ readonly item: string; readonly askId: string } | undefined>(
+    undefined,
+  )
   const latest = useRef({ change, read, hold, unhold, onLater })
   latest.current = { change, read, hold, unhold, onLater }
   const live = callLive(state)
+  const chatCall = useChatCallOpen()
+  const on = callOn(state)
+  useEffect(() => {
+    if (source && chatCall && on) source.end()
+  }, [source, chatCall, on])
 
   useEffect(() => {
     if (!source) return
@@ -75,6 +100,7 @@ export function useTalkBridge({
       const viewer = read()
       if (act.kind === "undo") {
         if (!viewer.held) return "nothing-held"
+        quiet.current.undo = viewer.held.item
         unhold(viewer.held.item)
         return "undone"
       }
@@ -104,7 +130,7 @@ export function useTalkBridge({
         return after === before ? "locked" : "filled"
       }
       if (act.kind === "rethink") {
-        if (decision.page !== undefined) return "not-by-voice"
+        if (!byVoice(decision)) return "not-by-voice"
         change({
           type: "draft",
           askId: act.askId,
@@ -118,10 +144,37 @@ export function useTalkBridge({
       const text = answerText(decision.ask, draft)
       if (!text || !canSend(viewer, listed, decision.sessionId, decision.item))
         return "locked"
-      hold(decision, text)
-      return "held"
+      quiet.current.hold = decision.item
+      if (hold(decision, text)) return "held"
+      quiet.current.hold = undefined
+      return "locked"
     })
   }, [source, store])
+
+  const held = viewer.held
+  useEffect(() => {
+    const was = heldAsk.current
+    if (was && held?.item !== was.item) {
+      heldAsk.current = undefined
+      const sent =
+        viewer.answered.some((each) => each.item === was.item) ||
+        entryOf(viewer.messages, was.item) !== undefined ||
+        Object.values(viewer.flights).includes(was.item)
+      const told = !sent && quiet.current.undo === was.item
+      quiet.current.undo = undefined
+      if (source && live && !told)
+        source.tell({ kind: sent ? "sent" : "undone", askId: was.askId })
+    }
+    if (!held || held.item === was?.item) return
+    const askId = selectWaitingDecisions(store.getState()).find(
+      (each) => each.item === held.item,
+    )?.ask.askId
+    heldAsk.current = askId ? { item: held.item, askId } : undefined
+    const told = quiet.current.hold === held.item
+    quiet.current.hold = undefined
+    if (source && live && askId && !told)
+      source.tell({ kind: "held", askId, words: held.text })
+  }, [held, source, live, store, viewer.answered, viewer.messages, viewer.flights])
 
   const shownAsk = live ? front?.ask.askId : undefined
   const intro = live && front ? voiceIntro(front) : undefined
@@ -131,16 +184,12 @@ export function useTalkBridge({
   }, [source, shownAsk, intro])
 }
 
-function CallClock({ live }: { live: boolean }) {
+function CallClock({ sinceMs }: { sinceMs: number | undefined }) {
   const elapsed = useElapsed()
   useNow(1000)
-  const [since, setSince] = useState<number>()
-  useEffect(() => {
-    setSince(live ? elapsed() : undefined)
-  }, [live, elapsed])
   return (
     <span className="decisions-talk-clock" aria-hidden="true">
-      {callClock(since, since === undefined ? 0 : elapsed())}
+      {callClock(sinceMs, sinceMs === undefined ? 0 : elapsed())}
     </span>
   )
 }
@@ -198,7 +247,7 @@ export function TalkPill({
     >
       <span className="decisions-talk-live">
         <Wave speaking={state.phase === "speaking"} />
-        <CallClock live={callLive(state)} />
+        <CallClock sinceMs={callLive(state) ? state.startedAtMs : undefined} />
       </span>
       {view.kind === "held" ? (
         <>

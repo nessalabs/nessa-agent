@@ -1,4 +1,5 @@
-import { suggested, type WaitingDecision } from "./waiting-decisions"
+import { transcriptLinesKept } from "../../voice/model/phase"
+import { easyToUndo, suggested, type WaitingDecision } from "./waiting-decisions"
 
 export type CallPhase = "idle" | "connecting" | "listening" | "speaking" | "dropped"
 
@@ -9,17 +10,18 @@ export interface CallLine {
 
 export interface CallState {
   readonly phase: CallPhase
+  readonly startedAtMs?: number
   readonly lines: readonly CallLine[]
   readonly notice?: string
 }
 
 export const callIdle: CallState = { phase: "idle", lines: [] }
 
-export const callLinesKept = 200
+export const callLinesKept = transcriptLinesKept
 
 export type CallEvent =
   | { readonly kind: "connecting" }
-  | { readonly kind: "live" }
+  | { readonly kind: "live"; readonly atMs: number }
   | { readonly kind: "speaking" }
   | { readonly kind: "listening" }
   | { readonly kind: "line"; readonly line: CallLine }
@@ -32,7 +34,7 @@ export function callNext(state: CallState, event: CallEvent): CallState {
       return { phase: "connecting", lines: [] }
     case "live":
       return state.phase === "connecting"
-        ? { phase: "listening", lines: state.lines }
+        ? { phase: "listening", startedAtMs: event.atMs, lines: state.lines }
         : state
     case "speaking":
     case "listening":
@@ -105,7 +107,7 @@ export function voiceMaySend(
   decision: Pick<WaitingDecision, "page" | "ask">,
   choice: number,
 ): boolean {
-  return byVoice(decision) && decision.ask.choices[choice]?.undo === "easy"
+  return byVoice(decision) && easyToUndo(decision.ask.choices[choice])
 }
 
 export function voiceFillable(
