@@ -23,6 +23,7 @@ import {
   useWorkspaceSelector,
   useWorkspaceStore,
 } from "../../adapters/store/hooks"
+import { decisionWordsKept } from "@nessa/client"
 import { messageText } from "../../model/transcript"
 import { selectOutbox, selectWaitingDecisions } from "../../adapters/store/selectors"
 import {
@@ -146,14 +147,13 @@ export function DecisionAnswersProvider({
     async (sessionId: string, askId: string, message: SentMessage) => {
       const decisions = await readNow(sessionId)
       const outcome = decisions?.find((one) => one.ask.askId === askId)?.outcome
-      const words = message.text.trim()
       const landed = message.returning
         ? outcome?.state === "returned" &&
           outcome.settledBy === "pill" &&
-          outcome.reason === words
+          outcome.reason === decisionWordsKept(message.text, "returned")
         : outcome?.state === "decided" &&
           outcome.settledBy !== "auto_pick" &&
-          outcome.text === words
+          outcome.text === decisionWordsKept(message.text, "decided")
       return landed ? ("sent" as const) : ("unconfirmed" as const)
     },
     [readNow],

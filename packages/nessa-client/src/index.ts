@@ -573,6 +573,7 @@ export {
   ConversationToolPreset,
 } from "./generated/product.js"
 export {
+  decisionWordsKept,
   sharePage,
   toolPolicyBounds,
   viewEntryBounds,

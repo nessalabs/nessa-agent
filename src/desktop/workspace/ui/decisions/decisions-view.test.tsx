@@ -124,13 +124,13 @@ async function open(
                 state: "returned" as const,
                 settledBy: "pill" as const,
                 atMs: 2,
-                reason: sent.text.trim(),
+                reason: sent.text.trim().slice(0, 1024),
               }
             : {
                 state: "decided" as const,
                 settledBy: "chat" as const,
                 atMs: 2,
-                text: sent.text,
+                text: sent.text.trim().slice(0, 1024),
               },
         },
       ]
@@ -1389,4 +1389,18 @@ it("[DPILL-008|test|pick-with-note] Esc in the pill's field goes back to the opt
   expect(view().querySelector("[data-decisions-own]")).toBeNull()
   await press("Escape", { cancelable: true })
   expect(closed).toBe(1)
+})
+
+it("[DPILL-009|test|rethink-from-pill] counts a long Rethink as sent when the gateway keeps only its first 1024 bytes", async () => {
+  const source = await open({ sessionId: "a" })
+  await press("r")
+  await typeInto(
+    find<HTMLInputElement>('[data-decisions-own="rethink"]', view()),
+    "x".repeat(1500),
+  )
+  await act(async () => find<HTMLButtonElement>("[data-decisions-send]", view()).click())
+  await act(async () => settle(10))
+  expect(sends(source)[0]?.[1]).toMatchObject({ returnsAsk: true })
+  expect(view().querySelector("[data-decisions-failure]")).toBeNull()
+  expect(find('[data-decisions-answered="sent-back"]', view())).toBeTruthy()
 })

@@ -7,6 +7,7 @@ import {
   conversationReceipt as readConversationReceipt,
   conversationReorder as readConversationReorder,
   conversationView as readConversationView,
+  decisionWordsKept,
   maxPolicyRevision,
   minExpectedPolicyRevision,
   minPolicyRevision,
@@ -2210,4 +2211,16 @@ it("spec_agent_021_antigravity_limit_plan_row reads the plan and refuses a link 
     expect(() =>
       conversationView(limited({ planName: "Google AI Pro", upgradeUrl }), CONVERSATION),
     ).toThrow()
+})
+
+describe("decision words kept", () => {
+  it("trims, keeps words within the outcome's byte bound, and cuts longer ones on a character boundary as the gateway does", () => {
+    expect(decisionWordsKept("  Ship it  ", "decided")).toBe("Ship it")
+    expect(decisionWordsKept("a".repeat(1500), "returned")).toBe("a".repeat(1024))
+    const cut = decisionWordsKept(`${"a".repeat(1023)}é and more`, "returned")
+    expect(cut).toBe("a".repeat(1023))
+    expect(
+      new TextEncoder().encode(decisionWordsKept("😀".repeat(400), "decided")).length,
+    ).toBe(1024)
+  })
 })

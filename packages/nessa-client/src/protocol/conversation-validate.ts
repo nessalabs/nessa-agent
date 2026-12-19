@@ -1571,6 +1571,19 @@ function assumptions(ask: Record<string, unknown>): NonNullable<OwnerAsk["assump
   })
 }
 
+export function decisionWordsKept(words: string, kind: "decided" | "returned"): string {
+  const bound = shapeBytes(
+    "OwnerDecisionOutcome",
+    kind === "returned" ? "reason" : "text",
+  )
+  const said = words.trim()
+  const bytes = utf8.encode(said)
+  if (bytes.length <= bound) return said
+  let end = bound
+  while (end > 0 && (bytes[end] & 0xc0) === 0x80) end -= 1
+  return new TextDecoder().decode(bytes.subarray(0, end))
+}
+
 function shapeBytes(shape: string, field: string): number {
   const bound = productShape(shape)?.properties?.[field]?.["x-utf8MaxBytes"]
   if (bound === undefined) throw new Error(`${shape}.${field} has no byte bound`)
