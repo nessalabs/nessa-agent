@@ -590,28 +590,18 @@ impl BrowserLoop {
         session.settle(
             run,
             output,
-            |cookies, waiting| {
+            |waiting, apply| {
                 let store = waiting
                     .iter()
                     .map(|surface| surface.key().to_owned())
                     .chain(keys.iter().cloned())
                     .find(|key| children.with_view(key, |child| !child.private) == Some(true));
                 let Some(store) = store else {
-                    return false;
+                    return Err(nessa_browser_policy::RunFault::NotSet);
                 };
                 children
-                    .with_view(&store, |child| {
-                        for (at, cookie) in cookies.iter().enumerate() {
-                            if child.view.set_cookie(cookie).is_err() {
-                                for done in &cookies[..at] {
-                                    let _ = child.view.delete_cookie(done);
-                                }
-                                return false;
-                            }
-                        }
-                        true
-                    })
-                    .unwrap_or(false)
+                    .with_view(&store, |child| apply(&cookie_helper::WryJar(&child.view)))
+                    .unwrap_or(Err(nessa_browser_policy::RunFault::NotSet))
             },
             |surface, hosts| {
                 let _ = children.with_view(surface.key(), |child| match surface {

@@ -12,8 +12,14 @@ pub const MAX_HELPER_ARG_BYTES: usize = 256;
 pub const MAX_HELPER_COMMAND_BYTES: usize = 1024;
 /// Longest cookie name, in bytes.
 pub const MAX_COOKIE_NAME_BYTES: usize = 128;
-/// Longest token a helper may print, in bytes.
+/// Longest cookie value a helper may print, in bytes.
 pub const MAX_COOKIE_VALUE_BYTES: usize = 4096;
+/// Most cookies one helper may declare.
+pub const MAX_HELPER_COOKIES: usize = 8;
+/// Longest output a helper may print: one longest `name=value` line with a
+/// CRLF line end for each of the most cookies.
+pub const MAX_HELPER_OUTPUT_BYTES: usize =
+    MAX_HELPER_COOKIES * (MAX_COOKIE_NAME_BYTES + 1 + MAX_COOKIE_VALUE_BYTES + 2);
 /// Shortest cache a helper may ask for, in seconds.
 pub const MIN_CACHE_SECONDS: u32 = 30;
 /// Longest cache a helper may ask for, in seconds.
@@ -64,7 +70,7 @@ pub enum SameSite {
     Strict,
 }
 
-/// The cookie a helper's output becomes.
+/// One cookie a helper declares; its output names it on one line.
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct HelperCookie {
     name: String,
@@ -108,7 +114,7 @@ pub struct CookieHelper {
     hosts: Vec<HelperHost>,
     command: String,
     args: Vec<String>,
-    cookie: HelperCookie,
+    cookies: Vec<HelperCookie>,
     cache_seconds: u32,
 }
 
@@ -119,7 +125,14 @@ impl fmt::Debug for CookieHelper {
             .field("hosts", &self.hosts)
             .field("command", &self.command)
             .field("args", &self.args.len())
-            .field("cookie", &self.cookie.name)
+            .field(
+                "cookies",
+                &self
+                    .cookies
+                    .iter()
+                    .map(HelperCookie::name)
+                    .collect::<Vec<_>>(),
+            )
             .field("cache_seconds", &self.cache_seconds)
             .finish()
     }
@@ -127,13 +140,14 @@ impl fmt::Debug for CookieHelper {
 
 impl CookieHelper {
     /// A helper with 1 to [`MAX_HELPER_HOSTS`] distinct hosts, an absolute
-    /// command, at most [`MAX_HELPER_ARGS`] arguments, and a cache within
+    /// command, at most [`MAX_HELPER_ARGS`] arguments, 1 to
+    /// [`MAX_HELPER_COOKIES`] cookies with distinct names, and a cache within
     /// [`MIN_CACHE_SECONDS`]..=[`MAX_CACHE_SECONDS`].
     pub fn new(
         hosts: Vec<HelperHost>,
         command: &str,
         args: Vec<String>,
-        cookie: HelperCookie,
+        cookies: Vec<HelperCookie>,
         cache_seconds: u32,
     ) -> Option<Self> {
         let distinct = hosts
@@ -141,6 +155,14 @@ impl CookieHelper {
             .enumerate()
             .all(|(index, host)| !hosts[..index].contains(host));
         if hosts.is_empty() || hosts.len() > MAX_HELPER_HOSTS || !distinct {
+            return None;
+        }
+        let distinct_names = cookies.iter().enumerate().all(|(index, cookie)| {
+            !cookies[..index]
+                .iter()
+                .any(|earlier| earlier.name == cookie.name)
+        });
+        if cookies.is_empty() || cookies.len() > MAX_HELPER_COOKIES || !distinct_names {
             return None;
         }
         if !absolute_command(command) {
@@ -160,7 +182,7 @@ impl CookieHelper {
             hosts,
             command: command.to_owned(),
             args,
-            cookie,
+            cookies,
             cache_seconds,
         })
     }
@@ -185,9 +207,9 @@ impl CookieHelper {
         &self.args
     }
 
-    /// The cookie the output becomes.
-    pub fn cookie(&self) -> &HelperCookie {
-        &self.cookie
+    /// The declared cookies, in file order.
+    pub fn cookies(&self) -> &[HelperCookie] {
+        &self.cookies
     }
 
     /// How long a token is used before the helper runs again.
@@ -236,19 +258,43 @@ impl CookieHelpers {
     }
 }
 
-/// The helper's stdout as a cookie value: one trailing line end is removed,
-/// and what is left must be 1 to [`MAX_COOKIE_VALUE_BYTES`] cookie-octet
-/// bytes.
-pub fn cookie_value(output: &[u8]) -> Option<String> {
-    let trimmed = output.strip_suffix(b"\n").unwrap_or(output);
-    let trimmed = trimmed.strip_suffix(b"\r").unwrap_or(trimmed);
-    if trimmed.is_empty()
-        || trimmed.len() > MAX_COOKIE_VALUE_BYTES
-        || !trimmed.iter().copied().all(cookie_octet)
-    {
+/// The helper's stdout as one value per declared cookie, in declared order.
+///
+/// The output is one `name=value` line per declared cookie, in any order, at
+/// most [`MAX_HELPER_OUTPUT_BYTES`]. One line end after the last line is
+/// allowed, and each line may end in CRLF. A missing, undeclared or repeated
+/// name, an empty line, or a value that is not 1 to
+/// [`MAX_COOKIE_VALUE_BYTES`] cookie-octet bytes refuses the whole output.
+pub fn cookie_values<'a>(
+    declared: &'a [HelperCookie],
+    output: &[u8],
+) -> Option<Vec<(&'a HelperCookie, String)>> {
+    if output.len() > MAX_HELPER_OUTPUT_BYTES {
         return None;
     }
-    String::from_utf8(trimmed.to_vec()).ok()
+    let body = output.strip_suffix(b"\n").unwrap_or(output);
+    let mut values: Vec<Option<String>> = vec![None; declared.len()];
+    for line in body.split(|byte| *byte == b'\n') {
+        let line = line.strip_suffix(b"\r").unwrap_or(line);
+        let split = line.iter().position(|byte| *byte == b'=')?;
+        let (name, value) = (&line[..split], &line[split + 1..]);
+        let index = declared
+            .iter()
+            .position(|cookie| cookie.name.as_bytes() == name)?;
+        if values[index].is_some()
+            || value.is_empty()
+            || value.len() > MAX_COOKIE_VALUE_BYTES
+            || !value.iter().copied().all(cookie_octet)
+        {
+            return None;
+        }
+        values[index] = Some(String::from_utf8(value.to_vec()).ok()?);
+    }
+    declared
+        .iter()
+        .zip(values)
+        .map(|(cookie, value)| value.map(|value| (cookie, value)))
+        .collect()
 }
 
 fn absolute_command(command: &str) -> bool {

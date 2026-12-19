@@ -3,7 +3,7 @@ use serde_json::{Map, Value};
 use crate::application::RunFault;
 use crate::domain::{
     CookieHelper, CookieHelpers, HelperCookie, HelperHost, SameSite, MAX_COOKIE_HELPERS,
-    MAX_HELPER_ARGS, MAX_HELPER_HOSTS,
+    MAX_HELPER_ARGS, MAX_HELPER_COOKIES, MAX_HELPER_HOSTS,
 };
 
 use super::EnterpriseFault;
@@ -44,7 +44,7 @@ fn one_helper(entry: &Value) -> Option<CookieHelper> {
     if object.keys().any(|key| {
         !matches!(
             key.as_str(),
-            "hosts" | "command" | "args" | "cookie" | "cacheSeconds"
+            "hosts" | "command" | "args" | "cookies" | "cacheSeconds"
         )
     }) {
         return None;
@@ -60,9 +60,15 @@ fn one_helper(entry: &Value) -> Option<CookieHelper> {
         None | Some(Value::Null) => Vec::new(),
         Some(value) => strings(value, MAX_HELPER_ARGS)?,
     };
-    let cookie = cookie_of(object.get("cookie")?)?;
+    let Value::Array(declared) = object.get("cookies")? else {
+        return None;
+    };
+    if declared.len() > MAX_HELPER_COOKIES {
+        return None;
+    }
+    let cookies = declared.iter().map(cookie_of).collect::<Option<Vec<_>>>()?;
     let cache = object.get("cacheSeconds")?.as_u64()?;
-    CookieHelper::new(hosts, command, args, cookie, u32::try_from(cache).ok()?)
+    CookieHelper::new(hosts, command, args, cookies, u32::try_from(cache).ok()?)
 }
 
 fn strings(value: &Value, cap: usize) -> Option<Vec<String>> {

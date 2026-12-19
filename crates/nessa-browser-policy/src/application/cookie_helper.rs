@@ -1,4 +1,4 @@
-use crate::domain::{cookie_value, CookieHelper, CookieHelpers, HelperHost};
+use crate::domain::{cookie_values, CookieHelpers, HelperHost, SameSite};
 
 /// How long a failed helper waits before a navigation may run it again.
 pub const HELPER_RETRY_MS: u64 = 30_000;
@@ -30,10 +30,14 @@ pub enum RunFault {
     Timeout,
     /// The process exited with a failure status.
     Exit,
-    /// The output was empty, too long, or not cookie characters.
+    /// The output was not one valid `name=value` line per declared cookie.
     Output,
-    /// The audit line or the cookie store refused the token.
+    /// An audit line could not be written, or the cookie store refused a
+    /// cookie with an error.
     NotSet,
+    /// The cookie store reported success, but a cookie read back was missing
+    /// or not host-only, `Secure`, path `/` with the value set.
+    NotStored,
 }
 
 impl RunFault {
@@ -46,6 +50,7 @@ impl RunFault {
             Self::Exit => "exit",
             Self::Output => "output",
             Self::NotSet => "notSet",
+            Self::NotStored => "notStored",
         }
     }
 }
@@ -82,37 +87,43 @@ pub enum Navigated {
     Start(HelperRun),
 }
 
-/// A token to set before reloading the views that waited.
+/// One cookie of an injection. Its value is never logged.
 #[derive(Clone, Eq, PartialEq)]
-pub struct Injection<S> {
-    /// The run that made it.
-    pub run: RunId,
-    /// The hosts that receive it, each host-only.
-    pub hosts: Vec<HelperHost>,
+pub struct InjectedCookie {
     /// The cookie name.
     pub name: String,
-    /// The cookie value. Never logged.
+    /// The cookie value.
     pub value: String,
     /// The cookie's `SameSite`.
-    pub same_site: crate::domain::SameSite,
+    pub same_site: SameSite,
     /// The cookie's `HttpOnly`.
     pub http_only: bool,
-    /// How long the cookie lives, in seconds.
-    pub max_age: u32,
-    /// The views to reload once, if each is still on one of `hosts`.
-    pub waiting: Vec<S>,
 }
 
-impl<S> std::fmt::Debug for Injection<S> {
+impl std::fmt::Debug for InjectedCookie {
     fn fmt(&self, formatter: &mut std::fmt::Formatter<'_>) -> std::fmt::Result {
         formatter
-            .debug_struct("Injection")
-            .field("run", &self.run)
-            .field("hosts", &self.hosts)
+            .debug_struct("InjectedCookie")
             .field("name", &self.name)
             .field("value", &"<redacted>")
             .finish()
     }
+}
+
+/// Every cookie to set on every host before reloading the views that waited.
+/// All of them are set, or none stays.
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct Injection<S> {
+    /// The run that made it.
+    pub run: RunId,
+    /// The hosts that receive every cookie, each host-only.
+    pub hosts: Vec<HelperHost>,
+    /// The declared cookies with this run's values, in declared order.
+    pub cookies: Vec<InjectedCookie>,
+    /// How long the cookies live, in seconds.
+    pub max_age: u32,
+    /// The views to reload once, if each is still on one of `hosts`.
+    pub waiting: Vec<S>,
 }
 
 /// What a finished run asks of the host.
@@ -120,14 +131,15 @@ impl<S> std::fmt::Debug for Injection<S> {
 pub enum Finished<S> {
     /// The run is not the one the desk holds. Nothing is set or reloaded.
     Stale,
-    /// Write the audit line, set the cookie, then reload the waiting views.
+    /// Write the audit lines, set every cookie, read them back, then reload
+    /// the waiting views.
     Inject(Injection<S>),
-    /// Write the audit line. Nothing is set or reloaded.
+    /// Write the audit lines. Nothing is set or reloaded.
     Failed {
         /// The hosts the helper serves.
         hosts: Vec<HelperHost>,
-        /// The cookie name.
-        name: String,
+        /// The declared cookie names.
+        names: Vec<String>,
         /// Why.
         fault: RunFault,
     },
@@ -252,14 +264,34 @@ impl<S: Clone + Eq> HelperDesk<S> {
         let Phase::Running { waiting, .. } = std::mem::replace(&mut slot.phase, Phase::Cold) else {
             return Finished::Stale;
         };
-        match output.and_then(|bytes| cookie_value(bytes).ok_or(RunFault::Output)) {
-            Ok(value) => {
+        match output.and_then(|bytes| {
+            cookie_values(helper.cookies(), bytes)
+                .map(|values| {
+                    values
+                        .into_iter()
+                        .map(|(cookie, value)| InjectedCookie {
+                            name: cookie.name().to_owned(),
+                            value,
+                            same_site: cookie.same_site(),
+                            http_only: cookie.http_only(),
+                        })
+                        .collect::<Vec<_>>()
+                })
+                .ok_or(RunFault::Output)
+        }) {
+            Ok(cookies) => {
                 slot.phase = Phase::Fresh {
                     run,
                     until: now.saturating_add(u64::from(helper.cache_seconds()) * 1000),
                 };
                 slot.last_fault = None;
-                Finished::Inject(injection(&helper, run, value, waiting))
+                Finished::Inject(Injection {
+                    run,
+                    hosts: helper.hosts().to_vec(),
+                    cookies,
+                    max_age: helper.cache_seconds(),
+                    waiting,
+                })
             }
             Err(fault) => {
                 slot.phase = Phase::Failed {
@@ -268,23 +300,28 @@ impl<S: Clone + Eq> HelperDesk<S> {
                 slot.last_fault = Some(fault);
                 Finished::Failed {
                     hosts: helper.hosts().to_vec(),
-                    name: helper.cookie().name().to_owned(),
+                    names: helper
+                        .cookies()
+                        .iter()
+                        .map(|cookie| cookie.name().to_owned())
+                        .collect(),
                     fault,
                 }
             }
         }
     }
 
-    /// The host could not write the audit line or set the cookie for `run`.
+    /// The host could not write an audit line or keep every cookie for
+    /// `run`, for `fault` ([`RunFault::NotSet`] or [`RunFault::NotStored`]).
     /// The helper counts as failed, so the next navigation after the retry
     /// time runs it again.
-    pub fn not_set(&mut self, run: RunId, now: u64) {
+    pub fn not_set(&mut self, run: RunId, fault: RunFault, now: u64) {
         for slot in &mut self.slots {
             if matches!(slot.phase, Phase::Fresh { run: held, .. } if held == run) {
                 slot.phase = Phase::Failed {
                     until: now.saturating_add(HELPER_RETRY_MS),
                 };
-                slot.last_fault = Some(RunFault::NotSet);
+                slot.last_fault = Some(fault);
             }
         }
     }
@@ -319,18 +356,5 @@ impl<S: Clone + Eq> HelperDesk<S> {
         self.slots.iter().position(
             |slot| matches!(&slot.phase, Phase::Running { run: held, .. } if *held == run),
         )
-    }
-}
-
-fn injection<S>(helper: &CookieHelper, run: RunId, value: String, waiting: Vec<S>) -> Injection<S> {
-    Injection {
-        run,
-        hosts: helper.hosts().to_vec(),
-        name: helper.cookie().name().to_owned(),
-        value,
-        same_site: helper.cookie().same_site(),
-        http_only: helper.cookie().http_only(),
-        max_age: helper.cache_seconds(),
-        waiting,
     }
 }

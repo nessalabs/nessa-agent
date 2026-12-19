@@ -4,8 +4,8 @@ title: Run a sign-in cookie helper and reload the waiting page once
 kind: statechart
 status: proposed
 summary: A navigation to a host a cookie helper lists starts at most one helper
-  run. Its token becomes that host's cookie, and the views that waited for it
-  are reloaded once. A failed or stale run sets nothing and reloads nothing.
+  run. Its output becomes the helper's cookies on its hosts, and the views
+  that waited for them are reloaded once. A failed or stale run sets nothing and reloads nothing.
 parent: desktop-workspace
 sources:
   - design/features/desktop/browser-cookie-helper.md
@@ -79,9 +79,11 @@ stateDiagram-v2
 
 ## What this model leaves out
 
-The token's value, the host list beyond one host, private views (they never
-ask the desk), the process timeout and output checks (the adapter's tests),
-and the audit line. Settings reads the desk's status and the command's
+The cookie values, the hosts and cookies beyond one, private views (they
+never ask the desk), the process timeout and output checks (the adapter's
+tests), and the audit line. How an accepted result is put in the store, all
+cookies or none, is [its own chart](browser-cookie-set.md); here "set" is one
+step. Settings reads the desk's status and the command's
 presence; that is not a state here.
 
 ## Negative controls
