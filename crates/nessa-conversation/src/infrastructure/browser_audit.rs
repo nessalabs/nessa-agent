@@ -148,7 +148,7 @@ fn stored(record: &BrowserAuditRecord) -> Value {
         ),
         BrowserAuditOutcome::Granted => ("granted", json!({"outcome": "granted"})),
         BrowserAuditOutcome::Replayed { stored } => (
-            "outcome",
+            "replayed",
             json!({"outcome": "replayed", "stored": kept_code(stored)}),
         ),
         BrowserAuditOutcome::Delivered => ("outcome", json!({"outcome": "delivered"})),
@@ -203,8 +203,8 @@ impl BrowserAudit for DurableBrowserAudit {
             BrowserAuditOutcome::ReviewAsked { .. } => "review-asked",
             BrowserAuditOutcome::Reviewed { .. } => "reviewed",
             BrowserAuditOutcome::Granted => "granted",
+            BrowserAuditOutcome::Replayed { .. } => "replayed",
             BrowserAuditOutcome::Delivered
-            | BrowserAuditOutcome::Replayed { .. }
             | BrowserAuditOutcome::Refused { .. }
             | BrowserAuditOutcome::Unconfirmed { .. } => "outcome",
         };

@@ -1,8 +1,11 @@
 use nessa_auth::domain::{OrganizationId, PrincipalId};
 use nessa_protocol::conversation::domain::ConversationId;
 
-use super::stored;
-use crate::application::{BrowserAuditOutcome, BrowserAuditRecord, ConversationCaller};
+use super::{stored, DurableBrowserAudit};
+use crate::application::{
+    BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, ConversationCaller,
+};
+use nessa_auth::application::ports::Clock;
 
 #[test]
 fn spec_bread_005_a_tab_card_keeps_every_site_it_asked_about() {
@@ -32,4 +35,71 @@ fn spec_bread_005_a_tab_card_keeps_every_site_it_asked_about() {
     let kept: Vec<String> = serde_json::from_value(row["outcome"]["sites"].clone()).unwrap();
     assert_eq!(kept, sites);
     assert_eq!(row["outcome"]["sitesAsked"], 40);
+}
+
+struct Ticking(std::sync::atomic::AtomicU64);
+
+impl Clock for Ticking {
+    fn unix_milliseconds(&self) -> u64 {
+        self.0.fetch_add(1, std::sync::atomic::Ordering::SeqCst)
+    }
+}
+
+fn act_record(outcome: BrowserAuditOutcome) -> BrowserAuditRecord {
+    BrowserAuditRecord {
+        operation_id: "call".into(),
+        caller: ConversationCaller {
+            organization_id: OrganizationId::new("org").unwrap(),
+            principal_id: PrincipalId::new("owner").unwrap(),
+            surface_id: "surface".into(),
+            action_id: "call".into(),
+            person: None,
+        },
+        conversation: ConversationId::new("00000000-0000-4000-8000-000000000001").unwrap(),
+        execution: "turn-1".into(),
+        call: "call".into(),
+        tool: "browser_act".into(),
+        tab: Some("web:1".into()),
+        site: Some("wiki.test".into()),
+        policies: Vec::new(),
+        basis: None,
+        outcome,
+    }
+}
+
+#[tokio::test]
+async fn spec_bridge_003_a_replay_of_the_same_call_keeps_the_first_outcome_and_its_own_row() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().join("browser");
+    let audit = DurableBrowserAudit::new(
+        root.clone(),
+        std::sync::Arc::new(Ticking(std::sync::atomic::AtomicU64::new(1))),
+    )
+    .unwrap();
+    audit
+        .record(act_record(BrowserAuditOutcome::Requested))
+        .await
+        .unwrap();
+    audit
+        .record(act_record(BrowserAuditOutcome::Delivered))
+        .await
+        .unwrap();
+    audit
+        .record(act_record(BrowserAuditOutcome::Requested))
+        .await
+        .unwrap();
+    audit
+        .record(act_record(BrowserAuditOutcome::Replayed {
+            stored: "delivered".into(),
+        }))
+        .await
+        .unwrap();
+    let mut names: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names.len(), 3, "{names:?}");
+    assert!(names.iter().any(|name| name.ends_with("-outcome.json")));
+    assert!(names.iter().any(|name| name.ends_with("-replayed.json")));
 }
