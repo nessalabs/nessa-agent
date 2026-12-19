@@ -66,7 +66,6 @@ struct SnapshotCodec<I, Q> {
     /// Absent before the agent recorded a plan.
     #[serde(default, skip_serializing_if = "Option::is_none")]
     plan: Option<super::plans::WirePlan>,
-    /// Absent while no plan was replaced by another turn's.
     #[serde(default, skip_serializing_if = "Vec::is_empty")]
     earlier_plans: Vec<super::plans::WirePlan>,
     /// Absent before a host recorded why a turn ended.

@@ -39,6 +39,7 @@ export const ChatTray = memo(function ChatTray({
       key={sessionId}
       className="workspace-tray"
       data-workspace-tray=""
+      data-plan-sight={sighting.card === null ? "none" : sighting.seen}
       open={hover.open}
       onOpenChange={hover.set}
       onPointerEnter={hover.stay}

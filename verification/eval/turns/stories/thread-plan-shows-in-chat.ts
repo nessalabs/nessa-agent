@@ -17,6 +17,8 @@ const FINAL_PENDING = [
   "Write the summary",
 ]
 
+const HOVER_CLOSE_PAST_MS = 1_000
+
 const LONG_REPLY = Array.from(
   { length: 60 },
   (_, line) => `\n\nLine ${line + 1} of what the agent found while it worked.`,
@@ -195,6 +197,13 @@ export default story(
           box.y + box.height <= frame.y + frame.height + 1
         )
       }
+      const sighted = (place: "seen" | "near" | "far") =>
+        waitFor(
+          () => tray.getAttribute("data-plan-sight"),
+          (seen) => seen === place,
+          abort,
+          `the plan card to be sighted as ${place}`,
+        )
       const scrollTo = (top: "start" | "end") =>
         transcript.evaluate((node, edge) => {
           node.scrollTop = edge === "start" ? 0 : node.scrollHeight
@@ -206,7 +215,7 @@ export default story(
         abort,
         "the plan card to sit inside the transcript",
       )
-      await window.page.waitForTimeout(300)
+      await sighted("seen")
       assert.equal(await pill.count(), 0)
 
       await scrollTo("start")
@@ -241,6 +250,7 @@ export default story(
       )
 
       const farTop = await transcript.evaluate((node) => node.scrollTop)
+      await window.page.clock.install()
       await pill.hover({ timeout: STEP_MS })
       await floating.waitFor({ state: "visible", timeout: STEP_MS })
       assert.ok((await floating.innerText()).includes("Run the narrow test"))
@@ -249,7 +259,7 @@ export default story(
       await pill.click({ timeout: STEP_MS })
       await floating.waitFor({ state: "visible", timeout: STEP_MS })
       await window.page.mouse.move(1, 1)
-      await window.page.waitForTimeout(500)
+      await window.page.clock.runFor(HOVER_CLOSE_PAST_MS)
       assert.equal(await floating.count(), 1)
       assert.equal(await transcript.evaluate((node) => node.scrollTop), farTop)
       await window.page.keyboard.press("Escape")
@@ -267,10 +277,16 @@ export default story(
       await pill.click({ timeout: STEP_MS })
       await waitFor(
         async () => {
-          const before = await transcript.evaluate((node) => node.scrollTop)
-          await window.page.waitForTimeout(150)
-          const after = await transcript.evaluate((node) => node.scrollTop)
-          return before === after && (await inTranscript(card))
+          const still = await transcript.evaluate(
+            (node) =>
+              new Promise<boolean>((settle) => {
+                const before = node.scrollTop
+                requestAnimationFrame(() =>
+                  requestAnimationFrame(() => settle(node.scrollTop === before)),
+                )
+              }),
+          )
+          return still && (await inTranscript(card))
         },
         (landed) => landed,
         abort,
@@ -322,7 +338,7 @@ export default story(
         [turn.executionId],
       )
       await scrollTo("start")
-      await window.page.waitForTimeout(300)
+      await tray.waitFor({ state: "detached", timeout: STEP_MS })
       assert.equal(await pill.count(), 0)
 
       await kiro.queueTurn({
@@ -400,7 +416,6 @@ export default story(
           await transcript.evaluate((node) => {
             node.scrollTop += node.clientHeight / 2
           })
-          await window.page.waitForTimeout(100)
           return false
         },
         (found) => found,

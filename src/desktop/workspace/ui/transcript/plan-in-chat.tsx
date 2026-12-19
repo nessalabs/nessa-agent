@@ -15,7 +15,7 @@ import "./plan-in-chat.css"
 
 const FOLDED_STEPS = 5
 const SEEN_HEIGHT = 48
-const NEAR_MARGIN = "50% 0px 50% 0px"
+const NEAR_SHARE = 0.5
 
 type Travel = (row: HTMLElement) => void
 
@@ -75,16 +75,29 @@ export function PlanSightingProvider({ children }: { children: ReactNode }) {
             place: inView ? "seen" : near ? "near" : "far",
           })
         }
-        const nearby = new IntersectionObserver(
-          (entries) => {
-            const entry = entries.at(-1)
-            if (!entry) return
-            near = entry.isIntersecting
-            report()
-          },
-          { root: scrollRoot(element), rootMargin: NEAR_MARGIN, threshold: 0 },
-        )
-        nearby.observe(element)
+        const root = scrollRoot(element)
+        const frame = root ?? element.ownerDocument.documentElement
+        let nearby: IntersectionObserver | null = null
+        let band = -1
+        const watchNear = (height: number) => {
+          const margin = Math.round(height * NEAR_SHARE)
+          if (margin === band) return
+          band = margin
+          nearby?.disconnect()
+          nearby = new IntersectionObserver(
+            (entries) => {
+              const entry = entries.at(-1)
+              if (!entry) return
+              near = entry.isIntersecting
+              report()
+            },
+            { root, rootMargin: `${margin}px 0px ${margin}px 0px`, threshold: 0 },
+          )
+          nearby.observe(element)
+        }
+        const framed = new ResizeObserver(() => watchNear(frame.clientHeight))
+        watchNear(frame.clientHeight)
+        framed.observe(frame)
         const watch = (height: number) => {
           const at = height > 0 ? Math.min(1, SEEN_HEIGHT / height) : 1
           if (at === seenAt) return
@@ -109,8 +122,9 @@ export function PlanSightingProvider({ children }: { children: ReactNode }) {
         sized.observe(element)
         const stop = () => {
           sized.disconnect()
+          framed.disconnect()
           sight?.disconnect()
-          nearby.disconnect()
+          nearby?.disconnect()
         }
         shown.current = { element, card, stop }
         dispatch({ kind: "drawn", card })

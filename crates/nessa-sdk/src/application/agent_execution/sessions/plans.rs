@@ -138,7 +138,6 @@ pub(crate) fn admit_saved(
     Ok(())
 }
 
-/// What folding one plan record changed, so it can be undone exactly.
 #[derive(Debug)]
 pub(crate) struct PlanFold {
     previous: Option<PlanRecord>,
@@ -146,9 +145,6 @@ pub(crate) struct PlanFold {
     dropped: Option<(usize, PlanRecord)>,
 }
 
-/// Fold `record` into `snapshot`: it becomes the newest plan. The plan it
-/// replaces, when it is another turn's, becomes that turn's earlier plan;
-/// an earlier plan of `record`'s own turn is replaced by it.
 pub(crate) fn fold(snapshot: &mut SessionSnapshot, record: PlanRecord) -> PlanFold {
     let dropped = snapshot
         .earlier_plans
@@ -170,7 +166,6 @@ pub(crate) fn fold(snapshot: &mut SessionSnapshot, record: PlanRecord) -> PlanFo
     }
 }
 
-/// Undo what [`fold`] did.
 pub(crate) fn unfold(snapshot: &mut SessionSnapshot, fold: PlanFold) {
     if fold.moved {
         snapshot.earlier_plans.pop();
