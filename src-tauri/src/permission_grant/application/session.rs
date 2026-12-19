@@ -9,7 +9,7 @@ use crate::permission_grant::domain::{
     view, Attempt, Effect, Event, GrantGuide, Guide, GuideView, Hand, Permission, Point,
 };
 
-pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(400);
+pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(100);
 pub(crate) const SETTLE_AFTER: Duration = Duration::from_millis(1100);
 
 struct Shown {

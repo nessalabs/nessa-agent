@@ -51,6 +51,7 @@ import { probes as cleanupProof } from "./probes/cleanup-proof.mjs"
 import { probes as appDesktopGrants } from "./probes/app-desktop-grants.mjs"
 import { probes as outsideAppKeys } from "./probes/outside-app-keys.mjs"
 import { probes as appLocalCode } from "./probes/app-local-code.mjs"
+import { probes as permissionGrantGuide } from "./probes/permission-grant-guide.mjs"
 import { probes as appPackageTransfer } from "./probes/app-package-transfer.mjs"
 import { probes as directoryGrants } from "./probes/directory-grants.mjs"
 import { probes as groupAccess } from "./probes/group-access.mjs"
@@ -215,6 +216,7 @@ const probes = [
   ...appDesktopGrants,
   ...outsideAppKeys,
   ...appLocalCode,
+  ...permissionGrantGuide,
   ...appPackageTransfer,
   ...directoryGrants,
   ...groupAccess,
