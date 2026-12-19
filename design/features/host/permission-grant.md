@@ -44,7 +44,8 @@ Saurav (2026-12-19):
   The Settings rows render nothing while none is needed.
   Checked by `permissions.test.ts` ("asks for no permission until a feature needs one") and `permission-grant-rows.test.tsx`.
 - **PERMGRANT-002** [model]: In every interleaving of open, drag, drop, probe, settle and close, the guide shown is the latest attempt. A grant needs a probe of that attempt. The target is hot only while dragging over the list. A drop ends only its own drag.
-  The windows and the page always end on the latest guide view: a view is handed to the surface inside the same step that made it, so two events racing on different threads cannot leave an older view showing.
+  The windows and the page always end on the latest guide view: a view is handed to the surface inside the same step that made it with a growing revision, and the windows and the page drop any view older than the last one they drew, so two events racing on different threads cannot leave an older view showing.
+  Also checked by `spec_permgrant_002_each_view_handed_over_carries_a_newer_revision` and `permission-grant.test.ts` ("hands over only views newer than the last one").
   Model rules: host-permissions-grant-by-dragging#GuideIsLatest, host-permissions-grant-by-dragging#GrantedHasEvidence, host-permissions-grant-by-dragging#HotOnlyWhileDragging, host-permissions-grant-by-dragging#DroppedOnlyFromItsDrop, host-permissions-grant-by-dragging#ShownIsTheLatest
 - **PERMGRANT-003**: Pressing and moving the Nessa pill starts a native drag of the app that carries the pill's own picture, grabbed where it was pressed. The target lights only over the list, a drag reports only into its own attempt, and a drag that cannot start gives the pill back.
   A Settings window missing for a moment keeps the card and target where they were, and a tick of an older attempt never counts as a miss for a newer one.

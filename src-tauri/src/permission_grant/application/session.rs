@@ -3,10 +3,10 @@ use std::time::Duration;
 
 use crate::permission_grant::application::ports::{
     DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface, PermissionProbe,
-    Scheduler, SystemSettings,
+    Scheduler, ShownView, SystemSettings,
 };
 use crate::permission_grant::domain::{
-    view, Attempt, Effect, Event, GrantGuide, Guide, GuideView, Hand, Permission, Point,
+    view, Attempt, Effect, Event, GrantGuide, Guide, Hand, Permission, Point,
 };
 
 pub(crate) const WATCH_EVERY: Duration = Duration::from_millis(33);
@@ -15,7 +15,7 @@ pub(crate) const SETTLE_AFTER: Duration = Duration::from_millis(1100);
 
 struct Shown {
     guide: GrantGuide,
-    view: Option<GuideView>,
+    view: ShownView,
     settings_misses: (Attempt, u32),
 }
 
@@ -38,7 +38,10 @@ impl GrantSession {
         Arc::new_cyclic(|me| Self {
             shown: Mutex::new(Shown {
                 guide: GrantGuide::default(),
-                view: None,
+                view: ShownView {
+                    revision: 0,
+                    view: None,
+                },
                 settings_misses: (Attempt::default(), 0),
             }),
             probe,
@@ -53,7 +56,7 @@ impl GrantSession {
         self.probe.status(permission)
     }
 
-    pub(crate) fn view(&self) -> Option<GuideView> {
+    pub(crate) fn view(&self) -> ShownView {
         self.lock().view
     }
 
@@ -162,9 +165,12 @@ impl GrantSession {
             let (guide, effects) = shown.guide.apply(event);
             let next = view(guide.guide());
             shown.guide = guide;
-            if next != shown.view {
-                shown.view = next;
-                self.surface.show(next);
+            if next != shown.view.view {
+                shown.view = ShownView {
+                    revision: shown.view.revision + 1,
+                    view: next,
+                };
+                self.surface.show(shown.view);
             }
             effects
         };
@@ -235,7 +241,7 @@ mod tests {
     use super::GrantSession;
     use crate::permission_grant::application::ports::{
         DragFailure, DragListener, DragPicture, GrantStatus, GuideDrag, GuideSurface,
-        PermissionProbe, Scheduler, SettingsFailure, SystemSettings,
+        PermissionProbe, Scheduler, SettingsFailure, ShownView, SystemSettings,
     };
     use crate::permission_grant::domain::{
         samples, Guide, GuideView, Permission, Point, Rect, SettingsWindow, Stage, Target,
@@ -274,11 +280,11 @@ mod tests {
     }
 
     #[derive(Default)]
-    struct FakeSurface(Mutex<Vec<Option<GuideView>>>);
+    struct FakeSurface(Mutex<Vec<ShownView>>);
 
     impl GuideSurface for FakeSurface {
-        fn show(&self, view: Option<GuideView>) {
-            self.0.lock().unwrap().push(view);
+        fn show(&self, shown: ShownView) {
+            self.0.lock().unwrap().push(shown);
         }
     }
 
@@ -357,7 +363,13 @@ mod tests {
     }
 
     fn last(world: &World) -> Option<GuideView> {
-        world.surface.0.lock().unwrap().last().copied().flatten()
+        world
+            .surface
+            .0
+            .lock()
+            .unwrap()
+            .last()
+            .and_then(|shown| shown.view)
     }
 
     const WINDOW: SettingsWindow = SettingsWindow {
@@ -393,6 +405,26 @@ mod tests {
         assert_eq!(shown.stage, Stage::Waiting);
         assert_eq!(shown.target, Target::Hidden);
         assert!(shown.card.is_some());
+    }
+
+    #[test]
+    fn spec_permgrant_002_each_view_handed_over_carries_a_newer_revision() {
+        let world = world(GrantStatus::NotGranted);
+        world.session.open(samples::ACCESSIBILITY);
+        *world.settings.window.lock().unwrap() = Some(WINDOW);
+        world.scheduler.tick();
+        let attempt = world.session.begin_drag().unwrap();
+        world.session.drag_ended(attempt, false);
+        world.session.close();
+        let shown = world.surface.0.lock().unwrap().clone();
+        assert!(shown.len() >= 4);
+        assert!(shown
+            .windows(2)
+            .all(|pair| pair[1].revision > pair[0].revision));
+        assert_eq!(world.session.view(), *shown.last().unwrap());
+        let older = shown[shown.len() - 2];
+        assert!(!older.newer_than(shown.last().unwrap().revision));
+        assert!(shown.last().unwrap().newer_than(older.revision));
     }
 
     #[test]
@@ -467,7 +499,16 @@ mod tests {
         assert_eq!(last(&world).unwrap().stage, Stage::Granted);
         assert_eq!(world.scheduler.tick(), vec![false]);
         world.scheduler.settle();
-        assert_eq!(world.surface.0.lock().unwrap().last(), Some(&None));
+        assert_eq!(
+            world
+                .surface
+                .0
+                .lock()
+                .unwrap()
+                .last()
+                .map(|shown| shown.view),
+            Some(None)
+        );
     }
 
     #[test]
@@ -502,7 +543,16 @@ mod tests {
         let world = world(GrantStatus::NotGranted);
         world.session.open(samples::ACCESSIBILITY);
         world.session.close();
-        assert_eq!(world.surface.0.lock().unwrap().last(), Some(&None));
+        assert_eq!(
+            world
+                .surface
+                .0
+                .lock()
+                .unwrap()
+                .last()
+                .map(|shown| shown.view),
+            Some(None)
+        );
         assert_eq!(world.scheduler.tick(), vec![false]);
     }
 

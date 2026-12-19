@@ -61,11 +61,11 @@ html:has(.grant-page) body {
 .grant-chip {
   position: relative;
   display: flex;
-  height: 40px;
+  height: calc(var(--spacing) * 10);
   box-sizing: border-box;
   align-items: center;
   gap: var(--desktop-gutter);
-  padding: 0 16px 0 4px;
+  padding: 0 calc(var(--spacing) * 4) 0 var(--spacing);
   border-radius: var(--desktop-radius-pill);
   background: var(--desktop-grant-bubble);
   color: var(--nessa-chat-accent-ink);
@@ -196,7 +196,7 @@ html:has(.grant-page) body {
 }
 
 .grant-target-pill {
-  padding: 8px 18px;
+  padding: var(--desktop-gutter) 18px;
   border-radius: var(--desktop-radius-pill);
   background: var(--desktop-grant-bubble);
   color: var(--nessa-chat-accent-ink);

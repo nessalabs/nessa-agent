@@ -29,8 +29,20 @@ pub(crate) trait SystemSettings: Send + Sync {
     fn home_screen(&self) -> Rect;
 }
 
+#[derive(Clone, Copy, Debug, PartialEq)]
+pub(crate) struct ShownView {
+    pub(crate) revision: u64,
+    pub(crate) view: Option<GuideView>,
+}
+
+impl ShownView {
+    pub(crate) fn newer_than(self, drawn: u64) -> bool {
+        self.revision > drawn
+    }
+}
+
 pub(crate) trait GuideSurface: Send + Sync {
-    fn show(&self, view: Option<GuideView>);
+    fn show(&self, shown: ShownView);
 }
 
 pub(crate) trait Scheduler: Send + Sync {

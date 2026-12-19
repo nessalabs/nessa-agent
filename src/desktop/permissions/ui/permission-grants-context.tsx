@@ -1,11 +1,5 @@
 import { createContext, useContext, type ReactNode } from "react"
-import type { Permission } from "../../../host"
-import type { GrantPort } from "../model/grant-port"
-
-export interface PermissionGrants {
-  readonly grants: GrantPort
-  readonly offered: readonly Permission[]
-}
+import type { PermissionGrants } from "../model/grant-port"
 
 const PermissionGrantsContext = createContext<PermissionGrants | undefined>(undefined)
 

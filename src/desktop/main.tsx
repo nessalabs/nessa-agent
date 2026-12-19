@@ -1,10 +1,8 @@
 import { Agent37Provider } from "./settings/ui/agent37-row"
 import { hostGrants } from "./permissions/adapters/host-grants"
 import { offeredPermissions } from "./permissions/model/permissions"
-import {
-  PermissionGrantsProvider,
-  type PermissionGrants,
-} from "./permissions/ui/permission-grants-context"
+import type { PermissionGrants } from "./permissions/model/grant-port"
+import { PermissionGrantsProvider } from "./permissions/ui/permission-grants-context"
 import { TerminalSourceProvider } from "./workspace/ui/terminals/terminal-source"
 import { BoatProvider } from "./settings/ui/boat-row"
 import { openInBrowser } from "./settings/adapters/boat-gateway"
@@ -342,6 +340,7 @@ function startWindow(
     gateway,
     bridged: bridgedConnect(gateway !== undefined && backend === "host"),
     stage: environment.stage,
+    permissionGrants,
     reviewNotices: nativeNotices ? { sync: syncReviewNotices } : undefined,
     workspace: seeded?.workspace,
     sample,

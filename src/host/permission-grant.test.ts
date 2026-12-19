@@ -5,6 +5,7 @@ import {
   parseGrantStatus,
   parseGuideView,
   permissionEntry,
+  latestViews,
   readPermissionCatalog,
 } from "./permission-grant"
 
@@ -76,6 +77,19 @@ describe("permission guide wire", () => {
       },
     ])
     expect(() => readPermissionCatalog([{ ...entry, name: undefined }])).toThrow()
+    expect(() => readPermissionCatalog([entry, entry])).toThrow()
     expect(() => readPermissionCatalog([{ ...entry, takesEffect: "later" }])).toThrow()
+  })
+
+  it("hands over only views newer than the last one, whatever order they arrive in", () => {
+    const seen: (string | null)[] = []
+    const deliver = latestViews((shown) => seen.push(shown?.stage ?? null))
+    deliver({ revision: 2, view: { ...view, stage: "dropped", target: "hidden" } })
+    deliver({ revision: 1, view })
+    deliver({ revision: 2, view })
+    deliver({ revision: 3, view: null })
+    deliver({ revision: 4, view: { ...view, stage: "granting" } })
+    deliver({ view: null })
+    expect(seen).toEqual(["dropped", null])
   })
 })

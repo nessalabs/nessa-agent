@@ -2,7 +2,7 @@ use base64::engine::general_purpose::STANDARD as BASE64;
 use base64::Engine;
 use serde::{Deserialize, Serialize};
 
-use crate::permission_grant::application::DragPicture;
+use crate::permission_grant::application::{DragPicture, ShownView};
 
 use crate::permission_grant::domain::{GuideView, Permission, Point, Rect, Stage, Target};
 
@@ -93,13 +93,28 @@ struct WireRect {
 
 #[derive(Clone, Copy, Debug, PartialEq, Serialize)]
 #[serde(rename_all = "camelCase")]
-pub(crate) struct WireGuideView {
+struct WireGuideView {
     attempt: u64,
     permission: WirePermission,
     stage: WireStage,
     target: WireTarget,
     card: Option<WireRect>,
     target_area: Option<WireRect>,
+}
+
+#[derive(Clone, Copy, Debug, PartialEq, Serialize)]
+pub(crate) struct WireShownView {
+    revision: u64,
+    view: Option<WireGuideView>,
+}
+
+impl From<ShownView> for WireShownView {
+    fn from(shown: ShownView) -> Self {
+        WireShownView {
+            revision: shown.revision,
+            view: shown.view.map(WireGuideView::from),
+        }
+    }
 }
 
 fn rect(rect: Rect) -> WireRect {
@@ -135,7 +150,8 @@ impl From<GuideView> for WireGuideView {
 
 #[cfg(test)]
 mod tests {
-    use super::{WireDragPicture, WireGuideView, WirePermission};
+    use super::{WireDragPicture, WirePermission, WireShownView};
+    use crate::permission_grant::application::ShownView;
     use crate::permission_grant::domain::{
         samples, GuideView, Permission, Point, Rect, Stage, Target,
     };
@@ -150,9 +166,14 @@ mod tests {
             card: Some(Rect::new(1.0, 2.0, 3.0, 4.0)),
             target_area: None,
         };
-        let wire = serde_json::to_value(WireGuideView::from(view)).unwrap();
+        let wire = serde_json::to_value(WireShownView::from(ShownView {
+            revision: 7,
+            view: Some(view),
+        }))
+        .unwrap();
+        assert_eq!(wire["revision"], serde_json::json!(7));
         assert_eq!(
-            wire,
+            wire["view"],
             serde_json::json!({
                 "attempt": 2,
                 "permission": "screen-recording",

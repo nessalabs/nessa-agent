@@ -27,9 +27,9 @@ import {
   type CallPress,
 } from "./call-pill"
 import {
+  latestViews,
   parseDragFailure,
   parseGrantStatus,
-  parseGuideView,
   type DragFailure,
   type GrantStatus,
   type GuideDragPicture,
@@ -2340,12 +2340,10 @@ export async function onPermissionGuideView(
   if (!inTauri) return () => undefined
   const { listen } = await import("@tauri-apps/api/event")
   const { invoke } = await import("@tauri-apps/api/core")
-  let heard = false
-  const stop = await listen<unknown>(HOST_EVENTS.permissionGrantView, ({ payload }) => {
-    heard = true
-    handler(parseGuideView(payload))
-  })
-  const now = parseGuideView(await invoke<unknown>("permission_guide_view"))
-  if (!heard) handler(now)
+  const deliver = latestViews(handler)
+  const stop = await listen<unknown>(HOST_EVENTS.permissionGrantView, ({ payload }) =>
+    deliver(payload),
+  )
+  deliver(await invoke<unknown>("permission_guide_view"))
   return stop
 }

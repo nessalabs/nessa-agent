@@ -29,15 +29,18 @@ export interface PermissionEntry {
 export function readPermissionCatalog(
   entries: readonly Record<string, unknown>[],
 ): readonly PermissionEntry[] {
+  const seen = new Set<string>()
   return entries.map((entry) => {
     const { id, takesEffect, name, granted } = entry
     if (
       typeof id !== "string" ||
+      seen.has(id) ||
       !oneOf(TAKES_EFFECT, takesEffect) ||
       typeof name !== "string" ||
       typeof granted !== "string"
     )
       throw new Error(`macos-permissions.json has a bad entry: ${String(id)}`)
+    seen.add(id)
     return { id, takesEffect, name, granted }
   })
 }
@@ -131,6 +134,32 @@ export function parseGuideView(value: unknown): GuideView | null {
     target: record.target,
     card,
     targetArea,
+  }
+}
+
+export interface ShownGuideView {
+  readonly revision: number
+  readonly view: GuideView | null
+}
+
+export function parseShownView(value: unknown): ShownGuideView | null {
+  if (typeof value !== "object" || value === null || Array.isArray(value)) return null
+  const { revision, view } = value as Record<string, unknown>
+  if (typeof revision !== "number" || !Number.isSafeInteger(revision)) return null
+  if (view === null) return { revision, view: null }
+  const parsed = parseGuideView(view)
+  return parsed === null ? null : { revision, view: parsed }
+}
+
+export function latestViews(
+  handler: (view: GuideView | null) => void,
+): (payload: unknown) => void {
+  let drawn = -1
+  return (payload) => {
+    const shown = parseShownView(payload)
+    if (shown === null || shown.revision <= drawn) return
+    drawn = shown.revision
+    handler(shown.view)
   }
 }
 

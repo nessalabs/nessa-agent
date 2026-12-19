@@ -3,7 +3,7 @@ use tauri::State;
 use crate::composition::HostDependencies;
 use crate::permission_grant::application::{DragFailure, GrantStatus};
 use crate::permission_grant::infrastructure::wire::{
-    WireDragPicture, WireGuideView, WirePermission,
+    WireDragPicture, WirePermission, WireShownView,
 };
 
 #[tauri::command]
@@ -50,9 +50,6 @@ pub(crate) fn permission_guide_drag(
 }
 
 #[tauri::command]
-pub(crate) fn permission_guide_view(deps: State<'_, HostDependencies>) -> Option<WireGuideView> {
-    deps.permission_grants
-        .session
-        .view()
-        .map(WireGuideView::from)
+pub(crate) fn permission_guide_view(deps: State<'_, HostDependencies>) -> WireShownView {
+    deps.permission_grants.session.view().into()
 }

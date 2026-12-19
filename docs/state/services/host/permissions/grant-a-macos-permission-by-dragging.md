@@ -105,9 +105,11 @@ grant the Screen Recording guide that replaced it, and a settle timer from an
 earlier grant cannot close a newer guide. The session runs the effects the step
 returns (open Settings, watch, settle later) and shows the page only when the
 view changes. It hands that view to the windows and the page inside the same
-locked step that made it, and both deliveries are queued in order, so a drag
-event on the main thread and a watch tick on its own thread can never leave an
-older view showing (`ShownIsTheLatest`).
+locked step that made it, stamped with a revision that grows by one each time
+(`ShownIsTheLatest`). Delivery can still reorder: a step on the main thread
+draws at once while one from the watch thread is queued. So the windows and
+the page each keep the last revision they drew and drop any older one, and the
+page's first read of the view goes through the same check.
 
 ## Where the card and the target go
 

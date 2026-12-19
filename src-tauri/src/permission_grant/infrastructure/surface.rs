@@ -5,8 +5,8 @@ use tauri::{
     WebviewWindowBuilder,
 };
 
-use crate::permission_grant::application::GuideSurface;
-use crate::permission_grant::domain::{GuideView, Rect};
+use crate::permission_grant::application::{GuideSurface, ShownView};
+use crate::permission_grant::domain::Rect;
 
 pub(crate) const GUIDE_LABEL: &str = "permission-guide";
 const TARGET_LABEL: &str = "permission-target";
@@ -27,6 +27,7 @@ impl WindowSurface {
 
 #[derive(Default)]
 struct Placed {
+    revision: u64,
     guide: Option<Rect>,
     target: Option<Rect>,
 }
@@ -125,12 +126,16 @@ fn place(
     Ok(())
 }
 
-fn render(app: &AppHandle, view: Option<GuideView>, placed: &Mutex<Placed>) {
-    let card = view.and_then(|view| view.card);
-    let target = view.and_then(|view| view.target_area);
+fn render(app: &AppHandle, shown: ShownView, placed: &Mutex<Placed>) {
     let mut placed = placed
         .lock()
         .unwrap_or_else(std::sync::PoisonError::into_inner);
+    if !shown.newer_than(placed.revision) {
+        return;
+    }
+    placed.revision = shown.revision;
+    let card = shown.view.and_then(|view| view.card);
+    let target = shown.view.and_then(|view| view.target_area);
     if let Some(card) = card {
         if let Err(error) = window(app, Surface::Target, card) {
             tracing::warn!(target: "nessa.permission_grant", %error, "could not prepare the permission target");
@@ -149,18 +154,18 @@ fn render(app: &AppHandle, view: Option<GuideView>, placed: &Mutex<Placed>) {
 }
 
 impl GuideSurface for WindowSurface {
-    fn show(&self, view: Option<GuideView>) {
+    fn show(&self, shown: ShownView) {
         let app = self.app.clone();
         let placed = self.placed.clone();
         if let Err(error) = self
             .app
-            .run_on_main_thread(move || render(&app, view, &placed))
+            .run_on_main_thread(move || render(&app, shown, &placed))
         {
             tracing::warn!(target: "nessa.permission_grant", %error, "could not reach the main thread");
         }
         if let Err(error) = self.app.emit(
             crate::host::PERMISSION_GRANT_VIEW,
-            view.map(super::wire::WireGuideView::from),
+            super::wire::WireShownView::from(shown),
         ) {
             tracing::warn!(target: "nessa.permission_grant", %error, "could not announce the guide view");
         }

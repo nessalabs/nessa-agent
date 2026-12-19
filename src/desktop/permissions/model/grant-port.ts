@@ -5,3 +5,8 @@ export interface GrantPort {
   open(permission: Permission): Promise<GrantStatus>
   onView(handler: (view: GuideView | null) => void): Promise<() => void>
 }
+
+export interface PermissionGrants {
+  readonly grants: GrantPort
+  readonly offered: readonly Permission[]
+}

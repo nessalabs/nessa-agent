@@ -1,5 +1,5 @@
 import { PERMISSIONS, type GrantStatus, type Permission } from "../../../host"
-import type { PermissionGrants } from "../ui/permission-grants-context"
+import type { PermissionGrants } from "../model/grant-port"
 
 const PREVIEW_STATUS: Readonly<Record<string, GrantStatus>> = {
   "screen-recording": "not-granted",
