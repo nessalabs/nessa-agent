@@ -62,6 +62,9 @@ export const probes = [
     name: "Let a typed chat message send an ask back, not only the pill's Rethink",
     expectedRules: ["ReturnedOnlyByThePill"],
     mutate: (spec) =>
-      spec.replace('(k = "returned" => w = "pill")', '(k = "returned" => w \\in {"pill", "chat"})'),
+      spec.replace(
+        '(k = "returned" => w = "pill")',
+        '(k = "returned" => w \\in {"pill", "chat"})',
+      ),
   },
 ]

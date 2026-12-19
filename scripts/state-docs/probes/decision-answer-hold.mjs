@@ -27,6 +27,7 @@ export const probes = [
     document,
     name: "Hold a note for the ask on screen instead of the one it was typed for",
     expectedRules: ["NoteGoesToItsAsk"],
-    mutate: (spec) => spec.replace("heldFor' = typed /\\ hold'", "heldFor' = list /\\ hold'"),
+    mutate: (spec) =>
+      spec.replace("heldFor' = typed /\\ hold'", "heldFor' = list /\\ hold'"),
   },
 ]
