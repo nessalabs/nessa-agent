@@ -1,6 +1,6 @@
 import { useRef, useState, type PointerEvent as ReactPointerEvent } from "react"
 import { GradientSurface } from "@nessa-ui/react/gradient-surface"
-import nessaAvatar from "../../../../src-tauri/icons/nessa-avatar.svg"
+import nessaAvatar from "./nessa-avatar-red.svg"
 import type { GuideStage, GuideView } from "../../../host"
 import { IconButton } from "../../ui/icon-button"
 import { DesktopIcon } from "../../ui/icons"
@@ -8,7 +8,7 @@ import { guideSentence } from "../model/permissions"
 import "./grant.css"
 
 const DRAG_AFTER = 3
-const CARD_WASH = ["#100a0d", "#2a1119", "#4b1a28"] as const
+const CARD_GROUND = ["#141416"] as const
 
 export interface Grab {
   readonly chip: HTMLElement
@@ -68,10 +68,9 @@ export function GuideCard({
       aria-label={sentence}
       data-stage={view.stage}
       data-permission={view.permission}
-      colors={CARD_WASH}
-      pattern="contours"
-      patternOpacity={0.07}
-      grain={1.4}
+      colors={CARD_GROUND}
+      pattern="none"
+      grain={0.9}
     >
       <div className="grant-card-body">
         <div

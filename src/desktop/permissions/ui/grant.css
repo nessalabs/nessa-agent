@@ -4,8 +4,9 @@ html:has(.grant-page) body {
 }
 
 .grant-page {
-  --grant-bubble: oklch(0.58 0.16 14);
-  --grant-bubble-ink: oklch(0.99 0.005 14);
+  --grant-red: oklch(0.62 0.15 16);
+  --grant-bubble: color-mix(in oklab, var(--grant-red) 8%, #2c2c2f);
+  --grant-bubble-ink: var(--nessa-chat-accent-ink);
   display: flex;
   height: 100vh;
   box-sizing: border-box;
@@ -72,8 +73,8 @@ html:has(.grant-page) body {
   background: var(--grant-bubble);
   color: var(--grant-bubble-ink);
   box-shadow:
-    inset 0 1px 0 color-mix(in oklab, white 22%, transparent),
-    inset 0 -1px 0 color-mix(in oklab, black 18%, transparent);
+    inset 0 0 0 1px color-mix(in oklab, var(--grant-red) 22%, transparent),
+    inset 0 1px 0 color-mix(in oklab, white 8%, transparent);
   touch-action: none;
   transition:
     opacity var(--desktop-base) var(--desktop-out),
@@ -120,8 +121,7 @@ html:has(.grant-page) body {
   height: 32px;
   flex: none;
   border-radius: 50%;
-  background: white;
-  box-shadow: 0 0 0 1px color-mix(in oklab, var(--grant-bubble-ink) 14%, transparent);
+  box-shadow: 0 0 0 1px color-mix(in oklab, var(--grant-bubble-ink) 10%, transparent);
 }
 
 .grant-avatar img {

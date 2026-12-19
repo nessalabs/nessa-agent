@@ -4,7 +4,7 @@ import type { Grab } from "./grant-guide"
 const PAD = 16
 const TILT = (-3 * Math.PI) / 180
 const LIFT = 1.03
-const RING_ALPHA = 0.14
+const RING_ALPHA = 0.1
 const SHADOW_BLUR = 14
 const SHADOW_DROP = 6
 
@@ -58,8 +58,6 @@ function paintPicture({ chip, x, y }: Grab): GuideDragPicture | null {
   paint.beginPath()
   paint.arc(centreX, centreY, radius, 0, Math.PI * 2)
   paint.clip()
-  paint.fillStyle = "white"
-  paint.fill()
   paint.drawImage(avatar, spot.left, spot.top, spot.size, spot.size)
   paint.restore()
   paint.save()
