@@ -723,6 +723,10 @@ impl EnterpriseStore for Faulty {
     ) -> StoreRead<Option<EnterpriseRecord>> {
         self.inner.record_at(enterprise, revision).await
     }
+
+    async fn leaving(&self) -> StoreRead<Vec<(EnterpriseId, OrganizationId, Milliseconds)>> {
+        self.inner.leaving().await
+    }
 }
 
 #[derive(Default)]

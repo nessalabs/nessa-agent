@@ -2,8 +2,8 @@ use crate::application::calls::{Answer, ErrorCode};
 use crate::domain::{
     Acceptance, Actor, AuditEntry, AuditNumber, AuthorityAppend, AuthorityHistory,
     AuthorityRotation, Binding, Change, EnterpriseId, EnterpriseRecord, EnterpriseView, HeldMark,
-    ImpossibleAuthorityAudit, InviteId, Operator, Permission, PersonId, PinnedKeys, Refusal,
-    Revision, SignedRotation, VerifiedEmail, ViewApplied, SIGNATURE_BYTES,
+    ImpossibleAuthorityAudit, InviteId, Milliseconds, Operator, Permission, PersonId, PinnedKeys,
+    Refusal, Revision, SignedRotation, VerifiedEmail, ViewApplied, SIGNATURE_BYTES,
 };
 use async_trait::async_trait;
 use nessa_auth::domain::pairing::DeviceKey;
@@ -69,6 +69,8 @@ pub trait EnterpriseStore: Send + Sync {
         enterprise: &EnterpriseId,
         revision: Revision,
     ) -> StoreRead<Option<EnterpriseRecord>>;
+
+    async fn leaving(&self) -> StoreRead<Vec<(EnterpriseId, OrganizationId, Milliseconds)>>;
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]

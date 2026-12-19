@@ -1013,6 +1013,10 @@ impl EnterpriseStore for UnavailableStore {
     ) -> StoreRead<Option<EnterpriseRecord>> {
         Err(StoreUnavailable)
     }
+
+    async fn leaving(&self) -> StoreRead<Vec<(EnterpriseId, OrganizationId, Milliseconds)>> {
+        Err(StoreUnavailable)
+    }
 }
 
 struct UnavailableSessions;
@@ -1805,6 +1809,10 @@ impl EnterpriseStore for AlwaysConflictStore {
     ) -> StoreRead<Option<EnterpriseRecord>> {
         self.0.record_at(id, revision).await
     }
+
+    async fn leaving(&self) -> StoreRead<Vec<(EnterpriseId, OrganizationId, Milliseconds)>> {
+        self.0.leaving().await
+    }
 }
 
 #[tokio::test]
@@ -1887,6 +1895,10 @@ impl EnterpriseStore for VanishingHolderStore {
         revision: Revision,
     ) -> StoreRead<Option<EnterpriseRecord>> {
         self.0.record_at(id, revision).await
+    }
+
+    async fn leaving(&self) -> StoreRead<Vec<(EnterpriseId, OrganizationId, Milliseconds)>> {
+        self.0.leaving().await
     }
 }
 

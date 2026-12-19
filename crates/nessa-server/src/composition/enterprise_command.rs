@@ -260,15 +260,28 @@ async fn serve_leading(
     let policy = Arc::new(
         CedarEnterprisePolicy::new().map_err(|error| failed("enterprise Cedar policy")(&error))?,
     );
+    let ids = Arc::new(RandomIds);
+    let authority = Arc::new(nessa_enterprise::application::Authority::new(
+        store.clone(),
+        policy.clone(),
+        ids.clone(),
+    ));
+    let (finisher, leave_wake) = nessa_enterprise::application::LeaveFinisher::new(
+        authority,
+        store.clone(),
+        ids.clone(),
+        clock.clone(),
+    );
     let address = AuthorityAddress::new(public_origin.clone(), root_spki);
     let mut calls = AuthorityCalls::new(
         store.clone(),
         store.clone(),
         policy,
-        Arc::new(RandomIds),
+        ids,
         Arc::new(signer),
         address,
-    );
+    )
+    .with_leave_wake(leave_wake);
     if let Some(next_root) = next_tls_root {
         calls = calls
             .with_next_tls_root(next_root)
@@ -295,6 +308,7 @@ async fn serve_leading(
     let (_shutdown_tx, shutdown_rx) = oneshot::channel();
     tokio::select! {
         () = serve_on(listener, accepting, endpoint, shutdown_rx) => {}
+        () = finisher.run() => {}
         () = wait_for_stop(leading) => {}
     }
     Ok(())

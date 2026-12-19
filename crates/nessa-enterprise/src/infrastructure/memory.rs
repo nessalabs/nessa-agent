@@ -185,6 +185,23 @@ impl EnterpriseStore for MemoryAuthority {
             .get(&(enterprise.clone(), revision))
             .cloned())
     }
+
+    async fn leaving(
+        &self,
+    ) -> StoreRead<Vec<(EnterpriseId, OrganizationId, crate::domain::Milliseconds)>> {
+        let state = self.state.lock().await;
+        let mut out = Vec::new();
+        for record in state.enterprises.values() {
+            for row in record.orgs() {
+                if row.state() == crate::domain::OrgState::Leaving {
+                    if let Some(due) = row.leave_due_at_ms() {
+                        out.push((record.id().clone(), row.organization().clone(), due));
+                    }
+                }
+            }
+        }
+        Ok(out)
+    }
 }
 
 #[async_trait]
