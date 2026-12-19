@@ -277,7 +277,6 @@ export interface DesktopDependencies extends WorkspaceDependencies {
   readonly terminalResume: TerminalResumeGateway | undefined
   /** Remembered permission rules, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly permissionRules: PermissionRulesGateway | undefined
-  /** macOS access rows in Settings: the host's grant port and the permissions offered, only on macOS. */
   readonly permissionGrants: PermissionGrants | undefined
   /** The gateway's GitHub sign-in, for Settings; absent without a gateway. Provided by `main.tsx`. */
   readonly boat: BoatGateway | undefined
@@ -412,7 +411,6 @@ export function createDesktopDependencies(
     connectRemote?: RemoteClientConnector
     sshHostOps?: Pick<SshHostsPorts, "forwards" | "run" | "open">
     mockAgents?: boolean
-    /** The host's macOS access port, where the window runs on macOS (`main.tsx`). */
     permissionGrants?: PermissionGrants
   } = {},
 ): DesktopDependencies {
