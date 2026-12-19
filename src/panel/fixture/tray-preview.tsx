@@ -28,6 +28,7 @@ createRoot(element).render(
           disabled={false}
           onChoose={() => {}}
           onSignOut={() => {}}
+          onOpenNessa={() => {}}
           approval={quiet ? undefined : { mode: "ask", modes, onChange: () => {} }}
         />
         <ChatComposerMarkdownEditor placeholder="Ask me anything" aria-label="Message" />

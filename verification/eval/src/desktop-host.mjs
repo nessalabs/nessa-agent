@@ -58,7 +58,7 @@ export function gatewayHost({
   window.__fakeHostAskTimes = []
   window.__fakeHostStillStarting = 0
   window.__fakeHostReplays = 0
-  window.__fakeHostAppOpens = 0
+  window.__fakeHostNessaOpens = 0
   window.__fakeHostZooms = []
   window.__fakeHostSetupFinishes = []
   window.__fakeHostTrayAsks = 0
@@ -250,7 +250,7 @@ export function gatewayHost({
         return Promise.resolve(null)
       }
       if (command === "open_nessa_app") {
-        window.__fakeHostAppOpens++
+        window.__fakeHostNessaOpens++
         return Promise.resolve(null)
       }
       if (command === "replay_onboarding") {

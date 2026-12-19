@@ -251,7 +251,8 @@ export function ComposerTray({
     }
   }, [open, shown, close, go])
 
-  const label = onSignOut || onOpenNessa || approval ? "More options" : "Add attachment"
+  const hasMoreOptions = Boolean(onSignOut || onOpenNessa || approval)
+  const label = hasMoreOptions ? "More options" : "Add attachment"
   return (
     <div
       ref={root}
@@ -263,7 +264,9 @@ export function ComposerTray({
         // Focus moving to something else on the page closes the tray. Focus
         // lost to nothing — a page swap unmounting the focused row — does not.
         const next = event.relatedTarget as Node | null
-        if (open && next && !root.current?.contains(next)) close(false)
+        if (!next || root.current?.contains(next)) return
+        setPointerFocus(false)
+        if (open) close(false)
       }}
     >
       <ChatComposerAction
@@ -275,12 +278,8 @@ export function ComposerTray({
         aria-haspopup="dialog"
         aria-expanded={open}
         aria-controls={open ? trayId : undefined}
-        disabled={disabled && !onSignOut && !onOpenNessa && !approval}
-        onClick={(event) => {
-          setPointerFocus(event.detail > 0)
-          if (open) close(false)
-          else openTray()
-        }}
+        disabled={disabled && !hasMoreOptions}
+        onClick={() => (open ? close(false) : openTray())}
       >
         <Plus
           aria-hidden="true"

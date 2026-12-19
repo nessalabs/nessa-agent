@@ -157,7 +157,7 @@ it("marks a tray opened by the pointer until a key is pressed in it", () => {
   render({ onOpenNessa: vi.fn() })
   act(() => {
     plus().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))
-    plus().dispatchEvent(new MouseEvent("click", { bubbles: true, detail: 1 }))
+    plus().click()
   })
   expect(tray()).not.toBeNull()
   expect(wrapper().hasAttribute("data-pointer-focus")).toBe(true)
@@ -168,6 +168,26 @@ it("marks a tray opened by the pointer until a key is pressed in it", () => {
     )
   })
   expect(wrapper().hasAttribute("data-pointer-focus")).toBe(false)
+})
+
+it("forgets the pointer once focus leaves for elsewhere on the page", () => {
+  const outside = document.createElement("textarea")
+  container.append(outside)
+  render({ onOpenNessa: vi.fn() })
+  act(() => {
+    plus().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))
+  })
+  click(plus())
+  click(row("Add files"))
+  expect(wrapper().hasAttribute("data-pointer-focus")).toBe(true)
+
+  act(() => {
+    plus().dispatchEvent(
+      new FocusEvent("focusout", { bubbles: true, relatedTarget: outside }),
+    )
+  })
+  expect(wrapper().hasAttribute("data-pointer-focus")).toBe(false)
+  outside.remove()
 })
 
 it("leaves a tray opened from the keyboard unmarked", () => {

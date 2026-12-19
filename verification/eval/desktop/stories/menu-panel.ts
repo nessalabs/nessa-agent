@@ -310,7 +310,8 @@ export default story(
         () =>
           panelPage.evaluate(
             () =>
-              (window as unknown as { __fakeHostAppOpens: number }).__fakeHostAppOpens,
+              (window as unknown as { __fakeHostNessaOpens: number })
+                .__fakeHostNessaOpens,
           ),
         (opens) => opens === 1,
         abort,
