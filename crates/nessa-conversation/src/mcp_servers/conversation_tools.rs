@@ -2919,6 +2919,67 @@ mod tests {
         );
     }
 
+    #[test]
+    fn spec_dset_008_an_ask_lists_up_to_four_assumptions_with_their_basis() {
+        use nessa_protocol::conversation::view::{
+            AskAssumption, AssumptionBasis, MAX_ASK_ASSUMPTIONS,
+        };
+        let ask = |assumptions: serde_json::Value| {
+            let input = json!({
+                "question": "Which cap?",
+                "choices": [
+                    {"label": "Cap at 4", "consequence": "Panes stop at four."},
+                    {"label": "No cap", "consequence": "Panes split forever."},
+                ],
+                "recommended": 0,
+                "reason": "Four fits a laptop.",
+                "assumptions": assumptions,
+            });
+            parse::<Ask>(input).map_err(|_| "parse".to_owned())?.kept()
+        };
+        let kept = ask(json!([
+            {"text": " Windows are laptop sized. ", "basis": "guess"},
+            {"text": "The pane store caps nothing today.", "basis": "fact"},
+        ]))
+        .unwrap();
+        assert_eq!(
+            kept.assumptions,
+            [
+                AskAssumption {
+                    text: "Windows are laptop sized.".into(),
+                    basis: AssumptionBasis::Guess,
+                },
+                AskAssumption {
+                    text: "The pane store caps nothing today.".into(),
+                    basis: AssumptionBasis::Fact,
+                },
+            ]
+        );
+        let one = json!({"text": "a", "basis": "guess"});
+        assert_eq!(
+            ask(json!(vec![one.clone(); MAX_ASK_ASSUMPTIONS]))
+                .unwrap()
+                .assumptions
+                .len(),
+            MAX_ASK_ASSUMPTIONS
+        );
+        for refused in [
+            json!(vec![one; MAX_ASK_ASSUMPTIONS + 1]),
+            json!([{"text": "x".repeat(MAX_ASK_LINE_BYTES + 1), "basis": "guess"}]),
+            json!([{"text": " ", "basis": "fact"}]),
+        ] {
+            assert_eq!(ask(refused).unwrap_err(), "ask_details");
+        }
+        assert_eq!(
+            ask(json!([{"text": "one\ntwo", "basis": "guess"}])).unwrap_err(),
+            "ask_not_one_line"
+        );
+        assert_eq!(
+            ask(json!([{"text": "a", "basis": "rule"}])).unwrap_err(),
+            "parse"
+        );
+    }
+
     /// An ask may say more: a summary, and per choice its undo, effort,
     /// pros and cons. Each is bounded like the rest, and an auto-pick is
     /// allowed only when the recommended choice is easy to undo.

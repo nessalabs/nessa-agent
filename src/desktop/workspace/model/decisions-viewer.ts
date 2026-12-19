@@ -3,9 +3,18 @@ import { questionChoicesReady, questionFieldReady } from "../../../conversation"
 import type { QuestionChoice } from "./transcript"
 
 export type ViewerDraft =
-  | { readonly choice: number; readonly note?: string; readonly fromCall?: true }
+  | {
+      readonly choice: number
+      readonly note?: string
+      readonly fromCall?: true
+      readonly noting?: true
+    }
   | { readonly picks: readonly number[] }
-  | { readonly own: string; readonly fromCall?: true }
+  | {
+      readonly own: string
+      readonly fromCall?: true
+      readonly rethink?: true
+    }
   | { readonly none: true }
 
 export type SendOutcomeWord = "sent" | "not-asked" | "failed" | "unknown" | "unconfirmed"
@@ -27,6 +36,7 @@ export interface ViewerHold {
   readonly sessionId: string
   readonly item: string
   readonly text: string
+  readonly returning?: true
 }
 
 export interface ViewerState {
@@ -86,6 +96,7 @@ export type ViewerEvent =
       readonly sessionId: string
       readonly item: string
       readonly text: string
+      readonly returning?: true
       readonly listed: readonly WaitingDecision[]
     }
   | { readonly type: "unhold"; readonly item: string }
@@ -508,7 +519,12 @@ export function viewerReducer(state: ViewerState, event: ViewerEvent): ViewerSta
         return state
       return {
         ...state,
-        held: { sessionId: event.sessionId, item: event.item, text: event.text },
+        held: {
+          sessionId: event.sessionId,
+          item: event.item,
+          text: event.text,
+          ...(event.returning ? { returning: true as const } : {}),
+        },
       }
     }
     case "unhold":

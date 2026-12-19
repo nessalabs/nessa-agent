@@ -20,7 +20,13 @@ export const probes = [
   {
     document,
     name: "Let the gateway take an answer for any waiting ask",
-    expectedRules: ["AnsweredOwnAsk"],
+    expectedRules: ["AnsweredOwnAsk", "NoteGoesToItsAsk"],
     mutate: (spec) => spec.replace("/\\ IF gw # 0 /\\ gw = m[2]", "/\\ IF gw # 0"),
+  },
+  {
+    document,
+    name: "Hold a note for the ask on screen instead of the one it was typed for",
+    expectedRules: ["NoteGoesToItsAsk"],
+    mutate: (spec) => spec.replace("heldFor' = typed /\\ hold'", "heldFor' = list /\\ hold'"),
   },
 ]

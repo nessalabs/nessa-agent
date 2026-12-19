@@ -13,6 +13,7 @@ import { Dialog } from "@nessa-ui/react/dialog"
 import { undoLabels } from "../../../../conversation"
 import { DesktopIcon } from "../../../ui/icons"
 import { useWorkspaceSelector, useWorkspaceStore } from "../../adapters/store/hooks"
+import { openSession } from "../../adapters/store/commands"
 import { selectWaitingDecisions } from "../../adapters/store/selectors"
 import {
   entryOf,
@@ -301,6 +302,10 @@ export default function DecisionsSurface({
                   else close()
                 }}
                 keys={pageKeys}
+                onOpenChat={() => {
+                  close()
+                  void store.dispatch(openSession({ sessionId: decision.sessionId }))
+                }}
               />
             ) : (
               <AllDone answered={viewer.answered} onClose={close} />
@@ -382,11 +387,13 @@ function DecisionPage({
   listed,
   onLater,
   keys,
+  onOpenChat,
 }: {
   decision: WaitingDecision
   listed: readonly WaitingDecision[]
   onLater: () => void
   keys: { current: ((event: KeyboardEvent) => void) | null }
+  onOpenChat: () => void
 }) {
   const { viewer, change, answer, hold, unhold } = useDecisionAnswers()
   const { ask, page } = decision
@@ -399,6 +406,8 @@ function DecisionPage({
   const pageRef = useRef<HTMLElement>(null)
   const ownAllowed = page ? page.field.freeText && !page.field.required : true
   const ownOpen = draft !== undefined && "own" in draft
+  const rethinking = ownOpen && draft.rethink === true
+  const noting = draft !== undefined && "choice" in draft && draft.noting === true
   const multiple = page?.field.multiSelect === true
   const recommended = suggested(ask)
   const fromCall = useChosenOnCall(askId)
@@ -412,11 +421,16 @@ function DecisionPage({
   const text = !page && chosen ? answerTextOf(decision, chosen) : undefined
   const ready = page
     ? canLock(viewer, listed, askId) && !answering
-    : text !== undefined && canSend(viewer, listed, decision.sessionId, decision.item)
+    : text !== undefined &&
+      (!rethinking || rethinkSaid(text)) &&
+      canSend(viewer, listed, decision.sessionId, decision.item)
   const decide = () => {
     if (!ready) return
     if (!page) {
-      if (text) hold(decision, text)
+      if (!text) return
+      if (draft && "choice" in draft && draft.noting)
+        setDraft({ choice: draft.choice, ...(draft.note ? { note: draft.note } : {}) })
+      hold(decision, text, rethinking ? true : undefined)
       return
     }
     const { after } = change({ type: "lock", askId, listed })
@@ -438,7 +452,15 @@ function DecisionPage({
           ? picked.filter((at) => at !== index)
           : [...picked, index].sort((a, b) => a - b),
       })
-    else setDraft({ choice: index })
+    else if (page) setDraft({ choice: index })
+    else
+      setDraft({
+        choice: index,
+        noting: true,
+        ...(draft && "choice" in draft && draft.choice === index && draft.note
+          ? { note: draft.note }
+          : {}),
+      })
     pageRef.current?.ownerDocument
       .getElementById(optionId(askId, index))
       ?.scrollIntoView({
@@ -448,16 +470,31 @@ function DecisionPage({
   }
   const openOwn = (open: boolean) => {
     if (answering || held) return
-    if (open) setDraft({ own: ownOpen && draft && "own" in draft ? draft.own : "" })
+    if (open) setDraft({ own: ownOpen && !rethinking ? draft.own : "" })
+    else if (draft && "choice" in draft && draft.noting)
+      setDraft({ choice: draft.choice, ...(draft.note ? { note: draft.note } : {}) })
     else change({ type: "undraft", askId })
+  }
+  const rethink = (wrong?: string) => {
+    if (answering || held || lock || page) return
+    setDraft({
+      own:
+        wrong === undefined ? rethinkPrefix : `${rethinkPrefix}“${wrong}” isn't true. `,
+      rethink: true,
+    })
+  }
+  const typeInto = (words: string) => {
+    if (draft && "choice" in draft && draft.noting)
+      setDraft({ choice: draft.choice, noting: true, ...(words ? { note: words } : {}) })
+    else setDraft(rethinking ? { own: words, rethink: true } : { own: words })
   }
 
   useEffect(() => {
-    if (!viewer.moved || ownOpen) return
+    if (!viewer.moved || ownOpen || noting) return
     pageRef.current
       ?.querySelector<HTMLButtonElement>("[data-decisions-send]")
       ?.focus({ preventScroll: true })
-  }, [ownOpen, viewer.moved])
+  }, [noting, ownOpen, viewer.moved])
 
   const onKeyDown = (event: KeyboardEvent) => {
     if ((event.metaKey || event.ctrlKey) && event.key === "Enter") {
@@ -486,6 +523,11 @@ function DecisionPage({
       openOwn(true)
       return
     }
+    if (key === "r" && !page) {
+      event.preventDefault()
+      rethink()
+      return
+    }
     if (
       event.key === "Enter" &&
       !(event.target instanceof HTMLButtonElement) &&
@@ -498,12 +540,25 @@ function DecisionPage({
   keys.current = onKeyDown
 
   const mode: PillMode = held
-    ? { kind: "held", words: held.text }
+    ? {
+        kind: "held",
+        words: held.text,
+        ...(held.returning ? { back: true as const } : {}),
+      }
     : lock
       ? { kind: "decided", words: pickWords(decision, lock.draft), busy: answering }
-      : ownOpen && draft && "own" in draft
-        ? { kind: "own", text: draft.own }
-        : { kind: "choose" }
+      : ownOpen
+        ? rethinking
+          ? { kind: "rethink", text: draft.own }
+          : { kind: "own", text: draft.own }
+        : noting
+          ? {
+              kind: "note",
+              letter: letterOf(draft.choice),
+              label: ask.choices[draft.choice]?.label ?? "",
+              text: draft.note ?? "",
+            }
+          : { kind: "choose" }
   const goChoice =
     chosen && "choice" in chosen ? ask.choices[chosen.choice]?.label : undefined
   const go =
@@ -534,8 +589,14 @@ function DecisionPage({
       aria-busy={answering || undefined}
       data-decisions-decide={askId}
     >
-      <DecisionDoc decision={decision} picked={picked} fromCall={fromCall} />
-      {draft && "choice" in draft && draft.note ? (
+      <DecisionDoc
+        decision={decision}
+        picked={picked}
+        fromCall={fromCall}
+        onNotTrue={page ? undefined : rethink}
+        onOpenChat={onOpenChat}
+      />
+      {draft && "choice" in draft && draft.note && !draft.noting ? (
         <p className="decision-doc-then" data-decisions-note="">
           {draft.note}
         </p>
@@ -568,10 +629,12 @@ function DecisionPage({
         picked={picked}
         multiple={multiple}
         ownAllowed={ownAllowed}
+        rethinkAllowed={!page}
         onGo={decide}
         onPick={pick}
         onOwn={openOwn}
-        onOwnText={(own) => setDraft({ own })}
+        onOwnText={typeInto}
+        onRethink={() => rethink()}
         onUndo={() => unhold(decision.item)}
         onChange={() => change({ type: "unlock", askId, listed })}
         onLater={onLater}
@@ -579,6 +642,16 @@ function DecisionPage({
       />
     </section>
   )
+}
+
+const rethinkPrefix = "Rethink: "
+
+function rethinkSaid(text: string): boolean {
+  return text.replace(/^Rethink:/, "").trim() !== ""
+}
+
+function letterOf(choice: number): string {
+  return String.fromCharCode(65 + choice)
 }
 
 function answerTextOf(decision: WaitingDecision, draft: ViewerDraft): string | undefined {

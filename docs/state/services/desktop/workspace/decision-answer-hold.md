@@ -9,7 +9,8 @@ summary: An answer picked on the decision pill waits a few seconds with Undo
   before it is sent. Undo sends nothing, only one answer is held at a time, and
   a held answer is released only while the window's list still asks that exact
   ask, so an ask replaced during the hold is never answered with words meant for
-  the one before.
+  the one before. A note typed after a pick, and a Rethink, are held the same
+  way and only for the ask they were typed for.
 sources:
   - docs/state/tla/services/desktop/workspace/DecisionAnswerHold.tla
   - src/desktop/workspace/model/decisions-viewer.ts
@@ -18,6 +19,7 @@ sources:
   - src/desktop/workspace/ui/decisions/decision-pill.tsx
   - src/desktop/workspace/ui/decisions/decisions-view.test.tsx
   - verification/eval/desktop/stories/decision-pill.ts
+  - verification/eval/desktop/stories/decision-rethink.ts
 diagramLinks: {}
 model:
   spec: tla/services/desktop/workspace/DecisionAnswerHold.tla
@@ -52,7 +54,8 @@ and nothing else is going to it.
 | Fact | Owner |
 | --- | --- |
 | Whether an ask still waits | the gateway; the window's list follows it |
-| The held answer: which chat, which ask, which words | `ViewerState.held`, changed only by `hold`, `unhold` and `release` in `decisions-viewer.ts` |
+| A note or Rethink being typed | `ViewerState.drafts`, keyed by the ask it was typed for |
+| The held answer: which chat, which ask, which words, and whether it sends the ask back | `ViewerState.held`, changed only by `hold`, `unhold` and `release` in `decisions-viewer.ts` |
 | When the hold ends | the one timer in `DecisionAnswersProvider`, started on `hold` and cleared on `unhold`, `release` and unmount |
 | What is going to each chat | `ViewerState.flights`, as before ([Needs you viewer](needs-you-viewer.md)) |
 | Whether the answer lands on the ask it was meant for | the gateway, by the message's `expectedAskId` |
@@ -62,6 +65,12 @@ and nothing else is going to it.
 ```mermaid
 stateDiagram-v2
     [*] --> Idle
+    Idle --> Noting: letter (pick kept, note field open for this ask)
+    Noting --> Idle: Esc (pick and note kept)
+    Noting --> Held: Enter (label, or label and note)
+    Idle --> Rethinking: R or Not true ("Rethink: …")
+    Rethinking --> Idle: Esc (dropped)
+    Rethinking --> Held: Send [words past the prefix] (held as a return)
     Idle --> Held: Go (list asks it, nothing held, nothing going to the chat)
     Held --> Idle: Undo (timer cleared, pick kept)
     Held --> Sending: hold ends or page closes, list still asks it
@@ -71,7 +80,7 @@ stateDiagram-v2
 
 ## Model
 
-`DecisionAnswerHold.tla` lets the gateway ask up to three asks in turn, take an
+`DecisionAnswerHold.tla` lets the gateway ask up to two asks in turn, take an
 ask down, and the window's list catch up late. The person holds up to two
 answers. Its rules:
 
@@ -81,14 +90,20 @@ answers. Its rules:
 - **AnsweredOwnAsk**: the gateway counts an answer only for the ask it names.
 - **AnsweredOnce**: each ask is answered at most once.
 - **OneFlight**: at most one answer is going at a time.
+- **NoteGoesToItsAsk**: a held note names the ask it was typed for, even when
+  the list moved to another ask while it was typed.
 
 The negative controls in
 [decision-answer-hold.mjs](../../../../../scripts/state-docs/probes/decision-answer-hold.mjs)
-release without the list check, leave the timer running after Undo, and let
-the gateway take an answer for any waiting ask; each breaks the rule it names.
+release without the list check, leave the timer running after Undo, let
+the gateway take an answer for any waiting ask, and hold a note for the ask
+now on screen instead of the one it was typed for; each breaks the rule it
+names.
 `decisions-viewer.test.ts` drives `hold`, `unhold` and `release` through the
 same orders, and the eval story `decision-pill` replaces an ask during a hold
-on the mock agent and checks nothing is sent to the new one.
+on the mock agent and checks nothing is sent to the new one. The eval story
+`decision-rethink` sends an ask back from Not true and answers the next with a
+pick and a note.
 
 ## Model coverage
 

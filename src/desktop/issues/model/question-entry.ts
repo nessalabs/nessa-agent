@@ -17,6 +17,7 @@ export type QuestionView =
       readonly auto: boolean
       readonly atMs: number | undefined
     }
+  | { readonly kind: "returned"; readonly reason: string }
   | { readonly kind: "replaced" }
   | { readonly kind: "withdrawn" }
   | { readonly kind: "elsewhere" }
@@ -42,6 +43,7 @@ export function questionView({
   if (found) {
     const outcome = found.outcome
     if (outcome.state === "waiting") return { kind: "elsewhere" }
+    if (outcome.state === "returned") return { kind: "returned", reason: outcome.reason }
     if (outcome.state === "replaced") return { kind: "replaced" }
     if (outcome.state === "withdrawn") return { kind: "withdrawn" }
     const choice =

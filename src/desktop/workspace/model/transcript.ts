@@ -239,6 +239,7 @@ export interface TurnMessage {
   readonly observedInput?: string | null
   readonly delivery?: Delivery
   readonly expectedAskId?: string
+  readonly returnsAsk?: true
   readonly selection?: ModelSelection
   readonly selectionIntent?: "guard" | "pick" | "retry"
   readonly attempt?: ModelAttempt

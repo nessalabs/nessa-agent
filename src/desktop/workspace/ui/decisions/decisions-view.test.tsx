@@ -12,6 +12,7 @@ import {
   resendMessage,
 } from "../../adapters/store/commands"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
+import { paneIds } from "../../application/workspace-state"
 import { OpeningRefused } from "../transcript/opening-refused"
 import { UnsentRow } from "../transcript/unsent-row"
 import type { OwnerAsk } from "../../model/workspace-index"
@@ -99,7 +100,7 @@ async function open(
     session.id === "a"
       ? summary("a", "desktop", 100, "needs-you", { ask: ask("one", "easy") })
       : session.id === "b"
-        ? summary("b", "desktop", 200, "needs-you", { ask: ask("two", "no") })
+        ? summary("b", "desktop", 200, "running", { ask: ask("two", "no") })
         : session,
   )
   const source = fakeSource({ ...index, sessions })
@@ -210,15 +211,21 @@ it("shows no issue link for a decision that has none", async () => {
   expect(view().querySelector("[data-decisions-issue]")).toBeNull()
 })
 
-it("sends nothing on a pick, and the picked label on Go, then shows the next", async () => {
+it("[DPILL-008|test|pick-without-note] a pick opens its note field and sends nothing; Send then sends the label alone and shows the next", async () => {
   const source = await open({ sessionId: "a" })
-  const send = find<HTMLButtonElement>("[data-decisions-send]", view())
-  expect(find(".decision-pill-go-words", send).textContent).toBe("Go with Yes one")
+  expect(
+    find(".decision-pill-go-words", find("[data-decisions-send]", view())).textContent,
+  ).toBe("Go with Yes one")
   await act(async () =>
     find<HTMLElement>('[data-decisions-choice="No one"]', view()).click(),
   )
   expect(sends(source)).toEqual([])
-  expect(find(".decision-pill-go-words", send).textContent).toBe("Go with No one")
+  expect(find("[data-decisions-noting]", view()).textContent).toBe("BNo one")
+  const field = find<HTMLInputElement>('[data-decisions-own="note"]', view())
+  expect(field.placeholder).toBe("Add a note to B (optional)")
+  expect(document.activeElement).toBe(field)
+  const send = find<HTMLButtonElement>("[data-decisions-send]", view())
+  expect(send.getAttribute("aria-label")).toBe("Send No one")
   await act(async () => send.click())
   await act(async () => settle(10))
   expect(sends(source)).toHaveLength(1)
@@ -1025,10 +1032,15 @@ it("picks a choice with its number or letter key and sends with ⌘↵", async (
   const checked = (label: string) =>
     find(`[data-decisions-choice="${label}"]`, view()).getAttribute("aria-checked")
   await press("2")
+  expect(find("[data-decisions-noting]", view()).textContent).toBe("BNo one")
+  await press("Escape")
+  expect(view().querySelector("[data-decisions-noting]")).toBeNull()
   expect(checked("No one")).toBe("true")
   await press("a")
+  await press("Escape")
   expect(checked("Yes one")).toBe("true")
   await press("b")
+  await press("Escape")
   expect(checked("No one")).toBe("true")
   expect(
     find('[data-decisions-option="No one"]', view()).hasAttribute("data-picked"),
@@ -1198,4 +1210,149 @@ it("gives a kept answer in the person's own words back in its field on Change", 
   expect(find<HTMLInputElement>("[data-decisions-own]", page()).value).toBe(
     "Only the API",
   )
+})
+
+async function typeInto(field: HTMLInputElement, words: string) {
+  await act(async () => {
+    const set = Object.getOwnPropertyDescriptor(HTMLInputElement.prototype, "value")?.set
+    set?.call(field, words)
+    field.dispatchEvent(new Event("input", { bubbles: true }))
+  })
+}
+
+it("[DPILL-008|test|pick-with-note] holds the label and the note as one answer, and Esc keeps the pick and the note", async () => {
+  const source = await open({ sessionId: "a" })
+  await press("b")
+  await typeInto(
+    find<HTMLInputElement>('[data-decisions-own="note"]', view()),
+    "  only on staging ",
+  )
+  await press("Escape")
+  expect(
+    find('[data-decisions-choice="No one"]', view()).getAttribute("aria-checked"),
+  ).toBe("true")
+  expect(find("[data-decisions-note]", view()).textContent).toBe("  only on staging ")
+  await press("b")
+  expect(find<HTMLInputElement>('[data-decisions-own="note"]', view()).value).toBe(
+    "  only on staging ",
+  )
+  await press("Enter")
+  await act(async () => settle(10))
+  expect(sends(source)[0]?.[1]).toMatchObject({
+    sessionId: "a",
+    text: "No one. only on staging",
+    expectedAskId: "one",
+  })
+  expect(sends(source)[0]?.[1]).not.toHaveProperty("returnsAsk", true)
+})
+
+it("[DPILL-008|test|note-for-an-ask-that-left] keeps a note with its ask: when the ask leaves, the next ask starts without it", async () => {
+  const source = await open({ sessionId: "a" })
+  await press("b")
+  await typeInto(
+    find<HTMLInputElement>('[data-decisions-own="note"]', view()),
+    "for one only",
+  )
+  act(() =>
+    source.emit({
+      kind: "session",
+      session: summary("a", "desktop", 300, "idle", { revision: 2 }),
+    }),
+  )
+  await act(async () => settle(10))
+  expect(
+    view()
+      .querySelector("[data-decisions-decide]")
+      ?.getAttribute("data-decisions-decide"),
+  ).toBe("two")
+  expect(view().querySelector("[data-decisions-own]")).toBeNull()
+  await act(async () => find<HTMLButtonElement>("[data-decisions-send]", view()).click())
+  await act(async () => settle(10))
+  expect(sends(source).map((call) => call[1])).toEqual([
+    expect.objectContaining({ sessionId: "b", text: "Yes two", expectedAskId: "two" }),
+  ])
+})
+
+it("[DPILL-009|test|rethink-from-pill] R opens Rethink, and Send holds it as a return of the ask", async () => {
+  const source = await open({ sessionId: "a" }, undefined, { holdMs: 40 })
+  await press("r")
+  const field = find<HTMLInputElement>('[data-decisions-own="rethink"]', view())
+  expect(field.value).toBe("Rethink: ")
+  expect(field.placeholder).toBe("What is wrong with the question?")
+  await typeInto(field, "Rethink: we already ship on Fridays")
+  await act(async () => find<HTMLButtonElement>("[data-decisions-send]", view()).click())
+  expect(find("[data-decisions-held]", view()).textContent).toBe(
+    "Sending back Rethink: we already ship on Fridays",
+  )
+  await act(async () => waitMs(80))
+  await act(async () => settle(10))
+  expect(sends(source)[0]?.[1]).toMatchObject({
+    sessionId: "a",
+    text: "Rethink: we already ship on Fridays",
+    expectedAskId: "one",
+    returnsAsk: true,
+  })
+})
+
+it("[DPILL-009|test|empty-rethink-refused] sends no Rethink with nothing past its prefix, and Esc drops it", async () => {
+  const source = await open({ sessionId: "a" })
+  await act(async () =>
+    find<HTMLButtonElement>("[data-decisions-rethink]", view()).click(),
+  )
+  expect(find<HTMLButtonElement>("[data-decisions-send]", view()).disabled).toBe(true)
+  await press("Enter")
+  await act(async () => settle(10))
+  expect(sends(source)).toEqual([])
+  await press("Escape")
+  expect(view().querySelector("[data-decisions-own]")).toBeNull()
+  expect(
+    find(".decision-pill-go-words", find("[data-decisions-send]", view())).textContent,
+  ).toBe("Go with Yes one")
+})
+
+it("[DPILL-010|test|assumptions-shown] [DPILL-009|test|rethink-from-assumption] lists each assumption with its basis, and Not true starts a Rethink quoting it", async () => {
+  const source = await open({ sessionId: "a" })
+  act(() =>
+    source.emit({
+      kind: "session",
+      session: summary("a", "desktop", 100, "needs-you", {
+        ask: {
+          ...ask("one", "easy"),
+          assumptions: [
+            { text: "The deploy freeze ended", basis: "guess" },
+            { text: "Tests pass on main", basis: "fact" },
+          ],
+        },
+        revision: 2,
+      }),
+    }),
+  )
+  await act(async () => settle(10))
+  const rows = [...view().querySelectorAll("[data-decisions-assumption]")]
+  expect(rows.map((row) => row.textContent)).toEqual([
+    expect.stringContaining("The deploy freeze ended"),
+    expect.stringContaining("Tests pass on main"),
+  ])
+  expect(rows[0]?.textContent).toContain("A guess")
+  expect(rows[1]?.textContent).toContain("Found by the agent")
+  await act(async () =>
+    find<HTMLButtonElement>("[data-decisions-not-true]", rows[0] as HTMLElement).click(),
+  )
+  expect(find<HTMLInputElement>('[data-decisions-own="rethink"]', view()).value).toBe(
+    "Rethink: “The deploy freeze ended” isn't true. ",
+  )
+  expect(find<HTMLButtonElement>("[data-decisions-send]", view()).disabled).toBe(false)
+})
+
+it("[DPILL-011|test|open-in-chat] Open in chat closes Decisions and opens the asking chat", async () => {
+  let closed = 0
+  const source = await open({ sessionId: "a" }, undefined, {
+    onClose: () => (closed += 1),
+  })
+  await act(async () =>
+    find<HTMLButtonElement>("[data-decisions-open-chat]", view()).click(),
+  )
+  await act(async () => settle(10))
+  expect(closed).toBe(1)
+  expect(paneIds(source.store.getState().workspace.panes)).toContain("a")
 })

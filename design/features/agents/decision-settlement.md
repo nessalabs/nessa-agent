@@ -16,7 +16,7 @@ Sources:
 - Mock: claude.ai/artifact/ESJ59NjkM6TWbqLpRaTJai.
 - [Settle an agent's ask](../../../docs/state/services/gateway/decision-settlement.md):
   the statechart and its TLA+ model `DecisionSettlement`.
-- Issue: nessa-agent#2380.
+- Issue: nessa-agent#2380 (phase 1), nessa-agent#2387 (phase 2).
 
 ## Observations and assumptions
 
@@ -34,9 +34,12 @@ Sources:
 
 ## Out of scope, decided
 
-- Sending an ask back (`returned`, the Rethink writer) and the decision
-  helper's writer come with the phases that produce them, as new values of
-  the same `settledBy` field and `decision.settle` action.
+- The decision helper's writer comes with the phase that produces it, as a
+  new value of the same `settledBy` field and `decision.settle` action.
+- Assumptions carry `guess` or `fact` as their basis in phase 2; a basis
+  that names a project rule comes with project rules (phase 4b).
+- A Change after an ask is settled (`followUpOf`) comes with the helper's
+  answers (phase 6): Rethink names its own ask through `expectedAskId`.
 - The decision log stays per chat in this phase; the project view of it is
   phase 4's. `conversation.decisions` lists the newest 100 of a chat and
   says `complete: false` when older rows exist; the window shows that
@@ -56,6 +59,10 @@ Sources:
   Required scenarios: more-than-a-hundred-kept
 - **DSET-006**: A newer ask replaces a live one and losing the chat withdraws it, each in one write under the summary lock.
   Required scenarios: newer-ask-replaces, lost-access-withdraws
+- **DSET-007**: A message from the pill's Rethink (`returnsAsk` with `expectedAskId`) settles that ask as returned, not decided: the outcome is `Returned { reason, settledBy, atMs }` with the person's words, the agent gets those words as its answer, and `decision.settle` refuses a return from any writer but the pill. A return whose fate a restart left unknown is repaired as returned from the saved turn.
+  Required scenarios: rethink-returns, return-refused-for-other-writers, return-repaired-as-returned
+- **DSET-008**: An ask may list up to `MAX_ASK_ASSUMPTIONS` assumptions the agent made, each one line of at most `MAX_ASK_LINE_BYTES` with its basis (`guess` or `fact`); more, longer or empty ones are refused `ask_details`.
+  Required scenarios: assumptions-kept, too-many-assumptions-refused
 
 ## Checks
 
@@ -67,3 +74,5 @@ Sources:
 | DSET-004 | by-recorded-for-each-writer | `spec_dset_001_...` (chat, pill, voice), `spec_dset_002_a_due_ask_...` (auto_pick); eval story DSET-004 answers from the pill and the chat composer in the window |
 | DSET-005 | more-than-a-hundred-kept | `spec_dset_005_more_than_a_hundred_decisions_are_kept` |
 | DSET-006 | newer-ask-replaces, lost-access-withdraws | `spec_dset_006_a_newer_ask_settles_the_one_it_replaces`, `spec_dset_006_a_withdrawn_ask_stops_waiting_and_another_ask_stays` (domain), `spec_dset_006_withdraw_takes_only_the_waiting_ask_of_that_person` (service: another person's ask and an answered one stay; the lost-access policy step and an unknown fate are not exercised here); model OneLiveAsk |
+| DSET-007 | rethink-returns, return-refused-for-other-writers, return-repaired-as-returned | `spec_dset_007_only_the_pill_sends_an_ask_back` (service: a pill return ends as returned with its reason, a voice return is refused and the ask waits), `spec_dset_007_a_return_is_settled_only_from_the_pill` (Cedar, every writer), `spec_dset_007_a_return_whose_write_failed_is_repaired_as_returned` (replay repairs as returned; the same request without `returnsAsk` conflicts; `returnsAsk` without an ask is refused); model ReturnedOnlyByThePill with the probe that lets a typed chat message send an ask back; eval story DPILL-009 sends an ask back from the window |
+| DSET-008 | assumptions-kept, too-many-assumptions-refused | `spec_dset_008_an_ask_lists_up_to_four_assumptions_with_their_basis` (kept on the row with their basis; a fifth or a multi-line one is refused as `ask_details`); eval story DPILL-009 reads them on the conversation row |

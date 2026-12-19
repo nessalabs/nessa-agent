@@ -210,6 +210,7 @@ impl ConversationService {
             }
             let message = SubmittedMessage {
                 expected_ask_id: None,
+                returns_ask: false,
                 expected_selection: None,
                 sent_from: None,
                 text: record.request.user_message.text_str().into(),

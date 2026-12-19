@@ -1551,10 +1551,24 @@ function ownerAsk(value: unknown): OwnerAsk {
       ? { background: multiline(ask, "background", shapeBytes("OwnerAsk", "background")) }
       : {}),
     ...(Object.hasOwn(ask, "steps") ? { steps: lines(ask, "steps", 6) } : {}),
+    ...(Object.hasOwn(ask, "assumptions") ? { assumptions: assumptions(ask) } : {}),
     ...(Object.hasOwn(ask, "askedOf")
       ? { askedOf: text(ask, "askedOf", 256, false) }
       : {}),
   }
+}
+
+function assumptions(ask: Record<string, unknown>): NonNullable<OwnerAsk["assumptions"]> {
+  const most = productShape("OwnerAsk")?.properties?.assumptions?.maxItems
+  if (most === undefined) throw new Error("OwnerAsk.assumptions has no count bound")
+  return items(ask, "assumptions", most).map((assumption) => {
+    const basis = word(assumption, "basis", ["guess", "fact"] as const)
+    if (basis === undefined) throw new Error("Invalid conversation assumption basis")
+    return {
+      text: text(assumption, "text", shapeBytes("OwnerAskAssumption", "text"), false),
+      basis,
+    }
+  })
 }
 
 function shapeBytes(shape: string, field: string): number {
@@ -1677,7 +1691,8 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
     const outcome = record(entry.outcome)
     const atMs = time(outcome, "atMs")
     if (outcome.state === "decided") {
-      if (outcome.by !== undefined) throw new Error("Invalid conversation decision")
+      if (outcome.by !== undefined || outcome.reason !== undefined)
+        throw new Error("Invalid conversation decision")
       const settledBy = outcome.settledBy
       if (
         settledBy !== "chat" &&
@@ -1712,8 +1727,20 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
         },
       }
     }
+    if (outcome.state === "returned") {
+      if (
+        outcome.text !== undefined ||
+        outcome.choice !== undefined ||
+        outcome.by !== undefined ||
+        outcome.settledBy !== "pill"
+      )
+        throw new Error("Invalid conversation decision")
+      const reason = text(outcome, "reason", shapeBytes("OwnerDecisionOutcome", "reason"))
+      return { ask, outcome: { state: "returned", reason, settledBy: "pill", atMs } }
+    }
     if (outcome.state === "replaced") {
       if (
+        outcome.reason !== undefined ||
         outcome.text !== undefined ||
         outcome.choice !== undefined ||
         outcome.settledBy !== undefined
@@ -1726,6 +1753,7 @@ export function conversationDecisions(value: unknown): ConversationDecisionsResu
     }
     if (outcome.state === "withdrawn") {
       if (
+        outcome.reason !== undefined ||
         outcome.text !== undefined ||
         outcome.choice !== undefined ||
         outcome.by !== undefined ||

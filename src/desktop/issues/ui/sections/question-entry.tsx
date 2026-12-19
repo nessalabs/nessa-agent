@@ -184,6 +184,13 @@ export function QuestionEntry({ project, decision, onOpenThread }: QuestionEntry
           </span>
         </p>
       )
+    case "returned":
+      return (
+        <p className="issue-question-line" data-question-state="returned">
+          <span>Sent back</span>
+          <strong>{view.reason}</strong>
+        </p>
+      )
     case "replaced":
       return (
         <p className="issue-question-line" data-question-state="replaced">

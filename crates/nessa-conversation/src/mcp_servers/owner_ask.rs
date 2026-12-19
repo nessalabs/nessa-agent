@@ -1,8 +1,8 @@
 use nessa_protocol::conversation::view::{
-    AskEffort, AskUndo, AutoPick, OwnerAsk, OwnerAskChoice, MAX_ASK_BACKGROUND_BYTES,
-    MAX_ASK_CHOICES, MAX_ASK_CHOICE_DETAIL_BYTES, MAX_ASK_DETAILS, MAX_ASK_DETAIL_BYTES,
-    MAX_ASK_LABEL_BYTES, MAX_ASK_LINE_BYTES, MAX_ASK_QUESTION_BYTES, MAX_ASK_STEPS,
-    MAX_ASK_STEP_BYTES, MIN_ASK_CHOICES,
+    AskAssumption, AskEffort, AskUndo, AssumptionBasis, AutoPick, OwnerAsk, OwnerAskChoice,
+    MAX_ASK_ASSUMPTIONS, MAX_ASK_BACKGROUND_BYTES, MAX_ASK_CHOICES, MAX_ASK_CHOICE_DETAIL_BYTES,
+    MAX_ASK_DETAILS, MAX_ASK_DETAIL_BYTES, MAX_ASK_LABEL_BYTES, MAX_ASK_LINE_BYTES,
+    MAX_ASK_QUESTION_BYTES, MAX_ASK_STEPS, MAX_ASK_STEP_BYTES, MIN_ASK_CHOICES,
 };
 use serde::{Deserialize, Deserializer};
 use serde_json::{json, Value};
@@ -39,6 +39,23 @@ pub(crate) struct Ask {
     background: Option<String>,
     #[serde(default, deserialize_with = "supplied")]
     steps: Option<Vec<String>>,
+    #[serde(default, deserialize_with = "supplied")]
+    assumptions: Option<Vec<Assumption>>,
+}
+#[derive(Deserialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+struct Assumption {
+    text: String,
+    #[serde(deserialize_with = "word")]
+    basis: AssumptionBasis,
+}
+fn word<'de, D, T>(deserializer: D) -> Result<T, D::Error>
+where
+    D: Deserializer<'de>,
+    T: serde::de::DeserializeOwned,
+{
+    let word = String::deserialize(deserializer)?;
+    serde_json::from_value(Value::String(word)).map_err(serde::de::Error::custom)
 }
 #[derive(Deserialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -85,6 +102,15 @@ impl Ask {
                 .background
                 .map(|background| background.trim().to_owned()),
             steps: trimmed(self.steps),
+            assumptions: self
+                .assumptions
+                .unwrap_or_default()
+                .into_iter()
+                .map(|assumption| AskAssumption {
+                    text: assumption.text.trim().to_owned(),
+                    basis: assumption.basis,
+                })
+                .collect(),
             asked_of: None,
         };
         ask.check().map_err(|refusal| refusal.code().to_owned())?;
@@ -128,6 +154,7 @@ pub fn owner_ask_input_schema() -> Value {
             "summary": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LINE_BYTES, "description": "One line under the question: what it is about, readable without the chat above."},
             "background": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_BACKGROUND_BYTES, "description": "Optional. What the person needs to decide well when it is not obvious, in Markdown: what you found, the evidence (a log line, a table, the files involved), and what each choice would really change. Shown as the Context section of the decision page, where ```mermaid diagrams and charts get room; leave it out for a quick choice."},
             "steps": {"type": "array", "maxItems": MAX_ASK_STEPS, "items": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_STEP_BYTES}, "description": "Optional. What you did to get to this question, one short line each, in order."},
+            "assumptions": {"type": "array", "maxItems": MAX_ASK_ASSUMPTIONS, "items": {"type": "object", "properties": {"text": {"type": "string", "minLength": 1, "maxLength": MAX_ASK_LINE_BYTES, "description": "One thing you took for granted in asking, in one line, such as \"Webhooks are on for this repo\"."}, "basis": {"type": "string", "enum": ["guess", "fact"], "description": "guess when you supposed it; fact when you found it (a file, a setting, a log)."}}, "required": ["text", "basis"], "additionalProperties": false}, "description": "Optional. What the question rests on that the person may know better. Each is shown with Not true, which sends the question back to you with their correction instead of an answer."},
             "autoPick": {"type": "string", "enum": ["allowed", "never"], "description": "allowed lets the person's settings pick your recommended choice when they do not answer in time; only when that choice's undo is easy. Leave it out, or never, for anything destructive, paid, or that leaves the machine."},
         },
         "required": ["question", "choices", "recommended", "reason"],

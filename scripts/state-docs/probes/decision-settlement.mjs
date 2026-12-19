@@ -7,8 +7,8 @@ export const probes = [
     expectedRules: ["OneWriterAtATime"],
     mutate: (spec) =>
       spec.replace(
-        "Bind(w, a) ==\n  /\\ ~lock\n  /\\ Allowed(w, a)\n",
-        'Bind(w, a) ==\n  /\\ (w = "auto" \\/ ~lock)\n  /\\ (IF w = "auto" THEN st[a] \\in Live /\\ a = newest /\\ a \\in EasyAsks /\\ a \\in due /\\ a \\notin held /\\ by[a] # "auto" ELSE Allowed(w, a))\n',
+        "Bind(w, a, k) ==\n  /\\ ~lock\n  /\\ Allowed(w, a, k)\n",
+        'Bind(w, a, k) ==\n  /\\ (w = "auto" \\/ ~lock)\n  /\\ (IF w = "auto" THEN k = "decided" /\\ st[a] \\in Live /\\ a = newest /\\ a \\in EasyAsks /\\ a \\in due /\\ a \\notin held /\\ by[a] # "auto" ELSE Allowed(w, a, k))\n',
       ),
   },
   {
@@ -56,5 +56,12 @@ export const probes = [
         '/\\ ~lock /\\ st[a] = "pending"\n  /\\ IF delivered',
         '/\\ ~lock /\\ (st[a] = "pending" \\/ (st[a] = "decided" /\\ delivered /\\ confirmed[a] < 2))\n  /\\ IF delivered',
       ),
+  },
+  {
+    document: settlement,
+    name: "Let a typed chat message send an ask back, not only the pill's Rethink",
+    expectedRules: ["ReturnedOnlyByThePill"],
+    mutate: (spec) =>
+      spec.replace('(k = "returned" => w = "pill")', '(k = "returned" => w \\in {"pill", "chat"})'),
   },
 ]

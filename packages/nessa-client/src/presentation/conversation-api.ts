@@ -133,6 +133,7 @@ export type ConversationActionOptions = {
 /** Optional IDs and delivery mode, filled by the client preparation wrapper. */
 export type ConversationPrepareOptions = ConversationActionOptions & {
   expectedAskId?: string
+  returnsAsk?: true
   expectedSelection?: Readonly<ConversationExpectedSelection>
   /** Original stored inputs. Files are placed where the agent executes. */ uploads?: readonly UploadedFileAttachment[]
   /** Reuse only for the same logical message. */ executionId?: string
@@ -681,6 +682,7 @@ function validConversationId(value: string): string {
 /** Complete logical message intent before create/admission starts. */
 export type SubmissionInput = {
   readonly expectedAskId?: string
+  readonly returnsAsk?: true
   readonly expectedSelection?: Readonly<ConversationExpectedSelection>
   readonly conversationId: string
   readonly executionId: string
@@ -785,6 +787,11 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
   const expectedAskId = input.expectedAskId
   if (expectedAskId !== undefined && !validOwnerAskId(expectedAskId))
     throw new TypeError("Invalid expected ask ID")
+  if (
+    input.returnsAsk !== undefined &&
+    (input.returnsAsk !== true || expectedAskId === undefined)
+  )
+    throw new TypeError("Only an answer to an expected ask can send it back")
   const expectedSelection = input.expectedSelection
   const expected =
     expectedSelection === undefined ? undefined : Object.freeze({ ...expectedSelection })
@@ -792,6 +799,7 @@ export function prepareSubmission(input: SubmissionInput): PreparedSubmission {
     throw new TypeError("Invalid expected conversation selection")
   const prepared = Object.freeze({
     ...(expectedAskId === undefined ? {} : { expectedAskId }),
+    ...(input.returnsAsk === true ? { returnsAsk: true as const } : {}),
     ...(expected ? { expectedSelection: expected } : {}),
     conversationId,
     executionId,
@@ -1239,6 +1247,7 @@ export function createConversationApi(
         files,
         uploads: options.uploads,
         expectedAskId: options.expectedAskId,
+        ...(options.returnsAsk === true ? { returnsAsk: true as const } : {}),
         expectedSelection: options.expectedSelection,
         ...(options.spoken === true ? { spoken: true } : {}),
         mode: options.mode ?? "queued",
@@ -1258,6 +1267,7 @@ export function createConversationApi(
         spoken,
         artifact,
         expectedAskId,
+        returnsAsk,
         expectedSelection,
         target,
       } = preparedSubmissionFields(prepared)
@@ -1276,6 +1286,7 @@ export function createConversationApi(
           ...(spoken ? { spoken: true } : {}),
           ...(artifact ? { artifact } : {}),
           ...(expectedAskId === undefined ? {} : { expectedAskId }),
+          ...(returnsAsk === true ? { returnsAsk: true } : {}),
           ...(expectedSelection ? { expectedSelection } : {}),
         },
         (value) =>

@@ -352,6 +352,9 @@ export function askFrom(ask: WireOwnerAsk): OwnerAsk {
     ...(ask.autoPick === undefined ? {} : { autoPick: ask.autoPick }),
     ...(ask.background === undefined ? {} : { background: ask.background }),
     ...(ask.steps?.length ? { steps: [...ask.steps] } : {}),
+    ...(ask.assumptions?.length
+      ? { assumptions: ask.assumptions.map(({ text, basis }) => ({ text, basis })) }
+      : {}),
     ...(ask.access
       ? { access: { mode: ask.access.mode, grants: [...ask.access.grants] } }
       : {}),

@@ -18,6 +18,10 @@ Sources:
 
 - Mock v6, approved by Saurav on 2026-12-18: claude.ai/artifact/W4MDEntQbeux9JvWqJfEBF.
 - Build plan, approved on 2026-12-18: claude.ai/artifact/Bw27Ch4Wt327RRviEW1NSB.
+- Decisions v2 plan, phase 2 (pick and note, assumptions and Rethink, open
+  in chat, order by stakes), approved by Saurav on 2026-12-19:
+  claude.ai/artifact/6uJepYhuew6Z4R3Azhk8FE; mock
+  claude.ai/artifact/ESJ59NjkM6TWbqLpRaTJai. Issue nessa-agent#2387.
 - [Hold an answer before it leaves](../../../docs/state/services/desktop/workspace/decision-answer-hold.md):
   the statechart and its TLA+ model `DecisionAnswerHold`.
 - [Needs you viewer](../../../docs/state/services/desktop/workspace/needs-you-viewer.md):
@@ -50,6 +54,11 @@ Sources:
   row text at 48 px) rather than the mock's single edge.
 - No keyboard legend under the pill: the app teaches shortcuts through
   button labels and titles, not key-hint strips.
+- A note goes with an agent's ask only. A question page (an agent's own
+  question tool) has no note: its answer is the tool's, not a message.
+- Open in chat opens the chat at its newest messages, where a waiting ask
+  sits above the composer. Scrolling to where an older settled ask was
+  asked waits for transcript anchors.
 - Charts in write-ups follow the code block mode the window sets
   (`CodeBlockProvider` in `src/desktop/main.tsx`, dark today).
 
@@ -69,6 +78,16 @@ Sources:
   Required scenarios: chat-pill-opens-modal
 - **DPILL-007**: The Decisions list shows the waiting questions and the decided ones, with no grouping by agent.
   Required scenarios: list-questions-only
+- **DPILL-008**: On an agent's ask, tapping or pressing a letter picks it and opens the pill's note field ("Add a note to B (optional)"); Enter holds "Label. note", or the label alone when the note is empty, and Esc closes the field with the pick kept. A note is held only for the ask it was typed for.
+  Required scenarios: pick-with-note, pick-without-note, note-for-an-ask-that-left
+- **DPILL-009**: Rethink (R, or Not true on an assumption) opens the pill's field as "Rethink: …", with the assumption quoted when it came from one; Send needs words past the prefix and holds the message as a return of that ask (DSET-007). The list then says the ask was sent back.
+  Required scenarios: rethink-from-pill, rethink-from-assumption, empty-rethink-refused
+- **DPILL-010**: The page lists the ask's assumptions under the recommendation, each with its basis (a guess, or known) and Not true.
+  Required scenarios: assumptions-shown
+- **DPILL-011**: Open in chat on the page's meta line opens the asking chat in its project and closes the Decisions modal or page.
+  Required scenarios: open-in-chat
+- **DPILL-012**: Waiting decisions are ordered by stakes: first those holding up their agent (its chat is not running) whose recommended choice cannot be undone, then the others holding up their agent, then the rest; oldest first within each.
+  Required scenarios: blocked-and-irreversible-first, blocked-before-running, oldest-first-within
 
 ## Plan
 
@@ -83,6 +102,18 @@ Sources:
   (`src/desktop/workspace/ui/decisions/`, `transcript/owner-ask.tsx`).
 - [x] Desktop story `verification/eval/desktop/stories/decision-pill.ts` on
   the mock agent.
+- [x] Phase 2 (nessa-agent#2387): the hold model gains a typed note
+  (NoteGoesToItsAsk) and a fourth control; the note and Rethink reuse the
+  viewer's drafts (`noting`, `rethink`) and the hold carries `returning`.
+- [x] Pick and note, Rethink and Not true, assumptions, Open in chat
+  (`decisions-view.tsx`, `decision-pill.tsx`, `decision-doc.tsx`), with tests
+  named for DPILL-008 to DPILL-011 in `decisions-view.test.tsx`.
+- [x] Order by stakes in `waitingDecisions` (`stakesOf`), with the
+  exhaustive pairs-and-triples test in `waiting-decisions.test.ts`
+  (DPILL-012).
+- [x] Desktop story `verification/eval/desktop/stories/decision-rethink.ts`:
+  Not true sends an ask back (outcome returned, by pill, with its reason),
+  then a pick with a note answers the next.
 
 ## Verification
 
@@ -90,4 +121,4 @@ Sources:
   `scripts/state-docs/probes/decision-answer-hold.mjs`.
 - `cargo test -p nessa-protocol owner_ask`, `cargo test -p nessa-conversation owner_ask`.
 - `pnpm vitest run src/desktop/workspace/model/decisions-viewer.test.ts src/desktop/workspace/ui/decisions src/desktop/workspace/ui/transcript/owner-ask.test.tsx`.
-- `pnpm eval --only decision-pill.ts`.
+- `pnpm eval --only DPILL-006`, `pnpm eval --only DPILL-009`.

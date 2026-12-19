@@ -28,6 +28,7 @@ function waiting(sessionId: string, askId: string, at = 0): WaitingDecision {
     agent: "Codex",
     ask: ask(askId),
     askedAtMs: at,
+    blocking: true,
   }
 }
 

@@ -21,6 +21,7 @@ export type DecisionOutcome =
       readonly settledBy: DecisionWriter
       readonly atMs: number
     }
+  | { readonly state: "returned"; readonly reason: string; readonly atMs: number }
   | { readonly state: "replaced"; readonly atMs: number }
   /** The person it was for can no longer use the chat, so it stopped waiting. */
   | { readonly state: "withdrawn"; readonly atMs: number }
@@ -100,6 +101,8 @@ export function decisionLine(decision: Decision, now: number): string {
     }
     case "decided":
       return `${outcome.settledBy === "auto_pick" ? "Auto-picked " : ""}${answerLabel(decision)} · ${ago(outcome.atMs, now)}`
+    case "returned":
+      return `Sent back · ${ago(outcome.atMs, now)}`
     case "replaced":
       return "Replaced by a newer question"
     case "withdrawn":
@@ -114,6 +117,8 @@ export function stateLabel(outcome: DecisionOutcome): string {
       return "Waiting on you"
     case "decided":
       return outcome.settledBy === "auto_pick" ? "Auto-picked" : "Decided"
+    case "returned":
+      return "Sent back"
     case "replaced":
       return "Replaced"
     case "withdrawn":

@@ -45,7 +45,7 @@ use nessa_auth::domain::{
 use nessa_protocol::agents::AgentId;
 use nessa_protocol::conversation::domain::ConversationId;
 use nessa_protocol::conversation::view::{
-    AskUndo, AutoPick, DecisionActor, DecisionSettings, OwnerAsk,
+    AskUndo, AutoPick, DecisionActor, DecisionSettings, OwnerAsk, SettleKind,
 };
 use std::collections::HashMap;
 
@@ -473,6 +473,7 @@ pub struct RequestShape<'a> {
 #[derive(Clone, Copy, Debug, PartialEq, Eq)]
 pub struct SettleFact {
     pub actor: DecisionActor,
+    pub kind: SettleKind,
     pub auto_pick: Option<AutoPickFact>,
 }
 

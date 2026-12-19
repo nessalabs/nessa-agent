@@ -52,13 +52,14 @@ export interface DecisionAnswers {
     decision: WaitingDecision,
     text: string,
     retryId?: string,
+    returning?: true,
   ) => Promise<boolean>
   /**
    * Sends the one answer to the question `decision` is a page of, once every
    * page is decided; or declines it (`skip`), whatever was decided.
    */
   readonly answer: (decision: WaitingDecision, skip?: boolean) => Promise<boolean>
-  readonly hold: (decision: WaitingDecision, text: string) => boolean
+  readonly hold: (decision: WaitingDecision, text: string, returning?: true) => boolean
   readonly unhold: (item: string) => void
   readonly release: () => void
 }
@@ -184,7 +185,7 @@ export function DecisionAnswersProvider({
   }, [change, confirm, read, store])
 
   const send = useCallback(
-    (each: WaitingDecision, text: string, retryId?: string) => {
+    (each: WaitingDecision, text: string, retryId?: string, returning?: true) => {
       const lifetime = active.current
       if (!lifetime) return Promise.resolve(false)
       const askId = each.ask.askId
@@ -196,6 +197,7 @@ export function DecisionAnswersProvider({
         (row) =>
           row.id === candidate &&
           row.expectedAskId === askId &&
+          row.returnsAsk === returning &&
           row.delivery?.state === "failed" &&
           messageText(row) === text.trim(),
       )
@@ -225,6 +227,7 @@ export function DecisionAnswersProvider({
             text,
             messageId: message.id,
             expectedAskId: askId,
+            ...(returning ? { returnsAsk: true as const } : {}),
             initiator: "person",
           })
       return observeAnswerDelivery(
@@ -307,14 +310,14 @@ export function DecisionAnswersProvider({
         (each) =>
           each.sessionId === held.sessionId && each.item === held.item && !each.page,
       )
-      if (decision) void send(decision, held.text)
+      if (decision) void send(decision, held.text, undefined, held.returning)
       else change({ type: "refused", item: held.item, outcome: "not-asked" })
     },
     [change, read, send, stopTimer, store],
   )
 
   const hold = useCallback(
-    (each: WaitingDecision, text: string) => {
+    (each: WaitingDecision, text: string, returning?: true) => {
       const earlier = read().held
       if (earlier && earlier.item !== each.item) release(earlier.item)
       const { before, after } = change({
@@ -322,6 +325,7 @@ export function DecisionAnswersProvider({
         sessionId: each.sessionId,
         item: each.item,
         text,
+        ...(returning ? { returning } : {}),
         listed: selectWaitingDecisions(store.getState()),
       })
       if (after === before) return false
@@ -371,7 +375,7 @@ export function useRetryMessage(sessionId: string) {
         (each) =>
           each.sessionId === sessionId && !each.page && each.item === row.expectedAskId,
       )
-      if (decision) await send?.(decision, messageText(row), row.id)
+      if (decision) await send?.(decision, messageText(row), row.id, row.returnsAsk)
       else dispatch(refuseStaleAnswer(sessionId, row))
     },
     [dispatch, send, sessionId, store],

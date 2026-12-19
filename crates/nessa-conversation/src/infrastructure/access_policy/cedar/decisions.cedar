@@ -15,3 +15,12 @@ unless {
     context.settle.autoPick has dueMs &&
     context.settle.autoPick.nowMs >= context.settle.autoPick.dueMs
 };
+
+@id("decision.return_only_from_pill")
+forbid (
+    principal,
+    action == NessaConversation::Action::"decision.settle",
+    resource
+)
+when { context has settle && context.settle.kind == "returned" }
+unless { context.settle.actor == "pill" };

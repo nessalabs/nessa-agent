@@ -2322,8 +2322,13 @@ export interface OwnerAsk {
   background?: string
   /** What the agent did to get to the question, one line each, in order. */
   steps?: string[]
+  assumptions?: OwnerAskAssumption[]
   /** In a group's conversation, the person the ask is for: who started the turn that asked it. Only that person is shown it. Absent in a person's own conversation. */
   askedOf?: string
+}
+export interface OwnerAskAssumption {
+  text: string
+  basis: "guess" | "fact"
 }
 /** The access an agent asked to raise a chat to, and what approving allows. */
 export interface OwnerAskAccess {
@@ -2360,25 +2365,23 @@ export interface OwnerDecision {
   /** While it waits: when auto-pick sends the recommended choice for the owner, in Unix milliseconds. Absent when it will not: the agent did not allow it, the owner turned auto-pick off, or paused it. */
   autoPickDueAtMs?: number
 }
-/** How an ask stopped waiting: decided, replaced by a newer ask before anyone answered, or withdrawn because the person it was for could no longer use the conversation. */
 export const OwnerDecisionState = {
   Decided: "decided",
+  Returned: "returned",
   Replaced: "replaced",
   Withdrawn: "withdrawn",
 } as const
 export type OwnerDecisionState =
   (typeof OwnerDecisionState)[keyof typeof OwnerDecisionState]
-/** How an ask stopped waiting. A decided one carries the answer as text, choice when it names one, and settledBy; a replaced one carries by; a withdrawn one carries none of them. */
 export interface OwnerDecisionOutcome {
-  /** Decided, replaced or withdrawn. */
   state: OwnerDecisionState
   /** The answer as sent, trimmed and cut on a character boundary to 1024 bytes. The whole message is in the conversation. */
   text?: string
+  reason?: string
   /** Decided: index into the ask's choices of the one the message names, its label or its label then ". " and a note. Absent when the message is the owner's own words. */
   choice?: number
   /** Replaced: the askId of the ask that took its place. */
   by?: string
-  /** Decided: who settled it through decision.settle. chat is a message typed in the chat; pill and voice an answer naming its ask from the decision page or a voice call; auto_pick the recommended choice sent once the wait was over. */
   settledBy?: "chat" | "pill" | "voice" | "auto_pick"
   /** When it stopped waiting, in Unix milliseconds. */
   atMs: number
@@ -2481,6 +2484,7 @@ export interface ConversationSendParams {
   spoken?: boolean
   /** The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup. */
   expectedAskId?: string
+  returnsAsk?: true
   /** Refuse a new send or steer with selection_changed if this selection no longer matches. */
   expectedSelection?: ConversationExpectedSelection
 }
@@ -2553,6 +2557,7 @@ export interface ConversationReceiptParams {
   executionId?: string
   /** The exact waiting question this message answers. A stale or unaddressed question refuses a new submission with stale_permission. Repeat the ID on retries and submit or steer receipt lookup. */
   expectedAskId?: string
+  returnsAsk?: true
   /** Original submit or steer text. Required for those operations, omitted for create and stop. */
   text?: string
   /** Original submit or steer images, in attachment order. Omitted means an empty list, the same fingerprint as a send that carried none. */

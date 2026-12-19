@@ -216,6 +216,7 @@ mod tests {
             detail: None,
         };
         OwnerAsk {
+            assumptions: Vec::new(),
             ask_id: "a".repeat(32),
             question: "Retry in place or through a queue?".into(),
             choices: vec![choice("In place"), choice("Queue")],
