@@ -1,0 +1,133 @@
+import type { Feature, State } from "@nessalabs/lightbox"
+import { useEffect, useState, type ReactNode } from "react"
+import { Provider } from "react-redux"
+import { loadWorkspace, openSession } from "../../adapters/store/commands"
+import { workspaceActions } from "../../adapters/store/slice"
+import { emptyTranscript, type Approval, type StepPart } from "../../model/transcript"
+import { fakeSource, settle, testStore } from "../../testing"
+import { BrowserFoldedLines, BrowserTabAsks } from "./browser-approval"
+import { ToolSteps } from "./tool-steps"
+
+const sessionId = "b"
+
+const actAsk: Approval = {
+  id: "review-9",
+  command: "browser_act",
+  reason: "",
+  origin: { kind: "app", server: "nessa-agents", tool: "browser_act" },
+  options: [
+    { id: "allow", label: "Allow once", choice: "once" },
+    { id: "allow_app", label: "Always allow using expenses.test", choice: "always" },
+    { id: "deny", label: "Deny", choice: "deny" },
+  ],
+  ask: "tool",
+  browser: {
+    tool: "browser_act",
+    site: "expenses.test",
+    sites: [],
+    tabs: [],
+    tab: "tab-1",
+    steps: [{ kind: "click", element: 9, omitted: 0 }],
+  },
+}
+
+const answered: StepPart[] = [
+  {
+    kind: "step",
+    step: "run",
+    label: "browser_act",
+    id: "t1",
+    status: "completed",
+    browser: { tool: "browser_act", answered: "allowed_once", site: "expenses.test" },
+  },
+  {
+    kind: "step",
+    step: "run",
+    label: "browser_read",
+    id: "t2",
+    status: "completed",
+    browser: { tool: "browser_read", answered: "denied", site: "wiki.test" },
+  },
+]
+
+function WithStore({
+  approvals,
+  children,
+}: {
+  approvals: Approval[]
+  children: ReactNode
+}) {
+  const [store, setStore] = useState<ReturnType<typeof testStore>>()
+  useEffect(() => {
+    let gone = false
+    void (async () => {
+      const source = fakeSource()
+      const transcript = { ...emptyTranscript(sessionId), revision: 1, approvals }
+      source.transcripts.set(sessionId, transcript)
+      const made = testStore(source)
+      await made.dispatch(loadWorkspace())
+      made.dispatch(openSession({ sessionId }))
+      made.dispatch(workspaceActions.transcriptLoaded({ transcript }))
+      await settle()
+      if (!gone) setStore(made)
+    })()
+    return () => {
+      gone = true
+    }
+  }, [approvals])
+  if (!store) return null
+  return <Provider store={store}>{children}</Provider>
+}
+
+export default {
+  title: "Transcript/Browser ask",
+  widths: [320, 480, 720],
+  tags: ["approval", "browser"],
+} satisfies Feature
+
+export const TabBar: State = {
+  render: () => (
+    <WithStore approvals={[actAsk]}>
+      <div className="workspace-browser" style={{ minHeight: 120 }}>
+        <BrowserTabAsks tabId="tab-1" />
+      </div>
+    </WithStore>
+  ),
+  play: async ({ canvas, check }) => {
+    for (let tries = 0; tries < 100; tries++) {
+      if (canvas.querySelector(".workspace-browser-ask")) break
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    const bar = canvas.querySelector(".workspace-browser-ask")
+    check(
+      "Names the site on the bar",
+      bar?.textContent?.includes("expenses.test") ?? false,
+    )
+    check("Nothing on the bar takes focus", !bar?.contains(document.activeElement))
+  },
+}
+
+export const FoldedAfterAnswers: State = {
+  render: () => (
+    <WithStore approvals={[]}>
+      <div className="workspace-transcript">
+        <div className="workspace-message" data-role="agent">
+          <div className="workspace-message-body">
+            <ToolSteps steps={answered} settled />
+            <BrowserFoldedLines sessionId={sessionId} steps={answered} />
+          </div>
+        </div>
+      </div>
+    </WithStore>
+  ),
+  play: async ({ canvas, check }) => {
+    for (let tries = 0; tries < 100; tries++) {
+      if (canvas.querySelector(".workspace-approval-folded")) break
+      await new Promise((resolve) => setTimeout(resolve, 20))
+    }
+    check(
+      "One line for each answered browser step",
+      canvas.querySelectorAll(".workspace-approval-folded").length === 2,
+    )
+  },
+}

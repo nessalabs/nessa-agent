@@ -92,7 +92,7 @@
   gap: 8px;
   margin: 0;
   padding: 2px 0;
-  color: var(--desktop-muted);
+  color: var(--muted-foreground);
 }
 
 .workspace-approval-folded svg {

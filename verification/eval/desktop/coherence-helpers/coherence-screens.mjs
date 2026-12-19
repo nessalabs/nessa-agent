@@ -2050,6 +2050,28 @@ export const screens = [
     ],
   },
   {
+    name: "browser-tab-bar",
+    page: "/__lightbox/?state=transcript-browser-ask--tab-bar",
+    ready: ".workspace-browser-ask",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/browser-approval.states.tsx",
+    ],
+  },
+  {
+    name: "browser-folded-line",
+    page: "/__lightbox/?state=transcript-browser-ask--folded-after-answers",
+    ready: ".workspace-approval-folded",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/browser-approval.states.tsx",
+    ],
+  },
+  {
     name: "agent-card-login-expired",
     page: "/__lightbox/?state=agents-setup-and-recovery-cards--login-expired",
     ready: ".agent-mark-card-mark",
