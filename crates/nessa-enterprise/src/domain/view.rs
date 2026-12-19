@@ -1,8 +1,10 @@
+use super::caller_proof::DIGEST_BYTES;
+use super::invite_token::{AuthorityTlsRoots, InviteRef};
 use super::publication::{OrgKeys, ShareSubject};
-use super::record::{EnterpriseRecord, PersonRecord, Recovery};
+use super::record::{EnterpriseRecord, InviteStatus, PersonRecord, Recovery};
 use super::values::{
-    Directory, EnterpriseId, EnterpriseName, IdentitySource, OrgName, OrgPolicy, OrgState,
-    PersonId, Revision,
+    Directory, EnterpriseId, EnterpriseName, IdentitySource, Milliseconds, OrgName, OrgPolicy,
+    OrgState, PersonId, Revision,
 };
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{GroupId, GroupName, OrganizationId};
@@ -12,6 +14,14 @@ use std::collections::{BTreeMap, BTreeSet};
 pub const DEFAULT_MAX_AGE_MS: u64 = 10 * 60 * 1000;
 pub const SIGNATURE_BYTES: usize = 64;
 pub const MAX_KEPT_ROTATIONS: usize = 8;
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub struct ViewInvite {
+    pub invite: InviteRef,
+    pub organization_name: OrgName,
+    pub issued_by: PersonId,
+    pub expires_at_ms: Milliseconds,
+}
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct OrgEntry {
@@ -68,6 +78,8 @@ pub struct ViewParts {
     pub team_members: Vec<TeamMembers>,
     pub offers: BTreeSet<ViewOffer>,
     pub recovery: Option<Recovery>,
+    pub authority_tls_roots: AuthorityTlsRoots,
+    pub invites: Vec<ViewInvite>,
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
@@ -146,6 +158,23 @@ impl EnterpriseView {
 
     pub fn recovery(&self) -> Option<&Recovery> {
         self.parts.recovery.as_ref()
+    }
+
+    pub fn authority_tls_roots(&self) -> &AuthorityTlsRoots {
+        &self.parts.authority_tls_roots
+    }
+
+    pub fn invites(&self) -> &[ViewInvite] {
+        &self.parts.invites
+    }
+
+    pub fn with_authority_tls_roots(self, authority_tls_roots: AuthorityTlsRoots) -> Self {
+        Self {
+            parts: ViewParts {
+                authority_tls_roots,
+                ..self.parts
+            },
+        }
     }
 
     pub fn org(&self, organization: &OrganizationId) -> Option<&OrgEntry> {
@@ -362,6 +391,22 @@ pub fn view_for(
             effective_policy: record.policy_of(&row.organization),
         })
         .collect();
+    let mut invites: Vec<ViewInvite> = record
+        .invites
+        .values()
+        .filter(|invite| invite.status(issued_at_ms) == InviteStatus::Open)
+        .filter_map(|invite| {
+            Milliseconds::new(invite.expires_at_ms)
+                .ok()
+                .map(|expires_at_ms| ViewInvite {
+                    invite: InviteRef::of(&invite.id),
+                    organization_name: invite.organization_name.clone(),
+                    issued_by: invite.issued_by.clone(),
+                    expires_at_ms,
+                })
+        })
+        .collect();
+    invites.sort_by(|left, right| left.invite.cmp(&right.invite));
     Some(EnterpriseView::new(ViewParts {
         enterprise: record.id.clone(),
         name: record.name.clone(),
@@ -379,6 +424,8 @@ pub fn view_for(
         team_members,
         offers,
         recovery: record.recovery(organization).cloned(),
+        authority_tls_roots: AuthorityTlsRoots::single([0u8; DIGEST_BYTES]),
+        invites,
     }))
 }
 

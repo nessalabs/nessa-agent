@@ -418,6 +418,12 @@ impl EnterpriseRecord {
         self.invites.get(invite)
     }
 
+    pub fn open_invite_by_ref(&self, invite_ref: &super::InviteRef) -> Option<&Invite> {
+        self.invites.values().find(|invite| {
+            invite.state == InviteState::Open && super::InviteRef::of(&invite.id) == *invite_ref
+        })
+    }
+
     pub fn person(&self, person: &PersonId) -> Option<&PersonRecord> {
         self.people.get(person)
     }

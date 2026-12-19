@@ -3,6 +3,7 @@ mod authority_audit;
 mod caller_proof;
 mod change;
 mod directory;
+mod invite_token;
 mod publication;
 mod record;
 mod values;
@@ -26,6 +27,11 @@ pub use directory::{
     DirectoryRefused, DirectoryRow, DirectoryTeam, DIRECTORY_PAGE, MAX_CURSOR_BYTES,
     MAX_QUERY_CHARS, MAX_ROW_ORGANIZATIONS,
 };
+pub use invite_token::{
+    AuthorityTlsRoots, Fingerprint, InviteRef, InviteToken, FINGERPRINT_BYTES, FINGERPRINT_CHARS,
+    INVITE_FINGERPRINT_DOMAIN, INVITE_REF_BYTES, INVITE_REF_CHARS, INVITE_REF_DOMAIN,
+    MAX_AUTHORITY_TLS_ROOTS,
+};
 pub use publication::{
     accept_needs, OrgKeys, OrgPublication, PublicationParts, ShareSubject, MAX_NEEDS,
     MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS,
@@ -44,7 +50,7 @@ pub(crate) use view::{apply_view, CheckedChain};
 pub use view::{
     fresh, names_to, not_modified, view_for, AuthorityRotation, Dropped, EnterpriseView, HeldMark,
     Membership, OrgEntry, PinnedKeys, SignedRotation, TeamEntry, TeamMembers, ViewApplied,
-    ViewOffer, ViewParts, DEFAULT_MAX_AGE_MS, MAX_KEPT_ROTATIONS, SIGNATURE_BYTES,
+    ViewInvite, ViewOffer, ViewParts, DEFAULT_MAX_AGE_MS, MAX_KEPT_ROTATIONS, SIGNATURE_BYTES,
 };
 pub use visitor::{
     share_path, sibling_facts, visitor_facts, vouch_facts, HeldStatements, SiblingFacts,

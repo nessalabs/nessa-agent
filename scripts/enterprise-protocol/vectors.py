@@ -1,6 +1,6 @@
 KNOWN_SEED=bytes(range(32)).hex()
 KNOWN_PUBLIC="A6EHv_POEL4dcN0Y50vAmWfk1jCbpQ1fHdyGZBJVMbg"
-KNOWN_SIGNATURE="1X8M_OhcUBm8rTecPBjFjGkZ7AMvC-fYbcPbjg6WQLhGxGuUhhiT1AcOysEIboAKNzwK4mAMllgAo1WRQrBHDw"
+KNOWN_SIGNATURE="ZyxDyg3ZbbzgNb0ZugbP0BcXfhgJ0YFT-oi-5sD6kpkrAncwMULsicG5T6eocvJn2oD0R8spACrfIqJn0ai8Aw"
 
 
 def b64(raw):
@@ -13,10 +13,43 @@ def canon(value):
     return json.dumps(value,sort_keys=True,separators=(",",":"),ensure_ascii=False)
 
 
+def crockford(raw):
+    alphabet="0123456789ABCDEFGHJKMNPQRSTVWXYZ"
+    out=[]
+    acc=0
+    bits=0
+    for byte in raw:
+        acc=(acc<<8)|byte
+        bits+=8
+        while bits>=5:
+            bits-=5
+            out.append(alphabet[(acc>>bits)&0x1F])
+    if bits>0:
+        out.append(alphabet[(acc<<(5-bits))&0x1F])
+    return "".join(out)
+
+
+def invite_ref(invite_id):
+    import hashlib
+    return crockford(hashlib.sha256(b"nessa-invite-ref/v1"+invite_id.encode("utf-8")).digest()[:16])
+
+
+def invite_fingerprint(enterprise, view_key_bytes, tls_root_bytes):
+    import hashlib
+    raw=crockford(hashlib.sha256(b"nessa-invite-fingerprint/v1"+enterprise.encode("utf-8")+view_key_bytes+tls_root_bytes).digest()[:10])
+    return f"{raw[0:4]}-{raw[4:8]}-{raw[8:12]}-{raw[12:16]}"
+
+
+def encode_invite_token(body):
+    return "NESSA-INVITE-1."+b64(canon(body).encode("utf-8"))
+
+
 def build(codes):
     k=lambda b: b64(bytes([b])*32)
     sig=b64(bytes([7])*64)
     pa="pe_"+"a"*26; pb="pe_"+"b"*26
+    iref1=invite_ref("i1")
+    iref2=invite_ref("i2")
     policy={"directory":"listed","sharingOut":"on","sharingIn":"off"}
     binding={"issuer":"https://sign-in.example","client":"nessa","subject":"sub-1"}
     identity={"issuer":"https://sign-in.example","client":"nessa","membership":"tokenClaim"}
@@ -24,6 +57,9 @@ def build(codes):
          "teamMembers":[{"group":"t1","members":[pb]}],"needs":[{"kind":"person","person":pb},{"kind":"team","organization":"o2","group":"t2"}],"keys":[k(1)],"origin":"https://o1.example"}
     acc={"invite":"i1","enterprise":"ent-e","organization":"o1","currentEnterprise":"solo-o1","keys":[k(1),k(2)],"origin":None,"people":[{"person":pa,"binding":binding}]}
     proof={"statement":"e30.c2ln","nonce":b64(bytes([3])*16)}
+    token_body={"v":1,"enterprise":"ent-e","enterpriseName":"Acme","invite":"i1","organizationName":"Org Three",
+                "expiresAtMs":5000,"issuedAtMs":1000,"authority":{"origin":"https://authority.example","tlsRootSha256":k(9)},"viewKey":k(1)}
+    token_str=encode_invite_token(token_body)
     def R(name,method,params,schema=True,decoder=True,rid="1",frame_proof=proof):
         value={"id":rid,"method":method,"params":params}
         if frame_proof is not None:
@@ -38,7 +74,9 @@ def build(codes):
      "memberships":[{"person":pa,"organization":"o1"}],"teams":[{"organization":"o1","group":"t1","name":"Design"}],
      "teamMembers":[{"organization":"o2","group":"t2","members":[pa]}],
      "offers":[{"resourceOrg":"o2","subject":{"kind":"person","person":pa},"offerRevision":1}],
-     "recovery":{"organization":"o1","person":pa,"atRevision":3,"requestedBy":pb}}
+     "recovery":{"organization":"o1","person":pa,"atRevision":3,"requestedBy":pb},
+     "authorityTlsRoots":[k(9)],
+     "invites":[{"invite":iref1,"organizationName":"Org Three","issuedBy":pa,"expiresAtMs":5000}]}
     rich={**view,"people":[view["people"][0],{"id":pb,"bindings":[{**binding,"subject":"sub-2"}],"email":None,"displayName":"Zo\u00eb \u65e5\u672c","standing":"removed","changedAt":3}],
      "memberships":[{"person":pa,"organization":"o1"},{"person":pb,"organization":"o1"}],"recovery":None}
     def S(name,value,schema=True,decoder=True):
@@ -100,7 +138,8 @@ def build(codes):
      R("admin with a session over 8 KiB is refused","enterprise.admin",{"session":"s"*8193,"expectedRevision":1,"change":{"kind":"suspend","person":pa}},False,False),
      A("admin invite expiring past 2^53-1 is refused",{"kind":"invite","organizationName":"Org Three","expiresAtMs":9007199254740992},False,False),
      A("admin naming one admin twice is refused",{"kind":"setAdmins","admins":[pa,pa]},False,False),
-     A("admin withdraws an invite",{"kind":"withdrawInvite","invite":"i1"}),
+     A("admin withdraws an invite",{"kind":"withdrawInvite","invite":iref1}),
+     A("admin withdrawing a raw invite id is refused",{"kind":"withdrawInvite","invite":"i1"},False,False),
      A("admin removes an organization",{"kind":"removeOrg","organization":"o2"}),
      A("admin sets the default rule",{"kind":"setPolicy","policy":policy}),
      A("admin sets the sign-in source",{"kind":"setIdentity","identity":identity}),
@@ -113,6 +152,10 @@ def build(codes):
      A("admin with sixty-five admins is refused",{"kind":"setAdmins","admins":["pe_"+"a"*24+"abcdefghijklmnopqrstuvwxyz234567"[i//32]+"abcdefghijklmnopqrstuvwxyz234567"[i%32] for i in range(65)]},False,False),
      S("a signed view",{"id":"1","result":{"kind":"view","view":view,"signature":sig,"rotations":[]}}),
      S("a signed rich view",{"id":"1","result":{"kind":"view","view":rich,"signature":KNOWN_SIGNATURE,"rotations":[]}}),
+     S("a signed view carrying two TLS roots",{"id":"1","result":{"kind":"view","view":{**view,"authorityTlsRoots":[k(9),k(10)]},"signature":sig,"rotations":[]}}),
+     S("a view with no TLS root is refused",{"id":"1","result":{"kind":"view","view":{**view,"authorityTlsRoots":[]},"signature":sig,"rotations":[]}},False,False),
+     S("a view with three TLS roots is refused",{"id":"1","result":{"kind":"view","view":{**view,"authorityTlsRoots":[k(9),k(10),k(11)]},"signature":sig,"rotations":[]}},False,False),
+     S("a view with duplicate TLS roots is refused",{"id":"1","result":{"kind":"view","view":{**view,"authorityTlsRoots":[k(9),k(9)]},"signature":sig,"rotations":[]}},False,False),
      S("a signed view carrying a rotation",{"id":"1","result":{"kind":"view","view":view,"signature":sig,"rotations":[{"from":k(1),"to":k(3),"signature":sig}]}}),
      S("a view without its rotations is refused",{"id":"1","result":{"kind":"view","view":view,"signature":sig}},False,False),
      S("a view carrying nine rotations is refused",{"id":"1","result":{"kind":"view","view":view,"signature":sig,"rotations":[{"from":k(1),"to":k(3),"signature":sig}]*9}},False,False),
@@ -132,6 +175,9 @@ def build(codes):
      S("a view naming one organization twice (the schema cannot say)",{"id":"1","result":{"kind":"view","view":{**view,"orgs":[view["orgs"][0],{**view["orgs"][0],"name":"Other"}]},"signature":sig,"rotations":[]}},True,False),
      S("an error message over 1024 characters is refused",{"id":"1","error":{"code":"conflict","message":"x"*1025}},False,False),
      S("committed",{"id":"1","result":{"kind":"committed","revision":5}}),
+     S("invited",{"id":"1","result":{"kind":"invited","revision":5,"invite":iref1,"token":token_str}}),
+     S("invited with mismatched invite ref is refused (the schema cannot say)",{"id":"1","result":{"kind":"invited","revision":5,"invite":iref2,"token":token_str}},True,False),
+     S("invited with a token over 4 KiB is refused",{"id":"1","result":{"kind":"invited","revision":5,"invite":iref1,"token":"a"*4097}},False,False),
      S("unchanged",{"id":"1","result":{"kind":"unchanged"}}),
      S("bound",{"id":"1","result":{"kind":"bound","person":pa,"revision":4}}),
      S("bound without a revision is refused",{"id":"1","result":{"kind":"bound","person":pa}},False,False),
@@ -191,4 +237,16 @@ def build(codes):
      D("an admin change",{"id":"1","method":"enterprise.admin","params":{"session":"s","expectedRevision":3,"change":{"kind":"suspend","person":pa}}}),
      D("a publish with non-ASCII text",{"id":"1","method":"enterprise.publish","params":{"publication":{**pub,"teams":[{"group":"t1","name":"Zo\u00eb \u65e5\u672c"}]}}}),
     ]
-    return {"version":1,"wire":cases,"signing":signing,"knownAnswer":known,"callerProofs":caller,"adminIntents":intents,"requestDigests":requests}
+    def T(name,enterprise="ent-e",invite_id="i1",view_key_byte=1,tls_root_byte=9):
+        body={**token_body,"enterprise":enterprise,"invite":invite_id,"viewKey":k(view_key_byte),
+              "authority":{"origin":"https://authority.example","tlsRootSha256":k(tls_root_byte)}}
+        return {"name":name,"body":body,"canonical":canon(body),"token":encode_invite_token(body),
+                "inviteRef":invite_ref(invite_id),
+                "fingerprint":invite_fingerprint(enterprise,bytes([view_key_byte])*32,bytes([tls_root_byte])*32)}
+    invite_tokens=[
+     T("base invite token"),
+     T("another view key",view_key_byte=2),
+     T("another TLS root",tls_root_byte=10),
+     T("another enterprise",enterprise="ent-f"),
+    ]
+    return {"version":1,"wire":cases,"signing":signing,"knownAnswer":known,"callerProofs":caller,"adminIntents":intents,"requestDigests":requests,"inviteTokens":invite_tokens}

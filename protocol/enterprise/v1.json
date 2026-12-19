@@ -500,7 +500,7 @@
               "const": "withdrawInvite"
             },
             "invite": {
-              "$ref": "#/$defs/InviteId"
+              "$ref": "#/$defs/InviteRef"
             }
           },
           "required": [
@@ -672,6 +672,82 @@
       "type": "string",
       "minLength": 1,
       "maxLength": 64
+    },
+    "InviteRef": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{25}[048CGMRW]$",
+      "description": "First 16 bytes of SHA-256(nessa-invite-ref/v1 || inviteId) in uppercase Crockford base32."
+    },
+    "Fingerprint": {
+      "type": "string",
+      "pattern": "^[0-9A-HJKMNP-TV-Z]{4}(-[0-9A-HJKMNP-TV-Z]{4}){3}$",
+      "description": "First 10 bytes of SHA-256(nessa-invite-fingerprint/v1 || enterprise || viewKey || tlsRootSha256) in uppercase Crockford base32 as four groups of four."
+    },
+    "InviteToken": {
+      "type": "string",
+      "minLength": 1,
+      "maxLength": 4096,
+      "description": "Unsigned invite token: NESSA-INVITE-1. followed by base64url(no pad) of canonical InviteTokenBody."
+    },
+    "InviteTokenAuthority": {
+      "type": "object",
+      "properties": {
+        "origin": {
+          "$ref": "#/$defs/Origin"
+        },
+        "tlsRootSha256": {
+          "$ref": "#/$defs/Digest"
+        }
+      },
+      "required": [
+        "origin",
+        "tlsRootSha256"
+      ],
+      "additionalProperties": false
+    },
+    "InviteTokenBody": {
+      "type": "object",
+      "properties": {
+        "v": {
+          "const": 1
+        },
+        "enterprise": {
+          "$ref": "#/$defs/EnterpriseId"
+        },
+        "enterpriseName": {
+          "$ref": "#/$defs/EnterpriseName"
+        },
+        "invite": {
+          "$ref": "#/$defs/InviteId"
+        },
+        "organizationName": {
+          "$ref": "#/$defs/OrgName"
+        },
+        "expiresAtMs": {
+          "$ref": "#/$defs/Milliseconds"
+        },
+        "issuedAtMs": {
+          "$ref": "#/$defs/Milliseconds"
+        },
+        "authority": {
+          "$ref": "#/$defs/InviteTokenAuthority"
+        },
+        "viewKey": {
+          "$ref": "#/$defs/DeviceKey"
+        }
+      },
+      "required": [
+        "authority",
+        "enterprise",
+        "enterpriseName",
+        "expiresAtMs",
+        "invite",
+        "issuedAtMs",
+        "organizationName",
+        "v",
+        "viewKey"
+      ],
+      "additionalProperties": false
     },
     "FrameProof": {
       "type": "object",
@@ -1170,6 +1246,30 @@
       ],
       "additionalProperties": false
     },
+    "ViewInvite": {
+      "type": "object",
+      "properties": {
+        "invite": {
+          "$ref": "#/$defs/InviteRef"
+        },
+        "organizationName": {
+          "$ref": "#/$defs/OrgName"
+        },
+        "issuedBy": {
+          "$ref": "#/$defs/PersonId"
+        },
+        "expiresAtMs": {
+          "$ref": "#/$defs/Milliseconds"
+        }
+      },
+      "required": [
+        "expiresAtMs",
+        "invite",
+        "issuedBy",
+        "organizationName"
+      ],
+      "additionalProperties": false
+    },
     "Recovery": {
       "type": "object",
       "properties": {
@@ -1276,11 +1376,29 @@
               "type": "null"
             }
           ]
+        },
+        "authorityTlsRoots": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/Digest"
+          },
+          "maxItems": 2,
+          "minItems": 1,
+          "uniqueItems": true
+        },
+        "invites": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ViewInvite"
+          },
+          "uniqueItems": true
         }
       },
       "required": [
+        "authorityTlsRoots",
         "enterprise",
         "identity",
+        "invites",
         "issuedAtMs",
         "maxAgeMs",
         "memberships",
@@ -1387,6 +1505,30 @@
           "required": [
             "kind",
             "revision"
+          ],
+          "additionalProperties": false
+        },
+        {
+          "type": "object",
+          "properties": {
+            "kind": {
+              "const": "invited"
+            },
+            "revision": {
+              "$ref": "#/$defs/Revision"
+            },
+            "invite": {
+              "$ref": "#/$defs/InviteRef"
+            },
+            "token": {
+              "$ref": "#/$defs/InviteToken"
+            }
+          },
+          "required": [
+            "invite",
+            "kind",
+            "revision",
+            "token"
           ],
           "additionalProperties": false
         },
@@ -1707,6 +1849,39 @@
       "additionalProperties": false,
       "description": "A caller proof's request: SHA-256 of the canonical bytes of the frame's id, method and params, the frame without its proof."
     },
+    "InviteTokenCase": {
+      "type": "object",
+      "properties": {
+        "name": {
+          "type": "string",
+          "minLength": 1
+        },
+        "body": {
+          "$ref": "#/$defs/InviteTokenBody"
+        },
+        "canonical": {
+          "type": "string"
+        },
+        "token": {
+          "$ref": "#/$defs/InviteToken"
+        },
+        "inviteRef": {
+          "$ref": "#/$defs/InviteRef"
+        },
+        "fingerprint": {
+          "$ref": "#/$defs/Fingerprint"
+        }
+      },
+      "required": [
+        "body",
+        "canonical",
+        "fingerprint",
+        "inviteRef",
+        "name",
+        "token"
+      ],
+      "additionalProperties": false
+    },
     "Vectors": {
       "type": "object",
       "properties": {
@@ -1745,11 +1920,19 @@
             "$ref": "#/$defs/RequestDigestCase"
           },
           "minItems": 1
+        },
+        "inviteTokens": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/InviteTokenCase"
+          },
+          "minItems": 1
         }
       },
       "required": [
         "adminIntents",
         "callerProofs",
+        "inviteTokens",
         "knownAnswer",
         "requestDigests",
         "signing",

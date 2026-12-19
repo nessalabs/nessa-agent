@@ -205,6 +205,16 @@ describe("enterprise authority records", () => {
       readAnswer({ result: { kind: "committed", revision: 4 } }),
       commit(4),
     )
+    assert.deepEqual(
+      readAnswer({
+        result: { kind: "invited", revision: 5, invite: "ref-1", token: "tok-1" },
+      }),
+      { kind: "invited", revision: 5, invite: "ref-1", token: "tok-1" },
+    )
+    assert.throws(
+      () => readAnswer({ result: { kind: "invited", revision: 5 } }),
+      MalformedAnswer,
+    )
     assert.deepEqual(readAnswer({ result: { kind: "unchanged" } }), { kind: "unchanged" })
     assert.deepEqual(
       readAnswer({ result: { kind: "bound", person: "p1", revision: 4 } }),

@@ -238,6 +238,7 @@ fn calls_for(store: Arc<MemoryAuthority>) -> AuthorityCalls {
         Arc::new(CedarEnterprisePolicy::new().unwrap()),
         Arc::new(Counter::new()),
         signer,
+        nessa_enterprise::domain::AuthorityAddress::new(audience(AUDIENCE), [0xAA; 32]),
     )
 }
 
@@ -293,7 +294,7 @@ impl World {
                 NOW,
             )
             .await;
-        assert!(matches!(inv_ans, Answer::Committed(_)));
+        assert!(matches!(inv_ans, Answer::Invited { .. }));
 
         let join_ans = calls
             .answer(
@@ -374,7 +375,7 @@ impl World {
                 NOW,
             )
             .await;
-        assert!(matches!(ans, Answer::Committed(_)));
+        assert!(matches!(ans, Answer::Invited { .. }));
         invite("invite-2")
     }
 
