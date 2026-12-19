@@ -397,7 +397,8 @@
 /* And it ends before the panel's toggle, as the top-right pane's does. */
 .workspace[data-panel="closed"] .workspace-widget-window .workspace-pane-header {
   padding-right: calc(
-    var(--desktop-control-inset) + var(--desktop-control-size) + var(--desktop-gutter)
+    var(--desktop-control-inset) + var(--workspace-titlebar-extra, 0px) +
+      var(--workspace-titlebar-toggle, 0px) + var(--desktop-gutter)
   );
 }
 

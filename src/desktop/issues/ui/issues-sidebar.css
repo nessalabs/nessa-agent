@@ -53,6 +53,12 @@
 
 .workspace-sidebar
   .issues-side
+  [data-slot="sidebar-menu-item-row"]:is(:hover, :has(:focus-visible)):has(
+    > [data-slot="sidebar-menu-item-trailing"][data-show-on-hover]
+  )
+  > .issues-side-row,
+.workspace-sidebar
+  .issues-side
   [data-slot="sidebar-menu-item-row"]:is(:hover, :has(:focus-visible))
   > .issues-side-row[data-space] {
   padding-right: calc(var(--issues-side-pad) + var(--desktop-control-size));

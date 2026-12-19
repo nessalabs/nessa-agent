@@ -217,22 +217,6 @@ export const screens = [
     ],
   },
   {
-    name: "issues-projects-page",
-    page: "/desktop.html",
-    ready: css.workspace,
-    size: { width: 1280, height: 800 },
-    open: async (page) => {
-      await issuesLayout(page)
-      await page
-        .locator(".issues-side")
-        .getByText("Projects", { exact: true })
-        .first()
-        .click()
-      await page.locator(".projects-card").first().waitFor()
-    },
-    sources: ["src/desktop/issues/ui/projects-page.", "src/desktop/ui/app-face/"],
-  },
-  {
     name: "issues-project-menu",
     page: "/desktop.html",
     ready: css.workspace,

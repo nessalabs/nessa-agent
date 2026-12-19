@@ -121,7 +121,7 @@ function PublishedFileCard({
     <Card
       role="group"
       aria-label={`${file.name}, ${size}`}
-      className="w-80 max-w-full gap-0 overflow-hidden py-0 shadow-none"
+      className="w-[340px] max-w-full gap-0 overflow-hidden py-0 shadow-none"
       data-published-file={file.name}
       title={`${file.name}, ${size}`}
     >

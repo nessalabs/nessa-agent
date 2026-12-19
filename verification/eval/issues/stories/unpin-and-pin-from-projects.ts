@@ -54,6 +54,20 @@ export default story(
       "the pinned project to join the sidebar",
     )
     assert.equal(await card.getAttribute("data-pinned"), "true")
+
+    await row.click({ button: "right" })
+    await page
+      .getByRole("menuitem", { name: "Unpin from sidebar" })
+      .click({ timeout: 15_000 })
+    await waitFor(
+      inSidebar,
+      (count) => count === 0,
+      abort,
+      "the project unpinned from its sidebar row to leave the sidebar",
+    )
+    assert.equal(await card.getAttribute("data-pinned"), null)
+    await choose("Pin to sidebar")
+    await waitFor(inSidebar, (count) => count === 1, abort, "the project pinned again")
     assert.deepEqual(window.errors(), [])
   },
 )

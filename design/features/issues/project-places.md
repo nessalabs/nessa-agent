@@ -92,6 +92,9 @@ lead chat starts on the gateway that holds the issue (project-place-starts:
   Required scenarios: icon-from-the-project-folder
   Check: `cargo test -p nessa-conversation --lib project_icon` (ranking) and `project_icons` (`reads_only_inside_the_root`), `cargo test -p nessa-gateway --lib icon_tests`.
   Tier: full
+- **PROJ-019**: Right-clicking a Recents row offers Close tab; a row that holds one chat also offers that chat's own menu, and its Delete, once confirmed, deletes the chat and the row leaves Recents (Saurav, 2026-12-18: "right click … ability to delete … chats").
+  Required scenarios: recents-row-menu-deletes-the-chat
+  Tier: full
 
 ## Chaos envelope
 
