@@ -302,6 +302,41 @@ it("[DSCR-003|test|voice-sends-easy-only] a hold the person makes or undoes on s
   expect(call.told.at(-1)).toEqual({ kind: "undone", askId: "one" })
 })
 
+it("[DSCR-003|test|voice-sends-easy-only] the call hears Sent only once the answer is confirmed, and Not sent when it fails", async () => {
+  const call = new FakeCall()
+  const source = await open({ call })
+  await click("[data-decisions-talk-through]")
+  source.hold("send")
+  await act(async () => {
+    call.act({ kind: "fill", askId: "one", choice: 1 })
+  })
+  await act(async () => {
+    call.act({ kind: "send", askId: "one" })
+  })
+  await act(async () => settle(20))
+  expect(sends(source)).toHaveLength(1)
+  expect(call.told.filter((each) => each.kind !== "showing")).toEqual([])
+  await act(async () => source.release("send"))
+  await act(async () => settle(20))
+  expect(call.told.filter((each) => each.kind === "sent")).toEqual([
+    { kind: "sent", askId: "one" },
+  ])
+  source.refuse("send", "not-waiting")
+  await act(async () => {
+    call.act({ kind: "fill", askId: "two", choice: 0 })
+  })
+  await act(async () => {
+    call.act({ kind: "send", askId: "two" })
+  })
+  await act(async () => settle(20))
+  expect(
+    call.told.filter((each) => each.kind === "sent" || each.kind === "not-sent"),
+  ).toEqual([
+    { kind: "sent", askId: "one" },
+    { kind: "not-sent", askId: "two" },
+  ])
+})
+
 it("[DSCR-003|test|voice-sends-easy-only] a hard-to-undo pick is only filled by voice; the person sends it", async () => {
   const call = new FakeCall()
   const source = await open({ call, undo: "costly" })

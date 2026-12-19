@@ -108,6 +108,9 @@ export function sampleDecisionsCall({
         case "sent":
           say("Sent.")
           return
+        case "not-sent":
+          say("That one did not go through. It is back on the page.")
+          return
         case "undone":
           say(answerWords.undone)
           return

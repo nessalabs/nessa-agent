@@ -97,6 +97,7 @@ export type CallNotice =
     }
   | { readonly kind: "held"; readonly askId: string; readonly words: string }
   | { readonly kind: "sent"; readonly askId: string }
+  | { readonly kind: "not-sent"; readonly askId: string }
   | { readonly kind: "undone"; readonly askId: string }
 
 export function byVoice(decision: Pick<WaitingDecision, "page" | "ask">): boolean {

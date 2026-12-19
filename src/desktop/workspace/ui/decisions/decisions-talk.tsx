@@ -83,6 +83,7 @@ export function useTalkBridge({
   const heldAsk = useRef<{ readonly item: string; readonly askId: string } | undefined>(
     undefined,
   )
+  const sending = useRef<ReadonlyMap<string, string>>(new Map())
   const latest = useRef({ change, read, hold, unhold, onLater })
   latest.current = { change, read, hold, unhold, onLater }
   const live = callLive(state)
@@ -145,7 +146,10 @@ export function useTalkBridge({
       if (!text || !canSend(viewer, listed, decision.sessionId, decision.item))
         return "locked"
       quiet.current.hold = decision.item
-      if (hold(decision, text)) return "held"
+      if (hold(decision, text)) {
+        sending.current = new Map(sending.current).set(decision.item, act.askId)
+        return "held"
+      }
       quiet.current.hold = undefined
       return "locked"
     })
@@ -156,25 +160,54 @@ export function useTalkBridge({
     const was = heldAsk.current
     if (was && held?.item !== was.item) {
       heldAsk.current = undefined
-      const sent =
+      const going =
         viewer.answered.some((each) => each.item === was.item) ||
+        entryOf(viewer.going, was.item) !== undefined ||
         entryOf(viewer.messages, was.item) !== undefined ||
         Object.values(viewer.flights).includes(was.item)
-      const told = !sent && quiet.current.undo === was.item
+      const told = going || quiet.current.undo === was.item
       quiet.current.undo = undefined
-      if (source && live && !told)
-        source.tell({ kind: sent ? "sent" : "undone", askId: was.askId })
+      if (source && live && !told) source.tell({ kind: "undone", askId: was.askId })
     }
     if (!held || held.item === was?.item) return
     const askId = selectWaitingDecisions(store.getState()).find(
       (each) => each.item === held.item,
     )?.ask.askId
     heldAsk.current = askId ? { item: held.item, askId } : undefined
+    if (askId) sending.current = new Map(sending.current).set(held.item, askId)
     const told = quiet.current.hold === held.item
     quiet.current.hold = undefined
     if (source && live && askId && !told)
       source.tell({ kind: "held", askId, words: held.text })
-  }, [held, source, live, store, viewer.answered, viewer.messages, viewer.flights])
+  }, [
+    held,
+    source,
+    live,
+    store,
+    viewer.answered,
+    viewer.going,
+    viewer.messages,
+    viewer.flights,
+  ])
+
+  useEffect(() => {
+    const next = new Map(sending.current)
+    for (const [item, askId] of next) {
+      if (
+        held?.item === item ||
+        entryOf(viewer.going, item) !== undefined ||
+        Object.values(viewer.flights).includes(item)
+      )
+        continue
+      next.delete(item)
+      if (!source || !live) continue
+      if (viewer.answered.some((each) => each.item === item))
+        source.tell({ kind: "sent", askId })
+      else if (entryOf(viewer.failures, item) !== undefined)
+        source.tell({ kind: "not-sent", askId })
+    }
+    sending.current = next
+  }, [held, source, live, viewer.going, viewer.flights, viewer.answered, viewer.failures])
 
   const shownAsk = live ? front?.ask.askId : undefined
   const intro = live && front ? voiceIntro(front) : undefined
