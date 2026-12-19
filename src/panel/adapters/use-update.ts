@@ -91,6 +91,7 @@ export function useUpdate(): PanelUpdate {
   // apart from a failed attachment. A ref because `failed` may run before the
   // state it would otherwise read has been committed.
   const attached = React.useRef(false)
+  const offers = React.useRef(0)
 
   React.useEffect(
     () =>
@@ -100,10 +101,12 @@ export function useUpdate(): PanelUpdate {
         listeners: [
           (live) =>
             onUpdateAvailable((release) => {
+              offers.current += 1
               if (live()) report({ kind: "announced", release })
             }),
           (live) =>
             onUpdateWithdrawn(() => {
+              offers.current += 1
               if (live()) report({ kind: "withdrawn" })
             }),
           (live) =>
@@ -118,20 +121,15 @@ export function useUpdate(): PanelUpdate {
               // can find it. It is already on the host's stderr too.
               console.warn("[nessa] the update was not installed", reason)
               report({ kind: "failed" })
-              void availableUpdate().then(
-                (release) => {
-                  if (live() && release) report({ kind: "announced", release })
-                },
-                (error) =>
-                  console.error("[nessa] the offer could not be read again", error),
-              )
             }),
         ],
         // The host holds what it announced, so this finds an update from before
         // the listeners existed; anything later reaches one of them.
         ask: async (live) => {
+          const seen = offers.current
           const release = await availableUpdate()
-          if (live() && release) report({ kind: "announced", release })
+          if (live() && release && offers.current === seen)
+            report({ kind: "announced", release })
         },
         ready: () => {
           attached.current = true

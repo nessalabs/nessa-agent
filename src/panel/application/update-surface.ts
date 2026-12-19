@@ -41,6 +41,7 @@ export const UPDATE_TAB_ID = "nessa:update"
 export interface UpdateState {
   /** The release being shown, or `null` when there is nothing to show. */
   release: Release | null
+  offer: Release | null
   /** Versions dismissed during this launch, which are never offered again. */
   dismissed: readonly string[]
   /**
@@ -63,6 +64,7 @@ export interface UpdateState {
 /** No check has answered yet, which is also every launch that finds nothing. */
 export const noUpdate: UpdateState = {
   release: null,
+  offer: null,
   dismissed: [],
   stage: "quiet",
   downloaded: 0,
@@ -97,7 +99,8 @@ function dismissed(state: UpdateState, version: string): boolean {
  * version already dismissed — both are the same principle, that an update only
  * ever interrupts somebody once.
  */
-export function afterUpdate(state: UpdateState, event: UpdateEvent): UpdateState {
+export function afterUpdate(before: UpdateState, event: UpdateEvent): UpdateState {
+  const state = offered(before, event)
   switch (event.kind) {
     case "announced": {
       // A download in flight is already this update's whole presence on
@@ -139,7 +142,10 @@ export function afterUpdate(state: UpdateState, event: UpdateEvent): UpdateState
       // the tab on a running download still gets told it did not happen, and
       // the tab comes back carrying the retry.
       if (state.release === null) return state
-      return { ...state, stage: "failed" }
+      const failed: UpdateState = { ...state, stage: "failed" }
+      return state.offer === null
+        ? failed
+        : afterUpdate(failed, { kind: "announced", release: state.offer })
     }
     case "withdrawn": {
       if (state.stage !== "noticed") return state
@@ -161,6 +167,12 @@ export function afterUpdate(state: UpdateState, event: UpdateEvent): UpdateState
   }
   // No default: the switch is exhaustive over UpdateEvent, so a new kind is a
   // compiler error here rather than a silently ignored event.
+}
+
+function offered(state: UpdateState, event: UpdateEvent): UpdateState {
+  if (event.kind === "announced") return { ...state, offer: event.release }
+  if (event.kind === "withdrawn") return { ...state, offer: null }
+  return state
 }
 
 /**

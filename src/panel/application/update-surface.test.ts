@@ -417,3 +417,42 @@ describe("an offer the host withdraws", () => {
     expect(updateNotice(replaced)?.version).toBe("0.1.2")
   })
 })
+
+describe("an offer that changes while an install runs", () => {
+  const newer: Release = { from: "0.1.0", version: "0.1.2", notes: null }
+
+  it("offers the newer release when the install fails", () => {
+    const after = panel(
+      { kind: "announced", release: published },
+      { kind: "install" },
+      { kind: "announced", release: newer },
+      { kind: "failed" },
+    )
+
+    expect(updateTab(after)).toBeNull()
+    expect(updateNotice(after)?.version).toBe("0.1.2")
+  })
+
+  it("keeps the failed tab when the offer was withdrawn before the failure", () => {
+    const after = panel(
+      { kind: "announced", release: published },
+      { kind: "install" },
+      { kind: "announced", release: newer },
+      { kind: "withdrawn" },
+      { kind: "failed" },
+    )
+
+    expect(updateNotice(after)).toBeNull()
+    expect(updateTab(after)?.to).toBe("0.1.1")
+  })
+
+  it("keeps the failed tab when the same release is still on offer", () => {
+    const after = panel(
+      { kind: "announced", release: published },
+      { kind: "install" },
+      { kind: "failed" },
+    )
+
+    expect(updateTab(after)?.to).toBe("0.1.1")
+  })
+})

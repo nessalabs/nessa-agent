@@ -154,7 +154,7 @@ page.
 CodeRabbit's summary of that head raised two more. A retry kept on the page
 after Nessa was replaced asked for "the pending update" and could install a
 release the person never saw; the ask now names the version on screen and
-Nessa, which owns the offer, refuses any other (PANELAPP-010); after a failed or refused install the page reads the offer again from the panel's copy, so a newer release replaces the failed tab. The version is checked by the unit test, not the model. A panel from one
+Nessa, which owns the offer, refuses any other (PANELAPP-010); the page keeps the latest offer or withdrawal in every stage and a failed install falls back to that offer when it is another release, so a newer release replaces the failed tab. Codex found that an asynchronous re-read of the offer could bring back a withdrawn one; the page now follows the offer events in order and its catch-up read is dropped when an offer event overtook it. The version is checked by the unit test, not the model. A panel from one
 installation accepts a same-version Nessa from another: kept, because both run
 the same code, and accepting only its own installation would make two running
 copies take turns telling each other's panel to leave.
