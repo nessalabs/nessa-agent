@@ -9,7 +9,7 @@ edition = "2021"
 default-run = "nessa-app"
 # The lockfile pulls crates that need edition 2024 (icu_normalizer_data 2.x).
 # Packaged rustc 1.83 cannot build it; rustup's stable can.
-rust-version = "1.85"
+rust-version = "1.89"
 
 [build-dependencies]
 tauri-build = { version = "2", features = [] }
@@ -73,6 +73,7 @@ url = "2"
 # document through its own share sheet rather than a path somebody browsed to.
 [target.'cfg(not(any(target_os = "android", target_os = "ios")))'.dependencies]
 tauri-plugin-global-shortcut = "2"
+tauri-plugin-single-instance = "2"
 tauri-plugin-updater = "2"
 tauri-plugin-dialog = "2"
 # Installed apps: the host verifies a package again before an app window draws it.

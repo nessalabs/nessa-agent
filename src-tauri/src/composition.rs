@@ -200,6 +200,8 @@ impl HostDependencies {
         app: &AppHandle,
         stage: String,
         browser_commands: crate::preview_pane::BrowserCommands,
+        role: crate::app_link::Role,
+        place: crate::app_link::NessaPlace,
     ) -> Result<Self, StartupRefusal> {
         let config_root = local_data::config_root(app, &stage);
         let settings: Arc<dyn SettingsStore> = Arc::new(SettingsFile::at(config_root.clone()));
@@ -244,6 +246,10 @@ impl HostDependencies {
         let installed_apps = crate::installed_apps::native_installed_apps(
             app,
             &stage,
+            place
+                .folder
+                .as_deref()
+                .filter(|_| role.owns(crate::app_link::Duty::InstalledApps)),
             crate::installed_apps::GatewayPlace {
                 stage: service_configuration.stage().to_owned(),
                 data_dir: service_configuration
@@ -279,35 +285,33 @@ impl HostDependencies {
                 "startup log stayed in the default directory; the service namespace was not usable"
             );
         }
-        let credential_save_audit: Arc<dyn CredentialSaveAudit> = app
-            .path()
-            .app_config_dir()
-            .ok()
-            .and_then(|trusted_root| {
-                config_root.as_ref().and_then(|config_root| {
-                    config_root
-                        .strip_prefix(&trusted_root)
-                        .ok()
-                        .map(|relative| {
-                            Arc::new(FileCredentialSaveAudit::beneath(
-                                trusted_root,
-                                relative.join("agent-credential-audit"),
-                            )) as Arc<dyn CredentialSaveAudit>
-                        })
+        let credential_save_audit: Arc<dyn CredentialSaveAudit> =
+            crate::local_data::shared_config_dir(app)
+                .and_then(|trusted_root| {
+                    config_root.as_ref().and_then(|config_root| {
+                        config_root
+                            .strip_prefix(&trusted_root)
+                            .ok()
+                            .map(|relative| {
+                                Arc::new(FileCredentialSaveAudit::beneath(
+                                    trusted_root,
+                                    relative.join("agent-credential-audit"),
+                                )) as Arc<dyn CredentialSaveAudit>
+                            })
+                    })
                 })
-            })
-            .unwrap_or_else(|| Arc::new(UnavailableCredentialSaveAudit));
+                .unwrap_or_else(|| Arc::new(UnavailableCredentialSaveAudit));
         let linger = linger_offer(app, config_root.as_deref());
 
         // A development build has no staged runtime to register, exactly as
         // before: the branch is on the profile, not on whether a path exists.
-        let gateway = if cfg!(debug_assertions) {
+        let gateway = if cfg!(debug_assertions) || !role.owns(crate::app_link::Duty::Gateway) {
             None
         } else {
-            let runtime = app
-                .path()
-                .resource_dir()
-                .map_err(|error| StartupRefusal::Resources(error.to_string()))?
+            let runtime = place
+                .resources
+                .clone()
+                .map_err(StartupRefusal::Resources)?
                 .join("runtime");
             let clock = Arc::new(SystemMonotonicClock);
             let platform = gateway::infrastructure::platform_context(home)
@@ -367,9 +371,10 @@ impl HostDependencies {
                         .join(if cfg!(windows) { "nessa.exe" } else { "nessa" })
                 })
         } else {
-            app.path()
-                .resource_dir()
-                .map_err(|error| StartupRefusal::Resources(error.to_string()))?
+            place
+                .resources
+                .clone()
+                .map_err(StartupRefusal::Resources)?
                 .join("runtime")
                 .join(if cfg!(windows) { "nessa.exe" } else { "nessa" })
         };

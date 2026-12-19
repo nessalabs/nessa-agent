@@ -304,6 +304,7 @@ fn update_in(
     store: &dyn storage::Storage,
     change: impl FnOnce(&mut Settings),
 ) -> io::Result<Settings> {
+    let _turn = store.exclusive(path)?;
     let mut settings = match read_from(path, store) {
         Found::Settings(settings) => settings,
         Found::Absent => Settings::default(),
@@ -558,6 +559,22 @@ mod tests {
 
     /// The loss the defect actually caused: settings that are readable and not
     /// the defaults keep every key the change did not touch.
+    #[test]
+    fn every_update_reads_and_writes_inside_one_exclusive_turn() {
+        let path = PathBuf::from("settings.json");
+        let store = FakeStorage::default();
+        update_in(&path, &store, |settings| {
+            settings.stop_agents_on_quit = true
+        })
+        .unwrap();
+        assert_eq!(
+            store
+                .exclusive_turns
+                .load(std::sync::atomic::Ordering::SeqCst),
+            1
+        );
+    }
+
     #[test]
     fn an_update_keeps_the_keys_it_did_not_change() {
         let path = PathBuf::from("settings.json");

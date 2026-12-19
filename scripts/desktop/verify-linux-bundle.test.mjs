@@ -168,6 +168,7 @@ function fakeDpkgDeb({
   depends,
   matching = true,
   host = true,
+  panel = true,
   helper = true,
   listedHelper = true,
   calls = [],
@@ -178,6 +179,10 @@ function fakeDpkgDeb({
     if (host) {
       mkdirSync(join(args[2], "usr/bin"), { recursive: true })
       writeFileSync(join(args[2], "usr/bin/nessa-app-host"), "app host")
+    }
+    if (panel) {
+      mkdirSync(join(args[2], "usr/bin"), { recursive: true })
+      writeFileSync(join(args[2], "usr/bin/nessa-panel"), "panel")
     }
     const runtime = join(args[2], "usr/lib/Nessa/runtime")
     mkdirSync(runtime, { recursive: true })
@@ -252,6 +257,14 @@ test("a .deb is verified through dpkg-deb: its declarations, then its runtime", 
         run: fakeDpkgDeb({ depends, host: false }),
       }),
     /does not hold usr\/bin\/nessa-app-host/,
+  )
+  assert.throws(
+    () =>
+      verifyDeb("/out/Nessa_0.1.0_amd64.deb", {
+        productName: "Nessa",
+        run: fakeDpkgDeb({ depends, panel: false }),
+      }),
+    /does not hold usr\/bin\/nessa-panel/,
   )
   assert.throws(
     () =>

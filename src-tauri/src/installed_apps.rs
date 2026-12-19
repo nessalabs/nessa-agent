@@ -808,6 +808,7 @@ impl AppSystem for NativeAppSystem {
 pub fn native_installed_apps(
     app: &AppHandle,
     stage: &str,
+    nessa_folder: Option<&std::path::Path>,
     gateway: GatewayPlace,
 ) -> Option<Arc<InstalledApps>> {
     let paths = app.path();
@@ -817,6 +818,7 @@ pub fn native_installed_apps(
         &config,
         &paths.data_dir().ok()?,
         stage,
+        nessa_folder?,
     )
     .ok()?;
     let policy = match CedarAppDesktopPolicy::new() {

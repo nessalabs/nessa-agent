@@ -19,24 +19,6 @@
     },
     "windows": [
       {
-        "label": "main",
-        "dragDropEnabled": true,
-        "url": "index.html",
-        "title": "Nessa",
-        "width": 420,
-        "height": 900,
-        "minWidth": 420,
-        "minHeight": 320,
-        "resizable": true,
-        "transparent": true,
-        "decorations": false,
-        "shadow": false,
-        "alwaysOnTop": true,
-        "visibleOnAllWorkspaces": true,
-        "skipTaskbar": true,
-        "visible": false
-      },
-      {
         "label": "desktop",
         "url": "desktop.html",
         "title": "Nessa",
@@ -99,7 +81,10 @@
       "minimumSystemVersion": "14.0",
       "hardenedRuntime": true,
       "entitlements": "Entitlements.plist",
-      "infoPlist": "Info.plist"
+      "infoPlist": "Info.plist",
+      "files": {
+        "Library/LoginItems/Nessa Panel.app": "../target/panel-bundle/Nessa Panel.app"
+      }
     }
   }
 }

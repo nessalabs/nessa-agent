@@ -117,11 +117,14 @@ impl AppLaunchers {
 
     /// The launchers for this platform: `stage` keeps a development Nessa's
     /// apps apart from the shipped one's.
-    pub fn native(home: &Path, config: &Path, data: &Path, stage: &str) -> io::Result<Self> {
-        let host = std::env::current_exe()?
-            .parent()
-            .map(|folder| folder.join(format!("{APP_HOST}{}", std::env::consts::EXE_SUFFIX)))
-            .ok_or_else(|| io::Error::other("Nessa's executable has no folder"))?;
+    pub fn native(
+        home: &Path,
+        config: &Path,
+        data: &Path,
+        stage: &str,
+        nessa_folder: &Path,
+    ) -> io::Result<Self> {
+        let host = nessa_folder.join(format!("{APP_HOST}{}", std::env::consts::EXE_SUFFIX));
         let scope = (stage != "prod").then_some(stage);
         let launchers = if cfg!(target_os = "macos") {
             let folder = match scope {

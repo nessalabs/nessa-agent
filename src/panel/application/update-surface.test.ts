@@ -375,3 +375,84 @@ describe("what the release published", () => {
     expect(updateTab(after)?.notes.points).toEqual(["Less waiting"])
   })
 })
+
+describe("an offer the host withdraws", () => {
+  it("takes the notice down and offers it again when Nessa comes back", () => {
+    const withdrawn = panel(
+      { kind: "announced", release: published },
+      { kind: "withdrawn" },
+    )
+
+    expect(updateNotice(withdrawn)).toBeNull()
+    expect(
+      updateNotice(afterUpdate(withdrawn, { kind: "announced", release: published }))
+        ?.version,
+    ).toBe("0.1.1")
+  })
+
+  it("leaves a download in flight to its own answer", () => {
+    const downloading = panel(
+      { kind: "announced", release: published },
+      { kind: "install" },
+      { kind: "withdrawn" },
+    )
+
+    expect(updateTab(downloading)).not.toBeNull()
+  })
+
+  it("lets a newer offer replace a failed one, and keeps the failed one against itself", () => {
+    const failed = panel(
+      { kind: "announced", release: published },
+      { kind: "install" },
+      { kind: "failed" },
+      { kind: "withdrawn" },
+    )
+    const newer: Release = { from: "0.1.0", version: "0.1.2", notes: null }
+
+    expect(
+      updateTab(afterUpdate(failed, { kind: "announced", release: published })),
+    ).not.toBeNull()
+    const replaced = afterUpdate(failed, { kind: "announced", release: newer })
+    expect(updateTab(replaced)).toBeNull()
+    expect(updateNotice(replaced)?.version).toBe("0.1.2")
+  })
+})
+
+describe("an offer that changes while an install runs", () => {
+  const newer: Release = { from: "0.1.0", version: "0.1.2", notes: null }
+
+  it("offers the newer release when the install fails", () => {
+    const after = panel(
+      { kind: "announced", release: published },
+      { kind: "install" },
+      { kind: "announced", release: newer },
+      { kind: "failed" },
+    )
+
+    expect(updateTab(after)).toBeNull()
+    expect(updateNotice(after)?.version).toBe("0.1.2")
+  })
+
+  it("keeps the failed tab when the offer was withdrawn before the failure", () => {
+    const after = panel(
+      { kind: "announced", release: published },
+      { kind: "install" },
+      { kind: "announced", release: newer },
+      { kind: "withdrawn" },
+      { kind: "failed" },
+    )
+
+    expect(updateNotice(after)).toBeNull()
+    expect(updateTab(after)?.to).toBe("0.1.1")
+  })
+
+  it("keeps the failed tab when the same release is still on offer", () => {
+    const after = panel(
+      { kind: "announced", release: published },
+      { kind: "install" },
+      { kind: "failed" },
+    )
+
+    expect(updateTab(after)?.to).toBe("0.1.1")
+  })
+})

@@ -12,6 +12,7 @@ const MAX_SETTINGS_BYTES: u64 = 64 * 1024;
 pub(crate) trait Storage: Send + Sync {
     fn read(&self, path: &Path) -> io::Result<String>;
     fn write(&self, path: &Path, bytes: &[u8]) -> io::Result<()>;
+    fn exclusive(&self, path: &Path) -> io::Result<Option<std::fs::File>>;
 }
 
 /// The real adapter. Built by [`FileStorage::repairing`] it makes one repair
@@ -28,6 +29,27 @@ impl FileStorage {
         Self {
             repair: Some(SharedReadRepair::recording_in(config_root.join(RECORDS))),
         }
+    }
+
+    fn repair_folder(&self, folder: &Path) {
+        let Some(repair) = &self.repair else {
+            return;
+        };
+        #[cfg(unix)]
+        {
+            match repair.repair(folder, SharedReadKind::Directory) {
+                Ok(_) => {}
+                Err(error)
+                    if error.kind() == io::ErrorKind::NotFound
+                        || nessa_local_storage::is_unsafe_file(&error) => {}
+                Err(error) => eprintln!(
+                    "[nessa] could not make {} private: {error}",
+                    folder.display()
+                ),
+            }
+        }
+        #[cfg(not(unix))]
+        let _ = (repair, folder);
     }
 
     fn read_private(path: &Path) -> io::Result<String> {
@@ -52,18 +74,8 @@ impl Storage for FileStorage {
         // Reading never depended on the folder, so a folder that cannot be made
         // private is left as it was, silently: that is its steady state, and
         // writing still refuses it. Only an unexpected failure is worth a line.
-        #[cfg(unix)]
         if let Some(folder) = path.parent() {
-            match repair.repair(folder, SharedReadKind::Directory) {
-                Ok(_) => {}
-                Err(error)
-                    if error.kind() == io::ErrorKind::NotFound
-                        || nessa_local_storage::is_unsafe_file(&error) => {}
-                Err(error) => eprintln!(
-                    "[nessa] could not make {} private: {error}",
-                    folder.display()
-                ),
-            }
+            self.repair_folder(folder);
         }
         match Self::read_private(path) {
             Err(refused) if nessa_local_storage::is_unsafe_file(&refused) => {
@@ -95,6 +107,22 @@ impl Storage for FileStorage {
         temporary.persist(path)?;
         nessa_local_storage::sync_directory(parent)
     }
+
+    fn exclusive(&self, path: &Path) -> io::Result<Option<std::fs::File>> {
+        let parent = path.parent().ok_or_else(|| {
+            io::Error::new(io::ErrorKind::InvalidInput, "settings path has no parent")
+        })?;
+        self.repair_folder(parent);
+        nessa_local_storage::create_directory(parent)?;
+        let mut name = path.file_name().unwrap_or_default().to_os_string();
+        name.push(".lock");
+        let lock = nessa_local_storage::open(
+            &parent.join(name),
+            nessa_local_storage::OpenMode::OpenOrCreate,
+        )?;
+        lock.lock()?;
+        Ok(Some(lock))
+    }
 }
 
 /// The whole settings file, in a map, with either effect made to fail on demand.
@@ -113,6 +141,7 @@ pub(crate) struct MemoryStorage {
     pub(crate) read_error: std::sync::Mutex<Option<io::ErrorKind>>,
     /// Consumed by the next write, the same way.
     pub(crate) write_error: std::sync::Mutex<Option<io::ErrorKind>>,
+    pub(crate) exclusive_turns: std::sync::atomic::AtomicUsize,
 }
 
 #[cfg(test)]
@@ -154,6 +183,12 @@ impl Storage for MemoryStorage {
         self.put(path, bytes);
         Ok(())
     }
+
+    fn exclusive(&self, _path: &Path) -> io::Result<Option<std::fs::File>> {
+        self.exclusive_turns
+            .fetch_add(1, std::sync::atomic::Ordering::SeqCst);
+        Ok(None)
+    }
 }
 
 #[cfg(all(test, unix))]
@@ -171,6 +206,22 @@ mod tests {
         ));
         nessa_local_storage::create_directory(&path).unwrap();
         path
+    }
+
+    #[test]
+    fn a_second_writer_waits_for_the_first_turn_to_end() {
+        let root = temporary_directory("turns");
+        let path = root.join("settings.json");
+        let first = FileStorage::default().exclusive(&path).unwrap().unwrap();
+        let rival = nessa_local_storage::open(
+            &root.join("settings.json.lock"),
+            nessa_local_storage::OpenMode::OpenOrCreate,
+        )
+        .unwrap();
+        assert!(rival.try_lock().is_err());
+        drop(first);
+        assert!(rival.try_lock().is_ok());
+        std::fs::remove_dir_all(root).unwrap();
     }
 
     #[test]
@@ -231,6 +282,25 @@ mod tests {
             &storage.read(&path).unwrap_err()
         ));
         assert_eq!(mode_of(&path), 0o664);
+    }
+
+    #[test]
+    fn an_update_repairs_a_shared_read_folder_before_taking_its_turn() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let config = root.path().join("so.nessa.app");
+        std::fs::create_dir(&config).unwrap();
+        std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = config.join("settings.json");
+        assert!(FileStorage::default().exclusive(&path).is_err());
+
+        let turn = FileStorage::repairing(&config).exclusive(&path).unwrap();
+
+        assert!(turn.is_some());
+        assert_eq!(
+            std::fs::metadata(&config).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
     }
 
     /// A folder others can write is not repairable, and reading never needed

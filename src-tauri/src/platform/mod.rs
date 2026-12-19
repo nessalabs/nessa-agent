@@ -44,14 +44,7 @@ pub trait Host: Send + Sync {
     /// Process-wide toolkit prep. Runs before Tauri (and GTK) start.
     fn prepare(&self) {}
 
-    /// App-level policy — Dock accessory, activation, anything that is not a
-    /// window yet.
-    fn configure_app(&self, _app: &AppHandle) {}
-
-    /// Whether the app shows in the Dock and the app switcher. Nessa does while
-    /// the desktop window is open and goes back to living in the menu bar when
-    /// it closes; hosts with no such distinction ignore it.
-    fn set_dock_presence(&self, _app: &AppHandle, _shown: bool) {}
+    fn configure_app(&self, _app: &AppHandle, _in_dock: bool) {}
 
     /// Shape a window into a screen-covering overlay: its level, its frame, and
     /// which Spaces it joins. Setup uses this — it dims what is behind it, and a

@@ -186,7 +186,6 @@ pub(crate) fn allow_exit(app: &AppHandle) -> bool {
         .is_none_or(|offer| offer.try_close())
 }
 
-#[cfg(any(target_os = "macos", test))]
 pub fn present_on_open(
     startup: Option<&HostStartup>,
     show_refusal: impl FnOnce(),
@@ -237,9 +236,17 @@ pub fn quit_nessa(app: AppHandle) {
 /// tray, no shortcut, because each of them needs what setup could not build.
 /// Without a tray the panel has to be findable, so it joins the taskbar.
 pub fn show_refusal(app: &AppHandle) {
-    let Some(window) = app.get_webview_window(crate::panel::MAIN_WINDOW) else {
-        crate::host_log::error("no panel to show the startup refusal in");
-        return;
+    let window = match app.get_webview_window(crate::panel::MAIN_WINDOW) {
+        Some(window) => window,
+        None => match refusal_window(app) {
+            Ok(window) => window,
+            Err(error) => {
+                crate::host_log::error(format!(
+                    "no window to show the startup refusal in: {error}"
+                ));
+                return;
+            }
+        },
     };
     let shown = window
         .set_skip_taskbar(false)
@@ -250,6 +257,19 @@ pub fn show_refusal(app: &AppHandle) {
     } else {
         crate::host_log::window_shown(crate::panel::MAIN_WINDOW);
     }
+}
+
+fn refusal_window(app: &AppHandle) -> tauri::Result<tauri::WebviewWindow> {
+    tauri::WebviewWindowBuilder::new(
+        app,
+        crate::panel::MAIN_WINDOW,
+        tauri::WebviewUrl::App("index.html".into()),
+    )
+    .title("Nessa")
+    .inner_size(420.0, 900.0)
+    .center()
+    .visible(false)
+    .build()
 }
 
 #[cfg(test)]

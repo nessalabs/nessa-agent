@@ -47,6 +47,10 @@ test("a module's file sits beside its declaration, or in the folder it names", (
     "src/gateway.rs",
     "src/gateway/mod.rs",
   ])
+  assert.deepEqual(modulePaths("src/lib.rs", "roles"), [
+    "src/roles.rs",
+    "src/roles/mod.rs",
+  ])
   assert.deepEqual(modulePaths("src/gateway.rs", "macos"), [
     "src/gateway/macos.rs",
     "src/gateway/macos/mod.rs",

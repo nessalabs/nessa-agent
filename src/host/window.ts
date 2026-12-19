@@ -61,6 +61,7 @@ const HOST_EVENTS = {
   updateAvailable: "nessa://update-available",
   updateProgress: "nessa://update-progress",
   updateFailed: "nessa://update-failed",
+  updateWithdrawn: "nessa://update-withdrawn",
   linkNotOpened: "nessa://link-not-opened",
   attachmentDropped: "nessa://attachment-dropped",
   attachmentDragging: "nessa://attachment-dragging",
@@ -558,6 +559,12 @@ export async function onUpdateAvailable(handler: (release: Release) => void) {
   return listen<Release>(HOST_EVENTS.updateAvailable, ({ payload }) => handler(payload))
 }
 
+export async function onUpdateWithdrawn(handler: () => void) {
+  if (!inTauri) return () => undefined
+  const { listen } = await import("@tauri-apps/api/event")
+  return listen(HOST_EVENTS.updateWithdrawn, () => handler())
+}
+
 /** Subscribes to the progress of the download this panel asked for. */
 export async function onUpdateProgress(handler: (progress: Downloaded) => void) {
   if (!inTauri) return () => undefined
@@ -584,10 +591,10 @@ export async function onUpdateFailed(handler: (reason: string) => void) {
  * only asks. Progress and refusal come back as events; success comes back as
  * the app restarting.
  */
-export async function installUpdate(): Promise<void> {
+export async function installUpdate(version: string): Promise<void> {
   if (!inTauri) return
   const { invoke } = await import("@tauri-apps/api/core")
-  await invoke("install_update")
+  await invoke("install_update", { version })
 }
 
 /** One file the person chose in the host's picker. Matches `attachments::ChosenFile`. */
