@@ -75,17 +75,13 @@ function observeWith(planFn) {
 }
 
 function brokenKeepsDuplicates(wanted, sent, gatewayKey) {
-  const wants = new Set(wanted.map((subject) => `${subject.kind}:${subject.id}`))
   const kept = new Set()
-  const withdraw = []
   for (const offer of sent) {
     if (offer.gatewayKey !== gatewayKey) continue
-    const subjectKey = `${offer.subject.kind}:${offer.subject.id}`
-    if (!wants.has(subjectKey)) withdraw.push(offer.offerId)
-    else kept.add(subjectKey)
+    kept.add(`${offer.subject.kind}:${offer.subject.id}`)
   }
   const post = wanted.filter((subject) => !kept.has(`${subject.kind}:${subject.id}`))
-  return { post, withdraw }
+  return { post, withdraw: [] }
 }
 
 export const orgOfferKeeperReplay = {

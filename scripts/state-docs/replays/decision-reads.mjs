@@ -13,6 +13,14 @@ function decisionsFor(read) {
 }
 
 function findTransition(prev, next, targetOutcome) {
+  if (Array.isArray(next.outcome)) {
+    for (let i = 0; i < next.outcome.length; i += 1) {
+      if (prev.outcome[i] === "pending" && next.outcome[i] === targetOutcome) {
+        return i + 1
+      }
+    }
+    return undefined
+  }
   for (const key of Object.keys(next.outcome)) {
     if (prev.outcome[key] === "pending" && next.outcome[key] === targetOutcome) {
       return Number.parseInt(key, 10)

@@ -3,7 +3,7 @@ import { spawn } from "node:child_process"
 import { existsSync } from "node:fs"
 import { mkdtemp, readdir, readFile, rm, writeFile } from "node:fs/promises"
 import { tmpdir } from "node:os"
-import { dirname, join, resolve } from "node:path"
+import { basename, dirname, join, resolve } from "node:path"
 import { fileURLToPath, pathToFileURL } from "node:url"
 
 const USAGE =
@@ -74,7 +74,8 @@ function tokenizeTla(input) {
       two === ":>" ||
       two === "@@" ||
       two === "/\\" ||
-      two === "=="
+      two === "==" ||
+      two === ".."
     ) {
       tokens.push({ kind: "op", value: two })
       index += 2
@@ -172,8 +173,19 @@ function createParser(tokens) {
   function parseValue() {
     const token = peek()
     if (!token) throw new Error("Unexpected end of TLA+ value")
-    if (token.kind === "string" || token.kind === "number") {
+    if (token.kind === "string") {
       next()
+      return token.value
+    }
+    if (token.kind === "number") {
+      next()
+      if (peek()?.kind === "op" && peek().value === "..") {
+        next()
+        const hi = expect("number").value
+        const items = []
+        for (let i = token.value; i <= hi; i += 1) items.push(i)
+        return items
+      }
       return token.value
     }
     if (token.kind === "ident") {
@@ -440,8 +452,16 @@ export async function simulateTraces({
   const metaDir = join(workDir, "meta")
 
   try {
+    let tlcSpec = resolvedSpec
+    const specText = await readFile(resolvedSpec, "utf8")
+    const moduleMatch = /^----+\s+MODULE\s+([A-Za-z0-9_]+)\s+----+/m.exec(specText)
+    if (moduleMatch && moduleMatch[1] !== basename(resolvedSpec, ".tla")) {
+      tlcSpec = join(workDir, `${moduleMatch[1]}.tla`)
+      await writeFile(tlcSpec, specText, "utf8")
+    }
     const args = [
       "-XX:+UseParallelGC",
+      `-DTLA-Library=${dirname(resolvedSpec)}`,
       "-cp",
       resolvedRuntime.tlcJar,
       "tlc2.TLC",
@@ -459,7 +479,7 @@ export async function simulateTraces({
       String(seed),
       "-config",
       resolvedConfig,
-      resolvedSpec,
+      tlcSpec,
     ]
     const result = await runCommand(resolvedRuntime.javaBin, args, {
       cwd: dirname(resolvedSpec),

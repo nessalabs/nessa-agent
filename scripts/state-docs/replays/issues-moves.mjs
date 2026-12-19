@@ -16,6 +16,10 @@ const SPEC = "docs/state/tla/services/desktop/workspace/IssuesMoves.tla"
 const CONFIG = "docs/state/tla/services/desktop/workspace/IssuesMoves.cfg"
 const INCARNATION = "inc-1"
 
+function atIssue(fn, issue) {
+  return Array.isArray(fn) ? fn[issue - 1] : fn[String(issue)]
+}
+
 function makeCard(issueId, version) {
   return {
     issueId,
@@ -106,11 +110,11 @@ function stepWith(ops) {
     }
 
     if (
-      next.held["1"] !== prev.held["1"] ||
-      next.held["2"] !== prev.held["2"] ||
+      atIssue(next.held, 1) !== atIssue(prev.held, 1) ||
+      atIssue(next.held, 2) !== atIssue(prev.held, 2) ||
       (next.detail === prev.detail && next.dreads.length > prev.dreads.length)
     ) {
-      const version = next.ver["1"]
+      const version = atIssue(next.ver, 1)
       const copy = ops.frameArrived(impl.copy, {
         feed: impl.copy.feed,
         after: impl.copy.cursor,
@@ -146,13 +150,16 @@ function brokenMoveSettledOverwritesNewer(copy, answer) {
     ? copy.pending[answer.issueId]
     : undefined
   if (waiting?.requestId !== answer.requestId) return copy
-  const { [answer.issueId]: _settled, ...pending } = copy.pending
-  if (!answer.issue) return { ...copy, pending }
+  if (!answer.issue) return copy
   return {
     ...copy,
-    pending,
     held: { ...copy.held, [answer.issue.issueId]: answer.issue },
   }
+}
+
+function brokenFeedDownKeepsPending(copy, event) {
+  const down = feedDown(copy, event)
+  return { ...down, pending: copy.pending }
 }
 
 export const issuesMovesReplay = {
@@ -188,8 +195,8 @@ export const issuesMovesReplay = {
   expect: (tla) => ({
     phase: tla.phase,
     held: {
-      1: Math.max(tla.held["1"], tla.detail),
-      2: tla.held["2"],
+      1: Math.max(atIssue(tla.held, 1), tla.detail),
+      2: atIssue(tla.held, 2),
     },
     overlay: [...tla.overlay].sort((a, b) => a - b),
     detail: tla.detail,
@@ -198,9 +205,9 @@ export const issuesMovesReplay = {
     {
       name: "move-answer-overwrites-newer-held",
       description:
-        "Replaces held card unconditionally on move settlement instead of keeping the newer changeSeq (breaks NeverBackwards).",
+        "Replaces held card unconditionally on move settlement and leaves pending overlays uncleared (breaks NeverBackwards and OverlayHasRequest).",
       step: stepWith({
-        feedDown,
+        feedDown: brokenFeedDownKeepsPending,
         frameArrived,
         moveSent,
         moveSettled: brokenMoveSettledOverwritesNewer,
