@@ -337,6 +337,14 @@ it("[DSCR-001|test|talk-through] the call opening a decision from the Overview b
   await act(async () => settle(10))
   expect(answer).toBe("opened")
   expect(find("[data-decisions-decide]").dataset.decisionsDecide).toBe("two")
+  await click("[data-decisions-accept-all]")
+  expect(document.querySelector("[data-decisions-decide]")).toBeNull()
+  await act(async () => {
+    answer = call.act({ kind: "open", askId: "one" })
+  })
+  await act(async () => settle(10))
+  expect(answer).toBe("opened")
+  expect(find("[data-decisions-decide]").dataset.decisionsDecide).toBe("one")
 })
 
 it("[DSCR-001|test|talk-through] closing Decisions ends its call, so a later chat call is the only one", async () => {

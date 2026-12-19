@@ -149,9 +149,11 @@ export default function DecisionsSurface({
     else close()
   }
   const goTo = (askId: string) => {
+    const { after } = change({ type: "go", askId, listed })
+    if (after.front !== askId) return false
     setAccepting(false)
     setPlace("queue")
-    change({ type: "go", askId, listed })
+    return true
   }
   useTalkBridge({ front: overview ? undefined : decision, onLater: later, onOpen: goTo })
   const against = insights
@@ -436,12 +438,7 @@ export default function DecisionsSurface({
               <DecisionsOverview
                 projectId={project}
                 onProject={chooseProject}
-                onAnswer={(askId) => {
-                  const { after } = change({ type: "go", askId, listed })
-                  if (after.front !== askId) return false
-                  setPlace("queue")
-                  return true
-                }}
+                onAnswer={goTo}
               />
             ) : accepting ? (
               <AcceptAll

@@ -76,7 +76,7 @@ export function useTalkBridge({
 }: {
   front: WaitingDecision | undefined
   onLater: (askId: string) => void
-  onOpen: (askId: string) => void
+  onOpen: (askId: string) => boolean
 }) {
   const source = useCallSource()
   const state = useCallState()
@@ -122,8 +122,7 @@ export function useTalkBridge({
       const decision = listed.find((each) => each.ask.askId === act.askId)
       if (!decision) return "gone"
       if (act.kind === "open") {
-        onOpen(act.askId)
-        return "opened"
+        return onOpen(act.askId) ? "opened" : "gone"
       }
       if (act.kind === "later") {
         onLater(act.askId)
