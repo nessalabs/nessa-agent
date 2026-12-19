@@ -5122,7 +5122,15 @@
         },
         "plan": {
           "$ref": "#/$defs/ConversationAgentPlan",
-          "description": "The agent's plan, as its newest accepted update_plan call on the nessa-agents server set it, however long ago. Those calls stay listed in tools (every tool part has its row); a reader draws them as this plan, not as steps. Sent whole, never given up for the view's size. Absent when the newest accepted call cleared the plan, when the plan is finished and a later turn the person started has begun, or before any."
+          "description": "The plan the person is following now: the agent's newest accepted update_plan call on the nessa-agents server, while no later turn the person started has begun and it is not finished with nothing from its turn on running. Those calls stay listed in tools (every tool part has its row); a reader draws them as plans, not as steps. Sent whole, never given up for the view's size. Absent when the newest accepted call cleared the plan, when a later turn the person started has begun, when it is finished and nothing from its turn on runs, or before any."
+        },
+        "plans": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationAgentPlan"
+          },
+          "maxItems": 128,
+          "description": "Each listed turn's last accepted plan, in the order the turns are listed: the plan as that turn's agent left it, whatever came after. A turn that never set one, or whose last call cleared it, has none. A turn given up for the view's size takes its plan with it. Absent when no listed turn has one."
         },
         "capabilities": {
           "$ref": "#/$defs/ConversationCapabilities",
@@ -5133,12 +5141,12 @@
           "description": "Current provider attachment lifecycle."
         },
         "truncated": {
-          "x-continues": "messages tools notes",
+          "x-continues": "messages tools notes plans",
           "type": "boolean",
           "description": "Something no read gives back was omitted to bound this response: a gap between the turns listed, notes, artifacts, or whole interactions; interactionViewError explains omitted actionable units. Older turns that only come before the first one listed are earlier instead."
         },
         "earlier": {
-          "x-continues": "messages tools",
+          "x-continues": "messages tools plans",
           "type": "boolean",
           "description": "Turns, or the start of the first turn listed, came before what this view lists. They are read with conversation.readEarlier, before the first message's start."
         },
@@ -5990,13 +5998,21 @@
           "maxItems": 256,
           "description": "The fork the conversation began as, with its copied turns, on the page that reaches the start; empty otherwise."
         },
+        "plans": {
+          "type": "array",
+          "items": {
+            "$ref": "#/$defs/ConversationAgentPlan"
+          },
+          "maxItems": 128,
+          "description": "Each listed turn's last accepted plan, as a view's plans says. Absent when no listed turn has one."
+        },
         "more": {
-          "x-continues": "messages tools handoffs",
+          "x-continues": "messages tools handoffs plans",
           "type": "boolean",
           "description": "Something comes before the first message's start (after the after point, when one was given)."
         },
         "truncated": {
-          "x-continues": "messages tools",
+          "x-continues": "messages tools plans",
           "type": "boolean",
           "description": "The page left out something no read gives back, as a view's truncated says."
         }

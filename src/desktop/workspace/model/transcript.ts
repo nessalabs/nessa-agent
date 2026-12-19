@@ -71,7 +71,6 @@ export type Part =
       )[]
     }
   | StepPart
-  | { readonly kind: "plan"; readonly executionId: string }
   | { readonly kind: "code"; readonly code: string }
   | { readonly kind: "list"; readonly items: readonly string[] }
   /**
@@ -258,6 +257,7 @@ export interface TurnMessage {
    * (`ui/transcript/tool-steps.tsx`).
    */
   readonly working?: true
+  readonly plan?: string
   /**
    * Set on the person's message while the source holds it waiting, not yet
    * a turn (no agent free for it, say). Absent once it is one.
@@ -565,8 +565,8 @@ export interface Activity {
 
 export interface Transcript {
   readonly modelControl?: ModelControl
-  /** The agent's plan, as the gateway read it from its newest accepted `update_plan` call. */
   readonly plan?: AgentPlan
+  readonly plans?: readonly AgentPlan[]
   readonly sessionId: string
   readonly messages: readonly Message[]
   readonly activity: Activity | null

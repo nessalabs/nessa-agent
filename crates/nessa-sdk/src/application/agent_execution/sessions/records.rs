@@ -309,8 +309,8 @@ pub(super) enum ChangeUndo {
     Handoff(Option<Box<SwitchUndo>>),
     /// A turn's outcome appended.
     TurnOutcome,
-    /// The plan a newer one replaced.
-    Plan(Option<super::PlanRecord>),
+    /// What a newer plan replaced.
+    Plan(super::plans::PlanFold),
 }
 
 /// What a switch replaced in the snapshot's header.
@@ -577,6 +577,7 @@ impl continuation::Continuation {
                     notes: Vec::new(),
                     handoffs: Vec::new(),
                     plan: None,
+                    earlier_plans: Vec::new(),
                     turn_outcomes: Vec::new(),
                     unreleased: Vec::new(),
                     comments_owed: Vec::new(),
@@ -1195,7 +1196,10 @@ impl continuation::Continuation {
                     .as_mut()
                     .ok_or_else(|| corrupt("plan record precedes session open"))?;
                 super::plans::admit_saved(snapshot, |turn| positions.contains_key(turn), record)?;
-                undo.push(ChangeUndo::Plan(snapshot.plan.replace(record.clone())));
+                undo.push(ChangeUndo::Plan(super::plans::fold(
+                    snapshot,
+                    record.clone(),
+                )));
             }
             SessionChange::TurnOutcome(record) => {
                 let snapshot = candidate
@@ -1498,8 +1502,8 @@ impl continuation::Continuation {
             ChangeUndo::NoteRetired(index) => {
                 self.snapshot.as_mut().expect("open").notes[index].retired = None;
             }
-            ChangeUndo::Plan(previous) => {
-                self.snapshot.as_mut().expect("open").plan = previous;
+            ChangeUndo::Plan(fold) => {
+                super::plans::unfold(self.snapshot.as_mut().expect("open"), fold);
             }
             ChangeUndo::TurnOutcome => {
                 self.snapshot

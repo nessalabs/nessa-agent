@@ -1986,8 +1986,10 @@ export interface ConversationView {
   permissions: ConversationReviewEntry[]
   /** Recent tool states. */
   tools: ConversationTool[]
-  /** The agent's plan, as its newest accepted update_plan call on the nessa-agents server set it, however long ago. Those calls stay listed in tools (every tool part has its row); a reader draws them as this plan, not as steps. Sent whole, never given up for the view's size. Absent when the newest accepted call cleared the plan, when the plan is finished and a later turn the person started has begun, or before any. */
+  /** The plan the person is following now: the agent's newest accepted update_plan call on the nessa-agents server, while no later turn the person started has begun and it is not finished with nothing from its turn on running. Those calls stay listed in tools (every tool part has its row); a reader draws them as plans, not as steps. Sent whole, never given up for the view's size. Absent when the newest accepted call cleared the plan, when a later turn the person started has begun, when it is finished and nothing from its turn on runs, or before any. */
   plan?: ConversationAgentPlan
+  /** Each listed turn's last accepted plan, in the order the turns are listed: the plan as that turn's agent left it, whatever came after. A turn that never set one, or whose last call cleared it, has none. A turn given up for the view's size takes its plan with it. Absent when no listed turn has one. */
+  plans?: ConversationAgentPlan[]
   /** Agent operation support. */
   capabilities: ConversationCapabilities
   /** Current provider attachment lifecycle. */
@@ -2281,6 +2283,8 @@ export interface ConversationEarlier {
   tools: ConversationTool[]
   /** The fork the conversation began as, with its copied turns, on the page that reaches the start; empty otherwise. */
   handoffs: ConversationHandoff[]
+  /** Each listed turn's last accepted plan, as a view's plans says. Absent when no listed turn has one. */
+  plans?: ConversationAgentPlan[]
   /** Something comes before the first message's start (after the after point, when one was given). */
   more: boolean
   /** The page left out something no read gives back, as a view's truncated says. */

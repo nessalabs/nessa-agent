@@ -203,6 +203,40 @@ describe("earlier turns", () => {
     expect(withPage(held, page([turn("x", 1, ["other"])], true), shown)).toBeUndefined()
   })
 
+  it("keeps the plan of each turn it holds, from a page or the frame before, beside the view's own", () => {
+    const plan = (executionId: string) => ({
+      version: `${executionId}/1`,
+      executionId,
+      steps: [{ text: `plan of ${executionId}`, status: "done" as const }],
+      running: false,
+    })
+    const previous = view(conversationId, {
+      earlier: true,
+      messages: [turn("e", 4, ["five"]), turn("f", 5, ["six"])],
+      plans: [plan("e"), plan("f")],
+    })
+    const next = view(conversationId, {
+      earlier: true,
+      messages: [turn("f", 5, ["six"]), turn("g", 6, ["seven"])],
+      plans: [plan("f")],
+    })
+    const read = withPage(
+      noTurns,
+      {
+        ...page([turn("b", 1, ["two"]), turn("c", 2, ["three"])], true),
+        plans: [plan("b")],
+      },
+      previous,
+    )!
+    const held = absorbed(read, previous, next)
+    expect([...(held.plans?.keys() ?? [])].sort()).toEqual(["b", "e"])
+    expect(withEarlier(next, held).plans?.map((each) => each.executionId)).toEqual([
+      "b",
+      "e",
+      "f",
+    ])
+  })
+
   it("keeps the turns a view moved on from as the frame before drew them", () => {
     const previous = view(conversationId, {
       earlier: true,

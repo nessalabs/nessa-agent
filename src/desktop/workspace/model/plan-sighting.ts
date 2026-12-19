@@ -1,4 +1,6 @@
-export type PlanSeen = "unknown" | "seen" | "away"
+export type PlanPlace = "seen" | "near" | "far"
+
+export type PlanSeen = "unknown" | PlanPlace
 
 export type PlanSighting =
   { readonly card: null } | { readonly card: number; readonly seen: PlanSeen }
@@ -6,7 +8,9 @@ export type PlanSighting =
 export type PlanSightingEvent =
   | { readonly kind: "drawn"; readonly card: number }
   | { readonly kind: "gone"; readonly card: number }
-  | { readonly kind: "observed"; readonly card: number; readonly inView: boolean }
+  | { readonly kind: "observed"; readonly card: number; readonly place: PlanPlace }
+
+export type PlanPillAction = "hidden" | "scroll" | "float"
 
 export const noSighting: PlanSighting = Object.freeze({ card: null })
 
@@ -17,12 +21,19 @@ export function sightPlan(state: PlanSighting, event: PlanSightingEvent): PlanSi
     case "gone":
       return state.card === event.card ? noSighting : state
     case "observed":
-      return state.card === event.card
-        ? { card: event.card, seen: event.inView ? "seen" : "away" }
-        : state
+      return state.card === event.card ? { card: event.card, seen: event.place } : state
   }
 }
 
-export function planPillShows(sighting: PlanSighting): boolean {
-  return sighting.card === null || sighting.seen === "away"
+export function planPillAction(sighting: PlanSighting): PlanPillAction {
+  if (sighting.card === null) return "float"
+  switch (sighting.seen) {
+    case "unknown":
+    case "seen":
+      return "hidden"
+    case "near":
+      return "scroll"
+    case "far":
+      return "float"
+  }
 }

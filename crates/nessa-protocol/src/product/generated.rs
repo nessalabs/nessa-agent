@@ -2159,6 +2159,8 @@ pub struct ConversationView {
     pub tools: Vec<ConversationTool>,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub plan: Option<ConversationAgentPlan>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plans: Option<Vec<ConversationAgentPlan>>,
     pub capabilities: ConversationCapabilities,
     pub lifecycle: ConversationLifecycle,
     pub truncated: bool,
@@ -2396,6 +2398,8 @@ pub struct ConversationEarlier {
     pub messages: Vec<ConversationMessage>,
     pub tools: Vec<ConversationTool>,
     pub handoffs: Vec<ConversationHandoff>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub plans: Option<Vec<ConversationAgentPlan>>,
     pub more: bool,
     pub truncated: bool,
 }

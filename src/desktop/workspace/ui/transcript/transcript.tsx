@@ -32,7 +32,7 @@ import {
 } from "../../adapters/store/remembered-session"
 import { ProviderSignIn } from "./provider-sign-in"
 import { OpeningRefused } from "./opening-refused"
-import { useTravelToPlan } from "./plan-in-chat"
+import { PlanInChat, useTravelToPlan } from "./plan-in-chat"
 import { ApprovalCard } from "./approval-card"
 import { LiveRow } from "./live-row"
 import { Message } from "./message"
@@ -190,8 +190,23 @@ function drawsAppFrame(message: MessageValue): boolean {
 function placesPlan(message: MessageValue, executionId: string | undefined): boolean {
   return (
     executionId !== undefined &&
-    message.parts.some((part) => part.kind === "plan" && part.executionId === executionId)
+    message.role === "agent" &&
+    message.plan === executionId &&
+    message.working !== true
   )
+}
+
+function workingPlan(messages: readonly MessageValue[]): string | undefined {
+  for (let at = messages.length - 1; at >= 0; at -= 1) {
+    const message = messages[at]
+    if (
+      message?.role === "agent" &&
+      message.working === true &&
+      message.plan !== undefined
+    )
+      return message.plan
+  }
+  return undefined
 }
 
 const noKeys: readonly string[] = []
@@ -504,6 +519,7 @@ export const Transcript = memo(function Transcript({
     )
   }, [held, outbox, refusalId, usageLimit])
   const keptRowsRef = useRef(noKeys)
+  const planWhileWorking = useMemo(() => workingPlan(messages), [messages])
   const planExecution = transcript?.plan?.executionId
   const keptRows = useMemo(() => {
     const found = messages
@@ -836,6 +852,13 @@ export const Transcript = memo(function Transcript({
             </p>
           ) : null}
           <LiveRow activity={transcript?.activity ?? null} after={messages} view={view} />
+          {planWhileWorking !== undefined ? (
+            <PlanInChat
+              key={planWhileWorking}
+              sessionId={sessionId}
+              executionId={planWhileWorking}
+            />
+          ) : null}
           {(own ? (transcript?.questions ?? []) : []).map((question) => (
             <QuestionCard
               key={JSON.stringify([

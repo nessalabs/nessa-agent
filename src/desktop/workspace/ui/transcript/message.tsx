@@ -290,7 +290,8 @@ export const Message = memo(function Message({
     groups.every(
       (group) => !Array.isArray(group) && group.kind === "text" && !group.text,
     ) &&
-    (!message.terminal || message.terminal.onMessage)
+    (!message.terminal || message.terminal.onMessage) &&
+    (message.plan === undefined || message.working === true)
   )
     return null
   return (
@@ -328,14 +329,6 @@ export const Message = memo(function Message({
                 runs={{ conversationId: sessionId, messageId: message.id, part: index }}
               />
             ) : null
-          if (group.kind === "plan")
-            return (
-              <PlanInChat
-                key={index}
-                sessionId={sessionId}
-                executionId={group.executionId}
-              />
-            )
           if (group.kind === "code")
             return (
               <pre key={index} className="workspace-code">
@@ -381,6 +374,9 @@ export const Message = memo(function Message({
             )
           return null
         })}
+        {message.plan !== undefined && message.working !== true ? (
+          <PlanInChat sessionId={sessionId} executionId={message.plan} />
+        ) : null}
       </div>
       {message.terminal && !message.terminal.onMessage ? (
         <TurnTerminalMark sessionId={sessionId} terminal={message.terminal} />

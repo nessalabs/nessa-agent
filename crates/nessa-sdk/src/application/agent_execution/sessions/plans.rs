@@ -1,10 +1,15 @@
-//! The agent's plan, as the conversation keeps it: the newest plan a turn's
-//! agent recorded, replacing the one before. The host decides what a valid
-//! plan is and records only plans it accepted; this record keeps the steps
-//! as the host gave them, as JSON text within [`PlanSteps::MAX_BYTES`].
+//! The agent's plans, as the conversation keeps them: each turn's last plan.
+//! The newest is [`SessionSnapshot::plan`]; when a plan from another turn
+//! replaces it, it moves to [`SessionSnapshot::earlier_plans`], so each turn
+//! that planned keeps the plan it ended with, in one place. The host decides
+//! what a valid plan is and records only plans it accepted; a record keeps
+//! the steps as the host gave them, as JSON text within [`PlanSteps::MAX_BYTES`].
+//! There is one record at most for each turn the snapshot holds, so the plans
+//! grow with the history as its turns do, and are kept as long as they are.
 //!
 //! ```text
 //! host accepts a plan ──record_plan──▶ SessionChange::Plan ──fold──▶ SessionSnapshot::plan
+//!                                                          └─ the turn it replaced ──▶ earlier_plans
 //! ```
 use super::{SessionSnapshot, StorageError};
 use crate::domain::agent_execution::executions::ExecutionId;
@@ -92,7 +97,7 @@ impl std::error::Error for PlanRecordError {}
 /// The record that follows `snapshot`'s plan for `turn` with `steps`, or
 /// [`PlanRecordError::UnknownTurn`] when `holds` says `snapshot` has no such
 /// turn.
-pub(super) fn next(
+pub(crate) fn next(
     snapshot: &SessionSnapshot,
     holds: impl FnOnce(&ExecutionId) -> bool,
     turn: ExecutionId,
@@ -113,7 +118,7 @@ pub(super) fn next(
 
 /// Checks a saved plan against the snapshot it follows: its turn is held,
 /// as `holds` finds the snapshot's turns, and it is the next one recorded.
-pub(super) fn admit_saved(
+pub(crate) fn admit_saved(
     snapshot: &SessionSnapshot,
     holds: impl FnOnce(&ExecutionId) -> bool,
     record: &PlanRecord,
@@ -133,27 +138,81 @@ pub(super) fn admit_saved(
     Ok(())
 }
 
-/// Checks a snapshot's plan: its turn is held and its sequence counts from 1.
-pub(super) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageError> {
-    let Some(record) = &snapshot.plan else {
-        return Ok(());
-    };
-    if !holds_turn(snapshot, &record.turn) {
-        return Err(corrupt(
-            "a plan names a turn the conversation does not hold",
-        ));
-    }
-    if record.sequence == 0 {
-        return Err(corrupt("a plan's sequence counts from 1"));
-    }
-    Ok(())
+/// What folding one plan record changed, so it can be undone exactly.
+#[derive(Debug)]
+pub(crate) struct PlanFold {
+    previous: Option<PlanRecord>,
+    moved: bool,
+    dropped: Option<(usize, PlanRecord)>,
 }
 
-fn holds_turn(snapshot: &SessionSnapshot, turn: &ExecutionId) -> bool {
-    snapshot
+/// Fold `record` into `snapshot`: it becomes the newest plan. The plan it
+/// replaces, when it is another turn's, becomes that turn's earlier plan;
+/// an earlier plan of `record`'s own turn is replaced by it.
+pub(crate) fn fold(snapshot: &mut SessionSnapshot, record: PlanRecord) -> PlanFold {
+    let dropped = snapshot
+        .earlier_plans
+        .iter()
+        .position(|earlier| earlier.turn == record.turn)
+        .map(|at| (at, snapshot.earlier_plans.remove(at)));
+    let previous = snapshot.plan.replace(record);
+    let moved = match &previous {
+        Some(previous) if Some(&previous.turn) != snapshot.plan.as_ref().map(|plan| &plan.turn) => {
+            snapshot.earlier_plans.push(previous.clone());
+            true
+        }
+        _ => false,
+    };
+    PlanFold {
+        previous,
+        moved,
+        dropped,
+    }
+}
+
+/// Undo what [`fold`] did.
+pub(crate) fn unfold(snapshot: &mut SessionSnapshot, fold: PlanFold) {
+    if fold.moved {
+        snapshot.earlier_plans.pop();
+    }
+    snapshot.plan = fold.previous;
+    if let Some((at, record)) = fold.dropped {
+        snapshot.earlier_plans.insert(at, record);
+    }
+}
+
+/// Checks a snapshot's plans: each names a turn it holds, sequences count
+/// from 1 and rise from the oldest earlier plan to the newest plan, and no
+/// turn has two.
+pub(crate) fn validate_saved(snapshot: &SessionSnapshot) -> Result<(), StorageError> {
+    if snapshot.plan.is_none() && !snapshot.earlier_plans.is_empty() {
+        return Err(corrupt("an earlier plan without a newest one"));
+    }
+    if snapshot.plan.is_none() {
+        return Ok(());
+    }
+    let held: std::collections::HashSet<&ExecutionId> = snapshot
         .invocations
         .iter()
-        .any(|record| &record.request.execution_id == turn)
+        .map(|record| &record.request.execution_id)
+        .collect();
+    let mut last = 0;
+    let mut turns = std::collections::HashSet::new();
+    for record in snapshot.earlier_plans.iter().chain(snapshot.plan.as_ref()) {
+        if !held.contains(&record.turn) {
+            return Err(corrupt(
+                "a plan names a turn the conversation does not hold",
+            ));
+        }
+        if record.sequence <= last {
+            return Err(corrupt("plans' sequences count from 1 and rise"));
+        }
+        if !turns.insert(&record.turn) {
+            return Err(corrupt("a turn keeps one plan"));
+        }
+        last = record.sequence;
+    }
+    Ok(())
 }
 
 fn corrupt(reason: &str) -> StorageError {
