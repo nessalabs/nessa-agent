@@ -9,6 +9,8 @@ pub struct Replica {
     revision: u64,
     installing: Option<u64>,
     session: Option<u64>,
+    snapshot_pending: bool,
+    setups_seen: Option<(u64, u64)>,
 }
 
 #[derive(Clone, Debug, Default, PartialEq, Eq)]
@@ -28,6 +30,8 @@ impl Default for Replica {
             revision: 0,
             installing: None,
             session: None,
+            snapshot_pending: false,
+            setups_seen: None,
         }
     }
 }
@@ -47,6 +51,7 @@ impl Replica {
 
     pub fn connected(&mut self, session: u64) -> Applied {
         self.session = Some(session);
+        self.snapshot_pending = true;
         let install_lost = self.installing.is_some_and(|asked_of| asked_of != session);
         if install_lost {
             self.installing = None;
@@ -58,12 +63,23 @@ impl Replica {
     }
 
     pub fn state(&mut self, state: NessaState) -> Applied {
-        if self.session.is_none() {
+        let Some(session) = self.session else {
             return Applied::default();
+        };
+        let recorded = match self.setups_seen {
+            Some((seen_in, count)) if seen_in == session => state.setups_recorded != count,
+            _ => state.setups_recorded != 0,
+        };
+        self.setups_seen = Some((session, state.setups_recorded));
+        let install_lost = std::mem::take(&mut self.snapshot_pending)
+            && self.installing == Some(session)
+            && !state.installing;
+        if install_lost {
+            self.installing = None;
         }
-        let recorded = state.setups_recorded != self.nessa.setups_recorded;
         Applied {
             recorded,
+            install_lost,
             ..self.replace(state)
         }
     }
@@ -75,6 +91,7 @@ impl Replica {
 
     pub fn install_asked(&mut self) {
         self.installing = self.session;
+        self.snapshot_pending = false;
     }
 
     pub fn install_failed(&mut self) {
@@ -138,6 +155,7 @@ mod tests {
             update,
             gateway,
             setups_recorded: 0,
+            installing: false,
         }
     }
 
@@ -265,6 +283,72 @@ mod tests {
         assert!(!replica.connected(1).install_lost);
         replica.disconnected();
         assert!(replica.install_lost());
+    }
+
+    #[test]
+    fn an_install_that_ended_while_the_link_was_down_is_reported_on_reconnect() {
+        let mut replica = Replica::default();
+        replica.connected(1);
+        replica.state(installing(false));
+        replica.install_asked();
+        assert!(
+            !replica.state(installing(false)).install_lost,
+            "a state sent before Nessa read the ask is not a verdict"
+        );
+        replica.disconnected();
+        replica.connected(1);
+        assert!(replica.state(installing(false)).install_lost);
+        assert!(!replica.install_lost());
+    }
+
+    #[test]
+    fn an_install_asked_before_the_first_state_is_not_judged_by_it() {
+        let mut replica = Replica::default();
+        replica.connected(1);
+        replica.install_asked();
+        assert!(!replica.state(installing(false)).install_lost);
+        replica.disconnected();
+        assert!(replica.install_lost());
+    }
+
+    #[test]
+    fn an_install_still_running_after_a_reconnect_stays_in_flight() {
+        let mut replica = Replica::default();
+        replica.connected(1);
+        replica.install_asked();
+        replica.disconnected();
+        replica.connected(1);
+        assert!(!replica.state(installing(true)).install_lost);
+        replica.disconnected();
+        assert!(replica.install_lost());
+    }
+
+    fn installing(installing: bool) -> NessaState {
+        NessaState {
+            installing,
+            ..NessaState::unconnected()
+        }
+    }
+
+    #[test]
+    fn a_setup_already_announced_stays_quiet_when_the_same_nessa_reconnects() {
+        let mut replica = Replica::default();
+        let recorded = |count| NessaState {
+            setups_recorded: count,
+            ..NessaState::unconnected()
+        };
+        replica.connected(1);
+        assert!(replica.state(recorded(1)).recorded);
+        replica.disconnected();
+        replica.connected(1);
+        assert!(!replica.state(recorded(1)).recorded);
+        assert!(replica.state(recorded(2)).recorded);
+        replica.disconnected();
+        replica.connected(7);
+        assert!(
+            replica.state(recorded(1)).recorded,
+            "another run of Nessa recorded one"
+        );
     }
 
     #[test]

@@ -219,6 +219,7 @@ pub fn nessa_state(app: &AppHandle) -> NessaState {
         setups_recorded: app
             .try_state::<SetupsRecorded>()
             .map_or(0, |recorded| recorded.0.load(Ordering::SeqCst)),
+        installing: crate::updater::installing(app),
     }
 }
 

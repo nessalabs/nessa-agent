@@ -5,6 +5,7 @@ import { dirname, resolve } from "node:path"
 import { fileURLToPath } from "node:url"
 import { gatewayPort, selectedPort } from "../gateway-port.mjs"
 import { gatewayAbsentNotice } from "./gateway-absent.mjs"
+import { parseBuildArguments, splitRunnerArguments } from "./build-command.mjs"
 import { devPanelBuildArguments } from "./panel-bundle.mjs"
 import { desktopStageEnvironment, resolveDesktopStage } from "./stage.mjs"
 
@@ -51,10 +52,16 @@ try {
   })
   if (notice) console.error(notice)
   const environment = desktopStageEnvironment(process.env, stage)
-  const panel = spawnSync("cargo", devPanelBuildArguments(), {
-    env: environment,
-    stdio: "inherit",
-  })
+  const panel = spawnSync(
+    "cargo",
+    devPanelBuildArguments(
+      parseBuildArguments(splitRunnerArguments(process.argv.slice(2)).own).target,
+    ),
+    {
+      env: environment,
+      stdio: "inherit",
+    },
+  )
   if (panel.error) throw panel.error
   if (panel.status !== 0) throw new Error("Nessa Panel did not build")
   const result = spawnSync(

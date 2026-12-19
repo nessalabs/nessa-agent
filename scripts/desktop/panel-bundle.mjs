@@ -71,8 +71,27 @@ export function panelBuildArguments({ target, debug }) {
   ]
 }
 
-export function devPanelBuildArguments() {
-  return ["build", "-p", "nessa-app", "--bin", PANEL_BINARY, "--no-default-features"]
+export function devPanelBuildArguments(target) {
+  return [
+    "build",
+    "-p",
+    "nessa-app",
+    "--bin",
+    PANEL_BINARY,
+    "--no-default-features",
+    ...(target ? ["--target", target] : []),
+  ]
+}
+
+export function panelTargetDirectory(environment, root) {
+  const configured = environment.CARGO_TARGET_DIR?.trim()
+  return configured ? resolve(root, configured) : join(root, "target")
+}
+
+export const PANEL_BUNDLE_FILE = `Library/LoginItems/${PANEL_BUNDLE}`
+
+export function stagedPanelBundle(environment, root) {
+  return join(panelTargetDirectory(environment, root), PANEL_STAGING, PANEL_BUNDLE)
 }
 
 export function panelBinaryPath({ targetDirectory, target, debug }) {
@@ -91,12 +110,12 @@ export function assemblePanelBundle({
 } = {}) {
   const target = environment.TAURI_ENV_TARGET_TRIPLE?.trim() || undefined
   const debug = environment.TAURI_ENV_DEBUG === "true"
-  const targetDirectory = environment.CARGO_TARGET_DIR?.trim() || join(root, "target")
+  const targetDirectory = panelTargetDirectory(environment, root)
   run("cargo", panelBuildArguments({ target, debug }), { cwd: root, stdio: "inherit" })
 
   const tauri = join(root, "src-tauri")
   const config = panelConfig(tauri)
-  const bundle = join(targetDirectory, PANEL_STAGING, PANEL_BUNDLE)
+  const bundle = stagedPanelBundle(environment, root)
   rmSync(bundle, { recursive: true, force: true })
   mkdirSync(join(bundle, "Contents/MacOS"), { recursive: true })
   mkdirSync(join(bundle, "Contents/Resources"), { recursive: true })

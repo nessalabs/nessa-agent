@@ -7,6 +7,7 @@ import {
   PANEL_BUNDLE,
   PANEL_EXECUTABLE,
   devPanelBuildArguments,
+  stagedPanelBundle,
   panelBinaryPath,
   panelBuildArguments,
   panelConfig,
@@ -69,6 +70,28 @@ test("the helper is built for the target and profile Tauri is building", () => {
 
 test("a panel Info.plist without a dict is refused", () => {
   assert.throws(() => panelPlistKeys("<plist/>"), /no <dict>/)
+})
+
+test("a dev run builds the helper for the target tauri dev was given", () => {
+  assert.deepEqual(devPanelBuildArguments("aarch64-apple-darwin").slice(-2), [
+    "--target",
+    "aarch64-apple-darwin",
+  ])
+})
+
+test("the helper is staged and packaged under the effective cargo target directory", () => {
+  assert.equal(
+    stagedPanelBundle({ CARGO_TARGET_DIR: "/tmp/t" }, "/repo"),
+    "/tmp/t/panel-bundle/Nessa Panel.app",
+  )
+  assert.equal(
+    stagedPanelBundle({}, "/repo"),
+    "/repo/target/panel-bundle/Nessa Panel.app",
+  )
+  assert.equal(
+    stagedPanelBundle({ CARGO_TARGET_DIR: "out" }, "/repo"),
+    "/repo/out/panel-bundle/Nessa Panel.app",
+  )
 })
 
 test("a dev run builds the helper against the dev server, like tauri dev builds Nessa", () => {

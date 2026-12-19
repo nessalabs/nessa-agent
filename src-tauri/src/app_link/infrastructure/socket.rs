@@ -6,9 +6,8 @@ use tokio::io::{
 };
 use tokio::net::{TcpListener, TcpStream};
 
+pub use crate::app_link::MAX_LINE;
 use crate::app_link::{LinkListener, LinkNetwork, LinkStream, Pending};
-
-pub const MAX_LINE: u64 = 64 * 1024;
 
 pub async fn write_line<W, T>(writer: &mut W, value: &T) -> io::Result<()>
 where
@@ -17,6 +16,12 @@ where
 {
     let mut line = serde_json::to_vec(value).map_err(io::Error::other)?;
     line.push(b'\n');
+    if line.len() as u64 > MAX_LINE {
+        return Err(io::Error::new(
+            io::ErrorKind::InvalidInput,
+            "a line for the other Nessa app is longer than it reads",
+        ));
+    }
     writer.write_all(&line).await?;
     writer.flush().await
 }
@@ -40,6 +45,17 @@ where
     serde_json::from_slice(&line)
         .map(Some)
         .map_err(|error| io::Error::new(io::ErrorKind::InvalidData, error))
+}
+
+pub async fn expect_line<R, T>(reader: &mut R, wait: std::time::Duration) -> io::Result<T>
+where
+    R: AsyncBufRead + Unpin,
+    T: DeserializeOwned,
+{
+    nessa_timer::clock::timeout(wait, read_line::<_, T>(reader))
+        .await
+        .map_err(|_| io::Error::from(io::ErrorKind::TimedOut))??
+        .ok_or_else(|| io::Error::from(io::ErrorKind::UnexpectedEof))
 }
 
 pub struct Loopback;
@@ -142,6 +158,16 @@ mod tests {
             read_line::<_, ToPanel>(&mut far.reader).await.unwrap(),
             Some(recorded(7))
         );
+    }
+
+    #[tokio::test]
+    async fn a_line_too_long_to_read_is_not_written() {
+        let mut written = Vec::new();
+        let long = ToPanel::UpdateFailed {
+            reason: "x".repeat(MAX_LINE as usize),
+        };
+        assert!(write_line(&mut written, &long).await.is_err());
+        assert!(written.is_empty());
     }
 
     #[tokio::test]

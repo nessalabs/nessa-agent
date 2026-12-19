@@ -11,8 +11,9 @@ use super::nessa_side::{NessaHost, NessaLink, Reach};
 use super::panel_side::{PanelHost, PanelLink};
 use crate::app_link::infrastructure::socket::{read_line, write_line};
 use crate::app_link::{
-    AppLauncher, Applied, Build, Hello, LinkFile, LinkFiles, LinkListener, LinkNetwork, LinkPorts,
-    LinkStream, NessaState, PanelAnswer, PanelAsk, Peer, Role, ToNessa, ToPanel, TrayRect, Welcome,
+    proof, proven, AppLauncher, Applied, Build, Challenge, Hello, LinkFile, LinkFiles,
+    LinkListener, LinkNetwork, LinkPorts, LinkStream, NessaState, PanelAnswer, PanelAsk, Peer,
+    Proof, Role, ToNessa, ToPanel, TrayRect, Welcome,
 };
 use crate::updater::Downloaded;
 
@@ -397,12 +398,8 @@ async fn a_failed_handshake_is_retried_and_a_dropped_link_fails_its_ask_then_rel
     };
     drop(accepted.recv().await.unwrap());
     let mut stream = accepted.recv().await.unwrap();
-    let hello: Hello = read_line(&mut stream.reader).await.unwrap().unwrap();
-    assert_eq!(hello.token, "raw");
+    let hello = act_as_panel(&mut stream).await;
     assert_eq!(hello.panel, ON_DISK);
-    write_line(&mut stream.writer, &Welcome::Accepted)
-        .await
-        .unwrap();
     let first: ToPanel = read_line(&mut stream.reader).await.unwrap().unwrap();
     assert!(matches!(first, ToPanel::State { .. }));
     let ask: ToPanel = read_line(&mut stream.reader).await.unwrap().unwrap();
@@ -427,10 +424,7 @@ async fn a_failed_handshake_is_retried_and_a_dropped_link_fails_its_ask_then_rel
         })
     };
     let mut stream = accepted.recv().await.unwrap();
-    let _: Hello = read_line(&mut stream.reader).await.unwrap().unwrap();
-    write_line(&mut stream.writer, &Welcome::Accepted)
-        .await
-        .unwrap();
+    act_as_panel(&mut stream).await;
     let _: ToPanel = read_line(&mut stream.reader).await.unwrap().unwrap();
     let Some(ToPanel::Ask { id, .. }) = read_line(&mut stream.reader).await.unwrap() else {
         panic!("Nessa did not ask again");
@@ -456,17 +450,45 @@ async fn a_failed_handshake_is_retried_and_a_dropped_link_fails_its_ask_then_rel
         .all(|message| !matches!(message, ToNessa::Answer { .. })));
 }
 
+async fn act_as_panel(stream: &mut LinkStream) -> Hello {
+    let hello: Hello = read_line(&mut stream.reader).await.unwrap().unwrap();
+    write_line(
+        &mut stream.writer,
+        &Challenge {
+            proof: proof("raw", Role::Panel, &hello.nonce),
+            nonce: "panel-nonce".to_owned(),
+        },
+    )
+    .await
+    .unwrap();
+    let offered: Proof = read_line(&mut stream.reader).await.unwrap().unwrap();
+    assert!(proven("raw", Role::Nessa, "panel-nonce", &offered.proof));
+    write_line(&mut stream.writer, &Welcome::Accepted)
+        .await
+        .unwrap();
+    hello
+}
+
 async fn raw_hello(world: &World, token: &str, session: u64) -> LinkStream {
     let mut stream = world.network.dial(PORT).await.unwrap();
     write_line(
         &mut stream.writer,
         &Hello {
-            token: token.to_owned(),
+            nonce: "nessa-nonce".to_owned(),
             panel: ON_DISK,
             nessa: Peer {
                 version: "1.0.0".to_owned(),
                 session,
             },
+        },
+    )
+    .await
+    .unwrap();
+    let challenge: Challenge = read_line(&mut stream.reader).await.unwrap().unwrap();
+    write_line(
+        &mut stream.writer,
+        &Proof {
+            proof: proof(token, Role::Nessa, &challenge.nonce),
         },
     )
     .await
@@ -622,4 +644,144 @@ async fn watching_stops_once_the_link_is_dropped() {
     nessa_timer::clock::sleep(Duration::from_millis(2500)).await;
 
     assert_eq!(world.network.dials.load(Ordering::SeqCst), 1);
+}
+
+#[tokio::test]
+async fn nessa_gives_no_proof_or_state_to_a_listener_that_cannot_prove_it_is_the_panel() {
+    let world = World::new();
+    let mut accepted = world.listen_raw();
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    let nessa = Arc::new(nessa);
+    let asking = {
+        let nessa = nessa.clone();
+        tauri::async_runtime::spawn(async move {
+            nessa.ask(Reach::IfRunning, PanelAsk::TrayRect, WAIT).await
+        })
+    };
+
+    let mut stream = accepted.recv().await.unwrap();
+    let hello: Hello = read_line(&mut stream.reader).await.unwrap().unwrap();
+    write_line(
+        &mut stream.writer,
+        &Challenge {
+            proof: proof("guessed", Role::Panel, &hello.nonce),
+            nonce: "squatter".to_owned(),
+        },
+    )
+    .await
+    .unwrap();
+
+    assert_eq!(
+        read_line::<_, Proof>(&mut stream.reader).await.unwrap(),
+        None
+    );
+    assert!(asking.await.unwrap().is_err());
+}
+
+#[tokio::test]
+async fn the_panel_proves_itself_for_the_nonce_it_was_given() {
+    let world = World::new();
+    let (_panel, _) = world.panel(ON_DISK, "1.0.0");
+    world.listening().await;
+    let token = world.files.read().unwrap().token;
+    let mut stream = world.network.dial(PORT).await.unwrap();
+    write_line(
+        &mut stream.writer,
+        &Hello {
+            nonce: "fresh".to_owned(),
+            panel: ON_DISK,
+            nessa: Peer {
+                version: "1.0.0".to_owned(),
+                session: 1,
+            },
+        },
+    )
+    .await
+    .unwrap();
+
+    let challenge: Challenge = read_line(&mut stream.reader).await.unwrap().unwrap();
+
+    assert!(proven(&token, Role::Panel, "fresh", &challenge.proof));
+    assert!(!proven(&token, Role::Panel, "stale", &challenge.proof));
+}
+
+#[tokio::test]
+async fn a_lookup_of_a_running_panel_keeps_its_deadline_through_the_handshake() {
+    let world = World::new();
+    let _silent = world.listen_raw();
+    let (nessa, _) = world.nessa("1.0.0", 0);
+    let started = std::time::Instant::now();
+
+    let outcome = nessa
+        .ask(
+            Reach::IfRunning,
+            PanelAsk::TrayRect,
+            Duration::from_millis(200),
+        )
+        .await;
+
+    assert_eq!(
+        outcome,
+        Err("Nessa Panel did not answer in time".to_owned())
+    );
+    assert!(started.elapsed() < Duration::from_secs(2));
+}
+
+#[tokio::test]
+async fn an_install_that_ended_while_unlinked_is_reported_when_the_same_nessa_returns() {
+    let world = World::new();
+    let (panel, panel_host) = world.panel(ON_DISK, "1.0.0");
+    world.listening().await;
+    let token = world.files.read().unwrap().token;
+    let idle = ToPanel::State {
+        state: NessaState::unconnected(),
+    };
+
+    let mut first = accepted(&world, &token, 1).await;
+    write_line(&mut first.writer, &idle).await.unwrap();
+    eventually(|| panel.install()).await;
+    drop(first);
+    eventually(|| !panel.tell(ToNessa::OpenWindow)).await;
+    let mut second = accepted(&world, &token, 1).await;
+    write_line(&mut second.writer, &idle).await.unwrap();
+
+    eventually(|| !panel_host.failed.lock().unwrap().is_empty()).await;
+    assert!(panel_host.failed.lock().unwrap()[0].contains("stopped"));
+}
+
+#[tokio::test]
+async fn nessa_sends_an_offer_whose_notes_are_too_long_without_them() {
+    let world = World::new();
+    let (_panel, panel_host) = world.panel(ON_DISK, "1.0.0");
+    world.listening().await;
+    let (nessa, nessa_host) = world.nessa("1.0.0", 0);
+    nessa_host.state.lock().unwrap().update = Some(
+        serde_json::from_value(serde_json::json!({
+            "from": "1.0.0",
+            "version": "1.1.0",
+            "notes": "n".repeat(crate::app_link::MAX_LINE as usize),
+        }))
+        .unwrap(),
+    );
+
+    nessa.ensure();
+
+    eventually(|| {
+        panel_host
+            .applied
+            .lock()
+            .unwrap()
+            .iter()
+            .any(|applied| applied.offered.is_some())
+    })
+    .await;
+    let offered = panel_host
+        .applied
+        .lock()
+        .unwrap()
+        .iter()
+        .find_map(|applied| applied.offered.clone())
+        .unwrap();
+    assert_eq!(offered.version, "1.1.0");
+    assert_eq!(offered.notes, None);
 }

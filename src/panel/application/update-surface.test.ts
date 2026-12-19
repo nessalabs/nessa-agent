@@ -399,4 +399,21 @@ describe("an offer the host withdraws", () => {
 
     expect(updateTab(downloading)).not.toBeNull()
   })
+
+  it("lets a newer offer replace a failed one, and keeps the failed one against itself", () => {
+    const failed = panel(
+      { kind: "announced", release: published },
+      { kind: "install" },
+      { kind: "failed" },
+      { kind: "withdrawn" },
+    )
+    const newer: Release = { from: "0.1.0", version: "0.1.2", notes: null }
+
+    expect(
+      updateTab(afterUpdate(failed, { kind: "announced", release: published })),
+    ).not.toBeNull()
+    const replaced = afterUpdate(failed, { kind: "announced", release: newer })
+    expect(updateTab(replaced)).toBeNull()
+    expect(updateNotice(replaced)?.version).toBe("0.1.2")
+  })
 })

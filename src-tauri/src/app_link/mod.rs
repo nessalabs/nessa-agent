@@ -27,15 +27,34 @@ pub struct NessaState {
     pub update: Option<Release>,
     pub gateway: GatewayStartup,
     pub setups_recorded: u64,
+    pub installing: bool,
 }
 
+pub const MAX_LINE: u64 = 64 * 1024;
+
 impl NessaState {
+    pub fn fitted(mut self) -> Self {
+        let fits = |state: &NessaState| {
+            serde_json::to_vec(&ToPanel::State {
+                state: state.clone(),
+            })
+            .is_ok_and(|line| (line.len() as u64) < MAX_LINE)
+        };
+        if !fits(&self) {
+            if let Some(update) = self.update.as_mut() {
+                update.notes = None;
+            }
+        }
+        self
+    }
+
     pub fn unconnected() -> Self {
         Self {
             above_setup: false,
             update: None,
             gateway: GatewayStartup::Unmanaged { revision: 0 },
             setups_recorded: 0,
+            installing: false,
         }
     }
 }
@@ -94,9 +113,22 @@ pub struct Build {
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
 #[serde(rename_all = "camelCase")]
 pub struct Hello {
-    pub token: String,
+    pub nonce: String,
     pub panel: Build,
     pub nessa: Peer,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Challenge {
+    pub proof: String,
+    pub nonce: String,
+}
+
+#[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
+#[serde(rename_all = "camelCase")]
+pub struct Proof {
+    pub proof: String,
 }
 
 #[derive(Clone, Debug, PartialEq, Eq, Serialize, Deserialize)]
@@ -123,17 +155,36 @@ pub struct LinkFile {
 
 pub const LINK_FILE: &str = "panel-link.json";
 
-pub fn greet(token: &str, own: Build, version: &str, hello: &Hello) -> Option<Welcome> {
-    if !same_token(token, &hello.token) {
-        return None;
-    }
-    Some(if hello.nessa.version == version {
+pub fn greet(own: Build, version: &str, hello: &Hello) -> Welcome {
+    if hello.nessa.version == version {
         Welcome::Accepted
     } else if hello.panel != own {
         Welcome::Leaving
     } else {
         Welcome::OtherVersion
-    })
+    }
+}
+
+pub fn proof(token: &str, by: Role, nonce: &str) -> String {
+    use sha2::{Digest, Sha256};
+    let by = match by {
+        Role::Nessa => "nessa",
+        Role::Panel => "panel",
+    };
+    Sha256::new()
+        .chain_update(token.as_bytes())
+        .chain_update([0])
+        .chain_update(by.as_bytes())
+        .chain_update([0])
+        .chain_update(nonce.as_bytes())
+        .finalize()
+        .iter()
+        .map(|byte| format!("{byte:02x}"))
+        .collect()
+}
+
+pub fn proven(token: &str, by: Role, nonce: &str, offered: &str) -> bool {
+    same_token(&proof(token, by, nonce), offered)
 }
 
 fn same_token(expected: &str, offered: &str) -> bool {
@@ -241,6 +292,7 @@ mod tests {
                         step: crate::host::StartupStep::Launching,
                     },
                     setups_recorded: 2,
+                    installing: true,
                 },
             },
             ToPanel::Ask {
@@ -319,39 +371,60 @@ mod tests {
     #[test]
     fn the_panel_links_its_own_version_leaves_for_a_newer_build_on_disk_and_refuses_an_older_nessa()
     {
-        let hello = |token: &str, length, version: &str| Hello {
-            token: token.into(),
+        let hello = |length, version: &str| Hello {
+            nonce: "n".into(),
             panel: build(length),
             nessa: Peer {
                 version: version.into(),
                 session: 1,
             },
         };
+        assert_eq!(greet(build(7), "1.0", &hello(7, "1.0")), Welcome::Accepted);
         assert_eq!(
-            greet("secret", build(7), "1.0", &hello("secret", 7, "1.0")),
-            Some(Welcome::Accepted)
-        );
-        assert_eq!(
-            greet("secret", build(7), "1.0", &hello("secret", 8, "1.0")),
-            Some(Welcome::Accepted),
+            greet(build(7), "1.0", &hello(8, "1.0")),
+            Welcome::Accepted,
             "an old Nessa keeps its old panel after the app is replaced"
         );
+        assert_eq!(greet(build(7), "1.0", &hello(8, "1.1")), Welcome::Leaving);
         assert_eq!(
-            greet("secret", build(7), "1.0", &hello("secret", 8, "1.1")),
-            Some(Welcome::Leaving)
+            greet(build(7), "1.1", &hello(7, "1.0")),
+            Welcome::OtherVersion
         );
-        assert_eq!(
-            greet("secret", build(7), "1.1", &hello("secret", 7, "1.0")),
-            Some(Welcome::OtherVersion)
-        );
-        assert_eq!(
-            greet("secret", build(7), "1.0", &hello("secreT", 7, "1.0")),
-            None
-        );
-        assert_eq!(
-            greet("secret", build(7), "1.0", &hello("secre", 7, "1.0")),
-            None
-        );
+    }
+
+    #[test]
+    fn a_proof_holds_only_for_its_token_role_and_nonce() {
+        let made = proof("secret", Role::Panel, "n1");
+        assert!(proven("secret", Role::Panel, "n1", &made));
+        assert!(!proven("secreT", Role::Panel, "n1", &made));
+        assert!(!proven("secret", Role::Nessa, "n1", &made));
+        assert!(!proven("secret", Role::Panel, "n2", &made));
+        assert!(!proven("secret", Role::Panel, "n1", &made[1..]));
+        assert_eq!(made.len(), 64);
+    }
+
+    #[test]
+    fn a_state_too_long_for_one_line_keeps_its_offer_without_the_notes() {
+        let release = |notes: &str| -> crate::updater::Release {
+            serde_json::from_value(serde_json::json!({
+                "from": "1.0.0", "version": "1.1.0", "notes": notes
+            }))
+            .unwrap()
+        };
+        let long = NessaState {
+            update: Some(release(&"\"".repeat(MAX_LINE as usize / 2))),
+            ..NessaState::unconnected()
+        }
+        .fitted();
+        let kept = long.update.expect("the offer stays");
+        assert_eq!(kept.version, "1.1.0");
+        assert_eq!(kept.notes, None);
+        let short = NessaState {
+            update: Some(release("Fixes")),
+            ..NessaState::unconnected()
+        }
+        .fitted();
+        assert_eq!(short.update.unwrap().notes.as_deref(), Some("Fixes"));
     }
 
     #[test]

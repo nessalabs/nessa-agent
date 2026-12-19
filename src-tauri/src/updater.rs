@@ -644,6 +644,11 @@ pub fn announced(app: &AppHandle) -> Option<Release> {
     app.try_state::<Announced>().map(|state| state.0.clone())
 }
 
+pub fn installing(app: &AppHandle) -> bool {
+    app.try_state::<PendingUpdate>()
+        .is_some_and(|pending| pending.0.lock().is_ok_and(|held| held.is_none()))
+}
+
 /// How far a download has got.
 ///
 /// `total` is what the server declared, which it may not have: a response with

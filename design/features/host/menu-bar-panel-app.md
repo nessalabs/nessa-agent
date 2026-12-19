@@ -123,6 +123,29 @@ port and stops Nessa before it launches anything, and the tests cover a late
 answer from an earlier connection, a failed install that is not later reported
 lost, and watching that stops with the link.
 
+CodeRabbit's review of the same head found more, in three groups. Where the
+helper lives had two owners, the build scripts and the lookup: `pnpm app
+--target` built the helper elsewhere, packaging read a fixed staging path that
+`CARGO_TARGET_DIR` moved, and nothing checked the Linux package carries
+`nessa-panel` (Tauri ships every binary of the crate beside Nessa there, as it
+does `nessa-app-host`). The dev run now passes the target, packaging is given
+the effective staging path, and the `.deb` check requires the helper. The
+panel's copy of Nessa's state still lost facts across a reconnect: the setup
+count is now remembered per run of Nessa, an install that ended while unlinked
+is read from the first state after the same Nessa returns (`installing` in
+`NessaState`), transitions and their publication are one turn, and a newer
+offer replaces a failed one on the page. The handshake sent the token before
+the listener proved anything; both sides now prove the token over the other's
+nonce instead. Also fixed: a state longer than a line drops its notes instead
+of breaking the link, a lookup of a running panel keeps its one-second
+deadline through the handshake, and a settings update repairs a shared-read
+folder before taking its turn. Kept: a retried gateway start reports only
+through Nessa's state, as decided in round 4, and a direct debug launch no
+longer shows the panel by itself, because the panel is now summoned like the
+release build. The install-ended rule is pinned by the replica's transition
+tests and the link tests, not the model, which does not model a failed
+install.
+
 Keeping one process and switching it to a regular app was rejected: summoning
 the panel then activates the app and pulls the desktop window forward.
 

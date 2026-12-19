@@ -95,9 +95,13 @@ read; each field has one writer.
 The two apps talk over one connection. The panel listens on a loopback port
 and writes the port and a random token to `panel-link.json` in Nessa's private
 config folder, and removes that file when it quits if it is still its own.
-Nessa connects, gives the token, the size and modified time of the panel
+Nessa connects and sends a fresh nonce, the size and modified time of the panel
 executable on disk, its own version and a random number for this run of
-Nessa. The panel accepts a Nessa of its own version, even after the app was
+Nessa. Neither side sends the token itself: the panel answers with a hash of
+the token, its role and Nessa's nonce, plus a nonce of its own, and Nessa
+answers that the same way only after the panel's proof checks out, so a
+process that took a stale port learns nothing and gets nothing. Only then
+does the panel decide what to say. The panel accepts a Nessa of its own version, even after the app was
 replaced on disk under both of them. For a Nessa of another version it says
 it is leaving and exits when it is not the build on disk, so Nessa can start
 the new one, and otherwise refuses to link: that is an old Nessa still running
@@ -113,7 +117,9 @@ Nessa does not send the panel events about its own facts. It sends its
 **state**: whether setup is on screen (from when its page reveals it until it
 is gone), the update it found, gateway startup, and how many times setup was
 recorded in this run, which tells the panel's page to read the chosen agent
-again. It sends it first on every connect and again whenever one of those
+again, and whether an install is running. A state too long for one line
+drops the update's notes and keeps the offer; no line is written longer than
+the other side reads. It sends it first on every connect and again whenever one of those
 changes, and it reads the state at the moment it sends, under the same lock as
 the connection, so the last state the panel has is what is true in Nessa. The
 panel keeps one copy of that state and nothing else: the panel window's level,
@@ -122,7 +128,12 @@ the update offer, and the gateway startup its page reads with
 because a restarted Nessa starts counting again and the page keeps only the
 newest number. When the connection closes, because Nessa quit or crashed, the
 copy goes back to "not connected": not above setup, no update (the page
-takes an offered update's notice down), and gateway startup unmanaged, which sends the page back to its own readiness probe.
+takes an offered update's notice down), and gateway startup unmanaged, which sends the page back to its own readiness probe. The panel applies
+each change and tells its page about it in one turn, so an older close cannot
+overtake a newer offer. It remembers the setup count per run of Nessa, so the
+same Nessa reconnecting does not announce a setup twice, and when the same
+Nessa returns while the panel was waiting on an install, the first state says
+whether that install is still running; if not, the page is told it stopped.
 **Try again** on a failed startup is passed to Nessa, which owns the retry.
 
 The panel's own facts that Nessa needs are asks with an answer, and so are

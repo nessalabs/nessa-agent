@@ -7,8 +7,8 @@ use tokio::sync::{mpsc, oneshot};
 
 use crate::app_link::infrastructure::socket;
 use crate::app_link::{
-    Build, Hello, LinkFile, LinkPorts, NessaState, PanelAnswer, PanelAsk, Peer, Role, ToNessa,
-    ToPanel, Welcome,
+    proof, proven, Build, Challenge, Hello, LinkFile, LinkPorts, NessaState, PanelAnswer, PanelAsk,
+    Peer, Proof, Role, ToNessa, ToPanel, Welcome,
 };
 use crate::host_log;
 
@@ -79,9 +79,7 @@ impl NessaLink {
     pub fn publish(&self) {
         let connection = self.shared.connection();
         if let Some(connection) = connection.as_ref() {
-            let _ = connection.outbox.send(ToPanel::State {
-                state: self.shared.host.state(),
-            });
+            let _ = connection.outbox.send(self.shared.snapshot());
         }
     }
 
@@ -127,6 +125,17 @@ impl NessaLink {
     }
 }
 
+struct Forget<'a> {
+    shared: &'a Shared,
+    id: u64,
+}
+
+impl Drop for Forget<'_> {
+    fn drop(&mut self) {
+        self.shared.pending().remove(&self.id);
+    }
+}
+
 impl Shared {
     fn connection(&self) -> MutexGuard<'_, Option<Connection>> {
         self.connection
@@ -138,6 +147,12 @@ impl Shared {
         self.pending
             .lock()
             .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
+    fn snapshot(&self) -> ToPanel {
+        ToPanel::State {
+            state: self.host.state().fitted(),
+        }
     }
 
     fn connected(&self) -> bool {
@@ -160,8 +175,25 @@ impl Shared {
         ask: PanelAsk,
         wait: Duration,
     ) -> Result<PanelAnswer, String> {
+        match reach {
+            Reach::Start => self.ask_once_ready(reach, ask, wait).await,
+            Reach::IfRunning => {
+                nessa_timer::clock::timeout(wait, self.ask_once_ready(reach, ask, wait))
+                    .await
+                    .unwrap_or_else(|_| Err("Nessa Panel did not answer in time".to_owned()))
+            }
+        }
+    }
+
+    async fn ask_once_ready(
+        self: &Arc<Self>,
+        reach: Reach,
+        ask: PanelAsk,
+        wait: Duration,
+    ) -> Result<PanelAnswer, String> {
         self.ready(reach).await?;
         let id = self.next_ask.fetch_add(1, Ordering::SeqCst) + 1;
+        let _forget = Forget { shared: self, id };
         let (answer, answered) = oneshot::channel();
         {
             let connection = self.connection();
@@ -176,12 +208,10 @@ impl Shared {
                 },
             );
             if connection.outbox.send(ToPanel::Ask { id, ask }).is_err() {
-                self.pending().remove(&id);
                 return Err("Nessa Panel went away".to_owned());
             }
         }
         let outcome = nessa_timer::clock::timeout(wait, answered).await;
-        self.pending().remove(&id);
         match outcome {
             Ok(Ok(answer)) => Ok(answer),
             Ok(Err(_)) => Err("Nessa Panel went away before it answered".to_owned()),
@@ -261,20 +291,31 @@ impl Shared {
         let stream = self.ports.network.dial(link.port).await?;
         let mut reader = stream.reader;
         let mut writer = stream.writer;
+        let nonce = socket::new_token()?;
         socket::write_line(
             &mut writer,
             &Hello {
-                token: link.token.clone(),
+                nonce: nonce.clone(),
                 panel: build,
                 nessa: self.peer.clone(),
             },
         )
         .await?;
-        let welcome: Welcome =
-            nessa_timer::clock::timeout(HELLO_WAIT, socket::read_line::<_, Welcome>(&mut reader))
-                .await
-                .map_err(|_| std::io::Error::from(std::io::ErrorKind::TimedOut))??
-                .ok_or_else(|| std::io::Error::from(std::io::ErrorKind::UnexpectedEof))?;
+        let challenge: Challenge = socket::expect_line(&mut reader, HELLO_WAIT).await?;
+        if !proven(&link.token, Role::Panel, &nonce, &challenge.proof) {
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::PermissionDenied,
+                "the listener did not prove it is Nessa Panel",
+            ));
+        }
+        socket::write_line(
+            &mut writer,
+            &Proof {
+                proof: proof(&link.token, Role::Nessa, &challenge.nonce),
+            },
+        )
+        .await?;
+        let welcome: Welcome = socket::expect_line(&mut reader, HELLO_WAIT).await?;
         match welcome {
             Welcome::Leaving => return Ok(Opened::Leaving),
             Welcome::OtherVersion => return Ok(Opened::OtherVersion),
@@ -285,9 +326,7 @@ impl Shared {
         let generation = self.generation.fetch_add(1, Ordering::SeqCst) + 1;
         {
             let mut connection = self.connection();
-            let _ = outbox.send(ToPanel::State {
-                state: self.host.state(),
-            });
+            let _ = outbox.send(self.snapshot());
             *connection = Some(Connection { generation, outbox });
         }
         tauri::async_runtime::spawn(async move {

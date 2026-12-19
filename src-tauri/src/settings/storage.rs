@@ -31,6 +31,27 @@ impl FileStorage {
         }
     }
 
+    fn repair_folder(&self, folder: &Path) {
+        let Some(repair) = &self.repair else {
+            return;
+        };
+        #[cfg(unix)]
+        {
+            match repair.repair(folder, SharedReadKind::Directory) {
+                Ok(_) => {}
+                Err(error)
+                    if error.kind() == io::ErrorKind::NotFound
+                        || nessa_local_storage::is_unsafe_file(&error) => {}
+                Err(error) => eprintln!(
+                    "[nessa] could not make {} private: {error}",
+                    folder.display()
+                ),
+            }
+        }
+        #[cfg(not(unix))]
+        let _ = (repair, folder);
+    }
+
     fn read_private(path: &Path) -> io::Result<String> {
         let file = nessa_local_storage::open(path, nessa_local_storage::OpenMode::ReadNonblocking)?;
         let mut bytes = Vec::new();
@@ -53,18 +74,8 @@ impl Storage for FileStorage {
         // Reading never depended on the folder, so a folder that cannot be made
         // private is left as it was, silently: that is its steady state, and
         // writing still refuses it. Only an unexpected failure is worth a line.
-        #[cfg(unix)]
         if let Some(folder) = path.parent() {
-            match repair.repair(folder, SharedReadKind::Directory) {
-                Ok(_) => {}
-                Err(error)
-                    if error.kind() == io::ErrorKind::NotFound
-                        || nessa_local_storage::is_unsafe_file(&error) => {}
-                Err(error) => eprintln!(
-                    "[nessa] could not make {} private: {error}",
-                    folder.display()
-                ),
-            }
+            self.repair_folder(folder);
         }
         match Self::read_private(path) {
             Err(refused) if nessa_local_storage::is_unsafe_file(&refused) => {
@@ -101,6 +112,7 @@ impl Storage for FileStorage {
         let parent = path.parent().ok_or_else(|| {
             io::Error::new(io::ErrorKind::InvalidInput, "settings path has no parent")
         })?;
+        self.repair_folder(parent);
         nessa_local_storage::create_directory(parent)?;
         let mut name = path.file_name().unwrap_or_default().to_os_string();
         name.push(".lock");
@@ -270,6 +282,25 @@ mod tests {
             &storage.read(&path).unwrap_err()
         ));
         assert_eq!(mode_of(&path), 0o664);
+    }
+
+    #[test]
+    fn an_update_repairs_a_shared_read_folder_before_taking_its_turn() {
+        use std::os::unix::fs::PermissionsExt;
+        let root = tempfile::tempdir().unwrap();
+        let config = root.path().join("so.nessa.app");
+        std::fs::create_dir(&config).unwrap();
+        std::fs::set_permissions(&config, std::fs::Permissions::from_mode(0o755)).unwrap();
+        let path = config.join("settings.json");
+        assert!(FileStorage::default().exclusive(&path).is_err());
+
+        let turn = FileStorage::repairing(&config).exclusive(&path).unwrap();
+
+        assert!(turn.is_some());
+        assert_eq!(
+            std::fs::metadata(&config).unwrap().permissions().mode() & 0o777,
+            0o700
+        );
     }
 
     /// A folder others can write is not repairable, and reading never needed

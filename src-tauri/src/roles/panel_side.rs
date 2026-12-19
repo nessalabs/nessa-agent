@@ -7,8 +7,8 @@ use tokio::sync::mpsc;
 
 use crate::app_link::infrastructure::socket;
 use crate::app_link::{
-    greet, Applied, Build, Hello, LinkFile, LinkPorts, LinkStream, NessaState, PanelAsk, Replica,
-    Role, ToNessa, ToPanel, Welcome,
+    greet, proof, proven, Applied, Build, Challenge, Hello, LinkFile, LinkPorts, LinkStream,
+    NessaState, PanelAsk, Proof, Replica, Role, ToNessa, ToPanel, Welcome,
 };
 use crate::host::GatewayStartup;
 use crate::host_log;
@@ -16,6 +16,8 @@ use crate::updater::{Downloaded, Release};
 
 const HELLO_WAIT: Duration = Duration::from_secs(5);
 const NESSA_RESTARTED: &str = "Nessa restarted before the update was installed. Try again.";
+const INSTALL_ENDED_UNLINKED: &str =
+    "The update stopped while Nessa Panel was away from Nessa. Try again.";
 const NESSA_CLOSED: &str =
     "Nessa closed before the update was installed. Open Nessa and try again.";
 
@@ -41,6 +43,7 @@ struct Shared {
     ports: LinkPorts,
     host: Arc<dyn PanelHost>,
     side: Mutex<Side>,
+    publication: Mutex<()>,
     generation: AtomicU64,
     published: Mutex<Option<LinkFile>>,
 }
@@ -56,6 +59,7 @@ impl PanelLink {
                 ports,
                 host,
                 side: Mutex::new(Side::default()),
+                publication: Mutex::new(()),
                 generation: AtomicU64::new(0),
                 published: Mutex::new(None),
             }),
@@ -153,6 +157,12 @@ impl Shared {
             .unwrap_or_else(|poisoned| poisoned.into_inner())
     }
 
+    fn publication(&self) -> MutexGuard<'_, ()> {
+        self.publication
+            .lock()
+            .unwrap_or_else(|poisoned| poisoned.into_inner())
+    }
+
     fn connected(&self, generation: u64, outbox: Outbox, session: u64) -> Applied {
         let mut side = self.side();
         side.outbox = Some((generation, outbox));
@@ -197,7 +207,14 @@ impl Shared {
 
     fn received(&self, generation: u64, message: ToPanel) {
         match message {
-            ToPanel::State { state } => self.host.applied(self.state(generation, state)),
+            ToPanel::State { state } => {
+                let _turn = self.publication();
+                let applied = self.state(generation, state);
+                if applied.install_lost {
+                    self.host.update_failed(INSTALL_ENDED_UNLINKED);
+                }
+                self.host.applied(applied);
+            }
             ToPanel::Ask { id, ask } => self.host.asked(generation, id, ask),
             ToPanel::UpdateProgress { progress } => self.host.progress(progress),
             ToPanel::UpdateFailed { reason } => {
@@ -233,15 +250,26 @@ impl Shared {
     async fn serve(self: Arc<Self>, stream: LinkStream, token: &str, own: Build, version: &str) {
         let mut reader = stream.reader;
         let mut writer = stream.writer;
-        let Ok(Ok(Some(hello))) =
-            nessa_timer::clock::timeout(HELLO_WAIT, socket::read_line::<_, Hello>(&mut reader))
-                .await
-        else {
+        let Ok(hello) = socket::expect_line::<_, Hello>(&mut reader, HELLO_WAIT).await else {
             return;
         };
-        let Some(welcome) = greet(token, own, version, &hello) else {
+        let Ok(nonce) = socket::new_token() else {
             return;
         };
+        let challenge = Challenge {
+            proof: proof(token, Role::Panel, &hello.nonce),
+            nonce: nonce.clone(),
+        };
+        if socket::write_line(&mut writer, &challenge).await.is_err() {
+            return;
+        }
+        let Ok(offered) = socket::expect_line::<_, Proof>(&mut reader, HELLO_WAIT).await else {
+            return;
+        };
+        if !proven(token, Role::Nessa, &nonce, &offered.proof) {
+            return;
+        }
+        let welcome = greet(own, version, &hello);
         if socket::write_line(&mut writer, &welcome).await.is_err() {
             return;
         }
@@ -279,10 +307,13 @@ impl Shared {
                 self.received(generation, message);
             }
         }
-        let Some(applied) = self.disconnected(generation) else {
-            return;
-        };
-        self.host.applied(applied);
+        {
+            let _turn = self.publication();
+            let Some(applied) = self.disconnected(generation) else {
+                return;
+            };
+            self.host.applied(applied);
+        }
         let shared = Arc::downgrade(&self);
         drop(self);
         tauri::async_runtime::spawn(async move {

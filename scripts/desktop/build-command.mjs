@@ -1,6 +1,9 @@
 import { existsSync } from "node:fs"
 
+import { resolve } from "node:path"
+
 import { includesBundle } from "./bundle-architecture.mjs"
+import { PANEL_BUNDLE_FILE, stagedPanelBundle } from "./panel-bundle.mjs"
 import { LINUX_RUNTIME_TARGET } from "./prepare-linux.mjs"
 import { HOST_MANIFEST, releaseBundles } from "./release-assets.mjs"
 import { desktopStageEnvironment, resolveDesktopStage } from "./stage.mjs"
@@ -152,7 +155,15 @@ export function runDesktopBuild({
     const bundle = { resources: bundleResources({ environment, present }) }
     if (platform === "darwin") {
       const identity = environment.APPLE_SIGNING_IDENTITY?.trim() || "-"
-      bundle.macOS = { signingIdentity: identity }
+      bundle.macOS = {
+        signingIdentity: identity,
+        files: {
+          [PANEL_BUNDLE_FILE]: stagedPanelBundle(
+            environment,
+            resolve(import.meta.dirname, "../.."),
+          ),
+        },
+      }
     }
     tauriArgs.push("--config", JSON.stringify({ bundle }))
   }

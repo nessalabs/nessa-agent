@@ -102,7 +102,10 @@ export function afterUpdate(state: UpdateState, event: UpdateEvent): UpdateState
     case "announced": {
       // A download in flight is already this update's whole presence on
       // screen; a dismissal was an answer to this exact version.
-      if (state.stage !== "quiet" && state.stage !== "noticed") return state
+      const replacesFailed =
+        state.stage === "failed" && state.release?.version !== event.release.version
+      if (state.stage !== "quiet" && state.stage !== "noticed" && !replacesFailed)
+        return state
       if (dismissed(state, event.release.version)) return state
       return {
         ...state,

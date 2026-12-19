@@ -1,5 +1,6 @@
 import assert from "node:assert/strict"
 import { readFileSync } from "node:fs"
+import { resolve } from "node:path"
 import test from "node:test"
 import { releaseBundles } from "./release-assets.mjs"
 import {
@@ -138,8 +139,33 @@ test("generated runtime resources exist only in the public build configuration",
   assert.deepEqual(JSON.parse(calls[0].args[configIndex + 1]), {
     bundle: {
       resources: { "runtime/": "runtime/" },
-      macOS: { signingIdentity: "-" },
+      macOS: {
+        signingIdentity: "-",
+        files: {
+          "Library/LoginItems/Nessa Panel.app": resolve(
+            "target/panel-bundle/Nessa Panel.app",
+          ),
+        },
+      },
     },
+  })
+
+  const relocated = []
+  runDesktopBuild({
+    args: [],
+    environment: { CARGO_TARGET_DIR: "/tmp/nessa-target" },
+    platform: "darwin",
+    spawn(command, args, options) {
+      relocated.push({ command, args, options })
+      return { status: 0 }
+    },
+  })
+  const relocatedConfig = JSON.parse(
+    relocated[0].args[relocated[0].args.indexOf("--config") + 1],
+  )
+  assert.deepEqual(relocatedConfig.bundle.macOS.files, {
+    "Library/LoginItems/Nessa Panel.app":
+      "/tmp/nessa-target/panel-bundle/Nessa Panel.app",
   })
 
   const linuxCalls = []
