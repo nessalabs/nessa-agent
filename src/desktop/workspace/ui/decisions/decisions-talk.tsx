@@ -315,7 +315,7 @@ export function TalkPill({
   )
 }
 
-export function Transcript({ onClose }: { onClose: () => void }) {
+export function CallTranscript({ onClose }: { onClose: () => void }) {
   const state = useCallState()
   const end = useRef<HTMLDivElement>(null)
   const count = state.lines.length

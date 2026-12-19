@@ -54,7 +54,7 @@ import { useCallState, useInsightsSource } from "./decision-ports"
 import {
   TalkPill,
   TalkThroughButton,
-  Transcript,
+  CallTranscript,
   useTalk,
   useTalkBridge,
   type TalkPillView,
@@ -425,7 +425,7 @@ export default function DecisionsSurface({
             )}
           </div>
         </section>
-        {transcriptShown ? <Transcript onClose={() => setTranscript(false)} /> : null}
+        {transcriptShown ? <CallTranscript onClose={() => setTranscript(false)} /> : null}
       </div>
     </Dialog>
   )
