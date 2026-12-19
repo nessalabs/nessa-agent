@@ -449,7 +449,7 @@ Use this server to coordinate multi-thread work and desktop layout.\n\n\
                 .await
                 {
                     Ok(value) => answer(value),
-                    Err(code) => failed(&code),
+                    Err(failure) => super::browser_tools::failed_with(&failure),
                 }
             } else if super::transcript_tools::handles(&tool) {
                 match super::transcript_tools::run(service, source, call, tool, arguments, stop)

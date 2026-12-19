@@ -20,8 +20,13 @@ use super::{
 };
 use crate::domain::{AgentAccess, BrowserTool, ChatAccess, GrantBasis, GrantInitiator, Site};
 use nessa_protocol::conversation::domain::ConversationId;
+use nessa_protocol::conversation::view::{
+    ConversationBrowserTab, MAX_BROWSER_CARD_TABS, MAX_BROWSER_CARD_TAB_BYTES,
+    MAX_BROWSER_TAB_TITLE_CHARS,
+};
 
 pub struct BrowserTurn {
+    pub answered: BrowserAnswered,
     pub principal: RulePrincipal,
     pub workspace: String,
     pub source: String,
@@ -36,7 +41,92 @@ pub struct BrowserTurn {
 #[derive(Debug, PartialEq, Eq)]
 pub enum BrowserAnswer {
     Json(Value),
-    Image { mime: &'static str, bytes: Vec<u8> },
+    Image {
+        mime: &'static str,
+        bytes: Vec<u8>,
+        asked: Option<&'static str>,
+        site: Option<String>,
+    },
+}
+
+pub fn answer_word(
+    choice: ReviewChoice,
+    rule: Option<Result<(), &'static str>>,
+) -> Option<&'static str> {
+    match (choice, rule) {
+        (ReviewChoice::AllowedAlways, Some(Err(_))) => ReviewChoice::Allowed.asked(),
+        (choice, _) => choice.asked(),
+    }
+}
+
+#[derive(Debug, Default)]
+pub struct BrowserAnswered {
+    word: std::sync::Mutex<Option<&'static str>>,
+    site: std::sync::Mutex<Option<String>>,
+}
+
+impl BrowserAnswered {
+    pub fn set(&self, word: Option<&'static str>) {
+        *self
+            .word
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = word;
+    }
+
+    pub fn get(&self) -> Option<&'static str> {
+        *self
+            .word
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+    }
+
+    pub fn at(&self, site: &str) {
+        *self
+            .site
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner()) = Some(site.to_owned());
+    }
+
+    pub fn site(&self) -> Option<String> {
+        self.site
+            .lock()
+            .unwrap_or_else(|poison| poison.into_inner())
+            .clone()
+    }
+}
+
+#[derive(Clone, Debug, PartialEq, Eq)]
+pub struct BrowserFailed {
+    pub code: String,
+    pub asked: Option<&'static str>,
+    pub site: Option<String>,
+}
+
+impl From<String> for BrowserFailed {
+    fn from(code: String) -> Self {
+        Self {
+            code,
+            asked: None,
+            site: None,
+        }
+    }
+}
+
+impl From<&'static str> for BrowserFailed {
+    fn from(code: &'static str) -> Self {
+        code.to_owned().into()
+    }
+}
+
+pub fn with_asked(mut value: Value, asked: Option<&'static str>) -> Value {
+    if let (Some(asked), Some(object)) = (asked, value.as_object_mut()) {
+        object.insert("asked".to_owned(), Value::from(asked));
+    }
+    value
+}
+
+fn card_tab_bytes(tab: &ConversationBrowserTab) -> usize {
+    tab.title.len() + tab.site.len()
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -113,6 +203,16 @@ impl ReviewChoice {
             Self::NotShown => "not_shown",
         }
     }
+
+    pub const fn asked(self) -> Option<&'static str> {
+        match self {
+            Self::Allowed => Some("allowed_once"),
+            Self::AllowedAlways => Some("allowed_always"),
+            Self::Denied => Some("denied"),
+            Self::Ended => Some("ended"),
+            Self::NotShown => None,
+        }
+    }
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -148,6 +248,18 @@ pub struct ReadReviewShown {
     pub tool: &'static str,
     pub tab: Option<String>,
     pub sites: Vec<String>,
+    pub tabs: Vec<ConversationBrowserTab>,
+    pub tabs_omitted: u32,
+}
+
+fn card_tab(title: &str, host: &str) -> Option<ConversationBrowserTab> {
+    if title.chars().any(char::is_control) {
+        return None;
+    }
+    Some(ConversationBrowserTab {
+        title: title.chars().take(MAX_BROWSER_TAB_TITLE_CHARS).collect(),
+        site: host.to_owned(),
+    })
 }
 
 #[derive(Clone, Debug, PartialEq, Eq)]
@@ -322,6 +434,7 @@ fn allowed_sites(hosts: &[String]) -> Vec<Site> {
 struct Located {
     site: PublishedSite,
     host: String,
+    title: String,
     allowed: Vec<Site>,
     access: AgentAccess,
     revision: u64,
@@ -458,13 +571,14 @@ async fn review(
         answerer: by.map(audited_answerer),
         rule,
     };
+    turn.answered.set(answer_word(choice, rule));
     note(ports.audit, answered).await?;
     if ports.review.stopped() {
         return Err("stopped");
     }
     match choice {
         ReviewChoice::Allowed | ReviewChoice::AllowedAlways => {
-            by.map(CardAnswerer::principal).ok_or("review_ended")
+            by.map(|by| by.principal()).ok_or("review_ended")
         }
         ReviewChoice::Denied => Err("denied"),
         ReviewChoice::Ended => Err("review_ended"),
@@ -518,6 +632,8 @@ struct Listing {
     visible: Vec<TabSummary>,
     policies: Vec<String>,
     pending: Vec<(String, crate::domain::BrowserBridgeGrant)>,
+    pending_tabs: Vec<ConversationBrowserTab>,
+    pending_tabs_omitted: u32,
     held_refusal: Option<&'static str>,
     basis: Option<AuditedBasis>,
 }
@@ -537,6 +653,8 @@ fn listing(
         visible: Vec::new(),
         policies: Vec::new(),
         pending: Vec::new(),
+        pending_tabs: Vec::new(),
+        pending_tabs_omitted: 0,
         held_refusal: None,
         basis: None,
     };
@@ -558,6 +676,7 @@ fn listing(
         let at = Located {
             site: site.clone(),
             host: host.to_owned(),
+            title: tab.title.clone(),
             allowed: allowed.clone(),
             access,
             revision: snapshot.revision,
@@ -575,6 +694,17 @@ fn listing(
                 None => {
                     if !out.pending.iter().any(|(pending, _)| pending == host) {
                         out.pending.push((host.to_owned(), grant));
+                    }
+                    let row = card_tab(&tab.title, host);
+                    let used: usize = out.pending_tabs.iter().map(card_tab_bytes).sum();
+                    let fits = row.as_ref().is_none_or(|row| {
+                        out.pending_tabs.len() < MAX_BROWSER_CARD_TABS
+                            && used + card_tab_bytes(row) <= MAX_BROWSER_CARD_TAB_BYTES
+                    });
+                    if fits {
+                        out.pending_tabs.extend(row);
+                    } else {
+                        out.pending_tabs_omitted = out.pending_tabs_omitted.saturating_add(1);
                     }
                     continue;
                 }
@@ -641,6 +771,8 @@ async fn list_tabs(
             tool: BrowserTool::Tabs.name(),
             tab: None,
             sites: found.pending.iter().map(|(host, _)| host.clone()).collect(),
+            tabs: std::mem::take(&mut found.pending_tabs),
+            tabs_omitted: found.pending_tabs_omitted,
         };
         let answered = review(ports, turn, &record, shown, None).await;
         if answered == Err("audit_failed") {
@@ -747,6 +879,7 @@ async fn locate(
     Ok(Located {
         site,
         host,
+        title: found.title.clone(),
         allowed,
         access,
         revision: snapshot.revision,
@@ -772,6 +905,7 @@ async fn prepare(
         Ok(at) => at,
         Err(code) => return Err(refuse(ports.audit, record, code).await.unwrap_err()),
     };
+    turn.answered.at(at.site.as_str());
     let grant = match stamp(ports, turn, tool, &at) {
         Ok(grant) => grant,
         Err(refusal) => {
@@ -781,11 +915,14 @@ async fn prepare(
         }
     };
     record.site = Some(at.site.as_str().to_owned());
+    turn.answered.at(at.site.as_str());
     let (grant, at, principal) = if matches!(grant.basis(), crate::domain::GrantBasis::Review) {
         let shown = ReadReviewShown {
             tool,
             tab: Some(tab.to_string()),
             sites: vec![at.host.clone()],
+            tabs: card_tab(&at.title, &at.host).into_iter().collect(),
+            tabs_omitted: 0,
         };
         let answerer = match review(ports, turn, &record, shown, Some(&at.host)).await {
             Ok(answerer) => answerer,
@@ -813,6 +950,7 @@ async fn prepare(
         return Err(refuse(ports.audit, record, "stopped").await.unwrap_err());
     }
     record.site = Some(at.site.as_str().to_owned());
+    turn.answered.at(at.site.as_str());
     record.policies = grant.record().use_rules().to_vec();
     record.basis = Some(AuditedBasis::of(grant.basis(), at.mode));
     Ok((
@@ -918,6 +1056,8 @@ async fn shoot(
         nessa_browser_contracts::ShotWire::Delivered { image, .. } => BrowserAnswer::Image {
             mime: image.mime(),
             bytes: image.image().bytes().to_vec(),
+            asked: None,
+            site: None,
         },
         nessa_browser_contracts::ShotWire::Refused { code, .. } => {
             return refuse(ports.audit, record, agent_code(&code)).await;
@@ -936,6 +1076,30 @@ async fn shoot(
 }
 
 pub async fn perform_browser_tool(
+    ports: &BrowserPorts<'_>,
+    turn: &BrowserTurn,
+    tool: &str,
+    arguments: Value,
+) -> Result<BrowserAnswer, BrowserFailed> {
+    let done = run_browser_tool(ports, turn, tool, arguments).await;
+    let asked = turn.answered.get();
+    match done {
+        Ok(BrowserAnswer::Json(value)) => Ok(BrowserAnswer::Json(with_asked(value, asked))),
+        Ok(BrowserAnswer::Image { mime, bytes, .. }) => Ok(BrowserAnswer::Image {
+            mime,
+            bytes,
+            asked,
+            site: turn.answered.site(),
+        }),
+        Err(code) => Err(BrowserFailed {
+            code: code.to_owned(),
+            asked,
+            site: turn.answered.site(),
+        }),
+    }
+}
+
+async fn run_browser_tool(
     ports: &BrowserPorts<'_>,
     turn: &BrowserTurn,
     tool: &str,

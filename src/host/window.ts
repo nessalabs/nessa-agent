@@ -2104,6 +2104,17 @@ export async function browserEveryday(query: unknown): Promise<unknown> {
   return invoke("browser_everyday", { query })
 }
 
+export async function browserDescribe(query: {
+  tab: string
+  document: string
+  request: string
+  elements: readonly number[]
+}): Promise<unknown> {
+  if (!inTauri) return null
+  const { invoke } = await import("@tauri-apps/api/core")
+  return invoke("browser_describe", { query }).catch(() => null)
+}
+
 export async function listenHostEvent(
   name: string,
   handler: (payload: unknown) => void,

@@ -1,4 +1,5 @@
 import type { ArtifactAsk } from "./artifacts"
+import type { BrowserAnswered, BrowserAsk, BrowserTool } from "./browser-ask"
 import type { RetryCaption } from "./retry"
 import type { AgentPlan } from "./agent-plan"
 import type { ModelControl, ModelAttempt, ModelSelection } from "./model-choice"
@@ -59,6 +60,11 @@ export interface StepPart {
   readonly diff?: StepDiff
   readonly steps?: readonly StepPart[]
   readonly stepsCut?: boolean
+  readonly browser?: {
+    readonly tool: BrowserTool
+    readonly answered: BrowserAnswered
+    readonly site?: string
+  }
 }
 
 export type Part =
@@ -493,6 +499,7 @@ export interface Approval {
   readonly ask: ApprovalAsk
   /** Present when this review answers itself if nobody does. */
   readonly deadline?: ApprovalDeadline
+  readonly browser?: BrowserAsk
 }
 
 /** Whether `approval` offers `choice`. A button and an answer both ask this. */

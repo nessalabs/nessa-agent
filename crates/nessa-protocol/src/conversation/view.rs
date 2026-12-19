@@ -558,7 +558,76 @@ pub struct ConversationPermission {
     /// Present when this review answers itself if nobody does.
     #[serde(skip_serializing_if = "Option::is_none")]
     pub deadline: Option<ConversationPermissionDeadline>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub browser: Option<ConversationBrowserAsk>,
 }
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationBrowserAsk {
+    pub tool: ConversationBrowserTool,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub sites: Vec<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub tab: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub document: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub request: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub steps: Vec<ConversationBrowserStep>,
+    #[serde(skip_serializing_if = "Vec::is_empty")]
+    pub tabs: Vec<ConversationBrowserTab>,
+    #[serde(skip_serializing_if = "is_zero")]
+    pub tabs_omitted: u32,
+}
+pub const MAX_BROWSER_CARD_TABS: usize = 16;
+pub const MAX_BROWSER_TAB_TITLE_CHARS: usize = 120;
+pub const MAX_BROWSER_CARD_TAB_BYTES: usize = 4_000;
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationBrowserTab {
+    pub title: String,
+    pub site: String,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ConversationBrowserTool {
+    BrowserTabs,
+    BrowserRead,
+    BrowserScreenshot,
+    BrowserNavigate,
+    BrowserAct,
+}
+#[derive(Clone, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub struct ConversationBrowserStep {
+    pub kind: ConversationBrowserStepKind,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub element: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub omitted: Option<u32>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(skip_serializing_if = "Option::is_none")]
+    pub delta_y: Option<i32>,
+}
+#[derive(Clone, Copy, Debug, PartialEq, Eq, Serialize)]
+#[serde(rename_all = "camelCase")]
+pub enum ConversationBrowserStepKind {
+    Click,
+    Type,
+    Press,
+    Scroll,
+    Select,
+    WaitForLoad,
+}
+pub const MAX_BROWSER_STEP_TEXT_CHARS: usize = 120;
 /// What happens if nobody answers a review, and when.
 #[derive(Clone, Debug, PartialEq, Eq, Serialize)]
 #[serde(rename_all = "camelCase")]

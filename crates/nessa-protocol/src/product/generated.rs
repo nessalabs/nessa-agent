@@ -2057,6 +2057,8 @@ pub struct ConversationPermission {
     pub arguments_json: String,
     #[serde(default, skip_serializing_if = "Option::is_none")]
     pub deadline: Option<ConversationPermissionDeadline>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub browser: Option<ConversationBrowserAsk>,
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
@@ -3116,6 +3118,101 @@ impl ConversationPermissionAsk {
         match self {
             Self::Tool => "tool",
             Self::Message => "message",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationBrowserAsk {
+    pub tool: ConversationBrowserTool,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub site: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub sites: Option<Vec<String>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tab: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub document: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub request: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub url: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub steps: Option<Vec<ConversationBrowserStep>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tabs: Option<Vec<ConversationBrowserTab>>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub tabs_omitted: Option<u64>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationBrowserTab {
+    pub title: String,
+    pub site: String,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ConversationBrowserTool {
+    #[serde(rename = "browser_tabs")]
+    BrowserTabs,
+    #[serde(rename = "browser_read")]
+    BrowserRead,
+    #[serde(rename = "browser_screenshot")]
+    BrowserScreenshot,
+    #[serde(rename = "browser_navigate")]
+    BrowserNavigate,
+    #[serde(rename = "browser_act")]
+    BrowserAct,
+}
+impl ConversationBrowserTool {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::BrowserTabs => "browser_tabs",
+            Self::BrowserRead => "browser_read",
+            Self::BrowserScreenshot => "browser_screenshot",
+            Self::BrowserNavigate => "browser_navigate",
+            Self::BrowserAct => "browser_act",
+        }
+    }
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct ConversationBrowserStep {
+    pub kind: ConversationBrowserStepKind,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub element: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub text: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub omitted: Option<u64>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub key: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub delta_y: Option<i64>,
+}
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Deserialize, Serialize)]
+pub enum ConversationBrowserStepKind {
+    #[serde(rename = "click")]
+    Click,
+    #[serde(rename = "type")]
+    Type,
+    #[serde(rename = "press")]
+    Press,
+    #[serde(rename = "scroll")]
+    Scroll,
+    #[serde(rename = "select")]
+    Select,
+    #[serde(rename = "waitForLoad")]
+    WaitForLoad,
+}
+impl ConversationBrowserStepKind {
+    pub fn as_str(self) -> &'static str {
+        match self {
+            Self::Click => "click",
+            Self::Type => "type",
+            Self::Press => "press",
+            Self::Scroll => "scroll",
+            Self::Select => "select",
+            Self::WaitForLoad => "waitForLoad",
         }
     }
 }

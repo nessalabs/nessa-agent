@@ -20,8 +20,8 @@ use serde_json::json;
 
 use super::{
     perform_browser_tool, BrowserAnswer, BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord,
-    BrowserCardAnswer, BrowserPorts, BrowserReadBridge, BrowserReadReview, BrowserTurn,
-    CardAnswerer, ReadReviewShown, ReviewChoice,
+    BrowserCardAnswer, BrowserFailed, BrowserPorts, BrowserReadBridge, BrowserReadReview,
+    BrowserTurn, CardAnswerer, ReadReviewShown, ReviewChoice,
 };
 use crate::application::{ChatAccessNow, ConversationCaller, ConversationFuture, RulePrincipal};
 use crate::domain::{ChatAccess, GrantInitiator};
@@ -378,6 +378,7 @@ fn turn(mode: ChatAccess, principal: RulePrincipal, local: bool) -> Who {
 
 fn browser_turn(principal: RulePrincipal, local: bool) -> BrowserTurn {
     BrowserTurn {
+        answered: Default::default(),
         principal,
         workspace: "/work".into(),
         source: "claude".into(),
@@ -501,6 +502,32 @@ async fn run_with(
         arguments,
     )
     .await
+    .map_err(|failure| &*Box::leak(failure.code.into_boxed_str()))
+}
+
+async fn failure_with(
+    host: &Host,
+    who: &Who,
+    arguments: serde_json::Value,
+    person: &Person<'_>,
+) -> BrowserFailed {
+    let cedar = policy();
+    let notes = quiet();
+    perform_browser_tool(
+        &BrowserPorts {
+            bridge: host,
+            audit: &notes,
+            policy: &cedar,
+            rules: &IdlePermissionRules,
+            review: person,
+            access: &who.access,
+        },
+        &who.turn,
+        "browser_read",
+        arguments,
+    )
+    .await
+    .expect_err("the read fails")
 }
 
 fn text_of(answer: &BrowserAnswer) -> String {
@@ -739,7 +766,7 @@ async fn spec_bread_003_screenshot_cap_not_sliced() {
     )
     .await
     .expect("shot");
-    let BrowserAnswer::Image { bytes, mime } = answer else {
+    let BrowserAnswer::Image { bytes, mime, .. } = answer else {
         panic!("image");
     };
     assert_eq!(mime, "image/png");
@@ -1272,6 +1299,13 @@ async fn spec_bread_005_ask_shows_a_card_and_allow_reads_once() {
     .await
     .expect("allowed once");
     assert!(text_of(&first).contains("hello"));
+    let BrowserAnswer::Json(read) = &first else {
+        panic!("a read answers text");
+    };
+    assert_eq!(
+        read["asked"], "allowed_once",
+        "the result says how the card was answered (BROWSER-038)"
+    );
     let cards = person.cards();
     assert_eq!(cards.len(), 1);
     assert_eq!(cards[0].tool, "browser_read");
@@ -1489,6 +1523,20 @@ async fn spec_bread_005_tab_list_asks_once_naming_its_sites() {
         cards[0].sites,
         ["wiki.corp.example", "grafana.acme.example"]
     );
+    assert_eq!(
+        cards[0]
+            .tabs
+            .iter()
+            .map(|tab| (tab.title.as_str(), tab.site.as_str()))
+            .collect::<Vec<_>>(),
+        [
+            ("Docs", "wiki.corp.example"),
+            ("Graphs", "grafana.acme.example"),
+            ("More docs", "wiki.corp.example"),
+        ],
+        "the card's rows are the gateway's own listing"
+    );
+    assert_eq!(cards[0].tabs_omitted, 0);
     let text = text_of(&answer);
     assert!(text.contains("Docs") && text.contains("Graphs") && text.contains("More docs"));
 
@@ -1697,6 +1745,53 @@ async fn spec_bread_005_refused_remember_allows_once_and_says_not_kept() {
 }
 
 #[tokio::test]
+async fn spec_browser_038_an_always_allow_that_was_not_kept_says_once() {
+    let host = Host::new(AgentAccessMode::On);
+    let notes = quiet();
+    let person = Person::answering(|| BrowserCardAnswer::AllowSite { by: by() });
+    let who = turn(ChatAccess::Ask, RulePrincipal::Owner, true);
+    let BrowserAnswer::Json(read) = run_with(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &who,
+        "browser_read",
+        json!({"tab": "web:1", "requestId": "unkept-word"}),
+        &person,
+    )
+    .await
+    .expect("allowed once") else {
+        panic!("a read answers json");
+    };
+    assert_eq!(read["asked"], "allowed_once");
+}
+
+#[tokio::test]
+async fn spec_browser_038_a_read_that_fails_after_the_answer_keeps_the_answer() {
+    let host = Host::new(AgentAccessMode::On);
+    *host.lose.lock().unwrap() = true;
+    let person = Person::answering(|| BrowserCardAnswer::Allow { by: by() });
+    let who = turn(ChatAccess::Ask, RulePrincipal::Owner, true);
+    let failed = failure_with(
+        &host,
+        &who,
+        json!({"tab": "web:1", "requestId": "lost-after"}),
+        &person,
+    )
+    .await;
+    assert_eq!(failed.code, "unconfirmed");
+    assert_eq!(failed.asked, Some("allowed_once"));
+    assert!(
+        failed
+            .site
+            .as_deref()
+            .is_some_and(|site| site.contains("wiki.corp.example")),
+        "a failed read still names the site it was about: {:?}",
+        failed.site
+    );
+}
+
+#[tokio::test]
 async fn spec_bread_005_a_peer_answer_reads_nothing_and_stores_no_rule() {
     let (_directory, memory) = rules_store();
     let host = Host::new(AgentAccessMode::On);
@@ -1731,6 +1826,75 @@ async fn spec_bread_005_a_peer_answer_reads_nothing_and_stores_no_rule() {
             Some(Err("refused"))
         )]
     );
+}
+
+#[tokio::test]
+async fn spec_browser_037_a_long_tab_card_counts_the_tabs_it_leaves_out() {
+    let host = Host::new(AgentAccessMode::On);
+    for id in 2..=18 {
+        host.tabs.lock().unwrap().push(slot(
+            id,
+            &format!("Page {id}"),
+            Some("https://wiki.corp.example/p"),
+            "p",
+        ));
+    }
+    let notes = quiet();
+    let person = Person::answering(|| BrowserCardAnswer::Allow { by: by() });
+    run_with(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Ask, RulePrincipal::Owner, true),
+        "browser_tabs",
+        json!({}),
+        &person,
+    )
+    .await
+    .expect("listed");
+    let cards = person.cards();
+    assert_eq!(cards[0].tabs.len(), 16);
+    assert_eq!(cards[0].tabs_omitted, 2);
+}
+
+#[tokio::test]
+async fn spec_browser_037_a_tab_card_of_long_titles_and_hosts_stays_in_its_byte_budget() {
+    let host = Host::new(AgentAccessMode::On);
+    for id in 2..=17u64 {
+        let label = |c: char| std::iter::repeat_n(c, 60).collect::<String>();
+        let site = format!("{}.{}.{}{id}.example", label('a'), label('b'), label('c'));
+        let title: String = std::iter::repeat_n('\u{1F600}', 120).collect();
+        host.allowed.lock().unwrap().push(site.clone());
+        host.tabs
+            .lock()
+            .unwrap()
+            .push(slot(id, &title, Some(&format!("https://{site}/p")), "p"));
+    }
+    let notes = quiet();
+    let person = Person::answering(|| BrowserCardAnswer::Allow { by: by() });
+    run_with(
+        &host,
+        &IdlePermissionRules,
+        &notes,
+        &turn(ChatAccess::Ask, RulePrincipal::Owner, true),
+        "browser_tabs",
+        json!({}),
+        &person,
+    )
+    .await
+    .expect("listed");
+    let card = &person.cards()[0];
+    let bytes: usize = card
+        .tabs
+        .iter()
+        .map(|tab| tab.title.len() + tab.site.len())
+        .sum();
+    assert!(
+        bytes <= nessa_protocol::conversation::view::MAX_BROWSER_CARD_TAB_BYTES,
+        "the rows fit the card's budget, so the review is never too large to show"
+    );
+    assert!(card.tabs_omitted > 0, "the tabs left out are counted");
+    assert_eq!(card.tabs.len() + card.tabs_omitted as usize, 17);
 }
 
 #[tokio::test]
@@ -1842,6 +2006,13 @@ async fn spec_bread_005_denied_tab_card_is_audited_when_others_show() {
     .expect("the remembered site still lists");
     let text = text_of(&listed);
     assert!(text.contains("Docs") && !text.contains("Graphs"));
+    let BrowserAnswer::Json(value) = &listed else {
+        panic!("a listing");
+    };
+    assert_eq!(
+        value["asked"], "denied",
+        "a partly denied listing still says the ask was denied"
+    );
     assert_eq!(
         answered(&declined),
         [(ReviewChoice::Denied, Some("owner".into()), None)]

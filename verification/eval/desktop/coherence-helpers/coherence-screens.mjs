@@ -2053,6 +2053,192 @@ export const screens = [
     ],
   },
   {
+    name: "browser-card-read",
+    page: "/__lightbox/?state=transcript-approval-card--browser-read",
+    ready: ".workspace-approval-head",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/approval-card.states.tsx",
+    ],
+  },
+  {
+    name: "browser-card-open",
+    page: "/__lightbox/?state=transcript-approval-card--browser-open",
+    ready: ".workspace-approval-head",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/approval-card.states.tsx",
+    ],
+  },
+  {
+    name: "browser-card-act",
+    page: "/__lightbox/?state=transcript-approval-card--browser-act",
+    ready: ".workspace-approval-head",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/approval-card.states.tsx",
+    ],
+  },
+  {
+    name: "browser-card-tab-list",
+    page: "/__lightbox/?state=transcript-approval-card--browser-tab-list",
+    ready: ".workspace-approval-head",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/approval-card.states.tsx",
+    ],
+  },
+  {
+    name: "browser-tab-bar",
+    page: "/__lightbox/?state=transcript-browser-ask--tab-bar",
+    ready: ".workspace-browser-ask",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/browser-approval.states.tsx",
+    ],
+  },
+  {
+    name: "browser-tab-bar-narrow",
+    page: "/__lightbox/?state=transcript-browser-ask--tab-bar",
+    ready: ".workspace-browser-ask",
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.keyboard.press("1")
+    },
+    check: async (page) =>
+      page
+        .locator(".workspace-browser-ask")
+        .first()
+        .evaluate((row) => {
+          const icon = row.querySelector(".workspace-approval-mark")
+          const text = row.querySelector(".workspace-browser-ask-head")
+          if (!icon || !text) return ["The icon or the words are missing"]
+          const range = document.createRange()
+          range.selectNodeContents(text)
+          const lines = [...range.getClientRects()]
+          const first = lines.reduce(
+            (top, line) => (line.top < top.top ? line : top),
+            lines[0],
+          )
+          const mark = icon.getBoundingClientRect()
+          const centre = mark.top + mark.height / 2
+          return centre >= first.top && centre <= first.bottom
+            ? []
+            : [
+                `The icon centre ${centre} is off the first line ${first.top}-${first.bottom}`,
+              ]
+        }),
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/browser-approval.states.tsx",
+    ],
+  },
+  {
+    name: "browser-tab-bar-refused",
+    page: "/__lightbox/?state=transcript-browser-ask--tab-bar-answer-refused",
+    ready: ".workspace-browser-ask-failure",
+    size: { width: 1280, height: 800 },
+    check: async (page) =>
+      page
+        .locator(".workspace-browser-ask")
+        .first()
+        .evaluate((row) => {
+          const failure = row.querySelector(".workspace-browser-ask-failure")
+          const head = row.querySelector(".workspace-browser-ask-head > :first-child")
+          if (!failure || !head) return ["The head or the failure line is missing"]
+          const left = (node) => {
+            const range = document.createRange()
+            range.selectNodeContents(node)
+            return Math.min(...[...range.getClientRects()].map((line) => line.left))
+          }
+          const found = []
+          if (Math.abs(left(failure) - left(head)) > 0.5)
+            found.push("The failure line does not start where the head text starts")
+          const size = (node) => parseFloat(getComputedStyle(node).fontSize)
+          if (size(failure) > size(head))
+            found.push("The failure line is larger than the head text")
+          return found
+        }),
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/browser-approval.states.tsx",
+    ],
+  },
+  {
+    name: "browser-tab-bar-refused-narrow",
+    page: "/__lightbox/?state=transcript-browser-ask--tab-bar-answer-refused",
+    ready: ".workspace-browser-ask-failure",
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.keyboard.press("1")
+    },
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/browser-approval.states.tsx",
+    ],
+  },
+  {
+    name: "browser-folded-line-narrow",
+    page: "/__lightbox/?state=transcript-browser-ask--folded-after-answers",
+    ready: ".workspace-approval-folded",
+    size: { width: 1280, height: 800 },
+    open: async (page) => {
+      await page.keyboard.press("1")
+    },
+    check: async (page) =>
+      page
+        .locator(".workspace-approval-folded")
+        .first()
+        .evaluate((row) => {
+          const icon = row.querySelector("svg")
+          const text = row.querySelector("span")
+          if (!icon || !text) return ["The icon or the words are missing"]
+          const range = document.createRange()
+          range.selectNodeContents(text)
+          const lines = [...range.getClientRects()]
+          const first = lines.reduce(
+            (top, line) => (line.top < top.top ? line : top),
+            lines[0],
+          )
+          const mark = icon.getBoundingClientRect()
+          const centre = mark.top + mark.height / 2
+          return centre >= first.top && centre <= first.bottom
+            ? []
+            : [
+                `The icon centre ${centre} is off the first line ${first.top}-${first.bottom}`,
+              ]
+        }),
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/browser-approval.states.tsx",
+    ],
+  },
+  {
+    name: "browser-folded-line",
+    page: "/__lightbox/?state=transcript-browser-ask--folded-after-answers",
+    ready: ".workspace-approval-folded",
+    size: { width: 1280, height: 800 },
+    sources: [
+      "src/desktop/workspace/ui/transcript/browser-approval.tsx",
+      "src/desktop/workspace/ui/transcript/browser-approval.css",
+      "src/desktop/workspace/ui/transcript/browser-approval.states.tsx",
+    ],
+  },
+  {
     name: "agent-card-login-expired",
     page: "/__lightbox/?state=agents-setup-and-recovery-cards--login-expired",
     ready: ".agent-mark-card-mark",

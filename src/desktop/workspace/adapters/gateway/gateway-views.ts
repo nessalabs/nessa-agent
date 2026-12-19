@@ -75,6 +75,7 @@ import type {
   TurnMessage,
   TurnTerminal,
 } from "../../model/transcript"
+import type { BrowserAsk } from "../../model/browser-ask"
 import {
   type AgentStart,
   type Channel,
@@ -504,6 +505,28 @@ const approvalOrigins: {
     server: origin.server ?? "",
     tool: origin.tool ?? "",
   }),
+}
+
+function browserAsk(asked: NonNullable<ConversationPermission["browser"]>): BrowserAsk {
+  return {
+    tool: asked.tool,
+    ...(asked.site ? { site: asked.site } : {}),
+    sites: asked.sites ?? [],
+    ...(asked.tab ? { tab: asked.tab } : {}),
+    ...(asked.document ? { document: asked.document } : {}),
+    ...(asked.request ? { request: asked.request } : {}),
+    ...(asked.url ? { url: asked.url } : {}),
+    steps: (asked.steps ?? []).map((step) => ({
+      kind: step.kind,
+      ...(step.element !== undefined ? { element: step.element } : {}),
+      ...(step.text !== undefined ? { text: step.text } : {}),
+      ...(step.omitted !== undefined ? { omitted: step.omitted } : {}),
+      ...(step.key !== undefined ? { key: step.key } : {}),
+      ...(step.deltaY !== undefined ? { deltaY: step.deltaY } : {}),
+    })),
+    tabs: (asked.tabs ?? []).map((tab) => ({ title: tab.title, site: tab.site })),
+    ...(asked.tabsOmitted ? { tabsOmitted: asked.tabsOmitted } : {}),
+  }
 }
 
 /** The review key an approval id names, or `null` for an id this adapter did not write. */
@@ -1027,6 +1050,7 @@ export function transcriptFrom(
                 origin: approvalOrigins[asked.origin.kind](asked.origin),
                 options: approvalOptions(asked),
                 ask: asked.ask,
+                ...(asked.browser ? { browser: browserAsk(asked.browser) } : {}),
                 deadline: asked.deadline && {
                   waitMs: asked.deadline.waitMs,
                   dueAtMs: clientDueAtMs(
