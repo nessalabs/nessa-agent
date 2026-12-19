@@ -92,6 +92,14 @@ export function useTalkBridge({
   useEffect(() => {
     if (source && chatCall && on) source.end()
   }, [source, chatCall, on])
+  const onNow = useRef(on)
+  onNow.current = on
+  useEffect(() => {
+    if (!source) return
+    return () => {
+      if (onNow.current) source.end()
+    }
+  }, [source])
 
   useEffect(() => {
     if (!source) return
@@ -100,9 +108,13 @@ export function useTalkBridge({
       const listed = selectWaitingDecisions(store.getState())
       const viewer = read()
       if (act.kind === "undo") {
-        if (!viewer.held) return "nothing-held"
-        quiet.current.undo = viewer.held.item
-        unhold(viewer.held.item)
+        const held = viewer.held
+        const heldAsk = held
+          ? listed.find((each) => each.item === held.item)?.ask.askId
+          : undefined
+        if (!held || heldAsk !== act.askId) return "nothing-held"
+        quiet.current.undo = held.item
+        unhold(held.item)
         return "undone"
       }
       const decision = listed.find((each) => each.ask.askId === act.askId)
@@ -132,18 +144,22 @@ export function useTalkBridge({
       }
       if (act.kind === "rethink") {
         if (!byVoice(decision)) return "not-by-voice"
-        change({
+        const { before, after } = change({
           type: "draft",
           askId: act.askId,
           draft: { own: act.reason, rethink: true, fromCall: true },
         })
-        return "filled"
+        return after === before ? "locked" : "filled"
       }
       const draft = entryOf(viewer.drafts, act.askId)
       if (!draft || !("choice" in draft) || !draft.fromCall) return "nothing-filled"
       if (!voiceMaySend(decision, draft.choice)) return "easy-only"
       const text = answerText(decision.ask, draft)
-      if (!text || !canSend(viewer, listed, decision.sessionId, decision.item))
+      if (
+        !text ||
+        (viewer.held && viewer.held.item !== decision.item) ||
+        !canSend(viewer, listed, decision.sessionId, decision.item)
+      )
         return "locked"
       quiet.current.hold = decision.item
       if (hold(decision, text)) {
@@ -351,10 +367,10 @@ export function TalkPill({
 export function CallTranscript({ onClose }: { onClose: () => void }) {
   const state = useCallState()
   const end = useRef<HTMLDivElement>(null)
-  const count = state.lines.length
+  const last = state.lines.at(-1)
   useEffect(() => {
     end.current?.scrollIntoView({ block: "end" })
-  }, [count])
+  }, [last])
   return (
     <aside
       id="decisions-transcript"

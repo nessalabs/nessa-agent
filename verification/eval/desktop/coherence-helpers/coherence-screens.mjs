@@ -698,11 +698,7 @@ export const screens = [
   ].map((state) => ({
     name: `decisions-preview-${state}`,
     page: `/decisions-preview.html?state=${state}`,
-    ready: state.startsWith("overview")
-      ? "[data-decisions-tiles]"
-      : state === "why" || state === "offer"
-        ? "[data-decisions-reason-step]"
-        : "[data-decisions-row]",
+    ready: "html[data-preview-ready]",
     size: { width: 1280, height: 820 },
     sources: [
       "decisions-preview.html",

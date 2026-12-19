@@ -282,11 +282,32 @@ it("[DSCR-003|test|voice-sends-easy-only] the voice fills a pick and sends it th
   expect(answer).toBe("held")
   expect(find("[data-talk]").dataset.talk).toBe("held")
   await act(async () => {
-    answer = call.act({ kind: "undo" })
+    call.act({ kind: "fill", askId: "two", choice: 0 })
+  })
+  await act(async () => {
+    answer = call.act({ kind: "send", askId: "two" })
+  })
+  expect(answer).toBe("locked")
+  await act(async () => {
+    answer = call.act({ kind: "undo", askId: "two" })
+  })
+  expect(answer).toBe("nothing-held")
+  await act(async () => {
+    answer = call.act({ kind: "undo", askId: "one" })
   })
   expect(answer).toBe("undone")
   expect(sends(source)).toEqual([])
   expect(call.told.filter((each) => each.kind !== "showing")).toEqual([])
+})
+
+it("[DSCR-001|test|talk-through] closing Decisions ends its call, so a later chat call is the only one", async () => {
+  const call = new FakeCall()
+  await open({ call })
+  await click("[data-decisions-talk-through]")
+  expect(call.end).not.toHaveBeenCalled()
+  await act(async () => root.unmount())
+  expect(call.end).toHaveBeenCalledTimes(1)
+  root = createRoot(host)
 })
 
 it("[DSCR-003|test|voice-sends-easy-only] a hold the person makes or undoes on screen is told to the call", async () => {
@@ -435,6 +456,16 @@ it("[DSCR-005|test|why-against-recommendation] going with the recommendation ask
   expect(document.querySelector("[data-decisions-why]")).toBeNull()
 })
 
+it("[DSCR-005|test|why-against-recommendation] picking another option and then using Accept all asks nothing, since the recommendation was sent", async () => {
+  const insights = insightsWithRule()
+  await open({ insights })
+  await click('[data-decisions-choice="No one"]')
+  await click("[data-decisions-accept-all]")
+  await click("[data-decisions-accept-send]")
+  await act(async () => settle(20))
+  expect(document.querySelector("[data-decisions-why]")).toBeNull()
+})
+
 it("[DSCR-005|test|why-against-recommendation] a half-typed reason survives leaving the page and coming back", async () => {
   await open({ insights: insightsWithRule() })
   await click('[data-decisions-choice="No one"]')
@@ -486,6 +517,9 @@ it("[DSCR-009|test|overview] a rule edit saves against the revision it started f
     text: "My edit.",
   })
   expect(await changeRule.mock.results.at(-1)?.value).toBe("stale")
+  await act(async () => settle(10))
+  expect(document.querySelector(".decisions-overview-edit")).toBeNull()
+  expect(document.body.textContent).toContain("edit it again to change it")
 })
 
 it("[DSCR-006|test|rule-basis-read-live] an assumption names the rule it rests on, read from the project's rules, and a guess can become a rule", async () => {
@@ -588,7 +622,7 @@ it("[DSCR-010|test|helper-rows] answers the helper gave can be changed, and asks
 })
 
 it("[DSCR-011|test|pill-folds] the pill folds to Decide on scroll down and opens on scroll up, a click, or a key", async () => {
-  await open()
+  await open({ insights: insightsWithRule() })
   const scroller = find(".decisions-view-scroll")
   const scrollTo = async (y: number) =>
     act(async () => {
@@ -602,9 +636,33 @@ it("[DSCR-011|test|pill-folds] the pill folds to Decide on scroll down and opens
   await scrollTo(300)
   await click("[data-decisions-unfold]")
   expect(find(".decision-pill-dock").dataset.folded).toBeUndefined()
+  expect(document.activeElement?.closest(".decision-pill")).not.toBeNull()
   await scrollTo(500)
   await press("b")
   expect(find(".decision-pill-dock").dataset.folded).toBeUndefined()
+})
+
+it("[DSCR-011|test|pill-folds] a window without the new screens' sources keeps its pill as it was", async () => {
+  await open()
+  const scroller = find(".decisions-view-scroll")
+  await act(async () => {
+    scroller.scrollTop = 200
+    scroller.dispatchEvent(new Event("scroll"))
+  })
+  expect(find(".decision-pill-dock").dataset.folded).toBeUndefined()
+})
+
+it("[DSCR-007|test|overview-filter] an answer still being held keeps its Undo in the Overview, and narrow windows switch places from the header", async () => {
+  const source = await open({ insights: insightsWithRule(), holdMs: 60_000 })
+  await click('[data-decisions-choice="No one"]')
+  await click("[data-decisions-send]")
+  await click('[data-decisions-place-narrow="overview"]')
+  expect(document.querySelector("[data-decisions-tiles]")).not.toBeNull()
+  await click("[data-decisions-held-elsewhere] [data-decisions-undo]")
+  expect(document.querySelector("[data-decisions-held-elsewhere]")).toBeNull()
+  expect(sends(source)).toEqual([])
+  await click('[data-decisions-place-narrow="queue"]')
+  expect(document.querySelector("[data-decisions-tiles]")).toBeNull()
 })
 
 it("[DSCR-012|test|rethink-mic] Rethink takes the person's spoken words into its field", async () => {

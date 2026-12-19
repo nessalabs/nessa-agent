@@ -344,13 +344,22 @@ function Assumptions({
   const rules = useProjectRules(
     insights && assumptions.length ? decision.channelId : undefined,
   )
-  const [saving, setSaving] = useState<string>()
-  const [failed, setFailed] = useState<string>()
+  const [saving, setSaving] = useState<ReadonlySet<string>>(new Set())
+  const [failed, setFailed] = useState<ReadonlySet<string>>(new Set())
   if (!assumptions.length) return null
+  const rowKey = (at: number) => `${decision.ask.askId}:${at}`
+  const mark = (set: ReadonlySet<string>, key: string, on: boolean) => {
+    const next = new Set(set)
+    if (on) next.add(key)
+    else next.delete(key)
+    return next
+  }
   const makeRule = (text: string, assumption: number) => {
     if (!insights) return
-    setFailed(undefined)
-    setSaving(text)
+    const key = rowKey(assumption)
+    if (saving.has(key)) return
+    setFailed((was) => mark(was, key, false))
+    setSaving((was) => mark(was, key, true))
     void insights
       .changeRule(decision.channelId, {
         kind: "confirm",
@@ -359,12 +368,12 @@ function Assumptions({
       })
       .then(
         (answer) => {
-          setSaving(undefined)
-          if (answer !== "done") setFailed(text)
+          setSaving((was) => mark(was, key, false))
+          if (answer !== "done") setFailed((was) => mark(was, key, true))
         },
         () => {
-          setSaving(undefined)
-          setFailed(text)
+          setSaving((was) => mark(was, key, false))
+          setFailed((was) => mark(was, key, true))
         },
       )
   }
@@ -414,7 +423,7 @@ function Assumptions({
                               ? `From a #${project} rule that was retired`
                               : `From a #${project} rule`}
                 </span>
-                {failed === assumption.text ? (
+                {failed.has(rowKey(at)) ? (
                   <span className="decision-doc-basis" role="status">
                     That did not save. Try again.
                   </span>
@@ -428,7 +437,7 @@ function Assumptions({
                         variant="plain"
                         size="icon-sm"
                         className="decision-doc-assumption-more"
-                        disabled={saving === assumption.text}
+                        disabled={saving.has(rowKey(at))}
                         aria-label={`More for: ${assumption.text}`}
                         data-decisions-assumption-menu=""
                       >

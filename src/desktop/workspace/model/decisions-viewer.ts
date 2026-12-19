@@ -1,4 +1,9 @@
-import { optionFacts, type QuestionPage, type WaitingDecision } from "./waiting-decisions"
+import {
+  answerText,
+  optionFacts,
+  type QuestionPage,
+  type WaitingDecision,
+} from "./waiting-decisions"
 import { questionChoicesReady, questionFieldReady } from "../../../conversation"
 import type { QuestionChoice } from "./transcript"
 
@@ -410,11 +415,14 @@ function answeredRows(
     pages.length === 0 && !sentBack && !state.skips.includes(item)
       ? entryOf(state.drafts, first.ask.askId)
       : undefined
+  const sentText = entryOf(state.messages, item)?.text.trim()
   const against =
     draft &&
     "choice" in draft &&
     first.ask.choices[first.ask.recommended] !== undefined &&
-    draft.choice !== first.ask.recommended
+    draft.choice !== first.ask.recommended &&
+    sentText !== undefined &&
+    sentText === answerText(first.ask, draft)
       ? { choice: draft.choice }
       : undefined
   return {

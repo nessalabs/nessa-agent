@@ -71,7 +71,7 @@ export type CallAct =
       readonly note?: string
     }
   | { readonly kind: "send"; readonly askId: string }
-  | { readonly kind: "undo" }
+  | { readonly kind: "undo"; readonly askId: string }
   | { readonly kind: "later"; readonly askId: string }
   | { readonly kind: "rethink"; readonly askId: string; readonly reason: string }
 

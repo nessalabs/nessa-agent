@@ -28,11 +28,19 @@ export function useDictation(onText: (text: string) => void) {
 export function MicButton({
   onText,
   label = "Say it instead",
+  disabled = false,
+  onListening,
 }: {
   onText: (text: string) => void
   label?: string
+  disabled?: boolean
+  onListening?: (listening: boolean) => void
 }) {
   const dictation = useDictation(onText)
+  const listening = dictation?.listening ?? false
+  useEffect(() => {
+    onListening?.(listening)
+  }, [listening, onListening])
   if (!dictation) return null
   const words = dictation.listening ? "Stop, and use what you said" : label
   return (
@@ -44,6 +52,7 @@ export function MicButton({
       title={words}
       aria-pressed={dictation.listening}
       data-decisions-mic={dictation.listening ? "listening" : ""}
+      disabled={disabled && !dictation.listening}
       onClick={dictation.toggle}
     >
       <DesktopIcon name="microphone" />
@@ -112,6 +121,7 @@ export function ReasonDock({
   const helper = read.insights ? helperFor(read.insights) : undefined
   const { step, shown } = progress
   const setStep = (next: ReasonStep) => onProgress((was) => ({ ...was, step: next }))
+  const [listening, setListening] = useState(false)
   const field = useRef<HTMLInputElement>(null)
   const kind = step.kind
   useEffect(() => {
@@ -136,7 +146,7 @@ export function ReasonDock({
   if (!source || !helper || !shown) return null
 
   const save = () => {
-    if (step.kind !== "why" || step.busy) return
+    if (step.kind !== "why" || step.busy || listening) return
     const text = step.text.trim()
     if (!text) {
       onDone()
@@ -214,15 +224,27 @@ export function ReasonDock({
           />
           <MicButton
             label="Say why instead"
+            disabled={step.busy === true}
+            onListening={setListening}
             onText={(text) =>
-              setStep({ kind: "why", text: step.text ? `${step.text} ${text}` : text })
+              onProgress((was) =>
+                was.step.kind === "why" && !was.step.busy
+                  ? {
+                      ...was,
+                      step: {
+                        kind: "why",
+                        text: was.step.text ? `${was.step.text} ${text}` : text,
+                      },
+                    }
+                  : was,
+              )
             }
           />
           <Button
             size="icon-sm"
             className="decision-pill-send"
             aria-label="Save the reason"
-            disabled={step.busy || !step.text.trim()}
+            disabled={step.busy || listening || !step.text.trim()}
             data-decisions-why-save=""
             onClick={save}
           >

@@ -13,7 +13,10 @@ import { createQuestionFlights } from "../application/question-flights"
 import { inMemorySource } from "../adapters/in-memory/in-memory-source"
 import { fixtureCatalog } from "../adapters/in-memory/fixture-catalog"
 import { sampleWorkspace } from "../adapters/in-memory/sample-workspace"
-import { sampleDecisionInsights } from "../adapters/in-memory/sample-decision-insights"
+import {
+  sampleDecisionInsights,
+  sampleRuleQuestionAskId,
+} from "../adapters/in-memory/sample-decision-insights"
 import { sampleDecisions } from "../adapters/in-memory/sample-decisions"
 import type { DecisionSource } from "../application/ports"
 import {
@@ -102,7 +105,7 @@ const invoices: Ask = {
 }
 
 const ruleQuestion: Ask = {
-  askId: "c".repeat(32),
+  askId: sampleRuleQuestionAskId,
   kind: "rule",
   question: "When a fix is fast but messy, should agents in #gateway take it?",
   choices: [
@@ -322,7 +325,12 @@ function Frame({ children }: { children: (decisions: DecisionSource) => ReactNod
     })()
   }, [])
   useEffect(() => {
-    if (made) void play()
+    if (!made) return
+    void play().then(async () => {
+      const steps = scripts[state.replace("-narrow", "")] ?? []
+      await pause(Math.max(0, ...steps.map((step) => step.afterMs)) + 120)
+      document.documentElement.dataset.previewReady = ""
+    })
   }, [made])
   return made ? <Provider store={made.store}>{children(made.decisions)}</Provider> : null
 }

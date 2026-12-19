@@ -111,7 +111,7 @@ export function DecisionsOverview({
 }: {
   projectId: string | null
   onProject: (projectId: string | null) => void
-  onAnswer: (askId: string) => void
+  onAnswer: (askId: string) => boolean
 }) {
   const { read, retry } = useInsights(projectId)
   const insights = read.insights
@@ -487,24 +487,27 @@ function AllParts({
 }
 
 function useSaving() {
-  const [failed, setFailed] = useState(false)
+  const [failure, setFailure] = useState<Exclude<RuleAnswer, "done">>()
   const [busy, setBusy] = useState(false)
-  const run = (promise: Promise<RuleAnswer>, after?: () => void) => {
+  const run = (promise: Promise<RuleAnswer>, after?: () => void, stale?: () => void) => {
     setBusy(true)
-    setFailed(false)
+    setFailure(undefined)
     promise.then(
       (answer) => {
         setBusy(false)
         if (answer === "done") after?.()
-        else setFailed(true)
+        else {
+          setFailure(answer)
+          if (answer === "stale") stale?.()
+        }
       },
       () => {
         setBusy(false)
-        setFailed(true)
+        setFailure("unavailable")
       },
     )
   }
-  return { busy, failed, run }
+  return { busy, failed: failure !== undefined, failure, run }
 }
 
 function HelperSection({
@@ -641,7 +644,7 @@ function ProjectParts({
 }: {
   insights: DecisionInsights
   project: ProjectRow
-  onAnswer: (askId: string) => void
+  onAnswer: (askId: string) => boolean
 }) {
   return (
     <>
@@ -702,7 +705,11 @@ function RulesSection({
   const { rules, failed, retry } = useProjectRulesRead(project.projectId)
   if (!source) return null
   const change = (next: RuleChange) =>
-    saving.run(source.changeRule(project.projectId, next), () => setEditing(undefined))
+    saving.run(
+      source.changeRule(project.projectId, next),
+      () => setEditing(undefined),
+      () => setEditing(undefined),
+    )
   const editRow = (id: string, save: (text: string, baseRev?: number) => void) =>
     editing && editing.id === id ? (
       <form
@@ -815,9 +822,14 @@ function RulesSection({
             ))}
           </ul>
         )}
-        {saving.failed ? (
+        {saving.failure === "stale" ? (
           <p className="decisions-overview-quiet" role="status">
-            That did not save: the rule changed meanwhile. The latest is shown; try again.
+            That did not save: the rule changed meanwhile. The latest is shown; edit it
+            again to change it.
+          </p>
+        ) : saving.failed ? (
+          <p className="decisions-overview-quiet" role="status">
+            That did not save. Try again.
           </p>
         ) : null}
       </section>
@@ -894,10 +906,11 @@ function GuessesSection({
 }: {
   insights: DecisionInsights
   project: ProjectRow
-  onAnswer: (askId: string) => void
+  onAnswer: (askId: string) => boolean
 }) {
   const next = insights.nextQuestion
   const rules = useProjectRules(project.projectId)
+  const [gone, setGone] = useState<string>()
   return (
     <section className="decisions-overview-section" aria-labelledby="decisions-guesses">
       <h4 id="decisions-guesses">Where agents still guess</h4>
@@ -931,10 +944,17 @@ function GuessesSection({
           <Button
             size="28"
             className="decisions-rule-make"
-            onClick={() => onAnswer(next.askId)}
+            onClick={() => {
+              if (!onAnswer(next.askId)) setGone(next.askId)
+            }}
           >
             Answer
           </Button>
+          {gone === next.askId ? (
+            <span role="status" className="decisions-overview-faint">
+              That question is no longer waiting.
+            </span>
+          ) : null}
         </div>
       ) : !project.vision && rules?.length === 0 ? (
         <p className="decisions-overview-quiet">

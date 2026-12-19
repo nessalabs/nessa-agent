@@ -229,6 +229,10 @@
     transform: none;
   }
 
+  .decisions-view .decision-pill-unfold:active {
+    transform: none;
+  }
+
   .decision-pill-dock .decision-pill {
     transition: opacity var(--desktop-medium) ease;
   }
@@ -236,6 +240,10 @@
 
 :root[data-motion="reduced"] .decision-pill-dock[data-folded] .decision-pill {
   clip-path: none;
+  transform: none;
+}
+
+:root[data-motion="reduced"] .decisions-view .decision-pill-unfold:active {
   transform: none;
 }
 
@@ -956,4 +964,14 @@
 
 .decisions-view-list-label {
   padding-left: 32px;
+}
+
+.decisions-view .decisions-view-place-narrow {
+  display: none;
+}
+
+@media (max-width: 760px) {
+  .decisions-view .decisions-view-place-narrow {
+    display: inline-flex;
+  }
 }

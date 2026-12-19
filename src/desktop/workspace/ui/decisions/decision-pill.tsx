@@ -66,6 +66,13 @@ export function DecisionPill({
   status: ReactNode
 }) {
   const ownField = useRef<HTMLInputElement>(null)
+  const pillRef = useRef<HTMLDivElement>(null)
+  const focusOnUnfold = useRef(false)
+  useEffect(() => {
+    if (folded || !focusOnUnfold.current) return
+    focusOnUnfold.current = false
+    pillRef.current?.querySelector<HTMLButtonElement>("button:not(:disabled)")?.focus()
+  }, [folded])
   const field =
     mode.kind === "own" || mode.kind === "note" || mode.kind === "rethink"
       ? mode
@@ -106,13 +113,17 @@ export function DecisionPill({
           className="decision-pill-unfold"
           aria-label="Decide: show the options"
           data-decisions-unfold=""
-          onClick={onUnfold}
+          onClick={(event) => {
+            focusOnUnfold.current = event.detail === 0
+            onUnfold?.()
+          }}
         >
           Decide
           <DesktopIcon name="chevronUp" />
         </Button>
       ) : null}
       <div
+        ref={pillRef}
         className="decision-pill"
         data-decision-pill={mode.kind}
         inert={folded || undefined}

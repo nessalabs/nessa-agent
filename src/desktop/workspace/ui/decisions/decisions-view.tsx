@@ -50,7 +50,7 @@ import { DecisionDoc, optionId } from "./decision-doc"
 import { DecisionPill, optionLetter, type PillMode } from "./decision-pill"
 import { selectChannel, selectSession } from "../../adapters/store/selectors"
 import { callOn } from "../../model/decisions-call"
-import { useCallState, useInsightsSource } from "./decision-ports"
+import { useCallSource, useCallState, useInsightsSource } from "./decision-ports"
 import {
   TalkPill,
   TalkThroughButton,
@@ -101,7 +101,7 @@ export default function DecisionsSurface({
   title: string
   issueLink: IssueLink | undefined
 }) {
-  const { viewer, change, send, release } = useDecisionAnswers()
+  const { viewer, change, send, release, unhold } = useDecisionAnswers()
   const store = useWorkspaceStore()
   const close = useCallback(() => {
     release()
@@ -169,8 +169,11 @@ export default function DecisionsSurface({
       progress: reasonStart,
     })
   }, [against, reason, store])
-  const doneReason = useCallback(() => setReasonHeld(undefined), [])
   const reasonAsk = reason?.askId
+  const doneReason = useCallback(
+    () => setReasonHeld((was) => (was?.pending.askId === reasonAsk ? undefined : was)),
+    [reasonAsk],
+  )
   const moveReason = useCallback(
     (change: (was: ReasonProgress) => ReasonProgress) =>
       setReasonHeld((was) =>
@@ -350,6 +353,17 @@ export default function DecisionsSurface({
               </span>
             </p>
             <div className="decisions-view-step">
+              {insights && !modal ? (
+                <Button
+                  variant="plain"
+                  size="28"
+                  className="decisions-view-text-button decisions-view-place-narrow"
+                  data-decisions-place-narrow={overview ? "queue" : "overview"}
+                  onClick={() => setPlace(overview ? "queue" : "overview")}
+                >
+                  {overview ? "Queue" : "Overview"}
+                </Button>
+              ) : null}
               {!modal && !overview && (suggestible > 1 || accepting) ? (
                 <Button
                   variant="plain"
@@ -408,13 +422,24 @@ export default function DecisionsSurface({
             </div>
           </header>
           <div className="decisions-view-scroll">
+            {overview && viewer.held ? (
+              <HeldElsewhere
+                words={viewer.held.text}
+                back={viewer.held.returning === true}
+                onUndo={() => {
+                  if (viewer.held) unhold(viewer.held.item)
+                }}
+              />
+            ) : null}
             {overview ? (
               <DecisionsOverview
                 projectId={project}
                 onProject={chooseProject}
                 onAnswer={(askId) => {
+                  if (!listed.some((each) => each.ask.askId === askId)) return false
                   setPlace("queue")
                   change({ type: "go", askId, listed })
+                  return true
                 }}
               />
             ) : accepting ? (
@@ -582,6 +607,9 @@ function DecisionPage({
   const recommended = suggested(ask)
   const fromCall = useChosenOnCall(askId)
   const talking = callOn(useCallState())
+  const insightsPort = useInsightsSource()
+  const callPort = useCallSource()
+  const screensV2 = insightsPort !== null || callPort !== null
   const [folded, setFolded] = useState(false)
 
   const chosen: ViewerDraft | undefined =
@@ -729,7 +757,7 @@ function DecisionPage({
               text: draft.note ?? "",
             }
           : { kind: "choose" }
-  const foldable = mode.kind === "choose" && !talking && !reasonDock
+  const foldable = screensV2 && mode.kind === "choose" && !talking && !reasonDock
   useEffect(() => {
     if (!foldable) {
       setFolded(false)
@@ -827,7 +855,7 @@ function DecisionPage({
           <AutoPickLine sessionId={decision.sessionId} askId={askId} />
         </div>
       )}
-      {reasonDock ??
+      {(held ? undefined : reasonDock) ??
         (talkView ? (
           <div className="decision-pill-dock">
             <AnswerStatus decision={decision} />
@@ -864,6 +892,37 @@ function DecisionPage({
           />
         ))}
     </section>
+  )
+}
+
+function HeldElsewhere({
+  words,
+  back,
+  onUndo,
+}: {
+  words: string
+  back: boolean
+  onUndo: () => void
+}) {
+  return (
+    <div className="decision-pill-dock" data-decisions-held-elsewhere="">
+      <div className="decision-pill" data-decision-pill="held">
+        <span className="decision-pill-held" role="status" data-decisions-held="">
+          <span>
+            {back ? "Sending back" : "Sending"} <b>{words}</b>
+          </span>
+        </span>
+        <Button
+          variant="plain"
+          size="28"
+          className="decision-pill-undo"
+          data-decisions-undo=""
+          onClick={onUndo}
+        >
+          Undo
+        </Button>
+      </div>
+    </div>
   )
 }
 

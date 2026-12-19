@@ -13,6 +13,8 @@ import {
   type AgentGuess,
 } from "../../model/decision-insights"
 
+export const sampleRuleQuestionAskId = "c".repeat(32)
+
 const day = 86_400_000
 
 interface SampleProject {
@@ -175,7 +177,7 @@ function seedProjects(): Map<string, SampleProject> {
         ],
         nextQuestion: {
           sessionId: "gateway-rule",
-          askId: "gateway-rule-messy",
+          askId: sampleRuleQuestionAskId,
           question: "When a fix is fast but messy, should agents in #gateway take it?",
         },
         recent: [
