@@ -6,9 +6,9 @@ use crate::domain::{
     Directory, EnterpriseId, EnterpriseName, EnterpriseView, HeldMark, IdentitySource, InviteId,
     InviteRef, InviteToken, Issuer, JoiningPeople, JoiningPerson, Membership, MembershipSource,
     Milliseconds, OrgEntry, OrgKeys, OrgName, OrgPolicy, OrgPublication, OrgState, PersonId,
-    PersonRecord, PublicationParts, Recovery, Revision, ShareSubject, Sharing, Standing, Subject,
-    TeamEntry, TeamMembers, VerifiedEmail, ViewInvite, ViewOffer, ViewParts, DIGEST_BYTES,
-    MAX_AUTHORITY_TLS_ROOTS, MAX_ENTERPRISE_ADMINS, MAX_KEPT_ROTATIONS, MAX_NEEDS,
+    ProviderRole, PublicationParts, Recovery, Revision, ShareSubject, Sharing, Standing, Subject,
+    TeamEntry, TeamMembers, VerifiedEmail, ViewInvite, ViewOffer, ViewParts, ViewPerson,
+    DIGEST_BYTES, MAX_AUTHORITY_TLS_ROOTS, MAX_ENTERPRISE_ADMINS, MAX_KEPT_ROTATIONS, MAX_NEEDS,
     MAX_PUBLISHED_PEOPLE, MAX_PUBLISHED_TEAMS, NONCE_BYTES, SIGNATURE_BYTES,
 };
 use crate::domain::{AuthorityRotation, SignedRotation};
@@ -307,6 +307,8 @@ struct WirePerson {
     email: Option<String>,
     display_name: String,
     standing: String,
+    #[serde(deserialize_with = "nullable")]
+    provider_role: Option<String>,
     changed_at: u64,
 }
 
@@ -403,10 +405,13 @@ struct WireView {
     issued_at_ms: u64,
     max_age_ms: u64,
     identity: WireIdentity,
+    directory_caught_up: bool,
     policy: WirePolicy,
     orgs: Vec<WireOrgEntry>,
     people: Vec<WirePerson>,
     memberships: Vec<WireMembership>,
+    carried: Vec<String>,
+    admins: Vec<String>,
     teams: Vec<WireViewTeam>,
     team_members: Vec<WireViewTeamMembers>,
     offers: Vec<WireViewOffer>,
@@ -1244,6 +1249,7 @@ fn wire_view(view: &EnterpriseView) -> WireView {
         issued_at_ms: view.issued_at_ms(),
         max_age_ms: view.max_age_ms(),
         identity: wire_identity(view.identity()),
+        directory_caught_up: view.directory_caught_up(),
         policy: wire_policy(view.policy()),
         orgs: view
             .orgs()
@@ -1269,6 +1275,7 @@ fn wire_view(view: &EnterpriseView) -> WireView {
                 email: person.email().map(|email| email.as_str().to_owned()),
                 display_name: person.display_name().as_str().to_owned(),
                 standing: person.standing().as_str().to_owned(),
+                provider_role: person.provider_role().map(|role| role.as_str().to_owned()),
                 changed_at: person.changed_at().get(),
             })
             .collect(),
@@ -1279,6 +1286,16 @@ fn wire_view(view: &EnterpriseView) -> WireView {
                 person: membership.person.as_str().to_owned(),
                 organization: membership.organization.as_str().to_owned(),
             })
+            .collect(),
+        carried: view
+            .carried()
+            .iter()
+            .map(|person| person.as_str().to_owned())
+            .collect(),
+        admins: view
+            .admins()
+            .iter()
+            .map(|person| person.as_str().to_owned())
             .collect(),
         teams: view
             .teams()
@@ -1390,7 +1407,7 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
         .people
         .into_iter()
         .map(|person| {
-            Ok(PersonRecord::from_parts(
+            Ok(ViewPerson::from_parts(
                 person_id(person.id)?,
                 {
                     if person.bindings.is_empty() {
@@ -1408,6 +1425,10 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
                     .transpose()?,
                 domain(PersonName::new(person.display_name))?,
                 parse_enum(&Standing::ALL, &person.standing, Standing::as_str)?,
+                person
+                    .provider_role
+                    .map(|role| parse_enum(&ProviderRole::ALL, &role, ProviderRole::as_str))
+                    .transpose()?,
                 revision(person.changed_at)?,
             ))
         })
@@ -1422,6 +1443,14 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
             })
         })
         .collect::<Result<_, WireError>>()?;
+    let mut carried = BTreeSet::new();
+    for raw in wire.carried {
+        let id = person_id(raw)?;
+        if !carried.insert(id) {
+            return Err(WireError("duplicate entry in carried".to_owned()));
+        }
+    }
+    let admins = people(wire.admins, MAX_PUBLISHED_PEOPLE, "admins")?;
     let teams = wire
         .teams
         .into_iter()
@@ -1507,10 +1536,13 @@ fn view(wire: WireView) -> Result<EnterpriseView, WireError> {
         issued_at_ms: milliseconds(wire.issued_at_ms)?,
         max_age_ms: milliseconds(wire.max_age_ms)?,
         identity: identity(wire.identity)?,
+        directory_caught_up: wire.directory_caught_up,
         policy: policy(&wire.policy),
         orgs,
         people: records,
         memberships,
+        carried,
+        admins,
         teams,
         team_members,
         offers,

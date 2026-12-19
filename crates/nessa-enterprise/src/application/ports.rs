@@ -171,7 +171,10 @@ pub enum ApplyAnswer {
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub enum OrgBindAnswer {
-    Bound(PersonId),
+    Bound {
+        person: PersonId,
+        revision: Revision,
+    },
     Refused(Refusal),
     Busy,
     Unreachable,
@@ -269,7 +272,7 @@ pub fn apply_answer(answer: Answer) -> ApplyAnswer {
 
 pub fn bind_answer(answer: Answer) -> OrgBindAnswer {
     match answer {
-        Answer::Bound { person, .. } => OrgBindAnswer::Bound(person),
+        Answer::Bound { person, revision } => OrgBindAnswer::Bound { person, revision },
         Answer::Error {
             code: ErrorCode::Refused(refusal),
             ..

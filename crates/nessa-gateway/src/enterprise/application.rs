@@ -735,7 +735,7 @@ impl EnterpriseLink {
                 .bind(&self.organization, member.binding, None, member.name)
                 .await
             {
-                OrgBindAnswer::Bound(person) => {
+                OrgBindAnswer::Bound { person, .. } => {
                     people.insert(member.principal, person);
                 }
                 OrgBindAnswer::Refused(Refusal::PersonRemoved) => {}

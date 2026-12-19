@@ -216,6 +216,60 @@
           }
         }
       },
+      "syncPerson": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "resync": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
+      "setDirectoryCaughtUp": {
+        "appliesTo": {
+          "principalTypes": [
+            "Person",
+            "Organization",
+            "Authority"
+          ],
+          "resourceTypes": [
+            "Enterprise",
+            "Organization"
+          ],
+          "context": {
+            "type": "Record",
+            "attributes": {},
+            "additionalAttributes": false
+          }
+        }
+      },
       "setAdmins": {
         "appliesTo": {
           "principalTypes": [

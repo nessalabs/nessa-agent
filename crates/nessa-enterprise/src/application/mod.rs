@@ -1,6 +1,7 @@
 mod authority;
 mod caller;
 mod calls;
+mod follower;
 mod leave_finish;
 mod ports;
 mod rotation_audit;
@@ -11,6 +12,9 @@ pub use caller::{
     AdminSessions, CallerCheck, CallerRefused, CheckedFrame, FrameProof, SessionRefused,
 };
 pub use calls::{AdminChange, Answer, AuthorityCalls, Call, Caller, ErrorCode};
+pub use follower::{
+    AuthorityDirectorySync, DirectoryPersonFact, DirectoryResyncPerson, EnterpriseDirectorySync,
+};
 pub use leave_finish::{LeaveFinisher, LeaveWake};
 pub use ports::{
     admin_relay_answer, apply_answer, bind_answer, feed_answer, join_answer, operator_of,

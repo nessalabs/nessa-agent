@@ -1,6 +1,5 @@
-use super::record::PersonRecord;
 use super::values::{PersonId, Revision, Standing};
-use super::view::{fresh, EnterpriseView, OrgEntry, TeamEntry};
+use super::view::{fresh, EnterpriseView, OrgEntry, TeamEntry, ViewPerson};
 use nessa_auth::domain::{DomainError, OrganizationId};
 use std::collections::BTreeSet;
 
@@ -24,7 +23,7 @@ impl DirectoryQuery {
         Ok(Self(text.to_lowercase()))
     }
 
-    fn matches(&self, person: &PersonRecord) -> bool {
+    fn matches(&self, person: &ViewPerson) -> bool {
         self.0.is_empty()
             || sort_name(person).contains(&self.0)
             || person
@@ -41,7 +40,7 @@ pub struct DirectoryCursor {
 }
 
 impl DirectoryCursor {
-    fn of(revision: Revision, person: &PersonRecord) -> Self {
+    fn of(revision: Revision, person: &ViewPerson) -> Self {
         Self {
             revision,
             name: sort_name(person),
@@ -96,14 +95,14 @@ impl DirectoryCursor {
     }
 }
 
-fn sort_name(person: &PersonRecord) -> String {
+fn sort_name(person: &ViewPerson) -> String {
     person.display_name().as_str().to_lowercase()
 }
 
 #[derive(Clone, Debug, Eq, PartialEq)]
 pub struct DirectoryRow<'a> {
     pub key: DirectoryCursor,
-    pub person: &'a PersonRecord,
+    pub person: &'a ViewPerson,
     pub organizations: Vec<&'a OrgEntry>,
 }
 
@@ -128,10 +127,14 @@ pub fn directory_page<'a>(
     if !fresh(view, now_ms) {
         return Err(DirectoryRefused::ViewTooOld);
     }
-    let matching = view
-        .people()
-        .iter()
-        .filter(|person| person.standing() != Standing::Removed && query.matches(person));
+    let matching = view.people().iter().filter(|person| {
+        person.standing() != Standing::Removed
+            && view
+                .memberships()
+                .iter()
+                .any(|membership| membership.person == *person.id())
+            && query.matches(person)
+    });
     if let Some(after) = after {
         if view.revision() < after.revision
             || matching
@@ -142,7 +145,7 @@ pub fn directory_page<'a>(
         }
     }
     let search = after.map_or(view.revision(), |after| after.revision);
-    let mut found: Vec<(DirectoryCursor, &PersonRecord)> = matching
+    let mut found: Vec<(DirectoryCursor, &ViewPerson)> = matching
         .map(|person| (DirectoryCursor::of(search, person), person))
         .filter(|(key, _)| after.is_none_or(|after| key.key() > after.key()))
         .collect();

@@ -296,6 +296,17 @@ fn contract_view(record: &EnterpriseRecord, x: &OrganizationId) -> Sent {
             }
         }
     }
+    if record.is_of_one() {
+        for person in record.people() {
+            sent.people.insert(person.id().clone());
+        }
+    } else {
+        for person in record.carry_of(x) {
+            if record.person(&person).is_some() {
+                sent.people.insert(person);
+            }
+        }
+    }
     for o in &orgs {
         if let Some(row) = record.org(o).filter(|row| row.state() != OrgState::Left) {
             sent.orgs.push(OrgSeen {
@@ -440,7 +451,12 @@ fn prop_entorg_006() {
                                 "view for {x:?}"
                             );
                             for person in view.people() {
-                                assert_eq!(Some(person), record.person(person.id()));
+                                assert_eq!(
+                                    Some(person.clone()),
+                                    record
+                                        .person(person.id())
+                                        .map(nessa_enterprise::domain::ViewPerson::from_record)
+                                );
                             }
                             checked += 1;
                         }
@@ -767,7 +783,13 @@ fn contract_search(view: &EnterpriseView) -> Vec<(PersonId, Vec<OrganizationId>)
     let mut rows: Vec<(String, PersonId, Vec<OrganizationId>)> = view
         .people()
         .iter()
-        .filter(|person| person.standing() != Standing::Removed)
+        .filter(|person| {
+            person.standing() != Standing::Removed
+                && view
+                    .memberships()
+                    .iter()
+                    .any(|row| row.person == *person.id())
+        })
         .map(|person| {
             let mut organizations: Vec<OrganizationId> = view
                 .memberships()
@@ -1162,7 +1184,16 @@ fn spec_entdir_007_view_changes_between_pages() {
         let stable: BTreeSet<PersonId> = first
             .people()
             .iter()
-            .filter(|person| second.person(person.id()).is_some())
+            .filter(|person| {
+                first
+                    .memberships()
+                    .iter()
+                    .any(|row| row.person == *person.id())
+                    && second
+                        .memberships()
+                        .iter()
+                        .any(|row| row.person == *person.id())
+            })
             .map(|person| person.id().clone())
             .collect();
         let all: BTreeSet<PersonId> = sent.iter().chain(rest.iter()).cloned().collect();

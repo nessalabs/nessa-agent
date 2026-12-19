@@ -75,3 +75,14 @@ permit (
     resource is NessaEnterprise::Enterprise
 )
 when { resource.ofOne };
+
+@id("authority.directory_sync")
+permit (
+    principal is NessaEnterprise::Authority,
+    action in [
+        NessaEnterprise::Action::"syncPerson",
+        NessaEnterprise::Action::"resync",
+        NessaEnterprise::Action::"setDirectoryCaughtUp"
+    ],
+    resource is NessaEnterprise::Enterprise
+);

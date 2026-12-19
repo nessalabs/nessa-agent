@@ -150,36 +150,13 @@ AuthorityAuditEntry { at_ms, initiator: Option<Operator>, event }: one per autho
   rule 7 says, never stored.
 
 E3 (identity lift) adds, and owns:
-- `PersonRecord.provider_role: Option<Admin | Member>`: the role the sign-in
-  provider states for that binding (WorkOS, Cognito, a token claim), an
-  attribute like `email`. The enterprise never turns it into a role: the
-  organization's registry alone does, and only while its role source is the
-  provider, which only an enterprise of one allows (rule 13 keeps a solo
-  organization as today). In a served enterprise roles are set by the
-  organization's admins (`person.setRole`).
-- The sign-in source's sync facts in the enterprise record (directory feed or
-  listing cursor, last resync time), written only by authority changes
-  `SyncPerson { binding, standing, provider_role?, cursor }` and
-  `Resync { listed, cursor, taken_at_ms }` with `Actor::Authority`. A feed or
-  listing writes standing, name, email and `provider_role`, never a role.
-- The embedded enterprise of one made durable (plan D9), as ENT-3's first pull
-  request: the gateway's own SQL store (`SqlEnterpriseStore`),
-  `AuthoritySigner::ensure` on the gateway's secrets and the pinned keys in the
-  registry, so person ids (and from E3 principal ids) survive a restart. It
-  replaces "embedded composition" in E1's plan line.
-- `SetOwnIdentity { identity }`, actor `Authority`, accepted only in an
-  enterprise of one: a durable enterprise of one applies it at start when the
-  deployment's `NESSA_IDENTITY_*` settings differ from its stored sign-in
-  source (model `OfOneRestart`, SourceFollowsSettings). `SetIdentity` stays
-  meaningless in an enterprise of one.
-- A bind answers the revision the binding stands at: `OrgBindAnswer::Bound {
-  person, revision }`, wire `{ kind: bound, person, revision }`. The
-  organization admits a first sign-in only from a held view at or after that
-  revision, so a person the directory already removed never signs in on an
-  older view (model `IdentityLift`, NoRemovedSignIn).
-- The authority answers a bind `busy` or `unavailable` until its directory
-  follower has caught up since it took over (NoStaleBind), today's
-  `caught_up` gate one level up.
+- `PersonRecord` keeps provider facts (`provider_listed`, `provider_role: Option<Admin | Member>`, `provider_email`, `provider_name`) separate from admin decisions (`admin_standing: Active | Suspended | Removed`, `admin_name`). The view carries `ViewPerson` with derived `standing` (`Removed` when `admin_standing == Removed`, `Suspended` when `admin_standing == Suspended || !provider_listed`, else `Active`), derived `display_name` (`admin_name.unwrap_or(provider_name)`), `email`, and `provider_role`. The enterprise never turns `provider_role` into an organization role: the organization's registry alone does, and only while its role source is the provider, which only an enterprise of one allows (rule 13 keeps a solo organization as today; a token claim is never written into `provider_role`). In a served enterprise roles are set by the organization's admins (`person.setRole`).
+- `EnterpriseView` carries `carried: [PersonId]` (for a served enterprise, the organization's carried set, separate from `memberships`), `admins: [PersonId]` (derived from the organization's published admins in an enterprise of one), and `directory_caught_up: bool`. `view_for` lists every person in `record.people` for an enterprise of one, and includes `carried` people for a served enterprise (while directory search lists only people with at least one membership row in the view).
+- The sign-in source's sync facts in the enterprise record (`DirectoryState { cursor, resynced_at_ms, caught_up }`), written only by authority changes `SyncPerson { binding, listed, provider_role?, email, display_name, cursor, minted }`, `Resync { listed, cursor, taken_at_ms }`, and `SetDirectoryCaughtUp { caught_up }` with `Actor::Authority`. A feed or listing writes provider listing, name, email and `provider_role`, never admin standing, admin name, or an organization role, and is never refused by the last-admin rule.
+- The embedded enterprise of one made durable (plan D9), as ENT-3's first pull request: the gateway's own SQL store (`SqlEnterpriseStore`), `AuthoritySigner::ensure` on the gateway's secrets and the pinned keys in the link store, so person ids (and from E3 principal ids) survive a restart. It replaces "embedded composition" in E1's plan line.
+- `SetOwnIdentity { identity }`, actor `Authority`, accepted only in an enterprise of one: a durable enterprise of one applies it at start when the deployment's `NESSA_IDENTITY_*` settings differ from its stored sign-in source (model `OfOneRestart`, SourceFollowsSettings). `SetIdentity` stays meaningless in an enterprise of one.
+- A bind answers the revision the binding stands at: `OrgBindAnswer::Bound { person, revision }`, wire `{ kind: bound, person, revision }`. For sources without a follower (`tokenClaim`, `roster`), a bind updates the existing person's `provider_email` and `provider_name` from the token. The organization admits a first sign-in only from a held view at or after that revision, so a person the directory already removed never signs in on an older view (model `identity-lift#AdmitOnlyListedActive`).
+- The authority answers a bind `busy` or `unavailable` until its directory follower has caught up since it took over (`sign-in-catch-up#NoBindForGonePair`), today's `caught_up` gate one level up.
 
 `needs` lists every person and team the organization shares with, so a share
 keeps working after the subject's organization hides. A need is accepted only
