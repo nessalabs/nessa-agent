@@ -43,7 +43,8 @@ Saurav (2026-12-19):
 - **PERMGRANT-001**: Setup asks for no permission that no current feature needs.
   The Settings rows render nothing while none is needed.
   Checked by `permissions.test.ts` ("asks for no permission until a feature needs one") and `permission-grant-rows.test.tsx`.
-- **PERMGRANT-002** [model]: In every interleaving of open, drag, drop, probe, settle and close, the guide shown is the latest attempt. A grant needs a probe of that attempt. The target is hot only while dragging over the list. A drop ends only its own drag.
+- **PERMGRANT-002** [model]: In every interleaving of open, drag, drop, probe, settle and close, the guide shown is the latest attempt. A grant needs a probe of that attempt. The target is hot only while dragging over the list. A drop ends only its own drag, and counts as added only when it lands while the target is hot: a drop another place accepts (a Finder folder) puts the guide back to waiting. The card sits on the display that holds the located Settings window.
+  Drop and display placement are also checked by `spec_permgrant_003_a_drop_taken_somewhere_else_rests`, `spec_permgrant_003_the_card_follows_settings_to_another_display` and `a_window_belongs_to_the_display_holding_most_of_it`.
   The windows and the page always end on the latest guide view: a view is handed to the surface inside the same step that made it with a growing revision, and the windows and the page drop any view older than the last one they drew, so two events racing on different threads cannot leave an older view showing.
   The model's ShownIsTheLatest covers the hand-off; dropping older revisions on delivery is checked by `spec_permgrant_002_each_view_handed_over_carries_a_newer_revision` and `permission-grant.test.ts` ("hands over only views newer than the last one").
   Model rules: host-permissions-grant-by-dragging#GuideIsLatest, host-permissions-grant-by-dragging#GrantedHasEvidence, host-permissions-grant-by-dragging#HotOnlyWhileDragging, host-permissions-grant-by-dragging#DroppedOnlyFromItsDrop, host-permissions-grant-by-dragging#ShownIsTheLatest
@@ -61,6 +62,6 @@ Saurav (2026-12-19):
 
 ## Verification
 
-- TLA+: `docs/state/tla/services/host/permissions/PermissionGrantGuide.tla` (1414 states, 6 invariants). Five negative controls are in `scripts/state-docs/probes/permission-grant-guide.mjs`, and all five are caught.
+- TLA+: `docs/state/tla/services/host/permissions/PermissionGrantGuide.tla` (1378 states, 6 invariants). Five negative controls are in `scripts/state-docs/probes/permission-grant-guide.mjs`, and all five are caught.
 - Look: the `permission-guide` coherence screen (`grant-preview.html`) shows every stage, the drag picture and both target states; `settings-privacy-grants` shows the Settings rows through a fake access port.
 - Tried by hand on Saurav's Mac in a trial build (2026-12-19); not tried on Windows or Linux.

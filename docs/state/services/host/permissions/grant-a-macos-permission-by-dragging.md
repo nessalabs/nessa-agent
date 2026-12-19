@@ -20,7 +20,7 @@ sources:
   - src/host/permission-grant.ts
   - src/host/window.ts
   - protocol/defaults/macos-permissions.json
-sourceRevision: "e0cad095d871e494d9fe1ca8431b2ec18b213bbb"
+sourceRevision: "eff5fd486f197b100621430bef2c30b47b392f91"
 diagramLinks: {}
 model:
   spec: tla/services/host/permissions/PermissionGrantGuide.tla
@@ -34,15 +34,17 @@ model:
     Deliver: An answer arrives; one for an older attempt changes nothing.
     BeginDrag: A press on the badge starts a native drag of the app bundle.
     MoveDrag: The drag moves; the target is hot only over the located list.
-    EndDrag: macOS accepts or refuses the drop.
+    EndDrag: The drop lands on the list or somewhere else, and macOS accepts or
+      refuses it; only an accepted drop over the hot target counts as Dropped.
     Revoke: The person turns the permission off in System Settings.
     Close: The person closes the guide.
 modelCheck:
+  sourceRevision: "eff5fd486f197b100621430bef2c30b47b392f91"
   checker: tlc-1.7.4
-  date: 2026-12-19T20:28:35.893Z
+  date: 2026-12-19T21:26:51.788Z
   config: tla/services/host/permissions/PermissionGrantGuide.cfg
-  modelDigest: e1cf98a3f137c55d8dd6060a85ff286f46ea0f03cb681be88ac6e3471ba9094c
-  states: 1414
+  modelDigest: 6aba2d6fe4166e02380faeb62d975aa7b3ddf396e9e02552ef64bebfeff61c4a
+  states: 1378
   held:
     - GuideIsLatest
     - GrantedHasEvidence
@@ -85,8 +87,8 @@ stateDiagram-v2
         [*] --> Waiting
         Waiting --> Dragging: Press and move the badge
         Dragging --> Dragging: Move / hot only over the located list
-        Dragging --> Waiting: macOS refuses the drop
-        Dragging --> Dropped: macOS accepts the drop
+        Dragging --> Waiting: Refused, or taken somewhere other than the list
+        Dragging --> Dropped: macOS accepts the drop over the hot list
         Dropped --> Dragging: Drag again
     }
     Dropped --> Closed: Settle after a pause, granted or not
@@ -129,15 +131,20 @@ on screen without bringing Nessa forward or taking the keyboard. The Drop here a
 window less its 220-point sidebar and 52-point toolbar, inset by 10 points. It
 exists only while dragging and only while the window is located; with Settings
 closed or minimised the card sits at the bottom centre of the screen and
-nothing is highlighted.
+nothing is highlighted. The card is placed on the display that holds most of
+the located Settings window, read again on every watch, so moving Settings to
+another display brings the card with it; with Settings not located it uses the
+screen Nessa opened on.
 
 ## What counts as granted
 
 Only the probe decides: `AXIsProcessTrusted` for Accessibility (live) and
 `CGPreflightScreenCaptureAccess` for Screen Recording, which stays false until
-Nessa is reopened. A drop that macOS accepts moves the card to Dropped ("Added…") and then
+Nessa is reopened. A drop that macOS accepts while the pointer is over the hot
+list moves the card to Dropped ("Added…") and then
 closes the guide after the same pause as a grant; it is never evidence of a
-grant. macOS takes it from there (its own switch, its own Quit & Reopen), and
+grant. A drop that another place accepts (a Finder folder, the Desktop) puts the
+card back to waiting, because macOS reports only that someone took the file. macOS takes it from there (its own switch, its own Quit & Reopen), and
 Settings › Privacy reads the status again when the guide closes. A card that
 waited for a grant that never came (a switch left off, or an older Nessa
 already in the list) stayed up forever, which read as broken.
