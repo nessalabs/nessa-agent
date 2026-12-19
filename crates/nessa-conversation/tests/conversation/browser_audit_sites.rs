@@ -110,3 +110,38 @@ async fn spec_bridge_003_a_retry_of_the_same_call_keeps_the_first_outcome_and_it
     assert!(names.iter().any(|name| name.ends_with("-outcome.json")));
     assert!(names.iter().any(|name| name.ends_with("-replayed.json")));
 }
+
+#[tokio::test]
+async fn spec_bridge_003_a_retry_after_a_refusal_keeps_both_outcomes() {
+    let folder = tempfile::tempdir().unwrap();
+    let root = folder.path().join("browser");
+    let audit = DurableBrowserAudit::new(
+        root.clone(),
+        std::sync::Arc::new(Ticking(std::sync::atomic::AtomicU64::new(1))),
+    )
+    .unwrap();
+    for outcome in [
+        BrowserAuditOutcome::Requested,
+        BrowserAuditOutcome::Refused {
+            code: "browser_unavailable".into(),
+        },
+        BrowserAuditOutcome::Requested,
+        BrowserAuditOutcome::Delivered,
+        BrowserAuditOutcome::Delivered,
+    ] {
+        audit.record(act_record(outcome)).await.unwrap();
+    }
+    let mut names: Vec<String> = std::fs::read_dir(&root)
+        .unwrap()
+        .map(|entry| entry.unwrap().file_name().to_string_lossy().into_owned())
+        .collect();
+    names.sort();
+    assert_eq!(names.len(), 3, "{names:?}");
+    let second = names
+        .iter()
+        .find(|name| name.ends_with("-outcome-2.json"))
+        .unwrap();
+    let row: serde_json::Value =
+        serde_json::from_slice(&std::fs::read(root.join(second)).unwrap()).unwrap();
+    assert_eq!(row["outcome"]["outcome"], "delivered");
+}

@@ -1,4 +1,4 @@
-use super::mode_audit::write_once;
+use super::mode_audit::commit_once;
 use crate::application::{
     AuditedBasis, BrowserAudit, BrowserAuditOutcome, BrowserAuditRecord, ConversationError,
     ConversationFuture,
@@ -220,10 +220,35 @@ impl BrowserAudit for DurableBrowserAudit {
             record.operation_id
         );
         let mut value = stored(&record);
-        value["recordId"] = json!(id);
         value["observedAtMs"] = json!(self.clock.unix_milliseconds());
-        Box::pin(write_once(self.directory.clone(), id, value))
+        let directory = self.directory.clone();
+        Box::pin(async move {
+            tokio::task::spawn_blocking(move || keep_attempt(&directory, &id, value))
+                .await
+                .map_err(|_| ConversationError::Audit)?
+        })
     }
+}
+
+const ATTEMPTS_KEPT: u32 = 16;
+
+fn keep_attempt(
+    directory: &std::path::Path,
+    base: &str,
+    mut value: Value,
+) -> Result<(), ConversationError> {
+    for attempt in 1..=ATTEMPTS_KEPT {
+        let id = if attempt == 1 {
+            base.to_owned()
+        } else {
+            format!("{base}-{attempt}")
+        };
+        value["recordId"] = json!(id);
+        if commit_once(directory, &id, &value).is_ok() {
+            return Ok(());
+        }
+    }
+    Err(ConversationError::Audit)
 }
 
 #[cfg(test)]

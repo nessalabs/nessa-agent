@@ -122,7 +122,8 @@ runs on (the card, the access level, or the rule id). A basis that cannot be
 written stops the call before it runs. The basis row comes before the last
 check, so a call refused there reads granted, then refused; the stop, the
 access level and the rule are read after that row, and nothing waits between
-the last check and the send. A repeated request id is recorded as a replay. The rule and the access level are the gateway's own, so a change after
+the last check and the send. A repeated request id is recorded as a replay. Rows are written once and never replaced: a retry of the same call whose
+row differs from the first attempt's is kept beside it as the next attempt. The rule and the access level are the gateway's own, so a change after
 the send is ordered after it. The host refuses a grant whose revision is not
 the one it has applied. Either revision guard holds on its own. One control
 removes both.
