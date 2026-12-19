@@ -148,7 +148,7 @@ The panel's install ask names the version it offered, and Nessa installs only
 the release it holds under that version; a retry of an offer from a Nessa that
 was since replaced is refused, and nothing is downloaded. The page keeps the
 latest offer it was told of, or its withdrawal, in every stage; a failed or
-refused install falls back to that offer when it is another release, so a newer
+refused install falls back to that offer when it is another release not turned down this launch, so a newer
 release replaces the failed tab instead of its retry being refused for ever. The
 page's catch-up read on mount is dropped if an offer or withdrawal arrived
 while it was in flight.
