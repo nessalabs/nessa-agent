@@ -30,6 +30,7 @@ pub const MAX_OPEN_INVITES: usize = 256;
 pub enum Offered {
     Applied,
     Dropped(Dropped),
+    PersistFailed,
 }
 
 #[derive(Clone, Copy, Debug, Eq, PartialEq)]
@@ -68,6 +69,7 @@ struct Held {
     tls_root: Option<Digest>,
     tls_root_override: Option<Digest>,
     authority_origin: Option<String>,
+    provisional: bool,
 }
 
 pub struct ViewCache {
@@ -86,6 +88,7 @@ impl ViewCache {
                 tls_root: None,
                 tls_root_override: None,
                 authority_origin: None,
+                provisional: false,
             }),
             check,
             store: None,
@@ -134,24 +137,21 @@ impl ViewCache {
                 tls_root,
                 tls_root_override: None,
                 authority_origin,
+                provisional: false,
             }),
             check,
             store: Some(store),
         })
     }
 
-    fn persist(&self, held: &Held) {
+    fn persist_state(&self, state: &PersistedLinkState) -> Result<(), String> {
         if let Some(store) = &self.store {
-            let state = PersistedLinkState {
-                pinned: held.pinned.clone(),
-                tls_root: held.tls_root,
-                authority_origin: held.authority_origin.clone(),
-                last_view: held.signed.clone(),
-            };
-            if let Err(error) = store.save(&state) {
+            if let Err(error) = store.save(state) {
                 tracing::warn!(%error, "could not persist enterprise link state");
+                return Err(error);
             }
         }
+        Ok(())
     }
 
     fn with<T>(&self, read: impl FnOnce(&mut Held) -> T) -> T {
@@ -214,32 +214,81 @@ impl ViewCache {
         self.with(|held| {
             let received = self.check.receive(held.view.as_ref(), signed, &held.pinned);
             let pins_changed = received.pinned != held.pinned;
-            held.pinned = received.pinned;
-            for rotation in &received.rotated {
-                tracing::info!(
-                    from = ?rotation.from,
-                    to = ?rotation.to,
-                    "the enterprise authority's view key rotated"
-                );
-            }
+            let was_provisional = held.provisional;
             match received.view {
                 ViewApplied::Applied(view) => {
+                    let state = PersistedLinkState {
+                        pinned: received.pinned.clone(),
+                        tls_root: held.tls_root,
+                        authority_origin: held.authority_origin.clone(),
+                        last_view: Some(signed.clone()),
+                    };
+                    if self.persist_state(&state).is_err() {
+                        return Offered::PersistFailed;
+                    }
+                    for rotation in &received.rotated {
+                        tracing::info!(
+                            from = ?rotation.from,
+                            to = ?rotation.to,
+                            "the enterprise authority's view key rotated"
+                        );
+                    }
+                    held.pinned = received.pinned;
                     held.view = Some(*view);
                     held.signed = Some(signed.clone());
                     held.tls_root_override = None;
-                    self.persist(held);
+                    held.provisional = false;
                     Offered::Applied
                 }
                 ViewApplied::Dropped(Dropped::NotNewer) => {
-                    held.tls_root_override = None;
-                    if pins_changed {
-                        self.persist(held);
+                    let next_signed = if was_provisional {
+                        Some(signed.clone())
+                    } else {
+                        held.signed.clone()
+                    };
+                    if pins_changed || was_provisional {
+                        let state = PersistedLinkState {
+                            pinned: received.pinned.clone(),
+                            tls_root: held.tls_root,
+                            authority_origin: held.authority_origin.clone(),
+                            last_view: next_signed.clone(),
+                        };
+                        if self.persist_state(&state).is_err() {
+                            return Offered::PersistFailed;
+                        }
                     }
+                    for rotation in &received.rotated {
+                        tracing::info!(
+                            from = ?rotation.from,
+                            to = ?rotation.to,
+                            "the enterprise authority's view key rotated"
+                        );
+                    }
+                    held.pinned = received.pinned;
+                    held.signed = next_signed;
+                    held.tls_root_override = None;
+                    held.provisional = false;
                     Offered::Dropped(Dropped::NotNewer)
                 }
                 ViewApplied::Dropped(reason) => {
-                    if pins_changed {
-                        self.persist(held);
+                    if pins_changed && !was_provisional {
+                        let state = PersistedLinkState {
+                            pinned: received.pinned.clone(),
+                            tls_root: held.tls_root,
+                            authority_origin: held.authority_origin.clone(),
+                            last_view: held.signed.clone(),
+                        };
+                        if self.persist_state(&state).is_err() {
+                            return Offered::PersistFailed;
+                        }
+                        for rotation in &received.rotated {
+                            tracing::info!(
+                                from = ?rotation.from,
+                                to = ?rotation.to,
+                                "the enterprise authority's view key rotated"
+                            );
+                        }
+                        held.pinned = received.pinned;
                     }
                     Offered::Dropped(reason)
                 }
@@ -266,7 +315,11 @@ impl ViewCache {
         self.freshness(now_ms) == Freshness::Fresh
     }
 
-    pub fn swap_pins(&self, pinned: PinnedKeys, tls_root: Option<Digest>) -> SavedPins {
+    pub fn swap_pins(
+        &self,
+        pinned: PinnedKeys,
+        tls_root: Option<Digest>,
+    ) -> Result<SavedPins, String> {
         self.swap_pins_with_origin(pinned, tls_root, None)
     }
 
@@ -275,8 +328,15 @@ impl ViewCache {
         pinned: PinnedKeys,
         tls_root: Option<Digest>,
         authority_origin: Option<String>,
-    ) -> SavedPins {
+    ) -> Result<SavedPins, String> {
         self.with(|held| {
+            let state = PersistedLinkState {
+                pinned: pinned.clone(),
+                tls_root,
+                authority_origin: authority_origin.clone(),
+                last_view: None,
+            };
+            self.persist_state(&state)?;
             let saved = SavedPins {
                 pinned: std::mem::replace(&mut held.pinned, pinned),
                 view: held.view.take(),
@@ -285,8 +345,8 @@ impl ViewCache {
                 tls_root_override: held.tls_root_override.take(),
                 authority_origin: std::mem::replace(&mut held.authority_origin, authority_origin),
             };
-            self.persist(held);
-            saved
+            held.provisional = false;
+            Ok(saved)
         })
     }
 
@@ -300,13 +360,14 @@ impl ViewCache {
                 tls_root_override: std::mem::replace(&mut held.tls_root_override, tls_root),
                 authority_origin: held.authority_origin.clone(),
             };
-            self.persist(held);
+            held.provisional = true;
             saved
         })
     }
 
     pub fn restore(&self, saved: SavedPins) {
         self.with(|held| {
+            let was_provisional = held.provisional;
             let keep_live_view = match (&held.view, &saved.view) {
                 (Some(live), Some(prev))
                     if live.enterprise() == saved.pinned.enterprise()
@@ -327,7 +388,16 @@ impl ViewCache {
             held.tls_root = saved.tls_root;
             held.tls_root_override = saved.tls_root_override;
             held.authority_origin = saved.authority_origin;
-            self.persist(held);
+            held.provisional = false;
+            if !was_provisional {
+                let state = PersistedLinkState {
+                    pinned: held.pinned.clone(),
+                    tls_root: held.tls_root,
+                    authority_origin: held.authority_origin.clone(),
+                    last_view: held.signed.clone(),
+                };
+                let _ = self.persist_state(&state);
+            }
         });
     }
 }
@@ -382,6 +452,7 @@ impl SiblingTrust {
 pub enum Refreshed {
     Applied,
     Dropped(Dropped),
+    PersistFailed,
     Kept,
     NotHeld,
     Unreachable,
@@ -492,7 +563,11 @@ impl EnterpriseLink {
         &self.own
     }
 
-    pub fn swap_pins(&self, pinned: PinnedKeys, tls_root: Option<Digest>) -> SavedPins {
+    pub fn swap_pins(
+        &self,
+        pinned: PinnedKeys,
+        tls_root: Option<Digest>,
+    ) -> Result<SavedPins, String> {
         self.cache.swap_pins(pinned, tls_root)
     }
 
@@ -552,6 +627,7 @@ impl EnterpriseLink {
             FeedAnswer::View(delivered) => match self.cache.offer(&delivered) {
                 Offered::Applied => Refreshed::Applied,
                 Offered::Dropped(reason) => Refreshed::Dropped(reason),
+                Offered::PersistFailed => Refreshed::PersistFailed,
             },
             FeedAnswer::NotModified => Refreshed::Kept,
             FeedAnswer::NotHeld => Refreshed::NotHeld,
@@ -564,6 +640,7 @@ impl EnterpriseLink {
             FeedAnswer::View(delivered) => match self.cache.offer(&delivered) {
                 Offered::Applied => Refreshed::Applied,
                 Offered::Dropped(reason) => Refreshed::Dropped(reason),
+                Offered::PersistFailed => Refreshed::PersistFailed,
             },
             FeedAnswer::NotModified => Refreshed::Kept,
             FeedAnswer::NotHeld => Refreshed::NotHeld,
@@ -941,11 +1018,18 @@ impl LinkedOrganization {
                 enterprise,
                 revision,
             } => {
-                let _ = self.link.cache().swap_pins_with_origin(
-                    token.pins(self.link.organization().clone()),
-                    Some(*token.authority.tls_root_sha256()),
-                    origin,
-                );
+                if self
+                    .link
+                    .cache()
+                    .swap_pins_with_origin(
+                        token.pins(self.link.organization().clone()),
+                        Some(*token.authority.tls_root_sha256()),
+                        origin,
+                    )
+                    .is_err()
+                {
+                    return JoinOutcome::Unavailable;
+                }
                 self.link.switch_ports(LinkPorts {
                     feed: connected.feed,
                     apply: connected.apply,
@@ -974,11 +1058,18 @@ impl LinkedOrganization {
                                 .is_some_and(|org| org.state == OrgState::Joined);
                         if joined_there {
                             let revision = verified.revision();
-                            let _ = self.link.cache().swap_pins_with_origin(
-                                pins,
-                                Some(*token.authority.tls_root_sha256()),
-                                origin,
-                            );
+                            if self
+                                .link
+                                .cache()
+                                .swap_pins_with_origin(
+                                    pins,
+                                    Some(*token.authority.tls_root_sha256()),
+                                    origin,
+                                )
+                                .is_err()
+                            {
+                                return JoinOutcome::Unavailable;
+                            }
                             self.link.switch_ports(LinkPorts {
                                 feed: connected.feed,
                                 apply: connected.apply,
@@ -1036,6 +1127,7 @@ impl LinkedOrganization {
             }
             Refreshed::Kept
             | Refreshed::Dropped(_)
+            | Refreshed::PersistFailed
             | Refreshed::NotHeld
             | Refreshed::Unreachable => {
                 self.link.restore_pins(saved);
@@ -1174,6 +1266,9 @@ fn noted(refreshed: Refreshed) {
         }
         Refreshed::NotHeld => tracing::warn!("the authority does not hold this organization"),
         Refreshed::Unreachable => tracing::warn!("the enterprise authority is unreachable"),
+        Refreshed::PersistFailed => {
+            tracing::warn!("the enterprise link state could not be persisted")
+        }
     }
 }
 
