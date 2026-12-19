@@ -437,10 +437,14 @@ request hash covers it: a join has no separate proof.
    `session_invalid`, or `unavailable` when the verifier cannot be reached.
 
 The result is `Caller::Organization(org)` or `Caller::Admin { person, via,
-enterprise }`. Whether that caller may act stays in Cedar. Until ENT-2d decides
-how a joining organization's enterprise of one reaches the served store, a real
-organization's join answers `unauthenticated` (fail closed); the eval build
-seeds the fixture organizations' enterprises of one (section 10). Model
+enterprise }`. Whether that caller may act stays in Cedar. Before a joining
+organization sends `enterprise.join`, the authority operator registers its
+enterprise of one (`of-one-<org>` and its statement verification key) in the
+served store via `nessa enterprise found --of-one` or `nessa enterprise
+register-org` (alongside adding the organization's workload root to
+`NESSA_ENTERPRISE_CLIENT_ROOTS`); an unregistered organization's join answers
+`unauthenticated` (fail closed), preserving `CallerProof`'s rule that a join
+never trusts keys supplied in `acceptance.keys`. Model
 `CallerProof` (`docs/state/services/enterprise/caller-proof.md`): ChannelBound,
 OrganizationBound (stated over what the organization sent: audience, key, join
 key and claim comparison each have a control that breaks it),
@@ -656,6 +660,12 @@ old one. An organization that fetched no view in that window fails TLS
   `nessa enterprise invite --organization-name <name>` (same lease and audit)
   issues another invite while no admin can, for example after the last admin's
   organization left.
+- `nessa enterprise register-org --enterprise <id> --organization <org> --key
+  <base64url> [--of-one <id>]`: an operator one-shot under the lease that
+  registers a joining organization's enterprise of one (defaulting to
+  `of-one-<org>`) and its statement verification key in the served store before
+  the organization sends `enterprise.join` (also available at founding via
+  `nessa enterprise found --of-one <org>=<key>`).
 - `nessa enterprise rotate-key`: runs only with every serve replica stopped
   (the leader and every standby); it takes the lease with
   `leader::lead_now(Wait::No)` and otherwise fails with "another replica leads
@@ -689,10 +699,9 @@ old one. An organization that fetched no view in that window fails TLS
   fixture organization, signs every call with a caller proof, dials over mTLS
   and pins the server root from the invite token. Admin calls carry an ID token
   from the eval OIDC issuer with `nonce = base64url(intent)`.
-- The fixture organizations' enterprises of one are seeded by `nessa enterprise
-  found --of-one <org>=<key>`, which exists only in the eval build until ENT-2d
-  decides how a joining organization's enterprise of one reaches the served
-  store; ENT-2d deletes the flag.
+- The fixture organizations' enterprises of one are registered with `nessa
+  enterprise found --of-one <org>=<key>` (the same operator command used in
+  production).
 
 ### Crate layout
 

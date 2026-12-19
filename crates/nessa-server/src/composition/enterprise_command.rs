@@ -25,7 +25,8 @@ use nessa_enterprise::infrastructure::signer::AuthoritySigner;
 use nessa_enterprise::infrastructure::sql::SqlEnterpriseStore;
 use nessa_enterprise::infrastructure::wire::encode_invite_token;
 use nessa_gateway::cli::entrypoint::{
-    EnterpriseCommand, EnterpriseFoundOptions, EnterpriseInviteOptions, ENTERPRISE_HELP,
+    EnterpriseCommand, EnterpriseFoundOptions, EnterpriseInviteOptions,
+    EnterpriseRegisterOrgOptions, ENTERPRISE_HELP,
 };
 use nessa_gateway::enterprise::infrastructure::RandomIds;
 use nessa_gateway::env::Environment;
@@ -167,6 +168,7 @@ pub(super) async fn execute(command: EnterpriseCommand) -> Result<(), RunError> 
         EnterpriseCommand::Serve => serve().await,
         EnterpriseCommand::Found(options) => found(options).await,
         EnterpriseCommand::Invite(options) => invite(options).await,
+        EnterpriseCommand::RegisterOrg(options) => register_org(options).await,
         EnterpriseCommand::RotateKey => rotate_key().await,
     }
 }
@@ -440,13 +442,61 @@ async fn issue_authority_invite(
     }
 }
 
-async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
-    #[cfg(not(feature = "eval"))]
-    if !options.of_ones.is_empty() {
-        return Err(RunError::Agent(
-            "nessa enterprise found: --of-one is only available in eval builds".into(),
-        ));
+async fn register_of_one_in_store(
+    store: &dyn EnterpriseStore,
+    raw_org: &str,
+    raw_key: &str,
+    explicit_of_one: Option<&str>,
+    identity: &IdentitySource,
+) -> Result<(nessa_auth::domain::OrganizationId, EnterpriseId), RunError> {
+    use base64::Engine as _;
+    let org_id = nessa_auth::domain::OrganizationId::new(raw_org.to_owned())
+        .map_err(|error| failed("of-one organization id")(&error))?;
+    let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
+        .decode(raw_key)
+        .map_err(|error| failed("of-one key base64url")(&error))?;
+    let key_bytes: [u8; nessa_auth::domain::pairing::DeviceKey::LENGTH] = decoded
+        .try_into()
+        .map_err(|_| RunError::Agent("nessa enterprise: of-one key must be 32 bytes".into()))?;
+    let device_key = nessa_auth::domain::pairing::DeviceKey::new(key_bytes);
+    let of_one_id = match explicit_of_one {
+        Some(raw) => EnterpriseId::new(raw.to_owned())
+            .map_err(|error| failed("of-one enterprise id")(&error))?,
+        None => EnterpriseId::new(format!("of-one-{}", org_id.as_str()))
+            .map_err(|error| failed("of-one enterprise id")(&error))?,
+    };
+    let of_one_name = EnterpriseName::new(org_id.as_str())
+        .map_err(|error| failed("of-one enterprise name")(&error))?;
+    let of_one_org_name =
+        OrgName::new(org_id.as_str()).map_err(|error| failed("of-one org name")(&error))?;
+    let of_one_keys = nessa_enterprise::domain::OrgKeys::new(vec![device_key])
+        .map_err(|error| failed("of-one org keys")(&error))?;
+    let of_one_record = nessa_enterprise::domain::EnterpriseRecord::of_one(
+        nessa_enterprise::domain::EnterpriseOfOne {
+            id: of_one_id.clone(),
+            name: of_one_name,
+            identity: identity.clone(),
+            organization: org_id.clone(),
+            organization_name: of_one_org_name,
+            keys: of_one_keys,
+            origin: None,
+        },
+    );
+    match store.found(of_one_record, &Actor::Authority).await {
+        StoreAnswer::Committed(_) => Ok((org_id, of_one_id)),
+        StoreAnswer::Refused(refusal) => Err(RunError::Agent(format!(
+            "nessa enterprise: register of-one {} refused ({})",
+            org_id.as_str(),
+            refusal.as_str()
+        ))),
+        other => Err(RunError::Agent(format!(
+            "nessa enterprise: register of-one {} failed ({other:?})",
+            org_id.as_str()
+        ))),
     }
+}
+
+async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
     let enterprise_id =
         EnterpriseId::new(options.id).map_err(|error| failed("enterprise id")(&error))?;
     let enterprise_name =
@@ -494,7 +544,6 @@ async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
                 display_name: founder_name,
             },
         });
-        #[cfg(feature = "eval")]
         let of_one_identity = record.identity().clone();
         let revision = match store.found(record, &Actor::Authority).await {
             StoreAnswer::Committed(revision) => revision,
@@ -510,54 +559,15 @@ async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
                 )));
             }
         };
-        #[cfg(feature = "eval")]
         let mut seeded_of_ones = Vec::new();
-        #[cfg(feature = "eval")]
         for (raw_org, raw_key) in &options.of_ones {
-            use base64::Engine as _;
-            let org_id = nessa_auth::domain::OrganizationId::new(raw_org.clone())
-                .map_err(|error| failed("of-one organization id")(&error))?;
-            let decoded = base64::engine::general_purpose::URL_SAFE_NO_PAD
-                .decode(raw_key)
-                .map_err(|error| failed("of-one key base64url")(&error))?;
-            let key_bytes: [u8; nessa_auth::domain::pairing::DeviceKey::LENGTH] =
-                decoded.try_into().map_err(|_| {
-                    RunError::Agent("nessa enterprise: of-one key must be 32 bytes".into())
-                })?;
-            let device_key = nessa_auth::domain::pairing::DeviceKey::new(key_bytes);
-            let of_one_id = EnterpriseId::new(format!("of-one-{}", org_id.as_str()))
-                .map_err(|error| failed("of-one enterprise id")(&error))?;
-            let of_one_name = EnterpriseName::new(org_id.as_str())
-                .map_err(|error| failed("of-one enterprise name")(&error))?;
-            let of_one_org_name =
-                OrgName::new(org_id.as_str()).map_err(|error| failed("of-one org name")(&error))?;
-            let of_one_keys = nessa_enterprise::domain::OrgKeys::new(vec![device_key])
-                .map_err(|error| failed("of-one org keys")(&error))?;
-            let of_one_record = nessa_enterprise::domain::EnterpriseRecord::of_one(
-                nessa_enterprise::domain::EnterpriseOfOne {
-                    id: of_one_id.clone(),
-                    name: of_one_name,
-                    identity: of_one_identity.clone(),
-                    organization: org_id.clone(),
-                    organization_name: of_one_org_name,
-                    keys: of_one_keys,
-                    origin: None,
-                },
-            );
-            match store.found(of_one_record, &Actor::Authority).await {
-                StoreAnswer::Committed(_) => {
-                    seeded_of_ones.push(serde_json::json!({
-                        "organization": org_id.as_str(),
-                        "ofOne": of_one_id.as_str(),
-                    }));
-                }
-                other => {
-                    return Err(RunError::Agent(format!(
-                        "nessa enterprise found: seed of-one {} failed ({other:?})",
-                        org_id.as_str()
-                    )));
-                }
-            }
+            let (org_id, of_one_id) =
+                register_of_one_in_store(store.as_ref(), raw_org, raw_key, None, &of_one_identity)
+                    .await?;
+            seeded_of_ones.push(serde_json::json!({
+                "organization": org_id.as_str(),
+                "ofOne": of_one_id.as_str(),
+            }));
         }
         let invite_json = match (first_org, invite_context) {
             (Some(org_name), Some(context)) => Some(
@@ -581,7 +591,6 @@ async fn found(options: EnterpriseFoundOptions) -> Result<(), RunError> {
         if let Some(invite) = invite_json {
             output["invite"] = invite;
         }
-        #[cfg(feature = "eval")]
         if !seeded_of_ones.is_empty() {
             output["ofOnes"] = serde_json::Value::Array(seeded_of_ones);
         }
@@ -614,6 +623,49 @@ async fn invite(options: EnterpriseInviteOptions) -> Result<(), RunError> {
             clock,
         )
         .await?;
+        let line = format!("{output}\n");
+        let _ = std::io::stdout().write_all(line.as_bytes());
+        Ok(())
+    }
+    .await;
+    let _ = leader.release().await;
+    result
+}
+
+async fn register_org(options: EnterpriseRegisterOrgOptions) -> Result<(), RunError> {
+    let enterprise_id =
+        EnterpriseId::new(options.enterprise).map_err(|error| failed("enterprise id")(&error))?;
+    let config = Environment::from_system()?;
+    let leader = leader::lead_now(&config).await?;
+    let result = async {
+        let clock: Arc<dyn Clock> = Arc::new(SystemClock);
+        let store = open_enterprise_store(&leader, clock)?;
+        let record = store
+            .read(&enterprise_id)
+            .await
+            .map_err(|_| {
+                RunError::Agent(
+                    "nessa enterprise register-org: enterprise store unavailable".into(),
+                )
+            })?
+            .ok_or_else(|| {
+                RunError::Agent(format!(
+                    "nessa enterprise register-org: enterprise '{}' not found",
+                    enterprise_id.as_str()
+                ))
+            })?;
+        let (org_id, of_one_id) = register_of_one_in_store(
+            store.as_ref(),
+            &options.organization,
+            &options.key,
+            options.of_one.as_deref(),
+            record.identity(),
+        )
+        .await?;
+        let output = serde_json::json!({
+            "organization": org_id.as_str(),
+            "ofOne": of_one_id.as_str(),
+        });
         let line = format!("{output}\n");
         let _ = std::io::stdout().write_all(line.as_bytes());
         Ok(())
@@ -837,5 +889,40 @@ mod tests {
             .unwrap();
         assert_eq!(history.entries().len(), 2);
         let _ = next.release().await;
+    }
+
+    #[tokio::test]
+    async fn register_of_one_creates_holder_and_rejects_duplicate() {
+        use base64::Engine as _;
+        let store = nessa_enterprise::infrastructure::memory::MemoryAuthority::new(
+            DEFAULT_MAX_AGE_MS,
+            Arc::new(SystemClock),
+        );
+        let identity = IdentitySource {
+            issuer: Issuer::new("https://idp.example").unwrap(),
+            client: ClientId::new("client-1").unwrap(),
+            membership: MembershipSource::Roster,
+        };
+        let key = base64::engine::general_purpose::URL_SAFE_NO_PAD.encode([7u8; 32]);
+        let (org_id, of_one_id) =
+            register_of_one_in_store(&store, "org-alpha", &key, None, &identity)
+                .await
+                .unwrap();
+        assert_eq!(org_id.as_str(), "org-alpha");
+        assert_eq!(of_one_id.as_str(), "of-one-org-alpha");
+        assert_eq!(
+            store.holder_of(&org_id).await.unwrap(),
+            Some(of_one_id.clone())
+        );
+
+        let dup = register_of_one_in_store(&store, "org-alpha", &key, None, &identity).await;
+        assert!(dup.is_err());
+
+        let (org_beta, custom_id) =
+            register_of_one_in_store(&store, "org-beta", &key, Some("solo-custom"), &identity)
+                .await
+                .unwrap();
+        assert_eq!(custom_id.as_str(), "solo-custom");
+        assert_eq!(store.holder_of(&org_beta).await.unwrap(), Some(custom_id));
     }
 }

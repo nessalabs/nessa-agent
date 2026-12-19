@@ -2,6 +2,6 @@
 mod arguments;
 pub use arguments::{
     parse, CellCommand, Command, DeploymentCommand, EnterpriseCommand, EnterpriseFoundOptions,
-    EnterpriseInviteOptions, IssueProviderCommand, LocalProvisioning, RelayOrg, ServerOptions,
-    CELL_HELP, DEPLOYMENT_HELP, EGRESS_HELP, ENTERPRISE_HELP, HELP,
+    EnterpriseInviteOptions, EnterpriseRegisterOrgOptions, IssueProviderCommand, LocalProvisioning,
+    RelayOrg, ServerOptions, CELL_HELP, DEPLOYMENT_HELP, EGRESS_HELP, ENTERPRISE_HELP, HELP,
 };
