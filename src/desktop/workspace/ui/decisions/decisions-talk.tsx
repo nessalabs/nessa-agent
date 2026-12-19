@@ -211,7 +211,9 @@ export function useTalkBridge({
       if (
         held?.item === item ||
         entryOf(viewer.going, item) !== undefined ||
-        Object.values(viewer.flights).includes(item)
+        Object.values(viewer.flights).includes(item) ||
+        (viewer.unsure.includes(item) &&
+          !viewer.answered.some((each) => each.item === item))
       )
         continue
       next.delete(item)
@@ -222,7 +224,16 @@ export function useTalkBridge({
         source.tell({ kind: "not-sent", askId })
     }
     sending.current = next
-  }, [held, source, live, viewer.going, viewer.flights, viewer.answered, viewer.failures])
+  }, [
+    held,
+    source,
+    live,
+    viewer.going,
+    viewer.flights,
+    viewer.answered,
+    viewer.failures,
+    viewer.unsure,
+  ])
 
   const shownAsk = live ? front?.ask.askId : undefined
   const intro = live && front ? voiceIntro(front) : undefined

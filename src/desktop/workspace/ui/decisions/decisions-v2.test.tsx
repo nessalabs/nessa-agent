@@ -146,11 +146,13 @@ async function open({
   call,
   insights,
   holdMs = 0,
+  confirms = true,
 }: {
   undo?: "easy" | "costly"
   call?: DecisionsCallSource
   insights?: DecisionInsightsSource
   holdMs?: number
+  confirms?: boolean
 } = {}) {
   const index = testIndex()
   const sessions = index.sessions.map((session) =>
@@ -169,7 +171,7 @@ async function open({
         .map(([, message]) => message as { sessionId: string; text: string })
         .filter((message) => message.sessionId === sessionId)
         .at(-1)
-      if (!item || !sent) return []
+      if (!item || !sent || !confirms) return []
       return [
         {
           ask: item,
@@ -342,7 +344,7 @@ it("[DSCR-003|test|voice-sends-easy-only] the call hears Sent only once the answ
   expect(call.told.filter((each) => each.kind === "sent")).toEqual([
     { kind: "sent", askId: "one" },
   ])
-  source.refuse("send", "not-waiting")
+  source.refuse("send", "agent-not-configured")
   await act(async () => {
     call.act({ kind: "fill", askId: "two", choice: 0 })
   })
@@ -356,6 +358,22 @@ it("[DSCR-003|test|voice-sends-easy-only] the call hears Sent only once the answ
     { kind: "sent", askId: "one" },
     { kind: "not-sent", askId: "two" },
   ])
+})
+
+it("[DSCR-003|test|voice-sends-easy-only] when it is unclear whether the answer arrived, the call is told nothing yet", async () => {
+  const call = new FakeCall()
+  await open({ call, confirms: false })
+  await click("[data-decisions-talk-through]")
+  await act(async () => {
+    call.act({ kind: "fill", askId: "one", choice: 1 })
+  })
+  await act(async () => {
+    call.act({ kind: "send", askId: "one" })
+  })
+  await act(async () => settle(20))
+  expect(
+    call.told.filter((each) => each.kind === "sent" || each.kind === "not-sent"),
+  ).toEqual([])
 })
 
 it("[DSCR-003|test|voice-sends-easy-only] a hard-to-undo pick is only filled by voice; the person sends it", async () => {
