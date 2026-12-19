@@ -27,7 +27,7 @@ Sources, each quoted where a rule below rests on it:
 ## Requirements
 
 - **MENUPNL-001**: The menu-bar panel draws page-dot tabs with an expanded active bar, accent-styled sent bubbles, hover-delayed model hint, animated `+` tray with no Agent downloads and an Open Nessa app row that asks the host to open the main app, no focus ring and no sideways scroll on a tray opened by pointer while keyboard focus stays visible, Approvals-free Details sheet, inert Messages row swipes, and `Shift+F10` Archive with Undo restoration.
-  Required scenarios: menu-panel-dots-bubble-controls-details-and-archive-undo
+  Required scenarios: menu-panel-dots-bubble-controls-details-and-archive-undo, menu-panel-tray-pointer-focus-webkit
 
 ## Plan
 
@@ -38,3 +38,6 @@ Sources, each quoted where a rule below rests on it:
 ## Verification
 
 - `verification/eval/desktop/stories/menu-panel.ts`
+- `verification/eval/desktop/stories/menu-panel-tray-focus-webkit.ts`: the
+  pointer and keyboard focus of the `+` tray in WebKit, where a row focused by
+  script after a pointer open matches `:focus-visible` and drew the ring.
