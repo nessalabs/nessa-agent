@@ -130,8 +130,7 @@
 }
 
 .workspace-browser-ask bdi {
-  color: var(--desktop-ink-2);
-  font-weight: 500;
+  font-weight: 600;
 }
 
 .workspace-browser-ask .workspace-approval-answers {
