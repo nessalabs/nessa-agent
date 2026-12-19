@@ -109,10 +109,9 @@ export function useTalkBridge({
       const viewer = read()
       if (act.kind === "undo") {
         const held = viewer.held
-        const heldAsk = held
-          ? listed.find((each) => each.item === held.item)?.ask.askId
-          : undefined
-        if (!held || heldAsk !== act.askId) return "nothing-held"
+        const named = heldAsk.current
+        if (!held || named?.item !== held.item || named.askId !== act.askId)
+          return "nothing-held"
         quiet.current.undo = held.item
         unhold(held.item)
         return "undone"
@@ -157,7 +156,7 @@ export function useTalkBridge({
       const text = answerText(decision.ask, draft)
       if (
         !text ||
-        (viewer.held && viewer.held.item !== decision.item) ||
+        viewer.held !== undefined ||
         !canSend(viewer, listed, decision.sessionId, decision.item)
       )
         return "locked"

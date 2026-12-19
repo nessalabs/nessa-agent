@@ -936,25 +936,23 @@ function GuessesSection({
           data-decisions-next-question={next.askId}
         >
           <span className="decisions-overview-item">
-            <span className="decisions-overview-faint">
-              Next rule question, in your queue
+            <span className="decisions-overview-faint" role="status">
+              {gone === next.askId
+                ? "That question is no longer waiting"
+                : "Next rule question, in your queue"}
             </span>
             <span>{next.question}</span>
           </span>
           <Button
             size="28"
             className="decisions-rule-make"
+            disabled={gone === next.askId}
             onClick={() => {
               if (!onAnswer(next.askId)) setGone(next.askId)
             }}
           >
             Answer
           </Button>
-          {gone === next.askId ? (
-            <span role="status" className="decisions-overview-faint">
-              That question is no longer waiting.
-            </span>
-          ) : null}
         </div>
       ) : !project.vision && rules?.length === 0 ? (
         <p className="decisions-overview-quiet">

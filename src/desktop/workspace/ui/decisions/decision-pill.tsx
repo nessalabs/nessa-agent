@@ -130,22 +130,7 @@ export function DecisionPill({
         aria-hidden={folded || undefined}
       >
         {mode.kind === "held" ? (
-          <>
-            <span className="decision-pill-held" role="status" data-decisions-held="">
-              <span>
-                {mode.back ? "Sending back" : "Sending"} <b>{mode.words}</b>
-              </span>
-            </span>
-            <Button
-              variant="plain"
-              size="28"
-              className="decision-pill-undo"
-              data-decisions-undo=""
-              onClick={onUndo}
-            >
-              Undo
-            </Button>
-          </>
+          <HeldParts words={mode.words} back={mode.back === true} onUndo={onUndo} />
         ) : mode.kind === "decided" ? (
           <>
             <span className="decision-pill-held" data-decisions-decided="">
@@ -304,6 +289,53 @@ export function DecisionPill({
             </Button>
           </>
         )}
+      </div>
+    </div>
+  )
+}
+
+function HeldParts({
+  words,
+  back,
+  onUndo,
+}: {
+  words: string
+  back: boolean
+  onUndo: () => void
+}) {
+  return (
+    <>
+      <span className="decision-pill-held" role="status" data-decisions-held="">
+        <span>
+          {back ? "Sending back" : "Sending"} <b>{words}</b>
+        </span>
+      </span>
+      <Button
+        variant="plain"
+        size="28"
+        className="decision-pill-undo"
+        data-decisions-undo=""
+        onClick={onUndo}
+      >
+        Undo
+      </Button>
+    </>
+  )
+}
+
+export function HeldPill({
+  words,
+  back,
+  onUndo,
+}: {
+  words: string
+  back: boolean
+  onUndo: () => void
+}) {
+  return (
+    <div className="decision-pill-dock" data-decisions-held-elsewhere="">
+      <div className="decision-pill" data-decision-pill="held">
+        <HeldParts words={words} back={back} onUndo={onUndo} />
       </div>
     </div>
   )

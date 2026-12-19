@@ -254,6 +254,11 @@ async function type(selector: string, text: string) {
   await pause(60)
 }
 
+async function scriptPlayed(base: string) {
+  const steps = scripts[base] ?? []
+  await pause(Math.max(0, ...steps.map((step) => step.afterMs)) + 120)
+}
+
 async function play() {
   const base = state.replace("-narrow", "")
   await found("[data-decisions-view]")
@@ -270,10 +275,12 @@ async function play() {
     case "filled":
     case "held":
       await click("[data-decisions-talk-through]")
+      await scriptPlayed(base)
       return
     case "transcript":
       await click("[data-decisions-talk-through]")
       await click("[data-decisions-transcript-toggle]")
+      await scriptPlayed(base)
       return
     case "rethink":
       await click("[data-decisions-rethink]")
@@ -326,9 +333,7 @@ function Frame({ children }: { children: (decisions: DecisionSource) => ReactNod
   }, [])
   useEffect(() => {
     if (!made) return
-    void play().then(async () => {
-      const steps = scripts[state.replace("-narrow", "")] ?? []
-      await pause(Math.max(0, ...steps.map((step) => step.afterMs)) + 120)
+    void play().then(() => {
       document.documentElement.dataset.previewReady = ""
     })
   }, [made])

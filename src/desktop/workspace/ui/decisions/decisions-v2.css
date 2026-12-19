@@ -966,12 +966,13 @@
   padding-left: 32px;
 }
 
-.decisions-view .decisions-view-place-narrow {
+.decisions-view .decisions-view-places-narrow {
   display: none;
 }
 
 @media (max-width: 760px) {
-  .decisions-view .decisions-view-place-narrow {
+  .decisions-view .decisions-view-places-narrow {
     display: inline-flex;
+    margin: 12px 16px 0;
   }
 }

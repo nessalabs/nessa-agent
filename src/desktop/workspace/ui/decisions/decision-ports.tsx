@@ -52,6 +52,11 @@ export function useCallSource(): DecisionsCallSource | null {
   return useContext(DecisionPortsContext).call
 }
 
+export function useScreensV2(): boolean {
+  const ports = useContext(DecisionPortsContext)
+  return ports.insights !== null || ports.call !== null
+}
+
 const unsubscribed = () => () => {}
 
 function useSourceRevision(
