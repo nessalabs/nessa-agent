@@ -236,7 +236,8 @@ pub fn feed_answer(answer: Answer) -> FeedAnswer {
         | Answer::Committed(_)
         | Answer::Invited { .. }
         | Answer::Unchanged
-        | Answer::Bound { .. } => FeedAnswer::Unreachable,
+        | Answer::Bound { .. }
+        | Answer::People(_) => FeedAnswer::Unreachable,
     }
 }
 

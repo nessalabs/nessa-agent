@@ -226,6 +226,9 @@ export interface EnterprisePrepareAdminParams {
     | "enterprise.setIdentity"
     | "enterprise.admins.set"
     | "enterprise.person.rename"
+    | "enterprise.person.suspend"
+    | "enterprise.person.remove"
+    | "enterprise.person.restore"
   params: EnterprisePrepareAdminPayload
 }
 /** Result of enterprise.prepareAdmin: revision and OIDC nonce (null in an enterprise of one) for an admin change. */
@@ -316,6 +319,42 @@ export interface EnterprisePersonRenameParams {
   expectedRevision: number
   /** The OIDC ID token proving the admin's intent in a served enterprise. */
   idToken?: string
+}
+/** Suspend, remove, or restore a person at the enterprise. */
+export interface EnterprisePersonStandingParams {
+  /** The enterprise person id. */
+  person: string
+  /** The enterprise revision the change must commit against. */
+  expectedRevision: number
+  /** The OIDC ID token proving the admin's intent in a served enterprise. */
+  idToken?: string
+}
+/** List every person the enterprise holds (including suspended and removed), in pages of 32. */
+export interface EnterprisePeopleParams {
+  /** Optional case-insensitive filter matching display name or verified email. */
+  query?: string
+  /** Optional person id cursor from the previous page. */
+  after?: string
+  /** Optional standing filter. */
+  standing?: "active" | "suspended" | "removed"
+}
+/** An organization a person belongs to in an enterprise admin people listing. */
+export interface EnterprisePeopleOrg {
+  organization: string
+  name: string
+}
+/** One person entry returned by enterprise.people. */
+export interface EnterprisePeoplePerson {
+  person: string
+  name: string
+  email: string | null
+  standing: "active" | "suspended" | "removed"
+  organizations: EnterprisePeopleOrg[]
+}
+/** A page of enterprise people returned by enterprise.people. */
+export interface EnterprisePeopleResult {
+  people: EnterprisePeoplePerson[]
+  after: string | null
 }
 /** Something a share is on: a channel (a project, with its lead, every chat in it and its issues), one conversation or one issue. */
 export interface SharedResourceRef {
@@ -9864,7 +9903,7 @@ export const bounds = {
   maxPlanSteps: 256,
   maxArtifactVersions: 200,
   maxRequestFrameBytes: 65536,
-  maxReadyMethods: 345,
+  maxReadyMethods: 349,
   maxAuthCredentialCharacters: 16384,
   maxProductClientIdCharacters: 256,
   maxProductSurfaceInstanceCharacters: 256,
@@ -10410,6 +10449,10 @@ export const ProductMethod = {
   EnterpriseSetIdentity: "enterprise.setIdentity",
   EnterpriseAdminsSet: "enterprise.admins.set",
   EnterprisePersonRename: "enterprise.person.rename",
+  EnterprisePersonSuspend: "enterprise.person.suspend",
+  EnterprisePersonRemove: "enterprise.person.remove",
+  EnterprisePersonRestore: "enterprise.person.restore",
+  EnterprisePeople: "enterprise.people",
   OrgPolicyGet: "org.policy.get",
   OrgPolicySet: "org.policy.set",
   DirectorySearch: "directory.search",
@@ -10780,6 +10823,10 @@ export const productReadyMethods = [
   "enterprise.setIdentity",
   "enterprise.admins.set",
   "enterprise.person.rename",
+  "enterprise.person.suspend",
+  "enterprise.person.remove",
+  "enterprise.person.restore",
+  "enterprise.people",
   "org.policy.get",
   "org.policy.set",
   "directory.search",
@@ -11129,6 +11176,10 @@ export const productMethodGrants = {
   "enterprise.setIdentity": "conversation.write",
   "enterprise.admins.set": "conversation.write",
   "enterprise.person.rename": "conversation.write",
+  "enterprise.person.suspend": "conversation.write",
+  "enterprise.person.remove": "conversation.write",
+  "enterprise.person.restore": "conversation.write",
+  "enterprise.people": "conversation.read",
   "org.policy.get": "conversation.write",
   "org.policy.set": "org.policy.set",
   "directory.search": "conversation.write",

@@ -288,9 +288,9 @@ impl crate::application::AuthorityAdmin for ServedAuthority {
 
     async fn admin_people(
         &self,
-        person: &PersonId,
+        person: &crate::domain::PersonId,
         query: Option<&str>,
-        after: Option<&PersonId>,
+        after: Option<&crate::domain::PersonId>,
         standing: Option<crate::domain::Standing>,
     ) -> crate::application::AdminPeopleAnswer {
         let Some(answer) = self

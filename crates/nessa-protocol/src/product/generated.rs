@@ -368,6 +368,47 @@ pub struct EnterprisePersonRenameParams {
 }
 #[derive(Deserialize, Serialize)]
 #[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterprisePersonStandingParams {
+    pub person: String,
+    pub expected_revision: u64,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub id_token: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterprisePeopleParams {
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub query: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub after: Option<String>,
+    #[serde(default, skip_serializing_if = "Option::is_none")]
+    pub standing: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterprisePeopleOrg {
+    pub organization: String,
+    pub name: String,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterprisePeoplePerson {
+    pub person: String,
+    pub name: String,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub email: Option<String>,
+    pub standing: String,
+    pub organizations: Vec<EnterprisePeopleOrg>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
+pub struct EnterprisePeopleResult {
+    pub people: Vec<EnterprisePeoplePerson>,
+    #[serde(deserialize_with = "Option::deserialize")]
+    pub after: Option<String>,
+}
+#[derive(Deserialize, Serialize)]
+#[serde(rename_all = "camelCase", deny_unknown_fields)]
 pub struct SharedResourceRef {
     pub kind: String,
     pub id: String,
@@ -11393,6 +11434,10 @@ pub mod product_method {
     pub const ENTERPRISE_SET_IDENTITY: &str = "enterprise.setIdentity";
     pub const ENTERPRISE_ADMINS_SET: &str = "enterprise.admins.set";
     pub const ENTERPRISE_PERSON_RENAME: &str = "enterprise.person.rename";
+    pub const ENTERPRISE_PERSON_SUSPEND: &str = "enterprise.person.suspend";
+    pub const ENTERPRISE_PERSON_REMOVE: &str = "enterprise.person.remove";
+    pub const ENTERPRISE_PERSON_RESTORE: &str = "enterprise.person.restore";
+    pub const ENTERPRISE_PEOPLE: &str = "enterprise.people";
     pub const ORG_POLICY_GET: &str = "org.policy.get";
     pub const ORG_POLICY_SET: &str = "org.policy.set";
     pub const DIRECTORY_SEARCH: &str = "directory.search";
@@ -11643,7 +11688,7 @@ pub fn wire_shape_product_session_ready(value: &Value) -> bool {
         }) && object.get("methods").is_some_and(|field| {
             let _ = field;
             field.as_array().is_some_and(|items| {
-                items.len() <= 345
+                items.len() <= 349
                     && items.iter().all(|item| {
                         let _ = item;
                         item.is_string()
@@ -11975,6 +12020,10 @@ pub const PRODUCT_READY_METHODS: &[&str] = &[
     "enterprise.setIdentity",
     "enterprise.admins.set",
     "enterprise.person.rename",
+    "enterprise.person.suspend",
+    "enterprise.person.remove",
+    "enterprise.person.restore",
+    "enterprise.people",
     "org.policy.get",
     "org.policy.set",
     "directory.search",
@@ -12388,6 +12437,10 @@ pub enum ProductMethod {
     EnterpriseSetIdentity,
     EnterpriseAdminsSet,
     EnterprisePersonRename,
+    EnterprisePersonSuspend,
+    EnterprisePersonRemove,
+    EnterprisePersonRestore,
+    EnterprisePeople,
     OrgPolicyGet,
     OrgPolicySet,
     DirectorySearch,
@@ -12739,6 +12792,10 @@ impl ProductMethod {
         ProductMethod::EnterpriseSetIdentity,
         ProductMethod::EnterpriseAdminsSet,
         ProductMethod::EnterprisePersonRename,
+        ProductMethod::EnterprisePersonSuspend,
+        ProductMethod::EnterprisePersonRemove,
+        ProductMethod::EnterprisePersonRestore,
+        ProductMethod::EnterprisePeople,
         ProductMethod::OrgPolicyGet,
         ProductMethod::OrgPolicySet,
         ProductMethod::DirectorySearch,
@@ -13097,6 +13154,10 @@ impl ProductMethod {
             "enterprise.setIdentity" => Some(ProductMethod::EnterpriseSetIdentity),
             "enterprise.admins.set" => Some(ProductMethod::EnterpriseAdminsSet),
             "enterprise.person.rename" => Some(ProductMethod::EnterprisePersonRename),
+            "enterprise.person.suspend" => Some(ProductMethod::EnterprisePersonSuspend),
+            "enterprise.person.remove" => Some(ProductMethod::EnterprisePersonRemove),
+            "enterprise.person.restore" => Some(ProductMethod::EnterprisePersonRestore),
+            "enterprise.people" => Some(ProductMethod::EnterprisePeople),
             "org.policy.get" => Some(ProductMethod::OrgPolicyGet),
             "org.policy.set" => Some(ProductMethod::OrgPolicySet),
             "directory.search" => Some(ProductMethod::DirectorySearch),
@@ -13454,6 +13515,10 @@ impl ProductMethod {
             ProductMethod::EnterpriseSetIdentity => "enterprise.setIdentity",
             ProductMethod::EnterpriseAdminsSet => "enterprise.admins.set",
             ProductMethod::EnterprisePersonRename => "enterprise.person.rename",
+            ProductMethod::EnterprisePersonSuspend => "enterprise.person.suspend",
+            ProductMethod::EnterprisePersonRemove => "enterprise.person.remove",
+            ProductMethod::EnterprisePersonRestore => "enterprise.person.restore",
+            ProductMethod::EnterprisePeople => "enterprise.people",
             ProductMethod::OrgPolicyGet => "org.policy.get",
             ProductMethod::OrgPolicySet => "org.policy.set",
             ProductMethod::DirectorySearch => "directory.search",
@@ -13807,6 +13872,10 @@ impl ProductMethod {
             ProductMethod::EnterpriseSetIdentity => Some("conversation.write"),
             ProductMethod::EnterpriseAdminsSet => Some("conversation.write"),
             ProductMethod::EnterprisePersonRename => Some("conversation.write"),
+            ProductMethod::EnterprisePersonSuspend => Some("conversation.write"),
+            ProductMethod::EnterprisePersonRemove => Some("conversation.write"),
+            ProductMethod::EnterprisePersonRestore => Some("conversation.write"),
+            ProductMethod::EnterprisePeople => Some("conversation.read"),
             ProductMethod::OrgPolicyGet => Some("conversation.write"),
             ProductMethod::OrgPolicySet => Some("org.policy.set"),
             ProductMethod::DirectorySearch => Some("conversation.write"),
@@ -14161,6 +14230,10 @@ impl ProductMethod {
             ProductMethod::EnterpriseSetIdentity => false,
             ProductMethod::EnterpriseAdminsSet => false,
             ProductMethod::EnterprisePersonRename => false,
+            ProductMethod::EnterprisePersonSuspend => false,
+            ProductMethod::EnterprisePersonRemove => false,
+            ProductMethod::EnterprisePersonRestore => false,
+            ProductMethod::EnterprisePeople => false,
             ProductMethod::OrgPolicyGet => false,
             ProductMethod::OrgPolicySet => false,
             ProductMethod::DirectorySearch => false,
@@ -14513,6 +14586,10 @@ impl ProductMethod {
             ProductMethod::EnterpriseSetIdentity => ProductLane::Requests,
             ProductMethod::EnterpriseAdminsSet => ProductLane::Requests,
             ProductMethod::EnterprisePersonRename => ProductLane::Requests,
+            ProductMethod::EnterprisePersonSuspend => ProductLane::Requests,
+            ProductMethod::EnterprisePersonRemove => ProductLane::Requests,
+            ProductMethod::EnterprisePersonRestore => ProductLane::Requests,
+            ProductMethod::EnterprisePeople => ProductLane::Requests,
             ProductMethod::OrgPolicyGet => ProductLane::Requests,
             ProductMethod::OrgPolicySet => ProductLane::Requests,
             ProductMethod::DirectorySearch => ProductLane::Requests,
@@ -14884,6 +14961,10 @@ impl ProductMethod {
             ProductMethod::EnterpriseSetIdentity => Some(&["EnterpriseRevisionResult"]),
             ProductMethod::EnterpriseAdminsSet => Some(&["EnterpriseRevisionResult"]),
             ProductMethod::EnterprisePersonRename => Some(&["EnterpriseRevisionResult"]),
+            ProductMethod::EnterprisePersonSuspend => Some(&["EnterpriseRevisionResult"]),
+            ProductMethod::EnterprisePersonRemove => Some(&["EnterpriseRevisionResult"]),
+            ProductMethod::EnterprisePersonRestore => Some(&["EnterpriseRevisionResult"]),
+            ProductMethod::EnterprisePeople => Some(&["EnterprisePeopleResult"]),
             ProductMethod::OrgPolicyGet => Some(&["OrgPolicyGetResult"]),
             ProductMethod::OrgPolicySet => Some(&["OrgPolicySetResult"]),
             ProductMethod::DirectorySearch => Some(&["DirectorySearchResult"]),
@@ -15922,6 +16003,18 @@ impl ProductMethod {
             ProductMethod::EnterprisePersonRename => ProductParams::EnterprisePersonRename(
                 serde_json::from_value(params).map_err(|_| ParamsRefused)?,
             ),
+            ProductMethod::EnterprisePersonSuspend => ProductParams::EnterprisePersonSuspend(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::EnterprisePersonRemove => ProductParams::EnterprisePersonRemove(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::EnterprisePersonRestore => ProductParams::EnterprisePersonRestore(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
+            ProductMethod::EnterprisePeople => ProductParams::EnterprisePeople(
+                serde_json::from_value(params).map_err(|_| ParamsRefused)?,
+            ),
             ProductMethod::OrgPolicyGet => match params {
                 Value::Object(fields) if fields.is_empty() => ProductParams::OrgPolicyGet,
                 _ => return Err(ParamsRefused),
@@ -16372,6 +16465,10 @@ pub enum ProductParams {
     EnterpriseSetIdentity(EnterpriseSetIdentityParams),
     EnterpriseAdminsSet(EnterpriseAdminsSetParams),
     EnterprisePersonRename(EnterprisePersonRenameParams),
+    EnterprisePersonSuspend(EnterprisePersonStandingParams),
+    EnterprisePersonRemove(EnterprisePersonStandingParams),
+    EnterprisePersonRestore(EnterprisePersonStandingParams),
+    EnterprisePeople(EnterprisePeopleParams),
     OrgPolicyGet,
     OrgPolicySet(OrgPolicySetParams),
     DirectorySearch(DirectorySearchParams),
@@ -16754,6 +16851,10 @@ impl ProductParams {
             ProductParams::EnterpriseSetIdentity(_) => ProductMethod::EnterpriseSetIdentity,
             ProductParams::EnterpriseAdminsSet(_) => ProductMethod::EnterpriseAdminsSet,
             ProductParams::EnterprisePersonRename(_) => ProductMethod::EnterprisePersonRename,
+            ProductParams::EnterprisePersonSuspend(_) => ProductMethod::EnterprisePersonSuspend,
+            ProductParams::EnterprisePersonRemove(_) => ProductMethod::EnterprisePersonRemove,
+            ProductParams::EnterprisePersonRestore(_) => ProductMethod::EnterprisePersonRestore,
+            ProductParams::EnterprisePeople(_) => ProductMethod::EnterprisePeople,
             ProductParams::OrgPolicyGet => ProductMethod::OrgPolicyGet,
             ProductParams::OrgPolicySet(_) => ProductMethod::OrgPolicySet,
             ProductParams::DirectorySearch(_) => ProductMethod::DirectorySearch,
