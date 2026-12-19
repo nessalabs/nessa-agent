@@ -152,6 +152,7 @@
 .workspace-browser-ask .workspace-button {
   min-height: var(--desktop-control-size);
   height: var(--desktop-control-size);
+  padding-block: 0;
 }
 
 .workspace-browser-ask .workspace-approval-mark {
