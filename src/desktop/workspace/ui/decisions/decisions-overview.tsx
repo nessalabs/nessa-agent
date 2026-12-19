@@ -23,6 +23,7 @@ import {
 } from "../../../ui/menu"
 import { useWorkspaceSelector } from "../../adapters/store/hooks"
 import { selectWaitingDecisions } from "../../adapters/store/selectors"
+import { questionsWaitingIn } from "../../model/waiting-decisions"
 import {
   chartTop,
   dayTotal,
@@ -430,10 +431,7 @@ function AllParts({
   onProject: (projectId: string) => void
 }) {
   const listed = useWorkspaceSelector(selectWaitingDecisions)
-  const waiting = (projectId: string) =>
-    new Set(
-      listed.filter((each) => each.channelId === projectId).map((each) => each.sessionId),
-    ).size
+  const waiting = (projectId: string) => questionsWaitingIn(listed, projectId)
   return (
     <>
       <section

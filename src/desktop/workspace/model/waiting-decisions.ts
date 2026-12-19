@@ -97,6 +97,17 @@ export function waitingDecisions(
     .sort((a, b) => stakesOf(a) - stakesOf(b) || a.askedAtMs - b.askedAtMs)
 }
 
+export function questionsWaitingIn(
+  listed: readonly Pick<WaitingDecision, "channelId" | "sessionId" | "item">[],
+  projectId: string,
+): number {
+  return new Set(
+    listed
+      .filter((each) => each.channelId === projectId)
+      .map((each) => `${each.sessionId}\u0000${each.item}`),
+  ).size
+}
+
 export function stakesOf(decision: Pick<WaitingDecision, "blocking" | "ask">): number {
   if (!decision.blocking) return 3
   if (decision.ask.kind === "rule") return 2

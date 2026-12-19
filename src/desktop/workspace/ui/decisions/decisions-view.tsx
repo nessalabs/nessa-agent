@@ -483,7 +483,8 @@ export default function DecisionsSurface({
                 reasonDock={reasonDock}
               />
             )}
-            {overview && viewer.held ? (
+            {viewer.held &&
+            (overview || accepting || decision?.item !== viewer.held.item) ? (
               <HeldPill
                 words={viewer.held.text}
                 back={viewer.held.returning === true}

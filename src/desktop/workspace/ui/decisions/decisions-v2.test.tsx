@@ -780,6 +780,20 @@ it("[DSCR-007|test|overview-filter] an answer still being held keeps its Undo in
   expect(document.querySelector("[data-decisions-tiles]")).toBeNull()
 })
 
+it("[DSCR-007|test|overview-filter] a held answer keeps its Undo while another decision is in front, and only the page's own pill shows it when it is back", async () => {
+  const source = await open({ holdMs: 60_000 })
+  await click('[data-decisions-choice="No one"]')
+  await click("[data-decisions-send]")
+  await click('[data-decisions-row="two"]')
+  expect(find("[data-decisions-decide]").dataset.decisionsDecide).toBe("two")
+  expect(document.querySelector("[data-decisions-held-elsewhere]")).not.toBeNull()
+  await click('[data-decisions-row="one"]')
+  expect(document.querySelector("[data-decisions-held-elsewhere]")).toBeNull()
+  expect(document.querySelectorAll("[data-decisions-undo]")).toHaveLength(1)
+  await click("[data-decisions-undo]")
+  expect(sends(source)).toEqual([])
+})
+
 it("[DSCR-012|test|rethink-mic] Rethink takes the person's spoken words into its field", async () => {
   const call = new FakeCall()
   await open({ call })

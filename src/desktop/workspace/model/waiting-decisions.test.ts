@@ -5,6 +5,7 @@ import {
   answerText,
   decisionsByAgent,
   optionFacts,
+  questionsWaitingIn,
   stakesOf,
   waitingDecisions,
 } from "./waiting-decisions"
@@ -175,4 +176,24 @@ it("[DSCR-006|test|rule-basis-read-live] puts a rule question after the asks tha
   ])
   expect(queue.map((each) => each.sessionId)).toEqual(["urgent", "rule", "calm"])
   expect(queue.map(stakesOf)).toEqual([1, 2, 3])
+})
+
+it("[DSCR-009|test|overview] counts each waiting question in a project once, two in one chat as two and pages of one question as one", () => {
+  const row = (sessionId: string, item: string, channelId = "p") => ({
+    sessionId,
+    item,
+    channelId,
+  })
+  expect(
+    questionsWaitingIn(
+      [
+        row("c1", "q1"),
+        row("c1", "q2"),
+        row("c1", "q2"),
+        row("c2", "q3"),
+        row("c3", "q4", "other"),
+      ],
+      "p",
+    ),
+  ).toBe(3)
 })
