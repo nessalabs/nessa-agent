@@ -157,6 +157,7 @@ fn main() {
             platform::panel_size,
             platform::flush_compositor,
             desktop_window::desktop_zoom,
+            desktop_window::open_nessa_app,
             diagnostics::record_window_failure,
             preview_pane::preview_pane,
             preview_pane::browser_profile,

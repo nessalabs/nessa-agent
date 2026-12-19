@@ -127,6 +127,82 @@ it("offers sign out when the surface has one", () => {
   expect(tray()).toBeNull()
 })
 
+it("opens the Nessa app from the tray and closes it", () => {
+  const onOpenNessa = vi.fn()
+  render({ onOpenNessa })
+  expect(plus().getAttribute("aria-label")).toBe("More options")
+  click(plus())
+  click(row("Open Nessa app"))
+
+  expect(onOpenNessa).toHaveBeenCalledOnce()
+  expect(tray()).toBeNull()
+  expect(document.activeElement).toBe(plus())
+})
+
+it("offers no Open Nessa app row where the surface cannot open the app", () => {
+  render({ onSignOut: vi.fn() })
+  click(plus())
+  expect(
+    [...container.querySelectorAll("[role=dialog] button")].some(
+      (button) => button.textContent === "Open Nessa app",
+    ),
+  ).toBe(false)
+})
+
+function wrapper() {
+  return plus().parentElement as HTMLElement
+}
+
+it("marks a tray opened by the pointer until a key is pressed in it", () => {
+  render({ onOpenNessa: vi.fn() })
+  act(() => {
+    plus().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))
+    plus().click()
+  })
+  expect(tray()).not.toBeNull()
+  expect(wrapper().hasAttribute("data-pointer-focus")).toBe(true)
+
+  act(() => {
+    row("Add files").dispatchEvent(
+      new KeyboardEvent("keydown", { key: "Tab", bubbles: true }),
+    )
+  })
+  expect(wrapper().hasAttribute("data-pointer-focus")).toBe(false)
+})
+
+it("forgets the pointer once focus leaves for elsewhere on the page", () => {
+  const outside = document.createElement("textarea")
+  container.append(outside)
+  render({ onOpenNessa: vi.fn() })
+  act(() => {
+    plus().dispatchEvent(new PointerEvent("pointerdown", { bubbles: true }))
+  })
+  click(plus())
+  click(row("Add files"))
+  expect(wrapper().hasAttribute("data-pointer-focus")).toBe(true)
+
+  act(() => {
+    plus().dispatchEvent(
+      new FocusEvent("focusout", { bubbles: true, relatedTarget: outside }),
+    )
+  })
+  expect(wrapper().hasAttribute("data-pointer-focus")).toBe(false)
+  outside.remove()
+})
+
+it("leaves a tray opened from the keyboard unmarked", () => {
+  render({ onOpenNessa: vi.fn() })
+  click(plus())
+  expect(tray()).not.toBeNull()
+  expect(wrapper().hasAttribute("data-pointer-focus")).toBe(false)
+})
+
+it("never scrolls sideways", () => {
+  render()
+  click(plus())
+  expect(tray()?.classList.contains("overflow-x-hidden")).toBe(true)
+})
+
 it("shows no approval row until the gateway reports a mode", () => {
   render()
   click(plus())

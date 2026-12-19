@@ -22,6 +22,7 @@ sources:
   - "src-tauri/src/main.rs"
   - "src-tauri/src/tray.rs"
   - "src-tauri/src/call_pill.rs"
+  - "src/panel/ui/composer-tray.tsx"
   - "src-tauri/tauri.conf.json"
   - "src/desktop/main.tsx"
   - "src/desktop/dependencies.ts"
@@ -80,7 +81,7 @@ Tray and Dock actions can bring it back. Window visibility does not say whether 
 ```mermaid card=lifecycle title="Native desktop window today"
 stateDiagram-v2
     [*] --> Hidden
-    Hidden --> Showing: Startup or tray or Dock reopen
+    Hidden --> Showing: Startup, tray, panel + tray Open Nessa app, or Dock reopen
     Showing --> Visible: Show succeeds / unminimize and focus attempted
     Showing --> Hidden: Missing window or show failure / log
     Visible --> Hidden: Close [tray] / hide and remove Dock presence

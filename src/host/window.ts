@@ -161,6 +161,12 @@ export async function restartNessa(): Promise<void> {
   await invoke("restart_nessa")
 }
 
+export async function openNessaApp(): Promise<void> {
+  if (!inTauri) return
+  const { invoke } = await import("@tauri-apps/api/core")
+  await invoke("open_nessa_app")
+}
+
 /** Quits Nessa: the way out of a refused launch that trying again cannot clear. */
 export async function quitNessa(): Promise<void> {
   if (!inTauri) return

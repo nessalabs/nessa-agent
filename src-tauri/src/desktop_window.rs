@@ -36,6 +36,21 @@ pub fn open(app: &AppHandle) {
     let _ = window.set_focus();
 }
 
+#[tauri::command]
+pub fn open_nessa_app(window: WebviewWindow) -> Result<(), String> {
+    may_open_app(window.label())?;
+    open(window.app_handle());
+    Ok(())
+}
+
+fn may_open_app(label: &str) -> Result<(), String> {
+    if label == crate::panel::MAIN_WINDOW {
+        Ok(())
+    } else {
+        Err(String::from("only the panel opens the Nessa app"))
+    }
+}
+
 /// Hides the desktop window instead of destroying it, so it can open again,
 /// and takes the Dock icon away with it.
 pub fn dismiss(window: &Window) {
@@ -195,6 +210,14 @@ mod tests {
         assert_eq!(may_zoom(DESKTOP_WINDOW), Ok(()));
         for other in ["panel", "", "desktop-2"] {
             assert!(may_zoom(other).is_err(), "{other:?} is refused");
+        }
+    }
+
+    #[test]
+    fn only_the_panel_opens_the_app() {
+        assert_eq!(may_open_app(crate::panel::MAIN_WINDOW), Ok(()));
+        for other in [DESKTOP_WINDOW, "setup", "call", "app-x", ""] {
+            assert!(may_open_app(other).is_err(), "{other:?} is refused");
         }
     }
 
