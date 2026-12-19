@@ -211,16 +211,20 @@ pub(super) struct ServedAuthorityConnector {
 
 pub(super) fn served_connector(
     organization: OrganizationId,
+    hosted: Option<&HostedIdentity>,
     identity: Arc<dyn nessa_deployment::application::WorkloadIdentity>,
     signer: Arc<dyn nessa_auth::adapters::org_statement::StatementSigner>,
     clock: Arc<dyn Clock>,
-) -> Arc<dyn nessa_gateway::enterprise::application::AuthorityConnector> {
-    Arc::new(ServedAuthorityConnector {
+) -> Option<Arc<dyn nessa_gateway::enterprise::application::AuthorityConnector>> {
+    if hosted.is_some() {
+        return None;
+    }
+    Some(Arc::new(ServedAuthorityConnector {
         organization,
         identity,
         signer,
         clock,
-    })
+    }))
 }
 
 impl nessa_gateway::enterprise::application::AuthorityConnector for ServedAuthorityConnector {
@@ -328,12 +332,13 @@ mod tests {
             ),
             view_key: key,
         };
+        let signer = Arc::new(signer);
         let result = served(Served {
             organization: OrganizationId::new("org-a").unwrap(),
             token,
             hosted: Some(hosted),
             identity: Arc::new(DummyIdentity),
-            signer: Arc::new(signer),
+            signer: signer.clone(),
             clock: Arc::new(FixedClock),
             own: OwnFacts {
                 keys: OrgKeys::new(vec![key]).unwrap(),
@@ -343,5 +348,21 @@ mod tests {
         })
         .await;
         assert!(matches!(result, Err(ServedStartError::IdentityEnvRefused)));
+        assert!(served_connector(
+            OrganizationId::new("org-a").unwrap(),
+            Some(hosted),
+            Arc::new(DummyIdentity),
+            signer.clone(),
+            Arc::new(FixedClock),
+        )
+        .is_none());
+        assert!(served_connector(
+            OrganizationId::new("org-a").unwrap(),
+            None,
+            Arc::new(DummyIdentity),
+            signer,
+            Arc::new(FixedClock),
+        )
+        .is_some());
     }
 }

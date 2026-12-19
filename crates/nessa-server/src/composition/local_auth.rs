@@ -1184,9 +1184,10 @@ pub(super) async fn product_state(
                                     as Arc<dyn nessa_deployment::application::WorkloadIdentity>
                             })
                     });
-                let connector = enterprise_identity.map(|identity| {
+                let connector = enterprise_identity.and_then(|identity| {
                     super::enterprise_link::served_connector(
                         organization.clone(),
+                        config.hosted_identity(),
                         identity,
                         prepared.statement_signer(),
                         product.clock.clone(),
