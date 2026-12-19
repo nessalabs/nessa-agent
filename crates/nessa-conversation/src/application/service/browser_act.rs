@@ -768,13 +768,6 @@ impl BrowserActs {
             self.release(flight);
             return Err(code);
         }
-        let sites = match self.prepare(effect) {
-            Ok(sites) => sites,
-            Err(code) => {
-                self.release(flight);
-                return Err(self.refuse(record, code).await);
-            }
-        };
         let Ok(mode) = access.mode().await else {
             self.release(flight);
             return Err(self.refuse(record, "browser_unavailable".to_owned()).await);
@@ -784,6 +777,13 @@ impl BrowserActs {
                 .expired(record, effect, flight, deadline, "stopped")
                 .await);
         }
+        let sites = match self.prepare(effect) {
+            Ok(sites) => sites,
+            Err(code) => {
+                self.release(flight);
+                return Err(self.refuse(record, code).await);
+            }
+        };
         if let Err(refusal) = recheck_browser_send(
             &grant,
             self.policy.as_ref(),
