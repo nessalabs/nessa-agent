@@ -3222,6 +3222,31 @@ async fn dispatch_authorized(
         }
         ProductMethod::EnterpriseStatus => super::enterprise::status(state, session, frame).await,
         ProductMethod::EnterpriseLeave => super::enterprise::leave(state, session, frame).await,
+        ProductMethod::EnterpriseInspectInvite => {
+            super::enterprise::inspect_invite(state, session, frame).await
+        }
+        ProductMethod::EnterpriseJoin => super::enterprise::join(state, session, frame).await,
+        ProductMethod::EnterpriseRepin => super::enterprise::repin(state, session, frame).await,
+        ProductMethod::EnterpriseInvites => super::enterprise::invites(state, session, frame).await,
+        ProductMethod::EnterprisePrepareAdmin => {
+            super::enterprise::prepare_admin(state, session, frame).await
+        }
+        ProductMethod::EnterpriseInvite => super::enterprise::invite(state, session, frame).await,
+        ProductMethod::EnterpriseWithdrawInvite => {
+            super::enterprise::withdraw_invite(state, session, frame).await
+        }
+        ProductMethod::EnterpriseRemoveOrg => {
+            super::enterprise::remove_org(state, session, frame).await
+        }
+        ProductMethod::EnterpriseSetPolicy => {
+            super::enterprise::set_policy(state, session, frame).await
+        }
+        ProductMethod::EnterpriseSetIdentity => {
+            super::enterprise::set_identity(state, session, frame).await
+        }
+        ProductMethod::EnterpriseAdminsSet => {
+            super::enterprise::admins_set(state, session, frame).await
+        }
         ProductMethod::OrgPolicyGet => super::enterprise::rule(state, session, frame).await,
         ProductMethod::OrgPolicySet => super::enterprise::set_rule(state, session, frame).await,
         ProductMethod::DirectorySearch => {

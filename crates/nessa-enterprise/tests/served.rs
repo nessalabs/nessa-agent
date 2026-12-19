@@ -2353,3 +2353,186 @@ async fn served_client_edge_cases_non_200_wrong_id_wrong_host_and_org_mismatch()
         JoinAnswer::Unreachable
     );
 }
+
+#[test]
+fn spec_entorg_028_admin_relay_mapping_matches_contract() {
+    use nessa_enterprise::application::{admin_relay_answer, AdminRelayAnswer};
+    use nessa_enterprise::domain::{AuthorityAddress, InviteRef, InviteToken};
+
+    let current = Revision::new(4).unwrap();
+    let next = Revision::new(5).unwrap();
+    let inv_id = invite("inv-map-1");
+    let inv_ref = InviteRef::of(&inv_id);
+    let token = Box::new(InviteToken {
+        enterprise: enterprise("ent-e"),
+        enterprise_name: EnterpriseName::new("Acme").unwrap(),
+        invite: inv_id,
+        organization_name: OrgName::new("Beta").unwrap(),
+        expires_at_ms: Milliseconds::new(NOW + 60_000).unwrap(),
+        issued_at_ms: Milliseconds::new(NOW).unwrap(),
+        authority: AuthorityAddress::new(audience(AUDIENCE), [0x11; 32]),
+        view_key: SIGNER.key().unwrap(),
+    });
+
+    assert_eq!(
+        admin_relay_answer(Answer::Committed(next), current),
+        AdminRelayAnswer::Committed(next)
+    );
+    assert_eq!(
+        admin_relay_answer(Answer::Unchanged, current),
+        AdminRelayAnswer::Committed(current)
+    );
+    assert_eq!(
+        admin_relay_answer(
+            Answer::Invited {
+                revision: next,
+                invite: inv_ref.clone(),
+                token: token.clone(),
+            },
+            current,
+        ),
+        AdminRelayAnswer::Invited {
+            revision: next,
+            invite: inv_ref,
+            token,
+        }
+    );
+    assert_eq!(
+        admin_relay_answer(
+            Answer::Error {
+                code: ErrorCode::Refused(Refusal::NotPermitted),
+                message: "forbidden".to_owned(),
+            },
+            current,
+        ),
+        AdminRelayAnswer::Refused(Refusal::NotPermitted)
+    );
+    assert_eq!(
+        admin_relay_answer(
+            Answer::Error {
+                code: ErrorCode::SessionInvalid,
+                message: "session".to_owned(),
+            },
+            current,
+        ),
+        AdminRelayAnswer::SessionInvalid
+    );
+    assert_eq!(
+        admin_relay_answer(
+            Answer::Error {
+                code: ErrorCode::Conflict,
+                message: "conflict".to_owned(),
+            },
+            current,
+        ),
+        AdminRelayAnswer::Conflict
+    );
+    for code in [
+        ErrorCode::Unauthenticated,
+        ErrorCode::UnknownEnterprise,
+        ErrorCode::Busy,
+        ErrorCode::Unavailable,
+        ErrorCode::Malformed,
+    ] {
+        assert_eq!(
+            admin_relay_answer(
+                Answer::Error {
+                    code,
+                    message: "err".to_owned(),
+                },
+                current,
+            ),
+            AdminRelayAnswer::Unavailable
+        );
+    }
+    assert_eq!(
+        admin_relay_answer(Answer::NotModified, current),
+        AdminRelayAnswer::Unavailable
+    );
+}
+
+#[tokio::test]
+async fn spec_entorg_028_served_authority_relays_admin_over_mtls() {
+    use nessa_enterprise::application::{AdminCaller, AdminRelayAnswer, AuthorityAdmin};
+
+    let pki = generate_pki("enterprise.example");
+    let world = World::joined_a().await;
+    let clock = Arc::new(TestClock::default());
+    clock.set(NOW);
+    let rev = world
+        .store
+        .read(&enterprise("ent-e"))
+        .await
+        .unwrap()
+        .unwrap()
+        .revision();
+    let change = AdminChange::Invite {
+        organization_name: OrgName::new("Gamma").unwrap(),
+        expires_at_ms: Milliseconds::new(NOW + 60_000).unwrap(),
+    };
+    let intent = admin_intent(&enterprise("ent-e"), &audience(AUDIENCE), &change, rev);
+    let sessions = FakeAdminSessions::default().allow(
+        "tok-admin-relay",
+        identity(),
+        b64(&intent),
+        binding("founder-sub"),
+    );
+    let checker = Arc::new(ServedCallerCheck::for_term(
+        audience(AUDIENCE),
+        world.store.clone(),
+        Arc::new(sessions),
+    ));
+    let (addr, server) = spawn_real_authority_server(
+        &pki.server_creds,
+        checker,
+        Arc::new(world.calls),
+        clock.clone(),
+    )
+    .await;
+    let client = served_client(
+        &pki,
+        addr,
+        Arc::new(world.signer_a),
+        world.org_a.clone(),
+        clock,
+        pki.server_root_spki,
+    );
+
+    assert_eq!(
+        client
+            .relay_admin(
+                &enterprise("ent-e"),
+                AdminCaller::Local(world.founder.clone()),
+                rev,
+                change.clone(),
+            )
+            .await,
+        AdminRelayAnswer::SessionInvalid
+    );
+
+    let answer = client
+        .relay_admin(
+            &enterprise("ent-e"),
+            AdminCaller::Token("tok-admin-relay"),
+            rev,
+            change,
+        )
+        .await;
+    match answer {
+        AdminRelayAnswer::Invited {
+            revision,
+            invite,
+            token,
+        } => {
+            assert_eq!(revision, rev.next().unwrap());
+            assert_eq!(
+                invite,
+                nessa_enterprise::domain::InviteRef::of(&token.invite)
+            );
+            assert_eq!(token.organization_name.as_str(), "Gamma");
+        }
+        other => panic!("expected Invited, got {other:?}"),
+    }
+
+    server.abort();
+}

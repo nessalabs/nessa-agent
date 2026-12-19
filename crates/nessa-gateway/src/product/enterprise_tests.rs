@@ -80,3 +80,133 @@ fn the_answer_fits_one_frame_and_says_when_it_was_cut() {
     let exact = result("r1", with_long_names(answer.organizations.len()));
     assert!(exact.complete);
 }
+
+#[test]
+fn prepare_change_accepts_each_admin_method_and_rejects_extraneous_fields() {
+    use super::{
+        prepare_change, EnterpriseIdentitySource, EnterpriseMembershipSource,
+        EnterprisePrepareAdminPayload, OrgDirectoryListing, OrgRule,
+    };
+    use nessa_enterprise::application::AdminChange;
+    use nessa_enterprise::domain::{InviteId, InviteRef};
+
+    let empty = || EnterprisePrepareAdminPayload {
+        organization_name: None,
+        expires_at_ms: None,
+        invite: None,
+        organization: None,
+        policy: None,
+        identity: None,
+        admins: None,
+    };
+
+    let invite_payload = EnterprisePrepareAdminPayload {
+        organization_name: Some("Beta".to_owned()),
+        expires_at_ms: Some(9_000_000),
+        ..empty()
+    };
+    assert!(matches!(
+        prepare_change("enterprise.invite", invite_payload),
+        Some(AdminChange::Invite { .. })
+    ));
+
+    let extra_payload = EnterprisePrepareAdminPayload {
+        organization_name: Some("Beta".to_owned()),
+        expires_at_ms: Some(9_000_000),
+        organization: Some("org-x".to_owned()),
+        ..empty()
+    };
+    assert!(prepare_change("enterprise.invite", extra_payload).is_none());
+
+    let inv_ref = InviteRef::of(&InviteId::new("inv-1").unwrap())
+        .as_str()
+        .to_owned();
+    assert!(matches!(
+        prepare_change(
+            "enterprise.withdrawInvite",
+            EnterprisePrepareAdminPayload {
+                invite: Some(inv_ref),
+                ..empty()
+            },
+        ),
+        Some(AdminChange::WithdrawInvite { .. })
+    ));
+    assert!(matches!(
+        prepare_change(
+            "enterprise.removeOrg",
+            EnterprisePrepareAdminPayload {
+                organization: Some("org-b".to_owned()),
+                ..empty()
+            },
+        ),
+        Some(AdminChange::RemoveOrg { .. })
+    ));
+    assert!(matches!(
+        prepare_change(
+            "enterprise.setPolicy",
+            EnterprisePrepareAdminPayload {
+                policy: Some(OrgRule {
+                    directory: OrgDirectoryListing::Hidden,
+                    sharing_out: false,
+                    sharing_in: true,
+                }),
+                ..empty()
+            },
+        ),
+        Some(AdminChange::SetPolicy { .. })
+    ));
+    assert!(matches!(
+        prepare_change(
+            "enterprise.setIdentity",
+            EnterprisePrepareAdminPayload {
+                identity: Some(EnterpriseIdentitySource {
+                    issuer: "https://id.example".to_owned(),
+                    client: "client-1".to_owned(),
+                    membership: EnterpriseMembershipSource::Roster,
+                }),
+                ..empty()
+            },
+        ),
+        Some(AdminChange::SetIdentity { .. })
+    ));
+    assert!(matches!(
+        prepare_change(
+            "enterprise.admins.set",
+            EnterprisePrepareAdminPayload {
+                admins: Some(vec![nessa_enterprise::domain::PersonId::from_random(
+                    [1; 17]
+                )
+                .as_str()
+                .to_owned(),]),
+                ..empty()
+            },
+        ),
+        Some(AdminChange::SetAdmins { .. })
+    ));
+    assert!(prepare_change("enterprise.unknown", empty()).is_none());
+}
+
+#[test]
+fn admin_failure_maps_every_relay_error_to_contract_codes() {
+    use super::admin_failure;
+    use nessa_enterprise::application::AdminRelayAnswer;
+    use nessa_enterprise::domain::Refusal;
+
+    let parse = |answer: AdminRelayAnswer| -> serde_json::Value {
+        let text = admin_failure("req-1", answer).to_wire_text().unwrap();
+        serde_json::from_str(&text).unwrap()
+    };
+
+    let refused = parse(AdminRelayAnswer::Refused(Refusal::NotPermitted));
+    assert_eq!(refused["error"]["code"], "enterprise_refused");
+    assert_eq!(refused["error"]["details"]["refusal"], "forbidden");
+
+    let sign_in = parse(AdminRelayAnswer::SessionInvalid);
+    assert_eq!(sign_in["error"]["code"], "enterprise_sign_in_required");
+
+    let conflict = parse(AdminRelayAnswer::Conflict);
+    assert_eq!(conflict["error"]["code"], "revision_conflict");
+
+    let unavailable = parse(AdminRelayAnswer::Unavailable);
+    assert_eq!(unavailable["error"]["code"], "enterprise_unavailable");
+}

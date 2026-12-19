@@ -2,23 +2,32 @@ use super::owners::{within_frame, FRAME_ROOM};
 use super::socket::{failure, failure_with_details, success};
 use super::state::ProductRouteState;
 use crate::enterprise::application::{
-    status_of, Asked, EnterpriseStatus, Left, LinkedOrganization, OwnTeamsRefused, Passed,
-    MAX_STATUS_ORGANIZATIONS,
+    status_of, Asked, EnterpriseStatus, InspectInviteError, JoinOutcome, Left, LinkedOrganization,
+    OwnTeamsRefused, Passed, RepinOutcome, MAX_OPEN_INVITES, MAX_STATUS_ORGANIZATIONS,
 };
-use crate::enterprise::publication::rule_of;
+use crate::enterprise::publication::{policy_of, rule_of};
 use nessa_auth::application::org_publication::{LeaveRequest, RuleChangeError, RuleChangeRequest};
 use nessa_auth::application::session::{AuthenticatedSession, ReadCurrentSession};
 use nessa_auth::domain::{DirectoryListing, MembershipRole, OrganizationId, OrganizationRule};
+use nessa_enterprise::application::{AdminCaller, AdminChange, AdminRelayAnswer};
 use nessa_enterprise::domain::{
-    directory_page, directory_teams as listed_teams, DirectoryCursor, DirectoryQuery,
-    DirectoryRefused, DirectoryRow, OrgPolicy, OrgState, PersonId, Refusal, DIRECTORY_PAGE,
+    directory_page, directory_teams as listed_teams, ClientId, DirectoryCursor, DirectoryQuery,
+    DirectoryRefused, DirectoryRow, IdentitySource, InviteRef, Issuer, MembershipSource,
+    Milliseconds, OrgName, OrgPolicy, OrgState, PersonId, Refusal, Revision, DIRECTORY_PAGE,
     MAX_PUBLISHED_TEAMS,
 };
 use nessa_protocol::product::generated::{
     DirectoryErrorCode, DirectoryOrganization, DirectoryPerson, DirectorySearchParams,
     DirectorySearchResult, DirectoryTeam, DirectoryTeamsParams, DirectoryTeamsResult,
-    EnterpriseErrorCode, EnterpriseLeaveErrorCode, EnterpriseLeaveResult, EnterpriseOrganization,
-    EnterpriseRole, EnterpriseStatusResult, EnterpriseViewAge, OrgDirectoryListing,
+    EnterpriseAdminErrorCode, EnterpriseAdminsSetParams, EnterpriseErrorCode,
+    EnterpriseIdentitySource, EnterpriseInspectInviteResult, EnterpriseInviteIssuer,
+    EnterpriseInviteParams, EnterpriseInviteResult, EnterpriseInvitesResult,
+    EnterpriseJoinErrorCode, EnterpriseJoinResult, EnterpriseLeaveErrorCode, EnterpriseLeaveResult,
+    EnterpriseMembershipSource, EnterpriseOpenInvite, EnterpriseOrganization,
+    EnterprisePrepareAdminParams, EnterprisePrepareAdminPayload, EnterprisePrepareAdminResult,
+    EnterpriseRemoveOrgParams, EnterpriseRevisionResult, EnterpriseRole,
+    EnterpriseSetIdentityParams, EnterpriseSetPolicyParams, EnterpriseStatusResult,
+    EnterpriseTokenParams, EnterpriseViewAge, EnterpriseWithdrawInviteParams, OrgDirectoryListing,
     OrgPolicyErrorCode, OrgPolicyGetResult, OrgPolicySetParams, OrgPolicySetResult, OrgRule,
 };
 use nessa_protocol::protocol::{OutgoingMessage, RequestFrame, MAX_PAYLOAD_BYTES};
@@ -415,4 +424,565 @@ pub(super) async fn directory_teams(
     teams.sort_by(|a, b| (&a.name, &a.group).cmp(&(&b.name, &b.group)));
     let (teams, complete) = within_frame(teams, MAX_PUBLISHED_TEAMS, FRAME_ROOM);
     success(&frame.id, &DirectoryTeamsResult { teams, complete })
+}
+
+fn domain_policy(rule: &OrgRule) -> OrgPolicy {
+    policy_of(stored_rule(rule))
+}
+
+fn domain_identity(identity: &EnterpriseIdentitySource) -> Option<IdentitySource> {
+    Some(IdentitySource {
+        issuer: Issuer::new(identity.issuer.clone()).ok()?,
+        client: ClientId::new(identity.client.clone()).ok()?,
+        membership: match identity.membership {
+            EnterpriseMembershipSource::TokenClaim => MembershipSource::TokenClaim,
+            EnterpriseMembershipSource::Roster => MembershipSource::Roster,
+            EnterpriseMembershipSource::Feed => MembershipSource::Feed,
+            EnterpriseMembershipSource::Listing => MembershipSource::Listing,
+        },
+    })
+}
+
+fn domain_admins(admins: Vec<String>) -> Option<nessa_enterprise::domain::AdminSet> {
+    let people = admins
+        .into_iter()
+        .map(PersonId::new)
+        .collect::<Result<std::collections::BTreeSet<_>, _>>()
+        .ok()?;
+    nessa_enterprise::domain::AdminSet::new(people).ok()
+}
+
+fn prepare_change(method: &str, payload: EnterprisePrepareAdminPayload) -> Option<AdminChange> {
+    match (method, payload) {
+        (
+            "enterprise.invite",
+            EnterprisePrepareAdminPayload {
+                organization_name: Some(name),
+                expires_at_ms: Some(expires_at_ms),
+                invite: None,
+                organization: None,
+                policy: None,
+                identity: None,
+                admins: None,
+            },
+        ) => Some(AdminChange::Invite {
+            organization_name: OrgName::new(name).ok()?,
+            expires_at_ms: Milliseconds::new(expires_at_ms).ok()?,
+        }),
+        (
+            "enterprise.withdrawInvite",
+            EnterprisePrepareAdminPayload {
+                organization_name: None,
+                expires_at_ms: None,
+                invite: Some(invite),
+                organization: None,
+                policy: None,
+                identity: None,
+                admins: None,
+            },
+        ) => Some(AdminChange::WithdrawInvite {
+            invite: InviteRef::parse(&invite).ok()?,
+        }),
+        (
+            "enterprise.removeOrg",
+            EnterprisePrepareAdminPayload {
+                organization_name: None,
+                expires_at_ms: None,
+                invite: None,
+                organization: Some(organization),
+                policy: None,
+                identity: None,
+                admins: None,
+            },
+        ) => Some(AdminChange::RemoveOrg {
+            organization: OrganizationId::new(organization).ok()?,
+        }),
+        (
+            "enterprise.setPolicy",
+            EnterprisePrepareAdminPayload {
+                organization_name: None,
+                expires_at_ms: None,
+                invite: None,
+                organization: None,
+                policy: Some(policy),
+                identity: None,
+                admins: None,
+            },
+        ) => Some(AdminChange::SetPolicy {
+            policy: domain_policy(&policy),
+        }),
+        (
+            "enterprise.setIdentity",
+            EnterprisePrepareAdminPayload {
+                organization_name: None,
+                expires_at_ms: None,
+                invite: None,
+                organization: None,
+                policy: None,
+                identity: Some(identity),
+                admins: None,
+            },
+        ) => Some(AdminChange::SetIdentity {
+            identity: domain_identity(&identity)?,
+        }),
+        (
+            "enterprise.admins.set",
+            EnterprisePrepareAdminPayload {
+                organization_name: None,
+                expires_at_ms: None,
+                invite: None,
+                organization: None,
+                policy: None,
+                identity: None,
+                admins: Some(admins),
+            },
+        ) => Some(AdminChange::SetAdmins {
+            admins: domain_admins(admins)?,
+        }),
+        _ => None,
+    }
+}
+
+pub(super) async fn inspect_invite(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let linked = match directory_link(state, session, &frame.id).await {
+        Ok(linked) => linked,
+        Err(refused) => return *refused,
+    };
+    let Ok(params) = serde_json::from_value::<EnterpriseTokenParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    match linked.inspect_invite(&params.token) {
+        Ok(inspected) => success(
+            &frame.id,
+            &EnterpriseInspectInviteResult {
+                enterprise: inspected.enterprise.as_str().to_owned(),
+                enterprise_name: inspected.enterprise_name,
+                organization_name: inspected.organization_name,
+                expires_at_ms: inspected.expires_at_ms,
+                authority_origin: inspected.authority_origin,
+                fingerprint: inspected.fingerprint,
+            },
+        ),
+        Err(InspectInviteError::InvalidToken) => failure(
+            &frame.id,
+            EnterpriseJoinErrorCode::InviteTokenInvalid.as_str(),
+        ),
+        Err(InspectInviteError::Unavailable) => failure(
+            &frame.id,
+            EnterpriseErrorCode::EnterpriseUnavailable.as_str(),
+        ),
+    }
+}
+
+pub(super) async fn join(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let linked = match directory_link(state, session, &frame.id).await {
+        Ok(linked) => linked,
+        Err(refused) => return *refused,
+    };
+    let Ok(params) = serde_json::from_value::<EnterpriseTokenParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    match linked.join(&params.token).await {
+        JoinOutcome::Joined {
+            enterprise,
+            revision,
+        } => success(
+            &frame.id,
+            &EnterpriseJoinResult {
+                state: "joined".to_owned(),
+                enterprise: enterprise.as_str().to_owned(),
+                revision: revision.get(),
+            },
+        ),
+        JoinOutcome::InviteTokenInvalid => failure(
+            &frame.id,
+            EnterpriseJoinErrorCode::InviteTokenInvalid.as_str(),
+        ),
+        JoinOutcome::Refused(refusal) => failure_with_details(
+            &frame.id,
+            EnterpriseJoinErrorCode::EnterpriseRefused.as_str(),
+            json!({ "refusal": refusal.as_str() }),
+        ),
+        JoinOutcome::Unavailable => failure(
+            &frame.id,
+            EnterpriseErrorCode::EnterpriseUnavailable.as_str(),
+        ),
+    }
+}
+
+pub(super) async fn repin(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let linked = match directory_link(state, session, &frame.id).await {
+        Ok(linked) => linked,
+        Err(refused) => return *refused,
+    };
+    let Ok(params) = serde_json::from_value::<EnterpriseTokenParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    match linked.repin(&params.token).await {
+        RepinOutcome::Repinned { revision } => success(
+            &frame.id,
+            &EnterpriseRevisionResult {
+                revision: revision.get(),
+            },
+        ),
+        RepinOutcome::InviteTokenInvalid => failure(
+            &frame.id,
+            EnterpriseJoinErrorCode::InviteTokenInvalid.as_str(),
+        ),
+        RepinOutcome::Unavailable => failure(
+            &frame.id,
+            EnterpriseErrorCode::EnterpriseUnavailable.as_str(),
+        ),
+    }
+}
+
+pub(super) async fn invites(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let linked = match directory_link(state, session, &frame.id).await {
+        Ok(linked) => linked,
+        Err(refused) => return *refused,
+    };
+    let Some(view) = linked.link.cache().held() else {
+        return failure(
+            &frame.id,
+            EnterpriseErrorCode::EnterpriseUnavailable.as_str(),
+        );
+    };
+    if !view.of_one() {
+        return failure(&frame.id, "forbidden");
+    }
+    let snapshot = match (ReadCurrentSession {
+        access: state.access.as_ref(),
+        clock: state.clock.as_ref(),
+    })
+    .execute(session)
+    .await
+    {
+        Ok(snapshot) => snapshot,
+        Err(error) if error.is_momentary() => {
+            return failure(&frame.id, "temporarily_unavailable");
+        }
+        Err(_) => return failure(&frame.id, "forbidden"),
+    };
+    if snapshot.membership.role() != MembershipRole::Admin {
+        return failure(&frame.id, "forbidden");
+    }
+    let Some(rows) = linked.invites() else {
+        return failure(
+            &frame.id,
+            EnterpriseErrorCode::EnterpriseUnavailable.as_str(),
+        );
+    };
+    let rows: Vec<EnterpriseOpenInvite> = rows
+        .into_iter()
+        .map(|row| EnterpriseOpenInvite {
+            invite: row.invite.as_str().to_owned(),
+            organization_name: row.organization_name,
+            issued_by: row.issued_by.map(|(person, name)| EnterpriseInviteIssuer {
+                person: person.as_str().to_owned(),
+                name,
+            }),
+            expires_at_ms: row.expires_at_ms,
+        })
+        .collect();
+    let (invites, complete) = within_frame(rows, MAX_OPEN_INVITES, FRAME_ROOM);
+    success(&frame.id, &EnterpriseInvitesResult { invites, complete })
+}
+
+pub(super) async fn prepare_admin(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let linked = match directory_link(state, session, &frame.id).await {
+        Ok(linked) => linked,
+        Err(refused) => return *refused,
+    };
+    let Ok(params) = serde_json::from_value::<EnterprisePrepareAdminParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Some(change) = prepare_change(params.method.as_str(), params.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Some(prepared) = linked.prepare_admin(&change) else {
+        return failure(
+            &frame.id,
+            EnterpriseErrorCode::EnterpriseUnavailable.as_str(),
+        );
+    };
+    success(
+        &frame.id,
+        &EnterprisePrepareAdminResult {
+            expected_revision: prepared.expected_revision.get(),
+            nonce: prepared.nonce,
+            issuer: prepared.issuer,
+            client_id: prepared.client_id,
+        },
+    )
+}
+
+async fn resolve_admin_caller<'a>(
+    session: &AuthenticatedSession,
+    linked: &LinkedOrganization,
+    request_id: &str,
+    id_token: Option<&'a str>,
+) -> Result<AdminCaller<'a>, Box<OutgoingMessage>> {
+    let Some(view) = linked.link.cache().held() else {
+        return Err(Box::new(failure(
+            request_id,
+            EnterpriseErrorCode::EnterpriseUnavailable.as_str(),
+        )));
+    };
+    if !view.of_one() {
+        return id_token.map(AdminCaller::Token).ok_or_else(|| {
+            Box::new(failure(
+                request_id,
+                EnterpriseAdminErrorCode::EnterpriseSignInRequired.as_str(),
+            ))
+        });
+    }
+    let person = linked
+        .local_person(session.context().principal_id())
+        .await
+        .ok_or_else(|| {
+            Box::new(failure_with_details(
+                request_id,
+                EnterpriseAdminErrorCode::EnterpriseRefused.as_str(),
+                json!({ "refusal": Refusal::NotPermitted.as_str() }),
+            ))
+        })?;
+    Ok(AdminCaller::Local(person))
+}
+
+fn admin_failure(request_id: &str, answer: AdminRelayAnswer) -> OutgoingMessage {
+    match answer {
+        AdminRelayAnswer::Refused(refusal) => failure_with_details(
+            request_id,
+            EnterpriseAdminErrorCode::EnterpriseRefused.as_str(),
+            json!({ "refusal": refusal.as_str() }),
+        ),
+        AdminRelayAnswer::SessionInvalid => failure(
+            request_id,
+            EnterpriseAdminErrorCode::EnterpriseSignInRequired.as_str(),
+        ),
+        AdminRelayAnswer::Conflict => failure(
+            request_id,
+            EnterpriseAdminErrorCode::RevisionConflict.as_str(),
+        ),
+        AdminRelayAnswer::Unavailable
+        | AdminRelayAnswer::Committed(_)
+        | AdminRelayAnswer::Invited { .. } => failure(
+            request_id,
+            EnterpriseErrorCode::EnterpriseUnavailable.as_str(),
+        ),
+    }
+}
+
+async fn relay_revision(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    request_id: &str,
+    expected_revision: u64,
+    id_token: Option<&str>,
+    change: AdminChange,
+) -> OutgoingMessage {
+    let linked = match directory_link(state, session, request_id).await {
+        Ok(linked) => linked,
+        Err(refused) => return *refused,
+    };
+    let Ok(expected) = Revision::new(expected_revision) else {
+        return failure(request_id, "invalid_request");
+    };
+    let caller = match resolve_admin_caller(session, &linked, request_id, id_token).await {
+        Ok(caller) => caller,
+        Err(refused) => return *refused,
+    };
+    match linked.relay_admin(expected, caller, change).await {
+        AdminRelayAnswer::Committed(revision) => success(
+            request_id,
+            &EnterpriseRevisionResult {
+                revision: revision.get(),
+            },
+        ),
+        other => admin_failure(request_id, other),
+    }
+}
+
+pub(super) async fn invite(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let linked = match directory_link(state, session, &frame.id).await {
+        Ok(linked) => linked,
+        Err(refused) => return *refused,
+    };
+    let Ok(params) = serde_json::from_value::<EnterpriseInviteParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let (Ok(expected), Ok(organization_name), Ok(expires_at_ms)) = (
+        Revision::new(params.expected_revision),
+        OrgName::new(params.organization_name),
+        Milliseconds::new(params.expires_at_ms),
+    ) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let caller =
+        match resolve_admin_caller(session, &linked, &frame.id, params.id_token.as_deref()).await {
+            Ok(caller) => caller,
+            Err(refused) => return *refused,
+        };
+    let change = AdminChange::Invite {
+        organization_name,
+        expires_at_ms,
+    };
+    match linked.relay_admin(expected, caller, change).await {
+        AdminRelayAnswer::Invited {
+            revision,
+            invite,
+            token,
+        } => {
+            let Some(encoded) = linked.encode_invite_token(&token) else {
+                return failure(
+                    &frame.id,
+                    EnterpriseErrorCode::EnterpriseUnavailable.as_str(),
+                );
+            };
+            success(
+                &frame.id,
+                &EnterpriseInviteResult {
+                    revision: revision.get(),
+                    invite: invite.as_str().to_owned(),
+                    token: encoded,
+                    fingerprint: token.fingerprint().as_str().to_owned(),
+                    expires_at_ms: token.expires_at_ms.get(),
+                },
+            )
+        }
+        other => admin_failure(&frame.id, other),
+    }
+}
+
+pub(super) async fn withdraw_invite(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<EnterpriseWithdrawInviteParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Ok(invite) = InviteRef::parse(&params.invite) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    relay_revision(
+        state,
+        session,
+        &frame.id,
+        params.expected_revision,
+        params.id_token.as_deref(),
+        AdminChange::WithdrawInvite { invite },
+    )
+    .await
+}
+
+pub(super) async fn remove_org(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<EnterpriseRemoveOrgParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Ok(organization) = OrganizationId::new(params.organization) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    relay_revision(
+        state,
+        session,
+        &frame.id,
+        params.expected_revision,
+        params.id_token.as_deref(),
+        AdminChange::RemoveOrg { organization },
+    )
+    .await
+}
+
+pub(super) async fn set_policy(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<EnterpriseSetPolicyParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    relay_revision(
+        state,
+        session,
+        &frame.id,
+        params.expected_revision,
+        params.id_token.as_deref(),
+        AdminChange::SetPolicy {
+            policy: domain_policy(&params.policy),
+        },
+    )
+    .await
+}
+
+pub(super) async fn set_identity(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<EnterpriseSetIdentityParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Some(identity) = domain_identity(&params.identity) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    relay_revision(
+        state,
+        session,
+        &frame.id,
+        params.expected_revision,
+        params.id_token.as_deref(),
+        AdminChange::SetIdentity { identity },
+    )
+    .await
+}
+
+pub(super) async fn admins_set(
+    state: &ProductRouteState,
+    session: &AuthenticatedSession,
+    frame: RequestFrame,
+) -> OutgoingMessage {
+    let Ok(params) = serde_json::from_value::<EnterpriseAdminsSetParams>(frame.params) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    let Some(admins) = domain_admins(params.admins) else {
+        return failure(&frame.id, "invalid_request");
+    };
+    relay_revision(
+        state,
+        session,
+        &frame.id,
+        params.expected_revision,
+        params.id_token.as_deref(),
+        AdminChange::SetAdmins { admins },
+    )
+    .await
 }

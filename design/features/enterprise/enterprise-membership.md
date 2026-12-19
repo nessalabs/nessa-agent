@@ -99,6 +99,9 @@ nessa-agent#1884.
   Model rules: enterprise-caller-proof#ChannelBound, enterprise-caller-proof#OrganizationBound, enterprise-caller-proof#AdminIntentBound, enterprise-caller-proof#AdminRelayedByOwnOrg, enterprise-caller-proof#OnceWithinTerm
   Required scenarios: claim-bytes-match-the-shared-vectors, each-field-changed-alone-changes-the-claim, admin-intent-matches-the-shared-vectors, every-admin-change-encodes-as-it-decodes
 
+- **ENTORG-028**: An organization gateway inspects an invite token offline (returning its fingerprint without touching the network), joins a served enterprise through `JoinTarget` and repins its `ViewCache` on commit, repins an existing enterprise after a missed TLS root rotation without changing membership, lists open invites from its held view by `InviteRef`, prepares admin changes with the expected revision and OIDC `admin_intent` nonce (or null in an enterprise of one), relays admin changes through the contracts section 5 mapping table, and refuses `NESSA_IDENTITY_*` settings when linked to a served enterprise.
+  Required scenarios: inspect-invite-decodes-without-network, join-accepts-repins-and-refreshes, repin-updates-pins-for-same-enterprise, prepare-admin-nonce-for-served-and-null-for-of-one, admin-relay-mapping-matches-contract, served-authority-relays-admin-over-mtls, served-enterprise-refuses-identity-env
+
 ## Plan
 
 - [x] `model` EnterpriseOrgSet and EnterpriseView with negative controls (E0a).
@@ -128,7 +131,7 @@ nessa-agent#1884.
 - [x] `org-link` publication, `org.policy.*` and `enterprise.leave` from the organization side over the in-process authority (ENT-2c).
 - [ ] `org-link` a team newly asked for by an offer reaches the enterprise only at the next registry write, because the publication revision is the registry revision; no gateway sends team offers yet, so fix it with the first that does (ENT-5).
 - [ ] `org-link` after a finished leave the link follows its organization into the new enterprise of one (pins it, publishes there); until then the held view stays at Leaving. Only a served enterprise can be left, so this lands with ENT-2d's join, which pins a new enterprise the same way.
-- [ ] `org-link` join from the organization side and the served-authority feed and apply port (ENT-2d, after ENT-1c's client and invite token).
+- [x] `org-link` join, repin, invite inspection, open invites, and admin relay over `ServedAuthority` and `InProcessAdmin` (ENT-2d, ENTORG-028).
 - [ ] `org-link` `enterprise.status` reads the caller's role from the enterprise record once the view names enterprise admins (E3); until then an enterprise of one's role is the organization role.
 - [x] `desktop` Settings › Enterprise reads `enterprise.status` and your organization's page changes its rule and leaves (E6b, ENTORG-015); the other changes come with the methods of ENT-2d, ENT-3, ENT-4 and ENT-5.
 - [x] `desktop` join, invite, invited, people and admins screens against contracts section 7 (ENT-6b, ENTORG-028..031), behind the `EnterpriseAdmin` port.
@@ -301,6 +304,14 @@ Models: `docs/state/services/enterprise/org-set.md` and `view.md`, controls in
   vectors in Node. The statement that carries the claim is nessa-auth's
   `StatementKind::EnterpriseCall` (at most 60 seconds), checked in
   `adapters/org_statement_tests.rs`. The check itself runs from ENT-1c-iii.
+- ENTORG-028: `spec_entorg_028_*` in `crates/nessa-enterprise/tests/served.rs`
+  (every row of contracts section 5's admin relay mapping table, plus mTLS
+  `ServedAuthority::relay_admin`), `crates/nessa-gateway/src/enterprise/link_tests.rs`
+  (`inspect_invite` offline decode & fingerprint, `join` accept/repin/refresh,
+  `repin` same-enterprise guard, `invites` from held view, `prepare_admin`
+  nonce for served vs null for of-one, and `relay_admin`), and
+  `crates/nessa-server/src/composition/enterprise_link.rs`
+  (`served` refuses `NESSA_IDENTITY_*` settings at start).
 - ENTORG-019: `spec_entorg_019_*` in `link_tests.rs` (a fake registry fence
   records that every call of a leave ran while it was held; the finished leave
   is read from the enterprise of one it made);

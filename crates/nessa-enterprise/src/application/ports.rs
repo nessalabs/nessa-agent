@@ -1,14 +1,16 @@
-use crate::application::calls::{Answer, ErrorCode};
+use crate::application::calls::{AdminChange, Answer, ErrorCode};
 use crate::domain::{
     Acceptance, Actor, AuditEntry, AuditNumber, AuthorityAppend, AuthorityHistory,
     AuthorityRotation, Binding, Change, EnterpriseId, EnterpriseRecord, EnterpriseView, HeldMark,
-    ImpossibleAuthorityAudit, InviteId, Milliseconds, Operator, Permission, PersonId, PinnedKeys,
-    Refusal, Revision, SignedRotation, VerifiedEmail, ViewApplied, SIGNATURE_BYTES,
+    ImpossibleAuthorityAudit, InviteId, InviteRef, InviteToken, Milliseconds, Operator, Permission,
+    PersonId, PinnedKeys, Refusal, Revision, SignedRotation, VerifiedEmail, ViewApplied,
+    SIGNATURE_BYTES,
 };
 use async_trait::async_trait;
 use nessa_auth::domain::pairing::DeviceKey;
 use nessa_auth::domain::{OrganizationId, PersonName};
 use nessa_deployment::application::Initiator;
+use nessa_types::http_origin::HttpOrigin;
 
 pub trait EnterprisePolicyEvaluator: Send + Sync {
     fn evaluate(&self, actor: &Actor, change: &Change, record: &EnterpriseRecord) -> bool;
@@ -356,5 +358,93 @@ pub fn join_answer(enterprise: EnterpriseId, answer: Answer) -> JoinAnswer {
         | Answer::Invited { .. }
         | Answer::Unchanged
         | Answer::Bound { .. } => JoinAnswer::Unreachable,
+    }
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AdminRelayAnswer {
+    Committed(Revision),
+    Invited {
+        revision: Revision,
+        invite: InviteRef,
+        token: Box<InviteToken>,
+    },
+    Refused(Refusal),
+    SessionInvalid,
+    Conflict,
+    Unavailable,
+}
+
+#[derive(Clone, Debug, Eq, PartialEq)]
+pub enum AdminCaller<'a> {
+    Token(&'a str),
+    Local(PersonId),
+}
+
+#[async_trait]
+pub trait AuthorityAdmin: Send + Sync {
+    async fn relay_admin(
+        &self,
+        enterprise: &EnterpriseId,
+        caller: AdminCaller<'_>,
+        expected: Revision,
+        change: AdminChange,
+    ) -> AdminRelayAnswer;
+
+    fn authority_origin(&self) -> Option<HttpOrigin>;
+}
+
+pub trait EnterpriseWireCodec: Send + Sync {
+    fn decode_invite_token(&self, raw: &str) -> Option<InviteToken>;
+
+    fn encode_invite_token(&self, token: &InviteToken) -> Option<String>;
+
+    fn admin_intent_nonce(
+        &self,
+        enterprise: &EnterpriseId,
+        audience: &HttpOrigin,
+        change: &AdminChange,
+        expected: Revision,
+    ) -> String;
+}
+
+pub fn admin_relay_answer(answer: Answer, current_revision: Revision) -> AdminRelayAnswer {
+    match answer {
+        Answer::Committed(revision) => AdminRelayAnswer::Committed(revision),
+        Answer::Unchanged => AdminRelayAnswer::Committed(current_revision),
+        Answer::Invited {
+            revision,
+            invite,
+            token,
+        } => AdminRelayAnswer::Invited {
+            revision,
+            invite,
+            token,
+        },
+        Answer::Error {
+            code: ErrorCode::Refused(refusal),
+            ..
+        } => AdminRelayAnswer::Refused(refusal),
+        Answer::Error {
+            code: ErrorCode::SessionInvalid,
+            ..
+        } => AdminRelayAnswer::SessionInvalid,
+        Answer::Error {
+            code: ErrorCode::Conflict,
+            ..
+        } => AdminRelayAnswer::Conflict,
+        Answer::Error {
+            code: ErrorCode::Unauthenticated,
+            ..
+        } => {
+            tracing::warn!(
+                code = "unauthenticated",
+                "enterprise admin relay unauthenticated"
+            );
+            AdminRelayAnswer::Unavailable
+        }
+        Answer::Error { .. } | Answer::View(_) | Answer::NotModified | Answer::Bound { .. } => {
+            AdminRelayAnswer::Unavailable
+        }
     }
 }

@@ -1915,6 +1915,83 @@
       "destructive": true
     },
     {
+      "name": "enterprise.inspectInvite",
+      "params": "EnterpriseTokenParams",
+      "grant": "credential.manage",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.join",
+      "params": "EnterpriseTokenParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.repin",
+      "params": "EnterpriseTokenParams",
+      "grant": "credential.manage",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.invites",
+      "params": null,
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.prepareAdmin",
+      "params": "EnterprisePrepareAdminParams",
+      "grant": "conversation.write",
+      "readOnly": true,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.invite",
+      "params": "EnterpriseInviteParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.withdrawInvite",
+      "params": "EnterpriseWithdrawInviteParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "enterprise.removeOrg",
+      "params": "EnterpriseRemoveOrgParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": true
+    },
+    {
+      "name": "enterprise.setPolicy",
+      "params": "EnterpriseSetPolicyParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.setIdentity",
+      "params": "EnterpriseSetIdentityParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
+      "name": "enterprise.admins.set",
+      "params": "EnterpriseAdminsSetParams",
+      "grant": "conversation.write",
+      "readOnly": false,
+      "destructive": false
+    },
+    {
       "name": "org.policy.get",
       "params": null,
       "grant": "conversation.write",
